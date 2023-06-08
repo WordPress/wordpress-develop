@@ -3748,10 +3748,28 @@ function wp_defer_term_counting( $defer = null ) {
 function wp_update_term_count( $terms, $taxonomy, $do_deferred = false ) {
 	static $_deferred = array();
 
+	$current_blog_id = get_current_blog_id();
+
 	if ( $do_deferred ) {
-		foreach ( (array) array_keys( $_deferred ) as $tax ) {
-			wp_update_term_count_now( $_deferred[ $tax ], $tax );
-			unset( $_deferred[ $tax ] );
+		foreach ( array_keys( $_deferred ) as $blog_id ) {
+			$switched = $blog_id !== $current_blog_id;
+			if ( $switched ) {
+				switch_to_blog( $blog_id );
+			}
+
+			try {
+				foreach ( array_keys( $_deferred[ $blog_id ] ) as $tax ) {
+					wp_update_term_count_now( $_deferred[ $blog_id ][ $tax ], $tax );
+					unset( $_deferred[ $blog_id ][ $tax ] );
+				}
+				if ( empty( $_deferred[ $blog_id ] ) ) {
+					unset( $_deferred[ $blog_id ] );
+				}
+			} finally {
+				if ( $switched ) {
+					restore_current_blog();
+				}
+			}
 		}
 	}
 
@@ -3764,7 +3782,7 @@ function wp_update_term_count( $terms, $taxonomy, $do_deferred = false ) {
 	}
 
 	if ( wp_defer_term_counting() ) {
-		$_deferred[ $taxonomy ] = array_unique( array_merge( $_deferred[ $taxonomy ] ?? array(), $terms ) );
+		$_deferred[ $current_blog_id ][ $taxonomy ] = array_unique( array_merge( $_deferred[ $current_blog_id ][ $taxonomy ] ?? array(), $terms ) );
 		return true;
 	}
 
