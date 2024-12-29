@@ -24,11 +24,11 @@ table,
 		font-size: var(--global--font-size-xs);
 	}
 
-	&.is-style-regular .has-background,
-	&.is-style-stripes .has-background,
-	&.is-style-stripes .has-background thead tr,
-	&.is-style-stripes .has-background tfoot tr,
-	&.is-style-stripes .has-background tbody tr {
+	&.is-style-regular:not(.has-text-color) .has-background:not(.has-text-color),
+	&.is-style-stripes:not(.has-text-color) .has-background:not(.has-text-color),
+	&.is-style-stripes:not(.has-text-color) .has-background:not(.has-text-color) thead tr,
+	&.is-style-stripes:not(.has-text-color) .has-background:not(.has-text-color) tfoot tr,
+	&.is-style-stripes:not(.has-text-color) .has-background:not(.has-text-color) tbody tr {
 		color: var(--table--has-background-text-color);
 	}
 
