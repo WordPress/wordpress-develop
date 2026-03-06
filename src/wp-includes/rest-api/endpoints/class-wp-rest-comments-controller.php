@@ -483,8 +483,18 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			return $comment;
 		}
 
-		// Re-map edit context capabilities when requesting `note` or `reaction` type.
-		$edit_cap = in_array( $comment->comment_type, array( 'note', 'reaction' ), true ) ? array( 'edit_comment', $comment->comment_ID ) : array( 'moderate_comments' );
+		/*
+		 * Re-map edit context capabilities when requesting `note` or `reaction` type.
+		 * Notes can be viewed by anyone who can edit the associated post, which is
+		 * separate from the edit_comment capability that limits who can modify them.
+		 */
+		if ( 'note' === $comment->comment_type ) {
+			$edit_cap = array( 'edit_post', $comment->comment_post_ID );
+		} elseif ( 'reaction' === $comment->comment_type ) {
+			$edit_cap = array( 'edit_comment', $comment->comment_ID );
+		} else {
+			$edit_cap = array( 'moderate_comments' );
+		}
 		if ( ! empty( $request['context'] ) && 'edit' === $request['context'] && ! current_user_can( ...$edit_cap ) ) {
 			return new WP_Error(
 				'rest_forbidden_context',
@@ -2502,6 +2512,17 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 					return true;
 				}
 			}
+		}
+
+		/*
+		 * Notes can be read by any user who can edit the parent post.
+		 * This is separate from the edit_comment capability, which controls
+		 * whether a user can modify or delete the note.
+		 *
+		 * @since 7.0.0
+		 */
+		if ( 'note' === $comment->comment_type && ! empty( $comment->comment_post_ID ) ) {
+			return current_user_can( 'edit_post', $comment->comment_post_ID );
 		}
 
 		if ( 0 === get_current_user_id() ) {
