@@ -488,7 +488,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		 * Notes can be viewed by anyone who can edit the associated post, which is
 		 * separate from the edit_comment capability that limits who can modify them.
 		 */
-		if ( 'note' === $comment->comment_type ) {
+		if ( 'note' === $comment->comment_type && ! empty( $comment->comment_post_ID ) ) {
 			$edit_cap = array( 'edit_post', $comment->comment_post_ID );
 		} elseif ( 'reaction' === $comment->comment_type ) {
 			$edit_cap = array( 'edit_comment', $comment->comment_ID );
