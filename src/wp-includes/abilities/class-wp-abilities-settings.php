@@ -21,9 +21,11 @@ declare( strict_types = 1 );
  * and reused by the input schemas, the output schemas, and the execute callbacks of both
  * abilities.
  *
- * The exposed settings are captured when the ability registers, the first time the abilities
- * registry is used in a request. Settings registered later in that request are not exposed.
- * Core registers its own settings in time, see _wp_register_initial_settings_for_abilities().
+ * Abilities are registered on `wp_abilities_api_init`, when the abilities registry
+ * is first used after `init`. Core settings and plugin settings with `show_in_abilities`
+ * must be registered on `init` or earlier so they are available at that point.
+ * Filters that change setting arguments must be attached before the settings are
+ * registered. Later changes are not reflected in already registered abilities.
  *
  * Only register() is public. The ability callbacks are closures that call private
  * methods, so callers go through the Abilities API, such as
@@ -59,7 +61,10 @@ final class WP_Abilities_Settings {
 	private const READ_ONLY_OPTIONS = array( 'siteurl', 'home', 'admin_email' );
 
 	/**
-	 * Settings exposed through the Abilities API, computed once at registration.
+	 * Settings available to the abilities when they were registered.
+	 *
+	 * Keeping this set unchanged ensures that the abilities read and write only settings
+	 * described by their schemas.
 	 *
 	 * @since 7.2.0
 	 * @var array<string, array<string, mixed>>
