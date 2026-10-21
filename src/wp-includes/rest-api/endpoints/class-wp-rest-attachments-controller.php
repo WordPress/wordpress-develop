@@ -1632,10 +1632,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			if ( in_array( 'image_quality', $fields, true ) ) {
 				$filename = get_attached_file( $post->ID );
 
-				/** This filter is documented in wp-includes/media.php */
-				$output_formats = apply_filters(
-					'image_editor_output_format',
-					array( $mime_type => $mime_type ),
+				$output_formats = wp_get_image_editor_output_format(
 					$filename ? $filename : '',
 					$mime_type
 				);
@@ -2783,7 +2780,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	/**
 	 * Gets the MIME type an image attachment's sub-sizes are generated in.
 	 *
-	 * Resolved the same way WP_Image_Editor::set_quality() resolves the output
+	 * Resolved the same way WP_Image_Editor::get_output_format() resolves the output
 	 * format, with the attachment's real file name and MIME type.
 	 *
 	 * @since 7.2.0
@@ -2795,13 +2792,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		$mime_type = (string) get_post_mime_type( $post );
 		$filename  = get_attached_file( $post->ID );
 
-		/** This filter is documented in wp-includes/media.php */
-		$output_formats = apply_filters(
-			'image_editor_output_format',
-			array( $mime_type => $mime_type ),
-			$filename ? $filename : '',
-			$mime_type
-		);
+		$output_formats = wp_get_image_editor_output_format( $filename ? $filename : '', $mime_type );
 
 		$output_mime = is_array( $output_formats ) ? ( $output_formats[ $mime_type ] ?? $mime_type ) : $mime_type;
 
