@@ -1392,6 +1392,34 @@ class WP_Upgrader {
 	}
 
 	/**
+	 * Adds an index.php file to a directory to prevent directory listing.
+	 *
+	 * Does nothing if the directory does not exist or already contains an index.php file.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global WP_Filesystem_Base $wp_filesystem WordPress filesystem subclass.
+	 *
+	 * @param string $directory Path to the directory.
+	 * @return bool True if the index file exists or was created, false otherwise.
+	 */
+	protected function add_index_file( $directory ) {
+		global $wp_filesystem;
+
+		if ( ! $wp_filesystem->is_dir( $directory ) ) {
+			return false;
+		}
+
+		$index_file = trailingslashit( $directory ) . 'index.php';
+
+		if ( $wp_filesystem->exists( $index_file ) ) {
+			return true;
+		}
+
+		return $wp_filesystem->put_contents( $index_file, "<?php\n// Silence is golden.\n", FS_CHMOD_FILE );
+	}
+
+	/**
 	 * Moves the plugin or theme being updated into a temporary backup directory.
 	 *
 	 * @since 6.3.0
@@ -1444,6 +1472,10 @@ class WP_Upgrader {
 				return new WP_Error( 'fs_temp_backup_mkdir', $this->strings['temp_backup_mkdir_failed'] );
 			}
 		}
+
+		// Protect the temporary backup directories from browsing.
+		$this->add_index_file( $dest_dir );
+		$this->add_index_file( $sub_dir );
 
 		$src_dir = $wp_filesystem->find_folder( $args['src'] );
 		$src     = trailingslashit( $src_dir ) . $args['slug'];
