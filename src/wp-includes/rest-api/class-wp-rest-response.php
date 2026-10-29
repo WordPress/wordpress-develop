@@ -86,6 +86,14 @@ class WP_REST_Response extends WP_HTTP_Response {
 	);
 
 	/**
+	 * Whether the data processing settings were set with set_data_processing().
+	 *
+	 * @since 7.2.0
+	 * @var bool
+	 */
+	protected $data_processing_is_set = false;
+
+	/**
 	 * Adds a link to the response.
 	 *
 	 * {@internal The $rel parameter is first, as this looks nicer when sending multiple.}
@@ -269,7 +277,8 @@ class WP_REST_Response extends WP_HTTP_Response {
 	 * Retrieves whether each data processing feature is on for the response.
 	 *
 	 * The server sets the settings of the matched route when it dispatches a request, for responses
-	 * returned by the `rest_pre_dispatch` filter too. Every feature is on until then.
+	 * returned by the `rest_pre_dispatch` filter too, unless the response set its own with
+	 * set_data_processing(). Every feature is on until then.
 	 *
 	 * @since 7.2.0
 	 *
@@ -296,6 +305,11 @@ class WP_REST_Response extends WP_HTTP_Response {
 	 * feature, and an array turns off, or on, the features it names. Embedding needs the links, so
 	 * `embed` is off whenever `links` is off.
 	 *
+	 * A setting made here, for example in a route callback, takes precedence over the settings of
+	 * the matched route. Controllers apply `_fields` while preparing each item (see
+	 * WP_REST_Controller::get_fields_for_response()), so turning `fields` off here does not bring
+	 * back fields a controller already left out.
+	 *
 	 * @since 7.2.0
 	 *
 	 * @see WP_REST_Server::resolve_data_processing()
@@ -306,7 +320,27 @@ class WP_REST_Response extends WP_HTTP_Response {
 	 * @phpstan-param bool|array{fields?: bool, embed?: bool, links?: bool} $processing
 	 */
 	public function set_data_processing( $processing ) {
-		$this->data_processing = WP_REST_Server::resolve_data_processing( array( 'data_processing' => $processing ) );
+		$this->data_processing        = WP_REST_Server::resolve_data_processing( array( 'data_processing' => $processing ) );
+		$this->data_processing_is_set = true;
+	}
+
+	/**
+	 * Sets the data processing settings of the matched route, unless the response set its own.
+	 *
+	 * Used by the server when it dispatches a request, so that a setting made with
+	 * set_data_processing() in a route callback or a filter is kept.
+	 *
+	 * @since 7.2.0
+	 * @access private
+	 *
+	 * @param bool|array<string, bool> $processing The settings of the matched route handler.
+	 *
+	 * @phpstan-param bool|array{fields?: bool, embed?: bool, links?: bool} $processing
+	 */
+	public function set_route_data_processing( $processing ) {
+		if ( ! $this->data_processing_is_set ) {
+			$this->data_processing = WP_REST_Server::resolve_data_processing( array( 'data_processing' => $processing ) );
+		}
 	}
 
 	/**

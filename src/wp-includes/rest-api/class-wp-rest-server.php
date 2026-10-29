@@ -1252,7 +1252,7 @@ class WP_REST_Server {
 			// The response matched no handler, so it follows the settings of the handler the request would match.
 			$match = $this->find_handler_for_request( $request );
 			if ( null !== $match ) {
-				$result->set_data_processing( $match[1]['data_processing'] ?? true );
+				$result->set_route_data_processing( $match[1]['data_processing'] ?? true );
 			}
 
 			array_pop( $this->dispatching_requests );
@@ -1529,7 +1529,7 @@ class WP_REST_Server {
 
 		$response->set_matched_route( $route );
 		$response->set_matched_handler( $handler );
-		$response->set_data_processing( $handler['data_processing'] ?? true );
+		$response->set_route_data_processing( $handler['data_processing'] ?? true );
 
 		return $response;
 	}
@@ -2077,7 +2077,7 @@ class WP_REST_Server {
 				// The response matched no handler, so it follows the settings of the handler the request matched.
 				$result = rest_ensure_response( $result );
 				if ( $result instanceof WP_REST_Response ) {
-					$result->set_data_processing( $matches[ $i ][1]['data_processing'] ?? true );
+					$result->set_route_data_processing( $matches[ $i ][1]['data_processing'] ?? true );
 				}
 			}
 
