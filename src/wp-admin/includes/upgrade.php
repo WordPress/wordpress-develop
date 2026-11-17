@@ -61,7 +61,7 @@ function _wp_fetch_installation_auth_keys( $key_names ) {
 		array( 'limit_response_size' => $max_size )
 	);
 
-	if ( ! is_array( $response ) || 200 !== ( $response['response']['code'] ?? null ) ) {
+	if ( ! is_array( $response ) || ! isset( $response['response']['code'] ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
 		return array();
 	}
 
