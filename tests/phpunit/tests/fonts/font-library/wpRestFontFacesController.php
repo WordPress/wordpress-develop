@@ -1124,6 +1124,41 @@ class Tests_REST_WpRestFontFacesController extends WP_Test_REST_Controller_Testc
 		$this->assertSame( $expected, $links['parent'][0]['href'], 'The links for a parent URL from the response data should match the parent\'s REST endpoint.' );
 	}
 
+	/**
+	 * Ensures that the font file upload error handler uses the error code when one is passed.
+	 *
+	 * @ticket 66374
+	 *
+	 * @covers WP_REST_Font_Faces_Controller::handle_font_file_upload_error
+	 *
+	 * @dataProvider data_handle_font_file_upload_error
+	 *
+	 * @param string $message         Error message.
+	 * @param string $error_code      Error code passed to the handler.
+	 * @param string $expected_code   Expected WP_Error code.
+	 * @param int    $expected_status Expected HTTP status.
+	 */
+	public function test_handle_font_file_upload_error( $message, $error_code, $expected_code, $expected_status ) {
+		$controller = new WP_REST_Font_Faces_Controller( 'wp_font_face' );
+		$error      = $controller->handle_font_file_upload_error( array(), $message, $error_code );
+
+		$this->assertSame( $expected_code, $error->get_error_code(), 'The error code should match the kind of failure.' );
+		$this->assertSame( $expected_status, $error->get_error_data()['status'], 'The status should match the kind of failure.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_handle_font_file_upload_error() {
+		return array(
+			'invalid type code with a changed message' => array( 'This file type is not allowed here.', 'upload_invalid_file_type', 'rest_font_upload_invalid_file_type', 400 ),
+			'invalid type message without a code'      => array( 'Sorry, you are not allowed to upload this file type.', '', 'rest_font_upload_invalid_file_type', 400 ),
+			'other code'                               => array( 'The uploaded file could not be moved.', 'upload_move_failed', 'rest_font_upload_unknown_error', 500 ),
+		);
+	}
+
 	protected function check_file_meta( $font_face_id, $src_attributes ) {
 		$file_meta = get_post_meta( $font_face_id, '_wp_font_face_file' );
 

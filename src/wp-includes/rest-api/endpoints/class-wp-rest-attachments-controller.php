@@ -771,8 +771,15 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 				wp_delete_file( $tmp_file );
 			}
 
-			// Content that does not match an allowed type is a client error, not a server one.
-			if ( isset( $sideloaded['error_code'] ) && 'upload_invalid_file_type' === $sideloaded['error_code'] ) {
+			/*
+			 * Content that does not match an allowed type is a client error, not a server one.
+			 * A custom error handler may return no code, so fall back to the message.
+			 */
+			$is_invalid_type = isset( $sideloaded['error_code'] )
+				? 'upload_invalid_file_type' === $sideloaded['error_code']
+				: __( 'Sorry, you are not allowed to upload this file type.' ) === $sideloaded['error'];
+
+			if ( $is_invalid_type ) {
 				return new WP_Error(
 					'rest_upload_invalid_file_type',
 					$sideloaded['error'],
@@ -2039,8 +2046,19 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			);
 		}
 
-		fwrite( $fp, $data );
+		$written = fwrite( $fp, $data );
 		fclose( $fp );
+
+		// An empty body is rejected above, so a short write is a server fault such as a full disk.
+		if ( strlen( $data ) !== $written ) {
+			wp_delete_file( $tmpfname );
+
+			return new WP_Error(
+				'rest_upload_file_error',
+				__( 'Failed to write file to disk.' ),
+				array( 'status' => 500 )
+			);
+		}
 
 		// Now, sideload it in.
 		$file_data = array(
@@ -2201,7 +2219,6 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			'upload_err_form_size',
 			'upload_err_partial',
 			'upload_err_no_file',
-			'upload_failed_test',
 			'upload_empty_file',
 			'upload_invalid_file_type',
 		);

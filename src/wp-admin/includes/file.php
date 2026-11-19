@@ -924,17 +924,6 @@ function _wp_handle_upload( &$file, $overrides, $time, $action ) {
 		);
 	}
 
-	// Codes for the same errors, passed to the error handler so callers can tell them apart.
-	$upload_error_codes = array(
-		UPLOAD_ERR_INI_SIZE   => 'upload_err_ini_size',
-		UPLOAD_ERR_FORM_SIZE  => 'upload_err_form_size',
-		UPLOAD_ERR_PARTIAL    => 'upload_err_partial',
-		UPLOAD_ERR_NO_FILE    => 'upload_err_no_file',
-		UPLOAD_ERR_NO_TMP_DIR => 'upload_err_no_tmp_dir',
-		UPLOAD_ERR_CANT_WRITE => 'upload_err_cant_write',
-		UPLOAD_ERR_EXTENSION  => 'upload_err_extension',
-	);
-
 	// All tests are on by default. Most can be turned off by $overrides[{test_name}] = false;
 	$test_form = $overrides['test_form'] ?? true;
 	$test_size = $overrides['test_size'] ?? true;
@@ -950,6 +939,17 @@ function _wp_handle_upload( &$file, $overrides, $time, $action ) {
 
 	// A successful upload will pass this test. It makes no sense to override this one.
 	if ( isset( $file['error'] ) && $file['error'] > 0 ) {
+		// Codes for the same errors, passed to the error handler so callers can tell them apart.
+		$upload_error_codes = array(
+			UPLOAD_ERR_INI_SIZE   => 'upload_err_ini_size',
+			UPLOAD_ERR_FORM_SIZE  => 'upload_err_form_size',
+			UPLOAD_ERR_PARTIAL    => 'upload_err_partial',
+			UPLOAD_ERR_NO_FILE    => 'upload_err_no_file',
+			UPLOAD_ERR_NO_TMP_DIR => 'upload_err_no_tmp_dir',
+			UPLOAD_ERR_CANT_WRITE => 'upload_err_cant_write',
+			UPLOAD_ERR_EXTENSION  => 'upload_err_extension',
+		);
+
 		return call_user_func_array( $upload_error_handler, array( &$file, $upload_error_strings[ $file['error'] ], $upload_error_codes[ $file['error'] ] ?? 'upload_php_error' ) );
 	}
 

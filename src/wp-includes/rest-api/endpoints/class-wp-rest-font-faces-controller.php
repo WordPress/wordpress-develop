@@ -894,16 +894,22 @@ class WP_REST_Font_Faces_Controller extends WP_REST_Posts_Controller {
 	 * Handles file upload error.
 	 *
 	 * @since 6.5.0
+	 * @since 7.2.0 Added the `$error_code` parameter.
 	 *
-	 * @param array  $file    File upload data.
-	 * @param string $message Error message from wp_handle_upload().
+	 * @param array  $file       File upload data.
+	 * @param string $message    Error message from wp_handle_upload().
+	 * @param string $error_code Optional. Error code from wp_handle_upload(). Default empty.
 	 * @return WP_Error WP_Error object.
 	 */
-	public function handle_font_file_upload_error( $file, $message ) {
+	public function handle_font_file_upload_error( $file, $message, $error_code = '' ) {
 		$status = 500;
 		$code   = 'rest_font_upload_unknown_error';
 
-		if ( __( 'Sorry, you are not allowed to upload this file type.' ) === $message ) {
+		$is_invalid_type = '' !== $error_code
+			? 'upload_invalid_file_type' === $error_code
+			: __( 'Sorry, you are not allowed to upload this file type.' ) === $message;
+
+		if ( $is_invalid_type ) {
 			$status = 400;
 			$code   = 'rest_font_upload_invalid_file_type';
 		}

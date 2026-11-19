@@ -520,7 +520,11 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensures that wp_handle_sideload() returns a code that identifies the failed check.
+	 *
 	 * @ticket 66374
+	 *
+	 * @covers ::_wp_handle_upload
 	 *
 	 * @dataProvider data_wp_handle_sideload_returns_error_code
 	 *
@@ -533,17 +537,20 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 		copy( DIR_TESTDATA . '/images/canola.jpg', $tmp );
 		$cleanup = $setup( $tmp );
 
-		$file   = array(
+		$file = array(
 			'name'     => $name,
 			'tmp_name' => $tmp,
 		);
-		$result = wp_handle_sideload( $file, array( 'test_form' => false ) );
 
-		if ( file_exists( $tmp ) ) {
-			unlink( $tmp );
-		}
-		if ( is_string( $cleanup ) && is_dir( $cleanup ) ) {
-			rmdir( $cleanup );
+		try {
+			$result = wp_handle_sideload( $file, array( 'test_form' => false ) );
+		} finally {
+			if ( file_exists( $tmp ) ) {
+				unlink( $tmp );
+			}
+			if ( is_string( $cleanup ) && is_dir( $cleanup ) ) {
+				rmdir( $cleanup );
+			}
 		}
 
 		$this->assertArrayHasKey( 'error', $result, 'The sideload should fail.' );

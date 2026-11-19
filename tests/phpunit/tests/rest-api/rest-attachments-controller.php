@@ -7035,8 +7035,12 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * Ensures that a multipart upload rejected by a `wp_handle_upload_prefilter` callback returns a 400.
+	 *
 	 * @ticket 66374
-	 * @requires function imagejpeg
+	 *
+	 * @covers WP_REST_Attachments_Controller::upload_from_file
+	 * @covers WP_REST_Attachments_Controller::get_upload_error_status
 	 */
 	public function test_create_item_rejected_by_upload_prefilter_is_a_client_error() {
 		wp_set_current_user( self::$author_id );
@@ -7047,12 +7051,16 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$response = $this->upload_test_file_as( 'reject-me.jpg' );
 
 		$this->assertErrorResponse( 'rest_upload_unknown_error', $response, 400 );
-		$this->assertSame( 'Rejected by a plugin.', $response->get_data()['message'] );
+		$this->assertSame( 'Rejected by a plugin.', $response->get_data()['message'], 'The response should keep the message from the prefilter.' );
 	}
 
 	/**
+	 * Ensures that a multipart upload of a file type the site does not allow returns a 400.
+	 *
 	 * @ticket 66374
-	 * @requires function imagejpeg
+	 *
+	 * @covers WP_REST_Attachments_Controller::upload_from_file
+	 * @covers WP_REST_Attachments_Controller::get_upload_error_status
 	 */
 	public function test_create_item_with_disallowed_file_type_is_a_client_error() {
 		wp_set_current_user( self::$author_id );
@@ -7063,8 +7071,12 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * Ensures that a raw body upload rejected by a `wp_handle_sideload_prefilter` callback returns a 400.
+	 *
 	 * @ticket 66374
-	 * @requires function imagejpeg
+	 *
+	 * @covers WP_REST_Attachments_Controller::upload_from_data
+	 * @covers WP_REST_Attachments_Controller::get_upload_error_status
 	 */
 	public function test_create_item_from_body_rejected_by_sideload_prefilter_is_a_client_error() {
 		wp_set_current_user( self::$author_id );
@@ -7080,8 +7092,12 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * Ensures that an upload still returns a 500 when the uploads directory cannot be created.
+	 *
 	 * @ticket 66374
-	 * @requires function imagejpeg
+	 *
+	 * @covers WP_REST_Attachments_Controller::upload_from_file
+	 * @covers WP_REST_Attachments_Controller::get_upload_error_status
 	 */
 	public function test_create_item_when_uploads_directory_fails_is_a_server_error() {
 		wp_set_current_user( self::$author_id );
@@ -7093,18 +7109,76 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * Ensures that an upload still returns a 500 when the file cannot be moved into the uploads directory.
+	 *
 	 * @ticket 66374
-	 * @requires function imagejpeg
+	 *
+	 * @covers WP_REST_Attachments_Controller::upload_from_file
+	 * @covers WP_REST_Attachments_Controller::get_upload_error_status
 	 */
 	public function test_create_item_when_file_cannot_be_moved_is_a_server_error() {
 		wp_set_current_user( self::$author_id );
 		$blocked = $this->block_upload_destination();
 
-		$response = $this->upload_test_file_as( 'canola.jpg' );
-
-		rmdir( $blocked );
+		try {
+			$response = $this->upload_test_file_as( 'canola.jpg' );
+		} finally {
+			rmdir( $blocked );
+		}
 
 		$this->assertErrorResponse( 'rest_upload_unknown_error', $response, 500 );
+	}
+
+	/**
+	 * Ensures that a URL sideload of a disallowed type still returns a 400 when a custom
+	 * upload error handler returns no error code.
+	 *
+	 * @ticket 66374
+	 *
+	 * @covers WP_REST_Attachments_Controller::upload_from_url
+	 */
+	public function test_create_item_from_url_with_disallowed_type_and_custom_error_handler_is_a_client_error() {
+		$this->enable_client_side_media_processing();
+
+		wp_set_current_user( self::$superadmin_id );
+
+		// A URL that looks like an image but serves an HTML page.
+		$mock_html_download = static function ( $response, $args ) {
+			if ( ! empty( $args['filename'] ) ) {
+				file_put_contents( $args['filename'], '<!DOCTYPE html><html><body>Not an image</body></html>' );
+			}
+
+			return array(
+				'response' => array(
+					'code'    => 200,
+					'message' => 'OK',
+				),
+				'headers'  => array(),
+				'cookies'  => array(),
+				'body'     => '',
+			);
+		};
+		add_filter( 'pre_http_request', $mock_html_download, 10, 2 );
+
+		// An error handler written before error codes existed, which returns only the message.
+		add_filter(
+			'wp_handle_sideload_overrides',
+			static function ( $overrides ) {
+				$overrides['upload_error_handler'] = static function ( &$file, $message ) {
+					return array( 'error' => $message );
+				};
+
+				return $overrides;
+			}
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_param( 'url', 'https://example.com/not-an-image.jpg' );
+		$request->set_param( 'generate_sub_sizes', false );
+
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_upload_invalid_file_type', $response, 400 );
 	}
 
 	/**
