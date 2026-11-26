@@ -169,6 +169,30 @@ class Tests_Connectors_WpConnectorsSanitizeApiKey extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without an option name, only a `sanitize_option_` filter names the option to compare against.
+	 *
+	 * @ticket 65821
+	 */
+	public function test_option_name_is_not_read_from_an_unrelated_filter(): void {
+		$hook = 'connectors_test_unrelated_hook';
+		update_option( $hook, self::STORED_API_KEY );
+
+		$mask   = _wp_connectors_mask_api_key( self::STORED_API_KEY );
+		$result = null;
+		add_action(
+			$hook,
+			static function () use ( $mask, &$result ) {
+				$result = wp_connectors_sanitize_api_key( $mask );
+			}
+		);
+		do_action( $hook );
+
+		delete_option( $hook );
+
+		$this->assertSame( $mask, $result );
+	}
+
+	/**
 	 * @ticket 65821
 	 */
 	public function test_rest_round_trip_of_masked_response_preserves_stored_api_key(): void {
@@ -180,18 +204,27 @@ class Tests_Connectors_WpConnectorsSanitizeApiKey extends WP_UnitTestCase {
 		$get_response = $this->dispatch_settings_request( $get_request );
 		$masked       = $get_response->get_data()[ self::API_KEY_SETTING ];
 
-		$this->assertSame( _wp_connectors_mask_api_key( self::STORED_API_KEY ), $masked );
+		$this->assertSame(
+			_wp_connectors_mask_api_key( self::STORED_API_KEY ),
+			$masked,
+			'The settings response should carry the mask of the stored API key.'
+		);
 
 		// Submit the masked response back, as a read-modify-write client would.
 		$post_request = new WP_REST_Request( 'POST', '/wp/v2/settings' );
 		$post_request->set_param( self::API_KEY_SETTING, $masked );
 		$post_response = $this->dispatch_settings_request( $post_request );
 
-		$this->assertSame( 200, $post_response->get_status() );
-		$this->assertSame( self::STORED_API_KEY, get_option( self::API_KEY_SETTING ) );
+		$this->assertSame( 200, $post_response->get_status(), 'Submitting the masked response should succeed.' );
+		$this->assertSame(
+			self::STORED_API_KEY,
+			get_option( self::API_KEY_SETTING ),
+			'Submitting the masked response should leave the stored API key in place.'
+		);
 		$this->assertSame(
 			_wp_connectors_mask_api_key( self::STORED_API_KEY ),
-			$post_response->get_data()[ self::API_KEY_SETTING ]
+			$post_response->get_data()[ self::API_KEY_SETTING ],
+			'The update response should still mask the stored API key.'
 		);
 	}
 
