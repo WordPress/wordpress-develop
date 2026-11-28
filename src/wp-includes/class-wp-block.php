@@ -477,7 +477,7 @@ class WP_Block {
 	/**
 	 * Returns what the block asks its block bindings source for `innerBlocks`:
 	 * the source, the arguments of the binding, the context the source uses,
-	 * and the attributes of the block.
+	 * and the name and attributes of the block.
 	 *
 	 * Two blocks with the same request get the same inner blocks from the
 	 * source, whatever the order of its keys.
@@ -495,7 +495,7 @@ class WP_Block {
 				$context[ $context_name ] = $this->context[ $context_name ];
 			}
 		}
-		$request = array( $source->name, $source_args, $context, $this->attributes );
+		$request = array( $source->name, $source_args, $context, $this->name, $this->attributes );
 		wp_recursive_ksort( $request );
 		return $request;
 	}
