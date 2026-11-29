@@ -638,11 +638,16 @@ function get_comment_types( $args = array(), $output = 'names', $operator = 'and
  *
  * @param string[] $excluded_types Comment types excluded by default.
  * @return string[] Comment types excluded by default, including every internal type.
+ *
+ * @phpstan-return list<string>
  */
 function _wp_exclude_internal_comment_types( $excluded_types ): array {
+	if ( ! is_array( $excluded_types ) ) {
+		$excluded_types = array();
+	}
 	$internal_types = get_comment_types( array( 'internal' => true ) );
 
-	return array_values( array_unique( array_merge( (array) $excluded_types, $internal_types ) ) );
+	return array_values( array_unique( array_merge( $excluded_types, $internal_types ) ) );
 }
 
 /**
