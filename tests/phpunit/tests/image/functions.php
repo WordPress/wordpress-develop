@@ -1222,6 +1222,8 @@ class Tests_Image_Functions extends WP_UnitTestCase {
 		}
 
 		if ( imagetypes() & IMG_AVIF && function_exists( 'imageavif' ) ) {
+			// Write to a temporary file so the tracked fixture is left untouched.
+			$file   = wp_tempnam( 'test.avif' );
 			$result = imageavif( imagecreatetruecolor( 16, 16 ), $file );
 
 			$this->assertTrue(
@@ -1240,6 +1242,8 @@ class Tests_Image_Functions extends WP_UnitTestCase {
 				filesize( $file ),
 				"filesize( '$file' ) should be greater than 0 bytes."
 			);
+
+			unlink( $file );
 		}
 	}
 
