@@ -223,6 +223,20 @@ class WP_REST_Template_Revisions_Controller extends WP_REST_Revisions_Controller
 	}
 
 	/**
+	 * Gets the parent post of the template revision that a request restores.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return WP_Post|WP_Error Post object if the template ID is valid, WP_Error otherwise.
+	 */
+	protected function get_parent_for_restore( $request ) {
+		$template_id = $request['parent'];
+
+		return $this->get_parent( is_string( $template_id ) ? $template_id : '' );
+	}
+
+	/**
 	 * Prepares the template of a restored revision as its own endpoint returns it.
 	 *
 	 * @since 7.3.0

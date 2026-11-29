@@ -584,7 +584,7 @@ class WP_REST_Revisions_Controller extends WP_REST_Controller {
 	 * @return true|WP_Error True if the request has access to restore the revision, WP_Error object otherwise.
 	 */
 	public function restore_item_permissions_check( $request ) {
-		$parent = $this->get_parent( $request['parent'] );
+		$parent = $this->get_parent_for_restore( $request );
 		if ( is_wp_error( $parent ) ) {
 			return $parent;
 		}
@@ -613,12 +613,13 @@ class WP_REST_Revisions_Controller extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error The parent as its own endpoint returns it for editing, or WP_Error object on failure.
 	 */
 	public function restore_item( $request ) {
-		$parent = $this->get_parent( $request['parent'] );
+		$parent = $this->get_parent_for_restore( $request );
 		if ( is_wp_error( $parent ) ) {
 			return $parent;
 		}
 
-		$revision = $this->get_revision( $request['id'] );
+		$revision_id = $request['id'];
+		$revision    = $this->get_revision( is_numeric( $revision_id ) ? (int) $revision_id : 0 );
 		if ( is_wp_error( $revision ) ) {
 			return $revision;
 		}
@@ -653,6 +654,20 @@ class WP_REST_Revisions_Controller extends WP_REST_Controller {
 		$parent_request->set_param( 'context', 'edit' );
 
 		return $this->prepare_restored_parent_for_response( $parent->ID, $request, $parent_request );
+	}
+
+	/**
+	 * Gets the parent post of the revision that a request restores.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return WP_Post|WP_Error Post object if the parent ID is valid, WP_Error otherwise.
+	 */
+	protected function get_parent_for_restore( $request ) {
+		$parent_id = $request['parent'];
+
+		return $this->get_parent( is_numeric( $parent_id ) ? (int) $parent_id : 0 );
 	}
 
 	/**
