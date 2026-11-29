@@ -333,7 +333,7 @@ function get_comments( $args = '' ) {
 /**
  * Creates the initial comment types when 'init' action is fired.
  *
- * See register_comment_type() for accepted arguments.
+ * See {@see register_comment_type()} for accepted arguments.
  *
  * @since 7.3.0
  */
