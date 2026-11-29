@@ -7,7 +7,7 @@
 /**
  * Watches Enter in the command palette and loads the teletype on a match.
  *
- * @param {any}                           wp       The global WordPress JS object.
+ * @param {any}                          wp       The global WordPress JS object.
  * @param {WPTeletypeSettings|undefined} settings Settings printed by wp_enqueue_command_palette_assets().
  */
 ( ( wp, settings ) => {
