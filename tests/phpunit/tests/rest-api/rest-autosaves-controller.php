@@ -1303,7 +1303,7 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 	 *
 	 * @return array<non-falsy-string, array<mixed>>
 	 */
-	public function data_get_items_rejects_invalid_author(): array {
+	public static function data_get_items_rejects_invalid_author(): array {
 		return array(
 			'zero'               => array( 0 ),
 			'negative'           => array( -1 ),
@@ -1418,7 +1418,7 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 	 *
 	 * @return array<non-falsy-string, array{ non-falsy-string, non-falsy-string, non-negative-int }>
 	 */
-	public function data_get_items_with_several_autosaves_for_one_author(): array {
+	public static function data_get_items_with_several_autosaves_for_one_author(): array {
 		return array(
 			'older ID has the newer date' => array( '2030-01-02 00:00:00', '2030-01-01 00:00:00', 0 ),
 			'same date, newer ID wins'    => array( '2030-01-01 00:00:00', '2030-01-01 00:00:00', 1 ),
@@ -1466,7 +1466,7 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 	 *
 	 * @return array<non-falsy-string, array{ bool }>
 	 */
-	public function data_get_items_is_isolated_from_query_filters(): array {
+	public static function data_get_items_is_isolated_from_query_filters(): array {
 		return array(
 			'unscoped'      => array( false ),
 			'author scoped' => array( true ),
