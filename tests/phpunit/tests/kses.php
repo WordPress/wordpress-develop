@@ -3089,13 +3089,9 @@ HTML;
 	public function test_one_attr_sanitizes_srcset( string $element, string $input, string $expected ): void {
 		add_filter(
 			'wp_kses_allowed_html',
-			/**
-			 * @param array<string, array<string, bool>> $tags
-			 * @return array<string, array<string, bool>>
-			 */
 			static function ( array $tags ): array {
-				$tags['img']['srcset']  = true;
-				$tags['span']['srcset'] = true;
+				$tags['img']  = array( 'srcset' => true );
+				$tags['span'] = array( 'srcset' => true );
 				return $tags;
 			}
 		);
