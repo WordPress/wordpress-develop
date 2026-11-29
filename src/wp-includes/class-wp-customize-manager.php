@@ -470,14 +470,15 @@ final class WP_Customize_Manager {
 				),
 				'error'         => $ajax_message,
 			);
-			$message    .= ob_get_clean();
+			$message .= ob_get_clean();
+
 			$js_function = <<<'JS'
 				( api, settings ) => {
 					var preview = new api.Messenger( settings.messengerArgs );
 					preview.send( 'iframe-loading-error', settings.error );
 				}
 				JS;
-			$message    .= wp_get_inline_script_tag(
+			$message .= wp_get_inline_script_tag(
 				sprintf(
 					'( %s )( wp.customize, %s );',
 					$js_function,
@@ -2209,9 +2210,14 @@ final class WP_Customize_Manager {
 		}
 
 		$js = sprintf(
-			"var _wpCustomizeSettings = %s;\n_wpCustomizeSettings.values = {};\n(function( v ) {\n",
+			"var _wpCustomizeSettings = %s;\n",
 			wp_json_encode( $settings, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
 		);
+		$js .= <<<'JS'
+		_wpCustomizeSettings.values = {};
+		(function( v ) {
+		JS;
+		$js .= "\n";
 
 		/*
 		 * Serialize settings separately from the initial _wpCustomizeSettings
@@ -2228,7 +2234,10 @@ final class WP_Customize_Manager {
 			}
 		}
 
-		$js .= "})( _wpCustomizeSettings.values );\n//# sourceURL=" . rawurlencode( __METHOD__ );
+		$js .= <<<'JS'
+		})( _wpCustomizeSettings.values );
+		JS;
+		$js .= "\n//# sourceURL=" . rawurlencode( __METHOD__ );
 
 		wp_print_inline_script_tag( $js );
 	}
@@ -4983,13 +4992,17 @@ final class WP_Customize_Manager {
 		);
 
 		$js .= <<<'JS'
-			_wpCustomizeSettings.initialClientTimestamp = _.now();
-			_wpCustomizeSettings.controls = {};
-			_wpCustomizeSettings.settings = {};
-			JS;
+		_wpCustomizeSettings.initialClientTimestamp = _.now();
+		_wpCustomizeSettings.controls = {};
+		_wpCustomizeSettings.settings = {};
+		JS;
+		$js .= "\n";
 
 		// Serialize settings one by one to improve memory usage.
-		$js .= "\n(function ( s ){\n";
+		$js .= <<<'JS'
+		(function ( s ){
+		JS;
+		$js .= "\n";
 		foreach ( $this->settings() as $setting ) {
 			if ( $setting->check_capabilities() ) {
 				$js .= sprintf(
@@ -4999,10 +5012,16 @@ final class WP_Customize_Manager {
 				);
 			}
 		}
-		$js .= "})( _wpCustomizeSettings.settings );\n";
+		$js .= <<<'JS'
+		})( _wpCustomizeSettings.settings );
+		JS;
+		$js .= "\n";
 
 		// Serialize controls one by one to improve memory usage.
-		$js .= "(function ( c ){\n";
+		$js .= <<<'JS'
+		(function ( c ){
+		JS;
+		$js .= "\n";
 		foreach ( $this->controls() as $control ) {
 			if ( $control->check_capabilities() ) {
 				$js .= sprintf(
@@ -5012,7 +5031,10 @@ final class WP_Customize_Manager {
 				);
 			}
 		}
-		$js .= "})( _wpCustomizeSettings.controls );\n//# sourceURL=" . rawurlencode( __METHOD__ );
+		$js .= <<<'JS'
+		})( _wpCustomizeSettings.controls );
+		JS;
+		$js .= "\n//# sourceURL=" . rawurlencode( __METHOD__ );
 
 		wp_print_inline_script_tag( $js );
 	}
