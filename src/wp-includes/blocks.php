@@ -2438,13 +2438,7 @@ function _excerpt_render_inner_blocks( $parsed_block, $allowed_blocks ) {
  */
 function _excerpt_render_bound_inner_blocks( $parsed_block, $allowed_blocks ) {
 	$skip_disallowed_blocks = static function ( $pre_render, $block ) use ( $allowed_blocks ) {
-		if (
-			false === ( $block['attrs']['metadata']['blockVisibility'] ?? null ) ||
-			! in_array( $block['blockName'], $allowed_blocks, true )
-		) {
-			return '';
-		}
-		return $pre_render;
+		return in_array( $block['blockName'], $allowed_blocks, true ) ? $pre_render : '';
 	};
 
 	add_filter( 'pre_render_block', $skip_disallowed_blocks, 10, 2 );
