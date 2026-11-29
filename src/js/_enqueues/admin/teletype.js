@@ -21,7 +21,7 @@
 		RAIN_SIZE   = 16,   // Glyph size of the falling rain, in pixels.
 		RAIN_SPEED  = 60;   // Milliseconds between rain rows.
 
-	// Half-width katakana and digits.
+	// Katakana and digits.
 	const GLYPHS = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789';
 
 	/**
