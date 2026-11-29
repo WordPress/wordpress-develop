@@ -13,6 +13,16 @@
  * @since 7.3.0
  *
  * @see register_comment_type()
+ *
+ * @phpstan-type Comment_Type_Args array{
+ *     label?:       string,
+ *     labels?:      string[],
+ *     description?: string,
+ *     public?:      bool,
+ *     internal?:    bool,
+ *     _builtin?:    bool,
+ *     ...
+ * }
  */
 #[AllowDynamicProperties]
 final class WP_Comment_Type {
@@ -107,6 +117,8 @@ final class WP_Comment_Type {
 	 * @param string               $comment_type Comment type key.
 	 * @param array<string, mixed> $args         Optional. Array of arguments for registering
 	 *                                           a comment type. Default empty array.
+	 *
+	 * @phpstan-param Comment_Type_Args $args
 	 */
 	public function __construct( string $comment_type, array $args = array() ) {
 		$this->name = $comment_type;
@@ -122,6 +134,8 @@ final class WP_Comment_Type {
 	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $args Array of arguments for registering a comment type.
+	 *
+	 * @phpstan-param Comment_Type_Args $args
 	 */
 	public function set_props( array $args ): void {
 		// Captured before the filters run, so they cannot add or remove built-in status.
@@ -137,6 +151,8 @@ final class WP_Comment_Type {
 		 * @param array  $args         Array of arguments for registering a comment type.
 		 *                             See the register_comment_type() function for accepted arguments.
 		 * @param string $comment_type Comment type key.
+		 *
+		 * @phpstan-param Comment_Type_Args $args
 		 */
 		$args = apply_filters( 'register_comment_type_args', $args, $this->name );
 
@@ -158,6 +174,8 @@ final class WP_Comment_Type {
 		 * @param array  $args         Array of arguments for registering a comment type.
 		 *                             See the register_comment_type() function for accepted arguments.
 		 * @param string $comment_type Comment type key.
+		 *
+		 * @phpstan-param Comment_Type_Args $args
 		 */
 		$args = apply_filters( "register_{$comment_type}_comment_type_args", $args, $this->name );
 
