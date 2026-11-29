@@ -688,12 +688,14 @@ if ( $can_edit_terms ) {
 
 </div><!-- /wrap -->
 
-<?php if ( ! wp_is_mobile() ) : ?>
-<script>
-try{document.forms.addtag['tag-name'].focus();}catch(e){}
-</script>
-	<?php
-endif;
+<?php
+if ( ! wp_is_mobile() ) {
+	wp_print_inline_script_tag(
+		<<<'JS'
+		try{document.forms.addtag['tag-name'].focus();}catch(e){}
+		JS
+	);
+}
 
 $wp_list_table->inline_edit();
 

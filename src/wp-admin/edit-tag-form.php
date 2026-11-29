@@ -311,9 +311,11 @@ do_action( "{$taxonomy}_edit_form", $tag, $taxonomy );
 </form>
 </div>
 
-<?php if ( ! wp_is_mobile() ) : ?>
-<script>
-try{document.forms.edittag.name.focus();}catch(e){}
-</script>
-	<?php
-endif;
+<?php
+if ( ! wp_is_mobile() ) {
+	wp_print_inline_script_tag(
+		<<<'JS'
+		try{document.forms.edittag.name.focus();}catch(e){}
+		JS
+	);
+}
