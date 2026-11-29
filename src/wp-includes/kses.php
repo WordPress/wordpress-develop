@@ -3282,23 +3282,36 @@ function wp_kses_bad_protocol_once2( $scheme, $allowed_protocols ) {
  * Removes image candidates with a disallowed URL protocol from a `srcset` value.
  *
  * A `srcset` attribute holds a comma-separated list of image candidate strings,
- * each a URL optionally followed by whitespace and width or density descriptors,
- * for example `small.jpg 480w, large.jpg 1024w`. The value is split into candidates
- * following the HTML specification's srcset parsing algorithm, so a comma only
- * separates candidates when it ends a URL or its descriptors; a comma inside a URL,
- * as produced by image CDN resizers, belongs to the URL.
+ * each a URL optionally followed by whitespace and width or density descriptors.
+ * The value is split into candidates following the HTML specification's srcset
+ * parsing algorithm.
  *
- * Each URL is checked with {@see wp_kses_bad_protocol()}. A candidate whose URL that
- * check would change is removed in full, descriptors included, because stripping a
- * scheme and keeping the rest would rewrite the URL rather than remove it, and
- * descriptors left behind would be read as the next candidate's URL. As in
- * {@see esc_url()}, a URL starting with `/` cannot carry a scheme and is kept as is.
+ * Each URL is checked with {@see wp_kses_bad_protocol()}, and if that sanitization
+ * would produce a different URL, it is rejected and its entire image candidate
+ * string is removed from the `srcset`. As in {@see esc_url()}, a URL starting with
+ * `/` cannot carry a scheme and is kept as is. Descriptors are not validated.
+ *
+ * The remaining candidates are rejoined with `, `, so whitespace around them and
+ * empty candidates do not survive into the result.
+ *
+ * Example:
+ *
+ *     // A candidate with a disallowed protocol is removed.
+ *     'a.jpg 1x, c.jpg 3x' === wp_kses_sanitize_srcset( 'a.jpg 1x, javascript:alert(1) 2x, c.jpg 3x', $protocols );
+ *
+ *     // A comma inside a URL is part of the URL.
+ *     'https://cdn.example/w=400,q=80/a.jpg 400w' === wp_kses_sanitize_srcset( 'https://cdn.example/w=400,q=80/a.jpg 400w', $protocols );
+ *
+ *     // A comma inside parentheses in the descriptors is part of the descriptors.
+ *     'a.jpg 1x(,), b.jpg 2x' === wp_kses_sanitize_srcset( 'a.jpg 1x(,),b.jpg 2x', $protocols );
+ *
+ *     // Separators are normalized.
+ *     'a.jpg 1x, b.jpg 2x' === wp_kses_sanitize_srcset( " a.jpg 1x ,,\n b.jpg 2x ", $protocols );
  *
  * The value must be decoded attribute text, as returned by
  * {@see WP_HTML_Tag_Processor::get_attribute()}, not raw HTML containing character
  * references. The returned value is decoded text too; callers writing it back into
- * HTML must escape it. When every candidate is allowed, the input is returned
- * unchanged. Otherwise the remaining candidates are rejoined with `, `.
+ * HTML must escape it.
  *
  * @since 7.2.0
  *
@@ -3312,19 +3325,7 @@ function wp_kses_sanitize_srcset( string $srcset, array $allowed_protocols ): st
 	$whitespace = " \t\f\r\n";
 	$length     = strlen( $srcset );
 	$at         = 0;
-	$result     = '';
-
-	/*
-	 * Candidates are only copied once one has to be removed. Until then the
-	 * scan allocates nothing but the URLs it checks, and an all-allowed value
-	 * is returned as the very string that was passed in.
-	 *
-	 * On the first removal the scan restarts to rebuild the output; candidates
-	 * before `$checked_until` passed their check in the first pass and are not
-	 * checked again.
-	 */
-	$rebuild       = false;
-	$checked_until = 0;
+	$kept       = array();
 
 	while ( $at < $length ) {
 		$at += strspn( $srcset, "{$whitespace},", $at );
@@ -3338,35 +3339,32 @@ function wp_kses_sanitize_srcset( string $srcset, array $allowed_protocols ): st
 		$url          = rtrim( substr( $srcset, $at, $url_length ), ',' );
 		$at          += $url_length;
 
-		// A URL ended by a comma has no descriptors; otherwise they run to the next comma.
+		/*
+		 * A URL ended by a comma has no descriptors. Otherwise they run to the next
+		 * comma outside parentheses, or to the end when a parenthesis is left open.
+		 */
 		if ( strlen( $url ) === $url_length ) {
-			$at              += strcspn( $srcset, ',', $at );
-			$candidate_length = $at - $candidate_at;
-		} else {
-			$candidate_length = strlen( $url );
-		}
+			while ( $at < $length ) {
+				$at += strcspn( $srcset, ',(', $at );
+				if ( $at >= $length || ',' === $srcset[ $at ] ) {
+					break;
+				}
 
-		if ( $rebuild && $candidate_at < $checked_until ) {
-			$is_allowed = true;
-		} else {
-			$is_allowed = '/' === $url[0] || 0 === strcasecmp( wp_kses_bad_protocol( $url, $allowed_protocols ), $url );
-		}
-
-		if ( $rebuild ) {
-			if ( $is_allowed ) {
-				$result .= ( '' === $result ? '' : ', ' ) . rtrim( substr( $srcset, $candidate_at, $candidate_length ), $whitespace );
+				$closing_at = strpos( $srcset, ')', $at );
+				$at         = false === $closing_at ? $length : $closing_at + 1;
 			}
-			continue;
+			$candidate = substr( $srcset, $candidate_at, $at - $candidate_at );
+		} else {
+			$candidate = $url;
 		}
 
-		if ( ! $is_allowed ) {
-			$rebuild       = true;
-			$checked_until = $candidate_at;
-			$at            = 0;
+		// The comparison ignores case because wp_kses_bad_protocol() lowercases an allowed scheme.
+		if ( '/' === $url[0] || 0 === strcasecmp( wp_kses_bad_protocol( $url, $allowed_protocols ), $url ) ) {
+			$kept[] = rtrim( $candidate, $whitespace );
 		}
 	}
 
-	return $rebuild ? $result : $srcset;
+	return implode( ', ', $kept );
 }
 
 /**
