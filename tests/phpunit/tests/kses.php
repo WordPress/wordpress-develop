@@ -3005,7 +3005,7 @@ HTML;
 	 * @param string $html          Input HTML.
 	 * @param string $expected      Expected output.
 	 */
-	public function test_srcset_is_sanitized_by_element( bool $legacy_parser, string $html, string $expected ) {
+	public function test_srcset_is_sanitized_by_element( bool $legacy_parser, string $html, string $expected ): void {
 		if ( $legacy_parser ) {
 			add_filter( 'wp_kses_force_legacy_parser', '__return_true' );
 		}
@@ -3031,7 +3031,7 @@ HTML;
 	 *
 	 * @return array<string, array{bool, string, string}>
 	 */
-	public function data_srcset_is_sanitized_by_element() {
+	public function data_srcset_is_sanitized_by_element(): array {
 		$cases = array(
 			'allowed candidates are kept'               => array(
 				'<img src="a.jpg" srcset="a.jpg 1x, https://example.com/b.jpg 2x">',
@@ -3086,10 +3086,14 @@ HTML;
 	 * @param string $input    Attribute as written.
 	 * @param string $expected Filtered attribute.
 	 */
-	public function test_one_attr_sanitizes_srcset( string $element, string $input, string $expected ) {
+	public function test_one_attr_sanitizes_srcset( string $element, string $input, string $expected ): void {
 		add_filter(
 			'wp_kses_allowed_html',
-			static function ( $tags ) {
+			/**
+			 * @param array<string, array<string, bool>> $tags
+			 * @return array<string, array<string, bool>>
+			 */
+			static function ( array $tags ): array {
 				$tags['img']['srcset']  = true;
 				$tags['span']['srcset'] = true;
 				return $tags;
@@ -3102,7 +3106,7 @@ HTML;
 	/**
 	 * @return array<string, array{string, string, string}>
 	 */
-	public function data_one_attr_sanitizes_srcset() {
+	public function data_one_attr_sanitizes_srcset(): array {
 		return array(
 			'allowed candidates are kept'             => array(
 				'img',

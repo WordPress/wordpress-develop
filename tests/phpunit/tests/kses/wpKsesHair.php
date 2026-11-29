@@ -1120,8 +1120,8 @@ class Tests_Kses_WpKsesHair extends WP_UnitTestCase {
 	 * @param string $element  Element passed to wp_kses_hair().
 	 * @param string $expected Expected srcset value.
 	 */
-	public function test_srcset_is_sanitized_for_image_elements( string $element, string $expected ) {
-		$result = wp_kses_hair( 'srcset="a.jpg 1x, javascript:alert(1) 2x"', $this->allowed_protocols, $element );
+	public function test_srcset_is_sanitized_for_image_elements( string $element, string $expected ): void {
+		$result = wp_kses_hair( 'srcset="a.jpg 1x, javascript:alert(1) 2x"', wp_allowed_protocols(), $element );
 
 		$this->assertSame( $expected, $result['srcset']['value'] );
 		$this->assertSame( "srcset=\"{$expected}\"", $result['srcset']['whole'] );
@@ -1130,7 +1130,7 @@ class Tests_Kses_WpKsesHair extends WP_UnitTestCase {
 	/**
 	 * @return array<string, array{string, string}>
 	 */
-	public function data_srcset_is_sanitized_for_image_elements() {
+	public function data_srcset_is_sanitized_for_image_elements(): array {
 		return array(
 			'img'               => array( 'img', 'a.jpg 1x' ),
 			'source'            => array( 'source', 'a.jpg 1x' ),
@@ -1144,8 +1144,8 @@ class Tests_Kses_WpKsesHair extends WP_UnitTestCase {
 	 * @ticket 29807
 	 * @covers wp_kses_hair
 	 */
-	public function test_single_url_attributes_are_sanitized_regardless_of_element() {
-		$result = wp_kses_hair( 'href="javascript:alert(1)"', $this->allowed_protocols, 'span' );
+	public function test_single_url_attributes_are_sanitized_regardless_of_element(): void {
+		$result = wp_kses_hair( 'href="javascript:alert(1)"', wp_allowed_protocols(), 'span' );
 
 		$this->assertSame( 'alert(1)', $result['href']['value'] );
 	}
