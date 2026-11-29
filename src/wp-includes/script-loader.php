@@ -3991,18 +3991,18 @@ function wp_enqueue_command_palette_assets() {
 						/* translators: Easter egg trigger, typed into the command palette. Case, spaces and punctuation are ignored. Feel free to pick a phrase loved by your local community. See https://core.trac.wordpress.org/ticket/65907 */
 						'trigger'   => _x( 'Code is poetry', 'easter egg trigger' ),
 						/* translators: Accessible name of the easter egg dialog. See https://core.trac.wordpress.org/ticket/65907 */
-						'label'     => __( 'A WordPress easter egg. Press Escape to leave.' ),
+						'label'     => _x( 'A WordPress easter egg. Press Escape to leave.', 'easter egg' ),
 						/* translators: Button that closes the easter egg. See https://core.trac.wordpress.org/ticket/65907 */
-						'exit'      => __( 'Exit' ),
+						'exit'      => _x( 'Exit', 'easter egg' ),
 						/* translators: Read aloud to screen readers when the easter egg screen goes black and Matrix-style code rain starts. See https://core.trac.wordpress.org/ticket/65907 */
-						'rain'      => __( 'The screen goes black. Green code rains down it.' ),
+						'rain'      => _x( 'The screen goes black. Green code rains down it.', 'easter egg' ),
 						'actOne'    => array(
 							/* translators: Easter egg, typed out like a computer terminal. See https://core.trac.wordpress.org/ticket/65907 */
-							__( 'Self-reference detected.' ),
+							_x( 'Self-reference detected.', 'easter egg' ),
 							/* translators: Easter egg, typed out like a computer terminal. See https://core.trac.wordpress.org/ticket/65907 */
-							__( 'Initiating infinite loop eschewal protocol.' ),
+							_x( 'Initiating infinite loop eschewal protocol.', 'easter egg' ),
 							/* translators: Easter egg, typed out like a computer terminal. The 3 starts a countdown that continues 2, 1. See https://core.trac.wordpress.org/ticket/65907 */
-							__( 'Running a routine maintenance cycle. Back in... 3' ),
+							_x( 'Running a routine maintenance cycle. Back in... 3', 'easter egg' ),
 						),
 						'countdown' => array(
 							/* translators: Easter egg countdown, typed after "Back in... 3". Translate only if your locale writes numbers with other digits. See https://core.trac.wordpress.org/ticket/65907 */
@@ -4012,11 +4012,11 @@ function wp_enqueue_command_palette_assets() {
 						),
 						'actTwo'    => array(
 							/* translators: %s: User display name. Easter egg quoting The Matrix (1999); use the line from your local release of the film if there is one. See https://core.trac.wordpress.org/ticket/65907 */
-							__( 'Wake up, %s...' ),
+							_x( 'Wake up, %s...', 'easter egg' ),
 							/* translators: Easter egg quoting The Matrix (1999); use the line from your local release of the film if there is one. See https://core.trac.wordpress.org/ticket/65907 */
-							__( 'The Matrix has you...' ),
+							_x( 'The Matrix has you...', 'easter egg' ),
 							/* translators: Easter egg quoting The Matrix (1999); use the line from your local release of the film if there is one. See https://core.trac.wordpress.org/ticket/65907 */
-							__( 'Follow the white rabbit.' ),
+							_x( 'Follow the white rabbit.', 'easter egg' ),
 						),
 					),
 				),
