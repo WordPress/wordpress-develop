@@ -3017,7 +3017,7 @@ HTML;
 		$this->assertStringNotContainsString( '<script', $result );
 		$this->assertStringContainsString( 'page', $result );
 		$this->assertStringContainsString( '&amp; title', $result );
-		$this->assertStringContainsString( 'alert(1)', $result );
+		$this->assertStringNotContainsString( 'alert(1)', $result );
 	}
 
 	/**
