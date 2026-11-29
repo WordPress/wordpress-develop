@@ -2481,7 +2481,7 @@ function the_block_editor_meta_boxes() {
 	 * will not be printed again after this point.
 	 */
 	if ( wp_script_is( 'wp-edit-post', 'done' ) ) {
-		printf( "<script>\n%s\n</script>\n", trim( $script ) );
+		wp_print_inline_script_tag( $script );
 	}
 
 	/*
@@ -2491,19 +2491,26 @@ function the_block_editor_meta_boxes() {
 	$enable_custom_fields = (bool) get_user_meta( get_current_user_id(), 'enable_custom_fields', true );
 
 	if ( $enable_custom_fields ) {
-		$script = "( function( $ ) {
-			if ( $('#postcustom').length ) {
-				$( '#the-list' ).wpList( {
-					addBefore: function( s ) {
-						s.data += '&post_id=$post->ID';
-						return s;
-					},
-					addAfter: function() {
-						$('table#list-table').show();
-					}
-				});
+		$js_function = <<<'JS'
+			( $, postId ) => {
+				if ( $('#postcustom').length ) {
+					$( '#the-list' ).wpList( {
+						addBefore: function( s ) {
+							s.data += '&post_id=' + postId;
+							return s;
+						},
+						addAfter: function() {
+							$('table#list-table').show();
+						}
+					});
+				}
 			}
-		} )( jQuery );";
+			JS;
+		$script      = sprintf(
+			'( %s )( jQuery, %s );',
+			$js_function,
+			wp_json_encode( $post->ID, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
+		);
 		wp_enqueue_script( 'wp-lists' );
 		wp_add_inline_script( 'wp-lists', $script );
 	}
@@ -2513,43 +2520,45 @@ function the_block_editor_meta_boxes() {
 	 *
 	 * The logic is very similar to that provided by post.js for the classic editor.
 	 */
-	$script = "( function( $ ) {
-		var check, timeout;
+	$script = <<<'JS'
+		( function( $ ) {
+			var check, timeout;
 
-		function schedule() {
-			check = false;
-			window.clearTimeout( timeout );
-			timeout = window.setTimeout( function() { check = true; }, 300000 );
-		}
-
-		$( document ).on( 'heartbeat-send.wp-refresh-nonces', function( e, data ) {
-			var post_id, \$authCheck = $( '#wp-auth-check-wrap' );
-
-			if ( check || ( \$authCheck.length && ! \$authCheck.hasClass( 'hidden' ) ) ) {
-				if ( ( post_id = $( '#post_ID' ).val() ) && $( '#_wpnonce' ).val() ) {
-					data['wp-refresh-metabox-loader-nonces'] = {
-						post_id: post_id
-					};
-				}
+			function schedule() {
+				check = false;
+				window.clearTimeout( timeout );
+				timeout = window.setTimeout( function() { check = true; }, 300000 );
 			}
-		}).on( 'heartbeat-tick.wp-refresh-nonces', function( e, data ) {
-			var nonces = data['wp-refresh-metabox-loader-nonces'];
 
-			if ( nonces ) {
-				if ( nonces.replace ) {
-					if ( nonces.replace.metabox_loader_nonce && window._wpMetaBoxUrl && wp.url ) {
-						window._wpMetaBoxUrl= wp.url.addQueryArgs( window._wpMetaBoxUrl, { 'meta-box-loader-nonce': nonces.replace.metabox_loader_nonce } );
-					}
+			$( document ).on( 'heartbeat-send.wp-refresh-nonces', function( e, data ) {
+				var post_id, $authCheck = $( '#wp-auth-check-wrap' );
 
-					if ( nonces.replace._wpnonce ) {
-						$( '#_wpnonce' ).val( nonces.replace._wpnonce );
+				if ( check || ( $authCheck.length && ! $authCheck.hasClass( 'hidden' ) ) ) {
+					if ( ( post_id = $( '#post_ID' ).val() ) && $( '#_wpnonce' ).val() ) {
+						data['wp-refresh-metabox-loader-nonces'] = {
+							post_id: post_id
+						};
 					}
 				}
-			}
-		}).ready( function() {
-			schedule();
-		});
-	} )( jQuery );";
+			}).on( 'heartbeat-tick.wp-refresh-nonces', function( e, data ) {
+				var nonces = data['wp-refresh-metabox-loader-nonces'];
+
+				if ( nonces ) {
+					if ( nonces.replace ) {
+						if ( nonces.replace.metabox_loader_nonce && window._wpMetaBoxUrl && wp.url ) {
+							window._wpMetaBoxUrl= wp.url.addQueryArgs( window._wpMetaBoxUrl, { 'meta-box-loader-nonce': nonces.replace.metabox_loader_nonce } );
+						}
+
+						if ( nonces.replace._wpnonce ) {
+							$( '#_wpnonce' ).val( nonces.replace._wpnonce );
+						}
+					}
+				}
+			}).ready( function() {
+				schedule();
+			});
+		} )( jQuery );
+		JS;
 	wp_add_inline_script( 'heartbeat', $script );
 
 	// Reset meta box data.
