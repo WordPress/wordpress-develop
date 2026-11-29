@@ -1949,9 +1949,7 @@ class WP_Theme_JSON {
 					$style_selectors = $block_metadata['styleVariations'] ?? array();
 
 					foreach ( $registered_styles[ $block_name ] as $block_style ) {
-						if ( ! isset( $style_selectors[ $block_style['name'] ] ) ) {
-							$style_selectors[ $block_style['name'] ] = static::get_block_style_variation_selector( $block_style['name'], $block_metadata['selector'] );
-						}
+						$style_selectors[ $block_style['name'] ] ??= static::get_block_style_variation_selector( $block_style['name'], $block_metadata['selector'] );
 					}
 
 					static::$blocks_metadata[ $block_name ]['styleVariations'] = $style_selectors;
@@ -2285,7 +2283,7 @@ class WP_Theme_JSON {
 				$custom_block_css = $this->theme_json['styles']['blocks'][ $name ]['css'] ?? null;
 				if ( $custom_block_css ) {
 					$selector    = static::$blocks_metadata[ $name ]['selector'];
-					$stylesheet .= $this->process_blocks_custom_css( $custom_block_css, $selector );
+					$stylesheet .= static::process_blocks_custom_css( $custom_block_css, $selector );
 				}
 			}
 		}
@@ -4204,7 +4202,7 @@ class WP_Theme_JSON {
 
 				// Store custom CSS for the style variation.
 				if ( isset( $style_variation_node['css'] ) ) {
-					$style_variation_custom_css[ $style_variation['selector'] ] = $this->process_blocks_custom_css( $style_variation_node['css'], $variation_css_selector );
+					$style_variation_custom_css[ $style_variation['selector'] ] = static::process_blocks_custom_css( $style_variation_node['css'], $variation_css_selector );
 				}
 
 				// Store variation metadata and node for layout styles generation.
@@ -4536,7 +4534,7 @@ class WP_Theme_JSON {
 		// 7. Generate and append any custom CSS rules.
 		if ( isset( $node['css'] ) && ! $is_root_selector ) {
 			$css_selector = $css_feature_selector ?? $selector;
-			$block_rules .= $this->process_blocks_custom_css( $node['css'], $css_selector );
+			$block_rules .= static::process_blocks_custom_css( $node['css'], $css_selector );
 		}
 
 		// 8. Wrap the entire block output in a media query if this is a responsive node.
@@ -5862,9 +5860,18 @@ class WP_Theme_JSON {
 				break;
 			}
 
+			if ( $below_midpoint_count === $steps_mid_point - 1 ) {
+				$name = __( 'Small' );
+			} else {
+				$name = sprintf(
+					/* translators: %s: Digit to indicate multiple of sizing, eg. 2X-Small. */
+					__( '%sX-Small' ),
+					(string) $x_small_count
+				);
+			}
+
 			$below_sizes[] = array(
-				/* translators: %s: Digit to indicate multiple of sizing, eg. 2X-Small. */
-				'name' => $below_midpoint_count === $steps_mid_point - 1 ? __( 'Small' ) : sprintf( __( '%sX-Small' ), (string) $x_small_count ),
+				'name' => $name,
 				'slug' => (string) $slug,
 				'size' => round( $current_step, 2 ) . $unit,
 			);
@@ -5899,9 +5906,18 @@ class WP_Theme_JSON {
 				? $current_step + $spacing_scale['increment']
 				: ( $spacing_scale['increment'] >= 1 ? $current_step * $spacing_scale['increment'] : $current_step / $spacing_scale['increment'] );
 
+			if ( 0 === $above_midpoint_count ) {
+				$name = __( 'Large' );
+			} else {
+				$name = sprintf(
+					/* translators: %s: Digit to indicate multiple of sizing, eg. 2X-Large. */
+					__( '%sX-Large' ),
+					(string) $x_large_count
+				);
+			}
+
 			$above_sizes[] = array(
-				/* translators: %s: Digit to indicate multiple of sizing, eg. 2X-Large. */
-				'name' => 0 === $above_midpoint_count ? __( 'Large' ) : sprintf( __( '%sX-Large' ), (string) $x_large_count ),
+				'name' => $name,
 				'slug' => (string) $slug,
 				'size' => round( $current_step, 2 ) . $unit,
 			);
