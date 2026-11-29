@@ -18,13 +18,13 @@
 	}
 
 	/**
-	 * Lowercases text and strips its whitespace and punctuation.
+	 * Lowercases text and strips its whitespace and punctuation, in any script.
 	 *
 	 * @param {string} value Text to normalize.
 	 * @return {string} Normalized text.
 	 */
 	const normalize = ( value ) =>
-		value.toLowerCase().replace( /[\s!-\/:-@\[-`{-~　-〿！-／]/g, '' );
+		value.normalize( 'NFKC' ).toLowerCase().replace( /[\s\p{P}]/gu, '' );
 
 	const { name, src, i18n } = settings;
 	const trigger = normalize( i18n.trigger || '' );
