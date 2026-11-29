@@ -3145,7 +3145,7 @@ HTML;
 	 * @param string $html          Input HTML.
 	 * @param string $expected      Expected output.
 	 */
-	public function test_responsive_image_markup_in_post_content( bool $legacy_parser, string $html, string $expected ) {
+	public function test_responsive_image_markup_in_post_content( bool $legacy_parser, string $html, string $expected ): void {
 		if ( $legacy_parser ) {
 			add_filter( 'wp_kses_force_legacy_parser', '__return_true' );
 		}
@@ -3158,7 +3158,7 @@ HTML;
 	 *
 	 * @return array<string, array{bool, string, string}>
 	 */
-	public function data_responsive_image_markup_in_post_content() {
+	public function data_responsive_image_markup_in_post_content(): array {
 		$cdn_url = 'https://resizer.example/cdn-cgi/image/format=auto,onerror=redirect,quality=80,width=%d,height=%d,dpr=1,fit=crop,gravity=0.5x0.5/https://bucket.example/img.jpg';
 
 		$cases = array(
@@ -3220,7 +3220,7 @@ HTML;
 	/**
 	 * @ticket 29807
 	 */
-	public function test_one_attr_allows_img_srcset_in_post_content() {
+	public function test_one_attr_allows_img_srcset_in_post_content(): void {
 		$this->assertSame( 'srcset="a.jpg 1x, b.jpg 2x"', wp_kses_one_attr( 'srcset="a.jpg 1x, b.jpg 2x"', 'img' ) );
 		$this->assertSame( 'srcset="a.jpg 1x"', wp_kses_one_attr( 'srcset="a.jpg 1x, javascript:alert(1) 2x"', 'img' ) );
 		$this->assertSame( 'sizes="(max-width: 600px) 100vw, 50vw"', wp_kses_one_attr( 'sizes="(max-width: 600px) 100vw, 50vw"', 'img' ) );
