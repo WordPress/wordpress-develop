@@ -460,19 +460,19 @@ switch ( $step ) {
 <textarea id="wp-config" cols="98" rows="15" class="code" readonly="readonly" aria-describedby="wp-config-description"><?php echo $config_text; ?></textarea>
 <p><?php _e( 'After you&#8217;ve done that, click &#8220;Run the installation&#8221;.' ); ?></p>
 <p class="step"><a href="<?php echo $install; ?>" class="button button-large"><?php _e( 'Run the installation' ); ?></a></p>
-<?php
-wp_print_inline_script_tag(
-	<<<'JS'
-	(function(){
-	if ( ! /iPad|iPod|iPhone/.test( navigator.userAgent ) ) {
-		var el = document.getElementById('wp-config');
-		el.focus();
-		el.select();
-	}
-	})();
-	JS
-);
-?>
+			<?php
+			wp_print_inline_script_tag(
+				<<<'JS'
+				(function(){
+				if ( ! /iPad|iPod|iPhone/.test( navigator.userAgent ) ) {
+					var el = document.getElementById('wp-config');
+					el.focus();
+					el.select();
+				}
+				})();
+				JS
+			);
+			?>
 			<?php
 		else :
 			/*
