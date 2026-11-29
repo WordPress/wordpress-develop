@@ -319,7 +319,7 @@ jobs:
         # slow-test signal is advisory only.
         if: >-
           ${{
-            ! cancelled() && inputs.report && inputs.php == '8.5' &&
+            ! cancelled() && inputs.report && inputs.php == '8.6' &&
             ( github.event_name == 'pull_request' ||
               ( github.event_name == 'push' && github.ref == 'refs/heads/trunk' ) )
           }}
@@ -340,7 +340,7 @@ jobs:
         if: |
           github.event_name == 'push' &&
           github.ref == 'refs/heads/trunk' &&
-          inputs.php == '8.5' &&
+          inputs.php == '8.6' &&
           inputs.report
         env:
           CODEVITALS_PROJECT_TOKEN: ${{ secrets.CODEVITALS_PROJECT_TOKEN }}
