@@ -85,6 +85,7 @@ class Tests_Kses_WpKsesSanitizeSrcset extends WP_UnitTestCase {
 			'empty candidate with whitespace'    => array( 'image1.jpg 1x, , image2.jpg 2x', 'image1.jpg 1x, image2.jpg 2x' ),
 			'trailing comma'                     => array( 'image1.jpg 1x, image2.jpg 2x,', 'image1.jpg 1x, image2.jpg 2x' ),
 			'leading comma'                      => array( ', image1.jpg 1x', 'image1.jpg 1x' ),
+			'comma after descriptor parentheses' => array( 'a.jpg 1x(,),b.jpg 2x', 'a.jpg 1x(,), b.jpg 2x' ),
 		);
 	}
 

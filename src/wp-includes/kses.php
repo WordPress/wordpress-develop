@@ -3234,25 +3234,26 @@ function wp_kses_bad_protocol_once2( $scheme, $allowed_protocols ) {
  * A `srcset` attribute holds a comma-separated list of image candidate strings,
  * each a URL optionally followed by whitespace and width or density descriptors.
  * The value is split into candidates following the HTML specification's srcset
- * parsing algorithm, so a comma only separates candidates when it ends a URL or
- * its descriptors. A comma inside a URL, as produced by image CDN resizers, belongs
- * to the URL, and one inside parentheses in the descriptors belongs to the descriptors.
+ * parsing algorithm.
  *
- * Each URL is checked with {@see wp_kses_bad_protocol()}. A candidate whose URL that
- * check would alter is removed whole, descriptors included. As in {@see esc_url()},
- * a URL starting with `/` cannot carry a scheme and is kept as is. Descriptors are
- * not validated.
+ * Each URL is checked with {@see wp_kses_bad_protocol()}, and if that sanitization
+ * would produce a different URL, it is rejected and its entire image candidate
+ * string is removed from the `srcset`. As in {@see esc_url()}, a URL starting with
+ * `/` cannot carry a scheme and is kept as is. Descriptors are not validated.
  *
  * The remaining candidates are rejoined with `, `, so whitespace around them and
  * empty candidates do not survive into the result.
  *
  * Example:
  *
- *     // A candidate with a disallowed protocol is removed in full.
+ *     // A candidate with a disallowed protocol is removed.
  *     'a.jpg 1x, c.jpg 3x' === wp_kses_sanitize_srcset( 'a.jpg 1x, javascript:alert(1) 2x, c.jpg 3x', $protocols );
  *
- *     // A comma inside the URL does not end the candidate.
+ *     // A comma inside a URL is part of the URL.
  *     'https://cdn.example/w=400,q=80/a.jpg 400w' === wp_kses_sanitize_srcset( 'https://cdn.example/w=400,q=80/a.jpg 400w', $protocols );
+ *
+ *     // A comma inside parentheses in the descriptors is part of the descriptors.
+ *     'a.jpg 1x(,), b.jpg 2x' === wp_kses_sanitize_srcset( 'a.jpg 1x(,),b.jpg 2x', $protocols );
  *
  *     // Separators are normalized.
  *     'a.jpg 1x, b.jpg 2x' === wp_kses_sanitize_srcset( " a.jpg 1x ,,\n b.jpg 2x ", $protocols );
@@ -3307,6 +3308,7 @@ function wp_kses_sanitize_srcset( string $srcset, array $allowed_protocols ): st
 			$candidate = $url;
 		}
 
+		// The comparison ignores case because wp_kses_bad_protocol() lowercases an allowed scheme.
 		if ( '/' === $url[0] || 0 === strcasecmp( wp_kses_bad_protocol( $url, $allowed_protocols ), $url ) ) {
 			$kept[] = rtrim( $candidate, $whitespace );
 		}
