@@ -122,6 +122,7 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 				)
 			);
 		}
+		wp_set_current_user( 0 );
 	}
 
 	public static function wpTearDownAfterClass() {
