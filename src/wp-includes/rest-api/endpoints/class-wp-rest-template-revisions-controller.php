@@ -153,6 +153,41 @@ class WP_REST_Template_Revisions_Controller extends WP_REST_Revisions_Controller
 				'schema' => array( $this, 'get_public_item_schema' ),
 			)
 		);
+
+		register_rest_route(
+			$this->namespace,
+			sprintf(
+				'/%s/(?P<parent>%s%s)/%s/%s/restore',
+				$this->parent_base,
+				/*
+				 * Matches theme's directory: `/themes/<subdirectory>/<theme>/` or `/themes/<theme>/`.
+				 * Excludes invalid directory name characters: `/:<>*?"|`.
+				 */
+				'([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)',
+				// Matches the template name.
+				'[\/\w%-]+',
+				$this->rest_base,
+				'(?P<id>[\d]+)'
+			),
+			array(
+				'args' => array(
+					'parent' => array(
+						'description'       => __( 'The id of a template' ),
+						'type'              => 'string',
+						'sanitize_callback' => array( $this->parent_controller, '_sanitize_template_id' ),
+					),
+					'id'     => array(
+						'description' => __( 'Unique identifier for the revision.' ),
+						'type'        => 'integer',
+					),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'restore_item' ),
+					'permission_callback' => array( $this, 'restore_item_permissions_check' ),
+				),
+			)
+		);
 	}
 
 	/**
@@ -185,6 +220,31 @@ class WP_REST_Template_Revisions_Controller extends WP_REST_Revisions_Controller
 		}
 
 		return get_post( $template->wp_id );
+	}
+
+	/**
+	 * Prepares the template of a restored revision as its own endpoint returns it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int             $parent_id      ID of the restored post.
+	 * @param WP_REST_Request $request        The restore request.
+	 * @param WP_REST_Request $parent_request Request to prepare the template with.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
+	 */
+	protected function prepare_restored_parent_for_response( $parent_id, $request, $parent_request ) {
+		$template_id = $request['parent'];
+		$template    = is_string( $template_id ) ? get_block_template( $template_id, $this->parent_post_type ) : null;
+
+		if ( ! $template ) {
+			return new WP_Error(
+				'rest_post_invalid_parent',
+				__( 'Invalid template parent ID.' ),
+				array( 'status' => WP_Http::NOT_FOUND )
+			);
+		}
+
+		return rest_ensure_response( $this->parent_controller->prepare_item_for_response( $template, $parent_request ) );
 	}
 
 	/**
