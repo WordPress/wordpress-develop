@@ -654,7 +654,7 @@ function _wp_exclude_internal_comment_types( $excluded_types ): array {
  * @return bool Whether the comment type is registered.
  */
 function comment_type_exists( $comment_type ): bool {
-	return (bool) get_comment_type_object( $comment_type );
+	return get_comment_type_object( $comment_type ) instanceof WP_Comment_Type;
 }
 
 /**
