@@ -591,14 +591,10 @@ function unregister_comment_type( string $comment_type ) {
  * @param string $comment_type The name of a registered comment type.
  * @return WP_Comment_Type|null WP_Comment_Type object if it exists, null otherwise.
  */
-function get_comment_type_object( $comment_type ): ?WP_Comment_Type {
+function get_comment_type_object( string $comment_type ): ?WP_Comment_Type {
 	global $wp_comment_types;
 
-	if ( ! is_scalar( $comment_type ) || empty( $wp_comment_types[ $comment_type ] ) ) {
-		return null;
-	}
-
-	return $wp_comment_types[ $comment_type ];
+	return $wp_comment_types[ $comment_type ] ?? null;
 }
 
 /**

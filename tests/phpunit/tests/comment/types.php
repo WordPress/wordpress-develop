@@ -467,15 +467,6 @@ class Tests_Comment_Types extends WP_UnitTestCase {
 	/**
 	 * @ticket 35214
 	 *
-	 * @covers ::get_comment_type_object
-	 */
-	public function test_get_comment_type_object_with_non_scalar_returns_null(): void {
-		$this->assertNull( get_comment_type_object( array() ) ); // @phpstan-ignore argument.type (Intentionally passing a non-scalar value.)
-	}
-
-	/**
-	 * @ticket 35214
-	 *
 	 * @covers ::create_initial_comment_types
 	 */
 	public function test_create_initial_comment_types_is_idempotent(): void {
