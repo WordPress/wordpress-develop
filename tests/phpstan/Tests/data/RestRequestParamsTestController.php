@@ -220,6 +220,22 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 						'sanitize_callback' => array( $this, 'sanitize_slug' ),
 					),
 				),
+				'state'    => array(
+					'type'        => 'string',
+					'enum'        => array( 'on', 'off' ),
+					'context'     => array( 'view' ),
+					'arg_options' => array(
+						'validate_callback' => array( $this, 'validate_state' ),
+					),
+				),
+				'level'    => array(
+					'type'        => array( 'integer', 'string' ),
+					'minimum'     => 1,
+					'context'     => array( 'view' ),
+					'arg_options' => array(
+						'validate_callback' => null,
+					),
+				),
 				'email'    => array(
 					'type'        => 'string',
 					'context'     => array( 'view' ),
@@ -343,6 +359,16 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 	}
 
 	/**
+	 * Validates a state, though not against its schema.
+	 *
+	 * @param mixed $value Value.
+	 * @return bool Whether it is valid.
+	 */
+	public function validate_state( $value ): bool {
+		return true;
+	}
+
+	/**
 	 * Sanitizes an email, or refuses it.
 	 *
 	 * @param mixed $value Value.
@@ -411,6 +437,9 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 		assertType( 'non-empty-string|null', $request['slug'] );
 		// A WP_Error from the sanitize callback refuses the request.
 		assertType( 'string|null', $request['email'] );
+		// Not validated against the schema, so only cast to its type, and not in its enum or above its minimum.
+		assertType( 'string|null', $request['state'] );
+		assertType( 'int|string|null', $request['level'] );
 		// Validated, but left unsanitized.
 		assertType( 'mixed', $request['raw'] );
 		// Read-only, so not an arg.

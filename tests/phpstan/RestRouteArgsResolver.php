@@ -1729,7 +1729,8 @@ final class RestRouteArgsResolver {
 		if ( 1 === count( $names ) ) {
 			$name = $names[0]->getValue();
 			if ( in_array( $name, self::SCHEMA_SANITIZE_CALLBACKS, true ) ) {
-				return $this->getSchemaType( $arg );
+				// rest_parse_request_arg() validates before it sanitizes; rest_sanitize_request_arg() only sanitizes.
+				return $this->getSchemaType( $arg, 'rest_parse_request_arg' === $name || $this->isValidatedAgainstSchema( $arg ) );
 			}
 
 			// absint() leaves a value that validated as a non-negative integer as it was, cast to int.
@@ -1799,12 +1800,18 @@ final class RestRouteArgsResolver {
 	}
 
 	/**
-	 * Gets the type rest_sanitize_value_from_schema() returns for a value that validated.
+	 * Gets the type rest_sanitize_value_from_schema() returns for a value.
 	 *
-	 * @param ConstantArrayType $schema The schema.
+	 * A value that was not validated against the schema is only cast to the type the
+	 * schema names, since sanitization enforces none of its other keywords, such as
+	 * `enum`, `minimum`, `minLength`, or `required`. A value matched against `anyOf`
+	 * or `oneOf` is validated against the schema it matches, by the matching itself.
+	 *
+	 * @param ConstantArrayType $schema    The schema.
+	 * @param bool              $validated Whether the value was validated against the schema.
 	 * @return Type|null The type, or null when it is not known.
 	 */
-	private function getSchemaType( ConstantArrayType $schema ): ?Type {
+	private function getSchemaType( ConstantArrayType $schema, bool $validated = true ): ?Type {
 		foreach ( array( 'anyOf', 'oneOf' ) as $keyword ) {
 			$sub_schemas = self::getOffset( $schema, $keyword );
 			if ( null === $sub_schemas ) {
@@ -1826,9 +1833,11 @@ final class RestRouteArgsResolver {
 			return TypeCombinator::union( ...$types );
 		}
 
-		$enum = $this->getEnumType( $schema, static fn ( $value ): bool => is_scalar( $value ) || null === $value );
-		if ( null !== $enum ) {
-			return $enum;
+		if ( $validated ) {
+			$enum = $this->getEnumType( $schema, static fn ( $value ): bool => is_scalar( $value ) || null === $value );
+			if ( null !== $enum ) {
+				return $enum;
+			}
 		}
 
 		$type_names = self::getOffset( $schema, 'type' );
@@ -1854,11 +1863,16 @@ final class RestRouteArgsResolver {
 
 		$types = array();
 		foreach ( $names as $name ) {
-			$type = $this->getSchemaTypeForTypeName( $schema, $name );
+			$type = $this->getSchemaTypeForTypeName( $schema, $name, $validated );
 			if ( null === $type ) {
 				return null;
 			}
 			$types[] = $type;
+		}
+
+		// rest_handle_multi_type_schema() finds no type for a value that did not validate, which is then null.
+		if ( ! $validated && count( $names ) > 1 ) {
+			$types[] = new NullType();
 		}
 
 		return TypeCombinator::union( ...$types );
@@ -1867,11 +1881,12 @@ final class RestRouteArgsResolver {
 	/**
 	 * Gets the type rest_sanitize_value_from_schema() returns for one `type` of a schema.
 	 *
-	 * @param ConstantArrayType $schema The schema.
-	 * @param string            $name   The type name.
+	 * @param ConstantArrayType $schema    The schema.
+	 * @param string            $name      The type name.
+	 * @param bool              $validated Whether the value was validated against the schema.
 	 * @return Type|null The type, or null when it is not known.
 	 */
-	private function getSchemaTypeForTypeName( ConstantArrayType $schema, string $name ): ?Type {
+	private function getSchemaTypeForTypeName( ConstantArrayType $schema, string $name, bool $validated ): ?Type {
 		switch ( $name ) {
 			case 'null':
 				return new NullType();
@@ -1884,22 +1899,22 @@ final class RestRouteArgsResolver {
 
 			case 'string':
 				// rest_validate_string_value_from_schema() enforces minLength, and a pattern.
-				return self::getLowerBound( $schema, 'minLength' ) > 0 || self::isPatternNeverEmpty( $schema ) ? TypeCombinator::intersect( new StringType(), new AccessoryNonEmptyStringType() ) : new StringType();
+				return $validated && ( self::getLowerBound( $schema, 'minLength' ) > 0 || self::isPatternNeverEmpty( $schema ) ) ? TypeCombinator::intersect( new StringType(), new AccessoryNonEmptyStringType() ) : new StringType();
 
 			case 'integer':
-				return $this->getIntegerType( $schema );
+				return $validated ? $this->getIntegerType( $schema ) : new IntegerType();
 
 			case 'array':
 				$items = self::getOffset( $schema, 'items' );
 				$items = null === $items ? null : self::getConstantArray( $items );
-				$item  = null === $items ? new MixedType() : ( $this->getSchemaType( $items ) ?? new MixedType() );
+				$item  = null === $items ? new MixedType() : ( $this->getSchemaType( $items, $validated ) ?? new MixedType() );
 				// rest_sanitize_array() normalizes the keys with array_values().
 				$list = TypeCombinator::intersect( new ArrayType( new IntegerType(), $item ), new AccessoryArrayListType() );
 				// rest_validate_array_value_from_schema() enforces minItems.
-				return self::getLowerBound( $schema, 'minItems' ) > 0 ? TypeCombinator::intersect( $list, new NonEmptyArrayType() ) : $list;
+				return $validated && self::getLowerBound( $schema, 'minItems' ) > 0 ? TypeCombinator::intersect( $list, new NonEmptyArrayType() ) : $list;
 
 			case 'object':
-				return $this->getObjectType( $schema );
+				return $this->getObjectType( $schema, $validated );
 		}
 
 		return null;
@@ -1915,17 +1930,19 @@ final class RestRouteArgsResolver {
 	 * of `required` names (draft 4). Any other key stays as it was sent, unless
 	 * `additionalProperties` is false, which rejects it, or a schema, which sanitizes
 	 * it. A key matching `patternProperties` is not followed, so it is left mixed.
+	 * Without validation, no property is required.
 	 *
-	 * @param ConstantArrayType $schema The schema.
+	 * @param ConstantArrayType $schema    The schema.
+	 * @param bool              $validated Whether the value was validated against the schema.
 	 * @return Type
 	 */
-	private function getObjectType( ConstantArrayType $schema ): Type {
+	private function getObjectType( ConstantArrayType $schema, bool $validated ): Type {
 		$additional = self::getOffset( $schema, 'additionalProperties' );
 		$extra      = new MixedType();
 		if ( null !== $additional && $additional->isFalse()->yes() && null === self::getOffset( $schema, 'patternProperties' ) ) {
 			$extra = null;
 		} elseif ( null !== $additional && null !== self::getConstantArray( $additional ) && null === self::getOffset( $schema, 'patternProperties' ) ) {
-			$extra = $this->getSchemaType( self::getConstantArray( $additional ) ) ?? new MixedType();
+			$extra = $this->getSchemaType( self::getConstantArray( $additional ), $validated ) ?? new MixedType();
 		}
 
 		$properties = self::getOffset( $schema, 'properties' );
@@ -1956,9 +1973,9 @@ final class RestRouteArgsResolver {
 
 			$names    = $key->getConstantStrings();
 			$required = self::getOffset( $property, 'required' );
-			$is_set   = ( null !== $required && $required->isTrue()->yes() ) || ( 1 === count( $names ) && isset( $required_names[ $names[0]->getValue() ] ) );
+			$is_set   = $validated && ( ( null !== $required && $required->isTrue()->yes() ) || ( 1 === count( $names ) && isset( $required_names[ $names[0]->getValue() ] ) ) );
 
-			$builder->setOffsetValueType( $key, $this->getSchemaType( $property ) ?? new MixedType(), ! $is_set );
+			$builder->setOffsetValueType( $key, $this->getSchemaType( $property, $validated ) ?? new MixedType(), ! $is_set );
 		}
 
 		if ( null !== $extra ) {
