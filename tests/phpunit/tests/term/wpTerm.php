@@ -209,7 +209,7 @@ class Tests_Term_WpTerm extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{ 0: object, 1: int }>
+	 * @return array<non-falsy-string, array{ 0: object, 1: int }>
 	 */
 	public static function data_term_group(): array {
 		return array(
