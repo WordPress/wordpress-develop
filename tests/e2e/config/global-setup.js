@@ -17,6 +17,7 @@ import { removeMuPlugins } from '../fixtures/site';
 import database from './database.js';
 
 const {
+	assertE2EWritablePath,
 	getE2EDocumentRoot,
 	restoreE2EDatabase,
 	setupE2EDatabase,
@@ -41,8 +42,9 @@ async function globalSetup( config ) {
 
 		// An interrupted run can leave this behind, and it breaks the whole site.
 		const documentRoot = getE2EDocumentRoot();
+		await assertE2EWritablePath( join( documentRoot, '.maintenance' ) );
 		rmSync( join( documentRoot, '.maintenance' ), { force: true } );
-		removeMuPlugins();
+		await removeMuPlugins();
 
 		requestContext = await request.newContext( {
 			baseURL,

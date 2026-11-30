@@ -1,7 +1,16 @@
 const { test } = require( 'node:test' );
 const assert = require( 'node:assert/strict' );
 const childProcess = require( 'node:child_process' );
-const { mkdtemp, mkdir, readFile, rm, utimes, writeFile } = require( 'node:fs/promises' );
+const {
+	mkdtemp,
+	mkdir,
+	readFile,
+	rm,
+	symlink,
+	unlink,
+	utimes,
+	writeFile,
+} = require( 'node:fs/promises' );
 const os = require( 'node:os' );
 const path = require( 'node:path' );
 const databasePath = require.resolve( './database.js' );
@@ -456,6 +465,78 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		readFile( path.join( testRoot, 'build-e2e' ) ),
 		{ code: 'ENOENT' }
 	);
+
+	const existingDocumentRoot = path.join( testRoot, 'build-e2e' );
+	const existingFile = path.join( existingDocumentRoot, 'keep.txt' );
+	await mkdir( existingDocumentRoot );
+	await writeFile( existingFile, 'keep this file' );
+	let commandCount = commands.length;
+	await assert.rejects(
+		database.setupE2EDatabase( 'http://localhost:8900' ),
+		/build-e2e already exists; refusing to overwrite/
+	);
+	assert.equal( await readFile( existingFile, 'utf8' ), 'keep this file' );
+	assert.equal(
+		commands.slice( commandCount ).some( ( args ) =>
+			args.some( ( arg ) => arg.includes( 'DROP DATABASE IF EXISTS wordpress_develop_e2e' ) )
+		),
+		false
+	);
+
+	const staleState = {
+		lockId: '11111111-1111-4111-8111-111111111111',
+		localDir: 'build',
+		e2eLocalDir: 'build-e2e',
+		configurationMode: 'document-tree',
+		originalDbName: 'wordpress_develop',
+		originalTablePrefix: 'dev_',
+		originalUploads: null,
+		originalCacheKeySalt: null,
+	};
+	await writeFile(
+		path.join( testRoot, 'tests/e2e/.database-state.json' ),
+		JSON.stringify( staleState )
+	);
+	commandCount = commands.length;
+	await assert.rejects(
+		database.setupE2EDatabase( 'http://localhost:8900' ),
+		/build-e2e already exists; refusing to overwrite/
+	);
+	assert.equal( await readFile( existingFile, 'utf8' ), 'keep this file' );
+	assert.equal(
+		commands.slice( commandCount ).some( ( args ) =>
+			args.some( ( arg ) => arg.includes( 'DROP DATABASE IF EXISTS wordpress_develop_e2e' ) )
+		),
+		false
+	);
+
+	await rm( existingDocumentRoot, { recursive: true } );
+	const developmentMuPlugins = path.join( testRoot, 'development-mu-plugins' );
+	const sourceMuPlugins = path.join( testRoot, 'build/wp-content/mu-plugins' );
+	const developmentPlugin = path.join( developmentMuPlugins, 'keep.php' );
+	await mkdir( developmentMuPlugins );
+	await writeFile( developmentPlugin, '<?php // development plugin' );
+	await symlink(
+		developmentMuPlugins,
+		sourceMuPlugins,
+		process.platform === 'win32' ? 'junction' : 'dir'
+	);
+	commandCount = commands.length;
+	await assert.rejects(
+		database.setupE2EDatabase( 'http://localhost:8900' ),
+		/E2E writable path is symlinked in the development tree/
+	);
+	assert.equal(
+		await readFile( developmentPlugin, 'utf8' ),
+		'<?php // development plugin'
+	);
+	assert.equal(
+		commands.slice( commandCount ).some( ( args ) =>
+			args.some( ( arg ) => arg.includes( 'DROP DATABASE IF EXISTS wordpress_develop_e2e' ) )
+		),
+		false
+	);
+	await unlink( sourceMuPlugins );
 } );
 
 test( 'recovers a stale setup marker and regenerates a clean E2E table prefix', async ( t ) => {
