@@ -386,11 +386,11 @@ final class RestRouteArgsResolver {
 	 * is not followed leaves it untyped. A public method is typed only when it is a
 	 * handler in one of them, since anything could call a public method that is not.
 	 *
-	 * @phpstan-return MethodResult
-	 *
 	 * @param ClassReflection $class  Class declaring the method.
 	 * @param string          $method Method name.
 	 * @return array The arg sets, the request variable, and the classes that can run the method.
+	 *
+	 * @phpstan-return MethodResult
 	 */
 	private function getMethodResult( ClassReflection $class, string $method ): array {
 		$key = self::getMethodKey( $class, $method );
@@ -468,11 +468,11 @@ final class RestRouteArgsResolver {
 	/**
 	 * Gets the key of a context: a class, with the classes its object properties are bound to.
 	 *
-	 * @phpstan-param Bindings $bindings
-	 *
 	 * @param ClassReflection $class    Concrete class.
 	 * @param array           $bindings Classes of object properties, keyed by property key.
 	 * @return string
+	 *
+	 * @phpstan-param Bindings $bindings
 	 */
 	private static function getContextKey( ClassReflection $class, array $bindings ): string {
 		$key = strtolower( $class->getName() );
@@ -864,14 +864,14 @@ final class RestRouteArgsResolver {
 	 * OPTIONS request, or one that failed validation.
 	 *
 	 * @phpstan-impure
-	 * @phpstan-param Bindings $bindings
-	 * @phpstan-return RouteSets
-	 *
 	 * @param ClassReflection $class    Class whose register_routes() runs.
 	 * @param array           $bindings Classes of object properties, keyed by property key.
 	 * @return array The arg sets, keyed by method key, the lowercased names of methods
 	 *               that a route which cannot be read may register, and the properties of
 	 *               `$this` that the routes read without a binding, with their names.
+	 *
+	 * @phpstan-param Bindings $bindings
+	 * @phpstan-return RouteSets
 	 */
 	private function getRouteSets( ClassReflection $class, array $bindings ): array {
 		$context_key = self::getContextKey( $class, $bindings );
@@ -884,12 +884,12 @@ final class RestRouteArgsResolver {
 	/**
 	 * Gets what a class passes the methods it can run.
 	 *
-	 * @phpstan-param Bindings $bindings
-	 * @phpstan-return ContextResult
-	 *
 	 * @param ClassReflection $class    Concrete class.
 	 * @param array           $bindings Classes of object properties, keyed by property key.
 	 * @return array
+	 *
+	 * @phpstan-param Bindings $bindings
+	 * @phpstan-return ContextResult
 	 */
 	private function getContext( ClassReflection $class, array $bindings ): array {
 		$context_key = self::getContextKey( $class, $bindings );
@@ -910,12 +910,12 @@ final class RestRouteArgsResolver {
 	 * Computes the arg sets of the handlers a class registers.
 	 *
 	 * @phpstan-impure
-	 * @phpstan-param Bindings $bindings
-	 * @phpstan-return RouteSets
-	 *
 	 * @param ClassReflection $class    Class whose register_routes() runs.
 	 * @param array           $bindings Classes of object properties, keyed by property key.
 	 * @return array
+	 *
+	 * @phpstan-param Bindings $bindings
+	 * @phpstan-return RouteSets
 	 */
 	private function computeRouteSets( ClassReflection $class, array $bindings ): array {
 		if ( ! $class->hasNativeMethod( 'register_routes' ) ) {
@@ -1223,13 +1223,13 @@ final class RestRouteArgsResolver {
 	 * parameter the caller writes to the request, anywhere in the caller, is not known
 	 * to the callee, and a caller that may replace the request leaves the callee untyped.
 	 *
-	 * @phpstan-param RouteSets $routes
-	 * @phpstan-return ContextResult
-	 *
 	 * @param ClassReflection $class  Concrete class.
 	 * @param array           $routes The handlers the class registers.
 	 * @return array The arg sets of the handlers and helpers, their request variables, keyed
 	 *               by method key, and the classes of the other objects that call them.
+	 *
+	 * @phpstan-param RouteSets $routes
+	 * @phpstan-return ContextResult
 	 */
 	private function applyInternalCalls( ClassReflection $class, array $routes ): array {
 		$sets = $routes['sets'];
@@ -1825,12 +1825,12 @@ final class RestRouteArgsResolver {
 	/**
 	 * Gets the type of a parameter from the args of one handler.
 	 *
-	 * @phpstan-param ArgSet $arg_set
-	 *
 	 * @param ClassReflection $class   Class registering the handler.
 	 * @param array           $arg_set Args of the handler, and the URL parameters its route always sets.
 	 * @param string          $param   Parameter name.
 	 * @return Type|null The type, or null when it is not known.
+	 *
+	 * @phpstan-param ArgSet $arg_set
 	 */
 	private function getParamTypeFromArgs( ClassReflection $class, array $arg_set, string $param ): ?Type {
 		$args = self::getConstantArray( $arg_set['args'] );
@@ -2422,12 +2422,12 @@ final class RestRouteArgsResolver {
 	 * When the context is collecting, the routes the method registers are added to `$routes`.
 	 *
 	 * @phpstan-impure
-	 * @phpstan-param Context $context
-	 *
 	 * @param array           $context The context, whose `lookup` is the class to look the method up from.
 	 * @param string          $method  Method name.
 	 * @param list<Type>|null $args    The arguments, or null when they cannot be matched to the parameters.
 	 * @return Type
+	 *
+	 * @phpstan-param Context $context
 	 */
 	private function evaluateMethodWithContext( array $context, string $method, ?array $args = array() ): Type {
 		$lookup = $context['lookup'];
@@ -2481,13 +2481,13 @@ final class RestRouteArgsResolver {
 	 * A parameter that is not passed takes its default value. One that is variadic,
 	 * by reference, or passed alongside named or unpacked arguments is not known.
 	 *
-	 * @phpstan-param Context $context
-	 * @phpstan-return Env
-	 *
 	 * @param ClassMethod     $node    The method.
 	 * @param list<Type>|null $args    The arguments, or null when they cannot be matched to the parameters.
 	 * @param array           $context The context, whose `lookup` declares the method.
 	 * @return array The variables of the method body.
+	 *
+	 * @phpstan-param Context $context
+	 * @phpstan-return Env
 	 */
 	private function bindParams( ClassMethod $node, ?array $args, array &$context ): array {
 		$env = array();
@@ -2512,13 +2512,13 @@ final class RestRouteArgsResolver {
 	/**
 	 * Evaluates the arguments of a call.
 	 *
-	 * @phpstan-param Env     $env
-	 * @phpstan-param Context $context
-	 *
 	 * @param Expr\CallLike $call    The call.
 	 * @param array         $env     Variables.
 	 * @param array         $context The context.
 	 * @return list<Type>|null The arguments, or null when any is named or unpacked.
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
 	 */
 	private function evaluateArgs( Expr\CallLike $call, array $env, array &$context ): ?array {
 		$args = array();
@@ -2567,14 +2567,14 @@ final class RestRouteArgsResolver {
 	/**
 	 * Evaluates a block of statements.
 	 *
-	 * @phpstan-param Env     $env
-	 * @phpstan-param Context $context
-	 *
 	 * @param Stmt[] $stmts   Statements.
 	 * @param array  $env     Variables, updated with what the block assigns.
 	 * @param array  $context The context.
 	 * @return Type|null The value the block returns, mixed when it may return something not known,
 	 *                   or null when it does not return.
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
 	 */
 	private function evaluateBlock( array $stmts, array &$env, array &$context ): ?Type {
 		foreach ( $stmts as $stmt ) {
@@ -2669,14 +2669,14 @@ final class RestRouteArgsResolver {
 	/**
 	 * Gets the branch of a conditional that is known to run.
 	 *
-	 * @phpstan-param Env     $env
-	 * @phpstan-param Context $context
-	 *
 	 * @param If_   $stmt    The conditional.
 	 * @param array $env     Variables.
 	 * @param array $context The context.
 	 * @return Stmt[]|null The statements of the branch, which are none when no branch runs,
 	 *                     or null when which one runs is not known.
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
 	 */
 	private function getTakenBranch( If_ $stmt, array $env, array &$context ): ?array {
 		$branches = array( array( $stmt->cond, $stmt->stmts ) );
@@ -2704,13 +2704,13 @@ final class RestRouteArgsResolver {
 	/**
 	 * Evaluates a condition to a boolean, when it is known.
 	 *
-	 * @phpstan-param Env     $env
-	 * @phpstan-param Context $context
-	 *
 	 * @param Expr  $cond    The condition.
 	 * @param array $env     Variables.
 	 * @param array $context The context.
 	 * @return bool|null The value, or null when it is not known.
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
 	 */
 	private function evaluateCondition( Expr $cond, array $env, array &$context ): ?bool {
 		if ( $cond instanceof BooleanNot ) {
@@ -2778,11 +2778,11 @@ final class RestRouteArgsResolver {
 	/**
 	 * Joins the variables of the branches of a conditional.
 	 *
-	 * @phpstan-param non-empty-list<Env> $envs
-	 * @phpstan-return Env
-	 *
 	 * @param array[] $envs Variables of each branch.
 	 * @return array Variables after the conditional.
+	 *
+	 * @phpstan-param non-empty-list<Env> $envs
+	 * @phpstan-return Env
 	 */
 	private static function joinEnvs( array $envs ): array {
 		$joined = array_shift( $envs );
@@ -2869,12 +2869,12 @@ final class RestRouteArgsResolver {
 	/**
 	 * Records a route registered with register_rest_route().
 	 *
-	 * @phpstan-param Env     $env
-	 * @phpstan-param Context $context
-	 *
 	 * @param FuncCall $call    The call.
 	 * @param array    $env     Variables.
 	 * @param array    $context The context.
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
 	 */
 	private function recordRoute( FuncCall $call, array $env, array &$context ): void {
 		if ( ! $context['collecting'] ) {
@@ -2906,13 +2906,13 @@ final class RestRouteArgsResolver {
 	 * What cannot be evaluated, such as `$this->rest_base`, becomes a placeholder
 	 * without parentheses, so that the groups around it can still be matched.
 	 *
-	 * @phpstan-param Env     $env
-	 * @phpstan-param Context $context
-	 *
 	 * @param Expr  $expr    The route pattern.
 	 * @param array $env     Variables.
 	 * @param array $context The context.
 	 * @return string
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
 	 */
 	private function flattenPattern( Expr $expr, array $env, array &$context ): string {
 		if ( $expr instanceof Expr\BinaryOp\Concat ) {
@@ -3008,12 +3008,12 @@ final class RestRouteArgsResolver {
 	/**
 	 * Forgets what the calls in a statement may change through their arguments passed by reference.
 	 *
-	 * @phpstan-param Env     $env
-	 * @phpstan-param Context $context
-	 *
 	 * @param Node  $stmt    Statement.
 	 * @param array $env     Variables.
 	 * @param array $context The context.
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
 	 */
 	private function forgetByReferenceArgs( Node $stmt, array &$env, array &$context ): void {
 		foreach ( $this->findByReferenceArgs( $stmt, $context ) as $target ) {
@@ -3028,11 +3028,11 @@ final class RestRouteArgsResolver {
 	 * `sort( $query_params['orderby']['enum'] )`. A parameter is read from the function
 	 * or method called, when it is known, and is otherwise assumed to be by reference.
 	 *
-	 * @phpstan-param Context $context
-	 *
 	 * @param Node  $stmt    Statement.
 	 * @param array $context The context.
 	 * @return list<Expr> The arguments passed by reference.
+	 *
+	 * @phpstan-param Context $context
 	 */
 	private function findByReferenceArgs( Node $stmt, array $context ): array {
 		$targets = array();
@@ -3064,11 +3064,11 @@ final class RestRouteArgsResolver {
 	/**
 	 * Gets the parameters of the function or method a call calls, when it is known.
 	 *
-	 * @phpstan-param Context $context
-	 *
 	 * @param Expr\CallLike $call    The call.
 	 * @param array         $context The context.
 	 * @return list<\PHPStan\Reflection\ParameterReflection>|null The parameters, or null when not known.
+	 *
+	 * @phpstan-param Context $context
 	 */
 	private function getCallParameters( Expr\CallLike $call, array $context ): ?array {
 		$variants = null;
@@ -3098,12 +3098,12 @@ final class RestRouteArgsResolver {
 	 * unknown, since it may read what an earlier run of the statement assigned. Any
 	 * other change makes what it changes unknown.
 	 *
-	 * @phpstan-param Env     $env
-	 * @phpstan-param Context $context
-	 *
 	 * @param Node  $stmt    Statement or expression.
 	 * @param array $env     Variables.
 	 * @param array $context The context.
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
 	 */
 	private function forgetAssignments( Node $stmt, array &$env, array &$context ): void {
 		$assigns = array();
@@ -3158,16 +3158,15 @@ final class RestRouteArgsResolver {
 	/**
 	 * Assigns a value to a variable, a property of `$this`, or an offset within one.
 	 *
-	 * @phpstan-param Env     $env
-	 * @phpstan-param Context $context
-	 *
-	 * @phpstan-param self::ASSIGN_* $mode
-	 *
 	 * @param Expr      $target  What is assigned to.
 	 * @param Type|null $value   The value, or null to unset it.
 	 * @param array     $env     Variables.
 	 * @param array     $context The context.
 	 * @param string    $mode    Whether the value is certainly assigned, or maybe.
+	 *
+	 * @phpstan-param Env            $env
+	 * @phpstan-param Context        $context
+	 * @phpstan-param self::ASSIGN_* $mode
 	 */
 	private function assign( Expr $target, ?Type $value, array &$env, array &$context, string $mode = self::ASSIGN_SET ): void {
 		if ( $target instanceof Expr\List_ || $target instanceof Array_ ) {
@@ -3214,13 +3213,13 @@ final class RestRouteArgsResolver {
 	 * core adds the properties of a schema for each taxonomy, for example, guarded
 	 * by array_key_exists() so as not to replace one.
 	 *
-	 * @phpstan-param self::ASSIGN_* $mode
-	 *
 	 * @param Type             $array The array.
 	 * @param list<Type|null>  $dims  The offsets, with null for an append.
 	 * @param Type|null        $value The value, or null to unset it.
 	 * @param string           $mode  Whether the value is certainly assigned, or maybe.
 	 * @return Type The array changed, or mixed when it cannot be followed.
+	 *
+	 * @phpstan-param self::ASSIGN_* $mode
 	 */
 	private static function setPath( Type $array, array $dims, ?Type $value, string $mode ): Type {
 		$constant = self::getConstantArray( $array );
@@ -3301,13 +3300,13 @@ final class RestRouteArgsResolver {
 	/**
 	 * Evaluates an expression.
 	 *
-	 * @phpstan-param Env     $env
-	 * @phpstan-param Context $context
-	 *
 	 * @param Expr  $expr    Expression.
 	 * @param array $env     Variables.
 	 * @param array $context The context.
 	 * @return Type
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
 	 */
 	private function evaluateExpr( Expr $expr, array $env, array &$context ): Type {
 		if ( $expr instanceof Array_ ) {
@@ -3420,14 +3419,14 @@ final class RestRouteArgsResolver {
 	/**
 	 * Evaluates a call of a method on `$this`.
 	 *
-	 * @phpstan-param Env     $env
-	 * @phpstan-param Context $context
-	 *
 	 * @param MethodCall $call    The call.
 	 * @param string     $method  Method name.
 	 * @param array      $env     Variables.
 	 * @param array      $context The context.
 	 * @return Type
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
 	 */
 	private function evaluateThisMethodCall( MethodCall $call, string $method, array $env, array &$context ): Type {
 		// The method is looked up from the class of `$this`, as PHP does, rather than from where the call is.
