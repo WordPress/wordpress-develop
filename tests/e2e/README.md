@@ -17,7 +17,7 @@ npm run test:e2e
 
 which will run the test suite using a headless browser.
 
-The E2E site has its own document tree, `wp-config.php`, `wordpress_develop_e2e` database, `uploads-e2e` directory, and Memcached service when persistent caching is enabled. The development URL keeps using its original files, database, and configuration throughout the run. E2E setup checks that the E2E port serves the copied site and database before it clears any content.
+The E2E site has its own document tree, `wp-config.php`, `wordpress_develop_e2e` database, `uploads-e2e` directory, and Memcached service when persistent caching is enabled. The development URL keeps using its original files, database, and configuration throughout the run. E2E setup checks that the E2E port serves the copied site and database before it clears any content. It preserves an existing `build-e2e` directory and stops if a writable E2E path is symlinked.
 
 The suite uses the local E2E document tree for HTTP, WP-CLI, and filesystem operations. Custom external `WP_BASE_URL` values are not supported because the suite cannot verify that its CLI and filesystem operations target the same isolated site. A local development URL in `WP_BASE_URL` is normalized to the configured E2E port. Set the base URL, username, and password only for the isolated local E2E site:
 

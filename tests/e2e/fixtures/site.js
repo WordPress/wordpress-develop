@@ -17,7 +17,7 @@ import { expect } from '@wordpress/e2e-test-utils-playwright';
 import { wpCli } from '../utils/wp-cli';
 import database from '../config/database.js';
 
-const { getE2EDocumentRoot } = database;
+const { assertE2EWritablePath, getE2EDocumentRoot } = database;
 
 /**
  * Writes options, then reads options, through WP-CLI.
@@ -192,7 +192,8 @@ const MU_PLUGIN_PREFIX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
  * Deletes the must-use plugins that `muPlugin` wrote. Global setup calls this, while no
  * test runs.
  */
-export function removeMuPlugins() {
+export async function removeMuPlugins() {
+	await assertE2EWritablePath( muPluginDirectory );
 	let names;
 	try {
 		names = readdirSync( muPluginDirectory );
@@ -224,6 +225,7 @@ export const muPlugin = async ( {}, use ) => {
 				muPluginDirectory,
 				`${ randomUUID() }-${ fileName }`
 			);
+			await assertE2EWritablePath( muPluginDirectory );
 			await mkdir( muPluginDirectory, { recursive: true } );
 			// WordPress loads only `*.php` files, so it never includes a half-written file.
 			const temporary = `${ file }.tmp`;

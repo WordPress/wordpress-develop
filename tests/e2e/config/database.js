@@ -8,8 +8,10 @@ const {
 	cp,
 	copyFile,
 	link,
+	lstat,
 	mkdir,
 	readFile,
+	realpath,
 	rm,
 	rename,
 	stat,
@@ -26,6 +28,18 @@ dotenvExpand.expand(
 const E2E_DB_NAME = 'wordpress_develop_e2e';
 const E2E_UPLOADS = 'wp-content/uploads-e2e';
 const E2E_LOCAL_DIR = 'build-e2e';
+const E2E_OWNER_FILE = '.e2e-document-root-owner';
+const E2E_WRITABLE_PATHS = [
+	'wp-content',
+	'wp-content/cache',
+	'wp-content/languages',
+	'wp-content/mu-plugins',
+	'wp-content/object-cache.php',
+	'wp-content/plugins',
+	'wp-content/themes',
+	'wp-content/upgrade',
+	E2E_UPLOADS,
+];
 const E2E_CONFIG_FILE = `${ E2E_LOCAL_DIR }/wp-config.php`;
 const ROOT_CONFIG_FILE = 'wp-config.php';
 const LEGACY_E2E_CONFIG_FILE = 'wp-config-e2e.php';
@@ -83,6 +97,84 @@ function isPathWithin( parent, child ) {
 }
 
 /**
+ * Resolve an existing path or its nearest existing parent for a future write.
+ *
+ * @param {string} filePath Path to resolve.
+ * @return {Promise<string>} Resolved path.
+ */
+async function resolvePathForWrite( filePath ) {
+	const absolutePath = path.resolve( filePath );
+	try {
+		return await realpath( absolutePath );
+	} catch ( error ) {
+		if ( error.code !== 'ENOENT' ) {
+			throw error;
+		}
+
+		try {
+			if ( ( await lstat( absolutePath ) ).isSymbolicLink() ) {
+				throw new Error( `E2E write path is a broken symlink: ${ absolutePath }` );
+			}
+		} catch ( statError ) {
+			if ( statError.code !== 'ENOENT' ) {
+				throw statError;
+			}
+		}
+
+		const parent = path.dirname( absolutePath );
+		if ( parent === absolutePath ) {
+			throw error;
+		}
+		return path.join(
+			await resolvePathForWrite( parent ),
+			path.basename( absolutePath )
+		);
+	}
+}
+
+/**
+ * Ensure an E2E write will stay inside its disposable document root.
+ *
+ * @param {string} filePath Destination to check.
+ * @return {Promise<void>}
+ */
+async function assertE2EWritablePath( filePath ) {
+	const root = await realpath( e2eDocumentRoot );
+	const destination = await resolvePathForWrite( filePath );
+	if ( ! isPathWithin( root, destination ) ) {
+		throw new Error(
+			`E2E write path resolves outside the disposable document root: ${ filePath }`
+		);
+	}
+}
+
+/**
+ * Reject writable source paths that the copy operation would preserve as symlinks.
+ *
+ * @param {string} sourceRoot   Development document root.
+ * @param {string} relativePath Path expected to be writable by E2E.
+ * @return {Promise<void>}
+ */
+async function assertNoWritableSourceSymlink( sourceRoot, relativePath ) {
+	let candidate = path.resolve( sourceRoot );
+	for ( const segment of relativePath.split( /[\\/]/ ) ) {
+		candidate = path.join( candidate, segment );
+		try {
+			if ( ( await lstat( candidate ) ).isSymbolicLink() ) {
+				throw new Error(
+					`E2E writable path is symlinked in the development tree: ${ candidate }`
+				);
+			}
+		} catch ( error ) {
+			if ( error.code === 'ENOENT' ) {
+				return;
+			}
+			throw error;
+		}
+	}
+}
+
+/**
  * Get the configuration file that the development site's document root loads.
  *
  * @param {string} localDir WordPress document root.
@@ -103,9 +195,10 @@ function getDevelopmentConfigFile( localDir ) {
  * Remove the disposable E2E document root after verifying its path.
  *
  * @param {string} localDir The development document root.
+ * @param {string} ownerId  Owner identifier recorded in the E2E document root.
  * @return {Promise<void>}
  */
-async function removeE2EDocumentRoot( localDir ) {
+async function removeE2EDocumentRoot( localDir, ownerId ) {
 	const workspace = path.resolve( process.cwd() );
 	const source = path.resolve( workspace, getLocalDir( localDir ) );
 	const target = path.resolve( workspace, E2E_LOCAL_DIR );
@@ -119,19 +212,78 @@ async function removeE2EDocumentRoot( localDir ) {
 			'Cannot safely remove the E2E document root because it overlaps the development document root.'
 		);
 	}
+	let targetStats;
+	try {
+		targetStats = await lstat( target );
+	} catch ( error ) {
+		if ( error.code === 'ENOENT' ) {
+			return false;
+		}
+		throw error;
+	}
+	if ( ! targetStats.isDirectory() || targetStats.isSymbolicLink() ) {
+		return false;
+	}
+
+	const ownerPath = path.join( target, E2E_OWNER_FILE );
+	let savedOwnerId;
+	try {
+		if ( ( await lstat( ownerPath ) ).isSymbolicLink() ) {
+			return false;
+		}
+		savedOwnerId = await readFile( ownerPath, 'utf8' );
+	} catch ( error ) {
+		if ( error.code === 'ENOENT' ) {
+			return false;
+		}
+		throw error;
+	}
+	if ( savedOwnerId !== ownerId ) {
+		return false;
+	}
+
+	const resolvedWorkspace = await realpath( workspace );
+	const resolvedSource = await realpath( source );
+	const resolvedTarget = await realpath( target );
+	if (
+		! isPathWithin( resolvedWorkspace, resolvedTarget ) ||
+		isPathWithin( resolvedSource, resolvedTarget ) ||
+		isPathWithin( resolvedTarget, resolvedSource )
+	) {
+		throw new Error(
+			'Cannot safely remove the E2E document root because its resolved path overlaps another site.'
+		);
+	}
 
 	await rm( target, { recursive: true, force: true } );
+	return true;
 }
 
 /**
  * Create the E2E document root as an independent copy of the configured site.
  *
  * @param {string} localDir The development document root to copy.
+ * @param {string} ownerId  Owner identifier for this E2E run.
  * @return {Promise<void>}
  */
-async function createE2EDocumentRoot( localDir ) {
+async function createE2EDocumentRoot( localDir, ownerId ) {
 	const source = path.resolve( process.cwd(), getLocalDir( localDir ) );
-	await removeE2EDocumentRoot( localDir );
+	for ( const relativePath of E2E_WRITABLE_PATHS ) {
+		await assertNoWritableSourceSymlink( source, relativePath );
+	}
+	try {
+		await mkdir( e2eDocumentRoot );
+	} catch ( error ) {
+		if ( error.code === 'EEXIST' ) {
+			throw new Error(
+				'build-e2e already exists; refusing to overwrite the E2E document root.'
+			);
+		}
+		throw error;
+	}
+	await writeFile( path.join( e2eDocumentRoot, E2E_OWNER_FILE ), ownerId, {
+		flag: 'wx',
+	} );
 	await cp( source, e2eDocumentRoot, {
 		recursive: true,
 		filter: ( filePath ) => {
@@ -153,8 +305,14 @@ async function createE2EDocumentRoot( localDir ) {
 			return parts[ 0 ] !== '.maintenance';
 		},
 	} );
+	for ( const relativePath of E2E_WRITABLE_PATHS ) {
+		await assertE2EWritablePath( path.join( e2eDocumentRoot, relativePath ) );
+	}
 
 	if ( process.env.LOCAL_PHP_MEMCACHED === 'true' ) {
+		await assertE2EWritablePath(
+			path.join( e2eDocumentRoot, 'wp-content/object-cache.php' )
+		);
 		await copyFile(
 			path.join( process.cwd(), 'tests/phpunit/includes/object-cache.php' ),
 			path.join( e2eDocumentRoot, 'wp-content/object-cache.php' )
@@ -960,7 +1118,7 @@ async function restoreSavedConfiguration() {
 				'Invalid saved E2E document root; refusing to remove it.'
 			);
 		}
-		await removeE2EDocumentRoot( localDir );
+		await removeE2EDocumentRoot( localDir, state.lockId );
 	}
 	await rm(
 		path.join( process.cwd(), `wp-config-e2e.${ state.lockId }.tmp.php` ),
@@ -1064,7 +1222,7 @@ async function setupE2EDatabase( baseURL ) {
 		await writeFile( temporaryStatePath, JSON.stringify( state ), 'utf8' );
 		await rename( temporaryStatePath, statePath );
 		configurationMayBeMutated = true;
-		await createE2EDocumentRoot( localDir );
+		await createE2EDocumentRoot( localDir, state.lockId );
 		await createE2EConfig( developmentConfigFile, baseURL );
 		await createE2EIsolationProbe( state );
 
@@ -1153,6 +1311,7 @@ module.exports = {
 	E2E_LOCAL_DIR,
 	getBaseURL,
 	getE2EDocumentRoot,
+	assertE2EWritablePath,
 	isDefaultEnvironment,
 	restoreE2EDatabase,
 	setTestBaseURL,
