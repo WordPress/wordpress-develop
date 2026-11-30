@@ -104,12 +104,14 @@ class Tests_Link extends WP_UnitTestCase {
 	 * @global WP_Query $wp_query WordPress Query object.
 	 */
 	public function test_wp_get_shortlink_with_query_context_and_non_post_queried_object() {
-		global $wp_query;
 		$post_id = self::factory()->post->create();
 
 		$permalink = get_permalink( $post_id );
 		$this->assertIsString( $permalink );
 		$this->go_to( $permalink );
+
+		// Declared after go_to(), which unsets and replaces the global, breaking any earlier reference to it.
+		global $wp_query;
 
 		// A singular query whose queried object is not a post, with an ID that does not resolve to one.
 		$wp_query->queried_object    = (object) array( 'ID' => PHP_INT_MAX ); // @phpstan-ignore assign.propertyType (Intentionally supplying a custom object type.)
