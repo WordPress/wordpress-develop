@@ -864,6 +864,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 			'hide empty set to false'      => array( array( 'hide_empty' => false ), array( 'empty', 'news', 'product_updates', 'roadmap', 'uncategorized' ) ),
 			'IDs with unknown and tag IDs' => array( array( 'ids' => array( 'roadmap', 'news', 'missing', 'alpha' ) ), array( 'news', 'roadmap' ) ),
 			'slugs with unknown and tags'  => array( array( 'slugs' => array( 'roadmap', 'news', 'nothing', 'beta' ) ), array( 'news', 'roadmap' ) ),
+			'slugs that are sanitized'     => array( array( 'slugs' => array( 'ROADMAP', 'News', '!!!' ) ), array( 'news', 'roadmap' ) ),
 			'IDs and slugs together'       => array(
 				array(
 					'ids'   => array( 'news', 'roadmap' ),
@@ -1684,6 +1685,31 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 		);
 
 		$this->assert_error( $result, 'terms_invalid_filter', 400, $message, $filter, array( 'params' => array( "where[{$filter}]" => $message ) ) );
+	}
+
+	/**
+	 * A slug list that the schema accepts, in which no slug is left after sanitizing, is an
+	 * error and not an empty page.
+	 *
+	 * @ticket 66743
+	 * @since 7.3.0
+	 */
+	public function test_slugs_that_sanitize_to_nothing_are_an_error(): void {
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$result  = $this->run_rejected(
+			array(
+				'where' => array(
+					'taxonomy' => 'category',
+					'slugs'    => array( '!!!', '???' ),
+				),
+			),
+			'Slugs'
+		);
+		$message = 'The slugs filter must list one or more valid term slugs.';
+
+		$this->assert_error( $result, 'terms_invalid_filter', 400, $message, 'Slugs', array( 'params' => array( 'where[slugs]' => $message ) ) );
 	}
 
 	/**

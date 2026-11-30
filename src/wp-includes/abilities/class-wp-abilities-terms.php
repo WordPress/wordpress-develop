@@ -575,14 +575,26 @@ final class WP_Abilities_Terms {
 			$args['include'] = $ids;
 		}
 		if ( isset( $where['slugs'] ) ) {
-			if ( empty( $where['slugs'] ) ) {
+			/*
+			 * Intentionally strict: each slug is sanitized as a term slug is when the term is
+			 * saved, and one that sanitizes to an empty string, such as `!!!`, names no term
+			 * and is left out. A list that keeps no slug is an error, not an empty page.
+			 */
+			$slugs = array();
+			foreach ( is_array( $where['slugs'] ) ? $where['slugs'] : array() as $slug ) {
+				$slug = is_string( $slug ) ? sanitize_title( $slug ) : '';
+				if ( '' !== $slug ) {
+					$slugs[] = $slug;
+				}
+			}
+			if ( empty( $slugs ) ) {
 				return $this->invalid_filter_error(
 					'where[slugs]',
 					/* translators: %s: Parameter. */
 					sprintf( __( 'The %s filter must list one or more valid term slugs.' ), 'slugs' )
 				);
 			}
-			$args['slug'] = $where['slugs'];
+			$args['slug'] = array_values( array_unique( $slugs ) );
 		}
 		if ( isset( $where['parent'] ) ) {
 			$parent = $this->parse_filter_int( $where['parent'], 0 );
@@ -1110,7 +1122,7 @@ final class WP_Abilities_Terms {
 								'type'      => 'string',
 								'minLength' => 1,
 							),
-							'description' => __( 'Limit the query to terms with these slugs. The order of the slugs does not affect the order of the results. If `pagination.per_page` is omitted, every matching term is returned on the first page.' ),
+							'description' => __( 'Limit the query to terms with these slugs. Each slug is sanitized as a term slug is, so `Hello-World` matches `hello-world`. The order of the slugs does not affect the order of the results. If `pagination.per_page` is omitted, every matching term is returned on the first page.' ),
 						),
 						'parent'     => array(
 							'type'        => 'integer',
