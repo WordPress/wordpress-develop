@@ -1018,7 +1018,7 @@ final class WP_Abilities_Terms {
 			),
 			'name'        => array(
 				'type'        => 'string',
-				'description' => __( 'The term name, as stored.' ),
+				'description' => __( 'The term name, as stored. A name is plain text: when a term is saved, HTML tags are removed from its name and special characters are encoded as HTML entities, so `Q&A` is returned as `Q&amp;A`.' ),
 			),
 			'slug'        => array(
 				'type'        => 'string',
@@ -1184,7 +1184,7 @@ final class WP_Abilities_Terms {
 				'type'        => 'string',
 				'minLength'   => 1,
 				'maxLength'   => 200,
-				'description' => __( 'The term name. It is sanitized as a term name is when it is saved.' ),
+				'description' => __( 'The term name, as plain text. When it is saved, HTML tags are removed and special characters are encoded as HTML entities, so `Q&A <b>tips</b>` is stored and returned as `Q&amp;A tips`.' ),
 			),
 			'slug'        => array(
 				'type'        => 'string',
