@@ -28,7 +28,7 @@ class WP_Customize_Header_Image_Control extends WP_Customize_Image_Control {
 	 * Uploaded header images.
 	 *
 	 * @since 3.9.0
-	 * @var string
+	 * @var array
 	 */
 	public $uploaded_headers;
 
@@ -36,7 +36,7 @@ class WP_Customize_Header_Image_Control extends WP_Customize_Image_Control {
 	 * Default header images.
 	 *
 	 * @since 3.9.0
-	 * @var string
+	 * @var array
 	 */
 	public $default_headers;
 
