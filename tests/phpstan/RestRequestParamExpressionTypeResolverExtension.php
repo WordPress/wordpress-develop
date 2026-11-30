@@ -32,12 +32,13 @@
  * do not change the type of an arg, and that register_rest_field() does not
  * replace a field of the controller.
  *
- * What it does not see is a subclass that inherits a handler or a helper but
- * registers it on routes of its own, or calls it with its own request through
- * `parent::` or `$this->`. The method is typed from the args of the class that
- * declares it. Nor does it see another object calling a handler, which is public,
- * with a request of its own, as WP_REST_Autosaves_Controller does with the
- * permission callbacks of the controller of its parent post type.
+ * A method is typed for what every class that can run it passes it: the class
+ * declaring it and each of its subclasses within the paths analyzed, with their
+ * own routes, schemas, and calls, including through `parent::`. Subclasses outside
+ * the paths analyzed, such as in plugins, are not seen. Nor is another object
+ * calling a handler, which is public, with a request of its own, as
+ * WP_REST_Autosaves_Controller does with the permission callbacks of the
+ * controller of its parent post type.
  *
  * @package WordPress
  */
@@ -52,6 +53,7 @@ use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar\String_;
+use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\MethodReflection;
@@ -140,6 +142,21 @@ final class RestRequestParamExpressionTypeResolverExtension implements Expressio
 
 		if ( ! ( new ObjectType( 'WP_REST_Request' ) )->isSuperTypeOf( $scope->getType( $variable ) )->yes() ) {
 			return null;
+		}
+
+		/*
+		 * What the method is passed depends on its subclasses, which the analysis of
+		 * this file does not otherwise depend on: on their routes and calls, which are
+		 * in their files, and on which subclasses there are.
+		 */
+		if ( $scope instanceof DependencyTracker ) {
+			$scope->trackValueDependency( RestControllerSubclassIndexValueExtension::class, RestControllerSubclassIndexValueExtension::KEY );
+			foreach ( $this->resolver->getDependencyClasses( $class, $function->getName() ) as $dependency ) {
+				$file = $dependency->getFileName();
+				if ( null !== $file ) {
+					$scope->trackFileDependency( $file );
+				}
+			}
 		}
 
 		$method = $this->getMethod( $class, $function->getName() );

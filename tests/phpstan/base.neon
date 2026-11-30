@@ -45,6 +45,19 @@ services:
 		tags:
 			- phpstan.broker.dynamicFunctionReturnTypeExtension
 
+	# Lists the subclasses declared in the paths analyzed, which reflection cannot,
+	# and gives the result cache a value that changes along with them.
+	-
+		class: WordPress\PHPStan\RestControllerSubclassIndex
+		arguments:
+			paths: %paths%
+			exclude_paths: %excludePaths%
+
+	-
+		class: WordPress\PHPStan\RestControllerSubclassIndexValueExtension
+		tags:
+			- phpstan.resultCacheValueExtension
+
 	# Reads the args that REST controllers register for the handlers of their routes.
 	# It parses with the rich parser, since the simple one empties method bodies.
 	-
@@ -318,6 +331,8 @@ parameters:
 		- HookDocsVisitor.php
 		- HookDocBlock.php
 		- ApplyFiltersDynamicFunctionReturnTypeExtension.php
+		- RestControllerSubclassIndex.php
+		- RestControllerSubclassIndexValueExtension.php
 		- RestRouteArgsResolver.php
 		- RestRequestParamExpressionTypeResolverExtension.php
 		- HookDocumentationRule.php

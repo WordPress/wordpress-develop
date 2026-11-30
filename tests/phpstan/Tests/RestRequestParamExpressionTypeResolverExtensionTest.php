@@ -24,6 +24,7 @@ final class RestRequestParamExpressionTypeResolverExtensionTest extends TypeInfe
 	 */
 	public function data_file_asserts(): iterable {
 		yield from self::gatherAssertTypes( __DIR__ . '/data/RestRequestParamsTestController.php' );
+		yield from self::gatherAssertTypes( __DIR__ . '/data/RestRequestParamsSubclasses.php' );
 	}
 
 	/**

@@ -85,6 +85,9 @@ use PHPStan\Type\VerbosityLevel;
  * @phpstan-type Dim Type|null
  * @phpstan-type Route array{ options: Type, strings: list<string>, url_params: array<string, true> }
  * @phpstan-type ArgSet array{ args: Type, url_params: array<string, true>, unknown: array<string, true> }
+ * @phpstan-type ContextResult array{ sets: array<string, list<ArgSet>|null>, params: array<string, string> }
+ * @phpstan-type MethodResult array{ sets: list<ArgSet>|null, param: string|null, classes: list<ClassReflection> }
+ * @phpstan-type Call array{ caller: string, callee: string, variables: array<int, string|null>, in_closure: bool }
  * @phpstan-type Context array{ this: ClassReflection, lookup: ClassReflection, collecting: bool }
  */
 final class RestRouteArgsResolver {
@@ -201,21 +204,32 @@ final class RestRouteArgsResolver {
 	private array $evaluating = array();
 
 	/**
-	 * The arg sets for each handler method of a class, keyed by class and then lowercased method.
+	 * Index of the subclasses of the code analyzed.
 	 *
-	 * A method maps to null when it cannot be typed, such as when it is called with a
-	 * request from somewhere that is not itself a handler.
-	 *
-	 * @var array<string, array<string, list<ArgSet>|null>>
+	 * @var RestControllerSubclassIndex
 	 */
-	private array $handlerArgs = array();
+	private RestControllerSubclassIndex $subclassIndex;
 
 	/**
-	 * The variable holding the request in each method that can type it, keyed by class and then lowercased method.
+	 * The handlers each class registers, keyed by lowercased class name.
 	 *
-	 * @var array<string, array<string, string>>
+	 * @var array<string, array{ sets: array<string, list<ArgSet>|null>, names: array<string, true> }>
 	 */
-	private array $requestParams = array();
+	private array $routeSets = array();
+
+	/**
+	 * What each class passes the methods it can run, keyed by lowercased class name.
+	 *
+	 * @var array<string, ContextResult>
+	 */
+	private array $contexts = array();
+
+	/**
+	 * What each method can be passed, across the classes that can run it, keyed by method key.
+	 *
+	 * @var array<string, MethodResult>
+	 */
+	private array $methodResults = array();
 
 	/**
 	 * Constructor.
@@ -223,11 +237,13 @@ final class RestRouteArgsResolver {
 	 * @param Parser                      $parser                         Parser that keeps function bodies.
 	 * @param ReflectionProvider          $reflection_provider            Reflection provider.
 	 * @param InitializerExprTypeResolver $initializer_expr_type_resolver Evaluator of constant expressions.
+	 * @param RestControllerSubclassIndex $subclass_index                 Index of subclasses.
 	 */
-	public function __construct( Parser $parser, ReflectionProvider $reflection_provider, InitializerExprTypeResolver $initializer_expr_type_resolver ) {
+	public function __construct( Parser $parser, ReflectionProvider $reflection_provider, InitializerExprTypeResolver $initializer_expr_type_resolver, RestControllerSubclassIndex $subclass_index ) {
 		$this->parser                      = $parser;
 		$this->reflectionProvider          = $reflection_provider;
 		$this->initializerExprTypeResolver = $initializer_expr_type_resolver;
+		$this->subclassIndex               = $subclass_index;
 		$this->nodeFinder                  = new NodeFinder();
 	}
 
@@ -240,7 +256,7 @@ final class RestRouteArgsResolver {
 	 * @return Type|null The type, or null when it is not known.
 	 */
 	public function getParamType( ClassReflection $class, string $method, string $param ): ?Type {
-		$arg_sets = $this->getHandlerArgSets( $class, $method );
+		$arg_sets = $this->getMethodResult( $class, $method )['sets'];
 		if ( null === $arg_sets ) {
 			return null;
 		}
@@ -293,7 +309,116 @@ final class RestRouteArgsResolver {
 	}
 
 	/**
-	 * Gets the arg sets a handler method can be called with.
+	 * Gets the classes whose analysis a method's types depend on.
+	 *
+	 * They are the classes that can run the method: its own and its subclasses.
+	 * The analysis of the method's class has to be repeated when any of them changes.
+	 *
+	 * @param ClassReflection $class  Class declaring the method.
+	 * @param string          $method Method name.
+	 * @return list<ClassReflection>
+	 */
+	public function getDependencyClasses( ClassReflection $class, string $method ): array {
+		return $this->getMethodResult( $class, $method )['classes'];
+	}
+
+	/**
+	 * Gets what a method can be passed, across every class that can run it.
+	 *
+	 * A method a class declares can run in an instance of the class or of any of
+	 * its subclasses, each with its own routes, schema, and calls. Its request is
+	 * typed for the union of what each of them passes it, and only when each of
+	 * them is known: a class in which the method may be called with a request that
+	 * is not followed leaves it untyped. A public method is typed only when it is a
+	 * handler in one of them, since anything could call a public method that is not.
+	 *
+	 * @phpstan-return MethodResult
+	 *
+	 * @param ClassReflection $class  Class declaring the method.
+	 * @param string          $method Method name.
+	 * @return array The arg sets, the request variable, and the classes that can run the method.
+	 */
+	private function getMethodResult( ClassReflection $class, string $method ): array {
+		$key = self::getMethodKey( $class, $method );
+		if ( isset( $this->methodResults[ $key ] ) ) {
+			return $this->methodResults[ $key ];
+		}
+
+		$untyped = array(
+			'sets'    => null,
+			'param'   => null,
+			'classes' => array(),
+		);
+
+		$this->methodResults[ $key ] = $untyped;
+
+		$classes = $this->subclassIndex->getConcreteClasses( $class );
+		if ( null === $classes ) {
+			return $untyped;
+		}
+		$untyped['classes'] = $classes;
+
+		$node = $this->findMethodNode( $class, $method );
+		if ( null === $node ) {
+			return $this->methodResults[ $key ] = $untyped;
+		}
+
+		$sets       = array();
+		$param      = null;
+		$is_handler = false;
+		foreach ( $classes as $context_class ) {
+			$context = $this->getContext( $context_class );
+			if ( ! array_key_exists( $key, $context['sets'] ) ) {
+				// Never passed a request in this class.
+				continue;
+			}
+			if ( null === $context['sets'][ $key ] || ( null !== $param && $param !== $context['params'][ $key ] ) ) {
+				return $this->methodResults[ $key ] = $untyped;
+			}
+			$param = $context['params'][ $key ];
+			foreach ( $context['sets'][ $key ] as $arg_set ) {
+				if ( ! in_array( $arg_set, $sets, true ) ) {
+					$sets[] = $arg_set;
+				}
+			}
+			$is_handler = $is_handler || isset( $this->getRouteSets( $context_class )['sets'][ $key ] );
+		}
+
+		if ( array() === $sets || null === $param || ( $node->isPublic() && ! $is_handler ) ) {
+			return $this->methodResults[ $key ] = $untyped;
+		}
+
+		return $this->methodResults[ $key ] = array(
+			'sets'    => $sets,
+			'param'   => $param,
+			'classes' => $classes,
+		);
+	}
+
+	/**
+	 * Gets the key of a method, by the class that declares it.
+	 *
+	 * @param ClassReflection $class  Class declaring the method.
+	 * @param string          $method Method name.
+	 * @return string
+	 */
+	private static function getMethodKey( ClassReflection $class, string $method ): string {
+		return strtolower( $class->getName() . '::' . $method );
+	}
+
+	/**
+	 * Resolves a method called on a class to its key, as PHP looks it up.
+	 *
+	 * @param ClassReflection $class  Class the method is looked up from.
+	 * @param string          $method Method name.
+	 * @return string|null The key, or null when the class has no such method.
+	 */
+	private static function resolveMethodKey( ClassReflection $class, string $method ): ?string {
+		return $class->hasNativeMethod( $method ) ? self::getMethodKey( $class->getNativeMethod( $method )->getDeclaringClass(), $method ) : null;
+	}
+
+	/**
+	 * Gets the arg sets of the handlers a class registers.
 	 *
 	 * A method that is the `callback` of a handler is called with a request validated
 	 * against the args of that handler. A method that is the `permission_callback` of
@@ -301,28 +426,52 @@ final class RestRouteArgsResolver {
 	 * the same route, because rest_send_allow_header() calls the permission callback of
 	 * every handler of the route that was matched, to list the methods allowed.
 	 *
-	 * @param ClassReflection $class  Class declaring the method.
-	 * @param string          $method Method name.
-	 * @return list<ArgSet>|null The arg sets, or null when the method is not known to be a handler only.
+	 * @param ClassReflection $class Class whose register_routes() runs.
+	 * @return array{ sets: array<string, list<ArgSet>|null>, names: array<string, true> }
+	 *     The arg sets, keyed by method key, and the lowercased names of methods that a
+	 *     route which cannot be read may register.
 	 */
-	private function getHandlerArgSets( ClassReflection $class, string $method ): ?array {
-		$class_key = $class->getName();
-		if ( ! isset( $this->handlerArgs[ $class_key ] ) ) {
-			$this->handlerArgs[ $class_key ] = $this->computeHandlerArgSets( $class );
+	private function getRouteSets( ClassReflection $class ): array {
+		$class_key = strtolower( $class->getName() );
+		if ( ! isset( $this->routeSets[ $class_key ] ) ) {
+			$this->routeSets[ $class_key ] = $this->computeRouteSets( $class );
 		}
-
-		return $this->handlerArgs[ $class_key ][ strtolower( $method ) ] ?? null;
+		return $this->routeSets[ $class_key ];
 	}
 
 	/**
-	 * Computes the arg sets of every handler method of a class.
+	 * Gets what a class passes the methods it can run.
 	 *
-	 * @param ClassReflection $class Class.
-	 * @return array<string, list<ArgSet>|null> Arg sets keyed by lowercased method name.
+	 * @phpstan-return ContextResult
+	 *
+	 * @param ClassReflection $class Concrete class.
+	 * @return array
 	 */
-	private function computeHandlerArgSets( ClassReflection $class ): array {
+	private function getContext( ClassReflection $class ): array {
+		$class_key = strtolower( $class->getName() );
+		if ( ! isset( $this->contexts[ $class_key ] ) ) {
+			// Cut off recursion through the handlers of other classes.
+			$this->contexts[ $class_key ] = array(
+				'sets'   => array(),
+				'params' => array(),
+			);
+			$this->contexts[ $class_key ] = $this->applyInternalCalls( $class, $this->getRouteSets( $class ) );
+		}
+		return $this->contexts[ $class_key ];
+	}
+
+	/**
+	 * Computes the arg sets of the handlers a class registers.
+	 *
+	 * @param ClassReflection $class Class whose register_routes() runs.
+	 * @return array{ sets: array<string, list<ArgSet>|null>, names: array<string, true> }
+	 */
+	private function computeRouteSets( ClassReflection $class ): array {
 		if ( ! $class->hasNativeMethod( 'register_routes' ) ) {
-			return array();
+			return array(
+				'sets'  => array(),
+				'names' => array(),
+			);
 		}
 
 		$this->routes = array();
@@ -359,22 +508,24 @@ final class RestRouteArgsResolver {
 			}
 
 			foreach ( $handled as $i => $handler ) {
-				if ( null !== $handler['callback'] ) {
-					$sets[ $handler['callback'] ][] = $all_arg_sets[ $i ];
-				}
-				if ( null !== $handler['permission_callback'] ) {
-					foreach ( $all_arg_sets as $arg_set ) {
-						$sets[ $handler['permission_callback'] ][] = $arg_set;
+				foreach ( array( 'callback', 'permission_callback' ) as $callback ) {
+					$name = $handler[ $callback ];
+					$key  = null === $name ? null : self::resolveMethodKey( $class, $name );
+					if ( null === $key || ( array_key_exists( $key, $sets ) && null === $sets[ $key ] ) ) {
+						continue;
+					}
+					$arg_sets = 'callback' === $callback ? array( $all_arg_sets[ $i ] ) : $all_arg_sets;
+					foreach ( $arg_sets as $arg_set ) {
+						$sets[ $key ][] = $arg_set;
 					}
 				}
 			}
 		}
 
-		foreach ( array_keys( $poisoned ) as $method ) {
-			$sets[ $method ] = null;
-		}
-
-		return $this->applyInternalCalls( $class, $sets );
+		return array(
+			'sets'  => $sets,
+			'names' => $poisoned,
+		);
 	}
 
 	/**
@@ -388,8 +539,7 @@ final class RestRouteArgsResolver {
 	 * @return string|null The variable name, without `$`, or null when the method has none.
 	 */
 	public function getRequestParamName( ClassReflection $class, string $method ): ?string {
-		$this->getHandlerArgSets( $class, $method );
-		return $this->requestParams[ $class->getName() ][ strtolower( $method ) ] ?? null;
+		return $this->getMethodResult( $class, $method )['param'];
 	}
 
 	/**
@@ -449,41 +599,55 @@ final class RestRouteArgsResolver {
 	}
 
 	/**
-	 * Adds the arg sets that methods of the class get from the methods that call them with their request.
+	 * Adds the arg sets that the methods an instance of a class runs get from the methods that call them with their request.
+	 *
+	 * The methods are those the class declares and those it inherits, as well as
+	 * those it overrides, which it can still call through `parent::`. Each is keyed by
+	 * the class declaring it, and a call is resolved as PHP resolves it: on `$this`
+	 * or `static` from this class, on `self` from the class whose code makes the
+	 * call, and on `parent` from that class's parent.
 	 *
 	 * A handler can pass its request on to another handler: WP_REST_Users_Controller::update_current_item()
 	 * does so to update_item(), which then also sees the args of the route for the
 	 * current user, which lacks the `id` of the route update_item() is registered on.
+	 * A subclass can do so to the handler of its parent, as WP_REST_Font_Faces_Controller
+	 * does with parent::create_item().
 	 *
 	 * A handler can also pass its request on to a helper, such as prepare_item_for_database().
 	 * A helper is typed for the requests of its callers, but only when every call to
-	 * it is known: it must not be public, so that it cannot be called from outside
-	 * the class hierarchy, nor named in a string in the class, which may make it a
-	 * callback, such as a `sanitize_callback` called with a request not yet sanitized,
-	 * nor called on `$this` by an ancestor. Each call must pass the caller's request
-	 * at the same position, and not from within a closure. A parameter the caller
-	 * writes to the request, anywhere in the caller, is not known to the callee, and a
-	 * caller that may replace the request leaves the callee untyped.
+	 * it is known: it must not be named in a string in the class or its ancestors,
+	 * which may make it a callback, such as a `sanitize_callback` called with a request
+	 * not yet sanitized. A public method is followed only when it is a handler in
+	 * some class, since any code could call one that is not. Each call must pass the
+	 * caller's request at the same position, and not from within a closure. A
+	 * parameter the caller writes to the request, anywhere in the caller, is not known
+	 * to the callee, and a caller that may replace the request leaves the callee untyped.
 	 *
-	 * Calls from subclasses are not seen here; see the extension's documentation.
+	 * @phpstan-return ContextResult
 	 *
-	 * @param ClassReflection                  $class Class.
-	 * @param array<string, list<ArgSet>|null> $sets  Arg sets of the handlers, keyed by lowercased method name.
-	 * @return array<string, list<ArgSet>|null> The arg sets of the handlers and helpers.
+	 * @param ClassReflection                                                          $class  Concrete class.
+	 * @param array{ sets: array<string, list<ArgSet>|null>, names: array<string, true> } $routes The handlers the class registers.
+	 * @return array The arg sets of the handlers and helpers, and their request variables, keyed by method key.
 	 */
-	private function applyInternalCalls( ClassReflection $class, array $sets ): array {
-		$class_key = $class->getName();
+	private function applyInternalCalls( ClassReflection $class, array $routes ): array {
+		$sets = $routes['sets'];
 
-		$this->requestParams[ $class_key ] = array();
-
-		$class_node = $this->findClassNode( $class );
-		if ( null === $class_node ) {
-			return $sets;
-		}
-
-		$methods = array();
-		foreach ( $class_node->getMethods() as $method ) {
-			$methods[ $method->name->toLowerString() ] = $method;
+		// Every method an instance of the class can run, keyed by method key.
+		$methods       = array();
+		$method_class  = array();
+		$classes       = array_merge( array( $class ), $class->getParents() );
+		$class_nodes   = array();
+		foreach ( $classes as $declaring ) {
+			$class_node = $this->findClassNode( $declaring );
+			if ( null === $class_node ) {
+				continue;
+			}
+			$class_nodes[] = $class_node;
+			foreach ( $class_node->getMethods() as $method ) {
+				$key                  = self::getMethodKey( $declaring, $method->name->toString() );
+				$methods[ $key ]      = $method;
+				$method_class[ $key ] = $declaring;
+			}
 		}
 
 		// The methods known to receive a request, by the name of its variable. A handler receives it first.
@@ -497,17 +661,21 @@ final class RestRouteArgsResolver {
 			}
 		}
 
-		$calls      = $this->findInternalCalls( $methods );
-		$poisoned   = $this->findUntrackableMethods( $class, $class_node, $methods );
+		$calls      = $this->findInternalCalls( $class, $methods, $method_class );
+		$poisoned   = $this->findUntrackableMethods( $class_nodes, $methods, $routes['names'] );
 		$candidates = array();
-		foreach ( $methods as $name => $method ) {
-			if ( ! array_key_exists( $name, $sets ) && ! $method->isPublic() && ! isset( $poisoned[ $name ] ) ) {
-				$candidates[ $name ] = true;
+		foreach ( $methods as $key => $method ) {
+			if ( array_key_exists( $key, $sets ) || isset( $poisoned[ $key ] ) ) {
+				continue;
 			}
+			if ( $method->isPublic() && ! $this->isHandlerAnywhere( $method_class[ $key ], $method->name->toString() ) ) {
+				continue;
+			}
+			$candidates[ $key ] = true;
 		}
-		foreach ( array_keys( $poisoned ) as $name ) {
-			if ( array_key_exists( $name, $sets ) ) {
-				$sets[ $name ] = null;
+		foreach ( array_keys( $poisoned ) as $key ) {
+			if ( array_key_exists( $key, $sets ) ) {
+				$sets[ $key ] = null;
 			}
 		}
 
@@ -584,28 +752,48 @@ final class RestRouteArgsResolver {
 			}
 		} while ( $changed );
 
+		$params = array();
 		foreach ( $request_vars as $method => $variable ) {
 			if ( isset( $sets[ $method ] ) && array() !== $sets[ $method ] ) {
-				$this->requestParams[ $class_key ][ $method ] = $variable;
+				$params[ $method ] = $variable;
 			} else {
 				$sets[ $method ] = null;
 			}
 		}
 
-		return $sets;
+		return array(
+			'sets'   => $sets,
+			'params' => $params,
+		);
 	}
 
 	/**
-	 * Finds the calls that methods of a class make to other methods of the class.
+	 * Determines whether a method is a handler in any class that can run it.
 	 *
-	 * Only a call on `$this`, `self`, or `static` calls a method of this class;
-	 * `parent::` calls the parent's.
-	 *
-	 * @param array<string, ClassMethod> $methods Methods of the class, keyed by lowercased name.
-	 * @return list<array{ caller: string, callee: string, variables: array<int, string|null>, in_closure: bool }>
-	 *     The calls, with the name of the variable passed at each position, if one is.
+	 * @param ClassReflection $class  Class declaring the method.
+	 * @param string          $method Method name.
+	 * @return bool
 	 */
-	private function findInternalCalls( array $methods ): array {
+	private function isHandlerAnywhere( ClassReflection $class, string $method ): bool {
+		$classes = $this->subclassIndex->getConcreteClasses( $class );
+		$key     = self::getMethodKey( $class, $method );
+		foreach ( $classes ?? array() as $context_class ) {
+			if ( isset( $this->getRouteSets( $context_class )['sets'][ $key ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Finds the calls that the methods an instance of a class runs make to each other.
+	 *
+	 * @param ClassReflection                $class        Concrete class.
+	 * @param array<string, ClassMethod>     $methods      Methods, keyed by method key.
+	 * @param array<string, ClassReflection> $method_class Classes declaring the methods, keyed by method key.
+	 * @return list<Call> The calls, with the name of the variable passed at each position, if one is.
+	 */
+	private function findInternalCalls( ClassReflection $class, array $methods, array $method_class ): array {
 		$calls = array();
 		foreach ( $methods as $caller => $method ) {
 			$in_closure = array();
@@ -620,14 +808,28 @@ final class RestRouteArgsResolver {
 				if ( ! $call->name instanceof Identifier ) {
 					continue;
 				}
-				if ( $call instanceof MethodCall && ! ( $call->var instanceof Variable && 'this' === $call->var->name ) ) {
-					continue;
+				if ( $call instanceof MethodCall ) {
+					if ( ! $call->var instanceof Variable || 'this' !== $call->var->name ) {
+						continue;
+					}
+					$lookup = $class;
+				} else {
+					$scope = $call->class instanceof Name ? $call->class->toLowerString() : '';
+					if ( 'static' === $scope ) {
+						$lookup = $class;
+					} elseif ( 'self' === $scope ) {
+						$lookup = $method_class[ $caller ];
+					} elseif ( 'parent' === $scope ) {
+						$lookup = $method_class[ $caller ]->getParentClass();
+					} else {
+						continue;
+					}
+					if ( null === $lookup ) {
+						continue;
+					}
 				}
-				if ( $call instanceof StaticCall && ! ( $call->class instanceof Name && in_array( $call->class->toLowerString(), array( 'self', 'static' ), true ) ) ) {
-					continue;
-				}
-				$callee = $call->name->toLowerString();
-				if ( $callee === $caller || ! isset( $methods[ $callee ] ) ) {
+				$callee = self::resolveMethodKey( $lookup, $call->name->toString() );
+				if ( null === $callee || $callee === $caller || ! isset( $methods[ $callee ] ) ) {
 					continue;
 				}
 
@@ -653,54 +855,39 @@ final class RestRouteArgsResolver {
 	}
 
 	/**
-	 * Finds the methods of a class that may be called in ways that are not followed.
+	 * Finds the methods an instance of a class runs that may be called in ways that are not followed.
 	 *
-	 * Those are the methods named in a string anywhere in the class, as a callback
-	 * is, and the methods called on `$this` by an ancestor. When the class or an
-	 * ancestor calls a method of `$this` by a name that is not a literal, as
-	 * `$this->$name()` or a callback of `array( $this, $name )` does, that is all of them.
+	 * Those are the methods named in a string anywhere in the class or its ancestors,
+	 * as a callback is, other than in a register_routes(), where naming a handler is
+	 * what registers it, and the methods a route that cannot be read may register.
+	 * When the class or an ancestor calls a method by a name that is not a literal,
+	 * as `$this->$name()` or a callback of `array( $this, $name )` does, that is all of them.
 	 *
-	 * @param ClassReflection            $class      Class.
-	 * @param ClassLike                  $class_node Node of the class.
-	 * @param array<string, ClassMethod> $methods    Methods of the class, keyed by lowercased name.
-	 * @return array<string, true> Lowercased method names.
+	 * @param list<ClassLike>            $class_nodes Nodes of the class and its ancestors.
+	 * @param array<string, ClassMethod> $methods     Methods, keyed by method key.
+	 * @param array<string, true>        $names       Lowercased names of methods a route that cannot be read may register.
+	 * @return array<string, true> Method keys.
 	 */
-	private function findUntrackableMethods( ClassReflection $class, ClassLike $class_node, array $methods ): array {
-		$untrackable = array();
+	private function findUntrackableMethods( array $class_nodes, array $methods, array $names ): array {
+		$all = array_fill_keys( array_keys( $methods ), true );
 
-		foreach ( $this->nodeFinder->findInstanceOf( array( $class_node ), Node\Scalar\String_::class ) as $string ) {
-			$name = strtolower( $string->value );
-			if ( isset( $methods[ $name ] ) ) {
-				$untrackable[ $name ] = true;
-			}
-		}
-
-		// The handlers are named in the strings of their routes, which are what registers them.
-		$register_routes = $methods['register_routes'] ?? null;
-		if ( null !== $register_routes ) {
-			$in_routes = array();
-			foreach ( $this->nodeFinder->findInstanceOf( (array) $register_routes->stmts, Node\Scalar\String_::class ) as $string ) {
-				$in_routes[ strtolower( $string->value ) ] = ( $in_routes[ strtolower( $string->value ) ] ?? 0 ) + 1;
-			}
-			$elsewhere = array();
+		$in_routes = array();
+		$anywhere  = array();
+		foreach ( $class_nodes as $class_node ) {
 			foreach ( $this->nodeFinder->findInstanceOf( array( $class_node ), Node\Scalar\String_::class ) as $string ) {
-				$elsewhere[ strtolower( $string->value ) ] = ( $elsewhere[ strtolower( $string->value ) ] ?? 0 ) + 1;
+				$name              = strtolower( $string->value );
+				$anywhere[ $name ] = ( $anywhere[ $name ] ?? 0 ) + 1;
 			}
-			foreach ( $in_routes as $name => $count ) {
-				if ( isset( $untrackable[ $name ] ) && $elsewhere[ $name ] === $count ) {
-					unset( $untrackable[ $name ] );
+
+			$register_routes = $class_node->getMethod( 'register_routes' );
+			if ( null !== $register_routes ) {
+				foreach ( $this->nodeFinder->findInstanceOf( (array) $register_routes->stmts, Node\Scalar\String_::class ) as $string ) {
+					$name               = strtolower( $string->value );
+					$in_routes[ $name ] = ( $in_routes[ $name ] ?? 0 ) + 1;
 				}
 			}
-		}
 
-		$classes = $class->getParents();
-		$classes[] = $class;
-		foreach ( $classes as $ancestor ) {
-			$node = $ancestor === $class ? $class_node : $this->findClassNode( $ancestor );
-			if ( null === $node ) {
-				continue;
-			}
-			foreach ( $this->nodeFinder->findInstanceOf( array( $node ), Array_::class ) as $array ) {
+			foreach ( $this->nodeFinder->findInstanceOf( array( $class_node ), Array_::class ) as $array ) {
 				// A callback such as array( $this, $method ), whose name is not known.
 				$items = $array->items;
 				if (
@@ -708,22 +895,24 @@ final class RestRouteArgsResolver {
 					&& $items[0]->value instanceof Variable && 'this' === $items[0]->value->name
 					&& ! $items[1]->value instanceof Node\Scalar\String_
 				) {
-					return array_fill_keys( array_keys( $methods ), true );
+					return $all;
 				}
 			}
 
-			foreach ( $this->nodeFinder->find( array( $node ), static fn ( Node $node ): bool => $node instanceof MethodCall || $node instanceof StaticCall ) as $call ) {
+			foreach ( $this->nodeFinder->find( array( $class_node ), static fn ( Node $node ): bool => $node instanceof MethodCall || $node instanceof StaticCall ) as $call ) {
 				/** @var MethodCall|StaticCall $call */
-				if ( ! $call->name instanceof Identifier ) {
-					if ( $call instanceof MethodCall && $call->var instanceof Variable && 'this' === $call->var->name ) {
-						// A dynamic call on `$this` may call any method.
-						return array_fill_keys( array_keys( $methods ), true );
-					}
-					continue;
+				if ( ! $call->name instanceof Identifier && ( $call instanceof StaticCall || ( $call->var instanceof Variable && 'this' === $call->var->name ) ) ) {
+					// A dynamic call on `$this`, or a static one, may call any method.
+					return $all;
 				}
-				if ( $ancestor !== $class && $call instanceof MethodCall && $call->var instanceof Variable && 'this' === $call->var->name ) {
-					$untrackable[ $call->name->toLowerString() ] = true;
-				}
+			}
+		}
+
+		$untrackable = array();
+		foreach ( $methods as $key => $method ) {
+			$name = $method->name->toLowerString();
+			if ( isset( $names[ $name ] ) || ( $anywhere[ $name ] ?? 0 ) > ( $in_routes[ $name ] ?? 0 ) ) {
+				$untrackable[ $key ] = true;
 			}
 		}
 
