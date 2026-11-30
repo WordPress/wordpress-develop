@@ -549,7 +549,8 @@ function register_block_type_from_metadata( $file_or_folder, $args = array() ) {
 		return false;
 	}
 
-	$metadata['file'] = $metadata_file_exists ? wp_normalize_path( realpath( $metadata_file ) ) : null;
+	$realpath         = realpath( $metadata_file );
+	$metadata['file'] = ( $metadata_file_exists && false !== $realpath ) ? wp_normalize_path( $realpath ) : null;
 
 	/**
 	 * Filters the metadata provided for registering a block type.
