@@ -2048,8 +2048,8 @@ final class RestRouteArgsResolver {
 				return new FloatType();
 
 			case 'string':
-				// rest_validate_string_value_from_schema() enforces minLength, and a pattern.
-				return $validated && ( self::getLowerBound( $schema, 'minLength' ) > 0 || self::isPatternNeverEmpty( $schema ) ) ? TypeCombinator::intersect( new StringType(), new AccessoryNonEmptyStringType() ) : new StringType();
+				// rest_validate_string_value_from_schema() enforces minLength, and a pattern, unless a format sanitizes it after.
+				return $validated && ! self::hasSanitizingFormat( $schema ) && ( self::getLowerBound( $schema, 'minLength' ) > 0 || self::isPatternNeverEmpty( $schema ) ) ? TypeCombinator::intersect( new StringType(), new AccessoryNonEmptyStringType() ) : new StringType();
 
 			case 'integer':
 				return $validated ? $this->getIntegerType( $schema ) : new IntegerType();
@@ -2133,6 +2133,28 @@ final class RestRouteArgsResolver {
 		}
 
 		return $builder->getArray();
+	}
+
+	/**
+	 * Determines whether a string schema has a `format` that sanitizes the string after it validated.
+	 *
+	 * rest_sanitize_value_from_schema() passes such a string through sanitize_text_field(),
+	 * sanitize_url(), or the like, which can leave it empty, as sanitize_text_field()
+	 * does with "<br>" and sanitize_url() with a URL whose protocol it does not allow.
+	 *
+	 * @param ConstantArrayType $schema The schema.
+	 * @return bool
+	 */
+	private static function hasSanitizingFormat( ConstantArrayType $schema ): bool {
+		$format = self::getOffset( $schema, 'format' );
+		if ( null === $format ) {
+			return false;
+		}
+		$formats = $format->getConstantStrings();
+		if ( 1 !== count( $formats ) ) {
+			return true;
+		}
+		return in_array( $formats[0]->getValue(), array( 'hex-color', 'date-time', 'email', 'uri', 'ip', 'uuid', 'text-field', 'textarea-field' ), true );
 	}
 
 	/**

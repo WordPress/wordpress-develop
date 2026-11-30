@@ -169,6 +169,12 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 					'minLength' => 1,
 					'context'   => array( 'view' ),
 				),
+				'label'    => array(
+					'type'      => 'string',
+					'format'    => 'text-field',
+					'minLength' => 1,
+					'context'   => array( 'view' ),
+				),
 				'entries'  => array(
 					'type'    => 'array',
 					'default' => array(),
@@ -441,6 +447,8 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 		assertType( 'string|null', $request['nullable'] );
 		// Validated to have a minLength and minItems of 1.
 		assertType( 'non-empty-string|null', $request['code'] );
+		// sanitize_text_field() can empty a string that validated, as it does "<br>".
+		assertType( 'string|null', $request['label'] );
 		assertType( 'non-empty-list<non-empty-string>|non-empty-string', $request['sizes'] );
 		assertType( 'non-empty-string|null', $request['slug'] );
 		// A WP_Error from the sanitize callback refuses the request.
