@@ -50,6 +50,7 @@
 	 * @param {string}                                        [options.data._wpnonce] Nonce for security.
 	 * @param {JQuery.PlainObject<string | null | undefined>} [options.headers]       Custom headers to include in the request.
 	 * @return {JQuery.AjaxSettings} The options for the jQuery.ajax request.
+	 * @throws {Error} If `wpApiSettings.root` is missing when `path` or `namespace`/`endpoint` is used.
 	 */
 	apiRequest.buildAjaxOptions = function( options ) {
 		var wpApiSettings = window.wpApiSettings;
