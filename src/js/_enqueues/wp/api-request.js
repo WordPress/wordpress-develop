@@ -72,12 +72,15 @@
 			}
 		}
 		if ( typeof path === 'string' ) {
-			apiRoot = wpApiSettings ? wpApiSettings.root : '';
+			apiRoot = wpApiSettings && typeof wpApiSettings.root === 'string' ? wpApiSettings.root : '';
+			if ( ! apiRoot ) {
+				throw new Error( 'wpApiSettings.root is required when using path or namespace/endpoint.' );
+			}
 			path = path.replace( /^\//, '' );
 
 			// API root may already include query parameter prefix
 			// if site is configured to use plain permalinks.
-			if ( 'string' === typeof apiRoot && -1 !== apiRoot.indexOf( '?' ) ) {
+			if ( -1 !== apiRoot.indexOf( '?' ) ) {
 				path = path.replace( '?', '&' );
 			}
 
