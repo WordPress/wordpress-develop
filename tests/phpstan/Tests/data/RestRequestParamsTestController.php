@@ -253,6 +253,14 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 			),
 		);
 
+		$schema['properties']['tier'] = array(
+			'type'    => 'string',
+			'enum'    => array( 'basic' ),
+			'context' => array( 'view' ),
+		);
+		// Passed by reference, so its enum is no longer known.
+		array_push( $schema['properties']['tier']['enum'], 'premium' );
+
 		if ( function_exists( 'wp_is_mobile' ) ) {
 			$schema['properties']['sometimes'] = array(
 				'type'    => 'integer',
@@ -437,6 +445,8 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 		assertType( 'non-empty-string|null', $request['slug'] );
 		// A WP_Error from the sanitize callback refuses the request.
 		assertType( 'string|null', $request['email'] );
+		// An enum changed by reference is not known, so only the type is.
+		assertType( 'string|null', $request['tier'] );
 		// Not validated against the schema, so only cast to its type, and not in its enum or above its minimum.
 		assertType( 'string|null', $request['state'] );
 		assertType( 'int|string|null', $request['level'] );

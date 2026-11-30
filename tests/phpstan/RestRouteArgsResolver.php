@@ -2546,6 +2546,7 @@ final class RestRouteArgsResolver {
 
 			if ( $stmt instanceof Expression && $stmt->expr instanceof Assign ) {
 				$this->assign( $stmt->expr->var, $this->evaluateExpr( $stmt->expr->expr, $env, $context ), $env, $context );
+				$this->forgetByReferenceArgs( $stmt, $env, $context );
 				continue;
 			}
 
@@ -2557,6 +2558,7 @@ final class RestRouteArgsResolver {
 			if ( $stmt instanceof Expression && ( $stmt->expr instanceof StaticCall || $stmt->expr instanceof MethodCall ) && $context['collecting'] ) {
 				// Such as parent::register_routes(), which registers routes of its own.
 				$this->evaluateExpr( $stmt->expr, $env, $context );
+				$this->forgetByReferenceArgs( $stmt, $env, $context );
 				continue;
 			}
 
@@ -2929,6 +2931,88 @@ final class RestRouteArgsResolver {
 	}
 
 	/**
+	 * Forgets what the calls in a statement may change through their arguments passed by reference.
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
+	 *
+	 * @param Node  $stmt    Statement.
+	 * @param array $env     Variables.
+	 * @param array $context The context.
+	 */
+	private function forgetByReferenceArgs( Node $stmt, array &$env, array &$context ): void {
+		foreach ( $this->findByReferenceArgs( $stmt, $context ) as $target ) {
+			$this->assign( $target, new MixedType(), $env, $context, self::ASSIGN_SET );
+		}
+	}
+
+	/**
+	 * Finds the variables, offsets, and properties that calls in a statement pass by reference.
+	 *
+	 * Such as `array_push( $schema['properties']['status']['enum'], 'archived' )` or
+	 * `sort( $query_params['orderby']['enum'] )`. A parameter is read from the function
+	 * or method called, when it is known, and is otherwise assumed to be by reference.
+	 *
+	 * @phpstan-param Context $context
+	 *
+	 * @param Node  $stmt    Statement.
+	 * @param array $context The context.
+	 * @return list<Expr> The arguments passed by reference.
+	 */
+	private function findByReferenceArgs( Node $stmt, array $context ): array {
+		$targets = array();
+		foreach ( $this->nodeFinder->findInstanceOf( array( $stmt ), Expr\CallLike::class ) as $call ) {
+			if ( $call->isFirstClassCallable() ) {
+				continue;
+			}
+			$parameters = $this->getCallParameters( $call, $context );
+			foreach ( array_values( $call->getArgs() ) as $i => $arg ) {
+				$value = $arg->value;
+				if ( ! $value instanceof Variable && ! $value instanceof ArrayDimFetch && ! $value instanceof PropertyFetch ) {
+					continue;
+				}
+				if ( null !== $parameters && null === $arg->name && ! $arg->unpack ) {
+					$parameter = $parameters[ $i ] ?? null;
+					if ( null === $parameter && array() !== $parameters && $parameters[ count( $parameters ) - 1 ]->isVariadic() ) {
+						$parameter = $parameters[ count( $parameters ) - 1 ];
+					}
+					if ( null === $parameter || $parameter->passedByReference()->no() ) {
+						continue;
+					}
+				}
+				$targets[] = $value;
+			}
+		}
+		return $targets;
+	}
+
+	/**
+	 * Gets the parameters of the function or method a call calls, when it is known.
+	 *
+	 * @phpstan-param Context $context
+	 *
+	 * @param Expr\CallLike $call    The call.
+	 * @param array         $context The context.
+	 * @return list<\PHPStan\Reflection\ParameterReflection>|null The parameters, or null when not known.
+	 */
+	private function getCallParameters( Expr\CallLike $call, array $context ): ?array {
+		$variants = null;
+		if ( $call instanceof FuncCall && $call->name instanceof Name && $this->reflectionProvider->hasFunction( $call->name, null ) ) {
+			$variants = $this->reflectionProvider->getFunction( $call->name, null )->getVariants();
+		} elseif ( $call instanceof MethodCall && $call->var instanceof Variable && 'this' === $call->var->name && $call->name instanceof Identifier && $context['this']->hasNativeMethod( $call->name->toString() ) ) {
+			$variants = $context['this']->getNativeMethod( $call->name->toString() )->getVariants();
+		} elseif ( $call instanceof StaticCall && $call->class instanceof Name && $call->name instanceof Identifier ) {
+			$scope  = $call->class->toLowerString();
+			$lookup = 'parent' === $scope ? $context['lookup']->getParentClass() : ( in_array( $scope, array( 'self', 'static' ), true ) ? $context['this'] : null );
+			if ( null !== $lookup && $lookup->hasNativeMethod( $call->name->toString() ) ) {
+				$variants = $lookup->getNativeMethod( $call->name->toString() )->getVariants();
+			}
+		}
+
+		return null === $variants ? null : array_values( ParametersAcceptorSelector::combineAcceptors( $variants )->getParameters() );
+	}
+
+	/**
 	 * Weakens the variables by what a statement the interpreter does not follow may assign.
 	 *
 	 * Such a statement is a loop, a switch, or anything else that may run any of its
@@ -2971,6 +3055,7 @@ final class RestRouteArgsResolver {
 				$unknown[] = $foreach->expr;
 			}
 		}
+		$unknown = array_merge( $unknown, $this->findByReferenceArgs( $stmt, $context ) );
 
 		// What the statement may have assigned by the time it assigns a value.
 		$inner_env = $env;
