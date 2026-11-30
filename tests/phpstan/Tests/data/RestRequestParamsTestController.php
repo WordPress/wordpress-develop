@@ -231,6 +231,27 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 	}
 
 	/**
+	 * Adds an arg for creating an item, as WP_REST_Attachments_Controller does.
+	 *
+	 * @param string $method HTTP method of the request.
+	 * @return array Endpoint arguments.
+	 */
+	public function get_endpoint_args_for_item_schema( $method = WP_REST_Server::CREATABLE ) {
+		$args = parent::get_endpoint_args_for_item_schema( $method );
+
+		if ( WP_REST_Server::CREATABLE !== $method ) {
+			return $args;
+		}
+
+		$args['generate'] = array(
+			'type'    => 'boolean',
+			'default' => true,
+		);
+
+		return $args;
+	}
+
+	/**
 	 * Retrieves the collection params.
 	 *
 	 * @return array
@@ -321,6 +342,8 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 		assertType( 'mixed', $request['sometimes'] );
 		// Registered either way, with a different type.
 		assertType( 'int|string|null', $request['either'] );
+		// Added by the override of get_endpoint_args_for_item_schema() for CREATABLE only.
+		assertType( 'bool', $request['generate'] );
 		return null;
 	}
 
@@ -370,6 +393,8 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 		assertType( 'int<0, max>|null', $request['parent'] );
 		// Not required for an EDITABLE endpoint.
 		assertType( 'string|null', $request['name'] );
+		// Not added by the override for an EDITABLE endpoint.
+		assertType( 'mixed', $request['generate'] );
 		// update_current_item() passes on a request for a route with no id.
 		assertType( 'mixed', $request['id'] );
 

@@ -76,6 +76,7 @@ use PHPStan\Type\ObjectType;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\VerbosityLevel;
 
 /**
  * Evaluates the route registrations of REST controllers.
@@ -948,23 +949,37 @@ final class RestRouteArgsResolver {
 	 * @phpstan-impure
 	 * @phpstan-param Context $context
 	 *
-	 * @param array  $context The context, whose `lookup` is the class to look the method up from.
-	 * @param string $method  Method name.
+	 * @param array           $context The context, whose `lookup` is the class to look the method up from.
+	 * @param string          $method  Method name.
+	 * @param list<Type>|null $args    The arguments, or null when they cannot be matched to the parameters.
 	 * @return Type
 	 */
-	private function evaluateMethodWithContext( array $context, string $method ): Type {
+	private function evaluateMethodWithContext( array $context, string $method, ?array $args = array() ): Type {
 		$lookup = $context['lookup'];
 		if ( ! $lookup->hasNativeMethod( $method ) ) {
 			return new MixedType();
 		}
 
 		$declaring = $lookup->getNativeMethod( $method )->getDeclaringClass();
-		$node      = $this->findMethodNode( $declaring, $method );
+
+		$builtin = $this->evaluateBuiltinMethod( $context['this'], $declaring, $method, $args );
+		if ( null !== $builtin ) {
+			return $builtin;
+		}
+
+		$node = $this->findMethodNode( $declaring, $method );
 		if ( null === $node || null === $node->stmts ) {
 			return new MixedType();
 		}
 
 		$key = $context['this']->getName() . '|' . $declaring->getName() . '|' . strtolower( $method );
+		if ( null === $args ) {
+			$key .= '|?';
+		} else {
+			foreach ( $args as $arg ) {
+				$key .= '|' . $arg->describe( VerbosityLevel::cache() );
+			}
+		}
 		if ( ! $context['collecting'] && isset( $this->methodValues[ $key ] ) ) {
 			return $this->methodValues[ $key ];
 		}
@@ -974,7 +989,8 @@ final class RestRouteArgsResolver {
 
 		$this->evaluating[ $key ] = true;
 		$context['lookup']        = $declaring;
-		$value                    = $this->evaluateStatements( $node->stmts, $context );
+		$env                      = $this->bindParams( $node, $args, $context );
+		$value                    = $this->evaluateBlock( $node->stmts, $env, $context ) ?? new MixedType();
 		unset( $this->evaluating[ $key ] );
 
 		if ( ! $context['collecting'] ) {
@@ -985,19 +1001,92 @@ final class RestRouteArgsResolver {
 	}
 
 	/**
-	 * Evaluates the statements of a method body.
+	 * Binds the arguments of a call to the parameters of the method called.
+	 *
+	 * A parameter that is not passed takes its default value. One that is variadic,
+	 * by reference, or passed alongside named or unpacked arguments is not known.
 	 *
 	 * @phpstan-param Context $context
+	 * @phpstan-return Env
 	 *
-	 * @param Stmt[] $stmts   Statements.
-	 * @param array  $context The context.
-	 * @return Type The value returned, or mixed when it is not known.
+	 * @param ClassMethod     $node    The method.
+	 * @param list<Type>|null $args    The arguments, or null when they cannot be matched to the parameters.
+	 * @param array           $context The context, whose `lookup` declares the method.
+	 * @return array The variables of the method body.
 	 */
-	private function evaluateStatements( array $stmts, array &$context ): Type {
-		/** @var Env $env */
+	private function bindParams( ClassMethod $node, ?array $args, array &$context ): array {
 		$env = array();
+		foreach ( $node->params as $i => $param ) {
+			if ( ! $param->var instanceof Variable || ! is_string( $param->var->name ) ) {
+				continue;
+			}
+			$name = '$' . $param->var->name;
+			if ( null === $args || $param->variadic || $param->byRef ) {
+				$env[ $name ] = new MixedType();
+			} elseif ( isset( $args[ $i ] ) ) {
+				$env[ $name ] = $args[ $i ];
+			} elseif ( null !== $param->default ) {
+				$env[ $name ] = $this->evaluateExpr( $param->default, array(), $context );
+			} else {
+				$env[ $name ] = new MixedType();
+			}
+		}
+		return $env;
+	}
 
-		return $this->evaluateBlock( $stmts, $env, $context ) ?? new MixedType();
+	/**
+	 * Evaluates the arguments of a call.
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
+	 *
+	 * @param Expr\CallLike $call    The call.
+	 * @param array         $env     Variables.
+	 * @param array         $context The context.
+	 * @return list<Type>|null The arguments, or null when any is named or unpacked.
+	 */
+	private function evaluateArgs( Expr\CallLike $call, array $env, array &$context ): ?array {
+		$args = array();
+		foreach ( $call->getArgs() as $arg ) {
+			if ( null !== $arg->name || $arg->unpack ) {
+				return null;
+			}
+			$args[] = $this->evaluateExpr( $arg->value, $env, $context );
+		}
+		return $args;
+	}
+
+	/**
+	 * Evaluates a method of WP_REST_Controller that is modeled rather than interpreted.
+	 *
+	 * These read state the interpreter does not follow: the fields registered with
+	 * register_rest_field(), and the contexts collected from the schema in a loop.
+	 * They apply wherever the method is reached from, whether `$this->` or `parent::`.
+	 *
+	 * @param ClassReflection $this_class Class of `$this`.
+	 * @param ClassReflection $declaring  Class declaring the method called.
+	 * @param string          $method     Method name.
+	 * @param list<Type>|null $args       The arguments, or null when they are not known.
+	 * @return Type|null The value, or null when the method is not modeled.
+	 */
+	private function evaluateBuiltinMethod( ClassReflection $this_class, ClassReflection $declaring, string $method, ?array $args ): ?Type {
+		if ( 'WP_REST_Controller' !== $declaring->getName() ) {
+			return null;
+		}
+
+		switch ( strtolower( $method ) ) {
+			case 'get_context_param':
+				if ( null === $args ) {
+					return new MixedType();
+				}
+				return $this->getContextParam( $this->evaluateMethod( $this_class, $this_class, 'get_item_schema' ), $args[0] ?? new ConstantArrayType( array(), array() ) );
+
+			case 'add_additional_fields_schema':
+				// Fields registered with register_rest_field() are assumed not to replace those of the controller.
+				return $args[0] ?? new MixedType();
+		}
+
+		return null;
 	}
 
 	/**
@@ -1018,7 +1107,19 @@ final class RestRouteArgsResolver {
 				return null === $stmt->expr ? new NullType() : $this->evaluateExpr( $stmt->expr, $env, $context );
 			}
 
-			// A conditional is followed down each branch, and what the branches assign is joined.
+			// A conditional whose branch is known, such as on a `$method` bound to a constant, runs only that branch.
+			if ( $stmt instanceof If_ ) {
+				$branch = $this->getTakenBranch( $stmt, $env, $context );
+				if ( null !== $branch ) {
+					$returned = $this->evaluateBlock( $branch, $env, $context );
+					if ( null !== $returned ) {
+						return $returned;
+					}
+					continue;
+				}
+			}
+
+			// Otherwise a conditional is followed down each branch, and what the branches assign is joined.
 			if ( $stmt instanceof If_ && ! $this->containsReturn( $stmt ) ) {
 				$this->forgetAssignments( $stmt->cond, $env, $context );
 
@@ -1086,6 +1187,98 @@ final class RestRouteArgsResolver {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Gets the branch of a conditional that is known to run.
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
+	 *
+	 * @param If_   $stmt    The conditional.
+	 * @param array $env     Variables.
+	 * @param array $context The context.
+	 * @return Stmt[]|null The statements of the branch, which are none when no branch runs,
+	 *                     or null when which one runs is not known.
+	 */
+	private function getTakenBranch( If_ $stmt, array $env, array &$context ): ?array {
+		$branches = array( array( $stmt->cond, $stmt->stmts ) );
+		foreach ( $stmt->elseifs as $elseif ) {
+			$branches[] = array( $elseif->cond, $elseif->stmts );
+		}
+
+		foreach ( $branches as list( $cond, $stmts ) ) {
+			// A condition that assigns has an effect that is not followed here.
+			if ( array() !== $this->nodeFinder->find( array( $cond ), static fn ( Node $node ): bool => $node instanceof Assign || $node instanceof AssignOp || $node instanceof AssignRef || $node instanceof Expr\CallLike ) ) {
+				return null;
+			}
+			$value = $this->evaluateCondition( $cond, $env, $context );
+			if ( null === $value ) {
+				return null;
+			}
+			if ( $value ) {
+				return $stmts;
+			}
+		}
+
+		return null === $stmt->else ? array() : $stmt->else->stmts;
+	}
+
+	/**
+	 * Evaluates a condition to a boolean, when it is known.
+	 *
+	 * @phpstan-param Env     $env
+	 * @phpstan-param Context $context
+	 *
+	 * @param Expr  $cond    The condition.
+	 * @param array $env     Variables.
+	 * @param array $context The context.
+	 * @return bool|null The value, or null when it is not known.
+	 */
+	private function evaluateCondition( Expr $cond, array $env, array &$context ): ?bool {
+		if ( $cond instanceof BooleanNot ) {
+			$value = $this->evaluateCondition( $cond->expr, $env, $context );
+			return null === $value ? null : ! $value;
+		}
+
+		if ( $cond instanceof Expr\BinaryOp\BooleanAnd || $cond instanceof Expr\BinaryOp\LogicalAnd ) {
+			$left  = $this->evaluateCondition( $cond->left, $env, $context );
+			$right = $this->evaluateCondition( $cond->right, $env, $context );
+			if ( false === $left || false === $right ) {
+				return false;
+			}
+			return true === $left && true === $right ? true : null;
+		}
+
+		if ( $cond instanceof Expr\BinaryOp\BooleanOr || $cond instanceof Expr\BinaryOp\LogicalOr ) {
+			$left  = $this->evaluateCondition( $cond->left, $env, $context );
+			$right = $this->evaluateCondition( $cond->right, $env, $context );
+			if ( true === $left || true === $right ) {
+				return true;
+			}
+			return false === $left && false === $right ? false : null;
+		}
+
+		if ( $cond instanceof Expr\BinaryOp\Identical || $cond instanceof Expr\BinaryOp\NotIdentical ) {
+			$left  = $this->evaluateExpr( $cond->left, $env, $context );
+			$right = $this->evaluateExpr( $cond->right, $env, $context );
+			if ( ! $left->isConstantScalarValue()->yes() || ! $right->isConstantScalarValue()->yes() ) {
+				return null;
+			}
+			$left_values  = $left->getConstantScalarValues();
+			$right_values = $right->getConstantScalarValues();
+			if ( 1 !== count( $left_values ) || 1 !== count( $right_values ) ) {
+				return null;
+			}
+			$identical = $left_values[0] === $right_values[0];
+			return $cond instanceof Expr\BinaryOp\Identical ? $identical : ! $identical;
+		}
+
+		$boolean = $this->evaluateExpr( $cond, $env, $context )->toBoolean();
+		if ( $boolean->isTrue()->yes() ) {
+			return true;
+		}
+		return $boolean->isFalse()->yes() ? false : null;
 	}
 
 	/**
@@ -1603,7 +1796,7 @@ final class RestRouteArgsResolver {
 			}
 			$parent_context           = $context;
 			$parent_context['lookup'] = $parent;
-			return $this->evaluateMethodWithContext( $parent_context, $expr->name->toString() );
+			return $this->evaluateMethodWithContext( $parent_context, $expr->name->toString(), $this->evaluateArgs( $expr, $env, $context ) );
 		}
 
 		if ( $expr instanceof MethodCall && $expr->var instanceof Variable && 'this' === $expr->var->name && $expr->name instanceof Identifier ) {
@@ -1615,6 +1808,13 @@ final class RestRouteArgsResolver {
 			if ( self::isFunction( $expr, 'apply_filters' ) && isset( $args[1] ) ) {
 				// Filters are assumed to keep the type of the value they filter.
 				return $this->evaluateExpr( $args[1]->value, $env, $context );
+			}
+			if ( self::isFunction( $expr, 'rest_get_endpoint_args_for_schema' ) && isset( $args[0] ) ) {
+				$http_method = isset( $args[1] ) ? $this->evaluateExpr( $args[1]->value, $env, $context )->getConstantStrings() : array( new ConstantStringType( self::CREATABLE ) );
+				if ( 1 !== count( $http_method ) || null !== $args[0]->name || $args[0]->unpack ) {
+					return new MixedType();
+				}
+				return $this->getEndpointArgsForSchema( $this->evaluateExpr( $args[0]->value, $env, $context ), $http_method[0]->getValue() );
 			}
 			if ( self::isFunction( $expr, 'array_merge' ) && array() !== $args ) {
 				$merged = $this->evaluateExpr( $args[0]->value, $env, $context );
@@ -1642,40 +1842,10 @@ final class RestRouteArgsResolver {
 	 * @return Type
 	 */
 	private function evaluateThisMethodCall( MethodCall $call, string $method, array $env, array &$context ): Type {
-		$this_class = $context['this'];
-		if ( ! $this_class->hasNativeMethod( $method ) ) {
-			return new MixedType();
-		}
-
-		$declaring = $this_class->getNativeMethod( $method )->getDeclaringClass()->getName();
-		$args      = $call->getArgs();
-
-		if ( 'WP_REST_Controller' === $declaring ) {
-			switch ( strtolower( $method ) ) {
-				case 'get_endpoint_args_for_item_schema':
-					$http_method = isset( $args[0] ) ? $this->evaluateExpr( $args[0]->value, $env, $context )->getConstantStrings() : array( new ConstantStringType( self::CREATABLE ) );
-					if ( 1 !== count( $http_method ) ) {
-						return new MixedType();
-					}
-					return $this->getEndpointArgsForSchema( $this->evaluateMethod( $this_class, $this_class, 'get_item_schema' ), $http_method[0]->getValue() );
-
-				case 'get_context_param':
-					$extra = isset( $args[0] ) ? $this->evaluateExpr( $args[0]->value, $env, $context ) : new ConstantArrayType( array(), array() );
-					return $this->getContextParam( $this->evaluateMethod( $this_class, $this_class, 'get_item_schema' ), $extra );
-
-				case 'add_additional_fields_schema':
-					// Fields registered with register_rest_field() are assumed not to replace those of the controller.
-					return isset( $args[0] ) ? $this->evaluateExpr( $args[0]->value, $env, $context ) : new MixedType();
-			}
-		}
-
-		if ( $context['collecting'] ) {
-			$method_context           = $context;
-			$method_context['lookup'] = $this_class;
-			return $this->evaluateMethodWithContext( $method_context, $method );
-		}
-
-		return $this->evaluateMethod( $this_class, $this_class, $method );
+		// The method is looked up from the class of `$this`, as PHP does, rather than from where the call is.
+		$method_context           = $context;
+		$method_context['lookup'] = $context['this'];
+		return $this->evaluateMethodWithContext( $method_context, $method, $this->evaluateArgs( $call, $env, $context ) );
 	}
 
 	/**
