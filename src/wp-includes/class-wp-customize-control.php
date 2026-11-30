@@ -604,6 +604,7 @@ class WP_Customize_Control {
 						'show_option_none'  => $show_option_none,
 						'option_none_value' => $option_none_value,
 						'selected'          => $this->value(),
+						'fields'            => 'dropdown',
 					)
 				);
 				if ( empty( $dropdown ) ) {

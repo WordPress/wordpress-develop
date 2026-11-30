@@ -120,6 +120,7 @@ else :
 				'show_option_none'  => __( '&mdash; Select &mdash;' ),
 				'option_none_value' => '0',
 				'selected'          => get_option( 'page_on_front' ),
+				'fields'            => 'dropdown',
 			)
 		)
 	);
@@ -137,6 +138,7 @@ else :
 				'show_option_none'  => __( '&mdash; Select &mdash;' ),
 				'option_none_value' => '0',
 				'selected'          => get_option( 'page_for_posts' ),
+				'fields'            => 'dropdown',
 			)
 		)
 	);
