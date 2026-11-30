@@ -772,7 +772,9 @@ if ( post_type_supports( $post_type, 'comments' ) ) {
 if ( ! wp_is_mobile() && post_type_supports( $post_type, 'title' ) && '' === $post->post_title ) {
 	wp_print_inline_script_tag(
 		<<<'JS'
-		try{document.post.title.focus();}catch(e){}
+		try {
+			document.post.title.focus();
+		} catch ( e ) {}
 		JS
 	);
 }

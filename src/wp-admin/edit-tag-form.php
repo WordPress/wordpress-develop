@@ -315,7 +315,9 @@ do_action( "{$taxonomy}_edit_form", $tag, $taxonomy );
 if ( ! wp_is_mobile() ) {
 	wp_print_inline_script_tag(
 		<<<'JS'
-		try{document.forms.edittag.name.focus();}catch(e){}
+		try {
+			document.forms.edittag.name.focus();
+		} catch ( e ) {}
 		JS
 	);
 }

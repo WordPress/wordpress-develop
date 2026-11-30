@@ -447,7 +447,9 @@ $referer = wp_get_referer();
 if ( ! wp_is_mobile() ) {
 	wp_print_inline_script_tag(
 		<<<'JS'
-		try{document.post.name.focus();}catch(e){}
+		try {
+			document.post.name.focus();
+		} catch ( e ) {}
 		JS
 	);
 }
