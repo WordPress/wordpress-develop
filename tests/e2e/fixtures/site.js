@@ -41,6 +41,10 @@ function syncOptions( baseURL, names, values = {} ) {
 					// get_option() returns false for an option that does not exist.
 					false === $value ? delete_option( $option ) : update_option( $option, $value );
 				}
+				if ( ! empty( $input['values'] ) ) {
+					// Flush the in-memory option cache so get_option() reads back the persisted DB values.
+					wp_cache_flush();
+				}
 				$stored = array();
 				foreach ( $input['names'] as $option ) {
 					$stored[ $option ] = get_option( $option );
