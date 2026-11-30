@@ -22,27 +22,25 @@ $base-color: #513e6e;
 }
 
 /*
- * Menu icons are dark only where the menu item background is lime: on hover,
- * with keyboard focus, while the submenu is open, and on the current item.
+ * The menu item background is lime only on hover, with keyboard focus, while the
+ * submenu is open, and on the current item. Keep the icon light on other focused
+ * menu items.
  */
 #adminmenu li a:focus div.wp-menu-image {
 	color: admin.$icon-color;
 }
 
-#adminmenu li.menu-top:hover div.wp-menu-image,
-#adminmenu li.opensub > a.menu-top div.wp-menu-image,
-#adminmenu li > a.menu-top:focus-visible div.wp-menu-image,
-#adminmenu li.current a.menu-top div.wp-menu-image,
-#adminmenu li.wp-has-current-submenu a.wp-has-current-submenu div.wp-menu-image {
-	color: admin.$menu-highlight-icon;
-}
-
 /*
- * The SVG painter uses one hover color for the menu and the purple toolbar,
- * so it keeps SVG menu icons light. Darken them on the lime background.
+ * Plugin menu icons can be light images, which the SVG painter cannot always
+ * recolor. Turn every icon black on the lime background, unless forced colors
+ * set the colors.
  */
-#adminmenu li.menu-top:not(.current):not(.wp-has-current-submenu):hover div.wp-menu-image.svg,
-#adminmenu li.opensub:not(.current):not(.wp-has-current-submenu) > a.menu-top div.wp-menu-image.svg,
-#adminmenu li:not(.current):not(.wp-has-current-submenu) > a.menu-top:focus-visible div.wp-menu-image.svg {
-	filter: brightness(0);
+@media (forced-colors: none) {
+	#adminmenu li.menu-top:hover div.wp-menu-image,
+	#adminmenu li.opensub > a.menu-top div.wp-menu-image,
+	#adminmenu li > a.menu-top:focus-visible div.wp-menu-image,
+	#adminmenu li.current a.menu-top div.wp-menu-image,
+	#adminmenu li.wp-has-current-submenu a.wp-has-current-submenu div.wp-menu-image {
+		filter: brightness(0);
+	}
 }
