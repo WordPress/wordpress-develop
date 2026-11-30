@@ -24,34 +24,34 @@
 	/**
 	 * Makes an API request.
 	 *
-	 * @param {Object} options                 The options for the API request.
-	 * @param {string} [options.url]           The full URL for the request.
-	 * @param {string} [options.path]          The API path (e.g., 'wp/v2/posts'). Used if url is not provided.
-	 * @param {string} [options.namespace]     The API namespace (e.g., 'wp/v2'). Used with endpoint to build path.
-	 * @param {string} [options.endpoint]      The API endpoint (e.g., 'posts'). Used with namespace to build path.
-	 * @param {string} [options.method]        The HTTP method (GET, POST, PUT, DELETE, etc.).
-	 * @param {Object} [options.data]          The request data to send.
-	 * @param {string} [options.data._wpnonce] Nonce for security.
-	 * @param {Object} [options.headers]       Custom headers to include in the request.
+	 * @param {Object}                                        options                 The options for the API request.
+	 * @param {string}                                        [options.url]           The full URL for the request.
+	 * @param {string}                                        [options.path]          The API path (e.g., 'wp/v2/posts'). Used if url is not provided.
+	 * @param {string}                                        [options.namespace]     The API namespace (e.g., 'wp/v2'). Used with endpoint to build path.
+	 * @param {string}                                        [options.endpoint]      The API endpoint (e.g., 'posts'). Used with namespace to build path.
+	 * @param {string}                                        [options.method]        The HTTP method (GET, POST, PUT, DELETE, etc.).
+	 * @param {Object}                                        [options.data]          The request data to send.
+	 * @param {string}                                        [options.data._wpnonce] Nonce for security.
+	 * @param {JQuery.PlainObject<string | null | undefined>} [options.headers]       Custom headers to include in the request.
 	 * @return {JQueryXHR} The jQuery XHR object.
 	 */
 	function apiRequest( options ) {
-		options = apiRequest.buildAjaxOptions( options );
-		return apiRequest.transport( options );
+		return apiRequest.transport( apiRequest.buildAjaxOptions( options ) );
 	}
 
 	/**
 	 * Builds the options for the jQuery.ajax request.
 	 *
-	 * @param {Object} options             The options for the API request.
-	 * @param {string} [options.url]       The full URL for the request.
-	 * @param {string} [options.path]      The API path (e.g., 'wp/v2/posts'). Used if url is not provided.
-	 * @param {string} [options.namespace] The API namespace (e.g., 'wp/v2'). Used with endpoint to build path.
-	 * @param {string} [options.endpoint]  The API endpoint (e.g., 'posts'). Used with namespace to build path.
-	 * @param {string} [options.method]    The HTTP method (GET, POST, PUT, DELETE, etc.).
-	 * @param {Object} [options.data]      The request data to send.
-	 * @param {Object} [options.headers]   Custom headers to include in the request.
-	 * @return {Object} The options for the jQuery.ajax request.
+	 * @param {Object}                                        options                 The options for the API request.
+	 * @param {string}                                        [options.url]           The full URL for the request.
+	 * @param {string}                                        [options.path]          The API path (e.g., 'wp/v2/posts'). Used if url is not provided.
+	 * @param {string}                                        [options.namespace]     The API namespace (e.g., 'wp/v2'). Used with endpoint to build path.
+	 * @param {string}                                        [options.endpoint]      The API endpoint (e.g., 'posts'). Used with namespace to build path.
+	 * @param {string}                                        [options.method]        The HTTP method (GET, POST, PUT, DELETE, etc.).
+	 * @param {Object}                                        [options.data]          The request data to send.
+	 * @param {string}                                        [options.data._wpnonce] Nonce for security.
+	 * @param {JQuery.PlainObject<string | null | undefined>} [options.headers]       Custom headers to include in the request.
+	 * @return {JQuery.AjaxSettings} The options for the jQuery.ajax request.
 	 */
 	apiRequest.buildAjaxOptions = function( options ) {
 		var url = options.url;
@@ -73,7 +73,7 @@
 			}
 		}
 		if ( typeof path === 'string' ) {
-			apiRoot = wpApiSettings.root;
+			apiRoot = wpApiSettings ? wpApiSettings.root : '';
 			path = path.replace( /^\//, '' );
 
 			// API root may already include query parameter prefix
@@ -108,7 +108,7 @@
 			}
 		}
 
-		if ( addNonceHeader ) {
+		if ( addNonceHeader && wpApiSettings ) {
 			// Do not mutate the original headers object, if any.
 			headers = $.extend( {
 				'X-WP-Nonce': wpApiSettings.nonce
