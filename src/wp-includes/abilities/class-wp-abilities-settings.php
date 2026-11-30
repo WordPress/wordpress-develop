@@ -585,7 +585,7 @@ final class WP_Abilities_Settings {
 	 * @phpstan-param array{
 	 *     option: string,
 	 *     schema: array{
-	 *         type: non-empty-string,
+	 *         type: non-empty-string|non-empty-string[],
 	 *         enum?: mixed[],
 	 *         default?: mixed,
 	 *         ...
@@ -603,8 +603,7 @@ final class WP_Abilities_Settings {
 	/**
 	 * Allows null in a setting's value schema.
 	 *
-	 * Adds `null` to the type, and to the allowed values when the schema lists them. The type is
-	 * a single type: get_exposed_settings() leaves out a setting whose type is a list. A schema
+	 * Adds `null` to the type, and to the allowed values when the schema lists them. A schema
 	 * with a top-level `anyOf` or `oneOf` is kept as is and listed with a null schema in an
 	 * `anyOf` instead, because a null type would still be refused by its subschemas. Nested
 	 * schemas are not changed.
@@ -615,12 +614,12 @@ final class WP_Abilities_Settings {
 	 * @return array<string, mixed> The value JSON Schema that also accepts null.
 	 *
 	 * @phpstan-param array{
-	 *     type: non-empty-string,
+	 *     type: non-empty-string|non-empty-string[],
 	 *     enum?: mixed[],
 	 *     ...
 	 * } $schema
 	 * @phpstan-return array{
-	 *     type: array{ non-empty-string, 'null' },
+	 *     type: non-empty-string[],
 	 *     enum?: mixed[],
 	 *     ...
 	 * }|array{
@@ -637,7 +636,7 @@ final class WP_Abilities_Settings {
 			);
 		}
 
-		$schema['type'] = array( $schema['type'], 'null' );
+		$schema['type'] = array_merge( (array) $schema['type'], array( 'null' ) );
 		if ( isset( $schema['enum'] ) ) {
 			$schema['enum'][] = null;
 		}
