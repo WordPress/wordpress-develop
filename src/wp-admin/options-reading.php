@@ -69,9 +69,22 @@ settings_fields( 'reading' );
 if ( ! is_utf8_charset() ) {
 	add_settings_field( 'blog_charset', __( 'Encoding for pages and feeds' ), 'options_reading_blog_charset', 'reading', 'default', array( 'label_for' => 'blog_charset' ) );
 }
+
+/*
+ * Check for one published top-level page instead of loading every page.
+ * The hierarchical get_pages() result is only non-empty when such a page
+ * exists, and the homepage dropdowns below offer the same pages.
+ */
+$has_pages = (bool) get_pages(
+	array(
+		'number'       => 1,
+		'parent'       => 0,
+		'hierarchical' => false,
+	)
+);
 ?>
 
-<?php if ( ! get_pages() ) : ?>
+<?php if ( ! $has_pages ) : ?>
 <input name="show_on_front" type="hidden" value="posts" />
 <table class="form-table" role="presentation">
 	<?php
