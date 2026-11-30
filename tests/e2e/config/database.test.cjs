@@ -5,9 +5,6 @@ const { mkdtemp, mkdir, readFile, rm, utimes, writeFile } = require( 'node:fs/pr
 const os = require( 'node:os' );
 const path = require( 'node:path' );
 const databasePath = require.resolve( './database.js' );
-const E2E_CONFIG_VALUES = {
-	ABSPATH: '/var/www/build-e2e/',
-};
 const E2E_CONTENT_CONSTANTS = [
 	'WP_CONTENT_DIR',
 	'WP_PLUGIN_DIR',
@@ -201,16 +198,6 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		) {
 			return { status: 0, stdout: 'wp-content/uploads-e2e', stderr: '' };
 		}
-		const expectedConfigValue = Object.entries( E2E_CONFIG_VALUES ).find(
-			( [ name ] ) => args.includes( name )
-		);
-		if (
-			args.includes( 'get' ) &&
-			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' ) &&
-			expectedConfigValue
-		) {
-			return { status: 0, stdout: expectedConfigValue[ 1 ], stderr: '' };
-		}
 		const contentConstant = E2E_CONTENT_CONSTANTS.find( ( name ) =>
 			args.includes( name )
 		);
@@ -379,16 +366,15 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
 		)
 	);
-	for ( const [ name, value ] of Object.entries( E2E_CONFIG_VALUES ) ) {
-		assert.ok(
-			commands.some( ( args ) =>
-				args.includes( name ) &&
-				args.includes( value ) &&
-				args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
-			),
-			`Expected ${ name } to target the isolated E2E site.`
-		);
-	}
+	assert.ok(
+		commands.some( ( args ) =>
+			args.includes( 'set' ) &&
+			args.includes( 'ABSPATH' ) &&
+			args.includes( '/var/www/build-e2e/' ) &&
+			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
+		),
+		'Expected ABSPATH to target the isolated E2E document root.'
+	);
 	for ( const name of E2E_CONTENT_CONSTANTS ) {
 		assert.ok(
 			commands.some( ( args ) =>
@@ -569,12 +555,6 @@ test( 'recovers a stale setup marker and regenerates a clean E2E table prefix', 
 		}
 		if ( args.includes( 'get' ) && args.includes( 'WP_SITEURL' ) ) {
 			return { status: 0, stdout: 'http://localhost:8900', stderr: '' };
-		}
-		const expectedConfigValue = Object.entries( E2E_CONFIG_VALUES ).find(
-			( [ name ] ) => args.includes( name )
-		);
-		if ( args.includes( 'get' ) && expectedConfigValue ) {
-			return { status: 0, stdout: expectedConfigValue[ 1 ], stderr: '' };
 		}
 		const contentConstant = E2E_CONTENT_CONSTANTS.find( ( name ) =>
 			args.includes( name )
