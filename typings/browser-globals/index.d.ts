@@ -18,3 +18,20 @@ declare var WorkerGlobalScope: Function | undefined;
  * Present only when that script is enqueued.
  */
 declare var _zxcvbnSettings: { src: string } | undefined;
+
+/**
+ * WordPress admin AJAX endpoint URL, printed in admin headers.
+ */
+declare var ajaxurl: string | undefined;
+
+/**
+ * Current post ID printed on legacy media-upload screens.
+ */
+declare var post_id: number | string | undefined;
+
+interface Window {
+	dialogArguments?: Window;
+	WPSetAsThumbnail?: ( id: string | number, nonce: string ) => void;
+	WPSetThumbnailID?: ( id: string | number ) => void;
+	WPSetThumbnailHTML?: ( html: string ) => void;
+}
