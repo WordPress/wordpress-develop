@@ -435,9 +435,9 @@ async function createE2EConfig( developmentConfigFile, baseURL ) {
 			E2E_CONFIG_FILE
 		);
 	}
+	// WP-CLI cannot read ABSPATH from this config; verify it with the HTTP probe.
 	for ( const [ name, expectedValue ] of [
 		[ 'DB_NAME', E2E_DB_NAME ],
-		[ 'ABSPATH', `/var/www/${ E2E_LOCAL_DIR }/` ],
 		[ 'UPLOADS', E2E_UPLOADS ],
 		[ 'WP_HOME', e2eOrigin ],
 		[ 'WP_SITEURL', e2eOrigin ],
