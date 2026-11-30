@@ -3725,6 +3725,7 @@ function kses_init() {
  *              and URLs in the SVG element reference properties.
  * @since 7.2.0 Added support for CSS anchor positioning properties and `text-shadow`.
  *              Added support for `background-clip`.
+ * @since 7.3.0 CSS function names are now matched case-insensitively.
  *
  * @param string $css        A string of CSS rules, decoded from an HTML `style` attribute.
  * @param string $deprecated Not used.
@@ -4066,19 +4067,22 @@ function safecss_filter_attr( $css, $deprecated = '' ) {
 			}
 
 			if ( $is_custom_var ) {
-				$css_value     = trim( $parts[1] );
-				$url_attr      = str_starts_with( $css_value, 'url(' );
-				$gradient_attr = str_contains( $css_value, '-gradient(' );
+				$css_value = trim( $parts[1] );
+
+				// CSS function names are ASCII case-insensitive.
+				$lowercase_css_value = strtolower( $css_value );
+				$url_attr            = str_starts_with( $lowercase_css_value, 'url(' );
+				$gradient_attr       = str_contains( $lowercase_css_value, '-gradient(' );
 			}
 		}
 
 		if ( $found && $url_attr ) {
 			// Simplified: matches the sequence `url(*)`.
-			preg_match_all( '/url\([^)]+\)/', $parts[1], $url_matches );
+			preg_match_all( '/url\([^)]+\)/i', $parts[1], $url_matches );
 
 			foreach ( $url_matches[0] as $url_match ) {
 				// Clean up the URL from each of the matches above.
-				preg_match( '/^url\(\s*([\'\"]?)(.*)(\g1)\s*\)$/', $url_match, $url_pieces );
+				preg_match( '/^url\(\s*([\'\"]?)(.*)(\g1)\s*\)$/i', $url_match, $url_pieces );
 
 				if ( empty( $url_pieces[2] ) ) {
 					$found = false;
@@ -4103,7 +4107,7 @@ function safecss_filter_attr( $css, $deprecated = '' ) {
 			 * (e.g. rgb(), hsl(), var()). Matching each occurrence, rather than requiring the
 			 * whole value to be a single gradient, lets a gradient combine with a url() image.
 			 */
-			preg_match_all( '/(?:repeating-)?(?:linear|radial|conic)-gradient\((?:[^()]|\([^()]*\))*\)/', $css_test_string, $gradient_matches );
+			preg_match_all( '/(?:repeating-)?(?:linear|radial|conic)-gradient\((?:[^()]|\([^()]*\))*\)/i', $css_test_string, $gradient_matches );
 
 			foreach ( $gradient_matches[0] as $gradient_match ) {
 				// Remove each `gradient()` bit that was matched above from the CSS.
@@ -4115,6 +4119,7 @@ function safecss_filter_attr( $css, $deprecated = '' ) {
 			/*
 			 * Allow CSS functions like var(), calc(), etc. by removing them from the test string.
 			 * Nested functions and parentheses are also removed, so long as the parentheses are balanced.
+			 * Function names are matched case-insensitively, as they are in CSS.
 			 */
 			$css_test_string = preg_replace(
 				'/\b(?:'
@@ -4128,7 +4133,7 @@ function safecss_filter_attr( $css, $deprecated = '' ) {
 					. '|translate|translate3d|translateX|translateY|translateZ'
 					// Basic shape functions, as used by `clip-path`.
 					. '|circle|ellipse|inset|path|polygon|rect|shape|xywh'
-				. ')(\((?:[^()]|(?1))*\))/',
+				. ')(\((?:[^()]|(?1))*\))/i',
 				'',
 				$css_test_string
 			);
