@@ -43,16 +43,25 @@ test.describe( 'Site Icon in General Settings', () => {
 	/**
 	 * Selects an image for the Site Icon in Settings > General.
 	 *
-	 * @param {Object} page    The page.
-	 * @param {Object} admin   The admin utilities.
-	 * @param {number} mediaId The attachment ID.
+	 * The modal can open on the "Upload files" tab, so the Media Library tab is
+	 * opened first. The library is then searched for the image, because tests
+	 * running in parallel can upload enough media to push it off the first page.
+	 *
+	 * @param {Object} page     The page.
+	 * @param {Object} admin    The admin utilities.
+	 * @param {number} mediaId  The attachment ID.
+	 * @param {string} filename The image file name, used to search the library.
 	 * @return {Promise<Object>} The media modal locator.
 	 */
-	async function selectSiteIcon( page, admin, mediaId ) {
+	async function selectSiteIcon( page, admin, mediaId, filename ) {
 		await admin.visitAdminPage( '/options-general.php' );
 		await page.locator( '#choose-from-library-button' ).click();
 
 		const modal = page.locator( '.media-modal' );
+		await modal.getByRole( 'tab', { name: 'Media Library' } ).click();
+		await modal
+			.locator( '#media-search-input' )
+			.fill( path.parse( filename ).name );
 		await modal.locator( `li.attachment[data-id="${ mediaId }"]` ).click();
 		await modal.locator( '.media-button-select' ).click();
 
@@ -91,15 +100,14 @@ test.describe( 'Site Icon in General Settings', () => {
 		admin,
 		requestUtils,
 	} ) => {
-		const mediaId = await uploadImage(
-			requestUtils,
-			'site-icon-512x512.png'
-		);
+		const filename = 'site-icon-512x512.png';
+		const mediaId = await uploadImage( requestUtils, filename );
 
-		const modal = await selectSiteIcon( page, admin, mediaId );
+		const modal = await selectSiteIcon( page, admin, mediaId, filename );
 
 		// The image does not need cropping, so the cropper is not shown.
-		await expect( modal ).toBeHidden();
+		// The crop request creates the site icon sizes, which can take a while.
+		await expect( modal ).toBeHidden( { timeout: 20000 } );
 		await expectCroppedSiteIcon( page, requestUtils, mediaId );
 	} );
 
@@ -108,19 +116,18 @@ test.describe( 'Site Icon in General Settings', () => {
 		admin,
 		requestUtils,
 	} ) => {
-		const mediaId = await uploadImage(
-			requestUtils,
-			'site-icon-1024x1024.png'
-		);
+		const filename = 'site-icon-1024x1024.png';
+		const mediaId = await uploadImage( requestUtils, filename );
 
-		const modal = await selectSiteIcon( page, admin, mediaId );
+		const modal = await selectSiteIcon( page, admin, mediaId, filename );
 
 		await expect(
 			modal.getByRole( 'button', { name: 'Crop image' } )
 		).toBeVisible();
 		await modal.getByRole( 'button', { name: 'Skip cropping' } ).click();
 
-		await expect( modal ).toBeHidden();
+		// The crop request creates the site icon sizes, which can take a while.
+		await expect( modal ).toBeHidden( { timeout: 20000 } );
 		await expectCroppedSiteIcon( page, requestUtils, mediaId );
 	} );
 
@@ -129,12 +136,10 @@ test.describe( 'Site Icon in General Settings', () => {
 		admin,
 		requestUtils,
 	} ) => {
-		const mediaId = await uploadImage(
-			requestUtils,
-			'site-icon-800x600.png'
-		);
+		const filename = 'site-icon-800x600.png';
+		const mediaId = await uploadImage( requestUtils, filename );
 
-		const modal = await selectSiteIcon( page, admin, mediaId );
+		const modal = await selectSiteIcon( page, admin, mediaId, filename );
 
 		await expect(
 			modal.getByRole( 'button', { name: 'Crop image' } )
