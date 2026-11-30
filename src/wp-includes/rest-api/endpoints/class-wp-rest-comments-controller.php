@@ -1409,17 +1409,17 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			);
 		}
 
-		// Only a reaction's author can remove it, and not once its thread is resolved.
+		/*
+		 * Only a reaction's author can remove it, and not once its thread is resolved.
+		 * The error is rewrapped to keep the REST error code and add a status. The user
+		 * is logged in at this point, so the status is always 403.
+		 */
 		$reaction_check = _wp_check_reaction_removal_permission( $comment );
 		if ( is_wp_error( $reaction_check ) ) {
 			return new WP_Error(
 				'rest_cannot_delete',
 				$reaction_check->get_error_message(),
-				array(
-					'status' => 'reaction_thread_resolved' === $reaction_check->get_error_code()
-						? 403
-						: rest_authorization_required_code(),
-				)
+				array( 'status' => 403 )
 			);
 		}
 
