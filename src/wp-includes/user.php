@@ -222,7 +222,19 @@ function wp_authenticate_username_password(
 	}
 
 	if ( wp_password_needs_rehash( $user->user_pass, $user->ID ) ) {
-		wp_set_password( $password, $user->ID );
+		// Do not update password_last_changed when transparently rehashing an existing password.
+		$password_last_changed_priority = has_action( 'wp_set_password', 'wp_update_password_last_changed' );
+		if ( is_int( $password_last_changed_priority ) ) {
+			remove_action( 'wp_set_password', 'wp_update_password_last_changed', $password_last_changed_priority );
+		}
+
+		try {
+			wp_set_password( $password, $user->ID );
+		} finally {
+			if ( is_int( $password_last_changed_priority ) ) {
+				add_action( 'wp_set_password', 'wp_update_password_last_changed', $password_last_changed_priority, 2 );
+			}
+		}
 	}
 
 	return $user;
@@ -305,7 +317,19 @@ function wp_authenticate_email_password(
 	}
 
 	if ( wp_password_needs_rehash( $user->user_pass, $user->ID ) ) {
-		wp_set_password( $password, $user->ID );
+		// Do not update password_last_changed when transparently rehashing an existing password.
+		$password_last_changed_priority = has_action( 'wp_set_password', 'wp_update_password_last_changed' );
+		if ( is_int( $password_last_changed_priority ) ) {
+			remove_action( 'wp_set_password', 'wp_update_password_last_changed', $password_last_changed_priority );
+		}
+
+		try {
+			wp_set_password( $password, $user->ID );
+		} finally {
+			if ( is_int( $password_last_changed_priority ) ) {
+				add_action( 'wp_set_password', 'wp_update_password_last_changed', $password_last_changed_priority, 2 );
+			}
+		}
 	}
 
 	return $user;
@@ -3569,6 +3593,30 @@ function reset_password(
 }
 
 /**
+ * Records the UTC Unix timestamp when a user's password is set or changed.
+ *
+ * Hooked to the {@see 'wp_set_password'} action by default.
+ *
+ * @since 7.3.0
+ *
+ * @param string $password The plaintext password just set.
+ * @param int    $user_id  The ID of the user whose password was just set.
+ */
+function wp_update_password_last_changed(
+	#[\SensitiveParameter]
+	$password,
+	$user_id
+) {
+	$user_id = (int) $user_id;
+
+	if ( ! is_string( $password ) || '' === $password || $user_id <= 0 ) {
+		return;
+	}
+
+	update_user_meta( $user_id, 'password_last_changed', time() );
+}
+
+/**
  * Handles registering a new user.
  *
  * @since 2.5.0
@@ -4078,6 +4126,7 @@ function wp_register_user_personal_data_exporter( $exporters ) {
  * @since 4.9.6
  * @since 5.4.0 Added 'Community Events Location' group to the export data.
  * @since 5.4.0 Added 'Session Tokens' group to the export data.
+ * @since 7.3.0 Added 'User Password Last Changed' to the 'User' group export data.
  *
  * @param string $email_address  The user's email address.
  * @return array {
@@ -4104,17 +4153,18 @@ function wp_user_personal_data_exporter( $email_address ) {
 	$user_meta = get_user_meta( $user->ID );
 
 	$user_props_to_export = array(
-		'ID'              => __( 'User ID' ),
-		'user_login'      => __( 'User Login Name' ),
-		'user_nicename'   => __( 'User Nice Name' ),
-		'user_email'      => __( 'User Email' ),
-		'user_url'        => __( 'User URL' ),
-		'user_registered' => __( 'User Registration Date' ),
-		'display_name'    => __( 'User Display Name' ),
-		'nickname'        => __( 'User Nickname' ),
-		'first_name'      => __( 'User First Name' ),
-		'last_name'       => __( 'User Last Name' ),
-		'description'     => __( 'User Description' ),
+		'ID'                    => __( 'User ID' ),
+		'user_login'            => __( 'User Login Name' ),
+		'user_nicename'         => __( 'User Nice Name' ),
+		'user_email'            => __( 'User Email' ),
+		'user_url'              => __( 'User URL' ),
+		'user_registered'       => __( 'User Registration Date' ),
+		'password_last_changed' => __( 'User Password Last Changed' ),
+		'display_name'          => __( 'User Display Name' ),
+		'nickname'              => __( 'User Nickname' ),
+		'first_name'            => __( 'User First Name' ),
+		'last_name'             => __( 'User Last Name' ),
+		'description'           => __( 'User Description' ),
 	);
 
 	$user_data_to_export = array();
@@ -4137,6 +4187,11 @@ function wp_user_personal_data_exporter( $email_address ) {
 			case 'last_name':
 			case 'description':
 				$value = $user_meta[ $key ][0];
+				break;
+			case 'password_last_changed':
+				if ( ! empty( $user_meta[ $key ][0] ) && is_numeric( $user_meta[ $key ][0] ) && (int) $user_meta[ $key ][0] > 0 ) {
+					$value = gmdate( 'Y-m-d H:i:s', (int) $user_meta[ $key ][0] );
+				}
 				break;
 		}
 

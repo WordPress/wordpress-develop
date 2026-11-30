@@ -121,6 +121,9 @@ foreach ( array( 'user_register', 'deleted_user' ) as $action ) {
 	add_action( $action, 'wp_maybe_update_user_counts', 10, 0 );
 }
 
+// Users.
+add_action( 'wp_set_password', 'wp_update_password_last_changed', 10, 2 );
+
 // Post meta.
 add_action( 'added_post_meta', 'wp_cache_set_posts_last_changed' );
 add_action( 'updated_post_meta', 'wp_cache_set_posts_last_changed' );
