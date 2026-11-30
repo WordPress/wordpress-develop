@@ -1037,4 +1037,56 @@ class Tests_WP_Interactivity_API_WP_Bind extends WP_UnitTestCase {
 		$new_html = $this->interactivity->process_directives( $html );
 		$this->assertEqualHTML( '<button data-wp-bind--id="myPlugin::state.id" id="some-id">Text</button>', $new_html );
 	}
+
+	/**
+	 * Tests that `data-wp-bind` does not change the `data` or `type` attributes of an
+	 * `object` element, and removes those bindings.
+	 *
+	 * @expectedIncorrectUsage WP_Interactivity_API::data_wp_bind_processor
+	 *
+	 * @covers ::process_directives
+	 * @covers ::data_wp_bind_processor
+	 */
+	public function test_wp_bind_ignores_value_restricted_object_attributes() {
+		$this->interactivity->state(
+			'myPlugin',
+			array(
+				'url'  => 'https://example.org/other.pdf',
+				'mime' => 'text/html',
+			)
+		);
+
+		$html                 = '<object data="https://example.org/document.pdf" type="application/pdf" data-wp-bind--data="myPlugin::state.url" data-wp-bind--type="myPlugin::state.mime"></object>';
+		list( $p, $new_html ) = $this->process_directives( $html );
+
+		$this->assertSame( 'https://example.org/document.pdf', $p->get_attribute( 'data' ), 'The data attribute should not change.' );
+		$this->assertSame( 'application/pdf', $p->get_attribute( 'type' ), 'The type attribute should not change.' );
+		$this->assertNull( $p->get_attribute( 'data-wp-bind--data' ), 'The binding of data should be removed.' );
+		$this->assertNull( $p->get_attribute( 'data-wp-bind--type' ), 'The binding of type should be removed.' );
+		$this->assertEqualHTML( '<object data="https://example.org/document.pdf" type="application/pdf"></object>', $new_html );
+	}
+
+	/**
+	 * Tests that `data-wp-bind` sets the `class` and `data-*` attributes of an `object` element.
+	 *
+	 * @covers ::process_directives
+	 * @covers ::data_wp_bind_processor
+	 */
+	public function test_wp_bind_sets_global_and_data_attributes_on_object() {
+		$this->interactivity->state(
+			'myPlugin',
+			array(
+				'className' => 'is-bound',
+				'x'         => 'bound-x',
+			)
+		);
+
+		$html      = '<object data="https://example.org/document.pdf" type="application/pdf" data-wp-bind--class="myPlugin::state.className" data-wp-bind--data-x="myPlugin::state.x"></object>';
+		list( $p ) = $this->process_directives( $html );
+
+		$this->assertSame( 'is-bound', $p->get_attribute( 'class' ), 'The class attribute should be bound.' );
+		$this->assertSame( 'bound-x', $p->get_attribute( 'data-x' ), 'The data-x attribute should be bound.' );
+		$this->assertSame( 'myPlugin::state.className', $p->get_attribute( 'data-wp-bind--class' ), 'The binding of class should be kept.' );
+		$this->assertSame( 'myPlugin::state.x', $p->get_attribute( 'data-wp-bind--data-x' ), 'The binding of data-x should be kept.' );
+	}
 }

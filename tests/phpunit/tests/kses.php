@@ -3022,4 +3022,101 @@ HTML;
 			$received
 		);
 	}
+
+	/**
+	 * Data provider for running a test against both implementations of wp_kses().
+	 *
+	 * @return array<string, array{ use_legacy_parser: bool }>
+	 */
+	public static function data_kses_parsers(): array {
+		return array(
+			'legacy parser'   => array( 'use_legacy_parser' => true ),
+			'HTML API parser' => array( 'use_legacy_parser' => false ),
+		);
+	}
+
+	/**
+	 * Tests that wp_kses_post() removes bindings of `object` attributes whose values KSES
+	 * checks, and keeps bindings of attributes it allows with any value.
+	 *
+	 * @dataProvider data_kses_parsers
+	 *
+	 * @covers ::wp_kses_attr_check
+	 * @covers ::wp_sanitize_html_kses
+	 * @covers ::_wp_kses_directive_binds_value_restricted_attribute
+	 *
+	 * @param bool $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 */
+	public function test_wp_kses_post_removes_bindings_of_value_restricted_object_attributes( bool $use_legacy_parser ) {
+		add_filter( 'wp_kses_force_legacy_parser', $use_legacy_parser ? '__return_true' : '__return_false' );
+
+		$pdf_url = esc_url( wp_upload_dir( null, false )['url'] . '/document.pdf' );
+
+		$content  = "<object data=\"{$pdf_url}\" type=\"application/pdf\" data-wp-bind--data=\"context.url\" data-wp-bind--type=\"context.mime\" data-wp-bind--class=\"context.className\" data-wp-bind--data-x=\"context.x\"></object>";
+		$expected = "<object data=\"{$pdf_url}\" type=\"application/pdf\" data-wp-bind--class=\"context.className\" data-wp-bind--data-x=\"context.x\"></object>";
+
+		$this->assertEqualHTML( $expected, wp_kses_post( $content ) );
+	}
+
+	/**
+	 * Data provider for _wp_kses_directive_binds_value_restricted_attribute().
+	 *
+	 * @return array<string, array{ directive_name: string, element: string, expected: bool }>
+	 */
+	public static function data_wp_kses_directive_binds_value_restricted_attribute(): array {
+		return array(
+			'object data'                      => array( 'data-wp-bind--data', 'object', true ),
+			'object type'                      => array( 'data-wp-bind--type', 'object', true ),
+			'object data with unique ID'       => array( 'data-wp-bind--data---unique', 'object', true ),
+			'object attribute not allowed'     => array( 'data-wp-bind--onload', 'object', true ),
+			'object class'                     => array( 'data-wp-bind--class', 'object', false ),
+			'object data-x'                    => array( 'data-wp-bind--data-x', 'object', false ),
+			'object binding with unique ID is always reported' => array( 'data-wp-bind--class---unique', 'object', true ),
+			'object directive other than bind' => array( 'data-wp-class--data', 'object', false ),
+			'element without restricted value' => array( 'data-wp-bind--href', 'a', false ),
+		);
+	}
+
+	/**
+	 * Tests which bindings _wp_kses_directive_binds_value_restricted_attribute() reports
+	 * for the elements allowed in post content.
+	 *
+	 * @dataProvider data_wp_kses_directive_binds_value_restricted_attribute
+	 *
+	 * @covers ::_wp_kses_directive_binds_value_restricted_attribute
+	 *
+	 * @param string $directive_name The directive attribute name.
+	 * @param string $element        The element name.
+	 * @param bool   $expected       Whether the binding is expected to be reported.
+	 */
+	public function test_wp_kses_directive_binds_value_restricted_attribute( string $directive_name, string $element, bool $expected ) {
+		$allowed_html = wp_kses_allowed_html( 'post' );
+
+		$this->assertSame( $expected, _wp_kses_directive_binds_value_restricted_attribute( $directive_name, $allowed_html[ $element ] ) );
+	}
+
+	/**
+	 * Tests which allowed attributes _wp_kses_restricts_attribute_values() reports as
+	 * restricting values.
+	 *
+	 * @covers ::_wp_kses_restricts_attribute_values
+	 */
+	public function test_wp_kses_restricts_attribute_values() {
+		$allowed_html = wp_kses_allowed_html( 'post' );
+
+		$this->assertTrue( _wp_kses_restricts_attribute_values( $allowed_html['object'] ), 'The object element restricts the values of data and type.' );
+		$this->assertFalse( _wp_kses_restricts_attribute_values( $allowed_html['a'] ), 'The a element does not restrict any value.' );
+		$this->assertFalse(
+			_wp_kses_restricts_attribute_values(
+				array(
+					'src' => array(
+						'required'  => true,
+						'valueless' => 'n',
+					),
+				)
+			),
+			'Required and valueless do not restrict a value.'
+		);
+		$this->assertFalse( _wp_kses_restricts_attribute_values( true ), 'An element allowed without an attribute list does not restrict a value.' );
+	}
 }
