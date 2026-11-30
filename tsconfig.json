@@ -35,6 +35,7 @@
 		"src/js/_enqueues/admin/media-frame-upload.js",
 		"src/js/_enqueues/admin/media-new-upload.js",
 		"src/js/_enqueues/admin/media-upload-pipeline.js",
+		"src/js/_enqueues/admin/password-toggle.js",
 		"src/js/_enqueues/admin/xfn.js",
 		"src/js/_enqueues/lib/accordion.js",
 		"src/js/_enqueues/lib/codemirror/htmlhint-kses.js",
