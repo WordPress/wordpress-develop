@@ -84,7 +84,7 @@ use PHPStan\Type\VerbosityLevel;
  * @phpstan-type Env array<string, Type>
  * @phpstan-type Dim Type|null
  * @phpstan-type Route array{ options: Type, strings: list<string>, url_params: array<string, true> }
- * @phpstan-type ArgSet array{ args: Type, url_params: array<string, true> }
+ * @phpstan-type ArgSet array{ args: Type, url_params: array<string, true>, unknown: array<string, true> }
  * @phpstan-type Context array{ this: ClassReflection, lookup: ClassReflection, collecting: bool }
  */
 final class RestRouteArgsResolver {
@@ -209,6 +209,13 @@ final class RestRouteArgsResolver {
 	 * @var array<string, array<string, list<ArgSet>|null>>
 	 */
 	private array $handlerArgs = array();
+
+	/**
+	 * The variable holding the request in each method that can type it, keyed by class and then lowercased method.
+	 *
+	 * @var array<string, array<string, string>>
+	 */
+	private array $requestParams = array();
 
 	/**
 	 * Constructor.
@@ -347,6 +354,7 @@ final class RestRouteArgsResolver {
 				$all_arg_sets[] = array(
 					'args'       => $handler['args'],
 					'url_params' => $route['url_params'],
+					'unknown'    => array(),
 				);
 			}
 
@@ -370,31 +378,244 @@ final class RestRouteArgsResolver {
 	}
 
 	/**
-	 * Adds the arg sets a handler method gets from other methods of the class that call it with a request.
+	 * Gets the name of the parameter of a method that receives a request it can type.
 	 *
-	 * For example, WP_REST_Users_Controller::update_current_item() passes its request
-	 * on to update_item(), so update_item() also sees the args of the route for the
+	 * That is the first parameter of a handler, or the parameter of a helper that its
+	 * callers pass their request to.
+	 *
+	 * @param ClassReflection $class  Class declaring the method.
+	 * @param string          $method Method name.
+	 * @return string|null The variable name, without `$`, or null when the method has none.
+	 */
+	public function getRequestParamName( ClassReflection $class, string $method ): ?string {
+		$this->getHandlerArgSets( $class, $method );
+		return $this->requestParams[ $class->getName() ][ strtolower( $method ) ] ?? null;
+	}
+
+	/**
+	 * Gets what a method writes to a request it receives.
+	 *
+	 * @param ClassMethod $node     The method.
+	 * @param string      $variable The variable holding the request, without `$`.
+	 * @return array<string, true>|null The keys written, or null when the request may be
+	 *                                  replaced or written in a way that is not followed.
+	 */
+	public function getRequestWrites( ClassMethod $node, string $variable ): ?array {
+		$written = array();
+
+		foreach ( $this->nodeFinder->find( (array) $node->stmts, static fn ( Node $node ): bool => $node instanceof Assign || $node instanceof AssignOp || $node instanceof AssignRef ) as $assign ) {
+			/** @var Assign|AssignOp|AssignRef $assign */
+			$target = $assign->var;
+			if ( $target instanceof Variable && $target->name === $variable ) {
+				return null;
+			}
+			if ( $target instanceof ArrayDimFetch && $target->var instanceof Variable && $target->var->name === $variable ) {
+				if ( ! $target->dim instanceof Node\Scalar\String_ ) {
+					return null;
+				}
+				$written[ $target->dim->value ] = true;
+			}
+		}
+
+		foreach ( $this->nodeFinder->findInstanceOf( (array) $node->stmts, Unset_::class ) as $unset ) {
+			foreach ( $unset->vars as $var ) {
+				if ( $var instanceof ArrayDimFetch && $var->var instanceof Variable && $var->var->name === $variable ) {
+					if ( ! $var->dim instanceof Node\Scalar\String_ ) {
+						return null;
+					}
+					$written[ $var->dim->value ] = true;
+				}
+			}
+		}
+
+		foreach ( $this->nodeFinder->findInstanceOf( (array) $node->stmts, MethodCall::class ) as $call ) {
+			if ( ! $call->var instanceof Variable || $call->var->name !== $variable || ! $call->name instanceof Identifier ) {
+				continue;
+			}
+			$name = $call->name->toLowerString();
+			if ( in_array( $name, array( 'set_param', 'offsetset', 'offsetunset' ), true ) ) {
+				$args = $call->getArgs();
+				if ( ! isset( $args[0] ) || ! $args[0]->value instanceof Node\Scalar\String_ ) {
+					return null;
+				}
+				$written[ $args[0]->value->value ] = true;
+			} elseif ( 0 === strpos( $name, 'set_' ) || 'remove_header' === $name ) {
+				// Such as set_query_params() or set_body_params(), which replace any parameter.
+				return null;
+			}
+		}
+
+		return $written;
+	}
+
+	/**
+	 * Adds the arg sets that methods of the class get from the methods that call them with their request.
+	 *
+	 * A handler can pass its request on to another handler: WP_REST_Users_Controller::update_current_item()
+	 * does so to update_item(), which then also sees the args of the route for the
 	 * current user, which lacks the `id` of the route update_item() is registered on.
-	 * When the caller is not itself a handler, nothing is known about the request it
-	 * passes on, and the method is not typed.
+	 *
+	 * A handler can also pass its request on to a helper, such as prepare_item_for_database().
+	 * A helper is typed for the requests of its callers, but only when every call to
+	 * it is known: it must not be public, so that it cannot be called from outside
+	 * the class hierarchy, nor named in a string in the class, which may make it a
+	 * callback, such as a `sanitize_callback` called with a request not yet sanitized,
+	 * nor called on `$this` by an ancestor. Each call must pass the caller's request
+	 * at the same position, and not from within a closure. A parameter the caller
+	 * writes to the request, anywhere in the caller, is not known to the callee, and a
+	 * caller that may replace the request leaves the callee untyped.
 	 *
 	 * Calls from subclasses are not seen here; see the extension's documentation.
 	 *
-	 * @param ClassReflection                $class Class.
-	 * @param array<string, list<ArgSet>|null> $sets  Arg sets keyed by lowercased method name.
-	 * @return array<string, list<ArgSet>|null> The arg sets with those of the callers added.
+	 * @param ClassReflection                  $class Class.
+	 * @param array<string, list<ArgSet>|null> $sets  Arg sets of the handlers, keyed by lowercased method name.
+	 * @return array<string, list<ArgSet>|null> The arg sets of the handlers and helpers.
 	 */
 	private function applyInternalCalls( ClassReflection $class, array $sets ): array {
+		$class_key = $class->getName();
+
+		$this->requestParams[ $class_key ] = array();
+
 		$class_node = $this->findClassNode( $class );
 		if ( null === $class_node ) {
 			return $sets;
 		}
 
-		// Edges from a calling method to a called one, which receives a request argument.
-		$edges = array();
-		foreach ( $class_node->getMethods() as $caller ) {
-			$caller_name = $caller->name->toLowerString();
-			foreach ( $this->nodeFinder->find( (array) $caller->stmts, static fn ( Node $node ): bool => $node instanceof MethodCall || $node instanceof StaticCall ) as $call ) {
+		$methods = array();
+		foreach ( $class_node->getMethods() as $method ) {
+			$methods[ $method->name->toLowerString() ] = $method;
+		}
+
+		// The methods known to receive a request, by the name of its variable. A handler receives it first.
+		$request_vars = array();
+		foreach ( array_keys( $sets ) as $handler ) {
+			$param = isset( $methods[ $handler ] ) ? ( $methods[ $handler ]->params[0] ?? null ) : null;
+			if ( null !== $param && $param->var instanceof Variable && is_string( $param->var->name ) && ! $param->byRef && ! $param->variadic ) {
+				$request_vars[ $handler ] = $param->var->name;
+			} else {
+				$sets[ $handler ] = null;
+			}
+		}
+
+		$calls      = $this->findInternalCalls( $methods );
+		$poisoned   = $this->findUntrackableMethods( $class, $class_node, $methods );
+		$candidates = array();
+		foreach ( $methods as $name => $method ) {
+			if ( ! array_key_exists( $name, $sets ) && ! $method->isPublic() && ! isset( $poisoned[ $name ] ) ) {
+				$candidates[ $name ] = true;
+			}
+		}
+		foreach ( array_keys( $poisoned ) as $name ) {
+			if ( array_key_exists( $name, $sets ) ) {
+				$sets[ $name ] = null;
+			}
+		}
+
+		// Find the helpers every call to which passes a request at the same position, until no more are found.
+		$positions = array();
+		do {
+			$changed = false;
+			foreach ( array_keys( $candidates ) as $helper ) {
+				$position = $this->getRequestPosition( $helper, $calls, $request_vars, $candidates );
+				if ( false === $position ) {
+					// Never typed.
+					unset( $candidates[ $helper ] );
+					$changed = true;
+					continue;
+				}
+				if ( null === $position ) {
+					// Not known until a caller is.
+					continue;
+				}
+				$param = $methods[ $helper ]->params[ $position ] ?? null;
+				unset( $candidates[ $helper ] );
+				$changed = true;
+				if ( null === $param || ! $param->var instanceof Variable || ! is_string( $param->var->name ) || $param->byRef || $param->variadic ) {
+					continue;
+				}
+				$request_vars[ $helper ] = $param->var->name;
+				$positions[ $helper ]    = $position;
+				$sets[ $helper ]         = array();
+			}
+		} while ( $changed );
+
+		// A call to a handler must pass the caller's request first, as the REST server does.
+		foreach ( $calls as $call ) {
+			if ( array_key_exists( $call['callee'], $sets ) && ! isset( $positions[ $call['callee'] ] ) ) {
+				$positions[ $call['callee'] ] = 0;
+			}
+		}
+
+		// Propagate the arg sets from each caller to each callee, until nothing changes.
+		$writes = array();
+		do {
+			$changed = false;
+			foreach ( $calls as $call ) {
+				$caller = $call['caller'];
+				$callee = $call['callee'];
+				if ( ! array_key_exists( $callee, $sets ) || null === $sets[ $callee ] ) {
+					continue;
+				}
+
+				if ( ! array_key_exists( $caller, $writes ) ) {
+					$writes[ $caller ] = isset( $request_vars[ $caller ] ) ? $this->getRequestWrites( $methods[ $caller ], $request_vars[ $caller ] ) : null;
+				}
+
+				$passes_request = ! $call['in_closure']
+					&& isset( $request_vars[ $caller ], $positions[ $callee ] )
+					&& $request_vars[ $caller ] === ( $call['variables'][ $positions[ $callee ] ] ?? null );
+
+				// A request the caller may have replaced, or one it did not receive, is not known.
+				if ( ! $passes_request || null === $writes[ $caller ] || ! array_key_exists( $caller, $sets ) || null === $sets[ $caller ] ) {
+					$sets[ $callee ] = null;
+					$changed         = true;
+					continue;
+				}
+
+				// The parameters the caller writes before passing the request on are not known to the callee.
+				foreach ( $sets[ $caller ] as $arg_set ) {
+					$arg_set['unknown'] += $writes[ $caller ];
+					ksort( $arg_set['unknown'] );
+					if ( ! in_array( $arg_set, $sets[ $callee ], true ) ) {
+						$sets[ $callee ][] = $arg_set;
+						$changed           = true;
+					}
+				}
+			}
+		} while ( $changed );
+
+		foreach ( $request_vars as $method => $variable ) {
+			if ( isset( $sets[ $method ] ) && array() !== $sets[ $method ] ) {
+				$this->requestParams[ $class_key ][ $method ] = $variable;
+			} else {
+				$sets[ $method ] = null;
+			}
+		}
+
+		return $sets;
+	}
+
+	/**
+	 * Finds the calls that methods of a class make to other methods of the class.
+	 *
+	 * Only a call on `$this`, `self`, or `static` calls a method of this class;
+	 * `parent::` calls the parent's.
+	 *
+	 * @param array<string, ClassMethod> $methods Methods of the class, keyed by lowercased name.
+	 * @return list<array{ caller: string, callee: string, variables: array<int, string|null>, in_closure: bool }>
+	 *     The calls, with the name of the variable passed at each position, if one is.
+	 */
+	private function findInternalCalls( array $methods ): array {
+		$calls = array();
+		foreach ( $methods as $caller => $method ) {
+			$in_closure = array();
+			foreach ( $this->nodeFinder->find( (array) $method->stmts, static fn ( Node $node ): bool => $node instanceof Closure || $node instanceof Expr\ArrowFunction ) as $closure ) {
+				foreach ( $this->nodeFinder->findInstanceOf( array( $closure ), Expr\CallLike::class ) as $call ) {
+					$in_closure[ spl_object_id( $call ) ] = true;
+				}
+			}
+
+			foreach ( $this->nodeFinder->find( (array) $method->stmts, static fn ( Node $node ): bool => $node instanceof MethodCall || $node instanceof StaticCall ) as $call ) {
 				/** @var MethodCall|StaticCall $call */
 				if ( ! $call->name instanceof Identifier ) {
 					continue;
@@ -402,39 +623,156 @@ final class RestRouteArgsResolver {
 				if ( $call instanceof MethodCall && ! ( $call->var instanceof Variable && 'this' === $call->var->name ) ) {
 					continue;
 				}
-				if ( $call instanceof StaticCall && ! ( $call->class instanceof Name && in_array( $call->class->toLowerString(), array( 'parent', 'self', 'static' ), true ) ) ) {
+				if ( $call instanceof StaticCall && ! ( $call->class instanceof Name && in_array( $call->class->toLowerString(), array( 'self', 'static' ), true ) ) ) {
 					continue;
 				}
 				$callee = $call->name->toLowerString();
-				if ( $callee === $caller_name || ! array_key_exists( $callee, $sets ) ) {
+				if ( $callee === $caller || ! isset( $methods[ $callee ] ) ) {
 					continue;
 				}
-				$edges[] = array( $caller_name, $callee );
+
+				$variables = array();
+				foreach ( array_values( $call->getArgs() ) as $i => $arg ) {
+					if ( null !== $arg->name || $arg->unpack ) {
+						// The positions are not known.
+						$variables = array( -1 => null );
+						break;
+					}
+					$variables[ $i ] = $arg->value instanceof Variable && is_string( $arg->value->name ) ? $arg->value->name : null;
+				}
+
+				$calls[] = array(
+					'caller'     => $caller,
+					'callee'     => $callee,
+					'variables'  => $variables,
+					'in_closure' => isset( $in_closure[ spl_object_id( $call ) ] ),
+				);
+			}
+		}
+		return $calls;
+	}
+
+	/**
+	 * Finds the methods of a class that may be called in ways that are not followed.
+	 *
+	 * Those are the methods named in a string anywhere in the class, as a callback
+	 * is, and the methods called on `$this` by an ancestor. When the class or an
+	 * ancestor calls a method of `$this` by a name that is not a literal, as
+	 * `$this->$name()` or a callback of `array( $this, $name )` does, that is all of them.
+	 *
+	 * @param ClassReflection            $class      Class.
+	 * @param ClassLike                  $class_node Node of the class.
+	 * @param array<string, ClassMethod> $methods    Methods of the class, keyed by lowercased name.
+	 * @return array<string, true> Lowercased method names.
+	 */
+	private function findUntrackableMethods( ClassReflection $class, ClassLike $class_node, array $methods ): array {
+		$untrackable = array();
+
+		foreach ( $this->nodeFinder->findInstanceOf( array( $class_node ), Node\Scalar\String_::class ) as $string ) {
+			$name = strtolower( $string->value );
+			if ( isset( $methods[ $name ] ) ) {
+				$untrackable[ $name ] = true;
 			}
 		}
 
-		// Propagate until nothing changes; a caller that is not a handler poisons its callee.
-		do {
-			$changed = false;
-			foreach ( $edges as list( $caller, $callee ) ) {
-				if ( null === $sets[ $callee ] ) {
-					continue;
-				}
-				if ( ! array_key_exists( $caller, $sets ) || null === $sets[ $caller ] ) {
-					$sets[ $callee ] = null;
-					$changed         = true;
-					continue;
-				}
-				foreach ( $sets[ $caller ] as $args ) {
-					if ( ! in_array( $args, $sets[ $callee ], true ) ) {
-						$sets[ $callee ][] = $args;
-						$changed           = true;
-					}
+		// The handlers are named in the strings of their routes, which are what registers them.
+		$register_routes = $methods['register_routes'] ?? null;
+		if ( null !== $register_routes ) {
+			$in_routes = array();
+			foreach ( $this->nodeFinder->findInstanceOf( (array) $register_routes->stmts, Node\Scalar\String_::class ) as $string ) {
+				$in_routes[ strtolower( $string->value ) ] = ( $in_routes[ strtolower( $string->value ) ] ?? 0 ) + 1;
+			}
+			$elsewhere = array();
+			foreach ( $this->nodeFinder->findInstanceOf( array( $class_node ), Node\Scalar\String_::class ) as $string ) {
+				$elsewhere[ strtolower( $string->value ) ] = ( $elsewhere[ strtolower( $string->value ) ] ?? 0 ) + 1;
+			}
+			foreach ( $in_routes as $name => $count ) {
+				if ( isset( $untrackable[ $name ] ) && $elsewhere[ $name ] === $count ) {
+					unset( $untrackable[ $name ] );
 				}
 			}
-		} while ( $changed );
+		}
 
-		return $sets;
+		$classes = $class->getParents();
+		$classes[] = $class;
+		foreach ( $classes as $ancestor ) {
+			$node = $ancestor === $class ? $class_node : $this->findClassNode( $ancestor );
+			if ( null === $node ) {
+				continue;
+			}
+			foreach ( $this->nodeFinder->findInstanceOf( array( $node ), Array_::class ) as $array ) {
+				// A callback such as array( $this, $method ), whose name is not known.
+				$items = $array->items;
+				if (
+					2 === count( $items )
+					&& $items[0]->value instanceof Variable && 'this' === $items[0]->value->name
+					&& ! $items[1]->value instanceof Node\Scalar\String_
+				) {
+					return array_fill_keys( array_keys( $methods ), true );
+				}
+			}
+
+			foreach ( $this->nodeFinder->find( array( $node ), static fn ( Node $node ): bool => $node instanceof MethodCall || $node instanceof StaticCall ) as $call ) {
+				/** @var MethodCall|StaticCall $call */
+				if ( ! $call->name instanceof Identifier ) {
+					if ( $call instanceof MethodCall && $call->var instanceof Variable && 'this' === $call->var->name ) {
+						// A dynamic call on `$this` may call any method.
+						return array_fill_keys( array_keys( $methods ), true );
+					}
+					continue;
+				}
+				if ( $ancestor !== $class && $call instanceof MethodCall && $call->var instanceof Variable && 'this' === $call->var->name ) {
+					$untrackable[ $call->name->toLowerString() ] = true;
+				}
+			}
+		}
+
+		return $untrackable;
+	}
+
+	/**
+	 * Gets the position at which every call to a helper passes the caller's request.
+	 *
+	 * @param string                                                                                          $helper       Lowercased name of the helper.
+	 * @param list<array{ caller: string, callee: string, variables: array<int, string|null>, in_closure: bool }> $calls        Calls within the class.
+	 * @param array<string, string>                                                                           $request_vars Request variables of the methods known to receive one.
+	 * @param array<string, true>                                                                             $candidates   Helpers not decided yet.
+	 * @return int|false|null The position, false when the helper is never typed, or null
+	 *                        when that depends on a caller not decided yet.
+	 */
+	private function getRequestPosition( string $helper, array $calls, array $request_vars, array $candidates ) {
+		$position = null;
+		$pending  = false;
+		$found    = false;
+
+		foreach ( $calls as $call ) {
+			if ( $call['callee'] !== $helper ) {
+				continue;
+			}
+			$found  = true;
+			$caller = $call['caller'];
+			if ( $call['in_closure'] ) {
+				return false;
+			}
+			if ( ! isset( $request_vars[ $caller ] ) ) {
+				if ( isset( $candidates[ $caller ] ) ) {
+					$pending = true;
+					continue;
+				}
+				return false;
+			}
+
+			$at = array_keys( $call['variables'], $request_vars[ $caller ], true );
+			if ( 1 !== count( $at ) || ( null !== $position && $position !== $at[0] ) ) {
+				return false;
+			}
+			$position = $at[0];
+		}
+
+		if ( ! $found ) {
+			return false;
+		}
+		return $pending ? null : $position;
 	}
 
 	/**
@@ -520,7 +858,7 @@ final class RestRouteArgsResolver {
 	 */
 	private function getParamTypeFromArgs( ClassReflection $class, array $arg_set, string $param ): ?Type {
 		$args = self::getConstantArray( $arg_set['args'] );
-		if ( null === $args ) {
+		if ( null === $args || isset( $arg_set['unknown'][ $param ] ) ) {
 			return null;
 		}
 

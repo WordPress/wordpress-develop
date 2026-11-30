@@ -22,17 +22,22 @@
  * - The request is a parameter of the method it is read in, which is never
  *   assigned to and whose parameters are never set, and the key is a literal.
  * - The method is the `callback` or `permission_callback` of a handler that the
- *   class itself registers in its register_routes(). See RestRouteArgsResolver for
- *   how the args are read, and for when a method is not typed.
+ *   class itself registers in its register_routes(), or a helper that is not
+ *   public, every call to which passes the request of a method that is typed.
+ *   See RestRouteArgsResolver for how the args are read, and for when a method
+ *   is not typed.
  *
  * Like the extension for apply_filters(), this assumes that filters honor what
  * they filter: that `rest_endpoints` and the schema and collection params filters
  * do not change the type of an arg, and that register_rest_field() does not
  * replace a field of the controller.
  *
- * What it does not see is a subclass that inherits a handler but registers it on
- * routes of its own, or calls it with its own request through `parent::`. The
- * handler is typed from the args of the class that declares it.
+ * What it does not see is a subclass that inherits a handler or a helper but
+ * registers it on routes of its own, or calls it with its own request through
+ * `parent::` or `$this->`. The method is typed from the args of the class that
+ * declares it. Nor does it see another object calling a handler, which is public,
+ * with a request of its own, as WP_REST_Autosaves_Controller does with the
+ * permission callbacks of the controller of its parent post type.
  *
  * @package WordPress
  */
@@ -41,17 +46,12 @@ declare(strict_types=1);
 
 namespace WordPress\PHPStan;
 
-use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrayDimFetch;
-use PhpParser\Node\Expr\Assign;
-use PhpParser\Node\Expr\AssignOp;
-use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar\String_;
-use PhpParser\NodeFinder;
 use PHPStan\Analyser\Scope;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\MethodReflection;
@@ -184,49 +184,20 @@ final class RestRequestParamExpressionTypeResolverExtension implements Expressio
 		$this->methods[ $key ] = null;
 
 		$node = $this->resolver->findMethodNode( $class, $method );
-		if ( null === $node || null === $node->stmts || array() === $node->params ) {
+		if ( null === $node || null === $node->stmts ) {
 			return null;
 		}
 
-		// The handlers are called with the request as their only argument.
-		$first = $node->params[0]->var;
-		if ( ! $first instanceof Variable || ! is_string( $first->name ) ) {
+		// The first parameter of a handler, or the one a helper's callers pass their request to.
+		$variable = $this->resolver->getRequestParamName( $class, $method );
+		if ( null === $variable ) {
 			return null;
 		}
-		$variable = $first->name;
 
-		$finder  = new NodeFinder();
-		$written = array();
-
-		foreach ( $finder->find( $node->stmts, static fn ( Node $node ): bool => $node instanceof Assign || $node instanceof AssignOp || $node instanceof AssignRef ) as $assign ) {
-			/** @var Assign|AssignOp|AssignRef $assign */
-			$target = $assign->var;
-			if ( $target instanceof Variable && $target->name === $variable ) {
-				// The request is replaced, so nothing is known about it.
-				return null;
-			}
-			if ( $target instanceof ArrayDimFetch && $target->var instanceof Variable && $target->var->name === $variable ) {
-				if ( ! $target->dim instanceof String_ ) {
-					return null;
-				}
-				$written[ $target->dim->value ] = true;
-			}
-		}
-
-		foreach ( $finder->findInstanceOf( $node->stmts, MethodCall::class ) as $call ) {
-			if ( ! $call->var instanceof Variable || $call->var->name !== $variable || ! $call->name instanceof Identifier ) {
-				continue;
-			}
-			$name = $call->name->toLowerString();
-			if ( in_array( $name, array( 'set_param', 'offsetset', 'offsetunset' ), true ) ) {
-				$args = $call->getArgs();
-				if ( ! isset( $args[0] ) || ! $args[0]->value instanceof String_ ) {
-					return null;
-				}
-				$written[ $args[0]->value->value ] = true;
-			} elseif ( in_array( $name, array( 'set_query_params', 'set_body_params', 'set_json_params', 'set_url_params', 'set_default_params', 'set_attributes', 'set_file_params', 'set_body' ), true ) ) {
-				return null;
-			}
+		// A request that may be replaced, such as by assigning to its variable, is not known.
+		$written = $this->resolver->getRequestWrites( $node, $variable );
+		if ( null === $written ) {
+			return null;
 		}
 
 		$this->methods[ $key ] = array(

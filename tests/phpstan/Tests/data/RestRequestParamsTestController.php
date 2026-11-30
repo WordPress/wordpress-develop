@@ -344,7 +344,104 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 		assertType( 'int|string|null', $request['either'] );
 		// Added by the override of get_endpoint_args_for_item_schema() for CREATABLE only.
 		assertType( 'bool', $request['generate'] );
+
+		$this->prepare_for_create( $request );
+		$this->prepare_shared( null, $request );
+		$this->used_as_callback( $request );
+		array_map(
+			function () use ( $request ) {
+				return $this->called_in_closure( $request );
+			},
+			array( 1 )
+		);
 		return null;
+	}
+
+	/**
+	 * A helper called only from create_item().
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	protected function prepare_for_create( $request ) {
+		assertType( 'int<0, max>', $request['parent'] );
+		$this->chained( $request );
+		return null;
+	}
+
+	/**
+	 * A helper called only from another helper.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	private function chained( $request ) {
+		assertType( 'int<0, max>', $request['parent'] );
+		return null;
+	}
+
+	/**
+	 * A helper called from create_item() and update_item(), with the request second.
+	 *
+	 * @param mixed           $item    Item.
+	 * @param WP_REST_Request $request Request.
+	 */
+	protected function prepare_shared( $item, $request ) {
+		assertType( 'int<0, max>|null', $request['parent'] );
+		// update_item() is also passed the request of update_current_item(), whose route has no id.
+		assertType( 'mixed', $request['id'] );
+		return null;
+	}
+
+	/**
+	 * A helper named in a string, so it may be a callback, such as a sanitize_callback.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	protected function used_as_callback( $request ) {
+		assertType( 'mixed', $request['parent'] );
+		return null;
+	}
+
+	/**
+	 * A helper called from a closure.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	protected function called_in_closure( $request ) {
+		assertType( 'mixed', $request['parent'] );
+		return null;
+	}
+
+	/**
+	 * A helper called from a method that changes the request first.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	protected function called_after_change( $request ) {
+		// Set by the caller, so not known.
+		assertType( 'mixed', $request['parent'] );
+		// Not set by the caller, so known.
+		assertType( 'int', $request['id'] );
+		return null;
+	}
+
+	/**
+	 * A helper called from a public method that is not a handler.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	protected function called_from_public( $request ) {
+		assertType( 'mixed', $request['parent'] );
+		return null;
+	}
+
+	/**
+	 * Not a handler, and public, so it may be called with any request.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function public_helper( $request ) {
+		$callback = array( $this, 'used_as_callback' );
+		return $this->called_from_public( $request );
 	}
 
 	/**
@@ -405,6 +502,8 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 		$parent = $request['parent'] ?? 0;
 		assertType( 'int<0, max>', $parent );
 
+		$this->prepare_shared( null, $request );
+
 		return null;
 	}
 
@@ -429,6 +528,7 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 		assertType( 'mixed', $request['parent'] );
 		// The get handler of the same route has no name arg.
 		assertType( 'mixed', $request['name'] );
+		$this->called_after_change( $request );
 		return true;
 	}
 
