@@ -1090,6 +1090,55 @@ final class RestRouteArgsResolver {
 	}
 
 	/**
+	 * Determines whether a method may give its request variable another value, other than by assigning to it.
+	 *
+	 * That is by iterating into it, by destructuring into it, by declaring it
+	 * `global` or `static`, or by unsetting it.
+	 *
+	 * @param ClassMethod $node     The method.
+	 * @param string      $variable The variable holding the request, without `$`.
+	 * @return bool
+	 */
+	private function mayReplaceVariable( ClassMethod $node, string $variable ): bool {
+		$targets = array();
+		foreach ( $this->nodeFinder->findInstanceOf( (array) $node->stmts, Foreach_::class ) as $foreach ) {
+			$targets[] = $foreach->valueVar;
+			if ( null !== $foreach->keyVar ) {
+				$targets[] = $foreach->keyVar;
+			}
+		}
+		foreach ( $this->nodeFinder->findInstanceOf( (array) $node->stmts, Assign::class ) as $assign ) {
+			if ( $assign->var instanceof Expr\List_ || $assign->var instanceof Array_ ) {
+				$targets[] = $assign->var;
+			}
+		}
+		foreach ( $this->nodeFinder->findInstanceOf( (array) $node->stmts, Stmt\Global_::class ) as $global ) {
+			$targets = array_merge( $targets, $global->vars );
+		}
+		foreach ( $this->nodeFinder->findInstanceOf( (array) $node->stmts, Stmt\Static_::class ) as $static ) {
+			foreach ( $static->vars as $static_var ) {
+				$targets[] = $static_var->var;
+			}
+		}
+		foreach ( $this->nodeFinder->findInstanceOf( (array) $node->stmts, Unset_::class ) as $unset ) {
+			$targets = array_merge( $targets, $unset->vars );
+		}
+
+		foreach ( $targets as $target ) {
+			$found = $this->nodeFinder->findFirst(
+				array( $target ),
+				static fn ( Node $node ): bool => $node instanceof Variable && $node->name === $variable
+			);
+			// An offset of the request in a target, as in unset( $request['key'] ), is a write, not a replacement.
+			if ( null !== $found && ( $target instanceof Variable || $target instanceof Expr\List_ || $target instanceof Array_ ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Gets what a method writes to a request it receives.
 	 *
 	 * @param ClassMethod $node     The method.
@@ -1099,6 +1148,10 @@ final class RestRouteArgsResolver {
 	 */
 	public function getRequestWrites( ClassMethod $node, string $variable ): ?array {
 		$written = array();
+
+		if ( $this->mayReplaceVariable( $node, $variable ) ) {
+			return null;
+		}
 
 		foreach ( $this->nodeFinder->find( (array) $node->stmts, static fn ( Node $node ): bool => $node instanceof Assign || $node instanceof AssignOp || $node instanceof AssignRef ) as $assign ) {
 			/** @var Assign|AssignOp|AssignRef $assign */

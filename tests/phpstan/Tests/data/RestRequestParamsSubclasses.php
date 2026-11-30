@@ -386,3 +386,129 @@ class RestRequestParamsAutosaveLikeController extends WP_REST_Controller {
 		return null;
 	}
 }
+
+/**
+ * A controller whose handlers give their request variable other values.
+ */
+class RestRequestParamsReplacingController extends WP_REST_Controller {
+
+	/**
+	 * Registers the routes.
+	 */
+	public function register_routes() {
+		$args = array(
+			'count' => array(
+				'type'     => 'integer',
+				'required' => true,
+			),
+		);
+
+		// The callbacks are named in literals, since a callback named otherwise leaves every method untyped.
+		register_rest_route(
+			'test/v1',
+			'/replacing/iterating',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'iterating' ),
+				'permission_callback' => '__return_true',
+				'args'                => $args,
+			)
+		);
+		register_rest_route(
+			'test/v1',
+			'/replacing/destructuring',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'destructuring' ),
+				'permission_callback' => '__return_true',
+				'args'                => $args,
+			)
+		);
+		register_rest_route(
+			'test/v1',
+			'/replacing/declaring',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'declaring' ),
+				'permission_callback' => '__return_true',
+				'args'                => $args,
+			)
+		);
+		register_rest_route(
+			'test/v1',
+			'/replacing/unsetting',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'unsetting' ),
+				'permission_callback' => '__return_true',
+				'args'                => $args,
+			)
+		);
+		register_rest_route(
+			'test/v1',
+			'/replacing/keeping',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'keeping' ),
+				'permission_callback' => '__return_true',
+				'args'                => $args,
+			)
+		);
+	}
+
+	/**
+	 * Iterates into the request variable.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function iterating( $request ) {
+		assertType( 'mixed', $request['count'] );
+		foreach ( array( new WP_REST_Request() ) as $request ) {
+			assertType( 'mixed', $request['count'] );
+		}
+		return null;
+	}
+
+	/**
+	 * Destructures into the request variable.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function destructuring( $request ) {
+		assertType( 'mixed', $request['count'] );
+		list( $request ) = array( new WP_REST_Request() );
+		return null;
+	}
+
+	/**
+	 * Declares the request variable static.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function declaring( $request ) {
+		assertType( 'mixed', $request['count'] );
+		static $request;
+		return null;
+	}
+
+	/**
+	 * Unsets the request variable.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function unsetting( $request ) {
+		assertType( 'mixed', $request['count'] );
+		unset( $request );
+		return null;
+	}
+
+	/**
+	 * Keeps the request variable.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function keeping( $request ) {
+		assertType( 'int', $request['count'] );
+		return null;
+	}
+}
