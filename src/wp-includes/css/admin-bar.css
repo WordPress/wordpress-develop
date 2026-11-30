@@ -123,7 +123,7 @@ html:lang(he-il) .rtl #wpadminbar * {
 	width: 100%;
 	min-width: 600px; /* match the min-width of the body in wp-admin/css/common.css */
 	z-index: 99999;
-	background: #1d2327;
+	background: #070b0d;
 	/* Only visible in Windows High Contrast mode */
 	outline: 1px solid transparent;
 }
@@ -171,7 +171,7 @@ html:lang(he-il) .rtl #wpadminbar * {
 	margin: 0;
 	padding: 0;
 	box-shadow: 0 3px 5px rgba(0, 0, 0, 0.2);
-	background: #2c3338;
+	background: #1a1e21;
 	display: none;
 	position: absolute;
 	float: none;
@@ -247,7 +247,7 @@ html:lang(he-il) .rtl #wpadminbar * {
 /* Painted on the list item, as the item's border-radius (for its focus outline) would round the background. */
 #wpadminbar:not(.mobile) .ab-top-menu > li:hover,
 #wpadminbar .ab-top-menu > li.hover {
-	background: #2c3338;
+	background: #1a1e21;
 }
 
 #wpadminbar > #wp-toolbar li:hover span.ab-label,

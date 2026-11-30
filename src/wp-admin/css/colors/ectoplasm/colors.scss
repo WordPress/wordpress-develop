@@ -1,4 +1,4 @@
-$base-color: #4a3369;
+$base-color: #513e6e;
 
 @use "../_admin.scss" with (
 	$scheme-name: "ectoplasm",
@@ -6,8 +6,9 @@ $base-color: #4a3369;
 	$icon-color: #ece6f6,
 	$highlight-color: #646c3e,
 	$notification-color: #d46f15,
-	$menu-highlight-text: #fff,
-	$menu-highlight-icon: #fff,
+	$menu-highlight-text: #1e1e1e,
+	$menu-highlight-icon: #1e1e1e,
+	$menu-highlight-background: #a3b745,
 	$menu-bubble-text: #1e1e1e,
 	$menu-submenu-focus-text: #fff,
 
