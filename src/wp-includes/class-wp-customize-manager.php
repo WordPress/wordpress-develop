@@ -478,6 +478,7 @@ final class WP_Customize_Manager {
 					preview.send( 'iframe-loading-error', settings.error );
 				}
 				JS;
+
 			$message .= wp_get_inline_script_tag(
 				sprintf(
 					'( %s )( wp.customize, %s );',
@@ -2213,6 +2214,7 @@ final class WP_Customize_Manager {
 			"var _wpCustomizeSettings = %s;\n",
 			wp_json_encode( $settings, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
 		);
+
 		$js .= <<<'JS'
 		_wpCustomizeSettings.values = {};
 		(function( v ) {
