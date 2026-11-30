@@ -78,6 +78,7 @@ use PHPStan\Type\ObjectType;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
 
 /**
@@ -1868,8 +1869,8 @@ final class RestRouteArgsResolver {
 				return new FloatType();
 
 			case 'string':
-				// rest_validate_string_value_from_schema() enforces minLength.
-				return self::getLowerBound( $schema, 'minLength' ) > 0 ? TypeCombinator::intersect( new StringType(), new AccessoryNonEmptyStringType() ) : new StringType();
+				// rest_validate_string_value_from_schema() enforces minLength, and a pattern.
+				return self::getLowerBound( $schema, 'minLength' ) > 0 || self::isPatternNeverEmpty( $schema ) ? TypeCombinator::intersect( new StringType(), new AccessoryNonEmptyStringType() ) : new StringType();
 
 			case 'integer':
 				return $this->getIntegerType( $schema );
@@ -1884,11 +1885,93 @@ final class RestRouteArgsResolver {
 				return self::getLowerBound( $schema, 'minItems' ) > 0 ? TypeCombinator::intersect( $list, new NonEmptyArrayType() ) : $list;
 
 			case 'object':
-				// rest_sanitize_object() turns an object into an array.
-				return new ArrayType( new StringType(), new MixedType() );
+				return $this->getObjectType( $schema );
 		}
 
 		return null;
+	}
+
+	/**
+	 * Gets the type rest_sanitize_value_from_schema() returns for an object that validated.
+	 *
+	 * rest_sanitize_object() turns the object into an array, keeping whatever keys
+	 * it has, so a JSON key such as "0" becomes an integer key. Each of the
+	 * `properties` is then sanitized by its own schema. A property is certainly set
+	 * when it is required, by its own `required` (draft 3) or by the object's list
+	 * of `required` names (draft 4). Any other key stays as it was sent, unless
+	 * `additionalProperties` is false, which rejects it, or a schema, which sanitizes
+	 * it. A key matching `patternProperties` is not followed, so it is left mixed.
+	 *
+	 * @param ConstantArrayType $schema The schema.
+	 * @return Type
+	 */
+	private function getObjectType( ConstantArrayType $schema ): Type {
+		$additional = self::getOffset( $schema, 'additionalProperties' );
+		$extra      = new MixedType();
+		if ( null !== $additional && $additional->isFalse()->yes() && null === self::getOffset( $schema, 'patternProperties' ) ) {
+			$extra = null;
+		} elseif ( null !== $additional && null !== self::getConstantArray( $additional ) && null === self::getOffset( $schema, 'patternProperties' ) ) {
+			$extra = $this->getSchemaType( self::getConstantArray( $additional ) ) ?? new MixedType();
+		}
+
+		$properties = self::getOffset( $schema, 'properties' );
+		$properties = null === $properties ? null : self::getConstantArray( $properties );
+		if ( null === $properties ) {
+			return null === $extra ? new ConstantArrayType( array(), array() ) : new ArrayType( new MixedType(), $extra );
+		}
+
+		// The draft 4 list of required properties.
+		$required_names = array();
+		$required_list  = self::getOffset( $schema, 'required' );
+		$required_list  = null === $required_list ? null : self::getConstantArray( $required_list );
+		if ( null !== $required_list ) {
+			foreach ( $required_list->getValueTypes() as $name ) {
+				foreach ( $name->getConstantStrings() as $string ) {
+					$required_names[ $string->getValue() ] = true;
+				}
+			}
+		}
+
+		$builder = ConstantArrayTypeBuilder::createEmpty();
+		foreach ( $properties->getKeyTypes() as $i => $key ) {
+			$property = self::getConstantArray( $properties->getValueTypes()[ $i ] );
+			if ( null === $property || $properties->isOptionalKey( $i ) || self::hasUncertainKeywords( $property ) ) {
+				$builder->setOffsetValueType( $key, new MixedType(), true );
+				continue;
+			}
+
+			$names    = $key->getConstantStrings();
+			$required = self::getOffset( $property, 'required' );
+			$is_set   = ( null !== $required && $required->isTrue()->yes() ) || ( 1 === count( $names ) && isset( $required_names[ $names[0]->getValue() ] ) );
+
+			$builder->setOffsetValueType( $key, $this->getSchemaType( $property ) ?? new MixedType(), ! $is_set );
+		}
+
+		if ( null !== $extra ) {
+			$builder->makeUnsealed( new UnionType( array( new IntegerType(), new StringType() ) ), $extra );
+		}
+
+		return $builder->getArray();
+	}
+
+	/**
+	 * Determines whether the `pattern` of a string schema never matches an empty string.
+	 *
+	 * The pattern is matched as rest_validate_json_schema_pattern() matches it.
+	 *
+	 * @param ConstantArrayType $schema The schema.
+	 * @return bool
+	 */
+	private static function isPatternNeverEmpty( ConstantArrayType $schema ): bool {
+		$pattern = self::getOffset( $schema, 'pattern' );
+		$strings = null === $pattern ? array() : $pattern->getConstantStrings();
+		if ( 1 !== count( $strings ) ) {
+			return false;
+		}
+
+		// An invalid pattern rejects every value, but is not relied on.
+		$matched = @preg_match( '#' . str_replace( '#', '\\#', $strings[0]->getValue() ) . '#u', '' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		return 0 === $matched;
 	}
 
 	/**

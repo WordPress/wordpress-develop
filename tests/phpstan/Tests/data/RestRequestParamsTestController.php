@@ -168,6 +168,39 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 					'minLength' => 1,
 					'context'   => array( 'view' ),
 				),
+				'entries'  => array(
+					'type'    => 'array',
+					'default' => array(),
+					'items'   => array(
+						'type'       => 'object',
+						'properties' => array(
+							'name'  => array(
+								'type'      => 'string',
+								'minLength' => 1,
+								'required'  => true,
+							),
+							'width' => array(
+								'type'    => 'integer',
+								'minimum' => 1,
+							),
+							'mime'  => array(
+								'type'    => 'string',
+								'pattern' => '^image/.*',
+							),
+						),
+					),
+					'context' => array( 'view' ),
+				),
+				'point'    => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'x' => array( 'type' => 'number' ),
+						'y' => array( 'type' => 'number' ),
+					),
+					'required'             => array( 'x' ),
+					'additionalProperties' => false,
+					'context'              => array( 'view' ),
+				),
 				'sizes'    => array(
 					'type'      => array( 'string', 'array' ),
 					'items'     => array(
@@ -347,7 +380,12 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 		assertType( 'string', $request['name'] );
 		assertType( "'draft'|'publish'|null", $request['status'] );
 		assertType( 'list<int>|null', $request['tags'] );
-		assertType( 'array<string, mixed>|null', $request['meta'] );
+		// rest_sanitize_object() keeps whatever keys were sent, which may be integers.
+		assertType( 'array|null', $request['meta'] );
+		// Properties not sent are optional, and properties not declared are kept.
+		assertType( 'list<array{name: non-empty-string, width?: int<1, max>, mime?: non-empty-string, ...<int|string, mixed>}>', $request['entries'] );
+		// A draft 4 list of required properties, and no others allowed.
+		assertType( 'array{x: float, y?: float}|null', $request['point'] );
 		assertType( 'string|null', $request['nullable'] );
 		// Validated to have a minLength and minItems of 1.
 		assertType( 'non-empty-string|null', $request['code'] );
