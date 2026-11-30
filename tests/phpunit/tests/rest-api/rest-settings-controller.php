@@ -743,7 +743,7 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	 *
 	 * @return array<non-falsy-string, array{ 0: non-falsy-string, 1: mixed }>
 	 */
-	public function data_update_item_with_value_outside_schema(): array {
+	public static function data_update_item_with_value_outside_schema(): array {
 		return array(
 			'show_on_front that is not posts or page' => array( 'show_on_front', 'banana' ),
 			'empty show_on_front'                     => array( 'show_on_front', '' ),
@@ -778,7 +778,7 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	 *
 	 * @return array<non-falsy-string, array{ 0: non-falsy-string, 1: mixed }>
 	 */
-	public function data_update_item_with_value_inside_schema(): array {
+	public static function data_update_item_with_value_inside_schema(): array {
 		return array(
 			'show_on_front set to page'  => array( 'show_on_front', 'page' ),
 			'show_on_front set to posts' => array( 'show_on_front', 'posts' ),
