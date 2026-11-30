@@ -212,8 +212,12 @@ final class RestRequestParamExpressionTypeResolverExtension implements Expressio
 			return null;
 		}
 
-		// A request that may be replaced, such as by assigning to its variable, is not known.
-		$written = $this->resolver->getRequestWrites( $node, $variable );
+		/*
+		 * A request that may be replaced, such as by assigning to its variable, is not
+		 * known, and neither is a parameter that the method, or a method it passes the
+		 * request to, writes.
+		 */
+		$written = $this->resolver->getEffectiveWrites( $class, $node, $variable );
 		if ( null === $written ) {
 			return null;
 		}

@@ -569,8 +569,19 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 	public function get_item( $request ) {
 		// A named group of the route pattern, so always set.
 		assertType( 'int', $request['id'] );
-		assertType( "'edit'|'embed'|'view'", $request['context'] );
+		// Set by a method the request is passed to, so not known.
+		assertType( 'mixed', $request['context'] );
+		$this->use_edit_context( $request );
 		return null;
+	}
+
+	/**
+	 * Sets the context of a request.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function use_edit_context( $request ) {
+		$request->set_param( 'context', 'edit' );
 	}
 
 	/**

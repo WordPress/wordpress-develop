@@ -1000,6 +1000,96 @@ final class RestRouteArgsResolver {
 	}
 
 	/**
+	 * Gets what a method writes to a request it receives, including what the methods it passes the request to write.
+	 *
+	 * The extension does not follow the order of statements, so a parameter that a
+	 * method passes its request to writes is unknown throughout the method. A method
+	 * the request is passed to is found by name, among the classes of the hierarchy,
+	 * since which class's method it is may not be known. A function the request is
+	 * passed to, such as do_action() firing a hook, is assumed not to change its
+	 * parameters, as filters are assumed to keep the types they filter.
+	 *
+	 * @param ClassReflection $class    Class declaring the method.
+	 * @param ClassMethod     $node     The method.
+	 * @param string          $variable The variable holding the request, without `$`.
+	 * @return array<string, true>|null The keys written, or null when the request may be
+	 *                                  replaced or written in a way that is not followed.
+	 */
+	public function getEffectiveWrites( ClassReflection $class, ClassMethod $node, string $variable ): ?array {
+		$visited = array();
+		return $this->collectEffectiveWrites( $class, $node, $variable, $visited );
+	}
+
+	/**
+	 * Collects what a method and the methods it passes its request to write to it.
+	 *
+	 * @param ClassReflection     $class    Class declaring the method.
+	 * @param ClassMethod         $node     The method.
+	 * @param string              $variable The variable holding the request, without `$`.
+	 * @param array<string, true> $visited  Methods already followed, keyed by node and variable.
+	 * @return array<string, true>|null
+	 */
+	private function collectEffectiveWrites( ClassReflection $class, ClassMethod $node, string $variable, array &$visited ): ?array {
+		$visit_key = spl_object_id( $node ) . '$' . $variable;
+		if ( isset( $visited[ $visit_key ] ) ) {
+			return array();
+		}
+		$visited[ $visit_key ] = true;
+
+		$written = $this->getRequestWrites( $node, $variable );
+		if ( null === $written ) {
+			return null;
+		}
+
+		foreach ( $this->nodeFinder->find( (array) $node->stmts, static fn ( Node $node ): bool => $node instanceof MethodCall || $node instanceof StaticCall || $node instanceof Expr\NullsafeMethodCall ) as $call ) {
+			/** @var MethodCall|StaticCall|Expr\NullsafeMethodCall $call */
+			if ( ( $call instanceof MethodCall || $call instanceof Expr\NullsafeMethodCall ) && $call->var instanceof Variable && $call->var->name === $variable ) {
+				// A method of the request itself, whose writes getRequestWrites() reads.
+				continue;
+			}
+
+			$positions = array();
+			foreach ( array_values( $call->getArgs() ) as $i => $arg ) {
+				if ( $arg->value instanceof Variable && $arg->value->name === $variable ) {
+					if ( null !== $arg->name || $arg->unpack ) {
+						return null;
+					}
+					$positions[] = $i;
+				}
+			}
+			if ( array() === $positions ) {
+				continue;
+			}
+			if ( ! $call->name instanceof Identifier ) {
+				return null;
+			}
+
+			foreach ( $this->subclassIndex->getHierarchyClasses( $class ) as $hierarchy_class ) {
+				$callee = $this->findMethodNode( $hierarchy_class, $call->name->toString() );
+				if ( null === $callee ) {
+					continue;
+				}
+				foreach ( $positions as $position ) {
+					$param = $callee->params[ $position ] ?? null;
+					if ( null === $param ) {
+						continue;
+					}
+					if ( ! $param->var instanceof Variable || ! is_string( $param->var->name ) || $param->variadic ) {
+						return null;
+					}
+					$callee_written = $this->collectEffectiveWrites( $hierarchy_class, $callee, $param->var->name, $visited );
+					if ( null === $callee_written ) {
+						return null;
+					}
+					$written += $callee_written;
+				}
+			}
+		}
+
+		return $written;
+	}
+
+	/**
 	 * Gets what a method writes to a request it receives.
 	 *
 	 * @param ClassMethod $node     The method.
@@ -1197,7 +1287,7 @@ final class RestRouteArgsResolver {
 				}
 
 				if ( ! array_key_exists( $caller, $writes ) ) {
-					$writes[ $caller ] = isset( $request_vars[ $caller ] ) ? $this->getRequestWrites( $methods[ $caller ], $request_vars[ $caller ] ) : null;
+					$writes[ $caller ] = isset( $request_vars[ $caller ] ) ? $this->getEffectiveWrites( $method_class[ $caller ], $methods[ $caller ], $request_vars[ $caller ] ) : null;
 				}
 
 				$passes_request = ! $call['in_closure']
@@ -1391,7 +1481,7 @@ final class RestRouteArgsResolver {
 				$callers[ $key ] = array(
 					'var'    => $var,
 					'sets'   => $sets,
-					'writes' => null === $var ? null : $this->getRequestWrites( $foreign['node'], $var ),
+					'writes' => null === $var ? null : $this->getEffectiveWrites( $foreign['class'], $foreign['node'], $var ),
 				);
 				$calls[]         = array(
 					'caller'     => $key,
