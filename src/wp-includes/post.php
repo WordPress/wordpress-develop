@@ -6755,6 +6755,7 @@ function get_page_uri( $page = 0 ) {
  *
  * @since 1.5.0
  * @since 6.3.0 Use WP_Query internally.
+ * @since 7.3.0 Added the `$fields` argument.
  *
  * @param array|string $args {
  *     Optional. Array or string of arguments to retrieve pages.
@@ -6788,6 +6789,13 @@ function get_page_uri( $page = 0 ) {
  *     @type string       $post_type    The post type to query. Default 'page'.
  *     @type string|array $post_status  A comma-separated list or array of post statuses to include.
  *                                      Default 'publish'.
+ *     @type string       $fields       Which fields to load. Accepts 'all' for complete page objects, or
+ *                                      'dropdown' for page objects with only ID, post_author, post_date,
+ *                                      post_date_gmt, post_title, post_status, post_name, post_parent,
+ *                                      menu_order, and post_type. With 'dropdown', other fields such as
+ *                                      post_content are empty, including in callbacks on the 'get_pages'
+ *                                      filter, and the pages are not added to the post cache.
+ *                                      Default 'all'.
  * }
  * @return WP_Post[]|false Array of pages (or hierarchical post type items). Boolean false if the
  *                         specified post type is not hierarchical or the specified status is not
@@ -6813,6 +6821,9 @@ function get_pages( $args = array() ) {
 	);
 
 	$parsed_args = wp_parse_args( $args, $defaults );
+
+	// Not in $defaults, so that the arguments passed to the filters below are unchanged for existing callers.
+	$dropdown_fields = isset( $parsed_args['fields'] ) && 'dropdown' === $parsed_args['fields'];
 
 	$number       = (int) $parsed_args['number'];
 	$offset       = (int) $parsed_args['offset'];
@@ -6926,6 +6937,10 @@ function get_pages( $args = array() ) {
 		$query_args['posts_per_page'] = $number;
 	}
 
+	if ( $dropdown_fields ) {
+		$query_args['fields'] = 'ids';
+	}
+
 	/**
 	 * Filters query arguments passed to WP_Query in get_pages().
 	 *
@@ -6938,6 +6953,11 @@ function get_pages( $args = array() ) {
 
 	$pages = new WP_Query();
 	$pages = $pages->query( $query_args );
+
+	// A 'get_pages_query_args' callback may have removed 'fields', in which case the pages are complete.
+	if ( $dropdown_fields && isset( $query_args['fields'] ) && 'ids' === $query_args['fields'] ) {
+		$pages = _get_pages_dropdown_fields( $pages );
+	}
 
 	if ( $child_of || $hierarchical ) {
 		$pages = get_page_children( $child_of, $pages );
@@ -6969,6 +6989,56 @@ function get_pages( $args = array() ) {
 	 * @param array     $parsed_args Array of get_pages() arguments.
 	 */
 	return apply_filters( 'get_pages', $pages, $parsed_args );
+}
+
+/**
+ * Loads pages with only the fields a page dropdown needs.
+ *
+ * Used by get_pages() when `$fields` is 'dropdown'. The rows are cached on their own and never
+ * added to the post cache, so a later get_post() call still loads the complete page.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param int[] $page_ids Page IDs, in the order to return them.
+ * @return WP_Post[] Pages with only the dropdown fields set, in the order of `$page_ids`.
+ */
+function _get_pages_dropdown_fields( $page_ids ) {
+	global $wpdb;
+
+	$page_ids = array_map( 'intval', $page_ids );
+	if ( empty( $page_ids ) ) {
+		return array();
+	}
+
+	$last_changed = wp_cache_get_last_changed( 'posts' );
+	$cache_key    = 'get_pages_dropdown_fields:' . md5( implode( ',', $page_ids ) );
+	$rows         = wp_cache_get_salted( $cache_key, 'post-queries', $last_changed );
+
+	if ( false === $rows ) {
+		$rows = array();
+		foreach ( array_chunk( $page_ids, 1000 ) as $chunk ) {
+			$ids   = implode( ',', $chunk );
+			$rows += $wpdb->get_results(
+				"SELECT ID, post_author, post_date, post_date_gmt, post_title, post_status, post_name, post_parent, menu_order, post_type
+				FROM $wpdb->posts WHERE ID IN ($ids)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $ids holds integers only.
+				OBJECT_K
+			);
+		}
+		wp_cache_set_salted( $cache_key, $rows, 'post-queries', $last_changed );
+	}
+
+	$pages = array();
+	foreach ( $page_ids as $page_id ) {
+		if ( isset( $rows[ $page_id ] ) ) {
+			// Clone so that get_post() sanitizing the row doesn't change the cached copy.
+			$pages[] = get_post( clone $rows[ $page_id ] );
+		}
+	}
+
+	return $pages;
 }
 
 //

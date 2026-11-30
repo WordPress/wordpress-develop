@@ -1204,4 +1204,139 @@ class Tests_Post_GetPages extends WP_UnitTestCase {
 			'Check that ORDER is post modified when using modified_gmt.'
 		);
 	}
+
+	/**
+	 * @ticket 41714
+	 *
+	 * @dataProvider data_dropdown_fields_args
+	 *
+	 * @param array $args Arguments for get_pages(), with `true` standing for the parent page ID.
+	 */
+	public function test_dropdown_fields_return_the_same_pages_in_the_same_order( $args ) {
+		$parent_id = self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'Parent',
+				'menu_order' => 2,
+			)
+		);
+		$child_id  = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_title'  => 'Child',
+				'post_parent' => $parent_id,
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_title'  => 'Grandchild',
+				'post_parent' => $child_id,
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'Another',
+				'menu_order' => 1,
+			)
+		);
+		foreach ( array( 'child_of', 'exclude_tree' ) as $key ) {
+			if ( isset( $args[ $key ] ) ) {
+				$args[ $key ] = 'child_of' === $key ? $parent_id : $child_id;
+			}
+		}
+
+		$full  = get_pages( $args );
+		$light = get_pages( array_merge( $args, array( 'fields' => 'dropdown' ) ) );
+
+		$this->assertNotEmpty( $full );
+		$this->assertSame( wp_list_pluck( $full, 'ID' ), wp_list_pluck( $light, 'ID' ) );
+		$this->assertSame( wp_list_pluck( $full, 'post_title' ), wp_list_pluck( $light, 'post_title' ) );
+		$this->assertSame( wp_list_pluck( $full, 'post_parent' ), wp_list_pluck( $light, 'post_parent' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_dropdown_fields_args() {
+		return array(
+			'defaults'     => array( array() ),
+			'flat'         => array( array( 'hierarchical' => false ) ),
+			'menu order'   => array( array( 'sort_column' => 'menu_order, post_title' ) ),
+			'descending'   => array( array( 'sort_order' => 'DESC' ) ),
+			'child of'     => array( array( 'child_of' => true ) ),
+			'exclude tree' => array( array( 'exclude_tree' => true ) ),
+			'number'       => array(
+				array(
+					'number'       => 2,
+					'hierarchical' => false,
+				),
+			),
+		);
+	}
+
+	/**
+	 * @ticket 41714
+	 */
+	public function test_dropdown_fields_leave_out_content_and_the_post_cache() {
+		$page_id = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_title'   => 'A page',
+				'post_content' => 'Long content',
+			)
+		);
+		clean_post_cache( $page_id );
+
+		$pages = get_pages( array( 'fields' => 'dropdown' ) );
+
+		$this->assertSame( array( $page_id ), wp_list_pluck( $pages, 'ID' ) );
+		$this->assertSame( 'A page', $pages[0]->post_title );
+		$this->assertSame( '', $pages[0]->post_content );
+		$this->assertFalse( wp_cache_get( $page_id, 'posts' ), 'A partial page must not be cached as the full page.' );
+		$this->assertSame( 'Long content', get_post( $page_id )->post_content );
+	}
+
+	/**
+	 * @ticket 41714
+	 */
+	public function test_dropdown_fields_are_cached_until_pages_change() {
+		self::factory()->post->create( array( 'post_type' => 'page' ) );
+
+		$first       = get_pages( array( 'fields' => 'dropdown' ) );
+		$num_queries = get_num_queries();
+		$second      = get_pages( array( 'fields' => 'dropdown' ) );
+
+		$this->assertSame( $num_queries, get_num_queries(), 'The second call should be served from the cache.' );
+		$this->assertSame( wp_list_pluck( $first, 'post_title' ), wp_list_pluck( $second, 'post_title' ) );
+
+		$new_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->assertContains( $new_id, wp_list_pluck( get_pages( array( 'fields' => 'dropdown' ) ), 'ID' ) );
+	}
+
+	/**
+	 * @ticket 41714
+	 */
+	public function test_dropdown_fields_return_full_pages_when_a_filter_removes_the_ids_query() {
+		self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => 'Long content',
+			)
+		);
+		add_filter(
+			'get_pages_query_args',
+			static function ( $query_args ) {
+				unset( $query_args['fields'] );
+				return $query_args;
+			}
+		);
+
+		$pages = get_pages( array( 'fields' => 'dropdown' ) );
+
+		$this->assertSame( 'Long content', $pages[0]->post_content );
+	}
 }
