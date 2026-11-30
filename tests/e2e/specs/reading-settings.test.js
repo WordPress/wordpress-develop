@@ -2,17 +2,22 @@ import { test, expect } from '../fixtures';
 import { READING_SETTINGS } from '../utils/locks';
 
 test.describe( 'Settings -> Reading', { lock: READING_SETTINGS }, () => {
-	test( 'Saves post counts and syndication feed display option', async ( {
-		admin,
-		page,
-		siteOptions,
-	} ) => {
+	test.beforeEach( async ( { siteOptions } ) => {
 		await siteOptions.remember( [
+			'show_on_front',
+			'page_on_front',
+			'page_for_posts',
 			'posts_per_page',
 			'posts_per_rss',
 			'rss_use_excerpt',
+			'blog_public',
 		] );
+	} );
 
+	test( 'Saves post counts and syndication feed display option', async ( {
+		admin,
+		page,
+	} ) => {
 		await admin.visitAdminPage( 'options-reading.php' );
 
 		const postsPerPage = page.locator( '#posts_per_page' );
@@ -38,11 +43,12 @@ test.describe( 'Settings -> Reading', { lock: READING_SETTINGS }, () => {
 		page,
 		siteOptions,
 	} ) => {
-		await siteOptions.remember( [ 'blog_public' ] );
+		await siteOptions.set( { blog_public: '1' } );
 
 		await admin.visitAdminPage( 'options-reading.php' );
 
 		const blogPublic = page.locator( '#blog_public' );
+		await expect( blogPublic ).not.toBeChecked();
 		await blogPublic.check();
 
 		await page.getByRole( 'button', { name: 'Save Changes' } ).click();
