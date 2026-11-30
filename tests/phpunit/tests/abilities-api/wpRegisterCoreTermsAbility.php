@@ -576,7 +576,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 	}
 
 	/**
-	 * A published post that is not publicly viewable is refused for a user who cannot read it,
+	 * A published post that is not publicly viewable is refused for a user who cannot edit it,
 	 * with the same error, and listed for a user who can.
 	 *
 	 * @ticket 66743
@@ -610,16 +610,21 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 			),
 		);
 
-		$this->login_as( 'no_role' );
 		$this->register_abilities();
 
-		$result = $this->run_rejected( $input, 'No role' );
+		foreach ( array( 'no_role', 'subscriber', 'author' ) as $role ) {
+			$this->login_as( $role );
 
-		$this->assert_error( $result, 'terms_invalid_filter', 400, 'Invalid post ID.', 'No role', array( 'params' => array( 'where[post]' => 'Invalid post ID.' ) ) );
+			$this->assertFalse( current_user_can( 'edit_post', $post_id ), "Precondition: The {$role} user should not be able to edit the post." );
 
-		$this->login_as( 'subscriber' );
+			$result = $this->run_rejected( $input, $role );
 
-		$this->assertSame( array( self::$term_ids['alpha'] ), $this->item_ids( $this->run_ability( $input ), 'Subscriber' ), 'A user who can read the post should get its tags.' );
+			$this->assert_error( $result, 'terms_invalid_filter', 400, 'Invalid post ID.', $role, array( 'params' => array( 'where[post]' => 'Invalid post ID.' ) ) );
+		}
+
+		$this->login_as( 'editor' );
+
+		$this->assertSame( array( self::$term_ids['alpha'] ), $this->item_ids( $this->run_ability( $input ), 'Editor' ), 'A user who can edit the post should get its tags.' );
 	}
 
 	/**

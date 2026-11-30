@@ -416,6 +416,33 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
+	 * Checks whether the current user can read a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post The post.
+	 * @return bool Whether the current user can read the post.
+	 */
+	private function can_read_post( WP_Post $post ): bool {
+		if ( is_post_publicly_viewable( $post ) ) {
+			return true;
+		}
+
+		/*
+		 * Intentionally strict: a post with a public status that is not publicly viewable, such
+		 * as a published post of a post type that is not public, can be read by the users who
+		 * can edit it. The capability to read such a post is the plain `read` capability.
+		 */
+		$status = get_post_status( $post );
+		$status = is_string( $status ) ? get_post_status_object( $status ) : null;
+		if ( $status instanceof stdClass && $status->public ) {
+			return current_user_can( 'edit_post', $post->ID );
+		}
+
+		return current_user_can( 'read_post', $post->ID );
+	}
+
+	/**
 	 * Returns the term of an ID, when it belongs to the given taxonomy.
 	 *
 	 * @since 7.3.0
@@ -543,7 +570,7 @@ final class WP_Abilities_Terms {
 				! $post instanceof WP_Post
 				|| ! $exposed
 				|| ! is_object_in_taxonomy( $post->post_type, $taxonomy )
-				|| ( ! is_post_publicly_viewable( $post ) && ! current_user_can( 'read_post', $post->ID ) )
+				|| ! $this->can_read_post( $post )
 			) {
 				return $this->invalid_filter_error( 'where[post]', __( 'Invalid post ID.' ) );
 			}
