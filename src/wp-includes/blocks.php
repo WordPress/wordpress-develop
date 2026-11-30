@@ -535,20 +535,21 @@ function register_block_type_from_metadata( $file_or_folder, $args = array() ) {
 	$registry_metadata = WP_Block_Metadata_Registry::get_metadata( $file_or_folder );
 
 	if ( $registry_metadata ) {
-		$metadata = $registry_metadata;
+		$metadata             = $registry_metadata;
+		$metadata_file_exists = true;
 	} elseif ( $is_core_block || file_exists( $metadata_file ) ) {
-		$metadata = wp_json_file_decode( $metadata_file, array( 'associative' => true ) );
+		$metadata             = wp_json_file_decode( $metadata_file, array( 'associative' => true ) );
+		$metadata_file_exists = true;
 	} else {
-		$metadata = array();
+		$metadata             = array();
+		$metadata_file_exists = false;
 	}
 
 	if ( ! is_array( $metadata ) || ( empty( $metadata['name'] ) && empty( $args['name'] ) ) ) {
 		return false;
 	}
 
-	$metadata_file_realpath = realpath( $metadata_file );
-	$metadata_file_exists   = false !== $metadata_file_realpath;
-	$metadata['file']       = $metadata_file_exists ? wp_normalize_path( $metadata_file_realpath ) : null;
+	$metadata['file'] = $metadata_file_exists ? wp_normalize_path( realpath( $metadata_file ) ) : null;
 
 	/**
 	 * Filters the metadata provided for registering a block type.
