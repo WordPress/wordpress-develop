@@ -81,6 +81,7 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 				'args'                => array(
 					'id'       => array( 'type' => 'integer' ),
 					'revision' => array( 'type' => 'integer' ),
+					'note'     => array( 'type' => 'string' ),
 				),
 			)
 		);
@@ -475,7 +476,7 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 	 */
 	protected function called_after_change( $request ) {
 		// Set by the caller, so not known.
-		assertType( 'mixed', $request['parent'] );
+		assertType( 'mixed', $request['note'] );
 		// Not set by the caller, so known.
 		assertType( 'int', $request['id'] );
 		return null;
@@ -530,9 +531,8 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function get_item_permissions_check( $request ) {
-		// The route's id arg is shared by every handler of the route.
-		assertType( 'int', $request['id'] );
-		// The update handler of the same route has no context arg.
+		// A permission callback may be called with a request that was never validated, as for OPTIONS.
+		assertType( 'mixed', $request['id'] );
 		assertType( 'mixed', $request['context'] );
 		return true;
 	}
@@ -575,22 +575,19 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Checks whether an item can be updated, after changing the request.
+	 * Checks whether an item can be updated.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function update_item_permissions_check( $request ) {
-		$request->set_param( 'parent', 'changed' );
-		// Set here, so not known.
+		// A permission callback may be called with a request that was never validated.
 		assertType( 'mixed', $request['parent'] );
-		// The get handler of the same route has no name arg.
 		assertType( 'mixed', $request['name'] );
-		$this->called_after_change( $request );
 		return true;
 	}
 
 	/**
-	 * Gets a revision, or all of them.
+	 * Gets a revision, or all of them, after changing the request.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 */
@@ -598,6 +595,10 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 		assertType( 'int', $request['id'] );
 		// Within an optional group, so not always set.
 		assertType( 'int|null', $request['revision'] );
+		$request->set_param( 'note', 'changed' );
+		// Set here, so not known.
+		assertType( 'mixed', $request['note'] );
+		$this->called_after_change( $request );
 		return null;
 	}
 

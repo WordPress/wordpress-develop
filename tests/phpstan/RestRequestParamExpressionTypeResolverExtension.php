@@ -21,9 +21,10 @@
  *
  * - The request is a parameter of the method it is read in, which is never
  *   assigned to and whose parameters are never set, and the key is a literal.
- * - The method is the `callback` or `permission_callback` of a handler that the
- *   class itself registers in its register_routes(), or a helper that is not
- *   public, every call to which passes the request of a method that is typed.
+ * - The method is the `callback` of a handler that the class itself registers in
+ *   its register_routes(), or a helper that is not public, every call to which
+ *   passes the request of a method that is typed. A `permission_callback` is not
+ *   typed, since it may be called with a request that was never validated.
  *   See RestRouteArgsResolver for how the args are read, and for when a method
  *   is not typed.
  *

@@ -259,9 +259,8 @@ class RestRequestParamsPostsLikeController extends WP_REST_Controller {
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function update_item_permissions_check( $request ) {
-		// RestRequestParamsOtherPostsLikeController's schema has a string author.
-		assertType( 'int<1, max>|string|null', $request['author'] );
-		// The autosave route has no id.
+		// A permission callback may be called with a request that was never validated.
+		assertType( 'mixed', $request['author'] );
 		assertType( 'mixed', $request['id'] );
 		return true;
 	}

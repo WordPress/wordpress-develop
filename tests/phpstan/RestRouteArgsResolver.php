@@ -851,9 +851,10 @@ final class RestRouteArgsResolver {
 	 *
 	 * A method that is the `callback` of a handler is called with a request validated
 	 * against the args of that handler. A method that is the `permission_callback` of
-	 * a handler is called with a request validated against the args of any handler of
-	 * the same route, because rest_send_allow_header() calls the permission callback of
-	 * every handler of the route that was matched, to list the methods allowed.
+	 * a handler is not typed, since rest_send_allow_header() calls the permission
+	 * callback of every handler of a matched route with a request that may not have
+	 * been validated at all: one that rest_handle_options_request() answered for an
+	 * OPTIONS request, or one that failed validation.
 	 *
 	 * @phpstan-impure
 	 * @phpstan-param Bindings $bindings
@@ -956,17 +957,17 @@ final class RestRouteArgsResolver {
 			}
 
 			foreach ( $handled as $i => $handler ) {
-				foreach ( array( 'callback', 'permission_callback' ) as $callback ) {
-					$name = $handler[ $callback ];
-					$key  = null === $name ? null : self::resolveMethodKey( $class, $name );
-					if ( null === $key || ( array_key_exists( $key, $sets ) && null === $sets[ $key ] ) ) {
-						continue;
-					}
-					$arg_sets = 'callback' === $callback ? array( $all_arg_sets[ $i ] ) : $all_arg_sets;
-					foreach ( $arg_sets as $arg_set ) {
-						$sets[ $key ][] = $arg_set;
-					}
+				// A permission callback may be called with a request that was never validated, so it is not typed.
+				$permission_key = null === $handler['permission_callback'] ? null : self::resolveMethodKey( $class, $handler['permission_callback'] );
+				if ( null !== $permission_key ) {
+					$sets[ $permission_key ] = null;
 				}
+
+				$key = null === $handler['callback'] ? null : self::resolveMethodKey( $class, $handler['callback'] );
+				if ( null === $key || ( array_key_exists( $key, $sets ) && null === $sets[ $key ] ) ) {
+					continue;
+				}
+				$sets[ $key ][] = $all_arg_sets[ $i ];
 			}
 		}
 
