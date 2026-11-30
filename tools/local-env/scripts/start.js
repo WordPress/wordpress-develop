@@ -22,7 +22,7 @@ try {
 }
 
 // Start the local-env containers.
-const containers = [ 'wordpress-develop', 'cli' ];
+const containers = [ 'wordpress-develop', 'wordpress-develop-e2e', 'cli' ];
 if ( process.env.LOCAL_PHP_MEMCACHED === 'true' ) {
 	containers.push( 'memcached', 'memcached-e2e' );
 }
@@ -41,7 +41,7 @@ if ( up.status !== 0 ) {
 	process.exit( up.status ?? 1 );
 }
 
-// If Docker Toolbox is being used, we need to manually forward LOCAL_PORT to the Docker VM.
+// If Docker Toolbox is being used, forward both local site ports to the Docker VM.
 if ( process.env.DOCKER_TOOLBOX_INSTALL_PATH ) {
 	// VBoxManage is added to the PATH on every platform except Windows.
 	const vboxmanage = process.env.VBOX_MSI_INSTALL_PATH ? `${ process.env.VBOX_MSI_INSTALL_PATH }/VBoxManage` : 'VBoxManage';
@@ -66,8 +66,11 @@ if ( process.env.DOCKER_TOOLBOX_INSTALL_PATH ) {
 		// Parse it down so `rule` only contains the data inside quotes, split by ','.
 		const rule = info.replace( /(^.*?"|"$)/, '' ).split( ',' );
 
-		// Delete rules that are using the port we need.
-		if ( rule[ 3 ] === process.env.LOCAL_PORT || rule[ 5 ] === process.env.LOCAL_PORT ) {
+		// Delete rules that are using either port we need.
+		if (
+			[ process.env.LOCAL_PORT, process.env.LOCAL_E2E_PORT ].includes( rule[ 3 ] ) ||
+			[ process.env.LOCAL_PORT, process.env.LOCAL_E2E_PORT ].includes( rule[ 5 ] )
+		) {
 			spawnSync(
 				vboxmanage,
 				[
@@ -82,17 +85,19 @@ if ( process.env.DOCKER_TOOLBOX_INSTALL_PATH ) {
 		}
 	} );
 
-	// Add our port forwarding rule.
-	spawnSync(
-		vboxmanage,
-		[
-			'controlvm',
-			process.env.DOCKER_MACHINE_NAME,
-			'natpf1',
-			`tcp-port${ process.env.LOCAL_PORT },tcp,127.0.0.1,${ process.env.LOCAL_PORT },,${ process.env.LOCAL_PORT }`
-		],
-		{ stdio: 'inherit' }
-	);
+	// Add both port forwarding rules.
+	for ( const port of [ process.env.LOCAL_PORT, process.env.LOCAL_E2E_PORT ] ) {
+		spawnSync(
+			vboxmanage,
+			[
+				'controlvm',
+				process.env.DOCKER_MACHINE_NAME,
+				'natpf1',
+				`tcp-port${ port },tcp,127.0.0.1,${ port },,${ port }`
+			],
+			{ stdio: 'inherit' }
+		);
+	}
 }
 
 // `composer update` reaches repo.packagist.org, so it is re-attempted for the same reasons as `up`.

@@ -6,7 +6,7 @@ import database from './database.js';
 const { isDefaultEnvironment, restoreE2EDatabase } = database;
 
 /**
- * Restore the development environment configuration after the E2E suite completes.
+ * Remove the disposable E2E environment after the suite completes.
  *
  * @param {import('@playwright/test').FullConfig} config Playwright configuration.
  * @return {Promise<void>}

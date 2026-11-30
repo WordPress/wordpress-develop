@@ -15,6 +15,9 @@ import { expect } from '@wordpress/e2e-test-utils-playwright';
  * Internal dependencies
  */
 import { wpCli } from '../utils/wp-cli';
+import database from '../config/database.js';
+
+const { getE2EDocumentRoot } = database;
 
 /**
  * Writes options, then reads options, through WP-CLI.
@@ -72,6 +75,10 @@ async function settleRestores( restores ) {
 
 /**
  * Reads and changes site settings through REST. Teardown restores the keys passed to `remember` or `set`.
+ *
+ * @param {Object}   root0              Fixture arguments.
+ * @param {Object}   root0.requestUtils REST request utility.
+ * @param {Function} use                Playwright fixture callback.
  */
 export const siteSettings = async ( { requestUtils }, use ) => {
 	const originals = {};
@@ -143,6 +150,10 @@ function normalizeOptionsForComparison( options ) {
 
 /**
  * Reads and changes site options through WP-CLI. Teardown restores the keys passed to `remember` or `set`.
+ *
+ * @param {Object}   root0         Fixture arguments.
+ * @param {string}   root0.baseURL E2E site URL.
+ * @param {Function} use           Playwright fixture callback.
  */
 export const siteOptions = async ( { baseURL }, use ) => {
 	let originals = {};
@@ -172,8 +183,7 @@ export const siteOptions = async ( { baseURL }, use ) => {
 };
 
 const muPluginDirectory = join(
-	process.cwd(),
-	process.env.LOCAL_DIR ?? 'src',
+	getE2EDocumentRoot(),
 	'wp-content/mu-plugins'
 );
 const MU_PLUGIN_PREFIX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-/;
@@ -203,6 +213,9 @@ export function removeMuPlugins() {
  * The files stay until the next run's global setup deletes them. A request from another worker
  * can list a file and then include it, so deleting the file between the two makes that request
  * fail. Each plugin must therefore not change requests from other tests.
+ *
+ * @param {Object}   root0 Fixture arguments.
+ * @param {Function} use   Playwright fixture callback.
  */
 export const muPlugin = async ( {}, use ) => {
 	await use( {

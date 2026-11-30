@@ -21,7 +21,7 @@ let wpConfigOriginal;
 // constant since it has to stay in sync between the config rewrite and the
 // cleanup query below.
 const TEST_TABLE_PREFIX = 'wp_e2e_';
-const { getBaseURL, isDefaultEnvironment } = database;
+const { getE2EDocumentRoot } = database;
 
 /**
  * Drops any tables left over under TEST_TABLE_PREFIX.
@@ -58,10 +58,7 @@ function dropE2eTables() {
 }
 
 test.describe( 'WordPress installation process', () => {
-	const wpConfig = join(
-		process.cwd(),
-	isDefaultEnvironment( getBaseURL() ) ? 'wp-config-e2e.php' : 'wp-config.php',
-	);
+	const wpConfig = join( getE2EDocumentRoot(), 'wp-config.php' );
 
 
 	test.beforeEach( async () => {
