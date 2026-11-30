@@ -1924,7 +1924,7 @@ class WP_Query {
 	 * @return WP_Post[]|int[] Array of post objects or post IDs.
 	 */
 	public function get_posts() {
-		global $wpdb;
+		global $wpdb, $wp_filter;
 
 		$this->parse_query();
 
@@ -3280,7 +3280,20 @@ class WP_Query {
 
 		if ( $query_vars['cache_results'] && $id_query_is_cacheable ) {
 			$new_request = str_replace( $fields, "{$wpdb->posts}.*", $this->request );
-			$cache_key   = $this->generate_cache_key( $query_vars, $new_request );
+
+			/*
+			 * `posts_request_ids` can be used to modify the query used to get an array of post IDs.
+			 * This may lead to cache collisions if not taken into consideration during key generation.
+			 */
+			$cache_args = $query_vars;
+			if ( has_filter( 'posts_request_ids' ) ) {
+				$cache_args['posts_request_ids_callbacks'] = array();
+				foreach ( $wp_filter['posts_request_ids']->callbacks as $priority => $callbacks ) {
+					$cache_args['posts_request_ids_callbacks'][ $priority ] = array_keys( $callbacks );
+				}
+			}
+
+			$cache_key = $this->generate_cache_key( $cache_args, $new_request );
 
 			$cache_found = false;
 			if ( null === $this->posts ) {
