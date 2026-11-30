@@ -220,6 +220,13 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 						'sanitize_callback' => array( $this, 'sanitize_slug' ),
 					),
 				),
+				'email'    => array(
+					'type'        => 'string',
+					'context'     => array( 'view' ),
+					'arg_options' => array(
+						'sanitize_callback' => array( $this, 'sanitize_email_value' ),
+					),
+				),
 				'raw'      => array(
 					'type'        => 'integer',
 					'context'     => array( 'view' ),
@@ -336,6 +343,16 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 	}
 
 	/**
+	 * Sanitizes an email, or refuses it.
+	 *
+	 * @param mixed $value Value.
+	 * @return string|\WP_Error Email, or an error that refuses the request.
+	 */
+	public function sanitize_email_value( $value ) {
+		return 'email@example.com';
+	}
+
+	/**
 	 * Lists items.
 	 *
 	 * @param WP_REST_Request $request Request.
@@ -392,6 +409,8 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 		assertType( 'non-empty-string|null', $request['code'] );
 		assertType( 'non-empty-list<non-empty-string>|non-empty-string', $request['sizes'] );
 		assertType( 'non-empty-string|null', $request['slug'] );
+		// A WP_Error from the sanitize callback refuses the request.
+		assertType( 'string|null', $request['email'] );
 		// Validated, but left unsanitized.
 		assertType( 'mixed', $request['raw'] );
 		// Read-only, so not an arg.

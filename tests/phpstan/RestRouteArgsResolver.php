@@ -1750,7 +1750,7 @@ final class RestRouteArgsResolver {
 
 			if ( $this->reflectionProvider->hasFunction( new Name( $name ), null ) ) {
 				$function = $this->reflectionProvider->getFunction( new Name( $name ), null );
-				return ParametersAcceptorSelector::combineAcceptors( $function->getVariants() )->getReturnType();
+				return self::removeError( ParametersAcceptorSelector::combineAcceptors( $function->getVariants() )->getReturnType() );
 			}
 
 			return null;
@@ -1763,11 +1763,24 @@ final class RestRouteArgsResolver {
 		$object   = null === $object ? null : self::getSingleClass( $object, $this->reflectionProvider );
 		$names    = null === $method ? array() : $method->getConstantStrings();
 		if ( null !== $object && 1 === count( $names ) && $object->hasNativeMethod( $names[0]->getValue() ) ) {
-			return ParametersAcceptorSelector::combineAcceptors( $object->getNativeMethod( $names[0]->getValue() )->getVariants() )->getReturnType();
+			return self::removeError( ParametersAcceptorSelector::combineAcceptors( $object->getNativeMethod( $names[0]->getValue() )->getVariants() )->getReturnType() );
 		}
 
 		// Including a sanitize_callback of null, which leaves the value unsanitized.
 		return null;
+	}
+
+	/**
+	 * Removes a WP_Error from what a sanitize callback returns.
+	 *
+	 * WP_REST_Request::sanitize_params() refuses the request when a sanitize callback
+	 * returns a WP_Error, so a handler never receives one.
+	 *
+	 * @param Type $type What the callback returns.
+	 * @return Type
+	 */
+	private static function removeError( Type $type ): Type {
+		return TypeCombinator::remove( $type, new ObjectType( 'WP_Error' ) );
 	}
 
 	/**
