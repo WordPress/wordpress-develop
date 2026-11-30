@@ -27,7 +27,7 @@ declare var ajaxurl: string | undefined;
 /**
  * Current post ID printed on legacy media-upload screens.
  */
-declare var post_id: number | string | undefined;
+declare var post_id: number | undefined;
 
 interface Window {
 	dialogArguments?: Window;
