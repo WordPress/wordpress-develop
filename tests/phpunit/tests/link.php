@@ -83,6 +83,8 @@ class Tests_Link extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 66348
+	 *
+	 * @covers ::wp_get_shortlink
 	 */
 	public function test_wp_get_shortlink_with_query_context() {
 		$post_id = self::factory()->post->create();
@@ -96,6 +98,8 @@ class Tests_Link extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 66348
+	 *
+	 * @covers ::wp_get_shortlink
 	 *
 	 * @global WP_Query $wp_query WordPress Query object.
 	 */
