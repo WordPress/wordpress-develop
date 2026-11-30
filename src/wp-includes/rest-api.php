@@ -2526,6 +2526,7 @@ function rest_validate_boolean_value_from_schema( $value, $param ) {
  * Validates an object value based on a schema.
  *
  * @since 5.7.0
+ * @since 7.3.0 Validate against all matching `patternProperties` schemas.
  *
  * @param mixed  $value The value to validate.
  * @param array  $args  Schema array to use for validation.
@@ -2575,12 +2576,20 @@ function rest_validate_object_value_from_schema( $value, $args, $param ) {
 			continue;
 		}
 
-		$pattern_property_schema = rest_find_matching_pattern_property_schema( $property, $args );
-		if ( null !== $pattern_property_schema ) {
-			$is_valid = rest_validate_value_from_schema( $v, $pattern_property_schema, $param . '[' . $property . ']' );
-			if ( is_wp_error( $is_valid ) ) {
-				return $is_valid;
+		$matched_pattern_property = false;
+		if ( isset( $args['patternProperties'] ) ) {
+			foreach ( $args['patternProperties'] as $pattern => $child_schema ) {
+				if ( rest_validate_json_schema_pattern( $pattern, $property ) ) {
+					$matched_pattern_property = true;
+					$is_valid                 = rest_validate_value_from_schema( $v, $child_schema, $param . '[' . $property . ']' );
+					if ( is_wp_error( $is_valid ) ) {
+						return $is_valid;
+					}
+				}
 			}
+		}
+
+		if ( $matched_pattern_property ) {
 			continue;
 		}
 
