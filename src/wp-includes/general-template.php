@@ -5335,8 +5335,8 @@ function register_admin_color_schemes() {
 		array( '#3e2f55', '#513e6e', '#a3b745', '#d46f15' ),
 		array(
 			'base'    => '#ece6f6',
-			'focus'   => '#fff',
-			'current' => '#fff',
+			'focus'   => '#1e1e1e',
+			'current' => '#1e1e1e',
 		)
 	);
 

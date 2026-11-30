@@ -10,7 +10,13 @@ $base-color: #513e6e;
 	$menu-highlight-icon: #1e1e1e,
 	$menu-highlight-background: #a3b745,
 	$menu-bubble-text: #1e1e1e,
+	$menu-submenu-text: #dcd8e2,
 	$menu-submenu-focus-text: #fff,
 
 	$form-checked: $base-color,
 );
+
+/* The lime menu highlight is too light for text on the page background. */
+.wp-core-ui .wp-ui-text-highlight {
+	color: admin.$highlight-color;
+}
