@@ -797,7 +797,7 @@ th.sorted a span {
 }
 
 .view-switch a.current::before {
-	color: #2271b1;
+	color: #006daa;
 }
 
 .view-switch .view-list::before {
