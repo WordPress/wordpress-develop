@@ -209,3 +209,181 @@ class RestRequestParamsAnonymouslyExtendedController extends WP_REST_Controller 
 		return new class() extends RestRequestParamsAnonymouslyExtendedController {};
 	}
 }
+
+/**
+ * A controller of posts, which an autosave controller also passes its requests to.
+ */
+class RestRequestParamsPostsLikeController extends WP_REST_Controller {
+
+	/**
+	 * Registers the routes.
+	 */
+	public function register_routes() {
+		register_rest_route(
+			'test/v1',
+			'/posts/(?P<id>[\d]+)',
+			array(
+				'args' => array(
+					'id' => array( 'type' => 'integer' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'update_item' ),
+					'permission_callback' => array( $this, 'update_item_permissions_check' ),
+					'args'                => $this->get_endpoint_args_for_item_schema( WP_REST_Server::EDITABLE ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Retrieves the item schema.
+	 *
+	 * @return array
+	 */
+	public function get_item_schema() {
+		return array(
+			'type'       => 'object',
+			'properties' => array(
+				'author' => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
+			),
+		);
+	}
+
+	/**
+	 * Checks whether an item can be updated, which the autosave controller also calls.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function update_item_permissions_check( $request ) {
+		// RestRequestParamsOtherPostsLikeController's schema has a string author.
+		assertType( 'int<1, max>|string|null', $request['author'] );
+		// The autosave route has no id.
+		assertType( 'mixed', $request['id'] );
+		return true;
+	}
+
+	/**
+	 * Updates an item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function update_item( $request ) {
+		assertType( 'int<1, max>|string|null', $request['author'] );
+		assertType( 'int', $request['id'] );
+		$this->prepare_item_for_database( $request );
+		return null;
+	}
+
+	/**
+	 * Prepares an item, which the autosave controller also calls, though it is protected.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	protected function prepare_item_for_database( $request ) {
+		assertType( 'int<1, max>|string|null', $request['author'] );
+		// The autosave route has no id.
+		assertType( 'mixed', $request['id'] );
+		return null;
+	}
+}
+
+/**
+ * A controller of posts registered as the controller of a post type, with a schema of its own.
+ */
+class RestRequestParamsOtherPostsLikeController extends RestRequestParamsPostsLikeController {
+
+	/**
+	 * Retrieves the item schema.
+	 *
+	 * @return array
+	 */
+	public function get_item_schema() {
+		return array(
+			'type'       => 'object',
+			'properties' => array(
+				'author' => array( 'type' => 'string' ),
+			),
+		);
+	}
+}
+
+/**
+ * A controller of autosaves, which passes its requests to the controller of the post type.
+ */
+class RestRequestParamsAutosaveLikeController extends WP_REST_Controller {
+
+	/**
+	 * Controller of the post type.
+	 *
+	 * @var WP_REST_Controller
+	 */
+	private $parent_controller;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param string $post_type Post type.
+	 */
+	public function __construct( $post_type ) {
+		$post_type_object  = get_post_type_object( $post_type );
+		$parent_controller = $post_type_object->get_rest_controller();
+		if ( ! $parent_controller ) {
+			$parent_controller = new RestRequestParamsPostsLikeController();
+		}
+		$this->parent_controller = $parent_controller;
+	}
+
+	/**
+	 * Registers a post type with the other controller.
+	 */
+	public static function register_post_type() {
+		register_post_type( 'other', array( 'rest_controller_class' => RestRequestParamsOtherPostsLikeController::class ) );
+	}
+
+	/**
+	 * Registers the routes.
+	 */
+	public function register_routes() {
+		register_rest_route(
+			'test/v1',
+			'/posts/(?P<parent>[\d]+)/autosaves',
+			array(
+				'args' => array(
+					'parent' => array( 'type' => 'integer' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'create_item' ),
+					'permission_callback' => array( $this, 'create_item_permissions_check' ),
+					'args'                => $this->parent_controller->get_endpoint_args_for_item_schema( WP_REST_Server::EDITABLE ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Checks whether an autosave can be created, as the controller of the post type would an update.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function create_item_permissions_check( $request ) {
+		return $this->parent_controller->update_item_permissions_check( $request );
+	}
+
+	/**
+	 * Creates an autosave.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function create_item( $request ) {
+		// The args are those of whichever controller the post type has.
+		assertType( 'int<1, max>|string|null', $request['author'] );
+		assertType( 'int', $request['parent'] );
+		$this->parent_controller->prepare_item_for_database( $request );
+		return null;
+	}
+}

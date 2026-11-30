@@ -85,10 +85,14 @@ use PHPStan\Type\VerbosityLevel;
  * @phpstan-type Dim Type|null
  * @phpstan-type Route array{ options: Type, strings: list<string>, url_params: array<string, true> }
  * @phpstan-type ArgSet array{ args: Type, url_params: array<string, true>, unknown: array<string, true> }
- * @phpstan-type ContextResult array{ sets: array<string, list<ArgSet>|null>, params: array<string, string> }
+ * @phpstan-type Bindings array<string, ClassReflection>
+ * @phpstan-type RouteSets array{ sets: array<string, list<ArgSet>|null>, names: array<string, true>, touched: array<string, string> }
+ * @phpstan-type ContextResult array{ sets: array<string, list<ArgSet>|null>, params: array<string, string>, dependencies: list<ClassReflection>, pending?: true }
  * @phpstan-type MethodResult array{ sets: list<ArgSet>|null, param: string|null, classes: list<ClassReflection> }
  * @phpstan-type Call array{ caller: string, callee: string, variables: array<int, string|null>, in_closure: bool }
- * @phpstan-type Context array{ this: ClassReflection, lookup: ClassReflection, collecting: bool }
+ * @phpstan-type Receiver array{ kind: 'prop', key: string, name: string }|array{ kind: 'expr', classes: list<string>|null }
+ * @phpstan-type ForeignCall array{ class: ClassReflection, caller: string, node: ClassMethod, receiver: Receiver, callee: string, variables: array<int, string|null>, in_closure: bool }
+ * @phpstan-type Context array{ this: ClassReflection, lookup: ClassReflection, collecting: bool, bindings: Bindings }
  */
 final class RestRouteArgsResolver {
 
@@ -96,6 +100,25 @@ final class RestRouteArgsResolver {
 	 * The methods of WP_REST_Server whose values the `methods` of a handler use.
 	 */
 	private const CREATABLE = 'POST';
+
+	/**
+	 * The most combinations of bound properties a class is read for.
+	 */
+	private const MAX_BINDINGS = 64;
+
+	/**
+	 * The default controller classes of post types and taxonomies, by setting.
+	 */
+	private const DEFAULT_CONTROLLER_CLASSES = array(
+		'post_type' => array(
+			'rest_controller_class'           => 'WP_REST_Posts_Controller',
+			'revisions_rest_controller_class' => 'WP_REST_Revisions_Controller',
+			'autosave_rest_controller_class'  => 'WP_REST_Autosaves_Controller',
+		),
+		'taxonomy'  => array(
+			'rest_controller_class' => 'WP_REST_Terms_Controller',
+		),
+	);
 
 	/**
 	 * An assignment that certainly runs.
@@ -211,18 +234,46 @@ final class RestRouteArgsResolver {
 	private RestControllerSubclassIndex $subclassIndex;
 
 	/**
-	 * The handlers each class registers, keyed by lowercased class name.
+	 * The handlers each class registers, keyed by context key.
 	 *
-	 * @var array<string, array{ sets: array<string, list<ArgSet>|null>, names: array<string, true> }>
+	 * @var array<string, RouteSets>
 	 */
 	private array $routeSets = array();
 
 	/**
-	 * What each class passes the methods it can run, keyed by lowercased class name.
+	 * What each class passes the methods it can run, keyed by context key.
 	 *
 	 * @var array<string, ContextResult>
 	 */
 	private array $contexts = array();
+
+	/**
+	 * The bindings of the object properties of each class, keyed by lowercased class name.
+	 *
+	 * @var array<string, list<Bindings>>
+	 */
+	private array $bindings = array();
+
+	/**
+	 * The properties of `$this` read while evaluating routes, by property key, with their names.
+	 *
+	 * @var array<string, string>
+	 */
+	private array $touchedProperties = array();
+
+	/**
+	 * The classes a property of a class may hold, keyed by class and property key.
+	 *
+	 * @var array<string, list<ClassReflection>|null>
+	 */
+	private array $propertyCandidates = array();
+
+	/**
+	 * The calls on objects other than `$this` within each class hierarchy, keyed by lowercased top class.
+	 *
+	 * @var array<string, list<ForeignCall>>
+	 */
+	private array $foreignCalls = array();
 
 	/**
 	 * What each method can be passed, across the classes that can run it, keyed by method key.
@@ -363,25 +414,34 @@ final class RestRouteArgsResolver {
 			return $this->methodResults[ $key ] = $untyped;
 		}
 
-		$sets       = array();
-		$param      = null;
-		$is_handler = false;
+		$sets         = array();
+		$param        = null;
+		$is_handler   = false;
+		$dependencies = $classes;
 		foreach ( $classes as $context_class ) {
-			$context = $this->getContext( $context_class );
-			if ( ! array_key_exists( $key, $context['sets'] ) ) {
-				// Never passed a request in this class.
-				continue;
-			}
-			if ( null === $context['sets'][ $key ] || ( null !== $param && $param !== $context['params'][ $key ] ) ) {
-				return $this->methodResults[ $key ] = $untyped;
-			}
-			$param = $context['params'][ $key ];
-			foreach ( $context['sets'][ $key ] as $arg_set ) {
-				if ( ! in_array( $arg_set, $sets, true ) ) {
-					$sets[] = $arg_set;
+			foreach ( $this->getBindings( $context_class ) as $bindings ) {
+				$context = $this->getContext( $context_class, $bindings );
+				foreach ( $context['dependencies'] as $dependency ) {
+					if ( ! in_array( $dependency, $dependencies, true ) ) {
+						$dependencies[] = $dependency;
+					}
 				}
+				$untyped['classes'] = $dependencies;
+				if ( ! array_key_exists( $key, $context['sets'] ) ) {
+					// Never passed a request in this class.
+					continue;
+				}
+				if ( null === $context['sets'][ $key ] || ( null !== $param && $param !== $context['params'][ $key ] ) ) {
+					return $this->methodResults[ $key ] = $untyped;
+				}
+				$param = $context['params'][ $key ];
+				foreach ( $context['sets'][ $key ] as $arg_set ) {
+					if ( ! in_array( $arg_set, $sets, true ) ) {
+						$sets[] = $arg_set;
+					}
+				}
+				$is_handler = $is_handler || isset( $this->getRouteSets( $context_class, $bindings )['sets'][ $key ] );
 			}
-			$is_handler = $is_handler || isset( $this->getRouteSets( $context_class )['sets'][ $key ] );
 		}
 
 		if ( array() === $sets || null === $param || ( $node->isPublic() && ! $is_handler ) ) {
@@ -391,8 +451,374 @@ final class RestRouteArgsResolver {
 		return $this->methodResults[ $key ] = array(
 			'sets'    => $sets,
 			'param'   => $param,
-			'classes' => $classes,
+			'classes' => $dependencies,
 		);
+	}
+
+	/**
+	 * Gets the key of a context: a class, with the classes its object properties are bound to.
+	 *
+	 * @phpstan-param Bindings $bindings
+	 *
+	 * @param ClassReflection $class    Concrete class.
+	 * @param array           $bindings Classes of object properties, keyed by property key.
+	 * @return string
+	 */
+	private static function getContextKey( ClassReflection $class, array $bindings ): string {
+		$key = strtolower( $class->getName() );
+		ksort( $bindings );
+		foreach ( $bindings as $property => $bound ) {
+			$key .= '|' . $property . '=' . strtolower( $bound->getName() );
+		}
+		return $key;
+	}
+
+	/**
+	 * Gets the key of a property of `$this`, by the class that declares it.
+	 *
+	 * A private property is distinct in each class that declares it, as
+	 * WP_REST_Template_Autosaves_Controller and WP_REST_Autosaves_Controller each
+	 * declare their own `$parent_controller`.
+	 *
+	 * @param ClassReflection $class    Class whose code reads the property.
+	 * @param string          $property Property name.
+	 * @return string
+	 */
+	private static function getPropertyKey( ClassReflection $class, string $property ): string {
+		$declaring = $class->hasNativeProperty( $property ) ? $class->getNativeProperty( $property )->getDeclaringClass() : $class;
+		return strtolower( $declaring->getName() ) . '::$' . $property;
+	}
+
+	/**
+	 * Gets the bindings of the object properties of a class to run its routes with.
+	 *
+	 * A property that the routes read, such as the `$parent_controller` whose schema
+	 * gives the args of the autosaves controller's routes, is bound in turn to each
+	 * class it may hold, so that the routes are read for each of them. A property
+	 * whose classes are not known is left unbound, which leaves what is read from it
+	 * unknown.
+	 *
+	 * @param ClassReflection $class Concrete class.
+	 * @return list<Bindings> The bindings, which are one set of none when nothing is bound.
+	 */
+	private function getBindings( ClassReflection $class ): array {
+		$class_key = strtolower( $class->getName() );
+		if ( isset( $this->bindings[ $class_key ] ) ) {
+			return $this->bindings[ $class_key ];
+		}
+
+		$this->bindings[ $class_key ] = array( array() );
+
+		$touched      = $this->getRouteSets( $class, array() )['touched'];
+		$combinations = array( array() );
+		foreach ( $touched as $property_key => $property ) {
+			$candidates = $this->getPropertyCandidates( $class, $property_key, $property );
+			if ( null === $candidates || array() === $candidates ) {
+				continue;
+			}
+			$next = array();
+			foreach ( $combinations as $combination ) {
+				foreach ( $candidates as $candidate ) {
+					$next[] = $combination + array( $property_key => $candidate );
+				}
+			}
+			$combinations = $next;
+			if ( count( $combinations ) > self::MAX_BINDINGS ) {
+				// Too many to read the routes for each; the properties stay unbound.
+				return $this->bindings[ $class_key ];
+			}
+		}
+
+		return $this->bindings[ $class_key ] = $combinations;
+	}
+
+	/**
+	 * Gets the classes a property of `$this` may hold.
+	 *
+	 * They are read from the assignments to the property in the class and its
+	 * ancestors, as resolved by resolveObjectClasses().
+	 *
+	 * @param ClassReflection $class        Concrete class.
+	 * @param string          $property_key Property key.
+	 * @param string          $property     Property name.
+	 * @return list<ClassReflection>|null The classes, or null when they are not known.
+	 */
+	private function getPropertyCandidates( ClassReflection $class, string $property_key, string $property ): ?array {
+		$cache_key = strtolower( $class->getName() ) . '|' . $property_key;
+		if ( array_key_exists( $cache_key, $this->propertyCandidates ) ) {
+			return $this->propertyCandidates[ $cache_key ];
+		}
+
+		$names = array();
+		$found = false;
+		foreach ( array_merge( array( $class ), $class->getParents() ) as $code_class ) {
+			if ( self::getPropertyKey( $code_class, $property ) !== $property_key ) {
+				continue;
+			}
+			$class_node = $this->findClassNode( $code_class );
+			if ( null === $class_node ) {
+				continue;
+			}
+			foreach ( $class_node->getMethods() as $method ) {
+				foreach ( $this->nodeFinder->findInstanceOf( (array) $method->stmts, Assign::class ) as $assign ) {
+					$target = $assign->var;
+					if ( ! $target instanceof PropertyFetch || ! $target->var instanceof Variable || 'this' !== $target->var->name || ! $target->name instanceof Identifier || $target->name->toString() !== $property ) {
+						continue;
+					}
+					$found   = true;
+					$classes = $this->resolveObjectClasses( $assign->expr, $method, 0, $class );
+					if ( null === $classes ) {
+						return $this->propertyCandidates[ $cache_key ] = null;
+					}
+					$names = array_merge( $names, $classes );
+				}
+			}
+		}
+
+		if ( ! $found ) {
+			return $this->propertyCandidates[ $cache_key ] = null;
+		}
+
+		$candidates = array();
+		foreach ( array_unique( $names ) as $name ) {
+			if ( ! $this->reflectionProvider->hasClass( $name ) ) {
+				// A class that does not exist is never instantiated.
+				continue;
+			}
+			$candidate = $this->reflectionProvider->getClass( $name );
+			if ( ! $candidate->isAbstract() && ! $candidate->isInterface() ) {
+				$candidates[] = $candidate;
+			}
+		}
+
+		return $this->propertyCandidates[ $cache_key ] = $candidates;
+	}
+
+	/**
+	 * Resolves the classes of the object an expression may give.
+	 *
+	 * An object instantiated with `new` is of that class. One given by
+	 * WP_Post_Type::get_rest_controller(), or its revisions and autosave variants, or
+	 * by WP_Taxonomy::get_rest_controller(), is of one of the classes registered for
+	 * that setting in the code analyzed, or of its default class. A variable gives
+	 * what any of its assignments in the method gives.
+	 *
+	 * When the code runs in an autosave or revisions controller, the controller of a
+	 * post type it gets is that of a post type registered with that autosave or
+	 * revisions controller, since WP_Post_Type makes each of those for its own post
+	 * type. So the autosaves controller is never paired with the templates controller,
+	 * whose post types have WP_REST_Template_Autosaves_Controller.
+	 *
+	 * @param Expr                 $expr          Expression.
+	 * @param ClassMethod          $method        Method the expression is in.
+	 * @param int                  $depth         Depth of variables followed.
+	 * @param ClassReflection|null $context_class Class of `$this`, when known.
+	 * @return list<string>|null Class names, or null when they are not known.
+	 */
+	private function resolveObjectClasses( Expr $expr, ClassMethod $method, int $depth, ?ClassReflection $context_class ): ?array {
+		if ( $expr instanceof Expr\New_ ) {
+			if ( ! $expr->class instanceof Name || in_array( $expr->class->toLowerString(), array( 'self', 'static', 'parent' ), true ) ) {
+				return null;
+			}
+			return array( $expr->class->toString() );
+		}
+
+		if ( $expr instanceof Variable && is_string( $expr->name ) && $depth < 3 ) {
+			$classes = array();
+			$found   = false;
+			foreach ( $this->nodeFinder->findInstanceOf( (array) $method->stmts, Assign::class ) as $assign ) {
+				if ( ! $assign->var instanceof Variable || $assign->var->name !== $expr->name ) {
+					continue;
+				}
+				$found    = true;
+				$assigned = $this->resolveObjectClasses( $assign->expr, $method, $depth + 1, $context_class );
+				if ( null === $assigned ) {
+					return null;
+				}
+				$classes = array_merge( $classes, $assigned );
+			}
+			return $found ? $classes : null;
+		}
+
+		if ( $expr instanceof MethodCall && $expr->name instanceof Identifier ) {
+			$settings = array(
+				'get_rest_controller'           => 'rest_controller_class',
+				'get_revisions_rest_controller' => 'revisions_rest_controller_class',
+				'get_autosave_rest_controller'  => 'autosave_rest_controller_class',
+			);
+			$setting  = $settings[ $expr->name->toLowerString() ] ?? null;
+			if ( null === $setting ) {
+				return null;
+			}
+
+			$kinds = $this->getRegisteredObjectKinds( $expr->var, $method );
+
+			if ( 'rest_controller_class' === $setting && array( 'post_type' ) === $kinds && null !== $context_class ) {
+				$defaults = self::DEFAULT_CONTROLLER_CLASSES['post_type'];
+				$related  = array();
+				foreach ( array( 'autosave_rest_controller_class', 'revisions_rest_controller_class' ) as $owner_setting ) {
+					$controllers = $this->subclassIndex->getPostTypeControllers( $owner_setting, strtolower( $context_class->getName() ), strtolower( $defaults[ $owner_setting ] ), strtolower( $defaults['rest_controller_class'] ) );
+					if ( null === $controllers ) {
+						$related = null;
+						break;
+					}
+					$related = array_merge( $related, $controllers );
+				}
+				if ( null !== $related && array() !== $related ) {
+					return $related;
+				}
+			}
+
+			$names = array();
+			foreach ( $kinds as $kind ) {
+				$defaults = self::DEFAULT_CONTROLLER_CLASSES[ $kind ];
+				if ( ! isset( $defaults[ $setting ] ) ) {
+					continue;
+				}
+				$registered = $this->subclassIndex->getControllerClasses( $kind, $setting );
+				if ( null === $registered ) {
+					return null;
+				}
+				$names = array_merge( $names, $registered, array( $defaults[ $setting ] ) );
+			}
+			return $names;
+		}
+
+		return null;
+	}
+
+	/**
+	 * Resolves the classes that the object a method is called on is of, or extends.
+	 *
+	 * Beyond what resolveObjectClasses() resolves, which is exact, this follows the
+	 * return types declared by the function or method that gives the object, such
+	 * as WP_Block_Type_Registry::get_registered(), which may be a parent class of it.
+	 *
+	 * @param Expr        $expr   Expression giving the object.
+	 * @param ClassMethod $method Method the expression is in.
+	 * @param int         $depth  Depth of expressions followed.
+	 * @return list<string>|null Class names, or null when they are not known.
+	 */
+	private function resolveReceiverClasses( Expr $expr, ClassMethod $method, int $depth ): ?array {
+		$exact = $this->resolveObjectClasses( $expr, $method, 0, null );
+		if ( null !== $exact || $depth > 3 ) {
+			return $exact;
+		}
+
+		$return_type = null;
+		if ( $expr instanceof Variable && is_string( $expr->name ) ) {
+			$classes = array();
+			$found   = false;
+			foreach ( $this->nodeFinder->findInstanceOf( (array) $method->stmts, Assign::class ) as $assign ) {
+				if ( ! $assign->var instanceof Variable || $assign->var->name !== $expr->name ) {
+					continue;
+				}
+				$found    = true;
+				$assigned = $this->resolveReceiverClasses( $assign->expr, $method, $depth + 1 );
+				if ( null === $assigned ) {
+					return null;
+				}
+				$classes = array_merge( $classes, $assigned );
+			}
+			return $found ? $classes : null;
+		} elseif ( $expr instanceof StaticCall && $expr->class instanceof Name && $expr->name instanceof Identifier && ! in_array( $expr->class->toLowerString(), array( 'self', 'static', 'parent' ), true ) ) {
+			$return_type = $this->getMethodReturnType( array( $expr->class->toString() ), $expr->name->toString() );
+		} elseif ( $expr instanceof MethodCall && $expr->name instanceof Identifier ) {
+			$classes     = $this->resolveReceiverClasses( $expr->var, $method, $depth + 1 );
+			$return_type = null === $classes ? null : $this->getMethodReturnType( $classes, $expr->name->toString() );
+		} elseif ( $expr instanceof FuncCall && $expr->name instanceof Name && $this->reflectionProvider->hasFunction( $expr->name, null ) ) {
+			$function    = $this->reflectionProvider->getFunction( $expr->name, null );
+			$return_type = ParametersAcceptorSelector::combineAcceptors( $function->getVariants() )->getReturnType();
+		}
+
+		if ( null === $return_type ) {
+			return null;
+		}
+
+		// A method called on null fails, so only the objects the type allows matter.
+		$type  = TypeCombinator::removeNull( $return_type );
+		$names = $type->getObjectClassNames();
+		if ( array() === $names || ! $type->isObject()->yes() ) {
+			return null;
+		}
+		return $names;
+	}
+
+	/**
+	 * Gets the return type a method declares, across the classes it may be called on.
+	 *
+	 * @param list<string> $classes Class names.
+	 * @param string       $method  Method name.
+	 * @return Type|null The return type, or null when any class lacks the method.
+	 */
+	private function getMethodReturnType( array $classes, string $method ): ?Type {
+		$types = array();
+		foreach ( $classes as $name ) {
+			if ( ! $this->reflectionProvider->hasClass( $name ) ) {
+				return null;
+			}
+			$class = $this->reflectionProvider->getClass( $name );
+			if ( ! $class->hasNativeMethod( $method ) ) {
+				return null;
+			}
+			$types[] = ParametersAcceptorSelector::combineAcceptors( $class->getNativeMethod( $method )->getVariants() )->getReturnType();
+		}
+		return array() === $types ? null : TypeCombinator::union( ...$types );
+	}
+
+	/**
+	 * Determines whether a class is, or extends, any of some classes.
+	 *
+	 * @param ClassReflection $class Class.
+	 * @param list<string>    $names Lowercased class names.
+	 * @return bool
+	 */
+	private function isAnyOf( ClassReflection $class, array $names ): bool {
+		foreach ( array_merge( array( $class ), $class->getParents() ) as $ancestor ) {
+			if ( in_array( strtolower( $ancestor->getName() ), $names, true ) ) {
+				return true;
+			}
+		}
+		foreach ( $class->getInterfaces() as $interface ) {
+			if ( in_array( strtolower( $interface->getName() ), $names, true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Gets whether an object is a post type or a taxonomy, from the function that gave it.
+	 *
+	 * @param Expr        $expr   Expression giving the object.
+	 * @param ClassMethod $method Method the expression is in.
+	 * @return list<'post_type'|'taxonomy'> Either, or both when it is not known.
+	 */
+	private function getRegisteredObjectKinds( Expr $expr, ClassMethod $method ): array {
+		$functions = array(
+			'get_post_type_object' => 'post_type',
+			'get_taxonomy'         => 'taxonomy',
+		);
+
+		$values = array( $expr );
+		if ( $expr instanceof Variable && is_string( $expr->name ) ) {
+			$values = array();
+			foreach ( $this->nodeFinder->findInstanceOf( (array) $method->stmts, Assign::class ) as $assign ) {
+				if ( $assign->var instanceof Variable && $assign->var->name === $expr->name ) {
+					$values[] = $assign->expr;
+				}
+			}
+		}
+
+		$kinds = array();
+		foreach ( $values as $value ) {
+			if ( ! $value instanceof FuncCall || ! $value->name instanceof Name || ! isset( $functions[ $value->name->toLowerString() ] ) ) {
+				return array( 'post_type', 'taxonomy' );
+			}
+			$kinds[ $functions[ $value->name->toLowerString() ] ] = true;
+		}
+
+		return array() === $kinds ? array( 'post_type', 'taxonomy' ) : array_keys( $kinds );
 	}
 
 	/**
@@ -426,63 +852,82 @@ final class RestRouteArgsResolver {
 	 * the same route, because rest_send_allow_header() calls the permission callback of
 	 * every handler of the route that was matched, to list the methods allowed.
 	 *
-	 * @param ClassReflection $class Class whose register_routes() runs.
-	 * @return array{ sets: array<string, list<ArgSet>|null>, names: array<string, true> }
-	 *     The arg sets, keyed by method key, and the lowercased names of methods that a
-	 *     route which cannot be read may register.
+	 * @phpstan-impure
+	 * @phpstan-param Bindings $bindings
+	 * @phpstan-return RouteSets
+	 *
+	 * @param ClassReflection $class    Class whose register_routes() runs.
+	 * @param array           $bindings Classes of object properties, keyed by property key.
+	 * @return array The arg sets, keyed by method key, the lowercased names of methods
+	 *               that a route which cannot be read may register, and the properties of
+	 *               `$this` that the routes read without a binding, with their names.
 	 */
-	private function getRouteSets( ClassReflection $class ): array {
-		$class_key = strtolower( $class->getName() );
-		if ( ! isset( $this->routeSets[ $class_key ] ) ) {
-			$this->routeSets[ $class_key ] = $this->computeRouteSets( $class );
+	private function getRouteSets( ClassReflection $class, array $bindings ): array {
+		$context_key = self::getContextKey( $class, $bindings );
+		if ( ! isset( $this->routeSets[ $context_key ] ) ) {
+			$this->routeSets[ $context_key ] = $this->computeRouteSets( $class, $bindings );
 		}
-		return $this->routeSets[ $class_key ];
+		return $this->routeSets[ $context_key ];
 	}
 
 	/**
 	 * Gets what a class passes the methods it can run.
 	 *
+	 * @phpstan-param Bindings $bindings
 	 * @phpstan-return ContextResult
 	 *
-	 * @param ClassReflection $class Concrete class.
+	 * @param ClassReflection $class    Concrete class.
+	 * @param array           $bindings Classes of object properties, keyed by property key.
 	 * @return array
 	 */
-	private function getContext( ClassReflection $class ): array {
-		$class_key = strtolower( $class->getName() );
-		if ( ! isset( $this->contexts[ $class_key ] ) ) {
-			// Cut off recursion through the handlers of other classes.
-			$this->contexts[ $class_key ] = array(
-				'sets'   => array(),
-				'params' => array(),
+	private function getContext( ClassReflection $class, array $bindings ): array {
+		$context_key = self::getContextKey( $class, $bindings );
+		if ( ! isset( $this->contexts[ $context_key ] ) ) {
+			// Cut off recursion through the calls of other objects, which are then not known.
+			$this->contexts[ $context_key ] = array(
+				'sets'         => array(),
+				'params'       => array(),
+				'dependencies' => array(),
+				'pending'      => true,
 			);
-			$this->contexts[ $class_key ] = $this->applyInternalCalls( $class, $this->getRouteSets( $class ) );
+			$this->contexts[ $context_key ] = $this->applyInternalCalls( $class, $this->getRouteSets( $class, $bindings ) );
 		}
-		return $this->contexts[ $class_key ];
+		return $this->contexts[ $context_key ];
 	}
 
 	/**
 	 * Computes the arg sets of the handlers a class registers.
 	 *
-	 * @param ClassReflection $class Class whose register_routes() runs.
-	 * @return array{ sets: array<string, list<ArgSet>|null>, names: array<string, true> }
+	 * @phpstan-impure
+	 * @phpstan-param Bindings $bindings
+	 * @phpstan-return RouteSets
+	 *
+	 * @param ClassReflection $class    Class whose register_routes() runs.
+	 * @param array           $bindings Classes of object properties, keyed by property key.
+	 * @return array
 	 */
-	private function computeRouteSets( ClassReflection $class ): array {
+	private function computeRouteSets( ClassReflection $class, array $bindings ): array {
 		if ( ! $class->hasNativeMethod( 'register_routes' ) ) {
 			return array(
-				'sets'  => array(),
-				'names' => array(),
+				'sets'    => array(),
+				'names'   => array(),
+				'touched' => array(),
 			);
 		}
 
-		$this->routes = array();
-		$context      = array(
+		$this->routes            = array();
+		$this->touchedProperties = array();
+		$context                 = array(
 			'this'       => $class,
 			'lookup'     => $class,
 			'collecting' => true,
+			'bindings'   => $bindings,
 		);
 		$this->evaluateMethodWithContext( $context, 'register_routes' );
-		$routes       = $this->routes;
-		$this->routes = array();
+		$routes                  = $this->routes;
+		$touched                 = $this->touchedProperties;
+		$this->routes            = array();
+		$this->touchedProperties = array();
 
 		/** @var array<string, list<ArgSet>|null> $sets */
 		$sets     = array();
@@ -523,8 +968,9 @@ final class RestRouteArgsResolver {
 		}
 
 		return array(
-			'sets'  => $sets,
-			'names' => $poisoned,
+			'sets'    => $sets,
+			'names'   => $poisoned,
+			'touched' => $touched,
 		);
 	}
 
@@ -623,11 +1069,13 @@ final class RestRouteArgsResolver {
 	 * parameter the caller writes to the request, anywhere in the caller, is not known
 	 * to the callee, and a caller that may replace the request leaves the callee untyped.
 	 *
+	 * @phpstan-param RouteSets $routes
 	 * @phpstan-return ContextResult
 	 *
-	 * @param ClassReflection                                                          $class  Concrete class.
-	 * @param array{ sets: array<string, list<ArgSet>|null>, names: array<string, true> } $routes The handlers the class registers.
-	 * @return array The arg sets of the handlers and helpers, and their request variables, keyed by method key.
+	 * @param ClassReflection $class  Concrete class.
+	 * @param array           $routes The handlers the class registers.
+	 * @return array The arg sets of the handlers and helpers, their request variables, keyed
+	 *               by method key, and the classes of the other objects that call them.
 	 */
 	private function applyInternalCalls( ClassReflection $class, array $routes ): array {
 		$sets = $routes['sets'];
@@ -661,7 +1109,20 @@ final class RestRouteArgsResolver {
 			}
 		}
 
-		$calls      = $this->findInternalCalls( $class, $methods, $method_class );
+		$calls = $this->findInternalCalls( $class, $methods, $method_class );
+
+		// Calls from other objects come from pseudo-callers, which pass on what their own contexts pass them.
+		$incoming = $this->getIncomingForeignCalls( $class, $methods );
+		$writes   = array();
+		foreach ( $incoming['callers'] as $key => $caller ) {
+			if ( null !== $caller['var'] && null !== $caller['sets'] ) {
+				$request_vars[ $key ] = $caller['var'];
+				$sets[ $key ]         = $caller['sets'];
+			}
+			$writes[ $key ] = $caller['writes'];
+		}
+		$calls = array_merge( $calls, $incoming['calls'] );
+
 		$poisoned   = $this->findUntrackableMethods( $class_nodes, $methods, $routes['names'] );
 		$candidates = array();
 		foreach ( $methods as $key => $method ) {
@@ -715,7 +1176,6 @@ final class RestRouteArgsResolver {
 		}
 
 		// Propagate the arg sets from each caller to each callee, until nothing changes.
-		$writes = array();
 		do {
 			$changed = false;
 			foreach ( $calls as $call ) {
@@ -761,9 +1221,180 @@ final class RestRouteArgsResolver {
 			}
 		}
 
+		foreach ( array_keys( $incoming['callers'] ) as $key ) {
+			unset( $sets[ $key ], $params[ $key ] );
+		}
+
 		return array(
-			'sets'   => $sets,
-			'params' => $params,
+			'sets'         => $sets,
+			'params'       => $params,
+			'dependencies' => $incoming['dependencies'],
+		);
+	}
+
+	/**
+	 * Finds the calls that methods of a class hierarchy make on objects other than `$this`.
+	 *
+	 * Only a class of the hierarchy can call a protected method declared in it, on
+	 * any instance of it, so these are every call that can reach a protected method
+	 * of the hierarchy other than on `$this`. Calls to a public method from outside the
+	 * hierarchy are not seen.
+	 *
+	 * @param ClassReflection $class A class of the hierarchy.
+	 * @return list<ForeignCall>
+	 */
+	private function findForeignCalls( ClassReflection $class ): array {
+		$hierarchy = $this->subclassIndex->getHierarchyClasses( $class );
+		$top_key   = strtolower( $hierarchy[0]->getName() );
+		if ( isset( $this->foreignCalls[ $top_key ] ) ) {
+			return $this->foreignCalls[ $top_key ];
+		}
+
+		$calls = array();
+		foreach ( $hierarchy as $code_class ) {
+			$class_node = $this->findClassNode( $code_class );
+			if ( null === $class_node ) {
+				continue;
+			}
+			foreach ( $class_node->getMethods() as $method ) {
+				$in_closure = array();
+				foreach ( $this->nodeFinder->find( (array) $method->stmts, static fn ( Node $node ): bool => $node instanceof Closure || $node instanceof Expr\ArrowFunction ) as $closure ) {
+					foreach ( $this->nodeFinder->findInstanceOf( array( $closure ), Expr\CallLike::class ) as $call ) {
+						$in_closure[ spl_object_id( $call ) ] = true;
+					}
+				}
+
+				foreach ( $this->nodeFinder->findInstanceOf( (array) $method->stmts, MethodCall::class ) as $call ) {
+					if ( ! $call->name instanceof Identifier || ( $call->var instanceof Variable && 'this' === $call->var->name ) ) {
+						continue;
+					}
+
+					$receiver = $call->var;
+					if ( $receiver instanceof PropertyFetch && $receiver->var instanceof Variable && 'this' === $receiver->var->name && $receiver->name instanceof Identifier ) {
+						$receiver = array(
+							'kind' => 'prop',
+							'key'  => self::getPropertyKey( $code_class, $receiver->name->toString() ),
+							'name' => $receiver->name->toString(),
+						);
+					} else {
+						$classes  = $this->resolveReceiverClasses( $receiver, $method, 0 );						$receiver = array(
+							'kind'    => 'expr',
+							'classes' => null === $classes ? null : array_map( 'strtolower', $classes ),
+						);
+					}
+
+					$variables = array();
+					foreach ( array_values( $call->getArgs() ) as $i => $arg ) {
+						if ( null !== $arg->name || $arg->unpack ) {
+							$variables = array( -1 => null );
+							break;
+						}
+						$variables[ $i ] = $arg->value instanceof Variable && is_string( $arg->value->name ) ? $arg->value->name : null;
+					}
+
+					$calls[] = array(
+						'class'      => $code_class,
+						'caller'     => self::getMethodKey( $code_class, $method->name->toString() ),
+						'node'       => $method,
+						'receiver'   => $receiver,
+						'callee'     => $call->name->toString(),
+						'variables'  => $variables,
+						'in_closure' => isset( $in_closure[ spl_object_id( $call ) ] ),
+					);
+				}
+			}
+		}
+
+		return $this->foreignCalls[ $top_key ] = $calls;
+	}
+
+	/**
+	 * Gets the calls other objects make to the methods an instance of a class runs.
+	 *
+	 * A call reaches the class when the object it is made on may be an instance of
+	 * it: a property bound to the class in the caller's context, a property or a
+	 * variable that may hold it, or an object whose class is not known. Each call is
+	 * made from each context of the caller's class, with what that context passes
+	 * the caller. A caller whose request is not known, or whose context is still
+	 * being worked out, passes a request that is not known.
+	 *
+	 * @param ClassReflection            $class   Concrete class.
+	 * @param array<string, ClassMethod> $methods Methods an instance of the class runs, keyed by method key.
+	 * @return array{ callers: array<string, array{ var: string|null, sets: list<ArgSet>|null, writes: array<string, true>|null }>, calls: list<Call>, dependencies: list<ClassReflection> }
+	 *     Pseudo-callers, keyed by a key of their own, the calls they make, and the classes they are in.
+	 */
+	private function getIncomingForeignCalls( ClassReflection $class, array $methods ): array {
+		$callers      = array();
+		$calls        = array();
+		$dependencies = array();
+		$class_name   = strtolower( $class->getName() );
+
+		foreach ( $this->findForeignCalls( $class ) as $foreign ) {
+			$callee = self::resolveMethodKey( $class, $foreign['callee'] );
+			if ( null === $callee || ! isset( $methods[ $callee ] ) ) {
+				continue;
+			}
+
+			$receiver = $foreign['receiver'];
+			if ( 'expr' === $receiver['kind'] && null !== $receiver['classes'] && ! $this->isAnyOf( $class, $receiver['classes'] ) ) {
+				continue;
+			}
+			// The contexts the call is made from, with whether the object it is made on may be this class.
+			$caller_contexts = array();
+			$caller_classes  = $this->subclassIndex->getConcreteClasses( $foreign['class'] );
+			foreach ( $caller_classes ?? array() as $caller_class ) {
+				foreach ( $this->getBindings( $caller_class ) as $bindings ) {
+					if ( 'prop' === $receiver['kind'] ) {
+						if ( isset( $bindings[ $receiver['key'] ] ) ) {
+							if ( strtolower( $bindings[ $receiver['key'] ]->getName() ) !== $class_name ) {
+								continue;
+							}
+						} else {
+							$candidates = $this->getPropertyCandidates( $caller_class, $receiver['key'], $receiver['name'] );
+							if ( null !== $candidates && ! in_array( $class, $candidates, true ) && ! in_array( $class_name, array_map( static fn ( ClassReflection $candidate ): string => strtolower( $candidate->getName() ), $candidates ), true ) ) {
+								continue;
+							}
+						}
+					}
+					$caller_contexts[] = array( $caller_class, $bindings );
+				}
+			}
+
+			$known = null !== $caller_classes;
+			foreach ( $known ? $caller_contexts : array( null ) as $caller_context ) {
+				$key  = 'foreign:' . count( $callers );
+				$var  = null;
+				$sets = null;
+				if ( null !== $caller_context ) {
+					list( $caller_class, $bindings ) = $caller_context;
+					if ( ! in_array( $caller_class, $dependencies, true ) ) {
+						$dependencies[] = $caller_class;
+					}
+					$context = $this->getContext( $caller_class, $bindings );
+					if ( ! isset( $context['pending'] ) && isset( $context['params'][ $foreign['caller'] ] ) ) {
+						$var  = $context['params'][ $foreign['caller'] ];
+						$sets = $context['sets'][ $foreign['caller'] ] ?? null;
+					}
+				}
+
+				$callers[ $key ] = array(
+					'var'    => $var,
+					'sets'   => $sets,
+					'writes' => null === $var ? null : $this->getRequestWrites( $foreign['node'], $var ),
+				);
+				$calls[]         = array(
+					'caller'     => $key,
+					'callee'     => $callee,
+					'variables'  => $foreign['variables'],
+					'in_closure' => $foreign['in_closure'],
+				);
+			}
+		}
+
+		return array(
+			'callers'      => $callers,
+			'calls'        => $calls,
+			'dependencies' => $dependencies,
 		);
 	}
 
@@ -778,8 +1409,10 @@ final class RestRouteArgsResolver {
 		$classes = $this->subclassIndex->getConcreteClasses( $class );
 		$key     = self::getMethodKey( $class, $method );
 		foreach ( $classes ?? array() as $context_class ) {
-			if ( isset( $this->getRouteSets( $context_class )['sets'][ $key ] ) ) {
-				return true;
+			foreach ( $this->getBindings( $context_class ) as $bindings ) {
+				if ( isset( $this->getRouteSets( $context_class, $bindings )['sets'][ $key ] ) ) {
+					return true;
+				}
 			}
 		}
 		return false;
@@ -1119,10 +1752,14 @@ final class RestRouteArgsResolver {
 			return null;
 		}
 
-		// A method of the controller, as array( $this, 'method' ).
-		$method = $this->getCallbackMethod( $class, $sanitize_callback );
-		if ( null !== $method && $class->hasNativeMethod( $method ) ) {
-			return ParametersAcceptorSelector::combineAcceptors( $class->getNativeMethod( $method )->getVariants() )->getReturnType();
+		// A method of an object whose class is known, as array( $this, 'method' ) or array( $this->parent_controller, 'method' ).
+		$callback = self::getConstantArray( $sanitize_callback );
+		$object   = null === $callback ? null : self::getOffset( $callback, 0 );
+		$method   = null === $callback ? null : self::getOffset( $callback, 1 );
+		$object   = null === $object ? null : self::getSingleClass( $object, $this->reflectionProvider );
+		$names    = null === $method ? array() : $method->getConstantStrings();
+		if ( null !== $object && 1 === count( $names ) && $object->hasNativeMethod( $names[0]->getValue() ) ) {
+			return ParametersAcceptorSelector::combineAcceptors( $object->getNativeMethod( $names[0]->getValue() )->getVariants() )->getReturnType();
 		}
 
 		// Including a sanitize_callback of null, which leaves the value unsanitized.
@@ -1461,9 +2098,10 @@ final class RestRouteArgsResolver {
 	 */
 	private function evaluateMethod( ClassReflection $this_class, ClassReflection $lookup, string $method ): Type {
 		$context = array(
-			'this'   => $this_class,
-			'lookup' => $lookup,
+			'this'       => $this_class,
+			'lookup'     => $lookup,
 			'collecting' => false,
+			'bindings'   => array(),
 		);
 		return $this->evaluateMethodWithContext( $context, $method );
 	}
@@ -1499,7 +2137,7 @@ final class RestRouteArgsResolver {
 			return new MixedType();
 		}
 
-		$key = $context['this']->getName() . '|' . $declaring->getName() . '|' . strtolower( $method );
+		$key = self::getContextKey( $context['this'], $context['bindings'] ) . '|' . $declaring->getName() . '|' . strtolower( $method );
 		if ( null === $args ) {
 			$key .= '|?';
 		} else {
@@ -2303,7 +2941,20 @@ final class RestRouteArgsResolver {
 
 		$env_key = self::getEnvKey( $expr );
 		if ( null !== $env_key ) {
-			return $env[ $env_key ] ?? new MixedType();
+			if ( isset( $env[ $env_key ] ) ) {
+				return $env[ $env_key ];
+			}
+			if ( $expr instanceof PropertyFetch && $expr->name instanceof Identifier ) {
+				// A property of `$this` not assigned in this method is as the bindings have it.
+				$property_key = self::getPropertyKey( $context['lookup'], $expr->name->toString() );
+				if ( isset( $context['bindings'][ $property_key ] ) ) {
+					return new ObjectType( $context['bindings'][ $property_key ]->getName() );
+				}
+				if ( $context['collecting'] ) {
+					$this->touchedProperties[ $property_key ] = $expr->name->toString();
+				}
+			}
+			return new MixedType();
 		}
 
 		if ( $expr instanceof ArrayDimFetch && null !== $expr->dim ) {
@@ -2328,6 +2979,21 @@ final class RestRouteArgsResolver {
 
 		if ( $expr instanceof MethodCall && $expr->var instanceof Variable && 'this' === $expr->var->name && $expr->name instanceof Identifier ) {
 			return $this->evaluateThisMethodCall( $expr, $expr->name->toString(), $env, $context );
+		}
+
+		if ( $expr instanceof MethodCall && $expr->name instanceof Identifier ) {
+			// A method of another object whose class is known, such as a bound property.
+			$class = self::getSingleClass( $this->evaluateExpr( $expr->var, $env, $context ), $this->reflectionProvider );
+			if ( null === $class ) {
+				return new MixedType();
+			}
+			$object_context = array(
+				'this'       => $class,
+				'lookup'     => $class,
+				'collecting' => false,
+				'bindings'   => array(),
+			);
+			return $this->evaluateMethodWithContext( $object_context, $expr->name->toString(), $this->evaluateArgs( $expr, $env, $context ) );
 		}
 
 		if ( $expr instanceof FuncCall && $expr->name instanceof Name ) {
@@ -2373,6 +3039,21 @@ final class RestRouteArgsResolver {
 		$method_context           = $context;
 		$method_context['lookup'] = $context['this'];
 		return $this->evaluateMethodWithContext( $method_context, $method, $this->evaluateArgs( $call, $env, $context ) );
+	}
+
+	/**
+	 * Gets the one class an object type is of.
+	 *
+	 * @param Type               $type                Type.
+	 * @param ReflectionProvider $reflection_provider Reflection provider.
+	 * @return ClassReflection|null The class, or null when the type is not an object of exactly one known class.
+	 */
+	private static function getSingleClass( Type $type, ReflectionProvider $reflection_provider ): ?ClassReflection {
+		$names = $type->getObjectClassNames();
+		if ( 1 !== count( $names ) || ! $type->isObject()->yes() || ! $reflection_provider->hasClass( $names[0] ) ) {
+			return null;
+		}
+		return $reflection_provider->getClass( $names[0] );
 	}
 
 	/**
