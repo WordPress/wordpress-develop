@@ -2061,11 +2061,17 @@ function _redirect_to_about_wordpress( $new_version ) {
 	);
 	echo '</div>';
 
-	wp_print_inline_script_tag(
-		<<<'JS'
-		window.location = 'about.php?updated';
-		JS
-	);
+	// The closing JS; marker must not be indented (PHP < 7.3 compatibility).
+	$redirect_script = <<<'JS'
+window.location = 'about.php?updated';
+JS;
+
+	// wp_print_inline_script_tag() is not available when upgrading from WordPress versions older than 5.7.
+	if ( function_exists( 'wp_print_inline_script_tag' ) ) {
+		wp_print_inline_script_tag( $redirect_script );
+	} else {
+		echo "<script>\n{$redirect_script}\n</script>\n";
+	}
 
 	// Include admin-footer.php and exit.
 	require_once ABSPATH . 'wp-admin/admin-footer.php';
