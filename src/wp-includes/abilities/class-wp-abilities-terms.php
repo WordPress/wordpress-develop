@@ -606,8 +606,9 @@ final class WP_Abilities_Terms {
 
 		/*
 		 * The query arguments a taxonomy is registered with apply to its terms, as they do
-		 * when the terms of a post are listed, which applies them itself. Paging is set
-		 * afterwards, so on this path it is always the one requested.
+		 * when the terms of a post are listed, which applies them itself. Paging and the kind
+		 * of result are set afterwards, so on this path the page is always the one requested
+		 * and the query always returns the terms the items are built from.
 		 */
 		if ( ! $post && is_array( $taxonomy_object->args ) ) {
 			$args = array_merge( $args, $taxonomy_object->args );
@@ -620,6 +621,7 @@ final class WP_Abilities_Terms {
 			$count_args['object_ids'] = $post->ID;
 		}
 
+		$args['fields'] = 'all';
 		$args['number'] = $per_page;
 		$args['offset'] = ( $page - 1 ) * $per_page;
 

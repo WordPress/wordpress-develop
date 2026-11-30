@@ -981,6 +981,64 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 	}
 
 	/**
+	 * Returns kinds of result a taxonomy can be registered to query.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, array{fields: string}> The cases.
+	 */
+	public static function data_registered_kinds_of_result(): array {
+		return array(
+			'term IDs'   => array( 'ids' ),
+			'term names' => array( 'names' ),
+			'a count'    => array( 'count' ),
+		);
+	}
+
+	/**
+	 * The items are terms, whatever kind of result the registered query arguments of a
+	 * taxonomy ask for.
+	 *
+	 * @ticket 66743
+	 * @dataProvider data_registered_kinds_of_result
+	 * @since 7.3.0
+	 *
+	 * @param string $fields The kind of result the taxonomy is registered to query.
+	 */
+	public function test_taxonomy_query_arguments_do_not_change_the_kind_of_result( string $fields ): void {
+		register_taxonomy(
+			'tt_kind',
+			'post',
+			array(
+				'show_in_abilities' => true,
+				'args'              => array( 'fields' => $fields ),
+			)
+		);
+		$term_id = self::factory()->term->create(
+			array(
+				'taxonomy' => 'tt_kind',
+				'name'     => 'Apple',
+			)
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$result = $this->run_ability( array( 'where' => array( 'taxonomy' => 'tt_kind' ) ) );
+
+		$this->assertSame( array( $term_id ), $this->item_ids( $result, 'Kind of result' ), 'The term should be listed.' );
+		$this->assertSame( 'Apple', $result['items'][0]['name'], 'The item should hold the name of the term.' );
+		$this->assertSame(
+			array(
+				'total'       => 1,
+				'total_pages' => 1,
+			),
+			$result['pagination'],
+			'The totals should count the term.'
+		);
+	}
+
+	/**
 	 * The registered query arguments of a taxonomy apply to the terms of a post as Core applies
 	 * them, paging included, and the totals count every term of the post.
 	 *
