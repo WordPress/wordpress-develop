@@ -5332,7 +5332,7 @@ function register_admin_color_schemes() {
 		'ectoplasm',
 		_x( 'Ectoplasm', 'admin color scheme' ),
 		admin_url( "css/colors/ectoplasm/colors$suffix.css" ),
-		array( '#3e2f55', '#513e6e', '#a3b745', '#d46f15' ),
+		array( '#3f3054', '#523f6d', '#606e00', '#d46f15' ),
 		array(
 			'base'    => '#ece6f6',
 			'focus'   => '#fff',
