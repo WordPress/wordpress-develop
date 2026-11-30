@@ -9,7 +9,9 @@ declare(strict_types=1);
 
 namespace WordPress\PHPStan\Tests;
 
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Testing\TypeInferenceTestCase;
+use WordPress\PHPStan\RestRouteArgsResolver;
 
 /**
  * Checks the type PHPStan infers for the parameters of a REST request against the
@@ -36,6 +38,27 @@ final class RestRequestParamExpressionTypeResolverExtensionTest extends TypeInfe
 	 */
 	public function test_file_asserts( string $assert_type, string $file, ...$args ): void {
 		$this->assertFileAsserts( $assert_type, $file, ...$args );
+	}
+
+	/**
+	 * Tests that the classes bound to a property are dependencies of the methods typed from them.
+	 *
+	 * The autosave controller's args come from the schema of whichever controller
+	 * its `$parent_controller` is, so the result cache has to analyze it again when
+	 * that controller changes.
+	 */
+	public function test_dependency_classes_include_bound_classes(): void {
+		$resolver = self::getContainer()->getByType( RestRouteArgsResolver::class );
+		// The fixtures are excluded from the analysis of these tests, so their classes are named in strings.
+		$class = self::createReflectionProvider()->getClass( 'WordPress\PHPStan\Tests\data\RestRequestParamsAutosaveLikeController' );
+
+		$names = array_map(
+			static fn ( ClassReflection $dependency ): string => $dependency->getName(),
+			$resolver->getDependencyClasses( $class, 'create_item' )
+		);
+
+		$this->assertContains( 'WordPress\PHPStan\Tests\data\RestRequestParamsPostsLikeController', $names );
+		$this->assertContains( 'WordPress\PHPStan\Tests\data\RestRequestParamsOtherPostsLikeController', $names );
 	}
 
 	/**

@@ -424,7 +424,14 @@ final class RestRouteArgsResolver {
 		foreach ( $classes as $context_class ) {
 			foreach ( $this->getBindings( $context_class ) as $bindings ) {
 				$context = $this->getContext( $context_class, $bindings );
-				foreach ( $context['dependencies'] as $dependency ) {
+
+				// The classes bound to properties, and their ancestors, give the args their schemas.
+				$bound = array();
+				foreach ( $bindings as $bound_class ) {
+					$bound = array_merge( $bound, array( $bound_class ), $bound_class->getParents() );
+				}
+
+				foreach ( array_merge( $context['dependencies'], $bound ) as $dependency ) {
 					if ( ! in_array( $dependency, $dependencies, true ) ) {
 						$dependencies[] = $dependency;
 					}
