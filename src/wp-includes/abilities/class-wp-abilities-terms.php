@@ -536,8 +536,12 @@ final class WP_Abilities_Terms {
 			// An ID that is not valid is never handed to get_post(), which reads 0 as the global post.
 			$post_id = $this->parse_filter_int( $where['post'], 1 );
 			$post    = null !== $post_id ? get_post( $post_id ) : null;
+
+			// Intentionally strict: a post of a post type that is not exposed to abilities gives that error too.
+			$exposed = $post instanceof WP_Post && ! empty( get_post_type_object( $post->post_type )->show_in_abilities );
 			if (
 				! $post instanceof WP_Post
+				|| ! $exposed
 				|| ! is_object_in_taxonomy( $post->post_type, $taxonomy )
 				|| ( ! is_post_publicly_viewable( $post ) && ! current_user_can( 'read_post', $post->ID ) )
 			) {
@@ -1134,7 +1138,7 @@ final class WP_Abilities_Terms {
 						'post'       => array(
 							'type'        => 'integer',
 							'minimum'     => 1,
-							'description' => __( 'Limit the query to the terms assigned to this post. The post must be readable and of a post type that uses the taxonomy.' ),
+							'description' => __( 'Limit the query to the terms assigned to this post. The post must be readable, and its post type must be exposed to abilities and use the taxonomy.' ),
 						),
 						'hide_empty' => array(
 							'type'        => 'boolean',
