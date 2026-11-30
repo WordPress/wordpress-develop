@@ -58,12 +58,17 @@ wp.svgPainter = ( function( $, window, document, undefined ) {
 					// Paint icon in base color.
 					painter.paintElement( $element, 'base' );
 
-					// Set hover callbacks.
-					$menuitem.on( 'mouseenter', function() {
+					// Set hover and keyboard focus callbacks.
+					$menuitem.on( 'mouseenter focusin', function() {
 						painter.paintElement( $element, 'focus' );
-					} ).on( 'mouseleave', function() {
+					} ).on( 'mouseleave focusout', function() {
 						// Match the delay from hoverIntent.
 						window.setTimeout( function() {
+							// Keep the focus color while the pointer or the keyboard focus is still on the menu item.
+							if ( $menuitem.is( ':hover' ) || $.contains( $menuitem[0], document.activeElement ) ) {
+								return;
+							}
+
 							painter.paintElement( $element, 'base' );
 						}, 100 );
 					} );
