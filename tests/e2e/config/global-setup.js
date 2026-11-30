@@ -16,7 +16,11 @@ import { RequestUtils } from '@wordpress/e2e-test-utils-playwright';
 import { removeMuPlugins } from '../fixtures/site';
 import database from './database.js';
 
-const { restoreE2EDatabase, setupE2EDatabase } = database;
+const {
+	getE2EDocumentRoot,
+	restoreE2EDatabase,
+	setupE2EDatabase,
+} = database;
 
 /**
  * Set up the E2E environment.
@@ -36,7 +40,7 @@ async function globalSetup( config ) {
 		shouldRestoreDatabase = await setupE2EDatabase( baseURL );
 
 		// An interrupted run can leave this behind, and it breaks the whole site.
-		const documentRoot = join( process.cwd(), process.env.LOCAL_DIR ?? 'src' );
+		const documentRoot = getE2EDocumentRoot();
 		rmSync( join( documentRoot, '.maintenance' ), { force: true } );
 		removeMuPlugins();
 

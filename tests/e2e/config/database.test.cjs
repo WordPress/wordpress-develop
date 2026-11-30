@@ -5,6 +5,25 @@ const { mkdtemp, mkdir, readFile, rm, utimes, writeFile } = require( 'node:fs/pr
 const os = require( 'node:os' );
 const path = require( 'node:path' );
 const databasePath = require.resolve( './database.js' );
+const E2E_CONFIG_VALUES = {
+	ABSPATH: '/var/www/build-e2e/',
+};
+const E2E_CONTENT_CONSTANTS = [
+	'WP_CONTENT_DIR',
+	'WP_PLUGIN_DIR',
+	'WPMU_PLUGIN_DIR',
+	'WP_CONTENT_URL',
+	'WP_PLUGIN_URL',
+	'WPMU_PLUGIN_URL',
+];
+const DEVELOPMENT_CONTENT_VALUES = {
+	WP_CONTENT_DIR: '/var/www/build/wp-content',
+	WP_PLUGIN_DIR: '/var/www/build/wp-content/plugins',
+	WPMU_PLUGIN_DIR: '/var/www/build/wp-content/mu-plugins',
+	WP_CONTENT_URL: 'http://localhost:8899/wp-content',
+	WP_PLUGIN_URL: 'http://localhost:8899/wp-content/plugins',
+	WPMU_PLUGIN_URL: 'http://localhost:8899/wp-content/mu-plugins',
+};
 
 /**
  * Load the database module without reusing its cached environment configuration.
@@ -66,7 +85,7 @@ test( 'uses a separate local E2E port and classifies local URLs', ( t ) => {
 	assert.throws( () => getBaseURL(), /distinct valid TCP ports/ );
 } );
 
-test( 'custom test sites require explicit isolation confirmation', async ( t ) => {
+test( 'rejects custom test sites before local CLI or filesystem changes', async ( t ) => {
 	const { setupE2EDatabase } = loadDatabase();
 	const originalIsolation = process.env.WP_E2E_ISOLATED;
 	t.after( () => {
@@ -77,17 +96,46 @@ test( 'custom test sites require explicit isolation confirmation', async ( t ) =
 		}
 	} );
 
-	delete process.env.WP_E2E_ISOLATED;
+	process.env.WP_E2E_ISOLATED = 'true';
 	await assert.rejects(
 		setupE2EDatabase( 'https://wordpress.example.test' ),
-		/WP_BASE_URL is customized/i
+		/Custom external WP_BASE_URL targets are not supported/i
 	);
+} );
 
-	process.env.WP_E2E_ISOLATED = 'true';
-	assert.equal(
-		await setupE2EDatabase( 'https://wordpress.example.test' ),
-		false
-	);
+test( 'rejects HTTP responses that do not prove the E2E tree and database', async ( t ) => {
+	const { verifyE2EHTTP } = loadDatabase();
+	let isolation = {
+		token: 'expected-token',
+		database: 'wordpress_develop_e2e',
+		documentRootIsolated: false,
+		contentDirectoryIsolated: true,
+		home: 'http://localhost:8900/',
+		site: 'http://localhost:8900/',
+	};
+	t.mock.method( globalThis, 'fetch', async () => ( {
+		status: 200,
+		json: async () => isolation,
+	} ) );
+
+	for ( const property of [
+		'documentRootIsolated',
+		'contentDirectoryIsolated',
+	] ) {
+		isolation = {
+			...isolation,
+			documentRootIsolated: true,
+			contentDirectoryIsolated: true,
+			[ property ]: false,
+		};
+		await assert.rejects(
+			verifyE2EHTTP( 'http://localhost:8900', {
+				isolationProbeFile: 'wp-core-e2e-isolation-test.php',
+				isolationProbeToken: 'expected-token',
+			} ),
+			/HTTP target is not the isolated E2E document tree and database/
+		);
+	}
 } );
 
 test( 'isolates database setup and rejects another run in the same checkout', async ( t ) => {
@@ -96,25 +144,89 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		LOCAL_DIR: process.env.LOCAL_DIR,
 		LOCAL_PORT: process.env.LOCAL_PORT,
 		LOCAL_E2E_PORT: process.env.LOCAL_E2E_PORT,
+		LOCAL_PHP_MEMCACHED: process.env.LOCAL_PHP_MEMCACHED,
 		WP_BASE_URL: process.env.WP_BASE_URL,
 	};
 	const testRoot = await mkdtemp( path.join( os.tmpdir(), 'wp-e2e-database-' ) );
 	await mkdir( path.join( testRoot, 'tests/e2e' ), { recursive: true } );
+	await mkdir( path.join( testRoot, 'build/wp-content' ), { recursive: true } );
 	await writeFile(
 		path.join( testRoot, 'wp-config.php' ),
-		"<?php\ndefine( 'DB_NAME', 'wordpress_develop' );\n$table_prefix = 'wp_';\n"
+		"<?php\ndefine( 'DB_NAME', 'root_config_should_not_be_used' );\n$table_prefix = 'root_';\n"
+	);
+	const developmentConfig =
+		"<?php\ndeclare(strict_types=1);\ndefine( 'DB_NAME', 'wordpress_develop' );\ndefine( 'ABSPATH', '/var/www/build/' );\ndefine( 'WP_CONTENT_DIR', '/var/www/build/wp-content' );\ndefine( 'WP_PLUGIN_DIR', '/var/www/build/wp-content/plugins' );\ndefine( 'WPMU_PLUGIN_DIR', '/var/www/build/wp-content/mu-plugins' );\ndefine( 'WP_HOME', 'http://localhost:8899' );\ndefine( 'WP_SITEURL', 'http://localhost:8899' );\ndefine( 'WP_CONTENT_URL', 'http://localhost:8899/wp-content' );\ndefine( 'WP_PLUGIN_URL', 'http://localhost:8899/wp-content/plugins' );\ndefine( 'WPMU_PLUGIN_URL', 'http://localhost:8899/wp-content/mu-plugins' );\ndefine( 'CUSTOM_USER_TABLE', 'dev_users' );\ndefine( 'CUSTOM_USER_META_TABLE', 'dev_usermeta' );\n$table_prefix = 'dev_';\n";
+	await writeFile( path.join( testRoot, 'build/index.php' ), '<?php // isolated source' );
+	await writeFile(
+		path.join( testRoot, 'build/wp-config.php' ),
+		developmentConfig
 	);
 	process.chdir( testRoot );
 	process.env.LOCAL_DIR = 'build';
 	process.env.LOCAL_PORT = '8899';
 	process.env.LOCAL_E2E_PORT = '8900';
+	process.env.LOCAL_PHP_MEMCACHED = 'false';
 	delete process.env.WP_BASE_URL;
 
 	const commands = [];
+	const deletedConfigConstants = new Set();
 	t.mock.method( childProcess, 'spawnSync', ( _command, args ) => {
 		commands.push( args );
+		if (
+			args.includes( 'delete' ) &&
+			[ 'CUSTOM_USER_TABLE', 'CUSTOM_USER_META_TABLE', ...E2E_CONTENT_CONSTANTS ].some( ( name ) =>
+				args.includes( name )
+			)
+		) {
+			deletedConfigConstants.add(
+				[ 'CUSTOM_USER_TABLE', 'CUSTOM_USER_META_TABLE', ...E2E_CONTENT_CONSTANTS ].find(
+					( name ) => args.includes( name )
+				)
+			);
+			return { status: 0, stdout: '', stderr: '' };
+		}
 		if ( args.includes( 'get' ) && args.includes( 'DB_NAME' ) ) {
-			return { status: 0, stdout: 'wordpress_develop', stderr: '' };
+			return {
+				status: 0,
+				stdout: args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
+					? 'wordpress_develop_e2e'
+					: 'wordpress_develop',
+				stderr: '',
+			};
+		}
+		if (
+			args.includes( 'get' ) &&
+			args.includes( 'UPLOADS' ) &&
+			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
+		) {
+			return { status: 0, stdout: 'wp-content/uploads-e2e', stderr: '' };
+		}
+		const expectedConfigValue = Object.entries( E2E_CONFIG_VALUES ).find(
+			( [ name ] ) => args.includes( name )
+		);
+		if (
+			args.includes( 'get' ) &&
+			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' ) &&
+			expectedConfigValue
+		) {
+			return { status: 0, stdout: expectedConfigValue[ 1 ], stderr: '' };
+		}
+		const contentConstant = E2E_CONTENT_CONSTANTS.find( ( name ) =>
+			args.includes( name )
+		);
+		if ( args.includes( 'get' ) && contentConstant ) {
+			if ( deletedConfigConstants.has( contentConstant ) ) {
+				return {
+					status: 1,
+					stdout: '',
+					stderr: 'The constant is not defined.',
+				};
+			}
+			return {
+				status: 0,
+				stdout: DEVELOPMENT_CONTENT_VALUES[ contentConstant ],
+				stderr: '',
+			};
 		}
 		if (
 			args.includes( 'get' ) &&
@@ -128,9 +240,60 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 			};
 		}
 		if ( args.includes( 'get' ) && args.includes( 'table_prefix' ) ) {
-			return { status: 0, stdout: 'wp_', stderr: '' };
+			return {
+				status: 0,
+				stdout: args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
+					? 'wp_'
+					: 'dev_',
+				stderr: '',
+			};
+		}
+		if ( args.includes( 'get' ) && args.includes( 'WP_HOME' ) ) {
+			return { status: 0, stdout: 'http://localhost:8900', stderr: '' };
+		}
+		if ( args.includes( 'get' ) && args.includes( 'WP_SITEURL' ) ) {
+			return { status: 0, stdout: 'http://localhost:8900', stderr: '' };
+		}
+		if ( args.includes( 'get' ) && args.includes( 'memcached_servers' ) ) {
+			return { status: 0, stdout: 'array( array( memcached-e2e, 11211 ) )', stderr: '' };
+		}
+		if ( args.includes( 'get' ) && args.includes( 'CUSTOM_USER_TABLE' ) ) {
+			if ( deletedConfigConstants.has( 'CUSTOM_USER_TABLE' ) ) {
+				return { status: 1, stdout: '', stderr: 'The constant is not defined.' };
+			}
+			return { status: 0, stdout: 'dev_users', stderr: '' };
+		}
+		if ( args.includes( 'get' ) && args.includes( 'CUSTOM_USER_META_TABLE' ) ) {
+			if ( deletedConfigConstants.has( 'CUSTOM_USER_META_TABLE' ) ) {
+				return { status: 1, stdout: '', stderr: 'The constant is not defined.' };
+			}
+			return { status: 0, stdout: 'dev_usermeta', stderr: '' };
 		}
 		return { status: 0, stdout: '', stderr: '' };
+	} );
+	t.mock.method( globalThis, 'fetch', async ( url ) => {
+		const state = JSON.parse(
+			await readFile(
+				path.join( testRoot, 'tests/e2e/.database-state.json' ),
+				'utf8'
+			)
+		);
+		assert.equal( new URL( url ).origin, 'http://localhost:8900' );
+		assert.equal(
+			path.basename( new URL( url ).pathname ),
+			state.isolationProbeFile
+		);
+		return {
+			status: 200,
+			json: async () => ( {
+				token: state.isolationProbeToken,
+				database: 'wordpress_develop_e2e',
+				documentRootIsolated: true,
+				contentDirectoryIsolated: true,
+				home: 'http://localhost:8900/',
+				site: 'http://localhost:8900/',
+			} ),
+		};
 	} );
 
 	const database = loadDatabase();
@@ -152,28 +315,41 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		await database.setupE2EDatabase( 'http://localhost:8900' ),
 		true
 	);
-	const rootConfig = await readFile( path.join( testRoot, 'wp-config.php' ), 'utf8' );
-	assert.match( rootConfig, /BEGIN WP Core E2E config routing/ );
-	assert.match( rootConfig, /DB_NAME', 'wordpress_develop'/ );
-	assert.match(
-		await readFile( path.join( testRoot, 'wp-config-e2e.php' ), 'utf8' ),
-		/\$table_prefix = 'wp_';/
+	assert.equal(
+		await readFile( path.join( testRoot, 'wp-config.php' ), 'utf8' ),
+		"<?php\ndefine( 'DB_NAME', 'root_config_should_not_be_used' );\n$table_prefix = 'root_';\n"
 	);
+	assert.equal(
+		await readFile( path.join( testRoot, 'build/wp-config.php' ), 'utf8' ),
+		developmentConfig
+	);
+	assert.equal(
+		await readFile( path.join( testRoot, 'build-e2e/index.php' ), 'utf8' ),
+		'<?php // isolated source'
+	);
+	const e2eConfig = await readFile(
+		path.join( testRoot, 'build-e2e/wp-config.php' ),
+		'utf8'
+	);
+	assert.match( e2eConfig, /declare\(strict_types=1\);/ );
+	assert.match( e2eConfig, /\$table_prefix = 'dev_';/ );
 	const firstRunCommandCount = commands.length;
 	await assert.rejects(
 		database.setupE2EDatabase( 'http://localhost:8900' ),
 		/Another E2E run is using this checkout/
 	);
 	assert.equal( commands.length, firstRunCommandCount );
+	assert.ok( commands.some( ( args ) => args.includes( '--path=/var/www/build' ) ) );
 	assert.ok(
-		commands.every( ( args ) =>
-			args.includes( '--path=/var/www/build' )
+		commands.some( ( args ) =>
+			args.includes( '--path=/var/www/build-e2e' )
 		)
 	);
 	assert.ok(
 		commands.some( ( args ) =>
 			args.includes( 'eval' ) &&
 			args.includes( '--url=http://localhost:8899' ) &&
+			args.includes( 'WP_CONFIG_PATH=/var/www/build/wp-config.php' ) &&
 			args.some(
 				( arg ) =>
 					arg.includes(
@@ -193,20 +369,36 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		commands.some( ( args ) =>
 			args.includes( 'WP_CACHE_KEY_SALT' ) &&
 			args.includes( 'set' ) &&
-			args.some( ( arg ) =>
-				arg.includes( 'WP_CONFIG_PATH=/var/www/wp-config-e2e.' )
-			)
+			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
 		)
 	);
 	assert.ok(
 		commands.some( ( args ) =>
 			args.includes( 'DB_NAME' ) &&
 			args.includes( 'wordpress_develop_e2e' ) &&
-			args.some( ( arg ) =>
-				arg.includes( 'WP_CONFIG_PATH=/var/www/wp-config-e2e.' )
-			)
+			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
 		)
 	);
+	for ( const [ name, value ] of Object.entries( E2E_CONFIG_VALUES ) ) {
+		assert.ok(
+			commands.some( ( args ) =>
+				args.includes( name ) &&
+				args.includes( value ) &&
+				args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
+			),
+			`Expected ${ name } to target the isolated E2E site.`
+		);
+	}
+	for ( const name of E2E_CONTENT_CONSTANTS ) {
+		assert.ok(
+			commands.some( ( args ) =>
+				args.includes( name ) &&
+				args.includes( 'delete' ) &&
+				args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
+			),
+			`Expected ${ name } to be removed from the copied E2E config.`
+		);
+	}
 	assert.ok(
 		commands.some( ( args ) =>
 			args.includes( 'memcached_servers' ) &&
@@ -215,10 +407,58 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 	);
 	assert.ok(
 		commands.some( ( args ) =>
+			args.includes( 'table_prefix' ) &&
+			args.includes( 'wp_' ) &&
+			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
+		)
+	);
+	assert.ok(
+		commands.some( ( args ) =>
+			args.includes( 'WP_HOME' ) &&
+			args.includes( 'http://localhost:8900' ) &&
+			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
+		)
+	);
+	assert.ok(
+		commands.some( ( args ) =>
+			args.includes( 'WP_SITEURL' ) &&
+			args.includes( 'http://localhost:8900' ) &&
+			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
+		)
+	);
+	assert.ok(
+		commands.some( ( args ) =>
+			args.includes( 'CUSTOM_USER_TABLE' ) &&
+			args.includes( 'delete' ) &&
+			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
+		)
+	);
+	assert.ok(
+		commands.some( ( args ) =>
+			args.includes( 'CUSTOM_USER_META_TABLE' ) &&
+			args.includes( 'delete' )
+		)
+	);
+	assert.ok(
+		commands.some( ( args ) =>
 			args.includes( 'install' ) &&
 			args.includes( '--url=http://localhost:8900' ) &&
-			args.includes( 'WP_CONFIG_PATH=/var/www/wp-config-e2e.php' )
+			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' ) &&
+			args.includes( '--path=/var/www/build-e2e' )
 		)
+	);
+	const savedState = JSON.parse(
+		await readFile(
+			path.join( testRoot, 'tests/e2e/.database-state.json' ),
+			'utf8'
+		)
+	);
+	assert.match(
+		await readFile(
+			path.join( testRoot, 'build-e2e', savedState.isolationProbeFile ),
+			'utf8'
+		),
+		new RegExp( savedState.isolationProbeToken )
 	);
 
 	await database.restoreE2EDatabase();
@@ -227,7 +467,7 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		/BEGIN WP Core E2E config routing/
 	);
 	await assert.rejects(
-		readFile( path.join( testRoot, 'wp-config-e2e.php' ), 'utf8' ),
+		readFile( path.join( testRoot, 'build-e2e' ) ),
 		{ code: 'ENOENT' }
 	);
 } );
@@ -238,12 +478,15 @@ test( 'recovers a stale setup marker and regenerates a clean E2E table prefix', 
 		LOCAL_DIR: process.env.LOCAL_DIR,
 		LOCAL_PORT: process.env.LOCAL_PORT,
 		LOCAL_E2E_PORT: process.env.LOCAL_E2E_PORT,
+		LOCAL_PHP_MEMCACHED: process.env.LOCAL_PHP_MEMCACHED,
 		WP_BASE_URL: process.env.WP_BASE_URL,
 	};
 	const testRoot = await mkdtemp( path.join( os.tmpdir(), 'wp-e2e-recovery-' ) );
 	const e2eDirectory = path.join( testRoot, 'tests/e2e' );
 	const interruptedLockId = '11111111-1111-4111-8111-111111111111';
 	await mkdir( e2eDirectory, { recursive: true } );
+	await mkdir( path.join( testRoot, 'build/wp-content' ), { recursive: true } );
+	await writeFile( path.join( testRoot, 'build/index.php' ), '<?php // source' );
 	await writeFile(
 		path.join( testRoot, 'wp-config.php' ),
 		"<?php\ndefine( 'DB_NAME', 'wordpress_develop' );\n$table_prefix = 'wp_';\n"
@@ -284,6 +527,7 @@ test( 'recovers a stale setup marker and regenerates a clean E2E table prefix', 
 	process.env.LOCAL_DIR = 'build';
 	process.env.LOCAL_PORT = '8899';
 	process.env.LOCAL_E2E_PORT = '8900';
+	process.env.LOCAL_PHP_MEMCACHED = 'false';
 	delete process.env.WP_BASE_URL;
 	t.mock.method( process, 'kill', ( pid ) => {
 		if ( pid !== process.pid ) {
@@ -292,12 +536,65 @@ test( 'recovers a stale setup marker and regenerates a clean E2E table prefix', 
 			throw error;
 		}
 	} );
+	const deletedE2EConfigConstants = new Set();
 	t.mock.method( childProcess, 'spawnSync', ( _command, args ) => {
+		if (
+			args.includes( 'delete' ) &&
+			E2E_CONTENT_CONSTANTS.some( ( name ) => args.includes( name ) )
+		) {
+			deletedE2EConfigConstants.add(
+				E2E_CONTENT_CONSTANTS.find( ( name ) => args.includes( name ) )
+			);
+			return { status: 0, stdout: '', stderr: '' };
+		}
 		if ( args.includes( 'get' ) && args.includes( 'DB_NAME' ) ) {
-			return { status: 0, stdout: 'wordpress_develop', stderr: '' };
+			return {
+				status: 0,
+				stdout: args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
+					? 'wordpress_develop_e2e'
+					: 'wordpress_develop',
+				stderr: '',
+			};
 		}
 		if ( args.includes( 'get' ) && args.includes( 'table_prefix' ) ) {
 			return { status: 0, stdout: 'wp_', stderr: '' };
+		}
+		if ( args.includes( 'get' ) && args.includes( 'UPLOADS' ) ) {
+			return args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
+				? { status: 0, stdout: 'wp-content/uploads-e2e', stderr: '' }
+				: { status: 1, stdout: '', stderr: 'The constant is not defined.' };
+		}
+		if ( args.includes( 'get' ) && args.includes( 'WP_HOME' ) ) {
+			return { status: 0, stdout: 'http://localhost:8900', stderr: '' };
+		}
+		if ( args.includes( 'get' ) && args.includes( 'WP_SITEURL' ) ) {
+			return { status: 0, stdout: 'http://localhost:8900', stderr: '' };
+		}
+		const expectedConfigValue = Object.entries( E2E_CONFIG_VALUES ).find(
+			( [ name ] ) => args.includes( name )
+		);
+		if ( args.includes( 'get' ) && expectedConfigValue ) {
+			return { status: 0, stdout: expectedConfigValue[ 1 ], stderr: '' };
+		}
+		const contentConstant = E2E_CONTENT_CONSTANTS.find( ( name ) =>
+			args.includes( name )
+		);
+		if ( args.includes( 'get' ) && contentConstant ) {
+			if ( deletedE2EConfigConstants.has( contentConstant ) ) {
+				return {
+					status: 1,
+					stdout: '',
+					stderr: 'The constant is not defined.',
+				};
+			}
+			return {
+				status: 0,
+				stdout: DEVELOPMENT_CONTENT_VALUES[ contentConstant ],
+				stderr: '',
+			};
+		}
+		if ( args.includes( 'get' ) && args.includes( 'memcached_servers' ) ) {
+			return { status: 0, stdout: 'array( array( memcached-e2e, 11211 ) )', stderr: '' };
 		}
 		if (
 			args.includes( 'get' ) &&
@@ -310,7 +607,34 @@ test( 'recovers a stale setup marker and regenerates a clean E2E table prefix', 
 				stderr: 'The constant is not defined.',
 			};
 		}
+		if (
+			args.includes( 'get' ) &&
+			[ 'CUSTOM_USER_TABLE', 'CUSTOM_USER_META_TABLE' ].some( ( name ) =>
+				args.includes( name )
+			)
+		) {
+			return { status: 1, stdout: '', stderr: 'The constant is not defined.' };
+		}
 		return { status: 0, stdout: '', stderr: '' };
+	} );
+	t.mock.method( globalThis, 'fetch', async () => {
+		const state = JSON.parse(
+			await readFile(
+				path.join( testRoot, 'tests/e2e/.database-state.json' ),
+				'utf8'
+			)
+		);
+		return {
+			status: 200,
+			json: async () => ( {
+				token: state.isolationProbeToken,
+				database: 'wordpress_develop_e2e',
+				documentRootIsolated: true,
+				contentDirectoryIsolated: true,
+				home: 'http://localhost:8900/',
+				site: 'http://localhost:8900/',
+			} ),
+		};
 	} );
 
 	const database = loadDatabase();
@@ -333,12 +657,16 @@ test( 'recovers a stale setup marker and regenerates a clean E2E table prefix', 
 		true
 	);
 	assert.match(
-		await readFile( path.join( testRoot, 'wp-config-e2e.php' ), 'utf8' ),
+		await readFile( path.join( testRoot, 'build-e2e/wp-config.php' ), 'utf8' ),
 		/\$table_prefix = 'wp_';/
 	);
 	assert.doesNotMatch(
-		await readFile( path.join( testRoot, 'wp-config-e2e.php' ), 'utf8' ),
+		await readFile( path.join( testRoot, 'build-e2e/wp-config.php' ), 'utf8' ),
 		/wp_e2e_/
+	);
+	await assert.rejects(
+		readFile( path.join( testRoot, 'wp-config-e2e.php' ), 'utf8' ),
+		{ code: 'ENOENT' }
 	);
 	await assert.rejects(
 		readFile( path.join( testRoot, `wp-config-e2e.${ interruptedLockId }.tmp.php` ) ),

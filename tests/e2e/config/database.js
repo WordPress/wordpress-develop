@@ -3,7 +3,9 @@
  */
 const { randomUUID } = require( 'node:crypto' );
 const { spawnSync } = require( 'node:child_process' );
+const { existsSync } = require( 'node:fs' );
 const {
+	cp,
 	copyFile,
 	link,
 	mkdir,
@@ -23,15 +25,19 @@ dotenvExpand.expand(
 
 const E2E_DB_NAME = 'wordpress_develop_e2e';
 const E2E_UPLOADS = 'wp-content/uploads-e2e';
-const E2E_CONFIG_FILE = 'wp-config-e2e.php';
+const E2E_LOCAL_DIR = 'build-e2e';
+const E2E_CONFIG_FILE = `${ E2E_LOCAL_DIR }/wp-config.php`;
 const ROOT_CONFIG_FILE = 'wp-config.php';
+const LEGACY_E2E_CONFIG_FILE = 'wp-config-e2e.php';
 const E2E_MEMCACHED_HOST = 'memcached-e2e';
 const E2E_DIRECTORY = path.join( process.cwd(), 'tests/e2e' );
 const statePath = path.join( E2E_DIRECTORY, '.database-state.json' );
 const lockPath = path.join( E2E_DIRECTORY, '.database-lock' );
 const recoveryLockPath = `${ lockPath }.recovery`;
 const rootConfigPath = path.join( process.cwd(), ROOT_CONFIG_FILE );
-const e2eConfigPath = path.join( process.cwd(), E2E_CONFIG_FILE );
+const e2eDocumentRoot = path.join( process.cwd(), E2E_LOCAL_DIR );
+const e2eConfigPath = path.join( e2eDocumentRoot, 'wp-config.php' );
+const legacyE2EConfigPath = path.join( process.cwd(), LEGACY_E2E_CONFIG_FILE );
 const E2E_CONFIG_ROUTER_START = '/* BEGIN WP Core E2E config routing. */';
 const E2E_CONFIG_ROUTER_END = '/* END WP Core E2E config routing. */';
 
@@ -49,6 +55,111 @@ function getLocalDir( localDir = process.env.LOCAL_DIR || 'src' ) {
 	}
 
 	return localDir;
+}
+
+/**
+ * Get the disposable E2E document root.
+ *
+ * @return {string} The E2E document root directory.
+ */
+function getE2EDocumentRoot() {
+	return e2eDocumentRoot;
+}
+
+/**
+ * Check whether a path is the same as or nested within another path.
+ *
+ * @param {string} parent Parent directory.
+ * @param {string} child  Candidate path.
+ * @return {boolean} Whether the candidate is within the parent.
+ */
+function isPathWithin( parent, child ) {
+	const relativePath = path.relative( parent, child );
+	return (
+		! path.isAbsolute( relativePath ) &&
+		relativePath !== '..' &&
+		! relativePath.startsWith( `..${ path.sep }` )
+	);
+}
+
+/**
+ * Get the configuration file that the development site's document root loads.
+ *
+ * @param {string} localDir WordPress document root.
+ * @return {string} Configuration path relative to `/var/www`.
+ */
+function getDevelopmentConfigFile( localDir ) {
+	const documentRootConfig = path.join(
+		process.cwd(),
+		getLocalDir( localDir ),
+		ROOT_CONFIG_FILE
+	);
+	return existsSync( documentRootConfig )
+		? `${ getLocalDir( localDir ) }/${ ROOT_CONFIG_FILE }`
+		: ROOT_CONFIG_FILE;
+}
+
+/**
+ * Remove the disposable E2E document root after verifying its path.
+ *
+ * @param {string} localDir The development document root.
+ * @return {Promise<void>}
+ */
+async function removeE2EDocumentRoot( localDir ) {
+	const workspace = path.resolve( process.cwd() );
+	const source = path.resolve( workspace, getLocalDir( localDir ) );
+	const target = path.resolve( workspace, E2E_LOCAL_DIR );
+	if (
+		target === workspace ||
+		! isPathWithin( workspace, target ) ||
+		isPathWithin( source, target ) ||
+		isPathWithin( target, source )
+	) {
+		throw new Error(
+			'Cannot safely remove the E2E document root because it overlaps the development document root.'
+		);
+	}
+
+	await rm( target, { recursive: true, force: true } );
+}
+
+/**
+ * Create the E2E document root as an independent copy of the configured site.
+ *
+ * @param {string} localDir The development document root to copy.
+ * @return {Promise<void>}
+ */
+async function createE2EDocumentRoot( localDir ) {
+	const source = path.resolve( process.cwd(), getLocalDir( localDir ) );
+	await removeE2EDocumentRoot( localDir );
+	await cp( source, e2eDocumentRoot, {
+		recursive: true,
+		filter: ( filePath ) => {
+			const relativePath = path.relative( source, filePath );
+			if ( ! relativePath ) {
+				return true;
+			}
+
+			const parts = relativePath.split( path.sep );
+			if ( parts.includes( 'node_modules' ) || parts[ 0 ] === '.git' ) {
+				return false;
+			}
+			if (
+				parts[ 0 ] === 'wp-content' &&
+				[ 'uploads', 'uploads-e2e', 'upgrade', 'cache' ].includes( parts[ 1 ] )
+			) {
+				return false;
+			}
+			return parts[ 0 ] !== '.maintenance';
+		},
+	} );
+
+	if ( process.env.LOCAL_PHP_MEMCACHED === 'true' ) {
+		await copyFile(
+			path.join( process.cwd(), 'tests/phpunit/includes/object-cache.php' ),
+			path.join( e2eDocumentRoot, 'wp-content/object-cache.php' )
+		);
+	}
 }
 
 /**
@@ -123,7 +234,16 @@ function runWpCli(
 	localDir = getLocalDir(),
 	configFile = ROOT_CONFIG_FILE
 ) {
-	if ( ! /^[A-Za-z0-9_.-]+$/.test( configFile ) ) {
+	if (
+		! configFile
+			.split( /[\\/]/ )
+			.every(
+				( segment ) =>
+					segment !== '.' &&
+					segment !== '..' &&
+					/^[A-Za-z0-9_.-]+$/.test( segment )
+			)
+	) {
 		throw new Error( 'The WordPress configuration path is not safe.' );
 	}
 
@@ -133,7 +253,7 @@ function runWpCli(
 			path.join( process.cwd(), 'tools/local-env/scripts/docker.js' ),
 			'exec',
 			'--env',
-			`WP_CONFIG_PATH=/var/www/${ configFile }`,
+			`WP_CONFIG_PATH=/var/www/${ configFile.replace( /\\/g, '/' ) }`,
 			'--user',
 			'wp_php',
 			'cli',
@@ -186,14 +306,16 @@ function wpCli(
 /**
  * Get a wp-config.php constant, returning null when it is not defined.
  *
- * @param {string} name     Constant name.
- * @param {string} localDir WordPress document root.
+ * @param {string} name       Constant name.
+ * @param {string} localDir   WordPress document root.
+ * @param {string} configFile Path to the configuration file in `/var/www`.
  * @return {?string} Constant value, or null if undefined.
  */
-function getConfigConstant( name, localDir ) {
+function getConfigConstant( name, localDir, configFile = ROOT_CONFIG_FILE ) {
 	const result = runWpCli(
 		[ 'config', 'get', name, '--type=constant' ],
-		localDir
+		localDir,
+		configFile
 	);
 
 	if ( result.status === 0 ) {
@@ -212,14 +334,16 @@ function getConfigConstant( name, localDir ) {
 /**
  * Get a wp-config.php variable, returning null when it is not defined.
  *
- * @param {string} name     Variable name.
- * @param {string} localDir WordPress document root.
+ * @param {string} name       Variable name.
+ * @param {string} localDir   WordPress document root.
+ * @param {string} configFile Path to the configuration file in `/var/www`.
  * @return {?string} The configured variable value.
  */
-function getConfigVariable( name, localDir ) {
+function getConfigVariable( name, localDir, configFile = ROOT_CONFIG_FILE ) {
 	const result = runWpCli(
 		[ 'config', 'get', name, '--type=variable' ],
-		localDir
+		localDir,
+		configFile
 	);
 
 	if ( result.status === 0 ) {
@@ -257,42 +381,7 @@ async function replaceFileAtomically( filePath, contents ) {
 }
 
 /**
- * Add the host-and-port router that keeps development and E2E requests on separate configs.
- *
- * @return {Promise<void>}
- */
-async function addE2EConfigRouter() {
-	const config = await readFile( rootConfigPath, 'utf8' );
-	if (
-		config.includes( E2E_CONFIG_ROUTER_START ) ||
-		config.includes( E2E_CONFIG_ROUTER_END )
-	) {
-		throw new Error( 'The E2E configuration router is already present.' );
-	}
-	if ( ! config.startsWith( '<?php' ) ) {
-		throw new Error( 'Cannot safely add routing to wp-config.php.' );
-	}
-
-	const router = `${ E2E_CONFIG_ROUTER_START }
-$e2e_request = 'http://' . ( $_SERVER['HTTP_HOST'] ?? '' );
-$e2e_host = strtolower( parse_url( $e2e_request, PHP_URL_HOST ) ?: '' );
-$e2e_port = (string) ( parse_url( $e2e_request, PHP_URL_PORT ) ?: '80' );
-if ( in_array( $e2e_host, array( 'localhost', '127.0.0.1' ), true ) && '${ getE2EPort() }' === $e2e_port ) {
-	$e2e_config = __DIR__ . '/${ E2E_CONFIG_FILE }';
-	if ( ! is_readable( $e2e_config ) ) {
-		throw new RuntimeException( 'The E2E WordPress configuration is missing.' );
-	}
-	require $e2e_config;
-	return;
-}
-${ E2E_CONFIG_ROUTER_END }
-`;
-	const routedConfig = config.replace( /^<\?php/, `<?php\n${ router }` );
-	await replaceFileAtomically( rootConfigPath, routedConfig );
-}
-
-/**
- * Remove the host-and-port router from wp-config.php after the E2E run.
+ * Remove a router left by an older E2E setup after an interrupted run.
  *
  * @return {Promise<void>}
  */
@@ -323,52 +412,206 @@ async function removeE2EConfigRouter() {
 /**
  * Create a standalone configuration for the E2E site.
  *
- * @param {string} localDir WordPress document root.
+ * @param {string} developmentConfigFile Path to the development config in `/var/www`.
+ * @param {string} baseURL               E2E site URL.
  * @return {Promise<void>}
  */
-async function createE2EConfig( localDir ) {
-	const temporaryConfigFile = `wp-config-e2e.${ lockId }.tmp.php`;
-	const temporaryConfigPath = path.join( process.cwd(), temporaryConfigFile );
-	await copyFile( rootConfigPath, temporaryConfigPath );
+async function createE2EConfig( developmentConfigFile, baseURL ) {
+	await copyFile(
+		path.join( process.cwd(), developmentConfigFile ),
+		e2eConfigPath
+	);
+	const e2eOrigin = new URL( baseURL ).origin;
+	for ( const [ name, value ] of [
+		[ 'DB_NAME', E2E_DB_NAME ],
+		[ 'ABSPATH', `/var/www/${ E2E_LOCAL_DIR }/` ],
+		[ 'UPLOADS', E2E_UPLOADS ],
+		[ 'WP_HOME', e2eOrigin ],
+		[ 'WP_SITEURL', e2eOrigin ],
+	] ) {
+		wpCli(
+			[ 'config', 'set', name, value, '--type=constant' ],
+			E2E_LOCAL_DIR,
+			E2E_CONFIG_FILE
+		);
+	}
+	for ( const [ name, expectedValue ] of [
+		[ 'DB_NAME', E2E_DB_NAME ],
+		[ 'ABSPATH', `/var/www/${ E2E_LOCAL_DIR }/` ],
+		[ 'UPLOADS', E2E_UPLOADS ],
+		[ 'WP_HOME', e2eOrigin ],
+		[ 'WP_SITEURL', e2eOrigin ],
+	] ) {
+		if (
+			wpCli(
+				[ 'config', 'get', name, '--type=constant' ],
+				E2E_LOCAL_DIR,
+				E2E_CONFIG_FILE
+			) !== expectedValue
+		) {
+			throw new Error(
+				`The E2E configuration did not isolate ${ name }.`
+			);
+		}
+	}
+	for ( const name of [
+		'WP_CONTENT_DIR',
+		'WP_PLUGIN_DIR',
+		'WPMU_PLUGIN_DIR',
+		'WP_CONTENT_URL',
+		'WP_PLUGIN_URL',
+		'WPMU_PLUGIN_URL',
+	] ) {
+		if ( getConfigConstant( name, E2E_LOCAL_DIR, E2E_CONFIG_FILE ) !== null ) {
+			wpCli(
+				[ 'config', 'delete', name, '--type=constant' ],
+				E2E_LOCAL_DIR,
+				E2E_CONFIG_FILE
+			);
+			if ( getConfigConstant( name, E2E_LOCAL_DIR, E2E_CONFIG_FILE ) !== null ) {
+				throw new Error(
+					`Could not remove ${ name } from the E2E configuration.`
+				);
+			}
+		}
+	}
 
+	wpCli(
+		[ 'config', 'set', 'table_prefix', 'wp_', '--type=variable' ],
+		E2E_LOCAL_DIR,
+		E2E_CONFIG_FILE
+	);
+	if (
+		wpCli(
+			[ 'config', 'get', 'table_prefix', '--type=variable' ],
+			E2E_LOCAL_DIR,
+			E2E_CONFIG_FILE
+		) !== 'wp_'
+	) {
+		throw new Error(
+			'The E2E configuration did not use the standard WordPress table prefix.'
+		);
+	}
+	wpCli(
+		[
+			'config',
+			'set',
+			'WP_CACHE_KEY_SALT',
+			`e2e-${ randomUUID() }-`,
+			'--type=constant',
+		],
+		E2E_LOCAL_DIR,
+		E2E_CONFIG_FILE
+	);
+	wpCli(
+		[
+			'config',
+			'set',
+			'memcached_servers',
+			`array( array( '${ E2E_MEMCACHED_HOST }', 11211 ) )`,
+			'--raw',
+			'--type=variable',
+		],
+		E2E_LOCAL_DIR,
+		E2E_CONFIG_FILE
+	);
+
+	for ( const name of [ 'CUSTOM_USER_TABLE', 'CUSTOM_USER_META_TABLE' ] ) {
+		if ( getConfigConstant( name, E2E_LOCAL_DIR, E2E_CONFIG_FILE ) !== null ) {
+			wpCli(
+				[ 'config', 'delete', name, '--type=constant' ],
+				E2E_LOCAL_DIR,
+				E2E_CONFIG_FILE
+			);
+			if ( getConfigConstant( name, E2E_LOCAL_DIR, E2E_CONFIG_FILE ) !== null ) {
+				throw new Error(
+					`Could not remove ${ name } from the E2E configuration.`
+				);
+			}
+		}
+	}
+	const e2eCacheServers = wpCli(
+		[ 'config', 'get', 'memcached_servers', '--type=variable' ],
+		E2E_LOCAL_DIR,
+		E2E_CONFIG_FILE
+	);
+	if ( ! e2eCacheServers.includes( E2E_MEMCACHED_HOST ) ) {
+		throw new Error( 'The E2E configuration did not isolate Memcached.' );
+	}
+
+	if ( process.env.LOCAL_PHP_MEMCACHED !== 'true' ) {
+		await rm( path.join( e2eDocumentRoot, 'wp-content/object-cache.php' ), {
+			force: true,
+		} );
+	}
+
+}
+
+/**
+ * Write a one-run endpoint that reports which document root and database answered HTTP.
+ *
+ * @param {Object} state Saved E2E run state.
+ * @return {Promise<void>}
+ */
+async function createE2EIsolationProbe( state ) {
+	const probePath = path.join( e2eDocumentRoot, state.isolationProbeFile );
+	const contents = `<?php
+require __DIR__ . '/wp-load.php';
+header( 'Content-Type: application/json' );
+echo wp_json_encode( array(
+	'token' => '${ state.isolationProbeToken }',
+	'database' => DB_NAME,
+	'documentRootIsolated' => realpath( ABSPATH ) === realpath( __DIR__ ),
+	'contentDirectoryIsolated' => realpath( WP_CONTENT_DIR ) === realpath( __DIR__ . '/wp-content' ),
+	'home' => home_url(),
+	'site' => site_url(),
+) );
+`;
+	await writeFile( probePath, contents, 'utf8' );
+}
+
+/**
+ * Verify HTTP serves the disposable E2E document root and database before cleanup.
+ *
+ * @param {string} baseURL Test environment URL.
+ * @param {Object} state   Saved E2E run state.
+ * @return {Promise<void>}
+ */
+async function verifyE2EHTTP( baseURL, state ) {
+	let response;
 	try {
-		wpCli(
-			[ 'config', 'set', 'DB_NAME', E2E_DB_NAME, '--type=constant' ],
-			localDir,
-			temporaryConfigFile
+		response = await fetch(
+			new URL( state.isolationProbeFile, baseURL ),
+			{ redirect: 'manual', signal: AbortSignal.timeout( 10_000 ) }
 		);
-		wpCli(
-			[ 'config', 'set', 'UPLOADS', E2E_UPLOADS, '--type=constant' ],
-			localDir,
-			temporaryConfigFile
-		);
-		wpCli(
-			[
-				'config',
-				'set',
-				'WP_CACHE_KEY_SALT',
-				`e2e-${ randomUUID() }-`,
-				'--type=constant',
-			],
-			localDir,
-			temporaryConfigFile
-		);
-		wpCli(
-			[
-				'config',
-				'set',
-				'memcached_servers',
-				`array( array( '${ E2E_MEMCACHED_HOST }', 11211 ) )`,
-				'--raw',
-				'--type=variable',
-			],
-			localDir,
-			temporaryConfigFile
-		);
-		await rename( temporaryConfigPath, e2eConfigPath );
 	} catch ( error ) {
-		await rm( temporaryConfigPath, { force: true } );
-		throw error;
+		throw new Error(
+			`Unable to verify the isolated E2E HTTP target: ${ error.message }`
+		);
+	}
+
+	let result;
+	try {
+		result = await response.json();
+	} catch {
+		throw new Error(
+			'Unable to verify the isolated E2E HTTP target; the E2E port did not serve the isolation probe.'
+		);
+	}
+
+	const expectedOrigin = new URL( baseURL ).origin;
+	if (
+		response.status !== 200 ||
+		result.token !== state.isolationProbeToken ||
+		result.database !== E2E_DB_NAME ||
+		result.documentRootIsolated !== true ||
+		result.contentDirectoryIsolated !== true ||
+		new URL( result.home ).origin !== expectedOrigin ||
+		new URL( result.site ).origin !== expectedOrigin
+	) {
+		throw new Error(
+			'HTTP target is not the isolated E2E document tree and database; setup stopped before clearing site data.'
+		);
 	}
 }
 
@@ -494,7 +737,7 @@ async function removeStaleRecoveryLock() {
 }
 
 /**
- * Acquire the checkout-wide lock before changing wp-config.php.
+ * Acquire the checkout-wide lock before preparing the disposable E2E site.
  *
  * @return {Promise<void>}
  */
@@ -615,7 +858,9 @@ async function restoreSavedConfiguration() {
 			'Invalid saved database configuration; refusing to restore it.'
 		);
 	}
-	const legacyConfiguration = state.configurationMode !== 'separate';
+	const legacyConfiguration = ! [ 'separate', 'document-tree' ].includes(
+		state.configurationMode
+	);
 	if (
 		legacyConfiguration &&
 		( typeof state.originalDbName !== 'string' ||
@@ -705,8 +950,18 @@ async function restoreSavedConfiguration() {
 		}
 	}
 
-	await removeE2EConfigRouter();
-	await rm( e2eConfigPath, { force: true } );
+	if ( state.configurationMode === 'separate' ) {
+		await removeE2EConfigRouter();
+		await rm( legacyE2EConfigPath, { force: true } );
+	}
+	if ( state.configurationMode === 'document-tree' ) {
+		if ( state.e2eLocalDir !== E2E_LOCAL_DIR ) {
+			throw new Error(
+				'Invalid saved E2E document root; refusing to remove it.'
+			);
+		}
+		await removeE2EDocumentRoot( localDir );
+	}
 	await rm(
 		path.join( process.cwd(), `wp-config-e2e.${ state.lockId }.tmp.php` ),
 		{ force: true }
@@ -716,20 +971,16 @@ async function restoreSavedConfiguration() {
 }
 
 /**
- * Set up the E2E suite with its own database, uploads and cache namespace.
+ * Set up the E2E suite with an isolated document tree, database and cache namespace.
  *
  * @param {string} baseURL Test environment URL.
- * @return {Promise<boolean>} Whether the local environment was switched.
+ * @return {Promise<boolean>} Whether the local E2E site was prepared.
  */
 async function setupE2EDatabase( baseURL ) {
 	if ( ! isDefaultEnvironment( baseURL ) ) {
-		if ( process.env.WP_E2E_ISOLATED !== 'true' ) {
-			throw new Error(
-				'Core E2E tests require an isolated test site when WP_BASE_URL is customized. Set WP_E2E_ISOLATED=true only when the site uses a disposable database and uploads directory.'
-			);
-		}
-
-		return false;
+		throw new Error(
+			'Core E2E tests require the local isolated E2E URL. Custom external WP_BASE_URL targets are not supported because the suite uses local WP-CLI and filesystem operations.'
+		);
 	}
 
 	await acquireLock();
@@ -751,10 +1002,16 @@ async function setupE2EDatabase( baseURL ) {
 		}
 
 		const localDir = getLocalDir();
+		if ( localDir === E2E_LOCAL_DIR ) {
+			throw new Error(
+				'LOCAL_DIR cannot be the disposable E2E document root.'
+			);
+		}
+		const developmentConfigFile = getDevelopmentConfigFile( localDir );
 		const originalDbName = wpCli(
 			[ 'config', 'get', 'DB_NAME', '--type=constant' ],
 			localDir,
-			ROOT_CONFIG_FILE
+			developmentConfigFile
 		);
 		if ( ! /^[A-Za-z0-9_-]+$/.test( originalDbName ) ) {
 			throw new Error(
@@ -768,14 +1025,20 @@ async function setupE2EDatabase( baseURL ) {
 			);
 		}
 
-		const originalUploads = getConfigConstant( 'UPLOADS', localDir );
+		const originalUploads = getConfigConstant(
+			'UPLOADS',
+			localDir,
+			developmentConfigFile
+		);
 		const originalCacheKeySalt = getConfigConstant(
 			'WP_CACHE_KEY_SALT',
-			localDir
+			localDir,
+			developmentConfigFile
 		);
 		const originalTablePrefix = getConfigVariable(
 			'table_prefix',
-			localDir
+			localDir,
+			developmentConfigFile
 		);
 		if ( ! originalTablePrefix || ! /^[A-Za-z0-9_]+$/.test( originalTablePrefix ) ) {
 			throw new Error(
@@ -786,28 +1049,34 @@ async function setupE2EDatabase( baseURL ) {
 		const state = {
 			lockId,
 			localDir,
-			configurationMode: 'separate',
+			e2eLocalDir: E2E_LOCAL_DIR,
+			configurationMode: 'document-tree',
+			developmentConfigFile,
 			originalDbName,
 			originalTablePrefix,
 			originalUploads,
 			originalCacheKeySalt,
+			isolationProbeFile: `wp-core-e2e-isolation-${ lockId }.php`,
+			isolationProbeToken: randomUUID(),
 		};
-
-		// Recreate the dedicated database through WordPress's existing connection.
-		// The MySQL CLI may not trust the self-signed certificate in CI.
-		const resetDatabaseCommand = `global $wpdb; foreach ( array( "DROP DATABASE IF EXISTS ${ E2E_DB_NAME }", "CREATE DATABASE ${ E2E_DB_NAME }" ) as $query ) { if ( false === $wpdb->query( $query ) ) { WP_CLI::error( $wpdb->last_error ); } }`;
-		wpCli(
-			[ 'eval', resetDatabaseCommand, `--url=http://localhost:${ process.env.LOCAL_PORT || '8889' }` ],
-			localDir,
-			ROOT_CONFIG_FILE
-		);
 
 		const temporaryStatePath = `${ statePath }.${ lockId }.tmp`;
 		await writeFile( temporaryStatePath, JSON.stringify( state ), 'utf8' );
 		await rename( temporaryStatePath, statePath );
 		configurationMayBeMutated = true;
-		await createE2EConfig( localDir );
-		await addE2EConfigRouter();
+		await createE2EDocumentRoot( localDir );
+		await createE2EConfig( developmentConfigFile, baseURL );
+		await createE2EIsolationProbe( state );
+
+		// Recreate the dedicated database through the development site's existing connection.
+		// The MySQL CLI may not trust the self-signed certificate in CI.
+		const resetDatabaseCommand = `global $wpdb; foreach ( array( "DROP DATABASE IF EXISTS ${ E2E_DB_NAME }", "CREATE DATABASE ${ E2E_DB_NAME }" ) as $query ) { if ( false === $wpdb->query( $query ) ) { WP_CLI::error( $wpdb->last_error ); } }`;
+		wpCli(
+			[ 'eval', resetDatabaseCommand, `--url=http://localhost:${ process.env.LOCAL_PORT || '8889' }` ],
+			localDir,
+			developmentConfigFile
+		);
+
 		wpCli(
 			[
 				'core',
@@ -819,9 +1088,10 @@ async function setupE2EDatabase( baseURL ) {
 				'--admin_email=admin@example.com',
 				'--skip-email',
 			],
-			localDir,
+			E2E_LOCAL_DIR,
 			E2E_CONFIG_FILE
 		);
+		await verifyE2EHTTP( baseURL, state );
 	} catch ( error ) {
 		if ( configurationMayBeMutated ) {
 			try {
@@ -841,7 +1111,7 @@ async function setupE2EDatabase( baseURL ) {
 }
 
 /**
- * Restore the site's original database, uploads, and cache configuration.
+ * Discard the isolated E2E document tree and its saved setup state.
  *
  * @return {Promise<void>}
  */
@@ -879,9 +1149,13 @@ async function restoreE2EDatabase() {
 }
 
 module.exports = {
+	E2E_CONFIG_FILE,
+	E2E_LOCAL_DIR,
 	getBaseURL,
+	getE2EDocumentRoot,
 	isDefaultEnvironment,
 	restoreE2EDatabase,
 	setTestBaseURL,
 	setupE2EDatabase,
+	verifyE2EHTTP,
 };

@@ -23,6 +23,7 @@ wp-tests-config.php
 /.github/actions/smoke-check/node_modules
 /npm-debug.log
 /build
+/build-e2e
 /gutenberg
 /tests/phpunit/build
 /wp-cli.local.yml
