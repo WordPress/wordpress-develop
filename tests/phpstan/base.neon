@@ -45,6 +45,20 @@ services:
 		tags:
 			- phpstan.broker.dynamicFunctionReturnTypeExtension
 
+	# Reads the args that REST controllers register for the handlers of their routes.
+	# It parses with the rich parser, since the simple one empties method bodies.
+	-
+		class: WordPress\PHPStan\RestRouteArgsResolver
+		arguments:
+			parser: @currentPhpVersionRichParser
+
+	# Types the parameters a REST controller's handler reads from its request, from
+	# the args (typically the JSON Schema) the handler was registered with.
+	-
+		class: WordPress\PHPStan\RestRequestParamExpressionTypeResolverExtension
+		tags:
+			- phpstan.broker.expressionTypeResolverExtension
+
 	# Enforces that every hook invocation is preceded by a documenting docblock or
 	# a valid "This filter is documented in <file>" reference comment.
 	-
@@ -304,6 +318,8 @@ parameters:
 		- HookDocsVisitor.php
 		- HookDocBlock.php
 		- ApplyFiltersDynamicFunctionReturnTypeExtension.php
+		- RestRouteArgsResolver.php
+		- RestRequestParamExpressionTypeResolverExtension.php
 		- HookDocumentationRule.php
 		- HookParamCountRule.php
 		- Tests

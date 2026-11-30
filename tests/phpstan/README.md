@@ -197,6 +197,16 @@ Calls whose hook name contains no literal text, such as the `apply_filters_ref_a
 
 One consequence worth knowing: because a hook's documentation may live in a different file than the call inheriting it, editing a hook docblock in a file that reference comments point at discards PHPStan's result cache. Every call site inheriting that docblock has to be analyzed again, and PHPStan cannot infer that dependency on its own.
 
+### REST request parameters
+
+Before the REST server calls a handler, it validates and sanitizes the parameters of the request against the `args` the handler was registered with, which usually come from the controller's JSON Schema. `RestRequestParamExpressionTypeResolverExtension` types a parameter read in the handler, as `$request['post']` or `$request->get_param( 'post' )`, from those args rather than as the `mixed` that `WP_REST_Request` declares. In `WP_REST_Comments_Controller::create_item()`, for example, `$request['post']` is an `int<0, max>`, since the item schema gives `post` a `'type' => 'integer'`, a `'minimum' => 0`, and a `'default' => 0`. In `update_item()` it is an `int<0, max>|null`, since an EDITABLE endpoint has no defaults.
+
+`RestRouteArgsResolver` reads the args from the source of the controller, following `register_routes()`, `get_item_schema()`, `get_collection_params()` and what they call on `$this` and `parent`, by evaluating them with a small interpreter whose values are PHPStan types. It follows the branches of a conditional, so an arg registered in only one branch, such as a property of the posts schema that depends on what the post type supports, is known to be maybe registered, and is not typed. A named group of the route pattern, such as `(?P<id>[\d]+)`, is always set, so it is never `null`.
+
+A read is typed only when its request is the first parameter of a method of the controller that is the `callback` or `permission_callback` of a handler the controller registers, which never assigns to the request or sets its parameters, and the key is a literal. When a handler passes its request on to another one, as `update_current_item()` does to `update_item()` in the users controller, the callee is typed for the requests of both. A `permission_callback` is typed for the args of every handler of its route, because `rest_send_allow_header()` calls the permission callback of each of them with the request matched to one.
+
+This assumes, as the extension for `apply_filters()` does, that the filters of the schema, of the collection params, and of `rest_endpoints` do not change the type of an arg, and that `register_rest_field()` does not replace a field of the controller. It also assumes that a schema property set under a key that is not a literal, such as one for each taxonomy, adds a property rather than replacing one. A handler inherited by a subclass that registers it on routes of its own, or calls it with its own request through `parent::`, is typed from the args of the class that declares it.
+
 ### Errors these rules report
 
 These identifiers are specific to WordPress, and can be ignored or baselined like any other error, as described [below](#ignoring-and-baselining-errors).
@@ -211,7 +221,7 @@ These identifiers are specific to WordPress, and can be ignored or baselined lik
 
 ### Testing the extensions
 
-The extensions have tests of their own under [`Tests/`](Tests), built on PHPStan's test harness. The two rules are run over fixture files and the errors they report are compared with the ones expected. The visitors and the return type extension are checked through the types PHPStan infers for the `assertType()` calls in their fixtures. Reference comments resolve against a small WordPress tree of fixtures in [`Tests/data/wordpress`](Tests/data/wordpress) rather than against `src`, so a broken reference can be tested without one existing in core.
+The extensions have tests of their own under [`Tests/`](Tests), built on PHPStan's test harness. The two rules are run over fixture files and the errors they report are compared with the ones expected. The visitors and the type extensions are checked through the types PHPStan infers for the `assertType()` calls in their fixtures. Reference comments resolve against a small WordPress tree of fixtures in [`Tests/data/wordpress`](Tests/data/wordpress) rather than against `src`, so a broken reference can be tested without one existing in core.
 
 The harness parses every file the way an analyzed file is parsed, so one test, `ReflectionParserTest`, runs a real analysis with `base.neon` instead. It checks that a function declared in a file that is only scanned is reflected with the shape its hash notation describes, which depends on the redefinition of `currentPhpVersionSimpleParser` there.
 

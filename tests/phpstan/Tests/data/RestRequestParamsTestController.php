@@ -1,0 +1,451 @@
+<?php
+/**
+ * Fixture for RestRequestParamExpressionTypeResolverExtension: a REST controller
+ * whose handlers read the parameters of their requests.
+ *
+ * @package WordPress
+ */
+
+declare(strict_types=1);
+
+namespace WordPress\PHPStan\Tests\data;
+
+use WP_REST_Controller;
+use WP_REST_Request;
+use WP_REST_Server;
+use function PHPStan\Testing\assertType;
+
+/**
+ * Registers routes from its item schema and collection params.
+ */
+class RestRequestParamsTestController extends WP_REST_Controller {
+
+	/**
+	 * Registers the routes.
+	 */
+	public function register_routes() {
+		register_rest_route(
+			'test/v1',
+			'/items',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_items' ),
+					'permission_callback' => array( $this, 'get_items_permissions_check' ),
+					'args'                => $this->get_collection_params(),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'create_item' ),
+					'permission_callback' => array( $this, 'create_item_permissions_check' ),
+					'args'                => $this->get_endpoint_args_for_item_schema( WP_REST_Server::CREATABLE ),
+				),
+				'schema' => array( $this, 'get_public_item_schema' ),
+			)
+		);
+
+		register_rest_route(
+			'test/v1',
+			'/items/(?P<id>[\d]+)',
+			array(
+				'args'   => array(
+					'id' => array(
+						'type' => 'integer',
+					),
+				),
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_item' ),
+					'permission_callback' => array( $this, 'get_item_permissions_check' ),
+					'args'                => array(
+						'context' => $this->get_context_param( array( 'default' => 'view' ) ),
+					),
+				),
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'update_item' ),
+					'permission_callback' => array( $this, 'update_item_permissions_check' ),
+					'args'                => $this->get_endpoint_args_for_item_schema( WP_REST_Server::EDITABLE ),
+				),
+				'schema' => array( $this, 'get_public_item_schema' ),
+			)
+		);
+
+		register_rest_route(
+			'test/v1',
+			sprintf( '/%s/(?P<id>%s)/revisions(?:/(?P<revision>[\d]+))?', $this->rest_base, '[\d]+' ),
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_revision' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'id'       => array( 'type' => 'integer' ),
+					'revision' => array( 'type' => 'integer' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			'test/v1',
+			'/items/me',
+			array(
+				'methods'             => WP_REST_Server::EDITABLE,
+				'callback'            => array( $this, 'update_current_item' ),
+				'permission_callback' => '__return_true',
+				'args'                => $this->get_endpoint_args_for_item_schema( WP_REST_Server::EDITABLE ),
+			)
+		);
+	}
+
+	/**
+	 * Retrieves the item schema.
+	 *
+	 * @return array
+	 */
+	public function get_item_schema() {
+		if ( $this->schema ) {
+			return $this->add_additional_fields_schema( $this->schema );
+		}
+
+		$schema = array(
+			'$schema'    => 'http://json-schema.org/draft-04/schema#',
+			'title'      => 'item',
+			'type'       => 'object',
+			'properties' => array(
+				'id'       => array(
+					'description' => __( 'Unique identifier.' ),
+					'type'        => 'integer',
+					'context'     => array( 'view', 'edit', 'embed' ),
+					'readonly'    => true,
+				),
+				'parent'   => array(
+					'description' => __( 'Parent.' ),
+					'type'        => 'integer',
+					'minimum'     => 0,
+					'default'     => 0,
+					'context'     => array( 'view', 'edit' ),
+				),
+				'count'    => array(
+					'type'             => 'integer',
+					'minimum'          => 0,
+					'exclusiveMinimum' => true,
+					'maximum'          => 100,
+					'context'          => array( 'view' ),
+				),
+				'ratio'    => array(
+					'type'    => 'number',
+					'context' => array( 'view' ),
+				),
+				'enabled'  => array(
+					'type'    => 'boolean',
+					'context' => array( 'view' ),
+				),
+				'name'     => array(
+					'type'     => 'string',
+					'context'  => array( 'view' ),
+					'required' => true,
+				),
+				'status'   => array(
+					'type'    => 'string',
+					'enum'    => array( 'draft', 'publish' ),
+					'context' => array( 'view' ),
+				),
+				'tags'     => array(
+					'type'    => 'array',
+					'items'   => array( 'type' => 'integer' ),
+					'context' => array( 'view' ),
+				),
+				'meta'     => array(
+					'type'    => 'object',
+					'context' => array( 'view' ),
+				),
+				'nullable' => array(
+					'type'    => array( 'string', 'null' ),
+					'context' => array( 'view' ),
+				),
+				'slug'     => array(
+					'type'        => 'string',
+					'context'     => array( 'view' ),
+					'arg_options' => array(
+						'sanitize_callback' => array( $this, 'sanitize_slug' ),
+					),
+				),
+				'raw'      => array(
+					'type'        => 'integer',
+					'context'     => array( 'view' ),
+					'arg_options' => array(
+						'sanitize_callback' => null,
+					),
+				),
+			),
+		);
+
+		if ( function_exists( 'wp_is_mobile' ) ) {
+			$schema['properties']['sometimes'] = array(
+				'type'    => 'integer',
+				'context' => array( 'view' ),
+			);
+		}
+
+		if ( function_exists( 'wp_is_mobile' ) ) {
+			$schema['properties']['either'] = array(
+				'type'    => 'integer',
+				'context' => array( 'view' ),
+			);
+		} else {
+			$schema['properties']['either'] = array(
+				'type'    => 'string',
+				'context' => array( 'view' ),
+			);
+		}
+
+		if ( function_exists( 'wp_is_mobile' ) ) {
+			$schema['properties']['parent']['minimum'] = 1;
+		}
+
+		foreach ( array( 'a', 'b' ) as $support ) {
+			switch ( $support ) {
+				case 'a':
+					$schema['properties']['looped'] = array(
+						'type'    => 'boolean',
+						'context' => array( 'view' ),
+					);
+					break;
+				case 'b':
+					$schema['properties']['ratio']['type'] = 'integer';
+					break;
+			}
+		}
+
+		// Assumed to add properties, not to replace one.
+		foreach ( get_taxonomies() as $taxonomy ) {
+			$schema['properties'][ $taxonomy ] = array(
+				'type'    => 'string',
+				'context' => array( 'view' ),
+			);
+		}
+
+		$this->schema = $schema;
+
+		return $this->add_additional_fields_schema( $this->schema );
+	}
+
+	/**
+	 * Retrieves the collection params.
+	 *
+	 * @return array
+	 */
+	public function get_collection_params() {
+		$query_params = parent::get_collection_params();
+
+		$query_params['orderby'] = array(
+			'type'    => 'string',
+			'enum'    => array( 'id', 'name' ),
+			'default' => 'id',
+		);
+
+		$query_params['include'] = array(
+			'type'    => 'array',
+			'items'   => array( 'type' => 'integer' ),
+			'default' => array(),
+		);
+
+		/** This filter is documented elsewhere. */
+		return apply_filters( 'rest_test_collection_params', $query_params );
+	}
+
+	/**
+	 * Sanitizes a slug.
+	 *
+	 * @param mixed $value Value.
+	 * @return non-empty-string Slug.
+	 */
+	public function sanitize_slug( $value ): string {
+		return 'slug';
+	}
+
+	/**
+	 * Lists items.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function get_items( $request ) {
+		assertType( "'id'|'name'", $request['orderby'] );
+		assertType( 'list<int>', $request['include'] );
+		assertType( 'int<1, 100>', $request['per_page'] );
+		assertType( 'int<1, max>', $request['page'] );
+		assertType( 'string|null', $request['search'] );
+		// get_collection_params() gives the context param no default.
+		assertType( "'edit'|'embed'|'view'|null", $request['context'] );
+		// Not an arg of this handler, so neither validated nor sanitized.
+		assertType( 'mixed', $request['parent'] );
+		return null;
+	}
+
+	/**
+	 * Checks whether items can be listed.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function get_items_permissions_check( $request ) {
+		// The create handler of the same route has no orderby arg, so this can be anything.
+		assertType( 'mixed', $request['orderby'] );
+		return true;
+	}
+
+	/**
+	 * Creates an item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function create_item( $request ) {
+		assertType( 'int<0, max>', $request['parent'] );
+		assertType( 'int<0, max>', $request->get_param( 'parent' ) );
+		assertType( 'int<1, 100>|null', $request['count'] );
+		// Its type is changed in a loop, which may not run.
+		assertType( 'float|int|null', $request['ratio'] );
+		// Registered in a loop, which may not run.
+		assertType( 'mixed', $request['looped'] );
+		assertType( 'bool|null', $request['enabled'] );
+		assertType( 'string', $request['name'] );
+		assertType( "'draft'|'publish'|null", $request['status'] );
+		assertType( 'list<int>|null', $request['tags'] );
+		assertType( 'array<string, mixed>|null', $request['meta'] );
+		assertType( 'string|null', $request['nullable'] );
+		assertType( 'non-empty-string|null', $request['slug'] );
+		// Validated, but left unsanitized.
+		assertType( 'mixed', $request['raw'] );
+		// Read-only, so not an arg.
+		assertType( 'mixed', $request['id'] );
+		// Registered only sometimes.
+		assertType( 'mixed', $request['sometimes'] );
+		// Registered either way, with a different type.
+		assertType( 'int|string|null', $request['either'] );
+		return null;
+	}
+
+	/**
+	 * Checks whether an item can be created.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function create_item_permissions_check( $request ) {
+		// The list handler of the same route has no parent arg.
+		assertType( 'mixed', $request['parent'] );
+		return true;
+	}
+
+	/**
+	 * Gets an item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function get_item( $request ) {
+		// A named group of the route pattern, so always set.
+		assertType( 'int', $request['id'] );
+		assertType( "'edit'|'embed'|'view'", $request['context'] );
+		return null;
+	}
+
+	/**
+	 * Checks whether an item can be read.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function get_item_permissions_check( $request ) {
+		// The route's id arg is shared by every handler of the route.
+		assertType( 'int', $request['id'] );
+		// The update handler of the same route has no context arg.
+		assertType( 'mixed', $request['context'] );
+		return true;
+	}
+
+	/**
+	 * Updates an item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function update_item( $request ) {
+		// No defaults for an EDITABLE endpoint.
+		assertType( 'int<0, max>|null', $request['parent'] );
+		// Not required for an EDITABLE endpoint.
+		assertType( 'string|null', $request['name'] );
+		// update_current_item() passes on a request for a route with no id.
+		assertType( 'mixed', $request['id'] );
+
+		if ( isset( $request['parent'] ) ) {
+			assertType( 'int<0, max>', $request['parent'] );
+		}
+
+		$parent = $request['parent'] ?? 0;
+		assertType( 'int<0, max>', $parent );
+
+		return null;
+	}
+
+	/**
+	 * Updates the current item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function update_current_item( $request ) {
+		assertType( 'int<0, max>|null', $request['parent'] );
+		return $this->update_item( $request );
+	}
+
+	/**
+	 * Checks whether an item can be updated, after changing the request.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function update_item_permissions_check( $request ) {
+		$request->set_param( 'parent', 'changed' );
+		// Set here, so not known.
+		assertType( 'mixed', $request['parent'] );
+		// The get handler of the same route has no name arg.
+		assertType( 'mixed', $request['name'] );
+		return true;
+	}
+
+	/**
+	 * Gets a revision, or all of them.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function get_revision( $request ) {
+		assertType( 'int', $request['id'] );
+		// Within an optional group, so not always set.
+		assertType( 'int|null', $request['revision'] );
+		return null;
+	}
+
+	/**
+	 * Not a handler.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function prepare_item_for_database( $request ) {
+		assertType( 'mixed', $request['parent'] );
+		return null;
+	}
+
+	/**
+	 * Not a handler, declaring an anonymous class, whose node in this file has no name.
+	 *
+	 * @return WP_REST_Controller
+	 */
+	public function get_anonymous_controller() {
+		return new class() extends WP_REST_Controller {
+
+			/**
+			 * Creates an item, though no route is registered for it.
+			 *
+			 * @param WP_REST_Request $request Request.
+			 */
+			public function create_item( $request ) {
+				assertType( 'mixed', $request['parent'] );
+				return null;
+			}
+		};
+	}
+}

@@ -24,6 +24,10 @@ parameters:
 	# or already declared in the process.
 	bootstrapFiles:
 		- ../../../src/wp-includes/plugin.php
+		- ../../../src/wp-includes/formatting.php
+		- ../../../src/wp-includes/rest-api/class-wp-rest-request.php
+		- ../../../src/wp-includes/rest-api/class-wp-rest-server.php
+		- ../../../src/wp-includes/rest-api/endpoints/class-wp-rest-controller.php
 		- data/functions.php
 		- data/hash-notation.php
 
@@ -54,3 +58,13 @@ services:
 		class: WordPress\PHPStan\ApplyFiltersDynamicFunctionReturnTypeExtension
 		tags:
 			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
+	-
+		class: WordPress\PHPStan\RestRouteArgsResolver
+		arguments:
+			parser: @currentPhpVersionRichParser
+
+	-
+		class: WordPress\PHPStan\RestRequestParamExpressionTypeResolverExtension
+		tags:
+			- phpstan.broker.expressionTypeResolverExtension
