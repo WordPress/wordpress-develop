@@ -61,6 +61,8 @@ use PHPStan\Reflection\InitializerExprTypeResolver;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\Accessory\AccessoryArrayListType;
+use PHPStan\Type\Accessory\AccessoryNonEmptyStringType;
+use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\Constant\ConstantArrayType;
@@ -1866,7 +1868,8 @@ final class RestRouteArgsResolver {
 				return new FloatType();
 
 			case 'string':
-				return new StringType();
+				// rest_validate_string_value_from_schema() enforces minLength.
+				return self::getLowerBound( $schema, 'minLength' ) > 0 ? TypeCombinator::intersect( new StringType(), new AccessoryNonEmptyStringType() ) : new StringType();
 
 			case 'integer':
 				return $this->getIntegerType( $schema );
@@ -1876,7 +1879,9 @@ final class RestRouteArgsResolver {
 				$items = null === $items ? null : self::getConstantArray( $items );
 				$item  = null === $items ? new MixedType() : ( $this->getSchemaType( $items ) ?? new MixedType() );
 				// rest_sanitize_array() normalizes the keys with array_values().
-				return TypeCombinator::intersect( new ArrayType( new IntegerType(), $item ), new AccessoryArrayListType() );
+				$list = TypeCombinator::intersect( new ArrayType( new IntegerType(), $item ), new AccessoryArrayListType() );
+				// rest_validate_array_value_from_schema() enforces minItems.
+				return self::getLowerBound( $schema, 'minItems' ) > 0 ? TypeCombinator::intersect( $list, new NonEmptyArrayType() ) : $list;
 
 			case 'object':
 				// rest_sanitize_object() turns an object into an array.
@@ -1884,6 +1889,25 @@ final class RestRouteArgsResolver {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Gets the lowest value a schema keyword with a lower bound may have, such as `minLength`.
+	 *
+	 * A keyword with several possible values, from the branches of a conditional, gives the lowest.
+	 *
+	 * @param ConstantArrayType $schema  The schema.
+	 * @param string            $keyword The keyword.
+	 * @return int The bound, which is 0 when there is none.
+	 */
+	private static function getLowerBound( ConstantArrayType $schema, string $keyword ): int {
+		$value = self::getOffset( $schema, $keyword );
+		if ( null === $value || ! $value->isInteger()->yes() ) {
+			return 0;
+		}
+		/** @var list<int> $values */
+		$values = $value->getConstantScalarValues();
+		return array() === $values ? 0 : max( 0, min( $values ) );
 	}
 
 	/**

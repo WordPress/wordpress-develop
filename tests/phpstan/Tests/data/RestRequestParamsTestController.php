@@ -163,6 +163,22 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 					'type'    => array( 'string', 'null' ),
 					'context' => array( 'view' ),
 				),
+				'code'     => array(
+					'type'      => 'string',
+					'minLength' => 1,
+					'context'   => array( 'view' ),
+				),
+				'sizes'    => array(
+					'type'      => array( 'string', 'array' ),
+					'items'     => array(
+						'type'      => 'string',
+						'minLength' => 1,
+					),
+					'minItems'  => 1,
+					'minLength' => 1,
+					'required'  => true,
+					'context'   => array( 'view' ),
+				),
 				'slug'     => array(
 					'type'        => 'string',
 					'context'     => array( 'view' ),
@@ -333,6 +349,9 @@ class RestRequestParamsTestController extends WP_REST_Controller {
 		assertType( 'list<int>|null', $request['tags'] );
 		assertType( 'array<string, mixed>|null', $request['meta'] );
 		assertType( 'string|null', $request['nullable'] );
+		// Validated to have a minLength and minItems of 1.
+		assertType( 'non-empty-string|null', $request['code'] );
+		assertType( 'non-empty-list<non-empty-string>|non-empty-string', $request['sizes'] );
 		assertType( 'non-empty-string|null', $request['slug'] );
 		// Validated, but left unsanitized.
 		assertType( 'mixed', $request['raw'] );
