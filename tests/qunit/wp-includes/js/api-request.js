@@ -1,5 +1,6 @@
 /* global wp, JSON */
 ( function( QUnit ) {
+	var originalWpApiSettings = window.wpApiSettings;
 	var originalRootUrl = window.wpApiSettings.root;
 
 	var expectedHeaders = {
@@ -9,6 +10,7 @@
 
 	QUnit.module( 'wp-api-request', {
 		afterEach: function() {
+			window.wpApiSettings = originalWpApiSettings;
 			window.wpApiSettings.root = originalRootUrl;
 		}
 	} );
@@ -181,6 +183,26 @@
 			} ), {
 				url: 'http://localhost/index.php?rest_route=/',
 				headers: expectedHeaders
+			} );
+		}
+	);
+
+	QUnit.test(
+		'handles missing wpApiSettings without throwing',
+		function( assert ) {
+			window.wpApiSettings = undefined;
+
+			assert.deepEqual( wp.apiRequest.buildAjaxOptions( {
+				path: '/wp/v2/posts',
+				headers: {
+					'Header-Name': 'value'
+				}
+			} ), {
+				url: 'wp/v2/posts',
+				headers: {
+					'Accept': 'application/json, */*;q=0.1',
+					'Header-Name': 'value'
+				}
 			} );
 		}
 	);

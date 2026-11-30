@@ -19,8 +19,6 @@
  * @param {JQueryStatic} $ The jQuery object.
  */
 ( function( $ ) {
-	var wpApiSettings = window.wpApiSettings;
-
 	/**
 	 * Makes an API request.
 	 *
@@ -54,6 +52,7 @@
 	 * @return {JQuery.AjaxSettings} The options for the jQuery.ajax request.
 	 */
 	apiRequest.buildAjaxOptions = function( options ) {
+		var wpApiSettings = window.wpApiSettings;
 		var url = options.url;
 		var path = options.path;
 		var method = options.method;
