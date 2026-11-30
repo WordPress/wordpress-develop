@@ -149,6 +149,19 @@ class WP_Duotone {
 	private static $block_css_declarations = array();
 
 	/**
+	 * Cache of the flattened color palette, keyed by color slug.
+	 *
+	 * Used to resolve color preset references in duotone colors.
+	 *
+	 * @internal
+	 *
+	 * @since 7.3.0
+	 *
+	 * @var ?array
+	 */
+	private static $color_palette_cache = null;
+
+	/**
 	 * Clamps a value between an upper and lower bound.
 	 *
 	 * Direct port of colord's clamp function.
@@ -518,6 +531,16 @@ class WP_Duotone {
 	 * @return array|null An array of RGBA values or null if the string is invalid.
 	 */
 	private static function colord_parse( $input ) {
+		// Treat an empty value as transparent, so a missing color gives consistent output.
+		if ( empty( $input ) ) {
+			return array(
+				'r' => 0,
+				'g' => 0,
+				'b' => 0,
+				'a' => 0,
+			);
+		}
+
 		$result = self::colord_parse_hex( $input );
 
 		if ( ! $result ) {
@@ -529,6 +552,220 @@ class WP_Duotone {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Gets the flattened color palette from the global settings.
+	 *
+	 * Collects the color presets from the default, theme, and custom origins
+	 * into a single array keyed by slug.
+	 *
+	 * @internal
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array Associative array of color slugs to color values.
+	 */
+	private static function get_color_palette() {
+		if ( null !== self::$color_palette_cache ) {
+			return self::$color_palette_cache;
+		}
+
+		self::$color_palette_cache = array();
+
+		$settings = wp_get_global_settings();
+		$palette  = $settings['color']['palette'] ?? array();
+
+		if ( isset( $palette['default'] ) || isset( $palette['theme'] ) || isset( $palette['custom'] ) ) {
+			// The palette is organized by origin.
+			foreach ( array( 'default', 'theme', 'custom' ) as $origin ) {
+				if ( isset( $palette[ $origin ] ) && is_array( $palette[ $origin ] ) ) {
+					foreach ( $palette[ $origin ] as $color_preset ) {
+						if ( isset( $color_preset['slug'], $color_preset['color'] ) ) {
+							self::$color_palette_cache[ $color_preset['slug'] ] = $color_preset['color'];
+						}
+					}
+				}
+			}
+		} else {
+			foreach ( $palette as $color_preset ) {
+				if ( isset( $color_preset['slug'], $color_preset['color'] ) ) {
+					self::$color_palette_cache[ $color_preset['slug'] ] = $color_preset['color'];
+				}
+			}
+		}
+
+		return self::$color_palette_cache;
+	}
+
+	/**
+	 * Clears the color palette cache.
+	 *
+	 * Call this when the global settings might have changed, such as when
+	 * switching style variations.
+	 *
+	 * @internal
+	 *
+	 * @since 7.3.0
+	 */
+	public static function clear_color_palette_cache() {
+		self::$color_palette_cache = null;
+	}
+
+	/**
+	 * Checks if a color value is a CSS custom property.
+	 *
+	 * Supports these formats:
+	 * - var(--wp--preset--color--slug)
+	 * - var:preset|color|slug
+	 * - var(--wp--custom--name)
+	 *
+	 * @internal
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $color The color value to check.
+	 * @return bool True if the color is a CSS custom property.
+	 */
+	private static function is_css_custom_property( $color ) {
+		if ( ! is_string( $color ) ) {
+			return false;
+		}
+
+		if ( preg_match( '/^var\(--wp--preset--color--[a-zA-Z0-9_-]+\)$/', $color ) ) {
+			return true;
+		}
+
+		if ( preg_match( '/^var:preset\|color\|[a-zA-Z0-9_-]+$/', $color ) ) {
+			return true;
+		}
+
+		if ( preg_match( '/^var\(--wp--custom--[a-zA-Z0-9_-]+\)$/', $color ) ) {
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * Extracts the color slug from a color preset CSS custom property.
+	 *
+	 * @internal
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $color The CSS custom property string.
+	 * @return string|null The color slug, or null if not found.
+	 */
+	private static function get_slug_from_css_custom_property( $color ) {
+		// Try the var(--wp--preset--color--slug) format.
+		if ( preg_match( '/^var\(--wp--preset--color--([a-zA-Z0-9_-]+)\)$/', $color, $matches ) ) {
+			return $matches[1];
+		}
+
+		// Try the var:preset|color|slug format.
+		if ( preg_match( '/^var:preset\|color\|([a-zA-Z0-9_-]+)$/', $color, $matches ) ) {
+			return $matches[1];
+		}
+
+		return null;
+	}
+
+	/**
+	 * Resolves a CSS custom property to its color value.
+	 *
+	 * @internal
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $color The color value, possibly a CSS custom property.
+	 * @return string|null The resolved color value, or null if it could not be resolved.
+	 */
+	private static function resolve_css_custom_property( $color ) {
+		// Return values that are not a CSS custom property as they are.
+		if ( ! self::is_css_custom_property( $color ) ) {
+			return $color;
+		}
+
+		$slug = self::get_slug_from_css_custom_property( $color );
+
+		if ( null === $slug ) {
+			return null;
+		}
+
+		$palette = self::get_color_palette();
+
+		if ( isset( $palette[ $slug ] ) ) {
+			// Resolve again in case the palette color is also a custom property.
+			return self::resolve_css_custom_property( $palette[ $slug ] );
+		}
+
+		return null;
+	}
+
+	/**
+	 * Resolves the CSS custom properties in an array of colors.
+	 *
+	 * @internal
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $colors Array of color values.
+	 * @return array Array of resolved color values.
+	 */
+	private static function resolve_duotone_colors( $colors ) {
+		if ( ! is_array( $colors ) ) {
+			return $colors;
+		}
+
+		$resolved_colors = array();
+
+		foreach ( $colors as $color ) {
+			$resolved = self::resolve_css_custom_property( $color );
+
+			if ( null !== $resolved ) {
+				$resolved_colors[] = $resolved;
+				continue;
+			}
+
+			if ( self::is_css_custom_property( $color ) ) {
+				$error_message = sprintf(
+					/* translators: %s: CSS custom property. */
+					__( 'Could not resolve CSS custom property "%s" in duotone colors. Make sure the color preset exists in your theme.json.' ),
+					$color
+				);
+				_doing_it_wrong( __METHOD__, $error_message, '7.3.0' );
+			}
+
+			// Keep the original value.
+			$resolved_colors[] = $color;
+		}
+
+		return $resolved_colors;
+	}
+
+	/**
+	 * Checks if any of the colors in an array is a CSS custom property.
+	 *
+	 * @internal
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $colors Array of color values.
+	 * @return bool True if any color is a CSS custom property.
+	 */
+	private static function has_css_custom_properties( $colors ) {
+		if ( ! is_array( $colors ) ) {
+			return false;
+		}
+
+		foreach ( $colors as $color ) {
+			if ( self::is_css_custom_property( $color ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -662,6 +899,9 @@ class WP_Duotone {
 	 * @return string An SVG with a duotone filter definition.
 	 */
 	private static function get_filter_svg( $filter_id, $colors ) {
+		// Resolve any CSS custom properties in the colors.
+		$resolved_colors = self::resolve_duotone_colors( $colors );
+
 		$duotone_values = array(
 			'r' => array(),
 			'g' => array(),
@@ -669,7 +909,7 @@ class WP_Duotone {
 			'a' => array(),
 		);
 
-		foreach ( $colors as $color_str ) {
+		foreach ( $resolved_colors as $color_str ) {
 			$color = self::colord_parse( $color_str );
 
 			if ( null === $color ) {
@@ -1013,6 +1253,20 @@ class WP_Duotone {
 				$filter_id = self::get_filter_id( _wp_to_kebab_case( $preset['slug'] ) );
 
 				self::$global_styles_presets[ $filter_id ] = $preset;
+
+				// Validate that the CSS custom properties in the preset can be resolved.
+				if ( isset( $preset['colors'] ) && is_array( $preset['colors'] ) && self::has_css_custom_properties( $preset['colors'] ) ) {
+					$resolved = self::resolve_duotone_colors( $preset['colors'] );
+
+					if ( count( $resolved ) !== count( $preset['colors'] ) ) {
+						$error_message = sprintf(
+							/* translators: %s: Duotone preset slug. */
+							__( 'Duotone preset "%s" contains CSS custom properties that could not be resolved. Make sure the referenced color presets exist in your theme.json.' ),
+							$preset['slug']
+						);
+						_doing_it_wrong( __METHOD__, $error_message, '7.3.0' );
+					}
+				}
 			}
 		}
 
@@ -1262,12 +1516,47 @@ class WP_Duotone {
 	}
 
 	/**
+	 * Resolves the CSS custom properties in duotone presets for the editor.
+	 *
+	 * Call this before sending duotone presets to the editor, so the SVG
+	 * filters and previews are built from actual color values.
+	 *
+	 * @internal
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $presets The duotone presets, which may contain CSS custom properties.
+	 * @return array The presets with CSS custom properties resolved to colors.
+	 */
+	private static function resolve_presets_for_editor( $presets ) {
+		$resolved_presets = array();
+
+		foreach ( $presets as $filter_id => $preset ) {
+			$resolved_preset = $preset;
+
+			if ( isset( $preset['colors'] ) && is_array( $preset['colors'] ) ) {
+				$resolved_colors = self::resolve_duotone_colors( $preset['colors'] );
+
+				// Only use the resolved colors if every color resolved.
+				if ( ! empty( $resolved_colors ) && count( $resolved_colors ) === count( $preset['colors'] ) ) {
+					$resolved_preset['colors'] = $resolved_colors;
+				}
+			}
+
+			$resolved_presets[ $filter_id ] = $resolved_preset;
+		}
+
+		return $resolved_presets;
+	}
+
+	/**
 	 * Adds the duotone SVGs and CSS custom properties to the editor settings.
 	 *
 	 * This allows the properties to be pulled in by the EditorStyles component
 	 * in JS and rendered in the post editor.
 	 *
 	 * @since 6.3.0
+	 * @since 7.3.0 Added the resolved duotone presets to the editor settings.
 	 *
 	 * @param array $settings The block editor settings from the `block_editor_settings_all` filter.
 	 * @return array The editor settings with duotone SVGs and CSS custom properties.
@@ -1294,6 +1583,20 @@ class WP_Duotone {
 				// These styles are no longer generated by global styles, so this must be false or they will be stripped out in wp_get_block_editor_settings.
 				'isGlobalStyles' => false,
 			);
+
+			// The editor needs actual color values to build the previews for the picker.
+			$resolved_presets            = self::resolve_presets_for_editor( $global_styles_presets );
+			$resolved_duotone_for_picker = array();
+			foreach ( $resolved_presets as $preset ) {
+				$resolved_duotone_for_picker[] = array(
+					'name'   => $preset['name'] ?? $preset['slug'],
+					'slug'   => $preset['slug'],
+					'colors' => $preset['colors'],
+				);
+			}
+
+			$settings['duotone']           ??= array();
+			$settings['duotone']['resolved'] = $resolved_duotone_for_picker;
 		}
 
 		return $settings;
