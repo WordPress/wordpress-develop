@@ -723,10 +723,10 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	 *
 	 * @dataProvider data_update_item_with_value_outside_schema
 	 *
-	 * @param string $setting The name of the setting, which is also the name of its option.
-	 * @param mixed  $value   The value to send.
+	 * @param non-falsy-string $setting The name of the setting, which is also the name of its option.
+	 * @param mixed            $value   The value to send.
 	 */
-	public function test_update_item_with_value_outside_schema( $setting, $value ) {
+	public function test_update_item_with_value_outside_schema( string $setting, $value ) {
 		$stored = get_option( $setting );
 
 		wp_set_current_user( self::$administrator );
@@ -741,9 +741,9 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{0: string, 1: mixed}>
+	 * @return array<non-falsy-string, array{ 0: non-falsy-string, 1: mixed }>
 	 */
-	public function data_update_item_with_value_outside_schema() {
+	public function data_update_item_with_value_outside_schema(): array {
 		return array(
 			'show_on_front that is not posts or page' => array( 'show_on_front', 'banana' ),
 			'empty show_on_front'                     => array( 'show_on_front', '' ),
@@ -759,10 +759,10 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	 *
 	 * @dataProvider data_update_item_with_value_inside_schema
 	 *
-	 * @param string $setting The name of the setting.
-	 * @param mixed  $value   The value to send.
+	 * @param non-falsy-string $setting The name of the setting.
+	 * @param mixed            $value   The value to send.
 	 */
-	public function test_update_item_with_value_inside_schema( $setting, $value ) {
+	public function test_update_item_with_value_inside_schema( string $setting, $value ) {
 		wp_set_current_user( self::$administrator );
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
 		$request->set_param( $setting, $value );
@@ -776,9 +776,9 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{0: string, 1: mixed}>
+	 * @return array<non-falsy-string, array{ 0: non-falsy-string, 1: mixed }>
 	 */
-	public function data_update_item_with_value_inside_schema() {
+	public function data_update_item_with_value_inside_schema(): array {
 		return array(
 			'show_on_front set to page'  => array( 'show_on_front', 'page' ),
 			'show_on_front set to posts' => array( 'show_on_front', 'posts' ),
