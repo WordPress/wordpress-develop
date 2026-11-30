@@ -67,6 +67,20 @@ global $allowedposttags, $allowedtags, $allowedentitynames, $allowedxmlentitynam
 global $wp_kses_operating_mode;
 $wp_kses_operating_mode = 'legacy';
 
+/**
+ * Indicates whether KSES is filtering content saved by a user who cannot post unfiltered HTML.
+ *
+ * While true, Interactivity API directives (`data-wp-*` attributes) are not allowed through the
+ * `data-*` wildcard. It is only set temporarily, by {@see _wp_kses_post_for_save()} and
+ * {@see _wp_filter_post_meta_footnotes()}.
+ *
+ * @global bool $wp_kses_saving_filtered_content
+ *
+ * @since 7.3.0
+ */
+global $wp_kses_saving_filtered_content;
+$wp_kses_saving_filtered_content = false;
+
 if ( ! CUSTOM_TAGS ) {
 	/**
 	 * KSES global for default allowable HTML tags.
@@ -1829,7 +1843,8 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 										(
 											! isset( $element_attributes[ $name ] ) ||
 											'' === $element_attributes[ $name ]
-										)
+										) &&
+										! _wp_kses_removes_interactivity_directive( $tag_name, $name )
 									) {
 										$element_attributes[ $name ] = $element_attributes['data-*'];
 									}
@@ -2704,6 +2719,7 @@ function wp_kses_attr_check( &$name, &$value, &$whole, $vless, $element, $allowe
 		 */
 		if ( str_starts_with( $name_low, 'data-' ) && ! empty( $allowed_attr['data-*'] )
 			&& preg_match( '/^data-[a-z0-9_-]+$/', $name_low, $match )
+			&& ! _wp_kses_removes_interactivity_directive( $element_low, $name_low )
 		) {
 			/*
 			 * Add the whole attribute name to the allowed attributes and set any restrictions
@@ -3528,12 +3544,102 @@ function wp_kses_data( $data ) {
  * This function expects slashed data.
  *
  * @since 2.0.0
+ * @since 7.3.0 Removes Interactivity API directives allowed only through the `data-*` wildcard
+ *              when running on the {@see 'content_save_pre'}, {@see 'excerpt_save_pre'}, or
+ *              {@see 'content_filtered_save_pre'} hooks.
  *
  * @param string $data Post content to filter, expected to be escaped with slashes.
  * @return string Filtered post content with allowed HTML tags and attributes intact.
  */
 function wp_filter_post_kses( $data ) {
+	/*
+	 * kses_init_filters() adds this function to these hooks for users who cannot post
+	 * unfiltered HTML. It is also added to {@see 'pre_comment_content'} for users who can,
+	 * so the hook which is running decides whether content is being saved by a filtered user.
+	 */
+	if ( in_array( current_filter(), array( 'content_save_pre', 'excerpt_save_pre', 'content_filtered_save_pre' ), true ) ) {
+		return addslashes( _wp_kses_post_for_save( stripslashes( $data ) ) );
+	}
+
 	return addslashes( wp_kses( stripslashes( $data ), 'post' ) );
+}
+
+/**
+ * Sanitizes post content saved by a user who cannot post unfiltered HTML.
+ *
+ * In addition to what {@see wp_kses_post()} removes, this removes Interactivity API
+ * directives (`data-wp-*` attributes) which are only allowed through the `data-*`
+ * wildcard. A directive listed by name in the allowed HTML is kept.
+ *
+ * Use it only when saving content from a user without the `unfiltered_html`
+ * capability. Output escaping with {@see wp_kses_post()} keeps directives.
+ *
+ * This function expects unslashed data.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global bool $wp_kses_saving_filtered_content
+ *
+ * @param string $data Post content to filter.
+ * @return string Filtered post content with allowed HTML tags and attributes intact.
+ */
+function _wp_kses_post_for_save( $data ) {
+	global $wp_kses_saving_filtered_content;
+
+	/*
+	 * The state is held in a global rather than passed down the call chain. The only value
+	 * which reaches every layer, including the {@see 'pre_kses'} filter that sanitizes block
+	 * attributes with nested wp_kses() calls, and the regular expression callbacks of the
+	 * legacy parser, is the allowed HTML. Changing it from the 'post' context would change
+	 * what filters on {@see 'pre_kses'} and {@see 'wp_kses_allowed_html'} receive, and adding a
+	 * parameter would change the signatures of many public functions and filters. The global
+	 * is restored in all cases, so it cannot outlive this call.
+	 */
+	$previous_state = $wp_kses_saving_filtered_content;
+	try {
+		$wp_kses_saving_filtered_content = true;
+		return wp_kses( $data, 'post' );
+	} finally {
+		$wp_kses_saving_filtered_content = $previous_state;
+	}
+}
+
+/**
+ * Determines whether a `data-*` attribute matched by the wildcard is an Interactivity API
+ * directive which KSES removes from content saved by a user who cannot post unfiltered HTML.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global bool $wp_kses_saving_filtered_content
+ *
+ * @param string $element        The element name, in lowercase.
+ * @param string $attribute_name The attribute name, in lowercase.
+ * @return bool Whether the attribute is removed.
+ */
+function _wp_kses_removes_interactivity_directive( string $element, string $attribute_name ): bool {
+	global $wp_kses_saving_filtered_content;
+
+	if ( true !== $wp_kses_saving_filtered_content || ! str_starts_with( $attribute_name, 'data-wp-' ) ) {
+		return false;
+	}
+
+	/**
+	 * Filters whether Interactivity API directives are allowed in content saved by users
+	 * who cannot post unfiltered HTML.
+	 *
+	 * Directives are `data-wp-*` attributes. By default they are removed when they are
+	 * only allowed through the `data-*` wildcard. A directive listed by name in the
+	 * allowed HTML is always kept.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool   $allow          Whether to allow the directive. Default false.
+	 * @param string $element        The element name, in lowercase.
+	 * @param string $attribute_name The directive attribute name, in lowercase.
+	 */
+	return ! apply_filters( 'wp_kses_allow_interactivity_directives', false, $element, $attribute_name );
 }
 
 /**

@@ -193,7 +193,7 @@ class WP_Widget_Custom_HTML extends WP_Widget {
 		if ( current_user_can( 'unfiltered_html' ) ) {
 			$instance['content'] = $new_instance['content'];
 		} else {
-			$instance['content'] = wp_kses_post( $new_instance['content'] );
+			$instance['content'] = _wp_kses_post_for_save( $new_instance['content'] );
 		}
 		return $instance;
 	}

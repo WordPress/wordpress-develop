@@ -3364,11 +3364,16 @@ function get_comments_pagination_arrow( $block, $pagination_type = 'next' ) {
  *
  * @access private
  * @since 6.3.2
+ * @since 7.3.0 Removes Interactivity API directives allowed only through the `data-*` wildcard.
+ *
+ * @global bool $wp_kses_saving_filtered_content
  *
  * @param string $footnotes JSON-encoded string of an array containing the content and ID of each footnote.
  * @return string Filtered content without any HTML on the footnote content and with the sanitized ID.
  */
 function _wp_filter_post_meta_footnotes( $footnotes ) {
+	global $wp_kses_saving_filtered_content;
+
 	$footnotes_decoded = json_decode( $footnotes, true );
 	if ( ! is_array( $footnotes_decoded ) ) {
 		return '';
@@ -3376,10 +3381,17 @@ function _wp_filter_post_meta_footnotes( $footnotes ) {
 	$footnotes_sanitized = array();
 	foreach ( $footnotes_decoded as $footnote ) {
 		if ( ! empty( $footnote['content'] ) && ! empty( $footnote['id'] ) ) {
-			$footnotes_sanitized[] = array(
-				'id'      => sanitize_key( $footnote['id'] ),
-				'content' => wp_unslash( wp_filter_post_kses( wp_slash( $footnote['content'] ) ) ),
-			);
+			// Footnotes are only filtered when saved by a user who cannot post unfiltered HTML.
+			$previous_kses_state = $wp_kses_saving_filtered_content;
+			try {
+				$wp_kses_saving_filtered_content = true;
+				$footnotes_sanitized[]           = array(
+					'id'      => sanitize_key( $footnote['id'] ),
+					'content' => wp_unslash( wp_filter_post_kses( wp_slash( $footnote['content'] ) ) ),
+				);
+			} finally {
+				$wp_kses_saving_filtered_content = $previous_kses_state;
+			}
 		}
 	}
 	return wp_json_encode( $footnotes_sanitized );
