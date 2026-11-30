@@ -1129,11 +1129,6 @@ parameters:
 			count: 2
 			path: ../../../src/wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php
 		-
-			message: '#^Parameter \#1 \$parent_id of method WP_REST_Template_Autosaves_Controller\:\:get_parent\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/rest-api/endpoints/class-wp-rest-template-autosaves-controller.php
-		-
 			message: '#^Parameter \#1 \$id of function get_block_template expects string, int given\.$#'
 			identifier: argument.type
 			count: 1

@@ -53,8 +53,3 @@ parameters:
 			identifier: method.childParameterType
 			count: 1
 			path: ../../../src/wp-includes/class-walker-nav-menu.php
-		-
-			message: '#^Parameter \#1 \$parent_template_id \(string\) of method WP_REST_Template_Revisions_Controller\:\:get_parent\(\) should be compatible with parameter \$parent_post_id \(int\) of method WP_REST_Revisions_Controller\:\:get_parent\(\)$#'
-			identifier: method.childParameterType
-			count: 1
-			path: ../../../src/wp-includes/rest-api/endpoints/class-wp-rest-template-revisions-controller.php
