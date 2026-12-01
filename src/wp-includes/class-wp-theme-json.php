@@ -2333,7 +2333,8 @@ class WP_Theme_JSON {
 	/**
 	 * Returns a ruleset that fits a rotated block to its content, like the
 	 * `.has-rotation` rule in the block library common styles. Flex and grid
-	 * children keep their layout's size.
+	 * children keep their layout's size. A block that sets its own rotation,
+	 * such as `0deg` to undo this one, is left to the `.has-rotation` rule.
 	 *
 	 * @since 7.3.0
 	 *
@@ -2361,7 +2362,7 @@ class WP_Theme_JSON {
 		}
 
 		return static::to_ruleset(
-			':root :where(' . static::append_to_selector( $selector, ':not(.alignwide):not(.alignfull):not(.is-layout-flex > *):not(.is-layout-grid > *)' ) . ')',
+			':root :where(' . static::append_to_selector( $selector, ':not(.alignwide):not(.alignfull):not(.is-layout-flex > *):not(.is-layout-grid > *):not(.has-fit-text):not([style*="rotate:"])' ) . ')',
 			array(
 				array(
 					'name'  => 'width',
