@@ -1236,8 +1236,12 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 	 * @covers ::update_site_status_detail
 	 * @covers ::set_site_status_counts
 	 * @covers ::get_site_status_counts
+	 * @covers ::get_site_status_detail
+	 * @covers \wp_dashboard_site_health
 	 */
 	public function test_extending_legacy_counts_switches_readers_to_detailed_results(): void {
+		require_once ABSPATH . 'wp-admin/includes/dashboard.php';
+
 		$counts = array(
 			'good'        => 9,
 			'recommended' => 2,
@@ -1245,32 +1249,46 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 		);
 		set_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT, wp_json_encode( $counts ) );
 		$this->assertSame( $counts, WP_Site_Health::get_site_status_counts() );
-		$this->assertSame( 0, WP_Site_Health::get_site_status_detail()['timestamp'] );
+		$this->assertStringContainsString( 'Your site has a critical issue', get_echo( 'wp_dashboard_site_health' ) );
 
-		$reads_before = did_filter( 'pre_transient_' . WP_Site_Health::STATUS_RESULT_TRANSIENT );
-		$this->assertTrue( WP_Site_Health::update_site_status_detail( array( 'verified' => array( 'status' => 'good' ) ) ) );
-		$this->assertSame( 1, did_filter( 'pre_transient_' . WP_Site_Health::STATUS_RESULT_TRANSIENT ) - $reads_before, 'A results-only update should read the shared cache once.' );
+		$detail = WP_Site_Health::get_site_status_detail();
+		$this->assertSame( array(), $detail['results'] );
+		$this->assertSame( 0, $detail['timestamp'] );
 		$this->assertSame(
 			array(
-				'good'        => 1,
+				'good'        => 0,
 				'recommended' => 0,
 				'critical'    => 0,
 			),
-			WP_Site_Health::get_site_status_counts()
+			$detail['counts']
 		);
+
+		$reads_before = did_filter( 'pre_transient_' . WP_Site_Health::STATUS_RESULT_TRANSIENT );
+		$before       = time();
+		$this->assertTrue( WP_Site_Health::update_site_status_detail( array( 'verified' => array( 'status' => 'critical' ) ) ) );
+		$after = time();
+		$this->assertSame( 1, did_filter( 'pre_transient_' . WP_Site_Health::STATUS_RESULT_TRANSIENT ) - $reads_before, 'A results-only update should read the shared cache once.' );
+
 		$detail = WP_Site_Health::get_site_status_detail();
+		$this->assertSame( array( 'verified' ), array_keys( $detail['results'] ) );
+		$this->assertSame( 'critical', $detail['results']['verified']['status'] );
+		$this->assertGreaterThanOrEqual( $before, $detail['results']['verified']['timestamp'] );
+		$this->assertLessThanOrEqual( $after, $detail['results']['verified']['timestamp'] );
+		$this->assertSame( $detail['results']['verified']['timestamp'], $detail['timestamp'] );
+		$this->assertSame(
+			array(
+				'good'        => 0,
+				'recommended' => 0,
+				'critical'    => 1,
+			),
+			$detail['counts']
+		);
+		$this->assertSame( $detail['counts'], WP_Site_Health::get_site_status_counts() );
 
 		$counts['critical'] = 3;
 		$this->assertTrue( WP_Site_Health::set_site_status_counts( $counts ) );
 		$this->assertSame( $detail, WP_Site_Health::get_site_status_detail() );
-		$this->assertSame(
-			array(
-				'good'        => 1,
-				'recommended' => 0,
-				'critical'    => 0,
-			),
-			WP_Site_Health::get_site_status_counts()
-		);
+		$this->assertSame( $detail['counts'], WP_Site_Health::get_site_status_counts() );
 		$stored = json_decode( get_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT ), true );
 		$this->assertSame( $counts, array_intersect_key( $stored, $counts ) );
 	}
