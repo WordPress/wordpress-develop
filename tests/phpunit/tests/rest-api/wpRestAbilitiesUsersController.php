@@ -628,7 +628,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 				self::DELETE_ROUTE,
 				array(
 					'where'    => array( 'id' => $user_id ),
-					'reassign' => false,
+					'reassign' => null,
 				)
 			)
 		);
@@ -667,7 +667,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 			),
 			self::DELETE_ROUTE => array(
 				'where'    => array( 'id' => (string) $user_id ),
-				'reassign' => 'false',
+				'reassign' => (string) self::$editor_id,
 			),
 		);
 
@@ -748,11 +748,11 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 			),
 			'delete author'  => array(
 				'where'    => array( 'id' => $user_id ),
-				'reassign' => false,
+				'reassign' => null,
 			),
-			'reassign true'  => array(
+			'reassign self'  => array(
 				'where'    => array( 'id' => $user_id ),
-				'reassign' => 'true',
+				'reassign' => $user_id,
 			),
 		);
 
@@ -784,14 +784,14 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 			'update of a missing user'       => array( self::UPDATE_ROUTE, 'manager', 'missing user', 404, 'user_not_found' ),
 			'update of another user'         => array( self::UPDATE_ROUTE, 'editor', 'author', 403, 'user_cannot_edit' ),
 			'delete by a subscriber'         => array( self::DELETE_ROUTE, 'subscriber', 'delete author', 403, 'rest_ability_cannot_execute' ),
-			'delete with reassign true text' => array( self::DELETE_ROUTE, 'manager', 'reassign true', 400, 'user_invalid_reassign' ),
+			'delete reassigning to the user' => array( self::DELETE_ROUTE, 'manager', 'reassign self', 400, 'user_invalid_reassign' ),
 		);
 	}
 
 	/**
-	 * A POST request carries `reassign` in its JSON body with its type: false and a user
-	 * ID are taken, as a boolean or an integer and as a string, and every other value is
-	 * refused without deleting anything.
+	 * A POST request carries `reassign` in its JSON body with its type: null and a user
+	 * ID, as an integer or as a string, are taken, and every other value is refused
+	 * without deleting anything.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
@@ -854,21 +854,22 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 */
 	public static function data_reassign_values_in_the_body(): array {
 		return array(
-			'false'         => array( false, 'nobody', null ),
-			'false as text' => array( 'false', 'nobody', null ),
+			'null'          => array( null, 'nobody', null ),
 			'ID'            => array( 'heir', 'heir', null ),
 			'ID as text'    => array( 'heir as text', 'heir', null ),
 			'one'           => array( 1, 'first', null ),
 			'one as text'   => array( '1', 'first', null ),
-			'true'          => array( true, null, 'user_invalid_reassign' ),
-			'true as text'  => array( 'true', null, 'user_invalid_reassign' ),
+			'false'         => array( false, null, 'ability_invalid_input' ),
+			'false as text' => array( 'false', null, 'ability_invalid_input' ),
+			'true'          => array( true, null, 'ability_invalid_input' ),
+			'true as text'  => array( 'true', null, 'ability_invalid_input' ),
+			'null as text'  => array( 'null', null, 'ability_invalid_input' ),
 			'zero'          => array( 0, null, 'ability_invalid_input' ),
 			'zero as text'  => array( '0', null, 'ability_invalid_input' ),
 			'empty'         => array( '', null, 'ability_invalid_input' ),
 			'negative'      => array( -1, null, 'ability_invalid_input' ),
 			'fraction'      => array( 7.5, null, 'ability_invalid_input' ),
 			'text'          => array( 'abc', null, 'ability_invalid_input' ),
-			'null'          => array( null, null, 'ability_invalid_input' ),
 			'list'          => array( array( 1 ), null, 'ability_invalid_input' ),
 			'absent'        => array( 'absent', null, 'ability_invalid_input' ),
 		);
