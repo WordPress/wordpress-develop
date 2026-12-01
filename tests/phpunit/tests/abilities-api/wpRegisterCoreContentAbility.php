@@ -421,6 +421,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 				'author.name',
 				'author.slug',
 				'parent',
+				'featured_media',
 			),
 			$fields['items']['enum'],
 			'The fields enum should list every field, each followed by the paths of its sub-fields.'
@@ -734,18 +735,19 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertFalse( $post_schema['additionalProperties'], 'Returned posts should not allow unknown properties.' );
 		$this->assertSame(
 			array(
-				'id'       => 'integer',
-				'type'     => 'string',
-				'status'   => 'string',
-				'date'     => 'object',
-				'modified' => 'object',
-				'slug'     => 'string',
-				'link'     => 'string',
-				'title'    => 'object',
-				'excerpt'  => 'object',
-				'content'  => 'object',
-				'author'   => 'object',
-				'parent'   => 'integer',
+				'id'             => 'integer',
+				'type'           => 'string',
+				'status'         => 'string',
+				'date'           => 'object',
+				'modified'       => 'object',
+				'slug'           => 'string',
+				'link'           => 'string',
+				'title'          => 'object',
+				'excerpt'        => 'object',
+				'content'        => 'object',
+				'author'         => 'object',
+				'parent'         => 'integer',
+				'featured_media' => 'integer',
 			),
 			wp_list_pluck( $post_schema['properties'], 'type' ),
 			'The post schema should describe each post property with its type, in order.'
@@ -2893,7 +2895,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 				'public'            => true,
 				'hierarchical'      => true,
 				'show_in_abilities' => true,
-				'supports'          => array( 'title', 'editor', 'author', 'excerpt' ),
+				'supports'          => array( 'title', 'editor', 'author', 'excerpt', 'thumbnail' ),
 			)
 		);
 
@@ -2923,7 +2925,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertSame( array( 'raw', 'protected' ), array_keys( $result['items'][0]['content'] ), 'Keys inside an object should follow the fields order.' );
 
 		// Every top-level field of the fields enum, in its order.
-		$top_level_fields = array( 'id', 'type', 'status', 'date', 'modified', 'slug', 'link', 'title', 'excerpt', 'content', 'author', 'parent' );
+		$top_level_fields = array( 'id', 'type', 'status', 'date', 'modified', 'slug', 'link', 'title', 'excerpt', 'content', 'author', 'parent', 'featured_media' );
 
 		$every_field = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -7085,5 +7087,125 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 			$result->get_error_data()['params'],
 			'The error data should map the ids filter to the error message.'
 		);
+	}
+
+	/**
+	 * The `featured_media` field holds the ID of the featured image, or 0 when the post has
+	 * none, and is left out for a post type that does not support thumbnails.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_featured_media_holds_the_featured_image_id(): void {
+		register_post_type(
+			'no_thumbnail_cpt',
+			array(
+				'public'            => true,
+				'show_in_abilities' => true,
+				'supports'          => array( 'title' ),
+			)
+		);
+
+		$image_id     = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'image.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$with_image   = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$without      = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$no_thumbnail = self::factory()->post->create(
+			array(
+				'post_type'   => 'no_thumbnail_cpt',
+				'post_status' => 'publish',
+			)
+		);
+		set_post_thumbnail( $with_image, $image_id );
+
+		$this->login_as( 'subscriber' );
+		$this->register_ability();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'ids'  => array( $with_image, $without ),
+				),
+				'fields' => array( 'featured_media' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+		$this->assertSame(
+			array(
+				$with_image => $image_id,
+				$without    => 0,
+			),
+			array_column( $result['items'], 'featured_media', 'id' ),
+			'The featured image ID should be returned, or 0 when the post has none.'
+		);
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'no_thumbnail_cpt',
+					'ids'  => array( $no_thumbnail ),
+				),
+				'fields' => array( 'featured_media' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query for a post type without thumbnails should succeed.' );
+		$this->assertSame( array( 'id' => $no_thumbnail ), $result['items'][0], 'The featured image should be left out for a post type that does not support thumbnails.' );
+	}
+
+	/**
+	 * A query for `featured_media` primes the meta cache of the page, so the featured images
+	 * of every post are read with one query.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_featured_media_of_a_page_is_read_with_one_query(): void {
+		$image_id = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'image.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$post_ids = self::factory()->post->create_many( 4, array( 'post_status' => 'publish' ) );
+		set_post_thumbnail( $post_ids[0], $image_id );
+		set_post_thumbnail( $post_ids[1], $image_id );
+
+		$this->login_as( 'subscriber' );
+		$this->register_ability();
+
+		$meta_queries = 0;
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$meta_queries ) {
+				if ( str_contains( $query, 'postmeta' ) ) {
+					++$meta_queries;
+				}
+
+				return $query;
+			}
+		);
+
+		wp_cache_flush();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'ids'  => $post_ids,
+				),
+				'fields' => array( 'featured_media' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+		$this->assertCount( 4, $result['items'], 'Every post should be returned.' );
+		$this->assertSame( 1, $meta_queries, 'The meta of every post should be read with one query.' );
 	}
 }

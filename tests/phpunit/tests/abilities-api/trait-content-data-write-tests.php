@@ -325,4 +325,226 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$this->assertSame( array( 'rendered' => 'Published once' ), $result['title'], 'The title should be returned without its raw value.' );
 		$this->assertSame( array( 'rendered' => "<p>Body.</p>\n" ), $result['content'], 'The content should be returned without its raw value.' );
 	}
+
+	/**
+	 * Creates an attachment without a file.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $file      The name of the attached file.
+	 * @param string $mime_type The MIME type.
+	 * @param int    $parent_id Optional. The ID of the post the attachment is attached to. Default 0.
+	 * @return int The attachment ID.
+	 */
+	protected function create_attachment( string $file, string $mime_type, int $parent_id = 0 ): int {
+		return self::factory()->attachment->create_object(
+			array(
+				'file'           => $file,
+				'post_mime_type' => $mime_type,
+				'post_parent'    => $parent_id,
+			)
+		);
+	}
+
+	/**
+	 * The featured image sent is stored and returned.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_featured_media_is_stored_and_returned(): void {
+		$image_id = $this->create_attachment( 'image.jpg', 'image/jpeg' );
+		$post_id  = $this->get_write_post_id( 'editor' );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title'          => 'Featured',
+					'featured_media' => $image_id,
+				),
+				array( 'featured_media' )
+			)
+		);
+
+		$post = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( $image_id, (int) get_post_thumbnail_id( $post ), 'The featured image should be stored.' );
+		$this->assertSame( $image_id, $result['featured_media'], 'The featured image should be returned.' );
+	}
+
+	/**
+	 * Returns media that cannot be a featured image: the file name and the MIME type.
+	 *
+	 * @return array<string, array{0: string, 1: string}> The cases.
+	 */
+	public static function data_media_that_is_not_an_image(): array {
+		return array(
+			'document' => array( 'document.pdf', 'application/pdf' ),
+			'video'    => array( 'video.mp4', 'video/mp4' ),
+		);
+	}
+
+	/**
+	 * A featured image that is not an image is an invalid attribute.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_media_that_is_not_an_image
+	 * @since 7.3.0
+	 *
+	 * @param string $file      The name of the attached file.
+	 * @param string $mime_type The MIME type.
+	 */
+	public function test_featured_media_that_is_not_an_image_is_an_invalid_attribute( string $file, string $mime_type ): void {
+		$media_id = $this->create_attachment( $file, $mime_type );
+		$post_id  = $this->get_write_post_id( 'administrator' );
+
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$before = $this->snapshot( $post_id );
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title'          => 'Not an image',
+					'featured_media' => $media_id,
+				)
+			)
+		);
+
+		$this->assert_invalid_attribute( $result, 'featured_media', 'Media that is not an image', 'The featured media must be 0, or the ID of an image.' );
+		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+	}
+
+	/**
+	 * Returns featured images that the author may not use: a missing ID, the ID of a post that
+	 * is not media, and an image attached to a private post of another user.
+	 *
+	 * @return array<string, array{0: string}> The cases.
+	 */
+	public static function data_featured_media_the_author_cannot_read(): array {
+		return array(
+			'missing media'                    => array( 'missing' ),
+			'post that is not media'           => array( 'post' ),
+			'image of a private post of admin' => array( 'private' ),
+		);
+	}
+
+	/**
+	 * The permission callback refuses a featured image that is missing or that the user cannot
+	 * read, the same way, so the refusal never tells whether it exists.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_featured_media_the_author_cannot_read
+	 * @since 7.3.0
+	 *
+	 * @param string $media `missing`, `post` or `private`.
+	 */
+	public function test_featured_media_the_user_cannot_read_is_refused( string $media ): void {
+		if ( 'missing' === $media ) {
+			$media_id = REST_TESTS_IMPOSSIBLY_HIGH_NUMBER;
+		} elseif ( 'post' === $media ) {
+			$media_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		} else {
+			$private  = self::factory()->post->create(
+				array(
+					'post_author' => self::$user_ids['administrator'],
+					'post_status' => 'private',
+				)
+			);
+			$media_id = $this->create_attachment( 'image.jpg', 'image/jpeg', $private );
+		}
+		$post_id = $this->get_write_post_id( 'author' );
+
+		$this->login_as( 'author' );
+		$this->register_abilities();
+
+		$before = $this->snapshot( $post_id );
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title'          => 'Unreadable image',
+					'featured_media' => $media_id,
+				)
+			)
+		);
+
+		$this->assert_refused( $result, 'A featured image the user cannot read' );
+		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+	}
+
+	/**
+	 * The permission callback refuses a featured image while media is not exposed to abilities.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_featured_media_is_refused_when_media_is_not_exposed(): void {
+		$image_id = $this->create_attachment( 'image.jpg', 'image/jpeg' );
+		$post_id  = $this->get_write_post_id( 'administrator' );
+
+		get_post_type_object( 'attachment' )->show_in_abilities = false;
+
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$before = $this->snapshot( $post_id );
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title'          => 'Media not exposed',
+					'featured_media' => $image_id,
+				)
+			)
+		);
+
+		$this->assert_refused( $result, 'A featured image while media is not exposed' );
+		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+	}
+
+	/**
+	 * The featured image is stored before `wp_after_insert_post` fires, which fires once for
+	 * the post.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_after_insert_hooks_read_the_new_featured_media(): void {
+		$image_id = $this->create_attachment( 'image.jpg', 'image/jpeg' );
+		$post_id  = $this->get_write_post_id( 'editor' );
+
+		$read = array();
+		add_action(
+			'wp_after_insert_post',
+			static function ( $id, $post ) use ( &$read ) {
+				if ( 'post' === $post->post_type ) {
+					$read[] = (int) get_post_thumbnail_id( $id );
+				}
+			},
+			10,
+			2
+		);
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title'          => 'Hooked',
+					'featured_media' => $image_id,
+				)
+			)
+		);
+
+		$this->assert_data_written( $result, $post_id );
+		$this->assertSame( array( $image_id ), $read, 'wp_after_insert_post should fire once for the post and read the new featured image.' );
+	}
 }

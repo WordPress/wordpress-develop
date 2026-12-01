@@ -290,11 +290,12 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertFalse( $data['additionalProperties'], 'The data should reject unknown keys.' );
 		$this->assertSame( 1, $data['minProperties'], 'The data should hold at least one attribute.' );
 		$this->assertArrayNotHasKey( 'required', $data, 'The data should require no attribute.' );
-		$this->assertSame( array( 'title', 'content', 'excerpt', 'status', 'slug', 'date', 'author', 'parent' ), array_keys( $data['properties'] ), 'The data should take the allowed attributes and no post type.' );
+		$this->assertSame( array( 'title', 'content', 'excerpt', 'status', 'slug', 'date', 'author', 'parent', 'featured_media' ), array_keys( $data['properties'] ), 'The data should take the allowed attributes and no post type.' );
 		$this->assertSameSets( array( 'publish', 'future', 'draft', 'pending', 'private' ), $data['properties']['status']['enum'], 'The status should list the statuses that are not internal.' );
 		$this->assertArrayNotHasKey( 'minLength', $data['properties']['slug'], 'The slug should take an empty string, so the empty slug of a draft can be sent back.' );
 		$this->assertSame( 1, $data['properties']['author']['minimum'], 'The author should be at least 1.' );
 		$this->assertSame( 0, $data['properties']['parent']['minimum'], 'The parent should be at least 0.' );
+		$this->assertSame( 0, $data['properties']['featured_media']['minimum'], 'The featured image should be at least 0, which removes it.' );
 		$this->assertSame( 1, $data['properties']['date']['minProperties'], 'The date should hold at least one value.' );
 		$this->assertSame( array( 'site', 'gmt' ), array_keys( $data['properties']['date']['properties'] ), 'The date should take a site and a GMT value.' );
 
@@ -562,14 +563,15 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 */
 	public static function data_malformed_status_or_author(): array {
 		return array(
-			'status that is a list' => array( array( 'status' => array( 'draft' ) ) ),
-			'author that is a word' => array( array( 'author' => 'admin' ) ),
+			'status that is a list'         => array( array( 'status' => array( 'draft' ) ) ),
+			'author that is a word'         => array( array( 'author' => 'admin' ) ),
+			'featured_media that is a word' => array( array( 'featured_media' => 'cover' ) ),
 		);
 	}
 
 	/**
-	 * The permission callback returns false for a `status` or an `author` of the wrong type,
-	 * which only a direct call can send.
+	 * The permission callback returns false for a `status`, an `author` or a `featured_media`
+	 * of the wrong type, which only a direct call can send.
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_malformed_status_or_author
@@ -970,14 +972,16 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 */
 	public static function data_values_of_the_wrong_type(): array {
 		return array(
-			'title that is a number'       => array( 'title', 123 ),
-			'content that is null'         => array( 'content', null ),
-			'status that is a list'        => array( 'status', array( 'draft' ) ),
-			'date that is a string'        => array( 'date', '2016-12-12T14:00:00' ),
-			'date that cannot be parsed'   => array( 'date', array( 'site' => 'not a date' ) ),
-			'date that is not a date-time' => array( 'date', array( 'gmt' => '2010-60-01T02:00:00Z' ) ),
-			'author that is a fraction'    => array( 'author', 1.5 ),
-			'author that is text'          => array( 'author', '1abc' ),
+			'title that is a number'            => array( 'title', 123 ),
+			'content that is null'              => array( 'content', null ),
+			'status that is a list'             => array( 'status', array( 'draft' ) ),
+			'date that is a string'             => array( 'date', '2016-12-12T14:00:00' ),
+			'date that cannot be parsed'        => array( 'date', array( 'site' => 'not a date' ) ),
+			'date that is not a date-time'      => array( 'date', array( 'gmt' => '2010-60-01T02:00:00Z' ) ),
+			'author that is a fraction'         => array( 'author', 1.5 ),
+			'author that is text'               => array( 'author', '1abc' ),
+			'featured_media that is negative'   => array( 'featured_media', -1 ),
+			'featured_media that is a fraction' => array( 'featured_media', 1.5 ),
 		);
 	}
 
@@ -2328,5 +2332,62 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			$result,
 			'The output should hold the ID and the requested fields.'
 		);
+	}
+
+	/**
+	 * A featured image of 0 removes the featured image.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_featured_media_0_removes_the_featured_image(): void {
+		$post_id = self::$post_ids['editor:draft'];
+		set_post_thumbnail( $post_id, $this->create_attachment( 'image.jpg', 'image/jpeg' ) );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->update_post( $post_id, array( 'featured_media' => 0 ), array( 'featured_media' ) );
+
+		$post = $this->assert_updated( $result, $post_id );
+
+		$this->assertFalse( has_post_thumbnail( $post ), 'The featured image should be removed.' );
+		$this->assertSame( 0, $result['featured_media'], 'The output should hold 0.' );
+	}
+
+	/**
+	 * A featured image equal to the stored one changes nothing and passes with no check, even
+	 * when the user can no longer read it.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_featured_media_equal_to_the_stored_one_passes_with_no_check(): void {
+		$private  = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_status' => 'private',
+			)
+		);
+		$image_id = $this->create_attachment( 'image.jpg', 'image/jpeg', $private );
+		$post_id  = self::$post_ids['author:draft'];
+		set_post_thumbnail( $post_id, $image_id );
+
+		$this->login_as( 'author' );
+		$this->register_abilities();
+
+		$this->assertFalse( current_user_can( 'read_post', $image_id ), 'Precondition: the user should not be able to read the image.' );
+
+		$result = $this->update_post(
+			$post_id,
+			array(
+				'title'          => 'Same image',
+				'featured_media' => $image_id,
+			),
+			array( 'featured_media' )
+		);
+
+		$this->assert_updated( $result, $post_id );
+		$this->assertSame( $image_id, $result['featured_media'], 'The stored featured image should be kept.' );
 	}
 }
