@@ -20,6 +20,16 @@ declare var WorkerGlobalScope: Function | undefined;
 declare var _zxcvbnSettings: { src: string } | undefined;
 
 /**
+ * Localized onto `wp-api-request` by `WP_Scripts::localize()`.
+ * Present only when that script is enqueued.
+ */
+declare var wpApiSettings: {
+	root: string;
+	nonce: string;
+	versionString: string;
+} | undefined;
+
+/**
  * WordPress admin AJAX endpoint URL, printed in admin headers.
  */
 declare var ajaxurl: string | undefined;
