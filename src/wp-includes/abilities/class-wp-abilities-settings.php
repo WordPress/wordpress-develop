@@ -395,10 +395,7 @@ final class WP_Abilities_Settings {
 	/**
 	 * Checks a value that matches its schema against what the option can use.
 	 *
-	 * The rules belong to the option, whatever name exposes it: a timezone and a language must be
-	 * empty or known to the site, a default post format must be `0`, empty or a post format, a page
-	 * setting must be 0 or the ID of a page that is not in the trash or an auto-draft, and the
-	 * default category must be the ID of a category. The option name is compared in lower case.
+	 * The rules belong to the option, whatever name exposes it.
 	 *
 	 * @since 7.3.0
 	 *
@@ -579,10 +576,6 @@ final class WP_Abilities_Settings {
 	/**
 	 * Returns the input schema of a writable setting.
 	 *
-	 * Removes the default, which is for reading a setting: a client that fills in defaults would
-	 * otherwise write it on every call. Allows null, unless the option is one of
-	 * NON_RESETTABLE_OPTIONS, see get_nullable_schema().
-	 *
 	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $setting The writable setting.
@@ -601,6 +594,8 @@ final class WP_Abilities_Settings {
 	 */
 	private function get_update_value_schema( array $setting ): array {
 		$schema = $setting['schema'];
+
+		// The default is for reading a setting: a client that fills in defaults would write it on every call.
 		unset( $schema['default'] );
 
 		return in_array( strtolower( $setting['option'] ), self::NON_RESETTABLE_OPTIONS, true ) ? $schema : $this->get_nullable_schema( $schema );
@@ -608,11 +603,6 @@ final class WP_Abilities_Settings {
 
 	/**
 	 * Allows null in a setting's value schema.
-	 *
-	 * Adds `null` to the type, and to the allowed values when the schema lists them. A schema
-	 * with a top-level `anyOf` or `oneOf` is kept as is and listed with a null schema in an
-	 * `anyOf` instead, because a null type would still be refused by its subschemas. Nested
-	 * schemas are not changed.
 	 *
 	 * @since 7.3.0
 	 *
@@ -633,6 +623,7 @@ final class WP_Abilities_Settings {
 	 * }
 	 */
 	private function get_nullable_schema( array $schema ): array {
+		// A null type would still be refused by the subschemas, so the schema is listed next to a null schema.
 		if ( isset( $schema['anyOf'] ) || isset( $schema['oneOf'] ) ) {
 			return array(
 				'anyOf' => array(
