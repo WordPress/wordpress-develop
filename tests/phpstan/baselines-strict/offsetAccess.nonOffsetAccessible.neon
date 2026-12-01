@@ -33,3 +33,18 @@ parameters:
 			identifier: offsetAccess.nonOffsetAccessible
 			count: 1
 			path: ../../../src/wp-includes/abilities-api/class-wp-ability.php
+		-
+			message: '#^Cannot access offset ''properties'' on mixed\.$#'
+			identifier: offsetAccess.nonOffsetAccessible
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
+		-
+			message: '#^Cannot access offset ''the_post'' on mixed\.$#'
+			identifier: offsetAccess.nonOffsetAccessible
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
+		-
+			message: '#^Cannot access offset ''properties'' on mixed\.$#'
+			identifier: offsetAccess.nonOffsetAccessible
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-users.php

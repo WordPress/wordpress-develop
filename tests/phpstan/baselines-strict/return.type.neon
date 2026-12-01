@@ -23,3 +23,18 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: ../../../src/wp-includes/abilities-api/class-wp-ability-categories-registry.php
+		-
+			message: '#^Method WP_Abilities_Settings\:\:get_exposure_args\(\) should return array\<string, mixed\> but returns array\<mixed, mixed\>\.$#'
+			identifier: return.type
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-settings.php
+		-
+			message: '#^Method WP_Abilities_Settings\:\:get_exposure_args\(\) should return array\<string, mixed\> but returns array\<mixed\>\.$#'
+			identifier: return.type
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-settings.php
+		-
+			message: '#^Method WP_Abilities_Settings\:\:get_value_schema\(\) should return array\<string, mixed\> but returns array\.$#'
+			identifier: return.type
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-settings.php
