@@ -34,6 +34,8 @@ declare( strict_types = 1 );
  * @since 7.3.0 Added the `core/settings-update` ability.
  *
  * @access private
+ *
+ * @phpstan-type Exposed_Setting array{option: string, group: string, default: mixed, schema: array<string, mixed>}
  */
 final class WP_Abilities_Settings {
 
@@ -72,7 +74,8 @@ final class WP_Abilities_Settings {
 	 * Settings exposed through the Abilities API, computed once at registration.
 	 *
 	 * @since 7.2.0
-	 * @var array<string, array{option: string, group: string, default: mixed, schema: array<string, mixed>}>
+	 * @var array<string, array<string, mixed>>
+	 * @phpstan-var array<string, Exposed_Setting>
 	 */
 	private $exposed_settings = array();
 
@@ -80,7 +83,8 @@ final class WP_Abilities_Settings {
 	 * Exposed settings that `core/settings-update` can write, computed once at registration.
 	 *
 	 * @since 7.3.0
-	 * @var array<string, array{option: string, group: string, default: mixed, schema: array<string, mixed>}>
+	 * @var array<string, array<string, mixed>>
+	 * @phpstan-var array<string, Exposed_Setting>
 	 */
 	private $writable_settings = array();
 
@@ -467,8 +471,10 @@ final class WP_Abilities_Settings {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<string, array{option: string, group: string, default: mixed, schema: array<string, mixed>}> $settings Exposed settings, keyed by exposed name.
+	 * @param array<string, array<string, mixed>> $settings Exposed settings, keyed by exposed name.
 	 * @return array<string, mixed> Map of exposed setting name to current value.
+	 *
+	 * @phpstan-param array<string, Exposed_Setting> $settings
 	 */
 	private function get_setting_values( array $settings ): array {
 		$result = array();
@@ -579,7 +585,7 @@ final class WP_Abilities_Settings {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array{option: string, group: string, default: mixed, schema: array<string, mixed>} $setting The writable setting.
+	 * @param array<string, mixed> $setting The writable setting.
 	 * @return array<string, mixed> The input JSON Schema of the setting.
 	 *
 	 * @phpstan-param array{
@@ -654,9 +660,11 @@ final class WP_Abilities_Settings {
 	 *
 	 * @since 7.2.0
 	 *
-	 * @param array<string, array{option: string, group: string, default: mixed, schema: array<string, mixed>}> $settings    Exposed settings the ability can return, keyed by exposed name.
-	 * @param string                                                                                              $description The description of the output.
+	 * @param array<string, array<string, mixed>> $settings    Exposed settings the ability can return, keyed by exposed name.
+	 * @param string                              $description The description of the output.
 	 * @return array<string, mixed> The output JSON Schema.
+	 *
+	 * @phpstan-param array<string, Exposed_Setting> $settings
 	 */
 	private function get_settings_output_schema( array $settings, string $description ): array {
 		return array(
@@ -680,7 +688,9 @@ final class WP_Abilities_Settings {
 	 *
 	 * @since 7.2.0
 	 *
-	 * @return array<string, array{option: string, group: string, default: mixed, schema: array<string, mixed>}> Settings keyed by exposed name.
+	 * @return array<string, array<string, mixed>> Settings keyed by exposed name.
+	 *
+	 * @phpstan-return array<string, Exposed_Setting>
 	 */
 	private function get_exposed_settings(): array {
 		$settings = array();
