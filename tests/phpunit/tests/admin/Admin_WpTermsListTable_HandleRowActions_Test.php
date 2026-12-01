@@ -3,7 +3,7 @@
 /**
  * @group admin
  *
- * @covers WP_Terms_List_Table::handle_row_actions
+ * @covers WP_Terms_List_Table
  */
 class Admin_WpTermsListTable_HandleRowActions_Test extends WP_UnitTestCase {
 
@@ -56,6 +56,8 @@ class Admin_WpTermsListTable_HandleRowActions_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers WP_Terms_List_Table::handle_row_actions()
+	 *
 	 * @ticket 59336
 	 */
 	public function test_handle_row_actions_as_author() {
@@ -70,6 +72,8 @@ class Admin_WpTermsListTable_HandleRowActions_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers WP_Terms_List_Table::handle_row_actions()
+	 *
 	 * @ticket 59336
 	 */
 	public function test_handle_row_actions_as_admin() {
