@@ -754,6 +754,8 @@ final class WP_Abilities_Users {
 	 * Runs for each role in list order, whatever the input schema allowed, since a role
 	 * can be unregistered, or the editable roles narrowed, after the schema was built.
 	 *
+	 * An empty list is taken on update only, where it removes every role of the user.
+	 *
 	 * @since 7.3.0
 	 *
 	 * @param string[]     $roles  The `roles` input.
@@ -766,11 +768,23 @@ final class WP_Abilities_Users {
 			$roles,
 			array(
 				'type'     => 'array',
-				'minItems' => 1,
+				'minItems' => $target ? 0 : 1,
 			)
 		);
 		if ( $error ) {
 			return $error;
+		}
+
+		/*
+		 * Intentionally strict: nobody removes all of their own roles, network administrators
+		 * included, as on the Users screen.
+		 */
+		if ( $target && empty( $roles ) && get_current_user_id() === $target->ID ) {
+			return new WP_Error(
+				'user_cannot_assign_role',
+				__( 'Sorry, you cannot remove your own role.' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
 		}
 
 		require_once ABSPATH . 'wp-admin/includes/user.php';
@@ -1030,7 +1044,7 @@ final class WP_Abilities_Users {
 	 * @since 7.3.0
 	 *
 	 * @param int      $user_id The user ID.
-	 * @param string[] $roles   The roles, at least one.
+	 * @param string[] $roles   The roles. An empty list removes every role.
 	 */
 	private function set_user_roles( int $user_id, array $roles ): void {
 		$user = new WP_User( $user_id );
@@ -1985,7 +1999,7 @@ final class WP_Abilities_Users {
 			);
 		}
 
-		return $properties + array(
+		$properties += array(
 			'email'       => array(
 				'type'        => 'string',
 				'format'      => 'email',
@@ -2040,6 +2054,14 @@ final class WP_Abilities_Users {
 				'description' => __( 'Roles assigned to the user.' ),
 			),
 		);
+
+		// Only an update takes an empty list.
+		if ( ! $is_create ) {
+			unset( $properties['roles']['minItems'] );
+			$properties['roles']['description'] = __( 'Roles assigned to the user. An empty list removes every role: the user stays a member of the site, with no role.' );
+		}
+
+		return $properties;
 	}
 
 	/**
@@ -2086,7 +2108,7 @@ final class WP_Abilities_Users {
 					'additionalProperties' => false,
 					'minProperties'        => 1,
 					'properties'           => $this->get_user_data_properties( false ),
-					'description'          => __( 'The attributes to change. `roles` replaces all roles of the user.' ),
+					'description'          => __( 'The attributes to change. `roles` replaces all roles of the user, and an empty list removes them all.' ),
 				),
 				'fields' => $this->get_user_fields_input_schema(),
 			),

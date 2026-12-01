@@ -68,7 +68,8 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 
 	/**
 	 * The input schema takes `where` with the ID, the attributes in `data` without the
-	 * username, and the fields of core/users-query.
+	 * username and with a `roles` list that can be empty, and the fields of
+	 * core/users-query.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
@@ -77,6 +78,9 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 		$this->register_abilities();
 
 		$this->assertTrue( wp_has_ability( self::ABILITY ), 'The update ability should be registered.' );
+
+		$properties = $this->get_profile_property_schemas();
+		unset( $properties['roles']['minItems'] );
 
 		$expected = array(
 			'type'                 => 'object',
@@ -88,7 +92,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 					'type'                 => 'object',
 					'additionalProperties' => false,
 					'minProperties'        => 1,
-					'properties'           => $this->get_profile_property_schemas(),
+					'properties'           => $properties,
 				),
 				'fields' => wp_get_ability( 'core/users-query' )->get_input_schema()['properties']['fields'],
 			),
@@ -249,7 +253,8 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 
 	/**
 	 * The roles are replaced by exactly the given ones, in order, also when they equal
-	 * the current ones, without a profile save.
+	 * the current ones, without a profile save. An empty list removes every role, and
+	 * the user stays a member of the site.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
@@ -274,6 +279,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 		$this->assertIsArray( $result, 'The roles should be replaced.' );
 		$this->assertSame( $roles, $result['roles'], 'The output should show the roles in order.' );
 		$this->assertSame( $roles, $this->get_stored_roles( $user_id ), 'The user should hold exactly the roles, in order.' );
+		$this->assertTrue( is_user_member_of_blog( $user_id, get_current_blog_id() ), 'The user should stay a member of the site.' );
 		$this->assertSame( $profile_updates, did_action( 'profile_update' ), 'No profile save should run.' );
 		$this->assertSame( array(), $this->get_mails(), 'No mail should be sent.' );
 	}
@@ -289,6 +295,8 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 			'one role for two'     => array( array( 'administrator' ), array( 'author', 'editor' ) ),
 			'the same role'        => array( array( 'author' ), array( 'author' ) ),
 			'reversed order'       => array( array( 'author', 'editor' ), array( 'editor', 'author' ) ),
+			'one role for none'    => array( array( 'administrator' ), array() ),
+			'two roles for none'   => array( array( 'author', 'editor' ), array() ),
 		);
 	}
 
@@ -466,11 +474,13 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 			'author, roles'                 => array( 'author', false, $roles, 'user_cannot_edit_roles' ),
 			'contributor, roles'            => array( 'contributor', false, $roles, 'user_cannot_edit_roles' ),
 			'subscriber, roles'             => array( 'subscriber', false, $roles, 'user_cannot_edit_roles' ),
+			'editor, no roles'              => array( 'editor', false, array( 'roles' => array() ), 'user_cannot_edit_roles' ),
 			'editor, roles and profile'     => array( 'editor', false, array_merge( $roles, $profile ), 'user_cannot_edit_roles' ),
 			'promoter, roles and profile'   => array( 'promoter', false, array_merge( $roles, $profile ), 'user_cannot_edit' ),
 			'editor, invalid attribute'     => array( 'editor', false, array( 'name' => str_repeat( 'a', 249 ) . '&' ), 'user_cannot_edit' ),
 			'editor giving themself a role' => array( 'editor', true, array( 'roles' => array( 'administrator' ) ), 'user_cannot_edit_roles' ),
 			'subscriber changing own roles' => array( 'subscriber', true, $roles, 'user_cannot_edit_roles' ),
+			'subscriber removing own roles' => array( 'subscriber', true, array( 'roles' => array() ), 'user_cannot_edit_roles' ),
 		);
 	}
 
@@ -543,6 +553,45 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 			'editor'                   => array( array( 'editor' ) ),
 			'administrator and editor' => array( array( 'administrator', 'editor' ) ),
 			'subscriber'               => array( array( 'subscriber' ) ),
+		);
+	}
+
+	/**
+	 * Nobody removes all of their own roles, a super admin included, and nothing changes.
+	 *
+	 * @ticket 66720
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_callers_who_may_change_their_roles
+	 *
+	 * @param string               $caller The caller, as a fixture name.
+	 * @param array<string, mixed> $data   The attributes.
+	 */
+	public function test_refuses_removing_your_own_roles( string $caller, array $data ): void {
+		$this->login_as( $caller );
+		$this->register_abilities();
+
+		$before = $this->snapshot();
+		$result = $this->run_ability( $this->update_input( self::$user_ids[ $caller ], $data ) );
+
+		$this->assert_error( $result, 'user_cannot_assign_role', 403, 'Removing your own roles' );
+		$this->assertSame( 'Sorry, you cannot remove your own role.', $result->get_error_message(), 'The message should say that your own role cannot be removed.' );
+		$this->assert_unchanged( $before, 'Removing your own roles' );
+	}
+
+	/**
+	 * Returns callers who may change their own roles; the manager is a super admin on
+	 * multisite.
+	 *
+	 * @return array<string, array{caller: string, data: array<string, mixed>}> The caller and the attributes.
+	 */
+	public static function data_callers_who_may_change_their_roles(): array {
+		$roles = array( 'roles' => array() );
+
+		return array(
+			'administrator'                    => array( 'administrator', $roles ),
+			'manager'                          => array( 'manager', $roles ),
+			'administrator, next to a profile' => array( 'administrator', array_merge( $roles, array( 'name' => 'No Role' ) ) ),
 		);
 	}
 
@@ -1154,12 +1203,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 					'data'  => array( 'locale' => 'klingon' ),
 				),
 			),
-			'empty roles'          => array(
-				array(
-					'where' => $where,
-					'data'  => array( 'roles' => array() ),
-				),
-			),
 			'unregistered role'    => array(
 				array(
 					'where' => $where,
@@ -1228,7 +1271,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 		return array(
 			'no attributes'        => array( array(), 'data', null ),
 			'only unknown keys'    => array( array( 'password' => 'uwt-chosen-password' ), 'data', null ),
-			'empty roles'          => array( array( 'roles' => array() ), 'data[roles]', null ),
 			'unregistered role'    => array( array( 'roles' => array( 'uwt_unregistered' ) ), 'data[roles]', 'The role uwt_unregistered does not exist.' ),
 			'invalid email'        => array( array( 'email' => 'not-an-email' ), 'data[email]', null ),
 			'locale not installed' => array( array( 'locale' => 'klingon' ), 'data[locale]', null ),
