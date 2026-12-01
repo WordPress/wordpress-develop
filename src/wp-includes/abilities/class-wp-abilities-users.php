@@ -246,6 +246,7 @@ final class WP_Abilities_Users {
 					'properties'           => array(
 						'outcome' => array(
 							'type'        => 'string',
+							'enum'        => array( 'deleted', 'removed' ),
 							'description' => __( 'What happened to the user: `deleted`, or `removed` from the current site on multisite.' ),
 						),
 					),

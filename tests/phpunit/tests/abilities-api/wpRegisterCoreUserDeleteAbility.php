@@ -199,7 +199,10 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 			'additionalProperties' => false,
 			'required'             => array( 'outcome' ),
 			'properties'           => array(
-				'outcome' => array( 'type' => 'string' ),
+				'outcome' => array(
+					'type' => 'string',
+					'enum' => array( 'deleted', 'removed' ),
+				),
 			),
 		);
 
