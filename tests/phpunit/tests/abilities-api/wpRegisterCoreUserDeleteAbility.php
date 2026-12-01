@@ -28,16 +28,14 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * @since 7.3.0
 	 *
 	 * @param mixed $user_id  The user ID.
-	 * @param mixed $reassign The reassign value, or null to send none.
+	 * @param mixed $reassign Optional. The reassign value. Default null, which reassigns nothing.
 	 * @return array<string, mixed> The input.
 	 */
-	private function delete_input( $user_id, $reassign ): array {
-		$input = array( 'where' => array( 'id' => $user_id ) );
-		if ( null !== $reassign ) {
-			$input['reassign'] = $reassign;
-		}
-
-		return $input;
+	private function delete_input( $user_id, $reassign = null ): array {
+		return array(
+			'where'    => array( 'id' => $user_id ),
+			'reassign' => $reassign,
+		);
 	}
 
 	/**
@@ -174,7 +172,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 			'properties'           => array(
 				'where'    => $this->get_where_schema(),
 				'reassign' => array(
-					'type'    => array( 'integer', 'boolean' ),
+					'type'    => array( 'integer', 'null' ),
 					'minimum' => 1,
 				),
 			),
@@ -222,11 +220,11 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
-		$this->assertSame( $this->get_success_output(), $this->run_ability( $this->delete_input( $user_id, false ) ), 'The output should give the outcome.' );
+		$this->assertSame( $this->get_success_output(), $this->run_ability( $this->delete_input( $user_id ) ), 'The output should give the outcome.' );
 		$this->assert_user_gone( $user_id, 'Deleting a user' );
 		$this->assertSame( array(), $this->get_mails(), 'No mail should be sent.' );
 
-		$this->assert_core_error( $this->run_ability( $this->delete_input( $user_id, false ) ), 'user_not_found', 'Deleting the same user again' );
+		$this->assert_core_error( $this->run_ability( $this->delete_input( $user_id ) ), 'user_not_found', 'Deleting the same user again' );
 	}
 
 	/**
@@ -235,18 +233,14 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
-	 *
-	 * @dataProvider data_no_reassignment
-	 *
-	 * @param mixed $reassign The reassign value.
 	 */
-	public function test_deletes_without_reassigning( $reassign ): void {
+	public function test_deletes_without_reassigning(): void {
 		$target = $this->create_target_with_content( 'uwtnoreassign' );
 
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
-		$this->assertSame( $this->get_success_output(), $this->run_ability( $this->delete_input( $target['user'], $reassign ) ), 'The user should be deleted.' );
+		$this->assertSame( $this->get_success_output(), $this->run_ability( $this->delete_input( $target['user'] ) ), 'The user should be deleted.' );
 		$this->assert_user_gone( $target['user'], 'Deleting without reassigning' );
 
 		if ( is_multisite() ) {
@@ -263,18 +257,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 			$this->assertSame( 'trash', $this->get_stored_post( $target['post'] )['status'] ?? null, 'The post should go to the trash.' );
 			$this->assertNull( $this->get_stored_link_owner( $target['link'] ), 'The link should be deleted.' );
 		}
-	}
-
-	/**
-	 * Returns the values that reassign nothing.
-	 *
-	 * @return array<string, array{reassign: mixed}> The reassign values.
-	 */
-	public static function data_no_reassignment(): array {
-		return array(
-			'false'         => array( false ),
-			'false as text' => array( 'false' ),
-		);
 	}
 
 	/**
@@ -315,7 +297,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 			$this->get_stored_post( $post_id ),
 			'The content should be stored for the user before the call.'
 		);
-		$this->assertSame( array( 'outcome' => 'deleted' ), $this->run_ability( $this->delete_input( $user_id, false ) ), 'The user should be deleted.' );
+		$this->assertSame( array( 'outcome' => 'deleted' ), $this->run_ability( $this->delete_input( $user_id ) ), 'The user should be deleted.' );
 		$this->assertFalse( $this->user_row_exists( $user_id ), 'The user row should be gone.' );
 
 		$stored = $this->get_stored_post( $post_id );
@@ -409,7 +391,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 *
 	 * @param mixed $reassign        The reassign value; `missing`, `target` and `outsider`
 	 *                               stand for an ID of no user, the target and a user of
-	 *                               another site, and null sends none.
+	 *                               another site.
 	 * @param bool  $skip_validation Whether to skip schema validation.
 	 */
 	public function test_refuses_an_unusable_reassign_value( $reassign, bool $skip_validation ): void {
@@ -425,9 +407,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		}
 
 		$input = $this->delete_input( $target['user'], $reassign );
-		if ( null === $reassign && $skip_validation ) {
-			$input['reassign'] = null;
-		}
 		if ( $skip_validation ) {
 			$this->skip_input_validation();
 		}
@@ -459,11 +438,8 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 */
 	public static function data_unusable_reassign_values(): array {
 		$rows = array(
-			'true'                         => array( true, false ),
-			'true as text'                 => array( 'true', false ),
 			'ID of no user'                => array( 'missing', false ),
 			'the user being deleted'       => array( 'target', false ),
-			'null, validation skipped'     => array( null, true ),
 			'zero, validation skipped'     => array( 0, true ),
 			'negative, validation skipped' => array( -1, true ),
 		);
@@ -488,9 +464,12 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
+		$input = $this->delete_input( $user_id );
+		unset( $input['reassign'] );
+
 		$before = $this->snapshot();
 
-		$this->assert_value_error( $this->run_ability( $this->delete_input( $user_id, null ) ), 'user_invalid_reassign', 'reassign', 'Deleting without reassign', self::ERRORS['user_invalid_reassign'][1] );
+		$this->assert_value_error( $this->run_ability( $input ), 'user_invalid_reassign', 'reassign', 'Deleting without reassign', self::ERRORS['user_invalid_reassign'][1] );
 		$this->assert_unchanged( $before, 'Deleting without reassign' );
 	}
 
@@ -527,32 +506,36 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	public static function data_inputs_the_schema_refuses(): array {
 		$where = array( 'id' => 'target' );
 		$rows  = array(
-			'no where'    => array( array( 'reassign' => false ) ),
+			'no where'    => array( array( 'reassign' => null ) ),
 			'no reassign' => array( array( 'where' => $where ) ),
 			'ID of zero'  => array(
 				array(
 					'where'    => array( 'id' => 0 ),
-					'reassign' => false,
+					'reassign' => null,
 				),
 			),
 			'unknown key' => array(
 				array(
 					'where'    => $where,
-					'reassign' => false,
+					'reassign' => null,
 					'force'    => true,
 				),
 			),
 		);
 
 		$values = array(
-			'zero'         => 0,
-			'zero as text' => '0',
-			'empty text'   => '',
-			'negative'     => -1,
-			'fraction'     => 7.5,
-			'text'         => 'abc',
-			'null'         => null,
-			'list'         => array( 1 ),
+			'zero'          => 0,
+			'zero as text'  => '0',
+			'empty text'    => '',
+			'negative'      => -1,
+			'fraction'      => 7.5,
+			'text'          => 'abc',
+			'false'         => false,
+			'false as text' => 'false',
+			'true'          => true,
+			'true as text'  => 'true',
+			'null as text'  => 'null',
+			'list'          => array( 1 ),
 		);
 		foreach ( $values as $label => $value ) {
 			$rows[ "reassign {$label}" ] = array(
@@ -584,7 +567,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 
 		$before = $this->snapshot();
 
-		$this->assert_refused( $this->run_ability( $this->delete_input( $user_id, false ) ), 'Deleting without the capability' );
+		$this->assert_refused( $this->run_ability( $this->delete_input( $user_id ) ), 'Deleting without the capability' );
 		$this->assert_unchanged( $before, 'Deleting without the capability' );
 	}
 
@@ -622,7 +605,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error( $callbacks['execute_callback']( $this->delete_input( $user_id, false ) ), 'user_cannot_delete', 'Deleting behind the gate' );
+		$this->assert_core_error( $callbacks['execute_callback']( $this->delete_input( $user_id ) ), 'user_cannot_delete', 'Deleting behind the gate' );
 		$this->assert_unchanged( $before, 'Deleting behind the gate' );
 	}
 
@@ -670,7 +653,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error( $callbacks['execute_callback']( $this->delete_input( $user_id, false ) ), 'user_cannot_delete', 'Deleting with the capability on the target only' );
+		$this->assert_core_error( $callbacks['execute_callback']( $this->delete_input( $user_id ) ), 'user_cannot_delete', 'Deleting with the capability on the target only' );
 		$this->assert_unchanged( $before, 'Deleting with the capability on the target only' );
 		$this->assertTrue( is_multisite() ? is_user_member_of_blog( $user_id, get_current_blog_id() ) : $this->user_row_exists( $user_id ), 'The target should stay.' );
 		$this->assertSame( 'publish', $this->get_stored_post( $target['post'] )['status'] ?? null, 'The post should not be trashed.' );
@@ -697,7 +680,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error( $this->run_ability( $this->delete_input( $id, false ) ), 'user_not_found', 'Deleting a user that does not exist' );
+		$this->assert_core_error( $this->run_ability( $this->delete_input( $id ) ), 'user_not_found', 'Deleting a user that does not exist' );
 		$this->assert_unchanged( $before, 'Deleting a user that does not exist' );
 	}
 
@@ -742,7 +725,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error( $this->run_ability( $this->delete_input( $user_id, false ) ), 'user_cannot_delete', 'Deleting a user the capability filter protects' );
+		$this->assert_core_error( $this->run_ability( $this->delete_input( $user_id ) ), 'user_cannot_delete', 'Deleting a user the capability filter protects' );
 		$this->assert_unchanged( $before, 'Deleting a user the capability filter protects' );
 	}
 
@@ -761,7 +744,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
-		$this->assertSame( array( 'outcome' => 'deleted' ), $this->run_ability( $this->delete_input( self::$user_ids['manager'], false ) ), 'The administrator should delete themself.' );
+		$this->assertSame( array( 'outcome' => 'deleted' ), $this->run_ability( $this->delete_input( self::$user_ids['manager'] ) ), 'The administrator should delete themself.' );
 		$this->assertFalse( $this->user_row_exists( self::$user_ids['manager'] ), 'The administrator should be deleted.' );
 	}
 
@@ -785,7 +768,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$this->register_abilities();
 
 		$before = $this->snapshot();
-		$result = $this->run_ability( $this->delete_input( $user_id, false ) );
+		$result = $this->run_ability( $this->delete_input( $user_id ) );
 
 		if ( $allowed ) {
 			$this->assertSame( array( 'outcome' => 'removed' ), $result, 'The super admin should remove themself.' );
@@ -826,7 +809,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$this->login_as( 'administrator' );
 		$this->register_abilities();
 
-		$this->assertSame( array( 'outcome' => 'removed' ), $this->run_ability( $this->delete_input( $user_id, false ) ), 'The super admin should be removed from the site.' );
+		$this->assertSame( array( 'outcome' => 'removed' ), $this->run_ability( $this->delete_input( $user_id ) ), 'The super admin should be removed from the site.' );
 		$this->assert_user_gone( $user_id, 'Removing a super admin' );
 		$this->assertTrue( is_super_admin( $user_id ), 'The user should stay a super admin.' );
 		$this->assertTrue( is_user_member_of_blog( $user_id, self::$site_id ), 'The user should stay a member of the other site.' );
@@ -854,7 +837,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error( $this->run_ability( $this->delete_input( self::$user_ids[ $target ], false ) ), 'user_not_found', 'Deleting a user of another site' );
+		$this->assert_core_error( $this->run_ability( $this->delete_input( self::$user_ids[ $target ] ) ), 'user_not_found', 'Deleting a user of another site' );
 		$this->assert_unchanged( $before, 'Deleting a user of another site' );
 	}
 
@@ -899,7 +882,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
-		$this->assert_core_error( $this->run_ability( $this->delete_input( $user_id, false ) ), 'user_delete_failed', 'Deleting a user whose row stays' );
+		$this->assert_core_error( $this->run_ability( $this->delete_input( $user_id ) ), 'user_delete_failed', 'Deleting a user whose row stays' );
 		$this->assertTrue( $this->user_row_exists( $user_id ), 'The user should still exist.' );
 	}
 
@@ -930,7 +913,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
-		$this->assert_core_error( $this->run_ability( $this->delete_input( $user_id, false ) ), 'user_delete_failed', 'Removing a user whose membership stays' );
+		$this->assert_core_error( $this->run_ability( $this->delete_input( $user_id ) ), 'user_delete_failed', 'Removing a user whose membership stays' );
 		$this->assertTrue( is_user_member_of_blog( $user_id, get_current_blog_id() ), 'The user should still be a member.' );
 	}
 
@@ -963,7 +946,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
-		$this->assertSame( $this->get_success_output(), $this->run_ability( $this->delete_input( $user_id, false ) ), 'The user should be deleted.' );
+		$this->assertSame( $this->get_success_output(), $this->run_ability( $this->delete_input( $user_id ) ), 'The user should be deleted.' );
 		$this->assertSame( array( self::$user_ids['manager'] ), $current_users, 'The core action should fire once, as the caller.' );
 		$this->assertSame( 0, $other, 'The hook of the other ways of deleting users should not fire.' );
 	}
