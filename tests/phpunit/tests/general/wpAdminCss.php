@@ -38,7 +38,7 @@ class Tests_General_WpAdminCss extends WP_UnitTestCase {
 			esc_url( wp_admin_css_uri( $file ) )
 		);
 
-		$this->assertSame( $expected, get_echo( 'wp_admin_css', array( $file ) ) );
+		$this->assertEqualHTML( $expected, get_echo( 'wp_admin_css', array( $file ) ) );
 		$this->assertFalse( wp_style_is( $file, 'enqueued' ) );
 	}
 
@@ -49,11 +49,14 @@ class Tests_General_WpAdminCss extends WP_UnitTestCase {
 	 */
 	public function test_wp_admin_css_force_echo_prints_registered_handle() {
 		$handle = 'force-echo-admin-css-66831';
-		wp_register_style( $handle, '/force-echo-admin-css-66831.css' );
+		$src    = '/force-echo-admin-css-66831.css';
+		wp_register_style( $handle, $src );
 
 		$output = get_echo( 'wp_admin_css', array( $handle, true ) );
 
-		$this->assertStringContainsString( 'force-echo-admin-css-66831.css', $output );
+		$processor = new WP_HTML_Tag_Processor( $output );
+		$this->assertTrue( $processor->next_tag( array( 'tag_name' => 'LINK' ) ) );
+		$this->assertStringContainsString( $src, (string) $processor->get_attribute( 'href' ) );
 		$this->assertTrue( wp_style_is( $handle, 'done' ) );
 	}
 
@@ -64,14 +67,17 @@ class Tests_General_WpAdminCss extends WP_UnitTestCase {
 	 */
 	public function test_wp_admin_css_prints_registered_handle_after_styles_printed() {
 		$handle = 'late-admin-css-66831';
-		wp_register_style( $handle, '/late-admin-css-66831.css' );
+		$src    = '/late-admin-css-66831.css';
+		wp_register_style( $handle, $src );
 
 		remove_action( 'wp_print_styles', 'print_emoji_styles' );
 		do_action( 'wp_print_styles' );
 
 		$output = get_echo( 'wp_admin_css', array( $handle ) );
 
-		$this->assertStringContainsString( 'late-admin-css-66831.css', $output, 'The style should be printed immediately.' );
+		$processor = new WP_HTML_Tag_Processor( $output );
+		$this->assertTrue( $processor->next_tag( array( 'tag_name' => 'LINK' ) ), 'The style link should be printed immediately.' );
+		$this->assertStringContainsString( $src, (string) $processor->get_attribute( 'href' ), 'The style href should contain the registered stylesheet.' );
 		$this->assertTrue( wp_style_is( $handle, 'done' ), 'The style should be marked as done.' );
 	}
 
