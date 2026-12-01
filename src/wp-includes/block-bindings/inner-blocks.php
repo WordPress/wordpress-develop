@@ -1,13 +1,9 @@
 <?php
 /**
  * Inner blocks bindings: a block bindings source supplies the inner blocks of a
- * block, through `metadata.bindings.innerBlocks`.
- *
- * Block markup replaces the fallback inner blocks, the ones saved inside the
- * block. An empty string leaves the block empty. Any other value renders the
- * fallback inner blocks. The Group and Column blocks support it, through
- * `get_block_bindings_supported_attributes()`, and other blocks opt in through
- * the `block_bindings_supported_attributes` filter.
+ * block through `metadata.bindings.innerBlocks`. Block markup replaces the
+ * fallback inner blocks, an empty string leaves the block empty, and any other
+ * value renders the fallback inner blocks.
  *
  * @since 7.3.0
  * @package WordPress
@@ -46,9 +42,8 @@ function _block_bindings_is_inner_blocks_value( $value ) {
  * Stops tracking a bound block, and the ones rendering inside it, once it has
  * rendered.
  *
- * A block that throws never reaches this filter and stays tracked. If something
- * catches the exception, later bound blocks count as nested for the rest of the
- * page load. Nothing loops or renders unsanitized because of it.
+ * A block that throws stays tracked. If something catches the exception, later
+ * bound blocks count as nested for the rest of the page load.
  *
  * @since 7.3.0
  * @access private
@@ -104,7 +99,7 @@ function _block_bindings_parse_bound_inner_blocks( $markup, $source_name, $sourc
 	 * @param array    $source_args    The arguments of the binding.
 	 * @param WP_Block $block_instance The block whose inner blocks the source supplies.
 	 */
-	if ( apply_filters( 'block_bindings_sanitize_inner_blocks', true, $source_name, $source_args, $block_instance ) ) {
+	if ( false !== apply_filters( 'block_bindings_sanitize_inner_blocks', true, $source_name, $source_args, $block_instance ) ) {
 		$markup = wp_kses_post( $markup );
 	}
 	if ( $wp_embed instanceof WP_Embed ) {
@@ -192,17 +187,13 @@ function _block_bindings_get_inner_content_with_slots( $inner_content, $count ) 
 /**
  * Replaces the inner blocks of a bound block with the ones its source supplies.
  *
- * Runs last on the value `WP_Block::process_block_bindings()` resolves for
- * `innerBlocks`, and returns null so it never becomes an attribute. Only the
- * block's own binding counts, not the one `__default` expands to.
+ * Runs last on the `innerBlocks` value and returns null, so it never becomes an
+ * attribute. Only the block's own binding counts, not the one `__default`
+ * expands to.
  *
- * The block renders its fallback inner blocks when the inner blocks supplied
- * for the same source call are rendering, so sources that supply each other's
- * markup can't loop forever. A source call is the source, the arguments of the
- * binding, the context the source uses, and the name and attributes of the
- * block, with its keys sorted. Other nested bindings resolve, up to 100 bound
- * blocks inside the outermost one, since a value could otherwise ask for itself
- * again with other arguments in every order.
+ * A binding whose source call (source, arguments, used context, block name and
+ * attributes) is already rendering renders its fallback inner blocks, so sources
+ * can't loop forever. Other nested bindings stop at 100 per outermost block.
  *
  * @since 7.3.0
  * @access private
