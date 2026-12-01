@@ -132,10 +132,9 @@ function normalizeOptionsForComparison( options ) {
 		Object.entries( options ).map( ( [ name, value ] ) => {
 			if (
 				NUMERIC_READING_OPTIONS.has( name ) &&
-				( typeof value === 'number' ||
-					( typeof value === 'string' && /^\d+$/.test( value ) ) )
+				typeof value === 'number'
 			) {
-				return [ name, Number( value ) ];
+				return [ name, String( value ) ];
 			}
 			return [ name, value ];
 		} )

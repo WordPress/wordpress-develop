@@ -43,7 +43,11 @@ test.describe( 'Settings -> Reading', { lock: READING_SETTINGS }, () => {
 		page,
 		siteOptions,
 	} ) => {
-		await siteOptions.set( { blog_public: '1' } );
+		await siteOptions.set( {
+			blog_public: '1',
+			posts_per_page: '10',
+			posts_per_rss: '10',
+		} );
 
 		await admin.visitAdminPage( 'options-reading.php' );
 
