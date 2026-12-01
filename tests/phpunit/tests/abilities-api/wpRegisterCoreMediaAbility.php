@@ -651,26 +651,51 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	}
 
 	/**
-	 * A media type and a MIME type together select the attachments that match either.
+	 * Data provider for test_media_type_and_mime_type_together_must_both_match().
+	 *
+	 * @return array<string, array{0: list<string>, 1: list<string>, 2: list<string>}>
+	 */
+	public static function data_media_type_and_mime_type_together(): array {
+		return array(
+			'MIME type of the media type'        => array( array( 'application' ), array( 'application/pdf' ), array( 'pdf' ) ),
+			'some MIME types of the media types' => array( array( 'image', 'audio' ), array( 'image/jpeg', 'application/pdf' ), array( 'unattached' ) ),
+			'MIME type in capitals'              => array( array( 'image' ), array( 'Image/JPEG', 'application/pdf' ), array( 'unattached' ) ),
+			'MIME type of another media type'    => array( array( 'audio' ), array( 'application/pdf' ), array() ),
+		);
+	}
+
+	/**
+	 * A media type and a MIME type together select the attachments that match both.
 	 *
 	 * @ticket 66719
+	 * @dataProvider data_media_type_and_mime_type_together
 	 * @since 7.3.0
+	 *
+	 * @param list<string> $media_types The media type filter.
+	 * @param list<string> $mime_types  The MIME type filter.
+	 * @param list<string> $expected    The keys of the attachments that should match.
 	 */
-	public function test_media_type_and_mime_type_together_are_a_union(): void {
+	public function test_media_type_and_mime_type_together_must_both_match( array $media_types, array $mime_types, array $expected ): void {
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$ids = $this->query_ids(
+		$result = $this->run_ability(
 			array(
 				'where' => array(
 					'ids'        => array( self::$post_ids['unattached'], self::$post_ids['pdf'], self::$post_ids['audio'] ),
-					'media_type' => array( 'audio' ),
-					'mime_type'  => array( 'application/pdf' ),
+					'media_type' => $media_types,
+					'mime_type'  => $mime_types,
 				),
 			)
 		);
 
-		$this->assertSameSets( array( self::$post_ids['pdf'], self::$post_ids['audio'] ), $ids, 'Either filter should select an attachment.' );
+		$this->assertIsArray( $result, 'The query should succeed.' );
+		$this->assertSameSets(
+			array_map( static fn( string $key ): int => self::$post_ids[ $key ], $expected ),
+			wp_list_pluck( $result['items'], 'id' ),
+			'Only the attachments that match both filters should be selected.'
+		);
+		$this->assertSame( count( $expected ), $result['pagination']['total'], 'The total should count only the attachments that match both filters.' );
 	}
 
 	/**

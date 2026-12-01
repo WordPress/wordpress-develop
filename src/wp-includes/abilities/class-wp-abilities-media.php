@@ -411,10 +411,22 @@ final class WP_Abilities_Media {
 
 		/*
 		 * A MIME type is a full type without wildcards, so it is matched exactly. A media
-		 * type group, such as `image`, matches every type of that group. With both filters,
-		 * an attachment matches when it matches either.
+		 * type, such as `image`, matches every type of that group. An attachment must match
+		 * both filters, so with both only the MIME types of the given media types are kept,
+		 * and when none is left, nothing matches.
 		 */
-		$mime_types = array_merge( $where['media_type'] ?? array(), $where['mime_type'] ?? array() );
+		$mime_types = $where['mime_type'] ?? $where['media_type'] ?? array();
+		if ( isset( $where['media_type'], $where['mime_type'] ) ) {
+			$media_types = $where['media_type'];
+			$mime_types  = array_filter(
+				$mime_types,
+				static fn( $mime_type ): bool => in_array( strtolower( explode( '/', (string) $mime_type, 2 )[0] ), $media_types, true )
+			);
+
+			if ( empty( $mime_types ) ) {
+				return $this->prepare_query_output( array(), 0, 0 );
+			}
+		}
 		if ( ! empty( $mime_types ) ) {
 			$query_args['post_mime_type'] = array_values( array_unique( $mime_types ) );
 		}
@@ -1955,7 +1967,7 @@ final class WP_Abilities_Media {
 								'type'    => 'string',
 								'pattern' => '^[-.a-zA-Z0-9]+/[-.+a-zA-Z0-9]+$',
 							),
-							'description' => __( 'Filter by one or more exact MIME types, such as `image/jpeg`. Wildcards are not supported. With `media_type`, an attachment matches when it matches either filter.' ),
+							'description' => __( 'Filter by one or more exact MIME types, such as `image/jpeg`. Wildcards are not supported. With `media_type`, a MIME type of another media type matches nothing.' ),
 						),
 						'post'       => array(
 							'type'        => 'integer',
