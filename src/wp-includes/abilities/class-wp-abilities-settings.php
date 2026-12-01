@@ -653,8 +653,6 @@ final class WP_Abilities_Settings {
 	 * also left out.
 	 *
 	 * @since 7.2.0
-	 * @since 7.3.0 Renamed from get_settings_get_output_schema(). Added the `$settings` and
-	 *              `$description` parameters.
 	 *
 	 * @param array<string, array{option: string, group: string, default: mixed, schema: array<string, mixed>}> $settings    Exposed settings the ability can return, keyed by exposed name.
 	 * @param string                                                                                              $description The description of the output.
