@@ -120,7 +120,7 @@ final class WP_Abilities_Media {
 						'items'      => array(
 							'type'        => 'array',
 							'items'       => $item_schema,
-							'description' => __( 'The readable attachments on the requested page, newest first. Can hold fewer attachments than `per_page`, because the totals can count matching attachments the current user cannot read.' ),
+							'description' => __( 'The readable attachments on the requested page, newest first. Can be empty even when `pagination.total` is not zero, because the totals can count matching attachments the current user cannot read. Read every page up to `pagination.total_pages` instead of stopping at an empty page.' ),
 						),
 						'pagination' => array(
 							'type'                 => 'object',
@@ -129,11 +129,11 @@ final class WP_Abilities_Media {
 							'properties'           => array(
 								'total'       => array(
 									'type'        => 'integer',
-									'description' => __( 'Total number of attachments matching the query, across all pages.' ),
+									'description' => __( 'Total number of attachments matching the underlying query, across all pages. May exceed the number of returned attachments when row-level permission checks withhold some of them.' ),
 								),
 								'total_pages' => array(
 									'type'        => 'integer',
-									'description' => __( 'Total number of pages for the query.' ),
+									'description' => __( 'Total number of query result pages available for the underlying query. May include pages whose rows are withheld by row-level permission checks.' ),
 								),
 							),
 							'description'          => __( 'The totals of the query, across all pages.' ),
@@ -357,18 +357,29 @@ final class WP_Abilities_Media {
 		$where            = $input['where'] ?? array();
 		$post_type_object = get_post_type_object( 'attachment' );
 
-		$statuses = $where['status'] ?? array( 'inherit' );
-		foreach ( $statuses as $status ) {
-			$can_use_status = 'inherit' === $status
-				|| ( 'private' === $status && current_user_can( $post_type_object->cap->read_private_posts ) )
-				|| current_user_can( $post_type_object->cap->edit_posts );
-			if ( ! $can_use_status ) {
-				return new WP_Error(
-					'media_cannot_filter_by_status',
-					__( 'Sorry, you are not allowed to filter media by this status.' ),
-					array( 'status' => rest_authorization_required_code() )
-				);
+		if ( isset( $where['status'] ) ) {
+			$statuses = $where['status'];
+			foreach ( $statuses as $status ) {
+				$can_use_status = 'inherit' === $status
+					|| ( 'private' === $status && current_user_can( $post_type_object->cap->read_private_posts ) )
+					|| current_user_can( $post_type_object->cap->edit_posts );
+				if ( ! $can_use_status ) {
+					return new WP_Error(
+						'media_cannot_filter_by_status',
+						__( 'Sorry, you are not allowed to filter media by this status.' ),
+						array( 'status' => rest_authorization_required_code() )
+					);
+				}
 			}
+		} elseif ( array_key_exists( 'ids', $where ) || array_key_exists( 'slugs', $where ) ) {
+			/*
+			 * A query that names its attachments also covers the private ones. The `readable`
+			 * permission below limits them to those the current user can read, such as their
+			 * own, so `private` needs no capability here.
+			 */
+			$statuses = array( 'inherit', 'private' );
+		} else {
+			$statuses = array( 'inherit' );
 		}
 
 		/*
@@ -1078,7 +1089,8 @@ final class WP_Abilities_Media {
 	 * A post is readable when it is published or the current user can read it, when its
 	 * status is public, or when it inherits its status: then from its parent, whose post
 	 * type must have `show_in_abilities` on and which must pass this check itself, or, without
-	 * a parent or with one that no longer exists, as readable.
+	 * a parent or with one that no longer exists, as readable. The parent's post type and
+	 * status only matter when the current user cannot read the post itself.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1282,16 +1294,22 @@ final class WP_Abilities_Media {
 			}
 
 			if ( rest_is_field_included( 'source_url', $fields ) ) {
-				$source_url = wp_get_attachment_url( $post->ID );
-				if ( $source_url ) {
-					$data['source_url'] = $source_url;
-				}
+				$source_url         = wp_get_attachment_url( $post->ID );
+				$data['source_url'] = $source_url ? $source_url : null;
 			}
 
-			$file_path = '';
+			/*
+			 * The file name and the file size describe the same file: the original upload.
+			 * For a large image, the attached file is a scaled copy, and the stored size is
+			 * that copy's, so the size is then read from the original file instead.
+			 */
+			$file_path   = '';
+			$is_attached = true;
 			if ( rest_is_field_included( 'filename', $fields ) || rest_is_field_included( 'filesize', $fields ) ) {
 				$original_path = wp_get_original_image_path( $post->ID );
-				$file_path     = $original_path ? $original_path : get_attached_file( $post->ID );
+				$attached_path = get_attached_file( $post->ID );
+				$file_path     = $original_path ? $original_path : $attached_path;
+				$is_attached   = $file_path === $attached_path;
 				if ( $file_path && rest_is_field_included( 'filename', $fields ) ) {
 					$data['filename'] = wp_basename( $file_path );
 				}
@@ -1303,7 +1321,7 @@ final class WP_Abilities_Media {
 				$metadata = is_array( $metadata ) ? $metadata : array();
 			}
 			if ( rest_is_field_included( 'filesize', $fields ) ) {
-				if ( isset( $metadata['filesize'] ) && is_numeric( $metadata['filesize'] ) && $metadata['filesize'] > 0 ) {
+				if ( $is_attached && isset( $metadata['filesize'] ) && is_numeric( $metadata['filesize'] ) && $metadata['filesize'] > 0 ) {
 					$data['filesize'] = (int) $metadata['filesize'];
 				} elseif ( $file_path && is_readable( $file_path ) ) {
 					$data['filesize'] = wp_filesize( $file_path );
@@ -1359,12 +1377,21 @@ final class WP_Abilities_Media {
 						}
 					}
 
+					/*
+					 * For a file that is not an image, such as a PDF, the full size is its
+					 * preview image, so it takes the MIME type stored for that preview.
+					 */
 					$full = ! empty( $stored_sizes ) && $can_look_up( 'full' ) ? wp_get_attachment_image_src( $post->ID, 'full' ) : false;
 					if ( $full && '' !== $post->post_mime_type ) {
+						$full_mime_type = $post->post_mime_type;
+						if ( ! wp_attachment_is_image( $post->ID ) && ! empty( $stored_sizes['full']['mime-type'] ) && is_string( $stored_sizes['full']['mime-type'] ) ) {
+							$full_mime_type = $stored_sizes['full']['mime-type'];
+						}
+
 						$sizes['full'] = array(
 							'width'      => (int) $full[1],
 							'height'     => (int) $full[2],
-							'mime_type'  => $post->post_mime_type,
+							'mime_type'  => $full_mime_type,
 							'source_url' => $full[0],
 						);
 					}
@@ -1609,7 +1636,7 @@ final class WP_Abilities_Media {
 		 */
 		$date = ( $gmt ? $datetime->setTimezone( new DateTimeZone( 'UTC' ) ) : $datetime )->format( 'c' );
 
-		return rest_parse_date( $date ) ? $date : null;
+		return false !== rest_parse_date( $date ) ? $date : null;
 	}
 
 	/**
@@ -1744,9 +1771,9 @@ final class WP_Abilities_Media {
 					'description' => __( 'The MIME type of the file.' ),
 				),
 				'source_url'    => array(
-					'type'        => 'string',
+					'type'        => array( 'string', 'null' ),
 					'format'      => 'uri',
-					'description' => __( 'The URL of the file. Left out when the attachment has no file.' ),
+					'description' => __( 'The URL of the file, or null when WordPress has no URL for it.' ),
 				),
 				'filename'      => array(
 					'type'        => 'string',
@@ -1754,7 +1781,7 @@ final class WP_Abilities_Media {
 				),
 				'filesize'      => array(
 					'type'        => 'integer',
-					'description' => __( 'The size of the file in bytes. Left out when it is not known.' ),
+					'description' => __( 'The size in bytes of the original file, the file `filename` names. Left out when it is not known.' ),
 				),
 				'media_details' => array(
 					'type'                 => 'object',
@@ -1910,7 +1937,7 @@ final class WP_Abilities_Media {
 								'type' => 'string',
 								'enum' => self::STATUSES,
 							),
-							'description' => __( 'Filter by one or more statuses. Defaults to `inherit`, the status of every attachment that is neither private nor trashed. `private` requires the capability to read private posts or to edit posts, and `trash` the capability to edit posts.' ),
+							'description' => __( 'Filter by one or more statuses. Defaults to `inherit`, the status of every attachment that is neither private nor trashed, or, when `ids` or `slugs` is given, to `inherit` and the private attachments the current user can read, such as their own. Asking for `private` requires the capability to read private posts or to edit posts, and `trash` the capability to edit posts.' ),
 						),
 						'media_type' => array(
 							'type'        => 'array',
@@ -1935,7 +1962,7 @@ final class WP_Abilities_Media {
 						'post'       => array(
 							'type'        => 'integer',
 							'minimum'     => 0,
-							'description' => __( 'Filter by the ID of the post the attachments are attached to. Use 0 for unattached attachments.' ),
+							'description' => __( 'Filter by the ID of the post the attachments are attached to, as stored. The post itself is not checked, so the attachments of a post the current user cannot read count in `pagination.total` but are not listed. Use 0 for unattached attachments.' ),
 						),
 						'author'     => array(
 							'type'                 => 'object',
