@@ -624,7 +624,8 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 		$names = array_values( array_filter( self::FIELDS, static fn( string $field ): bool => ! str_contains( $field, '.' ) ) );
 
 		$this->assert_object_schema( $schema, array( 'id' ), $names, 'The item schema' );
-		$this->assertSame( array( 'image', 'file' ), $schema['properties']['media_type']['enum'] ?? null, 'The media_type field should be image or file.' );
+		$this->assertSame( 'string', $schema['properties']['media_type']['type'] ?? null, 'The media_type field should be a string.' );
+		$this->assertArrayNotHasKey( 'enum', $schema['properties']['media_type'] ?? array(), 'The media_type field should accept any media type.' );
 		$this->assertSame( array( 'string', 'null' ), $schema['properties']['date']['properties']['gmt']['type'] ?? null, 'A date should be nullable.' );
 		$this->assertSame( array( 'width', 'height', 'mime_type', 'source_url' ), $schema['properties']['media_details']['properties']['sizes']['additionalProperties']['required'] ?? null, 'A size should require its four keys.' );
 	}

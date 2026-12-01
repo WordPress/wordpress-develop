@@ -1555,7 +1555,68 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 		$this->assertSame( 'application/pdf', $pdf['mime_type'], 'The MIME type should be the stored one.' );
 		$this->assertSame( '', $pdf['alt_text'], 'A missing alt text should be an empty string.' );
 		$this->assertSame( 0, $pdf['post'], 'An unattached attachment should have the post 0.' );
-		$this->assertSame( 'file', $pdf['media_type'], 'A PDF should have the media type file.' );
+		$this->assertSame( 'application', $pdf['media_type'], 'A PDF should have the media type application.' );
+	}
+
+	/**
+	 * Data provider for test_media_type_is_the_part_of_the_mime_type_before_the_slash().
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}>
+	 */
+	public static function data_stored_mime_types(): array {
+		return array(
+			'SVG image'               => array( 'image/svg+xml', 'mdt-type-logo.svg', 'image' ),
+			'image without a file'    => array( 'image/jpeg', '', 'image' ),
+			'type stored in capitals' => array( 'Image/PNG', 'mdt-type-capitals.png', 'image' ),
+			'video'                   => array( 'video/mp4', 'mdt-type-clip.mp4', 'video' ),
+			'type outside the filter' => array( 'font/woff2', 'mdt-type-font.woff2', 'font' ),
+			'type without a slash'    => array( 'import', 'mdt-type-import.xml', 'import' ),
+			'no type'                 => array( '', 'mdt-type-none.bin', '' ),
+		);
+	}
+
+	/**
+	 * The media type is the part of the stored MIME type before the slash, in lowercase, and
+	 * a media type the filter lists finds the attachment again.
+	 *
+	 * @ticket 66719
+	 * @dataProvider data_stored_mime_types
+	 * @since 7.3.0
+	 *
+	 * @param string $mime_type  The stored MIME type.
+	 * @param string $file       The stored file, or an empty string for none.
+	 * @param string $media_type The expected media type.
+	 */
+	public function test_media_type_is_the_part_of_the_mime_type_before_the_slash( string $mime_type, string $file, string $media_type ): void {
+		$id = self::factory()->attachment->create_object(
+			array(
+				'file'           => '' === $file ? '' : '2026/01/' . $file,
+				'post_mime_type' => $mime_type,
+			)
+		);
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$item = $this->query_item( $id, array( 'media_type', 'mime_type' ) );
+
+		$this->assertSame( $mime_type, $item['mime_type'], 'The MIME type should be the stored one.' );
+		$this->assertSame( $media_type, $item['media_type'], 'The media type should be the part of the MIME type before the slash.' );
+
+		if ( in_array( $media_type, array( 'application', 'audio', 'image', 'text', 'video' ), true ) ) {
+			$this->assertSame(
+				array( $id ),
+				$this->query_ids(
+					array(
+						'where' => array(
+							'ids'        => array( $id ),
+							'media_type' => array( $media_type ),
+						),
+					)
+				),
+				'The media type filter should find the attachment by its media type.'
+			);
+		}
 	}
 
 	/**

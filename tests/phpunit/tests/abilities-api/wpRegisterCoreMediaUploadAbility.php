@@ -1364,7 +1364,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 		$this->assertSameSets( self::DEFAULT_KEYS, array_keys( $result ), 'The item should hold the default fields.' );
 		$this->assertSame( 'inherit', $result['status'], 'The status should be inherit.' );
 		$this->assertSame( 'Press kit', $result['title']['rendered'], 'The title should be the one sent.' );
-		$this->assertSame( 'file', $result['media_type'], 'A PDF should have the media type file.' );
+		$this->assertSame( 'application', $result['media_type'], 'A PDF should have the media type application.' );
 		$this->assertSame( 'application/pdf', $result['mime_type'], 'The MIME type should be the one of the PDF.' );
 		$this->assertSame( wp_get_attachment_url( $id ), $result['source_url'], 'The source URL should be the attachment URL.' );
 		$this->assertSame( filesize( self::fixture( 'images/test-alpha.pdf' ) ), filesize( get_attached_file( $id ) ), 'The stored file should hold the decoded bytes.' );
@@ -1590,8 +1590,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 	 */
 	public static function data_files_that_are_not_images(): array {
 		return array(
-			'PDF'   => array( 'images/test-alpha.pdf', 'mdt-allowed.pdf', 'application/pdf' ),
-			'audio' => array( 'uploads/small-audio.mp3', 'mdt-allowed.mp3', 'audio/mpeg' ),
+			'PDF'   => array( 'images/test-alpha.pdf', 'mdt-allowed.pdf', 'application/pdf', 'application' ),
+			'audio' => array( 'uploads/small-audio.mp3', 'mdt-allowed.mp3', 'audio/mpeg', 'audio' ),
 		);
 	}
 
@@ -1604,9 +1604,10 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 	 *
 	 * @param string $file      The path inside the test data folder.
 	 * @param string $filename  The file name.
-	 * @param string $mime_type The expected MIME type.
+	 * @param string $mime_type  The expected MIME type.
+	 * @param string $media_type The expected media type.
 	 */
-	public function test_types_other_than_images_are_accepted( string $file, string $filename, string $mime_type ): void {
+	public function test_types_other_than_images_are_accepted( string $file, string $filename, string $mime_type, string $media_type ): void {
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
@@ -1614,7 +1615,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 
 		$this->assert_uploaded( $result, 'A file that is not an image' );
 		$this->assertSame( $mime_type, $result['mime_type'], 'The MIME type should be the stored one.' );
-		$this->assertSame( 'file', $result['media_type'], 'The media type should be file.' );
+		$this->assertSame( $media_type, $result['media_type'], 'The media type should be the part of the MIME type before the slash.' );
 	}
 
 	/**
