@@ -2795,7 +2795,7 @@ class WP_Theme_JSON {
 	 */
 	protected static function get_rotation_fit_content_ruleset( $selector, $declarations, $nodes, $block_name ) {
 		$rotate = array_column( $declarations, 'value', 'name' )['rotate'] ?? null;
-		if ( null === $rotate || wp_is_zero_rotation( $rotate ) ) {
+		if ( null === $rotate || _wp_is_zero_rotation( $rotate ) ) {
 			return '';
 		}
 

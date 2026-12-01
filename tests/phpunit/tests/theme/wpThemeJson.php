@@ -3480,7 +3480,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_get_stylesheet_does_not_fit_a_zero_rotation
 	 *
-	 * @covers ::wp_is_zero_rotation
+	 * @covers ::_wp_is_zero_rotation
 	 *
 	 * @param string $rotate Rotation value.
 	 */
