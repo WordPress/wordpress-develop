@@ -108,7 +108,7 @@ function wp_get_transform_classes_and_styles( $block_attributes ) {
 	// Lets the shared stylesheet fit a rotated block to its content.
 	if (
 		isset( $styles['declarations']['rotate'] ) &&
-		! wp_is_zero_rotation( $styles['declarations']['rotate'] )
+		! _wp_is_zero_rotation( $styles['declarations']['rotate'] )
 	) {
 		$classes_and_styles['class'] = 'has-rotation';
 	}
@@ -121,11 +121,12 @@ function wp_get_transform_classes_and_styles( $block_attributes ) {
  * which turns nothing.
  *
  * @since 7.3.0
+ * @access private
  *
  * @param mixed $rotate Rotation value.
  * @return bool Whether the rotation is a zero angle.
  */
-function wp_is_zero_rotation( $rotate ) {
+function _wp_is_zero_rotation( $rotate ) {
 	return is_string( $rotate ) && 1 === preg_match( '/^[+-]?(?:0+(?:\.0+)?|\.0+)(?:deg|grad|rad|turn)?$/iD', $rotate );
 }
 
