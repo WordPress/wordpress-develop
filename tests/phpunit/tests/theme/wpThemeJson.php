@@ -3415,7 +3415,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 		unregister_block_style( 'test/fit-content', 'tilted' );
 		unregister_block_type( 'test/fit-content' );
 
-		$fit_content = ':not(.alignwide):not(.alignfull):not(.is-layout-flex > *):not(.is-layout-grid > *)){width: fit-content;}';
+		$fit_content = ':not(.alignwide):not(.alignfull):not(.is-layout-flex > *):not(.is-layout-grid > *):not(.has-fit-text):not([style*="rotate:"])){width: fit-content;}';
 		$this->assertStringContainsString( ':root :where(.wp-block-test-fit-content){rotate: 15deg;}:root :where(.wp-block-test-fit-content' . $fit_content, $css );
 		$this->assertStringContainsString( '@media (width <= 480px){:root :where(.wp-block-test-fit-content){rotate: 5deg;}:root :where(.wp-block-test-fit-content' . $fit_content . '}', $css );
 		$this->assertStringContainsString( ':root :where(.wp-block-test-fit-content.is-style-tilted){rotate: -5deg;}:root :where(.wp-block-test-fit-content.is-style-tilted' . $fit_content, $css );
