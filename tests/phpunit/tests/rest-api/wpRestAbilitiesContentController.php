@@ -461,7 +461,7 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 
 	/**
 	 * Takes a snapshot of the stored content: the number of posts per type and status, the
-	 * number of meta rows and, when given, the row and meta of one post.
+	 * number of meta rows and term relationships, and, when given, the row and meta of one post.
 	 *
 	 * @since 7.3.0
 	 *
@@ -474,6 +474,7 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 		return array(
 			'posts'     => $wpdb->get_results( "SELECT post_type, post_status, COUNT(*) AS total FROM {$wpdb->posts} GROUP BY post_type, post_status ORDER BY post_type, post_status", ARRAY_A ),
 			'meta'      => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta}" ),
+			'terms'     => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->term_relationships}" ),
 			'post'      => $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d", $post_id ), ARRAY_A ),
 			'post_meta' => $wpdb->get_results( $wpdb->prepare( "SELECT meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d ORDER BY meta_id", $post_id ), ARRAY_A ),
 		);
@@ -483,7 +484,6 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	 * Create runs with POST and the input in a JSON body.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_create_runs_with_post_and_a_json_body(): void {
 		$response = $this->server->dispatch(
@@ -513,7 +513,6 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	 * Update runs with POST and the input in a JSON body.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_update_runs_with_post_and_a_json_body(): void {
 		$post_id = self::factory()->post->create( array( 'post_status' => 'draft' ) );
@@ -564,7 +563,6 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_permanent_query_string_values
-	 * @since 7.3.0
 	 *
 	 * @param string|null $permanent The value in the query string, or null when it is not sent.
 	 * @param string      $outcome   The expected outcome.
@@ -597,35 +595,6 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A `permanent` value in the query string that is not a boolean fails input validation, and
-	 * the post is unchanged.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_delete_with_a_permanent_value_that_is_not_a_boolean_returns_400(): void {
-		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
-
-		$before   = $this->snapshot( $post_id );
-		$response = $this->server->dispatch(
-			$this->write_request(
-				'DELETE',
-				'core/content-delete',
-				array(
-					'where'     => array(
-						'type' => 'post',
-						'id'   => (string) $post_id,
-					),
-					'permanent' => 'yes',
-				)
-			)
-		);
-
-		$this->assert_error_response( $response, 400, 'ability_invalid_input', 'A permanent value that is not a boolean' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'The post should not change.' );
-	}
-
-	/**
 	 * Returns write abilities with a method they do not take.
 	 *
 	 * @return array<string, array{0: string, 1: string}> The cases.
@@ -646,7 +615,6 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_wrong_methods_for_write_abilities
-	 * @since 7.3.0
 	 *
 	 * @param string $ability The ability name.
 	 * @param string $method  The HTTP method.
@@ -695,7 +663,6 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_users_refused_a_create
-	 * @since 7.3.0
 	 *
 	 * @param string $user   The user, `logged-out` or `subscriber`.
 	 * @param int    $status The expected status.
@@ -769,6 +736,15 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 				'code'    => 'content_invalid_attribute',
 				'params'  => array( 'data[parent]' => 'The parent attribute is only supported for hierarchical post types.' ),
 			),
+			'delete with a non-boolean permanent'   => array(
+				'ability' => 'core/content-delete',
+				'method'  => 'DELETE',
+				'input'   => array( 'permanent' => 'yes' ),
+				'post'    => 'published',
+				'user'    => 'administrator',
+				'status'  => 400,
+				'code'    => 'ability_invalid_input',
+			),
 			'trashing a trashed post'               => array(
 				'ability' => 'core/content-delete',
 				'method'  => 'DELETE',
@@ -784,13 +760,12 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	/**
 	 * A failing write request receives the error with its status and writes nothing.
 	 *
-	 * Input that fails the schema is rejected, an update of a post the user cannot edit is
-	 * refused before the ability runs, and the errors of the abilities reach the response with
-	 * their status and `params`.
+	 * Input that fails the schema is rejected, also a `permanent` value in the query string that
+	 * is not a boolean. An update of a post the user cannot edit is refused before the ability
+	 * runs, and the errors of the abilities reach the response with their status and `params`.
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_failing_write_requests
-	 * @since 7.3.0
 	 *
 	 * @param string                     $ability The ability name.
 	 * @param string                     $method  The HTTP method.

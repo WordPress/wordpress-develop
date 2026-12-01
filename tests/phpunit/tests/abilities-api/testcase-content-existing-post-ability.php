@@ -41,7 +41,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
-	protected static function create_shared_fixtures( WP_UnitTest_Factory $factory ): void {
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
 		foreach ( self::ROLES as $role ) {
 			self::$user_ids[ $role ] = $factory->user->create( array( 'role' => $role ) );
 		}
@@ -244,7 +244,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
-	 * Makes the shared pages the front page, the posts page and the privacy policy page of the site.
+	 * Makes the shared pages the front page, the posts page, and the privacy policy page of the site.
 	 *
 	 * @since 7.3.0
 	 */
@@ -339,10 +339,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 
 		$this->register_abilities();
 
-		$before = $this->snapshot( $post_id );
-
-		$this->assert_refused( $this->run_ability( $this->build_post_input( $post_id ) ), 'A logged-out user' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+		$this->assert_refused( $this->run_ability_that_writes_nothing( $this->build_post_input( $post_id ), $post_id ), 'A logged-out user' );
 	}
 
 	/**
@@ -430,7 +427,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 *
 	 * @param mixed $id The ID.
 	 */
-	public function test_id_that_is_not_a_whole_number_fails_input_validation( $id ): void {
+	public function test_id_that_is_not_a_whole_number_of_at_least_1_fails_input_validation( $id ): void {
 		$post_id = self::$post_ids['admin_post'];
 		$input   = $this->build_input(
 			array(
@@ -444,10 +441,10 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 
 		$before = $this->snapshot( $post_id );
 
-		$this->assert_not_found( $execute( $input ), 'A direct call with an ID that is not a whole number' );
+		$this->assert_not_found( $execute( $input ), 'A direct call with an ID that is not a whole number of at least 1' );
 		$this->assertSame( $before, $this->snapshot( $post_id ), 'The direct call should write nothing.' );
 
-		$this->assert_invalid_input( $input, $post_id, 'An ID that is not a whole number' );
+		$this->assert_invalid_input( $input, $post_id, 'An ID that is not a whole number of at least 1' );
 	}
 
 	/**
@@ -484,7 +481,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
-	 * A revision, an autosave, an attachment, a post of another exposed or non-exposed type and a
+	 * A revision, an autosave, an attachment, a post of another exposed or non-exposed type, and a
 	 * missing post are not found as a `post`, even by an administrator.
 	 *
 	 * @ticket 66706
@@ -499,10 +496,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 		$this->login_as( 'administrator' );
 		$this->register_abilities();
 
-		$before = $this->snapshot( $post_id );
-
-		$this->assert_not_found( $this->run_ability( $this->build_post_input( $post_id, 'post' ) ), 'A post that is not a post' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+		$this->assert_not_found( $this->run_ability_that_writes_nothing( $this->build_post_input( $post_id, 'post' ), $post_id ), 'A post that is not a post' );
 	}
 
 	/**
@@ -599,12 +593,10 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 		$first      = $this->run_ability( $this->build_post_input( $own_id ) );
 
 		$this->login_as( 'contributor' );
-		$other_before = $this->snapshot( $other_id );
-		$second       = $this->run_ability( $this->build_post_input( $other_id ) );
+		$second = $this->run_ability_that_writes_nothing( $this->build_post_input( $other_id ), $other_id, 'The second call should write nothing.' );
 
 		$this->assertIsArray( $first, 'The first call as the author should succeed.' );
 		$this->assertNotSame( $own_before, $this->snapshot( $own_id ), 'The first call should write the post.' );
 		$this->assert_refused( $second, 'The second call as a contributor' );
-		$this->assertSame( $other_before, $this->snapshot( $other_id ), 'The second call should write nothing.' );
 	}
 }
