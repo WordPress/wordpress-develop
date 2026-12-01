@@ -7,7 +7,7 @@
 		"url": "https://develop.svn.wordpress.org/trunk"
 	},
 	"gutenberg": {
-		"sha": "c5bdc7f4898ec98114cdccbe1cacec7a979b85cc",
+		"sha": "a696427564f13a703836208ddaa98773caa774e0",
 		"ghcrRepo": "WordPress/gutenberg/gutenberg-wp-develop-build"
 	},
 	"engines": {
