@@ -761,6 +761,8 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	/**
 	 * Tests that the `mime_type` filter matches the stored type, even when the
 	 * current user cannot upload files of that type.
+	 *
+	 * @ticket 66893
 	 */
 	public function test_get_items_mime_type_matches_type_the_user_cannot_upload() {
 		$html_id = self::factory()->attachment->create_object(
@@ -792,6 +794,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	/**
 	 * Tests that a `mime_type` filter that matches no attachment returns no items.
 	 *
+	 * @ticket 66893
 	 * @dataProvider data_get_items_mime_type_without_matches
 	 *
 	 * @param string $mime_type MIME type filter value.
@@ -830,6 +833,8 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	/**
 	 * Tests that a `mime_type` filter without matches does not affect the
 	 * `media_type` filter it is combined with.
+	 *
+	 * @ticket 66893
 	 */
 	public function test_get_items_mime_type_without_matches_and_media_type() {
 		$jpeg_id = self::factory()->attachment->create_object(
@@ -859,6 +864,8 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	/**
 	 * Tests that the `media_type` filter matches every stored type of the group,
 	 * including types that can no longer be uploaded.
+	 *
+	 * @ticket 66893
 	 */
 	public function test_get_items_media_type_matches_type_that_cannot_be_uploaded() {
 		$jpeg_id   = self::factory()->attachment->create_object(
