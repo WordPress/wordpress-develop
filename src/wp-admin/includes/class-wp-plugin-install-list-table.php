@@ -857,7 +857,7 @@ class WP_Plugin_Install_List_Table extends WP_List_Table {
 			) {
 				$dependencies[] = sprintf(
 					$dependency_markup,
-					$this->get_more_details_link( $dependency_data['name'], $dependency_data['slug'], $dependency_data['name'] )
+					$this->get_details_link( $dependency_data['name'], $dependency_data['slug'], $dependency_data['name'] )
 				);
 				continue;
 			}
@@ -867,7 +867,7 @@ class WP_Plugin_Install_List_Table extends WP_List_Table {
 			if ( ! empty( $result->name ) ) {
 				$dependencies[] = sprintf(
 					$dependency_markup,
-					$this->get_more_details_link( $result->name, $result->slug, $result->name )
+					$this->get_details_link( $result->name, $result->slug, $result->name )
 				);
 				continue;
 			}
@@ -891,18 +891,26 @@ class WP_Plugin_Install_List_Table extends WP_List_Table {
 	 * Creates a 'More details' link for the plugin.
 	 *
 	 * @since 6.5.0
-	 * @since 7.2.0 Added the `$link_text` parameter.
+	 *
+	 * @param string $name The plugin's name.
+	 * @param string $slug The plugin's slug.
+	 * @return string The 'More details' link for the plugin.
+	 */
+	protected function get_more_details_link( $name, $slug ) {
+		return $this->get_details_link( $name, $slug, __( 'More Details' ) );
+	}
+
+	/**
+	 * Creates a link to the details modal of a plugin.
+	 *
+	 * @since 7.3.0
 	 *
 	 * @param string $name      The plugin's name.
 	 * @param string $slug      The plugin's slug.
-	 * @param string $link_text Optional. The text of the link. Default 'More Details'.
-	 * @return string The 'More details' link for the plugin.
+	 * @param string $link_text The text of the link.
+	 * @return string The link to the plugin's details modal.
 	 */
-	protected function get_more_details_link( $name, $slug, $link_text = '' ) {
-		if ( '' === $link_text ) {
-			$link_text = __( 'More Details' );
-		}
-
+	private function get_details_link( $name, $slug, $link_text ) {
 		$url = add_query_arg(
 			array(
 				'tab'       => 'plugin-information',
@@ -914,7 +922,7 @@ class WP_Plugin_Install_List_Table extends WP_List_Table {
 			network_admin_url( 'plugin-install.php' )
 		);
 
-		$more_details_link = sprintf(
+		$details_link = sprintf(
 			'<a href="%1$s" class="more-details-link thickbox open-plugin-details-modal" aria-label="%2$s" data-title="%3$s">%4$s</a>',
 			esc_url( $url ),
 			/* translators: %s: Plugin name. */
@@ -923,6 +931,6 @@ class WP_Plugin_Install_List_Table extends WP_List_Table {
 			esc_html( $link_text )
 		);
 
-		return $more_details_link;
+		return $details_link;
 	}
 }
