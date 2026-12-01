@@ -2691,12 +2691,12 @@ function wp_new_comment_notify_postauthor( $comment_id ) {
  * @since 6.9.0
  * @since 7.3.0 Added the `$request` and `$creating` parameters.
  *
- * @param WP_Comment      $comment  The comment object.
- * @param WP_REST_Request $request  Optional. The REST request. Unused.
- * @param bool            $creating Optional. Whether this is a create (true) or update (false).
- *                                  Default true.
+ * @param WP_Comment           $comment  The comment object.
+ * @param WP_REST_Request|null $request  Optional. The REST request. Unused. Default null.
+ * @param bool                 $creating Optional. Whether this is a create (true) or update (false).
+ *                                       Default true.
  */
-function wp_new_comment_via_rest_notify_postauthor( $comment, $request = null, $creating = true ): void {
+function wp_new_comment_via_rest_notify_postauthor( $comment, $request = null, bool $creating = true ): void {
 	if ( ! $creating ) {
 		return;
 	}
