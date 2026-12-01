@@ -539,7 +539,7 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 	await unlink( sourceMuPlugins );
 } );
 
-test( 'recovers a stale setup marker and regenerates a clean E2E table prefix', async ( t ) => {
+test( 'recovers a stale setup marker after its source is removed', async ( t ) => {
 	const originalCwd = process.cwd();
 	const originalEnvironment = {
 		LOCAL_DIR: process.env.LOCAL_DIR,
@@ -554,20 +554,30 @@ test( 'recovers a stale setup marker and regenerates a clean E2E table prefix', 
 	await mkdir( e2eDirectory, { recursive: true } );
 	await mkdir( path.join( testRoot, 'build/wp-content' ), { recursive: true } );
 	await writeFile( path.join( testRoot, 'build/index.php' ), '<?php // source' );
+	await mkdir( path.join( testRoot, 'src/wp-content' ), { recursive: true } );
+	await writeFile( path.join( testRoot, 'src/index.php' ), '<?php // current source' );
+	await writeFile(
+		path.join( testRoot, 'src/wp-config.php' ),
+		"<?php\ndefine( 'DB_NAME', 'wordpress_develop' );\n$table_prefix = 'wp_';\n"
+	);
 	await writeFile(
 		path.join( testRoot, 'wp-config.php' ),
 		"<?php\ndefine( 'DB_NAME', 'wordpress_develop' );\n$table_prefix = 'wp_';\n"
 	);
+	const previousE2EDocumentRoot = path.join( testRoot, 'build-e2e' );
+	await mkdir( previousE2EDocumentRoot );
 	await writeFile(
-		path.join( testRoot, 'wp-config-e2e.php' ),
-		"<?php\ndefine( 'DB_NAME', 'wordpress_develop_e2e' );\n$table_prefix = 'wp_e2e_';\n"
+		path.join( previousE2EDocumentRoot, '.e2e-document-root-owner' ),
+		interruptedLockId
 	);
+	await writeFile( path.join( previousE2EDocumentRoot, 'stale.txt' ), 'stale E2E tree' );
 	await writeFile(
 		path.join( e2eDirectory, '.database-state.json' ),
 		JSON.stringify( {
 			lockId: interruptedLockId,
 			localDir: 'build',
-			configurationMode: 'separate',
+			e2eLocalDir: 'build-e2e',
+			configurationMode: 'document-tree',
 			originalDbName: 'wordpress_develop',
 			originalTablePrefix: 'wp_',
 			originalUploads: null,
@@ -591,11 +601,12 @@ test( 'recovers a stale setup marker and regenerates a clean E2E table prefix', 
 	await utimes( recoveryLockPath, oldTime, oldTime );
 
 	process.chdir( testRoot );
-	process.env.LOCAL_DIR = 'build';
+	process.env.LOCAL_DIR = 'src';
 	process.env.LOCAL_PORT = '8899';
 	process.env.LOCAL_E2E_PORT = '8900';
 	process.env.LOCAL_PHP_MEMCACHED = 'false';
 	delete process.env.WP_BASE_URL;
+	await rm( path.join( testRoot, 'build' ), { recursive: true } );
 	t.mock.method( process, 'kill', ( pid ) => {
 		if ( pid !== process.pid ) {
 			const error = new Error( 'Process not found.' );
@@ -717,6 +728,43 @@ test( 'recovers a stale setup marker and regenerates a clean E2E table prefix', 
 		await database.setupE2EDatabase( 'http://localhost:8900' ),
 		true
 	);
+	const recoveredState = JSON.parse(
+		await readFile(
+			path.join( e2eDirectory, '.database-state.json' ),
+			'utf8'
+		)
+	);
+	assert.equal( recoveredState.localDir, 'src' );
+	assert.notEqual( recoveredState.lockId, interruptedLockId );
+	assert.equal(
+		JSON.parse(
+			await readFile( path.join( e2eDirectory, '.database-lock' ), 'utf8' )
+		).id,
+		recoveredState.lockId
+	);
+	await assert.rejects(
+		readFile( recoveryLockPath ),
+		{ code: 'ENOENT' }
+	);
+	assert.equal(
+		await readFile(
+			path.join( testRoot, 'build-e2e/.e2e-document-root-owner' ),
+			'utf8'
+		),
+		recoveredState.lockId
+	);
+	assert.equal(
+		await readFile( path.join( testRoot, 'build-e2e/index.php' ), 'utf8' ),
+		'<?php // current source'
+	);
+	await assert.rejects(
+		readFile( path.join( testRoot, 'build-e2e/stale.txt' ) ),
+		{ code: 'ENOENT' }
+	);
+	await assert.rejects(
+		readFile( path.join( testRoot, 'build/index.php' ) ),
+		{ code: 'ENOENT' }
+	);
 	assert.match(
 		await readFile( path.join( testRoot, 'build-e2e/wp-config.php' ), 'utf8' ),
 		/\$table_prefix = 'wp_';/
@@ -724,10 +772,6 @@ test( 'recovers a stale setup marker and regenerates a clean E2E table prefix', 
 	assert.doesNotMatch(
 		await readFile( path.join( testRoot, 'build-e2e/wp-config.php' ), 'utf8' ),
 		/wp_e2e_/
-	);
-	await assert.rejects(
-		readFile( path.join( testRoot, 'wp-config-e2e.php' ), 'utf8' ),
-		{ code: 'ENOENT' }
 	);
 	await assert.rejects(
 		readFile( path.join( testRoot, `wp-config-e2e.${ interruptedLockId }.tmp.php` ) ),
