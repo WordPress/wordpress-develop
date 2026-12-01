@@ -37,6 +37,33 @@ declare( strict_types = 1 );
  * @since 7.2.0
  *
  * @access private
+ *
+ * @phpstan-type Content_Write_Data array{
+ *     type?: string,
+ *     title?: string,
+ *     content?: string,
+ *     excerpt?: string,
+ *     status?: string,
+ *     slug?: string,
+ *     date?: array{ site: string, gmt?: string }|array{ site?: string, gmt: string },
+ *     author?: int,
+ *     parent?: int
+ * }
+ * @phpstan-type Content_Post_Array array{
+ *     ID?: int,
+ *     post_type?: string,
+ *     post_title?: string,
+ *     post_content?: string,
+ *     post_excerpt?: string,
+ *     post_status?: string,
+ *     post_author?: int,
+ *     post_parent?: int,
+ *     post_date?: string,
+ *     post_date_gmt?: string,
+ *     edit_date?: bool,
+ *     post_name?: string,
+ *     page_template?: ''
+ * }
  */
 final class WP_Abilities_Content {
 
@@ -135,8 +162,6 @@ final class WP_Abilities_Content {
 	 * Registers the read-only `core/content-query` ability.
 	 *
 	 * @since 7.2.0
-	 * @since 7.3.0 Added the `$post_types` and `$statuses` parameters, and support for `trash`
-	 *              in the `where.status` filter.
 	 *
 	 * @param list<string> $post_types Exposed post type names.
 	 * @param list<string> $statuses   Post status slugs that are not internal.
@@ -322,21 +347,30 @@ final class WP_Abilities_Content {
 		$post_type_object = $this->get_exposed_post_type( $data['type'] ?? null );
 
 		return null !== $post_type_object
-			&& current_user_can( $post_type_object->cap->create_posts )
+			&& $this->current_user_can_for_post_type( $post_type_object, 'create_posts' )
 			&& $this->can_set_attributes( $data, $post_type_object, null );
 	}
 
 	/**
-	 * Checks the capabilities that the sent `status`, `author`, `parent` and `slug` need.
+	 * Checks whether the current user has a capability of a post type, such as `publish_posts`.
 	 *
-	 * A status that makes the post visible needs the capability to publish posts of the type,
-	 * and an author other than the current user needs the capability to edit the posts of
-	 * others. A parent must be a post the current user can read, of a type exposed to
-	 * abilities; a missing post is refused the same way, so the refusal never tells whether a
-	 * post exists. The slug of a post that will be pending needs the capability to publish the
-	 * post. A value that keeps the stored one needs none of these, see
-	 * {@see self::get_changed_data()}. Every other rule on these attributes is checked by the
-	 * execute callbacks.
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post_Type $post_type_object The post type.
+	 * @param string       $capability       The name of the capability in the post type's `cap` object.
+	 * @return bool Whether the current user has the capability.
+	 */
+	private function current_user_can_for_post_type( WP_Post_Type $post_type_object, string $capability ): bool {
+		$cap = $post_type_object->cap->$capability ?? null;
+
+		return is_string( $cap ) && current_user_can( $cap );
+	}
+
+	/**
+	 * Checks the capabilities that the sent `status`, `author`, `parent`, and `slug` need.
+	 *
+	 * A value that keeps the stored one needs none, see {@see self::get_unchanged_attributes()}.
+	 * The other rules on these attributes are checked by the execute callbacks.
 	 *
 	 * @since 7.3.0
 	 *
@@ -346,7 +380,9 @@ final class WP_Abilities_Content {
 	 * @return bool True if the user may set the sent attributes, false otherwise.
 	 */
 	private function can_set_attributes( array $data, WP_Post_Type $post_type_object, ?WP_Post $post ): bool {
-		$data = $this->get_changed_data( $data, $post );
+		foreach ( $this->get_unchanged_attributes( $data, $post ) as $attribute ) {
+			unset( $data[ $attribute ] );
+		}
 
 		if ( array_key_exists( 'status', $data ) ) {
 			$status = $data['status'];
@@ -359,9 +395,13 @@ final class WP_Abilities_Content {
 			 * to publish posts of the type, including custom ones.
 			 */
 			$status_object = get_post_status_object( $status );
-			$makes_visible = $status_object instanceof stdClass
-				&& ( 'future' === $status || ! empty( $status_object->public ) || ! empty( $status_object->private ) || is_post_status_viewable( $status_object ) );
-			if ( $makes_visible && ! current_user_can( $post_type_object->cap->publish_posts ) ) {
+			$makes_visible = $status_object instanceof stdClass && (
+				'future' === $status
+				|| ! empty( $status_object->public )
+				|| ! empty( $status_object->private )
+				|| is_post_status_viewable( $status_object )
+			);
+			if ( $makes_visible && ! $this->current_user_can_for_post_type( $post_type_object, 'publish_posts' ) ) {
 				return false;
 			}
 		}
@@ -372,18 +412,22 @@ final class WP_Abilities_Content {
 				return false;
 			}
 
-			if ( get_current_user_id() !== $author_id && ! current_user_can( $post_type_object->cap->edit_others_posts ) ) {
+			if ( get_current_user_id() !== $author_id && ! $this->current_user_can_for_post_type( $post_type_object, 'edit_others_posts' ) ) {
 				return false;
 			}
 		}
 
 		// A parent sent for a post type that is not hierarchical is refused by the execute callbacks.
-		if ( array_key_exists( 'parent', $data ) && is_post_type_hierarchical( $post_type_object->name ) ) {
+		if ( array_key_exists( 'parent', $data ) && $post_type_object->hierarchical ) {
 			$parent_id = $this->parse_filter_int( $data['parent'], 0 );
 			if ( null === $parent_id ) {
 				return false;
 			}
 
+			/*
+			 * A parent must be a post the current user can read. A missing post is refused the
+			 * same way, so the refusal never tells whether a post exists.
+			 */
 			if ( 0 !== $parent_id ) {
 				$parent = get_post( $parent_id );
 				if ( ! $parent instanceof WP_Post || ! $this->check_read_permission( $parent ) ) {
@@ -405,7 +449,7 @@ final class WP_Abilities_Content {
 			if ( 'pending' === $status ) {
 				$can_publish = $post
 					? current_user_can( 'publish_post', $post->ID )
-					: current_user_can( $post_type_object->cap->publish_posts );
+					: $this->current_user_can_for_post_type( $post_type_object, 'publish_posts' );
 				if ( ! $can_publish ) {
 					return false;
 				}
@@ -416,22 +460,23 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Removes the sent `status`, `author`, `parent` and `slug` that keep their stored values.
+	 * Returns the sent `status`, `author`, `parent`, and `slug` that keep their stored values.
 	 *
-	 * Keeping a stored value, also the empty slug of a draft, changes nothing, so it needs no
-	 * capability and is not checked or saved again. The IDs are read with
-	 * {@see self::parse_filter_int()}, as the permission callbacks read them. On create,
-	 * nothing is stored, so the data is returned as given.
+	 * A stored value sent back, also the empty slug of a draft, changes nothing, so it is
+	 * neither checked nor saved again.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param array<mixed> $data The `data` input.
 	 * @param WP_Post|null $post The stored post on update, or null on create.
-	 * @return array<mixed> The `data` input without the attributes that keep their stored values.
+	 * @return string[] The names of the sent attributes that keep their stored values.
+	 *
+	 * @phpstan-return list<'status'|'author'|'parent'|'slug'>
 	 */
-	private function get_changed_data( array $data, ?WP_Post $post ): array {
+	private function get_unchanged_attributes( array $data, ?WP_Post $post ): array {
+		$unchanged = array();
 		if ( ! $post ) {
-			return $data;
+			return $unchanged;
 		}
 
 		$stored = array(
@@ -446,24 +491,27 @@ final class WP_Abilities_Content {
 				continue;
 			}
 
-			// An author ID is at least 1, a parent ID at least 0.
-			$value = is_int( $stored_value ) ? $this->parse_filter_int( $data[ $attribute ], 'author' === $attribute ? 1 : 0 ) : $data[ $attribute ];
+			$value = $data[ $attribute ];
+			if ( is_int( $stored_value ) ) {
+				// An author ID is at least 1, a parent ID at least 0.
+				$value = $this->parse_filter_int( $value, 'author' === $attribute ? 1 : 0 );
+			}
+
 			if ( $stored_value === $value ) {
-				unset( $data[ $attribute ] );
+				$unchanged[] = $attribute;
 			}
 		}
 
-		return $data;
+		return $unchanged;
 	}
 
 	/**
 	 * Permission callback for the `core/content-update` and `core/content-delete` abilities.
 	 *
-	 * Requires a logged-in user, a `where.type` that is exposed to abilities, and the given
-	 * capability on the post that `where` names. An update with `edit_post` also requires the
-	 * capabilities that the sent attributes need, see {@see self::can_set_attributes()}. When
-	 * `where` names no post of that type, such as a missing ID or the ID of a post of another
-	 * type, the request is let through so that the execute callback can report it as not found.
+	 * Requires a logged-in user, a `where.type` that is exposed to abilities, the given
+	 * capability on the post that `where` names and, on update, the capabilities that the sent
+	 * attributes need. A `where` that names no post of that type is let through, so that the
+	 * execute callback reports it as not found.
 	 *
 	 * @since 7.3.0
 	 *
@@ -478,12 +526,14 @@ final class WP_Abilities_Content {
 			return false;
 		}
 
-		$input = rest_sanitize_object( $input );
-		$where = $this->get_input_object( $input, 'where' ) ?? array();
-		if ( ! $this->get_exposed_post_type( $where['type'] ?? null ) ) {
+		$input            = rest_sanitize_object( $input );
+		$where            = $this->get_input_object( $input, 'where' ) ?? array();
+		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null );
+		if ( ! $post_type_object ) {
 			return false;
 		}
 
+		// get_requested_post() only returns a post of the type that `where` names.
 		$post = $this->get_requested_post( $where );
 		if ( ! $post ) {
 			return true;
@@ -493,9 +543,14 @@ final class WP_Abilities_Content {
 			return false;
 		}
 
-		// get_requested_post() only returns posts of an exposed post type.
-		return 'edit_post' !== $capability
-			|| $this->can_set_attributes( $this->get_input_object( $input, 'data' ) ?? array(), get_post_type_object( $post->post_type ), $post );
+		// Only an update sends attributes.
+		if ( 'edit_post' !== $capability ) {
+			return true;
+		}
+
+		$data = $this->get_input_object( $input, 'data' ) ?? array();
+
+		return $this->can_set_attributes( $data, $post_type_object, $post );
 	}
 
 	/**
@@ -722,7 +777,7 @@ final class WP_Abilities_Content {
 		 */
 		$where = $this->get_input_object( $input, 'where' );
 		if ( null === $where ) {
-			return $this->invalid_filter_error( 'where', __( 'The where filter must be an object.' ) );
+			return $this->get_invalid_input_error( 'content_invalid_filter', 'where', __( 'The where filter must be an object.' ) );
 		}
 
 		// Pagination that is not an object falls back to the defaults, like page values that cannot be parsed.
@@ -738,7 +793,7 @@ final class WP_Abilities_Content {
 		 */
 		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null );
 		if ( ! $post_type_object ) {
-			return $this->not_found_error();
+			return $this->get_not_found_error();
 		}
 
 		$post_type = $post_type_object->name;
@@ -756,12 +811,12 @@ final class WP_Abilities_Content {
 		$parent = null;
 		if ( isset( $where['parent'] ) ) {
 			if ( ! is_post_type_hierarchical( $post_type ) ) {
-				return $this->invalid_filter_error( 'where[parent]', __( 'The parent filter is only supported for hierarchical post types.' ) );
+				return $this->get_invalid_input_error( 'content_invalid_filter', 'where[parent]', __( 'The parent filter is only supported for hierarchical post types.' ) );
 			}
 
 			$parent = $this->parse_filter_int( $where['parent'], 0 );
 			if ( null === $parent ) {
-				return $this->invalid_filter_error( 'where[parent]', __( 'The parent filter must be a non-negative integer.' ) );
+				return $this->get_invalid_input_error( 'content_invalid_filter', 'where[parent]', __( 'The parent filter must be a non-negative integer.' ) );
 			}
 		}
 
@@ -773,7 +828,8 @@ final class WP_Abilities_Content {
 		$author_id = null;
 		if ( array_key_exists( 'author', $where ) ) {
 			if ( ! post_type_supports( $post_type, 'author' ) ) {
-				return $this->invalid_filter_error(
+				return $this->get_invalid_input_error(
+					'content_invalid_filter',
 					'where[author]',
 					/* translators: %s: Parameter. */
 					sprintf( __( 'The %s filter is only supported for post types that support authors.' ), 'author' )
@@ -787,7 +843,8 @@ final class WP_Abilities_Content {
 			 */
 			$author_filter = $this->get_input_object( $where, 'author' );
 			if ( empty( $author_filter ) || ! empty( array_diff_key( $author_filter, array_flip( array( 'id', 'slug' ) ) ) ) ) {
-				return $this->invalid_filter_error(
+				return $this->get_invalid_input_error(
+					'content_invalid_filter',
 					'where[author]',
 					/* translators: %s: Parameter. */
 					sprintf( __( 'The %s filter must be an object with an id or a slug.' ), 'author' )
@@ -801,7 +858,8 @@ final class WP_Abilities_Content {
 			if ( array_key_exists( 'id', $author_filter ) ) {
 				$author_id = $this->parse_filter_int( $author_filter['id'], 1 );
 				if ( null === $author_id ) {
-					return $this->invalid_filter_error(
+					return $this->get_invalid_input_error(
+						'content_invalid_filter',
 						'where[author][id]',
 						/* translators: %s: Parameter. */
 						sprintf( __( 'The %s ID must be a positive integer.' ), 'author' )
@@ -811,7 +869,8 @@ final class WP_Abilities_Content {
 
 			if ( array_key_exists( 'slug', $author_filter ) ) {
 				if ( ! is_string( $author_filter['slug'] ) || '' === $author_filter['slug'] ) {
-					return $this->invalid_filter_error(
+					return $this->get_invalid_input_error(
+						'content_invalid_filter',
 						'where[author][slug]',
 						/* translators: %s: Parameter. */
 						sprintf( __( 'The %s slug must be a non-empty string.' ), 'author' )
@@ -846,7 +905,8 @@ final class WP_Abilities_Content {
 		if ( isset( $where['ids'] ) ) {
 			$ids = $this->normalize_ids( $where );
 			if ( empty( $ids ) ) {
-				return $this->invalid_filter_error(
+				return $this->get_invalid_input_error(
+					'content_invalid_filter',
 					'where[ids]',
 					/* translators: %s: Parameter. */
 					sprintf( __( 'The %s filter must list one or more valid post IDs.' ), 'ids' )
@@ -858,7 +918,8 @@ final class WP_Abilities_Content {
 		if ( isset( $where['slugs'] ) ) {
 			$slugs = $this->normalize_slugs( $where );
 			if ( empty( $slugs ) ) {
-				return $this->invalid_filter_error(
+				return $this->get_invalid_input_error(
+					'content_invalid_filter',
 					'where[slugs]',
 					/* translators: %s: Parameter. */
 					sprintf( __( 'The %s filter must list one or more valid post slugs.' ), 'slugs' )
@@ -873,7 +934,8 @@ final class WP_Abilities_Content {
 		 */
 		$statuses = $this->get_requested_statuses( $where );
 		if ( isset( $where['status'] ) && empty( $statuses ) ) {
-			return $this->invalid_filter_error(
+			return $this->get_invalid_input_error(
+				'content_invalid_filter',
 				'where[status]',
 				/* translators: %s: Parameter. */
 				sprintf( __( 'The %s filter must list one or more post statuses.' ), 'status' )
@@ -887,7 +949,8 @@ final class WP_Abilities_Content {
 		 * `trash`. Of the internal statuses, only `trash` can be requested, by name.
 		 */
 		if ( ! empty( array_diff( $statuses, get_post_stati( array( 'internal' => false ) ), array( 'trash' ) ) ) ) {
-			return $this->invalid_filter_error(
+			return $this->get_invalid_input_error(
+				'content_invalid_filter',
 				'where[status]',
 				/* translators: %s: Parameter. */
 				sprintf( __( 'The %s filter must list valid post statuses.' ), 'status' )
@@ -966,7 +1029,7 @@ final class WP_Abilities_Content {
 		 * totals and no error.
 		 */
 		if ( $total > 0 && $page > $total_pages ) {
-			return $this->invalid_page_number_error();
+			return $this->get_invalid_page_number_error();
 		}
 
 		/*
@@ -1015,17 +1078,18 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
+	 * @param mixed $input The ability input, as prepared by WP_Ability::execute().
 	 * @return array<string, mixed>|WP_Error The created post, or a WP_Error on failure.
 	 */
-	private function execute_content_create( array $input ) {
+	private function execute_content_create( $input ) {
+		/** @var array{ data?: Content_Write_Data } $input */
 		$data             = $input['data'] ?? array();
 		$post_type_object = $this->get_exposed_post_type( $data['type'] ?? null );
 		if ( ! $post_type_object ) {
-			return $this->not_found_error();
+			return $this->get_not_found_error();
 		}
 
-		$postarr = $this->prepare_post_data( $data, $post_type_object, null );
+		$postarr = $this->prepare_post_data( $data, $post_type_object->name, null );
 		if ( is_wp_error( $postarr ) ) {
 			return $postarr;
 		}
@@ -1042,17 +1106,18 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
+	 * @param mixed $input The ability input, as prepared by WP_Ability::execute().
 	 * @return array<string, mixed>|WP_Error The updated post, or a WP_Error on failure.
 	 */
-	private function execute_content_update( array $input ) {
+	private function execute_content_update( $input ) {
+		/** @var array{ where?: array<mixed>, data?: Content_Write_Data } $input */
 		$post = $this->get_requested_post( $input['where'] ?? array() );
 		if ( ! $post ) {
-			return $this->not_found_error();
+			return $this->get_not_found_error();
 		}
 
 		/*
-		 * Known issue: a `data.status` sent for a post in the Trash moves it out of the Trash
+		 * Known gap: a `data.status` sent for a post in the Trash moves it out of the Trash
 		 * through a regular save, not through wp_untrash_post(). The `_wp_trash_meta_status`
 		 * and `_wp_trash_meta_time` meta and the comments trashed with the post are left
 		 * behind. The REST API posts endpoint has the same issue when an update sends a
@@ -1061,8 +1126,7 @@ final class WP_Abilities_Content {
 		 * See https://core.trac.wordpress.org/ticket/66809.
 		 */
 
-		// get_requested_post() only returns posts of an exposed post type.
-		$postarr = $this->prepare_post_data( $input['data'], get_post_type_object( $post->post_type ), $post );
+		$postarr = $this->prepare_post_data( $input['data'] ?? array(), $post->post_type, $post );
 		if ( is_wp_error( $postarr ) ) {
 			return $postarr;
 		}
@@ -1079,26 +1143,30 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
+	 * @param mixed $input The ability input, as prepared by WP_Ability::execute().
 	 * @return array<string, string>|WP_Error The outcome, or a WP_Error on failure.
 	 */
-	private function execute_content_delete( array $input ) {
+	private function execute_content_delete( $input ) {
+		/** @var array{ where?: array<mixed>, permanent?: bool } $input */
 		$post = $this->get_requested_post( $input['where'] ?? array() );
 		if ( ! $post ) {
-			return $this->not_found_error();
+			return $this->get_not_found_error();
 		}
 
 		if ( ! empty( $input['permanent'] ) ) {
 			$deleted = wp_delete_post( $post->ID, true );
 
-			return $deleted && null === get_post( $post->ID ) ? array( 'outcome' => 'deleted' ) : $this->delete_failed_error();
+			return $deleted && null === get_post( $post->ID )
+				? array( 'outcome' => 'deleted' )
+				: $this->get_delete_failed_error( __( 'The post could not be deleted.' ) );
 		}
 
 		/*
 		 * Checked before wp_trash_post() is called: without a Trash, it deletes the post
 		 * permanently instead.
 		 */
-		if ( ! $this->can_trash( $post ) ) {
+		$can_trash = EMPTY_TRASH_DAYS > 0 && ( 'attachment' !== $post->post_type || MEDIA_TRASH );
+		if ( ! $can_trash ) {
 			return new WP_Error(
 				'content_trash_not_supported',
 				__( 'The post does not support trashing. Set `permanent` to true to delete it.' ),
@@ -1116,15 +1184,17 @@ final class WP_Abilities_Content {
 
 		$trashed = wp_trash_post( $post->ID );
 
-		return $trashed && 'trash' === get_post_status( $post->ID ) ? array( 'outcome' => 'trashed' ) : $this->delete_failed_error();
+		return $trashed && 'trash' === get_post_status( $post->ID )
+			? array( 'outcome' => 'trashed' )
+			: $this->get_delete_failed_error( __( 'The post could not be moved to the Trash.' ) );
 	}
 
 	/**
 	 * Returns the post that `where` names, when it exists and has the named exposed type.
 	 *
-	 * The ID is read once, with {@see self::parse_filter_int()}, and that same integer is used
-	 * for the lookup, the capability checks, and the write. An ID that is not a whole number
-	 * of at least 1 names no post.
+	 * The permission callback and the execute callback each call this method, and both read
+	 * the ID with {@see self::parse_filter_int()}, so they resolve the same post. An ID that is
+	 * not a whole number of at least 1 names no post.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1148,48 +1218,49 @@ final class WP_Abilities_Content {
 	 *
 	 * Shared by the create and update abilities. Only the attributes of
 	 * {@see self::get_content_write_properties()} that were sent reach the array, each mapped
-	 * to one post field, next to the values the server sets: the post type on create, the
-	 * post ID on update. The first rule that fails is returned and nothing is written.
+	 * to the post fields it sets, next to the values the server sets: the post type on create,
+	 * the post ID on update. The first rule that fails is returned and nothing is written.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<mixed> $data             The `data` input.
-	 * @param WP_Post_Type $post_type_object The post type of the post being written.
-	 * @param WP_Post|null $post             The stored post on update, or null on create.
+	 * @param array<mixed> $data      The `data` input.
+	 * @param string       $post_type The post type name of the post being written.
+	 * @param WP_Post|null $post      The stored post on update, or null on create.
 	 * @return array<string, mixed>|WP_Error The unslashed post array, or a WP_Error.
+	 *
+	 * @phpstan-param Content_Write_Data $data
 	 */
-	private function prepare_post_data( array $data, WP_Post_Type $post_type_object, ?WP_Post $post ) {
-		$post_type = $post_type_object->name;
-
+	private function prepare_post_data( array $data, string $post_type, ?WP_Post $post ) {
 		// Checked first, since an attribute that cannot be stored is refused even when unchanged.
 		$error = $this->check_supported_attributes( $data, $post_type );
 		if ( $error ) {
 			return $error;
 		}
 
-		$data = $this->get_changed_data( $data, $post );
+		foreach ( $this->get_unchanged_attributes( $data, $post ) as $attribute ) {
+			unset( $data[ $attribute ] );
+		}
 
 		/*
-		 * Each step runs only for a sent attribute, and returns the post fields to save, or
-		 * the error of its first rule that fails. The date reads the status that is set, and
-		 * the slug the status and parent the post will have, so they run after the steps that
-		 * set them.
+		 * Each step runs only for a sent attribute, takes its value, and returns the post
+		 * fields to save, or the error of its first rule that fails. The date and the slug
+		 * read the status and the parent that the post will have.
 		 */
 		$steps = array(
-			'title'   => fn() => array( 'post_title' => $data['title'] ),
-			'content' => fn() => array( 'post_content' => $data['content'] ),
-			'excerpt' => fn() => array( 'post_excerpt' => $data['excerpt'] ),
-			'status'  => fn() => array( 'post_status' => $data['status'] ),
-			'author'  => fn() => $this->prepare_author( $data['author'] ),
-			'parent'  => fn() => $this->prepare_parent( $data['parent'], $post_type, $post ),
-			'date'    => fn( array $postarr ) => $this->prepare_date( $data['date'], $post, $postarr['post_status'] ?? null ),
+			'title'   => fn( string $title ) => array( 'post_title' => $title ),
+			'content' => fn( string $content ) => array( 'post_content' => $content ),
+			'excerpt' => fn( string $excerpt ) => array( 'post_excerpt' => $excerpt ),
+			'status'  => fn( string $status ) => array( 'post_status' => $status ),
+			'author'  => fn( int $author_id ) => $this->prepare_author( $author_id ),
+			'parent'  => fn( int $parent_id ) => $this->prepare_parent( $parent_id, $post_type, $post ),
+			'date'    => fn( array $date ) => $this->prepare_date( $date, $post, $data['status'] ?? null ),
 			// Without a changed status, the save keeps the stored status, or defaults to `draft`.
-			'slug'    => fn( array $postarr ) => $this->prepare_slug(
-				$data['slug'],
-				$post_type_object,
+			'slug'    => fn( string $slug ) => $this->prepare_slug(
+				$slug,
+				$post_type,
 				$post,
-				$postarr['post_status'] ?? ( $post ? $post->post_status : 'draft' ),
-				$postarr['post_parent'] ?? ( $post ? $post->post_parent : 0 )
+				$data['status'] ?? ( $post ? $post->post_status : 'draft' ),
+				$data['parent'] ?? ( $post ? $post->post_parent : 0 )
 			),
 		);
 
@@ -1199,7 +1270,7 @@ final class WP_Abilities_Content {
 				continue;
 			}
 
-			$fields = $step( $postarr );
+			$fields = $step( $data[ $attribute ] );
 			if ( is_wp_error( $fields ) ) {
 				return $fields;
 			}
@@ -1210,7 +1281,7 @@ final class WP_Abilities_Content {
 			$postarr['ID'] = $post->ID;
 
 			// A stored page template that no longer exists must not fail an unrelated update.
-			$postarr['page_template'] = null;
+			$postarr['page_template'] = '';
 		} else {
 			$postarr['post_type'] = $post_type;
 		}
@@ -1229,6 +1300,8 @@ final class WP_Abilities_Content {
 	 * @param array<mixed> $data      The `data` input.
 	 * @param string       $post_type The post type name.
 	 * @return WP_Error|null The error for the first attribute that cannot be stored, or null.
+	 *
+	 * @phpstan-param Content_Write_Data $data
 	 */
 	private function check_supported_attributes( array $data, string $post_type ): ?WP_Error {
 		/*
@@ -1243,7 +1316,8 @@ final class WP_Abilities_Content {
 		);
 		foreach ( $features as $attribute => $feature ) {
 			if ( array_key_exists( $attribute, $data ) && ! post_type_supports( $post_type, $feature ) ) {
-				return $this->invalid_attribute_error(
+				return $this->get_invalid_input_error(
+					'content_invalid_attribute',
 					"data[{$attribute}]",
 					/* translators: 1: Attribute name, such as "content", 2: Post type feature, such as "editor". */
 					sprintf( __( 'The %1$s attribute is only supported for post types that support the %2$s feature.' ), $attribute, $feature )
@@ -1252,7 +1326,7 @@ final class WP_Abilities_Content {
 		}
 
 		if ( array_key_exists( 'parent', $data ) && ! is_post_type_hierarchical( $post_type ) ) {
-			return $this->invalid_attribute_error( 'data[parent]', __( 'The parent attribute is only supported for hierarchical post types.' ) );
+			return $this->get_invalid_input_error( 'content_invalid_attribute', 'data[parent]', __( 'The parent attribute is only supported for hierarchical post types.' ) );
 		}
 
 		/*
@@ -1263,7 +1337,7 @@ final class WP_Abilities_Content {
 		if ( array_key_exists( 'status', $data ) ) {
 			$status_object = get_post_status_object( $data['status'] );
 			if ( ! $status_object instanceof stdClass || ! empty( $status_object->internal ) ) {
-				return $this->invalid_attribute_error( 'data[status]', __( 'The status must be a registered post status that is not internal.' ) );
+				return $this->get_invalid_input_error( 'content_invalid_attribute', 'data[status]', __( 'The status must be a registered post status that is not internal.' ) );
 			}
 		}
 
@@ -1281,14 +1355,13 @@ final class WP_Abilities_Content {
 	 * @param int $author_id The sent `author`, which differs from the stored one.
 	 * @return array<string, int>|WP_Error The author field, or a WP_Error.
 	 */
-	private function prepare_author( $author_id ) {
-		if ( get_current_user_id() === $author_id ) {
-			return array( 'post_author' => $author_id );
-		}
-
-		// Intentionally strict: the author must be an existing user who belongs to this site.
-		if ( ! get_userdata( $author_id ) || ( is_multisite() && ! is_user_member_of_blog( $author_id ) ) ) {
-			return $this->invalid_attribute_error( 'data[author]', __( 'The author must be an existing user of this site.' ) );
+	private function prepare_author( int $author_id ) {
+		// Intentionally strict: any other author must be an existing user who belongs to this site.
+		if (
+			get_current_user_id() !== $author_id
+			&& ( ! get_userdata( $author_id ) || ( is_multisite() && ! is_user_member_of_blog( $author_id ) ) )
+		) {
+			return $this->get_invalid_input_error( 'content_invalid_attribute', 'data[author]', __( 'The author must be an existing user of this site.' ) );
 		}
 
 		return array( 'post_author' => $author_id );
@@ -1307,24 +1380,26 @@ final class WP_Abilities_Content {
 	 * @param WP_Post|null $post      The stored post on update, or null on create.
 	 * @return array<string, int>|WP_Error The parent field, or a WP_Error.
 	 */
-	private function prepare_parent( $parent_id, string $post_type, ?WP_Post $post ) {
+	private function prepare_parent( int $parent_id, string $post_type, ?WP_Post $post ) {
 		if ( 0 === $parent_id ) {
 			return array( 'post_parent' => 0 );
 		}
-
-		$reason = __( 'The parent must be 0, or a post of the same post type that is neither the post itself nor one of its descendants.' );
 
 		/*
 		 * Intentionally strict: a parent must be of the same type and free of loops; it is
 		 * never silently reset.
 		 */
 		$parent = get_post( $parent_id );
-		if ( ! $parent instanceof WP_Post || $post_type !== $parent->post_type ) {
-			return $this->invalid_attribute_error( 'data[parent]', $reason );
-		}
-
-		if ( $post && ( $post->ID === $parent->ID || in_array( $post->ID, get_post_ancestors( $parent ), true ) ) ) {
-			return $this->invalid_attribute_error( 'data[parent]', $reason );
+		if (
+			! $parent instanceof WP_Post
+			|| $post_type !== $parent->post_type
+			|| ( $post && ( $post->ID === $parent->ID || in_array( $post->ID, get_post_ancestors( $parent ), true ) ) )
+		) {
+			return $this->get_invalid_input_error(
+				'content_invalid_attribute',
+				'data[parent]',
+				__( 'The parent must be 0, or a post of the same post type that is neither the post itself nor one of its descendants.' )
+			);
 		}
 
 		return array( 'post_parent' => $parent_id );
@@ -1340,13 +1415,20 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<mixed> $date   The sent `date`.
+	 * @param array<mixed> $date   The sent `date`, with `site`, `gmt` or both.
 	 * @param WP_Post|null $post   The stored post on update, or null on create.
 	 * @param string|null  $status The status to set, or null when none is sent or it is unchanged.
-	 * @return array<string, mixed> The date fields to save, empty for none.
+	 * @return array<string, mixed>|WP_Error The date fields to save, empty for none, or a WP_Error.
 	 */
-	private function prepare_date( array $date, ?WP_Post $post, ?string $status ): array {
-		$dates = isset( $date['site'] ) ? rest_get_date_with_gmt( $date['site'] ) : rest_get_date_with_gmt( $date['gmt'], true );
+	private function prepare_date( array $date, ?WP_Post $post, ?string $status ) {
+		$is_site = isset( $date['site'] );
+		$value   = $is_site ? $date['site'] : ( $date['gmt'] ?? null );
+		$dates   = is_string( $value ) ? rest_get_date_with_gmt( $value, ! $is_site ) : null;
+
+		// Only reached by a direct call: the schema only accepts dates that can be read.
+		if ( null === $dates ) {
+			return $this->get_invalid_input_error( 'content_invalid_attribute', 'data[date]', __( 'The date must be a valid date in ISO 8601 format.' ) );
+		}
 
 		$fields = array(
 			'post_date'     => $dates[0],
@@ -1360,7 +1442,7 @@ final class WP_Abilities_Content {
 		$fields['edit_date'] = true;
 
 		$is_floating = '0000-00-00 00:00:00' === $post->post_date_gmt;
-		if ( isset( $date['site'] ) ) {
+		if ( $is_site ) {
 			$is_unchanged = $post->post_date === $dates[0];
 		} else {
 			$stored_gmt   = $is_floating ? get_gmt_from_date( $post->post_date ) : $post->post_date_gmt;
@@ -1390,28 +1472,28 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string       $slug             The sent `slug`, which differs from the stored one.
-	 * @param WP_Post_Type $post_type_object The post type of the post being written.
-	 * @param WP_Post|null $post             The stored post on update, or null on create.
-	 * @param string       $status           The status the post will have.
-	 * @param int          $parent_id        The parent ID the post will have.
+	 * @param string       $slug      The sent `slug`, which differs from the stored one.
+	 * @param string       $post_type The post type name of the post being written.
+	 * @param WP_Post|null $post      The stored post on update, or null on create.
+	 * @param string       $status    The status the post will have.
+	 * @param int          $parent_id The parent ID the post will have.
 	 * @return array<string, string>|WP_Error The slug field, or a WP_Error.
 	 */
-	private function prepare_slug( $slug, WP_Post_Type $post_type_object, ?WP_Post $post, string $status, int $parent_id ) {
+	private function prepare_slug( string $slug, string $post_type, ?WP_Post $post, string $status, int $parent_id ) {
 		$slug = sanitize_title( $slug );
 
 		// Intentionally strict: a slug that sanitizes to nothing is an error.
 		if ( '' === $slug ) {
-			return $this->invalid_attribute_error( 'data[slug]', __( 'The slug must contain characters that are valid in a slug.' ) );
+			return $this->get_invalid_input_error( 'content_invalid_attribute', 'data[slug]', __( 'The slug must contain characters that are valid in a slug.' ) );
 		}
 
 		/*
 		 * Intentionally strict: a draft never takes the slug of another post that shares its
-		 * parent. The save keeps the slugs of drafts and pending posts as given, so they are
-		 * made unique here as if the post were published.
+		 * parent. The save keeps the slugs of drafts, auto-drafts, and pending posts as given,
+		 * so they are made unique here as if the post were published.
 		 */
-		if ( in_array( $status, array( 'draft', 'pending' ), true ) ) {
-			$slug = wp_unique_post_slug( $slug, $post ? $post->ID : 0, 'publish', $post_type_object->name, $parent_id );
+		if ( in_array( $status, array( 'draft', 'pending', 'auto-draft' ), true ) ) {
+			$slug = wp_unique_post_slug( $slug, $post ? $post->ID : 0, 'publish', $post_type, $parent_id );
 		}
 
 		return array( 'post_name' => $slug );
@@ -1436,6 +1518,7 @@ final class WP_Abilities_Content {
 		// The author visibility memo is per call; see get_visible_author().
 		$this->visible_authors = array();
 
+		/** @var Content_Post_Array $postarr The array that prepare_post_data() builds. */
 		$postarr = wp_slash( $postarr );
 		$post_id = isset( $postarr['ID'] ) ? wp_update_post( $postarr, true ) : wp_insert_post( $postarr, true );
 
@@ -1448,7 +1531,7 @@ final class WP_Abilities_Content {
 
 		$post = get_post( $post_id );
 		if ( ! $post instanceof WP_Post ) {
-			return $this->not_found_error();
+			return $this->get_not_found_error();
 		}
 
 		/*
@@ -1461,18 +1544,6 @@ final class WP_Abilities_Content {
 		}
 
 		return $this->format_post( $post, $fields );
-	}
-
-	/**
-	 * Checks whether the site can move a post to the Trash.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param WP_Post $post The post.
-	 * @return bool Whether the post can be trashed.
-	 */
-	private function can_trash( WP_Post $post ): bool {
-		return EMPTY_TRASH_DAYS > 0 && ( 'attachment' !== $post->post_type || MEDIA_TRASH );
 	}
 
 	/**
@@ -2786,7 +2857,7 @@ final class WP_Abilities_Content {
 	 *
 	 * @return WP_Error The invalid page number error.
 	 */
-	private function invalid_page_number_error(): WP_Error {
+	private function get_invalid_page_number_error(): WP_Error {
 		return new WP_Error(
 			'content_invalid_page_number',
 			__( 'The page number requested is larger than the number of pages available.' ),
@@ -2795,21 +2866,21 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Builds the error for a filter that cannot be honored.
+	 * Builds the error for a filter or a `data` attribute that cannot be honored.
 	 *
-	 * As in the REST API's `rest_invalid_param` errors, the error data maps the filter's
-	 * input path to the message under `params`, so callers can tell which filter failed
-	 * without parsing the translated message.
+	 * The error data maps the input path to the message under `params`, so callers can tell
+	 * which filter or attribute failed without parsing the translated message.
 	 *
 	 * @since 7.2.0
 	 *
-	 * @param string $param   The filter's input path, such as `where[ids]`.
+	 * @param string $code    The error code: `content_invalid_filter` or `content_invalid_attribute`.
+	 * @param string $param   The input path, such as `where[ids]` or `data[title]`.
 	 * @param string $message The error message.
-	 * @return WP_Error The invalid filter error.
+	 * @return WP_Error The invalid input error.
 	 */
-	private function invalid_filter_error( string $param, string $message ): WP_Error {
+	private function get_invalid_input_error( string $code, string $param, string $message ): WP_Error {
 		return new WP_Error(
-			'content_invalid_filter',
+			$code,
 			$message,
 			array(
 				'status' => 400,
@@ -2828,7 +2899,7 @@ final class WP_Abilities_Content {
 	 *
 	 * @return WP_Error The not found error.
 	 */
-	private function not_found_error(): WP_Error {
+	private function get_not_found_error(): WP_Error {
 		return new WP_Error(
 			'content_not_found',
 			__( 'The requested content was not found.' ),
@@ -2837,40 +2908,14 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Builds the error for a `data` attribute that cannot be applied.
-	 *
-	 * The error data maps the attribute's input path to the message under `params`, so
-	 * callers can tell which attribute failed without parsing the translated message.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string $param   The attribute's input path, such as `data[title]`.
-	 * @param string $message The error message.
-	 * @return WP_Error The invalid attribute error.
-	 */
-	private function invalid_attribute_error( string $param, string $message ): WP_Error {
-		return new WP_Error(
-			'content_invalid_attribute',
-			$message,
-			array(
-				'status' => 400,
-				'params' => array( $param => $message ),
-			)
-		);
-	}
-
-	/**
 	 * Builds the error for a delete or trash call that failed or could not be confirmed.
 	 *
 	 * @since 7.3.0
 	 *
+	 * @param string $message The error message, which names the operation that failed.
 	 * @return WP_Error The delete failed error.
 	 */
-	private function delete_failed_error(): WP_Error {
-		return new WP_Error(
-			'content_delete_failed',
-			__( 'The post could not be deleted.' ),
-			array( 'status' => 500 )
-		);
+	private function get_delete_failed_error( string $message ): WP_Error {
+		return new WP_Error( 'content_delete_failed', $message, array( 'status' => 500 ) );
 	}
 }
