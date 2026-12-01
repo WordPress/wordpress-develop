@@ -2935,6 +2935,7 @@ function rest_validate_integer_value_from_schema( $value, $args, $param ) {
  * @since 5.5.0 Added the `$param` parameter.
  * @since 5.6.0 Support the "anyOf" and "oneOf" keywords.
  * @since 5.9.0 Added `text-field` and `textarea-field` formats.
+ * @since 7.3.0 Propagate `WP_Error` results from nested schemas.
  *
  * @param mixed  $value The value to sanitize.
  * @param array  $args  Schema array to use for sanitization.
@@ -2948,11 +2949,14 @@ function rest_sanitize_value_from_schema( $value, $args, $param = '' ) {
 			return $matching_schema;
 		}
 
-		if ( ! isset( $args['type'] ) ) {
+		if ( ! isset( $args['type'] ) && isset( $matching_schema['type'] ) ) {
 			$args['type'] = $matching_schema['type'];
 		}
 
 		$value = rest_sanitize_value_from_schema( $value, $matching_schema, $param );
+		if ( is_wp_error( $value ) ) {
+			return $value;
+		}
 	}
 
 	if ( isset( $args['oneOf'] ) ) {
@@ -2961,11 +2965,14 @@ function rest_sanitize_value_from_schema( $value, $args, $param = '' ) {
 			return $matching_schema;
 		}
 
-		if ( ! isset( $args['type'] ) ) {
+		if ( ! isset( $args['type'] ) && isset( $matching_schema['type'] ) ) {
 			$args['type'] = $matching_schema['type'];
 		}
 
 		$value = rest_sanitize_value_from_schema( $value, $matching_schema, $param );
+		if ( is_wp_error( $value ) ) {
+			return $value;
+		}
 	}
 
 	$allowed_types = array( 'array', 'object', 'string', 'number', 'integer', 'boolean', 'null' );
@@ -3000,6 +3007,9 @@ function rest_sanitize_value_from_schema( $value, $args, $param = '' ) {
 		if ( ! empty( $args['items'] ) ) {
 			foreach ( $value as $index => $v ) {
 				$value[ $index ] = rest_sanitize_value_from_schema( $v, $args['items'], $param . '[' . $index . ']' );
+				if ( is_wp_error( $value[ $index ] ) ) {
+					return $value[ $index ];
+				}
 			}
 		}
 
@@ -3015,22 +3025,30 @@ function rest_sanitize_value_from_schema( $value, $args, $param = '' ) {
 		$value = rest_sanitize_object( $value );
 
 		foreach ( $value as $property => $v ) {
+			$property_schema = null;
+
 			if ( isset( $args['properties'][ $property ] ) ) {
-				$value[ $property ] = rest_sanitize_value_from_schema( $v, $args['properties'][ $property ], $param . '[' . $property . ']' );
-				continue;
+				$property_schema = $args['properties'][ $property ];
+			} else {
+				$pattern_property_schema = rest_find_matching_pattern_property_schema( $property, $args );
+				if ( null !== $pattern_property_schema ) {
+					$property_schema = $pattern_property_schema;
+				} elseif ( isset( $args['additionalProperties'] ) ) {
+					if ( false === $args['additionalProperties'] ) {
+						unset( $value[ $property ] );
+						continue;
+					}
+
+					if ( is_array( $args['additionalProperties'] ) ) {
+						$property_schema = $args['additionalProperties'];
+					}
+				}
 			}
 
-			$pattern_property_schema = rest_find_matching_pattern_property_schema( $property, $args );
-			if ( null !== $pattern_property_schema ) {
-				$value[ $property ] = rest_sanitize_value_from_schema( $v, $pattern_property_schema, $param . '[' . $property . ']' );
-				continue;
-			}
-
-			if ( isset( $args['additionalProperties'] ) ) {
-				if ( false === $args['additionalProperties'] ) {
-					unset( $value[ $property ] );
-				} elseif ( is_array( $args['additionalProperties'] ) ) {
-					$value[ $property ] = rest_sanitize_value_from_schema( $v, $args['additionalProperties'], $param . '[' . $property . ']' );
+			if ( null !== $property_schema ) {
+				$value[ $property ] = rest_sanitize_value_from_schema( $v, $property_schema, $param . '[' . $property . ']' );
+				if ( is_wp_error( $value[ $property ] ) ) {
+					return $value[ $property ];
 				}
 			}
 		}
