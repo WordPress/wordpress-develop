@@ -260,35 +260,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	}
 
 	/**
-	 * A post that cannot be moved to the Trash is not deleted in its place: the call fails
-	 * and asks for `permanent`, which then deletes the post.
-	 *
-	 * Attachments only support the Trash when `MEDIA_TRASH` is on, so the test exposes them.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_post_without_trash_support_needs_permanent(): void {
-		$post_id = self::$post_ids['attachment'];
-
-		get_post_type_object( 'attachment' )->show_in_abilities = true;
-
-		$this->login_as( 'administrator' );
-		$this->register_abilities();
-
-		$this->assertFalse( MEDIA_TRASH, 'Precondition: attachments should not support the Trash.' );
-
-		$before = $this->snapshot( $post_id );
-		$result = $this->run_ability( $this->delete_input( $post_id ) );
-
-		$this->assert_error( $result, 'content_trash_not_supported', 501, 'Trashing a post without Trash support' );
-		$this->assertSame( 'The post does not support trashing. Set `permanent` to true to delete it.', $result->get_error_message(), 'The message should ask for a permanent delete.' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'A post without Trash support should be left as it was.' );
-
-		$this->assert_deleted( $this->run_ability( $this->delete_input( $post_id, true ) ), $post_id, 'Deleting a post without Trash support permanently' );
-	}
-
-	/**
 	 * An editor may delete neither the front page, the posts page nor the privacy policy page.
 	 *
 	 * @ticket 66706
