@@ -694,26 +694,47 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * An empty slug is an invalid slug.
+	 * Returns new posts sent with an empty slug: the role to create as, the status, and the
+	 * slug the post gets.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}> The role, the status, and the stored slug.
+	 */
+	public static function data_new_posts_with_an_empty_slug(): array {
+		return array(
+			'draft'          => array( 'author', 'draft', '' ),
+			'pending post'   => array( 'contributor', 'pending', '' ),
+			'published post' => array( 'author', 'publish', 'empty-slug' ),
+		);
+	}
+
+	/**
+	 * An empty slug counts as not sent, since a new post has no slug yet: a draft or a pending
+	 * post gets none, also from a user who may not publish posts, and a published post gets its
+	 * slug from the title.
 	 *
 	 * @ticket 66706
+	 * @dataProvider data_new_posts_with_an_empty_slug
 	 * @since 7.3.0
+	 *
+	 * @param string $role     The role to create as.
+	 * @param string $status   The status of the new post.
+	 * @param string $expected The stored slug.
 	 */
-	public function test_empty_slug_is_an_invalid_slug(): void {
-		$this->login_as( 'administrator' );
+	public function test_empty_slug_counts_as_not_sent( string $role, string $status, string $expected ): void {
+		$this->login_as( $role );
 		$this->register_abilities();
 
-		$result = $this->run_ability_that_writes_nothing(
-			$this->build_write_input(
-				null,
-				array(
-					'title' => 'Slug',
-					'slug'  => '',
-				)
-			)
+		$result = $this->create_post(
+			array(
+				'title'  => 'Empty slug',
+				'status' => $status,
+				'slug'   => '',
+			),
+			array( 'slug' )
 		);
 
-		$this->assert_invalid_attribute( $result, 'slug', 'An empty slug', 'The slug must contain characters that are valid in a slug.' );
+		$this->assertSame( $expected, $this->assert_data_written( $result )->post_name, 'The post should get the slug of a post created without one.' );
+		$this->assertSame( $expected, $result['slug'], 'The stored slug should be returned.' );
 	}
 
 	/**

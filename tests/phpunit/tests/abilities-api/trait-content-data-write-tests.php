@@ -308,29 +308,56 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	}
 
 	/**
-	 * A save error keeps its own code and message, with status 400 when the post is empty.
+	 * Returns data that passes the attribute rules and that the save refuses: the data, the
+	 * input path the error is about, and the message of the save error.
+	 *
+	 * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}> The cases.
+	 */
+	public static function data_posts_refused_by_the_save(): array {
+		return array(
+			'post without title, content, and excerpt' => array(
+				array(
+					'title'   => '',
+					'content' => '',
+					'excerpt' => '',
+				),
+				'data',
+				'Content, title, and excerpt are empty.',
+			),
+			'date in the year 0'                       => array(
+				array(
+					'title' => 'Year zero',
+					'date'  => array( 'gmt' => '0000-06-15T12:00:00' ),
+				),
+				'data[date]',
+				'Invalid date.',
+			),
+		);
+	}
+
+	/**
+	 * An empty post and a date that is not a calendar date, both refused by the save, are
+	 * invalid attributes: the error has the message of the save error and the input path.
 	 *
 	 * @ticket 66706
+	 * @dataProvider data_posts_refused_by_the_save
 	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $data    The data, without the type.
+	 * @param string               $param   The input path the error is about.
+	 * @param string               $message The message of the save error.
 	 */
-	public function test_empty_post_is_the_save_error(): void {
+	public function test_post_refused_by_the_save_is_an_invalid_attribute( array $data, string $param, string $message ): void {
 		$post_id = $this->get_write_post_id( 'administrator' );
 
 		$this->login_as( 'administrator' );
 		$this->register_abilities();
 
-		$input  = $this->build_write_input(
-			$post_id,
-			array(
-				'title'   => '',
-				'content' => '',
-				'excerpt' => '',
-			)
-		);
-		$result = $this->run_ability_that_writes_nothing( $input, $post_id );
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, $data ), $post_id );
 
-		$this->assert_error( $result, 'empty_content', 400, 'An empty post' );
-		$this->assertSame( 'Content, title, and excerpt are empty.', $result->get_error_message(), 'The message should be the message of the save error.' );
+		$this->assert_error( $result, 'content_invalid_attribute', 400, 'A post that the save refuses' );
+		$this->assertSame( $message, $result->get_error_message(), 'The message should be the message of the save error.' );
+		$this->assertSame( array( $param => $message ), $result->get_error_data()['params'] ?? array(), 'The params should hold only the input path, with the message.' );
 	}
 
 	/**

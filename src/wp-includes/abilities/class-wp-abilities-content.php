@@ -463,7 +463,8 @@ final class WP_Abilities_Content {
 	 * Returns the sent `status`, `author`, `parent`, and `slug` that keep their stored values.
 	 *
 	 * A stored value sent back, also the empty slug of a draft, changes nothing, so it is
-	 * neither checked nor saved again.
+	 * neither checked nor saved again. A new post has no slug yet, so an empty `slug` sent
+	 * on create counts as not sent.
 	 *
 	 * @since 7.3.0
 	 *
@@ -475,16 +476,15 @@ final class WP_Abilities_Content {
 	 */
 	private function get_unchanged_attributes( array $data, ?WP_Post $post ): array {
 		$unchanged = array();
-		if ( ! $post ) {
-			return $unchanged;
+		$stored    = array( 'slug' => '' );
+		if ( $post ) {
+			$stored = array(
+				'status' => $post->post_status,
+				'author' => (int) $post->post_author,
+				'parent' => (int) $post->post_parent,
+				'slug'   => $post->post_name,
+			);
 		}
-
-		$stored = array(
-			'status' => $post->post_status,
-			'author' => (int) $post->post_author,
-			'parent' => (int) $post->post_parent,
-			'slug'   => $post->post_name,
-		);
 
 		foreach ( $stored as $attribute => $stored_value ) {
 			if ( ! array_key_exists( $attribute, $data ) ) {
@@ -1100,11 +1100,19 @@ final class WP_Abilities_Content {
 	/**
 	 * Executes the `core/content-update` ability.
 	 *
-	 * The post is looked up first, then every attribute rule, and only then is the post
-	 * saved, so a rejected call writes nothing. The capabilities are checked by
+	 * The post is looked up first, then every attribute rule is checked, and only then is
+	 * the post saved, so a rejected call writes nothing. The capabilities are checked by
 	 * {@see self::check_post_permission()}.
 	 *
+	 * Known gap: a `data.status` sent for a post in the Trash moves it out of the Trash
+	 * through a regular save, not through wp_untrash_post(). The `_wp_trash_meta_status`
+	 * and `_wp_trash_meta_time` meta and the comments trashed with the post are left
+	 * behind. The cause is in the save path, so the fix belongs there, where it covers
+	 * every caller of wp_update_post().
+	 *
 	 * @since 7.3.0
+	 *
+	 * @link https://core.trac.wordpress.org/ticket/66809
 	 *
 	 * @param mixed $input The ability input, as prepared by WP_Ability::execute().
 	 * @return array<string, mixed>|WP_Error The updated post, or a WP_Error on failure.
@@ -1115,16 +1123,6 @@ final class WP_Abilities_Content {
 		if ( ! $post ) {
 			return $this->get_not_found_error();
 		}
-
-		/*
-		 * Known gap: a `data.status` sent for a post in the Trash moves it out of the Trash
-		 * through a regular save, not through wp_untrash_post(). The `_wp_trash_meta_status`
-		 * and `_wp_trash_meta_time` meta and the comments trashed with the post are left
-		 * behind. The REST API posts endpoint has the same issue when an update sends a
-		 * status for a trashed post. The cause is in the save path, so the fix belongs there,
-		 * where it covers every caller of wp_update_post().
-		 * See https://core.trac.wordpress.org/ticket/66809.
-		 */
 
 		$postarr = $this->prepare_post_data( $input['data'] ?? array(), $post->post_type, $post );
 		if ( is_wp_error( $postarr ) ) {
@@ -1523,7 +1521,22 @@ final class WP_Abilities_Content {
 		$post_id = isset( $postarr['ID'] ) ? wp_update_post( $postarr, true ) : wp_insert_post( $postarr, true );
 
 		if ( is_wp_error( $post_id ) ) {
-			$is_database_error = in_array( $post_id->get_error_code(), array( 'db_insert_error', 'db_update_error' ), true );
+			/*
+			 * The save refuses a post whose title, content, and excerpt are all empty, and a
+			 * date that is not a calendar date, such as one in the year 0. Both are errors of
+			 * the sent `data`, so they are returned with their input path, like the errors of
+			 * the attribute rules. Any other save error keeps its own code and message.
+			 */
+			$code   = $post_id->get_error_code();
+			$params = array(
+				'empty_content' => 'data',
+				'invalid_date'  => 'data[date]',
+			);
+			if ( isset( $params[ $code ] ) ) {
+				return $this->get_invalid_input_error( 'content_invalid_attribute', $params[ $code ], $post_id->get_error_message() );
+			}
+
+			$is_database_error = in_array( $code, array( 'db_insert_error', 'db_update_error' ), true );
 			$post_id->add_data( array( 'status' => $is_database_error ? 500 : 400 ) );
 
 			return $post_id;
@@ -2150,7 +2163,7 @@ final class WP_Abilities_Content {
 			),
 			'slug'    => array(
 				'type'        => 'string',
-				'description' => __( 'The post slug. It is sanitized as a post slug is, and made unique among the posts of the type that share its parent.' ),
+				'description' => __( 'The post slug. It is sanitized as a post slug is, and made unique among the posts of the type that share its parent. A post that has a slug cannot be given an empty one. Setting the slug of a pending post requires the capability to publish it.' ),
 			),
 			'date'    => array(
 				'type'                 => 'object',
