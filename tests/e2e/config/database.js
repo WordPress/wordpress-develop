@@ -243,12 +243,34 @@ async function removeE2EDocumentRoot( localDir, ownerId ) {
 	}
 
 	const resolvedWorkspace = await realpath( workspace );
-	const resolvedSource = await realpath( source );
+	let resolvedSource;
+	try {
+		resolvedSource = await realpath( source );
+	} catch ( error ) {
+		if ( error.code !== 'ENOENT' ) {
+			throw error;
+		}
+
+		try {
+			const sourceStats = await lstat( source );
+			if ( sourceStats.isSymbolicLink() ) {
+				throw new Error(
+					'Cannot safely remove the E2E document root because its resolved path overlaps another site.'
+				);
+			}
+			resolvedSource = await realpath( source );
+		} catch ( sourceError ) {
+			if ( sourceError.code !== 'ENOENT' ) {
+				throw sourceError;
+			}
+		}
+	}
 	const resolvedTarget = await realpath( target );
 	if (
 		! isPathWithin( resolvedWorkspace, resolvedTarget ) ||
-		isPathWithin( resolvedSource, resolvedTarget ) ||
-		isPathWithin( resolvedTarget, resolvedSource )
+		( resolvedSource &&
+			( isPathWithin( resolvedSource, resolvedTarget ) ||
+				isPathWithin( resolvedTarget, resolvedSource ) ) )
 	) {
 		throw new Error(
 			'Cannot safely remove the E2E document root because its resolved path overlaps another site.'
