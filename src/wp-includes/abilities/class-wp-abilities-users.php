@@ -236,7 +236,7 @@ final class WP_Abilities_Users {
 			'core/user-delete',
 			array(
 				'label'               => __( 'Delete User' ),
-				'description'         => __( 'Deletes a user. `reassign` is required: the ID of the user who takes over the content of the deleted user, or null to delete the content with the user. With null, posts and pages go to the Trash where the site has one, and other content is deleted permanently (media too, unless the site keeps a Trash for media); posts of a type that is not deleted with its author, such as patterns, stay as they are. On multisite, the user is removed from the current site instead and the account stays in the network; there, null leaves the content in place. Requires permission to delete users, or on multisite to remove users.' ),
+				'description'         => __( 'Deletes a user. On a single site the account is deleted permanently, since users have no Trash, and `permanent` must be true. On multisite the user is removed from the current site instead, the account stays in the network, and `permanent` must be false. `reassign` is required: the ID of the user who takes over the content of the deleted user, or null to delete the content with the user. With null, posts and pages go to the Trash where the site has one, and other content is deleted permanently (media too, unless the site keeps a Trash for media); posts of a type that is not deleted with its author, such as patterns, stay as they are. On multisite, null leaves the content in place. Requires permission to delete users, or on multisite to remove users.' ),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_user_delete_input_schema(),
 				'output_schema'       => array(
@@ -647,6 +647,9 @@ final class WP_Abilities_Users {
 	 *
 	 * On multisite, the user is removed from the current site, and the network account stays.
 	 *
+	 * `permanent` has to name what the site does: true on a single site, where the account
+	 * is deleted and cannot be restored, and false on multisite. The other value is refused.
+	 *
 	 * @since 7.3.0
 	 *
 	 * @param array<mixed> $input Optional. The ability input, as prepared by WP_Ability::execute(). Default empty array.
@@ -665,6 +668,23 @@ final class WP_Abilities_Users {
 
 		if ( ! current_user_can( is_multisite() ? 'remove_user' : 'delete_user', $target->ID ) ) {
 			return $this->cannot_delete_error();
+		}
+
+		// The caller states whether the delete is final, and only the value the site supports is taken.
+		$permanent = true === ( $input['permanent'] ?? false );
+		if ( is_multisite() && $permanent ) {
+			return new WP_Error(
+				'user_delete_not_supported',
+				__( 'Users cannot be deleted on multisite. Set "permanent" to false to remove the user from the current site.' ),
+				array( 'status' => 501 )
+			);
+		}
+		if ( ! is_multisite() && ! $permanent ) {
+			return new WP_Error(
+				'user_trash_not_supported',
+				__( 'Users do not support trashing. Set "permanent" to true to delete the user.' ),
+				array( 'status' => 501 )
+			);
 		}
 
 		// Only a `reassign` sent as null reassigns nothing. Every other value must name a user.
@@ -2084,10 +2104,10 @@ final class WP_Abilities_Users {
 		return array(
 			'type'                 => 'object',
 			'additionalProperties' => false,
-			'required'             => array( 'where', 'reassign' ),
+			'required'             => array( 'where', 'reassign', 'permanent' ),
 			'properties'           => array(
-				'where'    => $this->get_where_id_schema(),
-				'reassign' => array(
+				'where'     => $this->get_where_id_schema(),
+				'reassign'  => array(
 					/*
 					 * Intentionally strict: 0, an empty string and false are refused rather than read
 					 * as reassigning nothing, so the content is only left unassigned when null is sent.
@@ -2095,6 +2115,10 @@ final class WP_Abilities_Users {
 					'type'        => array( 'integer', 'null' ),
 					'minimum'     => 1,
 					'description' => __( 'The ID of the user who takes over the content of the deleted user, or null when no user takes it over. With null on a single site, the content is deleted with the account: posts and pages go to the Trash where the site has one, and the rest is deleted permanently. On multisite, null leaves the content where it is.' ),
+				),
+				'permanent' => array(
+					'type'        => 'boolean',
+					'description' => __( 'Whether the account is deleted permanently. Must be true on a single site, where users have no Trash and the delete cannot be undone. Must be false on multisite, where the user is removed from the current site and the account stays in the network.' ),
 				),
 			),
 		);

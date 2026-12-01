@@ -627,8 +627,9 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 				'POST',
 				self::DELETE_ROUTE,
 				array(
-					'where'    => array( 'id' => $user_id ),
-					'reassign' => null,
+					'where'     => array( 'id' => $user_id ),
+					'reassign'  => null,
+					'permanent' => ! is_multisite(),
 				)
 			)
 		);
@@ -666,8 +667,9 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 				'data'  => array( 'name' => 'Wrong Method' ),
 			),
 			self::DELETE_ROUTE => array(
-				'where'    => array( 'id' => (string) $user_id ),
-				'reassign' => (string) self::$editor_id,
+				'where'     => array( 'id' => (string) $user_id ),
+				'reassign'  => (string) self::$editor_id,
+				'permanent' => is_multisite() ? 'false' : 'true',
 			),
 		);
 
@@ -747,12 +749,19 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 				'data'  => array( 'name' => 'Refused' ),
 			),
 			'delete author'  => array(
-				'where'    => array( 'id' => $user_id ),
-				'reassign' => null,
+				'where'     => array( 'id' => $user_id ),
+				'reassign'  => null,
+				'permanent' => ! is_multisite(),
 			),
 			'reassign self'  => array(
-				'where'    => array( 'id' => $user_id ),
-				'reassign' => $user_id,
+				'where'     => array( 'id' => $user_id ),
+				'reassign'  => $user_id,
+				'permanent' => ! is_multisite(),
+			),
+			'not permanent'  => array(
+				'where'     => array( 'id' => $user_id ),
+				'reassign'  => null,
+				'permanent' => is_multisite(),
 			),
 		);
 
@@ -785,6 +794,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 			'update of another user'         => array( self::UPDATE_ROUTE, 'editor', 'author', 403, 'user_cannot_edit' ),
 			'delete by a subscriber'         => array( self::DELETE_ROUTE, 'subscriber', 'delete author', 403, 'rest_ability_cannot_execute' ),
 			'delete reassigning to the user' => array( self::DELETE_ROUTE, 'manager', 'reassign self', 400, 'user_invalid_reassign' ),
+			'delete the site cannot do'      => array( self::DELETE_ROUTE, 'manager', 'not permanent', 501, is_multisite() ? 'user_delete_not_supported' : 'user_trash_not_supported' ),
 		);
 	}
 
@@ -807,7 +817,10 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 */
 	public function test_delete_takes_reassign_from_the_json_body( $reassign, ?string $owner, ?string $code ): void {
 		$target = $this->create_author_with_post( 'uwt_run_reassign' );
-		$input  = array( 'where' => array( 'id' => $target['user'] ) );
+		$input  = array(
+			'where'     => array( 'id' => $target['user'] ),
+			'permanent' => ! is_multisite(),
+		);
 
 		if ( 'heir' === $reassign ) {
 			$input['reassign'] = self::$editor_id;
