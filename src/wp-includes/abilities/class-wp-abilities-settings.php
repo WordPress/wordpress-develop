@@ -581,7 +581,7 @@ final class WP_Abilities_Settings {
 	 *
 	 * Removes the default, which is for reading a setting: a client that fills in defaults would
 	 * otherwise write it on every call. Allows null, unless the option is one of
-	 * NON_RESETTABLE_OPTIONS, see nullable_schema().
+	 * NON_RESETTABLE_OPTIONS, see get_nullable_schema().
 	 *
 	 * @since 7.3.0
 	 *
@@ -603,7 +603,7 @@ final class WP_Abilities_Settings {
 		$schema = $setting['schema'];
 		unset( $schema['default'] );
 
-		return in_array( strtolower( $setting['option'] ), self::NON_RESETTABLE_OPTIONS, true ) ? $schema : $this->nullable_schema( $schema );
+		return in_array( strtolower( $setting['option'] ), self::NON_RESETTABLE_OPTIONS, true ) ? $schema : $this->get_nullable_schema( $schema );
 	}
 
 	/**
@@ -632,7 +632,7 @@ final class WP_Abilities_Settings {
 	 *     anyOf: array{ array<string, mixed>, array{ type: 'null' } },
 	 * }
 	 */
-	private function nullable_schema( array $schema ): array {
+	private function get_nullable_schema( array $schema ): array {
 		if ( isset( $schema['anyOf'] ) || isset( $schema['oneOf'] ) ) {
 			return array(
 				'anyOf' => array(
@@ -702,7 +702,7 @@ final class WP_Abilities_Settings {
 
 			$show = $this->get_exposure_args( $args );
 
-			$schema = $this->value_schema( $args, $show );
+			$schema = $this->get_value_schema( $args, $show );
 			if ( ! in_array( $schema['type'], array( 'number', 'integer', 'string', 'boolean', 'array', 'object' ), true ) ) {
 				continue;
 			}
@@ -775,7 +775,7 @@ final class WP_Abilities_Settings {
 	 * @param array<string, mixed> $show The exposure arguments, see get_exposure_args().
 	 * @return array<string, mixed> The value JSON Schema.
 	 */
-	private function value_schema( array $args, $show ): array {
+	private function get_value_schema( array $args, $show ): array {
 		$schema = array(
 			'type' => $args['type'],
 		);
