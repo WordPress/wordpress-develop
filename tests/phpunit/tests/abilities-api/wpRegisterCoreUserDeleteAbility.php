@@ -23,7 +23,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	protected const ABILITY = 'core/user-delete';
 
 	/**
-	 * Builds the input that deletes a user.
+	 * Builds the input that deletes a user, with the `permanent` value this kind of install takes.
 	 *
 	 * @since 7.3.0
 	 *
@@ -33,8 +33,9 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 */
 	private function delete_input( $user_id, $reassign = null ): array {
 		return array(
-			'where'    => array( 'id' => $user_id ),
-			'reassign' => $reassign,
+			'where'     => array( 'id' => $user_id ),
+			'reassign'  => $reassign,
+			'permanent' => ! is_multisite(),
 		);
 	}
 
@@ -155,7 +156,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * The input schema takes `where` with the ID and a required `reassign`.
+	 * The input schema takes `where` with the ID, a required `reassign` and a required `permanent`.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
@@ -168,13 +169,14 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$expected = array(
 			'type'                 => 'object',
 			'additionalProperties' => false,
-			'required'             => array( 'where', 'reassign' ),
+			'required'             => array( 'where', 'reassign', 'permanent' ),
 			'properties'           => array(
-				'where'    => $this->get_where_schema(),
-				'reassign' => array(
+				'where'     => $this->get_where_schema(),
+				'reassign'  => array(
 					'type'    => array( 'integer', 'null' ),
 					'minimum' => 1,
 				),
+				'permanent' => array( 'type' => 'boolean' ),
 			),
 		);
 
@@ -474,6 +476,135 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	}
 
 	/**
+	 * The `permanent` value this kind of install does not support is refused, and nothing
+	 * changes: false on a single site, where users have no trash, and true on multisite,
+	 * where the account is never deleted, also for a super admin.
+	 *
+	 * @ticket 66720
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_unsupported_permanent_values
+	 *
+	 * @param mixed $permanent The `permanent` value.
+	 */
+	public function test_refuses_the_permanent_value_the_install_does_not_support( $permanent ): void {
+		$target = $this->create_target_with_content( 'uwtpermanent' );
+
+		$input              = $this->delete_input( $target['user'] );
+		$input['permanent'] = $permanent;
+
+		$this->login_as( 'manager' );
+		$this->register_abilities();
+
+		$before = $this->snapshot();
+		$result = $this->run_ability( $input );
+
+		$this->assert_core_error( $result, is_multisite() ? 'user_delete_not_supported' : 'user_trash_not_supported', 'Deleting with the unsupported permanent value' );
+		$this->assertSame( array( 'status' => 501 ), $result->get_error_data(), 'The error data should hold the status only.' );
+		$this->assert_unchanged( $before, 'Deleting with the unsupported permanent value' );
+	}
+
+	/**
+	 * Returns the `permanent` values this kind of install does not support.
+	 *
+	 * @return array<string, array{permanent: mixed}> The values.
+	 */
+	public static function data_unsupported_permanent_values(): array {
+		if ( is_multisite() ) {
+			return array(
+				'true'         => array( true ),
+				'true as text' => array( 'true' ),
+			);
+		}
+
+		return array(
+			'false'         => array( false ),
+			'false as text' => array( 'false' ),
+		);
+	}
+
+	/**
+	 * With validation skipped, input without `permanent` deletes no account: a single site
+	 * refuses it, and multisite removes the user from the site.
+	 *
+	 * @ticket 66720
+	 * @since 7.3.0
+	 */
+	public function test_deletes_no_account_without_permanent_when_validation_is_skipped(): void {
+		$user_id = $this->create_target( 'uwtnopermanentkey' );
+
+		$this->skip_input_validation();
+		$this->login_as( 'manager' );
+		$this->register_abilities();
+
+		$input = $this->delete_input( $user_id );
+		unset( $input['permanent'] );
+
+		$before = $this->snapshot();
+		$result = $this->run_ability( $input );
+
+		$this->assertTrue( $this->user_row_exists( $user_id ), 'The account should stay.' );
+
+		if ( is_multisite() ) {
+			$this->assertSame( array( 'outcome' => 'removed' ), $result, 'The user should be removed from the site.' );
+		} else {
+			$this->assert_core_error( $result, 'user_trash_not_supported', 'Deleting without permanent' );
+			$this->assert_unchanged( $before, 'Deleting without permanent' );
+		}
+	}
+
+	/**
+	 * The user and the capability are checked before `permanent`: a caller who cannot
+	 * delete the user, or a user that does not exist, gives its own error for the
+	 * unsupported value too.
+	 *
+	 * @ticket 66720
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_errors_before_permanent
+	 *
+	 * @param bool   $exists Whether the user to delete exists.
+	 * @param string $code   The expected error code.
+	 */
+	public function test_checks_the_user_before_permanent( bool $exists, string $code ): void {
+		$user_id = $this->create_target( 'uwtpermanentorder' );
+
+		$input              = $this->delete_input( $exists ? $user_id : self::MISSING_ID );
+		$input['permanent'] = is_multisite();
+
+		$this->login_as( 'manager' );
+		$this->register_abilities();
+
+		if ( $exists ) {
+			add_filter(
+				'map_meta_cap',
+				static function ( array $caps, string $cap, int $caller_id, array $args ) use ( $user_id ): array {
+					return in_array( $cap, array( 'delete_user', 'remove_user' ), true ) && (int) ( $args[0] ?? 0 ) === $user_id ? array( 'do_not_allow' ) : $caps;
+				},
+				10,
+				4
+			);
+		}
+
+		$before = $this->snapshot();
+
+		$this->assert_core_error( $this->run_ability( $input ), $code, 'Deleting with the unsupported permanent value' );
+		$this->assert_unchanged( $before, 'Deleting with the unsupported permanent value' );
+	}
+
+	/**
+	 * Returns the errors that come before the `permanent` check.
+	 *
+	 * @return array<string, array{exists: bool, code: string}> Whether the user exists, and the error code.
+	 */
+	public static function data_errors_before_permanent(): array {
+		return array(
+			'a user that does not exist'       => array( false, 'user_not_found' ),
+			'a user the caller may not delete' => array( true, 'user_cannot_delete' ),
+		);
+	}
+
+	/**
 	 * Input the schema refuses changes nothing.
 	 *
 	 * @ticket 66720
@@ -504,21 +635,40 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * @return array<string, array{input: array<string, mixed>}> The inputs.
 	 */
 	public static function data_inputs_the_schema_refuses(): array {
-		$where = array( 'id' => 'target' );
-		$rows  = array(
-			'no where'    => array( array( 'reassign' => null ) ),
-			'no reassign' => array( array( 'where' => $where ) ),
-			'ID of zero'  => array(
+		$where     = array( 'id' => 'target' );
+		$permanent = ! is_multisite();
+		$rows      = array(
+			'no where'     => array(
 				array(
-					'where'    => array( 'id' => 0 ),
-					'reassign' => null,
+					'reassign'  => null,
+					'permanent' => $permanent,
 				),
 			),
-			'unknown key' => array(
+			'no reassign'  => array(
+				array(
+					'where'     => $where,
+					'permanent' => $permanent,
+				),
+			),
+			'no permanent' => array(
 				array(
 					'where'    => $where,
 					'reassign' => null,
-					'force'    => true,
+				),
+			),
+			'ID of zero'   => array(
+				array(
+					'where'     => array( 'id' => 0 ),
+					'reassign'  => null,
+					'permanent' => $permanent,
+				),
+			),
+			'unknown key'  => array(
+				array(
+					'where'     => $where,
+					'reassign'  => null,
+					'permanent' => $permanent,
+					'force'     => true,
 				),
 			),
 		);
@@ -540,8 +690,25 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		foreach ( $values as $label => $value ) {
 			$rows[ "reassign {$label}" ] = array(
 				array(
-					'where'    => $where,
-					'reassign' => $value,
+					'where'     => $where,
+					'reassign'  => $value,
+					'permanent' => $permanent,
+				),
+			);
+		}
+
+		$values = array(
+			'null'   => null,
+			'text'   => 'yes',
+			'number' => 2,
+			'list'   => array( true ),
+		);
+		foreach ( $values as $label => $value ) {
+			$rows[ "permanent {$label}" ] = array(
+				array(
+					'where'     => $where,
+					'reassign'  => null,
+					'permanent' => $value,
 				),
 			);
 		}
