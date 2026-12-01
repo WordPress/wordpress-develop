@@ -290,6 +290,9 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 				'author.name',
 				'author.slug',
 				'parent',
+				'terms',
+				'terms.category',
+				'terms.post_tag',
 			),
 			$fields['items']['enum'],
 			'The fields enum should list every field, each followed by the paths of its sub-fields.'
@@ -615,6 +618,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 				'content'  => 'object',
 				'author'   => 'object',
 				'parent'   => 'integer',
+				'terms'    => 'object',
 			),
 			wp_list_pluck( $post_schema['properties'], 'type' ),
 			'The post schema should describe each post property with its type, in order.'
@@ -648,6 +652,10 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 				'id'   => 'integer',
 				'name' => $nullable_string,
 				'slug' => $nullable_string,
+			),
+			'terms'    => array(
+				'category' => 'array',
+				'post_tag' => 'array',
 			),
 		);
 		foreach ( $object_types as $name => $types ) {
@@ -2005,6 +2013,9 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 			'content.protected' => array(
 				'field' => 'content.protected',
 			),
+			'terms.post_tag'    => array(
+				'field' => 'terms.post_tag',
+			),
 		);
 	}
 
@@ -2068,6 +2079,10 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 			'author'   => array(
 				'field' => 'author',
 				'keys'  => array( 'id', 'name', 'slug' ),
+			),
+			'terms'    => array(
+				'field' => 'terms',
+				'keys'  => array( 'category', 'post_tag' ),
 			),
 		);
 	}
@@ -2719,6 +2734,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 
 		$this->assertFalse( post_type_supports( 'untitled_cpt', 'title' ), 'Precondition: the post type should not support titles.' );
 		$this->assertFalse( post_type_supports( 'untitled_cpt', 'author' ), 'Precondition: the post type should not support authors.' );
+		$this->assertSame( array(), get_object_taxonomies( 'untitled_cpt' ), 'Precondition: the post type should use no taxonomy.' );
 
 		$post_id = self::factory()->post->create(
 			array(
@@ -2736,7 +2752,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 					'type' => 'untitled_cpt',
 					'ids'  => array( $post_id ),
 				),
-				'fields' => array( 'title', 'author' ),
+				'fields' => array( 'title', 'author', 'terms' ),
 			)
 		);
 
@@ -2762,6 +2778,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 				'hierarchical'      => true,
 				'show_in_abilities' => true,
 				'supports'          => array( 'title', 'editor', 'author', 'excerpt' ),
+				'taxonomies'        => array( 'category' ),
 			)
 		);
 
@@ -2791,7 +2808,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 		$this->assertSame( array( 'raw', 'protected' ), array_keys( $result['items'][0]['content'] ), 'Keys inside an object should follow the fields order.' );
 
 		// Every top-level field of the fields enum, in its order.
-		$top_level_fields = array( 'id', 'type', 'status', 'date', 'modified', 'slug', 'link', 'title', 'excerpt', 'content', 'author', 'parent' );
+		$top_level_fields = array( 'id', 'type', 'status', 'date', 'modified', 'slug', 'link', 'title', 'excerpt', 'content', 'author', 'parent', 'terms' );
 
 		$every_field = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -6916,5 +6933,111 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 			),
 			'Only the own trashed post should be returned.'
 		);
+	}
+
+	/**
+	 * The `terms` field holds the term IDs of each exposed taxonomy that the post type uses,
+	 * with an empty list for a taxonomy in which the post has no terms.
+	 *
+	 * @ticket 66904
+	 * @since 7.3.0
+	 */
+	public function test_terms_hold_the_term_ids_by_taxonomy(): void {
+		$category = self::factory()->category->create();
+		$tags     = self::factory()->tag->create_many( 2 );
+		$tagged   = self::factory()->post->create(
+			array(
+				'post_status'   => 'publish',
+				'post_category' => array( $category ),
+				'tags_input'    => $tags,
+			)
+		);
+		$untagged = self::factory()->post->create(
+			array(
+				'post_status'   => 'publish',
+				'post_category' => array( $category ),
+			)
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_ability();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'ids'  => array( $tagged, $untagged ),
+				),
+				'fields' => array( 'terms' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+
+		$items = array_column( $result['items'], 'terms', 'id' );
+
+		$this->assertSame( array( 'category', 'post_tag' ), array_keys( $items[ $tagged ] ), 'The terms should hold each taxonomy of the post type, in registration order.' );
+		$this->assertSame( array( $category ), $items[ $tagged ]['category'], 'The category should be returned.' );
+		$this->assertEqualsCanonicalizing( $tags, $items[ $tagged ]['post_tag'], 'The tags should be returned.' );
+		$this->assertSame(
+			array(
+				'category' => array( $category ),
+				'post_tag' => array(),
+			),
+			$items[ $untagged ],
+			'A taxonomy without terms should hold an empty list.'
+		);
+	}
+
+	/**
+	 * A query for `terms` primes the term cache of the page, so the terms of every post are
+	 * read with one query.
+	 *
+	 * @ticket 66904
+	 * @since 7.3.0
+	 */
+	public function test_terms_of_a_page_are_read_with_one_query(): void {
+		$tag      = self::factory()->tag->create();
+		$post_ids = array_merge(
+			self::factory()->post->create_many(
+				3,
+				array(
+					'post_status' => 'publish',
+					'tags_input'  => array( $tag ),
+				)
+			),
+			self::factory()->post->create_many( 3, array( 'post_status' => 'publish' ) )
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_ability();
+
+		$term_queries = 0;
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$term_queries ) {
+				if ( str_contains( $query, 'term_relationships' ) ) {
+					++$term_queries;
+				}
+
+				return $query;
+			}
+		);
+
+		wp_cache_flush();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'ids'  => $post_ids,
+				),
+				'fields' => array( 'terms.post_tag' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+		$this->assertCount( 6, $result['items'], 'Every post should be returned.' );
+		$this->assertSame( 1, $term_queries, 'The terms of every post should be read with one query.' );
 	}
 }

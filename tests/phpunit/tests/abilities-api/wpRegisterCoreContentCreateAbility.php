@@ -191,7 +191,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->assertSame( 'object', $data['type'], 'The data should be an object.' );
 		$this->assertFalse( $data['additionalProperties'], 'The data should reject unknown keys.' );
 		$this->assertSame( array( 'type' ), $data['required'], 'The data should require the post type.' );
-		$this->assertSame( array( 'type', 'title', 'content', 'excerpt', 'status', 'slug', 'date', 'author', 'parent' ), array_keys( $data['properties'] ), 'The data should take the post type and the allowed attributes.' );
+		$this->assertSame( array( 'type', 'title', 'content', 'excerpt', 'status', 'slug', 'date', 'author', 'parent', 'terms' ), array_keys( $data['properties'] ), 'The data should take the post type and the allowed attributes.' );
 
 		$properties = $data['properties'];
 
@@ -219,6 +219,20 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->assertSame( 'date-time', $date['properties']['site']['format'], 'The site date should be a date-time.' );
 		$this->assertSame( 'string', $date['properties']['gmt']['type'], 'The GMT date should be a string.' );
 		$this->assertSame( 'date-time', $date['properties']['gmt']['format'], 'The GMT date should be a date-time.' );
+
+		$terms = $properties['terms'];
+
+		$this->assertSame( 'object', $terms['type'], 'The terms should be an object.' );
+		$this->assertFalse( $terms['additionalProperties'], 'The terms should reject unknown taxonomies.' );
+		$this->assertSame( 1, $terms['minProperties'], 'The terms should hold at least one taxonomy.' );
+		$this->assertSame( array( 'category', 'post_tag' ), array_keys( $terms['properties'] ), 'The terms should take the exposed taxonomies of the exposed post types.' );
+		foreach ( $terms['properties'] as $taxonomy => $term_ids ) {
+			$this->assertSame( 'array', $term_ids['type'], "The {$taxonomy} terms should be a list." );
+			$this->assertTrue( $term_ids['uniqueItems'], "The {$taxonomy} terms should reject duplicate IDs." );
+			$this->assertArrayNotHasKey( 'minItems', $term_ids, "The {$taxonomy} terms should take an empty list, which removes the terms." );
+			$this->assertSame( 'integer', $term_ids['items']['type'], "The {$taxonomy} term IDs should be integers." );
+			$this->assertSame( 1, $term_ids['items']['minimum'], "The {$taxonomy} term IDs should be at least 1." );
+		}
 	}
 
 	/**
@@ -293,6 +307,14 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			'author that is a fraction'      => array( 'author', 1.5 ),
 			'parent that is negative'        => array( 'parent', -1 ),
 			'parent that is text'            => array( 'parent', 'abc' ),
+			'terms that is a list'           => array( 'terms', array( 1 ) ),
+			'terms with no taxonomy'         => array( 'terms', array() ),
+			'terms of an unknown taxonomy'   => array( 'terms', array( 'cw_missing' => array( 1 ) ) ),
+			'terms of an unexposed taxonomy' => array( 'terms', array( 'post_format' => array( 1 ) ) ),
+			'terms that are not a list'      => array( 'terms', array( 'post_tag' => array( 'id' => 1 ) ) ),
+			'term ID 0'                      => array( 'terms', array( 'post_tag' => array( 0 ) ) ),
+			'term ID that is text'           => array( 'terms', array( 'post_tag' => array( 'abc' ) ) ),
+			'duplicate term IDs'             => array( 'terms', array( 'post_tag' => array( 1, 1 ) ) ),
 		) as $label => list( $attribute, $value ) ) {
 			$cases[ "invalid value: {$label}" ] = array(
 				array(
@@ -427,6 +449,22 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 					'data' => array(
 						'type'   => 'page',
 						'parent' => 'top',
+					),
+				),
+			),
+			'terms that is a word'  => array(
+				array(
+					'data' => array(
+						'type'  => 'post',
+						'terms' => 'news',
+					),
+				),
+			),
+			'tag ID that is a word' => array(
+				array(
+					'data' => array(
+						'type'  => 'post',
+						'terms' => array( 'post_tag' => array( 'news' ) ),
 					),
 				),
 			),
@@ -1086,5 +1124,139 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		restore_current_blog();
 
 		$this->assert_invalid_attribute( $result, 'author', 'An author who is a member of the first site only', 'The author must be an existing user of this site.' );
+	}
+
+	/**
+	 * The `terms` attribute and the `terms` output list the taxonomies exposed to abilities
+	 * that an exposed post type uses, in registration order.
+	 *
+	 * @ticket 66904
+	 * @since 7.3.0
+	 */
+	public function test_terms_list_the_exposed_taxonomies_of_the_exposed_post_types(): void {
+		register_post_type( 'cw_unexposed', array( 'public' => true ) );
+		register_taxonomy( 'cw_genre', 'page', array( 'show_in_abilities' => true ) );
+		register_taxonomy( 'cw_hidden', 'post' );
+		register_taxonomy( 'cw_elsewhere', 'cw_unexposed', array( 'show_in_abilities' => true ) );
+
+		$this->register_abilities();
+
+		$this->assertTrue( wp_has_ability( self::ABILITY ), 'The create ability should be registered.' );
+
+		$ability  = wp_get_ability( self::ABILITY );
+		$expected = array( 'category', 'post_tag', 'cw_genre' );
+
+		$this->assertSame( $expected, array_keys( $ability->get_input_schema()['properties']['data']['properties']['terms']['properties'] ), 'The terms attribute should take each exposed taxonomy of an exposed post type and no other.' );
+		$this->assertSame( $expected, array_keys( $ability->get_output_schema()['properties']['terms']['properties'] ), 'The terms output should hold each exposed taxonomy of an exposed post type and no other.' );
+
+		$field_paths = $ability->get_input_schema()['properties']['fields']['items']['enum'];
+
+		$this->assertSame( array( 'terms', 'terms.category', 'terms.post_tag', 'terms.cw_genre' ), array_values( preg_grep( '/^terms/', $field_paths ) ), 'The fields should list the terms and the path of each taxonomy.' );
+	}
+
+	/**
+	 * Without a taxonomy exposed to abilities, there is no `terms` attribute or output.
+	 *
+	 * @ticket 66904
+	 * @since 7.3.0
+	 */
+	public function test_terms_are_left_out_without_an_exposed_taxonomy(): void {
+		foreach ( array( 'category', 'post_tag' ) as $taxonomy ) {
+			get_taxonomy( $taxonomy )->show_in_abilities = false;
+		}
+
+		$this->register_abilities();
+
+		$this->assertTrue( wp_has_ability( self::ABILITY ), 'The create ability should be registered.' );
+
+		$ability = wp_get_ability( self::ABILITY );
+
+		$this->assertArrayNotHasKey( 'terms', $ability->get_input_schema()['properties']['data']['properties'], 'The data should not take terms.' );
+		$this->assertArrayNotHasKey( 'terms', $ability->get_output_schema()['properties'], 'The output should not hold terms.' );
+		$this->assertNotContains( 'terms', $ability->get_input_schema()['properties']['fields']['items']['enum'], 'The fields should not list the terms.' );
+	}
+
+	/**
+	 * A post created with terms and only some fields returns them, as in the shape's example.
+	 *
+	 * @ticket 66904
+	 * @since 7.3.0
+	 */
+	public function test_creates_a_published_post_with_terms(): void {
+		$categories = self::factory()->category->create_many( 2 );
+		$tag        = self::factory()->tag->create();
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->run_ability(
+			array(
+				'data'   => array(
+					'type'   => 'post',
+					'title'  => 'Beta opens today',
+					'status' => 'publish',
+					'terms'  => array(
+						'category' => $categories,
+						'post_tag' => array( $tag ),
+					),
+				),
+				'fields' => array( 'status', 'slug', 'terms' ),
+			)
+		);
+
+		$post = $this->assert_data_written( $result );
+
+		$this->assertSame( array( 'id', 'status', 'slug', 'terms' ), array_keys( $result ), 'The output should hold the ID and the requested fields.' );
+		$this->assertSame( 'publish', $result['status'], 'The post should be published.' );
+		$this->assertSame( 'beta-opens-today', $result['slug'], 'The slug should come from the title.' );
+		$this->assertEqualsCanonicalizing( $categories, $result['terms']['category'], 'The categories should be returned.' );
+		$this->assertSame( array( $tag ), $result['terms']['post_tag'], 'The tag should be returned.' );
+
+		$query = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'ids'  => array( $post->ID ),
+				),
+				'fields' => array( 'terms' ),
+			)
+		);
+
+		$this->assertSame( $query['items'][0]['terms'] ?? null, $result['terms'], 'The terms should be the ones the query returns.' );
+	}
+
+	/**
+	 * A post created without categories gets the default category, as any saved post does.
+	 *
+	 * @ticket 66904
+	 * @since 7.3.0
+	 */
+	public function test_post_created_without_categories_gets_the_default_category(): void {
+		$tag = self::factory()->tag->create();
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->run_ability(
+			array(
+				'data'   => array(
+					'type'  => 'post',
+					'title' => 'Only tagged',
+					'terms' => array( 'post_tag' => array( $tag ) ),
+				),
+				'fields' => array( 'terms' ),
+			)
+		);
+
+		$this->assert_data_written( $result );
+
+		$this->assertSame(
+			array(
+				'category' => array( (int) get_option( 'default_category' ) ),
+				'post_tag' => array( $tag ),
+			),
+			$result['terms'],
+			'The post should be in the default category, with the tag.'
+		);
 	}
 }
