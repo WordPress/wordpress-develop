@@ -35,6 +35,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 		'settings_update_test_readonly',
 		'settings_update_test_readonly_false',
 		'settings_update_test_boolean',
+		'settings_update_test_enum',
 	);
 
 	/**
@@ -56,7 +57,14 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 *
 	 * @var string[]
 	 */
-	const NON_RESETTABLE_OPTIONS = array( 'date_format', 'time_format', 'default_category' );
+	const NON_RESETTABLE_OPTIONS = array(
+		'date_format',
+		'time_format',
+		'default_category',
+		'show_on_front',
+		'default_comment_status',
+		'default_ping_status',
+	);
 
 	/**
 	 * Raw values a null value stores, keyed by option: the default of each core setting that has one.
@@ -206,6 +214,16 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			array(
 				'type'              => 'boolean',
 				'show_in_abilities' => true,
+			)
+		);
+		register_setting(
+			'general',
+			'settings_update_test_enum',
+			array(
+				'type'              => 'string',
+				'show_in_abilities' => array(
+					'schema' => array( 'enum' => array( 'open', 'closed' ) ),
+				),
 			)
 		);
 	}
@@ -428,8 +446,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			$properties['settings_update_test_uri'],
 			'A setting should accept a value of its schema or null.'
 		);
-		$this->assertSame( array( 'string', 'null' ), $properties['default_ping_status']['type'], 'A setting that lists its allowed values should accept null too.' );
-		$this->assertSame( array( 'open', 'closed', null ), $properties['default_ping_status']['enum'], 'Null should be added to the allowed values.' );
+		$this->assertSame( array( 'string', 'null' ), $properties['settings_update_test_enum']['type'], 'A setting that lists its allowed values should accept null too.' );
+		$this->assertSame( array( 'open', 'closed', null ), $properties['settings_update_test_enum']['enum'], 'Null should be added to the allowed values.' );
 	}
 
 	/**
@@ -1179,6 +1197,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			'a setting with numeric name'    => array( '456', 'settings_update_test_numeric_option', 9, '9', '9', null ),
 			'a setting with mixed-case name' => array( 'Mixed_Case_Name', 'settings_update_test_mixed_case_option', 'Mixed', '"Mixed"', 'Mixed', null ),
 			'a setting with readonly false'  => array( 'settings_update_test_readonly_false', 'settings_update_test_readonly_false', 'Open', '"Open"', 'Open', null ),
+			'an enum setting'                => array( 'settings_update_test_enum', 'settings_update_test_enum', 'closed', '"closed"', 'closed', null ),
 		);
 	}
 
@@ -1197,8 +1216,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	}
 
 	/**
-	 * A null value is refused for the date format, the time format and the default category,
-	 * and nothing is written.
+	 * A null value is refused for each core setting that cannot be reset, and nothing is written.
 	 *
 	 * @ticket 64616
 	 *
@@ -1229,9 +1247,12 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 */
 	public static function data_non_resettable_core_settings(): array {
 		return array(
-			'date_format'      => array( 'date_format', 'date_format' ),
-			'time_format'      => array( 'time_format', 'time_format' ),
-			'default_category' => array( 'default_category', 'default_category' ),
+			'date_format'            => array( 'date_format', 'date_format' ),
+			'time_format'            => array( 'time_format', 'time_format' ),
+			'default_category'       => array( 'default_category', 'default_category' ),
+			'show_on_front'          => array( 'show_on_front', 'show_on_front' ),
+			'default_comment_status' => array( 'default_comment_status', 'default_comment_status' ),
+			'default_ping_status'    => array( 'default_ping_status', 'default_ping_status' ),
 		);
 	}
 
@@ -1280,6 +1301,9 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			'the date format'                    => array( 'date_format', 'string' ),
 			'the time format'                    => array( 'time_format', 'string' ),
 			'the default category'               => array( 'default_category', 'integer' ),
+			'what to show on the front page'     => array( 'show_on_front', 'string' ),
+			'the default comment status'         => array( 'default_comment_status', 'string' ),
+			'the default ping status'            => array( 'default_ping_status', 'string' ),
 			'the date format with spaces'        => array( ' date_format ', 'string' ),
 			'the date format in another case'    => array( 'Date_Format', 'string' ),
 			'the default category in upper case' => array( 'DEFAULT_CATEGORY', 'integer' ),
@@ -1772,22 +1796,22 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * @since 7.3.0
 	 */
 	public function test_reports_every_invalid_stored_value(): void {
+		$this->store_raw( 'settings_update_test_enum', 'maybe' );
 		$this->store_raw( 'start_of_week', 'Monday' );
-		$this->store_raw( 'default_ping_status', 'maybe' );
 		$this->become_admin();
 		$before = $this->snapshot();
 
 		$result = $this->update(
 			array(
-				'start_of_week'       => null,
-				'default_ping_status' => null,
+				'settings_update_test_enum' => null,
+				'start_of_week'             => null,
 			)
 		);
 
 		$this->assert_error_code( $result, 'settings_invalid_stored_value' );
-		$this->assertSame( 'These parameters have an invalid stored value, and cannot be updated to null: data[start_of_week], data[default_ping_status]', $result->get_error_message(), 'The message should name every refused setting.' );
+		$this->assertSame( 'These parameters have an invalid stored value, and cannot be updated to null: data[settings_update_test_enum], data[start_of_week]', $result->get_error_message(), 'The message should name every refused setting.' );
 		$this->assertSame( 500, $result->get_error_data()['status'], 'The error should be a server error.' );
-		$this->assertSameSets( array( 'data[start_of_week]', 'data[default_ping_status]' ), array_keys( $result->get_error_data()['params'] ), 'The error data should name every refused setting.' );
+		$this->assertSameSets( array( 'data[settings_update_test_enum]', 'data[start_of_week]' ), array_keys( $result->get_error_data()['params'] ), 'The error data should name every refused setting.' );
 		$this->assertSameSetsWithIndex( $before, $this->snapshot(), 'Nothing should be deleted.' );
 	}
 
@@ -1800,8 +1824,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 		return array(
 			'a word for an integer'                => array( 'start_of_week', 'start_of_week', 'Monday' ),
 			'an empty string for an integer'       => array( 'start_of_week', 'start_of_week', '' ),
-			'another word for an enum'             => array( 'default_ping_status', 'default_ping_status', 'maybe' ),
-			'an empty string for an enum'          => array( 'default_ping_status', 'default_ping_status', '' ),
+			'another word for an enum'             => array( 'settings_update_test_enum', 'settings_update_test_enum', 'maybe' ),
+			'an empty string for an enum'          => array( 'settings_update_test_enum', 'settings_update_test_enum', '' ),
 			'an empty string for an email address' => array( 'settings_update_test_email', 'settings_update_test_email_option', '' ),
 			'an array for a string'                => array( 'title', 'blogname', array( 'A sneaky array!' ) ),
 			'a word for an integer with a default' => array( 'posts_per_page', 'posts_per_page', 'ten' ),

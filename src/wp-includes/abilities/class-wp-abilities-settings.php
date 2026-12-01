@@ -62,13 +62,21 @@ final class WP_Abilities_Settings {
 	 * Options that `core/settings-update` cannot reset with a null value, whatever name exposes them.
 	 *
 	 * They have no registered default, so a reset would delete them, and Core needs a value:
-	 * without one, dates and times show as empty strings, and new posts get no category. They
-	 * can still be updated with a value.
+	 * without one, dates and times show as empty strings, new posts get no category and an
+	 * empty comment and ping status, and the posts home page is not the front page. They can
+	 * still be updated with a value.
 	 *
 	 * @since 7.3.0
 	 * @var string[]
 	 */
-	private const NON_RESETTABLE_OPTIONS = array( 'date_format', 'time_format', 'default_category' );
+	private const NON_RESETTABLE_OPTIONS = array(
+		'date_format',
+		'time_format',
+		'default_category',
+		'show_on_front',
+		'default_comment_status',
+		'default_ping_status',
+	);
 
 	/**
 	 * Settings exposed through the Abilities API, computed once at registration.
@@ -173,7 +181,7 @@ final class WP_Abilities_Settings {
 			'core/settings-update',
 			array(
 				'label'                 => __( 'Update Settings' ),
-				'description'           => __( 'Updates WordPress settings and returns the saved values of the settings named in the call. A null value resets a setting to its default, or deletes its stored value when it has no default, except for the date format, the time format and the default category, which cannot be reset. Read-only settings, such as the WordPress address and the administration email address, cannot be updated. Requires an authenticated user who can manage options, and who can also manage privacy options to set the privacy policy page.' ),
+				'description'           => __( 'Updates WordPress settings and returns the saved values of the settings named in the call. A null value resets a setting to its default, or deletes its stored value when it has no default. A setting whose schema does not accept null cannot be reset. Read-only settings, such as the WordPress address and the administration email address, cannot be updated. Requires an authenticated user who can manage options, and who can also manage privacy options to set the privacy policy page.' ),
 				'category'              => self::CATEGORY,
 				'input_schema'          => $this->get_settings_update_input_schema(),
 				'output_schema'         => $this->get_settings_output_schema( $this->writable_settings, __( 'A map of setting name to its value after the update.' ) ),
@@ -562,7 +570,7 @@ final class WP_Abilities_Settings {
 			'properties'           => array(
 				'data' => array(
 					'type'                 => 'object',
-					'description'          => __( 'Settings to update, keyed by setting name. A null value resets a setting to its default, or deletes its stored value when it has no default. The date format, the time format and the default category cannot be reset.' ),
+					'description'          => __( 'Settings to update, keyed by setting name. A null value resets a setting to its default, or deletes its stored value when it has no default. A setting whose schema does not accept null cannot be reset.' ),
 					'properties'           => array_map( array( $this, 'get_update_value_schema' ), $this->writable_settings ),
 					'additionalProperties' => false,
 					'minProperties'        => 1,
