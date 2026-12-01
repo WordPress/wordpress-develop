@@ -22,6 +22,11 @@ http_code=''
 
 version="$(wp core version)"
 
+# Every request sends Host: localhost, so another install URL would fail later with a vague error.
+installed_url="$(wp option get siteurl)"
+[ "${installed_url%/}" = "${site_url}" ] \
+  || { echo "::error::the site must be installed at ${site_url}/, not ${installed_url}"; exit 1; }
+
 # Nothing undoes these, so cron stays off and external requests stay blocked afterwards.
 # A fresh install shows posts here already, but the front page check below needs it.
 wp option update show_on_front posts
