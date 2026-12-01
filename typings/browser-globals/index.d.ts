@@ -18,3 +18,13 @@ declare var WorkerGlobalScope: Function | undefined;
  * Present only when that script is enqueued.
  */
 declare var _zxcvbnSettings: { src: string } | undefined;
+
+/**
+ * Localized onto `wp-api-request` by `WP_Scripts::localize()`.
+ * Present only when that script is enqueued.
+ */
+declare var wpApiSettings: {
+	root: string;
+	nonce: string;
+	versionString: string;
+} | undefined;
