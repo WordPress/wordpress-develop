@@ -105,7 +105,7 @@
 			'wp-url',
 			'wp-warning'
 		),
-		'version' => '330bda661e3fced44891'
+		'version' => '6bae28fea112b43c366c'
 	),
 	'block-library.js' => array(
 		'dependencies' => array(
