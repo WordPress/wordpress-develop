@@ -223,17 +223,15 @@ function wp_authenticate_username_password(
 
 	if ( wp_password_needs_rehash( $user->user_pass, $user->ID ) ) {
 		// Do not update password_last_changed when transparently rehashing an existing password.
-		$password_last_changed_priority = has_action( 'wp_set_password', 'wp_update_password_last_changed' );
-		if ( is_int( $password_last_changed_priority ) ) {
-			remove_action( 'wp_set_password', 'wp_update_password_last_changed', $password_last_changed_priority );
-		}
+		$prevent_timestamp_update = static function () {
+			return false;
+		};
+		add_filter( 'wp_should_update_password_last_changed', $prevent_timestamp_update );
 
 		try {
 			wp_set_password( $password, $user->ID );
 		} finally {
-			if ( is_int( $password_last_changed_priority ) ) {
-				add_action( 'wp_set_password', 'wp_update_password_last_changed', $password_last_changed_priority, 2 );
-			}
+			remove_filter( 'wp_should_update_password_last_changed', $prevent_timestamp_update );
 		}
 	}
 
@@ -318,17 +316,15 @@ function wp_authenticate_email_password(
 
 	if ( wp_password_needs_rehash( $user->user_pass, $user->ID ) ) {
 		// Do not update password_last_changed when transparently rehashing an existing password.
-		$password_last_changed_priority = has_action( 'wp_set_password', 'wp_update_password_last_changed' );
-		if ( is_int( $password_last_changed_priority ) ) {
-			remove_action( 'wp_set_password', 'wp_update_password_last_changed', $password_last_changed_priority );
-		}
+		$prevent_timestamp_update = static function () {
+			return false;
+		};
+		add_filter( 'wp_should_update_password_last_changed', $prevent_timestamp_update );
 
 		try {
 			wp_set_password( $password, $user->ID );
 		} finally {
-			if ( is_int( $password_last_changed_priority ) ) {
-				add_action( 'wp_set_password', 'wp_update_password_last_changed', $password_last_changed_priority, 2 );
-			}
+			remove_filter( 'wp_should_update_password_last_changed', $prevent_timestamp_update );
 		}
 	}
 
@@ -2222,6 +2218,7 @@ function validate_username( $username ) {
  * @since 5.3.0 The `user_activation_key` field can be passed to `$userdata`.
  * @since 5.3.0 The `spam` field can be passed to `$userdata` (Multisite only).
  * @since 5.9.0 The `meta_input` field can be passed to `$userdata` to allow addition of user meta data.
+ * @since 7.3.0 Records the `password_last_changed` user meta timestamp when a password is created or changed.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -2624,10 +2621,16 @@ function wp_insert_user( $userdata ) {
 		if ( $user_email !== $old_user_data->user_email || $user_pass !== $old_user_data->user_pass ) {
 			$data['user_activation_key'] = '';
 		}
-		$wpdb->update( $wpdb->users, $data, array( 'ID' => $user_id ) );
+		$updated = $wpdb->update( $wpdb->users, $data, array( 'ID' => $user_id ) );
+		if ( false !== $updated && ! empty( $data['user_pass'] ) && is_string( $data['user_pass'] ) && $data['user_pass'] !== $old_user_data->user_pass ) {
+			wp_update_password_last_changed( $user_id );
+		}
 	} else {
-		$wpdb->insert( $wpdb->users, $data );
-		$user_id = (int) $wpdb->insert_id;
+		$inserted = $wpdb->insert( $wpdb->users, $data );
+		$user_id  = (int) $wpdb->insert_id;
+		if ( false !== $inserted && $user_id > 0 && ! empty( $data['user_pass'] ) && is_string( $data['user_pass'] ) && '' !== $userdata['user_pass'] ) {
+			wp_update_password_last_changed( $user_id );
+		}
 	}
 
 	$user = new WP_User( $user_id );
@@ -3595,25 +3598,32 @@ function reset_password(
 /**
  * Records the UTC Unix timestamp when a user's password is set or changed.
  *
- * Hooked to the {@see 'wp_set_password'} action by default.
- *
  * @since 7.3.0
  *
- * @param string $password The plaintext password just set.
- * @param int    $user_id  The ID of the user whose password was just set.
+ * @param int $user_id The ID of the user whose password was saved.
+ * @return int|bool Meta ID if the key didn't exist, true on successful update,
+ *                  false on failure or if `$user_id` is invalid.
  */
-function wp_update_password_last_changed(
-	#[\SensitiveParameter]
-	$password,
-	$user_id
-) {
+function wp_update_password_last_changed( $user_id ) {
 	$user_id = (int) $user_id;
 
-	if ( ! is_string( $password ) || '' === $password || $user_id <= 0 ) {
-		return;
+	if ( $user_id <= 0 ) {
+		return false;
 	}
 
-	update_user_meta( $user_id, 'password_last_changed', time() );
+	/**
+	 * Filters whether to update the `password_last_changed` user meta timestamp.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $should_update Whether to record the timestamp. Default true.
+	 * @param int  $user_id       The ID of the user whose password was saved.
+	 */
+	if ( ! apply_filters( 'wp_should_update_password_last_changed', true, $user_id ) ) {
+		return false;
+	}
+
+	return update_user_meta( $user_id, 'password_last_changed', time() );
 }
 
 /**

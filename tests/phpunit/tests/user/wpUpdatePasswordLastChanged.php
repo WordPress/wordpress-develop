@@ -12,6 +12,8 @@ class Tests_User_WpUpdatePasswordLastChanged extends WP_UnitTestCase {
 
 	/**
 	 * Tests that `wp_insert_user()` records `password_last_changed` when a password is set.
+	 *
+	 * @covers ::wp_insert_user
 	 */
 	public function test_wp_insert_user_records_password_last_changed_timestamp() {
 		$before = time();
@@ -35,14 +37,17 @@ class Tests_User_WpUpdatePasswordLastChanged extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that `wp_update_password_last_changed()` ignores empty passwords and invalid user IDs.
+	 * Tests that empty passwords and invalid user IDs do not record a timestamp.
+	 *
+	 * @covers ::wp_set_password
+	 * @covers ::wp_update_password_last_changed
 	 */
-	public function test_wp_update_password_last_changed_ignores_empty_password_or_invalid_user() {
+	public function test_empty_password_or_invalid_user_does_not_record_timestamp() {
 		$user_id = self::factory()->user->create();
 		delete_user_meta( $user_id, 'password_last_changed' );
 
-		wp_update_password_last_changed( '', $user_id );
-		wp_update_password_last_changed( 'valid-password', 0 );
+		wp_set_password( '', $user_id );
+		$this->assertFalse( wp_update_password_last_changed( 0 ) );
 
 		$this->assertSame( '', get_user_meta( $user_id, 'password_last_changed', true ) );
 	}
@@ -51,6 +56,7 @@ class Tests_User_WpUpdatePasswordLastChanged extends WP_UnitTestCase {
 	 * Tests that `wp_update_user()` only updates `password_last_changed` when `user_pass` changes.
 	 *
 	 * @covers ::wp_update_user
+	 * @covers ::wp_insert_user
 	 */
 	public function test_wp_update_user_updates_timestamp_only_when_password_changes() {
 		$user_id = self::factory()->user->create(
@@ -87,6 +93,114 @@ class Tests_User_WpUpdatePasswordLastChanged extends WP_UnitTestCase {
 		$after    = time();
 		$recorded = (int) get_user_meta( $user_id, 'password_last_changed', true );
 
+		$this->assertGreaterThanOrEqual( $before, $recorded );
+		$this->assertLessThanOrEqual( $after, $recorded );
+	}
+
+	/**
+	 * Tests that a rejected password update leaves both `user_pass` and `password_last_changed` unchanged.
+	 *
+	 * @covers ::wp_update_user
+	 * @covers ::wp_insert_user
+	 */
+	public function test_rejected_wp_update_user_preserves_password_hash_and_timestamp() {
+		$user = self::factory()->user->create_and_get(
+			array(
+				'user_login' => 'rejected_update_66881',
+				'user_email' => 'rejected_update_66881@example.com',
+				'user_pass'  => 'original-password-66881',
+			)
+		);
+
+		self::factory()->user->create(
+			array(
+				'user_login' => 'other_user_66881',
+				'user_email' => 'taken_66881@example.com',
+			)
+		);
+
+		$known_timestamp = 1700000000;
+		update_user_meta( $user->ID, 'password_last_changed', $known_timestamp );
+		$original_hash = get_userdata( $user->ID )->user_pass;
+
+		// 1. Core rejects the update because user_email belongs to another account.
+		$duplicate_email_result = wp_update_user(
+			array(
+				'ID'         => $user->ID,
+				'user_pass'  => 'new-password-that-must-not-save',
+				'user_email' => 'taken_66881@example.com',
+			)
+		);
+
+		$this->assertWPError( $duplicate_email_result );
+		$this->assertSame( 'existing_user_email', $duplicate_email_result->get_error_code() );
+		$this->assertSame(
+			$original_hash,
+			get_userdata( $user->ID )->user_pass,
+			'Password hash must remain unchanged when wp_update_user() is rejected.'
+		);
+		$this->assertSame(
+			$known_timestamp,
+			(int) get_user_meta( $user->ID, 'password_last_changed', true ),
+			'Timestamp must remain unchanged when wp_update_user() fails validation.'
+		);
+
+		// 2. Core rejects the update right before DB persistence via wp_pre_insert_user_data.
+		$abort_insert = static function () {
+			return array();
+		};
+		add_filter( 'wp_pre_insert_user_data', $abort_insert );
+
+		try {
+			$aborted_result = wp_update_user(
+				array(
+					'ID'        => $user->ID,
+					'user_pass' => 'another-unsaved-password',
+				)
+			);
+		} finally {
+			remove_filter( 'wp_pre_insert_user_data', $abort_insert );
+		}
+
+		$this->assertWPError( $aborted_result );
+		$this->assertSame( 'empty_data', $aborted_result->get_error_code() );
+		$this->assertSame( $original_hash, get_userdata( $user->ID )->user_pass );
+		$this->assertSame(
+			$known_timestamp,
+			(int) get_user_meta( $user->ID, 'password_last_changed', true ),
+			'Timestamp must remain unchanged when wp_insert_user() aborts persistence.'
+		);
+	}
+
+	/**
+	 * Tests that a direct `wp_insert_user()` update changing `user_pass` also records `password_last_changed`.
+	 *
+	 * @covers ::wp_insert_user
+	 */
+	public function test_direct_wp_insert_user_password_update_records_timestamp() {
+		$user = self::factory()->user->create_and_get(
+			array(
+				'user_login' => 'direct_insert_update_66881',
+				'user_email' => 'direct_insert_update_66881@example.com',
+				'user_pass'  => 'initial-password',
+			)
+		);
+
+		update_user_meta( $user->ID, 'password_last_changed', 1700000000 );
+
+		$before  = time();
+		$updated = wp_insert_user(
+			array(
+				'ID'         => $user->ID,
+				'user_login' => $user->user_login,
+				'user_email' => $user->user_email,
+				'user_pass'  => wp_hash_password( 'directly-updated-password' ),
+			)
+		);
+		$after   = time();
+
+		$this->assertSame( $user->ID, $updated );
+		$recorded = (int) get_user_meta( $user->ID, 'password_last_changed', true );
 		$this->assertGreaterThanOrEqual( $before, $recorded );
 		$this->assertLessThanOrEqual( $after, $recorded );
 	}
@@ -184,10 +298,9 @@ class Tests_User_WpUpdatePasswordLastChanged extends WP_UnitTestCase {
 			(int) get_user_meta( $legacy_user->ID, 'password_last_changed', true ),
 			'Transparent rehashing via email authentication must preserve the existing password_last_changed timestamp.'
 		);
-		$this->assertSame(
-			10,
-			has_action( 'wp_set_password', 'wp_update_password_last_changed' ),
-			'Default wp_update_password_last_changed hook must remain registered after rehashing.'
+		$this->assertFalse(
+			has_filter( 'wp_should_update_password_last_changed' ),
+			'Temporary rehash filter must be removed after authentication completes.'
 		);
 	}
 
