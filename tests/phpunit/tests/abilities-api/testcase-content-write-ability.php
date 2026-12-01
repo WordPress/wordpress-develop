@@ -4,7 +4,7 @@ declare( strict_types=1 );
 
 /**
  * Base test case for the abilities that write content: core/content-create,
- * core/content-update and core/content-delete.
+ * core/content-update, and core/content-delete.
  *
  * @package WordPress
  * @subpackage Abilities API
@@ -22,13 +22,13 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_UnitTestCase {
 	protected const ABILITY = '';
 
 	/**
-	 * The content abilities, which every test unregisters before and after it runs.
+	 * The content abilities, which every content test unregisters before and after it runs.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @var list<string>
 	 */
-	protected const CONTENT_ABILITIES = array( 'core/content-query', 'core/content-create', 'core/content-update', 'core/content-delete' );
+	public const CONTENT_ABILITIES = array( 'core/content-query', 'core/content-create', 'core/content-update', 'core/content-delete' );
 
 	/**
 	 * A GMT date that stays in the future.
@@ -292,6 +292,26 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Runs the ability and asserts that the call wrote nothing.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed    $input   The ability input.
+	 * @param int|null $post_id Optional. The ID of the post that should be left as it was.
+	 *                          Default null.
+	 * @param string   $message Optional. The assertion message. Default 'Nothing should be written.'.
+	 * @return mixed The ability result.
+	 */
+	protected function run_ability_that_writes_nothing( $input, ?int $post_id = null, string $message = 'Nothing should be written.' ) {
+		$before = $this->snapshot( $post_id );
+		$result = $this->run_ability( $input );
+
+		$this->assertSame( $before, $this->snapshot( $post_id ), $message );
+
+		return $result;
+	}
+
+	/**
 	 * Asserts that a result is an error with the given code and status.
 	 *
 	 * @since 7.3.0
@@ -365,12 +385,10 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_UnitTestCase {
 			$this->register_abilities();
 		}
 
-		$before = $this->snapshot( $post_id );
-		$result = $this->run_ability( $input );
+		$result = $this->run_ability_that_writes_nothing( $input, $post_id, "{$context}: nothing should be written." );
 
 		$this->assertWPError( $result, "{$context}: the call should fail." );
 		$this->assertSame( 'ability_invalid_input', $result->get_error_code(), "{$context}: the schema should reject the input." );
-		$this->assertSame( $before, $this->snapshot( $post_id ), "{$context}: nothing should be written." );
 	}
 
 	/**
