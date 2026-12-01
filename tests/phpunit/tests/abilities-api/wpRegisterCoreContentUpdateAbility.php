@@ -290,7 +290,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertFalse( $data['additionalProperties'], 'The data should reject unknown keys.' );
 		$this->assertSame( 1, $data['minProperties'], 'The data should hold at least one attribute.' );
 		$this->assertArrayNotHasKey( 'required', $data, 'The data should require no attribute.' );
-		$this->assertSame( array( 'title', 'content', 'excerpt', 'status', 'slug', 'date', 'author', 'parent' ), array_keys( $data['properties'] ), 'The data should take the allowed attributes and no post type.' );
+		$this->assertSame( array( 'title', 'content', 'excerpt', 'status', 'slug', 'date', 'author', 'parent', 'terms' ), array_keys( $data['properties'] ), 'The data should take the allowed attributes and no post type.' );
 		$this->assertSameSets( array( 'publish', 'future', 'draft', 'pending', 'private' ), $data['properties']['status']['enum'], 'The status should list the statuses that are not internal.' );
 		$this->assertArrayNotHasKey( 'minLength', $data['properties']['slug'], 'The slug should take an empty string, so the empty slug of a draft can be sent back.' );
 		$this->assertSame( 1, $data['properties']['author']['minimum'], 'The author should be at least 1.' );
@@ -978,6 +978,9 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			'date that is not a date-time' => array( 'date', array( 'gmt' => '2010-60-01T02:00:00Z' ) ),
 			'author that is a fraction'    => array( 'author', 1.5 ),
 			'author that is text'          => array( 'author', '1abc' ),
+			'terms with no taxonomy'       => array( 'terms', array() ),
+			'terms of an unknown taxonomy' => array( 'terms', array( 'cw_missing' => array( 1 ) ) ),
+			'term ID 0'                    => array( 'terms', array( 'category' => array( 0 ) ) ),
 		);
 	}
 
@@ -2327,6 +2330,217 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			),
 			$result,
 			'The output should hold the ID and the requested fields.'
+		);
+	}
+
+	/**
+	 * Returns malformed `terms`, which only a direct call can send.
+	 *
+	 * @return array<string, array{0: mixed}> The terms.
+	 */
+	public static function data_malformed_terms(): array {
+		return array(
+			'terms that is a word'      => array( 'news' ),
+			'term ID that is a word'    => array( array( 'post_tag' => array( 'news' ) ) ),
+			'term ID that is negative'  => array( array( 'post_tag' => array( -1 ) ) ),
+			'term IDs that are objects' => array( array( 'post_tag' => array( array( 'id' => 1 ) ) ) ),
+		);
+	}
+
+	/**
+	 * The permission callback returns false for malformed `terms`.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_malformed_terms
+	 * @since 7.3.0
+	 *
+	 * @param mixed $terms The terms.
+	 */
+	public function test_permission_callback_returns_false_for_malformed_terms( $terms ): void {
+		$this->login_as( 'administrator' );
+
+		$permission = $this->get_ability_callbacks()['permission_callback'];
+
+		$this->assertFalse( $permission( $this->update_input( self::$post_ids['admin_post'], array( 'terms' => $terms ) ) ), 'The permission callback should return false.' );
+	}
+
+	/**
+	 * The terms of each taxonomy sent replace the stored ones, an empty list removes them, and
+	 * a taxonomy left out keeps its terms.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_terms_replace_the_terms_of_each_taxonomy_sent(): void {
+		$category = self::factory()->category->create();
+		$tags     = self::factory()->tag->create_many( 3 );
+		$post_id  = self::factory()->post->create(
+			array(
+				'post_author'   => self::$user_ids['author'],
+				'post_category' => array( $category ),
+				'tags_input'    => array_slice( $tags, 0, 2 ),
+			)
+		);
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->update_post( $post_id, array( 'terms' => array( 'post_tag' => array( $tags[1], $tags[2] ) ) ), array( 'terms' ) );
+
+		$this->assert_updated( $result, $post_id );
+		$this->assertSame( array( $category ), $this->get_stored_term_ids( $post_id, 'category' ), 'The category should be kept.' );
+		$this->assertSame( array( $tags[1], $tags[2] ), $this->get_stored_term_ids( $post_id, 'post_tag' ), 'The tags should be replaced.' );
+		$this->assertSame( array( $category ), $result['terms']['category'], 'The output should hold the kept category.' );
+		$this->assertEqualsCanonicalizing( array( $tags[1], $tags[2] ), $result['terms']['post_tag'], 'The output should hold the new tags.' );
+
+		$result = $this->update_post( $post_id, array( 'terms' => array( 'post_tag' => array() ) ), array( 'terms' ) );
+
+		$this->assert_updated( $result, $post_id );
+		$this->assertSame( array(), $this->get_stored_term_ids( $post_id, 'post_tag' ), 'The tags should be removed.' );
+		$this->assertSame(
+			array(
+				'category' => array( $category ),
+				'post_tag' => array(),
+			),
+			$result['terms'],
+			'The output should hold the kept category and no tag.'
+		);
+	}
+
+	/**
+	 * Terms equal to the stored ones, in any order, change nothing and pass with no check.
+	 *
+	 * The author may not assign terms of the restricted taxonomy, and neither sends its terms
+	 * back nor removes the ones the post does not have.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_terms_equal_to_the_stored_terms_pass_with_no_check(): void {
+		$term_ids = array( $this->register_restricted_taxonomy(), self::factory()->term->create( array( 'taxonomy' => 'cw_restricted' ) ) );
+		$post_id  = self::factory()->post->create( array( 'post_author' => self::$user_ids['author'] ) );
+		$empty_id = self::factory()->post->create( array( 'post_author' => self::$user_ids['author'] ) );
+		wp_set_object_terms( $post_id, $term_ids, 'cw_restricted' );
+
+		$this->login_as( 'author' );
+		$this->register_abilities();
+
+		$this->assertFalse( current_user_can( get_taxonomy( 'cw_restricted' )->cap->assign_terms ), 'Precondition: the author should not be able to assign the terms.' );
+
+		$result = $this->update_post(
+			$post_id,
+			array(
+				'title' => 'Same terms',
+				'terms' => array( 'cw_restricted' => array_reverse( $term_ids ) ),
+			)
+		);
+
+		$post = $this->assert_updated( $result, $post_id );
+
+		$this->assertSame( 'Same terms', $post->post_title, 'The title should be stored.' );
+		$this->assertEqualsCanonicalizing( $term_ids, $this->get_stored_term_ids( $post_id, 'cw_restricted' ), 'The terms should be kept.' );
+
+		$result = $this->update_post(
+			$empty_id,
+			array(
+				'title' => 'Still no terms',
+				'terms' => array( 'cw_restricted' => array() ),
+			)
+		);
+
+		$this->assertSame( 'Still no terms', $this->assert_updated( $result, $empty_id )->post_title, 'The title should be stored.' );
+	}
+
+	/**
+	 * Removing the terms of a taxonomy needs the capability to assign its terms.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_removing_terms_the_user_may_not_assign_is_refused(): void {
+		$term_id = $this->register_restricted_taxonomy();
+		$post_id = self::factory()->post->create( array( 'post_author' => self::$user_ids['author'] ) );
+		wp_set_object_terms( $post_id, array( $term_id ), 'cw_restricted' );
+
+		$this->login_as( 'author' );
+		$this->register_abilities();
+
+		$before = $this->snapshot( $post_id );
+		$result = $this->update_post( $post_id, array( 'terms' => array( 'cw_restricted' => array() ) ) );
+
+		$this->assert_refused( $result, 'Removing terms the user may not assign' );
+		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+	}
+
+	/**
+	 * Terms of a taxonomy that the post type does not use are refused even when the list is
+	 * empty, so it would change nothing.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_empty_terms_of_a_taxonomy_the_post_type_does_not_use_are_an_invalid_attribute(): void {
+		$post_id = self::$post_ids['editor_draft_page'];
+
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$before = $this->snapshot( $post_id );
+		$result = $this->run_ability(
+			array(
+				'where' => array(
+					'type' => 'page',
+					'id'   => $post_id,
+				),
+				'data'  => array( 'terms' => array( 'category' => array() ) ),
+			)
+		);
+
+		$this->assert_invalid_attribute( $result, 'terms', 'Terms of a taxonomy pages do not use', 'The category taxonomy is not used by the post type.' );
+		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+	}
+
+	/**
+	 * The terms are stored before the save hooks of the post run, so the hooks read the new
+	 * terms.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_save_hooks_read_the_new_terms(): void {
+		$tag     = self::factory()->tag->create();
+		$post_id = self::$post_ids['editor:draft'];
+		$read    = array();
+
+		add_action(
+			'save_post',
+			static function ( $id ) use ( &$read, $post_id ): void {
+				if ( $post_id === $id ) {
+					$read['save_post'] = wp_get_object_terms( $id, 'post_tag', array( 'fields' => 'ids' ) );
+				}
+			}
+		);
+		add_action(
+			'wp_after_insert_post',
+			static function ( $id ) use ( &$read, $post_id ): void {
+				if ( $post_id === $id ) {
+					$read['wp_after_insert_post'] = wp_get_object_terms( $id, 'post_tag', array( 'fields' => 'ids' ) );
+				}
+			}
+		);
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$this->assert_updated( $this->update_post( $post_id, array( 'terms' => array( 'post_tag' => array( $tag ) ) ) ), $post_id );
+
+		$this->assertSame(
+			array(
+				'save_post'            => array( $tag ),
+				'wp_after_insert_post' => array( $tag ),
+			),
+			$read,
+			'Both hooks should read the new tag.'
 		);
 	}
 }

@@ -138,10 +138,12 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_UnitTestCase {
 		}
 
 		/*
-		 * A test may turn off `show_in_abilities` on `post` and `page`, and the next class's
-		 * wpSetUpBeforeClass() runs before the next set_up() resets the post types.
+		 * A test may turn off `show_in_abilities` on `post` and `page`, or on `category` and
+		 * `post_tag`, and the next class's wpSetUpBeforeClass() runs before the next set_up()
+		 * resets the post types and taxonomies.
 		 */
 		$this->reset_post_types();
+		$this->reset_taxonomies();
 
 		parent::tear_down();
 	}

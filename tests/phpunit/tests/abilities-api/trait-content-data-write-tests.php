@@ -325,4 +325,254 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$this->assertSame( array( 'rendered' => 'Published once' ), $result['title'], 'The title should be returned without its raw value.' );
 		$this->assertSame( array( 'rendered' => "<p>Body.</p>\n" ), $result['content'], 'The content should be returned without its raw value.' );
 	}
+
+	/**
+	 * Registers a flat taxonomy for posts, exposed to abilities, whose terms need the
+	 * `manage_categories` capability to be assigned, and returns a term of it.
+	 *
+	 * Editors have the capability, authors do not.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return int The term ID.
+	 */
+	protected function register_restricted_taxonomy(): int {
+		register_taxonomy(
+			'cw_restricted',
+			'post',
+			array(
+				'show_in_abilities' => true,
+				'capabilities'      => array( 'assign_terms' => 'manage_categories' ),
+			)
+		);
+
+		return self::factory()->term->create( array( 'taxonomy' => 'cw_restricted' ) );
+	}
+
+	/**
+	 * Returns the IDs of a post's terms in a taxonomy, sorted.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $post_id  The post ID.
+	 * @param string $taxonomy The taxonomy name.
+	 * @return list<int> The sorted term IDs.
+	 */
+	protected function get_stored_term_ids( int $post_id, string $taxonomy ): array {
+		$term_ids = wp_get_object_terms( $post_id, $taxonomy, array( 'fields' => 'ids' ) );
+		sort( $term_ids );
+
+		return $term_ids;
+	}
+
+	/**
+	 * The terms of each taxonomy sent are stored and returned.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_terms_are_stored_and_returned(): void {
+		$categories = self::factory()->category->create_many( 2 );
+		$tag        = self::factory()->tag->create();
+		$post_id    = $this->get_write_post_id( 'editor' );
+
+		sort( $categories );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title' => 'Tagged',
+					'terms' => array(
+						'category' => $categories,
+						'post_tag' => array( $tag ),
+					),
+				),
+				array( 'terms' )
+			)
+		);
+
+		$post = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( $categories, $this->get_stored_term_ids( $post->ID, 'category' ), 'The categories should be stored.' );
+		$this->assertSame( array( $tag ), $this->get_stored_term_ids( $post->ID, 'post_tag' ), 'The tag should be stored.' );
+		$this->assertSame( array( 'category', 'post_tag' ), array_keys( $result['terms'] ), 'The output should hold the terms of each taxonomy of the post type.' );
+		$this->assertEqualsCanonicalizing( $categories, $result['terms']['category'], 'The output should hold the categories.' );
+		$this->assertSame( array( $tag ), $result['terms']['post_tag'], 'The output should hold the tag.' );
+	}
+
+	/**
+	 * The terms of a taxonomy that the post type does not use are an invalid attribute, also
+	 * when the taxonomy is exposed for another post type.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_terms_of_a_taxonomy_the_post_type_does_not_use_are_an_invalid_attribute(): void {
+		register_taxonomy( 'cw_genre', 'page', array( 'show_in_abilities' => true ) );
+		$term_id = self::factory()->term->create( array( 'taxonomy' => 'cw_genre' ) );
+		$post_id = $this->get_write_post_id( 'administrator' );
+
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$before = $this->snapshot( $post_id );
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title' => 'Wrong taxonomy',
+					'terms' => array( 'cw_genre' => array( $term_id ) ),
+				)
+			)
+		);
+
+		$this->assert_invalid_attribute( $result, 'terms', 'Terms of a taxonomy the post type does not use', 'The cw_genre taxonomy is not used by the post type.' );
+		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+	}
+
+	/**
+	 * Returns term IDs that name no term of the `post_tag` taxonomy.
+	 *
+	 * @return array<string, array{0: string}> The cases, as `missing` or a taxonomy whose term is sent.
+	 */
+	public static function data_term_ids_that_name_no_tag(): array {
+		return array(
+			'missing term'     => array( 'missing' ),
+			'term of category' => array( 'category' ),
+		);
+	}
+
+	/**
+	 * A term ID that names no term of the taxonomy is an invalid attribute.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_term_ids_that_name_no_tag
+	 * @since 7.3.0
+	 *
+	 * @param string $term `missing`, or the taxonomy of the term to send.
+	 */
+	public function test_term_id_that_names_no_term_of_the_taxonomy_is_an_invalid_attribute( string $term ): void {
+		$term_id = 'missing' === $term ? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER : self::factory()->term->create( array( 'taxonomy' => $term ) );
+		$post_id = $this->get_write_post_id( 'administrator' );
+
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$before = $this->snapshot( $post_id );
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title' => 'Unknown tag',
+					'terms' => array( 'post_tag' => array( self::factory()->tag->create(), $term_id ) ),
+				)
+			)
+		);
+
+		$this->assert_invalid_attribute( $result, 'terms', 'A term ID that names no tag', 'The post_tag terms must be IDs of existing terms of that taxonomy.' );
+		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+	}
+
+	/**
+	 * The permission callback refuses terms of a taxonomy whose terms the user may not assign.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_terms_the_user_may_not_assign_are_refused(): void {
+		$term_id = $this->register_restricted_taxonomy();
+		$post_id = $this->get_write_post_id( 'author' );
+
+		$this->login_as( 'author' );
+		$this->register_abilities();
+
+		$before = $this->snapshot( $post_id );
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title' => 'Restricted',
+					'terms' => array( 'cw_restricted' => array( $term_id ) ),
+				)
+			)
+		);
+
+		$this->assert_refused( $result, 'Terms the user may not assign' );
+		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+	}
+
+	/**
+	 * The permission callback refuses a term whose `assign_term` capability the user lacks,
+	 * although the user may assign the other terms of the taxonomy.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_term_the_user_may_not_assign_is_refused(): void {
+		$allowed = self::factory()->tag->create();
+		$denied  = self::factory()->tag->create();
+		$post_id = $this->get_write_post_id( 'editor' );
+
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap, $user_id, $args ) use ( $denied ) {
+				return 'assign_term' === $cap && isset( $args[0] ) && $args[0] === $denied ? array( 'do_not_allow' ) : $caps;
+			},
+			10,
+			4
+		);
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$this->assertTrue( current_user_can( 'assign_term', $allowed ), 'Precondition: the user should be able to assign the other tag.' );
+
+		$before = $this->snapshot( $post_id );
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title' => 'One tag denied',
+					'terms' => array( 'post_tag' => array( $allowed, $denied ) ),
+				)
+			)
+		);
+
+		$this->assert_refused( $result, 'A term the user may not assign' );
+		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+	}
+
+	/**
+	 * Terms of a taxonomy that needs a capability the user has are stored.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_terms_the_user_may_assign_are_stored(): void {
+		$term_id = $this->register_restricted_taxonomy();
+		$post_id = $this->get_write_post_id( 'editor' );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title' => 'Restricted',
+					'terms' => array( 'cw_restricted' => array( $term_id ) ),
+				),
+				array( 'terms.cw_restricted' )
+			)
+		);
+
+		$post = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( array( $term_id ), $this->get_stored_term_ids( $post->ID, 'cw_restricted' ), 'The term should be stored.' );
+		$this->assertSame( array( 'cw_restricted' => array( $term_id ) ), $result['terms'], 'The output should hold only the requested taxonomy.' );
+	}
 }
