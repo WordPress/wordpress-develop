@@ -64,7 +64,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
 	public static function wpSetUpBeforeClass( $factory ): void {
-		self::create_shared_fixtures( $factory );
+		parent::wpSetUpBeforeClass( $factory );
 		self::create_data_write_fixtures( $factory );
 
 		self::$post_ids['publisher:draft'] = $factory->post->create(
@@ -76,7 +76,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			)
 		);
 
-		self::$post_ids['writer_page'] = $factory->post->create(
+		self::$post_ids['page_writer:draft'] = $factory->post->create(
 			array(
 				'post_author' => self::$user_ids['page_writer'],
 				'post_type'   => 'page',
@@ -90,7 +90,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 				'post_author' => self::$user_ids['administrator'],
 				'post_type'   => 'page',
 				'post_status' => 'publish',
-				'post_parent' => self::$post_ids['writer_page'],
+				'post_parent' => self::$post_ids['page_writer:draft'],
 			)
 		);
 
@@ -124,60 +124,13 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 				'post_status' => 'draft',
 			)
 		);
-	}
 
-	/**
-	 * Builds the input that updates a post with the given data.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param int                  $post_id The post ID.
-	 * @param array<string, mixed> $data    The data.
-	 * @param list<string>|null    $fields  Optional. The fields, or null for the default. Default null.
-	 * @return array<string, mixed> The input.
-	 */
-	private function update_input( int $post_id, array $data, ?array $fields = null ): array {
-		$input = array(
-			'where' => $this->build_where( $post_id ),
-			'data'  => $data,
+		self::$post_ids['administrator:auto-draft'] = $factory->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_status' => 'auto-draft',
+			)
 		);
-		if ( null !== $fields ) {
-			$input['fields'] = $fields;
-		}
-
-		return $input;
-	}
-
-	/**
-	 * Runs the update ability on a post with the given data.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param int                  $post_id The post ID.
-	 * @param array<string, mixed> $data    The data.
-	 * @param list<string>|null    $fields  Optional. The fields, or null for the default. Default null.
-	 * @return mixed The ability result.
-	 */
-	private function update_post( int $post_id, array $data, ?array $fields = null ) {
-		return $this->run_ability( $this->update_input( $post_id, $data, $fields ) );
-	}
-
-	/**
-	 * Asserts that a result is the post item of a successful update and returns the stored post.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param mixed $result  The ability result.
-	 * @param int   $post_id The ID of the updated post.
-	 * @return WP_Post The stored post.
-	 */
-	private function assert_updated( $result, int $post_id ): WP_Post {
-		$this->assertIsArray( $result, 'The update should succeed.' );
-		$this->assertSame( $post_id, $result['id'] ?? null, 'The updated post should be returned with its ID.' );
-
-		clean_post_cache( $post_id );
-
-		return get_post( $post_id );
 	}
 
 	/**
@@ -200,10 +153,33 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @param int|null             $post_id The post ID.
 	 * @param array<string, mixed> $data    The data.
 	 * @param list<string>|null    $fields  Optional. The fields, or null for the default. Default null.
+	 * @param string               $type    Unused: the post keeps its type.
 	 * @return array<string, mixed> The input.
 	 */
-	protected function build_write_input( ?int $post_id, array $data, ?array $fields = null ): array {
-		return $this->update_input( (int) $post_id, $data, $fields );
+	protected function build_write_input( ?int $post_id, array $data, ?array $fields = null, string $type = 'post' ): array {
+		$input = array(
+			'where' => $this->build_where( (int) $post_id ),
+			'data'  => $data,
+		);
+		if ( null !== $fields ) {
+			$input['fields'] = $fields;
+		}
+
+		return $input;
+	}
+
+	/**
+	 * Runs the update ability on a post with the given data.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int                  $post_id The post ID.
+	 * @param array<string, mixed> $data    The data.
+	 * @param list<string>|null    $fields  Optional. The fields, or null for the default. Default null.
+	 * @return mixed The ability result.
+	 */
+	private function update_post( int $post_id, array $data, ?array $fields = null ) {
+		return $this->run_ability( $this->build_write_input( $post_id, $data, $fields ) );
 	}
 
 	/**
@@ -216,11 +192,15 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @return WP_Post The stored post.
 	 */
 	protected function assert_data_written( $result, ?int $post_id ): WP_Post {
-		return $this->assert_updated( $result, (int) $post_id );
+		$this->assertIsArray( $result, 'The update should succeed.' );
+		$this->assertSame( $post_id, $result['id'] ?? null, 'The updated post should be returned with its ID.' );
+
+		return get_post( $post_id );
 	}
 
 	/**
-	 * Creates a draft with a floating date, stored in the site's timezone with no GMT date.
+	 * Sets the timezone of the site to America/New_York and creates a draft with a floating
+	 * date, stored in that timezone with no GMT date.
 	 *
 	 * @since 7.3.0
 	 *
@@ -228,6 +208,8 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @return int The post ID.
 	 */
 	private function create_floating_draft( string $local ): int {
+		update_option( 'timezone_string', 'America/New_York' );
+
 		$post_id = self::factory()->post->create(
 			array(
 				'post_author' => self::$user_ids['editor'],
@@ -271,7 +253,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertSame( 'object', $schema['type'], 'The input should be an object.' );
 		$this->assertFalse( $schema['additionalProperties'], 'The input should reject unknown keys.' );
 		$this->assertSame( array( 'where', 'data' ), $schema['required'], 'The input should require where and data.' );
-		$this->assertSame( array( 'where', 'data', 'fields' ), array_keys( $schema['properties'] ), 'The input should take where, data and fields.' );
+		$this->assertSame( array( 'where', 'data', 'fields' ), array_keys( $schema['properties'] ), 'The input should take where, data, and fields.' );
 
 		$where = $schema['properties']['where'];
 
@@ -340,7 +322,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			array( 'modified', 'title', 'excerpt' )
 		);
 
-		$this->assert_updated( $result, $post_id );
+		$this->assert_data_written( $result, $post_id );
 
 		$this->assertSameSets( array( 'id', 'modified', 'title', 'excerpt' ), array_keys( $result ), 'The ID and the chosen fields should be returned.' );
 		$this->assertSameSets( array( 'site', 'gmt' ), array_keys( $result['modified'] ), 'The modified date should be given in site time and GMT.' );
@@ -360,7 +342,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 				'protected' => false,
 			),
 			$result['excerpt'],
-			'The new excerpt should be returned raw, rendered and unprotected.'
+			'The new excerpt should be returned raw, rendered, and unprotected.'
 		);
 	}
 
@@ -451,7 +433,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			return;
 		}
 
-		$post = $this->assert_updated( $result, $post_id );
+		$post = $this->assert_data_written( $result, $post_id );
 
 		$this->assertSame( 'Matrix update', $post->post_title, 'The title should be stored.' );
 		$this->assertSame( $stored_status, $post->post_status, 'The status should not change.' );
@@ -460,54 +442,22 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Returns keys that are not part of the input, and where they are sent.
+	 * Returns keys that are not part of the input, and where they are sent. The shared tests send
+	 * the `data` keys that the create ability rejects too.
 	 *
 	 * @return array<string, array{0: string, 1: string, 2: mixed}> The cases.
 	 */
 	public static function data_keys_outside_the_allow_list(): array {
 		return array(
-			'data ID'                => array( 'data', 'ID', 1 ),
-			'data type'              => array( 'data', 'type', 'page' ),
-			'data post_type'         => array( 'data', 'post_type', 'page' ),
-			'data post_password'     => array( 'data', 'post_password', 'secret' ),
-			'data meta_input'        => array( 'data', 'meta_input', array( 'cw_key' => 'value' ) ),
-			'data tax_input'         => array( 'data', 'tax_input', array( 'category' => array( 1 ) ) ),
-			'data comment_status'    => array( 'data', 'comment_status', 'closed' ),
-			'data post_author'       => array( 'data', 'post_author', 1 ),
-			'data import_id'         => array( 'data', 'import_id', 7654321 ),
-			'data guid'              => array( 'data', 'guid', 'https://example.org/forged' ),
-			'data page_template'     => array( 'data', 'page_template', 'cw-template.php' ),
-			'data modified'          => array( 'data', 'modified', '2001-01-01T00:00:00' ),
-			'data post_modified'     => array( 'data', 'post_modified', '2001-01-01 00:00:00' ),
-			'data post_modified_gmt' => array( 'data', 'post_modified_gmt', '2001-01-01 00:00:00' ),
-			'data sticky'            => array( 'data', 'sticky', true ),
-			'data tags_input'        => array( 'data', 'tags_input', array( 'cw-tag' ) ),
-			'data post_category'     => array( 'data', 'post_category', array( 2 ) ),
-			'data menu_order'        => array( 'data', 'menu_order', 5 ),
-			'data post_mime_type'    => array( 'data', 'post_mime_type', 'image/jpeg' ),
-			'where status'           => array( 'where', 'status', 'draft' ),
-			'where ID'               => array( 'where', 'ID', 1 ),
+			'data type'    => array( 'data', 'type', 'page' ),
+			'where status' => array( 'where', 'status', 'draft' ),
+			'where ID'     => array( 'where', 'ID', 1 ),
 		);
 	}
 
 	/**
-	 * An internal or unregistered status fails input validation.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_statuses_that_can_never_be_set
-	 * @since 7.3.0
-	 *
-	 * @param string $status The status.
-	 */
-	public function test_status_that_can_never_be_set_fails_input_validation( string $status ): void {
-		$post_id = self::$post_ids['administrator:draft'];
-
-		$this->assert_invalid_input( $this->update_input( $post_id, array( 'status' => $status ) ), $post_id, 'A status that can never be set' );
-	}
-
-	/**
 	 * Returns status changes that a contributor, and an author denied `publish_posts`, may not
-	 * make on their own draft.
+	 * make on their own draft or, in the last case, on their own post in the Trash.
 	 *
 	 * @return array<string, array{0: string, 1: string, 2?: string}> The cases.
 	 */
@@ -548,41 +498,9 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			$data['date'] = array( 'gmt' => self::FUTURE_GMT );
 		}
 
-		$before = $this->snapshot( $post_id );
-		$result = $this->update_post( $post_id, $data );
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, $data ), $post_id );
 
 		$this->assert_refused( $result, 'A status that makes a post visible without publish_posts' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
-	}
-
-	/**
-	 * Returns `data` values with a `status` or an `author` of the wrong type.
-	 *
-	 * @return array<string, array{0: array<string, mixed>}> The data.
-	 */
-	public static function data_malformed_status_or_author(): array {
-		return array(
-			'status that is a list' => array( array( 'status' => array( 'draft' ) ) ),
-			'author that is a word' => array( array( 'author' => 'admin' ) ),
-		);
-	}
-
-	/**
-	 * The permission callback returns false for a `status` or an `author` of the wrong type,
-	 * which only a direct call can send.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_malformed_status_or_author
-	 * @since 7.3.0
-	 *
-	 * @param array<string, mixed> $data The data.
-	 */
-	public function test_permission_callback_returns_false_for_a_malformed_status_or_author( array $data ): void {
-		$this->login_as( 'administrator' );
-
-		$permission = $this->get_ability_callbacks()['permission_callback'];
-
-		$this->assertFalse( $permission( $this->update_input( self::$post_ids['admin_post'], $data ) ), 'The permission callback should return false.' );
 	}
 
 	/**
@@ -607,7 +525,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			)
 		);
 
-		$post = $this->assert_updated( $result, $post_id );
+		$post = $this->assert_data_written( $result, $post_id );
 
 		$this->assertSame( 'private', $post->post_status, 'The post should stay private.' );
 		$this->assertSame( 'Still private', $post->post_title, 'The title should be stored.' );
@@ -634,39 +552,44 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			array( 'status', 'date' )
 		);
 
-		$post = $this->assert_updated( $result, $post_id );
+		$post = $this->assert_data_written( $result, $post_id );
 
 		$this->assertSame( 'future', $post->post_status, 'The post should be scheduled.' );
 		$this->assertSame( str_replace( 'T', ' ', self::FUTURE_GMT ), $post->post_date_gmt, 'The post should be scheduled for the sent date.' );
 		$this->assertSame( 'future', $result['status'], 'The scheduled status should be returned.' );
+		$this->assertSame( self::FUTURE_GMT . '+00:00', $result['date']['gmt'], 'The sent date should be returned.' );
 	}
 
 	/**
-	 * Returns status changes that unpublish a post or move a post out of the Trash.
+	 * Returns status changes that unpublish a post, move a post out of the Trash, or move a draft
+	 * to `pending` without `publish_posts`.
 	 *
-	 * @return array<string, array{0: string, 1: string, 2: string}> The role, which owns the post,
-	 *                                                               the matrix status of the post,
-	 *                                                               and the sent status.
+	 * @return array<string, array{0: string, 1: string, 2: string}> The user, who owns the post,
+	 *                                                               as a fixture name, the matrix
+	 *                                                               status of the post, and the
+	 *                                                               sent status.
 	 */
 	public static function data_status_changes(): array {
 		return array(
-			'draft from publish by an editor'       => array( 'editor', 'publish', 'draft' ),
-			'pending from publish by an editor'     => array( 'editor', 'publish', 'pending' ),
-			'draft from the Trash by a contributor' => array( 'contributor', 'trash_draft', 'draft' ),
-			'pending from the Trash by an author'   => array( 'author', 'trash_draft', 'pending' ),
-			'publish from the Trash by an author'   => array( 'author', 'trash_draft', 'publish' ),
+			'draft from publish by an editor'            => array( 'editor', 'publish', 'draft' ),
+			'pending from publish by an editor'          => array( 'editor', 'publish', 'pending' ),
+			'draft from the Trash by a contributor'      => array( 'contributor', 'trash_draft', 'draft' ),
+			'pending from the Trash by an author'        => array( 'author', 'trash_draft', 'pending' ),
+			'publish from the Trash by an author'        => array( 'author', 'trash_draft', 'publish' ),
+			'pending from a draft without publish_posts' => array( 'restricted_author', 'draft', 'pending' ),
 		);
 	}
 
 	/**
-	 * A published post can be unpublished, and sending a status moves a post out of the Trash
-	 * through a plain update.
+	 * A published post can be unpublished, sending a status moves a post out of the Trash
+	 * through a plain update, and an author denied `publish_posts` may still move their own
+	 * draft to `pending`.
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_status_changes
 	 * @since 7.3.0
 	 *
-	 * @param string $role   The role, which owns the post.
+	 * @param string $role   The user, who owns the post, as a fixture name.
 	 * @param string $stored The matrix status of the post.
 	 * @param string $status The sent status.
 	 */
@@ -678,7 +601,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$result = $this->update_post( $post_id, array( 'status' => $status ), array( 'status' ) );
 
-		$this->assertSame( $status, $this->assert_updated( $result, $post_id )->post_status, 'The post should be stored in the sent status.' );
+		$this->assertSame( $status, $this->assert_data_written( $result, $post_id )->post_status, 'The post should be stored in the sent status.' );
 		$this->assertSame( $status, $result['status'], 'The new status should be returned.' );
 	}
 
@@ -696,7 +619,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$result = $this->update_post( $post_id, array( 'author' => self::$user_ids['author'] ), array( 'author.id' ) );
 
-		$this->assertSame( self::$user_ids['author'], (int) $this->assert_updated( $result, $post_id )->post_author, 'The new author should be stored.' );
+		$this->assertSame( self::$user_ids['author'], (int) $this->assert_data_written( $result, $post_id )->post_author, 'The new author should be stored.' );
 		$this->assertSame( array( 'id' => self::$user_ids['author'] ), $result['author'], 'The new author should be returned.' );
 	}
 
@@ -730,99 +653,10 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			)
 		);
 
-		$post = $this->assert_updated( $result, $post_id );
+		$post = $this->assert_data_written( $result, $post_id );
 
 		$this->assertSame( 'Orphan', $post->post_title, 'The title should be stored.' );
 		$this->assertSame( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, (int) $post->post_author, 'The stored author should not change.' );
-	}
-
-	/**
-	 * Returns attributes that are invalid for the user or after sanitization: the role, the data,
-	 * the invalid attribute and the expected error message. The post is the draft of the role.
-	 *
-	 * @return array<string, array{0: string, 1: array<string, mixed>, 2: string, 3: string}> The cases.
-	 */
-	public static function data_invalid_attributes(): array {
-		return array(
-			'missing author named with edit_others_posts' => array(
-				'editor',
-				array( 'author' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ),
-				'author',
-				'The author must be an existing user of this site.',
-			),
-			'slug that sanitizes to nothing'              => array(
-				'administrator',
-				array( 'slug' => '!!!' ),
-				'slug',
-				'The slug must contain characters that are valid in a slug.',
-			),
-		);
-	}
-
-	/**
-	 * A missing author named by a user with `edit_others_posts` and a slug that sanitizes to
-	 * nothing are invalid attributes.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_invalid_attributes
-	 * @since 7.3.0
-	 *
-	 * @param string               $role      The role to update as.
-	 * @param array<string, mixed> $data      The `data` input.
-	 * @param string               $attribute The invalid attribute.
-	 * @param string               $message   The expected error message.
-	 */
-	public function test_invalid_attribute_is_rejected( string $role, array $data, string $attribute, string $message ): void {
-		$post_id = self::$post_ids[ "{$role}:draft" ];
-
-		$this->login_as( $role );
-		$this->register_abilities();
-
-		$before = $this->snapshot( $post_id );
-		$result = $this->update_post( $post_id, $data );
-
-		$this->assert_invalid_attribute( $result, $attribute, "An invalid {$attribute}", $message );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
-	}
-
-	/**
-	 * Returns parents that a page may not have.
-	 *
-	 * @return array<string, array{0: string}> The parents, as fixture names.
-	 */
-	public static function data_parents_refused_by_the_permission_callback(): array {
-		return array(
-			'missing post'               => array( 'missing' ),
-			'page the user may not read' => array( 'editor_draft_page' ),
-			'revision of a post'         => array( 'revision' ),
-		);
-	}
-
-	/**
-	 * A missing parent, a parent the user may not read and a revision, whose type is not exposed
-	 * to abilities, are refused by the permission callback, so the refusal never tells whether a
-	 * post exists.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_parents_refused_by_the_permission_callback
-	 * @since 7.3.0
-	 *
-	 * @param string $parent_key The parent, as a fixture name.
-	 */
-	public function test_parent_that_is_missing_unreadable_or_not_exposed_is_refused( string $parent_key ): void {
-		$post_id = self::$post_ids['writer_page'];
-
-		$this->login_as( 'page_writer' );
-		$this->register_abilities();
-
-		$this->assertTrue( current_user_can( 'edit_post', $post_id ), 'Precondition: the user should be able to edit the page.' );
-		$this->assertFalse( current_user_can( 'read_post', self::$post_ids['editor_draft_page'] ), 'Precondition: the user should not be able to read the draft page of the editor.' );
-
-		$before = $this->snapshot( $post_id );
-		$result = $this->update_post( $post_id, array( 'parent' => self::$post_ids[ $parent_key ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ) );
-
-		$this->assert_refused( $result, 'A missing, unreadable or unexposed parent' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -833,7 +667,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	public static function data_parents_that_cannot_be_used(): array {
 		return array(
 			'post of another type' => array( 'admin_post' ),
-			'the page itself'      => array( 'writer_page' ),
+			'the page itself'      => array( 'page_writer:draft' ),
 			'a child'              => array( 'writer_child' ),
 			'a grandchild'         => array( 'writer_grandchild' ),
 		);
@@ -850,7 +684,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @param string $parent_key The parent, as a fixture name.
 	 */
 	public function test_parent_that_cannot_be_used_is_an_invalid_parent( string $parent_key ): void {
-		$post_id = self::$post_ids['writer_page'];
+		$post_id = self::$post_ids['page_writer:draft'];
 
 		$this->login_as( 'page_writer' );
 		$this->register_abilities();
@@ -858,11 +692,9 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertTrue( current_user_can( 'edit_post', $post_id ), 'Precondition: the user should be able to edit the page.' );
 		$this->assertTrue( current_user_can( 'read_post', self::$post_ids[ $parent_key ] ), 'Precondition: the user should be able to read the parent.' );
 
-		$before = $this->snapshot( $post_id );
-		$result = $this->update_post( $post_id, array( 'parent' => self::$post_ids[ $parent_key ] ) );
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'parent' => self::$post_ids[ $parent_key ] ) ), $post_id );
 
 		$this->assert_invalid_attribute( $result, 'parent', 'A parent that cannot be used', 'The parent must be 0, or a post of the same post type that is neither the post itself nor one of its descendants.' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -886,7 +718,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			)
 		);
 
-		$post = $this->assert_updated( $result, $post_id );
+		$post = $this->assert_data_written( $result, $post_id );
 
 		$this->assertSame( 'Same parent', $post->post_title, 'The title should be stored.' );
 		$this->assertSame( self::$post_ids['editor_draft_page'], $post->post_parent, 'The stored parent should not change.' );
@@ -922,7 +754,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$result = $this->update_post( $post_id, array( 'parent' => $parent_id ), array( 'parent' ) );
 
-		$this->assertSame( $parent_id, $this->assert_updated( $result, $post_id )->post_parent, 'The new parent should be stored.' );
+		$this->assertSame( $parent_id, $this->assert_data_written( $result, $post_id )->post_parent, 'The new parent should be stored.' );
 		$this->assertSame( $parent_id, $result['parent'], 'The new parent should be returned.' );
 	}
 
@@ -956,45 +788,9 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->login_as( 'administrator' );
 		$this->register_abilities();
 
-		$before = $this->snapshot( $post_id );
-		$result = $this->update_post( $post_id, array( $attribute => $value ) );
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( $attribute => $value ) ), $post_id );
 
 		$this->assert_invalid_attribute( $result, $attribute, 'An unsupported attribute' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
-	}
-
-	/**
-	 * Returns attribute values of the wrong type.
-	 *
-	 * @return array<string, array{0: string, 1: mixed}> The cases.
-	 */
-	public static function data_values_of_the_wrong_type(): array {
-		return array(
-			'title that is a number'       => array( 'title', 123 ),
-			'content that is null'         => array( 'content', null ),
-			'status that is a list'        => array( 'status', array( 'draft' ) ),
-			'date that is a string'        => array( 'date', '2016-12-12T14:00:00' ),
-			'date that cannot be parsed'   => array( 'date', array( 'site' => 'not a date' ) ),
-			'date that is not a date-time' => array( 'date', array( 'gmt' => '2010-60-01T02:00:00Z' ) ),
-			'author that is a fraction'    => array( 'author', 1.5 ),
-			'author that is text'          => array( 'author', '1abc' ),
-		);
-	}
-
-	/**
-	 * A value of the wrong type fails input validation.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_values_of_the_wrong_type
-	 * @since 7.3.0
-	 *
-	 * @param string $attribute The attribute.
-	 * @param mixed  $value     The value.
-	 */
-	public function test_value_of_the_wrong_type_fails_input_validation( string $attribute, $value ): void {
-		$post_id = self::$post_ids['administrator:draft'];
-
-		$this->assert_invalid_input( $this->update_input( $post_id, array( $attribute => $value ) ), $post_id, 'A value of the wrong type' );
 	}
 
 	/**
@@ -1020,7 +816,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$post = $this->assert_updated( $this->update_post( $post_id, array( 'content' => 'New content.' ) ), $post_id );
+		$post = $this->assert_data_written( $this->update_post( $post_id, array( 'content' => 'New content.' ) ), $post_id );
 
 		$this->assertSame( 'New content.', $post->post_content, 'The content should be stored.' );
 		$this->assertSame( $stored->post_title, $post->post_title, 'The title should be kept.' );
@@ -1029,24 +825,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertSame( $stored->post_status, $post->post_status, 'The status should be kept.' );
 		$this->assertSame( $stored->post_author, $post->post_author, 'The author should be kept.' );
 		$this->assertSame( $stored->post_date_gmt, $post->post_date_gmt, 'The date should be kept.' );
-	}
-
-	/**
-	 * Returns updates that send a slug for a post that is, or becomes, pending.
-	 *
-	 * @return array<string, array{0: string, 1: array<string, string>}> The posts, as fixture names, and the data.
-	 */
-	public static function data_slugs_of_pending_posts(): array {
-		return array(
-			'draft moved to pending' => array(
-				'contributor:draft',
-				array(
-					'status' => 'pending',
-					'slug'   => 'pending-slug',
-				),
-			),
-			'pending post'           => array( 'contributor:pending', array( 'slug' => 'pending-slug' ) ),
-		);
 	}
 
 	/**
@@ -1089,7 +867,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			array( 'slug' )
 		);
 
-		$stored = $this->assert_updated( $result, $post_id );
+		$stored = $this->assert_data_written( $result, $post_id );
 
 		$this->assertSame( 'Round trip', $stored->post_title, 'The title should be stored.' );
 		$this->assertSame( '', $stored->post_name, 'The post should still have no slug.' );
@@ -1110,59 +888,49 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->login_as( 'author' );
 		$this->register_abilities();
 
-		$before = $this->snapshot( $post_id );
-		$result = $this->update_post( $post_id, array( 'slug' => '' ) );
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'slug' => '' ) ), $post_id );
 
 		$this->assert_invalid_attribute( $result, 'slug', 'An empty slug', 'The slug must contain characters that are valid in a slug.' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
-	 * A user who may not publish the post cannot set the slug of a pending post.
+	 * A user who may not publish the post cannot set the slug of a post that is already pending.
 	 *
 	 * Intentionally strict: the save would drop the slug, so the call is refused instead of the
 	 * slug being dropped without notice.
 	 *
 	 * @ticket 66706
-	 * @dataProvider data_slugs_of_pending_posts
 	 * @since 7.3.0
-	 *
-	 * @param string                $post The post, as a fixture name.
-	 * @param array<string, string> $data The `data` input.
 	 */
-	public function test_slug_of_a_pending_post_is_refused_without_publish_posts( string $post, array $data ): void {
-		$post_id = self::$post_ids[ $post ];
+	public function test_slug_of_a_stored_pending_post_is_refused_without_publish_posts(): void {
+		$post_id = self::$post_ids['contributor:pending'];
 
 		$this->login_as( 'contributor' );
 		$this->register_abilities();
 
-		$before = $this->snapshot( $post_id );
-		$result = $this->update_post( $post_id, $data );
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'slug' => 'pending-slug' ) ), $post_id, 'Nothing should be written for a slug that cannot be stored.' );
 
-		$this->assert_refused( $result, 'A slug on a pending post without publish_posts' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written for a slug that cannot be stored.' );
+		$this->assert_refused( $result, 'A slug on a stored pending post without publish_posts' );
 	}
 
 	/**
-	 * A user who may publish the post sets the slug of a pending post.
+	 * A user who may publish the post sets the slug of a post that is already pending.
 	 *
 	 * @ticket 66706
-	 * @dataProvider data_slugs_of_pending_posts
 	 * @since 7.3.0
-	 *
-	 * @param string                $post The post, as a fixture name.
-	 * @param array<string, string> $data The `data` input.
 	 */
-	public function test_slug_of_a_pending_post_is_stored_with_publish_posts( string $post, array $data ): void {
-		$post_id = self::$post_ids[ $post ];
+	public function test_slug_of_a_stored_pending_post_is_stored_with_publish_posts(): void {
+		$post_id = self::$post_ids['contributor:pending'];
 
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$stored = $this->assert_updated( $this->update_post( $post_id, $data ), $post_id );
+		$result = $this->update_post( $post_id, array( 'slug' => 'pending-slug' ), array( 'slug' ) );
+		$stored = $this->assert_data_written( $result, $post_id );
 
-		$this->assertSame( 'pending', $stored->post_status, 'The post should be pending.' );
+		$this->assertSame( 'pending', $stored->post_status, 'The post should stay pending.' );
 		$this->assertSame( 'pending-slug', $stored->post_name, 'The slug of the pending post should be stored.' );
+		$this->assertSame( 'pending-slug', $result['slug'], 'The slug of the pending post should be returned.' );
 	}
 
 	/**
@@ -1173,6 +941,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	public static function data_posts_taking_a_used_slug(): array {
 		return array(
 			'stored draft'       => array( 'administrator:draft', null ),
+			'stored auto-draft'  => array( 'administrator:auto-draft', null ),
 			'stored pending'     => array( 'administrator:pending', null ),
 			'draft from publish' => array( 'administrator:publish', 'draft' ),
 			'published post'     => array( 'administrator:publish', null ),
@@ -1180,7 +949,8 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * A post never takes the slug of another post, also as a draft or a pending post.
+	 * A post never takes the slug of another post, also as a draft, an auto-draft, or a pending
+	 * post.
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_posts_taking_a_used_slug
@@ -1202,7 +972,8 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$result = $this->update_post( $post_id, $data, array( 'slug' ) );
 
-		$this->assertSame( 'shared-slug-2', $this->assert_updated( $result, $post_id )->post_name, 'The sanitized slug should be made unique.' );
+		$this->assertSame( 'shared-slug-2', $this->assert_data_written( $result, $post_id )->post_name, 'The sanitized slug should be made unique.' );
+		$this->assertSame( 'shared-slug-2', $result['slug'], 'The unique slug should be returned.' );
 	}
 
 	/**
@@ -1212,7 +983,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 */
 	public static function data_draft_page_slugs_by_parent(): array {
 		return array(
-			'shared parent sent'    => array( 'writer_page', 'writer-child-2' ),
+			'shared parent sent'    => array( 'page_writer:draft', 'writer-child-2' ),
 			'different parent sent' => array( 'admin_page', 'writer-child' ),
 		);
 	}
@@ -1232,7 +1003,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			array(
 				'post_type'   => 'page',
 				'post_status' => 'publish',
-				'post_parent' => self::$post_ids['writer_page'],
+				'post_parent' => self::$post_ids['page_writer:draft'],
 				'post_name'   => 'writer-child',
 			)
 		);
@@ -1255,7 +1026,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			)
 		);
 
-		$this->assertSame( $expected, $this->assert_updated( $result, $post_id )->post_name, 'The slug should be unique among the siblings.' );
+		$this->assertSame( $expected, $this->assert_data_written( $result, $post_id )->post_name, 'The slug should be unique among the siblings.' );
 	}
 
 	/**
@@ -1300,48 +1071,61 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @param string               $status The stored status.
 	 */
 	public function test_update_without_a_new_date_keeps_a_draft_floating( array $data, string $status ): void {
-		update_option( 'timezone_string', 'America/New_York' );
 		$post_id = $this->create_floating_draft( '2099-01-15 10:00:00' );
 
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$post = $this->assert_updated( $this->update_post( $post_id, $data ), $post_id );
+		$post = $this->assert_data_written( $this->update_post( $post_id, $data ), $post_id );
 
 		$this->assertSame( $status, $post->post_status, "The post should be stored as {$status}." );
 		$this->assertSame( '0000-00-00 00:00:00', $post->post_date_gmt, 'The post should keep floating.' );
 	}
 
 	/**
-	 * Returns statuses that do not float, reached from a floating draft without a date.
+	 * Returns updates that publish a floating draft with a past local date, 2020-01-01 10:00 in
+	 * America/New_York: a status that does not float, sent without a date, and `publish` sent
+	 * with the date the draft shows.
 	 *
-	 * @return array<string, array{0: string}> The statuses.
+	 * @return array<string, array{0: array<string, mixed>}> The data.
 	 */
-	public static function data_statuses_that_stamp_the_current_time(): array {
+	public static function data_updates_that_stamp_the_current_time(): array {
 		return array(
-			'publish' => array( 'publish' ),
-			'future'  => array( 'future' ),
+			'publish without a date'           => array( array( 'status' => 'publish' ) ),
+			'future without a date'            => array( array( 'status' => 'future' ) ),
+			'publish with the shown site date' => array(
+				array(
+					'date'   => array( 'site' => '2020-01-01T10:00:00' ),
+					'status' => 'publish',
+				),
+			),
+			'publish with the shown GMT date'  => array(
+				array(
+					'date'   => array( 'gmt' => '2020-01-01T15:00:00' ),
+					'status' => 'publish',
+				),
+			),
 		);
 	}
 
 	/**
-	 * Publishing a floating draft without a date stamps the current time, also when it is
-	 * sent as scheduled, and with a past local date.
+	 * Publishing a floating draft with a past local date stamps the current time: without a
+	 * date, also when it is sent as scheduled, and with the date it shows, as if no date was
+	 * sent.
 	 *
 	 * @ticket 66706
-	 * @dataProvider data_statuses_that_stamp_the_current_time
+	 * @dataProvider data_updates_that_stamp_the_current_time
 	 * @since 7.3.0
 	 *
-	 * @param string $status The status.
+	 * @param array<string, mixed> $data The data.
 	 */
-	public function test_publishing_a_floating_draft_without_a_date_stamps_the_current_time( string $status ): void {
-		update_option( 'timezone_string', 'America/New_York' );
+	public function test_publishing_a_floating_draft_with_a_past_date_stamps_the_current_time( array $data ): void {
 		$post_id = $this->create_floating_draft( '2020-01-01 10:00:00' );
 
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$post = $this->assert_updated( $this->update_post( $post_id, array( 'status' => $status ) ), $post_id );
+		$post = $this->assert_data_written( $this->update_post( $post_id, $data ), $post_id );
 
 		$this->assertSame( 'publish', $post->post_status, 'The post should be published.' );
 		$this->assert_is_now( $post->post_date_gmt, 'The GMT date' );
@@ -1418,7 +1202,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			)
 		);
 
-		$post = $this->assert_updated( $result, $post_id );
+		$post = $this->assert_data_written( $result, $post_id );
 
 		$this->assertSame( 'Round trip', $post->post_title, 'The title should be stored.' );
 		$this->assertSame( '2017-01-01 10:00:00', $post->post_date, 'The local date should be kept.' );
@@ -1448,7 +1232,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$post = $this->assert_updated( $this->update_post( $post_id, array( 'date' => $date ) ), $post_id );
+		$post = $this->assert_data_written( $this->update_post( $post_id, array( 'date' => $date ) ), $post_id );
 
 		$this->assertSame( '2017-01-01 10:00:00', $post->post_date, 'The local date should be stored.' );
 		$this->assertSame( '2017-01-01 15:00:00', $post->post_date_gmt, 'The GMT date should be stored.' );
@@ -1464,62 +1248,16 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @param array<string, string> $date The sent date.
 	 */
 	public function test_new_date_pins_a_floating_draft( array $date ): void {
-		update_option( 'timezone_string', 'America/New_York' );
 		$post_id = $this->create_floating_draft( '2099-01-15 10:00:00' );
 
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$post = $this->assert_updated( $this->update_post( $post_id, array( 'date' => $date ) ), $post_id );
+		$post = $this->assert_data_written( $this->update_post( $post_id, array( 'date' => $date ) ), $post_id );
 
 		$this->assertSame( 'draft', $post->post_status, 'The post should stay a draft.' );
 		$this->assertSame( '2017-01-01 10:00:00', $post->post_date, 'The local date should be stored.' );
 		$this->assertSame( '2017-01-01 15:00:00', $post->post_date_gmt, 'The draft should no longer float.' );
-	}
-
-	/**
-	 * Returns past dates equal to the date a floating draft shows, 2020-01-01 10:00 in
-	 * America/New_York.
-	 *
-	 * @return array<string, array{0: array<string, string>}> The dates.
-	 */
-	public static function data_past_dates_equal_to_the_floating_date(): array {
-		return array(
-			'site' => array( array( 'site' => '2020-01-01T10:00:00' ) ),
-			'gmt'  => array( array( 'gmt' => '2020-01-01T15:00:00' ) ),
-		);
-	}
-
-	/**
-	 * Publishing a floating draft with the past date it shows publishes it at the current
-	 * time, as if no date was sent.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_past_dates_equal_to_the_floating_date
-	 * @since 7.3.0
-	 *
-	 * @param array<string, string> $date The sent date.
-	 */
-	public function test_publishing_with_the_past_floating_date_stamps_the_current_time( array $date ): void {
-		update_option( 'timezone_string', 'America/New_York' );
-		$post_id = $this->create_floating_draft( '2020-01-01 10:00:00' );
-
-		$this->login_as( 'editor' );
-		$this->register_abilities();
-
-		$post = $this->assert_updated(
-			$this->update_post(
-				$post_id,
-				array(
-					'date'   => $date,
-					'status' => 'publish',
-				)
-			),
-			$post_id
-		);
-
-		$this->assertSame( 'publish', $post->post_status, 'The post should be published.' );
-		$this->assert_is_now( $post->post_date_gmt, 'The GMT date of the published post' );
 	}
 
 	/**
@@ -1547,7 +1285,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @param array<string, string> $date   The sent date.
 	 */
 	public function test_scheduling_a_floating_draft_for_the_date_it_shows( string $status, array $date ): void {
-		update_option( 'timezone_string', 'America/New_York' );
 		$post_id = $this->create_floating_draft( '2099-01-15 10:00:00' );
 
 		$this->login_as( 'editor' );
@@ -1561,83 +1298,12 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			),
 			array( 'status' )
 		);
-		$post   = $this->assert_updated( $result, $post_id );
+		$post   = $this->assert_data_written( $result, $post_id );
 
 		$this->assertSame( 'future', $post->post_status, 'The post should be scheduled.' );
 		$this->assertSame( '2099-01-15 10:00:00', $post->post_date, 'The local date should be the sent date.' );
 		$this->assertSame( '2099-01-15 15:00:00', $post->post_date_gmt, 'The GMT date should be the sent date.' );
 		$this->assertSame( 'future', $result['status'], 'The scheduled status should be returned.' );
-	}
-
-	/**
-	 * The markup of an author is filtered on update.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_markup_of_an_author_is_filtered(): void {
-		$post_id = self::$post_ids['author:draft'];
-
-		$this->login_as( 'author' );
-		$this->register_abilities();
-
-		$this->assertFalse( current_user_can( 'unfiltered_html' ), 'Precondition: the user should not have unfiltered_html.' );
-
-		$markup = '<a href="#" target="_blank" unfiltered=true>link</a>';
-		$result = $this->update_post(
-			$post_id,
-			array(
-				'title'   => $markup,
-				'content' => $markup,
-			),
-			array( 'title.raw', 'content.raw' )
-		);
-
-		$post = $this->assert_updated( $result, $post_id );
-
-		$this->assertSame( '<a href="#">link</a>', $post->post_title, 'The stored title should be filtered.' );
-		$this->assertSame( '<a href="#" target="_blank">link</a>', $post->post_content, 'The stored content should be filtered.' );
-		$this->assertSame( '<a href="#">link</a>', $result['title']['raw'], 'The returned title should be filtered.' );
-		$this->assertSame( '<a href="#" target="_blank">link</a>', $result['content']['raw'], 'The returned content should be filtered.' );
-	}
-
-	/**
-	 * The markup of an administrator with `unfiltered_html` is stored unchanged on update.
-	 *
-	 * @group ms-excluded
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_markup_of_an_administrator_is_not_filtered(): void {
-		$post_id = self::$post_ids['administrator:draft'];
-
-		$this->login_as( 'administrator' );
-		$this->register_abilities();
-
-		$markup = '<div>div</div> <script>oh noes</script>';
-		$post   = $this->assert_updated( $this->update_post( $post_id, array( 'content' => $markup ) ), $post_id );
-
-		$this->assertSame( $markup, $post->post_content, 'The stored content should not be filtered.' );
-	}
-
-	/**
-	 * On multisite, the markup of a site administrator is filtered on update.
-	 *
-	 * @group ms-required
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_markup_of_a_site_administrator_is_filtered_on_multisite(): void {
-		$post_id = self::$post_ids['administrator:draft'];
-
-		$this->login_as( 'administrator' );
-		$this->register_abilities();
-
-		$post = $this->assert_updated( $this->update_post( $post_id, array( 'content' => '<div>div</div> <script>oh noes</script>' ) ), $post_id );
-
-		$this->assertSame( '<div>div</div> ', $post->post_content, 'The stored content should be filtered.' );
 	}
 
 	/**
@@ -1660,7 +1326,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$result = $this->update_post( $post_id, array( 'content' => 'Protected body.' ), array( 'content.raw', 'content.protected' ) );
 
-		$this->assert_updated( $result, $post_id );
+		$this->assert_data_written( $result, $post_id );
 
 		$this->assertSame(
 			array(
@@ -1692,7 +1358,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertFalse( current_user_can( 'list_users' ), 'Precondition: the editor should not be able to list users.' );
 
 		$execute = $this->get_ability_callbacks()['execute_callback'];
-		$input   = $this->update_input( $post_id, array( 'title' => 'Visibility' ), array( 'author' ) );
+		$input   = $this->build_write_input( $post_id, array( 'title' => 'Visibility' ), array( 'author' ) );
 
 		$hidden = $execute( $input );
 
@@ -1720,41 +1386,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * A database error during the save keeps its own code and message, with status 500.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_database_error_is_the_save_error(): void {
-		global $wpdb;
-
-		$post_id = self::$post_ids['administrator:draft'];
-
-		$this->login_as( 'administrator' );
-		$this->register_abilities();
-
-		$before = $this->snapshot( $post_id );
-
-		$suppress = $wpdb->suppress_errors();
-		add_filter(
-			'query',
-			static function ( $query ) {
-				return str_starts_with( $query, 'UPDATE' ) ? '],' : $query;
-			}
-		);
-
-		try {
-			$result = $this->update_post( $post_id, array( 'title' => 'Database error' ) );
-		} finally {
-			$wpdb->suppress_errors( $suppress );
-		}
-
-		$this->assert_error( $result, 'db_update_error', 500, 'A database error' );
-		$this->assertSame( 'Could not update post in the database.', $result->get_error_message(), 'The message should be the message of the save error.' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written after a database error.' );
-	}
-
-	/**
 	 * A stored page template that no longer exists does not fail an unrelated update and is kept.
 	 *
 	 * @ticket 66706
@@ -1773,7 +1404,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->login_as( 'administrator' );
 		$this->register_abilities();
 
-		$post = $this->assert_updated( $this->update_post( $post_id, array( 'title' => 'Template kept' ) ), $post_id );
+		$post = $this->assert_data_written( $this->update_post( $post_id, array( 'title' => 'Template kept' ) ), $post_id );
 
 		$this->assertSame( 'Template kept', $post->post_title, 'The title should be stored.' );
 		$this->assertSame( 'cw-missing-template.php', get_post_meta( $post_id, '_wp_page_template', true ), 'The stored page template should be kept.' );
@@ -1817,7 +1448,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertCount( 1, array_keys( $fires, $reference_id, true ), 'Precondition: a regular save should fire wp_after_insert_post once for the post.' );
 
 		$fires = array();
-		$this->assert_updated( $this->update_post( $post_id, array( 'title' => 'Hooks' ) ), $post_id );
+		$this->assert_data_written( $this->update_post( $post_id, array( 'title' => 'Hooks' ) ), $post_id );
 
 		$this->assertCount( 1, array_keys( $fires, $post_id, true ), 'wp_after_insert_post should fire once for the updated post.' );
 	}
@@ -1859,12 +1490,10 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertSame( $status, get_post_status( $post_id ), 'Precondition: the post should be stored in the status.' );
 
 		$this->login_as( 'administrator' );
-
-		$this->assertTrue( current_user_can( 'edit_post', $post_id ), 'Precondition: the user should be able to edit the post.' );
 		$execute = $this->get_ability_callbacks()['execute_callback'];
 
 		$before = $this->snapshot( $post_id );
-		$result = $execute( $this->update_input( $post_id, array( 'status' => $status ) ) );
+		$result = $execute( $this->build_write_input( $post_id, array( 'status' => $status ) ) );
 
 		$this->assert_invalid_attribute( $result, 'status', 'A direct call with the internal status the post already has', 'The status must be a registered post status that is not internal.' );
 		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
@@ -1890,7 +1519,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->login_as( 'administrator' );
 		$this->register_abilities();
 
-		$post = $this->assert_updated(
+		$post = $this->assert_data_written(
 			$this->update_post(
 				$post_id,
 				array(
@@ -1904,25 +1533,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertSame( '', $post->post_excerpt, 'The empty excerpt should be stored.' );
 		$this->assertSame( '', $post->post_title, 'The empty title should be stored.' );
 		$this->assertSame( 'Content to keep.', $post->post_content, 'The content should be kept.' );
-	}
-
-	/**
-	 * An author denied `publish_posts` may still move their own draft to `pending`.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_author_denied_publish_posts_may_set_pending(): void {
-		$post_id = self::$post_ids['restricted_author:draft'];
-
-		$this->login_as( 'restricted_author' );
-		$this->register_abilities();
-
-		$this->assertFalse( current_user_can( 'publish_posts' ), 'Precondition: the user should not be able to publish posts.' );
-
-		$result = $this->update_post( $post_id, array( 'status' => 'pending' ) );
-
-		$this->assertSame( 'pending', $this->assert_updated( $result, $post_id )->post_status, 'The draft should be pending.' );
 	}
 
 	/**
@@ -1995,7 +1605,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		}
 
 		$result = $this->update_post( $post_id, $data, array( 'status' ) );
-		$post   = $this->assert_updated( $result, $post_id );
+		$post   = $this->assert_data_written( $result, $post_id );
 
 		$this->assertSame( str_replace( 'T', ' ', $date ), $post->post_date_gmt, 'The sent date should be stored.' );
 		$this->assertSame( $expected_status, $post->post_status, 'The stored status should follow the date.' );
@@ -2034,17 +1644,16 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$this->assertFalse( current_user_can( 'publish_posts' ), 'Precondition: the user should not be able to publish posts.' );
 
-		$before = $this->snapshot( $post_id );
-		$result = $this->update_post(
+		$input  = $this->build_write_input(
 			$post_id,
 			array(
 				'status' => $status,
 				'date'   => array( 'gmt' => $date ),
 			)
 		);
+		$result = $this->run_ability_that_writes_nothing( $input, $post_id );
 
 		$this->assert_refused( $result, 'A published or scheduled post moved to the other status without publish_posts' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -2104,19 +1713,15 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$updated = $this->update_post( $post_id, array( 'title' => 'Granted title' ) );
 
-		$this->assertSame( 'Granted title', $this->assert_updated( $updated, $post_id )->post_title, 'The title of the granted post should be stored.' );
+		$this->assertSame( 'Granted title', $this->assert_data_written( $updated, $post_id )->post_title, 'The title of the granted post should be stored.' );
 
-		$other_before = $this->snapshot( $other_id );
-		$other        = $this->update_post( $other_id, array( 'title' => 'Not granted' ) );
+		$other = $this->run_ability_that_writes_nothing( $this->build_write_input( $other_id, array( 'title' => 'Not granted' ) ), $other_id, 'Nothing should be written for the post that is not granted.' );
 
 		$this->assert_refused( $other, 'Updating a post that is not granted' );
-		$this->assertSame( $other_before, $this->snapshot( $other_id ), 'Nothing should be written for the post that is not granted.' );
 
-		$before  = $this->snapshot( $post_id );
-		$publish = $this->update_post( $post_id, array( 'status' => 'publish' ) );
+		$publish = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'status' => 'publish' ) ), $post_id, 'Nothing should be written for the refused publish.' );
 
 		$this->assert_refused( $publish, 'Publishing the granted post' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written for the refused publish.' );
 	}
 
 	/**
@@ -2145,7 +1750,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			return;
 		}
 
-		$this->assertSame( 'Special page', $this->assert_updated( $result, $post_id )->post_title, 'The title of the special page should be stored.' );
+		$this->assertSame( 'Special page', $this->assert_data_written( $result, $post_id )->post_title, 'The title of the special page should be stored.' );
 	}
 
 	/**
@@ -2190,7 +1795,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			$data['parent'] = REST_TESTS_IMPOSSIBLY_HIGH_NUMBER;
 		}
 
-		$post = $this->assert_updated( $this->update_post( $post_id, $data ), $post_id );
+		$post = $this->assert_data_written( $this->update_post( $post_id, $data ), $post_id );
 
 		$this->assertSame( 'Orphan', $post->post_title, 'The title should be stored.' );
 		$this->assertSame( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, $post->post_parent, 'The stored parent should not change.' );
@@ -2211,7 +1816,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$result = $this->update_post( $post_id, array( 'status' => 'cw_hidden' ) );
 
-		$this->assertSame( 'cw_hidden', $this->assert_updated( $result, $post_id )->post_status, 'The hidden status should be stored.' );
+		$this->assertSame( 'cw_hidden', $this->assert_data_written( $result, $post_id )->post_status, 'The hidden status should be stored.' );
 	}
 
 	/**
@@ -2247,11 +1852,9 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->login_as( 'contributor' );
 		$this->register_abilities();
 
-		$before = $this->snapshot( $post_id );
-		$result = $this->update_post( $post_id, array( 'status' => $status ) );
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'status' => $status ) ), $post_id );
 
 		$this->assert_refused( $result, 'A contributor setting a custom visible status' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -2286,7 +1889,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			array( 'title.rendered', 'status', 'content.rendered' )
 		);
 
-		$post = $this->assert_updated( $result, $post_id );
+		$post = $this->assert_data_written( $result, $post_id );
 
 		$this->assertSame( 'pending', $post->post_status, 'The new status should be stored.' );
 		$this->assertSame( 'Out of reach', $post->post_title, 'The new title should be stored.' );
@@ -2316,7 +1919,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$result = $this->update_post( $post_id, array( 'title' => 'Still a draft' ), array( 'title.rendered', 'status' ) );
 
-		$this->assert_updated( $result, $post_id );
+		$this->assert_data_written( $result, $post_id );
 		$this->assertTrue( current_user_can( 'read_post', $post_id ), 'The user should still be able to read the post.' );
 
 		$this->assertSameSetsWithIndex(
