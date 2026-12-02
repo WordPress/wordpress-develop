@@ -228,7 +228,7 @@ body.js .theme-browser.search-loading {
  * The currently active theme
  */
 .theme-browser .theme.active .theme-name {
-	background: #1d2327;
+	background: #070b0d;
 	color: #fff;
 	padding-right: 115px;
 	font-weight: 300;
@@ -388,14 +388,14 @@ body.js .theme-browser.search-loading {
 .theme-browser .theme.add-new-theme a:hover span::after,
 .theme-browser .theme.add-new-theme a:focus span::after {
 	background: #fff;
-	color: #2271b1;
+	color: #006daa;
 }
 
 .theme-browser .theme.add-new-theme a:hover::after,
 .theme-browser .theme.add-new-theme a:focus::after {
 	border-color: transparent;
 	color: #fff;
-	background: #2271b1;
+	background: #006daa;
 	content: "";
 }
 
@@ -1655,7 +1655,7 @@ body.full-overlay-active {
 
 .wp-core-ui .wp-full-overlay .collapse-sidebar:hover,
 .wp-core-ui .wp-full-overlay .collapse-sidebar:focus {
-	color: #2271b1;
+	color: #006daa;
 }
 
 .wp-full-overlay .collapse-sidebar-arrow,
@@ -1792,7 +1792,7 @@ body.full-overlay-active {
 
 .wp-full-overlay-footer .devices button:focus,
 .wp-full-overlay-footer .devices button.active:hover {
-	border-bottom-color: #2271b1;
+	border-bottom-color: #006daa;
 }
 
 .wp-full-overlay-footer .devices button.active::before {
@@ -1801,7 +1801,7 @@ body.full-overlay-active {
 
 .wp-full-overlay-footer .devices button:hover::before,
 .wp-full-overlay-footer .devices button:focus::before {
-	color: #2271b1;
+	color: #006daa;
 }
 
 .wp-full-overlay-footer .devices .preview-desktop::before {

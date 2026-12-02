@@ -37,7 +37,7 @@ class Tests_admin_color_scheme_picker extends WP_UnitTestCase {
 			'fresh'  => (object) array(
 				'name'        => 'Default',
 				'url'         => 'fresh.css',
-				'colors'      => array( '#1d2327', '#2c3338', '#2271b1', '#72aee6' ),
+				'colors'      => array( '#070b0d', '#1a1e21', '#006daa', '#72aee6' ),
 				'icon_colors' => array(
 					'base'    => '#c3c4c7',
 					'focus'   => '#72aee6',

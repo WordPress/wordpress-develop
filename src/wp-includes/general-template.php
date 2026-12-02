@@ -5260,7 +5260,7 @@ function register_admin_color_schemes() {
 		'modern',
 		_x( 'Default', 'admin color scheme' ),
 		admin_url( "css/colors/modern/colors$suffix.css" ),
-		array( '#1e1e1e', '#3858e9', '#7b90ff' ),
+		array( '#070a09', '#3858e9', '#7b90ff' ),
 		array(
 			'base'    => '#f3f1f1',
 			'focus'   => '#fff',
@@ -5272,7 +5272,7 @@ function register_admin_color_schemes() {
 		'fresh',
 		_x( 'Fresh', 'admin color scheme' ),
 		false,
-		array( '#1d2327', '#2c3338', '#2271b1', '#72aee6' ),
+		array( '#070b0d', '#1a1e21', '#006daa', '#72aee6' ),
 		array(
 			'base'    => '#c3c4c7',
 			'focus'   => '#72aee6',
@@ -5284,7 +5284,7 @@ function register_admin_color_schemes() {
 		'light',
 		_x( 'Light', 'admin color scheme' ),
 		admin_url( "css/colors/light/colors$suffix.css" ),
-		array( '#e5e5e5', '#6a6a6a', '#c64606', '#007cba' ),
+		array( '#e1e5e4', '#6a6a6a', '#c64606', '#007cba' ),
 		array(
 			'base'    => '#999',
 			'focus'   => '#ccc',
@@ -5296,7 +5296,7 @@ function register_admin_color_schemes() {
 		'blue',
 		_x( 'Blue', 'admin color scheme' ),
 		admin_url( "css/colors/blue/colors$suffix.css" ),
-		array( '#183751', '#245278', '#437aa8', '#e1a948' ),
+		array( '#163650', '#215177', '#437aa8', '#e1a948' ),
 		array(
 			'base'    => '#e5f8ff',
 			'focus'   => '#fff',
@@ -5308,7 +5308,7 @@ function register_admin_color_schemes() {
 		'midnight',
 		_x( 'Midnight', 'admin color scheme' ),
 		admin_url( "css/colors/midnight/colors$suffix.css" ),
-		array( '#232a2e', '#333c42', '#69a8bb', '#cf4339' ),
+		array( '#06080a', '#69a8bb', '#bf332b' ),
 		array(
 			'base'    => '#f1f2f3',
 			'focus'   => '#fff',
@@ -5320,7 +5320,7 @@ function register_admin_color_schemes() {
 		'sunrise',
 		_x( 'Sunrise', 'admin color scheme' ),
 		admin_url( "css/colors/sunrise/colors$suffix.css" ),
-		array( '#6f2724', '#8a312d', '#ad631e', '#ccaf0b' ),
+		array( '#6e2522', '#892e2b', '#ad631e', '#ccaf0b' ),
 		array(
 			'base'    => '#f3f1f1',
 			'focus'   => '#fff',
@@ -5332,7 +5332,7 @@ function register_admin_color_schemes() {
 		'ectoplasm',
 		_x( 'Ectoplasm', 'admin color scheme' ),
 		admin_url( "css/colors/ectoplasm/colors$suffix.css" ),
-		array( '#392751', '#4a3369', '#646c3e', '#d46f15' ),
+		array( '#3f3054', '#523f6d', '#606e00', '#d46f15' ),
 		array(
 			'base'    => '#ece6f6',
 			'focus'   => '#fff',
@@ -5344,7 +5344,7 @@ function register_admin_color_schemes() {
 		'ocean',
 		_x( 'Ocean', 'admin color scheme' ),
 		admin_url( "css/colors/ocean/colors$suffix.css" ),
-		array( '#2b3f44', '#39535a', '#567958', '#aa9d88' ),
+		array( '#293d42', '#375158', '#567958', '#aa9d88' ),
 		array(
 			'base'    => '#f2fcff',
 			'focus'   => '#fff',
@@ -5356,7 +5356,7 @@ function register_admin_color_schemes() {
 		'coffee',
 		_x( 'Coffee', 'admin color scheme' ),
 		admin_url( "css/colors/coffee/colors$suffix.css" ),
-		array( '#382e27', '#5c4c40', '#916745', '#9ea476' ),
+		array( '#352d28', '#574b42', '#916745', '#9ea476' ),
 		array(
 			'base'    => '#f3f2f1',
 			'focus'   => '#fff',
