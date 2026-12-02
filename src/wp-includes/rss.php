@@ -885,7 +885,7 @@ endif;
 
 if ( !function_exists('wp_rss') ) :
 /**
- * Display all RSS items in a HTML ordered list.
+ * Display all RSS items in an HTML ordered list.
  *
  * @since 1.5.0
  * @package External
