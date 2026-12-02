@@ -32,8 +32,8 @@ test.describe( 'Settings -> Writing', { lock: WRITING_SETTINGS }, () => {
 		const mailserverLogin = page.locator( '#mailserver_login' );
 
 		await defaultPostFormat.selectOption( 'aside' );
-		await mailserverUrl.fill( 'mail.example.com' );
-		await mailserverPort.fill( '110' );
+		await mailserverUrl.fill( 'smtp.e2e-test.example' );
+		await mailserverPort.fill( '995' );
 		await mailserverLogin.fill( 'e2e-writing-mailuser' );
 
 		await page.getByRole( 'button', { name: 'Save Changes' } ).click();
@@ -42,8 +42,8 @@ test.describe( 'Settings -> Writing', { lock: WRITING_SETTINGS }, () => {
 			page.locator( '#setting-error-settings_updated' )
 		).toContainText( 'Settings saved.' );
 		await expect( defaultPostFormat ).toHaveValue( 'aside' );
-		await expect( mailserverUrl ).toHaveValue( 'mail.example.com' );
-		await expect( mailserverPort ).toHaveValue( '110' );
+		await expect( mailserverUrl ).toHaveValue( 'smtp.e2e-test.example' );
+		await expect( mailserverPort ).toHaveValue( '995' );
 		await expect( mailserverLogin ).toHaveValue( 'e2e-writing-mailuser' );
 	} );
 
@@ -51,7 +51,9 @@ test.describe( 'Settings -> Writing', { lock: WRITING_SETTINGS }, () => {
 		admin,
 		page,
 		requestUtils,
+		siteOptions,
 	} ) => {
+		const originalOptions = await siteOptions.get( [ 'default_category' ] );
 		const suffix = randomUUID().slice( 0, 8 );
 		const category = await requestUtils.rest( {
 			method: 'POST',
@@ -97,6 +99,11 @@ test.describe( 'Settings -> Writing', { lock: WRITING_SETTINGS }, () => {
 					params: { force: true },
 				} );
 			}
+
+			// Restore before deleting: WordPress forbids deleting the active default category.
+			await siteOptions.set( {
+				default_category: String( originalOptions.default_category ),
+			} );
 
 			await requestUtils.rest( {
 				method: 'DELETE',
