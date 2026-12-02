@@ -801,11 +801,13 @@ async function verifyE2EHTTP( baseURL, state ) {
 	}
 
 	let result;
+	let responseBody;
 	try {
-		result = await response.json();
+		responseBody = await response.text();
+		result = JSON.parse( responseBody );
 	} catch {
 		throw new Error(
-			'Unable to verify the isolated E2E HTTP target; the E2E port did not serve the isolation probe.'
+			`Unable to verify the isolated E2E HTTP target; the E2E port returned HTTP ${ response.status } instead of the isolation probe. Response: ${ ( responseBody || '' ).slice( 0, 200 ) }`
 		);
 	}
 

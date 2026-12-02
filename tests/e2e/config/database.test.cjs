@@ -132,7 +132,7 @@ test( 'rejects HTTP responses that do not prove the E2E tree and database', asyn
 	};
 	t.mock.method( globalThis, 'fetch', async () => ( {
 		status: 200,
-		json: async () => isolation,
+		text: async () => JSON.stringify( isolation ),
 	} ) );
 
 	for ( const property of [
@@ -308,7 +308,7 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		);
 		return {
 			status: 200,
-			json: async () => ( {
+			text: async () => JSON.stringify( {
 				token: state.isolationProbeToken,
 				database: 'wordpress_develop_e2e',
 				documentRootIsolated: true,
@@ -726,7 +726,7 @@ test( 'recovers a stale setup marker after its source is removed', async ( t ) =
 		);
 		return {
 			status: 200,
-			json: async () => ( {
+			text: async () => JSON.stringify( {
 				token: state.isolationProbeToken,
 				database: 'wordpress_develop_e2e',
 				documentRootIsolated: true,
