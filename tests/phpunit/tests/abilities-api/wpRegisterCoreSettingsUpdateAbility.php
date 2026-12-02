@@ -53,28 +53,20 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	const ID_OPTIONS = array( 'default_category', 'page_on_front', 'page_for_posts', 'wp_page_for_privacy_policy' );
 
 	/**
-	 * Options that a null value cannot reset.
-	 *
-	 * @var string[]
-	 */
-	const NON_RESETTABLE_OPTIONS = array(
-		'date_format',
-		'time_format',
-		'default_category',
-		'show_on_front',
-		'default_comment_status',
-		'default_ping_status',
-	);
-
-	/**
 	 * Raw values a null value stores, keyed by option: the default of each core setting that has one.
 	 *
 	 * @var array<string, string>
 	 */
 	const STORED_DEFAULTS = array(
-		'WPLANG'         => '',
-		'use_smilies'    => '1',
-		'posts_per_page' => '10',
+		'date_format'            => 'F j, Y',
+		'time_format'            => 'g:i a',
+		'start_of_week'          => '1',
+		'WPLANG'                 => '',
+		'use_smilies'            => '1',
+		'posts_per_page'         => '10',
+		'show_on_front'          => 'posts',
+		'default_ping_status'    => 'open',
+		'default_comment_status' => 'open',
 	);
 
 	/**
@@ -1123,6 +1115,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * of the others, which are then left out.
 	 *
 	 * @ticket 64616
+	 * @ticket 66901
 	 *
 	 * @since 7.3.0
 	 *
@@ -1176,20 +1169,20 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			'title'                          => array( 'title', 'blogname', 'Acme Robotics', '"Acme Robotics"', 'Acme Robotics', null ),
 			'description'                    => array( 'description', 'blogdescription', 'Robots for everyone', '"Robots for everyone"', 'Robots for everyone', null ),
 			'timezone'                       => array( 'timezone', 'timezone_string', 'Europe/Lisbon', '"Europe\/Lisbon"', 'Europe/Lisbon', null ),
-			'date_format'                    => array( 'date_format', 'date_format', 'Y-m-d', '"Y-m-d"', 'Y-m-d', null ),
-			'time_format'                    => array( 'time_format', 'time_format', 'H:i', '"H:i"', 'H:i', null ),
-			'start_of_week'                  => array( 'start_of_week', 'start_of_week', 3, '3', '3', null ),
+			'date_format'                    => array( 'date_format', 'date_format', 'Y-m-d', '"Y-m-d"', 'Y-m-d', '"F j, Y"' ),
+			'time_format'                    => array( 'time_format', 'time_format', 'H:i', '"H:i"', 'H:i', '"g:i a"' ),
+			'start_of_week'                  => array( 'start_of_week', 'start_of_week', 3, '3', '3', '1' ),
 			'language'                       => array( 'language', 'WPLANG', 'de_DE', '"de_DE"', 'de_DE', '""' ),
 			'use_smilies'                    => array( 'use_smilies', 'use_smilies', false, 'false', '', 'true' ),
 			'default_category'               => array( 'default_category', 'default_category', 'category', '', '', null ),
 			'default_post_format'            => array( 'default_post_format', 'default_post_format', 'aside', '"aside"', 'aside', null ),
 			'posts_per_page'                 => array( 'posts_per_page', 'posts_per_page', 12, '12', '12', '10' ),
-			'show_on_front'                  => array( 'show_on_front', 'show_on_front', 'page', '"page"', 'page', null ),
+			'show_on_front'                  => array( 'show_on_front', 'show_on_front', 'page', '"page"', 'page', '"posts"' ),
 			'page_on_front'                  => array( 'page_on_front', 'page_on_front', 'page', '', '', null ),
 			'page_for_posts'                 => array( 'page_for_posts', 'page_for_posts', 'page', '', '', null ),
 			'page_for_privacy_policy'        => array( 'page_for_privacy_policy', 'wp_page_for_privacy_policy', 'page', '', '', null ),
-			'default_ping_status'            => array( 'default_ping_status', 'default_ping_status', 'closed', '"closed"', 'closed', null ),
-			'default_comment_status'         => array( 'default_comment_status', 'default_comment_status', 'closed', '"closed"', 'closed', null ),
+			'default_ping_status'            => array( 'default_ping_status', 'default_ping_status', 'closed', '"closed"', 'closed', '"open"' ),
+			'default_comment_status'         => array( 'default_comment_status', 'default_comment_status', 'closed', '"closed"', 'closed', '"open"' ),
 			'an array setting'               => array( 'settings_update_test_array', 'settings_update_test_array', array( '1', '2' ), '[1,2]', 'a:2:{i:0;i:1;i:1;i:2;}', null ),
 			'an empty array setting'         => array( 'settings_update_test_array', 'settings_update_test_array', array(), '[]', 'a:0:{}', null ),
 			'an object setting'              => array( 'settings_update_test_object', 'settings_update_test_object', array( 'a' => 1 ), '{"a":1}', 'a:1:{s:1:"a";i:1;}', null ),
@@ -1204,64 +1197,93 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	/**
 	 * Data provider.
 	 *
-	 * The settings of data_settings() that a null value can reset.
+	 * The settings of data_settings() that a null value can reset: all but the default category.
 	 *
 	 * @return array<string, array{0: string, 1: string, 2: mixed, 3: string, 4: string, 5: string|null}> Settings with a valid value.
 	 */
 	public static function data_resettable_settings(): array {
 		return array_filter(
 			self::data_settings(),
-			static fn( array $setting ): bool => ! in_array( $setting[1], self::NON_RESETTABLE_OPTIONS, true )
+			static fn( array $setting ): bool => 'default_category' !== $setting[1]
 		);
 	}
 
 	/**
-	 * A null value is refused for each core setting that cannot be reset, and nothing is written.
+	 * A null value resets each core setting that a new site gets a value for to that value, and the
+	 * input of the setting accepts null.
 	 *
 	 * @ticket 64616
+	 * @ticket 66901
 	 *
 	 * @since 7.3.0
 	 *
-	 * @dataProvider data_non_resettable_core_settings
+	 * @dataProvider data_settings_with_an_install_default
 	 *
-	 * @param string $name   The exposed setting name.
-	 * @param string $option The option name.
+	 * @param string $name   The exposed setting name, which is also the option name.
+	 * @param mixed  $value  A valid value other than the default.
+	 * @param string $output The expected output value after the reset as JSON.
 	 */
-	public function test_null_is_refused_for_a_setting_that_cannot_be_reset( string $name, string $option ): void {
+	public function test_null_resets_a_setting_to_its_install_default( string $name, $value, string $output ): void {
+		update_option( $name, $value );
 		$this->become_admin();
-		$before = $this->snapshot();
+		$expected = $this->expected_after_null( $name );
 
 		$property = wp_get_ability( self::ABILITY )->get_input_schema()['properties']['data']['properties'][ $name ];
 		$result   = $this->update( array( $name => null ) );
 
-		$this->assertArrayHasKey( $option, $before, 'The option should have a stored value before the call.' );
+		$this->assertContains( 'null', (array) $property['type'], 'The setting should accept null.' );
+		$this->assertSame( '{"' . $name . '":' . $output . '}', wp_json_encode( $result ), 'The output should show the default.' );
+		$this->assertSameSetsWithIndex( $expected, $this->snapshot(), 'Only the row of the named setting should hold its default.' );
+
+		wp_cache_delete( 'alloptions', 'options' );
+		$read = wp_get_ability( 'core/settings-get' )->execute( array( 'fields' => array( $name ) ) );
+		$this->assertSame( $output, wp_json_encode( $read[ $name ] ), 'The default should be read back from the database.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: mixed, 2: string}> Settings, a value other than the default, and the default as JSON.
+	 */
+	public static function data_settings_with_an_install_default(): array {
+		return array(
+			'date_format'            => array( 'date_format', 'Y-m-d', '"F j, Y"' ),
+			'time_format'            => array( 'time_format', 'H:i', '"g:i a"' ),
+			'start_of_week'          => array( 'start_of_week', 3, '1' ),
+			'show_on_front'          => array( 'show_on_front', 'page', '"posts"' ),
+			'default_ping_status'    => array( 'default_ping_status', 'closed', '"open"' ),
+			'default_comment_status' => array( 'default_comment_status', 'closed', '"open"' ),
+		);
+	}
+
+	/**
+	 * A null value is refused for the default category, which has no default, and nothing is written.
+	 *
+	 * @ticket 64616
+	 * @ticket 66901
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_null_is_refused_for_the_default_category(): void {
+		$this->become_admin();
+		$before = $this->snapshot();
+
+		$property = wp_get_ability( self::ABILITY )->get_input_schema()['properties']['data']['properties']['default_category'];
+		$result   = $this->update( array( 'default_category' => null ) );
+
+		$this->assertArrayHasKey( 'default_category', $before, 'The option should have a stored value before the call.' );
 		$this->assertNotContains( 'null', (array) $property['type'], 'The setting should not accept null.' );
 		$this->assert_error_code( $result, 'ability_invalid_input' );
 		$this->assertSameSetsWithIndex( $before, $this->snapshot(), 'Nothing should be written.' );
 	}
 
 	/**
-	 * Data provider.
-	 *
-	 * @return array<string, array{0: string, 1: string}> Setting names and option names.
-	 */
-	public static function data_non_resettable_core_settings(): array {
-		return array(
-			'date_format'            => array( 'date_format', 'date_format' ),
-			'time_format'            => array( 'time_format', 'time_format' ),
-			'default_category'       => array( 'default_category', 'default_category' ),
-			'show_on_front'          => array( 'show_on_front', 'show_on_front' ),
-			'default_comment_status' => array( 'default_comment_status', 'default_comment_status' ),
-			'default_ping_status'    => array( 'default_ping_status', 'default_ping_status' ),
-		);
-	}
-
-	/**
-	 * The reset rule holds for each option that cannot be reset, also when a plugin exposes it
-	 * under another name, or registers its name with surrounding spaces, which the options API
-	 * trims, or in another case, which the database ignores.
+	 * The reset rule of the default category holds also when a plugin exposes it under another
+	 * name, or registers its name with surrounding spaces, which the options API trims, or in
+	 * another case, which the database ignores.
 	 *
 	 * @ticket 64616
+	 * @ticket 66901
 	 *
 	 * @since 7.3.0
 	 *
@@ -1294,19 +1316,14 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{0: string, 1: string}> Names and types that options that cannot be reset are registered with.
+	 * @return array<string, array{0: string, 1: string}> Names and types that the default category is registered with.
 	 */
 	public static function data_non_resettable_options(): array {
 		return array(
-			'the date format'                    => array( 'date_format', 'string' ),
-			'the time format'                    => array( 'time_format', 'string' ),
-			'the default category'               => array( 'default_category', 'integer' ),
-			'what to show on the front page'     => array( 'show_on_front', 'string' ),
-			'the default comment status'         => array( 'default_comment_status', 'string' ),
-			'the default ping status'            => array( 'default_ping_status', 'string' ),
-			'the date format with spaces'        => array( ' date_format ', 'string' ),
-			'the date format in another case'    => array( 'Date_Format', 'string' ),
-			'the default category in upper case' => array( 'DEFAULT_CATEGORY', 'integer' ),
+			'the default category'                 => array( 'default_category', 'integer' ),
+			'the default category with spaces'     => array( ' default_category ', 'integer' ),
+			'the default category in another case' => array( 'Default_Category', 'integer' ),
+			'the default category in upper case'   => array( 'DEFAULT_CATEGORY', 'integer' ),
 		);
 	}
 
