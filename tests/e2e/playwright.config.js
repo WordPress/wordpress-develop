@@ -30,7 +30,7 @@ const SERIAL_SPECS = [
 const webServer = isDefaultEnvironment( baseURL )
 	? {
 			...baseConfig.webServer,
-			command: 'npm run env:start',
+			command: 'npm run env:e2e:start',
 			port: new URL( baseURL ).port || '80',
 	  }
 	: undefined;
