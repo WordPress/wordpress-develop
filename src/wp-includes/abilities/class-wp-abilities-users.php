@@ -174,7 +174,7 @@ final class WP_Abilities_Users {
 			'core/user-create',
 			array(
 				'label'                 => __( 'Create User' ),
-				'description'           => __( 'Creates a user and returns it. No password is set: WordPress generates one and emails the new user a link to choose their own, and the site administrator gets the usual new user notice. On multisite, the user becomes a member of the current site. Requires permission to create users.' ),
+				'description'           => __( 'Creates a user and returns it. No password is set: WordPress generates one and emails the new user a link to choose their own, and the site administrator gets the usual new user notice. On multisite, the user becomes a member of the current site. Requires permission to create users and to give them the sent roles.' ),
 				'category'              => self::CATEGORY,
 				'input_schema'          => $this->get_user_create_input_schema(),
 				'output_schema'         => $this->get_user_item_schema(),
@@ -182,6 +182,9 @@ final class WP_Abilities_Users {
 					return $this->execute_user_create( $input );
 				},
 				'required_capabilities' => array( 'create_users' ),
+				'permission_callback'   => function ( $input = array() ): bool {
+					return $this->check_create_permission( $input );
+				},
 				'meta'                  => array(
 					'annotations' => array(
 						'readonly'    => false,
@@ -211,8 +214,8 @@ final class WP_Abilities_Users {
 				'execute_callback'    => function ( $input = array() ) {
 					return $this->execute_user_update( $input );
 				},
-				'permission_callback' => static function (): bool {
-					return is_user_logged_in();
+				'permission_callback' => function ( $input = array() ): bool {
+					return $this->check_update_permission( $input );
 				},
 				'meta'                => array(
 					'annotations' => array(
@@ -236,7 +239,7 @@ final class WP_Abilities_Users {
 			'core/user-delete',
 			array(
 				'label'                 => __( 'Delete User' ),
-				'description'           => __( 'Deletes a user. On a single site the account is deleted permanently, since users have no Trash, and `permanent` must be true. On multisite the user is removed from the current site instead, the account stays in the network, and `permanent` must be false. `reassign` is required: the ID of the user who takes over the content of the deleted user, or null to delete the content with the user. With null, posts and pages go to the Trash where the site has one, and other content is deleted permanently (media too, unless the site keeps a Trash for media); posts of a type that is not deleted with its author, such as patterns, stay as they are. On multisite, null leaves the content in place. Requires permission to delete users, or on multisite to remove users.' ),
+				'description'           => __( 'Deletes a user. On a single site the account is deleted permanently, since users have no Trash, and `permanent` must be true. On multisite the user is removed from the current site instead, the account stays in the network, and `permanent` must be false. `reassign` is required: the ID of the user who takes over the content of the deleted user, or null to delete the content with the user. With null, posts and pages go to the Trash where the site has one, and other content is deleted permanently (media too, unless the site keeps a Trash for media); posts of a type that is not deleted with its author, such as patterns, stay as they are. On multisite, null leaves the content in place. Requires permission to delete the user, or on multisite to remove the user. Users cannot delete or remove themselves.' ),
 				'category'              => self::CATEGORY,
 				'input_schema'          => $this->get_user_delete_input_schema(),
 				'output_schema'         => array(
@@ -255,6 +258,9 @@ final class WP_Abilities_Users {
 					return $this->execute_user_delete( $input );
 				},
 				'required_capabilities' => array( is_multisite() ? 'remove_users' : 'delete_users' ),
+				'permission_callback'   => function ( $input = array() ): bool {
+					return $this->check_delete_permission( $input );
+				},
 				'meta'                  => array(
 					'annotations' => array(
 						'readonly'    => false,
@@ -293,6 +299,128 @@ final class WP_Abilities_Users {
 
 		// Roles and usernames are not public, so only callers who can list users may filter by them.
 		return ( empty( $where['roles'] ) && empty( $where['usernames'] ) ) || current_user_can( 'list_users' );
+	}
+
+	/**
+	 * Permission callback for the `core/user-create` ability.
+	 *
+	 * Runs after the `create_users` check of `required_capabilities`, and checks that the
+	 * caller may give the new user the sent roles, see {@see self::can_assign_roles()}.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The ability input, which is not prepared when
+	 *                     WP_Ability::check_permissions() is called directly. Default empty array.
+	 * @return bool True if the request may proceed, false otherwise.
+	 */
+	private function check_create_permission( $input = array() ): bool {
+		$data = $this->get_input_object( rest_sanitize_object( $input ), 'data' ) ?? array();
+
+		return ! array_key_exists( 'roles', $data ) || $this->can_assign_roles( $data['roles'], null );
+	}
+
+	/**
+	 * Permission callback for the `core/user-update` ability.
+	 *
+	 * Requires a logged-in user and, on the user that `where.id` names, `promote_user` to
+	 * change roles and `edit_user` to change any other attribute. The sent roles must be ones
+	 * the caller may give, see {@see self::can_assign_roles()}. A `where.id` that names no
+	 * member of the current site is let through, so that the execute callback reports it as
+	 * not found.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The ability input, which is not prepared when
+	 *                     WP_Ability::check_permissions() is called directly. Default empty array.
+	 * @return bool True if the request may proceed, false otherwise.
+	 */
+	private function check_update_permission( $input = array() ): bool {
+		if ( ! is_user_logged_in() ) {
+			return false;
+		}
+
+		$input  = rest_sanitize_object( $input );
+		$where  = $this->get_input_object( $input, 'where' ) ?? array();
+		$target = $this->get_target_user( $where['id'] ?? null );
+		if ( ! $target ) {
+			return true;
+		}
+
+		// Only the keys of `data` choose the capability.
+		$data = $this->get_input_object( $input, 'data' ) ?? array();
+		$keys = array_keys( $data );
+
+		if ( in_array( 'roles', $keys, true )
+			&& ( ! current_user_can( 'promote_user', $target->ID ) || ! $this->can_assign_roles( $data['roles'], $target ) )
+		) {
+			return false;
+		}
+
+		return array( 'roles' ) === $keys || current_user_can( 'edit_user', $target->ID );
+	}
+
+	/**
+	 * Permission callback for the `core/user-delete` ability.
+	 *
+	 * Runs after the `delete_users` check of `required_capabilities`, or `remove_users` on
+	 * multisite, and checks `delete_user`, or `remove_user` on multisite, on the user that
+	 * `where.id` names. A `where.id` that names no member of the current site is let through,
+	 * so that the execute callback reports it as not found.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The ability input, which is not prepared when
+	 *                     WP_Ability::check_permissions() is called directly. Default empty array.
+	 * @return bool True if the request may proceed, false otherwise.
+	 */
+	private function check_delete_permission( $input = array() ): bool {
+		$where  = $this->get_input_object( rest_sanitize_object( $input ), 'where' ) ?? array();
+		$target = $this->get_target_user( $where['id'] ?? null );
+
+		return ! $target || current_user_can( is_multisite() ? 'remove_user' : 'delete_user', $target->ID );
+	}
+
+	/**
+	 * Checks whether the current user may give the roles to a user.
+	 *
+	 * Every role must be one the caller may edit, see get_editable_roles(). Users who change
+	 * their own roles must keep the right to edit users, unless they manage the network. A
+	 * role that is not registered is let through, so that the execute callback reports it as
+	 * invalid.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed        $roles  The raw `roles` input.
+	 * @param WP_User|null $target The user to update, or null on create.
+	 * @return bool True if the caller may give every role, false otherwise.
+	 */
+	private function can_assign_roles( $roles, ?WP_User $target ): bool {
+		if ( ! is_array( $roles ) ) {
+			return false;
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		$editable_roles = get_editable_roles();
+
+		$is_own_role_change = $target && get_current_user_id() === $target->ID && ! ( is_multisite() && current_user_can( 'manage_sites' ) );
+
+		foreach ( $roles as $role ) {
+			if ( ! is_string( $role ) ) {
+				return false;
+			}
+
+			$role_object = get_role( $role );
+			if ( ! $role_object ) {
+				continue;
+			}
+
+			// A role with an empty entry in the editable roles is not editable, like a missing one.
+			if ( empty( $editable_roles[ $role ] ) || ( $is_own_role_change && ! $role_object->has_cap( 'edit_users' ) ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -453,15 +581,6 @@ final class WP_Abilities_Users {
 	 * @return array<string, mixed>|WP_Error The new user, or a WP_Error on failure.
 	 */
 	private function execute_user_create( array $input = array() ) {
-		// Checked again after the gate, whose result a filter can change.
-		if ( ! current_user_can( 'create_users' ) ) {
-			return new WP_Error(
-				'user_cannot_create',
-				__( 'Sorry, you are not allowed to create new users.' ),
-				array( 'status' => rest_authorization_required_code() )
-			);
-		}
-
 		$data  = $input['data'] ?? array();
 		$roles = null;
 		if ( array_key_exists( 'roles', $data ) ) {
@@ -555,40 +674,13 @@ final class WP_Abilities_Users {
 	 * @return array<string, mixed>|WP_Error The updated user, or a WP_Error on failure.
 	 */
 	private function execute_user_update( array $input = array() ) {
-		// Checked again after the gate, whose result a filter can change.
-		if ( ! is_user_logged_in() ) {
-			return new WP_Error(
-				'user_cannot_edit',
-				__( 'Sorry, you are not allowed to edit this user.' ),
-				array( 'status' => rest_authorization_required_code() )
-			);
-		}
-
-		$target = $this->get_target_user( $input );
+		$target = $this->get_target_user( $input['where']['id'] ?? null );
 		if ( ! $target ) {
 			return $this->not_found_error();
 		}
 
-		// Only the keys of `data` choose the capability, before any value is read.
-		$data = $input['data'] ?? array();
-		$keys = array_keys( $data );
-
-		if ( in_array( 'roles', $keys, true ) && ! current_user_can( 'promote_user', $target->ID ) ) {
-			return new WP_Error(
-				'user_cannot_edit_roles',
-				__( 'Sorry, you are not allowed to edit roles of this user.' ),
-				array( 'status' => rest_authorization_required_code() )
-			);
-		}
-
-		if ( array( 'roles' ) !== $keys && ! current_user_can( 'edit_user', $target->ID ) ) {
-			return new WP_Error(
-				'user_cannot_edit',
-				__( 'Sorry, you are not allowed to edit this user.' ),
-				array( 'status' => rest_authorization_required_code() )
-			);
-		}
-
+		$data       = $input['data'] ?? array();
+		$keys       = array_keys( $data );
 		$attributes = array_merge( array( 'email', 'roles' ), array_keys( self::PROFILE_ATTRIBUTES ) );
 		$sent       = array_values( array_intersect( $keys, $attributes ) );
 		if ( empty( $sent ) ) {
@@ -649,18 +741,18 @@ final class WP_Abilities_Users {
 	 * @return array<string, string>|WP_Error The outcome, or a WP_Error on failure.
 	 */
 	private function execute_user_delete( array $input = array() ) {
-		// Checked again after the gate, whose result a filter can change.
-		if ( ! current_user_can( is_multisite() ? 'remove_users' : 'delete_users' ) ) {
-			return $this->cannot_delete_error();
-		}
-
-		$target = $this->get_target_user( $input );
+		$target = $this->get_target_user( $input['where']['id'] ?? null );
 		if ( ! $target ) {
 			return $this->not_found_error();
 		}
 
-		if ( ! current_user_can( is_multisite() ? 'remove_user' : 'delete_user', $target->ID ) ) {
-			return $this->cannot_delete_error();
+		// Intentionally strict: nobody deletes or removes themselves, network administrators included.
+		if ( get_current_user_id() === $target->ID ) {
+			return new WP_Error(
+				'user_cannot_delete',
+				is_multisite() ? __( 'You cannot remove the current user.' ) : __( 'You cannot delete the current user.' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
 		}
 
 		// The caller states whether the delete is final, and only the value the site supports is taken.
@@ -727,18 +819,18 @@ final class WP_Abilities_Users {
 	/**
 	 * Looks up the user that `where.id` names.
 	 *
-	 * The ID is read once, and the returned user is the one every later check and write
-	 * uses. On multisite, a user who is not a member of the current site is not returned,
-	 * for every caller, so it cannot be told apart from an ID that does not exist.
+	 * The ID is parsed as the integer schema reads it. On multisite, a user who is not a
+	 * member of the current site is not returned, for every caller, so it cannot be told
+	 * apart from an ID that does not exist.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<mixed> $input The ability input.
+	 * @param mixed $id The `where.id` input, which is not prepared in the permission callbacks.
 	 * @return WP_User|null The user, or null when the ID is invalid or names no member of the current site.
 	 */
-	private function get_target_user( array $input ): ?WP_User {
-		$id   = $input['where']['id'] ?? 0;
-		$user = $id >= 1 ? get_userdata( $id ) : false;
+	private function get_target_user( $id ): ?WP_User {
+		$id   = $this->parse_filter_int( $id, 1 );
+		$user = null !== $id ? get_userdata( $id ) : false;
 
 		return $user && is_user_member_of_blog( $user->ID ) ? $user : null;
 	}
@@ -747,7 +839,8 @@ final class WP_Abilities_Users {
 	 * Checks the roles to assign.
 	 *
 	 * Runs for each role in list order, whatever the input schema allowed, since a role
-	 * can be unregistered, or the editable roles narrowed, after the schema was built.
+	 * can be unregistered after the schema was built. Whether the caller may give the roles
+	 * is checked by the permission callbacks, see {@see self::can_assign_roles()}.
 	 *
 	 * An empty list is taken on update only, where it removes every role of the user.
 	 *
@@ -755,7 +848,7 @@ final class WP_Abilities_Users {
 	 *
 	 * @param string[]     $roles  The `roles` input.
 	 * @param WP_User|null $target The user to update, or null on create.
-	 * @return string[]|WP_Error The roles, or a WP_Error for the first role that cannot be assigned.
+	 * @return string[]|WP_Error The roles, or a WP_Error for the first role that does not exist.
 	 */
 	private function check_roles( array $roles, ?WP_User $target ) {
 		$error = $this->get_validation_error(
@@ -782,28 +875,12 @@ final class WP_Abilities_Users {
 			);
 		}
 
-		require_once ABSPATH . 'wp-admin/includes/user.php';
-		$editable_roles = get_editable_roles();
-
-		// Users cannot give themselves a role that would take away their right to edit users.
-		$is_own_role_change = $target && get_current_user_id() === $target->ID && ! ( is_multisite() && current_user_can( 'manage_sites' ) );
-
 		foreach ( $roles as $role ) {
-			$role_object = get_role( $role );
-			if ( ! $role_object ) {
+			if ( ! get_role( $role ) ) {
 				return $this->invalid_attribute_error(
 					'data[roles]',
 					/* translators: %s: Role key. */
 					sprintf( __( 'The role %s does not exist.' ), $role )
-				);
-			}
-
-			// A role with an empty entry in the editable roles is not editable, like a missing one.
-			if ( ( $is_own_role_change && ! $role_object->has_cap( 'edit_users' ) ) || empty( $editable_roles[ $role ] ) ) {
-				return new WP_Error(
-					'user_cannot_assign_role',
-					__( 'Sorry, you are not allowed to give users that role.' ),
-					array( 'status' => rest_authorization_required_code() )
 				);
 			}
 		}
@@ -1850,21 +1927,6 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Builds the error for a caller who may not delete, or on multisite remove, the user.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @return WP_Error The permission error.
-	 */
-	private function cannot_delete_error(): WP_Error {
-		return new WP_Error(
-			'user_cannot_delete',
-			is_multisite() ? __( 'Sorry, you are not allowed to remove users.' ) : __( 'Sorry, you are not allowed to delete this user.' ),
-			array( 'status' => rest_authorization_required_code() )
-		);
-	}
-
-	/**
 	 * Builds the error for a create save that returned no user.
 	 *
 	 * @since 7.3.0
@@ -1966,6 +2028,7 @@ final class WP_Abilities_Users {
 			$properties['username'] = array(
 				'type'        => 'string',
 				'minLength'   => 1,
+				'maxLength'   => 60,
 				'description' => __( 'Login name for the user.' ),
 			);
 		}

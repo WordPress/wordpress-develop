@@ -3,7 +3,7 @@
 declare( strict_types=1 );
 
 /**
- * Tests dispatching the core/users-query ability through the Abilities REST run endpoint.
+ * Tests dispatching the user abilities through the Abilities REST run endpoint.
  *
  * @covers WP_Abilities_Users
  *
@@ -511,14 +511,16 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 * Builds a run request: a POST request carries the input in a JSON body, and other
 	 * requests carry it in the query string.
 	 *
-	 * @param string $method The HTTP method.
-	 * @param string $route  The run route.
-	 * @param mixed  $input  The ability input, or null to send none.
+	 * @since 7.3.0
+	 *
+	 * @param string       $method The HTTP method.
+	 * @param string       $route  The run route.
+	 * @param array<mixed> $input  The ability input.
 	 * @return WP_REST_Request The request.
 	 */
-	private function write_request( string $method, string $route, $input ): WP_REST_Request {
+	private function write_request( string $method, string $route, array $input ): WP_REST_Request {
 		$request = new WP_REST_Request( $method, $route );
-		$params  = null === $input ? array() : array( 'input' => $input );
+		$params  = array( 'input' => $input );
 
 		if ( 'POST' === $method ) {
 			$request->set_header( 'Content-Type', 'application/json' );
@@ -528,32 +530,6 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 		}
 
 		return $request;
-	}
-
-	/**
-	 * Creates an author with a published post.
-	 *
-	 * @param string $login The username.
-	 * @return array{user: int, post: int} The IDs of the user and the post.
-	 */
-	private function create_author_with_post( string $login ): array {
-		$user_id = self::factory()->user->create(
-			array(
-				'role'       => 'author',
-				'user_login' => $login,
-				'user_email' => "{$login}@example.test",
-			)
-		);
-
-		return array(
-			'user' => $user_id,
-			'post' => self::factory()->post->create(
-				array(
-					'post_author' => $user_id,
-					'post_status' => 'publish',
-				)
-			),
-		);
 	}
 
 	/**
@@ -651,7 +627,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 * @param string $method The HTTP method.
 	 * @param string $route  The run route.
 	 */
-	public function test_wrong_method_returns_405( string $method, string $route ): void {
+	public function test_write_abilities_wrong_http_method_returns_405( string $method, string $route ): void {
 		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
 		wp_set_current_user( self::$manager_id );
 
@@ -706,13 +682,13 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_refused_calls
 	 *
-	 * @param string      $route      The run route.
-	 * @param string      $caller     The caller: `manager`, `editor`, `subscriber`, or an empty string to log out.
-	 * @param string      $input_name The input to send.
-	 * @param int         $status     The expected status.
-	 * @param string|null $code       The expected error code, or null for any.
+	 * @param string $route      The run route.
+	 * @param string $caller     The caller: `manager`, `editor`, `subscriber`, or an empty string to log out.
+	 * @param string $input_name The input to send.
+	 * @param int    $status     The expected status.
+	 * @param string $code       The expected error code.
 	 */
-	public function test_refused_calls_carry_their_status( string $route, string $caller, string $input_name, int $status, ?string $code ): void {
+	public function test_refused_calls_carry_their_status( string $route, string $caller, string $input_name, int $status, string $code ): void {
 		$user_id = self::factory()->user->create(
 			array(
 				'role'       => 'author',
@@ -744,7 +720,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 				'where' => array( 'id' => 987654321 ),
 				'data'  => array( 'name' => 'Refused' ),
 			),
-			'author'         => array(
+			'update author'  => array(
 				'where' => array( 'id' => $user_id ),
 				'data'  => array( 'name' => 'Refused' ),
 			),
@@ -763,6 +739,11 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 				'reassign'  => null,
 				'permanent' => is_multisite(),
 			),
+			'delete caller'  => array(
+				'where'     => array( 'id' => self::$manager_id ),
+				'reassign'  => null,
+				'permanent' => ! is_multisite(),
+			),
 		);
 
 		wp_set_current_user( $callers[ $caller ] );
@@ -770,9 +751,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 		$response = $this->server->dispatch( $this->write_request( 'POST', $route, $inputs[ $input_name ] ) );
 
 		$this->assertSame( $status, $response->get_status(), "The call should be refused with status {$status}." );
-		if ( null !== $code ) {
-			$this->assertSame( $code, $response->get_data()['code'] ?? null, "The error code should be {$code}." );
-		}
+		$this->assertSame( $code, $response->get_data()['code'] ?? null, "The error code should be {$code}." );
 		$this->assertFalse( get_user_by( 'login', 'uwtrunrefused' ), 'No user should be created.' );
 		$this->assertTrue( is_user_member_of_blog( $user_id, get_current_blog_id() ), 'The author should stay.' );
 		$this->assertNotSame( 'Refused', get_userdata( $user_id )->display_name, 'The author should not be updated.' );
@@ -781,80 +760,79 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	/**
 	 * Returns calls of the user write abilities that are refused.
 	 *
-	 * @return array<string, array{route: string, caller: string, input_name: string, status: int, code: string|null}>
+	 * @return array<string, array{route: string, caller: string, input_name: string, status: int, code: string}>
 	 *         The route, the caller, the input, the status and the error code.
 	 */
 	public static function data_refused_calls(): array {
 		return array(
 			'create while logged out'        => array( self::CREATE_ROUTE, '', 'new user', 401, 'rest_ability_cannot_execute' ),
 			'create by a subscriber'         => array( self::CREATE_ROUTE, 'subscriber', 'new user', 403, 'rest_ability_cannot_execute' ),
-			'create with invalid input'      => array( self::CREATE_ROUTE, 'manager', 'no email', 400, null ),
+			'create with invalid input'      => array( self::CREATE_ROUTE, 'manager', 'no email', 400, 'ability_invalid_input' ),
 			'create with a taken username'   => array( self::CREATE_ROUTE, 'manager', 'taken username', 400, 'user_exists' ),
 			'update of a missing user'       => array( self::UPDATE_ROUTE, 'manager', 'missing user', 404, 'user_not_found' ),
-			'update of another user'         => array( self::UPDATE_ROUTE, 'editor', 'author', 403, 'user_cannot_edit' ),
+			'update of another user'         => array( self::UPDATE_ROUTE, 'editor', 'update author', 403, 'rest_ability_cannot_execute' ),
 			'delete by a subscriber'         => array( self::DELETE_ROUTE, 'subscriber', 'delete author', 403, 'rest_ability_cannot_execute' ),
 			'delete reassigning to the user' => array( self::DELETE_ROUTE, 'manager', 'reassign self', 400, 'user_invalid_reassign' ),
 			'delete the site cannot do'      => array( self::DELETE_ROUTE, 'manager', 'not permanent', 501, is_multisite() ? 'user_delete_not_supported' : 'user_trash_not_supported' ),
+			'delete of the caller'           => array( self::DELETE_ROUTE, 'manager', 'delete caller', 403, 'user_cannot_delete' ),
 		);
 	}
 
 	/**
 	 * A POST request carries `reassign` in its JSON body with its type: null and a user
-	 * ID, as an integer or as a string, are taken, and every other value is refused
-	 * without deleting anything.
+	 * ID as a string are taken, and `false` as a string is refused without deleting
+	 * anything. The other values are covered by the ability tests.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
 	 *
 	 * @dataProvider data_reassign_values_in_the_body
 	 *
-	 * @param mixed       $reassign The reassign value; `heir` stands for the editor's ID,
-	 *                              `heir as text` for that ID as a string, and `absent`
-	 *                              sends none.
-	 * @param string|null $owner    Who owns the post afterwards: `heir`, `first` for user 1,
-	 *                              `nobody` when no one is reassigned, or null when refused.
-	 * @param string|null $code     The expected error code, or null when the user is deleted.
+	 * @param string|null $reassign The reassign value; `heir as text` stands for the
+	 *                              editor's ID as a string.
+	 * @param string|null $owner    Who owns the post afterwards: `heir`, `nobody` when no
+	 *                              one is reassigned, or null when refused.
 	 */
-	public function test_delete_takes_reassign_from_the_json_body( $reassign, ?string $owner, ?string $code ): void {
-		$target = $this->create_author_with_post( 'uwt_run_reassign' );
-		$input  = array(
-			'where'     => array( 'id' => $target['user'] ),
+	public function test_delete_takes_reassign_from_the_json_body( ?string $reassign, ?string $owner ): void {
+		$user_id = self::factory()->user->create(
+			array(
+				'role'       => 'author',
+				'user_login' => 'uwtrunreassign',
+				'user_email' => 'uwt-run-reassign@example.test',
+			)
+		);
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $user_id,
+				'post_status' => 'publish',
+			)
+		);
+		$input   = array(
+			'where'     => array( 'id' => $user_id ),
+			'reassign'  => 'heir as text' === $reassign ? (string) self::$editor_id : $reassign,
 			'permanent' => ! is_multisite(),
 		);
-
-		if ( 'heir' === $reassign ) {
-			$input['reassign'] = self::$editor_id;
-		} elseif ( 'heir as text' === $reassign ) {
-			$input['reassign'] = (string) self::$editor_id;
-		} elseif ( 'absent' !== $reassign ) {
-			$input['reassign'] = $reassign;
-		}
 
 		wp_set_current_user( self::$manager_id );
 
 		$response = $this->server->dispatch( $this->write_request( 'POST', self::DELETE_ROUTE, $input ) );
-		$post     = get_post( $target['post'] );
+		$post     = get_post( $post_id );
 
 		if ( null === $owner ) {
 			$this->assertSame( 400, $response->get_status(), 'The reassign value should be refused.' );
-			$this->assertSame( $code, $response->get_data()['code'] ?? null, "The error code should be {$code}." );
-			$this->assertTrue( is_user_member_of_blog( $target['user'], get_current_blog_id() ), 'The user should stay.' );
-			$this->assertSame( $target['user'], (int) $post->post_author, 'The post should keep its author.' );
+			$this->assertSame( 'ability_invalid_input', $response->get_data()['code'] ?? null, 'The error code should be ability_invalid_input.' );
+			$this->assertTrue( is_user_member_of_blog( $user_id, get_current_blog_id() ), 'The user should stay.' );
+			$this->assertSame( $user_id, (int) $post->post_author, 'The post should keep its author.' );
 			$this->assertSame( 'publish', $post->post_status, 'The post should stay published.' );
 			return;
 		}
 
 		$this->assertSame( 200, $response->get_status(), 'The user should be deleted.' );
 
-		$owners = array(
-			'heir'   => self::$editor_id,
-			'first'  => 1,
-			'nobody' => $target['user'],
-		);
 		if ( 'nobody' === $owner && ! is_multisite() ) {
 			$this->assertSame( 'trash', $post->post_status, 'The post should go to the trash.' );
 		} else {
-			$this->assertSame( $owners[ $owner ], (int) $post->post_author, 'The post should belong to the expected user.' );
+			$this->assertSame( 'heir' === $owner ? self::$editor_id : $user_id, (int) $post->post_author, 'The post should belong to the expected user.' );
 			$this->assertSame( 'publish', $post->post_status, 'The post should stay published.' );
 		}
 	}
@@ -862,29 +840,14 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	/**
 	 * Returns reassign values as a JSON body carries them.
 	 *
-	 * @return array<string, array{reassign: mixed, owner: string|null, code: string|null}>
-	 *         The value, who owns the post afterwards, and the error code.
+	 * @return array<string, array{reassign: string|null, owner: string|null}>
+	 *         The value, and who owns the post afterwards.
 	 */
 	public static function data_reassign_values_in_the_body(): array {
 		return array(
-			'null'          => array( null, 'nobody', null ),
-			'ID'            => array( 'heir', 'heir', null ),
-			'ID as text'    => array( 'heir as text', 'heir', null ),
-			'one'           => array( 1, 'first', null ),
-			'one as text'   => array( '1', 'first', null ),
-			'false'         => array( false, null, 'ability_invalid_input' ),
-			'false as text' => array( 'false', null, 'ability_invalid_input' ),
-			'true'          => array( true, null, 'ability_invalid_input' ),
-			'true as text'  => array( 'true', null, 'ability_invalid_input' ),
-			'null as text'  => array( 'null', null, 'ability_invalid_input' ),
-			'zero'          => array( 0, null, 'ability_invalid_input' ),
-			'zero as text'  => array( '0', null, 'ability_invalid_input' ),
-			'empty'         => array( '', null, 'ability_invalid_input' ),
-			'negative'      => array( -1, null, 'ability_invalid_input' ),
-			'fraction'      => array( 7.5, null, 'ability_invalid_input' ),
-			'text'          => array( 'abc', null, 'ability_invalid_input' ),
-			'list'          => array( array( 1 ), null, 'ability_invalid_input' ),
-			'absent'        => array( 'absent', null, 'ability_invalid_input' ),
+			'null'          => array( null, 'nobody' ),
+			'ID as text'    => array( 'heir as text', 'heir' ),
+			'false as text' => array( 'false', null ),
 		);
 	}
 }
