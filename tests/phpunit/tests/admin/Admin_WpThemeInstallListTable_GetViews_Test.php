@@ -5,7 +5,7 @@
  *
  * @covers WP_Theme_Install_List_Table
  */
-class Tests_Admin_wpThemeInstallListTable extends WP_UnitTestCase {
+class Admin_WpThemeInstallListTable_GetViews_Test extends WP_UnitTestCase {
 	/**
 	 * @var WP_Theme_Install_List_Table
 	 */

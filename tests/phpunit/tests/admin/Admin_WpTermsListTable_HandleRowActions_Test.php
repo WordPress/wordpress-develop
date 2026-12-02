@@ -5,7 +5,7 @@
  *
  * @covers WP_Terms_List_Table
  */
-class Tests_Admin_WpTermsListTable extends WP_UnitTestCase {
+class Admin_WpTermsListTable_HandleRowActions_Test extends WP_UnitTestCase {
 
 	/**
 	 * List table.
