@@ -2,6 +2,8 @@
 
 declare( strict_types=1 );
 
+require_once __DIR__ . '/testcase-content-ability.php';
+
 /**
  * Tests for the core/content-query ability shipped with the Abilities API.
  *
@@ -9,16 +11,7 @@ declare( strict_types=1 );
  *
  * @group abilities-api
  */
-class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
-
-	/**
-	 * The content abilities, which every test unregisters before and after it runs.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @var list<string>
-	 */
-	private const CONTENT_ABILITIES = array( 'core/content-query', 'core/content-create', 'core/content-update', 'core/content-delete' );
+class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Content_UnitTestCase {
 
 	/**
 	 * Globals that rendering a post changes: the global post and the globals that
@@ -141,61 +134,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 				)
 			),
 		);
-	}
-
-	/**
-	 * Sets up the content ability category for each test.
-	 *
-	 * @since 7.2.0
-	 */
-	public function set_up(): void {
-		parent::set_up();
-
-		foreach ( self::CONTENT_ABILITIES as $ability_name ) {
-			if ( wp_has_ability( $ability_name ) ) {
-				wp_unregister_ability( $ability_name );
-			}
-		}
-
-		if ( ! wp_has_ability_category( 'content' ) ) {
-			global $wp_current_filter;
-			$wp_current_filter[] = 'wp_abilities_api_categories_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Faking the action context to register within it.
-			wp_register_ability_category(
-				'content',
-				array(
-					'label'       => 'Content',
-					'description' => 'Content.',
-				)
-			);
-		}
-	}
-
-	/**
-	 * Removes the content abilities and their category, and resets the post types, after each test.
-	 *
-	 * @since 7.2.0
-	 */
-	public function tear_down(): void {
-		foreach ( self::CONTENT_ABILITIES as $ability_name ) {
-			if ( wp_has_ability( $ability_name ) ) {
-				wp_unregister_ability( $ability_name );
-			}
-		}
-
-		if ( wp_has_ability_category( 'content' ) ) {
-			wp_unregister_ability_category( 'content' );
-		}
-
-		/*
-		 * Keep this reset even though the parent set_up() also resets the post types. A test
-		 * may turn off `show_in_abilities` on `post` and `page`, and the next class's
-		 * wpSetUpBeforeClass() runs before the next set_up(). A class that registers the core
-		 * abilities there, such as Tests_REST_API_WpRestAbilitiesContentController, would then
-		 * register no content ability, and all of its tests would fail.
-		 */
-		$this->reset_post_types();
-
-		parent::tear_down();
 	}
 
 	/**
@@ -3026,9 +2964,9 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns statuses that are neither publicly viewable nor `private`: a draft, a public status
-	 * that is not viewable, and a custom status flagged private, which WP_Query does not narrow
-	 * to the current user's own posts as it does `private`.
+	 * Returns statuses that are neither publicly viewable nor `private`: a draft, the Trash, a
+	 * public status that is not viewable, and a custom status flagged private, which WP_Query does
+	 * not narrow to the current user's own posts as it does `private`.
 	 *
 	 * @return array<string, array{status: string}> Status test cases.
 	 */
@@ -3036,6 +2974,9 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		return array(
 			'draft'                         => array(
 				'status' => 'draft',
+			),
+			'trash'                         => array(
+				'status' => 'trash',
 			),
 			'public status, not viewable'   => array(
 				'status' => 'public_hidden',
@@ -3050,6 +2991,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 * Subscribers cannot request posts in a status that requires edit access.
 	 *
 	 * @ticket 66268
+	 * @ticket 66706
 	 * @dataProvider data_statuses_that_require_edit_access
 	 * @since 7.2.0
 	 *
@@ -6385,9 +6327,9 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns `where` filters with a status that is not registered, or is internal, which reach
-	 * the execute callback when it is called directly, or when the input schema lists a status
-	 * that is not registered when the query runs.
+	 * Returns `where` filters with a status that is not registered, or is internal and not
+	 * `trash`, which reach the execute callback when it is called directly, or when the input
+	 * schema lists a status that is not registered when the query runs.
 	 *
 	 * @return array<string, array{where: array<string, mixed>}> The `where` filters.
 	 */
@@ -6434,8 +6376,8 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Called directly, a status filter with a status that is not registered, or is internal, or
-	 * with no status left in it, is rejected rather than queried.
+	 * Called directly, a status filter with a status that is not registered, or is internal and
+	 * not `trash`, or with no status left in it, is rejected rather than queried.
 	 *
 	 * WP_Query ignores a status that is not registered, and with no status left it covers every
 	 * status, including `trash`. A list that is given but empty would fall through to the default
@@ -6942,29 +6884,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 			),
 			'The trashed and the published post should be returned.'
 		);
-	}
-
-	/**
-	 * Querying `trash` needs `edit_posts`.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_trash_needs_edit_posts(): void {
-		$this->login_as( 'subscriber' );
-		$this->register_ability();
-
-		$result = wp_get_ability( 'core/content-query' )->execute(
-			array(
-				'where' => array(
-					'type'   => 'post',
-					'status' => array( 'trash' ),
-				),
-			)
-		);
-
-		$this->assertWPError( $result, 'A subscriber should not be able to query the Trash.' );
-		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code(), 'The permission callback should refuse a subscriber.' );
 	}
 
 	/**

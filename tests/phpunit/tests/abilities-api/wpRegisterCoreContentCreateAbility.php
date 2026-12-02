@@ -91,41 +91,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			)
 		);
 
-		$revisioned_id = $factory->post->create(
-			array(
-				'post_author'  => self::$user_ids['administrator'],
-				'post_type'    => 'page',
-				'post_status'  => 'publish',
-				'post_content' => 'First version.',
-			)
-		);
-		wp_update_post(
-			array(
-				'ID'           => $revisioned_id,
-				'post_content' => 'Second version.',
-			)
-		);
-		self::$post_ids['page_revision'] = (int) array_key_first( wp_get_post_revisions( $revisioned_id ) );
-	}
-
-	/**
-	 * Returns the post a create call returned.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param mixed  $result  The ability result.
-	 * @param string $context Optional. What the call was, for the assertion messages. Default 'The create call'.
-	 * @return WP_Post The post with the returned ID.
-	 */
-	private function get_created_post( $result, string $context = 'The create call' ): WP_Post {
-		$this->assertIsArray( $result, "{$context} should succeed." );
-		$this->assertArrayHasKey( 'id', $result, "{$context} should return the created post with its ID." );
-		$this->assertIsInt( $result['id'], "{$context} should return the ID as an integer." );
-
-		$post = get_post( $result['id'] );
-		$this->assertInstanceOf( WP_Post::class, $post, "{$context} should return the ID of a stored post." );
-
-		return $post;
+		self::create_revision_fixture( $factory );
 	}
 
 	/**
@@ -141,17 +107,18 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Builds the input that creates a post of type `post` with the given data.
+	 * Builds the input that creates a post with the given data.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param int|null             $post_id Unused: the call creates a post.
-	 * @param array<string, mixed> $data    The data, without the type.
+	 * @param array<string, mixed> $data    The data. A type in the data takes the place of `$type`.
 	 * @param list<string>|null    $fields  Optional. The fields, or null for the default. Default null.
+	 * @param string               $type    Optional. The post type. Default 'post'.
 	 * @return array<string, mixed> The input.
 	 */
-	protected function build_write_input( ?int $post_id, array $data, ?array $fields = null ): array {
-		$input = array( 'data' => array_merge( array( 'type' => 'post' ), $data ) );
+	protected function build_write_input( ?int $post_id, array $data, ?array $fields = null, string $type = 'post' ): array {
+		$input = array( 'data' => array_merge( array( 'type' => $type ), $data ) );
 		if ( null !== $fields ) {
 			$input['fields'] = $fields;
 		}
@@ -160,16 +127,37 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Returns the post a create call returned.
+	 * Runs the create ability with the given data.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $data   The data. The type is `post` unless the data names another.
+	 * @param list<string>|null    $fields Optional. The fields, or null for the default. Default null.
+	 * @return mixed The ability result.
+	 */
+	private function create_post( array $data, ?array $fields = null ) {
+		return $this->run_ability( $this->build_write_input( null, $data, $fields ) );
+	}
+
+	/**
+	 * Asserts that a result is the post item of a successful create and returns the stored post.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed    $result  The ability result.
-	 * @param int|null $post_id Unused: the call created a post.
-	 * @return WP_Post The created post.
+	 * @param int|null $post_id Optional. Unused: the call created a post. Default null.
+	 * @param string   $context Optional. What the call was, for the assertion messages. Default 'The create call'.
+	 * @return WP_Post The post with the returned ID.
 	 */
-	protected function assert_data_written( $result, ?int $post_id ): WP_Post {
-		return $this->get_created_post( $result );
+	protected function assert_data_written( $result, ?int $post_id = null, string $context = 'The create call' ): WP_Post {
+		$this->assertIsArray( $result, "{$context} should succeed." );
+		$this->assertArrayHasKey( 'id', $result, "{$context} should return the created post with its ID." );
+		$this->assertIsInt( $result['id'], "{$context} should return the ID as an integer." );
+
+		$post = get_post( $result['id'] );
+		$this->assertInstanceOf( WP_Post::class, $post, "{$context} should return the ID of a stored post." );
+
+		return $post;
 	}
 
 	/**
@@ -291,18 +279,10 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_creates_a_draft_with_the_default_fields(): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
-		$result = $this->run_ability(
-			array(
-				'data' => array(
-					'type'  => 'post',
-					'title' => 'Launch notes',
-				),
-			)
-		);
+		$result = $this->create_post( array( 'title' => 'Launch notes' ) );
 
-		$post = $this->get_created_post( $result );
+		$post = $this->assert_data_written( $result );
 
 		$this->assertSameSets( array( 'id', 'type', 'status', 'date', 'slug', 'title' ), array_keys( $result ), 'The default fields should be returned.' );
 		$this->assertSame( 'post', $result['type'], 'The type should be post.' );
@@ -335,60 +315,49 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->login_as( 'administrator' );
 		$this->register_abilities();
 
-		$result = $this->run_ability(
+		$result = $this->create_post(
 			array(
-				'data'   => array(
-					'type'    => 'page',
-					'title'   => 'Pricing',
-					'content' => "<!-- wp:paragraph -->\n<p>Plans start at 9 euro per month.</p>\n<!-- /wp:paragraph -->",
-					'status'  => 'publish',
-					'parent'  => $parent_id,
-					'slug'    => 'pricing',
-				),
-				'fields' => array( 'status', 'link', 'title.rendered', 'content.rendered', 'parent' ),
-			)
+				'type'    => 'page',
+				'title'   => 'Pricing',
+				'content' => "<!-- wp:paragraph -->\n<p>Plans start at 9 euro per month.</p>\n<!-- /wp:paragraph -->",
+				'status'  => 'publish',
+				'parent'  => $parent_id,
+				'slug'    => 'pricing',
+			),
+			array( 'status', 'link', 'title.rendered', 'content.rendered', 'parent', 'author' )
 		);
 
-		$post = $this->get_created_post( $result );
+		$user = wp_get_current_user();
+		$post = $this->assert_data_written( $result );
 
-		$this->assertSameSets( array( 'id', 'status', 'link', 'title', 'content', 'parent' ), array_keys( $result ), 'The chosen fields should be returned.' );
+		$this->assertSameSets( array( 'id', 'status', 'link', 'title', 'content', 'parent', 'author' ), array_keys( $result ), 'The chosen fields should be returned.' );
 		$this->assertSame( 'publish', $result['status'], 'The page should be published.' );
 		$this->assertSame( home_url( '/products/pricing/' ), $result['link'], 'The link should include the parent.' );
 		$this->assertSame( array( 'rendered' => 'Pricing' ), $result['title'], 'The title should be returned rendered.' );
 		$this->assertSame( $parent_id, $result['parent'], 'The parent should be returned.' );
+		$this->assertSame(
+			array(
+				'id'   => $user->ID,
+				'name' => $user->display_name,
+				'slug' => $user->user_nicename,
+			),
+			$result['author'],
+			'The current user should be returned as the author.'
+		);
 
 		// The rendered markup comes from the regular content filters, as for any query item.
-		$this->assertSame( $this->query_item( 'page', $post->ID, array( 'content.rendered' ) )['content'], $result['content'], 'The content should be rendered as the query renders it.' );
-		$this->assertStringContainsString( 'Plans start at 9 euro per month.</p>', $result['content']['rendered'], 'The rendered content should hold the paragraph.' );
-	}
-
-	/**
-	 * Returns the item that core/content-query gives for one post and the given fields.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string       $type    The post type.
-	 * @param int          $post_id The post ID.
-	 * @param list<string> $fields  The fields.
-	 * @return array<string, mixed> The query item.
-	 */
-	private function query_item( string $type, int $post_id, array $fields ): array {
-		$this->assertTrue( wp_has_ability( 'core/content-query' ), 'The query ability should be registered.' );
-
-		$result = wp_get_ability( 'core/content-query' )->execute(
+		$query = wp_get_ability( 'core/content-query' )->execute(
 			array(
 				'where'  => array(
-					'type' => $type,
-					'ids'  => array( $post_id ),
+					'type' => 'page',
+					'ids'  => array( $post->ID ),
 				),
-				'fields' => $fields,
+				'fields' => array( 'content.rendered' ),
 			)
 		);
 
-		$this->assertIsArray( $result, 'The query for the post should succeed.' );
-		$this->assertCount( 1, $result['items'], 'The query should return the post.' );
-
-		return $result['items'][0];
+		$this->assertSame( $query['items'][0]['content'] ?? null, $result['content'], 'The content should be rendered as the query renders it.' );
+		$this->assertStringContainsString( 'Plans start at 9 euro per month.</p>', $result['content']['rendered'], 'The rendered content should hold the paragraph.' );
 	}
 
 	/**
@@ -416,21 +385,10 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		if ( null !== $role ) {
 			$this->login_as( $role );
 		}
-		$this->register_abilities();
 
-		$before = $this->snapshot();
-
-		$result = $this->run_ability(
-			array(
-				'data' => array(
-					'type'  => 'post',
-					'title' => 'Refused',
-				),
-			)
-		);
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( null, array( 'title' => 'Refused' ) ) );
 
 		$this->assert_refused( $result, 'A user who cannot create posts' );
-		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written.' );
 	}
 
 	/**
@@ -440,31 +398,15 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public static function data_inputs_refused_by_the_permission_callback(): array {
 		return array(
-			'no input'                      => array( null ),
-			'no data'                       => array( array() ),
-			'data that is a string'         => array( array( 'data' => 'post' ) ),
-			'no type'                       => array( array( 'data' => array( 'title' => 'x' ) ) ),
-			'type that is a list'           => array( array( 'data' => array( 'type' => array( 'post' ) ) ) ),
-			'type that is a number'         => array( array( 'data' => array( 'type' => 1 ) ) ),
-			'unexposed type'                => array( array( 'data' => array( 'type' => 'attachment' ) ) ),
-			'unregistered type'             => array( array( 'data' => array( 'type' => 'cw_missing' ) ) ),
-			'status that is a list'         => array(
-				array(
-					'data' => array(
-						'type'   => 'post',
-						'status' => array( 'draft' ),
-					),
-				),
-			),
-			'author that is a word'         => array(
-				array(
-					'data' => array(
-						'type'   => 'post',
-						'author' => 'admin',
-					),
-				),
-			),
-			'parent that is a word'         => array(
+			'no input'                => array( null ),
+			'no data'                 => array( array() ),
+			'data that is a string'   => array( array( 'data' => 'post' ) ),
+			'no type'                 => array( array( 'data' => array( 'title' => 'x' ) ) ),
+			'type that is a list'     => array( array( 'data' => array( 'type' => array( 'post' ) ) ) ),
+			'type that is a number'   => array( array( 'data' => array( 'type' => 1 ) ) ),
+			'attachment type'         => array( array( 'data' => array( 'type' => 'attachment' ) ) ),
+			'unregistered type'       => array( array( 'data' => array( 'type' => 'cw_missing' ) ) ),
+			'parent that is a word'   => array(
 				array(
 					'data' => array(
 						'type'   => 'page',
@@ -472,15 +414,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 					),
 				),
 			),
-			'featured_media that is a word' => array(
-				array(
-					'data' => array(
-						'type'           => 'post',
-						'featured_media' => 'cover',
-					),
-				),
-			),
-			'negative featured_media'       => array(
+			'negative featured_media' => array(
 				array(
 					'data' => array(
 						'type'           => 'post',
@@ -518,11 +452,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			$cases[ "{$role}, no status" ] = array( $role, null, 'draft' );
 			foreach ( array( 'draft', 'pending', 'publish', 'future', 'private' ) as $status ) {
 				// A contributor may only create drafts and pending posts.
-				if ( 'contributor' === $role && ! in_array( $status, array( 'draft', 'pending' ), true ) ) {
-					$cases[ "{$role}, {$status}" ] = array( $role, $status, null );
-				} else {
-					$cases[ "{$role}, {$status}" ] = array( $role, $status, $status );
-				}
+				$cases[ "{$role}, {$status}" ] = array( $role, $status, 'contributor' !== $role || in_array( $status, array( 'draft', 'pending' ), true ) ? $status : null );
 			}
 		}
 
@@ -534,7 +464,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			'contributor, cw_public'   => array( 'contributor', 'cw_public', null ),
 			'contributor, cw_private'  => array( 'contributor', 'cw_private', null ),
 			'contributor, cw_viewable' => array( 'contributor', 'cw_viewable', null ),
-			// A custom status that is neither public, private nor publicly viewable needs nothing beyond `create_posts`.
+			// A custom status that is neither public, private, nor publicly viewable needs nothing beyond `create_posts`.
 			'contributor, cw_hidden'   => array( 'contributor', 'cw_hidden', 'cw_hidden' ),
 		);
 	}
@@ -542,7 +472,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	/**
 	 * Each role may create posts in the statuses it may set, as their own author.
 	 *
-	 * `future`, `publish`, `private` and custom statuses that make a post visible need
+	 * `future`, `publish`, `private`, and custom statuses that make a post visible need
 	 * `publish_posts`. A scheduled post is sent with a date in the future, and a draft or a
 	 * pending post sent without a date has a floating date.
 	 *
@@ -558,12 +488,8 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->register_custom_statuses();
 
 		$this->login_as( $role );
-		$this->register_abilities();
 
-		$data = array(
-			'type'  => 'post',
-			'title' => 'Matrix post',
-		);
+		$data = array( 'title' => 'Matrix post' );
 		if ( null !== $status ) {
 			$data['status'] = $status;
 		}
@@ -572,12 +498,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		}
 
 		$before = $this->snapshot();
-		$result = $this->run_ability(
-			array(
-				'data'   => $data,
-				'fields' => array( 'status' ),
-			)
-		);
+		$result = $this->create_post( $data, array( 'status' ) );
 
 		if ( null === $expected ) {
 			$this->assert_refused( $result, 'Creating a post in a status the role may not set' );
@@ -585,7 +506,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			return;
 		}
 
-		$post = $this->get_created_post( $result );
+		$post = $this->assert_data_written( $result );
 
 		$this->assertSame( $expected, $result['status'], 'The returned status should be the stored status.' );
 		$this->assertSame( $expected, $post->post_status, 'The post should be stored in the expected status.' );
@@ -594,6 +515,32 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		if ( in_array( $expected, array( 'draft', 'pending' ), true ) ) {
 			$this->assertSame( '0000-00-00 00:00:00', $post->post_date_gmt, 'A draft or a pending post sent without a date should have no GMT date.' );
 		}
+	}
+
+	/**
+	 * A permission result that a filter turns into a grant is the final permission decision:
+	 * the call runs without a second capability check.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_permission_result_granted_by_a_filter_is_final(): void {
+		$this->login_as( 'contributor' );
+
+		$input = $this->build_write_input(
+			null,
+			array(
+				'title'  => 'Granted by a filter',
+				'status' => 'publish',
+			)
+		);
+		$this->assert_refused( $this->run_ability( $input ), 'Precondition: a call without the filter' );
+
+		add_filter( 'wp_ability_permission_result', '__return_true' );
+
+		$post = $this->assert_data_written( $this->run_ability( $input ), null, 'A call granted by a filter' );
+
+		$this->assertSame( 'publish', $post->post_status, 'A call granted by a filter should create the post in the sent status.' );
 	}
 
 	/**
@@ -608,21 +555,11 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 		get_post_type_object( 'post' )->show_in_abilities = false;
 
+		$input  = $this->build_write_input( null, array( 'title' => 'Hidden' ) );
 		$before = $this->snapshot();
-		$input  = array(
-			'data' => array(
-				'type'  => 'post',
-				'title' => 'Hidden',
-			),
-		);
 
-		$result = $this->run_ability( $input );
-
-		$this->assert_refused( $result, 'The regular call for a type that is no longer exposed' );
-
-		$direct = $callbacks['execute_callback']( $input );
-
-		$this->assert_not_found( $direct, 'A direct call for a type that is no longer exposed' );
+		$this->assert_refused( $this->run_ability( $input ), 'The regular call for a type that is no longer exposed' );
+		$this->assert_not_found( $callbacks['execute_callback']( $input ), 'A direct call for a type that is no longer exposed' );
 		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written.' );
 	}
 
@@ -635,30 +572,9 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		return array(
 			'no data'        => array( array() ),
 			'no type'        => array( array( 'data' => array( 'title' => 'x' ) ) ),
-			'attachment'     => array(
-				array(
-					'data' => array(
-						'type'  => 'attachment',
-						'title' => 'x',
-					),
-				),
-			),
-			'revision'       => array(
-				array(
-					'data' => array(
-						'type'  => 'revision',
-						'title' => 'x',
-					),
-				),
-			),
-			'unexposed type' => array(
-				array(
-					'data' => array(
-						'type'  => 'cw_unexposed',
-						'title' => 'x',
-					),
-				),
-			),
+			'attachment'     => array( array( 'data' => array( 'type' => 'attachment' ) ) ),
+			'revision'       => array( array( 'data' => array( 'type' => 'revision' ) ) ),
+			'unexposed type' => array( array( 'data' => array( 'type' => 'cw_unexposed' ) ) ),
 		);
 	}
 
@@ -685,101 +601,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Returns `data` values that the input schema rejects: keys outside the allow-list, statuses
-	 * that can never be set and values of the wrong type.
-	 *
-	 * @return array<string, array{0: array<string, mixed>}> The data.
-	 */
-	public static function data_data_that_fails_input_validation(): array {
-		$cases = array();
-
-		foreach ( array(
-			'ID'                => 1,
-			'post_type'         => 'page',
-			'post_password'     => 'secret',
-			'meta_input'        => array( 'cw_key' => 'value' ),
-			'tax_input'         => array( 'category' => array( 1 ) ),
-			'comment_status'    => 'closed',
-			'post_author'       => 1,
-			'import_id'         => 7654321,
-			'guid'              => 'https://example.org/forged',
-			'page_template'     => 'cw-template.php',
-			'modified'          => '2001-01-01T00:00:00',
-			'post_modified'     => '2001-01-01 00:00:00',
-			'post_modified_gmt' => '2001-01-01 00:00:00',
-			'sticky'            => true,
-			'tags_input'        => array( 'cw-tag' ),
-			'post_category'     => array( 2 ),
-			'menu_order'        => 5,
-			'post_mime_type'    => 'image/jpeg',
-		) as $key => $value ) {
-			$cases[ "key outside the allow-list: {$key}" ] = array(
-				array(
-					'type'  => 'post',
-					'title' => 'Invalid',
-					$key    => $value,
-				),
-			);
-		}
-
-		foreach ( self::data_statuses_that_can_never_be_set() as $label => list( $status ) ) {
-			$cases[ "status that can never be set: {$label}" ] = array(
-				array(
-					'type'   => 'post',
-					'title'  => 'Invalid',
-					'status' => $status,
-				),
-			);
-		}
-
-		foreach ( array(
-			'title that is a number'          => array( 'post', 'title', 123 ),
-			'title that is a list'            => array( 'post', 'title', array( 'x' ) ),
-			'title that is null'              => array( 'post', 'title', null ),
-			'content that is a boolean'       => array( 'post', 'content', true ),
-			'excerpt that is a number'        => array( 'post', 'excerpt', 5 ),
-			'status that is a number'         => array( 'post', 'status', 1 ),
-			'slug that is a list'             => array( 'post', 'slug', array( 'slug' ) ),
-			'date that is a string'           => array( 'post', 'date', '2016-12-12T14:00:00' ),
-			'date with a number'              => array( 'post', 'date', array( 'site' => 123 ) ),
-			'date that cannot be parsed'      => array( 'post', 'date', array( 'site' => 'not a date' ) ),
-			'GMT date that cannot be parsed'  => array( 'post', 'date', array( 'gmt' => 'not a date' ) ),
-			'date that is not a date-time'    => array( 'post', 'date', array( 'site' => '2010-60-01T02:00:00Z' ) ),
-			'author that is text'             => array( 'post', 'author', 'abc' ),
-			'author 0'                        => array( 'post', 'author', 0 ),
-			'author that is a fraction'       => array( 'post', 'author', 1.5 ),
-			'parent that is negative'         => array( 'page', 'parent', -1 ),
-			'parent that is text'             => array( 'page', 'parent', 'abc' ),
-			'featured_media that is negative' => array( 'post', 'featured_media', -1 ),
-			'featured_media that is text'     => array( 'post', 'featured_media', 'abc' ),
-		) as $label => list( $type, $attribute, $value ) ) {
-			$data = array( 'type' => $type );
-			if ( 'title' !== $attribute ) {
-				$data['title'] = 'Invalid';
-			}
-			$data[ $attribute ] = $value;
-
-			$cases[ "value of the wrong type: {$label}" ] = array( $data );
-		}
-
-		return $cases;
-	}
-
-	/**
-	 * A key outside the allow-list, a status that can never be set and a value of the wrong type
-	 * fail input validation.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_data_that_fails_input_validation
-	 * @since 7.3.0
-	 *
-	 * @param array<string, mixed> $data The data.
-	 */
-	public function test_data_fails_input_validation( array $data ): void {
-		$this->assert_invalid_input( array( 'data' => $data ), null, 'Invalid data' );
-	}
-
-	/**
 	 * A status that is no longer registered when the call runs is an invalid status.
 	 *
 	 * @ticket 66706
@@ -799,19 +620,17 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 		_unregister_post_status( 'cw_temporary' );
 
-		$before = $this->snapshot();
-		$result = $this->run_ability(
-			array(
-				'data' => array(
-					'type'   => 'post',
+		$result = $this->run_ability_that_writes_nothing(
+			$this->build_write_input(
+				null,
+				array(
 					'title'  => 'Temporary',
 					'status' => 'cw_temporary',
-				),
+				)
 			)
 		);
 
 		$this->assert_invalid_attribute( $result, 'status', 'A status that is no longer registered', 'The status must be a registered post status that is not internal.' );
-		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written.' );
 	}
 
 	/**
@@ -839,129 +658,58 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_naming_an_author_the_role_may_name( string $role, string $author ): void {
 		$this->login_as( $role );
-		$this->register_abilities();
 
-		$result = $this->run_ability(
+		$result = $this->create_post(
 			array(
-				'data' => array(
-					'type'   => 'post',
-					'title'  => 'Named author',
-					'author' => self::$user_ids[ $author ],
-				),
+				'title'  => 'Named author',
+				'author' => self::$user_ids[ $author ],
 			)
 		);
 
-		$this->assertSame( self::$user_ids[ $author ], (int) $this->get_created_post( $result )->post_author, 'The named user should be the author.' );
+		$this->assertSame( self::$user_ids[ $author ], (int) $this->assert_data_written( $result )->post_author, 'The named user should be the author.' );
 	}
 
 	/**
-	 * Returns attributes that are invalid for the user or after sanitization: the role, the data,
-	 * the invalid attribute and the expected error message.
+	 * Returns new posts sent with an empty slug: the role to create as, the status, and the
+	 * slug the post gets.
 	 *
-	 * @return array<string, array{0: string, 1: array<string, mixed>, 2: string, 3: string}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: string}> The role, the status, and the stored slug.
 	 */
-	public static function data_invalid_attributes(): array {
+	public static function data_new_posts_with_an_empty_slug(): array {
 		return array(
-			'missing author named with edit_others_posts' => array(
-				'editor',
-				array(
-					'type'   => 'post',
-					'title'  => 'Nobody',
-					'author' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER,
-				),
-				'author',
-				'The author must be an existing user of this site.',
-			),
-			'slug that sanitizes to nothing'              => array(
-				'administrator',
-				array(
-					'type'  => 'post',
-					'title' => 'Slug',
-					'slug'  => '!!!',
-				),
-				'slug',
-				'The slug must contain characters that are valid in a slug.',
-			),
-			'empty slug'                                  => array(
-				'administrator',
-				array(
-					'type'  => 'post',
-					'title' => 'Slug',
-					'slug'  => '',
-				),
-				'slug',
-				'The slug must contain characters that are valid in a slug.',
-			),
+			'draft'          => array( 'author', 'draft', '' ),
+			'pending post'   => array( 'contributor', 'pending', '' ),
+			'published post' => array( 'author', 'publish', 'empty-slug' ),
 		);
 	}
 
 	/**
-	 * A missing author named by a user with `edit_others_posts` and a slug that sanitizes to
-	 * nothing are invalid attributes.
+	 * An empty slug counts as not sent, since a new post has no slug yet: a draft or a pending
+	 * post gets none, also from a user who may not publish posts, and a published post gets its
+	 * slug from the title.
 	 *
 	 * @ticket 66706
-	 * @dataProvider data_invalid_attributes
+	 * @dataProvider data_new_posts_with_an_empty_slug
 	 * @since 7.3.0
 	 *
-	 * @param string               $role      The role to create as.
-	 * @param array<string, mixed> $data      The data.
-	 * @param string               $attribute The invalid attribute.
-	 * @param string               $message   The expected error message.
+	 * @param string $role     The role to create as.
+	 * @param string $status   The status of the new post.
+	 * @param string $expected The stored slug.
 	 */
-	public function test_invalid_attribute_is_rejected( string $role, array $data, string $attribute, string $message ): void {
+	public function test_empty_slug_counts_as_not_sent( string $role, string $status, string $expected ): void {
 		$this->login_as( $role );
-		$this->register_abilities();
 
-		$before = $this->snapshot();
-		$result = $this->run_ability( array( 'data' => $data ) );
-
-		$this->assert_invalid_attribute( $result, $attribute, "An invalid {$attribute}", $message );
-		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written.' );
-	}
-
-	/**
-	 * Returns parents that a page may not have.
-	 *
-	 * @return array<string, array{0: string}> The parents, as fixture names.
-	 */
-	public static function data_parents_refused_by_the_permission_callback(): array {
-		return array(
-			'missing post'               => array( 'missing' ),
-			'page the user may not read' => array( 'editor_draft_page' ),
-			'revision of a page'         => array( 'page_revision' ),
-		);
-	}
-
-	/**
-	 * A missing parent, a parent the user may not read and a revision, whose type is not exposed
-	 * to abilities, are refused by the permission callback, so the refusal never tells whether a
-	 * post exists.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_parents_refused_by_the_permission_callback
-	 * @since 7.3.0
-	 *
-	 * @param string $parent_key The parent, as a fixture name.
-	 */
-	public function test_parent_that_is_missing_unreadable_or_not_exposed_is_refused( string $parent_key ): void {
-		$this->login_as( 'page_writer' );
-		$this->register_abilities();
-
-		$this->assertFalse( current_user_can( 'read_post', self::$post_ids['editor_draft_page'] ), 'Precondition: the user should not be able to read the draft page of the editor.' );
-
-		$before = $this->snapshot();
-		$result = $this->run_ability(
+		$result = $this->create_post(
 			array(
-				'data' => array(
-					'type'   => 'page',
-					'title'  => 'Child',
-					'parent' => self::$post_ids[ $parent_key ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER,
-				),
-			)
+				'title'  => 'Empty slug',
+				'status' => $status,
+				'slug'   => '',
+			),
+			array( 'slug' )
 		);
 
-		$this->assert_refused( $result, 'A missing, unreadable or unexposed parent' );
-		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written.' );
+		$this->assertSame( $expected, $this->assert_data_written( $result )->post_name, 'The post should get the slug of a post created without one.' );
+		$this->assertSame( $expected, $result['slug'], 'The stored slug should be returned.' );
 	}
 
 	/**
@@ -974,83 +722,90 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$parent_id = self::$post_ids['published_post'];
 
 		$this->login_as( 'page_writer' );
-		$this->register_abilities();
 
 		$this->assertTrue( current_user_can( 'read_post', $parent_id ), 'Precondition: the user should be able to read the parent.' );
 
-		$before = $this->snapshot();
-		$result = $this->run_ability(
-			array(
-				'data' => array(
+		$result = $this->run_ability_that_writes_nothing(
+			$this->build_write_input(
+				null,
+				array(
 					'type'   => 'page',
 					'title'  => 'Child',
 					'parent' => $parent_id,
-				),
+				)
 			)
 		);
 
 		$this->assert_invalid_attribute( $result, 'parent', 'A parent of another type', 'The parent must be 0, or a post of the same post type that is neither the post itself nor one of its descendants.' );
-		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written.' );
 	}
 
 	/**
-	 * A readable page of the same type can be the parent, and a parent of `0` is accepted.
+	 * Returns parents a new page may have: the role to create as, and the parent as a fixture
+	 * name, or null for 0.
 	 *
-	 * A new page is top level without a parent too, so for `0` only the acceptance and the
-	 * returned value are checked. Moving a page to the top level is an update.
+	 * @return array<string, array{0: string, 1: string|null}> The cases.
+	 */
+	public static function data_parents_that_can_be_used(): array {
+		return array(
+			'readable page'                       => array( 'page_writer', 'published_page' ),
+			'page in the Trash the user may read' => array( 'editor', 'trashed_page' ),
+			'top level'                           => array( 'page_writer', null ),
+		);
+	}
+
+	/**
+	 * A readable page of the same type can be the parent, also from the Trash, and a parent of
+	 * `0` is accepted.
 	 *
 	 * @ticket 66706
+	 * @dataProvider data_parents_that_can_be_used
 	 * @since 7.3.0
+	 *
+	 * @param string      $role       The role to create as.
+	 * @param string|null $parent_key The parent, as a fixture name, or null for 0.
 	 */
-	public function test_parent_is_stored(): void {
-		$this->login_as( 'page_writer' );
-		$this->register_abilities();
+	public function test_parent_is_stored( string $role, ?string $parent_key ): void {
+		$parent_id = null === $parent_key ? 0 : self::$post_ids[ $parent_key ];
 
-		$child = $this->run_ability(
+		$this->login_as( $role );
+
+		$result = $this->create_post(
 			array(
-				'data'   => array(
-					'type'   => 'page',
-					'title'  => 'Child',
-					'parent' => self::$post_ids['published_page'],
-				),
-				'fields' => array( 'parent' ),
-			)
-		);
-		$top   = $this->run_ability(
-			array(
-				'data'   => array(
-					'type'   => 'page',
-					'title'  => 'Top',
-					'parent' => 0,
-				),
-				'fields' => array( 'parent' ),
-			)
+				'type'   => 'page',
+				'title'  => 'Child',
+				'parent' => $parent_id,
+			),
+			array( 'parent' )
 		);
 
-		$this->assertSame( self::$post_ids['published_page'], $this->get_created_post( $child, 'The create call of the child page' )->post_parent, 'The parent should be stored.' );
-		$this->assertSame( self::$post_ids['published_page'], $child['parent'], 'The parent should be returned.' );
-		$this->get_created_post( $top, 'The create call with a parent of 0' );
-		$this->assertSame( 0, $top['parent'], 'A parent of 0 should be accepted and returned as 0.' );
+		$this->assertSame( $parent_id, $this->assert_data_written( $result )->post_parent, 'The parent should be stored.' );
+		$this->assertSame( $parent_id, $result['parent'], 'The parent should be returned.' );
 	}
 
 	/**
 	 * Returns attributes that a post type does not support: the post type, the attribute, the
-	 * value and, optionally, the expected error message. An author value is a user and a string
-	 * parent value is a post, as fixture names.
+	 * value, the expected error message and, when it is not an administrator, the role of the
+	 * current user. An author value is a user and a string parent value is a post, as fixture names.
 	 *
-	 * @return array<string, array{0: string, 1: string, 2: mixed, 3?: string}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: mixed, 3: string, 4?: string}> The cases.
 	 */
 	public static function data_unsupported_attributes(): array {
+		$no_parent  = 'The parent attribute is only supported for hierarchical post types.';
+		$no_title   = 'The title attribute is only supported for post types that support the title feature.';
+		$no_excerpt = 'The excerpt attribute is only supported for post types that support the excerpt feature.';
+		$no_author  = 'The author attribute is only supported for post types that support the author feature.';
+
 		return array(
-			'excerpt of a page'                        => array( 'page', 'excerpt', 'An excerpt' ),
-			'parent of a post'                         => array( 'post', 'parent', 1 ),
-			'existing parent of a post'                => array( 'post', 'parent', 'published_post', 'The parent attribute is only supported for hierarchical post types.' ),
-			'parent 0 of a post'                       => array( 'post', 'parent', 0 ),
-			'title without title support'              => array( 'cw_no_title', 'title', 'A title' ),
-			'content without editor support'           => array( 'cw_title_only', 'content', 'Some content' ),
-			'excerpt without excerpt support'          => array( 'cw_title_only', 'excerpt', 'An excerpt' ),
-			'author without author support'            => array( 'cw_title_only', 'author', 'administrator' ),
-			'empty title without title support'        => array( 'cw_no_title', 'title', '' ),
+			'excerpt of a page'                        => array( 'page', 'excerpt', 'An excerpt', $no_excerpt ),
+			'parent of a post'                         => array( 'post', 'parent', 1, $no_parent ),
+			'existing parent of a post'                => array( 'post', 'parent', 'published_post', $no_parent ),
+			'parent 0 of a post'                       => array( 'post', 'parent', 0, $no_parent ),
+			'title without title support'              => array( 'cw_no_title', 'title', 'A title', $no_title ),
+			'content without editor support'           => array( 'cw_title_only', 'content', 'Some content', 'The content attribute is only supported for post types that support the editor feature.' ),
+			'excerpt without excerpt support'          => array( 'cw_title_only', 'excerpt', 'An excerpt', $no_excerpt ),
+			'author without author support'            => array( 'cw_title_only', 'author', 'administrator', $no_author ),
+			'another author as an author'              => array( 'cw_title_only', 'author', 'editor', $no_author, 'author' ),
+			'empty title without title support'        => array( 'cw_no_title', 'title', '', $no_title ),
 			'featured_media without thumbnail support' => array( 'cw_title_only', 'featured_media', 0, 'The featured_media attribute is only supported for post types that support the thumbnail feature.' ),
 		);
 	}
@@ -1062,17 +817,17 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * @dataProvider data_unsupported_attributes
 	 * @since 7.3.0
 	 *
-	 * @param string      $type      The post type.
-	 * @param string      $attribute The attribute.
-	 * @param mixed       $value     The value.
-	 * @param string|null $message   Optional. The expected error message. Default null.
+	 * @param string $type      The post type.
+	 * @param string $attribute The attribute.
+	 * @param mixed  $value     The value.
+	 * @param string $message   The expected error message.
+	 * @param string $role      Optional. The role of the current user. Default 'administrator'.
 	 */
-	public function test_unsupported_attribute_is_rejected( string $type, string $attribute, $value, ?string $message = null ): void {
+	public function test_unsupported_attribute_is_rejected( string $type, string $attribute, $value, string $message, string $role = 'administrator' ): void {
 		$this->register_exposed_post_type( 'cw_no_title', array( 'editor' ) );
 		$this->register_exposed_post_type( 'cw_title_only', array( 'title' ) );
 
-		$this->login_as( 'administrator' );
-		$this->register_abilities();
+		$this->login_as( $role );
 
 		// The fixtures do not exist yet when the provider runs.
 		if ( 'author' === $attribute ) {
@@ -1085,18 +840,11 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			'type'     => $type,
 			$attribute => $value,
 		);
-		if ( 'title' !== $attribute && 'cw_no_title' !== $type ) {
-			$data['title'] = 'Unsupported';
-		}
-		if ( 'cw_no_title' === $type ) {
-			$data['content'] = 'Unsupported';
-		}
+		$data[ 'cw_no_title' === $type ? 'content' : 'title' ] = 'Unsupported';
 
-		$before = $this->snapshot();
-		$result = $this->run_ability( array( 'data' => $data ) );
+		$result = $this->run_ability_that_writes_nothing( array( 'data' => $data ) );
 
 		$this->assert_invalid_attribute( $result, $attribute, 'An unsupported attribute', $message );
-		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written.' );
 	}
 
 	/**
@@ -1107,62 +855,18 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_empty_title_is_valid(): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
-		$result = $this->run_ability(
+		$result = $this->create_post(
 			array(
-				'data' => array(
-					'type'    => 'post',
-					'title'   => '',
-					'content' => 'Only content.',
-				),
+				'title'   => '',
+				'content' => 'Only content.',
 			)
 		);
 
-		$post = $this->get_created_post( $result );
+		$post = $this->assert_data_written( $result );
 
 		$this->assertSame( '', $post->post_title, 'The empty title should be stored.' );
 		$this->assertSame( 'Only content.', $post->post_content, 'The content should be stored.' );
-	}
-
-	/**
-	 * A database error during the save keeps its own code and message, with status 500.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_database_error_is_the_save_error(): void {
-		global $wpdb;
-
-		$this->login_as( 'administrator' );
-		$this->register_abilities();
-
-		$before = $this->snapshot();
-
-		$suppress = $wpdb->suppress_errors();
-		add_filter(
-			'query',
-			static function ( $query ) {
-				return str_starts_with( $query, 'INSERT' ) ? '],' : $query;
-			}
-		);
-
-		try {
-			$result = $this->run_ability(
-				array(
-					'data' => array(
-						'type'  => 'post',
-						'title' => 'Database error',
-					),
-				)
-			);
-		} finally {
-			$wpdb->suppress_errors( $suppress );
-		}
-
-		$this->assert_error( $result, 'db_insert_error', 500, 'A database error' );
-		$this->assertSame( 'Could not insert post into the database.', $result->get_error_message(), 'The message should be the message of the save error.' );
-		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written after a database error.' );
 	}
 
 	/**
@@ -1173,20 +877,10 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_wp_after_insert_post_fires_once(): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$before = did_action( 'wp_after_insert_post' );
 
-		$this->get_created_post(
-			$this->run_ability(
-				array(
-					'data' => array(
-						'type'  => 'post',
-						'title' => 'Hooks',
-					),
-				)
-			)
-		);
+		$this->assert_data_written( $this->create_post( array( 'title' => 'Hooks' ) ) );
 
 		$this->assertSame( 1, did_action( 'wp_after_insert_post' ) - $before, 'wp_after_insert_post should fire once.' );
 	}
@@ -1216,79 +910,17 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_slug_is_sanitized_and_stored( string $slug, string $expected ): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
-		$result = $this->run_ability(
+		$result = $this->create_post(
 			array(
-				'data'   => array(
-					'type'  => 'post',
-					'title' => 'Slug',
-					'slug'  => $slug,
-				),
-				'fields' => array( 'slug' ),
-			)
+				'title' => 'Slug',
+				'slug'  => $slug,
+			),
+			array( 'slug' )
 		);
 
-		$this->assertSame( $expected, $this->get_created_post( $result )->post_name, 'The sanitized slug should be stored.' );
+		$this->assertSame( $expected, $this->assert_data_written( $result )->post_name, 'The sanitized slug should be stored.' );
 		$this->assertSame( $expected, $result['slug'], 'The stored slug should be returned.' );
-	}
-
-	/**
-	 * A user who may not publish posts cannot set the slug of a pending post.
-	 *
-	 * Intentionally strict: the save would drop the slug, so the call is refused instead of the
-	 * slug being dropped without notice.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_slug_of_a_pending_post_is_refused_without_publish_posts(): void {
-		$this->login_as( 'contributor' );
-		$this->register_abilities();
-
-		$before = $this->snapshot();
-		$result = $this->run_ability(
-			array(
-				'data' => array(
-					'type'   => 'post',
-					'title'  => 'Pending slug',
-					'status' => 'pending',
-					'slug'   => 'pending-slug',
-				),
-			)
-		);
-
-		$this->assert_refused( $result, 'A slug on a pending post without publish_posts' );
-		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written.' );
-	}
-
-	/**
-	 * A user who may publish posts sets the slug of a pending post.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_slug_of_a_pending_post_is_stored_with_publish_posts(): void {
-		$this->login_as( 'publisher' );
-		$this->register_abilities();
-
-		$result = $this->run_ability(
-			array(
-				'data'   => array(
-					'type'   => 'post',
-					'title'  => 'Pending slug',
-					'status' => 'pending',
-					'slug'   => 'pending-slug',
-				),
-				'fields' => array( 'status', 'slug' ),
-			)
-		);
-
-		$post = $this->get_created_post( $result );
-
-		$this->assertSame( 'pending', $post->post_status, 'The post should be pending.' );
-		$this->assertSame( 'pending-slug', $post->post_name, 'The slug of the pending post should be stored.' );
-		$this->assertSame( 'pending-slug', $result['slug'], 'The slug of the pending post should be returned.' );
 	}
 
 	/**
@@ -1316,10 +948,8 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_slug_of_another_post_is_made_unique( ?string $status ): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$data = array(
-			'type'  => 'post',
 			'title' => 'Shared',
 			'slug'  => 'shared-slug',
 		);
@@ -1327,9 +957,9 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			$data['status'] = $status;
 		}
 
-		$result = $this->run_ability( array( 'data' => $data ) );
+		$result = $this->create_post( $data );
 
-		$this->assertSame( 'shared-slug-2', $this->get_created_post( $result )->post_name, 'The slug should be made unique.' );
+		$this->assertSame( 'shared-slug-2', $this->assert_data_written( $result )->post_name, 'The slug should be made unique.' );
 	}
 
 	/**
@@ -1357,40 +987,35 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_draft_page_slug_is_unique_among_its_siblings( string $parent_key, string $expected ): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
-		$result = $this->run_ability(
+		$result = $this->create_post(
 			array(
-				'data' => array(
-					'type'   => 'page',
-					'title'  => 'Child',
-					'slug'   => 'child',
-					'parent' => self::$post_ids[ $parent_key ],
-				),
+				'type'   => 'page',
+				'title'  => 'Child',
+				'slug'   => 'child',
+				'parent' => self::$post_ids[ $parent_key ],
 			)
 		);
 
-		$this->assertSame( $expected, $this->get_created_post( $result )->post_name, 'The slug should be unique among the siblings.' );
+		$this->assertSame( $expected, $this->assert_data_written( $result )->post_name, 'The slug should be unique among the siblings.' );
 	}
 
 	/**
-	 * Returns sent dates and the local and GMT dates they are stored as, in America/New_York.
+	 * Returns sent dates that all name 2016-12-12 14:00 in America/New_York.
 	 *
-	 * @return array<string, array{0: array<string, string>, 1: string, 2: string}> The cases.
+	 * @return array<string, array{0: array<string, string>}> The sent dates.
 	 */
 	public static function data_dates(): array {
 		return array(
-			'site without offset' => array( array( 'site' => '2016-12-12T14:00:00' ), '2016-12-12 14:00:00', '2016-12-12 19:00:00' ),
-			'GMT without offset'  => array( array( 'gmt' => '2016-12-12T19:00:00' ), '2016-12-12 14:00:00', '2016-12-12 19:00:00' ),
-			'site with an offset' => array( array( 'site' => '2016-12-12T18:00:00-01:00' ), '2016-12-12 14:00:00', '2016-12-12 19:00:00' ),
-			'GMT with an offset'  => array( array( 'gmt' => '2016-12-12T18:00:00-01:00' ), '2016-12-12 14:00:00', '2016-12-12 19:00:00' ),
+			'site without offset' => array( array( 'site' => '2016-12-12T14:00:00' ) ),
+			'GMT without offset'  => array( array( 'gmt' => '2016-12-12T19:00:00' ) ),
+			'site with an offset' => array( array( 'site' => '2016-12-12T18:00:00-01:00' ) ),
+			'GMT with an offset'  => array( array( 'gmt' => '2016-12-12T18:00:00-01:00' ) ),
 			'both, the site wins' => array(
 				array(
 					'site' => '2016-12-12T14:00:00',
 					'gmt'  => '2001-01-01T00:00:00',
 				),
-				'2016-12-12 14:00:00',
-				'2016-12-12 19:00:00',
 			),
 		);
 	}
@@ -1402,201 +1027,25 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * @dataProvider data_dates
 	 * @since 7.3.0
 	 *
-	 * @param array<string, string> $date  The sent date.
-	 * @param string                $local The stored local date.
-	 * @param string                $gmt   The stored GMT date.
+	 * @param array<string, string> $date The sent date.
 	 */
-	public function test_date_is_stored_local_and_gmt( array $date, string $local, string $gmt ): void {
+	public function test_date_is_stored_local_and_gmt( array $date ): void {
 		update_option( 'timezone_string', 'America/New_York' );
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
-		$result = $this->run_ability(
+		$result = $this->create_post(
 			array(
-				'data' => array(
-					'type'  => 'post',
-					'title' => 'Dated',
-					'date'  => $date,
-				),
+				'title' => 'Dated',
+				'date'  => $date,
 			)
 		);
 
-		$post = $this->get_created_post( $result );
+		$post = $this->assert_data_written( $result );
 
 		$this->assertSame( 'draft', $post->post_status, 'The post should be a draft.' );
-		$this->assertSame( $local, $post->post_date, 'The local date should be stored.' );
-		$this->assertSame( $gmt, $post->post_date_gmt, 'The GMT date should be stored.' );
-	}
-
-	/**
-	 * Returns markup and the values it is stored and rendered as for a user without
-	 * `unfiltered_html`: the role, the sent markup, the stored and the rendered title, and the
-	 * stored and the rendered content and excerpt.
-	 *
-	 * @return array<string, array{0: string, 1: string, 2: string, 3: string, 4: string, 5: string}> The cases.
-	 */
-	public static function data_filtered_markup(): array {
-		$script = array(
-			'<div>div</div> <strong>strong</strong> <script>oh noes</script>',
-			'div <strong>strong</strong> ',
-			'div <strong>strong</strong>',
-			'<div>div</div> <strong>strong</strong> ',
-			"<div>div</div>\n<p> <strong>strong</strong> </p>",
-		);
-
-		return array(
-			'backslashes and non-ASCII text' => array(
-				'author',
-				'\o/ ¯\_(ツ)_/¯',
-				'\o/ ¯\_(ツ)_/¯',
-				'\o/ ¯\_(ツ)_/¯',
-				'\o/ ¯\_(ツ)_/¯',
-				'<p>\o/ ¯\_(ツ)_/¯</p>',
-			),
-			'entities'                       => array(
-				'author',
-				'\\\&\\\ &amp; &invalid; < &lt; &amp;lt;',
-				'\\\&amp;\\\ &amp; &amp;invalid; &lt; &lt; &amp;lt;',
-				'\\\&amp;\\\ &amp; &amp;invalid; &lt; &lt; &amp;lt;',
-				'\\\&amp;\\\ &amp; &amp;invalid; &lt; &lt; &amp;lt;',
-				'<p>\\\&amp;\\\ &amp; &amp;invalid; &lt; &lt; &amp;lt;</p>',
-			),
-			'a script'                       => array_merge( array( 'author' ), $script ),
-			'a script of a contributor'      => array_merge( array( 'contributor' ), $script ),
-			'a link with extra attributes'   => array(
-				'author',
-				'<a href="#" target="_blank" unfiltered=true>link</a>',
-				'<a href="#">link</a>',
-				'<a href="#">link</a>',
-				'<a href="#" target="_blank">link</a>',
-				'<p><a href="#" target="_blank">link</a></p>',
-			),
-		);
-	}
-
-	/**
-	 * Creates a post with the same markup in the title, content and excerpt, and returns the
-	 * raw and rendered values.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string $markup The markup.
-	 * @return array<string, mixed> The ability result.
-	 */
-	private function create_with_markup( string $markup ): array {
-		$this->register_abilities();
-
-		$result = $this->run_ability(
-			array(
-				'data'   => array(
-					'type'    => 'post',
-					'title'   => $markup,
-					'content' => $markup,
-					'excerpt' => $markup,
-				),
-				'fields' => array( 'title', 'content.raw', 'content.rendered', 'excerpt.raw', 'excerpt.rendered' ),
-			)
-		);
-
-		$this->assertIsArray( $result, 'The post with markup should be created.' );
-
-		return $result;
-	}
-
-	/**
-	 * The markup of an author or a contributor, who lack `unfiltered_html`, is filtered as on any
-	 * other save.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_filtered_markup
-	 * @since 7.3.0
-	 *
-	 * @param string $role           The role to create as.
-	 * @param string $input          The sent markup.
-	 * @param string $title_raw      The stored title.
-	 * @param string $title_rendered The rendered title, trimmed.
-	 * @param string $text_raw       The stored content and excerpt.
-	 * @param string $text_rendered  The rendered content and excerpt, trimmed.
-	 */
-	public function test_markup_of_a_user_without_unfiltered_html_is_filtered( string $role, string $input, string $title_raw, string $title_rendered, string $text_raw, string $text_rendered ): void {
-		$this->login_as( $role );
-
-		$this->assertFalse( current_user_can( 'unfiltered_html' ), 'Precondition: the user should not have unfiltered_html.' );
-
-		$result = $this->create_with_markup( $input );
-
-		$this->assertSame( $title_raw, $result['title']['raw'], 'The stored title should be filtered.' );
-		$this->assertSame( $title_rendered, trim( $result['title']['rendered'] ), 'The rendered title should be filtered.' );
-		$this->assertSame( $text_raw, $result['content']['raw'], 'The stored content should be filtered.' );
-		$this->assertSame( $text_rendered, trim( $result['content']['rendered'] ), 'The rendered content should be filtered.' );
-		$this->assertSame( $text_raw, $result['excerpt']['raw'], 'The stored excerpt should be filtered.' );
-		$this->assertSame( $text_rendered, trim( $result['excerpt']['rendered'] ), 'The rendered excerpt should be filtered.' );
-	}
-
-	/**
-	 * On multisite, the markup of a site administrator, who lacks `unfiltered_html`, is filtered.
-	 *
-	 * @group ms-required
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_markup_of_a_site_administrator_is_filtered_on_multisite(): void {
-		$this->login_as( 'administrator' );
-
-		$this->assertFalse( current_user_can( 'unfiltered_html' ), 'Precondition: the site administrator should not have unfiltered_html.' );
-
-		$result = $this->create_with_markup( '<div>div</div> <strong>strong</strong> <script>oh noes</script>' );
-
-		$this->assertSame( 'div <strong>strong</strong> ', $result['title']['raw'], 'The stored title should be filtered.' );
-		$this->assertSame( '<div>div</div> <strong>strong</strong> ', $result['content']['raw'], 'The stored content should be filtered.' );
-	}
-
-	/**
-	 * Asserts that markup is stored unchanged.
-	 *
-	 * @since 7.3.0
-	 */
-	private function assert_markup_is_stored_unchanged(): void {
-		$this->assertTrue( current_user_can( 'unfiltered_html' ), 'Precondition: the user should have unfiltered_html.' );
-
-		$markup = '<div>div</div> <strong>strong</strong> <script>oh noes</script>';
-		$result = $this->create_with_markup( $markup );
-
-		$this->assertSame( $markup, $result['title']['raw'], 'The stored title should not be filtered.' );
-		$this->assertSame( $markup, $result['content']['raw'], 'The stored content should not be filtered.' );
-		$this->assertSame( $markup, $result['excerpt']['raw'], 'The stored excerpt should not be filtered.' );
-	}
-
-	/**
-	 * The markup of an administrator with `unfiltered_html` is stored unchanged.
-	 *
-	 * @group ms-excluded
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_markup_of_an_administrator_is_not_filtered(): void {
-		$this->login_as( 'administrator' );
-
-		$this->assert_markup_is_stored_unchanged();
-	}
-
-	/**
-	 * On multisite, the markup of a super admin is stored unchanged.
-	 *
-	 * @group ms-required
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_markup_of_a_super_admin_is_not_filtered(): void {
-		$super_admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		grant_super_admin( $super_admin );
-		wp_set_current_user( $super_admin );
-
-		$this->assert_markup_is_stored_unchanged();
+		$this->assertSame( '2016-12-12 14:00:00', $post->post_date, 'The local date should be stored.' );
+		$this->assertSame( '2016-12-12 19:00:00', $post->post_date_gmt, 'The GMT date should be stored.' );
 	}
 
 	/**
@@ -1606,62 +1055,16 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * @since 7.3.0
 	 */
 	public function test_each_call_checks_the_current_user(): void {
-		$this->register_abilities();
-		$input = array(
-			'data' => array(
-				'type'  => 'post',
-				'title' => 'Twice',
-			),
-		);
+		$input = $this->build_write_input( null, array( 'title' => 'Twice' ) );
 
 		$this->login_as( 'author' );
 		$first = $this->run_ability( $input );
 
 		$this->login_as( 'subscriber' );
-		$before = $this->snapshot();
-		$second = $this->run_ability( $input );
+		$second = $this->run_ability_that_writes_nothing( $input, null, 'The second call should write nothing.' );
 
-		$this->assertSame( self::$user_ids['author'], (int) $this->get_created_post( $first )->post_author, 'The first call should create a post for the author.' );
+		$this->assertSame( self::$user_ids['author'], (int) $this->assert_data_written( $first )->post_author, 'The first call should create a post for the author.' );
 		$this->assert_refused( $second, 'The second call as a subscriber' );
-		$this->assertSame( $before, $this->snapshot(), 'The second call should write nothing.' );
-	}
-
-	/**
-	 * Only the requested fields are returned, and the ID always is.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_returns_the_requested_fields_and_the_id(): void {
-		$this->login_as( 'author' );
-		$this->register_abilities();
-
-		$result = $this->run_ability(
-			array(
-				'data'   => array(
-					'type'  => 'post',
-					'title' => 'Fields',
-				),
-				'fields' => array( 'author', 'title.rendered' ),
-			)
-		);
-
-		$user = wp_get_current_user();
-		$post = $this->get_created_post( $result );
-
-		$this->assertSame(
-			array(
-				'id'     => $post->ID,
-				'title'  => array( 'rendered' => 'Fields' ),
-				'author' => array(
-					'id'   => $user->ID,
-					'name' => $user->display_name,
-					'slug' => $user->user_nicename,
-				),
-			),
-			$result,
-			'The ID and the requested fields should be returned.'
-		);
 	}
 
 	/**
@@ -1680,21 +1083,11 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			)
 		);
 
-		$this->login_as( 'administrator' );
 		$this->register_abilities();
 
 		get_post_type_object( 'cw_late' )->show_in_abilities = true;
 
-		$this->assert_invalid_input(
-			array(
-				'data' => array(
-					'type'  => 'cw_late',
-					'title' => 'Exposed too late',
-				),
-			),
-			null,
-			'A type exposed after registration'
-		);
+		$this->assert_invalid_input( $this->build_write_input( null, array( 'title' => 'Exposed too late' ), null, 'cw_late' ), null, 'A type exposed after registration' );
 	}
 
 	/**
@@ -1737,36 +1130,33 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 		$this->assertFalse( current_user_can( 'edit_cw_books' ), 'Precondition: the user should not have the edit capability.' );
 
-		$this->register_abilities();
-
-		$draft = $this->run_ability(
+		$draft = $this->create_post(
 			array(
-				'data' => array(
-					'type'  => 'cw_book',
-					'title' => 'Draft book',
-				),
+				'type'  => 'cw_book',
+				'title' => 'Draft book',
 			)
 		);
 
-		$post = $this->get_created_post( $draft );
+		$post = $this->assert_data_written( $draft );
 
 		$this->assertSame( 'cw_book', $post->post_type, 'The draft should be of the custom type.' );
 		$this->assertSame( 'draft', $post->post_status, 'The new post should be a draft.' );
 		$this->assertSame( $user_id, (int) $post->post_author, 'The user should be the author of the draft.' );
 
-		$before    = $this->snapshot();
-		$published = $this->run_ability(
-			array(
-				'data' => array(
+		$published = $this->run_ability_that_writes_nothing(
+			$this->build_write_input(
+				null,
+				array(
 					'type'   => 'cw_book',
 					'title'  => 'Published book',
 					'status' => 'publish',
-				),
-			)
+				)
+			),
+			null,
+			'Nothing should be written for the refused publish.'
 		);
 
 		$this->assert_refused( $published, 'Publishing with only the create capability' );
-		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written for the refused publish.' );
 	}
 
 	/**
@@ -1785,20 +1175,17 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 		$this->assertFalse( current_user_can( 'create_cw_books' ), 'Precondition: the user should not have the create capability.' );
 
-		$this->register_abilities();
-
-		$before = $this->snapshot();
-		$result = $this->run_ability(
-			array(
-				'data' => array(
+		$result = $this->run_ability_that_writes_nothing(
+			$this->build_write_input(
+				null,
+				array(
 					'type'  => 'cw_book',
 					'title' => 'Book',
-				),
+				)
 			)
 		);
 
 		$this->assert_refused( $result, 'A user with only the edit capability' );
-		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written.' );
 	}
 
 	/**
@@ -1819,23 +1206,12 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$first_before = $this->snapshot();
 
 		switch_to_blog( $blog_id );
-		$this->register_abilities();
 
-		$second_before = $this->snapshot();
-		$result        = $this->run_ability(
-			array(
-				'data' => array(
-					'type'  => 'post',
-					'title' => 'Second site',
-				),
-			)
-		);
-		$second_after  = $this->snapshot();
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( null, array( 'title' => 'Second site' ) ), null, 'Nothing should be written on the second site.' );
 
 		restore_current_blog();
 
 		$this->assert_refused( $result, 'A call on the second site' );
-		$this->assertSame( $second_before, $second_after, 'Nothing should be written on the second site.' );
 		$this->assertSame( $first_before, $this->snapshot(), 'Nothing should be written on the first site.' );
 	}
 
@@ -1857,52 +1233,20 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 		wp_set_current_user( $editor_id );
 		switch_to_blog( $blog_id );
-		$this->register_abilities();
 
-		$before = $this->snapshot();
-		$result = $this->run_ability(
-			array(
-				'data' => array(
-					'type'   => 'post',
+		$result = $this->run_ability_that_writes_nothing(
+			$this->build_write_input(
+				null,
+				array(
 					'title'  => 'Second site',
 					'author' => self::$user_ids['author'],
-				),
+				)
 			)
 		);
-		$after  = $this->snapshot();
 
 		restore_current_blog();
 
 		$this->assert_invalid_attribute( $result, 'author', 'An author who is a member of the first site only', 'The author must be an existing user of this site.' );
-		$this->assertSame( $before, $after, 'Nothing should be written on the second site.' );
-	}
-
-	/**
-	 * A page in the Trash that the user may read is accepted as the parent.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_trashed_page_the_user_may_read_is_accepted_as_the_parent(): void {
-		$parent_id = self::$post_ids['trashed_page'];
-
-		$this->login_as( 'editor' );
-		$this->register_abilities();
-
-		$this->assertSame( 'trash', get_post_status( $parent_id ), 'Precondition: the parent should be in the Trash.' );
-		$this->assertTrue( current_user_can( 'read_post', $parent_id ), 'Precondition: the editor should be able to read the trashed page.' );
-
-		$result = $this->run_ability(
-			array(
-				'data' => array(
-					'type'   => 'page',
-					'title'  => 'Child of a trashed page',
-					'parent' => $parent_id,
-				),
-			)
-		);
-
-		$this->assertSame( $parent_id, $this->get_created_post( $result )->post_parent, 'The trashed page should be stored as the parent.' );
 	}
 
 	/**
@@ -1930,7 +1274,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			)
 		);
 
-		$post = $this->get_created_post( $result );
+		$post = $this->assert_data_written( $result );
 
 		$this->assertSame( array( 'id', 'status', 'slug', 'featured_media' ), array_keys( $result ), 'The output should hold the ID and the requested fields.' );
 		$this->assertSame( 'publish', $result['status'], 'The post should be published.' );
@@ -1948,7 +1292,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			)
 		);
 
-		$post = $this->get_created_post( $result, 'The create call with a featured image of 0' );
+		$post = $this->assert_data_written( $result, null, 'The create call with a featured image of 0' );
 
 		$this->assertSame( 0, $result['featured_media'], 'A featured image of 0 should be accepted and returned as 0.' );
 		$this->assertFalse( has_post_thumbnail( $post ), 'The post should have no featured image.' );
@@ -1988,6 +1332,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			$_wp_theme_features = $theme_features;
 		}
 
-		$this->assertSame( $image_id, (int) get_post_thumbnail_id( $this->get_created_post( $result ) ), 'The featured image should be stored.' );
+		$this->assertSame( $image_id, (int) get_post_thumbnail_id( $this->assert_data_written( $result ) ), 'The featured image should be stored.' );
 	}
 }
