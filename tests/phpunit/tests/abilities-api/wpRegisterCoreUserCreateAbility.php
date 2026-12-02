@@ -984,6 +984,49 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	}
 
 	/**
+	 * A username that leaves an empty slug is refused for the username when no slug is sent.
+	 *
+	 * @ticket 66720
+	 * @since 7.3.0
+	 */
+	public function test_refuses_a_username_that_leaves_an_empty_slug(): void {
+		$this->login_as( 'manager' );
+		$this->register_abilities();
+
+		$before = $this->snapshot();
+		$result = $this->run_ability( $this->create_input( '@@@', array( 'email' => 'uwtsymbols@example.test' ) ) );
+
+		$this->assert_value_error( $result, 'user_invalid_attribute', 'data[username]', 'Creating with a username that leaves an empty slug' );
+		$this->assert_unchanged( $before, 'Creating with a username that leaves an empty slug' );
+	}
+
+	/**
+	 * A username that leaves an empty slug is taken when a slug is sent.
+	 *
+	 * @ticket 66720
+	 * @since 7.3.0
+	 *
+	 * @group ms-excluded
+	 */
+	public function test_creates_a_username_that_leaves_an_empty_slug_with_a_slug(): void {
+		$this->login_as( 'manager' );
+		$this->register_abilities();
+
+		$result = $this->run_ability(
+			$this->create_input(
+				'@@@',
+				array(
+					'email' => 'uwtsymbols@example.test',
+					'slug'  => 'uwt-symbols',
+				)
+			)
+		);
+
+		$user_id = $this->assert_user_item( $result, array(), 'Creating with a username that leaves an empty slug and a slug' );
+		$this->assertSame( 'uwt-symbols', get_userdata( $user_id )->user_nicename, 'The user should have the slug that was sent.' );
+	}
+
+	/**
 	 * A mail that cannot be sent does not change the result.
 	 *
 	 * @ticket 66720
