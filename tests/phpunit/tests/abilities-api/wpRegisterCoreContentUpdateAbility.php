@@ -1786,7 +1786,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	/**
 	 * A featured image of 0 removes the featured image.
 	 *
-	 * @ticket 66706
+	 * @ticket 66905
 	 * @since 7.3.0
 	 */
 	public function test_featured_media_0_removes_the_featured_image(): void {
@@ -1808,7 +1808,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * A featured image equal to the stored one changes nothing and passes with no check, even
 	 * when the user can no longer read it.
 	 *
-	 * @ticket 66706
+	 * @ticket 66905
 	 * @since 7.3.0
 	 */
 	public function test_featured_media_equal_to_the_stored_one_passes_with_no_check(): void {

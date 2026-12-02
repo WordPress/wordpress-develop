@@ -1253,7 +1253,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * A post created with a featured image and only some fields returns them, and a featured
 	 * image of 0 creates a post without one.
 	 *
-	 * @ticket 66706
+	 * @ticket 66905
 	 * @since 7.3.0
 	 */
 	public function test_creates_a_published_post_with_a_featured_image(): void {
@@ -1302,7 +1302,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * The featured image is set without theme support for post thumbnails, as the post type
 	 * supports thumbnails.
 	 *
-	 * @ticket 66706
+	 * @ticket 66905
 	 * @since 7.3.0
 	 */
 	public function test_featured_media_is_stored_without_theme_support(): void {

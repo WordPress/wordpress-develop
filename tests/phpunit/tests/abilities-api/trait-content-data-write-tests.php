@@ -868,7 +868,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	/**
 	 * The featured image sent is stored and returned.
 	 *
-	 * @ticket 66706
+	 * @ticket 66905
 	 * @since 7.3.0
 	 */
 	public function test_featured_media_is_stored_and_returned(): void {
@@ -910,7 +910,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	/**
 	 * A featured image that is not an image is an invalid attribute.
 	 *
-	 * @ticket 66706
+	 * @ticket 66905
 	 * @dataProvider data_media_that_is_not_an_image
 	 * @since 7.3.0
 	 *
@@ -957,7 +957,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * The permission callback refuses a featured image that is missing or that the user cannot
 	 * read, the same way, so the refusal never tells whether it exists.
 	 *
-	 * @ticket 66706
+	 * @ticket 66905
 	 * @dataProvider data_featured_media_the_author_cannot_read
 	 * @since 7.3.0
 	 *
@@ -1000,7 +1000,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	/**
 	 * The permission callback refuses a featured image while media is not exposed to abilities.
 	 *
-	 * @ticket 66706
+	 * @ticket 66905
 	 * @since 7.3.0
 	 */
 	public function test_featured_media_is_refused_when_media_is_not_exposed(): void {
@@ -1031,7 +1031,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * The featured image is stored before `wp_after_insert_post` fires, which fires once for
 	 * the post.
 	 *
-	 * @ticket 66706
+	 * @ticket 66905
 	 * @since 7.3.0
 	 */
 	public function test_after_insert_hooks_read_the_new_featured_media(): void {

@@ -7010,7 +7010,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * The `featured_media` field holds the ID of the featured image, or 0 when the post has
 	 * none, and is left out for a post type that does not support thumbnails.
 	 *
-	 * @ticket 66706
+	 * @ticket 66905
 	 * @since 7.3.0
 	 */
 	public function test_featured_media_holds_the_featured_image_id(): void {
@@ -7080,7 +7080,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * A query for `featured_media` primes the meta cache of the page, so the featured images
 	 * of every post are read with one query.
 	 *
-	 * @ticket 66706
+	 * @ticket 66905
 	 * @since 7.3.0
 	 */
 	public function test_featured_media_of_a_page_is_read_with_one_query(): void {
