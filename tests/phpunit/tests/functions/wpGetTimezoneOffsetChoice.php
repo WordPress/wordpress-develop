@@ -13,6 +13,8 @@ class Tests_Functions_WpGetTimezoneOffsetChoice extends WP_UnitTestCase {
 	/**
 	 * Returns the value of the timezone list for a UTC offset.
 	 *
+	 * @ticket 66902
+	 *
 	 * @since 7.3.0
 	 *
 	 * @dataProvider data_offsets

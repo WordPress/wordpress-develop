@@ -13,6 +13,8 @@ class Tests_Functions_WpGetTimezoneOffsetChoices extends WP_UnitTestCase {
 	/**
 	 * The manual UTC offsets run from UTC-12 to UTC+14.
 	 *
+	 * @ticket 66902
+	 *
 	 * @since 7.3.0
 	 */
 	public function test_returns_the_manual_utc_offsets(): void {
@@ -28,6 +30,8 @@ class Tests_Functions_WpGetTimezoneOffsetChoices extends WP_UnitTestCase {
 	/**
 	 * Each manual UTC offset is offered by the timezone list.
 	 *
+	 * @ticket 66902
+	 *
 	 * @since 7.3.0
 	 */
 	public function test_each_offset_is_offered_by_the_timezone_list(): void {
@@ -40,6 +44,8 @@ class Tests_Functions_WpGetTimezoneOffsetChoices extends WP_UnitTestCase {
 
 	/**
 	 * Each manual UTC offset is parsed into the offset that builds it again.
+	 *
+	 * @ticket 66902
 	 *
 	 * @since 7.3.0
 	 */
