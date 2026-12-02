@@ -118,6 +118,7 @@ const NUMERIC_SITE_OPTIONS = new Set( [
 	'rss_use_excerpt',
 	'blog_public',
 	'default_category',
+	'default_link_category',
 	'mailserver_port',
 ] );
 

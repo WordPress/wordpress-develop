@@ -13,6 +13,7 @@ test.describe( 'Settings -> Writing', { lock: WRITING_SETTINGS }, () => {
 	test.beforeEach( async ( { siteOptions } ) => {
 		await siteOptions.remember( [
 			'default_category',
+			'default_link_category',
 			'default_post_format',
 			'mailserver_url',
 			'mailserver_port',
