@@ -237,16 +237,16 @@ class Tests_Option_RegisterInitialSettingsValidateCallbacks extends WP_UnitTestC
 	}
 
 	/**
-	 * The language error lists English and the installed languages.
+	 * The language error lists English and the installed languages, without naming the option.
 	 *
 	 * @ticket 64616
 	 */
 	public function test_language_error_lists_the_installed_languages() {
-		$result = _wp_validate_language_setting( 'xx_XX', 'WPLANG' );
+		$result = _wp_validate_language_setting( 'xx_XX' );
 
 		$this->assertWPError( $result, 'The value should be refused.' );
 		$this->assertSame(
-			wp_sprintf( '%1$s is not one of %2$l.', 'WPLANG', array_merge( array( 'en_US' ), get_available_languages() ) ),
+			wp_sprintf( 'The language must be one of %l.', array_merge( array( 'en_US' ), get_available_languages() ) ),
 			$result->get_error_message(),
 			'The message should list English and the installed languages.'
 		);
