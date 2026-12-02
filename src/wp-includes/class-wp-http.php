@@ -349,6 +349,8 @@ class WP_Http {
 				mbstring_binary_safe_encoding();
 
 				try {
+					$stream_files = array();
+
 					foreach ( $batch as $id => $prepared ) {
 						$request_url     = $prepared['url'];
 						$request_headers = $prepared['headers'];
@@ -357,24 +359,48 @@ class WP_Http {
 						$request_options = $prepared['options'];
 
 						/*
-						 * Requests::request() fires this hook for a single request, but
-						 * Requests::request_multiple() does not, so fire it here to treat
-						 * the requests of a batch like requests sent on their own.
+						 * Requests::request_multiple() throws for the whole batch if one of its URLs
+						 * is not an HTTP(S) URL. Reject such a request on its own instead, with the
+						 * same error that Requests::request() would throw for it.
 						 */
+						if ( ! self::is_requests_url( $request_url ) ) {
+							$results[ $id ] = new WpOrg\Requests\Exception( 'Only HTTP(S) requests are handled.', 'nonhttp', $request_url );
+							continue;
+						}
+
+						/*
+						 * Requests::request() fires the 'requests.before_request' hook for a single
+						 * request, and its cookie jar adds the Cookie header from that hook, but
+						 * Requests::request_multiple() fires neither. Do both here, in the same order,
+						 * to send the requests of a batch like requests sent on their own.
+						 */
+						if ( isset( $request_options['cookies'] ) && $request_options['cookies'] instanceof WpOrg\Requests\Cookie\Jar ) {
+							$request_options['cookies']->before_request( $request_url, $request_headers, $request_data, $request_type, $request_options );
+						}
+
 						$request_options['hooks']->dispatch(
 							'requests.before_request',
 							array( &$request_url, &$request_headers, &$request_data, &$request_type, &$request_options )
 						);
 
-						/*
-						 * Requests::request_multiple() throws for the whole batch if one of its URLs
-						 * is not an HTTP(S) URL. Reject such a request on its own instead, with the
-						 * same error that Requests::request() would throw for it.
-						 */
-						if ( ! preg_match( '/^http(s)?:\/\//i', $request_url ) ) {
+						// The hook may have changed the URL.
+						if ( ! self::is_requests_url( $request_url ) ) {
 							$results[ $id ] = new WpOrg\Requests\Exception( 'Only HTTP(S) requests are handled.', 'nonhttp', $request_url );
 							continue;
 						}
+
+						if ( ! empty( $request_options['filename'] ) ) {
+							$stream_error = $this->check_batch_stream_file( $request_options['filename'], $stream_files );
+
+							if ( null !== $stream_error ) {
+								$results[ $id ] = $stream_error;
+								continue;
+							}
+
+							$stream_files[] = $request_options['filename'];
+						}
+
+						$this->register_batch_curl_hooks( $request_options );
 
 						$batch_requests[ $id ] = array(
 							'url'     => $request_url,
@@ -424,6 +450,111 @@ class WP_Http {
 		}
 
 		return $ordered;
+	}
+
+	/**
+	 * Determines whether the Requests library accepts a URL.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $url The request URL.
+	 * @return bool Whether the URL is an HTTP(S) URL.
+	 */
+	private static function is_requests_url( $url ): bool {
+		return is_string( $url ) && 1 === preg_match( '/^http(s)?:\/\//i', $url );
+	}
+
+	/**
+	 * Checks that a request of a batch can stream its response to a file.
+	 *
+	 * The Requests library does not check whether it could open the file for the requests of
+	 * a batch, and would report success without writing the file. Open it here instead, with
+	 * the same error that Requests::request() would throw. Requests of the same batch that
+	 * stream to the same file would also corrupt it, as they are written at the same time.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string   $filename     The file to stream the response to.
+	 * @param string[] $stream_files The files that other requests of the batch stream to.
+	 * @return WpOrg\Requests\Exception|null The error the request fails with, or null if the file can be used.
+	 */
+	private function check_batch_stream_file( string $filename, array $stream_files ): ?WpOrg\Requests\Exception {
+		if ( in_array( $filename, $stream_files, true ) ) {
+			return new WpOrg\Requests\Exception(
+				sprintf( 'Another request of the batch streams to the same file: %s', $filename ),
+				'fopen'
+			);
+		}
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The error is returned instead.
+		$handle = @fopen( $filename, 'wb' );
+
+		if ( false === $handle ) {
+			$error = error_get_last();
+
+			return new WpOrg\Requests\Exception( $error['message'] ?? sprintf( 'Could not open %s for writing.', $filename ), 'fopen' );
+		}
+
+		fclose( $handle );
+
+		return null;
+	}
+
+	/**
+	 * Configures the cURL handles of a batch like the handle of a single request.
+	 *
+	 * For a single request, the cURL transport of the Requests library fires the
+	 * 'curl.before_send' hook, through which the proxy settings are applied and the
+	 * {@see 'http_api_curl'} action fires, and it applies the SSL verification settings.
+	 * For the requests of a batch it does neither, so do both when a handle is added to
+	 * the batch.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $options Options for the Requests library, see {@see WP_Http::prepare_request()}.
+	 */
+	private function register_batch_curl_hooks( array $options ): void {
+		$hooks = $options['hooks'];
+
+		if ( ! $hooks instanceof WpOrg\Requests\HookManager ) {
+			return;
+		}
+
+		/*
+		 * A later version of the Requests library may fire 'curl.before_send' for the requests
+		 * of a batch, before 'curl.before_multi_add'. Only fire it here if it has not fired yet.
+		 */
+		$before_send_fired = false;
+
+		$hooks->register(
+			'curl.before_send',
+			static function () use ( &$before_send_fired ) {
+				$before_send_fired = true;
+			}
+		);
+
+		$hooks->register(
+			'curl.before_multi_add',
+			static function ( &$handle ) use ( &$before_send_fired, $hooks, $options ) {
+				if ( ! $before_send_fired ) {
+					$hooks->dispatch( 'curl.before_send', array( &$handle ) );
+				}
+
+				// Mirror WpOrg\Requests\Transport\Curl::request().
+				if ( isset( $options['verify'] ) ) {
+					if ( false === $options['verify'] ) {
+						curl_setopt( $handle, CURLOPT_SSL_VERIFYHOST, 0 );
+						curl_setopt( $handle, CURLOPT_SSL_VERIFYPEER, 0 );
+					} elseif ( is_string( $options['verify'] ) ) {
+						curl_setopt( $handle, CURLOPT_CAINFO, $options['verify'] );
+					}
+				}
+
+				if ( isset( $options['verifyname'] ) && false === $options['verifyname'] ) {
+					curl_setopt( $handle, CURLOPT_SSL_VERIFYHOST, 0 );
+				}
+			}
+		);
 	}
 
 	/**
@@ -722,7 +853,17 @@ class WP_Http {
 	 * @phpstan-return HTTP_Response|WP_Error
 	 */
 	protected function finalize_response( $response, array $parsed_args, string $url ) {
-		if ( $response instanceof WpOrg\Requests\Exception ) {
+		if ( $response instanceof WpOrg\Requests\Exception\Transport\Curl && WpOrg\Requests\Exception\Transport\Curl::EASY === $response->getType() ) {
+			/*
+			 * The cURL transport reports the errors of the requests of a batch as
+			 * "28 Operation timed out", but those of a single request as
+			 * "cURL error 28: Operation timed out". Use the latter for both.
+			 */
+			$response = new WP_Error(
+				'http_request_failed',
+				sprintf( 'cURL error %d: %s', $response->getCode(), $response->getReason() )
+			);
+		} elseif ( $response instanceof WpOrg\Requests\Exception ) {
 			$response = new WP_Error( 'http_request_failed', $response->getMessage() );
 		}
 

@@ -501,6 +501,156 @@ class Tests_HTTP_wpRemoteRequestMultiple extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 37459
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_send_the_cookies_of_batched_requests() {
+		$this->skip_without_curl();
+		$this->allow_requests_rejected_before_sending();
+
+		$headers = array();
+
+		add_action(
+			'requests-requests.before_request',
+			static function ( $url, $request_headers ) use ( &$headers ) {
+				$headers[ $url ] = $request_headers;
+			},
+			10,
+			2
+		);
+		$this->fail_batches_before_sending();
+
+		wp_remote_request_multiple(
+			array(
+				array(
+					'url'  => 'https://example.org/first',
+					'args' => array( 'cookies' => array( 'flavor' => 'oatmeal' ) ),
+				),
+				'https://example.org/second',
+			)
+		);
+
+		$this->assertSame( 'flavor=oatmeal', $headers['https://example.org/first']['Cookie'] ?? null, 'The cookies of the request should be sent.' );
+		$this->assertArrayNotHasKey( 'Cookie', $headers['https://example.org/second'], 'A request without cookies should not send any.' );
+	}
+
+	/**
+	 * @ticket 37459
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_fire_curl_before_send_once_for_each_batched_request() {
+		$this->skip_without_curl();
+		$this->allow_requests_rejected_before_sending();
+
+		$count = 0;
+
+		// The proxy settings are applied to cURL handles through this hook.
+		add_action(
+			'requests-curl.before_send',
+			static function () use ( &$count ) {
+				++$count;
+			}
+		);
+		$this->fail_batches_before_sending();
+
+		wp_remote_request_multiple( array( 'https://example.org/first', 'https://example.org/second' ) );
+
+		$this->assertSame( 2, $count );
+	}
+
+	/**
+	 * @ticket 37459
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_return_the_same_error_as_a_single_request_for_a_curl_error() {
+		$this->skip_without_curl();
+		$this->allow_requests_rejected_before_sending();
+
+		// Nothing listens on port 1, so the connection is refused without leaving the machine.
+		$url = 'http://127.0.0.1:1/';
+
+		$single    = wp_remote_get( $url );
+		$responses = wp_remote_request_multiple( array( $url ) );
+
+		$this->assertWPError( $single );
+		$this->assertWPError( $responses[0] );
+		// The messages end with the time the connection attempt took, which may differ.
+		$this->assertMatchesRegularExpression( '/^cURL error 7: /', $single->get_error_message() );
+		$this->assertMatchesRegularExpression( '/^cURL error 7: /', $responses[0]->get_error_message() );
+	}
+
+	/**
+	 * @ticket 37459
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_return_a_wp_error_when_the_stream_file_cannot_be_opened() {
+		$this->allow_requests_rejected_before_sending();
+
+		// A directory cannot be opened as a file.
+		$directory = get_temp_dir() . 'request-multiple-' . uniqid();
+		mkdir( $directory );
+
+		$args = array(
+			'stream'   => true,
+			'filename' => $directory,
+		);
+
+		$responses = wp_remote_request_multiple(
+			array(
+				array(
+					'url'  => 'http://127.0.0.1:1/',
+					'args' => $args,
+				),
+			)
+		);
+
+		rmdir( $directory );
+
+		$this->assertWPError( $responses[0] );
+		$this->assertSame( 'http_request_failed', $responses[0]->get_error_code() );
+		$this->assertStringContainsString( 'fopen(', $responses[0]->get_error_message() );
+	}
+
+	/**
+	 * @ticket 37459
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_not_stream_two_batched_requests_to_the_same_file() {
+		$this->allow_requests_rejected_before_sending();
+
+		$filename = get_temp_dir() . 'request-multiple-' . uniqid() . '.txt';
+		$args     = array(
+			'stream'   => true,
+			'filename' => $filename,
+		);
+
+		$responses = wp_remote_request_multiple(
+			array(
+				'first'  => array(
+					'url'  => 'http://127.0.0.1:1/first',
+					'args' => $args,
+				),
+				'second' => array(
+					'url'  => 'http://127.0.0.1:1/second',
+					'args' => $args,
+				),
+			)
+		);
+
+		if ( file_exists( $filename ) ) {
+			unlink( $filename );
+		}
+
+		$this->assertWPError( $responses['second'] );
+		$this->assertStringContainsString( 'same file', $responses['second']->get_error_message() );
+	}
+
+	/**
 	 * Short-circuits requests to example.org with a 200 response whose message is the request URL.
 	 *
 	 * @param false|array|WP_Error $response    A preemptive return value of an HTTP request.
@@ -553,6 +703,20 @@ class Tests_HTTP_wpRemoteRequestMultiple extends WP_UnitTestCase {
 	 */
 	private function allow_requests_rejected_before_sending() {
 		remove_filter( 'pre_http_request', array( $this, 'block_external_http_request' ), PHP_INT_MAX );
+	}
+
+	/**
+	 * Makes batches of requests fail before the cURL transport starts the transfers.
+	 *
+	 * Everything that happens before a request is sent still happens, but nothing leaves the process.
+	 */
+	private function fail_batches_before_sending() {
+		add_action(
+			'requests-curl.before_multi_exec',
+			static function () {
+				throw new WpOrg\Requests\Exception( 'Batch failed.', 'test' );
+			}
+		);
 	}
 
 	/**
