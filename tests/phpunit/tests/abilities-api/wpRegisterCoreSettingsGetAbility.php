@@ -563,7 +563,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	/**
 	 * A core setting without a stored value reads as the value a new site gets.
 	 *
-	 * @ticket 64616
+	 * @ticket 66901
 	 *
 	 * @dataProvider data_core_settings_with_an_install_default
 	 *

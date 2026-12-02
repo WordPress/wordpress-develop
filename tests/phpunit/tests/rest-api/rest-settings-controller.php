@@ -711,7 +711,7 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	/**
 	 * A null value resets each setting that a new site gets a value for to that value.
 	 *
-	 * @ticket 64616
+	 * @ticket 66901
 	 *
 	 * @dataProvider data_update_item_with_null_resets_to_the_default
 	 *
