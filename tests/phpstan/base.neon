@@ -63,6 +63,14 @@ services:
 		tags:
 			- phpstan.broker.dynamicMethodReturnTypeExtension
 
+	# Types the results of sanitize_post(), sanitize_term(), sanitize_category(), and
+	# sanitize_bookmark() in the 'raw' context field by field, from the return types
+	# documented for sanitize_post_field() and the other functions sanitizing a field.
+	-
+		class: WordPress\PHPStan\SanitizeObjectDynamicFunctionReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
 	# Enforces that every hook invocation is preceded by a documenting docblock or
 	# a valid "This filter is documented in <file>" reference comment.
 	-
