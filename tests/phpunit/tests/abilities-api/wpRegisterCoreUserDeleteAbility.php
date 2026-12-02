@@ -852,20 +852,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * Returns IDs that name no user.
-	 *
-	 * @return array<string, array{id: mixed, skip_validation: bool}> The ID, and whether
-	 *                                                                 to skip validation.
-	 */
-	public static function data_ids_of_no_user(): array {
-		return array(
-			'missing ID'                   => array( self::MISSING_ID, false ),
-			'zero, validation skipped'     => array( 0, true ),
-			'negative, validation skipped' => array( -1, true ),
-		);
-	}
-
-	/**
 	 * A capability filter that denies deleting the target is respected.
 	 *
 	 * @ticket 66720

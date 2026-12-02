@@ -482,10 +482,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
-		if ( self::LONG_NAME_MESSAGE === $message ) {
-			$message = $this->get_long_name_message( $this->create_input( 'uwtrefused', array( 'name' => str_repeat( 'a', 251 ) ) ) );
-		}
-
 		$this->create_target( 'uwtteamdesk', array( 'user_nicename' => 'team-desk' ) );
 
 		$before = $this->snapshot();
@@ -1197,18 +1193,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 		$this->assertFalse( get_user_by( 'login', 'uwtsentlogin' ), 'No user should have the login sent as a key.' );
 		$this->assertGreaterThanOrEqual( $start - 1, strtotime( $user->user_registered . ' UTC' ), 'The registration date should be now, not the one sent.' );
 		$this->assertLessThanOrEqual( time() + 1, strtotime( $user->user_registered . ' UTC' ), 'The registration date should not be in the future.' );
-	}
-
-	/**
-	 * Returns the ways past the schema.
-	 *
-	 * @return array<string, array{direct: bool}> Whether to call the callback directly.
-	 */
-	public static function data_ways_past_the_schema(): array {
-		return array(
-			'validation skipped' => array( false ),
-			'direct call'        => array( true ),
-		);
 	}
 
 	/**
