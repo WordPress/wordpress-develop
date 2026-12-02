@@ -115,6 +115,7 @@ class WP_Translation_Controller_Convert_Tests extends WP_UnitTestCase {
 
 		// Trigger parsing.
 		$instance->headers();
+		unlink( $file );
 
 		$this->assertNotNull( $instance->error() );
 
@@ -164,6 +165,7 @@ class WP_Translation_Controller_Convert_Tests extends WP_UnitTestCase {
 		$this->assertNotFalse( $file );
 		file_put_contents( $file, '' );
 		$this->assertFalse( WP_Translation_File::create( $file, 'invalid' ) );
+		unlink( $file );
 	}
 
 	/**
@@ -510,6 +512,7 @@ class WP_Translation_Controller_Convert_Tests extends WP_UnitTestCase {
 
 		$source_headers      = $source->headers();
 		$destination_headers = $destination_read->headers();
+		unlink( $destination_file );
 
 		$this->assertSame( $source_headers, $destination_headers );
 
