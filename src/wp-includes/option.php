@@ -3074,17 +3074,16 @@ function _wp_validate_timezone_string_setting( $value ) {
  * @since 7.3.0
  * @access private
  *
- * @param mixed  $value  The value to check.
- * @param string $option The option name.
+ * @param mixed $value The value to check.
  * @return true|WP_Error True when the setting can use the value, an error otherwise.
  */
-function _wp_validate_language_setting( $value, $option ) {
+function _wp_validate_language_setting( $value ) {
 	$languages = get_available_languages();
 	if ( '' !== $value && ! in_array( $value, $languages, true ) ) {
 		return new WP_Error(
 			'invalid_language',
-			/* translators: 1: Option name, 2: List of valid values. */
-			wp_sprintf( __( '%1$s is not one of %2$l.' ), $option, array_merge( array( 'en_US' ), $languages ) )
+			/* translators: %l: List of valid values. */
+			wp_sprintf( __( 'The language must be one of %l.' ), array_merge( array( 'en_US' ), $languages ) )
 		);
 	}
 
@@ -3201,7 +3200,8 @@ function _wp_validate_page_setting( $value, $option ) {
  *                                            message says why it cannot. Any other return value also refuses the
  *                                            value. It is not called when the option is saved with update_option():
  *                                            the Abilities API calls it before updating a setting exposed with
- *                                            `$show_in_abilities`. Default null.
+ *                                            `$show_in_abilities`. Registering the setting again without one keeps
+ *                                            the existing callback. Default null.
  *     @type bool|array    $show_in_rest      Whether data associated with this setting should be included in the
  *                                            REST API. When registering complex settings, this argument may
  *                                            optionally be an array with a 'schema' key.
@@ -3269,6 +3269,11 @@ function register_setting( $option_group, $option_name, $args = array() ) {
 
 	if ( ! is_array( $wp_registered_settings ) ) {
 		$wp_registered_settings = array();
+	}
+
+	// Registering the setting again without a validate callback keeps the rule it was registered with.
+	if ( empty( $args['validate_callback'] ) && ! empty( $wp_registered_settings[ $option_name ]['validate_callback'] ) ) {
+		$args['validate_callback'] = $wp_registered_settings[ $option_name ]['validate_callback'];
 	}
 
 	if ( 'misc' === $option_group ) {

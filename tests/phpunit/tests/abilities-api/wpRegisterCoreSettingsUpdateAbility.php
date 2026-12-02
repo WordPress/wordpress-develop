@@ -1557,7 +1557,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	}
 
 	/**
-	 * The value rule of a core setting holds under the name the setting is exposed with.
+	 * The value rule of a core setting holds when the setting is registered again, without a
+	 * validate callback, and exposed under another name.
 	 *
 	 * @ticket 64616
 	 *
@@ -1572,7 +1573,6 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			array(
 				'type'              => 'string',
 				'show_in_abilities' => array( 'name' => $name ),
-				'validate_callback' => get_registered_settings()['timezone_string']['validate_callback'],
 			)
 		);
 		$this->register_ability();
@@ -1586,14 +1586,14 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	}
 
 	/**
-	 * The value rule belongs to the registered setting: an option registered again without a
-	 * validate callback has no value rule.
+	 * A core setting registered again without a validate callback keeps the value rule of Core,
+	 * and nothing is written when it refuses a value.
 	 *
 	 * @ticket 64616
 	 *
 	 * @since 7.3.0
 	 */
-	public function test_setting_registered_again_without_a_validate_callback_has_no_value_rule(): void {
+	public function test_setting_registered_again_without_a_validate_callback_keeps_the_value_rule(): void {
 		register_setting(
 			'reading',
 			'page_on_front',
@@ -1604,10 +1604,39 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 		);
 		$this->register_ability();
 		$this->become_admin();
+		$before = $this->snapshot();
 
 		$result = $this->update( array( 'page_on_front' => self::$fixture_ids['post'] ) );
 
-		$this->assertSame( array( 'page_on_front' => self::$fixture_ids['post'] ), $result, 'The ID of a post should be saved.' );
+		$this->assert_invalid_value_error( $result, 'page_on_front' );
+		$this->assertSameSetsWithIndex( $before, $this->snapshot(), 'Nothing should be written.' );
+	}
+
+	/**
+	 * The value rule belongs to the registered option name: an option registered in another case
+	 * is another setting, which has no value rule unless it is given one.
+	 *
+	 * @ticket 64616
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_option_registered_in_another_case_has_no_value_rule(): void {
+		$name = 'settings_update_test_value_rule_option';
+
+		register_setting(
+			'general',
+			'DEFAULT_POST_FORMAT',
+			array(
+				'type'              => 'string',
+				'show_in_abilities' => array( 'name' => $name ),
+			)
+		);
+		$this->register_ability();
+		$this->become_admin();
+
+		$result = $this->update( array( $name => 'banana' ) );
+
+		$this->assertSame( array( $name => 'banana' ), $result, 'The value should be saved.' );
 	}
 
 	/**
