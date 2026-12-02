@@ -665,6 +665,64 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 	/**
 	 * @ticket 66915
 	 */
+	public function test_get_items_parent_and_hide_empty_args_keep_query_args_of_taxonomy() {
+		register_taxonomy(
+			'genre',
+			'post',
+			array(
+				'show_in_rest' => true,
+				'hierarchical' => true,
+				'args'         => array(
+					'hierarchical' => false,
+				),
+			)
+		);
+		$controller = new WP_REST_Terms_Controller( 'genre' );
+		$controller->register_routes();
+
+		$fiction = self::factory()->term->create(
+			array(
+				'name'     => 'Fiction',
+				'taxonomy' => 'genre',
+			)
+		);
+		$crime   = self::factory()->term->create(
+			array(
+				'name'     => 'Crime',
+				'taxonomy' => 'genre',
+				'parent'   => $fiction,
+			)
+		);
+		$noir    = self::factory()->term->create(
+			array(
+				'name'     => 'Noir',
+				'taxonomy' => 'genre',
+				'parent'   => $crime,
+			)
+		);
+		$horror  = self::factory()->term->create(
+			array(
+				'name'     => 'Horror',
+				'taxonomy' => 'genre',
+				'parent'   => $fiction,
+			)
+		);
+
+		$post_id = self::factory()->post->create();
+		wp_set_object_terms( $post_id, array( $noir, $horror ), 'genre' );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/genre' );
+		$request->set_param( 'parent', $fiction );
+		$request->set_param( 'hide_empty', true );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( array( $horror ), wp_list_pluck( $response->get_data(), 'id' ), 'An empty child should not be listed when the taxonomy query args turn off hierarchical.' );
+		$this->assertSame( 1, $response->get_headers()['X-WP-Total'], 'X-WP-Total should match the listed children.' );
+	}
+
+	/**
+	 * @ticket 66915
+	 */
 	public function test_get_items_hide_empty_arg_lists_empty_parent_of_used_child() {
 		$post_id = self::factory()->post->create();
 		$parent  = self::factory()->category->create( array( 'name' => 'Empty Parent' ) );

@@ -314,11 +314,11 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 
 		/*
 		 * get_terms() reads every matching term without a LIMIT for a hierarchical query,
-		 * then pages the result itself. That pass is only needed to keep empty terms that
-		 * have a used descendant when empty terms are hidden, and to page a `parent` query,
-		 * which never gets a LIMIT.
+		 * then pages the result itself. When empty terms are hidden, `hierarchical` decides
+		 * whether an empty term with a used descendant is listed, so it is left as is.
+		 * Otherwise that pass is only needed to page a `parent` query, which never gets a LIMIT.
 		 */
-		$prepared_args['hierarchical'] = isset( $prepared_args['parent'] ) || ( ! empty( $prepared_args['hide_empty'] ) && ( $prepared_args['hierarchical'] ?? true ) );
+		$prepared_args['hierarchical'] = ! empty( $prepared_args['hide_empty'] ) ? ( $prepared_args['hierarchical'] ?? true ) : isset( $prepared_args['parent'] );
 
 		$is_head_request = $request->is_method( 'HEAD' );
 		if ( $is_head_request ) {
