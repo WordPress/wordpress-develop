@@ -200,7 +200,7 @@ final class WP_Abilities_Terms {
 			'core/term-delete',
 			array(
 				'label'               => __( 'Delete Term' ),
-				'description'         => __( 'Deletes a term of a taxonomy exposed to abilities permanently. Terms cannot be trashed. The default term of a taxonomy cannot be deleted. Requires an authenticated user who can delete the term.' ),
+				'description'         => __( 'Deletes a term of a taxonomy exposed to abilities permanently. Terms cannot be trashed, so `permanent` must be true. The default term of a taxonomy cannot be deleted. Requires an authenticated user who can delete the term.' ),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_term_delete_input_schema( $taxonomies ),
 				'output_schema'       => $this->get_term_delete_output_schema(),
@@ -416,6 +416,33 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
+	 * Checks whether the current user can read a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post The post.
+	 * @return bool Whether the current user can read the post.
+	 */
+	private function can_read_post( WP_Post $post ): bool {
+		if ( is_post_publicly_viewable( $post ) ) {
+			return true;
+		}
+
+		/*
+		 * Intentionally strict: a post with a public status that is not publicly viewable, such
+		 * as a published post of a post type that is not public, can be read by the users who
+		 * can edit it. The capability to read such a post is the plain `read` capability.
+		 */
+		$status = get_post_status( $post );
+		$status = is_string( $status ) ? get_post_status_object( $status ) : null;
+		if ( $status instanceof stdClass && $status->public ) {
+			return current_user_can( 'edit_post', $post->ID );
+		}
+
+		return current_user_can( 'read_post', $post->ID );
+	}
+
+	/**
 	 * Returns the term of an ID, when it belongs to the given taxonomy.
 	 *
 	 * @since 7.3.0
@@ -536,10 +563,14 @@ final class WP_Abilities_Terms {
 			// An ID that is not valid is never handed to get_post(), which reads 0 as the global post.
 			$post_id = $this->parse_filter_int( $where['post'], 1 );
 			$post    = null !== $post_id ? get_post( $post_id ) : null;
+
+			// Intentionally strict: a post of a post type that is not exposed to abilities gives that error too.
+			$exposed = $post instanceof WP_Post && ! empty( get_post_type_object( $post->post_type )->show_in_abilities );
 			if (
 				! $post instanceof WP_Post
+				|| ! $exposed
 				|| ! is_object_in_taxonomy( $post->post_type, $taxonomy )
-				|| ( ! is_post_publicly_viewable( $post ) && ! current_user_can( 'read_post', $post->ID ) )
+				|| ! $this->can_read_post( $post )
 			) {
 				return $this->invalid_filter_error( 'where[post]', __( 'Invalid post ID.' ) );
 			}
@@ -752,6 +783,9 @@ final class WP_Abilities_Terms {
 	 * The term is looked up first, then the capability to delete it is checked. The outcome
 	 * is confirmed against the stored term afterwards.
 	 *
+	 * `permanent` has to be true, since terms have no Trash and the delete cannot be undone.
+	 * False is refused.
+	 *
 	 * @since 7.3.0
 	 *
 	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
@@ -773,6 +807,15 @@ final class WP_Abilities_Terms {
 				'term_cannot_delete',
 				__( 'Sorry, you are not allowed to delete this term.' ),
 				array( 'status' => 403 )
+			);
+		}
+
+		// The caller states that the delete is final, as terms cannot be trashed.
+		if ( empty( $input['permanent'] ) ) {
+			return new WP_Error(
+				'term_trash_not_supported',
+				__( 'Terms do not support trashing. Set `permanent` to true to delete the term.' ),
+				array( 'status' => 501 )
 			);
 		}
 
@@ -1134,7 +1177,7 @@ final class WP_Abilities_Terms {
 						'post'       => array(
 							'type'        => 'integer',
 							'minimum'     => 1,
-							'description' => __( 'Limit the query to the terms assigned to this post. The post must be readable and of a post type that uses the taxonomy.' ),
+							'description' => __( 'Limit the query to the terms assigned to this post. The post must be readable, and its post type must be exposed to abilities and use the taxonomy.' ),
 						),
 						'hide_empty' => array(
 							'type'        => 'boolean',
@@ -1299,9 +1342,13 @@ final class WP_Abilities_Terms {
 		return array(
 			'type'                 => 'object',
 			'additionalProperties' => false,
-			'required'             => array( 'where' ),
+			'required'             => array( 'where', 'permanent' ),
 			'properties'           => array(
-				'where' => $this->get_where_term_schema( $taxonomies, __( 'Selects the term to delete, by its taxonomy and ID.' ) ),
+				'where'     => $this->get_where_term_schema( $taxonomies, __( 'Selects the term to delete, by its taxonomy and ID.' ) ),
+				'permanent' => array(
+					'type'        => 'boolean',
+					'description' => __( 'Whether the term is deleted permanently. Must be true, since terms have no Trash and the delete cannot be undone.' ),
+				),
 			),
 		);
 	}

@@ -576,7 +576,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 	}
 
 	/**
-	 * A published post that is not publicly viewable is refused for a user who cannot read it,
+	 * A published post that is not publicly viewable is refused for a user who cannot edit it,
 	 * with the same error, and listed for a user who can.
 	 *
 	 * @ticket 66743
@@ -586,9 +586,10 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 		register_post_type(
 			'tt_internal',
 			array(
-				'public'       => false,
-				'map_meta_cap' => true,
-				'taxonomies'   => array( 'post_tag' ),
+				'public'            => false,
+				'show_in_abilities' => true,
+				'map_meta_cap'      => true,
+				'taxonomies'        => array( 'post_tag' ),
 			)
 		);
 		$post_id = self::factory()->post->create(
@@ -609,16 +610,21 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 			),
 		);
 
-		$this->login_as( 'no_role' );
 		$this->register_abilities();
 
-		$result = $this->run_rejected( $input, 'No role' );
+		foreach ( array( 'no_role', 'subscriber', 'author' ) as $role ) {
+			$this->login_as( $role );
 
-		$this->assert_error( $result, 'terms_invalid_filter', 400, 'Invalid post ID.', 'No role', array( 'params' => array( 'where[post]' => 'Invalid post ID.' ) ) );
+			$this->assertFalse( current_user_can( 'edit_post', $post_id ), "Precondition: The {$role} user should not be able to edit the post." );
 
-		$this->login_as( 'subscriber' );
+			$result = $this->run_rejected( $input, $role );
 
-		$this->assertSame( array( self::$term_ids['alpha'] ), $this->item_ids( $this->run_ability( $input ), 'Subscriber' ), 'A user who can read the post should get its tags.' );
+			$this->assert_error( $result, 'terms_invalid_filter', 400, 'Invalid post ID.', $role, array( 'params' => array( 'where[post]' => 'Invalid post ID.' ) ) );
+		}
+
+		$this->login_as( 'editor' );
+
+		$this->assertSame( array( self::$term_ids['alpha'] ), $this->item_ids( $this->run_ability( $input ), 'Editor' ), 'A user who can edit the post should get its tags.' );
 	}
 
 	/**
@@ -725,17 +731,18 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 	}
 
 	/**
-	 * The post filter works for a post type that is not exposed to abilities.
+	 * The post filter works for a post type that is registered as exposed to abilities.
 	 *
 	 * @ticket 66743
 	 * @since 7.3.0
 	 */
-	public function test_post_filter_accepts_a_post_type_that_is_not_exposed(): void {
+	public function test_post_filter_accepts_a_post_type_that_is_exposed(): void {
 		register_post_type(
 			'tt_book',
 			array(
-				'public'     => true,
-				'taxonomies' => array( 'post_tag' ),
+				'public'            => true,
+				'show_in_abilities' => true,
+				'taxonomies'        => array( 'post_tag' ),
 			)
 		);
 		$post_id = self::factory()->post->create(
@@ -759,6 +766,50 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 		);
 
 		$this->assertSame( array( self::$term_ids['alpha'] ), $this->item_ids( $result, 'Book' ), 'The tags of the book should be listed.' );
+	}
+
+	/**
+	 * A published post of a public post type that is not exposed to abilities gives the error
+	 * of the other posts the filter refuses, for every user.
+	 *
+	 * @ticket 66743
+	 * @dataProvider data_logged_in_roles
+	 * @since 7.3.0
+	 *
+	 * @param string $role The role.
+	 */
+	public function test_post_filter_refuses_a_post_type_that_is_not_exposed( string $role ): void {
+		register_post_type(
+			'tt_book',
+			array(
+				'public'     => true,
+				'taxonomies' => array( 'post_tag' ),
+			)
+		);
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'tt_book',
+				'post_status' => 'publish',
+			)
+		);
+		wp_set_object_terms( $post_id, array( self::$term_ids['alpha'] ), 'post_tag' );
+
+		$this->assertTrue( is_post_publicly_viewable( $post_id ), 'Precondition: The post should be publicly viewable.' );
+
+		$this->login_as( $role );
+		$this->register_abilities();
+
+		$result = $this->run_rejected(
+			array(
+				'where' => array(
+					'taxonomy' => 'post_tag',
+					'post'     => $post_id,
+				),
+			),
+			$role
+		);
+
+		$this->assert_error( $result, 'terms_invalid_filter', 400, 'Invalid post ID.', $role, array( 'params' => array( 'where[post]' => 'Invalid post ID.' ) ) );
 	}
 
 	/**

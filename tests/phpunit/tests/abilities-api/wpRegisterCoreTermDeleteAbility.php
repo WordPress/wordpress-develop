@@ -23,7 +23,7 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	protected const ABILITY = 'core/term-delete';
 
 	/**
-	 * Builds the input of a delete call.
+	 * Builds the input of a delete call, with `permanent` set to true.
 	 *
 	 * @since 7.3.0
 	 *
@@ -37,10 +37,11 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 		}
 
 		return array(
-			'where' => array(
+			'where'     => array(
 				'taxonomy' => $taxonomy,
 				'id'       => $term_id,
 			),
+			'permanent' => true,
 		);
 	}
 
@@ -84,7 +85,7 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * The input schema takes only the term, and the output only the outcome.
+	 * The input schema takes the term and a required `permanent`, and the output only the outcome.
 	 *
 	 * @ticket 66743
 	 * @since 7.3.0
@@ -97,9 +98,9 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 		$input = array(
 			'type'                 => 'object',
 			'additionalProperties' => false,
-			'required'             => array( 'where' ),
+			'required'             => array( 'where', 'permanent' ),
 			'properties'           => array(
-				'where' => array(
+				'where'     => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
 					'required'             => array( 'taxonomy', 'id' ),
@@ -111,6 +112,7 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 						),
 					),
 				),
+				'permanent' => array( 'type' => 'boolean' ),
 			),
 		);
 
@@ -652,5 +654,105 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 
 		$this->assert_deleted( $this->run_ability( $this->delete_input( self::$term_ids['beta'] ) ), self::$term_ids['beta'], 'Tag' );
 		$this->assertSame( array(), wp_get_post_tags( self::$post_ids['published'], array( 'fields' => 'ids' ) ), 'The post should have no tag left.' );
+	}
+
+	/**
+	 * `permanent` set to false is refused, since terms have no Trash, and nothing changes.
+	 *
+	 * @ticket 66743
+	 * @dataProvider data_permanent_values_that_are_refused
+	 * @since 7.3.0
+	 *
+	 * @param mixed $permanent The `permanent` value.
+	 */
+	public function test_refuses_a_delete_that_is_not_permanent( $permanent ): void {
+		$input              = $this->delete_input( self::$term_ids['empty'] );
+		$input['permanent'] = $permanent;
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->run_rejected( $input, 'Not permanent' );
+
+		$this->assert_error( $result, 'term_trash_not_supported', 501, 'Terms do not support trashing. Set `permanent` to true to delete the term.', 'Not permanent' );
+		$this->assertInstanceOf( WP_Term::class, get_term( self::$term_ids['empty'], 'category' ), 'The term should still exist.' );
+	}
+
+	/**
+	 * Returns `permanent` values that are refused.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, array{permanent: mixed}> The values.
+	 */
+	public static function data_permanent_values_that_are_refused(): array {
+		return array(
+			'false'         => array( false ),
+			'false as text' => array( 'false' ),
+		);
+	}
+
+	/**
+	 * Input without `permanent` fails the schema, and with validation skipped it deletes
+	 * nothing.
+	 *
+	 * @ticket 66743
+	 * @since 7.3.0
+	 */
+	public function test_deletes_nothing_without_permanent(): void {
+		$input = $this->delete_input( self::$term_ids['empty'] );
+		unset( $input['permanent'] );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->run_past_validation( $input, 'Without permanent' );
+
+		$this->assert_error( $result, 'term_trash_not_supported', 501, 'Terms do not support trashing. Set `permanent` to true to delete the term.', 'Without permanent' );
+		$this->assertInstanceOf( WP_Term::class, get_term( self::$term_ids['empty'], 'category' ), 'The term should still exist.' );
+	}
+
+	/**
+	 * The term and the capability are checked before `permanent`: a term that is not found,
+	 * or one the caller cannot delete, gives its own error for a delete that is not permanent.
+	 *
+	 * @ticket 66743
+	 * @dataProvider data_errors_before_permanent
+	 * @since 7.3.0
+	 *
+	 * @param bool   $exists Whether the term to delete exists.
+	 * @param string $code   The expected error code.
+	 */
+	public function test_checks_the_term_before_permanent( bool $exists, string $code ): void {
+		$term_id            = $exists ? self::$term_ids['empty'] : self::MISSING_ID;
+		$input              = $this->delete_input( $term_id, 'category' );
+		$input['permanent'] = false;
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		if ( $exists ) {
+			$this->open_permission_gate();
+			$this->filter_term_capability( 'delete_term', $term_id, false );
+		}
+
+		$result = $this->run_rejected( $input, $code );
+
+		$this->assertWPError( $result, "{$code}: the call should fail." );
+		$this->assertSame( $code, $result->get_error_code(), "{$code}: the error of the earlier check should be returned." );
+	}
+
+	/**
+	 * Returns the errors that come before the `permanent` check.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, array{exists: bool, code: string}> Whether the term exists, and the error code.
+	 */
+	public static function data_errors_before_permanent(): array {
+		return array(
+			'term not found'     => array( false, 'term_not_found' ),
+			'term not deletable' => array( true, 'term_cannot_delete' ),
+		);
 	}
 }
