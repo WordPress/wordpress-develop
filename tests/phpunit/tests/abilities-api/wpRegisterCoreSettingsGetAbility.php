@@ -591,6 +591,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	 * A site without a timezone string reads as its manual UTC offset, the value of the timezone
 	 * list that sets it. A timezone identifier is read as stored.
 	 *
+	 * @ticket 66902
+	 *
 	 * @since 7.3.0
 	 *
 	 * @dataProvider data_timezones

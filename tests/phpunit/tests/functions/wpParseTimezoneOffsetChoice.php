@@ -13,6 +13,8 @@ class Tests_Functions_WpParseTimezoneOffsetChoice extends WP_UnitTestCase {
 	/**
 	 * Returns the UTC offset of a manual offset, as Settings > General stores it.
 	 *
+	 * @ticket 66902
+	 *
 	 * @since 7.3.0
 	 *
 	 * @dataProvider data_manual_offsets
@@ -42,6 +44,8 @@ class Tests_Functions_WpParseTimezoneOffsetChoice extends WP_UnitTestCase {
 
 	/**
 	 * Returns null for a value that is not a manual offset.
+	 *
+	 * @ticket 66902
 	 *
 	 * @since 7.3.0
 	 *

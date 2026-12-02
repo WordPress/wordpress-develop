@@ -1126,6 +1126,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * UTC offset of the site.
 	 *
 	 * @ticket 64616
+	 * @ticket 66902
 	 *
 	 * @since 7.3.0
 	 *
@@ -1656,6 +1657,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	/**
 	 * A manual UTC offset is stored as the offset of the site, and the timezone string is emptied.
 	 *
+	 * @ticket 66902
+	 *
 	 * @since 7.3.0
 	 *
 	 * @dataProvider data_utc_offsets
@@ -1705,6 +1708,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * A timezone identifier, `UTC` included, is stored as the timezone string, which then sets the
 	 * offset of the site. The stored offset is left as it is.
 	 *
+	 * @ticket 66902
+	 *
 	 * @since 7.3.0
 	 *
 	 * @dataProvider data_timezone_identifiers
@@ -1742,6 +1747,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * An empty timezone empties the timezone string, and the output shows the stored UTC offset the
 	 * site then runs on.
 	 *
+	 * @ticket 66902
+	 *
 	 * @since 7.3.0
 	 */
 	public function test_empty_timezone_reads_as_the_stored_utc_offset(): void {
@@ -1760,6 +1767,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 
 	/**
 	 * A UTC offset is stored when the site has no stored offset.
+	 *
+	 * @ticket 66902
 	 *
 	 * @since 7.3.0
 	 */
@@ -1780,6 +1789,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 
 	/**
 	 * A UTC offset that the timezone list does not offer is refused, and nothing is written.
+	 *
+	 * @ticket 66902
 	 *
 	 * @since 7.3.0
 	 *
@@ -1822,6 +1833,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 
 	/**
 	 * Neither the timezone string nor the offset is written when the call is refused.
+	 *
+	 * @ticket 66902
 	 *
 	 * @since 7.3.0
 	 *
@@ -1877,6 +1890,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	/**
 	 * The offset is written before the timezone string is emptied, so a call stopped between the
 	 * two writes leaves the site on its timezone string.
+	 *
+	 * @ticket 66902
 	 *
 	 * @since 7.3.0
 	 */
