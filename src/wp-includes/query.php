@@ -1453,19 +1453,7 @@ function wp_get_random_content_sample_ids(): array {
 
 	$max_id = wp_cache_get( 'max_post_id', 'random-content' );
 
-	/*
-	 * Object cache drop-ins may store the integer as a string.
-	 *
-	 * An is_numeric() check will return true for values numeric values
-	 * stored as both an integer and cast to a string, ie `(int) 1` and
-	 * `(string) "1"` both pass as numeric.
-	 *
-	 * `is_int()`, on the other hand, is type strict so a test for a cached
-	 * value stored as a string will result in the query being re-run.
-	 *
-	 * `is_numeric()` is used to account for both types of object-cache
-	 * implementation.
-	 */
+	// Some object cache drop-ins return integers as numeric strings, so is_int() cannot be used.
 	if ( ! is_numeric( $max_id ) || $max_id < 0 ) {
 		$max_id = (int) $wpdb->get_var( "SELECT MAX(ID) FROM {$wpdb->posts}" );
 		wp_cache_set( 'max_post_id', $max_id, 'random-content', 10 * MINUTE_IN_SECONDS );
