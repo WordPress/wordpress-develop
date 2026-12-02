@@ -335,6 +335,7 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 
 		$this->assertIsString( $result );
 		$this->assertNotEmpty( $result ); // File path will be generated, but will never be empty.
+		$this->unlink( $result );
 	}
 
 	/**
@@ -368,6 +369,7 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 		 */
 		$this->assertWPError( $error );
 		$this->assertSame( 'signature_verification_no_signature', $error->get_error_code() );
+		$this->unlink( $error->get_error_data( 'softfail-filename' ) );
 	}
 
 	/**

@@ -26,6 +26,18 @@ class Tests_Widgets_wpWidgetMediaGallery extends WP_UnitTestCase {
 		$wp_styles  = null;
 	}
 
+	public function tear_down() {
+		// The images a test copies to the temporary directory and their generated sub-sizes.
+		foreach ( array( 'canola', 'waffles' ) as $name ) {
+			$files = glob( get_temp_dir() . $name . '[.-]*' );
+			if ( $files ) {
+				array_map( 'unlink', $files );
+			}
+		}
+
+		parent::tear_down();
+	}
+
 	/**
 	 * Test get_instance_schema method.
 	 *
