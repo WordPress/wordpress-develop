@@ -13,6 +13,8 @@
  * @covers WP_Theme_JSON
  */
 class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
+	const FIT_CONTENT_EXCLUSIONS = ':not(.alignwide):not(.alignfull):not(.is-layout-flex > *):not(.is-layout-grid > *):not(.has-fit-text):where(.is-layout-flow > *, .wp-site-blocks > *, .wp-block-media-text__content > *)';
+
 
 	/**
 	 * Administrator ID.
@@ -3415,12 +3417,58 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 		unregister_block_style( 'test/fit-content', 'tilted' );
 		unregister_block_type( 'test/fit-content' );
 
-		$fit_content = ':not(.alignwide):not(.alignfull):not(.is-layout-flex > *):not(.is-layout-grid > *):not(.has-fit-text):not([style*="rotate:"])){width: fit-content;}';
-		$this->assertStringContainsString( ':root :where(.wp-block-test-fit-content){rotate: 15deg;}:root :where(.wp-block-test-fit-content' . $fit_content, $css );
-		$this->assertStringContainsString( '@media (width <= 480px){:root :where(.wp-block-test-fit-content){rotate: 5deg;}:root :where(.wp-block-test-fit-content' . $fit_content . '}', $css );
-		$this->assertStringContainsString( ':root :where(.wp-block-test-fit-content.is-style-tilted){rotate: -5deg;}:root :where(.wp-block-test-fit-content.is-style-tilted' . $fit_content, $css );
+		$this->assertStringContainsString( ':root :where(.wp-block-test-fit-content){rotate: 15deg;}' . $this->get_fit_content_ruleset( '.wp-block-test-fit-content' ), $css );
+		$this->assertStringContainsString( '@media (width <= 480px){:root :where(.wp-block-test-fit-content){rotate: 5deg;}' . $this->get_fit_content_ruleset( '.wp-block-test-fit-content' ) . '}', $css );
+		$this->assertStringContainsString( ':root :where(.wp-block-test-fit-content.is-style-tilted){rotate: -5deg;}' . $this->get_fit_content_ruleset( '.wp-block-test-fit-content.is-style-tilted' ), $css );
 		$this->assertStringContainsString( ':root :where(.wp-block-group){rotate: 15deg;}', $css );
 		$this->assertStringNotContainsString( '.wp-block-group:not', $css );
+	}
+
+	/**
+	 * Returns the ruleset that fits a rotated block to its content.
+	 *
+	 * @param string $selector Block or block style variation selector.
+	 * @return string The ruleset.
+	 */
+	private function get_fit_content_ruleset( $selector ) {
+		$fit_selector = ':root :where(' . $selector . self::FIT_CONTENT_EXCLUSIONS . ':not([style*="rotate:"]))';
+
+		return $fit_selector . '{width: fit-content;}' .
+			$fit_selector . ':where(.has-text-align-center){margin-left: auto !important;margin-right: auto !important;}' .
+			$fit_selector . ':where(.has-text-align-right){margin-left: auto !important;}' .
+			$fit_selector . ':where(.has-text-align-left){margin-right: auto !important;}';
+	}
+
+	/**
+	 * Tests that a fitted block moves to a text alignment from Global Styles.
+	 *
+	 * @ticket XXXXX
+	 */
+	public function test_get_stylesheet_moves_a_fitted_block_to_its_text_alignment() {
+		$this->register_fit_content_block();
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => array(
+					'blocks' => array(
+						'test/fit-content' => array(
+							'typography' => array( 'textAlign' => 'center' ),
+							'@mobile'    => array(
+								'transform' => array( 'rotate' => '5deg' ),
+							),
+						),
+					),
+				),
+			),
+			'default'
+		);
+
+		$css = $theme_json->get_stylesheet( array( 'styles' ), null, array( 'skip_root_layout_styles' => true ) );
+		unregister_block_type( 'test/fit-content' );
+
+		$text_align_selector = '.wp-block-test-fit-content' . self::FIT_CONTENT_EXCLUSIONS . ':not(.has-text-align-left):not(.has-text-align-center):not(.has-text-align-right)';
+		$this->assertStringContainsString( ':root :where(.wp-block-test-fit-content){text-align: center;}:root :where(' . $text_align_selector . '.has-rotation){margin-left: auto !important;margin-right: auto !important;}', $css );
+		$this->assertStringContainsString( '@media (width <= 480px){:root :where(.wp-block-test-fit-content){rotate: 5deg;}' . $this->get_fit_content_ruleset( '.wp-block-test-fit-content' ) . ':root :where(' . $text_align_selector . ':where(.has-rotation, :not([style*="rotate:"]))){margin-left: auto !important;margin-right: auto !important;}}', $css );
 	}
 
 	/**

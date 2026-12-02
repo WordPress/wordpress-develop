@@ -2780,23 +2780,27 @@ class WP_Theme_JSON {
 		return $default_selector;
 	}
 
+
 	/**
 	 * Returns a ruleset that fits a rotated block to its content, like the
-	 * `.has-rotation` rule in the block library common styles. Flex and grid
-	 * children keep their layout's size. A block that sets its own rotation,
-	 * such as `0deg` to undo this one, is left to the `.has-rotation` rule.
+	 * `.has-rotation` rule in the block library common styles. Only children
+	 * of a flow layout fit, since other layouts and classic themes set margins
+	 * that would move the narrower box. A block with its own rotation is
+	 * skipped: `.has-rotation` fits it, and `0deg` keeps its full width.
+	 * The fitted box moves to where its text alignment puts the text.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param string      $selector     Block or block style variation selector.
 	 * @param array       $declarations The node's declarations.
-	 * @param array       $nodes        Nodes whose `dimensions.width` takes precedence.
+	 * @param array       $nodes        The node and the nodes it layers over, nearest first.
 	 * @param string|null $block_name   Block name, whose `transform.fitContent` support opts in.
 	 * @return string The ruleset, or an empty string.
 	 */
 	protected static function get_rotation_fit_content_ruleset( $selector, $declarations, $nodes, $block_name ) {
-		$rotate = array_column( $declarations, 'value', 'name' )['rotate'] ?? null;
-		if ( null === $rotate || _wp_is_zero_rotation( $rotate ) ) {
+		$values = array_column( $declarations, 'value', 'name' );
+		$rotate = $values['rotate'] ?? null;
+		if ( null === $rotate && ! isset( $values['text-align'] ) ) {
 			return '';
 		}
 
@@ -2811,15 +2815,60 @@ class WP_Theme_JSON {
 			}
 		}
 
-		return static::to_ruleset(
-			':root :where(' . static::append_to_selector( $selector, ':not(.alignwide):not(.alignfull):not(.is-layout-flex > *):not(.is-layout-grid > *):not(.has-fit-text):not([style*="rotate:"])' ) . ')',
-			array(
-				array(
-					'name'  => 'width',
-					'value' => 'fit-content',
-				),
-			)
+		$exclusions = ':not(.alignwide):not(.alignfull):not(.is-layout-flex > *):not(.is-layout-grid > *):not(.has-fit-text):where(.is-layout-flow > *, .wp-site-blocks > *, .wp-block-media-text__content > *)';
+		// Mirror of the `.has-rotation` margins in the block library common styles.
+		$text_align_margins = array(
+			'center' => array( 'margin-left', 'margin-right' ),
+			'right'  => array( 'margin-left' ),
+			'left'   => array( 'margin-right' ),
 		);
+		$to_margins         = static function ( $properties ) {
+			return array_map(
+				static function ( $property ) {
+					return array(
+						'name'  => $property,
+						'value' => 'auto !important',
+					);
+				},
+				$properties
+			);
+		};
+
+		$ruleset = '';
+		if ( null !== $rotate && ! _wp_is_zero_rotation( $rotate ) ) {
+			$fit_selector = ':root :where(' . static::append_to_selector( $selector, $exclusions . ':not([style*="rotate:"])' ) . ')';
+			$ruleset     .= static::to_ruleset(
+				$fit_selector,
+				array(
+					array(
+						'name'  => 'width',
+						'value' => 'fit-content',
+					),
+				)
+			);
+			foreach ( $text_align_margins as $text_align => $properties ) {
+				$ruleset .= static::to_ruleset( $fit_selector . ':where(.has-text-align-' . $text_align . ')', $to_margins( $properties ) );
+			}
+		}
+
+		// A text alignment from Global Styles has no class to key the margins on.
+		$text_align     = null;
+		$nearest_rotate = $rotate;
+		foreach ( $nodes as $node ) {
+			$text_align     ??= $node['typography']['textAlign'] ?? null;
+			$nearest_rotate ??= $node['transform']['rotate'] ?? null;
+		}
+		if ( is_string( $text_align ) && isset( $text_align_margins[ $text_align ] ) ) {
+			$rotated  = null !== $nearest_rotate && ! _wp_is_zero_rotation( $nearest_rotate )
+				? ':where(.has-rotation, :not([style*="rotate:"]))'
+				: '.has-rotation';
+			$ruleset .= static::to_ruleset(
+				':root :where(' . static::append_to_selector( $selector, $exclusions . ':not(.has-text-align-left):not(.has-text-align-center):not(.has-text-align-right)' . $rotated ) . ')',
+				$to_margins( $text_align_margins[ $text_align ] )
+			);
+		}
+
+		return $ruleset;
 	}
 
 	/**
@@ -4596,10 +4645,7 @@ class WP_Theme_JSON {
 			$block_rules .= static::get_rotation_fit_content_ruleset(
 				$selector,
 				$declarations,
-				array(
-					_wp_array_get( $this->theme_json, $block_metadata['path'], array() ),
-					_wp_array_get( $this->theme_json, array_slice( $block_metadata['path'], 0, 3 ), array() ),
-				),
+				array_merge( array( _wp_array_get( $this->theme_json, $block_metadata['path'], array() ) ), $base_styles ),
 				$block_metadata['path'][2]
 			);
 		}
