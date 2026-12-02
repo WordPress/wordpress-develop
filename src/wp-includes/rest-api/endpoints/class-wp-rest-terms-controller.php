@@ -312,6 +312,14 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 			$prepared_args = array_merge( $prepared_args, $taxonomy_obj->args );
 		}
 
+		/*
+		 * get_terms() reads every matching term without a LIMIT for a hierarchical query,
+		 * then pages the result itself. That pass is only needed to keep empty terms that
+		 * have a used descendant when empty terms are hidden, and to page a `parent` query,
+		 * which never gets a LIMIT.
+		 */
+		$prepared_args['hierarchical'] = isset( $prepared_args['parent'] ) || ( ! empty( $prepared_args['hide_empty'] ) && ( $prepared_args['hierarchical'] ?? true ) );
+
 		$is_head_request = $request->is_method( 'HEAD' );
 		if ( $is_head_request ) {
 			// Force the 'fields' argument. For HEAD requests, only term IDs are required.
