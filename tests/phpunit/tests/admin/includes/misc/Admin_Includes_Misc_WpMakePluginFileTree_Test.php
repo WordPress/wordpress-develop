@@ -6,7 +6,7 @@
  * @group admin-includes
  * @covers ::wp_make_plugin_file_tree
  */
-class Tests_wp_make_plugin_file_tree extends WP_UnitTestCase {
+class Admin_Includes_Misc_WpMakePluginFileTree_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests wp_make_plugin_file_tree() with various inputs using a data provider.

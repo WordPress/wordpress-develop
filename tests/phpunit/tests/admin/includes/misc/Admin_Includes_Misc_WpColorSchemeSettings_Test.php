@@ -5,7 +5,7 @@
  * @group admin
  * @group misc
  */
-class Tests_wp_color_scheme_settings extends WP_UnitTestCase {
+class Admin_Includes_Misc_WpColorSchemeSettings_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original $_wp_admin_css_colors global.

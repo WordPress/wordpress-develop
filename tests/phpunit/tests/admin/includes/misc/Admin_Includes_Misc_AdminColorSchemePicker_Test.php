@@ -5,7 +5,7 @@
  * @group misc
  * @covers ::admin_color_scheme_picker
  */
-class Tests_admin_color_scheme_picker extends WP_UnitTestCase {
+class Admin_Includes_Misc_AdminColorSchemePicker_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original value of $_wp_admin_css_colors.

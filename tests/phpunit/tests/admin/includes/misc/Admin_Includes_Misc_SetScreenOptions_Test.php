@@ -5,7 +5,7 @@
  * @group misc
  * @covers ::set_screen_options
  */
-class Tests_set_screen_options extends WP_UnitTestCase {
+class Admin_Includes_Misc_SetScreenOptions_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65183

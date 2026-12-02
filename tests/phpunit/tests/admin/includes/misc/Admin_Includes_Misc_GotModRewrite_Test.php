@@ -8,7 +8,7 @@
  *
  * @covers ::got_mod_rewrite
  */
-class Tests_got_mod_rewrite extends WP_UnitTestCase {
+class Admin_Includes_Misc_GotModRewrite_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original value of the `$is_apache` global.
