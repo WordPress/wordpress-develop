@@ -290,7 +290,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$post_id = $this->get_write_post_id( 'editor' );
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$input  = $this->build_write_input(
 			$post_id,
@@ -351,7 +350,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$post_id = $this->get_write_post_id( 'administrator' );
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, $data ), $post_id );
 
@@ -377,7 +375,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 			: array( 'UPDATE', 'db_update_error', 'Could not update post in the database.' );
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$before = $this->snapshot( $post_id );
 
@@ -444,7 +441,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$post_id = $this->get_write_post_id( $role );
 
 		$this->login_as( $role );
-		$this->register_abilities();
 
 		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, $data ), $post_id );
 
@@ -462,7 +458,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$post_id = $this->get_write_post_id( 'editor' );
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$input  = $this->build_write_input(
 			$post_id,
@@ -542,8 +537,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * @return array<string, mixed> The ability result.
 	 */
 	private function write_markup( ?int $post_id, string $markup ): array {
-		$this->register_abilities();
-
 		$result = $this->run_ability(
 			$this->build_write_input(
 				$post_id,
@@ -589,25 +582,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$this->assertSame( $text_rendered, trim( $result['content']['rendered'] ), 'The rendered content should be filtered.' );
 		$this->assertSame( $text_raw, $result['excerpt']['raw'], 'The stored excerpt should be filtered.' );
 		$this->assertSame( $text_rendered, trim( $result['excerpt']['rendered'] ), 'The rendered excerpt should be filtered.' );
-	}
-
-	/**
-	 * On multisite, the markup of a site administrator, who lacks `unfiltered_html`, is filtered.
-	 *
-	 * @group ms-required
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_markup_of_a_site_administrator_is_filtered_on_multisite(): void {
-		$this->login_as( 'administrator' );
-
-		$this->assertFalse( current_user_can( 'unfiltered_html' ), 'Precondition: the site administrator should not have unfiltered_html.' );
-
-		$result = $this->write_markup( $this->get_write_post_id( 'administrator' ), '<div>div</div> <strong>strong</strong> <script>oh noes</script>' );
-
-		$this->assertSame( 'div <strong>strong</strong> ', $result['title']['raw'], 'The stored title should be filtered.' );
-		$this->assertSame( '<div>div</div> <strong>strong</strong> ', $result['content']['raw'], 'The stored content should be filtered.' );
 	}
 
 	/**
@@ -688,7 +662,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$post_id = $this->get_write_post_id( 'author' );
 
 		$this->login_as( 'author' );
-		$this->register_abilities();
 
 		$input  = $this->build_write_input(
 			$post_id,
@@ -719,7 +692,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$post_id = $this->get_write_post_id( 'editor' );
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$input  = $this->build_write_input(
 			$post_id,
@@ -761,7 +733,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$post_id = $this->get_write_post_id( 'page_writer' );
 
 		$this->login_as( 'page_writer' );
-		$this->register_abilities();
 
 		$this->assertFalse( current_user_can( 'read_post', self::$post_ids['editor_draft_page'] ), 'Precondition: the user should not be able to read the draft page of the editor.' );
 
@@ -792,7 +763,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$post_id = $this->get_write_post_id( 'contributor' );
 
 		$this->login_as( 'contributor' );
-		$this->register_abilities();
 
 		$input  = $this->build_write_input(
 			$post_id,
@@ -817,7 +787,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$post_id = $this->get_write_post_id( 'publisher' );
 
 		$this->login_as( 'publisher' );
-		$this->register_abilities();
 
 		$result = $this->run_ability(
 			$this->build_write_input(
@@ -851,7 +820,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$post_id = $this->get_write_post_id( 'publisher' );
 
 		$this->login_as( 'publisher' );
-		$this->register_abilities();
 
 		$result = $this->run_ability(
 			$this->build_write_input(

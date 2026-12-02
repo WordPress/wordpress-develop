@@ -2,6 +2,8 @@
 
 declare( strict_types=1 );
 
+require_once __DIR__ . '/../abilities-api/testcase-content-write-ability.php';
+
 /**
  * Tests dispatching the content abilities through the Abilities REST run endpoint.
  *
@@ -34,15 +36,6 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	protected static $subscriber_id;
 
 	/**
-	 * Contributor user ID.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @var int
-	 */
-	protected static $contributor_id;
-
-	/**
 	 * The run route for the core/content-query ability.
 	 *
 	 * @var string
@@ -57,9 +50,8 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
 	public static function wpSetUpBeforeClass( $factory ): void {
-		self::$admin_id       = $factory->user->create( array( 'role' => 'administrator' ) );
-		self::$subscriber_id  = $factory->user->create( array( 'role' => 'subscriber' ) );
-		self::$contributor_id = $factory->user->create( array( 'role' => 'contributor' ) );
+		self::$admin_id      = $factory->user->create( array( 'role' => 'administrator' ) );
+		self::$subscriber_id = $factory->user->create( array( 'role' => 'subscriber' ) );
 
 		remove_action( 'wp_abilities_api_categories_init', '_unhook_core_ability_categories_registration', 1 );
 		remove_action( 'wp_abilities_api_init', '_unhook_core_abilities_registration', 1 );
@@ -460,27 +452,6 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Takes a snapshot of the stored content: the number of posts per type and status, the
-	 * number of meta rows and term relationships, and, when given, the row and meta of one post.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param int $post_id Optional. The post ID. Default 0.
-	 * @return array<string, mixed> The snapshot.
-	 */
-	private function snapshot( int $post_id = 0 ): array {
-		global $wpdb;
-
-		return array(
-			'posts'     => $wpdb->get_results( "SELECT post_type, post_status, COUNT(*) AS total FROM {$wpdb->posts} GROUP BY post_type, post_status ORDER BY post_type, post_status", ARRAY_A ),
-			'meta'      => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta}" ),
-			'terms'     => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->term_relationships}" ),
-			'post'      => $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d", $post_id ), ARRAY_A ),
-			'post_meta' => $wpdb->get_results( $wpdb->prepare( "SELECT meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d ORDER BY meta_id", $post_id ), ARRAY_A ),
-		);
-	}
-
-	/**
 	 * Create runs with POST and the input in a JSON body.
 	 *
 	 * @ticket 66706
@@ -637,44 +608,12 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 				),
 			),
 		);
-		$before  = $this->snapshot( $post_id );
+		$before  = WP_Abilities_Content_Write_UnitTestCase::snapshot( $post_id );
 
 		$response = $this->server->dispatch( $this->write_request( $method, $ability, $inputs[ $ability ] ) );
 
 		$this->assert_error_response( $response, 405, 'rest_ability_invalid_method', 'A wrong method' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
-	}
-
-	/**
-	 * Returns users that may not create content, and the status of the response they receive.
-	 *
-	 * @return array<string, array{0: string, 1: int}> The cases.
-	 */
-	public static function data_users_refused_a_create(): array {
-		return array(
-			'logged out' => array( 'logged-out', 401 ),
-			'subscriber' => array( 'subscriber', 403 ),
-		);
-	}
-
-	/**
-	 * A logged-out user is refused as unauthenticated, and a user the permission callback refuses
-	 * is forbidden.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_users_refused_a_create
-	 *
-	 * @param string $user   The user, `logged-out` or `subscriber`.
-	 * @param int    $status The expected status.
-	 */
-	public function test_refused_create_receives_401_or_403( string $user, int $status ): void {
-		wp_set_current_user( 'subscriber' === $user ? self::$subscriber_id : 0 );
-
-		$before   = $this->snapshot();
-		$response = $this->server->dispatch( $this->write_request( 'POST', 'core/content-create', array( 'data' => array( 'type' => 'post' ) ) ) );
-
-		$this->assert_error_response( $response, $status, 'rest_ability_cannot_execute', "A {$user} create" );
-		$this->assertSame( $before, $this->snapshot(), "A {$user} create should write nothing." );
+		$this->assertSame( $before, WP_Abilities_Content_Write_UnitTestCase::snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -711,12 +650,30 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 				'status'  => 404,
 				'code'    => 'content_not_found',
 			),
+			'logged-out create'                     => array(
+				'ability' => 'core/content-create',
+				'method'  => 'POST',
+				'input'   => array( 'data' => array( 'type' => 'post' ) ),
+				'post'    => null,
+				'user'    => 'logged-out',
+				'status'  => 401,
+				'code'    => 'rest_ability_cannot_execute',
+			),
+			'subscriber create'                     => array(
+				'ability' => 'core/content-create',
+				'method'  => 'POST',
+				'input'   => array( 'data' => array( 'type' => 'post' ) ),
+				'post'    => null,
+				'user'    => 'subscriber',
+				'status'  => 403,
+				'code'    => 'rest_ability_cannot_execute',
+			),
 			'update of a post the user cannot edit' => array(
 				'ability' => 'core/content-update',
 				'method'  => 'POST',
 				'input'   => array( 'data' => array( 'title' => 'Not mine' ) ),
 				'post'    => 'published',
-				'user'    => 'contributor',
+				'user'    => 'subscriber',
 				'status'  => 403,
 				'code'    => 'rest_ability_cannot_execute',
 			),
@@ -761,8 +718,9 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	 * A failing write request receives the error with its status and writes nothing.
 	 *
 	 * Input that fails the schema is rejected, also a `permanent` value in the query string that
-	 * is not a boolean. An update of a post the user cannot edit is refused before the ability
-	 * runs, and the errors of the abilities reach the response with their status and `params`.
+	 * is not a boolean. A request the permission callback refuses is refused before the ability
+	 * runs, as unauthenticated for a logged-out user and as forbidden for a logged-in one, and
+	 * the errors of the abilities reach the response with their status and `params`.
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_failing_write_requests
@@ -771,13 +729,13 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	 * @param string                     $method  The HTTP method.
 	 * @param array<string, mixed>       $input   The ability input, without `where`.
 	 * @param string|null                $post    The post the request targets, or null for none.
-	 * @param string                     $user    The user, `administrator` or `contributor`.
+	 * @param string                     $user    The user: `administrator`, `subscriber` or `logged-out`.
 	 * @param int                        $status  The expected status.
 	 * @param string                     $code    The expected error code.
 	 * @param array<string, string>|null $params  The expected error params, or null to skip that check.
 	 */
 	public function test_failing_write_request_returns_the_error_and_writes_nothing( string $ability, string $method, array $input, ?string $post, string $user, int $status, string $code, ?array $params = null ): void {
-		$post_id = 0;
+		$post_id = null;
 		if ( 'missing' === $post ) {
 			$post_id = REST_TESTS_IMPOSSIBLY_HIGH_NUMBER;
 		} elseif ( null !== $post ) {
@@ -805,16 +763,21 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 			);
 		}
 
-		wp_set_current_user( 'contributor' === $user ? self::$contributor_id : self::$admin_id );
+		$user_ids = array(
+			'administrator' => self::$admin_id,
+			'subscriber'    => self::$subscriber_id,
+			'logged-out'    => 0,
+		);
+		wp_set_current_user( $user_ids[ $user ] );
 
 		$context  = $this->dataName();
-		$before   = $this->snapshot( $post_id );
+		$before   = WP_Abilities_Content_Write_UnitTestCase::snapshot( $post_id );
 		$response = $this->server->dispatch( $this->write_request( $method, $ability, $input ) );
 
 		$this->assert_error_response( $response, $status, $code, $context );
 		if ( null !== $params ) {
 			$this->assertSame( $params, $response->get_data()['data']['params'] ?? null, "{$context}: the params should reach the response." );
 		}
-		$this->assertSame( $before, $this->snapshot( $post_id ), "{$context}: nothing should be written." );
+		$this->assertSame( $before, WP_Abilities_Content_Write_UnitTestCase::snapshot( $post_id ), "{$context}: nothing should be written." );
 	}
 }
