@@ -382,12 +382,15 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A deletion with `permanent` false in the query string asks for the Trash.
+	 * A deletion with `permanent` false in the query string asks for the Trash, which
+	 * attachments do not support by default.
 	 *
 	 * @ticket 66719
 	 * @since 7.3.0
 	 */
 	public function test_deletion_with_permanent_false_asks_for_the_trash(): void {
+		$this->assertFalse( MEDIA_TRASH, 'The test expects the default MEDIA_TRASH value.' );
+
 		wp_set_current_user( self::$user_ids['editor'] );
 
 		$response = $this->dispatch_query(
@@ -399,14 +402,8 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 			)
 		);
 
-		if ( EMPTY_TRASH_DAYS >= 1 && MEDIA_TRASH ) {
-			$this->assertSame( 200, $response->get_status(), 'A trash request should succeed.' );
-			$this->assertSame( array( 'outcome' => 'trashed' ), $response->get_data(), 'The outcome should be trashed.' );
-			$this->assertSame( 'trash', get_post( self::$attachment_ids['trash'] )->post_status, 'The attachment should be in the Trash.' );
-		} else {
-			$this->assert_error_response( $response, 501, 'media_trash_not_supported', 'A trash request on a site that cannot trash' );
-			$this->assertSame( 'inherit', get_post( self::$attachment_ids['trash'] )->post_status, 'The attachment should keep its status.' );
-		}
+		$this->assert_error_response( $response, 501, 'media_trash_not_supported', 'A trash request on a site that cannot trash' );
+		$this->assertSame( 'inherit', get_post( self::$attachment_ids['trash'] )->post_status, 'The attachment should keep its status.' );
 	}
 
 	/**

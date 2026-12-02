@@ -290,7 +290,7 @@ final class WP_Abilities_Media {
 		}
 
 		$input = rest_sanitize_object( $input );
-		$where = isset( $input['where'] ) && rest_is_object( $input['where'] ) ? rest_sanitize_object( $input['where'] ) : array();
+		$where = rest_sanitize_object( $input['where'] ?? null );
 		$id    = $this->parse_id( $where['id'] ?? null );
 		if ( null === $id ) {
 			return false;
@@ -341,9 +341,9 @@ final class WP_Abilities_Media {
 	/**
 	 * Executes the `core/media-query` ability.
 	 *
-	 * The `status` filter is checked first, its values and then the capabilities they need.
-	 * The other filters follow, and every attachment the query returns passes the row check
-	 * of {@see self::is_readable_media()} before it is listed.
+	 * The capabilities that the `status` values need are checked first. The other filters
+	 * follow, and every attachment the query returns passes the row check of
+	 * {@see self::is_readable_media()} before it is listed.
 	 *
 	 * @since 7.3.0
 	 *
@@ -389,7 +389,7 @@ final class WP_Abilities_Media {
 		$query_args = array(
 			'post_type'           => 'attachment',
 			'post_status'         => array_values( $statuses ),
-			'perm'                => current_user_can( $post_type_object->cap->read_private_posts ) ? '' : 'readable',
+			'perm'                => 'readable',
 			'orderby'             => array(
 				'date' => 'DESC',
 				'ID'   => 'DESC',
@@ -402,7 +402,7 @@ final class WP_Abilities_Media {
 		}
 
 		if ( array_key_exists( 'slugs', $where ) ) {
-			$slugs = array_values( array_unique( array_filter( array_map( 'sanitize_title', $where['slugs'] ), static fn( $slug ) => '' !== $slug ) ) );
+			$slugs = array_values( array_unique( array_filter( array_map( 'sanitize_title', $where['slugs'] ), static fn( $slug ): bool => '' !== $slug ) ) );
 			if ( empty( $slugs ) ) {
 				return $this->invalid_param_error( 'media_invalid_filter', 'where[slugs]', __( 'The slugs filter must list one or more attachment slugs.' ) );
 			}
@@ -561,27 +561,24 @@ final class WP_Abilities_Media {
 		$image_meta = wp_read_image_metadata( $stored['file'] );
 
 		if ( '' === ( $postarr['post_title'] ?? '' ) ) {
-			$postarr['post_title'] = ! empty( $image_meta ) && trim( $image_meta['title'] ) && ! is_numeric( sanitize_title( $image_meta['title'] ) )
+			$postarr['post_title'] = ! empty( $image_meta ) && is_string( $image_meta['title'] ) && trim( $image_meta['title'] ) && ! is_numeric( sanitize_title( $image_meta['title'] ) )
 				? $image_meta['title']
 				: preg_replace( '/\.[^.]+$/', '', wp_basename( $stored['file'] ) );
 		}
 
-		if ( '' === ( $postarr['post_excerpt'] ?? '' ) && ! empty( $image_meta ) && trim( $image_meta['caption'] ) ) {
+		if ( '' === ( $postarr['post_excerpt'] ?? '' ) && ! empty( $image_meta ) && is_string( $image_meta['caption'] ) && trim( $image_meta['caption'] ) ) {
 			$postarr['post_excerpt'] = $image_meta['caption'];
 		}
 
 		$alt_text = null;
 		if ( array_key_exists( 'alt_text', $data ) ) {
 			$alt_text = $data['alt_text'];
-		} elseif ( ! empty( $image_meta ) && trim( $image_meta['alt'] ) ) {
+		} elseif ( ! empty( $image_meta ) && is_string( $image_meta['alt'] ) && trim( $image_meta['alt'] ) ) {
 			$alt_text = $image_meta['alt'];
 		}
 
-		$postarr['post_status']    = 'inherit';
 		$postarr['post_mime_type'] = $stored['type'];
 		$postarr['guid']           = $stored['url'];
-		$postarr['post_author']  ??= get_current_user_id();
-		$postarr['post_parent']  ??= 0;
 
 		$attachment_id = wp_insert_attachment( wp_slash( $postarr ), $stored['file'], 0, true, false );
 		if ( is_wp_error( $attachment_id ) ) {
@@ -645,7 +642,7 @@ final class WP_Abilities_Media {
 			 */
 			$checked = wp_check_filetype_and_ext( $tmp_file, $download['name'] );
 			if ( ! $checked['ext'] || ! $checked['type'] || ! str_starts_with( $checked['type'], 'image/' ) ) {
-				return $this->invalid_param_error( 'media_invalid_file', $param, __( 'Only images can be uploaded from a URL.' ) );
+				return $this->invalid_param_error( 'media_invalid_file', $param, __( 'The provided URL does not point to a supported image file.' ) );
 			}
 
 			return $this->store_file( $download['name'], $tmp_file, $time, $param );
@@ -870,7 +867,7 @@ final class WP_Abilities_Media {
 		if ( EMPTY_TRASH_DAYS < 1 || ! MEDIA_TRASH ) {
 			return new WP_Error(
 				'media_trash_not_supported',
-				__( 'The attachment does not support trashing. Set "permanent" to delete it.' ),
+				__( 'The attachment does not support trashing. Set `permanent` to true to delete it.' ),
 				array( 'status' => 501 )
 			);
 		}
@@ -914,8 +911,10 @@ final class WP_Abilities_Media {
 	 * attribute at a time, so only the attributes of {@see self::get_attribute_properties()}
 	 * reach the save, each mapped by name. The alt text is saved apart from the attachment
 	 * and is left out.
-	 * The checks run in the order `author`, `post`, `date`, `slug`, and for each attribute
-	 * the value is checked before any capability. The first failure is returned.
+	 *
+	 * The checks run in the order `author`, `post`, `date`, `slug`, and the first failure is
+	 * returned. For `author` and `post`, the capability is checked before the user or the
+	 * post is looked up, so the error never tells whether it exists.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1065,10 +1064,11 @@ final class WP_Abilities_Media {
 	/**
 	 * Checks whether the current user can read an attachment.
 	 *
-	 * The parent chain is walked with get_post() alone first: a loop of two or more parents
-	 * is not readable, and it must be found before any capability is checked, because the
-	 * status lookup does not end for attachments that are each other's parent. An
-	 * attachment that is its own parent counts as unattached.
+	 * Only a post that inherits its status is read through its parent, so the parent chain
+	 * is walked with get_post() alone first, for as long as its posts inherit their status:
+	 * a loop of two or more such posts is not readable, and it must be found before any
+	 * capability is checked, because the status lookup does not end for attachments that
+	 * are each other's parent. An attachment that is its own parent counts as unattached.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1078,7 +1078,7 @@ final class WP_Abilities_Media {
 	private function is_readable_media( WP_Post $post ): bool {
 		$seen    = array( $post->ID => true );
 		$current = $post;
-		while ( (int) $current->post_parent > 0 && (int) $current->post_parent !== $current->ID ) {
+		while ( 'inherit' === $current->post_status && (int) $current->post_parent > 0 && (int) $current->post_parent !== $current->ID ) {
 			if ( isset( $seen[ (int) $current->post_parent ] ) ) {
 				return false;
 			}
@@ -1309,33 +1309,30 @@ final class WP_Abilities_Media {
 				$data['source_url'] = $source_url ? $source_url : null;
 			}
 
-			/*
-			 * The file name and the file size describe the same file: the original upload.
-			 * For a large image, the attached file is a scaled copy, and the stored size is
-			 * that copy's, so the size is then read from the original file instead.
-			 */
-			$file_path   = '';
-			$is_attached = true;
-			if ( rest_is_field_included( 'filename', $fields ) || rest_is_field_included( 'filesize', $fields ) ) {
-				$original_path = wp_get_original_image_path( $post->ID );
-				$attached_path = get_attached_file( $post->ID );
-				$file_path     = $original_path ? $original_path : $attached_path;
-				$is_attached   = $file_path === $attached_path;
-				if ( $file_path && rest_is_field_included( 'filename', $fields ) ) {
-					$data['filename'] = wp_basename( $file_path );
-				}
-			}
-
 			$metadata = array();
 			if ( rest_is_field_included( 'filesize', $fields ) || rest_is_field_included( 'media_details', $fields ) ) {
 				$metadata = wp_get_attachment_metadata( $post->ID );
 				$metadata = is_array( $metadata ) ? $metadata : array();
 			}
-			if ( rest_is_field_included( 'filesize', $fields ) ) {
-				if ( $is_attached && isset( $metadata['filesize'] ) && is_numeric( $metadata['filesize'] ) && $metadata['filesize'] > 0 ) {
-					$data['filesize'] = (int) $metadata['filesize'];
-				} elseif ( $file_path && is_readable( $file_path ) ) {
-					$data['filesize'] = wp_filesize( $file_path );
+
+			/*
+			 * The file name and the file size describe the same file: the original upload.
+			 * For a large image, the attached file is a scaled copy, and the stored size is
+			 * that copy's, so the size is then read from the original file instead.
+			 */
+			if ( rest_is_field_included( 'filename', $fields ) || rest_is_field_included( 'filesize', $fields ) ) {
+				$original_path = wp_get_original_image_path( $post->ID );
+				$attached_path = get_attached_file( $post->ID );
+				$file_path     = $original_path ? $original_path : $attached_path;
+				if ( $file_path && rest_is_field_included( 'filename', $fields ) ) {
+					$data['filename'] = wp_basename( $file_path );
+				}
+				if ( rest_is_field_included( 'filesize', $fields ) ) {
+					if ( $file_path === $attached_path && isset( $metadata['filesize'] ) && is_numeric( $metadata['filesize'] ) && $metadata['filesize'] > 0 ) {
+						$data['filesize'] = (int) $metadata['filesize'];
+					} elseif ( $file_path && is_readable( $file_path ) ) {
+						$data['filesize'] = wp_filesize( $file_path );
+					}
 				}
 			}
 
@@ -1368,7 +1365,8 @@ final class WP_Abilities_Media {
 					$can_look_up  = static function ( string $name ) use ( $stored_sizes, $is_complete ): bool {
 						return empty( $stored_sizes[ $name ] ) || $is_complete( $stored_sizes[ $name ] );
 					};
-					$full_is_safe = wp_attachment_is_image( $post->ID ) || $can_look_up( 'full' );
+					$is_image     = wp_attachment_is_image( $post->ID );
+					$full_is_safe = $is_image || $can_look_up( 'full' );
 
 					$sizes = array();
 					foreach ( $full_is_safe ? $stored_sizes : array() as $name => $size ) {
@@ -1395,7 +1393,7 @@ final class WP_Abilities_Media {
 					$full = ! empty( $stored_sizes ) && $can_look_up( 'full' ) ? wp_get_attachment_image_src( $post->ID, 'full' ) : false;
 					if ( $full && '' !== $post->post_mime_type ) {
 						$full_mime_type = $post->post_mime_type;
-						if ( ! wp_attachment_is_image( $post->ID ) && ! empty( $stored_sizes['full']['mime-type'] ) && is_string( $stored_sizes['full']['mime-type'] ) ) {
+						if ( ! $is_image && ! empty( $stored_sizes['full']['mime-type'] ) && is_string( $stored_sizes['full']['mime-type'] ) ) {
 							$full_mime_type = $stored_sizes['full']['mime-type'];
 						}
 

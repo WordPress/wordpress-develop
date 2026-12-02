@@ -824,7 +824,9 @@ final class WP_Abilities_Content {
 	 * @return WP_Post_Type|null The post type object, or null when the post type is not exposed.
 	 */
 	private function get_exposed_post_type( $post_type ): ?WP_Post_Type {
-		return is_string( $post_type ) && in_array( $post_type, $this->get_exposed_post_types(), true ) ? get_post_type_object( $post_type ) : null;
+		$post_type_object = is_string( $post_type ) && 'attachment' !== $post_type ? get_post_type_object( $post_type ) : null;
+
+		return empty( $post_type_object->show_in_abilities ) ? null : $post_type_object;
 	}
 
 	/**

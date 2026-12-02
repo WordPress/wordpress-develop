@@ -107,6 +107,10 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 			'edit_others_posts'  => true,
 			'edit_private_posts' => true,
 		),
+		'mdt_private_reader'        => array(
+			'read'               => true,
+			'read_private_posts' => true,
+		),
 		'mdt_no_caps'               => array(),
 	);
 
@@ -152,6 +156,7 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 			'uploader'              => $factory->user->create( array( 'role' => 'mdt_uploader' ) ),
 			'other_editor'          => $factory->user->create( array( 'role' => 'mdt_other_editor' ) ),
 			'other_editor_uploader' => $factory->user->create( array( 'role' => 'mdt_other_editor_uploader' ) ),
+			'private_reader'        => $factory->user->create( array( 'role' => 'mdt_private_reader' ) ),
 			'no_caps'               => $factory->user->create( array( 'role' => 'mdt_no_caps' ) ),
 		);
 
@@ -393,6 +398,20 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	 */
 	protected function force_permission(): void {
 		add_filter( 'wp_ability_permission_result', '__return_true' );
+	}
+
+	/**
+	 * Returns the callbacks hooked to a filter, keyed by priority.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $hook_name The filter name.
+	 * @return array<int, array<string, mixed>> The callbacks, or an empty array when none is hooked.
+	 */
+	protected static function get_hook_callbacks( string $hook_name ): array {
+		global $wp_filter;
+
+		return isset( $wp_filter[ $hook_name ] ) ? $wp_filter[ $hook_name ]->callbacks : array();
 	}
 
 	/**

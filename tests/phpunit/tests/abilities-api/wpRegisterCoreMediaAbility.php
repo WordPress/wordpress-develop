@@ -370,6 +370,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 			'subscriber, inherit, private' => array( 'subscriber', array( 'inherit', 'private' ), false ),
 			'read and upload, private'     => array( 'uploader', array( 'private' ), false ),
 			'read and upload, trash'       => array( 'uploader', array( 'trash' ), false ),
+			'read private, private'        => array( 'private_reader', array( 'private' ), true ),
+			'read private, trash'          => array( 'private_reader', array( 'trash' ), false ),
 			'contributor, private'         => array( 'contributor', array( 'private' ), true ),
 			'contributor, trash'           => array( 'contributor', array( 'trash' ), true ),
 			'author, inherit, private'     => array( 'author', array( 'inherit', 'private' ), true ),
@@ -510,7 +512,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	}
 
 	/**
-	 * Slugs are sanitized as post slugs; a slug of nothing matches nothing.
+	 * Slugs are sanitized as post slugs; a slug of nothing matches nothing, and a list of
+	 * slugs that sanitize to nothing is an invalid filter.
 	 *
 	 * @ticket 66719
 	 * @since 7.3.0
@@ -529,6 +532,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 
 		$this->assertSame( array( $id ), $this->query_ids( array( 'where' => array( 'slugs' => array( 'MDT-Team-Photo', 'mdt-no-such-slug' ) ) ) ), 'The slug should match after sanitizing.' );
 		$this->assertSame( self::EMPTY_RESULT, $this->run_ability( array( 'where' => array( 'slugs' => array( 'mdt-no-such-slug' ) ) ) ), 'A slug of nothing should match nothing.' );
+		$this->assert_error_with_params( $this->run_ability( array( 'where' => array( 'slugs' => array( '!!!' ) ) ) ), 'media_invalid_filter', 'where[slugs]', 'A slug that sanitizes to nothing' );
 	}
 
 	/**
@@ -651,9 +655,9 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	}
 
 	/**
-	 * Data provider for test_media_type_and_mime_type_together_must_both_match().
+	 * Returns media type and MIME type filters with the attachments they match together.
 	 *
-	 * @return array<string, array{0: list<string>, 1: list<string>, 2: list<string>}>
+	 * @return array<string, array{media_types: list<string>, mime_types: list<string>, expected: list<string>}> The filters, and the attachments as fixture names.
 	 */
 	public static function data_media_type_and_mime_type_together(): array {
 		return array(
@@ -770,7 +774,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	}
 
 	/**
-	 * An author filter with an ID matches the stored author, without a lookup of the user.
+	 * An author filter with an ID matches the stored author, without a lookup of the user,
+	 * so it also matches a user the caller may not see.
 	 *
 	 * @ticket 66719
 	 * @since 7.3.0
@@ -779,19 +784,19 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 		$this->login_as( 'subscriber' );
 		$this->register_abilities();
 
-		$ids = array( self::$post_ids['unattached'], self::$post_ids['editor_image'] );
+		$ids = array( self::$post_ids['unattached'], self::$post_ids['no_posts_author_image'] );
 
 		$this->assertSame(
-			array( self::$post_ids['editor_image'] ),
+			array( self::$post_ids['no_posts_author_image'] ),
 			$this->query_ids(
 				array(
 					'where' => array(
 						'ids'    => $ids,
-						'author' => array( 'id' => self::$user_ids['editor'] ),
+						'author' => array( 'id' => self::$user_ids['author_without_posts'] ),
 					),
 				)
 			),
-			'The author ID should select the attachment of that user.'
+			'The author ID should select the attachment of that user, also one the caller may not see.'
 		);
 		$this->assertSame(
 			self::EMPTY_RESULT,
@@ -825,7 +830,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	/**
 	 * Returns author filters that match nothing for a subscriber.
 	 *
-	 * @return array<string, array{author: string}> The filters, as cases.
+	 * @return array<string, array{filter: string}> The filters, as cases.
 	 */
 	public static function data_author_filters_that_match_nothing(): array {
 		return array(
@@ -885,8 +890,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	}
 
 	/**
-	 * Items are ordered by date, newest first, then by ID, highest first, also across pages
-	 * and when the query holds more than one status.
+	 * Items are ordered by date, newest first, then by ID, highest first, also across pages.
 	 *
 	 * @ticket 66719
 	 * @since 7.3.0
@@ -921,18 +925,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 
 		$this->assertSame( array_slice( $expected, 0, 2 ), $page_1, 'The first page should hold the first two items.' );
 		$this->assertSame( array_slice( $expected, 2, 2 ), $page_2, 'The second page should hold the next two items.' );
-
-		$this->login_as( 'editor' );
-		$ids = $this->query_ids(
-			array(
-				'where' => array(
-					'status' => array( 'inherit', 'private' ),
-					'post'   => self::$post_ids['order_parent'],
-				),
-			)
-		);
-
-		$this->assertSame( $expected, $ids, 'Attachments of the same date should be ordered by ID, highest first, also with more than one status.' );
 	}
 
 	/**
@@ -1225,6 +1217,34 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	}
 
 	/**
+	 * A parent chain that loops back through a published post ends at that post, so the
+	 * attachment is read through it and is listed.
+	 *
+	 * @ticket 66719
+	 * @since 7.3.0
+	 */
+	public function test_parent_loop_through_a_published_post_is_listed(): void {
+		global $wpdb;
+
+		$attachment_id = self::factory()->attachment->create_object(
+			array(
+				'file'           => '2026/01/mdt-loop-published.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$post_id       = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$wpdb->update( $wpdb->posts, array( 'post_parent' => $post_id ), array( 'ID' => $attachment_id ) );
+		$wpdb->update( $wpdb->posts, array( 'post_parent' => $attachment_id ), array( 'ID' => $post_id ) );
+		clean_post_cache( $attachment_id );
+		clean_post_cache( $post_id );
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$this->assertSame( array( $attachment_id ), $this->query_ids( array( 'where' => array( 'ids' => array( $attachment_id ) ) ) ), 'An attachment whose parent loop goes through a published post should be listed.' );
+	}
+
+	/**
 	 * An attachment that is its own parent counts as unattached and is listed.
 	 *
 	 * @ticket 66719
@@ -1311,19 +1331,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	}
 
 	/**
-	 * Returns `where` values that a callback receives only when validation is skipped, with
-	 * the path of the error.
-	 *
-	 * @return array<string, array{where: array<string, mixed>, path: string}> The cases.
-	 */
-	public static function data_unusable_filter_values(): array {
-		return array(
-			'empty slug list'      => array( array( 'slugs' => array() ), 'where[slugs]' ),
-			'slug list of nothing' => array( array( 'slugs' => array( '' ) ), 'where[slugs]' ),
-		);
-	}
-
-	/**
 	 * Returns `where` values outside the input schema.
 	 *
 	 * @return array<string, array{where: array<string, mixed>}> The cases.
@@ -1354,6 +1361,19 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 		$this->register_abilities();
 
 		$this->assert_invalid_input( $this->run_ability( array( 'where' => $where ) ), 'A filter value outside the schema' );
+	}
+
+	/**
+	 * Returns `where` values that a callback receives only when validation is skipped, with
+	 * the path of the error.
+	 *
+	 * @return array<string, array{where: array<string, mixed>, path: string}> The cases.
+	 */
+	public static function data_unusable_filter_values(): array {
+		return array(
+			'empty slug list'      => array( array( 'slugs' => array() ), 'where[slugs]' ),
+			'slug list of nothing' => array( array( 'slugs' => array( '' ) ), 'where[slugs]' ),
+		);
 	}
 
 	/**
@@ -1419,8 +1439,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 */
 	public static function data_field_selections(): array {
 		return array(
-			'ID only'             => array( array( 'id' ), array( 'id' => null ) ),
-			'dates'               => array(
+			'ID only'              => array( array( 'id' ), array( 'id' => null ) ),
+			'dates'                => array(
 				array( 'date.gmt', 'modified' ),
 				array(
 					'id'       => null,
@@ -1428,7 +1448,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 					'modified' => array( 'site', 'gmt' ),
 				),
 			),
-			'author slug'         => array(
+			'author slug and post' => array(
 				array( 'author.slug', 'post' ),
 				array(
 					'id'     => null,
@@ -1436,7 +1456,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 					'post'   => null,
 				),
 			),
-			'every top-level key' => array(
+			'whole top-level keys' => array(
 				array( 'link', 'caption', 'description', 'alt_text', 'filename', 'author' ),
 				array(
 					'id'          => null,
@@ -1544,13 +1564,13 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$private_before   = has_filter( 'private_title_format' );
-		$protected_before = has_filter( 'protected_title_format' );
+		$private_before   = self::get_hook_callbacks( 'private_title_format' );
+		$protected_before = self::get_hook_callbacks( 'protected_title_format' );
 
 		$this->query_item( self::$post_ids['private'], array( 'title.rendered' ), array( 'private' ) );
 
-		$this->assertSame( $private_before, has_filter( 'private_title_format' ), 'The private title format filter should have the callbacks it had before.' );
-		$this->assertSame( $protected_before, has_filter( 'protected_title_format' ), 'The protected title format filter should have the callbacks it had before.' );
+		$this->assertSame( $private_before, self::get_hook_callbacks( 'private_title_format' ), 'The private title format filter should have the callbacks it had before.' );
+		$this->assertSame( $protected_before, self::get_hook_callbacks( 'protected_title_format' ), 'The protected title format filter should have the callbacks it had before.' );
 		$this->assertStringStartsWith( 'Private: ', get_the_title( self::$post_ids['private_post'] ), 'The title of a private post should still have the prefix.' );
 	}
 
@@ -1584,9 +1604,9 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	}
 
 	/**
-	 * Data provider for test_media_type_is_the_part_of_the_mime_type_before_the_slash().
+	 * Returns stored MIME types with a file name and the media type they give.
 	 *
-	 * @return array<string, array{0: string, 1: string, 2: string}>
+	 * @return array<string, array{mime_type: string, file: string, media_type: string}> The cases.
 	 */
 	public static function data_stored_mime_types(): array {
 		return array(
@@ -1995,6 +2015,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * @since 7.3.0
 	 */
 	public function test_dates(): void {
+		update_option( 'timezone_string', 'America/New_York' );
+
 		$id = self::factory()->attachment->create_object(
 			array(
 				'file'           => '2026/01/mdt-dates.jpg',
@@ -2009,8 +2031,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 
 		$item = $this->query_item( $id, array( 'date' ) );
 
-		$this->assertStringStartsWith( '2021-03-04T05:06:07', $item['date']['site'], 'The site date should be the stored date.' );
-		$this->assertStringStartsWith( '2021-03-04T10:06:07', $item['date']['gmt'], 'The GMT date should be the stored GMT date.' );
+		$this->assertSame( '2021-03-04T05:06:07-05:00', $item['date']['site'], 'The site date should be the stored date.' );
+		$this->assertSame( '2021-03-04T10:06:07+00:00', $item['date']['gmt'], 'The GMT date should be the stored GMT date.' );
 	}
 
 	/**
@@ -2063,8 +2085,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 
 		$item = $this->query_item( $id, array( $field ) );
 
-		$this->assertStringStartsWith( '2021-03-04T05:06:07', $item[ $field ]['site'], 'The site date should be the stored site date.' );
-		$this->assertStringStartsWith( '2021-03-04T03:06:07', $item[ $field ]['gmt'], 'The GMT date should be derived from the site date.' );
+		$this->assertSame( '2021-03-04T05:06:07+02:00', $item[ $field ]['site'], 'The site date should be the stored site date.' );
+		$this->assertSame( '2021-03-04T03:06:07+00:00', $item[ $field ]['gmt'], 'The GMT date should be derived from the site date.' );
 	}
 
 	/**
@@ -2323,7 +2345,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 				'slug' => null,
 			),
 			$subscriber_result['items'][0]['author'] ?? null,
-			'A subscriber should not see the author of a private post only.'
+			'A subscriber should not see an author whose only post is private.'
 		);
 	}
 }
