@@ -180,7 +180,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 			),
 		);
 
-		$this->assertSame( $this->normalize_schema( $expected ), $this->normalize_schema( wp_get_ability( self::ABILITY )->get_input_schema() ) );
+		$this->assertSame( $this->normalize_schema( $expected ), $this->normalize_schema( wp_get_ability( self::ABILITY )->get_input_schema() ), 'The input schema should match.' );
 	}
 
 	/**
@@ -206,7 +206,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 			),
 		);
 
-		$this->assertSame( $this->normalize_schema( $expected ), $this->normalize_schema( wp_get_ability( self::ABILITY )->get_output_schema() ) );
+		$this->assertSame( $this->normalize_schema( $expected ), $this->normalize_schema( wp_get_ability( self::ABILITY )->get_output_schema() ), 'The output schema should match.' );
 	}
 
 	/**
@@ -300,7 +300,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 			'The content should be stored for the user before the call.'
 		);
 		$this->assertSame( array( 'outcome' => 'deleted' ), $this->run_ability( $this->delete_input( $user_id ) ), 'The user should be deleted.' );
-		$this->assertFalse( $this->user_row_exists( $user_id ), 'The user row should be gone.' );
+		$this->assert_user_gone( $user_id, 'Deleting without reassigning' );
 
 		$stored = $this->get_stored_post( $post_id );
 
@@ -393,7 +393,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 *
 	 * @param mixed $reassign        The reassign value; `missing`, `target` and `outsider`
 	 *                               stand for an ID of no user, the target and a user of
-	 *                               another site.
+	 *                               another site, and `absent` sends none.
 	 * @param bool  $skip_validation Whether to skip schema validation.
 	 */
 	public function test_refuses_an_unusable_reassign_value( $reassign, bool $skip_validation ): void {
@@ -409,6 +409,9 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		}
 
 		$input = $this->delete_input( $target['user'], $reassign );
+		if ( 'absent' === $reassign ) {
+			unset( $input['reassign'] );
+		}
 		if ( $skip_validation ) {
 			$this->skip_input_validation();
 		}
@@ -444,6 +447,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 			'the user being deleted'       => array( 'target', false ),
 			'zero, validation skipped'     => array( 0, true ),
 			'negative, validation skipped' => array( -1, true ),
+			'absent, validation skipped'   => array( 'absent', true ),
 		);
 
 		if ( is_multisite() ) {
@@ -451,28 +455,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		}
 
 		return $rows;
-	}
-
-	/**
-	 * With validation skipped, input without `reassign` gives the reassign error.
-	 *
-	 * @ticket 66720
-	 * @since 7.3.0
-	 */
-	public function test_refuses_a_missing_reassign_when_validation_is_skipped(): void {
-		$user_id = $this->create_target( 'uwtnoreassignkey' );
-
-		$this->skip_input_validation();
-		$this->login_as( 'manager' );
-		$this->register_abilities();
-
-		$input = $this->delete_input( $user_id );
-		unset( $input['reassign'] );
-
-		$before = $this->snapshot();
-
-		$this->assert_value_error( $this->run_ability( $input ), 'user_invalid_reassign', 'reassign', 'Deleting without reassign', self::ERRORS['user_invalid_reassign'][1] );
-		$this->assert_unchanged( $before, 'Deleting without reassign' );
 	}
 
 	/**
@@ -554,37 +536,23 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * The user and the capability are checked before `permanent`: a caller who cannot
-	 * delete the user, or a user that does not exist, gives its own error for the
-	 * unsupported value too.
+	 * The user is checked before `permanent`: a user that does not exist, or the caller
+	 * themself, gives its own error for the unsupported value too.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
 	 *
 	 * @dataProvider data_errors_before_permanent
 	 *
-	 * @param bool   $exists Whether the user to delete exists.
-	 * @param string $code   The expected error code.
+	 * @param bool   $own  Whether the user to delete is the caller, or else does not exist.
+	 * @param string $code The expected error code.
 	 */
-	public function test_checks_the_user_before_permanent( bool $exists, string $code ): void {
-		$user_id = $this->create_target( 'uwtpermanentorder' );
-
-		$input              = $this->delete_input( $exists ? $user_id : self::MISSING_ID );
+	public function test_checks_the_user_before_permanent( bool $own, string $code ): void {
+		$input              = $this->delete_input( $own ? self::$user_ids['manager'] : self::MISSING_ID );
 		$input['permanent'] = is_multisite();
 
 		$this->login_as( 'manager' );
 		$this->register_abilities();
-
-		if ( $exists ) {
-			add_filter(
-				'map_meta_cap',
-				static function ( array $caps, string $cap, int $caller_id, array $args ) use ( $user_id ): array {
-					return in_array( $cap, array( 'delete_user', 'remove_user' ), true ) && (int) ( $args[0] ?? 0 ) === $user_id ? array( 'do_not_allow' ) : $caps;
-				},
-				10,
-				4
-			);
-		}
 
 		$before = $this->snapshot();
 
@@ -595,17 +563,17 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	/**
 	 * Returns the errors that come before the `permanent` check.
 	 *
-	 * @return array<string, array{exists: bool, code: string}> Whether the user exists, and the error code.
+	 * @return array<string, array{own: bool, code: string}> Whether the user is the caller, and the error code.
 	 */
 	public static function data_errors_before_permanent(): array {
 		return array(
-			'a user that does not exist'       => array( false, 'user_not_found' ),
-			'a user the caller may not delete' => array( true, 'user_cannot_delete' ),
+			'a user that does not exist' => array( false, 'user_not_found' ),
+			'the caller'                 => array( true, 'user_cannot_delete' ),
 		);
 	}
 
 	/**
-	 * Input the schema refuses changes nothing.
+	 * Input that the schema refuses gets the schema error, and nothing changes.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
@@ -755,55 +723,38 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * The callback checks the capability again, with a status that tells a logged-out
-	 * caller apart.
+	 * A filter that grants the permission check lets a caller without the capability
+	 * delete the user, since the execute callback does not check the capability again.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
-	 *
-	 * @dataProvider data_callers_behind_the_gate
-	 *
-	 * @param string $caller The caller, as a fixture name, or an empty string to log out.
 	 */
-	public function test_checks_the_capability_again( string $caller ): void {
-		$user_id   = $this->create_target( 'uwtgateagain' );
-		$callbacks = $this->get_ability_callbacks();
-		$this->login_as( $caller );
+	public function test_a_filter_can_grant_the_permission_check(): void {
+		$user_id = $this->create_target( 'uwtgranted' );
 
-		$before = $this->snapshot();
+		add_filter( 'wp_ability_permission_result', '__return_true' );
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
 
-		$this->assert_core_error( $callbacks['execute_callback']( $this->delete_input( $user_id ) ), 'user_cannot_delete', 'Deleting behind the gate' );
-		$this->assert_unchanged( $before, 'Deleting behind the gate' );
+		$this->assertSame( $this->get_success_output(), $this->run_ability( $this->delete_input( $user_id ) ), 'Deleting with a granted permission check should succeed.' );
+		$this->assert_user_gone( $user_id, 'Deleting with a granted permission check' );
 	}
 
 	/**
-	 * Returns callers who reach the callback without the capability.
-	 *
-	 * @return array<string, array{caller: string}> The caller.
-	 */
-	public static function data_callers_behind_the_gate(): array {
-		return array(
-			'subscriber' => array( 'subscriber' ),
-			'logged out' => array( '' ),
-		);
-	}
-
-	/**
-	 * The callback checks the capability to delete users apart from the capability on
-	 * the target: a caller granted only the capability on the target is refused.
+	 * The permission check needs the capability to delete users apart from the capability
+	 * on the target: a caller granted only the capability on the target is refused.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
 	 */
 	public function test_checks_the_capability_apart_from_the_one_on_the_user(): void {
-		$target    = $this->create_target_with_content( 'uwtgrantedtarget' );
-		$user_id   = $target['user'];
-		$callbacks = $this->get_ability_callbacks();
+		$target  = $this->create_target_with_content( 'uwtgrantedtarget' );
+		$user_id = $target['user'];
 
 		add_filter(
 			'map_meta_cap',
 			static function ( array $caps, string $cap, int $caller_id, array $args ) use ( $user_id ): array {
-				if ( ( is_multisite() ? 'remove_user' : 'delete_user' ) === $cap && (int) ( $args[0] ?? 0 ) === $user_id ) {
+				if ( in_array( $cap, array( 'delete_user', 'remove_user' ), true ) && (int) ( $args[0] ?? 0 ) === $user_id ) {
 					return array( 'exist' );
 				}
 
@@ -814,13 +765,14 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		);
 
 		$this->login_as( 'subscriber' );
+		$this->register_abilities();
 
 		$this->assertTrue( current_user_can( is_multisite() ? 'remove_user' : 'delete_user', $user_id ), 'The subscriber should hold the capability on the target.' );
 		$this->assertFalse( current_user_can( is_multisite() ? 'remove_users' : 'delete_users' ), 'The subscriber should not hold the capability to delete users.' );
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error( $callbacks['execute_callback']( $this->delete_input( $user_id ) ), 'user_cannot_delete', 'Deleting with the capability on the target only' );
+		$this->assert_refused( $this->run_ability( $this->delete_input( $user_id ) ), 'Deleting with the capability on the target only' );
 		$this->assert_unchanged( $before, 'Deleting with the capability on the target only' );
 		$this->assertTrue( is_multisite() ? is_user_member_of_blog( $user_id, get_current_blog_id() ) : $this->user_row_exists( $user_id ), 'The target should stay.' );
 		$this->assertSame( 'publish', $this->get_stored_post( $target['post'] )['status'] ?? null, 'The post should not be trashed.' );
@@ -878,71 +830,67 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error( $this->run_ability( $this->delete_input( $user_id ) ), 'user_cannot_delete', 'Deleting a user the capability filter protects' );
+		$this->assert_refused( $this->run_ability( $this->delete_input( $user_id ) ), 'Deleting a user the capability filter protects' );
 		$this->assert_unchanged( $before, 'Deleting a user the capability filter protects' );
 	}
 
 	/**
-	 * On a single site the last administrator may delete themself.
+	 * Nobody deletes themself, or on multisite removes themself from the site, also the
+	 * last administrator of a single site and a super admin.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
-	 *
-	 * @group ms-excluded
 	 */
-	public function test_last_administrator_deletes_themself(): void {
-		( new WP_User( 1 ) )->set_role( 'editor' );
-		( new WP_User( self::$user_ids['administrator'] ) )->set_role( 'editor' );
+	public function test_refuses_deleting_yourself(): void {
+		$user_id = self::$user_ids['manager'];
+
+		if ( ! is_multisite() ) {
+			( new WP_User( 1 ) )->set_role( 'editor' );
+			( new WP_User( self::$user_ids['administrator'] ) )->set_role( 'editor' );
+
+			$this->assertSame(
+				array( $user_id ),
+				array_map(
+					'intval',
+					get_users(
+						array(
+							'role'   => 'administrator',
+							'fields' => 'ID',
+						)
+					)
+				),
+				'The caller should be the only administrator.'
+			);
+		}
 
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
-		$this->assertSame( array( 'outcome' => 'deleted' ), $this->run_ability( $this->delete_input( self::$user_ids['manager'] ) ), 'The administrator should delete themself.' );
-		$this->assertFalse( $this->user_row_exists( self::$user_ids['manager'] ), 'The administrator should be deleted.' );
+		$this->assertTrue( current_user_can( is_multisite() ? 'remove_user' : 'delete_user', $user_id ), 'The caller should hold the capability on themself.' );
+
+		$before = $this->snapshot();
+
+		$this->assert_core_error( $this->run_ability( $this->delete_input( $user_id ) ), 'user_cannot_delete', 'Deleting yourself' );
+		$this->assert_unchanged( $before, 'Deleting yourself' );
 	}
 
 	/**
-	 * On multisite only a super admin may remove themself from the site.
+	 * On multisite a site administrator, who has no `remove_user` on themself, is refused
+	 * by the permission check.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
 	 *
 	 * @group ms-required
-	 *
-	 * @dataProvider data_callers_removing_themselves
-	 *
-	 * @param string $caller  The caller, as a fixture name.
-	 * @param bool   $allowed Whether the caller may remove themself.
 	 */
-	public function test_removing_yourself_on_multisite( string $caller, bool $allowed ): void {
-		$user_id = self::$user_ids[ $caller ];
-
-		$this->login_as( $caller );
+	public function test_site_administrator_cannot_remove_themself(): void {
+		$this->login_as( 'administrator' );
 		$this->register_abilities();
 
 		$before = $this->snapshot();
-		$result = $this->run_ability( $this->delete_input( $user_id ) );
 
-		if ( $allowed ) {
-			$this->assertSame( array( 'outcome' => 'removed' ), $result, 'The super admin should remove themself.' );
-			$this->assert_user_gone( $user_id, 'A super admin removing themself' );
-		} else {
-			$this->assert_core_error( $result, 'user_cannot_delete', 'A site administrator removing themself' );
-			$this->assert_unchanged( $before, 'A site administrator removing themself' );
-		}
-	}
-
-	/**
-	 * Returns callers who remove themselves.
-	 *
-	 * @return array<string, array{caller: string, allowed: bool}> The caller, and whether
-	 *                                                             they may.
-	 */
-	public static function data_callers_removing_themselves(): array {
-		return array(
-			'site administrator' => array( 'administrator', false ),
-			'super admin'        => array( 'manager', true ),
-		);
+		$this->assert_refused( $this->run_ability( $this->delete_input( self::$user_ids['administrator'] ) ), 'A site administrator removing themself' );
+		$this->assert_unchanged( $before, 'A site administrator removing themself' );
 	}
 
 	/**
