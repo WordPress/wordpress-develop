@@ -105,7 +105,7 @@
 			'wp-url',
 			'wp-warning'
 		),
-		'version' => 'f9a3114894c529a215ac'
+		'version' => '6bae28fea112b43c366c'
 	),
 	'block-library.js' => array(
 		'dependencies' => array(
@@ -151,7 +151,7 @@
 				'import' => 'dynamic'
 			)
 		),
-		'version' => '8118001470fde50b42fe'
+		'version' => '9ad7f7e62e9fbecbab34'
 	),
 	'block-serialization-default-parser.js' => array(
 		'dependencies' => array(
@@ -282,7 +282,7 @@
 			'wp-url',
 			'wp-warning'
 		),
-		'version' => '089f1cc441f999d491af'
+		'version' => '26d8066a55a711f6eed8'
 	),
 	'customize-widgets.js' => array(
 		'dependencies' => array(
@@ -549,7 +549,7 @@
 				'import' => 'static'
 			)
 		),
-		'version' => '3427e50f718f7602341b'
+		'version' => 'd869cc12aa2861685c88'
 	),
 	'element.js' => array(
 		'dependencies' => array(
@@ -670,7 +670,7 @@
 			'wp-url',
 			'wp-warning'
 		),
-		'version' => 'd91937a9b82062da49eb'
+		'version' => '5ef0448131de57454ed0'
 	),
 	'notices.js' => array(
 		'dependencies' => array(

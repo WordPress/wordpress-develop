@@ -162,6 +162,25 @@ class Tests_Abilities_API_WpRegisterCoreUsersAbility extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Sets the public and private profile fields of the public author.
+	 *
+	 * The values are rolled back with the test transaction.
+	 */
+	private function set_public_author_profile_fields(): void {
+		wp_update_user(
+			array(
+				'ID'          => self::$fixture_ids['public_author'],
+				'description' => 'A public biography.',
+				'user_url'    => 'https://example.org/author',
+				'first_name'  => 'Private',
+				'last_name'   => 'Person',
+				'nickname'    => 'hidden-nickname',
+				'locale'      => 'de_DE',
+			)
+		);
+	}
+
+	/**
 	 * Registers the core/users-query ability inside a faked init action.
 	 *
 	 * @since 7.2.0
@@ -292,6 +311,8 @@ class Tests_Abilities_API_WpRegisterCoreUsersAbility extends WP_UnitTestCase {
 		}
 
 		$this->assertSame( 1, $where['properties']['ids']['items']['minimum'], 'The ids option should contain positive user IDs.' );
+		$this->assertSame( 1, $where['properties']['slugs']['items']['minLength'], 'The slugs option should not contain an empty slug.' );
+		$this->assertSame( 1, $where['properties']['usernames']['items']['minLength'], 'The usernames option should not contain an empty username.' );
 
 		$roles = $where['properties']['roles'];
 
@@ -538,25 +559,32 @@ class Tests_Abilities_API_WpRegisterCoreUsersAbility extends WP_UnitTestCase {
 	 * filter at all.
 	 *
 	 * @ticket 64657
+	 * @ticket 66549
 	 */
 	public function test_visible_current_user_reads_their_own_sensitive_fields(): void {
+		$this->set_public_author_profile_fields();
 		wp_set_current_user( self::$fixture_ids['public_author'] );
 		$this->register_ability();
 
 		$ability = wp_get_ability( 'core/users-query' );
+		$fields  = array( 'id', 'email', 'username', 'first_name', 'last_name', 'nickname', 'locale', 'registered', 'roles' );
 
 		$result = $ability->execute(
 			array(
 				'where'  => array( 'ids' => array( self::$fixture_ids['public_author'] ) ),
-				'fields' => array( 'id', 'email', 'username', 'roles' ),
+				'fields' => $fields,
 			)
 		);
 
 		$this->assertIsArray( $result, 'A user should be able to read themselves by ID.' );
-		$this->assertSameSets( array( 'id', 'email', 'username', 'roles' ), array_keys( $result['items'][0] ), 'The current user should receive only the requested fields.' );
+		$this->assertSameSets( $fields, array_keys( $result['items'][0] ), 'The current user should receive only the requested fields.' );
 		$this->assertSame( self::$fixture_ids['public_author'], $result['items'][0]['id'], 'The ID lookup should return the current user.' );
 		$this->assertSame( 'core-users-ability-author@example.com', $result['items'][0]['email'], 'The current user should receive their own email.' );
 		$this->assertSame( 'core_users_ability_author', $result['items'][0]['username'], 'The current user should receive their own username.' );
+		$this->assertSame( 'Private', $result['items'][0]['first_name'], 'The current user should receive their own first name.' );
+		$this->assertSame( 'Person', $result['items'][0]['last_name'], 'The current user should receive their own last name.' );
+		$this->assertSame( 'hidden-nickname', $result['items'][0]['nickname'], 'The current user should receive their own nickname.' );
+		$this->assertSame( 'de_DE', $result['items'][0]['locale'], 'The current user should receive their own locale.' );
 		$this->assertContains( 'author', $result['items'][0]['roles'], 'The current user should receive their own roles.' );
 
 		$result = $ability->execute( array( 'where' => array( 'email' => 'core-users-ability-author@example.com' ) ) );
@@ -1607,6 +1635,103 @@ class Tests_Abilities_API_WpRegisterCoreUsersAbility extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A slug or username list that holds an empty string fails schema validation, even next
+	 * to a value that names a user.
+	 *
+	 * @ticket 64657
+	 *
+	 * @dataProvider data_identifier_lists_with_an_empty_string
+	 *
+	 * @param string   $filter The `where` filter.
+	 * @param string[] $values The values given for the filter.
+	 */
+	public function test_identifier_list_with_an_empty_string_fails_schema_validation( string $filter, array $values ): void {
+		wp_set_current_user( self::$fixture_ids['administrator'] );
+		$this->register_ability();
+
+		$result = wp_get_ability( 'core/users-query' )->execute( array( 'where' => array( $filter => $values ) ) );
+
+		$this->assertWPError( $result, sprintf( 'An empty string in the %s filter should fail the request.', $filter ) );
+		$this->assertSame( 'ability_invalid_input', $result->get_error_code(), sprintf( 'An empty string in the %s filter should fail schema validation.', $filter ) );
+	}
+
+	/**
+	 * Data provider for slug and username lists that hold an empty string.
+	 *
+	 * @return array<string, array{0: string, 1: string[]}>
+	 */
+	public static function data_identifier_lists_with_an_empty_string(): array {
+		return array(
+			'empty slug'               => array( 'slugs', array( '' ) ),
+			'empty and valid slug'     => array( 'slugs', array( '', 'core-users-ability-admin' ) ),
+			'empty username'           => array( 'usernames', array( '' ) ),
+			'empty and valid username' => array( 'usernames', array( '', 'core_users_ability_admin' ) ),
+		);
+	}
+
+	/**
+	 * A slug or username made only of whitespace passes schema validation but names no user,
+	 * so it is dropped: a list that holds only such a value fails as an invalid filter, and
+	 * one next to a value that names a user still returns that user.
+	 *
+	 * @ticket 64657
+	 *
+	 * @dataProvider data_slug_and_username_filters
+	 *
+	 * @param string $filter The `where` filter.
+	 * @param string $value  A value of the filter that names the administrator.
+	 */
+	public function test_whitespace_only_identifier_is_dropped( string $filter, string $value ): void {
+		wp_set_current_user( self::$fixture_ids['administrator'] );
+		$this->register_ability();
+
+		$ability = wp_get_ability( 'core/users-query' );
+
+		$result = $ability->execute( array( 'where' => array( $filter => array( ' ' ) ) ) );
+
+		$this->assertWPError( $result, sprintf( 'A list of %s holding only a whitespace-only string should fail the request.', $filter ) );
+		$this->assertSame( 'users_invalid_filter', $result->get_error_code(), sprintf( 'A list of %s holding only a whitespace-only string should fail closed as an invalid filter.', $filter ) );
+		$this->assertSame(
+			array( 'where[' . $filter . ']' => $result->get_error_message() ),
+			$result->get_error_data()['params'],
+			sprintf( 'The error data should map the list of %s holding only a whitespace-only string to the error message.', $filter )
+		);
+
+		$result = $ability->execute(
+			array(
+				'where'  => array( $filter => array( ' ', $value ) ),
+				'fields' => array( 'id' ),
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'items'      => array(
+					array( 'id' => self::$fixture_ids['administrator'] ),
+				),
+				'pagination' => array(
+					'total'       => 1,
+					'total_pages' => 1,
+				),
+			),
+			$result,
+			sprintf( 'A valid identifier alongside a whitespace-only string in the list of %s should still return the matching user.', $filter )
+		);
+	}
+
+	/**
+	 * Data provider for the slug and username filters, each with a value that names the administrator.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function data_slug_and_username_filters(): array {
+		return array(
+			'slugs'     => array( 'slugs', 'core-users-ability-admin' ),
+			'usernames' => array( 'usernames', 'core_users_ability_admin' ),
+		);
+	}
+
+	/**
 	 * Filters and pagination values at the root fail schema validation.
 	 *
 	 * The root only accepts `where`, `fields` and `pagination`. A filter or a page given
@@ -1766,6 +1891,7 @@ class Tests_Abilities_API_WpRegisterCoreUsersAbility extends WP_UnitTestCase {
 	 * Field visibility for another public author matches the current user's role.
 	 *
 	 * @ticket 64657
+	 * @ticket 66549
 	 *
 	 * @dataProvider data_roles_for_another_public_author_field_visibility
 	 *
@@ -1774,23 +1900,32 @@ class Tests_Abilities_API_WpRegisterCoreUsersAbility extends WP_UnitTestCase {
 	 * @param bool   $can_view_roles     Whether the role can view another user's roles.
 	 */
 	public function test_roles_have_expected_field_visibility_for_another_public_author( string $role, bool $can_view_sensitive, bool $can_view_roles ): void {
+		$this->set_public_author_profile_fields();
 		wp_set_current_user( self::$fixture_ids[ $role ] );
 		$this->register_ability();
+
+		$sensitive_fields = array( 'username', 'email', 'first_name', 'last_name', 'nickname', 'locale', 'registered' );
 
 		$result = wp_get_ability( 'core/users-query' )->execute(
 			array(
 				'where'  => array( 'ids' => array( self::$fixture_ids['public_author'] ) ),
-				'fields' => array( 'id', 'email', 'roles' ),
+				'fields' => array_merge( array( 'id', 'description', 'url', 'roles' ), $sensitive_fields ),
 			)
 		);
 
 		$this->assertIsArray( $result, sprintf( 'The %s role should be able to execute a public-author lookup.', $role ) );
 		$this->assertSame( self::$fixture_ids['public_author'], $result['items'][0]['id'], sprintf( 'The %s role should receive the requested public author.', $role ) );
-		$this->assertSame( $can_view_sensitive, array_key_exists( 'email', $result['items'][0] ), sprintf( 'The %s role email visibility should match expectations.', $role ) );
+		$this->assertSame( 'A public biography.', $result['items'][0]['description'], sprintf( 'The %s role should receive the public description.', $role ) );
+		$this->assertSame( 'https://example.org/author', $result['items'][0]['url'], sprintf( 'The %s role should receive the public URL.', $role ) );
+		foreach ( $sensitive_fields as $field ) {
+			$this->assertSame( $can_view_sensitive, array_key_exists( $field, $result['items'][0] ), sprintf( 'The %1$s role %2$s visibility should match expectations.', $role, $field ) );
+		}
 		$this->assertSame( $can_view_roles, array_key_exists( 'roles', $result['items'][0] ), sprintf( 'The %s role roles visibility should match expectations.', $role ) );
 
 		if ( $can_view_sensitive ) {
 			$this->assertSame( 'core-users-ability-author@example.com', $result['items'][0]['email'], sprintf( 'The %s role should receive the public author email when allowed.', $role ) );
+			$this->assertSame( 'Private', $result['items'][0]['first_name'], sprintf( 'The %s role should receive the public author first name when allowed.', $role ) );
+			$this->assertSame( 'hidden-nickname', $result['items'][0]['nickname'], sprintf( 'The %s role should receive the public author nickname when allowed.', $role ) );
 		}
 
 		if ( ! $can_view_roles ) {
