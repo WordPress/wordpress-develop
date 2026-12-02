@@ -6287,7 +6287,11 @@ function _wp_encode_field_values_for_database( $data, $table, $fields ) {
 			continue;
 		}
 
-		$charset        = $wpdb->get_col_charset( $table, $field );
+		$charset = $wpdb->get_col_charset( $table, $field );
+		if ( ! is_string( $charset ) ) {
+			continue;
+		}
+
 		$data[ $field ] = _wp_escape_html_for_mysql_charset( $charset, $data[ $field ] );
 	}
 
