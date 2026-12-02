@@ -341,7 +341,7 @@ class Tests_Abilities_API_WpRegisterAbility extends WP_UnitTestCase {
 		);
 		$this->assertSame( 'ability_invalid_input', $actual->get_error_code() );
 		$this->assertSame(
-			'Ability "test/add-numbers" has invalid input. Reason: unknown is not a valid property of Object.',
+			'Ability "test/add-numbers" has invalid input. Reason: unknown is not a valid property of input.',
 			$actual->get_error_message()
 		);
 	}
@@ -401,7 +401,7 @@ class Tests_Abilities_API_WpRegisterAbility extends WP_UnitTestCase {
 		);
 		$this->assertSame( 'ability_invalid_input', $actual->get_error_code() );
 		$this->assertSame(
-			'Ability "test/add-numbers" has invalid input. Reason: unknown is not a valid property of Object.',
+			'Ability "test/add-numbers" has invalid input. Reason: unknown is not a valid property of input.',
 			$actual->get_error_message()
 		);
 	}
