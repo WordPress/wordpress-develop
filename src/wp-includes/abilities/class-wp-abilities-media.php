@@ -943,7 +943,7 @@ final class WP_Abilities_Media {
 						);
 					}
 
-					// Intentionally strict: the author must be an existing user who belongs to this site.
+					// The author must be an existing user who belongs to this site.
 					if ( ! get_userdata( $author_id ) || ( is_multisite() && ! is_user_member_of_blog( $author_id ) ) ) {
 						return $this->invalid_param_error( 'media_invalid_attribute', 'data[author]', __( 'Invalid author ID.' ) );
 					}
