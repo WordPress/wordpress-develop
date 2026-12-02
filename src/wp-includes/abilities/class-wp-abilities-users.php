@@ -671,18 +671,18 @@ final class WP_Abilities_Users {
 		}
 
 		// The caller states whether the delete is final, and only the value the site supports is taken.
-		$permanent = true === ( $input['permanent'] ?? false );
+		$permanent = ! empty( $input['permanent'] );
 		if ( is_multisite() && $permanent ) {
 			return new WP_Error(
 				'user_delete_not_supported',
-				__( 'Users cannot be deleted on multisite. Set "permanent" to false to remove the user from the current site.' ),
+				__( 'Users cannot be deleted on multisite. Set `permanent` to false to remove the user from the current site.' ),
 				array( 'status' => 501 )
 			);
 		}
 		if ( ! is_multisite() && ! $permanent ) {
 			return new WP_Error(
 				'user_trash_not_supported',
-				__( 'Users do not support trashing. Set "permanent" to true to delete the user.' ),
+				__( 'Users do not support trashing. Set `permanent` to true to delete the user.' ),
 				array( 'status' => 501 )
 			);
 		}

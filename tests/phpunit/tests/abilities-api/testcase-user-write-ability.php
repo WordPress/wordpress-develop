@@ -113,8 +113,8 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 		'user_cannot_assign_role'   => array( 403, 'Sorry, you are not allowed to give users that role.' ),
 		'user_cannot_delete'        => array( 403, 'Sorry, you are not allowed to delete this user.' ),
 		'user_invalid_reassign'     => array( 400, 'Invalid user ID for reassignment.' ),
-		'user_trash_not_supported'  => array( 501, 'Users do not support trashing. Set "permanent" to true to delete the user.' ),
-		'user_delete_not_supported' => array( 501, 'Users cannot be deleted on multisite. Set "permanent" to false to remove the user from the current site.' ),
+		'user_trash_not_supported'  => array( 501, 'Users do not support trashing. Set `permanent` to true to delete the user.' ),
+		'user_delete_not_supported' => array( 501, 'Users cannot be deleted on multisite. Set `permanent` to false to remove the user from the current site.' ),
 		'user_create_failed'        => array( 500, 'Error creating new user.' ),
 		'user_delete_failed'        => array( 500, 'The user cannot be deleted.' ),
 	);
