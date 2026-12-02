@@ -2124,18 +2124,26 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 
 						if ( $is_special_atomic_element ) {
 							if ( 'TITLE' === $token_name || 'TEXTAREA' === $token_name ) {
-								/*
-								 * RCDATA nodes can be safely escaped, but this must be
-								 * done after enqueuing the update to avoid double-escaping.
-								 */
-								$tag_maker->set_modifiable_text( $text );
-								$tag_maker->lexical_updates['modifiable text']->text = strtr(
-									$tag_maker->lexical_updates['modifiable text']->text,
+								// Extract the raw text span via temporarily modifying the modifiable text.
+								$this->set_modifiable_text( '' );
+								$raw_text_bounds = $this->lexical_updates['modifiable text'];
+								unset( $this->lexical_updates['modifiable text'] );
+
+								$normalized_text = self::normalize_text( 'data', $this->html, $raw_text_bounds->start, $raw_text_bounds->length );
+								$normalized_text = strtr(
+									$normalized_text,
 									array(
 										"\x00" => "\u{FFFD}",
 										"\r"   => '&#xD;',
 									)
 								);
+
+								/*
+								 * RCDATA nodes can be safely escaped, but this must be
+								 * done after enqueuing the update to avoid double-escaping.
+								 */
+								$tag_maker->set_modifiable_text( '' );
+								$tag_maker->lexical_updates['modifiable text']->text = $normalized_text;
 							} elseif ( ! self::contains_a_block_delimiter( $text ) ) {
 								// Other nodes not containing a block delimiter are safe.
 								$tag_maker->set_modifiable_text( $text );
