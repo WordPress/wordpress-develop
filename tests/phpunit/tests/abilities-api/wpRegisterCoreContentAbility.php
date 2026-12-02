@@ -2,6 +2,8 @@
 
 declare( strict_types=1 );
 
+require_once __DIR__ . '/testcase-content-ability.php';
+
 /**
  * Tests for the core/content-query ability shipped with the Abilities API.
  *
@@ -9,7 +11,7 @@ declare( strict_types=1 );
  *
  * @group abilities-api
  */
-class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
+class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Content_UnitTestCase {
 
 	/**
 	 * Globals that rendering a post changes: the global post and the globals that
@@ -135,58 +137,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Sets up the content ability category for each test.
-	 *
-	 * @since 7.2.0
-	 */
-	public function set_up(): void {
-		parent::set_up();
-
-		if ( wp_has_ability( 'core/content-query' ) ) {
-			wp_unregister_ability( 'core/content-query' );
-		}
-
-		if ( ! wp_has_ability_category( 'content' ) ) {
-			global $wp_current_filter;
-			$wp_current_filter[] = 'wp_abilities_api_categories_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Faking the action context to register within it.
-			wp_register_ability_category(
-				'content',
-				array(
-					'label'       => 'Content',
-					'description' => 'Content.',
-				)
-			);
-		}
-	}
-
-	/**
-	 * Removes the ability and its category, and resets the post types, after each test.
-	 *
-	 * @since 7.2.0
-	 */
-	public function tear_down(): void {
-		if ( wp_has_ability( 'core/content-query' ) ) {
-			wp_unregister_ability( 'core/content-query' );
-		}
-
-		if ( wp_has_ability_category( 'content' ) ) {
-			wp_unregister_ability_category( 'content' );
-		}
-
-		/*
-		 * Keep this reset even though the parent set_up() also resets the post types. A test
-		 * may turn off `show_in_abilities` on `post` and `page`, and the next class's
-		 * wpSetUpBeforeClass() runs before the next set_up(). A class that registers the core
-		 * abilities there, such as Tests_REST_API_WpRestAbilitiesContentController, would then
-		 * register no content ability, and all of its tests would fail.
-		 */
-		$this->reset_post_types();
-
-		parent::tear_down();
-	}
-
-	/**
-	 * Registers the core/content-query ability inside a faked init action.
+	 * Registers the content abilities inside a faked init action.
 	 *
 	 * @since 7.2.0
 	 */
@@ -197,7 +148,8 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Registers the core/content-query ability and returns the callbacks it was registered with.
+	 * Registers the content abilities and returns the callbacks core/content-query was
+	 * registered with.
 	 *
 	 * The callbacks call private methods, so tests that skip input validation or the
 	 * permission check capture them from the registration arguments.
@@ -356,7 +308,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertTrue( $status['uniqueItems'], 'The status filter should reject duplicate statuses.' );
 		$this->assertSame( 1, $status['minItems'], 'The status filter should require at least one status.' );
 		$this->assertSame( 'string', $status['items']['type'], 'The status filter should contain status names.' );
-		$this->assertSameSets( array_values( get_post_stati( array( 'internal' => false ) ) ), $status['items']['enum'], 'The status filter should expose the statuses that are not internal.' );
+		$this->assertSame( array_merge( array_values( get_post_stati( array( 'internal' => false ) ) ), array( 'trash' ) ), $status['items']['enum'], 'The status filter should expose the statuses that are not internal, then trash.' );
 
 		$author = $where['properties']['author'];
 
@@ -407,6 +359,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 				'author.name',
 				'author.slug',
 				'parent',
+				'featured_media',
 			),
 			$fields['items']['enum'],
 			'The fields enum should list every field, each followed by the paths of its sub-fields.'
@@ -720,18 +673,19 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertFalse( $post_schema['additionalProperties'], 'Returned posts should not allow unknown properties.' );
 		$this->assertSame(
 			array(
-				'id'       => 'integer',
-				'type'     => 'string',
-				'status'   => 'string',
-				'date'     => 'object',
-				'modified' => 'object',
-				'slug'     => 'string',
-				'link'     => 'string',
-				'title'    => 'object',
-				'excerpt'  => 'object',
-				'content'  => 'object',
-				'author'   => 'object',
-				'parent'   => 'integer',
+				'id'             => 'integer',
+				'type'           => 'string',
+				'status'         => 'string',
+				'date'           => 'object',
+				'modified'       => 'object',
+				'slug'           => 'string',
+				'link'           => 'string',
+				'title'          => 'object',
+				'excerpt'        => 'object',
+				'content'        => 'object',
+				'author'         => 'object',
+				'parent'         => 'integer',
+				'featured_media' => 'integer',
 			),
 			wp_list_pluck( $post_schema['properties'], 'type' ),
 			'The post schema should describe each post property with its type, in order.'
@@ -935,6 +889,26 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$ids    = wp_list_pluck( $result['items'], 'id' );
 
 		$this->assertContains( $post_id, $ids, 'The custom post type should be queryable through the content ability.' );
+	}
+
+	/**
+	 * Attachments are not exposed by the content ability, although their post type has
+	 * `show_in_abilities` on: the media abilities handle them.
+	 *
+	 * @ticket 66719
+	 * @since 7.3.0
+	 */
+	public function test_does_not_expose_attachments(): void {
+		$this->assertTrue( get_post_type_object( 'attachment' )->show_in_abilities, 'The attachment post type should have show_in_abilities on.' );
+
+		$this->login_as( 'administrator' );
+		$this->register_ability();
+
+		$ability = wp_get_ability( 'core/content-query' );
+		$enum    = $ability->get_input_schema()['properties']['where']['properties']['type']['enum'];
+
+		$this->assertNotContains( 'attachment', $enum, 'The attachment post type should not appear in the post type enum.' );
+		$this->assertFalse( $ability->check_permissions( array( 'where' => array( 'type' => 'attachment' ) ) ), 'A query of attachments should be refused.' );
 	}
 
 	/**
@@ -2859,7 +2833,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 				'public'            => true,
 				'hierarchical'      => true,
 				'show_in_abilities' => true,
-				'supports'          => array( 'title', 'editor', 'author', 'excerpt' ),
+				'supports'          => array( 'title', 'editor', 'author', 'excerpt', 'thumbnail' ),
 			)
 		);
 
@@ -2889,7 +2863,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertSame( array( 'raw', 'protected' ), array_keys( $result['items'][0]['content'] ), 'Keys inside an object should follow the fields order.' );
 
 		// Every top-level field of the fields enum, in its order.
-		$top_level_fields = array( 'id', 'type', 'status', 'date', 'modified', 'slug', 'link', 'title', 'excerpt', 'content', 'author', 'parent' );
+		$top_level_fields = array( 'id', 'type', 'status', 'date', 'modified', 'slug', 'link', 'title', 'excerpt', 'content', 'author', 'parent', 'featured_media' );
 
 		$every_field = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -2990,9 +2964,9 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns statuses that are neither publicly viewable nor `private`: a draft, a public status
-	 * that is not viewable, and a custom status flagged private, which WP_Query does not narrow
-	 * to the current user's own posts as it does `private`.
+	 * Returns statuses that are neither publicly viewable nor `private`: a draft, the Trash, a
+	 * public status that is not viewable, and a custom status flagged private, which WP_Query does
+	 * not narrow to the current user's own posts as it does `private`.
 	 *
 	 * @return array<string, array{status: string}> Status test cases.
 	 */
@@ -3000,6 +2974,9 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		return array(
 			'draft'                         => array(
 				'status' => 'draft',
+			),
+			'trash'                         => array(
+				'status' => 'trash',
 			),
 			'public status, not viewable'   => array(
 				'status' => 'public_hidden',
@@ -3014,6 +2991,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 * Subscribers cannot request posts in a status that requires edit access.
 	 *
 	 * @ticket 66268
+	 * @ticket 66706
 	 * @dataProvider data_statuses_that_require_edit_access
 	 * @since 7.2.0
 	 *
@@ -3564,46 +3542,71 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A query by ID without a status does not cover the internal `trash` status, even for a
-	 * role that can edit the trashed post.
+	 * Returns how a query without a status names a trashed post, by ID or by slug, and a role
+	 * that can edit that post.
 	 *
-	 * The default statuses with IDs are the statuses that are not internal, so the query
-	 * neither returns nor counts the trashed post. The post is named by ID, since trashing a
-	 * post renames its slug.
+	 * @return array<string, array{filter: string, role: string}> Query test cases.
+	 */
+	public static function data_queries_without_a_status(): array {
+		return array(
+			'IDs, administrator'   => array(
+				'filter' => 'ids',
+				'role'   => 'administrator',
+			),
+			'IDs, editor'          => array(
+				'filter' => 'ids',
+				'role'   => 'editor',
+			),
+			'slugs, administrator' => array(
+				'filter' => 'slugs',
+				'role'   => 'administrator',
+			),
+			'slugs, editor'        => array(
+				'filter' => 'slugs',
+				'role'   => 'editor',
+			),
+		);
+	}
+
+	/**
+	 * A query without a status that lists IDs or slugs does not cover the internal `trash`
+	 * status, even for a role that can edit the trashed post.
+	 *
+	 * The default statuses with IDs or slugs are the statuses that are not internal, so the query
+	 * neither returns nor counts the trashed post.
 	 *
 	 * @ticket 66268
-	 * @dataProvider data_roles_with_edit_access_to_other_users_posts
+	 * @ticket 66706
+	 * @dataProvider data_queries_without_a_status
 	 * @since 7.2.0
+	 * @since 7.3.0 Covers queries by slug.
 	 *
-	 * @param string $role The role to query as.
+	 * @param string $filter The filter that names the trashed post, `ids` or `slugs`.
+	 * @param string $role   The role to query as.
 	 */
-	public function test_ids_without_a_status_do_not_cover_trashed_posts( string $role ): void {
-		$post_id = self::factory()->post->create(
-			array(
-				'post_author' => self::$user_ids['author'],
-				'post_status' => 'publish',
-			)
-		);
-		wp_trash_post( $post_id );
-
-		$this->assertSame( 'trash', get_post_status( $post_id ), 'Precondition: the post should be in the trash.' );
+	public function test_query_without_a_status_does_not_cover_trashed_posts( string $filter, string $role ): void {
+		$post_id = $this->create_trashed_post();
 
 		$this->login_as( $role );
 		$this->register_ability();
 
 		$this->assertTrue( current_user_can( 'edit_post', $post_id ), 'Precondition: the role should be able to edit the trashed post.' );
 
+		$where = array( 'type' => 'post' );
+		if ( 'ids' === $filter ) {
+			$where['ids'] = array( $post_id );
+		} else {
+			$where['slugs'] = array( get_post( $post_id )->post_name );
+		}
+
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
-				'where'  => array(
-					'type' => 'post',
-					'ids'  => array( $post_id ),
-				),
+				'where'  => $where,
 				'fields' => array( 'id' ),
 			)
 		);
 
-		$this->assertSame( self::EMPTY_RESULT, $result, 'A query by ID without a status should neither return nor count a trashed post.' );
+		$this->assertSame( self::EMPTY_RESULT, $result, "A query by {$filter} without a status should neither return nor count a trashed post." );
 	}
 
 	/**
@@ -3955,6 +3958,78 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 				)
 			),
 			'A slug next to an ID of another user should match no post.'
+		);
+	}
+
+	/**
+	 * Returns `where.ids` values that hold no valid ID: no item is a whole number of at least
+	 * 1 within the integer range.
+	 *
+	 * @return array<string, array{ids: mixed}> The `where.ids` values.
+	 */
+	public static function data_ids_with_no_valid_ids(): array {
+		return array(
+			'zero'                     => array(
+				'ids' => array( 0 ),
+			),
+			'fraction'                 => array(
+				'ids' => array( 2.5 ),
+			),
+			'negative number'          => array(
+				'ids' => array( -5 ),
+			),
+			'non-numeric string'       => array(
+				'ids' => 'abc',
+			),
+			'beyond the integer range' => array(
+				'ids' => array( 2 ** 64 + self::ALIASED_POST_ID ),
+			),
+		);
+	}
+
+	/**
+	 * An ids filter that parses to no valid IDs is rejected rather than returning an
+	 * unrestricted result set.
+	 *
+	 * WP_Query ignores an empty `post__in`, so an ids list with no valid IDs would otherwise
+	 * return every post of the type — the opposite of the caller's intent. The filter must
+	 * fail closed instead, and an ID beyond the integer range must not wrap around onto the
+	 * published post whose ID it aliases.
+	 *
+	 * Every post created after this test gets an ID above ALIASED_POST_ID.
+	 *
+	 * @ticket 66268
+	 * @dataProvider data_ids_with_no_valid_ids
+	 * @since 7.2.0
+	 *
+	 * @param mixed $ids The `where.ids` value to send.
+	 */
+	public function test_execute_callback_rejects_ids_with_no_valid_ids( $ids ): void {
+		$this->login_as( 'administrator' );
+
+		self::factory()->post->create(
+			array(
+				'import_id'   => self::ALIASED_POST_ID,
+				'post_status' => 'publish',
+			)
+		);
+		$execute = $this->get_ability_callbacks()['execute_callback'];
+
+		$result = $execute(
+			array(
+				'where' => array(
+					'type' => 'post',
+					'ids'  => $ids,
+				),
+			)
+		);
+
+		$this->assertWPError( $result, 'An ids filter with no valid IDs must not fall through to an unrestricted query.' );
+		$this->assertSame( 'content_invalid_filter', $result->get_error_code(), 'An empty-after-parsing ids filter should fail closed as an invalid filter.' );
+		$this->assertSame(
+			array( 'where[ids]' => $result->get_error_message() ),
+			$result->get_error_data()['params'],
+			'The error data should map the ids filter to the error message.'
 		);
 	}
 
@@ -6219,76 +6294,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns `where.ids` values that hold no valid ID: no item is a whole number of at least
-	 * 1 within the integer range.
-	 *
-	 * @return array<string, array{ids: mixed}> The `where.ids` values.
-	 */
-	public static function data_ids_with_no_valid_ids(): array {
-		return array(
-			'zero'                     => array(
-				'ids' => array( 0 ),
-			),
-			'fraction'                 => array(
-				'ids' => array( 2.5 ),
-			),
-			'negative number'          => array(
-				'ids' => array( -5 ),
-			),
-			'non-numeric string'       => array(
-				'ids' => 'abc',
-			),
-			'beyond the integer range' => array(
-				'ids' => array( 2 ** 64 + self::ALIASED_POST_ID ),
-			),
-		);
-	}
-
-	/**
-	 * An ids filter that parses to no valid IDs is rejected rather than returning an
-	 * unrestricted result set.
-	 *
-	 * WP_Query ignores an empty `post__in`, so an ids list with no valid IDs would otherwise
-	 * return every post of the type — the opposite of the caller's intent. The filter must
-	 * fail closed instead, and an ID beyond the integer range must not wrap around onto the
-	 * published post whose ID it aliases.
-	 *
-	 * @ticket 66268
-	 * @dataProvider data_ids_with_no_valid_ids
-	 * @since 7.2.0
-	 *
-	 * @param mixed $ids The `where.ids` value to send.
-	 */
-	public function test_execute_callback_rejects_ids_with_no_valid_ids( $ids ): void {
-		$this->login_as( 'administrator' );
-
-		self::factory()->post->create(
-			array(
-				'import_id'   => self::ALIASED_POST_ID,
-				'post_status' => 'publish',
-			)
-		);
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-
-		$result = $execute(
-			array(
-				'where' => array(
-					'type' => 'post',
-					'ids'  => $ids,
-				),
-			)
-		);
-
-		$this->assertWPError( $result, 'An ids filter with no valid IDs must not fall through to an unrestricted query.' );
-		$this->assertSame( 'content_invalid_filter', $result->get_error_code(), 'An empty-after-parsing ids filter should fail closed as an invalid filter.' );
-		$this->assertSame(
-			array( 'where[ids]' => $result->get_error_message() ),
-			$result->get_error_data()['params'],
-			'The error data should map the ids filter to the error message.'
-		);
-	}
-
-	/**
 	 * Called directly, an item of `where.ids` that is not a valid ID is dropped, while the
 	 * other IDs still apply.
 	 *
@@ -6394,9 +6399,9 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns `where` filters with a status that is not registered, or is internal, which reach
-	 * the execute callback when it is called directly, or when the input schema lists a status
-	 * that is not registered when the query runs.
+	 * Returns `where` filters with a status that is not registered, or is internal and not
+	 * `trash`, which reach the execute callback when it is called directly, or when the input
+	 * schema lists a status that is not registered when the query runs.
 	 *
 	 * @return array<string, array{where: array<string, mixed>}> The `where` filters.
 	 */
@@ -6433,12 +6438,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 					'status' => array( 'unregistered_status' ),
 				),
 			),
-			'trash'                               => array(
-				'where' => array(
-					'type'   => 'post',
-					'status' => array( 'trash' ),
-				),
-			),
 			'inherit'                             => array(
 				'where' => array(
 					'type'   => 'post',
@@ -6449,8 +6448,8 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Called directly, a status filter with a status that is not registered, or is internal, or
-	 * with no status left in it, is rejected rather than queried.
+	 * Called directly, a status filter with a status that is not registered, or is internal and
+	 * not `trash`, or with no status left in it, is rejected rather than queried.
 	 *
 	 * WP_Query ignores a status that is not registered, and with no status left it covers every
 	 * status, including `trash`. A list that is given but empty would fall through to the default
@@ -6863,5 +6862,267 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertSame( array( $post_id ), wp_list_pluck( $by_slug['items'], 'id' ), 'The slug should return the author\'s posts on the site.' );
 		$this->assertIsArray( $by_id, 'An author with published posts on the site should be filterable by ID without being a member.' );
 		$this->assertSame( array( $post_id ), wp_list_pluck( $by_id['items'], 'id' ), 'The ID should return the author\'s posts on the site.' );
+	}
+
+	/**
+	 * Creates a post of the shared author in the Trash.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return int The post ID.
+	 */
+	private function create_trashed_post(): int {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['author'],
+				'post_status' => 'publish',
+			)
+		);
+		wp_trash_post( $post_id );
+
+		$this->assertSame( 'trash', get_post_status( $post_id ), 'Precondition: the post should be in the Trash.' );
+
+		return $post_id;
+	}
+
+	/**
+	 * Runs a query and returns the IDs of the items.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $where The `where` filters.
+	 * @return list<int> The IDs of the returned items.
+	 */
+	private function query_ids( array $where ): array {
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => $where,
+				'fields' => array( 'id' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+
+		return wp_list_pluck( $result['items'], 'id' );
+	}
+
+	/**
+	 * `trash` requested by name returns the trashed posts to roles that may edit them.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_roles_with_edit_access_to_other_users_posts
+	 * @since 7.3.0
+	 *
+	 * @param string $role The role to query as.
+	 */
+	public function test_trash_requested_by_name_returns_trashed_posts( string $role ): void {
+		$post_id = $this->create_trashed_post();
+
+		$this->login_as( $role );
+		$this->register_ability();
+
+		$this->assertSame(
+			array( $post_id ),
+			$this->query_ids(
+				array(
+					'type'   => 'post',
+					'status' => array( 'trash' ),
+				)
+			),
+			'The trashed post should be returned.'
+		);
+	}
+
+	/**
+	 * `trash` can be requested next to another status.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_trash_can_be_requested_next_to_another_status(): void {
+		$post_id = $this->create_trashed_post();
+
+		$this->login_as( 'editor' );
+		$this->register_ability();
+
+		$this->assertSameSets(
+			array( $post_id, self::$post_ids['published'] ),
+			$this->query_ids(
+				array(
+					'type'   => 'post',
+					'ids'    => array( $post_id, self::$post_ids['published'] ),
+					'status' => array( 'publish', 'trash' ),
+				)
+			),
+			'The trashed and the published post should be returned.'
+		);
+	}
+
+	/**
+	 * Returns roles that may query the Trash but only edit their own posts.
+	 *
+	 * @return array<string, array{role: string}> The roles.
+	 */
+	public static function data_roles_that_edit_only_their_own_trashed_posts(): array {
+		return array(
+			'secondary author' => array( 'role' => 'author_secondary' ),
+			'contributor'      => array( 'role' => 'contributor' ),
+		);
+	}
+
+	/**
+	 * Trashed rows pass the per-post read check: a role that edits only its own posts gets its
+	 * own trashed post and not the trashed post of another user.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_roles_that_edit_only_their_own_trashed_posts
+	 * @since 7.3.0
+	 *
+	 * @param string $role The role to query as.
+	 */
+	public function test_trash_returns_only_the_trashed_posts_the_user_may_read( string $role ): void {
+		$own_id   = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids[ $role ],
+				'post_status' => 'draft',
+			)
+		);
+		$other_id = $this->create_trashed_post();
+		wp_trash_post( $own_id );
+
+		$this->login_as( $role );
+		$this->register_ability();
+
+		$this->assertSame(
+			array( $own_id ),
+			$this->query_ids(
+				array(
+					'type'   => 'post',
+					'ids'    => array( $own_id, $other_id ),
+					'status' => array( 'trash' ),
+				)
+			),
+			'Only the own trashed post should be returned.'
+		);
+	}
+
+	/**
+	 * The `featured_media` field holds the ID of the featured image, or 0 when the post has
+	 * none, and is left out for a post type that does not support thumbnails.
+	 *
+	 * @ticket 66905
+	 * @since 7.3.0
+	 */
+	public function test_featured_media_holds_the_featured_image_id(): void {
+		register_post_type(
+			'no_thumbnail_cpt',
+			array(
+				'public'            => true,
+				'show_in_abilities' => true,
+				'supports'          => array( 'title' ),
+			)
+		);
+
+		$image_id     = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'image.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$with_image   = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$without      = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$no_thumbnail = self::factory()->post->create(
+			array(
+				'post_type'   => 'no_thumbnail_cpt',
+				'post_status' => 'publish',
+			)
+		);
+		set_post_thumbnail( $with_image, $image_id );
+
+		$this->login_as( 'subscriber' );
+		$this->register_ability();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'ids'  => array( $with_image, $without ),
+				),
+				'fields' => array( 'featured_media' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+		$this->assertSame(
+			array(
+				$with_image => $image_id,
+				$without    => 0,
+			),
+			array_column( $result['items'], 'featured_media', 'id' ),
+			'The featured image ID should be returned, or 0 when the post has none.'
+		);
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'no_thumbnail_cpt',
+					'ids'  => array( $no_thumbnail ),
+				),
+				'fields' => array( 'featured_media' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query for a post type without thumbnails should succeed.' );
+		$this->assertSame( array( 'id' => $no_thumbnail ), $result['items'][0], 'The featured image should be left out for a post type that does not support thumbnails.' );
+	}
+
+	/**
+	 * A query for `featured_media` primes the meta cache of the page, so the featured images
+	 * of every post are read with one query.
+	 *
+	 * @ticket 66905
+	 * @since 7.3.0
+	 */
+	public function test_featured_media_of_a_page_is_read_with_one_query(): void {
+		$image_id = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'image.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$post_ids = self::factory()->post->create_many( 4, array( 'post_status' => 'publish' ) );
+		set_post_thumbnail( $post_ids[0], $image_id );
+		set_post_thumbnail( $post_ids[1], $image_id );
+
+		$this->login_as( 'subscriber' );
+		$this->register_ability();
+
+		$meta_queries = 0;
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$meta_queries ) {
+				if ( str_contains( $query, 'postmeta' ) ) {
+					++$meta_queries;
+				}
+
+				return $query;
+			}
+		);
+
+		wp_cache_flush();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'ids'  => $post_ids,
+				),
+				'fields' => array( 'featured_media' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+		$this->assertCount( 4, $result['items'], 'Every post should be returned.' );
+		$this->assertSame( 1, $meta_queries, 'The meta of every post should be read with one query.' );
 	}
 }
