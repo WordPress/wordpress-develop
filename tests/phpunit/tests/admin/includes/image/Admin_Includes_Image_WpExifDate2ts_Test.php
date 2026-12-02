@@ -7,7 +7,7 @@
  *
  * @covers ::wp_exif_date2ts
  */
-class Tests_Admin_Includes_Image_WpExifDate2ts extends WP_UnitTestCase {
+class Admin_Includes_Image_WpExifDate2ts_Test extends WP_UnitTestCase {
 
 	/**
 	 * Loads the tested file.
