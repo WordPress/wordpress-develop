@@ -31,12 +31,6 @@ parameters:
 	bootstrapFiles:
 		- ../../../src/wp-includes/plugin.php
 		- ../../../src/wp-includes/class-wpdb.php
-		- ../../../src/wp-includes/class-wp-post.php
-		- ../../../src/wp-includes/class-wp-term.php
-		- ../../../src/wp-includes/post.php
-		- ../../../src/wp-includes/taxonomy.php
-		- ../../../src/wp-includes/category.php
-		- ../../../src/wp-includes/bookmark.php
 		- data/functions.php
 		- data/hash-notation.php
 
@@ -80,8 +74,3 @@ services:
 			tables: %wpdbTables%
 		tags:
 			- phpstan.broker.dynamicMethodReturnTypeExtension
-
-	-
-		class: WordPress\PHPStan\SanitizeObjectDynamicFunctionReturnTypeExtension
-		tags:
-			- phpstan.broker.dynamicFunctionReturnTypeExtension

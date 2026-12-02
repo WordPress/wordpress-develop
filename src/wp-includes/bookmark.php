@@ -404,19 +404,7 @@ function sanitize_bookmark( $bookmark, $context = 'display' ) {
  * @return mixed The filtered value.
  *
  * @phpstan-param 'link_id'|'link_url'|'link_name'|'link_image'|'link_target'|'link_description'|'link_visible'|'link_owner'|'link_rating'|'link_updated'|'link_rel'|'link_notes'|'link_rss'|'link_category' $field
- * @phpstan-template T
- * @phpstan-param T $value
- * @phpstan-return (
- *     $field is 'link_category' ? array<int, non-negative-int> : (
- *         $field is 'link_id'|'link_rating' ? int : (
- *             $context is 'raw' ? (
- *                 $field is 'link_target' ? '_top'|'_blank'|'' : (
- *                     $field is 'link_visible' ? string|null : T
- *                 )
- *             ) : mixed
- *         )
- *     )
- * )
+ * @phpstan-return ($field is 'link_category' ? array<int, non-negative-int> : ($field is 'link_id'|'link_rating' ? int : mixed))
  */
 function sanitize_bookmark_field( $field, $value, $bookmark_id, $context ) {
 	$int_fields = array( 'link_id', 'link_rating' );
