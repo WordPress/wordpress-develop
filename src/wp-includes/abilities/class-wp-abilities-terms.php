@@ -200,7 +200,7 @@ final class WP_Abilities_Terms {
 			'core/term-delete',
 			array(
 				'label'               => __( 'Delete Term' ),
-				'description'         => __( 'Deletes a term of a taxonomy exposed to abilities permanently. Terms cannot be trashed. The default term of a taxonomy cannot be deleted. Requires an authenticated user who can delete the term.' ),
+				'description'         => __( 'Deletes a term of a taxonomy exposed to abilities permanently. Terms cannot be trashed, so `permanent` must be true. The default term of a taxonomy cannot be deleted. Requires an authenticated user who can delete the term.' ),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_term_delete_input_schema( $taxonomies ),
 				'output_schema'       => $this->get_term_delete_output_schema(),
@@ -783,6 +783,9 @@ final class WP_Abilities_Terms {
 	 * The term is looked up first, then the capability to delete it is checked. The outcome
 	 * is confirmed against the stored term afterwards.
 	 *
+	 * `permanent` has to be true, since terms have no Trash and the delete cannot be undone.
+	 * False is refused.
+	 *
 	 * @since 7.3.0
 	 *
 	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
@@ -804,6 +807,15 @@ final class WP_Abilities_Terms {
 				'term_cannot_delete',
 				__( 'Sorry, you are not allowed to delete this term.' ),
 				array( 'status' => 403 )
+			);
+		}
+
+		// The caller states that the delete is final, as terms cannot be trashed.
+		if ( empty( $input['permanent'] ) ) {
+			return new WP_Error(
+				'term_trash_not_supported',
+				__( 'Terms do not support trashing. Set `permanent` to true to delete the term.' ),
+				array( 'status' => 501 )
 			);
 		}
 
@@ -1330,9 +1342,13 @@ final class WP_Abilities_Terms {
 		return array(
 			'type'                 => 'object',
 			'additionalProperties' => false,
-			'required'             => array( 'where' ),
+			'required'             => array( 'where', 'permanent' ),
 			'properties'           => array(
-				'where' => $this->get_where_term_schema( $taxonomies, __( 'Selects the term to delete, by its taxonomy and ID.' ) ),
+				'where'     => $this->get_where_term_schema( $taxonomies, __( 'Selects the term to delete, by its taxonomy and ID.' ) ),
+				'permanent' => array(
+					'type'        => 'boolean',
+					'description' => __( 'Whether the term is deleted permanently. Must be true, since terms have no Trash and the delete cannot be undone.' ),
+				),
 			),
 		);
 	}

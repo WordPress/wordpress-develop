@@ -279,10 +279,11 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 				'DELETE',
 				'core/term-delete',
 				array(
-					'where' => array(
+					'where'     => array(
 						'taxonomy' => 'post_tag',
 						'id'       => (string) self::$term_ids['beta'],
 					),
+					'permanent' => 'true',
 				)
 			)
 		);
@@ -347,10 +348,11 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 				'DELETE',
 				'core/term-delete',
 				array(
-					'where' => array(
+					'where'     => array(
 						'taxonomy' => 'category',
 						'id'       => 'uncategorized',
 					),
+					'permanent' => true,
 				),
 				400,
 				'term_is_default',
