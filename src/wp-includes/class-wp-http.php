@@ -267,11 +267,15 @@ class WP_Http {
 	/**
 	 * Sends multiple HTTP requests concurrently and returns their responses.
 	 *
-	 * Every request is prepared, and its response processed, exactly like a request
-	 * sent through WP_Http::request(): the 'http_request_args', 'pre_http_request' and
-	 * 'http_response' filters and the 'http_api_debug' action apply to each request
-	 * individually. The requests that were not short-circuited are then sent side by
-	 * side, at most $concurrency at a time.
+	 * Every request is prepared, and its response processed, like a request sent through
+	 * WP_Http::request(): the 'http_request_args', 'pre_http_request' and 'http_response'
+	 * filters and the 'http_api_debug' action apply to each request individually, and a
+	 * request that fails does not affect the others.
+	 *
+	 * The requests that were not short-circuited are then sent in groups of at most
+	 * $concurrency requests. The requests of a group are sent side by side with the cURL
+	 * transport, and the next group is sent once all requests of the group have finished.
+	 * Without cURL, the requests are sent one after the other.
 	 *
 	 * Non-blocking requests are not supported: every request is performed in full.
 	 *
@@ -352,69 +356,27 @@ class WP_Http {
 					$stream_files = array();
 
 					foreach ( $batch as $id => $prepared ) {
-						$request_url     = $prepared['url'];
-						$request_headers = $prepared['headers'];
-						$request_data    = $prepared['data'];
-						$request_type    = $prepared['type'];
-						$request_options = $prepared['options'];
-
-						/*
-						 * Requests::request_multiple() throws for the whole batch if one of its URLs
-						 * is not an HTTP(S) URL. Reject such a request on its own instead, with the
-						 * same error that Requests::request() would throw for it.
-						 */
-						if ( ! self::is_requests_url( $request_url ) ) {
-							$results[ $id ] = new WpOrg\Requests\Exception( 'Only HTTP(S) requests are handled.', 'nonhttp', $request_url );
+						try {
+							$batch_request = $this->prepare_batch_request( $prepared, $stream_files );
+						} catch ( WpOrg\Requests\Exception $e ) {
+							// Fail this request only, as Requests::request() would.
+							$results[ $id ] = $e;
 							continue;
 						}
 
-						/*
-						 * Requests::request() fires the 'requests.before_request' hook for a single
-						 * request, and its cookie jar adds the Cookie header from that hook, but
-						 * Requests::request_multiple() fires neither. Do both here, in the same order,
-						 * to send the requests of a batch like requests sent on their own.
-						 */
-						if ( isset( $request_options['cookies'] ) && $request_options['cookies'] instanceof WpOrg\Requests\Cookie\Jar ) {
-							$request_options['cookies']->before_request( $request_url, $request_headers, $request_data, $request_type, $request_options );
-						}
-
-						$request_options['hooks']->dispatch(
-							'requests.before_request',
-							array( &$request_url, &$request_headers, &$request_data, &$request_type, &$request_options )
-						);
-
-						// The hook may have changed the URL.
-						if ( ! self::is_requests_url( $request_url ) ) { // @phpstan-ignore booleanNot.alwaysFalse (The hook receives the URL by reference.)
-							$results[ $id ] = new WpOrg\Requests\Exception( 'Only HTTP(S) requests are handled.', 'nonhttp', $request_url );
-							continue;
-						}
-
-						if ( ! empty( $request_options['filename'] ) ) {
-							$stream_error = $this->check_batch_stream_file( $request_options['filename'], $stream_files );
-
-							if ( null !== $stream_error ) {
-								$results[ $id ] = $stream_error;
-								continue;
-							}
-
-							$stream_files[] = $request_options['filename'];
-						}
-
-						$this->register_batch_curl_hooks( $request_options );
-
-						$batch_requests[ $id ] = array(
-							'url'     => $request_url,
-							'headers' => $request_headers,
-							'data'    => $request_data,
-							'type'    => $request_type,
-							'options' => $request_options,
-						);
+						$batch_requests[ $id ] = $batch_request;
 					}
 
 					if ( ! empty( $batch_requests ) ) {
 						/** @var array<\WpOrg\Requests\Response|\WpOrg\Requests\Exception> $batch_results */
 						$batch_results = WpOrg\Requests\Requests::request_multiple( $batch_requests );
 						$results       = $batch_results + $results;
+
+						foreach ( $batch_results as $id => $result ) {
+							if ( self::should_retry_batch_request( $result ) ) {
+								$results[ $id ] = self::retry_batch_request( $batch_requests[ $id ] );
+							}
+						}
 					}
 				} catch ( WpOrg\Requests\Exception $e ) {
 					/*
@@ -428,6 +390,13 @@ class WP_Http {
 					}
 				} finally {
 					reset_mbstring_encoding();
+
+					/*
+					 * The cURL handles of a batch and the objects of the Requests library that
+					 * own them reference each other, so they, and the files that failed requests
+					 * were streaming to, are only released by the cycle collector.
+					 */
+					gc_collect_cycles();
 				}
 
 				foreach ( $batch as $id => $prepared ) {
@@ -453,67 +422,175 @@ class WP_Http {
 	}
 
 	/**
-	 * Determines whether the Requests library accepts a URL.
+	 * Prepares a request of a batch for Requests::request_multiple().
+	 *
+	 * Requests::request() normalizes a single request, lets its cookie jar add the Cookie
+	 * header and fires the 'requests.before_request' hook before sending it, but
+	 * Requests::request_multiple() only normalizes the requests of a batch, all at once,
+	 * and fails the whole batch if one of them cannot be. Do the same as Requests::request()
+	 * here, for each request on its own, so that the requests of a batch are sent like
+	 * requests sent on their own, and that a request that cannot be sent fails on its own.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed $url The request URL.
-	 * @return bool Whether the URL is an HTTP(S) URL.
+	 * @param array    $prepared     The prepared request, see {@see WP_Http::prepare_request()}.
+	 * @param string[] $stream_files The files that other requests of the batch stream to.
+	 *                               The file of this request is added to it.
+	 * @return array {
+	 *     The request, for Requests::request_multiple().
+	 *
+	 *     @type string $url     The request URL.
+	 *     @type array  $headers Request headers.
+	 *     @type mixed  $data    Request body.
+	 *     @type string $type    Request method.
+	 *     @type array  $options Options for the Requests library.
+	 * }
+	 * @phpstan-param Prepared_Request $prepared
+	 * @phpstan-return array{ url: string, headers: mixed[], data: mixed, type: string, options: array<string, mixed> }
+	 *
+	 * @throws WpOrg\Requests\Exception When the request cannot be sent.
 	 */
-	private static function is_requests_url( $url ): bool {
-		return is_string( $url ) && 1 === preg_match( '/^http(s)?:\/\//i', $url );
+	private function prepare_batch_request( array $prepared, array &$stream_files ): array {
+		$url     = $prepared['url'];
+		$headers = $prepared['headers'];
+		$data    = $prepared['data'];
+		$type    = (string) $prepared['type'];
+		$options = $prepared['options'];
+
+		// Mirror WpOrg\Requests\Requests::request() and Requests::set_defaults().
+		if ( empty( $options['type'] ) ) {
+			$options['type'] = $type;
+		}
+
+		$options = array_merge( WpOrg\Requests\Requests::OPTION_DEFAULTS, $options );
+		$url     = self::normalize_batch_url( $url, $options );
+		$type    = strtoupper( $type );
+
+		if ( ! isset( $options['data_format'] ) ) {
+			$options['data_format'] = in_array( $type, array( WpOrg\Requests\Requests::HEAD, WpOrg\Requests\Requests::GET, WpOrg\Requests\Requests::DELETE ), true ) ? 'query' : 'body';
+		}
+
+		if ( $options['cookies'] instanceof WpOrg\Requests\Cookie\Jar ) {
+			$options['cookies']->before_request( $url, $headers, $data, $type, $options );
+		}
+
+		$options['hooks']->dispatch( 'requests.before_request', array( &$url, &$headers, &$data, &$type, &$options ) );
+
+		/*
+		 * Requests::request_multiple() normalizes the URL again, and would fail the whole
+		 * batch if the hook changed it into one that cannot be normalized.
+		 */
+		$url = self::normalize_batch_url( $url, $options );
+
+		if ( ! empty( $options['filename'] ) ) {
+			$filename = self::check_batch_stream_file( $options['filename'], $stream_files );
+
+			$stream_files[] = $filename;
+		}
+
+		$this->register_batch_hooks( $options );
+
+		return array(
+			'url'     => $url,
+			'headers' => $headers,
+			'data'    => $data,
+			'type'    => $type,
+			'options' => $options,
+		);
+	}
+
+	/**
+	 * Normalizes the URL of a request of a batch like Requests::set_defaults() does.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed                $url     The request URL.
+	 * @param array<string, mixed> $options Options for the Requests library.
+	 * @return string The normalized URL.
+	 *
+	 * @throws WpOrg\Requests\Exception When the URL is not an HTTP(S) URL, or its host cannot be encoded.
+	 */
+	private static function normalize_batch_url( $url, array $options ): string {
+		if ( $url instanceof Stringable ) {
+			$url = (string) $url;
+		}
+
+		if ( ! is_string( $url ) || ! preg_match( '/^http(s)?:\/\//i', $url ) ) {
+			throw new WpOrg\Requests\Exception( 'Only HTTP(S) requests are handled.', 'nonhttp', $url );
+		}
+
+		if ( false !== $options['idn'] ) {
+			$iri       = new WpOrg\Requests\Iri( $url );
+			$iri->host = WpOrg\Requests\IdnaEncoder::encode( $iri->ihost );
+			$url       = (string) $iri->uri;
+		}
+
+		return $url;
 	}
 
 	/**
 	 * Checks that a request of a batch can stream its response to a file.
 	 *
 	 * The Requests library does not check whether it could open the file for the requests of
-	 * a batch, and would report success without writing the file. Open it here instead, with
+	 * a batch, and would report success without writing the file. Check it here instead, with
 	 * the same error that Requests::request() would throw. Requests of the same batch that
 	 * stream to the same file would also corrupt it, as they are written at the same time.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param string   $filename     The file to stream the response to.
-	 * @param string[] $stream_files The files that other requests of the batch stream to.
-	 * @return WpOrg\Requests\Exception|null The error the request fails with, or null if the file can be used.
+	 * @param string[] $stream_files The normalized paths of the files that other requests of the batch stream to.
+	 * @return string The normalized path of the file.
+	 *
+	 * @throws WpOrg\Requests\Exception When the file cannot be used.
 	 */
-	private function check_batch_stream_file( string $filename, array $stream_files ): ?WpOrg\Requests\Exception {
-		if ( in_array( $filename, $stream_files, true ) ) {
-			return new WpOrg\Requests\Exception(
+	private static function check_batch_stream_file( string $filename, array $stream_files ): string {
+		$directory  = realpath( dirname( $filename ) );
+		$normalized = ( false === $directory ) ? $filename : $directory . DIRECTORY_SEPARATOR . basename( $filename );
+
+		if ( in_array( $normalized, $stream_files, true ) ) {
+			throw new WpOrg\Requests\Exception(
 				sprintf( 'Another request of the batch streams to the same file: %s', $filename ),
 				'fopen'
 			);
 		}
 
-		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The error is returned instead.
-		$handle = @fopen( $filename, 'wb' );
+		$existed = file_exists( $filename );
+
+		// Open the file without truncating it, as the request may still fail before it is sent.
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The error is thrown instead.
+		$handle = @fopen( $filename, 'ab' );
 
 		if ( false === $handle ) {
 			$error = error_get_last();
 
-			return new WpOrg\Requests\Exception( $error['message'] ?? sprintf( 'Could not open %s for writing.', $filename ), 'fopen' );
+			throw new WpOrg\Requests\Exception( $error['message'] ?? sprintf( 'Could not open %s for writing.', $filename ), 'fopen' );
 		}
 
 		fclose( $handle );
 
-		return null;
+		if ( ! $existed ) {
+			unlink( $filename );
+		}
+
+		return $normalized;
 	}
 
 	/**
-	 * Configures the cURL handles of a batch like the handle of a single request.
+	 * Registers the hooks that make up for the differences between sending a request
+	 * on its own and as part of a batch.
 	 *
 	 * For a single request, the cURL transport of the Requests library fires the
 	 * 'curl.before_send' hook, through which the proxy settings are applied and the
-	 * {@see 'http_api_curl'} action fires, and it applies the SSL verification settings.
-	 * For the requests of a batch it does neither, so do both when a handle is added to
-	 * the batch.
+	 * {@see 'http_api_curl'} action fires, applies the SSL verification settings, and
+	 * fires the 'curl.after_send' hook. Requests::request() then fires the
+	 * 'requests.before_parse' hook. For the requests of a batch, none of that happens.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $options Options for the Requests library, see {@see WP_Http::prepare_request()}.
 	 */
-	private function register_batch_curl_hooks( array $options ): void {
+	private function register_batch_hooks( array $options ): void {
 		$hooks = $options['hooks'];
 
 		if ( ! $hooks instanceof WpOrg\Requests\HookManager ) {
@@ -525,6 +602,7 @@ class WP_Http {
 		 * of a batch, before 'curl.before_multi_add'. Only fire it here if it has not fired yet.
 		 */
 		$before_send_fired = false;
+		$sent_with_curl    = false;
 
 		$hooks->register(
 			'curl.before_send',
@@ -535,7 +613,9 @@ class WP_Http {
 
 		$hooks->register(
 			'curl.before_multi_add',
-			static function ( &$handle ) use ( &$before_send_fired, $hooks, $options ) {
+			static function ( &$handle ) use ( &$before_send_fired, &$sent_with_curl, $hooks, $options ) {
+				$sent_with_curl = true;
+
 				if ( ! $before_send_fired ) {
 					$hooks->dispatch( 'curl.before_send', array( &$handle ) );
 				}
@@ -555,6 +635,65 @@ class WP_Http {
 				}
 			}
 		);
+
+		/*
+		 * Requests::request_multiple() parses the response in this hook. Registered before it,
+		 * at the same priority, this callback runs first, with the raw response.
+		 */
+		$hooks->register(
+			'transport.internal.parse_response',
+			static function ( &$response, $request ) use ( &$sent_with_curl, $hooks ) {
+				if ( $sent_with_curl ) {
+					$hooks->dispatch( 'curl.after_send', array() );
+				}
+
+				$hooks->dispatch(
+					'requests.before_parse',
+					array( &$response, $request['url'], $request['headers'], $request['data'], $request['type'], $request['options'] )
+				);
+			}
+		);
+	}
+
+	/**
+	 * Determines whether a request of a batch should be sent again.
+	 *
+	 * For a single request, the cURL transport of the Requests library sends the request
+	 * again without compression when the response cannot be decompressed or written, but
+	 * not for the requests of a batch.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $result The result of the request.
+	 * @return bool Whether to send the request again.
+	 */
+	private static function should_retry_batch_request( $result ): bool {
+		return $result instanceof WpOrg\Requests\Exception\Transport\Curl
+			&& WpOrg\Requests\Exception\Transport\Curl::EASY === $result->getType()
+			&& in_array( $result->getCode(), array( CURLE_WRITE_ERROR, CURLE_BAD_CONTENT_ENCODING ), true );
+	}
+
+	/**
+	 * Sends a request of a batch again, on its own.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $request The request, as sent to Requests::request_multiple().
+	 * @return WpOrg\Requests\Response|WpOrg\Requests\Exception The response, or the error the request failed with.
+	 * @phpstan-param array{ url: string, headers: mixed[], data: mixed, type: string, options: array<string, mixed> } $request
+	 */
+	private static function retry_batch_request( array $request ) {
+		try {
+			return WpOrg\Requests\Requests::request(
+				$request['url'],
+				$request['headers'],
+				$request['data'],
+				$request['type'],
+				$request['options']
+			);
+		} catch ( WpOrg\Requests\Exception $e ) {
+			return $e;
+		}
 	}
 
 	/**
@@ -583,7 +722,7 @@ class WP_Http {
 	 * @phpstan-param HTTP_Request_Args $args
 	 * @phpstan-return Prepared_Request|array{ response: HTTP_Response|WP_Error }|WP_Error
 	 */
-	protected function prepare_request( $url, array $args = array() ) {
+	private function prepare_request( $url, array $args = array() ) {
 		$defaults = array(
 			'method'              => 'GET',
 			/**
@@ -852,7 +991,7 @@ class WP_Http {
 	 * @phpstan-param Parsed_HTTP_Request_Args $parsed_args
 	 * @phpstan-return HTTP_Response|WP_Error
 	 */
-	protected function finalize_response( $response, array $parsed_args, string $url ) {
+	private function finalize_response( $response, array $parsed_args, string $url ) {
 		if ( $response instanceof WpOrg\Requests\Exception\Transport\Curl && WpOrg\Requests\Exception\Transport\Curl::EASY === $response->getType() ) {
 			/*
 			 * The cURL transport reports the errors of the requests of a batch as

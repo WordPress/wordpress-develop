@@ -651,6 +651,108 @@ class Tests_HTTP_wpRemoteRequestMultiple extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 37459
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_only_fail_the_request_whose_host_cannot_be_encoded() {
+		$this->skip_without_curl();
+		$this->allow_requests_rejected_before_sending();
+		$this->fail_batches_before_sending();
+
+		$responses = wp_remote_request_multiple(
+			array(
+				'good' => 'https://example.org/',
+				// The encoded host name is longer than the 63 characters allowed for a label.
+				'bad'  => 'https://' . str_repeat( 'ä', 70 ) . '.example/',
+			)
+		);
+
+		$this->assertWPError( $responses['bad'] );
+		$this->assertSame( 'Encoded string is too long', $responses['bad']->get_error_message(), 'The request whose host cannot be encoded should fail on its own.' );
+		$this->assertWPError( $responses['good'] );
+		$this->assertSame( 'Batch failed.', $responses['good']->get_error_message(), 'The other request should have been sent.' );
+	}
+
+	/**
+	 * @ticket 37459
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_fire_requests_before_request_with_the_same_arguments_as_for_a_single_request() {
+		$this->skip_without_curl();
+		$this->allow_requests_rejected_before_sending();
+
+		$arguments = array();
+
+		add_action(
+			'requests-requests.before_request',
+			static function ( $url, $headers, $data, $type, $options ) use ( &$arguments ) {
+				$arguments[] = array( $url, $type, array_keys( $options ) );
+
+				// Stop the request before it is sent.
+				throw new WpOrg\Requests\Exception( 'Stopped.', 'test' );
+			},
+			10,
+			5
+		);
+
+		$url = 'https://xn--bcher-kva.example/';
+
+		wp_remote_request( 'https://bücher.example/', array( 'method' => 'post' ) );
+		wp_remote_request_multiple(
+			array(
+				array(
+					'url'  => 'https://bücher.example/',
+					'args' => array( 'method' => 'post' ),
+				),
+			)
+		);
+
+		$this->assertCount( 2, $arguments );
+		$this->assertSame( array( $url, 'POST' ), array_slice( $arguments[0], 0, 2 ), 'The single request should be normalized.' );
+		$this->assertSame( array( $url, 'POST' ), array_slice( $arguments[1], 0, 2 ), 'The batched request should be normalized like the single request.' );
+		$this->assertSameSets( $arguments[0][2], $arguments[1][2], 'The batched request should have the same options as the single request.' );
+	}
+
+	/**
+	 * @ticket 37459
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_detect_two_batched_requests_streaming_to_the_same_file_through_different_paths() {
+		$this->allow_requests_rejected_before_sending();
+
+		$name = 'request-multiple-' . uniqid() . '.txt';
+
+		$responses = wp_remote_request_multiple(
+			array(
+				'first'  => array(
+					'url'  => 'http://127.0.0.1:1/first',
+					'args' => array(
+						'stream'   => true,
+						'filename' => get_temp_dir() . $name,
+					),
+				),
+				'second' => array(
+					'url'  => 'http://127.0.0.1:1/second',
+					'args' => array(
+						'stream'   => true,
+						'filename' => get_temp_dir() . './' . $name,
+					),
+				),
+			)
+		);
+
+		if ( file_exists( get_temp_dir() . $name ) ) {
+			unlink( get_temp_dir() . $name );
+		}
+
+		$this->assertWPError( $responses['second'] );
+		$this->assertStringContainsString( 'same file', $responses['second']->get_error_message() );
+	}
+
+	/**
 	 * Short-circuits requests to example.org with a 200 response whose message is the request URL.
 	 *
 	 * @param false|array|WP_Error $response    A preemptive return value of an HTTP request.

@@ -356,11 +356,12 @@ function wp_remote_head( $url, $args = array() ) {
 /**
  * Performs multiple HTTP requests concurrently and returns their responses.
  *
- * The requests are sent side by side rather than one after the other, so a batch of
- * requests takes about as long as its slowest request instead of the sum of all of them.
+ * With the cURL transport, the requests are sent side by side rather than one after the
+ * other, so a group of requests takes about as long as its slowest request instead of the
+ * sum of all of them. See WP_Http::request_multiple() for how the requests are grouped.
  *
- * Each request is filtered, and its response processed, individually and exactly as
- * if it had been sent with wp_remote_request().
+ * Each request is filtered, and its response processed, individually as if it had been
+ * sent with wp_remote_request().
  *
  * @since 7.3.0
  *
