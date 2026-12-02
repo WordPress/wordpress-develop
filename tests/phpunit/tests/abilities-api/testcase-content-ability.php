@@ -8,14 +8,11 @@ declare( strict_types=1 );
  *
  * @package WordPress
  * @subpackage Abilities API
- * @since 7.3.0
  */
 abstract class WP_Abilities_Content_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * The content abilities, which every content test unregisters before and after it runs.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var list<string>
 	 */
@@ -23,8 +20,6 @@ abstract class WP_Abilities_Content_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Unregisters the content abilities and registers the content category.
-	 *
-	 * @since 7.3.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -50,8 +45,6 @@ abstract class WP_Abilities_Content_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Unregisters the content abilities and the category, and resets the post types.
-	 *
-	 * @since 7.3.0
 	 */
 	public function tear_down(): void {
 		foreach ( self::CONTENT_ABILITIES as $ability_name ) {

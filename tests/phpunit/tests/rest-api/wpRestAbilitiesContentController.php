@@ -416,8 +416,6 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	 *
 	 * A POST request carries the input in a JSON body, any other request in the query string.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string               $method  The HTTP method.
 	 * @param string               $ability The ability name.
 	 * @param array<string, mixed> $input   The ability input.
@@ -438,8 +436,6 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 
 	/**
 	 * Asserts that a response is an error with the given status and code.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param WP_REST_Response $response The response.
 	 * @param int              $status   The expected status.
