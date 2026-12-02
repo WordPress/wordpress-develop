@@ -2083,16 +2083,16 @@ table th,
 	padding: calc(0.5 * var(--global--spacing-unit));
 }
 
-table.is-style-regular .has-background,
-table.is-style-stripes .has-background,
-table.is-style-stripes .has-background thead tr,
-table.is-style-stripes .has-background tfoot tr,
-table.is-style-stripes .has-background tbody tr,
-.wp-block-table.is-style-regular .has-background,
-.wp-block-table.is-style-stripes .has-background,
-.wp-block-table.is-style-stripes .has-background thead tr,
-.wp-block-table.is-style-stripes .has-background tfoot tr,
-.wp-block-table.is-style-stripes .has-background tbody tr {
+table.is-style-regular:not(.has-text-color) .has-background:not(.has-text-color),
+table.is-style-stripes:not(.has-text-color) .has-background:not(.has-text-color),
+table.is-style-stripes:not(.has-text-color) .has-background:not(.has-text-color) thead tr,
+table.is-style-stripes:not(.has-text-color) .has-background:not(.has-text-color) tfoot tr,
+table.is-style-stripes:not(.has-text-color) .has-background:not(.has-text-color) tbody tr,
+.wp-block-table.is-style-regular:not(.has-text-color) .has-background:not(.has-text-color),
+.wp-block-table.is-style-stripes:not(.has-text-color) .has-background:not(.has-text-color),
+.wp-block-table.is-style-stripes:not(.has-text-color) .has-background:not(.has-text-color) thead tr,
+.wp-block-table.is-style-stripes:not(.has-text-color) .has-background:not(.has-text-color) tfoot tr,
+.wp-block-table.is-style-stripes:not(.has-text-color) .has-background:not(.has-text-color) tbody tr {
 	color: var(--table--has-background-text-color);
 }
 
