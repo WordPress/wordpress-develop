@@ -179,7 +179,7 @@ final class WP_Abilities_Users {
 				'input_schema'          => $this->get_user_create_input_schema(),
 				'output_schema'         => $this->get_user_item_schema(),
 				'execute_callback'      => function ( $input = array() ) {
-					return $this->execute_user_create( $input );
+					return $this->execute_user_create( is_array( $input ) ? $input : array() );
 				},
 				'required_capabilities' => array( 'create_users' ),
 				'permission_callback'   => function ( $input = array() ): bool {
@@ -212,7 +212,7 @@ final class WP_Abilities_Users {
 				'input_schema'        => $this->get_user_update_input_schema(),
 				'output_schema'       => $this->get_user_item_schema(),
 				'execute_callback'    => function ( $input = array() ) {
-					return $this->execute_user_update( $input );
+					return $this->execute_user_update( is_array( $input ) ? $input : array() );
 				},
 				'permission_callback' => function ( $input = array() ): bool {
 					return $this->check_update_permission( $input );
@@ -255,7 +255,7 @@ final class WP_Abilities_Users {
 					),
 				),
 				'execute_callback'      => function ( $input = array() ) {
-					return $this->execute_user_delete( $input );
+					return $this->execute_user_delete( is_array( $input ) ? $input : array() );
 				},
 				'required_capabilities' => array( is_multisite() ? 'remove_users' : 'delete_users' ),
 				'permission_callback'   => function ( $input = array() ): bool {
@@ -595,11 +595,14 @@ final class WP_Abilities_Users {
 			return $error;
 		}
 
+		// check_attributes() refuses a username or an email address that is not a string.
+		$username = is_string( $data['username'] ) ? $data['username'] : '';
+		$email    = is_string( $data['email'] ) ? $data['email'] : '';
 		$password = wp_generate_password( 24 );
 		$profile  = $this->get_profile_userdata( $data );
 
 		if ( is_multisite() ) {
-			$signup = wpmu_validate_user_signup( $data['username'], $data['email'] );
+			$signup = wpmu_validate_user_signup( $username, $email );
 			if ( is_wp_error( $signup['errors'] ) && $signup['errors']->has_errors() ) {
 				$params = array(
 					'user_name'  => 'data[username]',
@@ -614,7 +617,7 @@ final class WP_Abilities_Users {
 				return $this->invalid_attribute_error( 'data', $signup['errors']->get_error_message() );
 			}
 
-			$user_id = wpmu_create_user( $data['username'], $password, $data['email'] );
+			$user_id = wpmu_create_user( $username, $password, $email );
 			if ( ! $user_id ) {
 				return $this->create_failed_error();
 			}
@@ -637,8 +640,8 @@ final class WP_Abilities_Users {
 			}
 		} else {
 			$userdata = array(
-				'user_login' => wp_slash( $data['username'] ),
-				'user_email' => wp_slash( $data['email'] ),
+				'user_login' => wp_slash( $username ),
+				'user_email' => wp_slash( $email ),
 				'user_pass'  => $password,
 			) + $profile;
 
@@ -684,15 +687,17 @@ final class WP_Abilities_Users {
 		$keys       = array_keys( $data );
 		$attributes = array_merge( array( 'email', 'roles' ), array_keys( self::PROFILE_ATTRIBUTES ) );
 		$sent       = array_values( array_intersect( $keys, $attributes ) );
-		if ( empty( $sent ) ) {
-			return $this->get_validation_error(
-				'data',
-				array(),
-				array(
-					'type'          => 'object',
-					'minProperties' => 1,
-				)
-			);
+
+		$error = empty( $sent ) ? $this->get_validation_error(
+			'data',
+			array(),
+			array(
+				'type'          => 'object',
+				'minProperties' => 1,
+			)
+		) : null;
+		if ( $error ) {
+			return $error;
 		}
 
 		$roles = null;
@@ -848,11 +853,11 @@ final class WP_Abilities_Users {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string[]     $roles  The `roles` input.
+	 * @param mixed        $roles  The `roles` input.
 	 * @param WP_User|null $target The user to update, or null on create.
 	 * @return string[]|WP_Error The roles, or a WP_Error for the first role that does not exist.
 	 */
-	private function check_roles( array $roles, ?WP_User $target ) {
+	private function check_roles( $roles, ?WP_User $target ) {
 		$error = $this->get_validation_error(
 			'data[roles]',
 			$roles,
@@ -877,17 +882,20 @@ final class WP_Abilities_Users {
 			);
 		}
 
-		foreach ( $roles as $role ) {
-			if ( ! get_role( $role ) ) {
+		$checked = array();
+		foreach ( (array) $roles as $role ) {
+			if ( ! is_string( $role ) || ! get_role( $role ) ) {
 				return $this->invalid_attribute_error(
 					'data[roles]',
 					/* translators: %s: Role key. */
-					sprintf( __( 'The role %s does not exist.' ), $role )
+					sprintf( __( 'The role %s does not exist.' ), is_scalar( $role ) ? (string) $role : '' )
 				);
 			}
+
+			$checked[] = $role;
 		}
 
-		return $roles;
+		return $checked;
 	}
 
 	/**
@@ -931,12 +939,15 @@ final class WP_Abilities_Users {
 			 * Intentionally strict: a username that strict sanitizing would change is refused,
 			 * also when a filter of validate_username() accepts it.
 			 */
-			if ( sanitize_user( $username, true ) !== $username || ! validate_username( $username ) ) {
+			if ( ! is_string( $username ) || sanitize_user( $username, true ) !== $username || ! validate_username( $username ) ) {
 				return $this->invalid_attribute_error( 'data[username]', __( 'This username is invalid because it uses illegal characters. Please enter a valid username.' ) );
 			}
 
 			/** This filter is documented in wp-includes/user.php */
-			$illegal_logins = array_map( 'strtolower', (array) apply_filters( 'illegal_user_logins', array() ) );
+			$illegal_logins = array_map(
+				static fn( $login ): string => is_scalar( $login ) ? strtolower( (string) $login ) : '',
+				(array) apply_filters( 'illegal_user_logins', array() )
+			);
 			if ( in_array( strtolower( $username ), $illegal_logins, true ) ) {
 				return $this->invalid_attribute_error( 'data[username]', __( 'Sorry, that username is not allowed.' ) );
 			}
@@ -1002,7 +1013,7 @@ final class WP_Abilities_Users {
 
 		if ( array_key_exists( 'nickname', $data ) ) {
 			// Intentionally strict: a nickname with nothing left after sanitizing is refused rather than saved empty.
-			$error = $this->get_validation_error( 'data[nickname]', sanitize_text_field( $data['nickname'] ), $properties['nickname'] );
+			$error = $this->get_validation_error( 'data[nickname]', is_string( $data['nickname'] ) ? sanitize_text_field( $data['nickname'] ) : $data['nickname'], $properties['nickname'] );
 			if ( $error ) {
 				return $error;
 			}
@@ -1015,7 +1026,7 @@ final class WP_Abilities_Users {
 			 * The checks run on what the save stores from the cleaned value.
 			 */
 			/** This filter is documented in wp-includes/user.php */
-			$slug = (string) apply_filters( 'pre_user_nicename', sanitize_title( sanitize_user( wp_slash( sanitize_title( $data['slug'] ) ), true ) ) );
+			$slug = (string) apply_filters( 'pre_user_nicename', sanitize_title( sanitize_user( wp_slash( sanitize_title( is_string( $data['slug'] ) ? $data['slug'] : '' ) ), true ) ) );
 			if ( '' === $slug ) {
 				return $this->invalid_attribute_error( 'data[slug]', __( 'Invalid slug.' ) );
 			}
@@ -1075,7 +1086,7 @@ final class WP_Abilities_Users {
 		}
 
 		if ( array_key_exists( 'slug', $data ) ) {
-			$userdata['user_nicename'] = wp_slash( sanitize_title( $data['slug'] ) );
+			$userdata['user_nicename'] = wp_slash( sanitize_title( is_string( $data['slug'] ) ? $data['slug'] : '' ) );
 		}
 
 		return $userdata;
@@ -2022,7 +2033,7 @@ final class WP_Abilities_Users {
 	 * @since 7.3.0
 	 *
 	 * @param bool $is_create Whether the schemas are for the create ability, which also takes a username.
-	 * @return array<string, mixed> The attribute JSON Schemas, keyed by attribute name.
+	 * @return array<string, array<string, mixed>> The attribute JSON Schemas, keyed by attribute name.
 	 */
 	private function get_user_data_properties( bool $is_create ): array {
 		$properties = array();
