@@ -719,6 +719,43 @@ class Tests_REST_Notes_Locking extends WP_Test_REST_TestCase {
 	}
 
 	/**
+	 * Moving a reply onto another post as a new thread is checked as creating one.
+	 */
+	public function test_moving_a_reply_out_as_a_thread_checks_the_create_lock(): void {
+		$note_id  = $this->seed_note();
+		$reply_id = $this->seed_note( array( 'comment_parent' => $note_id ) );
+		$target   = self::factory()->post->create(
+			array(
+				'post_author' => self::$editor_id,
+				'post_status' => 'publish',
+			)
+		);
+		$this->assertIsInt( $target, 'The target post should have been created.' );
+
+		add_filter(
+			'note_action_is_locked',
+			static function ( $locked, $action, WP_Post $post ) use ( $target ) {
+				return 'create' === $action && $target === $post->ID ? true : $locked;
+			},
+			10,
+			3
+		);
+
+		$this->assertErrorResponse(
+			'rest_notes_locked',
+			$this->update_note(
+				$reply_id,
+				array(
+					'post'   => $target,
+					'parent' => 0,
+				)
+			),
+			403,
+			'Moving a reply out as a new thread should be locked.'
+		);
+	}
+
+	/**
 	 * A lock covers adding and removing reactions.
 	 */
 	public function test_locked_post_rejects_reactions(): void {

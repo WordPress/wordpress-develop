@@ -2865,7 +2865,9 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			if ( 'reaction' === $comment->comment_type ) {
 				$target_action = 'react';
 			} else {
-				$target_action = $comment->comment_parent ? 'reply' : 'create';
+					// The move can reparent the note too, so go by the parent it will have.
+				$new_parent    = is_numeric( $request['parent'] ) ? (int) $request['parent'] : (int) $comment->comment_parent;
+				$target_action = $new_parent ? 'reply' : 'create';
 			}
 
 			if ( $target_post instanceof WP_Post && wp_note_action_is_locked( $target_action, $target_post, $comment ) ) {
