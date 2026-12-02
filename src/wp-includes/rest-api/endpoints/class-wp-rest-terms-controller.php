@@ -351,15 +351,31 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 			$query_result = get_terms( $prepared_args );
 		}
 
-		$count_args = $prepared_args;
+		$per_page = (int) $prepared_args['number'];
 
-		unset( $count_args['number'], $count_args['offset'] );
+		if ( 0 === $per_page ) {
+			if ( is_wp_error( $query_result ) ) {
+				return $query_result;
+			}
 
-		$total_terms = wp_count_terms( $count_args );
+			// An unbounded term query returns the entire collection, including matching ancestors.
+			$total_terms = count( $query_result );
+			$page        = 1;
+			$max_pages   = $total_terms ? 1 : 0;
+		} else {
+			$count_args = $prepared_args;
 
-		// wp_count_terms() can return a falsey value when the term has no children.
-		if ( ! $total_terms ) {
-			$total_terms = 0;
+			unset( $count_args['number'], $count_args['offset'] );
+
+			$total_terms = wp_count_terms( $count_args );
+
+			// wp_count_terms() can return a falsey value when the term has no children.
+			if ( ! $total_terms ) {
+				$total_terms = 0;
+			}
+
+			$page      = (int) ceil( ( ( (int) $prepared_args['offset'] ) / $per_page ) + 1 );
+			$max_pages = (int) ceil( $total_terms / $per_page );
 		}
 
 		if ( ! $is_head_request ) {
@@ -376,14 +392,7 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 
 		$response = $is_head_request ? new WP_REST_Response( array() ) : rest_ensure_response( $response );
 
-		// Store pagination values for headers.
-		$per_page = (int) $prepared_args['number'];
-		$page     = (int) ceil( ( ( (int) $prepared_args['offset'] ) / $per_page ) + 1 );
-
 		$response->header( 'X-WP-Total', (int) $total_terms );
-
-		$max_pages = (int) ceil( $total_terms / $per_page );
-
 		$response->header( 'X-WP-TotalPages', $max_pages );
 
 		$request_params = $request->get_query_params();
