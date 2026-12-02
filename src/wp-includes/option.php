@@ -2768,6 +2768,8 @@ function set_site_transient( $transient, $value, $expiration = 0 ) {
  * @since 7.2.0 Added `show_in_abilities` support for the exposed settings.
  * @since 7.3.0 Defaults were added for the `date_format`, `time_format`, `start_of_week`, `show_on_front`,
  *              `default_ping_status`, and `default_comment_status` options.
+ * @since 7.3.0 Added a `validate_callback` to the timezone, language, default category, default post format,
+ *              and page settings.
  */
 function register_initial_settings() {
 	register_setting(
@@ -2842,6 +2844,7 @@ function register_initial_settings() {
 				'name' => 'timezone',
 			),
 			'show_in_abilities' => true,
+			'validate_callback' => '_wp_validate_timezone_string_setting',
 			'type'              => 'string',
 			'description'       => __( 'A city in the same timezone as you.' ),
 		)
@@ -2899,6 +2902,7 @@ function register_initial_settings() {
 				'name' => 'language',
 			),
 			'show_in_abilities' => true,
+			'validate_callback' => '_wp_validate_language_setting',
 			'type'              => 'string',
 			'description'       => __( 'WordPress locale code.' ),
 			'default'           => 'en_US',
@@ -2924,6 +2928,7 @@ function register_initial_settings() {
 		array(
 			'show_in_rest'      => true,
 			'show_in_abilities' => true,
+			'validate_callback' => '_wp_validate_default_category_setting',
 			'type'              => 'integer',
 			'description'       => __( 'Default post category.' ),
 		)
@@ -2935,6 +2940,7 @@ function register_initial_settings() {
 		array(
 			'show_in_rest'      => true,
 			'show_in_abilities' => true,
+			'validate_callback' => '_wp_validate_default_post_format_setting',
 			'type'              => 'string',
 			'description'       => __( 'Default post format.' ),
 		)
@@ -2976,6 +2982,7 @@ function register_initial_settings() {
 		array(
 			'show_in_rest'      => true,
 			'show_in_abilities' => true,
+			'validate_callback' => '_wp_validate_page_setting',
 			'type'              => 'integer',
 			'label'             => __( 'Page on front' ),
 			'description'       => __( 'The ID of the page that should be displayed on the front page' ),
@@ -2988,6 +2995,7 @@ function register_initial_settings() {
 		array(
 			'show_in_rest'      => true,
 			'show_in_abilities' => true,
+			'validate_callback' => '_wp_validate_page_setting',
 			'type'              => 'integer',
 			'description'       => __( 'The ID of the page that should display the latest posts' ),
 		)
@@ -3001,6 +3009,7 @@ function register_initial_settings() {
 				'name' => 'page_for_privacy_policy',
 			),
 			'show_in_abilities' => true,
+			'validate_callback' => '_wp_validate_page_setting',
 			'type'              => 'integer',
 			'description'       => __( 'The ID of the page that should be displayed as the privacy policy page' ),
 		)
@@ -3075,6 +3084,122 @@ function _wp_register_initial_settings_for_abilities(): void {
 }
 
 /**
+ * Checks whether the `timezone_string` setting can use a value.
+ *
+ * An empty value means no timezone is set. Any other value must be a timezone identifier
+ * known to PHP, including its older names.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $value The value to check.
+ * @return true|WP_Error True when the setting can use the value, an error otherwise.
+ */
+function _wp_validate_timezone_string_setting( $value ) {
+	if ( '' !== $value && ! in_array( $value, timezone_identifiers_list( DateTimeZone::ALL_WITH_BC ), true ) ) {
+		return new WP_Error( 'invalid_timezone', __( 'The timezone you have entered is not valid. Please select a valid timezone.' ) );
+	}
+
+	return true;
+}
+
+/**
+ * Checks whether the `WPLANG` setting can use a value.
+ *
+ * English is stored as an empty value. Any other value must be a language installed on the site.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed  $value  The value to check.
+ * @param string $option The option name.
+ * @return true|WP_Error True when the setting can use the value, an error otherwise.
+ */
+function _wp_validate_language_setting( $value, $option ) {
+	$languages = get_available_languages();
+	if ( '' !== $value && ! in_array( $value, $languages, true ) ) {
+		return new WP_Error(
+			'invalid_language',
+			/* translators: 1: Option name, 2: List of valid values. */
+			wp_sprintf( __( '%1$s is not one of %2$l.' ), $option, array_merge( array( 'en_US' ), $languages ) )
+		);
+	}
+
+	return true;
+}
+
+/**
+ * Checks whether the `default_post_format` setting can use a value.
+ *
+ * `0` and an empty value mean the standard format. Any other value must be a post format.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $value The value to check.
+ * @return true|WP_Error True when the setting can use the value, an error otherwise.
+ */
+function _wp_validate_default_post_format_setting( $value ) {
+	if ( '0' !== $value && '' !== $value && ! in_array( $value, get_post_format_slugs(), true ) ) {
+		return new WP_Error( 'invalid_post_format', __( 'Invalid post format.' ) );
+	}
+
+	return true;
+}
+
+/**
+ * Checks whether the `default_category` setting can use a value.
+ *
+ * The value must be the ID of a category.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $value The value to check.
+ * @return true|WP_Error True when the setting can use the value, an error otherwise.
+ */
+function _wp_validate_default_category_setting( $value ) {
+	// A negative ID would be looked up as its absolute value.
+	if ( ! is_int( $value ) || $value <= 0 || ! term_exists( $value, 'category' ) ) {
+		return new WP_Error( 'invalid_term', __( 'Invalid term ID.' ) );
+	}
+
+	return true;
+}
+
+/**
+ * Checks whether a page setting can use a value.
+ *
+ * Used by the `page_on_front`, `page_for_posts` and `wp_page_for_privacy_policy` settings.
+ * The value must be 0, for no page, or the ID of a page in a status that the Settings screens
+ * offer for the setting: a published page for the front page and the page for posts, and a
+ * published or draft page for the privacy policy page.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed  $value  The value to check.
+ * @param string $option The option name.
+ * @return true|WP_Error True when the setting can use the value, an error otherwise.
+ */
+function _wp_validate_page_setting( $value, $option ) {
+	if ( 0 === $value ) {
+		return true;
+	}
+
+	$statuses = 'wp_page_for_privacy_policy' === strtolower( trim( $option ) ) ? array( 'publish', 'draft' ) : array( 'publish' );
+	if (
+		! is_int( $value )
+		|| 'page' !== get_post_type( $value )
+		|| ! in_array( get_post_status( $value ), $statuses, true )
+	) {
+		return new WP_Error( 'invalid_page', __( 'Invalid post ID.' ) );
+	}
+
+	return true;
+}
+
+/**
  * Registers a setting and its data.
  *
  * @since 2.7.0
@@ -3087,6 +3212,7 @@ function _wp_register_initial_settings_for_abilities(): void {
  * @since 7.2.0 Added the `show_in_abilities` argument.
  * @since 7.3.0 Settings exposed with the `show_in_abilities` argument can be updated through the Abilities API,
  *              unless their schema sets 'readonly' to true.
+ * @since 7.3.0 Added the `validate_callback` argument.
  *
  * @global array $new_allowed_options
  * @global array $wp_registered_settings
@@ -3106,6 +3232,13 @@ function _wp_register_initial_settings_for_abilities(): void {
  *     @type string        $description       A description of the data attached to this setting.
  *     @type callable|null $sanitize_callback A callback function that sanitizes the option's value.
  *                                            Default null.
+ *     @type callable|null $validate_callback A callback function that checks whether the option can use a value,
+ *                                            before it is saved. It receives the value and the option name, and
+ *                                            returns true when the value can be used, or a WP_Error object whose
+ *                                            message says why it cannot. Any other return value also refuses the
+ *                                            value. It is not called when the option is saved with update_option():
+ *                                            the Abilities API calls it before updating a setting exposed with
+ *                                            `$show_in_abilities`. Default null.
  *     @type bool|array    $show_in_rest      Whether data associated with this setting should be included in the
  *                                            REST API. When registering complex settings, this argument may
  *                                            optionally be an array with a 'schema' key.
@@ -3139,6 +3272,7 @@ function register_setting( $option_group, $option_name, $args = array() ) {
 		'label'             => '',
 		'description'       => '',
 		'sanitize_callback' => null,
+		'validate_callback' => null,
 		'show_in_rest'      => false,
 		'show_in_abilities' => false,
 	);
@@ -3327,6 +3461,7 @@ function unregister_setting( $option_group, $option_name, $deprecated = '' ) {
  *
  * @since 4.7.0
  * @since 7.2.0 Registered setting data includes the `show_in_abilities` argument.
+ * @since 7.3.0 Registered setting data includes the `validate_callback` argument.
  *
  * @global array $wp_registered_settings
  *
@@ -3343,6 +3478,9 @@ function unregister_setting( $option_group, $option_name, $deprecated = '' ) {
  *         @type string        $label             A label of the data attached to this setting.
  *         @type string        $description       A description of the data attached to this setting.
  *         @type callable|null $sanitize_callback A callback function that sanitizes the option's value.
+ *         @type callable|null $validate_callback A callback function that checks whether the option can use a
+ *                                                value, before it is saved. It receives the value and the option
+ *                                                name, and returns true or a WP_Error object.
  *         @type bool|array    $show_in_rest      Whether data associated with this setting should be included in the
  *                                                REST API. When registering complex settings, this argument may
  *                                                optionally be an array with a 'schema' key.
