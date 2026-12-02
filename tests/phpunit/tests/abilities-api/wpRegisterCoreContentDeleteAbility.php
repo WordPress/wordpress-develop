@@ -154,7 +154,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		$post_id = self::$post_ids['admin_page'];
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$this->assert_deleted( $this->run_ability( $this->delete_input( $post_id, true ) ), $post_id, 'Deleting a page permanently' );
 	}
@@ -198,7 +197,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		$input   = $this->delete_input( $post_id, $permanent );
 
 		$this->login_as( $role );
-		$this->register_abilities();
 
 		if ( $may_delete && $permanent ) {
 			$this->assert_deleted( $this->run_ability( $input ), $post_id, 'Deleting a post the role may delete' );
@@ -235,7 +233,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		get_post_type_object( 'attachment' )->show_in_abilities = true;
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$this->assertFalse( MEDIA_TRASH, 'Precondition: attachments should not support the Trash.' );
 
@@ -261,7 +258,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		$post_id = self::$post_ids[ $page ];
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$trash     = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id ), $post_id, 'A refused trash should write nothing.' );
 		$permanent = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id, true ), $post_id, 'A refused permanent delete should write nothing.' );
@@ -287,12 +283,11 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	}
 
 	/**
-	 * On a single site, an administrator may trash the special pages and delete them permanently.
+	 * On a single site an administrator, and on multisite a super admin, may trash the special
+	 * pages and delete them permanently.
 	 *
 	 * The page is not trashed before the permanent delete: trashing the front page or the posts
 	 * page clears the option that makes it special.
-	 *
-	 * @group ms-excluded
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_special_page_deletes
@@ -301,19 +296,24 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 * @param string $page      The page, as a fixture name.
 	 * @param bool   $permanent Whether the delete is permanent.
 	 */
-	public function test_administrator_can_delete_a_special_page( string $page, bool $permanent ): void {
+	public function test_administrator_or_super_admin_can_delete_a_special_page( string $page, bool $permanent ): void {
 		$this->set_special_pages();
 		$post_id = self::$post_ids[ $page ];
 
+		$user = 'An administrator';
+		if ( is_multisite() ) {
+			grant_super_admin( self::$user_ids['administrator'] );
+			$user = 'A super admin';
+		}
+
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->run_ability( $this->delete_input( $post_id, $permanent ) );
 
 		if ( $permanent ) {
-			$this->assert_deleted( $result, $post_id, 'An administrator deleting a special page' );
+			$this->assert_deleted( $result, $post_id, "{$user} deleting a special page" );
 		} else {
-			$this->assert_trashed( $result, $post_id, 'An administrator trashing a special page' );
+			$this->assert_trashed( $result, $post_id, "{$user} trashing a special page" );
 		}
 	}
 
@@ -334,7 +334,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		$post_id = self::$post_ids[ $page ];
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$before = $this->snapshot( $post_id );
 		$result = $this->run_ability( $this->delete_input( $post_id ) );
@@ -346,30 +345,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 
 		$this->assert_refused( $result, 'A site administrator trashing the privacy policy page' );
 		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
-	}
-
-	/**
-	 * On multisite, a super admin may delete the special pages.
-	 *
-	 * @group ms-required
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_special_pages
-	 * @since 7.3.0
-	 *
-	 * @param string $page The page, as a fixture name.
-	 */
-	public function test_super_admin_can_delete_a_special_page_on_multisite( string $page ): void {
-		$this->set_special_pages();
-		$post_id = self::$post_ids[ $page ];
-
-		$super_admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		grant_super_admin( $super_admin );
-		wp_set_current_user( $super_admin );
-
-		$this->register_abilities();
-
-		$this->assert_deleted( $this->run_ability( $this->delete_input( $post_id, true ) ), $post_id, 'A super admin deleting a special page' );
 	}
 
 	/**
@@ -408,7 +383,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id, $permanent ), $post_id );
 
