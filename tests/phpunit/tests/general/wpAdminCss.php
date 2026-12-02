@@ -12,15 +12,23 @@ class Tests_General_WpAdminCss extends WP_UnitTestCase {
 
 	private ?WP_Styles $original_wp_styles = null;
 
+	/**
+	 * @global WP_Styles|null $wp_styles
+	 */
 	public function set_up() {
 		parent::set_up();
 
-		$this->original_wp_styles = $GLOBALS['wp_styles'] ?? null;
-		$GLOBALS['wp_styles']     = null;
+		global $wp_styles;
+		$this->original_wp_styles = $wp_styles ?? null;
+		$wp_styles                = null;
 	}
 
+	/**
+	 * @global WP_Styles|null $wp_styles
+	 */
 	public function tear_down() {
-		$GLOBALS['wp_styles'] = $this->original_wp_styles;
+		global $wp_styles;
+		$wp_styles = $this->original_wp_styles;
 
 		parent::tear_down();
 	}
