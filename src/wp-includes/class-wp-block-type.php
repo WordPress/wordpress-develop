@@ -170,6 +170,7 @@ class WP_Block_Type {
 	 *
 	 * @since 5.0.0
 	 * @var callable|null
+	 * @phpstan-var (callable(mixed[], string, WP_Block=): string)|null
 	 */
 	public $render_callback = null;
 
