@@ -48,6 +48,13 @@ class WP_REST_Plugins_Controller_Test extends WP_Test_REST_Controller_Testcase {
 	private static $plugin_api_decoded_response;
 
 	/**
+	 * Whether the `wp-content/upgrade` directory existed before the tests ran.
+	 *
+	 * @var bool
+	 */
+	private static $upgrade_dir_existed;
+
+	/**
 	 * Set up class test fixtures.
 	 *
 	 * @since 5.5.0
@@ -76,6 +83,8 @@ class WP_REST_Plugins_Controller_Test extends WP_Test_REST_Controller_Testcase {
 		}
 
 		self::$plugin_api_decoded_response = json_decode( file_get_contents( DIR_TESTDATA . '/plugins/link-manager.json' ) );
+
+		self::$upgrade_dir_existed = is_dir( WP_CONTENT_DIR . '/upgrade' );
 	}
 
 	/**
@@ -106,6 +115,12 @@ class WP_REST_Plugins_Controller_Test extends WP_Test_REST_Controller_Testcase {
 			$this->rmdir( WP_PLUGIN_DIR . '/link-manager' );
 			// Delete empty directory.
 			rmdir( WP_PLUGIN_DIR . '/link-manager' );
+		}
+
+		// Plugin installs create the upgrade directory: remove it unless it existed before.
+		if ( ! self::$upgrade_dir_existed && is_dir( WP_CONTENT_DIR . '/upgrade' ) ) {
+			$this->rmdir( WP_CONTENT_DIR . '/upgrade' );
+			$this->delete_folders( WP_CONTENT_DIR . '/upgrade' );
 		}
 
 		parent::tear_down();
