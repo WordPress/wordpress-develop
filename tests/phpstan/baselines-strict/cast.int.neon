@@ -22,4 +22,9 @@ parameters:
 			message: '#^Cannot cast mixed to int\.$#'
 			identifier: cast.int
 			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
+		-
+			message: '#^Cannot cast mixed to int\.$#'
+			identifier: cast.int
+			count: 1
 			path: ../../../src/wp-includes/class-wp-post.php
