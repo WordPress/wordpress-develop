@@ -1,6 +1,6 @@
 const test = require( 'node:test' );
 const assert = require( 'node:assert' );
-const { judge, connectArgs, escapeAnnotation, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, UNLOAD_POLICY_ERROR } = require( './browser-smoke' );
+const { judge, connectArgs, escapeAnnotation, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, UNLOAD_POLICY_ERROR } = require( './browser-smoke' );
 
 const cleanRun = () => ( {
 	login: { logged_in: true },
@@ -125,4 +125,18 @@ test( 'annotationsOf keeps room under the 10 annotations per step', () => {
 		'::error::2 more problems, see result.json',
 	] );
 	assert.deepStrictEqual( annotationsOf( [ 'one' ] ), [ '::error::one' ] );
+} );
+
+test( 'isIgnored ignores the classic editor unload error before 6.4', () => {
+	const path = '/wp-includes/js/tinymce/wp-tinymce.php';
+	assert.strictEqual( isIgnored( UNLOAD_POLICY_ERROR, path, { SMOKE_IGNORE_UNLOAD_POLICY: '1' } ), true );
+	assert.strictEqual( isIgnored( UNLOAD_POLICY_ERROR, path, {} ), false );
+} );
+
+test( 'isConnectionError matches only a dropped connection', () => {
+	assert.strictEqual( isConnectionError( new Error( 'page.goto: net::ERR_CONNECTION_RESET at http://localhost/wp-login.php' ) ), true );
+	assert.strictEqual( isConnectionError( new Error( 'page.goto: net::ERR_EMPTY_RESPONSE at http://localhost/' ) ), true );
+	assert.strictEqual( isConnectionError( new Error( 'page.goto: net::ERR_CONNECTION_REFUSED at http://localhost/' ) ), true );
+	assert.strictEqual( isConnectionError( new Error( 'page.goto: Timeout 25000ms exceeded.' ) ), false );
+	assert.strictEqual( isConnectionError( new Error( 'page.goto: net::ERR_ABORTED at http://localhost/' ) ), false );
 } );

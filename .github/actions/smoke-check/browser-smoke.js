@@ -27,6 +27,8 @@ const IGNORED_CONSOLE_ERRORS = [
 	// php -S answers a missing file with an extension itself, so WordPress never serves its favicon.
 	{ text: 'Failed to load resource: the server responded with a status of 404 (Not Found)', urlPath: '/favicon.ico' },
 	{ text: UNLOAD_POLICY_ERROR, urlPath: '/wp-admin/load-scripts.php', flag: 'SMOKE_IGNORE_UNLOAD_POLICY' },
+	// TinyMCE, which the post editor loads.
+	{ text: UNLOAD_POLICY_ERROR, urlPath: '/wp-includes/js/tinymce/wp-tinymce.php', flag: 'SMOKE_IGNORE_UNLOAD_POLICY' },
 ];
 
 const urlPathOf = ( url ) => {
@@ -62,6 +64,9 @@ const verdictOf = ( status, info ) => {
 	if ( info.fatal ) return 'FATAL';
 	return status === 200 ? 'OK' : `HTTP ${ status }`;
 };
+
+// php -S on PHP 7.3 and older answers one request at a time and now and then drops a connection.
+const isConnectionError = ( error ) => /net::ERR_(?:CONNECTION_RESET|CONNECTION_REFUSED|EMPTY_RESPONSE)\b/.test( error?.message || '' );
 
 const escapeAnnotation = ( text ) => text.replace( /%/g, '%25' ).replace( /\r/g, '%0D' ).replace( /\n/g, '%0A' );
 
@@ -168,6 +173,10 @@ const main = async () => {
 	const siteHost = new URL( BASE ).host;
 	await ctx.route( ( url ) => url.host !== siteHost, ( route ) => route.fulfill( { status: 204, body: '' } ) );
 	const page = await ctx.newPage();
+	const goto = ( url, options ) => page.goto( url, options ).catch( ( error ) => {
+		if ( ! isConnectionError( error ) ) throw error;
+		return page.goto( url, options );
+	} );
 	const out = { base: BASE, flows: [] };
 
 	const visit = async ( slug, path ) => {
@@ -202,7 +211,7 @@ const main = async () => {
 		page.on( 'response', onresponse );
 		let status = 'ERR';
 		try {
-			const r = await page.goto( BASE + path, { waitUntil: 'domcontentloaded', timeout: 25000 } );
+			const r = await goto( BASE + path, { waitUntil: 'domcontentloaded', timeout: 25000 } );
 			status = r ? r.status() : 'ERR';
 		} catch ( e ) {}
 		await sleep( 900 );
@@ -236,14 +245,19 @@ const main = async () => {
 
 	for ( const [ slug, path ] of PUBLIC_FLOWS ) await visit( slug, path );
 
-	await page.goto( `${ BASE }/wp-login.php`, { waitUntil: 'domcontentloaded', timeout: 25000 } ).catch( () => {} );
+	await goto( `${ BASE }/wp-login.php`, { waitUntil: 'domcontentloaded', timeout: 25000 } ).catch( () => {} );
 	// wp-login.php focuses and selects #user_login 200ms after load; fill after that or the password lands in the wrong field.
 	await page.waitForFunction( () => document.activeElement && document.activeElement.id === 'user_login', null, { timeout: 3000 } ).catch( () => {} );
 	await page.fill( '#user_login', USER ).catch( () => {} );
 	await page.fill( '#user_pass', PASS ).catch( () => {} );
 	await page.click( '#wp-submit' ).catch( () => {} );
 	// php -S answers one request at a time, so the redirect to the dashboard can take a while.
-	await page.waitForSelector( '#wpadminbar', { timeout: 25000 } ).catch( () => {} );
+	await page.waitForSelector( '#wpadminbar, #correct-admin-email', { timeout: 25000 } ).catch( () => {} );
+	// A site upgraded from before 5.3 has no admin_email_lifespan yet, so WordPress asks to confirm the admin email first.
+	if ( await page.$( '#correct-admin-email' ).catch( () => null ) ) {
+		await page.click( '#correct-admin-email' ).catch( () => {} );
+		await page.waitForSelector( '#wpadminbar', { timeout: 25000 } ).catch( () => {} );
+	}
 	const loggedIn = await page.evaluate( () => !! document.getElementById( 'wpadminbar' ) || /Dashboard/i.test( document.title ) ).catch( () => false );
 	await page.screenshot( { path: `${ OUT }/04-after-login.png` } ).catch( () => {} );
 	out.login = { logged_in: loggedIn };
@@ -252,13 +266,13 @@ const main = async () => {
 		for ( const [ slug, path ] of ADMIN_FLOWS ) await visit( slug, path );
 	}
 
-	await page.goto( `${ BASE }/wp-admin/`, { waitUntil: 'domcontentloaded' } ).catch( () => {} );
+	await goto( `${ BASE }/wp-admin/`, { waitUntil: 'domcontentloaded' } ).catch( () => {} );
 	const logoutHref = await page.evaluate( () => {
 		const a = [ ...document.querySelectorAll( 'a' ) ].find( ( link ) => /action=logout/.test( link.href ) );
 		return a ? a.href : null;
 	} ).catch( () => null );
 	if ( logoutHref ) {
-		await page.goto( logoutHref, { waitUntil: 'domcontentloaded' } ).catch( () => {} );
+		await goto( logoutHref, { waitUntil: 'domcontentloaded' } ).catch( () => {} );
 		const confirm = await page.$( 'a[href*="action=logout"][href*="_wpnonce"]' ).catch( () => null );
 		if ( confirm ) await confirm.click().catch( () => {} );
 		await sleep( 700 );
@@ -287,4 +301,4 @@ if ( require.main === module ) {
 	} );
 }
 
-module.exports = { judge, connectArgs, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, escapeAnnotation, UNLOAD_POLICY_ERROR };
+module.exports = { judge, connectArgs, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, escapeAnnotation, UNLOAD_POLICY_ERROR };
