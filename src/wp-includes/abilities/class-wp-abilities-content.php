@@ -1339,7 +1339,7 @@ final class WP_Abilities_Content {
 	 * @return array<string, int>|WP_Error The author field, or a WP_Error.
 	 */
 	private function prepare_author( int $author_id ) {
-		// Intentionally strict: any other author must be an existing user who belongs to this site.
+		// Any other author must be an existing user who belongs to this site.
 		if (
 			get_current_user_id() !== $author_id
 			&& ( ! get_userdata( $author_id ) || ( is_multisite() && ! is_user_member_of_blog( $author_id ) ) )
