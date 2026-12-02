@@ -100,6 +100,14 @@ CAP;
 
 		$wp_styles = self::$original_wp_styles;
 
+		// The copies and the files generated from them, e.g. `33772.jpg` and `33772-scaled.webp`.
+		foreach ( array( '33772', 'test-image', 'test-square-150' ) as $name ) {
+			$files = glob( get_temp_dir() . $name . '[.-]*' );
+			if ( $files ) {
+				array_map( 'unlink', $files );
+			}
+		}
+
 		parent::tear_down();
 
 		$this->reset_content_media_count();

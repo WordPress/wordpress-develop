@@ -1293,7 +1293,8 @@ class Tests_Template extends WP_UnitTestCase {
 		// Start a wrapper output buffer so that we can flush the inner buffer.
 		ob_start();
 
-		ini_set( 'error_log', $this->temp_filename() );
+		$error_log_file = $this->temp_filename();
+		ini_set( 'error_log', $error_log_file );
 		foreach ( $ini_config_options as $config => $option ) {
 			ini_set( $config, $option );
 		}
@@ -1364,6 +1365,7 @@ class Tests_Template extends WP_UnitTestCase {
 				array_filter( explode( "\n", trim( file_get_contents( ini_get( 'error_log' ) ) ) ) )
 			)
 		);
+		unlink( $error_log_file );
 
 		$this->assertSame(
 			$expected_error_log,

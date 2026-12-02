@@ -1726,6 +1726,7 @@ class Tests_Admin_WpUpgrader extends WP_UnitTestCase {
 		$result = self::$instance->download_package( 'wordpress-seo' );
 
 		$this->assertStringContainsString( '/wordpress-seo-', $result );
+		$this->unlink( $result );
 	}
 
 	/**

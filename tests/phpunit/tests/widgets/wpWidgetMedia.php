@@ -34,6 +34,12 @@ class Tests_Widgets_wpWidgetMedia extends WP_UnitTestCase {
 	public function tear_down() {
 		$GLOBALS['wp_customize'] = null;
 
+		// The image a test copies to the temporary directory and its generated sub-sizes.
+		$files = glob( get_temp_dir() . 'canola[.-]*' );
+		if ( $files ) {
+			array_map( 'unlink', $files );
+		}
+
 		parent::tear_down();
 	}
 
