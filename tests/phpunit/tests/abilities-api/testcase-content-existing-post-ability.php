@@ -41,7 +41,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
-	protected static function create_shared_fixtures( WP_UnitTest_Factory $factory ): void {
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
 		foreach ( self::ROLES as $role ) {
 			self::$user_ids[ $role ] = $factory->user->create( array( 'role' => $role ) );
 		}
@@ -95,21 +95,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 			)
 		);
 
-		$revisioned_id = $factory->post->create(
-			array(
-				'post_author'  => self::$user_ids['administrator'],
-				'post_status'  => 'publish',
-				'post_content' => 'First version.',
-			)
-		);
-		wp_update_post(
-			array(
-				'ID'           => $revisioned_id,
-				'post_content' => 'Second version.',
-			)
-		);
-		self::$post_ids['revision'] = (int) array_key_first( wp_get_post_revisions( $revisioned_id ) );
-		self::$post_ids['autosave'] = (int) _wp_put_post_revision( get_post( $revisioned_id ), true );
+		self::$post_ids['autosave'] = (int) _wp_put_post_revision( get_post( self::create_revision_fixture( $factory ) ), true );
 
 		// Posts of core types that are not exposed.
 		foreach ( array(
@@ -244,7 +230,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
-	 * Makes the shared pages the front page, the posts page and the privacy policy page of the site.
+	 * Makes the shared pages the front page, the posts page, and the privacy policy page of the site.
 	 *
 	 * @since 7.3.0
 	 */
@@ -337,12 +323,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	public function test_permission_callback_refuses_a_logged_out_user(): void {
 		$post_id = self::$post_ids['admin_post'];
 
-		$this->register_abilities();
-
-		$before = $this->snapshot( $post_id );
-
-		$this->assert_refused( $this->run_ability( $this->build_post_input( $post_id ) ), 'A logged-out user' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+		$this->assert_refused( $this->run_ability_that_writes_nothing( $this->build_post_input( $post_id ), $post_id ), 'A logged-out user' );
 	}
 
 	/**
@@ -407,7 +388,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 		$post_id = self::$post_ids['admin_post'];
 
 		$this->login_as( 'contributor' );
-		$this->register_abilities();
 
 		$input = $this->build_post_input( $post_id );
 		$this->assert_refused( $this->run_ability( $input ), 'Precondition: a call without the filter' );
@@ -430,7 +410,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 *
 	 * @param mixed $id The ID.
 	 */
-	public function test_id_that_is_not_a_whole_number_fails_input_validation( $id ): void {
+	public function test_id_that_is_not_a_whole_number_of_at_least_1_fails_input_validation( $id ): void {
 		$post_id = self::$post_ids['admin_post'];
 		$input   = $this->build_input(
 			array(
@@ -444,10 +424,10 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 
 		$before = $this->snapshot( $post_id );
 
-		$this->assert_not_found( $execute( $input ), 'A direct call with an ID that is not a whole number' );
+		$this->assert_not_found( $execute( $input ), 'A direct call with an ID that is not a whole number of at least 1' );
 		$this->assertSame( $before, $this->snapshot( $post_id ), 'The direct call should write nothing.' );
 
-		$this->assert_invalid_input( $input, $post_id, 'An ID that is not a whole number' );
+		$this->assert_invalid_input( $input, $post_id, 'An ID that is not a whole number of at least 1' );
 	}
 
 	/**
@@ -484,7 +464,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
-	 * A revision, an autosave, an attachment, a post of another exposed or non-exposed type and a
+	 * A revision, an autosave, an attachment, a post of another exposed or non-exposed type, and a
 	 * missing post are not found as a `post`, even by an administrator.
 	 *
 	 * @ticket 66706
@@ -497,12 +477,8 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 		$post_id = self::$post_ids[ $post ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER;
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
-		$before = $this->snapshot( $post_id );
-
-		$this->assert_not_found( $this->run_ability( $this->build_post_input( $post_id, 'post' ) ), 'A post that is not a post' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+		$this->assert_not_found( $this->run_ability_that_writes_nothing( $this->build_post_input( $post_id, 'post' ), $post_id ), 'A post that is not a post' );
 	}
 
 	/**
@@ -592,19 +568,16 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	public function test_each_call_checks_the_current_user(): void {
 		$own_id   = self::$post_ids['author:draft'];
 		$other_id = self::$post_ids['author:pending'];
-		$this->register_abilities();
 
 		$this->login_as( 'author' );
 		$own_before = $this->snapshot( $own_id );
 		$first      = $this->run_ability( $this->build_post_input( $own_id ) );
 
 		$this->login_as( 'contributor' );
-		$other_before = $this->snapshot( $other_id );
-		$second       = $this->run_ability( $this->build_post_input( $other_id ) );
+		$second = $this->run_ability_that_writes_nothing( $this->build_post_input( $other_id ), $other_id, 'The second call should write nothing.' );
 
 		$this->assertIsArray( $first, 'The first call as the author should succeed.' );
 		$this->assertNotSame( $own_before, $this->snapshot( $own_id ), 'The first call should write the post.' );
 		$this->assert_refused( $second, 'The second call as a contributor' );
-		$this->assertSame( $other_before, $this->snapshot( $other_id ), 'The second call should write nothing.' );
 	}
 }

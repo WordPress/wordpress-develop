@@ -54,17 +54,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	protected const OTHER_INPUT = array( 'permanent' => true );
 
 	/**
-	 * Creates shared users and posts.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param WP_UnitTest_Factory $factory The unit test factory.
-	 */
-	public static function wpSetUpBeforeClass( $factory ): void {
-		self::create_shared_fixtures( $factory );
-	}
-
-	/**
 	 * Builds the input that deletes a post.
 	 *
 	 * @since 7.3.0
@@ -93,9 +82,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 */
 	private function assert_trashed( $result, int $post_id, string $context ): void {
 		$this->assertSame( array( 'outcome' => 'trashed' ), $result, "{$context}: the outcome should be trashed." );
-
-		clean_post_cache( $post_id );
-
 		$this->assertSame( 'trash', get_post_status( $post_id ), "{$context}: the post should be in the Trash." );
 	}
 
@@ -110,9 +96,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 */
 	private function assert_deleted( $result, int $post_id, string $context ): void {
 		$this->assertSame( array( 'outcome' => 'deleted' ), $result, "{$context}: the outcome should be deleted." );
-
-		clean_post_cache( $post_id );
-
 		$this->assertNull( get_post( $post_id ), "{$context}: the post should no longer exist." );
 	}
 
@@ -171,92 +154,68 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		$post_id = self::$post_ids['admin_page'];
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$this->assert_deleted( $this->run_ability( $this->delete_input( $post_id, true ) ), $post_id, 'Deleting a page permanently' );
 	}
 
 	/**
-	 * Returns the cases of the capability matrix, plus one that sends `permanent` set to false.
+	 * Returns the cases of the capability matrix, each as a trash and as a permanent delete, plus
+	 * one that sends `permanent` set to false.
 	 *
-	 * @return array<string, array{0: string, 1: string, 2: string, 3: bool, 4?: bool}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: string, 3: bool, 4: bool|null}> The cases.
 	 */
-	public static function data_trash_matrix(): array {
-		return array_merge(
-			self::data_capability_matrix(),
-			array(
-				'administrator, own, publish, permanent false' => array( 'administrator', 'administrator', 'publish', true, false ),
-			)
+	public static function data_delete_matrix(): array {
+		$cases = array(
+			'administrator, own, publish, permanent false' => array( 'administrator', 'administrator', 'publish', true, false ),
 		);
+		foreach ( self::data_capability_matrix() as $label => $case ) {
+			$cases[ "{$label}, trash" ]     = array_merge( $case, array( null ) );
+			$cases[ "{$label}, permanent" ] = array_merge( $case, array( true ) );
+		}
+
+		return $cases;
 	}
 
 	/**
-	 * Each role may trash the posts it may delete, gets the 410 error for those already in the
-	 * Trash, and is refused for the others, whatever their status. `permanent` set to false also
-	 * moves the post to the Trash.
+	 * Each role may trash or delete permanently the posts it may delete, and is refused for the
+	 * others, whatever their status. A post already in the Trash can be deleted permanently, and
+	 * trashing it again is the 410 error. `permanent` set to false also moves the post to the
+	 * Trash.
 	 *
 	 * @ticket 66706
-	 * @dataProvider data_trash_matrix
+	 * @dataProvider data_delete_matrix
 	 * @since 7.3.0
 	 *
 	 * @param string    $role       The role to delete as.
 	 * @param string    $owner      The role of the author of the post, or `other`.
 	 * @param string    $status     The matrix status of the post.
 	 * @param bool      $may_delete Whether the role may delete the post.
-	 * @param bool|null $permanent  Optional. The `permanent` value, or null to send none. Default null.
+	 * @param bool|null $permanent  The `permanent` value, or null to send none.
 	 */
-	public function test_trash_matrix( string $role, string $owner, string $status, bool $may_delete, ?bool $permanent = null ): void {
+	public function test_delete_matrix( string $role, string $owner, string $status, bool $may_delete, ?bool $permanent ): void {
 		$post_id = self::$post_ids[ "{$owner}:{$status}" ];
+		$input   = $this->delete_input( $post_id, $permanent );
 
 		$this->login_as( $role );
-		$this->register_abilities();
 
-		$before = $this->snapshot( $post_id );
-		$result = $this->run_ability( $this->delete_input( $post_id, $permanent ) );
-
-		if ( $may_delete && ! str_starts_with( $status, 'trash_' ) ) {
-			$this->assert_trashed( $result, $post_id, 'Trashing a post the role may delete' );
+		if ( $may_delete && $permanent ) {
+			$this->assert_deleted( $this->run_ability( $input ), $post_id, 'Deleting a post the role may delete' );
 			return;
 		}
+
+		if ( $may_delete && ! str_starts_with( $status, 'trash_' ) ) {
+			$this->assert_trashed( $this->run_ability( $input ), $post_id, 'Trashing a post the role may delete' );
+			return;
+		}
+
+		$result = $this->run_ability_that_writes_nothing( $input, $post_id );
 
 		if ( $may_delete ) {
 			$this->assert_error( $result, 'content_already_trashed', 410, 'Trashing a trashed post the role may delete' );
 			$this->assertSame( 'The post has already been trashed.', $result->get_error_message(), 'The message should be the already-trashed message.' );
 		} else {
-			$this->assert_refused( $result, 'Trashing a post the role may not delete' );
+			$this->assert_refused( $result, ( $permanent ? 'Deleting' : 'Trashing' ) . ' a post the role may not delete' );
 		}
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
-	}
-
-	/**
-	 * Each role may delete permanently the posts it may delete, including posts in the Trash, and
-	 * is refused for the others, whatever their status.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_capability_matrix
-	 * @since 7.3.0
-	 *
-	 * @param string $role       The role to delete as.
-	 * @param string $owner      The role of the author of the post, or `other`.
-	 * @param string $status     The matrix status of the post.
-	 * @param bool   $may_delete Whether the role may delete the post.
-	 */
-	public function test_permanent_delete_matrix( string $role, string $owner, string $status, bool $may_delete ): void {
-		$post_id = self::$post_ids[ "{$owner}:{$status}" ];
-
-		$this->login_as( $role );
-		$this->register_abilities();
-
-		$before = $this->snapshot( $post_id );
-		$result = $this->run_ability( $this->delete_input( $post_id, true ) );
-
-		if ( $may_delete ) {
-			$this->assert_deleted( $result, $post_id, 'Deleting a post the role may delete' );
-			return;
-		}
-
-		$this->assert_refused( $result, 'Deleting a post the role may not delete' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -274,22 +233,19 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		get_post_type_object( 'attachment' )->show_in_abilities = true;
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$this->assertFalse( MEDIA_TRASH, 'Precondition: attachments should not support the Trash.' );
 
-		$before = $this->snapshot( $post_id );
-		$result = $this->run_ability( $this->delete_input( $post_id ) );
+		$result = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id ), $post_id, 'A post without Trash support should be left as it was.' );
 
 		$this->assert_error( $result, 'content_trash_not_supported', 501, 'Trashing a post without Trash support' );
 		$this->assertSame( 'The post does not support trashing. Set `permanent` to true to delete it.', $result->get_error_message(), 'The message should ask for a permanent delete.' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'A post without Trash support should be left as it was.' );
 
 		$this->assert_deleted( $this->run_ability( $this->delete_input( $post_id, true ) ), $post_id, 'Deleting a post without Trash support permanently' );
 	}
 
 	/**
-	 * An editor may delete neither the front page, the posts page nor the privacy policy page.
+	 * An editor may delete neither the front page, the posts page, nor the privacy policy page.
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_special_pages
@@ -302,15 +258,12 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		$post_id = self::$post_ids[ $page ];
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
-		$before    = $this->snapshot( $post_id );
-		$trash     = $this->run_ability( $this->delete_input( $post_id ) );
-		$permanent = $this->run_ability( $this->delete_input( $post_id, true ) );
+		$trash     = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id ), $post_id, 'A refused trash should write nothing.' );
+		$permanent = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id, true ), $post_id, 'A refused permanent delete should write nothing.' );
 
 		$this->assert_refused( $trash, 'An editor trashing a special page' );
 		$this->assert_refused( $permanent, 'An editor deleting a special page' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -330,12 +283,11 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	}
 
 	/**
-	 * On a single site, an administrator may trash the special pages and delete them permanently.
+	 * On a single site an administrator, and on multisite a super admin, may trash the special
+	 * pages and delete them permanently.
 	 *
 	 * The page is not trashed before the permanent delete: trashing the front page or the posts
 	 * page clears the option that makes it special.
-	 *
-	 * @group ms-excluded
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_special_page_deletes
@@ -344,19 +296,24 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 * @param string $page      The page, as a fixture name.
 	 * @param bool   $permanent Whether the delete is permanent.
 	 */
-	public function test_administrator_can_delete_a_special_page( string $page, bool $permanent ): void {
+	public function test_administrator_or_super_admin_can_delete_a_special_page( string $page, bool $permanent ): void {
 		$this->set_special_pages();
 		$post_id = self::$post_ids[ $page ];
 
+		$user = 'An administrator';
+		if ( is_multisite() ) {
+			grant_super_admin( self::$user_ids['administrator'] );
+			$user = 'A super admin';
+		}
+
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->run_ability( $this->delete_input( $post_id, $permanent ) );
 
 		if ( $permanent ) {
-			$this->assert_deleted( $result, $post_id, 'An administrator deleting a special page' );
+			$this->assert_deleted( $result, $post_id, "{$user} deleting a special page" );
 		} else {
-			$this->assert_trashed( $result, $post_id, 'An administrator trashing a special page' );
+			$this->assert_trashed( $result, $post_id, "{$user} trashing a special page" );
 		}
 	}
 
@@ -372,12 +329,11 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 *
 	 * @param string $page The page, as a fixture name.
 	 */
-	public function test_site_administrator_may_trash_special_pages_except_the_privacy_policy_page_on_multisite( string $page ): void {
+	public function test_site_administrator_can_trash_special_pages_except_the_privacy_policy_page_on_multisite( string $page ): void {
 		$this->set_special_pages();
 		$post_id = self::$post_ids[ $page ];
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$before = $this->snapshot( $post_id );
 		$result = $this->run_ability( $this->delete_input( $post_id ) );
@@ -389,30 +345,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 
 		$this->assert_refused( $result, 'A site administrator trashing the privacy policy page' );
 		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
-	}
-
-	/**
-	 * On multisite, a super admin may delete the special pages.
-	 *
-	 * @group ms-required
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_special_pages
-	 * @since 7.3.0
-	 *
-	 * @param string $page The page, as a fixture name.
-	 */
-	public function test_super_admin_can_delete_a_special_page_on_multisite( string $page ): void {
-		$this->set_special_pages();
-		$post_id = self::$post_ids[ $page ];
-
-		$super_admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		grant_super_admin( $super_admin );
-		wp_set_current_user( $super_admin );
-
-		$this->register_abilities();
-
-		$this->assert_deleted( $this->run_ability( $this->delete_input( $post_id, true ) ), $post_id, 'A super admin deleting a special page' );
 	}
 
 	/**
@@ -430,8 +362,8 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	}
 
 	/**
-	 * When the trash or delete call fails or does not act, the result is the 500 error and the
-	 * post is left as it was.
+	 * When the trash or delete call fails or does not act, the result is the 500 error, which
+	 * names the operation that failed, and the post is left as it was.
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_operations_that_are_stopped
@@ -451,14 +383,11 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
-		$before = $this->snapshot( $post_id );
-		$result = $this->run_ability( $this->delete_input( $post_id, $permanent ) );
+		$result = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id, $permanent ), $post_id );
 
 		$this->assert_error( $result, 'content_delete_failed', 500, 'An operation that does not act' );
-		$this->assertSame( 'The post could not be deleted.', $result->get_error_message(), 'The message should be the failure message.' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+		$this->assertSame( $permanent ? 'The post could not be deleted.' : 'The post could not be moved to the Trash.', $result->get_error_message(), 'The message should name the operation that failed.' );
 	}
 
 	/**
