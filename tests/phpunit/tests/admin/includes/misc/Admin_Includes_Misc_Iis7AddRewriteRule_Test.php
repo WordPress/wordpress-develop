@@ -6,7 +6,7 @@
  *
  * @covers ::iis7_add_rewrite_rule
  */
-class Tests_iis7_add_rewrite_rule extends WP_UnitTestCase {
+class Admin_Includes_Misc_Iis7AddRewriteRule_Test extends WP_UnitTestCase {
 	/**
 	 * Path to the temporary file.
 	 *

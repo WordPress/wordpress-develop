@@ -9,7 +9,7 @@
  *
  * @covers ::iis7_save_url_rewrite_rules
  */
-class Tests_iis7_save_url_rewrite_rules extends WP_UnitTestCase {
+class Admin_Includes_Misc_Iis7SaveUrlRewriteRules_Test extends WP_UnitTestCase {
 
 	/**
 	 * Temporary home directory.

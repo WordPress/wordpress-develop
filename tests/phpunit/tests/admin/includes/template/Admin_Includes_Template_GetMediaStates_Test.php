@@ -8,7 +8,7 @@
  *
  * @covers ::get_media_states
  */
-class Tests_Admin_Includes_Template_GetMediaStates extends WP_UnitTestCase {
+class Admin_Includes_Template_GetMediaStates_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original value of the `$_wp_theme_features` global.

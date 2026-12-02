@@ -8,7 +8,7 @@
  *
  * @covers ::got_url_rewrite
  */
-class Tests_got_url_rewrite extends WP_UnitTestCase {
+class Admin_Includes_Misc_GotUrlRewrite_Test extends WP_UnitTestCase {
 
 	/**
 	 * Saved value of the $is_nginx global.

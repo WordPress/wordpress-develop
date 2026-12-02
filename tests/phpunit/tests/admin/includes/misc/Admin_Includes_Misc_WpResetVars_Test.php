@@ -6,7 +6,7 @@
  * @group admin-includes
  * @covers ::wp_reset_vars
  */
-class Tests_wp_reset_vars extends WP_UnitTestCase {
+class Admin_Includes_Misc_WpResetVars_Test extends WP_UnitTestCase {
 
 	/**
 	 * Backs up global variables to be restored after each test.
