@@ -1274,6 +1274,54 @@ function get_block_templates( $query = array(), $template_type = 'wp_template' )
 		}
 	}
 
+	/*
+	 * The templates are read from the theme's `customTemplates` and from the
+	 * template files themselves, so they do not reflect what the
+	 * `theme_templates` filter adds or removes. The post editor builds its
+	 * template picker from this list, which left it offering templates that the
+	 * posts endpoint then rejects on save, since
+	 * `WP_REST_Posts_Controller::check_template()` validates against the
+	 * filtered list.
+	 *
+	 * A query without a `post_type`, such as the site editor's template list,
+	 * asks for every template rather than the ones a post can use, so it is left
+	 * alone.
+	 */
+	if ( 'wp_template' === $template_type && isset( $query['post_type'] ) && is_string( $query['post_type'] ) ) {
+		$theme = wp_get_theme();
+
+		/*
+		 * `WP_Theme::get_post_templates()` is the same list without the filter
+		 * applied, so the difference between the two is what the filter removed.
+		 * Only those are dropped, rather than every template missing from the
+		 * filtered list, so that a theme whose templates
+		 * `WP_Theme::get_post_templates()` does not cover keeps answering as it
+		 * did.
+		 *
+		 * Neither call queries the templates again for this post type:
+		 * `WP_Theme::get_post_templates()` calls `get_block_templates()` without
+		 * a `post_type`, which this block leaves alone.
+		 */
+		$all_templates = $theme->get_post_templates();
+		$all_templates = isset( $all_templates[ $query['post_type'] ] ) ? $all_templates[ $query['post_type'] ] : array();
+
+		// The post is not part of the query, so these are the templates the filter allows for the post type as a whole.
+		$allowed_templates = $theme->get_page_templates( null, $query['post_type'] );
+
+		$removed_templates = array_diff_key( $all_templates, $allowed_templates );
+
+		if ( ! empty( $removed_templates ) ) {
+			$query_result = array_values(
+				array_filter(
+					$query_result,
+					function ( $template ) use ( $removed_templates ) {
+						return ! isset( $removed_templates[ $template->slug ] );
+					}
+				)
+			);
+		}
+	}
+
 	/**
 	 * Filters the array of queried block templates array after they've been fetched.
 	 *
