@@ -57,7 +57,7 @@ class Tests_General_WpAdminCss extends WP_UnitTestCase {
 	 */
 	public function test_wp_admin_css_force_echo_prints_registered_handle() {
 		$handle = 'force-echo-admin-css-66831';
-		$src    = '/force-echo-admin-css-66831.css';
+		$src    = "/{$handle}.css";
 		wp_register_style( $handle, $src );
 
 		$output = get_echo( 'wp_admin_css', array( $handle, true ) );
@@ -75,7 +75,7 @@ class Tests_General_WpAdminCss extends WP_UnitTestCase {
 	 */
 	public function test_wp_admin_css_prints_registered_handle_after_styles_printed() {
 		$handle = 'late-admin-css-66831';
-		$src    = '/late-admin-css-66831.css';
+		$src    = "/{$handle}.css";
 		wp_register_style( $handle, $src );
 
 		remove_action( 'wp_print_styles', 'print_emoji_styles' );
@@ -96,7 +96,7 @@ class Tests_General_WpAdminCss extends WP_UnitTestCase {
 	 */
 	public function test_wp_admin_css_strips_css_prefix_for_registered_handle() {
 		$handle = 'prefixed-admin-css-66831';
-		wp_register_style( $handle, '/prefixed-admin-css-66831.css' );
+		wp_register_style( $handle, "/{$handle}.css" );
 
 		$this->assertSame( '', get_echo( 'wp_admin_css', array( 'css/' . $handle ) ) );
 		$this->assertTrue( wp_style_is( $handle, 'enqueued' ) );
