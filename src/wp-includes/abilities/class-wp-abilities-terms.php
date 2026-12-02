@@ -656,9 +656,30 @@ final class WP_Abilities_Terms {
 		$args['number'] = $per_page;
 		$args['offset'] = ( $page - 1 ) * $per_page;
 
-		$terms = $post ? wp_get_object_terms( $post->ID, $taxonomy, $args ) : get_terms( $args );
-		$total = wp_count_terms( $count_args );
-		$total = is_numeric( $total ) ? (int) $total : 0;
+		/*
+		 * With empty terms hidden, a hierarchical taxonomy still lists an empty term that has a
+		 * descendant in use, and the count of terms leaves it out. Core already reads every
+		 * matching term to build such a list and pages it afterwards, so here the list is read
+		 * once without paging, counted, and paged, and every listed term is on a counted page.
+		 */
+		if ( ! $post && $taxonomy_object->hierarchical && ! empty( $args['hide_empty'] ) ) {
+			$listed = get_terms(
+				array_merge(
+					$args,
+					array(
+						'number' => 0,
+						'offset' => 0,
+					)
+				)
+			);
+			$listed = is_array( $listed ) ? array_values( $listed ) : array();
+			$total  = count( $listed );
+			$terms  = array_slice( $listed, $args['offset'], $per_page );
+		} else {
+			$terms = $post ? wp_get_object_terms( $post->ID, $taxonomy, $args ) : get_terms( $args );
+			$total = wp_count_terms( $count_args );
+			$total = is_numeric( $total ) ? (int) $total : 0;
+		}
 
 		$fields = $this->normalize_fields( $input );
 		$items  = array();

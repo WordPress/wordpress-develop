@@ -903,9 +903,12 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 	/**
 	 * Returns filters with the categories they match, by name.
 	 *
+	 * The last three cases put a post in a category first. With empty categories hidden, an
+	 * empty category is still listed when one of its descendants is in use.
+	 *
 	 * @since 7.3.0
 	 *
-	 * @return array<string, array{where: array<string, mixed>, expected: list<string>}> The cases.
+	 * @return array<string, array{where: array<string, mixed>, expected: list<string>, used?: string}> The cases.
 	 */
 	public static function data_category_filters(): array {
 		return array(
@@ -923,6 +926,23 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 				),
 				array( 'news' ),
 			),
+			'hide empty, used descendant'  => array( array( 'hide_empty' => true ), array( 'news', 'product_updates', 'roadmap' ), 'roadmap' ),
+			'hide empty with a parent'     => array(
+				array(
+					'parent'     => 'news',
+					'hide_empty' => true,
+				),
+				array( 'product_updates' ),
+				'roadmap',
+			),
+			'hide empty with IDs'          => array(
+				array(
+					'ids'        => array( 'product_updates', 'empty' ),
+					'hide_empty' => true,
+				),
+				array( 'product_updates' ),
+				'roadmap',
+			),
 		);
 	}
 
@@ -935,8 +955,18 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 	 *
 	 * @param array<string, mixed> $where    The filters, with fixture names for IDs.
 	 * @param list<string>         $expected The fixture names of the expected categories.
+	 * @param string|null          $used     Optional. The fixture name of a category that gets a published post first.
 	 */
-	public function test_filters_select_the_categories( array $where, array $expected ): void {
+	public function test_filters_select_the_categories( array $where, array $expected, ?string $used = null ): void {
+		if ( null !== $used ) {
+			self::factory()->post->create(
+				array(
+					'post_status'   => 'publish',
+					'post_category' => array( self::$term_ids[ $used ] ),
+				)
+			);
+		}
+
 		$ids = static function ( array $names ): array {
 			return array_map(
 				static function ( string $name ): int {
@@ -1400,13 +1430,13 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 	}
 
 	/**
-	 * A page that holds terms is returned even when it is beyond the counted pages, which
-	 * happens when empty ancestors of used categories are listed but not counted.
+	 * With empty categories hidden, an empty category that has a descendant in use is listed
+	 * and counted, so the pages reach every listed category.
 	 *
 	 * @ticket 66743
 	 * @since 7.3.0
 	 */
-	public function test_page_that_holds_terms_beyond_the_counted_pages_is_returned(): void {
+	public function test_pages_count_an_empty_category_with_a_used_descendant(): void {
 		self::factory()->post->create(
 			array(
 				'post_status'   => 'publish',
@@ -1433,11 +1463,11 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 		$this->assertSame( array( self::$term_ids['roadmap'] ), $this->item_ids( $result, 'Page 3' ), 'The third page should hold the used child category.' );
 		$this->assertSame(
 			array(
-				'total'       => 2,
-				'total_pages' => 2,
+				'total'       => 3,
+				'total_pages' => 3,
 			),
 			$result['pagination'],
-			'The totals should count only the used categories.'
+			'The totals should count the two used categories and the empty category between them.'
 		);
 
 		$input['pagination']['page'] = 4;
