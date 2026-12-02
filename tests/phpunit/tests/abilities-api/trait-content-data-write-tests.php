@@ -891,7 +891,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	/**
 	 * The terms of each taxonomy sent are stored and returned.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @since 7.3.0
 	 */
 	public function test_terms_are_stored_and_returned(): void {
@@ -931,7 +931,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * The terms of a taxonomy that the post type does not use are an invalid attribute, also
 	 * when the taxonomy is exposed for another post type.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @since 7.3.0
 	 */
 	public function test_terms_of_a_taxonomy_the_post_type_does_not_use_are_an_invalid_attribute(): void {
@@ -972,7 +972,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	/**
 	 * A term ID that names no term of the taxonomy is an invalid attribute.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @dataProvider data_term_ids_that_name_no_tag
 	 * @since 7.3.0
 	 *
@@ -1003,7 +1003,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	/**
 	 * The permission callback refuses terms of a taxonomy whose terms the user may not assign.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @since 7.3.0
 	 */
 	public function test_terms_the_user_may_not_assign_are_refused(): void {
@@ -1032,7 +1032,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * The permission callback refuses a term whose `assign_term` capability the user lacks,
 	 * although the user may assign the other terms of the taxonomy.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @since 7.3.0
 	 */
 	public function test_term_the_user_may_not_assign_is_refused(): void {
@@ -1072,7 +1072,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	/**
 	 * Terms of a taxonomy that needs a capability the user has are stored.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @since 7.3.0
 	 */
 	public function test_terms_the_user_may_assign_are_stored(): void {

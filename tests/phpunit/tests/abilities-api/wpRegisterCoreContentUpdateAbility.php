@@ -1800,7 +1800,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	/**
 	 * The permission callback returns false for malformed `terms`.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @dataProvider data_malformed_terms
 	 * @since 7.3.0
 	 *
@@ -1818,7 +1818,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * The terms of each taxonomy sent replace the stored ones, an empty list removes them, and
 	 * a taxonomy left out keeps its terms.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @since 7.3.0
 	 */
 	public function test_terms_replace_the_terms_of_each_taxonomy_sent(): void {
@@ -1863,7 +1863,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * The author may not assign terms of the restricted taxonomy, and neither sends its terms
 	 * back nor removes the ones the post does not have.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @since 7.3.0
 	 */
 	public function test_terms_equal_to_the_stored_terms_pass_with_no_check(): void {
@@ -1904,7 +1904,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	/**
 	 * Removing the terms of a taxonomy needs the capability to assign its terms.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @since 7.3.0
 	 */
 	public function test_removing_terms_the_user_may_not_assign_is_refused(): void {
@@ -1926,7 +1926,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * Terms of a taxonomy that the post type does not use are refused even when the list is
 	 * empty, so it would change nothing.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @since 7.3.0
 	 */
 	public function test_empty_terms_of_a_taxonomy_the_post_type_does_not_use_are_an_invalid_attribute(): void {
@@ -1954,7 +1954,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * The terms are stored before the save hooks of the post run, so the hooks read the new
 	 * terms.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @since 7.3.0
 	 */
 	public function test_save_hooks_read_the_new_terms(): void {

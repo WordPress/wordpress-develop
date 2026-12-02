@@ -7007,7 +7007,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * The `terms` field holds the term IDs of each exposed taxonomy that the post type uses,
 	 * with an empty list for a taxonomy in which the post has no terms.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @since 7.3.0
 	 */
 	public function test_terms_hold_the_term_ids_by_taxonomy(): void {
@@ -7061,7 +7061,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * A query for `terms` primes the term cache of the page, so the terms of every post are
 	 * read with one query.
 	 *
-	 * @ticket 66706
+	 * @ticket 66904
 	 * @since 7.3.0
 	 */
 	public function test_terms_of_a_page_are_read_with_one_query(): void {
