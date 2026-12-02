@@ -70,7 +70,7 @@ const isConnectionError = ( error ) => /net::ERR_(?:CONNECTION_RESET|CONNECTION_
 
 const escapeAnnotation = ( text ) => text.replace( /%/g, '%25' ).replace( /\r/g, '%0D' ).replace( /\n/g, '%0A' );
 
-// GitHub shows at most 10 error annotations per step; keep room for the smoke-check.sh summary lines.
+// GitHub shows at most 10 error annotations per step; keep room for the browser-checks.sh summary lines.
 const annotationsOf = ( problems ) => [
 	...problems.slice( 0, 7 ).map( ( problem ) => `::error::${ escapeAnnotation( problem ) }` ),
 	...( problems.length > 7 ? [ `::error::${ problems.length - 7 } more problems, see result.json` ] : [] ),
