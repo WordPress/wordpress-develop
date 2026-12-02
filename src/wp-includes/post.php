@@ -3100,9 +3100,9 @@ function sanitize_post( $post, $context = 'display' ) {
  * @phpstan-param T $value
  * @phpstan-param 'raw'|'edit'|'db'|'display'|'attribute'|'js'|'sample' $context
  * @phpstan-return (
- *     $field is 'ID'|'post_parent'|'menu_order' ? int : (
- *         $field is 'ancestors' ? non-negative-int[] : (
- *             $context is 'raw' ? T : string
+ *     $field is 'ancestors' ? non-negative-int[] : (
+ *         $context is 'raw' ? ( $field is 'ID'|'post_parent'|'menu_order' ? int : T ) : (
+ *             $context is 'edit'|'attribute'|'js' ? string : mixed
  *         )
  *     )
  * )
