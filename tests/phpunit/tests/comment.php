@@ -3009,7 +3009,15 @@ class Tests_Comment extends WP_UnitTestCase {
 		}
 	}
 
-	public function data_comment_encoded_length() {
+	/**
+	 * Data provider.
+	 *
+	 * Each case is a submission field holding an ASCII prefix and four-byte
+	 * characters whose encoded length is at or one byte over the column limit.
+	 *
+	 * @return array<non-falsy-string, array{ string, string, string, int, bool }>
+	 */
+	public static function data_comment_encoded_length(): array {
 		return array(
 			'245-byte author'     => array( 'author', 'comment_author', 'ab', 27, true ),
 			'246-byte author'     => array( 'author', 'comment_author', 'abc', 27, false ),
