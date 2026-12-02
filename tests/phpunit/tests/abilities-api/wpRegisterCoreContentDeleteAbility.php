@@ -335,7 +335,7 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 
 		$this->login_as( 'administrator' );
 
-		$before = $this->snapshot( $post_id );
+		$before = self::snapshot( $post_id );
 		$result = $this->run_ability( $this->delete_input( $post_id ) );
 
 		if ( 'privacy_page' !== $page ) {
@@ -344,7 +344,7 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		}
 
 		$this->assert_refused( $result, 'A site administrator trashing the privacy policy page' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**

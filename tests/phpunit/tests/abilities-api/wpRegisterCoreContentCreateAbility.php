@@ -54,7 +54,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
-	public static function wpSetUpBeforeClass( $factory ): void {
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
 		foreach ( self::ROLES as $role ) {
 			self::$user_ids[ $role ] = $factory->user->create( array( 'role' => $role ) );
 		}
@@ -124,6 +124,19 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		}
 
 		return $input;
+	}
+
+	/**
+	 * Builds the input that creates a post: a draft, or a published post, which a contributor
+	 * may not create.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $role The role: `author` or `contributor`.
+	 * @return array<string, mixed> The input.
+	 */
+	protected function build_call_input( string $role ): array {
+		return $this->build_write_input( null, array( 'title' => 'Call' ) + ( 'author' === $role ? array() : array( 'status' => 'publish' ) ) );
 	}
 
 	/**
@@ -230,16 +243,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->assertSame( 'date-time', $date['properties']['site']['format'], 'The site date should be a date-time.' );
 		$this->assertSame( 'string', $date['properties']['gmt']['type'], 'The GMT date should be a string.' );
 		$this->assertSame( 'date-time', $date['properties']['gmt']['format'], 'The GMT date should be a date-time.' );
-
-		$this->assertTrue( wp_has_ability( 'core/content-query' ), 'The query ability should be registered next to the create ability.' );
-
-		$query_schema = wp_get_ability( 'core/content-query' )->get_input_schema();
-
-		$this->assertSame(
-			$this->strip_descriptions( $query_schema['properties']['fields'] ),
-			$this->strip_descriptions( $schema['properties']['fields'] ),
-			'The fields should be the same list as the fields of the query.'
-		);
 	}
 
 	/**
@@ -390,7 +393,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->create_post(
 			array(
@@ -438,37 +440,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Returns users that the permission callback refuses.
-	 *
-	 * @return array<string, array{0: string|null}> The role, or null to stay logged out.
-	 */
-	public static function data_users_refused_by_the_permission_callback(): array {
-		return array(
-			'logged out' => array( null ),
-			'subscriber' => array( 'subscriber' ),
-		);
-	}
-
-	/**
-	 * A logged-out user and a user without `create_posts` are refused before the ability runs.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_users_refused_by_the_permission_callback
-	 * @since 7.3.0
-	 *
-	 * @param string|null $role The role to log in as, or null to stay logged out.
-	 */
-	public function test_permission_callback_refuses_users_who_cannot_create_posts( ?string $role ): void {
-		if ( null !== $role ) {
-			$this->login_as( $role );
-		}
-
-		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( null, array( 'title' => 'Refused' ) ) );
-
-		$this->assert_refused( $result, 'A user who cannot create posts' );
-	}
-
-	/**
 	 * Returns inputs for which the permission callback returns false, even for an administrator.
 	 *
 	 * @return array<string, array{0: mixed}> The inputs.
@@ -492,20 +463,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 				),
 			),
 		);
-	}
-
-	/**
-	 * The permission callback returns true for a user who may create posts of an exposed type.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_permission_callback_returns_true_for_a_user_who_may_create_posts(): void {
-		$this->login_as( 'contributor' );
-
-		$permission = $this->get_ability_callbacks()['permission_callback'];
-
-		$this->assertTrue( $permission( array( 'data' => array( 'type' => 'post' ) ) ), 'The permission callback should return true.' );
 	}
 
 	/**
@@ -566,12 +523,12 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			$data['date'] = array( 'gmt' => self::FUTURE_GMT );
 		}
 
-		$before = $this->snapshot();
+		$before = self::snapshot();
 		$result = $this->create_post( $data, array( 'status' ) );
 
 		if ( null === $expected ) {
 			$this->assert_refused( $result, 'Creating a post in a status the role may not set' );
-			$this->assertSame( $before, $this->snapshot(), 'Nothing should be written.' );
+			$this->assertSame( $before, self::snapshot(), 'Nothing should be written.' );
 			return;
 		}
 
@@ -584,52 +541,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		if ( in_array( $expected, array( 'draft', 'pending' ), true ) ) {
 			$this->assertSame( '0000-00-00 00:00:00', $post->post_date_gmt, 'A draft or a pending post sent without a date should have no GMT date.' );
 		}
-	}
-
-	/**
-	 * A permission result that a filter turns into a grant is the final permission decision:
-	 * the call runs without a second capability check.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_permission_result_granted_by_a_filter_is_final(): void {
-		$this->login_as( 'contributor' );
-
-		$input = $this->build_write_input(
-			null,
-			array(
-				'title'  => 'Granted by a filter',
-				'status' => 'publish',
-			)
-		);
-		$this->assert_refused( $this->run_ability( $input ), 'Precondition: a call without the filter' );
-
-		add_filter( 'wp_ability_permission_result', '__return_true' );
-
-		$post = $this->assert_data_written( $this->run_ability( $input ), null, 'A call granted by a filter' );
-
-		$this->assertSame( 'publish', $post->post_status, 'A call granted by a filter should create the post in the sent status.' );
-	}
-
-	/**
-	 * A type whose `show_in_abilities` is turned off after registration cannot be created.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_type_no_longer_exposed_cannot_be_created(): void {
-		$this->login_as( 'administrator' );
-		$callbacks = $this->get_ability_callbacks();
-
-		get_post_type_object( 'post' )->show_in_abilities = false;
-
-		$input  = $this->build_write_input( null, array( 'title' => 'Hidden' ) );
-		$before = $this->snapshot();
-
-		$this->assert_refused( $this->run_ability( $input ), 'The regular call for a type that is no longer exposed' );
-		$this->assert_not_found( $callbacks['execute_callback']( $input ), 'A direct call for a type that is no longer exposed' );
-		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written.' );
 	}
 
 	/**
@@ -662,11 +573,11 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->login_as( 'administrator' );
 		$execute = $this->get_ability_callbacks()['execute_callback'];
 
-		$before = $this->snapshot();
+		$before = self::snapshot();
 		$result = $execute( $input );
 
 		$this->assert_not_found( $result, 'A direct call without an exposed type' );
-		$this->assertSame( $before, $this->snapshot(), 'Nothing should be written.' );
+		$this->assertSame( $before, self::snapshot(), 'Nothing should be written.' );
 	}
 
 	/**
@@ -938,22 +849,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * The `wp_after_insert_post` action fires once, as in any regular save.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_wp_after_insert_post_fires_once(): void {
-		$this->login_as( 'administrator' );
-
-		$before = did_action( 'wp_after_insert_post' );
-
-		$this->assert_data_written( $this->create_post( array( 'title' => 'Hooks' ) ) );
-
-		$this->assertSame( 1, did_action( 'wp_after_insert_post' ) - $before, 'wp_after_insert_post should fire once.' );
-	}
-
-	/**
 	 * Returns slugs and the slug they are stored as.
 	 *
 	 * @return array<string, array{0: string, 1: string}> The sent and the stored slugs.
@@ -1117,25 +1012,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * The current user is checked at each call, also on the same instance.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_each_call_checks_the_current_user(): void {
-		$input = $this->build_write_input( null, array( 'title' => 'Twice' ) );
-
-		$this->login_as( 'author' );
-		$first = $this->run_ability( $input );
-
-		$this->login_as( 'subscriber' );
-		$second = $this->run_ability_that_writes_nothing( $input, null, 'The second call should write nothing.' );
-
-		$this->assertSame( self::$user_ids['author'], (int) $this->assert_data_written( $first )->post_author, 'The first call should create a post for the author.' );
-		$this->assert_refused( $second, 'The second call as a subscriber' );
-	}
-
-	/**
 	 * A type that gets `show_in_abilities` after the abilities were registered is not in the type
 	 * enum, so a create of that type fails input validation.
 	 *
@@ -1271,7 +1147,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->assertFalse( is_user_member_of_blog( self::$user_ids['editor'], $blog_id ), 'Precondition: the editor should not be a member of the second site.' );
 
 		$this->login_as( 'editor' );
-		$first_before = $this->snapshot();
+		$first_before = self::snapshot();
 
 		switch_to_blog( $blog_id );
 
@@ -1280,7 +1156,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		restore_current_blog();
 
 		$this->assert_refused( $result, 'A call on the second site' );
-		$this->assertSame( $first_before, $this->snapshot(), 'Nothing should be written on the first site.' );
+		$this->assertSame( $first_before, self::snapshot(), 'Nothing should be written on the first site.' );
 	}
 
 	/**
