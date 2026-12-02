@@ -9434,7 +9434,7 @@ function wp_get_admin_notice( $message, $args = array() ) {
 		$trimmed_id = trim( $args['id'] );
 
 		if ( '' !== $trimmed_id ) {
-			$html_builder->set_attribute( 'id', $trimmed_id );
+			$html_builder->set_attribute( 'id', WP_HTML_Decoder::decode_attribute( $trimmed_id ) );
 		}
 	}
 
@@ -9479,8 +9479,15 @@ function wp_get_admin_notice( $message, $args = array() ) {
 				$html_builder->set_attribute( $value, true );
 			} elseif ( true === $value ) {
 				$html_builder->set_attribute( $name, true );
-			} elseif ( false !== $value ) {
-				$html_builder->set_attribute( $name, trim( (string) $value ) );
+			} elseif ( $value && is_scalar( $value ) ) {
+				/*
+				 * Attribute values have historically been passed through `esc_attr()`,
+				 * which does not double-encode existing character references, so callers
+				 * commonly pass already-escaped values, e.g. from `esc_url()`. Decode
+				 * them first so that `set_attribute()`, which encodes its input, does
+				 * not double-encode them. Empty and falsy values are skipped.
+				 */
+				$html_builder->set_attribute( $name, WP_HTML_Decoder::decode_attribute( trim( (string) $value ) ) );
 			}
 		}
 	}
