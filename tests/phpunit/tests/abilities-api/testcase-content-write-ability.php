@@ -10,14 +10,11 @@ require_once __DIR__ . '/testcase-content-ability.php';
  *
  * @package WordPress
  * @subpackage Abilities API
- * @since 7.3.0
  */
 abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Content_UnitTestCase {
 
 	/**
 	 * The name of the ability under test, set by each test class.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var string
 	 */
@@ -26,16 +23,12 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	/**
 	 * A GMT date that stays in the future.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const FUTURE_GMT = '2099-06-01T12:00:00';
 
 	/**
 	 * The label of the ability under test, set by each test class.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var string
 	 */
@@ -44,16 +37,12 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	/**
 	 * The annotations of the ability under test, set by each test class.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var array<string, bool>
 	 */
 	protected const ANNOTATIONS = array();
 
 	/**
 	 * The roles of the matrix tests.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var list<string>
 	 */
@@ -62,8 +51,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	/**
 	 * Shared user IDs keyed by role or fixture name.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var array<string, int>
 	 */
 	protected static $user_ids = array();
@@ -71,16 +58,12 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	/**
 	 * Shared post IDs keyed by fixture name.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var array<string, int>
 	 */
 	protected static $post_ids = array();
 
 	/**
 	 * Forgets the shared fixtures, so a test class never reads the ones of another.
-	 *
-	 * @since 7.3.0
 	 */
 	public static function wpTearDownAfterClass(): void {
 		self::$user_ids = array();
@@ -89,8 +72,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 
 	/**
 	 * Registers the content abilities inside a faked init action.
-	 *
-	 * @since 7.3.0
 	 */
 	protected function register_abilities(): void {
 		global $wp_current_filter;
@@ -103,8 +84,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 *
 	 * The callbacks call private methods, so tests that skip input validation or the
 	 * permission check capture them from the registration arguments.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, callable> The permission and execute callbacks, keyed by argument name.
 	 */
@@ -140,8 +119,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 *
 	 * Registers the content abilities unless the test already did.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed $input The ability input.
 	 * @return mixed The ability result.
 	 */
@@ -159,8 +136,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	/**
 	 * Creates a published post with one revision, keeps the revision as the `revision` fixture,
 	 * and returns the ID of the post.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 * @return int The ID of the post that has the revision.
@@ -187,8 +162,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	/**
 	 * Logs in as the shared user with the given role or fixture name.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string $role The role or fixture name.
 	 */
 	protected function login_as( string $role ): void {
@@ -199,8 +172,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 * Takes a snapshot of the stored content: the number of posts per type and status,
 	 * revisions included, the number of meta rows and term relationships, and, when a post
 	 * is given, the row and meta of that post.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int|null $post_id Optional. The post ID. Default null.
 	 * @return array<string, mixed> The snapshot.
@@ -225,8 +196,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	/**
 	 * Runs the ability and asserts that the call wrote nothing.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed    $input   The ability input.
 	 * @param int|null $post_id Optional. The ID of the post that should be left as it was.
 	 *                          Default null.
@@ -245,8 +214,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	/**
 	 * Asserts that a result is an error with the given code and status.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $code    The expected error code.
 	 * @param int    $status  The expected error status.
@@ -264,8 +231,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	/**
 	 * Asserts that a result is the error of a call that the permission callback refused.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $context What the call was, for the assertion messages.
 	 */
@@ -276,8 +241,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 
 	/**
 	 * Asserts that a result is the invalid attribute error for the given attribute.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed       $result    The ability result.
 	 * @param string      $attribute The attribute name.
@@ -301,8 +264,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 * Asserts that input validation rejects an input of an administrator and that nothing is
 	 * written.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed    $input   The ability input.
 	 * @param int|null $post_id The ID of the post that should be left as it was, or null when
 	 *                          the call would create a post.
@@ -320,8 +281,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	/**
 	 * Asserts that a result is the not-found error.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $context What the call was, for the assertion messages.
 	 */
@@ -332,8 +291,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 
 	/**
 	 * Removes the `description` keywords of a schema at every depth.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $schema The schema.
 	 * @return array<string, mixed> The schema without descriptions.
@@ -353,7 +310,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 * The ability is registered in the content category with its label and annotations.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_registers_the_ability(): void {
 		$this->register_abilities();
@@ -371,7 +327,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 * The ability is not registered when no post type is exposed to abilities.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_is_not_registered_without_exposed_post_types(): void {
 		foreach ( array( 'post', 'page' ) as $post_type ) {
@@ -398,7 +353,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_inputs_refused_by_the_permission_callback
-	 * @since 7.3.0
 	 *
 	 * @param mixed $input The input.
 	 */
@@ -412,8 +366,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 
 	/**
 	 * Builds the input of a call on a post of type `post`, made by an author or a contributor.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string $role The role: `author` for a call an author may make, or `contributor`
 	 *                     for a call a contributor may not make.
@@ -438,7 +390,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_users_refused_by_the_permission_callback
-	 * @since 7.3.0
 	 *
 	 * @param string|null $role The role to log in as, or null to stay logged out.
 	 */
@@ -456,7 +407,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 * The permission callback returns true for a call the user may make.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_permission_callback_returns_true_for_a_call_the_user_may_make(): void {
 		$this->login_as( 'author' );
@@ -471,7 +421,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 * the call runs without a second capability check.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_permission_result_granted_by_a_filter_is_final(): void {
 		$this->login_as( 'contributor' );
@@ -492,7 +441,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 * A post type whose `show_in_abilities` is turned off after registration cannot be written.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_type_no_longer_exposed_cannot_be_written(): void {
 		$this->login_as( 'administrator' );
@@ -513,7 +461,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 * The current user is checked at each call, also on the same instance.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_each_call_checks_the_current_user(): void {
 		$first_input   = $this->build_call_input( 'author' );

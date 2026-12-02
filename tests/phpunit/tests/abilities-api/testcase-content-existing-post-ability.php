@@ -10,14 +10,11 @@ require_once __DIR__ . '/testcase-content-write-ability.php';
  *
  * @package WordPress
  * @subpackage Abilities API
- * @since 7.3.0
  */
 abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilities_Content_Write_UnitTestCase {
 
 	/**
 	 * The input that each test class sends next to `where`.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, mixed>
 	 */
@@ -25,8 +22,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 
 	/**
 	 * The statuses of the matrix posts. `trash_<status>` is a post trashed from `<status>`.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var list<string>
 	 */
@@ -36,8 +31,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 * Creates the users and posts shared by the tests that write an existing post: a user per
 	 * role and an `other` editor, one post per owner and matrix status, the posts that
 	 * data_posts_that_are_not_posts() names, and the pages that data_special_pages() names.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -116,8 +109,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	/**
 	 * Builds the input that names a post with the given `where`.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed $where The `where`.
 	 * @return array<string, mixed> The input.
 	 */
@@ -127,8 +118,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 
 	/**
 	 * Builds the `where` that names a post by its type and ID.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int         $post_id The post ID.
 	 * @param string|null $type    Optional. The post type, or null for the type of the post. Default null.
@@ -144,8 +133,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	/**
 	 * Builds the input that names a post by its type and ID.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param int         $post_id The post ID.
 	 * @param string|null $type    Optional. The post type, or null for the type of the post. Default null.
 	 * @return array<string, mixed> The input.
@@ -157,8 +144,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	/**
 	 * Builds the input of a call on a post of type `post`: on a draft of the author, or on a
 	 * post of the administrator, which a contributor may not write.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string $role The role: `author` or `contributor`.
 	 * @return array<string, mixed> The input.
@@ -244,8 +229,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 
 	/**
 	 * Makes the shared pages the front page, the posts page, and the privacy policy page of the site.
-	 *
-	 * @since 7.3.0
 	 */
 	protected function set_special_pages(): void {
 		update_option( 'show_on_front', 'page' );
@@ -271,8 +254,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 
 	/**
 	 * Builds a `where` for a post in one of the forms of unprepared input.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int    $post_id   The post ID.
 	 * @param string $id_type   The type to send the ID as.
@@ -333,7 +314,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_unprepared_where_forms
-	 * @since 7.3.0
 	 *
 	 * @param string $id_type   The type to send the ID as.
 	 * @param bool   $as_object Whether to send `where` as an object.
@@ -352,7 +332,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 * the not-found error, also for a user who may write nothing.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_permission_callback_lets_a_missing_post_through(): void {
 		$this->login_as( 'subscriber' );
@@ -370,7 +349,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_ids_that_are_not_whole_numbers_of_at_least_1
-	 * @since 7.3.0
 	 *
 	 * @param mixed $id The ID.
 	 */
@@ -408,7 +386,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_keys_outside_the_allow_list
-	 * @since 7.3.0
 	 *
 	 * @param string|null $location Where the key is sent, or null for the top level.
 	 * @param string      $key      The key.
@@ -433,7 +410,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_posts_that_are_not_posts
-	 * @since 7.3.0
 	 *
 	 * @param string $post The post, as a fixture name.
 	 */
@@ -449,7 +425,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 * Called directly, a post of a type that is not exposed is not found.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_direct_call_for_a_type_that_is_not_exposed_is_not_found(): void {
 		register_post_type( 'cw_unexposed', array( 'public' => true ) );
@@ -482,7 +457,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_malformed_where_values
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed>|null $where The `where`, or null to send none.
 	 */

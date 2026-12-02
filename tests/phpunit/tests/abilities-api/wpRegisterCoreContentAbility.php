@@ -45,8 +45,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	private const IMPORTED_POST_ID = 1234567;
 
 	/**
-	 * A post ID that tests create a post with through `import_id`, so that an ID beyond the
-	 * integer range can alias it.
+	 * A post ID that an ID beyond the integer range aliases.
 	 *
 	 * Floats near 2^64 are 4096 apart, so 2^64 + N is exact for a multiple of 4096 and casts
 	 * to N.
@@ -3557,7 +3556,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * @ticket 66706
 	 * @dataProvider data_queries_without_a_status
 	 * @since 7.2.0
-	 * @since 7.3.0 Covers queries by slug.
 	 *
 	 * @param string $filter The filter that names the trashed post, `ids` or `slugs`.
 	 * @param string $role   The role to query as.
@@ -6200,6 +6198,70 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
+	 * Returns `where.ids` values that hold no valid ID: no item is a whole number of at least
+	 * 1 within the integer range.
+	 *
+	 * @return array<string, array{ids: mixed}> The `where.ids` values.
+	 */
+	public static function data_ids_with_no_valid_ids(): array {
+		return array(
+			'zero'                     => array(
+				'ids' => array( 0 ),
+			),
+			'fraction'                 => array(
+				'ids' => array( 2.5 ),
+			),
+			'negative number'          => array(
+				'ids' => array( -5 ),
+			),
+			'non-numeric string'       => array(
+				'ids' => 'abc',
+			),
+			'beyond the integer range' => array(
+				'ids' => array( 2 ** 64 + self::ALIASED_POST_ID ),
+			),
+		);
+	}
+
+	/**
+	 * An ids filter that parses to no valid IDs is rejected rather than returning an
+	 * unrestricted result set.
+	 *
+	 * WP_Query ignores an empty `post__in`, so an ids list with no valid IDs would otherwise
+	 * return every post of the type — the opposite of the caller's intent. The filter must
+	 * fail closed instead, and an ID beyond the integer range must not wrap around onto the
+	 * post ID it aliases.
+	 *
+	 * @ticket 66268
+	 * @dataProvider data_ids_with_no_valid_ids
+	 * @since 7.2.0
+	 *
+	 * @param mixed $ids The `where.ids` value to send.
+	 */
+	public function test_execute_callback_rejects_ids_with_no_valid_ids( $ids ): void {
+		$this->login_as( 'administrator' );
+
+		$execute = $this->get_ability_callbacks()['execute_callback'];
+
+		$result = $execute(
+			array(
+				'where' => array(
+					'type' => 'post',
+					'ids'  => $ids,
+				),
+			)
+		);
+
+		$this->assertWPError( $result, 'An ids filter with no valid IDs must not fall through to an unrestricted query.' );
+		$this->assertSame( 'content_invalid_filter', $result->get_error_code(), 'An empty-after-parsing ids filter should fail closed as an invalid filter.' );
+		$this->assertSame(
+			array( 'where[ids]' => $result->get_error_message() ),
+			$result->get_error_data()['params'],
+			'The error data should map the ids filter to the error message.'
+		);
+	}
+
+	/**
 	 * Called directly, an item of `where.ids` that is not a valid ID is dropped, while the
 	 * other IDs still apply.
 	 *
@@ -6773,8 +6835,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	/**
 	 * Creates a post of the shared author in the Trash.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return int The post ID.
 	 */
 	private function create_trashed_post(): int {
@@ -6793,8 +6853,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 
 	/**
 	 * Runs a query and returns the IDs of the items.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $where The `where` filters.
 	 * @return list<int> The IDs of the returned items.
@@ -6817,7 +6875,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_roles_with_edit_access_to_other_users_posts
-	 * @since 7.3.0
 	 *
 	 * @param string $role The role to query as.
 	 */
@@ -6843,7 +6900,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * `trash` can be requested next to another status.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_trash_can_be_requested_next_to_another_status(): void {
 		$post_id = $this->create_trashed_post();
@@ -6882,7 +6938,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_roles_that_edit_only_their_own_trashed_posts
-	 * @since 7.3.0
 	 *
 	 * @param string $role The role to query as.
 	 */
@@ -6909,80 +6964,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 				)
 			),
 			'Only the own trashed post should be returned.'
-		);
-	}
-
-	/**
-	 * Returns `where.ids` values that hold no valid ID: no item is a whole number of at least
-	 * 1 within the integer range.
-	 *
-	 * @return array<string, array{ids: mixed}> The `where.ids` values.
-	 */
-	public static function data_ids_with_no_valid_ids(): array {
-		return array(
-			'zero'                     => array(
-				'ids' => array( 0 ),
-			),
-			'fraction'                 => array(
-				'ids' => array( 2.5 ),
-			),
-			'negative number'          => array(
-				'ids' => array( -5 ),
-			),
-			'non-numeric string'       => array(
-				'ids' => 'abc',
-			),
-			'beyond the integer range' => array(
-				'ids' => array( 2 ** 64 + self::ALIASED_POST_ID ),
-			),
-		);
-	}
-
-	/**
-	 * An ids filter that parses to no valid IDs is rejected rather than returning an
-	 * unrestricted result set.
-	 *
-	 * WP_Query ignores an empty `post__in`, so an ids list with no valid IDs would otherwise
-	 * return every post of the type — the opposite of the caller's intent. The filter must
-	 * fail closed instead, and an ID beyond the integer range must not wrap around onto the
-	 * published post whose ID it aliases.
-	 *
-	 * Keep this test last in the class: the post it creates sets the next post ID above
-	 * ALIASED_POST_ID, so the fewer tests run after it, the fewer post IDs later test classes
-	 * see shifted.
-	 *
-	 * @ticket 66268
-	 * @dataProvider data_ids_with_no_valid_ids
-	 * @since 7.2.0
-	 *
-	 * @param mixed $ids The `where.ids` value to send.
-	 */
-	public function test_execute_callback_rejects_ids_with_no_valid_ids( $ids ): void {
-		$this->login_as( 'administrator' );
-
-		self::factory()->post->create(
-			array(
-				'import_id'   => self::ALIASED_POST_ID,
-				'post_status' => 'publish',
-			)
-		);
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-
-		$result = $execute(
-			array(
-				'where' => array(
-					'type' => 'post',
-					'ids'  => $ids,
-				),
-			)
-		);
-
-		$this->assertWPError( $result, 'An ids filter with no valid IDs must not fall through to an unrestricted query.' );
-		$this->assertSame( 'content_invalid_filter', $result->get_error_code(), 'An empty-after-parsing ids filter should fail closed as an invalid filter.' );
-		$this->assertSame(
-			array( 'where[ids]' => $result->get_error_message() ),
-			$result->get_error_data()['params'],
-			'The error data should map the ids filter to the error message.'
 		);
 	}
 }

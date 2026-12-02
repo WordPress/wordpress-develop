@@ -19,8 +19,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	/**
 	 * The name of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const ABILITY = 'core/content-update';
@@ -28,16 +26,12 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	/**
 	 * The label of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const LABEL = 'Update Content';
 
 	/**
 	 * The annotations of the ability under test.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, bool>
 	 */
@@ -50,16 +44,12 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	/**
 	 * The input that the shared tests send next to `where`.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var array<string, mixed>
 	 */
 	protected const OTHER_INPUT = array( 'data' => array( 'title' => 'x' ) );
 
 	/**
 	 * Creates shared users and posts.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -137,8 +127,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	/**
 	 * Returns the draft of the role, which the shared tests update.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string $role The role, as a fixture name.
 	 * @return int The post ID.
 	 */
@@ -148,8 +136,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 	/**
 	 * Builds the input that updates a post with the given data.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int|null             $post_id The post ID.
 	 * @param array<string, mixed> $data    The data.
@@ -172,8 +158,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	/**
 	 * Runs the update ability on a post with the given data.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param int                  $post_id The post ID.
 	 * @param array<string, mixed> $data    The data.
 	 * @param list<string>|null    $fields  Optional. The fields, or null for the default. Default null.
@@ -185,8 +169,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 	/**
 	 * Asserts that a result is the post item of a successful update and returns the stored post.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed    $result  The ability result.
 	 * @param int|null $post_id The ID of the updated post.
@@ -202,8 +184,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	/**
 	 * Sets the timezone of the site to America/New_York and creates a draft with a floating
 	 * date, stored in that timezone with no GMT date.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string $local The local date, as `Y-m-d H:i:s`.
 	 * @return int The post ID.
@@ -230,7 +210,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * attribute, and `fields`.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_input_schema(): void {
 		$this->register_abilities();
@@ -273,7 +252,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * A new title and excerpt are stored, and the post is returned in the chosen fields.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_updates_the_title_and_excerpt(): void {
 		$post_id = self::factory()->post->create(
@@ -323,7 +301,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * A draft is published by setting its status.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_publishes_the_draft(): void {
 		$this->set_permalink_structure( '/%postname%/' );
@@ -356,7 +333,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * The lookup comes before everything else: a missing post with invalid data is not found.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_lookup_comes_before_the_attribute_rules(): void {
 		$this->login_as( 'subscriber' );
@@ -382,7 +358,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_capability_matrix
-	 * @since 7.3.0
 	 *
 	 * @param string $role    The role to update as.
 	 * @param string $owner   The role of the author of the post, or `other`.
@@ -457,7 +432,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_status_changes_without_publish_posts
-	 * @since 7.3.0
 	 *
 	 * @param string $role            The role or fixture name of the user, who owns the post.
 	 * @param string $status          The status.
@@ -506,7 +480,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_attributes_sent_with_their_stored_value
-	 * @since 7.3.0
 	 *
 	 * @param string $role      The role to update as.
 	 * @param string $post_key  The post, as a fixture name.
@@ -551,7 +524,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * A draft is scheduled with `future` and a date in the future.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_schedules_a_draft(): void {
 		$post_id = self::$post_ids['author:draft'];
@@ -600,7 +572,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_status_changes
-	 * @since 7.3.0
 	 *
 	 * @param string $role            The user, who owns the post, as a fixture name.
 	 * @param string $stored          The matrix status of the post.
@@ -626,7 +597,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * A user with `edit_others_posts` may change the author of a post.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_changes_the_author(): void {
 		$post_id = self::$post_ids['editor:draft'];
@@ -659,7 +629,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_parents_that_cannot_be_used
-	 * @since 7.3.0
 	 *
 	 * @param string $parent_key The parent, as a fixture name.
 	 */
@@ -693,7 +662,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_parents_that_can_be_used
-	 * @since 7.3.0
 	 *
 	 * @param string|null $parent_key The parent, as a fixture name, or null for 0.
 	 */
@@ -727,7 +695,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_unsupported_attributes
-	 * @since 7.3.0
 	 *
 	 * @param string $post      The post, as a fixture name.
 	 * @param string $attribute The attribute.
@@ -747,7 +714,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * Attributes that were not sent keep their stored values.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_attributes_not_sent_keep_their_stored_values(): void {
 		$post_id = self::factory()->post->create(
@@ -794,7 +760,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_posts_with_an_empty_slug
-	 * @since 7.3.0
 	 *
 	 * @param string $role The role of the author of the post.
 	 * @param string $post The post, as a fixture name.
@@ -826,7 +791,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * An empty slug sent for a post that has a slug is an invalid slug.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_empty_slug_of_a_post_with_a_slug_is_an_invalid_slug(): void {
 		$post_id = self::$post_ids['author:publish'];
@@ -847,7 +811,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * slug being dropped without notice.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_slug_of_a_stored_pending_post_is_refused_without_publish_posts(): void {
 		$post_id = self::$post_ids['contributor:pending'];
@@ -863,7 +826,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * A user who may publish the post sets the slug of a post that is already pending.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_slug_of_a_stored_pending_post_is_stored_with_publish_posts(): void {
 		$post_id = self::$post_ids['contributor:pending'];
@@ -899,7 +861,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_posts_taking_a_used_slug
-	 * @since 7.3.0
 	 *
 	 * @param string      $post   The post, as a fixture name.
 	 * @param string|null $status The status sent next to the slug, or null to send none.
@@ -938,7 +899,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_draft_page_slugs_by_parent
-	 * @since 7.3.0
 	 *
 	 * @param string $parent_key The parent, as a fixture name.
 	 * @param string $expected   The stored slug.
@@ -1001,7 +961,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_updates_without_a_new_date_of_a_floating_draft
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $data   The data.
 	 * @param string               $status The stored status.
@@ -1050,7 +1009,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_updates_that_stamp_the_current_time
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $data The data.
 	 */
@@ -1090,7 +1048,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * equals the stored local date, the stored dates are kept.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_queried_date_can_be_sent_back_after_a_timezone_change(): void {
 		$post_id = self::factory()->post->create(
@@ -1149,7 +1106,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_new_dates
-	 * @since 7.3.0
 	 *
 	 * @param array<string, string> $date The sent date.
 	 */
@@ -1195,7 +1151,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_schedules_a_floating_draft_for_the_date_it_shows
-	 * @since 7.3.0
 	 *
 	 * @param string                $status The status.
 	 * @param array<string, string> $date   The sent date.
@@ -1225,7 +1180,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * A password-protected post is returned with its protection flag.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_password_protected_post_is_returned_with_its_protection_flag(): void {
 		$post_id = self::factory()->post->create(
@@ -1257,7 +1211,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * The author visibility is checked again at each call.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_each_call_checks_the_author_visibility_again(): void {
 		$writer  = self::factory()->user->create( array( 'role' => 'author' ) );
@@ -1303,7 +1256,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * A stored page template that no longer exists does not fail an unrelated update and is kept.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_stale_page_template_does_not_fail_an_update(): void {
 		$post_id = self::factory()->post->create(
@@ -1341,7 +1293,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_internal_stored_statuses
-	 * @since 7.3.0
 	 *
 	 * @param string $status The stored status, which is also sent.
 	 * @param string $post   The post stored in the status, as a fixture name.
@@ -1365,7 +1316,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * An empty excerpt and an empty title are stored on a post that keeps its content.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_stores_an_empty_excerpt_and_an_empty_title(): void {
 		$post_id = self::factory()->post->create(
@@ -1398,8 +1348,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 	/**
 	 * Creates a published or scheduled post owned by the author denied `publish_posts`.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string $status The status, `publish` or `future`.
 	 * @return int The post ID.
@@ -1445,7 +1393,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_date_changes_on_a_published_or_scheduled_post
-	 * @since 7.3.0
 	 *
 	 * @param string $stored_status   The status the post has.
 	 * @param bool   $send_status     Whether the call also sends the stored status.
@@ -1490,7 +1437,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_named_status_changes_on_a_published_or_scheduled_post
-	 * @since 7.3.0
 	 *
 	 * @param string $stored_status The status the post has.
 	 * @param string $status        The sent status.
@@ -1518,8 +1464,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	/**
 	 * Logs in as the subscriber and grants them `edit_post` and `read_post` on the draft of the
 	 * `other` editor through `map_meta_cap`, while that post is a draft.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return int The ID of the granted draft.
 	 */
@@ -1554,7 +1498,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * may update that post's title, and nothing more.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_edit_post_granted_on_one_post_allows_only_editing_that_post(): void {
 		$post_id  = $this->login_as_subscriber_granted_one_draft();
@@ -1583,7 +1526,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_special_pages
-	 * @since 7.3.0
 	 *
 	 * @param string $page The page, as a fixture name.
 	 */
@@ -1622,7 +1564,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_updates_of_a_page_with_a_missing_parent
-	 * @since 7.3.0
 	 *
 	 * @param bool $send_parent Whether the stored parent is sent.
 	 */
@@ -1657,7 +1598,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * is the ID alone, whatever the fields ask for.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_output_is_the_id_alone_when_the_update_takes_away_read_access(): void {
 		$post_id = $this->login_as_subscriber_granted_one_draft();
@@ -1686,7 +1626,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * fields.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_output_is_complete_when_the_caller_may_still_read_the_post(): void {
 		$post_id = $this->login_as_subscriber_granted_one_draft();

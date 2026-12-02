@@ -9,14 +9,11 @@ declare( strict_types=1 );
  *
  * @package WordPress
  * @subpackage Abilities API
- * @since 7.3.0
  */
 trait WP_Abilities_Content_Data_Write_Tests {
 
 	/**
 	 * Returns the ID of the post that a role writes in the shared tests.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string $role The role, as a fixture name.
 	 * @return int|null The post ID, or null when the call creates a post.
@@ -25,8 +22,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 
 	/**
 	 * Builds the input that writes the given data to a post.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int|null             $post_id The post ID, or null when the call creates a post.
 	 * @param array<string, mixed> $data    The data, without the type.
@@ -40,8 +35,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	/**
 	 * Asserts that a result is the post item of a successful write and returns the stored post.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed    $result  The ability result.
 	 * @param int|null $post_id The post ID, or null when the call created a post.
 	 * @return WP_Post The stored post.
@@ -52,8 +45,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * Creates the users and posts that both test classes read: a `page_writer` who may write
 	 * pages but not read the drafts of other users, a `publisher` who may publish posts but
 	 * not edit published posts, and a draft page of the editor.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -75,8 +66,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 
 	/**
 	 * Registers custom statuses of every visibility, before the abilities are registered.
-	 *
-	 * @since 7.3.0
 	 */
 	protected function register_custom_statuses(): void {
 		register_post_status(
@@ -141,7 +130,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_statuses_that_can_never_be_set
-	 * @since 7.3.0
 	 *
 	 * @param string $status The status.
 	 */
@@ -191,7 +179,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_dates_that_cannot_be_read
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $date The `date`.
 	 */
@@ -234,7 +221,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_malformed_status_or_author
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $data The data, without the type.
 	 */
@@ -265,7 +251,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_statuses_reported_as_stored
-	 * @since 7.3.0
 	 *
 	 * @param string $status   The requested status.
 	 * @param string $gmt      The requested GMT date.
@@ -325,7 +310,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_posts_refused_by_the_save
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $data    The data, without the type.
 	 * @param string               $param   The input path the error is about.
@@ -347,7 +331,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * A database error during the save keeps its own code and message, with status 500.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_database_error_is_the_save_error(): void {
 		global $wpdb;
@@ -415,7 +398,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_invalid_attributes
-	 * @since 7.3.0
 	 *
 	 * @param string               $role      The role to write as.
 	 * @param array<string, mixed> $data      The data, without the type.
@@ -436,7 +418,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * Quotes, backslashes, and non-ASCII text survive a round trip unchanged.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_quotes_backslashes_and_non_ascii_text_survive_a_round_trip(): void {
 		$text    = 'He said "it\'s done" \\ C:\\path\\to\\file \\\\server – café, naïve, 日本語, emoji ✓';
@@ -515,8 +496,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * Writes the same markup to the title, content, and excerpt as the current user, and returns
 	 * the raw and rendered values.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param int|null $post_id The post ID, or null when the call creates a post.
 	 * @param string   $markup  The markup.
 	 * @return array<string, mixed> The ability result.
@@ -545,7 +524,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_filtered_markup
-	 * @since 7.3.0
 	 *
 	 * @param string $role           The role to write as.
 	 * @param string $input          The sent markup.
@@ -571,8 +549,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 
 	/**
 	 * Asserts that the markup of the current user is stored unchanged.
-	 *
-	 * @since 7.3.0
 	 */
 	private function assert_markup_is_stored_unchanged(): void {
 		$this->assertTrue( current_user_can( 'unfiltered_html' ), 'Precondition: the user should have unfiltered_html.' );
@@ -591,7 +567,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * @group ms-excluded
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_markup_of_an_administrator_is_not_filtered(): void {
 		$this->login_as( 'administrator' );
@@ -605,7 +580,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * @group ms-required
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_markup_of_a_super_admin_is_not_filtered(): void {
 		$super_admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
@@ -620,7 +594,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * item, the same object as an item of the query.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_fields_and_output_schema_are_those_of_the_query(): void {
 		$this->register_abilities();
@@ -645,7 +618,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * for the written post are counted.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_wp_after_insert_post_fires_once(): void {
 		$post_id = $this->get_write_post_id( 'administrator' );
@@ -682,7 +654,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_authors_named_without_edit_others_posts
-	 * @since 7.3.0
 	 *
 	 * @param string $author The author, as a fixture name.
 	 */
@@ -709,7 +680,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * @group ms-required
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_naming_an_author_who_is_not_a_member_of_the_site_is_an_invalid_author(): void {
 		$non_member = self::factory()->user->create( array( 'role' => 'author' ) );
@@ -753,7 +723,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_parents_refused_by_the_permission_callback
-	 * @since 7.3.0
 	 *
 	 * @param string $parent_key The parent, as a fixture name.
 	 */
@@ -785,7 +754,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * slug being dropped without notice.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_slug_of_a_pending_post_is_refused_without_publish_posts(): void {
 		$post_id = $this->get_write_post_id( 'contributor' );
@@ -809,7 +777,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * A user who may publish posts sets the slug of a post that becomes pending.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_slug_of_a_pending_post_is_stored_with_publish_posts(): void {
 		$post_id = $this->get_write_post_id( 'publisher' );
@@ -842,7 +809,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * The user may publish posts but not edit published posts.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_raw_fields_are_left_out_when_the_writer_cannot_edit_the_written_post(): void {
 		$post_id = $this->get_write_post_id( 'publisher' );

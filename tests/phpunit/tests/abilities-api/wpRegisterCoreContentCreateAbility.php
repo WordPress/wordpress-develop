@@ -19,8 +19,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	/**
 	 * The name of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const ABILITY = 'core/content-create';
@@ -28,16 +26,12 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	/**
 	 * The label of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const LABEL = 'Create Content';
 
 	/**
 	 * The annotations of the ability under test.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, bool>
 	 */
@@ -49,8 +43,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 	/**
 	 * Creates shared users and posts.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -97,8 +89,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	/**
 	 * Returns null: the shared tests create a post.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string $role The role, as a fixture name.
 	 * @return null No post ID.
 	 */
@@ -108,8 +98,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 	/**
 	 * Builds the input that creates a post with the given data.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int|null             $post_id Unused: the call creates a post.
 	 * @param array<string, mixed> $data    The data. A type in the data takes the place of `$type`.
@@ -130,8 +118,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * Builds the input that creates a post: a draft, or a published post, which a contributor
 	 * may not create.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string $role The role: `author` or `contributor`.
 	 * @return array<string, mixed> The input.
 	 */
@@ -141,8 +127,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 	/**
 	 * Runs the create ability with the given data.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $data   The data. The type is `post` unless the data names another.
 	 * @param list<string>|null    $fields Optional. The fields, or null for the default. Default null.
@@ -154,8 +138,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 	/**
 	 * Asserts that a result is the post item of a successful create and returns the stored post.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed    $result  The ability result.
 	 * @param int|null $post_id Optional. Unused: the call created a post. Default null.
@@ -176,8 +158,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	/**
 	 * Registers a post type exposed to abilities with the given supported features.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string       $name     The post type name.
 	 * @param list<string> $supports The supported features.
 	 */
@@ -196,7 +176,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * The input schema takes `data`, with the post type and the allowed attributes, and `fields`.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_input_schema(): void {
 		$this->register_abilities();
@@ -249,7 +228,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * The schema enums are built from the site when the ability is registered.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_schema_enums_list_the_exposed_post_types_and_registered_statuses(): void {
 		$this->register_exposed_post_type( 'cw_book', array( 'title' ) );
@@ -343,7 +321,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_invalid_data
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $data The data, without the type.
 	 */
@@ -355,7 +332,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * A post created with only a type and a title is a draft, returned in the default fields.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_creates_a_draft_with_the_default_fields(): void {
 		$this->login_as( 'administrator' );
@@ -379,7 +355,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * A published child page is returned in the chosen fields.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_creates_a_published_child_page_with_chosen_fields(): void {
 		$this->set_permalink_structure( '/%postname%/' );
@@ -504,7 +479,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_create_by_role_and_status
-	 * @since 7.3.0
 	 *
 	 * @param string      $role     The role to create as.
 	 * @param string|null $status   The requested status, or null to send none.
@@ -563,7 +537,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_direct_inputs_without_an_exposed_type
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $input The input.
 	 */
@@ -584,7 +557,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * A status that is no longer registered when the call runs is an invalid status.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_status_no_longer_registered_is_rejected(): void {
 		register_post_status(
@@ -631,7 +603,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_authors_a_role_may_name
-	 * @since 7.3.0
 	 *
 	 * @param string $role   The role to create as.
 	 * @param string $author The author, as a fixture name.
@@ -670,7 +641,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_new_posts_with_an_empty_slug
-	 * @since 7.3.0
 	 *
 	 * @param string $role     The role to create as.
 	 * @param string $status   The status of the new post.
@@ -696,7 +666,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * A readable parent of another type is an invalid parent.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_parent_of_another_type_is_an_invalid_parent(): void {
 		$parent_id = self::$post_ids['published_post'];
@@ -739,7 +708,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_parents_that_can_be_used
-	 * @since 7.3.0
 	 *
 	 * @param string      $role       The role to create as.
 	 * @param string|null $parent_key The parent, as a fixture name, or null for 0.
@@ -794,7 +762,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_unsupported_attributes
-	 * @since 7.3.0
 	 *
 	 * @param string $type      The post type.
 	 * @param string $attribute The attribute.
@@ -830,7 +797,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * An empty title is valid next to other content.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_empty_title_is_valid(): void {
 		$this->login_as( 'administrator' );
@@ -866,7 +832,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_slugs
-	 * @since 7.3.0
 	 *
 	 * @param string $slug     The sent slug.
 	 * @param string $expected The stored slug.
@@ -905,7 +870,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_statuses_with_unique_slugs
-	 * @since 7.3.0
 	 *
 	 * @param string|null $status The status, or null to send none.
 	 */
@@ -943,7 +907,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_draft_page_slugs_by_parent
-	 * @since 7.3.0
 	 *
 	 * @param string $parent_key The parent, as a fixture name.
 	 * @param string $expected   The stored slug.
@@ -988,7 +951,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_dates
-	 * @since 7.3.0
 	 *
 	 * @param array<string, string> $date The sent date.
 	 */
@@ -1016,7 +978,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * enum, so a create of that type fails input validation.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_type_exposed_after_registration_fails_input_validation(): void {
 		register_post_type(
@@ -1036,8 +997,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 	/**
 	 * Registers an exposed post type whose create capability differs from its edit capability.
-	 *
-	 * @since 7.3.0
 	 */
 	private function register_type_with_its_own_create_capability(): void {
 		register_post_type(
@@ -1063,7 +1022,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * publish it.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_user_with_only_the_create_capability_creates_a_draft_and_cannot_publish(): void {
 		$this->register_type_with_its_own_create_capability();
@@ -1108,7 +1066,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * create a post of it.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_user_with_only_the_edit_capability_cannot_create(): void {
 		$this->register_type_with_its_own_create_capability();
@@ -1139,7 +1096,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * @group ms-required
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_editor_of_the_first_site_only_is_refused_on_the_second_site(): void {
 		$blog_id = self::factory()->blog->create();
@@ -1166,7 +1122,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * @group ms-required
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_member_of_the_first_site_only_is_an_invalid_author_on_the_second_site(): void {
 		$blog_id   = self::factory()->blog->create();

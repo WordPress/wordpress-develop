@@ -16,8 +16,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	/**
 	 * The name of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const ABILITY = 'core/content-delete';
@@ -25,16 +23,12 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	/**
 	 * The label of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const LABEL = 'Delete Content';
 
 	/**
 	 * The annotations of the ability under test.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, bool>
 	 */
@@ -47,16 +41,12 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	/**
 	 * The input that the shared tests send next to `where`.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var array<string, mixed>
 	 */
 	protected const OTHER_INPUT = array( 'permanent' => true );
 
 	/**
 	 * Builds the input that deletes a post.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int       $post_id   The post ID.
 	 * @param bool|null $permanent The `permanent` value, or null to send none.
@@ -74,8 +64,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	/**
 	 * Asserts that a post was moved to the Trash and the result says so.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param int    $post_id The post ID.
 	 * @param string $context What the call was, for the assertion messages.
@@ -87,8 +75,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 
 	/**
 	 * Asserts that a post was deleted permanently and the result says so.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed  $result  The ability result.
 	 * @param int    $post_id The post ID.
@@ -103,7 +89,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 * The input schema takes `where`, with the post type and ID, and `permanent`.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_input_schema(): void {
 		$this->register_abilities();
@@ -127,7 +112,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 * The output holds the outcome only.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_output_schema(): void {
 		$this->register_abilities();
@@ -148,7 +132,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 * A page is deleted permanently with `permanent`.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_deletes_a_page_permanently(): void {
 		$post_id = self::$post_ids['admin_page'];
@@ -159,8 +142,10 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Returns the cases of the capability matrix, each as a trash and as a permanent delete, plus
-	 * one that sends `permanent` set to false.
+	 * Returns the cases of the capability matrix, plus one that sends `permanent` set to false.
+	 *
+	 * A case the role may delete runs as a trash and as a permanent delete. A refused case runs
+	 * once, as a trash, since the permission callback does not read `permanent`.
 	 *
 	 * @return array<string, array{0: string, 1: string, 2: string, 3: bool, 4: bool|null}> The cases.
 	 */
@@ -169,6 +154,10 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 			'administrator, own, publish, permanent false' => array( 'administrator', 'administrator', 'publish', true, false ),
 		);
 		foreach ( self::data_capability_matrix() as $label => $case ) {
+			if ( ! $case[3] ) {
+				$cases[ $label ] = array_merge( $case, array( null ) );
+				continue;
+			}
 			$cases[ "{$label}, trash" ]     = array_merge( $case, array( null ) );
 			$cases[ "{$label}, permanent" ] = array_merge( $case, array( true ) );
 		}
@@ -184,7 +173,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_delete_matrix
-	 * @since 7.3.0
 	 *
 	 * @param string    $role       The role to delete as.
 	 * @param string    $owner      The role of the author of the post, or `other`.
@@ -214,8 +202,27 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 			$this->assert_error( $result, 'content_already_trashed', 410, 'Trashing a trashed post the role may delete' );
 			$this->assertSame( 'The post has already been trashed.', $result->get_error_message(), 'The message should be the already-trashed message.' );
 		} else {
-			$this->assert_refused( $result, ( $permanent ? 'Deleting' : 'Trashing' ) . ' a post the role may not delete' );
+			$this->assert_refused( $result, 'Trashing a post the role may not delete' );
 		}
+	}
+
+	/**
+	 * A user who may edit a post but not delete it is refused.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_user_who_may_edit_but_not_delete_a_post_is_refused(): void {
+		$post_id = self::$post_ids['author:publish'];
+
+		$this->login_as( 'author' );
+		wp_get_current_user()->add_cap( 'delete_published_posts', false );
+
+		$this->assertTrue( current_user_can( 'edit_post', $post_id ), 'Precondition: the author should be able to edit their published post.' );
+		$this->assertFalse( current_user_can( 'delete_post', $post_id ), 'Precondition: the author should not be able to delete their published post.' );
+
+		$result = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id ), $post_id, 'A refused trash should write nothing.' );
+
+		$this->assert_refused( $result, 'Trashing a post the user may edit but not delete' );
 	}
 
 	/**
@@ -225,7 +232,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 * Attachments only support the Trash when `MEDIA_TRASH` is on, so the test exposes them.
 	 *
 	 * @ticket 66706
-	 * @since 7.3.0
 	 */
 	public function test_post_without_trash_support_needs_permanent(): void {
 		$post_id = self::$post_ids['attachment'];
@@ -249,7 +255,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_special_pages
-	 * @since 7.3.0
 	 *
 	 * @param string $page The page, as a fixture name.
 	 */
@@ -291,7 +296,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_special_page_deletes
-	 * @since 7.3.0
 	 *
 	 * @param string $page      The page, as a fixture name.
 	 * @param bool   $permanent Whether the delete is permanent.
@@ -325,7 +329,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_special_pages
-	 * @since 7.3.0
 	 *
 	 * @param string $page The page, as a fixture name.
 	 */
@@ -367,7 +370,6 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_operations_that_are_stopped
-	 * @since 7.3.0
 	 *
 	 * @param bool  $permanent Whether the delete is permanent.
 	 * @param mixed $value     The value that the pre-trash or pre-delete filter returns.
