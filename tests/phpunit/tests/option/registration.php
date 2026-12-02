@@ -58,6 +58,48 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A setting has no validate callback unless it is registered with one.
+	 *
+	 * @ticket 64616
+	 *
+	 * @covers ::register_setting
+	 */
+	public function test_register_without_validate_callback() {
+		register_setting( 'test_group', 'test_option' );
+
+		$this->assertNull( get_registered_settings()['test_option']['validate_callback'] );
+	}
+
+	/**
+	 * The validate callback is kept with the registered setting, and saving the option does not call it.
+	 *
+	 * @ticket 64616
+	 *
+	 * @covers ::register_setting
+	 * @covers ::get_registered_settings
+	 */
+	public function test_register_with_validate_callback() {
+		$calls    = 0;
+		$callback = static function () use ( &$calls ) {
+			++$calls;
+			return new WP_Error( 'test_invalid', 'Invalid.' );
+		};
+
+		register_setting(
+			'test_group',
+			'test_option',
+			array(
+				'validate_callback' => $callback,
+			)
+		);
+		update_option( 'test_option', 'value' );
+
+		$this->assertSame( $callback, get_registered_settings()['test_option']['validate_callback'], 'The callback should be kept with the setting.' );
+		$this->assertSame( 'value', get_option( 'test_option' ), 'update_option() should save the value.' );
+		$this->assertSame( 0, $calls, 'update_option() should not call the callback.' );
+	}
+
+	/**
 	 * @ticket 38176
 	 *
 	 * @covers ::register_setting

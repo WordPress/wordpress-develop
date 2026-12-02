@@ -286,6 +286,25 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	}
 
 	/**
+	 * Registers a plugin setting exposed as `settings_update_test_checked` with a validate callback,
+	 * and registers the abilities again.
+	 *
+	 * @param mixed $callback The validate callback.
+	 */
+	private function register_validated_setting( $callback ): void {
+		register_setting(
+			'general',
+			'settings_update_test_checked_option',
+			array(
+				'type'              => 'string',
+				'show_in_abilities' => array( 'name' => 'settings_update_test_checked' ),
+				'validate_callback' => $callback,
+			)
+		);
+		$this->register_ability();
+	}
+
+	/**
 	 * Logs in as an administrator who can also set the privacy policy page when the setting needs it.
 	 *
 	 * @param string $name The exposed setting name the test writes.
@@ -1455,8 +1474,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	}
 
 	/**
-	 * A page in the trash or an auto-draft is refused for each page setting, and the other
-	 * settings of the call are not written either.
+	 * A page in a status that the Settings screens do not offer for the setting is refused, and
+	 * the other settings of the call are not written either.
 	 *
 	 * @ticket 64616
 	 *
@@ -1467,13 +1486,15 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * @param string $name   The exposed setting name.
 	 * @param string $status The status of the page.
 	 */
-	public function test_refuses_a_page_in_the_trash_or_an_auto_draft( string $name, string $status ): void {
-		$page_id = self::factory()->post->create(
-			array(
-				'post_type'   => 'page',
-				'post_status' => $status,
-			)
+	public function test_refuses_a_page_in_a_status_the_settings_screens_do_not_offer( string $name, string $status ): void {
+		$args = array(
+			'post_type'   => 'page',
+			'post_status' => $status,
 		);
+		if ( 'future' === $status ) {
+			$args['post_date'] = '2050-01-01 00:00:00';
+		}
+		$page_id = self::factory()->post->create( $args );
 		$this->become_admin_for( $name );
 		$before = $this->snapshot();
 
@@ -1495,10 +1516,19 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 */
 	public static function data_unusable_page_statuses(): array {
 		return array(
+			'a draft front page'                 => array( 'page_on_front', 'draft' ),
+			'a pending front page'               => array( 'page_on_front', 'pending' ),
+			'a private front page'               => array( 'page_on_front', 'private' ),
+			'a scheduled front page'             => array( 'page_on_front', 'future' ),
 			'a front page in the trash'          => array( 'page_on_front', 'trash' ),
 			'an auto-draft front page'           => array( 'page_on_front', 'auto-draft' ),
+			'a draft page for posts'             => array( 'page_for_posts', 'draft' ),
+			'a private page for posts'           => array( 'page_for_posts', 'private' ),
 			'a page for posts in the trash'      => array( 'page_for_posts', 'trash' ),
 			'an auto-draft page for posts'       => array( 'page_for_posts', 'auto-draft' ),
+			'a pending privacy policy page'      => array( 'page_for_privacy_policy', 'pending' ),
+			'a private privacy policy page'      => array( 'page_for_privacy_policy', 'private' ),
+			'a scheduled privacy policy page'    => array( 'page_for_privacy_policy', 'future' ),
 			'a privacy policy page in the trash' => array( 'page_for_privacy_policy', 'trash' ),
 			'an auto-draft privacy policy page'  => array( 'page_for_privacy_policy', 'auto-draft' ),
 		);
@@ -1527,54 +1557,172 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	}
 
 	/**
-	 * The value rules hold when the option is exposed under another name, also when its name is
-	 * registered in another case, which the database ignores.
+	 * The value rule of a core setting holds under the name the setting is exposed with.
 	 *
 	 * @ticket 64616
 	 *
 	 * @since 7.3.0
-	 *
-	 * @dataProvider data_value_rule_options
-	 *
-	 * @param string     $option The name the option is registered with.
-	 * @param string     $type   The type the option is registered with.
-	 * @param string|int $value  A value the option cannot use.
 	 */
-	public function test_value_rule_follows_the_option_under_another_name( string $option, string $type, $value ): void {
+	public function test_value_rule_follows_the_setting_under_another_name(): void {
 		$name = 'settings_update_test_value_rule_option';
 
 		register_setting(
 			'general',
-			$option,
+			'timezone_string',
 			array(
-				'type'              => $type,
+				'type'              => 'string',
 				'show_in_abilities' => array( 'name' => $name ),
+				'validate_callback' => get_registered_settings()['timezone_string']['validate_callback'],
 			)
 		);
 		$this->register_ability();
 		$this->become_admin();
 		$before = $this->snapshot();
 
-		$result = $this->update( array( $name => $value ) );
+		$result = $this->update( array( $name => 'Mars/Olympus' ) );
 
 		$this->assert_invalid_value_error( $result, $name );
 		$this->assertSameSetsWithIndex( $before, $this->snapshot(), 'Nothing should be written.' );
 	}
 
 	/**
+	 * The value rule belongs to the registered setting: an option registered again without a
+	 * validate callback has no value rule.
+	 *
+	 * @ticket 64616
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_setting_registered_again_without_a_validate_callback_has_no_value_rule(): void {
+		register_setting(
+			'reading',
+			'page_on_front',
+			array(
+				'type'              => 'integer',
+				'show_in_abilities' => true,
+			)
+		);
+		$this->register_ability();
+		$this->become_admin();
+
+		$result = $this->update( array( 'page_on_front' => self::$fixture_ids['post'] ) );
+
+		$this->assertSame( array( 'page_on_front' => self::$fixture_ids['post'] ), $result, 'The ID of a post should be saved.' );
+	}
+
+	/**
+	 * The validate callback of a plugin setting can refuse a value: the error names the setting
+	 * with the message of the callback, and nothing is written.
+	 *
+	 * @ticket 64616
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_validate_callback_of_a_plugin_setting_refuses_a_value(): void {
+		$this->register_validated_setting(
+			static function ( $value ) {
+				return 'banana' === $value ? new WP_Error( 'test_invalid_fruit', 'Bananas are not allowed.' ) : true;
+			}
+		);
+		$this->become_admin();
+		$before = $this->snapshot();
+
+		$result = $this->update(
+			array(
+				'title'                        => 'Changed title',
+				'settings_update_test_checked' => 'banana',
+			)
+		);
+
+		$this->assert_invalid_value_error( $result, 'settings_update_test_checked' );
+		$this->assertSame( 'Bananas are not allowed.', $result->get_error_message(), 'The message should be the message of the callback.' );
+		$this->assertSameSetsWithIndex( $before, $this->snapshot(), 'Nothing should be written.' );
+	}
+
+	/**
+	 * The validate callback of a plugin setting receives the value and the option name, and a
+	 * value it accepts is saved.
+	 *
+	 * @ticket 64616
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_validate_callback_receives_the_value_and_the_option_name(): void {
+		$calls = array();
+		$this->register_validated_setting(
+			static function ( ...$args ) use ( &$calls ) {
+				$calls[] = $args;
+				return true;
+			}
+		);
+		$this->become_admin();
+
+		$result = $this->update( array( 'settings_update_test_checked' => 'apple' ) );
+
+		$this->assertSame( array( array( 'apple', 'settings_update_test_checked_option' ) ), $calls, 'The callback should receive the value and the option name once.' );
+		$this->assertSame( array( 'settings_update_test_checked' => 'apple' ), $result, 'The value should be saved.' );
+	}
+
+	/**
+	 * A validate callback that returns neither true nor an error refuses the value, and so does a
+	 * callback that cannot be called.
+	 *
+	 * @ticket 64616
+	 *
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_refusing_validate_callbacks
+	 *
+	 * @param mixed $callback The validate callback.
+	 */
+	public function test_validate_callback_refuses_a_value_unless_it_returns_true( $callback ): void {
+		$this->register_validated_setting( $callback );
+		$this->become_admin();
+		$before = $this->snapshot();
+
+		$result = $this->update( array( 'settings_update_test_checked' => 'apple' ) );
+
+		$this->assert_invalid_value_error( $result, 'settings_update_test_checked' );
+		$this->assertSame( 'Invalid parameter.', $result->get_error_message(), 'The message should be the generic one.' );
+		$this->assertSameSetsWithIndex( $before, $this->snapshot(), 'Nothing should be written.' );
+	}
+
+	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{0: string, 1: string, 2: string|int}> Names and types that options with value rules are registered with, and values they cannot use.
+	 * @return array<string, array{0: mixed}> Validate callbacks that refuse every value.
 	 */
-	public static function data_value_rule_options(): array {
+	public static function data_refusing_validate_callbacks(): array {
 		return array(
-			'the timezone'                   => array( 'timezone_string', 'string', 'Mars/Olympus' ),
-			'the timezone in another case'   => array( 'TimeZone_String', 'string', 'Mars/Olympus' ),
-			'the language in lower case'     => array( 'wplang', 'string', 'xx_XX' ),
-			'the post format in upper case'  => array( 'DEFAULT_POST_FORMAT', 'string', 'banana' ),
-			'the front page in another case' => array( 'Page_On_Front', 'integer', 999999 ),
-			'the category in upper case'     => array( 'DEFAULT_CATEGORY', 'integer', 999999 ),
+			'a callback that returns false'  => array( '__return_false' ),
+			'a callback that returns null'   => array( '__return_null' ),
+			'a callback that returns 1'      => array( static fn(): int => 1 ),
+			'a callback that does not exist' => array( 'settings_update_test_missing_function' ),
 		);
+	}
+
+	/**
+	 * A null value resets the setting without calling its validate callback.
+	 *
+	 * @ticket 64616
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_validate_callback_is_not_called_for_null(): void {
+		$calls = 0;
+		$this->register_validated_setting(
+			static function () use ( &$calls ) {
+				++$calls;
+				return new WP_Error( 'test_invalid', 'Invalid.' );
+			}
+		);
+		$this->store_raw( 'settings_update_test_checked_option', 'apple' );
+		$this->become_admin();
+
+		$result = $this->update( array( 'settings_update_test_checked' => null ) );
+
+		$this->assertSame( array(), $result, 'The setting should have no value after the reset.' );
+		$this->assertSame( 0, $calls, 'The callback should not be called.' );
 	}
 
 	/**
