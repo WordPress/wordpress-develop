@@ -2846,11 +2846,49 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 
 		$post = get_post( (int) $comment->comment_post_ID );
 
-		if ( ! $post instanceof WP_Post ) {
-			return true;
+		if ( $post instanceof WP_Post ) {
+			$lock_check = $this->check_note_lock_permission( $request, $post, $comment );
+
+			if ( is_wp_error( $lock_check ) ) {
+				return $lock_check;
+			}
 		}
 
-		return $this->check_note_lock_permission( $request, $post, $comment );
+		// Moving a note adds it to the target post, so that post's lock applies too.
+		if (
+			'DELETE' !== $request->get_method() &&
+			is_numeric( $request['post'] ) &&
+			(int) $request['post'] !== (int) $comment->comment_post_ID
+		) {
+			$target_post = get_post( (int) $request['post'] );
+
+			if ( 'reaction' === $comment->comment_type ) {
+				$target_action = 'react';
+			} else {
+				$target_action = $comment->comment_parent ? 'reply' : 'create';
+			}
+
+			if ( $target_post instanceof WP_Post && wp_note_action_is_locked( $target_action, $target_post, $comment ) ) {
+				return $this->get_note_locked_error();
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Returns the error for a request a note lock forbids.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @return WP_Error The error.
+	 */
+	private function get_note_locked_error(): WP_Error {
+		return new WP_Error(
+			'rest_notes_locked',
+			__( 'Notes are locked for this post.' ),
+			array( 'status' => 403 )
+		);
 	}
 
 	/**
@@ -2866,11 +2904,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 	private function check_note_lock_permission( $request, $post, $comment = null ) {
 		foreach ( $this->get_note_request_actions( $request, $comment ) as $action ) {
 			if ( wp_note_action_is_locked( $action, $post, $comment ) ) {
-				return new WP_Error(
-					'rest_notes_locked',
-					__( 'Notes are locked for this post.' ),
-					array( 'status' => 403 )
-				);
+				return $this->get_note_locked_error();
 			}
 		}
 

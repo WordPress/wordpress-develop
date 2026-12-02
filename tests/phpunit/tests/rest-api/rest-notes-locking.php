@@ -698,6 +698,27 @@ class Tests_REST_Notes_Locking extends WP_Test_REST_TestCase {
 	}
 
 	/**
+	 * Moving a note onto a locked post is refused, even when its own post is unlocked.
+	 */
+	public function test_moving_a_note_onto_a_locked_post_is_locked(): void {
+		$note_id = $this->seed_note();
+		$target  = self::factory()->post->create(
+			array(
+				'post_author' => self::$editor_id,
+				'post_status' => 'publish',
+			)
+		);
+		update_post_meta( $target, '_wp_notes_locked', true );
+
+		$this->assertErrorResponse(
+			'rest_notes_locked',
+			$this->update_note( $note_id, array( 'post' => $target ) ),
+			403,
+			'Moving a note onto a locked post should be locked.'
+		);
+	}
+
+	/**
 	 * A lock covers adding and removing reactions.
 	 */
 	public function test_locked_post_rejects_reactions(): void {
