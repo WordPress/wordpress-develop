@@ -120,7 +120,7 @@ final class WP_Abilities_Media {
 						'items'      => array(
 							'type'        => 'array',
 							'items'       => $item_schema,
-							'description' => __( 'The readable attachments on the requested page, newest first. Can hold fewer attachments than `per_page`, because the totals can count matching attachments the current user cannot read.' ),
+							'description' => __( 'The readable attachments on the requested page, newest first. Can be empty even when `pagination.total` is not zero, because the totals can count matching attachments the current user cannot read. Read every page up to `pagination.total_pages` instead of stopping at an empty page.' ),
 						),
 						'pagination' => array(
 							'type'                 => 'object',
@@ -129,11 +129,11 @@ final class WP_Abilities_Media {
 							'properties'           => array(
 								'total'       => array(
 									'type'        => 'integer',
-									'description' => __( 'Total number of attachments matching the query, across all pages.' ),
+									'description' => __( 'Total number of attachments matching the underlying query, across all pages. May exceed the number of returned attachments when row-level permission checks withhold some of them.' ),
 								),
 								'total_pages' => array(
 									'type'        => 'integer',
-									'description' => __( 'Total number of pages for the query.' ),
+									'description' => __( 'Total number of query result pages available for the underlying query. May include pages whose rows are withheld by row-level permission checks.' ),
 								),
 							),
 							'description'          => __( 'The totals of the query, across all pages.' ),
@@ -290,7 +290,7 @@ final class WP_Abilities_Media {
 		}
 
 		$input = rest_sanitize_object( $input );
-		$where = isset( $input['where'] ) && rest_is_object( $input['where'] ) ? rest_sanitize_object( $input['where'] ) : array();
+		$where = rest_sanitize_object( $input['where'] ?? null );
 		$id    = $this->parse_id( $where['id'] ?? null );
 		if ( null === $id ) {
 			return false;
@@ -341,9 +341,9 @@ final class WP_Abilities_Media {
 	/**
 	 * Executes the `core/media-query` ability.
 	 *
-	 * The `status` filter is checked first, its values and then the capabilities they need.
-	 * The other filters follow, and every attachment the query returns passes the row check
-	 * of {@see self::is_readable_media()} before it is listed.
+	 * The capabilities that the `status` values need are checked first. The other filters
+	 * follow, and every attachment the query returns passes the row check of
+	 * {@see self::is_readable_media()} before it is listed.
 	 *
 	 * @since 7.3.0
 	 *
@@ -357,18 +357,29 @@ final class WP_Abilities_Media {
 		$where            = $input['where'] ?? array();
 		$post_type_object = get_post_type_object( 'attachment' );
 
-		$statuses = $where['status'] ?? array( 'inherit' );
-		foreach ( $statuses as $status ) {
-			$can_use_status = 'inherit' === $status
-				|| ( 'private' === $status && current_user_can( $post_type_object->cap->read_private_posts ) )
-				|| current_user_can( $post_type_object->cap->edit_posts );
-			if ( ! $can_use_status ) {
-				return new WP_Error(
-					'media_cannot_filter_by_status',
-					__( 'Sorry, you are not allowed to filter media by this status.' ),
-					array( 'status' => rest_authorization_required_code() )
-				);
+		if ( isset( $where['status'] ) ) {
+			$statuses = $where['status'];
+			foreach ( $statuses as $status ) {
+				$can_use_status = 'inherit' === $status
+					|| ( 'private' === $status && current_user_can( $post_type_object->cap->read_private_posts ) )
+					|| current_user_can( $post_type_object->cap->edit_posts );
+				if ( ! $can_use_status ) {
+					return new WP_Error(
+						'media_cannot_filter_by_status',
+						__( 'Sorry, you are not allowed to filter media by this status.' ),
+						array( 'status' => rest_authorization_required_code() )
+					);
+				}
 			}
+		} elseif ( array_key_exists( 'ids', $where ) || array_key_exists( 'slugs', $where ) ) {
+			/*
+			 * A query that names its attachments also covers the private ones. The `readable`
+			 * permission below limits them to those the current user can read, such as their
+			 * own, so `private` needs no capability here.
+			 */
+			$statuses = array( 'inherit', 'private' );
+		} else {
+			$statuses = array( 'inherit' );
 		}
 
 		/*
@@ -378,7 +389,7 @@ final class WP_Abilities_Media {
 		$query_args = array(
 			'post_type'           => 'attachment',
 			'post_status'         => array_values( $statuses ),
-			'perm'                => current_user_can( $post_type_object->cap->read_private_posts ) ? '' : 'readable',
+			'perm'                => 'readable',
 			'orderby'             => array(
 				'date' => 'DESC',
 				'ID'   => 'DESC',
@@ -391,7 +402,7 @@ final class WP_Abilities_Media {
 		}
 
 		if ( array_key_exists( 'slugs', $where ) ) {
-			$slugs = array_values( array_unique( array_filter( array_map( 'sanitize_title', $where['slugs'] ), static fn( $slug ) => '' !== $slug ) ) );
+			$slugs = array_values( array_unique( array_filter( array_map( 'sanitize_title', $where['slugs'] ), static fn( $slug ): bool => '' !== $slug ) ) );
 			if ( empty( $slugs ) ) {
 				return $this->invalid_param_error( 'media_invalid_filter', 'where[slugs]', __( 'The slugs filter must list one or more attachment slugs.' ) );
 			}
@@ -400,10 +411,22 @@ final class WP_Abilities_Media {
 
 		/*
 		 * A MIME type is a full type without wildcards, so it is matched exactly. A media
-		 * type group, such as `image`, matches every type of that group. With both filters,
-		 * an attachment matches when it matches either.
+		 * type, such as `image`, matches every type of that group. An attachment must match
+		 * both filters, so with both only the MIME types of the given media types are kept,
+		 * and when none is left, nothing matches.
 		 */
-		$mime_types = array_merge( $where['media_type'] ?? array(), $where['mime_type'] ?? array() );
+		$mime_types = $where['mime_type'] ?? $where['media_type'] ?? array();
+		if ( isset( $where['media_type'], $where['mime_type'] ) ) {
+			$media_types = $where['media_type'];
+			$mime_types  = array_filter(
+				$mime_types,
+				static fn( $mime_type ): bool => in_array( strtolower( explode( '/', (string) $mime_type, 2 )[0] ), $media_types, true )
+			);
+
+			if ( empty( $mime_types ) ) {
+				return $this->prepare_query_output( array(), 0, 0 );
+			}
+		}
 		if ( ! empty( $mime_types ) ) {
 			$query_args['post_mime_type'] = array_values( array_unique( $mime_types ) );
 		}
@@ -538,27 +561,24 @@ final class WP_Abilities_Media {
 		$image_meta = wp_read_image_metadata( $stored['file'] );
 
 		if ( '' === ( $postarr['post_title'] ?? '' ) ) {
-			$postarr['post_title'] = ! empty( $image_meta ) && trim( $image_meta['title'] ) && ! is_numeric( sanitize_title( $image_meta['title'] ) )
+			$postarr['post_title'] = ! empty( $image_meta ) && is_string( $image_meta['title'] ) && trim( $image_meta['title'] ) && ! is_numeric( sanitize_title( $image_meta['title'] ) )
 				? $image_meta['title']
 				: preg_replace( '/\.[^.]+$/', '', wp_basename( $stored['file'] ) );
 		}
 
-		if ( '' === ( $postarr['post_excerpt'] ?? '' ) && ! empty( $image_meta ) && trim( $image_meta['caption'] ) ) {
+		if ( '' === ( $postarr['post_excerpt'] ?? '' ) && ! empty( $image_meta ) && is_string( $image_meta['caption'] ) && trim( $image_meta['caption'] ) ) {
 			$postarr['post_excerpt'] = $image_meta['caption'];
 		}
 
 		$alt_text = null;
 		if ( array_key_exists( 'alt_text', $data ) ) {
 			$alt_text = $data['alt_text'];
-		} elseif ( ! empty( $image_meta ) && trim( $image_meta['alt'] ) ) {
+		} elseif ( ! empty( $image_meta ) && is_string( $image_meta['alt'] ) && trim( $image_meta['alt'] ) ) {
 			$alt_text = $image_meta['alt'];
 		}
 
-		$postarr['post_status']    = 'inherit';
 		$postarr['post_mime_type'] = $stored['type'];
 		$postarr['guid']           = $stored['url'];
-		$postarr['post_author']  ??= get_current_user_id();
-		$postarr['post_parent']  ??= 0;
 
 		$attachment_id = wp_insert_attachment( wp_slash( $postarr ), $stored['file'], 0, true, false );
 		if ( is_wp_error( $attachment_id ) ) {
@@ -622,7 +642,7 @@ final class WP_Abilities_Media {
 			 */
 			$checked = wp_check_filetype_and_ext( $tmp_file, $download['name'] );
 			if ( ! $checked['ext'] || ! $checked['type'] || ! str_starts_with( $checked['type'], 'image/' ) ) {
-				return $this->invalid_param_error( 'media_invalid_file', $param, __( 'Only images can be uploaded from a URL.' ) );
+				return $this->invalid_param_error( 'media_invalid_file', $param, __( 'The provided URL does not point to a supported image file.' ) );
 			}
 
 			return $this->store_file( $download['name'], $tmp_file, $time, $param );
@@ -847,7 +867,7 @@ final class WP_Abilities_Media {
 		if ( EMPTY_TRASH_DAYS < 1 || ! MEDIA_TRASH ) {
 			return new WP_Error(
 				'media_trash_not_supported',
-				__( 'The attachment does not support trashing. Set "permanent" to delete it.' ),
+				__( 'The attachment does not support trashing. Set `permanent` to true to delete it.' ),
 				array( 'status' => 501 )
 			);
 		}
@@ -891,8 +911,10 @@ final class WP_Abilities_Media {
 	 * attribute at a time, so only the attributes of {@see self::get_attribute_properties()}
 	 * reach the save, each mapped by name. The alt text is saved apart from the attachment
 	 * and is left out.
-	 * The checks run in the order `author`, `post`, `date`, `slug`, and for each attribute
-	 * the value is checked before any capability. The first failure is returned.
+	 *
+	 * The checks run in the order `author`, `post`, `date`, `slug`, and the first failure is
+	 * returned. For `author` and `post`, the capability is checked before the user or the
+	 * post is looked up, so the error never tells whether it exists.
 	 *
 	 * @since 7.3.0
 	 *
@@ -921,7 +943,7 @@ final class WP_Abilities_Media {
 						);
 					}
 
-					// Intentionally strict: the author must be an existing user who belongs to this site.
+					// The author must be an existing user who belongs to this site.
 					if ( ! get_userdata( $author_id ) || ( is_multisite() && ! is_user_member_of_blog( $author_id ) ) ) {
 						return $this->invalid_param_error( 'media_invalid_attribute', 'data[author]', __( 'Invalid author ID.' ) );
 					}
@@ -1042,10 +1064,11 @@ final class WP_Abilities_Media {
 	/**
 	 * Checks whether the current user can read an attachment.
 	 *
-	 * The parent chain is walked with get_post() alone first: a loop of two or more parents
-	 * is not readable, and it must be found before any capability is checked, because the
-	 * status lookup does not end for attachments that are each other's parent. An
-	 * attachment that is its own parent counts as unattached.
+	 * Only a post that inherits its status is read through its parent, so the parent chain
+	 * is walked with get_post() alone first, for as long as its posts inherit their status:
+	 * a loop of two or more such posts is not readable, and it must be found before any
+	 * capability is checked, because the status lookup does not end for attachments that
+	 * are each other's parent. An attachment that is its own parent counts as unattached.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1055,7 +1078,7 @@ final class WP_Abilities_Media {
 	private function is_readable_media( WP_Post $post ): bool {
 		$seen    = array( $post->ID => true );
 		$current = $post;
-		while ( (int) $current->post_parent > 0 && (int) $current->post_parent !== $current->ID ) {
+		while ( 'inherit' === $current->post_status && (int) $current->post_parent > 0 && (int) $current->post_parent !== $current->ID ) {
 			if ( isset( $seen[ (int) $current->post_parent ] ) ) {
 				return false;
 			}
@@ -1078,7 +1101,8 @@ final class WP_Abilities_Media {
 	 * A post is readable when it is published or the current user can read it, when its
 	 * status is public, or when it inherits its status: then from its parent, whose post
 	 * type must have `show_in_abilities` on and which must pass this check itself, or, without
-	 * a parent or with one that no longer exists, as readable.
+	 * a parent or with one that no longer exists, as readable. The parent's post type and
+	 * status only matter when the current user cannot read the post itself.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1269,32 +1293,20 @@ final class WP_Abilities_Media {
 				$data['alt_text'] = (string) get_post_meta( $post->ID, '_wp_attachment_image_alt', true );
 			}
 			/*
-			 * The output `media_type` is `image` or `file`, while the `media_type` filter takes
-			 * the part of the MIME type before the slash, such as `audio`. The REST API reports
-			 * and filters attachments the same way. As the check is by file extension, some
-			 * attachments that the `image` filter matches, such as SVG files, report `file`.
+			 * The output `media_type` is the part of the stored MIME type before the slash, the
+			 * value the `media_type` filter matches, so a returned value can be passed back to
+			 * the filter. It is lowercased, as the filter matches a type stored with capitals.
 			 */
 			if ( rest_is_field_included( 'media_type', $fields ) ) {
-				$data['media_type'] = wp_attachment_is_image( $post->ID ) ? 'image' : 'file';
+				$data['media_type'] = strtolower( explode( '/', $post->post_mime_type, 2 )[0] );
 			}
 			if ( rest_is_field_included( 'mime_type', $fields ) ) {
 				$data['mime_type'] = $post->post_mime_type;
 			}
 
 			if ( rest_is_field_included( 'source_url', $fields ) ) {
-				$source_url = wp_get_attachment_url( $post->ID );
-				if ( $source_url ) {
-					$data['source_url'] = $source_url;
-				}
-			}
-
-			$file_path = '';
-			if ( rest_is_field_included( 'filename', $fields ) || rest_is_field_included( 'filesize', $fields ) ) {
-				$original_path = wp_get_original_image_path( $post->ID );
-				$file_path     = $original_path ? $original_path : get_attached_file( $post->ID );
-				if ( $file_path && rest_is_field_included( 'filename', $fields ) ) {
-					$data['filename'] = wp_basename( $file_path );
-				}
+				$source_url         = wp_get_attachment_url( $post->ID );
+				$data['source_url'] = $source_url ? $source_url : null;
 			}
 
 			$metadata = array();
@@ -1302,11 +1314,25 @@ final class WP_Abilities_Media {
 				$metadata = wp_get_attachment_metadata( $post->ID );
 				$metadata = is_array( $metadata ) ? $metadata : array();
 			}
-			if ( rest_is_field_included( 'filesize', $fields ) ) {
-				if ( isset( $metadata['filesize'] ) && is_numeric( $metadata['filesize'] ) && $metadata['filesize'] > 0 ) {
-					$data['filesize'] = (int) $metadata['filesize'];
-				} elseif ( $file_path && is_readable( $file_path ) ) {
-					$data['filesize'] = wp_filesize( $file_path );
+
+			/*
+			 * The file name and the file size describe the same file: the original upload.
+			 * For a large image, the attached file is a scaled copy, and the stored size is
+			 * that copy's, so the size is then read from the original file instead.
+			 */
+			if ( rest_is_field_included( 'filename', $fields ) || rest_is_field_included( 'filesize', $fields ) ) {
+				$original_path = wp_get_original_image_path( $post->ID );
+				$attached_path = get_attached_file( $post->ID );
+				$file_path     = $original_path ? $original_path : $attached_path;
+				if ( $file_path && rest_is_field_included( 'filename', $fields ) ) {
+					$data['filename'] = wp_basename( $file_path );
+				}
+				if ( rest_is_field_included( 'filesize', $fields ) ) {
+					if ( $file_path === $attached_path && isset( $metadata['filesize'] ) && is_numeric( $metadata['filesize'] ) && $metadata['filesize'] > 0 ) {
+						$data['filesize'] = (int) $metadata['filesize'];
+					} elseif ( $file_path && is_readable( $file_path ) ) {
+						$data['filesize'] = wp_filesize( $file_path );
+					}
 				}
 			}
 
@@ -1339,7 +1365,8 @@ final class WP_Abilities_Media {
 					$can_look_up  = static function ( string $name ) use ( $stored_sizes, $is_complete ): bool {
 						return empty( $stored_sizes[ $name ] ) || $is_complete( $stored_sizes[ $name ] );
 					};
-					$full_is_safe = wp_attachment_is_image( $post->ID ) || $can_look_up( 'full' );
+					$is_image     = wp_attachment_is_image( $post->ID );
+					$full_is_safe = $is_image || $can_look_up( 'full' );
 
 					$sizes = array();
 					foreach ( $full_is_safe ? $stored_sizes : array() as $name => $size ) {
@@ -1359,12 +1386,21 @@ final class WP_Abilities_Media {
 						}
 					}
 
+					/*
+					 * For a file that is not an image, such as a PDF, the full size is its
+					 * preview image, so it takes the MIME type stored for that preview.
+					 */
 					$full = ! empty( $stored_sizes ) && $can_look_up( 'full' ) ? wp_get_attachment_image_src( $post->ID, 'full' ) : false;
 					if ( $full && '' !== $post->post_mime_type ) {
+						$full_mime_type = $post->post_mime_type;
+						if ( ! $is_image && ! empty( $stored_sizes['full']['mime-type'] ) && is_string( $stored_sizes['full']['mime-type'] ) ) {
+							$full_mime_type = $stored_sizes['full']['mime-type'];
+						}
+
 						$sizes['full'] = array(
 							'width'      => (int) $full[1],
 							'height'     => (int) $full[2],
-							'mime_type'  => $post->post_mime_type,
+							'mime_type'  => $full_mime_type,
 							'source_url' => $full[0],
 						);
 					}
@@ -1609,7 +1645,7 @@ final class WP_Abilities_Media {
 		 */
 		$date = ( $gmt ? $datetime->setTimezone( new DateTimeZone( 'UTC' ) ) : $datetime )->format( 'c' );
 
-		return rest_parse_date( $date ) ? $date : null;
+		return false !== rest_parse_date( $date ) ? $date : null;
 	}
 
 	/**
@@ -1736,17 +1772,16 @@ final class WP_Abilities_Media {
 				),
 				'media_type'    => array(
 					'type'        => 'string',
-					'enum'        => array( 'image', 'file' ),
-					'description' => __( 'The kind of attachment: `image` for a JPEG, GIF, PNG, WebP, AVIF or HEIC image, `file` for any other attachment, including audio and video. These values differ from the `media_type` filter; `mime_type` gives the exact type.' ),
+					'description' => __( 'The media type, the part of `mime_type` before the slash in lowercase: `image` for `image/jpeg`, `application` for `application/pdf`. Pass it to the `media_type` filter to find attachments of the same kind. It can be a type the filter does not list, such as `font`, and is an empty string when the attachment has no MIME type.' ),
 				),
 				'mime_type'     => array(
 					'type'        => 'string',
 					'description' => __( 'The MIME type of the file.' ),
 				),
 				'source_url'    => array(
-					'type'        => 'string',
+					'type'        => array( 'string', 'null' ),
 					'format'      => 'uri',
-					'description' => __( 'The URL of the file. Left out when the attachment has no file.' ),
+					'description' => __( 'The URL of the file, or null when WordPress has no URL for it.' ),
 				),
 				'filename'      => array(
 					'type'        => 'string',
@@ -1754,7 +1789,7 @@ final class WP_Abilities_Media {
 				),
 				'filesize'      => array(
 					'type'        => 'integer',
-					'description' => __( 'The size of the file in bytes. Left out when it is not known.' ),
+					'description' => __( 'The size in bytes of the original file, the file `filename` names. Left out when it is not known.' ),
 				),
 				'media_details' => array(
 					'type'                 => 'object',
@@ -1910,7 +1945,7 @@ final class WP_Abilities_Media {
 								'type' => 'string',
 								'enum' => self::STATUSES,
 							),
-							'description' => __( 'Filter by one or more statuses. Defaults to `inherit`, the status of every attachment that is neither private nor trashed. `private` requires the capability to read private posts or to edit posts, and `trash` the capability to edit posts.' ),
+							'description' => __( 'Filter by one or more statuses. Defaults to `inherit`, the status of every attachment that is neither private nor trashed, or, when `ids` or `slugs` is given, to `inherit` and the private attachments the current user can read, such as their own. Asking for `private` requires the capability to read private posts or to edit posts, and `trash` the capability to edit posts.' ),
 						),
 						'media_type' => array(
 							'type'        => 'array',
@@ -1920,7 +1955,7 @@ final class WP_Abilities_Media {
 								'type' => 'string',
 								'enum' => self::MEDIA_TYPES,
 							),
-							'description' => __( 'Filter by one or more media types, the part of the MIME type before the slash. These values differ from the `media_type` output, which is only `image` or `file`; compare them with the start of `mime_type` instead.' ),
+							'description' => __( 'Filter by one or more media types, the part of the MIME type before the slash, as the `media_type` field returns it.' ),
 						),
 						'mime_type'  => array(
 							'type'        => 'array',
@@ -1930,12 +1965,12 @@ final class WP_Abilities_Media {
 								'type'    => 'string',
 								'pattern' => '^[-.a-zA-Z0-9]+/[-.+a-zA-Z0-9]+$',
 							),
-							'description' => __( 'Filter by one or more exact MIME types, such as `image/jpeg`. Wildcards are not supported. With `media_type`, an attachment matches when it matches either filter.' ),
+							'description' => __( 'Filter by one or more exact MIME types, such as `image/jpeg`. Wildcards are not supported. With `media_type`, a MIME type of another media type matches nothing.' ),
 						),
 						'post'       => array(
 							'type'        => 'integer',
 							'minimum'     => 0,
-							'description' => __( 'Filter by the ID of the post the attachments are attached to. Use 0 for unattached attachments.' ),
+							'description' => __( 'Filter by the ID of the post the attachments are attached to, as stored. The post itself is not checked, so the attachments of a post the current user cannot read count in `pagination.total` but are not listed. Use 0 for unattached attachments.' ),
 						),
 						'author'     => array(
 							'type'                 => 'object',

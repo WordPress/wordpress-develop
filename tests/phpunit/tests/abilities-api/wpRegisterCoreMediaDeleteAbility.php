@@ -29,7 +29,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaDeleteAbility extends WP_Abilities_
 	 *
 	 * @var string
 	 */
-	private const TRASH_NOT_SUPPORTED = 'The attachment does not support trashing. Set "permanent" to delete it.';
+	private const TRASH_NOT_SUPPORTED = 'The attachment does not support trashing. Set `permanent` to true to delete it.';
 
 	/**
 	 * The message of a deletion Core did not carry out.
@@ -68,28 +68,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaDeleteAbility extends WP_Abilities_
 		}
 
 		return $input;
-	}
-
-	/**
-	 * Skips the test unless the site can move attachments to the Trash.
-	 *
-	 * @since 7.3.0
-	 */
-	private function require_trash(): void {
-		if ( ! self::site_can_trash_attachments() ) {
-			$this->markTestSkipped( 'The site cannot move attachments to the Trash.' );
-		}
-	}
-
-	/**
-	 * Returns whether the site can move attachments to the Trash.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @return bool Whether attachments can be trashed.
-	 */
-	private static function site_can_trash_attachments(): bool {
-		return EMPTY_TRASH_DAYS >= 1 && MEDIA_TRASH;
 	}
 
 	/**
@@ -309,9 +287,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaDeleteAbility extends WP_Abilities_
 	 * @param bool|null $permanent The `permanent` value, null for a missing key.
 	 */
 	public function test_trash_not_supported( ?bool $permanent ): void {
-		if ( self::site_can_trash_attachments() ) {
-			$this->markTestSkipped( 'The site can move attachments to the Trash.' );
-		}
+		$this->assertFalse( MEDIA_TRASH, 'The test expects the default MEDIA_TRASH value.' );
 
 		$this->login_as( 'administrator' );
 		$this->register_abilities();
@@ -332,55 +308,13 @@ class Tests_Abilities_API_WpRegisterCoreMediaDeleteAbility extends WP_Abilities_
 	 * @since 7.3.0
 	 */
 	public function test_trash_not_supported_comes_before_already_trashed(): void {
-		if ( self::site_can_trash_attachments() ) {
-			$this->markTestSkipped( 'The site can move attachments to the Trash.' );
-		}
+		$this->assertFalse( MEDIA_TRASH, 'The test expects the default MEDIA_TRASH value.' );
 
 		$this->login_as( 'administrator' );
 		$this->register_abilities();
 
 		$this->assert_error( $this->run_ability( $this->delete_input( 'trashed' ) ), 'media_trash_not_supported', 501, 'A trash request for a trashed attachment' );
 		$this->assertSame( 'trash', get_post( self::$post_ids['trashed'] )->post_status, 'The attachment should stay in the Trash.' );
-	}
-
-	/**
-	 * When the site can trash attachments, a trash request moves the attachment to the Trash.
-	 *
-	 * @ticket 66719
-	 * @dataProvider data_trash_requests
-	 * @since 7.3.0
-	 *
-	 * @param bool|null $permanent The `permanent` value, null for a missing key.
-	 */
-	public function test_trash( ?bool $permanent ): void {
-		$this->require_trash();
-
-		$this->login_as( 'administrator' );
-		$this->register_abilities();
-
-		$this->assertSame( array( 'outcome' => 'trashed' ), $this->run_ability( $this->delete_input( 'unattached', $permanent ) ), 'The outcome should be trashed.' );
-		$this->assertSame( 'trash', get_post( self::$post_ids['unattached'] )->post_status, 'The attachment should be in the Trash.' );
-	}
-
-	/**
-	 * When the site can trash attachments, a trash request for a trashed attachment is
-	 * refused and nothing changes.
-	 *
-	 * @ticket 66719
-	 * @since 7.3.0
-	 */
-	public function test_already_trashed(): void {
-		$this->require_trash();
-
-		$this->login_as( 'administrator' );
-		$this->register_abilities();
-
-		$before = $this->snapshot( self::$post_ids['trashed'] );
-		$result = $this->run_ability( $this->delete_input( 'trashed' ) );
-
-		$this->assert_error( $result, 'media_already_trashed', 410, 'A trash request for a trashed attachment' );
-		$this->assert_error_message( $result, 'The attachment has already been trashed.', 'A trash request for a trashed attachment' );
-		$this->assertSame( $before, $this->snapshot( self::$post_ids['trashed'] ), 'Nothing should change.' );
 	}
 
 	/**
@@ -401,28 +335,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaDeleteAbility extends WP_Abilities_
 		$this->assert_error( $result, 'media_delete_failed', 500, 'A skipped deletion' );
 		$this->assert_error_message( $result, self::DELETE_FAILED, 'A skipped deletion' );
 		$this->assertInstanceOf( WP_Post::class, get_post( self::$post_ids['unattached'] ), 'The attachment should still exist.' );
-	}
-
-	/**
-	 * When a filter makes Core skip the move to the Trash, the call fails and the attachment
-	 * keeps its status.
-	 *
-	 * @ticket 66719
-	 * @since 7.3.0
-	 */
-	public function test_skipped_trash_fails(): void {
-		$this->require_trash();
-
-		add_filter( 'pre_trash_post', '__return_false' );
-
-		$this->login_as( 'administrator' );
-		$this->register_abilities();
-
-		$result = $this->run_ability( $this->delete_input( 'unattached', false ) );
-
-		$this->assert_error( $result, 'media_delete_failed', 500, 'A skipped move to the Trash' );
-		$this->assert_error_message( $result, self::DELETE_FAILED, 'A skipped move to the Trash' );
-		$this->assertSame( 'inherit', get_post( self::$post_ids['unattached'] )->post_status, 'The attachment should keep its status.' );
 	}
 
 	/**

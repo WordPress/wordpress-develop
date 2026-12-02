@@ -63,8 +63,7 @@ declare( strict_types = 1 );
  *     post_date_gmt?: string,
  *     edit_date?: bool,
  *     post_name?: string,
- *     page_template?: '',
- *     _thumbnail_id?: int
+ *     page_template?: ''
  * }
  */
 final class WP_Abilities_Content {
@@ -1537,8 +1536,6 @@ final class WP_Abilities_Content {
 		// The author visibility memo is per call; see get_visible_author().
 		$this->visible_authors = array();
 
-		/** @var Content_Post_Array $postarr The array that prepare_post_data() builds. */
-
 		/*
 		 * The save sets `_thumbnail_id` only when the theme supports post thumbnails, so the
 		 * featured image is set here, after the post is saved and before
@@ -1550,6 +1547,7 @@ final class WP_Abilities_Content {
 		$is_update   = isset( $postarr['ID'] );
 		$post_before = $is_update ? get_post( $postarr['ID'] ) : null;
 
+		/** @var Content_Post_Array $postarr The array that prepare_post_data() builds. */
 		$postarr = wp_slash( $postarr );
 		$post_id = $is_update ? wp_update_post( $postarr, true, false ) : wp_insert_post( $postarr, true, false );
 
@@ -1727,7 +1725,9 @@ final class WP_Abilities_Content {
 	 * @return WP_Post_Type|null The post type object, or null when the post type is not exposed.
 	 */
 	private function get_exposed_post_type( $post_type ): ?WP_Post_Type {
-		return is_string( $post_type ) && in_array( $post_type, $this->get_exposed_post_types(), true ) ? get_post_type_object( $post_type ) : null;
+		$post_type_object = is_string( $post_type ) && 'attachment' !== $post_type ? get_post_type_object( $post_type ) : null;
+
+		return empty( $post_type_object->show_in_abilities ) ? null : $post_type_object;
 	}
 
 	/**

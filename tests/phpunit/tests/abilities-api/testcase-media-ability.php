@@ -107,6 +107,10 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 			'edit_others_posts'  => true,
 			'edit_private_posts' => true,
 		),
+		'mdt_private_reader'        => array(
+			'read'               => true,
+			'read_private_posts' => true,
+		),
 		'mdt_no_caps'               => array(),
 	);
 
@@ -152,6 +156,7 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 			'uploader'              => $factory->user->create( array( 'role' => 'mdt_uploader' ) ),
 			'other_editor'          => $factory->user->create( array( 'role' => 'mdt_other_editor' ) ),
 			'other_editor_uploader' => $factory->user->create( array( 'role' => 'mdt_other_editor_uploader' ) ),
+			'private_reader'        => $factory->user->create( array( 'role' => 'mdt_private_reader' ) ),
 			'no_caps'               => $factory->user->create( array( 'role' => 'mdt_no_caps' ) ),
 		);
 
@@ -396,6 +401,20 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Returns the callbacks hooked to a filter, keyed by priority.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $hook_name The filter name.
+	 * @return array<int, array<string, mixed>> The callbacks, or an empty array when none is hooked.
+	 */
+	protected static function get_hook_callbacks( string $hook_name ): array {
+		global $wp_filter;
+
+		return isset( $wp_filter[ $hook_name ] ) ? $wp_filter[ $hook_name ]->callbacks : array();
+	}
+
+	/**
 	 * Grants a capability to every user.
 	 *
 	 * @since 7.3.0
@@ -624,7 +643,8 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 		$names = array_values( array_filter( self::FIELDS, static fn( string $field ): bool => ! str_contains( $field, '.' ) ) );
 
 		$this->assert_object_schema( $schema, array( 'id' ), $names, 'The item schema' );
-		$this->assertSame( array( 'image', 'file' ), $schema['properties']['media_type']['enum'] ?? null, 'The media_type field should be image or file.' );
+		$this->assertSame( 'string', $schema['properties']['media_type']['type'] ?? null, 'The media_type field should be a string.' );
+		$this->assertArrayNotHasKey( 'enum', $schema['properties']['media_type'] ?? array(), 'The media_type field should accept any media type.' );
 		$this->assertSame( array( 'string', 'null' ), $schema['properties']['date']['properties']['gmt']['type'] ?? null, 'A date should be nullable.' );
 		$this->assertSame( array( 'width', 'height', 'mime_type', 'source_url' ), $schema['properties']['media_details']['properties']['sizes']['additionalProperties']['required'] ?? null, 'A size should require its four keys.' );
 	}

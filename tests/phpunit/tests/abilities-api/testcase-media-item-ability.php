@@ -96,7 +96,7 @@ abstract class WP_Abilities_Media_Item_UnitTestCase extends WP_Abilities_Media_U
 	}
 
 	/**
-	 * Returns `where` values the update and delete gates return false for.
+	 * Returns inputs the update and delete gates return false for.
 	 *
 	 * @return array<string, array{input: mixed}> The inputs.
 	 */

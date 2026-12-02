@@ -59,7 +59,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 	 *
 	 * @var string
 	 */
-	private const ONLY_IMAGES = 'Only images can be uploaded from a URL.';
+	private const ONLY_IMAGES = 'The provided URL does not point to a supported image file.';
 
 	/**
 	 * The message of a URL the URL check refuses.
@@ -98,8 +98,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 	private $temp_files_at_start = array();
 
 	/**
-	 * Files and empty folders in the temporary folder that tear_down() removes, in order,
-	 * should a test leave them.
+	 * Files in the temporary folder that tear_down() removes, should a test leave them.
 	 *
 	 * @since 7.3.0
 	 *
@@ -131,15 +130,13 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 	}
 
 	/**
-	 * Removes the files and folders a test left in the temporary folder.
+	 * Removes the files a test left in the temporary folder.
 	 *
 	 * @since 7.3.0
 	 */
 	public function tear_down(): void {
 		foreach ( $this->temp_files_to_remove as $path ) {
-			if ( is_dir( $path ) ) {
-				rmdir( $path );
-			} elseif ( file_exists( $path ) ) {
+			if ( file_exists( $path ) ) {
 				unlink( $path );
 			}
 		}
@@ -740,9 +737,9 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$filter_before = has_filter( 'http_request_args' );
+		$filter_before = self::get_hook_callbacks( 'http_request_args' );
 		$result        = $this->run_ability( $this->url_input( $url ) );
-		$filter_after  = has_filter( 'http_request_args' );
+		$filter_after  = self::get_hook_callbacks( 'http_request_args' );
 
 		wp_remote_get( $url );
 		$requests = $this->requests_for( $url );
@@ -1248,7 +1245,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 	 * @ticket 66719
 	 * @since 7.3.0
 	 */
-	public function test_type_refused_by_the_upload_handling_of_a_download(): void {
+	public function test_type_refused_for_a_download_before_the_upload_handling(): void {
 		$url = $this->remote_url( 'mdt-refused-type.jpg' );
 		$this->fake_http( array( $url => array( 'file' => self::fixture( 'images/canola.jpg' ) ) ) );
 
@@ -1285,9 +1282,9 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 		$before = $this->snapshot_before( 'mdt-refused-type.jpg' );
 		$result = $this->run_ability( $this->url_input( $url ) );
 
-		$this->assert_error_with_params( $result, 'media_invalid_file', 'data[file][url]', 'A type refused by the upload handling' );
-		$this->assert_error_message( $result, self::REFUSED_TYPE, 'A type refused by the upload handling' );
-		$this->assert_unchanged( $before, 'A type refused by the upload handling' );
+		$this->assert_error_with_params( $result, 'media_invalid_file', 'data[file][url]', 'A type refused before the upload handling' );
+		$this->assert_error_message( $result, self::REFUSED_TYPE, 'A type refused before the upload handling' );
+		$this->assert_unchanged( $before, 'A type refused before the upload handling' );
 		$this->assertSame( array(), $files, 'The upload handling should not get the file.' );
 	}
 
@@ -1364,7 +1361,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 		$this->assertSameSets( self::DEFAULT_KEYS, array_keys( $result ), 'The item should hold the default fields.' );
 		$this->assertSame( 'inherit', $result['status'], 'The status should be inherit.' );
 		$this->assertSame( 'Press kit', $result['title']['rendered'], 'The title should be the one sent.' );
-		$this->assertSame( 'file', $result['media_type'], 'A PDF should have the media type file.' );
+		$this->assertSame( 'application', $result['media_type'], 'A PDF should have the media type application.' );
 		$this->assertSame( 'application/pdf', $result['mime_type'], 'The MIME type should be the one of the PDF.' );
 		$this->assertSame( wp_get_attachment_url( $id ), $result['source_url'], 'The source URL should be the attachment URL.' );
 		$this->assertSame( filesize( self::fixture( 'images/test-alpha.pdf' ) ), filesize( get_attached_file( $id ) ), 'The stored file should hold the decoded bytes.' );
@@ -1586,12 +1583,12 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 	/**
 	 * Returns files of types other than images.
 	 *
-	 * @return array<string, array{file: string, filename: string, mime_type: string}> The files.
+	 * @return array<string, array{file: string, filename: string, mime_type: string, media_type: string}> The files.
 	 */
 	public static function data_files_that_are_not_images(): array {
 		return array(
-			'PDF'   => array( 'images/test-alpha.pdf', 'mdt-allowed.pdf', 'application/pdf' ),
-			'audio' => array( 'uploads/small-audio.mp3', 'mdt-allowed.mp3', 'audio/mpeg' ),
+			'PDF'   => array( 'images/test-alpha.pdf', 'mdt-allowed.pdf', 'application/pdf', 'application' ),
+			'audio' => array( 'uploads/small-audio.mp3', 'mdt-allowed.mp3', 'audio/mpeg', 'audio' ),
 		);
 	}
 
@@ -1602,11 +1599,12 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 	 * @dataProvider data_files_that_are_not_images
 	 * @since 7.3.0
 	 *
-	 * @param string $file      The path inside the test data folder.
-	 * @param string $filename  The file name.
-	 * @param string $mime_type The expected MIME type.
+	 * @param string $file       The path inside the test data folder.
+	 * @param string $filename   The file name.
+	 * @param string $mime_type  The expected MIME type.
+	 * @param string $media_type The expected media type.
 	 */
-	public function test_types_other_than_images_are_accepted( string $file, string $filename, string $mime_type ): void {
+	public function test_types_other_than_images_are_accepted( string $file, string $filename, string $mime_type, string $media_type ): void {
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
@@ -1614,7 +1612,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 
 		$this->assert_uploaded( $result, 'A file that is not an image' );
 		$this->assertSame( $mime_type, $result['mime_type'], 'The MIME type should be the stored one.' );
-		$this->assertSame( 'file', $result['media_type'], 'The media type should be file.' );
+		$this->assertSame( $media_type, $result['media_type'], 'The media type should be the part of the MIME type before the slash.' );
 	}
 
 	/**
@@ -1823,6 +1821,41 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 	}
 
 	/**
+	 * Metadata values that are not strings are not used: the title is the file name, and
+	 * neither the caption nor the alt text is taken from the metadata.
+	 *
+	 * @ticket 66719
+	 * @since 7.3.0
+	 */
+	public function test_metadata_values_that_are_not_strings_are_not_used(): void {
+		add_filter(
+			'wp_read_image_metadata',
+			static function ( $meta ) {
+				$meta['title']   = 42;
+				$meta['caption'] = null;
+				$meta['alt']     = array( 'MDT alt' );
+
+				return $meta;
+			}
+		);
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->run_ability(
+			array_merge(
+				$this->base64_input( 'images/canola.jpg', 'mdt-metadata-types.jpg' ),
+				array( 'fields' => array( 'title.raw', 'caption.raw', 'alt_text' ) )
+			)
+		);
+
+		$this->assert_uploaded( $result, 'An image with metadata values that are not strings' );
+		$this->assertSame( 'mdt-metadata-types', $result['title']['raw'], 'The title should be the file name.' );
+		$this->assertSame( '', $result['caption']['raw'], 'No caption should be taken from the metadata.' );
+		$this->assertSame( '', $result['alt_text'], 'No alt text should be taken from the metadata.' );
+	}
+
+	/**
 	 * The attachment is saved as `inherit`, with the author and parent sent.
 	 *
 	 * @ticket 66719
@@ -1863,7 +1896,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 	}
 
 	/**
-	 * When the save fails no attachment exists and no temporary file is left.
+	 * When the save fails no attachment exists and no temporary file is left. The file is
+	 * stored before the save and stays in the uploads folder.
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_save_failures
@@ -1886,6 +1920,10 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 		$this->assertSame( $before['posts'], $after['posts'], 'A failed save should add no post.' );
 		$this->assertSame( $before['meta'], $after['meta'], 'A failed save should add no meta.' );
 		$this->assertSame( array(), $this->list_temp_files( 'mdt-failed-save.png' ), 'A failed save should leave no temporary file.' );
+
+		$added_files = array_values( array_diff( $after['files'], $before['files'] ) );
+		$this->assertCount( 1, $added_files, 'A failed save should leave only the stored file in the uploads folder.' );
+		$this->assertStringEndsWith( '/mdt-failed-save.png', $added_files[0], 'The file left should be the stored file.' );
 	}
 
 	/**

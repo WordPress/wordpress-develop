@@ -1396,7 +1396,7 @@ function _wp_download_image_from_url( $url ) {
 
 	$filetype = wp_check_filetype( $filename );
 	if ( ! $filetype['type'] || ! str_starts_with( $filetype['type'], 'image/' ) ) {
-		return new WP_Error( 'invalid_image_url', __( 'Only images can be uploaded from a URL.' ), array( 'status' => 400 ) );
+		return new WP_Error( 'invalid_image_url', __( 'The provided URL does not point to a supported image file.' ), array( 'status' => 400 ) );
 	}
 
 	if ( false === wp_http_validate_url( $url ) ) {

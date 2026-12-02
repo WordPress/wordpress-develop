@@ -127,8 +127,8 @@ trait WP_Abilities_Media_Attribute_Tests {
 		$this->assert_error_with_params( $result, 'media_invalid_attribute', 'data[author]', 'A missing author' );
 		$this->assert_error_message( $result, 'Invalid author ID.', 'A missing author' );
 
-		$id = $this->assert_written( $this->write( array( 'author' => self::$user_ids['author'] ) ), 'A write as another author' );
-		$this->assertSame( self::$user_ids['author'], (int) get_post_field( 'post_author', $id ), 'The author sent should be stored.' );
+		$id = $this->assert_written( $this->write( array( 'author' => self::$user_ids['administrator'] ) ), 'A write as another author' );
+		$this->assertSame( self::$user_ids['administrator'], (int) get_post_field( 'post_author', $id ), 'The author sent should be stored.' );
 	}
 
 	/**
@@ -189,6 +189,7 @@ trait WP_Abilities_Media_Attribute_Tests {
 		$missing = $this->write( array( 'post' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ) );
 		$result  = $this->write( array( 'post' => self::$post_ids[ $post ] ) );
 
+		$this->assert_error( $missing, 'media_cannot_attach', 403, 'A write to a missing parent' );
 		$this->assert_error( $result, 'media_cannot_attach', 403, 'A write to a forbidden parent of an invalid type' );
 		$this->assertSame( $missing->get_error_message(), $result->get_error_message(), 'The message should be the one of a missing post.' );
 		$this->assertSame( $missing->get_error_data(), $result->get_error_data(), 'The error data should be the one of a missing post.' );
