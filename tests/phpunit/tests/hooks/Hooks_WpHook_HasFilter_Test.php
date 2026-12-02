@@ -6,7 +6,7 @@
  * @group hooks
  * @covers WP_Hook::has_filter
  */
-class Tests_Hooks_HasFilter extends WP_UnitTestCase {
+class Hooks_WpHook_HasFilter_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 64186

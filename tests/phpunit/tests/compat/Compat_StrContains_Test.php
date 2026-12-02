@@ -5,7 +5,7 @@
  *
  * @covers ::str_contains
  */
-class Tests_Compat_strContains extends WP_UnitTestCase {
+class Compat_StrContains_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test that str_contains() is always available (either from PHP or WP).
