@@ -5,10 +5,11 @@
 # Runs from the root of the installation, with WP-CLI available. The site must be installed at
 # http://localhost/. curl connects to the local server but sends Host: localhost, so a network finds its
 # main site and no URL in the database changes. php -S does no rewrites, so subsites are not checked.
+# Then the runner's Chrome walks the main pages and fails on broken pages, console errors, or missing scripts.
 
 set -euo pipefail
 
-: "${RUNNER_TEMP:?}" "${WP_ADMIN_USER:?}" "${WP_ADMIN_PASSWORD:?}"
+: "${RUNNER_TEMP:?}" "${GITHUB_OUTPUT:?}" "${GITHUB_ACTION_PATH:?}" "${WP_ADMIN_USER:?}" "${WP_ADMIN_PASSWORD:?}"
 
 site_port=8889
 site_url='http://localhost'
@@ -26,6 +27,19 @@ version="$(wp core version)"
 installed_url="$(wp option get siteurl)"
 [ "${installed_url%/}" = "${site_url}" ] \
   || { echo "::error::the site must be installed at ${site_url}/, not ${installed_url}"; exit 1; }
+
+# Set before the HTTP checks, so the screenshots upload always has a name. The suffix keeps
+# the name unique even if the action cannot read job.check_run_id.
+# PHP can print notices to stdout around the value, so mark it.
+# shellcheck disable=SC2016 # PHP code, not shell.
+db_version="$(wp eval 'echo "DB_VERSION=", $GLOBALS["wpdb"]->get_var( "SELECT VERSION()" ), "\n";' | sed -n 's/^DB_VERSION=//p')"
+db_type='mysql'
+[[ "${db_version}" != *MariaDB* ]] || db_type='mariadb'
+network=''
+! wp core is-installed --network || network='-multisite'
+php_version="$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')"
+artifact_name="browser-smoke-wp${version}-php${php_version}-${db_type}${db_version%%-*}${network}-$(date +%s)-${RANDOM}"
+echo "artifact-name=${artifact_name//[^A-Za-z0-9._-]/-}" >> "${GITHUB_OUTPUT}"
 
 # Nothing undoes these, so cron stays off and external requests stay blocked afterwards.
 # A fresh install shows posts here already, but the front page check below needs it.
@@ -114,10 +128,33 @@ echo 'ok  login'
 # The admin bar renders only for a logged-in user.
 check '/wp-admin/' 'id="wpadminbar"' '</html>'
 
-if wp core is-installed --network; then
+if [ -n "${network}" ]; then
   check '/wp-admin/network/' 'id="wpadminbar"' ' network-admin' '</html>'
 else
   echo 'skip /wp-admin/network/ (not a network)'
+fi
+
+npm ci --ignore-scripts --no-audit --no-fund --prefix "${GITHUB_ACTION_PATH}" \
+  || { echo '::error::could not install playwright-core'; exit 1; }
+ignore_unload_policy=0
+VERSION="${version}" php -r 'exit( version_compare( getenv( "VERSION" ), "6.4", "<" ) ? 0 : 1 );' \
+  && ignore_unload_policy=1
+browser_output="${RUNNER_TEMP}/browser-smoke.txt"
+browser_status=0
+SMOKE_BASE="${site_url}" SMOKE_USER="${WP_ADMIN_USER}" SMOKE_PASS="${WP_ADMIN_PASSWORD}" SMOKE_CHANNEL=chrome \
+  SMOKE_CONNECT_TO="${connect_to}" SMOKE_IGNORE_UNLOAD_POLICY="${ignore_unload_policy}" \
+  PW_PATH="${GITHUB_ACTION_PATH}/node_modules/playwright-core" \
+  timeout --kill-after=15s 6m node "${GITHUB_ACTION_PATH}/browser-smoke.js" "${RUNNER_TEMP}/browser-smoke" \
+  > "${browser_output}" || browser_status=$?
+# The time limit stops a hung page well before the job limit, so the log, the server log check, and the
+# screenshots upload still run. The output holds result.json and the ::error:: lines, or one ::error:: line on a crash.
+if [ "${browser_status}" -eq 0 ]; then
+  echo 'ok  browser'
+else
+  cat "${browser_output}"
+  # timeout returns 124, or 137 when it had to kill node.
+  [ "${browser_status}" -ne 124 ] && [ "${browser_status}" -ne 137 ] \
+    || echo '::error::the browser walkthrough did not finish in 6 minutes'
 fi
 
 # Catches a fatal during shutdown. An empty log would let the grep pass silently.
@@ -127,3 +164,6 @@ if grep -qE 'Fatal error|Uncaught|Segmentation fault' "${server_log}"; then
   exit 1
 fi
 echo 'ok  server log'
+
+# Checked after the server log, so a fatal that broke a page also shows as a server log error.
+[ "${browser_status}" -eq 0 ] || { echo '::error::the browser walkthrough failed'; exit 1; }
