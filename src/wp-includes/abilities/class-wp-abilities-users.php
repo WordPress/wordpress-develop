@@ -710,6 +710,8 @@ final class WP_Abilities_Users {
 			$outcome = 'removed';
 			$done    = ! is_user_member_of_blog( $target->ID );
 		} else {
+			// wp_delete_user() deletes the links of the user with wp_delete_link() when nothing is reassigned.
+			require_once ABSPATH . 'wp-admin/includes/bookmark.php';
 			require_once ABSPATH . 'wp-admin/includes/user.php';
 
 			wp_delete_user( $target->ID, $reassign );
