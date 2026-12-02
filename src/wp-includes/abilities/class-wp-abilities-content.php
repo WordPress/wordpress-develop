@@ -406,7 +406,8 @@ final class WP_Abilities_Content {
 			}
 		}
 
-		if ( array_key_exists( 'author', $data ) ) {
+		// An author sent for a post type that does not support authors is refused by the execute callbacks.
+		if ( array_key_exists( 'author', $data ) && post_type_supports( $post_type_object->name, 'author' ) ) {
 			$author_id = $this->parse_filter_int( $data['author'], 1 );
 			if ( null === $author_id ) {
 				return false;
