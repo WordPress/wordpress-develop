@@ -42,6 +42,12 @@ class Tests_Canonical extends WP_Canonical_UnitTestCase {
 		update_option( 'wp_attachment_pages_enabled', 1 );
 	}
 
+	public function tear_down() {
+		$this->remove_added_uploads();
+
+		parent::tear_down();
+	}
+
 	/**
 	 * Register custom post type for tests.
 	 *

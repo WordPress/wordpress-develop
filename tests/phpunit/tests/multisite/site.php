@@ -385,7 +385,8 @@ class Tests_Multisite_Site extends WP_UnitTestCase {
 		$blog_id = self::factory()->blog->create();
 
 		switch_to_blog( $blog_id );
-		$file2 = wp_upload_bits( $filename, null, $contents );
+		$file2      = wp_upload_bits( $filename, null, $contents );
+		$upload_dir = wp_upload_dir();
 		restore_current_blog();
 
 		wpmu_delete_blog( $blog_id, true );
@@ -401,6 +402,7 @@ class Tests_Multisite_Site extends WP_UnitTestCase {
 		$this->assertFileDoesNotExist( $file2['file'] );
 
 		unlink( $file1['file'] );
+		rmdir( $upload_dir['basedir'] );
 	}
 
 	public function test_wpmu_update_blogs_date() {
@@ -581,6 +583,7 @@ class Tests_Multisite_Site extends WP_UnitTestCase {
 		$this->assertSame( ABSPATH . UPLOADS . '/sites/' . get_current_blog_id() . '/' . $date, $info['path'] );
 		$this->assertSame( '/' . $date, $info['subdir'] );
 		$this->assertFalse( $info['error'] );
+		$this->delete_folders( $info['basedir'] );
 		restore_current_blog();
 
 		$info = wp_upload_dir();

@@ -50,6 +50,7 @@ class Tests_Multisite_msFilesRewriting extends WP_UnitTestCase {
 		$this->assertSame( ABSPATH . UPLOADBLOGSDIR . '/' . get_current_blog_id() . '/files/' . $date, $info2['path'] );
 		$this->assertSame( '/' . $date, $info2['subdir'] );
 		$this->assertFalse( $info2['error'] );
+		$this->delete_folders( ABSPATH . UPLOADBLOGSDIR . '/' . get_current_blog_id() );
 		restore_current_blog();
 	}
 
@@ -84,5 +85,6 @@ class Tests_Multisite_msFilesRewriting extends WP_UnitTestCase {
 		$this->assertFileDoesNotExist( $file2['file'] );
 
 		unlink( $file1['file'] );
+		$this->delete_folders( ABSPATH . UPLOADBLOGSDIR . '/' . $blog_id );
 	}
 }
