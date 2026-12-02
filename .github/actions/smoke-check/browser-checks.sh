@@ -36,6 +36,11 @@ done
 ignore_unload_policy=0
 VERSION="${version}" php -r 'exit( version_compare( getenv( "VERSION" ), "6.4", "<" ) ? 0 : 1 );' \
   && ignore_unload_policy=1
+branch="$( echo "${version}" | cut -d - -f 1 | cut -d . -f 1,2 )"
+ignore_sync_xhr=0
+[ "${branch}" != '5.2' ] || ignore_sync_xhr=1
+ignore_find_template=0
+[ "${branch}" != '6.0' ] || ignore_find_template=1
 
 start_server
 
@@ -43,6 +48,7 @@ browser_output="${RUNNER_TEMP}/browser-smoke.txt"
 browser_status=0
 SMOKE_BASE="${site_url}" SMOKE_USER="${WP_ADMIN_USER}" SMOKE_PASS="${WP_ADMIN_PASSWORD}" SMOKE_CHANNEL=chrome \
   SMOKE_CONNECT_TO="${connect_to}" SMOKE_IGNORE_UNLOAD_POLICY="${ignore_unload_policy}" \
+  SMOKE_IGNORE_SYNC_XHR="${ignore_sync_xhr}" SMOKE_IGNORE_FIND_TEMPLATE="${ignore_find_template}" \
   PW_PATH="${GITHUB_ACTION_PATH}/node_modules/playwright-core" \
   timeout --kill-after=15s 6m node "${GITHUB_ACTION_PATH}/browser-smoke.js" "${RUNNER_TEMP}/browser-smoke" \
   > "${browser_output}" || browser_status=$?

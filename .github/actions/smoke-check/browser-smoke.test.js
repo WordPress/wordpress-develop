@@ -1,6 +1,6 @@
 const test = require( 'node:test' );
 const assert = require( 'node:assert' );
-const { judge, connectArgs, escapeAnnotation, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, UNLOAD_POLICY_ERROR } = require( './browser-smoke' );
+const { judge, connectArgs, escapeAnnotation, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, UNLOAD_POLICY_ERROR, NOT_FOUND_ERROR, SYNC_XHR_ERROR } = require( './browser-smoke' );
 
 const cleanRun = () => ( {
 	login: { logged_in: true },
@@ -131,6 +131,19 @@ test( 'isIgnored ignores the classic editor unload error before 6.4', () => {
 	const path = '/wp-includes/js/tinymce/wp-tinymce.php';
 	assert.strictEqual( isIgnored( UNLOAD_POLICY_ERROR, path, { SMOKE_IGNORE_UNLOAD_POLICY: '1' } ), true );
 	assert.strictEqual( isIgnored( UNLOAD_POLICY_ERROR, path, {} ), false );
+} );
+
+test( 'isIgnored ignores the block editor request on close only with its flag', () => {
+	const path = '/wp-includes/js/dist/editor.min.js';
+	assert.strictEqual( isIgnored( SYNC_XHR_ERROR, path, { SMOKE_IGNORE_SYNC_XHR: '1' } ), true );
+	assert.strictEqual( isIgnored( SYNC_XHR_ERROR, path, {} ), false );
+	assert.strictEqual( isIgnored( SYNC_XHR_ERROR, '/wp-admin/js/post.js', { SMOKE_IGNORE_SYNC_XHR: '1' } ), false );
+} );
+
+test( 'isIgnored ignores a 404 at the site root only with its flag', () => {
+	assert.strictEqual( isIgnored( NOT_FOUND_ERROR, urlPathOf( 'http://localhost/?p=5&_wp-find-template=true' ), { SMOKE_IGNORE_FIND_TEMPLATE: '1' } ), true );
+	assert.strictEqual( isIgnored( NOT_FOUND_ERROR, '/', {} ), false );
+	assert.strictEqual( isIgnored( NOT_FOUND_ERROR, '/wp-admin/js/common.min.js', { SMOKE_IGNORE_FIND_TEMPLATE: '1' } ), false );
 } );
 
 test( 'isConnectionError matches only a dropped connection', () => {

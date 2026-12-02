@@ -15,20 +15,28 @@
 //   PW_PATH           path to the playwright-core module (default: normal resolution)
 //   DEBUG_LOG         path to the site's debug.log; new PHP fatals in it fail the run
 //   SMOKE_IGNORE_UNLOAD_POLICY  1 = ignore Chrome's unload policy error (WordPress 6.3 and older)
+//   SMOKE_IGNORE_SYNC_XHR       1 = ignore the block editor's request when the page closes (WordPress 5.2)
+//   SMOKE_IGNORE_FIND_TEMPLATE  1 = ignore the block editor's template lookup 404 (WordPress 6.0)
 
 const fs = require( 'node:fs' );
 
 const UNLOAD_POLICY_ERROR = 'Permissions policy violation: unload is not allowed in this document.';
+const NOT_FOUND_ERROR = 'Failed to load resource: the server responded with a status of 404 (Not Found)';
+const SYNC_XHR_ERROR = "Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'http://localhost/wp-admin/admin-ajax.php': Synchronous XHR in page dismissal. See https://www.chromestatus.com/feature/4664843055398912 for more details.";
 
 // Each entry matches the exact text and URL path, because Chrome's "Failed to load resource" text
 // has no URL, and a text-only match would hide every missing file. The query is not compared:
 // load-scripts.php lists a different set of scripts on each page. An entry without a flag always applies.
 const IGNORED_CONSOLE_ERRORS = [
 	// php -S answers a missing file with an extension itself, so WordPress never serves its favicon.
-	{ text: 'Failed to load resource: the server responded with a status of 404 (Not Found)', urlPath: '/favicon.ico' },
+	{ text: NOT_FOUND_ERROR, urlPath: '/favicon.ico' },
 	{ text: UNLOAD_POLICY_ERROR, urlPath: '/wp-admin/load-scripts.php', flag: 'SMOKE_IGNORE_UNLOAD_POLICY' },
 	// TinyMCE, which the post editor loads.
 	{ text: UNLOAD_POLICY_ERROR, urlPath: '/wp-includes/js/tinymce/wp-tinymce.php', flag: 'SMOKE_IGNORE_UNLOAD_POLICY' },
+	// The editor saves with a synchronous request when the page closes, which Chrome blocks.
+	{ text: SYNC_XHR_ERROR, urlPath: '/wp-includes/js/dist/editor.min.js', flag: 'SMOKE_IGNORE_SYNC_XHR' },
+	// The editor asks for /?p=<id>&_wp-find-template=true, which returns 404.
+	{ text: NOT_FOUND_ERROR, urlPath: '/', flag: 'SMOKE_IGNORE_FIND_TEMPLATE' },
 ];
 
 const urlPathOf = ( url ) => {
@@ -301,4 +309,4 @@ if ( require.main === module ) {
 	} );
 }
 
-module.exports = { judge, connectArgs, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, escapeAnnotation, UNLOAD_POLICY_ERROR };
+module.exports = { judge, connectArgs, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, escapeAnnotation, UNLOAD_POLICY_ERROR, NOT_FOUND_ERROR, SYNC_XHR_ERROR };
