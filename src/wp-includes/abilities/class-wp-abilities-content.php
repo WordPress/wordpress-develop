@@ -352,21 +352,6 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Checks whether the current user has a capability of a post type, such as `publish_posts`.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param WP_Post_Type $post_type_object The post type.
-	 * @param string       $capability       The name of the capability in the post type's `cap` object.
-	 * @return bool Whether the current user has the capability.
-	 */
-	private function current_user_can_for_post_type( WP_Post_Type $post_type_object, string $capability ): bool {
-		$cap = $post_type_object->cap->$capability ?? null;
-
-		return is_string( $cap ) && current_user_can( $cap );
-	}
-
-	/**
 	 * Checks the capabilities that the sent `status`, `author`, `parent`, and `slug` need.
 	 *
 	 * A value that keeps the stored one needs none, see {@see self::get_unchanged_attributes()}.
