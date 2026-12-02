@@ -247,6 +247,20 @@ parameters:
 
 Since the schema is read from `schema.php` rather than through PHPStan's reflection, PHPStan does not know that the files with queries depend on it. After changing a column in `schema.php`, [clear the cache](#clear-the-cache-after-changing-anything-in-this-directory) so that the queries are analyzed again.
 
+### Sanitized posts, terms, and bookmarks
+
+`SanitizeObjectDynamicFunctionReturnTypeExtension` types the results of `sanitize_post()`, `sanitize_term()`, `sanitize_category()`, and `sanitize_bookmark()` field by field, so that the type of a row from the database survives being sanitized. For example:
+
+```php
+$post = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $wpdb->posts WHERE ID = %d LIMIT 1", $id ) );
+$post = sanitize_post( $post, 'raw' );
+```
+
+is typed `object{ID: int, post_author: decimal-int-string, ..., post_parent: int, menu_order: int, ..., filter: 'raw'}&stdClass` rather than `stdClass`.
+
+- **Each field is typed by the function which sanitizes a single field.** That is `sanitize_post_field()`, `sanitize_term_field()`, or `sanitize_bookmark_field()`, whose documented return type is resolved for the field's name, its value, and the context. So how a field is sanitized is documented in one place, the field function's docblock, and the extension only knows which fields each function sanitizes: every field of a post, the term fields of a term if they are set, so that a null stays null, and the bookmark fields of a bookmark if they are set. The context is set as the `filter` of a post or term, and `sanitize_post()` returns a post already sanitized in the context unchanged.
+- **Only the `'raw'` context is typed.** In it the integer fields are cast and the others are returned unchanged. The other contexts pass the fields through filters, and some through escaping, which the field functions do not document precisely enough to type an object from, so the declared return type is used, as it is for a post, term, or bookmark which is not an object or array shape, like a `WP_Post`.
+
 ### Testing the extensions
 
 The extensions have tests of their own under [`Tests/`](Tests), built on PHPStan's test harness. The two rules are run over fixture files and the errors they report are compared with the ones expected. The visitors and the return type extensions are checked through the types PHPStan infers for the `assertType()` calls in their fixtures. Reference comments resolve against a small WordPress tree of fixtures in [`Tests/data/wordpress`](Tests/data/wordpress) rather than against `src`, so a broken reference can be tested without one existing in core.
