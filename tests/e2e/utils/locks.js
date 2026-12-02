@@ -3,4 +3,5 @@ export const NAV_MENU_LOCATIONS = 'nav-menu-locations';
 export const PLUGINS = 'plugins';
 export const PRIVACY_POLICY_PAGE = 'privacy-policy-page';
 export const READING_SETTINGS = 'reading-settings';
+export const WRITING_SETTINGS = 'writing-settings';
 export const UPGRADER = 'upgrader';
