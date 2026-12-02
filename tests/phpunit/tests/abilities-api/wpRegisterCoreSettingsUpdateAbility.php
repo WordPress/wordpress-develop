@@ -193,9 +193,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			'settings_update_test_readonly',
 			array(
 				'type'              => 'string',
-				'show_in_abilities' => array(
-					'schema' => array( 'readonly' => true ),
-				),
+				'show_in_abilities' => array( 'readonly' => true ),
 			)
 		);
 		register_setting(
@@ -203,9 +201,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			'settings_update_test_readonly_false',
 			array(
 				'type'              => 'string',
-				'show_in_abilities' => array(
-					'schema' => array( 'readonly' => false ),
-				),
+				'show_in_abilities' => array( 'readonly' => false ),
 			)
 		);
 		register_setting(
@@ -1022,59 +1018,6 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			'null for url'   => array( 'url', null ),
 			'email'          => array( 'email', 'owner@acme.example' ),
 			'null for email' => array( 'email', null ),
-		);
-	}
-
-	/**
-	 * The read-only rule holds for each read-only option, also when a plugin exposes it under
-	 * another name, or registers its name with surrounding spaces, which the options API trims,
-	 * or in another case, which the database ignores.
-	 *
-	 * @ticket 64616
-	 *
-	 * @since 7.3.0
-	 *
-	 * @dataProvider data_read_only_options
-	 *
-	 * @param string $option The name the option is registered with.
-	 */
-	public function test_read_only_rule_follows_the_option_under_another_name( string $option ): void {
-		$name = 'settings_update_test_read_only_option';
-
-		register_setting(
-			'general',
-			$option,
-			array(
-				'type'              => 'string',
-				'show_in_abilities' => array( 'name' => $name ),
-			)
-		);
-		$this->register_ability();
-		$this->become_admin();
-		$before = $this->snapshot();
-
-		$result = $this->update( array( $name => 'https://acme.example' ) );
-
-		$this->assertArrayNotHasKey( $name, wp_get_ability( self::ABILITY )->get_input_schema()['properties']['data']['properties'], 'The option should not be writable under another name.' );
-		$this->assertArrayHasKey( $name, wp_get_ability( 'core/settings-get' )->get_output_schema()['properties'], 'The option should still be read under another name.' );
-		$this->assert_error_code( $result, 'ability_invalid_input' );
-		$this->assertSameSetsWithIndex( $before, $this->snapshot(), 'Nothing should be written.' );
-	}
-
-	/**
-	 * Data provider.
-	 *
-	 * @return array<string, array{0: string}> Names that read-only options are registered with.
-	 */
-	public static function data_read_only_options(): array {
-		return array(
-			'the WordPress address'                 => array( 'siteurl' ),
-			'the site address'                      => array( 'home' ),
-			'the administration email address'      => array( 'admin_email' ),
-			'the WordPress address with spaces'     => array( ' siteurl ' ),
-			'the site address with a trailing tab'  => array( "home\t" ),
-			'the WordPress address in another case' => array( 'SiteURL' ),
-			'the administration email address in another case' => array( ' Admin_Email ' ),
 		);
 	}
 

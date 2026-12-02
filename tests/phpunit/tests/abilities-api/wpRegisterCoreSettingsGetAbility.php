@@ -133,6 +133,39 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	}
 
 	/**
+	 * The WordPress address and the administration email address, marked read only, keep their
+	 * names and schemas, and the `readonly` marker is not part of their schemas.
+	 *
+	 * @ticket 64616
+	 *
+	 * @since 7.3.0
+	 *
+	 * @group ms-excluded
+	 */
+	public function test_core_settings_get_describes_the_read_only_core_settings(): void {
+		$properties = wp_get_ability( 'core/settings-get' )->get_output_schema()['properties'];
+
+		$this->assertSame(
+			array(
+				'type'        => 'string',
+				'description' => 'The URL where WordPress core files are served. May differ from the public site URL.',
+				'format'      => 'uri',
+			),
+			$properties['url'],
+			'The WordPress address should keep its schema.'
+		);
+		$this->assertSame(
+			array(
+				'type'        => 'string',
+				'description' => 'This address is used for admin purposes, like new user notification.',
+				'format'      => 'email',
+			),
+			$properties['email'],
+			'The administration email address should keep its schema.'
+		);
+	}
+
+	/**
 	 * A setting exposed with `show_in_abilities => true` reuses its REST API name and schema,
 	 * while an array is used instead of the REST API arguments.
 	 *
