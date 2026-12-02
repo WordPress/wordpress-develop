@@ -155,6 +155,19 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
+	 * Builds the input of a call on a post of type `post`: on a draft of the author, or on a
+	 * post of the administrator, which a contributor may not write.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $role The role: `author` or `contributor`.
+	 * @return array<string, mixed> The input.
+	 */
+	protected function build_call_input( string $role ): array {
+		return $this->build_post_input( self::$post_ids[ 'author' === $role ? 'author:draft' : 'admin_post' ] );
+	}
+
+	/**
 	 * Returns whether each role may edit and delete each matrix post.
 	 *
 	 * @return array<string, array{0: string, 1: string, 2: string, 3: bool}> The cases.
@@ -315,18 +328,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
-	 * A logged-out user is refused before the ability runs.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_permission_callback_refuses_a_logged_out_user(): void {
-		$post_id = self::$post_ids['admin_post'];
-
-		$this->assert_refused( $this->run_ability_that_writes_nothing( $this->build_post_input( $post_id ), $post_id ), 'A logged-out user' );
-	}
-
-	/**
 	 * The permission callback returns false for a post the user cannot write, in every form the
 	 * post can be named in input that was not prepared.
 	 *
@@ -347,20 +348,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
-	 * The permission callback returns true for a post the user can write.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_permission_callback_returns_true_for_a_post_the_user_can_write(): void {
-		$this->login_as( 'author' );
-
-		$permission = $this->get_ability_callbacks()['permission_callback'];
-
-		$this->assertTrue( $permission( $this->build_post_input( self::$post_ids['author:draft'] ) ), 'The permission callback should return true.' );
-	}
-
-	/**
 	 * The permission callback lets a post that does not exist through, so that the call returns
 	 * the not-found error, also for a user who may write nothing.
 	 *
@@ -375,29 +362,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 
 		$this->assertTrue( $permission( $input ), 'The permission callback should return true.' );
 		$this->assert_not_found( $this->run_ability( $input ), 'A missing post' );
-	}
-
-	/**
-	 * A permission result that a filter turns into a grant is the final permission decision:
-	 * the call runs without a second capability check on the post.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_permission_result_granted_by_a_filter_is_final(): void {
-		$post_id = self::$post_ids['admin_post'];
-
-		$this->login_as( 'contributor' );
-
-		$input = $this->build_post_input( $post_id );
-		$this->assert_refused( $this->run_ability( $input ), 'Precondition: a call without the filter' );
-
-		add_filter( 'wp_ability_permission_result', '__return_true' );
-
-		$before = $this->snapshot( $post_id );
-
-		$this->assertIsArray( $this->run_ability( $input ), 'A call granted by a filter should succeed.' );
-		$this->assertNotSame( $before, $this->snapshot( $post_id ), 'A call granted by a filter should write the post.' );
 	}
 
 	/**
@@ -422,10 +386,10 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 		$this->login_as( 'administrator' );
 		$execute = $this->get_ability_callbacks()['execute_callback'];
 
-		$before = $this->snapshot( $post_id );
+		$before = self::snapshot( $post_id );
 
 		$this->assert_not_found( $execute( $input ), 'A direct call with an ID that is not a whole number of at least 1' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'The direct call should write nothing.' );
+		$this->assertSame( $before, self::snapshot( $post_id ), 'The direct call should write nothing.' );
 
 		$this->assert_invalid_input( $input, $post_id, 'An ID that is not a whole number of at least 1' );
 	}
@@ -494,32 +458,10 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 		$this->login_as( 'administrator' );
 		$execute = $this->get_ability_callbacks()['execute_callback'];
 
-		$before = $this->snapshot( $post_id );
+		$before = self::snapshot( $post_id );
 
 		$this->assert_not_found( $execute( $this->build_post_input( $post_id ) ), 'A direct call for a type that is not exposed' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
-	}
-
-	/**
-	 * A post type whose `show_in_abilities` is turned off after registration cannot be written.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_type_no_longer_exposed_cannot_be_written(): void {
-		$post_id = self::$post_ids['admin_post'];
-
-		$this->login_as( 'administrator' );
-		$callbacks = $this->get_ability_callbacks();
-
-		get_post_type_object( 'post' )->show_in_abilities = false;
-
-		$input  = $this->build_post_input( $post_id );
-		$before = $this->snapshot( $post_id );
-
-		$this->assert_refused( $this->run_ability( $input ), 'A regular call for a type that is no longer exposed' );
-		$this->assert_not_found( $callbacks['execute_callback']( $input ), 'A direct call for a type that is no longer exposed' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -553,31 +495,9 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 			unset( $input['where'] );
 		}
 
-		$before = $this->snapshot( self::$post_ids['admin_post'] );
+		$before = self::snapshot( self::$post_ids['admin_post'] );
 
 		$this->assert_not_found( $execute( $input ), 'A direct call with a malformed where' );
-		$this->assertSame( $before, $this->snapshot( self::$post_ids['admin_post'] ), 'Nothing should be written.' );
-	}
-
-	/**
-	 * The current user is checked at each call, also on the same instance.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_each_call_checks_the_current_user(): void {
-		$own_id   = self::$post_ids['author:draft'];
-		$other_id = self::$post_ids['author:pending'];
-
-		$this->login_as( 'author' );
-		$own_before = $this->snapshot( $own_id );
-		$first      = $this->run_ability( $this->build_post_input( $own_id ) );
-
-		$this->login_as( 'contributor' );
-		$second = $this->run_ability_that_writes_nothing( $this->build_post_input( $other_id ), $other_id, 'The second call should write nothing.' );
-
-		$this->assertIsArray( $first, 'The first call as the author should succeed.' );
-		$this->assertNotSame( $own_before, $this->snapshot( $own_id ), 'The first call should write the post.' );
-		$this->assert_refused( $second, 'The second call as a contributor' );
+		$this->assertSame( $before, self::snapshot( self::$post_ids['admin_post'] ), 'Nothing should be written.' );
 	}
 }

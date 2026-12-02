@@ -196,49 +196,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	}
 
 	/**
-	 * Registers custom statuses of every visibility, before the abilities are registered.
-	 *
-	 * @since 7.3.0
-	 */
-	protected function register_custom_statuses(): void {
-		register_post_status(
-			'cw_public',
-			array(
-				'label'  => 'Public',
-				'public' => true,
-			)
-		);
-		register_post_status(
-			'cw_private',
-			array(
-				'label'   => 'Private',
-				'private' => true,
-			)
-		);
-		register_post_status(
-			'cw_viewable',
-			array(
-				'label'              => 'Viewable',
-				'internal'           => false,
-				'public'             => false,
-				'publicly_queryable' => true,
-			)
-		);
-		register_post_status(
-			'cw_hidden',
-			array(
-				'label'     => 'Hidden',
-				'protected' => true,
-			)
-		);
-
-		$this->assertTrue( is_post_status_viewable( 'cw_viewable' ), 'Precondition: the viewable status should be publicly viewable.' );
-		$this->assertFalse( get_post_status_object( 'cw_viewable' )->internal, 'Precondition: the viewable status should not be internal.' );
-		$this->assertFalse( get_post_status_object( 'cw_hidden' )->internal, 'Precondition: the hidden status should not be internal.' );
-		$this->assertFalse( is_post_status_viewable( 'cw_hidden' ), 'Precondition: the hidden status should not be publicly viewable.' );
-	}
-
-	/**
 	 * Takes a snapshot of the stored content: the number of posts per type and status,
 	 * revisions included, the number of meta rows and term relationships, and, when a post
 	 * is given, the row and meta of that post.
@@ -277,10 +234,10 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 * @return mixed The ability result.
 	 */
 	protected function run_ability_that_writes_nothing( $input, ?int $post_id = null, string $message = 'Nothing should be written.' ) {
-		$before = $this->snapshot( $post_id );
+		$before = self::snapshot( $post_id );
 		$result = $this->run_ability( $input );
 
-		$this->assertSame( $before, $this->snapshot( $post_id ), $message );
+		$this->assertSame( $before, self::snapshot( $post_id ), $message );
 
 		return $result;
 	}
@@ -393,38 +350,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	}
 
 	/**
-	 * Returns statuses that can never be set.
-	 *
-	 * @return array<string, array{0: string}> The statuses.
-	 */
-	public static function data_statuses_that_can_never_be_set(): array {
-		return array(
-			'trash'             => array( 'trash' ),
-			'auto-draft'        => array( 'auto-draft' ),
-			'inherit'           => array( 'inherit' ),
-			'unregistered'      => array( 'cw_unregistered' ),
-			'request-pending'   => array( 'request-pending' ),
-			'request-confirmed' => array( 'request-confirmed' ),
-			'upper case'        => array( 'PUBLISH' ),
-			'trailing space'    => array( 'publish ' ),
-			'empty string'      => array( '' ),
-			'comma-joined list' => array( 'draft,publish' ),
-		);
-	}
-
-	/**
-	 * Returns authors that a user without `edit_others_posts` may not name.
-	 *
-	 * @return array<string, array{0: string}> The authors, as fixture names.
-	 */
-	public static function data_authors_named_without_edit_others_posts(): array {
-		return array(
-			'existing user' => array( 'editor' ),
-			'missing user'  => array( 'missing' ),
-		);
-	}
-
-	/**
 	 * The ability is registered in the content category with its label and annotations.
 	 *
 	 * @ticket 66706
@@ -483,5 +408,127 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 		$permission = $this->get_ability_callbacks()['permission_callback'];
 
 		$this->assertFalse( $permission( $input ), 'The permission callback should return false.' );
+	}
+
+	/**
+	 * Builds the input of a call on a post of type `post`, made by an author or a contributor.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $role The role: `author` for a call an author may make, or `contributor`
+	 *                     for a call a contributor may not make.
+	 * @return array<string, mixed> The input.
+	 */
+	abstract protected function build_call_input( string $role ): array;
+
+	/**
+	 * Returns users that the permission callback refuses.
+	 *
+	 * @return array<string, array{0: string|null}> The role, or null to stay logged out.
+	 */
+	public static function data_users_refused_by_the_permission_callback(): array {
+		return array(
+			'logged out' => array( null ),
+			'subscriber' => array( 'subscriber' ),
+		);
+	}
+
+	/**
+	 * A logged-out user and a subscriber are refused before the ability runs.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_users_refused_by_the_permission_callback
+	 * @since 7.3.0
+	 *
+	 * @param string|null $role The role to log in as, or null to stay logged out.
+	 */
+	public function test_permission_callback_refuses_a_logged_out_user_and_a_subscriber( ?string $role ): void {
+		if ( null !== $role ) {
+			$this->login_as( $role );
+		}
+
+		$input = $this->build_call_input( 'contributor' );
+
+		$this->assert_refused( $this->run_ability_that_writes_nothing( $input, $input['where']['id'] ?? null ), 'A logged-out user or a subscriber' );
+	}
+
+	/**
+	 * The permission callback returns true for a call the user may make.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_permission_callback_returns_true_for_a_call_the_user_may_make(): void {
+		$this->login_as( 'author' );
+
+		$permission = $this->get_ability_callbacks()['permission_callback'];
+
+		$this->assertTrue( $permission( $this->build_call_input( 'author' ) ), 'The permission callback should return true.' );
+	}
+
+	/**
+	 * A permission result that a filter turns into a grant is the final permission decision:
+	 * the call runs without a second capability check.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_permission_result_granted_by_a_filter_is_final(): void {
+		$this->login_as( 'contributor' );
+
+		$input   = $this->build_call_input( 'contributor' );
+		$post_id = $input['where']['id'] ?? null;
+		$this->assert_refused( $this->run_ability( $input ), 'Precondition: a call without the filter' );
+
+		add_filter( 'wp_ability_permission_result', '__return_true' );
+
+		$before = self::snapshot( $post_id );
+
+		$this->assertIsArray( $this->run_ability( $input ), 'A call granted by a filter should succeed.' );
+		$this->assertNotSame( $before, self::snapshot( $post_id ), 'A call granted by a filter should write the post.' );
+	}
+
+	/**
+	 * A post type whose `show_in_abilities` is turned off after registration cannot be written.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_type_no_longer_exposed_cannot_be_written(): void {
+		$this->login_as( 'administrator' );
+		$callbacks = $this->get_ability_callbacks();
+
+		get_post_type_object( 'post' )->show_in_abilities = false;
+
+		$input   = $this->build_call_input( 'contributor' );
+		$post_id = $input['where']['id'] ?? null;
+		$before  = self::snapshot( $post_id );
+
+		$this->assert_refused( $this->run_ability( $input ), 'A regular call for a type that is no longer exposed' );
+		$this->assert_not_found( $callbacks['execute_callback']( $input ), 'A direct call for a type that is no longer exposed' );
+		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
+	}
+
+	/**
+	 * The current user is checked at each call, also on the same instance.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_each_call_checks_the_current_user(): void {
+		$first_input   = $this->build_call_input( 'author' );
+		$second_input  = $this->build_call_input( 'contributor' );
+		$first_post_id = $first_input['where']['id'] ?? null;
+
+		$this->login_as( 'author' );
+		$first_before = self::snapshot( $first_post_id );
+		$first        = $this->run_ability( $first_input );
+
+		$this->login_as( 'contributor' );
+		$second = $this->run_ability_that_writes_nothing( $second_input, $second_input['where']['id'] ?? null, 'The second call should write nothing.' );
+
+		$this->assertIsArray( $first, 'The first call as an author should succeed.' );
+		$this->assertNotSame( $first_before, self::snapshot( $first_post_id ), 'The first call should write the post.' );
+		$this->assert_refused( $second, 'The second call as a contributor' );
 	}
 }

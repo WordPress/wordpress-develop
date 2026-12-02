@@ -556,8 +556,6 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 		$this->assertSame( 200, $response->get_status(), 'The delete request should succeed.' );
 		$this->assertSame( array( 'outcome' => $outcome ), $response->get_data(), 'The outcome should follow the permanent value.' );
 
-		clean_post_cache( $post_id );
-
 		if ( 'deleted' === $outcome ) {
 			$this->assertNull( get_post( $post_id ), 'The post should no longer exist.' );
 		} else {

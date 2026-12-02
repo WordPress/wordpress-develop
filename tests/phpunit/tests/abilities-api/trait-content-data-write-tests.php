@@ -74,6 +74,69 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	}
 
 	/**
+	 * Registers custom statuses of every visibility, before the abilities are registered.
+	 *
+	 * @since 7.3.0
+	 */
+	protected function register_custom_statuses(): void {
+		register_post_status(
+			'cw_public',
+			array(
+				'label'  => 'Public',
+				'public' => true,
+			)
+		);
+		register_post_status(
+			'cw_private',
+			array(
+				'label'   => 'Private',
+				'private' => true,
+			)
+		);
+		register_post_status(
+			'cw_viewable',
+			array(
+				'label'              => 'Viewable',
+				'internal'           => false,
+				'public'             => false,
+				'publicly_queryable' => true,
+			)
+		);
+		register_post_status(
+			'cw_hidden',
+			array(
+				'label'     => 'Hidden',
+				'protected' => true,
+			)
+		);
+
+		$this->assertTrue( is_post_status_viewable( 'cw_viewable' ), 'Precondition: the viewable status should be publicly viewable.' );
+		$this->assertFalse( get_post_status_object( 'cw_viewable' )->internal, 'Precondition: the viewable status should not be internal.' );
+		$this->assertFalse( get_post_status_object( 'cw_hidden' )->internal, 'Precondition: the hidden status should not be internal.' );
+		$this->assertFalse( is_post_status_viewable( 'cw_hidden' ), 'Precondition: the hidden status should not be publicly viewable.' );
+	}
+
+	/**
+	 * Returns statuses that can never be set.
+	 *
+	 * @return array<string, array{0: string}> The statuses.
+	 */
+	public static function data_statuses_that_can_never_be_set(): array {
+		return array(
+			'trash'             => array( 'trash' ),
+			'auto-draft'        => array( 'auto-draft' ),
+			'inherit'           => array( 'inherit' ),
+			'unregistered'      => array( 'cw_unregistered' ),
+			'request-pending'   => array( 'request-pending' ),
+			'request-confirmed' => array( 'request-confirmed' ),
+			'upper case'        => array( 'PUBLISH' ),
+			'trailing space'    => array( 'publish ' ),
+			'empty string'      => array( '' ),
+			'comma-joined list' => array( 'draft,publish' ),
+		);
+	}
+
+	/**
 	 * Called directly, an internal or unregistered status is an invalid attribute.
 	 *
 	 * @ticket 66706
@@ -88,7 +151,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$this->login_as( 'administrator' );
 		$execute = $this->get_ability_callbacks()['execute_callback'];
 
-		$before = $this->snapshot( $post_id );
+		$before = self::snapshot( $post_id );
 		$result = $execute(
 			$this->build_write_input(
 				$post_id,
@@ -100,7 +163,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		);
 
 		$this->assert_invalid_attribute( $result, 'status', 'A direct call with a status that can never be set', 'The status must be a registered post status that is not internal.' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -138,7 +201,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$this->login_as( 'administrator' );
 		$execute = $this->get_ability_callbacks()['execute_callback'];
 
-		$before = $this->snapshot( $post_id );
+		$before = self::snapshot( $post_id );
 		$result = $execute(
 			$this->build_write_input(
 				$post_id,
@@ -150,7 +213,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		);
 
 		$this->assert_invalid_attribute( $result, 'date', 'A direct call with a date that cannot be read', 'The date must be a valid date in ISO 8601 format.' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -298,7 +361,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 
 		$this->login_as( 'administrator' );
 
-		$before = $this->snapshot( $post_id );
+		$before = self::snapshot( $post_id );
 
 		$suppress = $wpdb->suppress_errors();
 		add_filter(
@@ -314,7 +377,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 
 		$this->assert_error( $result, $code, 500, 'A database error' );
 		$this->assertSame( $message, $result->get_error_message(), 'The message should be the message of the save error.' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written after a database error.' );
+		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written after a database error.' );
 	}
 
 	/**
@@ -553,21 +616,64 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	}
 
 	/**
-	 * The output is one post item, the same object as an item of the query.
+	 * The `fields` input is the same list as the fields of the query, and the output is one post
+	 * item, the same object as an item of the query.
 	 *
 	 * @ticket 66706
 	 * @since 7.3.0
 	 */
-	public function test_output_schema_is_a_query_item(): void {
+	public function test_fields_and_output_schema_are_those_of_the_query(): void {
 		$this->register_abilities();
 
 		$this->assertTrue( wp_has_ability( self::ABILITY ), 'The ability should be registered.' );
+		$this->assertTrue( wp_has_ability( 'core/content-query' ), 'The query ability should be registered next to the ability.' );
 
-		$schema = wp_get_ability( self::ABILITY )->get_output_schema();
-		$item   = wp_get_ability( 'core/content-query' )->get_output_schema()['properties']['items']['items'];
+		$ability = wp_get_ability( self::ABILITY );
+		$query   = wp_get_ability( 'core/content-query' );
+		$schema  = $ability->get_output_schema();
+		$item    = $query->get_output_schema()['properties']['items']['items'];
 
+		$this->assertSame( $this->strip_descriptions( $query->get_input_schema()['properties']['fields'] ), $this->strip_descriptions( $ability->get_input_schema()['properties']['fields'] ), 'The fields should be the same list as the fields of the query.' );
 		$this->assertSame( array( 'id' ), $schema['required'], 'The output should always hold the ID.' );
 		$this->assertSame( $this->strip_descriptions( $item ), $this->strip_descriptions( $schema ), 'The output should be the same object as a query item.' );
+	}
+
+	/**
+	 * The `wp_after_insert_post` action fires once for the written post, as in any regular save.
+	 *
+	 * A save that stores a revision also fires the action for the revision, so only the fires
+	 * for the written post are counted.
+	 *
+	 * @ticket 66706
+	 * @since 7.3.0
+	 */
+	public function test_wp_after_insert_post_fires_once(): void {
+		$post_id = $this->get_write_post_id( 'administrator' );
+		$fires   = array();
+		add_action(
+			'wp_after_insert_post',
+			static function ( $id ) use ( &$fires ): void {
+				$fires[] = (int) $id;
+			}
+		);
+
+		$this->login_as( 'administrator' );
+
+		$post = $this->assert_data_written( $this->run_ability( $this->build_write_input( $post_id, array( 'title' => 'Hooks' ) ) ), $post_id );
+
+		$this->assertCount( 1, array_keys( $fires, $post->ID, true ), 'wp_after_insert_post should fire once for the written post.' );
+	}
+
+	/**
+	 * Returns authors that a user without `edit_others_posts` may not name.
+	 *
+	 * @return array<string, array{0: string}> The authors, as fixture names.
+	 */
+	public static function data_authors_named_without_edit_others_posts(): array {
+		return array(
+			'existing user' => array( 'editor' ),
+			'missing user'  => array( 'missing' ),
+		);
 	}
 
 	/**

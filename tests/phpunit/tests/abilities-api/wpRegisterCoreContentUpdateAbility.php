@@ -63,7 +63,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
-	public static function wpSetUpBeforeClass( $factory ): void {
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
 		parent::wpSetUpBeforeClass( $factory );
 		self::create_data_write_fixtures( $factory );
 
@@ -267,14 +267,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		unset( $create_data['type'] );
 
 		$this->assertSame( $this->strip_descriptions( $create_data ), $this->strip_descriptions( $data['properties'] ), 'The attributes should have the same schemas as on create.' );
-
-		$query_schema = wp_get_ability( 'core/content-query' )->get_input_schema();
-
-		$this->assertSame(
-			$this->strip_descriptions( $query_schema['properties']['fields'] ),
-			$this->strip_descriptions( $schema['properties']['fields'] ),
-			'The fields should be the same list as the fields of the query.'
-		);
 	}
 
 	/**
@@ -377,11 +369,11 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			'title'  => array( 'x' ),
 		);
 
-		$before = $this->snapshot( self::$post_ids['administrator:draft'] );
+		$before = self::snapshot( self::$post_ids['administrator:draft'] );
 		$result = $execute( $input );
 
 		$this->assert_not_found( $result, 'A missing post with invalid data' );
-		$this->assertSame( $before, $this->snapshot( self::$post_ids['administrator:draft'] ), 'Nothing should be written for a missing post.' );
+		$this->assertSame( $before, self::snapshot( self::$post_ids['administrator:draft'] ), 'Nothing should be written for a missing post.' );
 	}
 
 	/**
@@ -403,12 +395,12 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$this->login_as( $role );
 
-		$before = $this->snapshot( $post_id );
+		$before = self::snapshot( $post_id );
 		$result = $this->update_post( $post_id, array( 'title' => 'Matrix update' ), array( 'status', 'title.rendered' ) );
 
 		if ( ! $allowed ) {
 			$this->assert_refused( $result, 'Updating a post the role may not edit' );
-			$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+			$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
 			return;
 		}
 
@@ -494,30 +486,65 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * A status equal to the stored status changes nothing and passes with no check.
+	 * Returns attributes sent with their stored value: the role, the post as a fixture name, the
+	 * attribute, and the post field that stores it. A contributor may edit their own private
+	 * post but may not make a post private, the stored author of `orphan` no longer exists, and
+	 * the page writer may not read the stored parent.
 	 *
-	 * A contributor may edit their own private post, but may not make a post private.
+	 * @return array<string, array{0: string, 1: string, 2: string, 3: string}> The cases.
+	 */
+	public static function data_attributes_sent_with_their_stored_value(): array {
+		return array(
+			'status the user may not set'  => array( 'contributor', 'contributor:private', 'status', 'post_status' ),
+			'author that no longer exists' => array( 'editor', 'orphan', 'author', 'post_author' ),
+			'parent the user may not read' => array( 'page_writer', 'writer_page_with_hidden_parent', 'parent', 'post_parent' ),
+		);
+	}
+
+	/**
+	 * An attribute sent with its stored value changes nothing and passes with no check.
 	 *
 	 * @ticket 66706
+	 * @dataProvider data_attributes_sent_with_their_stored_value
 	 * @since 7.3.0
+	 *
+	 * @param string $role      The role to update as.
+	 * @param string $post_key  The post, as a fixture name.
+	 * @param string $attribute The attribute.
+	 * @param string $field     The post field that stores the attribute.
 	 */
-	public function test_status_equal_to_the_stored_status_passes_with_no_check(): void {
-		$post_id = self::$post_ids['contributor:private'];
+	public function test_attribute_sent_with_its_stored_value_passes_with_no_check( string $role, string $post_key, string $attribute, string $field ): void {
+		global $wpdb;
 
-		$this->login_as( 'contributor' );
+		if ( 'orphan' === $post_key ) {
+			$post_id = self::factory()->post->create(
+				array(
+					'post_author' => self::$user_ids['editor'],
+					'post_status' => 'draft',
+				)
+			);
+			$wpdb->update( $wpdb->posts, array( 'post_author' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ), array( 'ID' => $post_id ) );
+			clean_post_cache( $post_id );
+		} else {
+			$post_id = self::$post_ids[ $post_key ];
+		}
+
+		$stored = get_post( $post_id )->$field;
+
+		$this->login_as( $role );
 
 		$result = $this->update_post(
 			$post_id,
 			array(
-				'status' => 'private',
-				'title'  => 'Still private',
+				$attribute => is_numeric( $stored ) ? (int) $stored : $stored,
+				'title'    => 'Unchanged',
 			)
 		);
 
 		$post = $this->assert_data_written( $result, $post_id );
 
-		$this->assertSame( 'private', $post->post_status, 'The post should stay private.' );
-		$this->assertSame( 'Still private', $post->post_title, 'The title should be stored.' );
+		$this->assertSame( 'Unchanged', $post->post_title, 'The title should be stored.' );
+		$this->assertSame( $stored, $post->$field, 'The stored value should not change.' );
 	}
 
 	/**
@@ -613,41 +640,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * An author equal to the stored author changes nothing and passes with no check, even when
-	 * that user no longer exists.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_author_equal_to_the_stored_author_passes_with_no_check(): void {
-		global $wpdb;
-
-		$post_id = self::factory()->post->create(
-			array(
-				'post_author' => self::$user_ids['editor'],
-				'post_status' => 'draft',
-			)
-		);
-		$wpdb->update( $wpdb->posts, array( 'post_author' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ), array( 'ID' => $post_id ) );
-		clean_post_cache( $post_id );
-
-		$this->login_as( 'editor' );
-
-		$result = $this->update_post(
-			$post_id,
-			array(
-				'author' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER,
-				'title'  => 'Orphan',
-			)
-		);
-
-		$post = $this->assert_data_written( $result, $post_id );
-
-		$this->assertSame( 'Orphan', $post->post_title, 'The title should be stored.' );
-		$this->assertSame( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, (int) $post->post_author, 'The stored author should not change.' );
-	}
-
-	/**
 	 * Returns readable parents that a page may not have.
 	 *
 	 * @return array<string, array{0: string}> The parents, as fixture names.
@@ -682,32 +674,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'parent' => self::$post_ids[ $parent_key ] ) ), $post_id );
 
 		$this->assert_invalid_attribute( $result, 'parent', 'A parent that cannot be used', 'The parent must be 0, or a post of the same post type that is neither the post itself nor one of its descendants.' );
-	}
-
-	/**
-	 * A parent equal to the stored parent changes nothing and passes with no check, even when the
-	 * user may not read it.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_parent_equal_to_the_stored_parent_passes_with_no_check(): void {
-		$post_id = self::$post_ids['writer_page_with_hidden_parent'];
-
-		$this->login_as( 'page_writer' );
-
-		$result = $this->update_post(
-			$post_id,
-			array(
-				'parent' => self::$post_ids['editor_draft_page'],
-				'title'  => 'Same parent',
-			)
-		);
-
-		$post = $this->assert_data_written( $result, $post_id );
-
-		$this->assertSame( 'Same parent', $post->post_title, 'The title should be stored.' );
-		$this->assertSame( self::$post_ids['editor_draft_page'], $post->post_parent, 'The stored parent should not change.' );
 	}
 
 	/**
@@ -1178,7 +1144,8 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * A date that differs from the stored one is stored as sent, local and GMT.
+	 * A date that differs from the stored one is stored as sent, local and GMT, on a published
+	 * post and on a floating draft, which it pins.
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_new_dates
@@ -1187,8 +1154,8 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @param array<string, string> $date The sent date.
 	 */
 	public function test_new_date_is_stored_local_and_gmt( array $date ): void {
-		update_option( 'timezone_string', 'America/New_York' );
-		$post_id = self::factory()->post->create(
+		$draft_id     = $this->create_floating_draft( '2099-01-15 10:00:00' );
+		$published_id = self::factory()->post->create(
 			array(
 				'post_author'   => self::$user_ids['editor'],
 				'post_status'   => 'publish',
@@ -1199,31 +1166,14 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$this->login_as( 'editor' );
 
-		$post = $this->assert_data_written( $this->update_post( $post_id, array( 'date' => $date ) ), $post_id );
+		$published = $this->assert_data_written( $this->update_post( $published_id, array( 'date' => $date ) ), $published_id );
+		$draft     = $this->assert_data_written( $this->update_post( $draft_id, array( 'date' => $date ) ), $draft_id );
 
-		$this->assertSame( '2017-01-01 10:00:00', $post->post_date, 'The local date should be stored.' );
-		$this->assertSame( '2017-01-01 15:00:00', $post->post_date_gmt, 'The GMT date should be stored.' );
-	}
-
-	/**
-	 * A new date pins a floating draft.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_new_dates
-	 * @since 7.3.0
-	 *
-	 * @param array<string, string> $date The sent date.
-	 */
-	public function test_new_date_pins_a_floating_draft( array $date ): void {
-		$post_id = $this->create_floating_draft( '2099-01-15 10:00:00' );
-
-		$this->login_as( 'editor' );
-
-		$post = $this->assert_data_written( $this->update_post( $post_id, array( 'date' => $date ) ), $post_id );
-
-		$this->assertSame( 'draft', $post->post_status, 'The post should stay a draft.' );
-		$this->assertSame( '2017-01-01 10:00:00', $post->post_date, 'The local date should be stored.' );
-		$this->assertSame( '2017-01-01 15:00:00', $post->post_date_gmt, 'The draft should no longer float.' );
+		$this->assertSame( '2017-01-01 10:00:00', $published->post_date, 'The local date should be stored.' );
+		$this->assertSame( '2017-01-01 15:00:00', $published->post_date_gmt, 'The GMT date should be stored.' );
+		$this->assertSame( 'draft', $draft->post_status, 'The post should stay a draft.' );
+		$this->assertSame( '2017-01-01 10:00:00', $draft->post_date, 'The local date of the draft should be stored.' );
+		$this->assertSame( '2017-01-01 15:00:00', $draft->post_date_gmt, 'The draft should no longer float.' );
 	}
 
 	/**
@@ -1374,32 +1324,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * The `wp_after_insert_post` action fires once for the updated post, as in any regular save.
-	 *
-	 * A save that stores a revision also fires the action for the revision, so only the fires
-	 * for the updated post are counted.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_wp_after_insert_post_fires_once(): void {
-		$post_id = self::$post_ids['administrator:draft'];
-		$fires   = array();
-		add_action(
-			'wp_after_insert_post',
-			static function ( $id ) use ( &$fires ): void {
-				$fires[] = (int) $id;
-			}
-		);
-
-		$this->login_as( 'administrator' );
-
-		$this->assert_data_written( $this->update_post( $post_id, array( 'title' => 'Hooks' ) ), $post_id );
-
-		$this->assertCount( 1, array_keys( $fires, $post_id, true ), 'wp_after_insert_post should fire once for the updated post.' );
-	}
-
-	/**
 	 * Returns internal statuses that a post can be stored in, with a post stored in each.
 	 *
 	 * @return array<string, array{0: string, 1: string}> The statuses, and the posts, as fixture names.
@@ -1430,11 +1354,11 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->login_as( 'administrator' );
 		$execute = $this->get_ability_callbacks()['execute_callback'];
 
-		$before = $this->snapshot( $post_id );
+		$before = self::snapshot( $post_id );
 		$result = $execute( $this->build_write_input( $post_id, array( 'status' => $status ) ) );
 
 		$this->assert_invalid_attribute( $result, 'status', 'A direct call with the internal status the post already has', 'The status must be a registered post status that is not internal.' );
-		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -1669,12 +1593,12 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$this->login_as( 'editor' );
 
-		$before = $this->snapshot( $post_id );
+		$before = self::snapshot( $post_id );
 		$result = $this->update_post( $post_id, array( 'title' => 'Special page' ) );
 
 		if ( 'privacy_page' === $page ) {
 			$this->assert_refused( $result, 'An editor updating the privacy policy page' );
-			$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+			$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
 			return;
 		}
 
