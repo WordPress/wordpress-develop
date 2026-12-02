@@ -680,7 +680,6 @@ async function createE2EConfig( localDir, developmentConfigFile, baseURL ) {
 		`define( 'DB_HOST', ${ phpString( databaseConfig.DB_HOST ) } );`,
 		`define( 'DB_CHARSET', ${ phpString( databaseConfig.DB_CHARSET ) } );`,
 		`define( 'DB_COLLATE', ${ phpString( databaseConfig.DB_COLLATE ) } );`,
-		`define( 'ABSPATH', ${ phpString( `/var/www/${ E2E_LOCAL_DIR }/` ) } );`,
 		`define( 'UPLOADS', ${ phpString( E2E_UPLOADS ) } );`,
 		`define( 'WP_HOME', ${ phpString( e2eOrigin ) } );`,
 		`define( 'WP_SITEURL', ${ phpString( e2eOrigin ) } );`,
