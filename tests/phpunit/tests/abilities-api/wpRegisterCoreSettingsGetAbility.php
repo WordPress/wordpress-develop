@@ -136,7 +136,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	 * The WordPress address and the administration email address, marked read only, keep their
 	 * names and schemas, and the `readonly` marker is not part of their schemas.
 	 *
-	 * @ticket 64616
+	 * @ticket 66899
 	 *
 	 * @since 7.3.0
 	 *

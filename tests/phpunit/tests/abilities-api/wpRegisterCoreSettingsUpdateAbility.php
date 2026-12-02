@@ -585,6 +585,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * core/settings-get still is.
 	 *
 	 * @ticket 64616
+	 * @ticket 66899
 	 *
 	 * @since 7.3.0
 	 */
@@ -605,6 +606,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * still described and read by core/settings-get.
 	 *
 	 * @ticket 64616
+	 * @ticket 66899
 	 *
 	 * @since 7.3.0
 	 */
@@ -894,6 +896,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * Input that does not match the input schema is refused and nothing is written.
 	 *
 	 * @ticket 64616
+	 * @ticket 66899
 	 *
 	 * @since 7.3.0
 	 *
@@ -985,6 +988,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * core/settings-get still reads them, and on multisite they are not exposed.
 	 *
 	 * @ticket 64616
+	 * @ticket 66899
 	 *
 	 * @since 7.3.0
 	 *
