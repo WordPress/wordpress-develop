@@ -7,110 +7,115 @@ import { randomUUID } from 'node:crypto';
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
-import { WRITING_SETTINGS } from '../utils/locks';
+import { READING_SETTINGS, WRITING_SETTINGS } from '../utils/locks';
 
-test.describe( 'Settings -> Writing', { lock: WRITING_SETTINGS }, () => {
-	test.beforeEach( async ( { siteOptions } ) => {
-		await siteOptions.remember( [
-			'default_category',
-			'default_link_category',
-			'default_post_format',
-			'mailserver_url',
-			'mailserver_port',
-			'mailserver_login',
-		] );
-	} );
-
-	test( 'Saves default post format and post via email server settings', async ( {
-		admin,
-		page,
-	} ) => {
-		await admin.visitAdminPage( 'options-writing.php' );
-
-		const defaultPostFormat = page.locator( '#default_post_format' );
-		const mailserverUrl = page.locator( '#mailserver_url' );
-		const mailserverPort = page.locator( '#mailserver_port' );
-		const mailserverLogin = page.locator( '#mailserver_login' );
-
-		await defaultPostFormat.selectOption( 'aside' );
-		await mailserverUrl.fill( 'smtp.e2e-test.example' );
-		await mailserverPort.fill( '995' );
-		await mailserverLogin.fill( 'e2e-writing-mailuser' );
-
-		await page.getByRole( 'button', { name: 'Save Changes' } ).click();
-
-		await expect(
-			page.locator( '#setting-error-settings_updated' )
-		).toContainText( 'Settings saved.' );
-		await expect( defaultPostFormat ).toHaveValue( 'aside' );
-		await expect( mailserverUrl ).toHaveValue( 'smtp.e2e-test.example' );
-		await expect( mailserverPort ).toHaveValue( '995' );
-		await expect( mailserverLogin ).toHaveValue( 'e2e-writing-mailuser' );
-	} );
-
-	test( 'Default post category is applied to newly created posts', async ( {
-		admin,
-		page,
-		requestUtils,
-		siteOptions,
-	} ) => {
-		const originalOptions = await siteOptions.get( [ 'default_category' ] );
-		const suffix = randomUUID().slice( 0, 8 );
-		const category = await requestUtils.rest( {
-			method: 'POST',
-			path: '/wp/v2/categories',
-			data: {
-				name: `e2e-writing-default-${ suffix }`,
-				slug: `e2e-writing-default-${ suffix }`,
-			},
+test.describe(
+	'Settings -> Writing',
+	{ lock: [ WRITING_SETTINGS, READING_SETTINGS ] },
+	() => {
+		test.beforeEach( async ( { siteOptions } ) => {
+			await siteOptions.remember( [
+				'default_category',
+				'default_link_category',
+				'default_post_format',
+				'mailserver_url',
+				'mailserver_port',
+				'mailserver_login',
+				'ping_sites',
+			] );
 		} );
 
-		let post;
-
-		try {
+		test( 'Saves default post format and post via email server settings', async ( {
+			admin,
+			page,
+		} ) => {
 			await admin.visitAdminPage( 'options-writing.php' );
 
-			const defaultCategory = page.locator( '#default_category' );
-			await defaultCategory.selectOption( String( category.id ) );
+			const defaultPostFormat = page.locator( '#default_post_format' );
+			const mailserverUrl = page.locator( '#mailserver_url' );
+			const mailserverPort = page.locator( '#mailserver_port' );
+			const mailserverLogin = page.locator( '#mailserver_login' );
+
+			await defaultPostFormat.selectOption( 'aside' );
+			await mailserverUrl.fill( 'smtp.e2e-test.example' );
+			await mailserverPort.fill( '995' );
+			await mailserverLogin.fill( 'e2e-writing-mailuser' );
 
 			await page.getByRole( 'button', { name: 'Save Changes' } ).click();
 
 			await expect(
 				page.locator( '#setting-error-settings_updated' )
 			).toContainText( 'Settings saved.' );
-			await expect( defaultCategory ).toHaveValue( String( category.id ) );
+			await expect( defaultPostFormat ).toHaveValue( 'aside' );
+			await expect( mailserverUrl ).toHaveValue( 'smtp.e2e-test.example' );
+			await expect( mailserverPort ).toHaveValue( '995' );
+			await expect( mailserverLogin ).toHaveValue( 'e2e-writing-mailuser' );
+		} );
 
-			post = await requestUtils.createPost( {
-				title: `Writing Settings default category ${ suffix }`,
-				status: 'publish',
-				content:
-					'Created to verify the Writing Settings default category.',
+		test( 'Default post category is applied to newly created posts', async ( {
+			admin,
+			page,
+			requestUtils,
+			siteOptions,
+		} ) => {
+			const originalOptions = await siteOptions.get( [ 'default_category' ] );
+			const suffix = randomUUID().slice( 0, 8 );
+			const category = await requestUtils.rest( {
+				method: 'POST',
+				path: '/wp/v2/categories',
+				data: {
+					name: `e2e-writing-default-${ suffix }`,
+					slug: `e2e-writing-default-${ suffix }`,
+				},
 			} );
 
-			const saved = await requestUtils.rest( {
-				path: `/wp/v2/posts/${ post.id }`,
-				params: { context: 'edit' },
-			} );
-			expect( saved.categories ).toEqual( [ category.id ] );
-		} finally {
-			if ( post?.id ) {
+			let post;
+
+			try {
+				await admin.visitAdminPage( 'options-writing.php' );
+
+				const defaultCategory = page.locator( '#default_category' );
+				await defaultCategory.selectOption( String( category.id ) );
+
+				await page.getByRole( 'button', { name: 'Save Changes' } ).click();
+
+				await expect(
+					page.locator( '#setting-error-settings_updated' )
+				).toContainText( 'Settings saved.' );
+				await expect( defaultCategory ).toHaveValue( String( category.id ) );
+
+				post = await requestUtils.createPost( {
+					title: `Writing Settings default category ${ suffix }`,
+					status: 'publish',
+					content:
+						'Created to verify the Writing Settings default category.',
+				} );
+
+				const saved = await requestUtils.rest( {
+					path: `/wp/v2/posts/${ post.id }`,
+					params: { context: 'edit' },
+				} );
+				expect( saved.categories ).toEqual( [ category.id ] );
+			} finally {
+				if ( post?.id ) {
+					await requestUtils.rest( {
+						method: 'DELETE',
+						path: `/wp/v2/posts/${ post.id }`,
+						params: { force: true },
+					} );
+				}
+
+				// Restore before deleting: WordPress forbids deleting the active default category.
+				await siteOptions.set( {
+					default_category: String( originalOptions.default_category ),
+				} );
+
 				await requestUtils.rest( {
 					method: 'DELETE',
-					path: `/wp/v2/posts/${ post.id }`,
+					path: `/wp/v2/categories/${ category.id }`,
 					params: { force: true },
 				} );
 			}
-
-			// Restore before deleting: WordPress forbids deleting the active default category.
-			await siteOptions.set( {
-				default_category: String( originalOptions.default_category ),
-			} );
-
-			await requestUtils.rest( {
-				method: 'DELETE',
-				path: `/wp/v2/categories/${ category.id }`,
-				params: { force: true },
-			} );
-		}
-	} );
-} );
+		} );
+	}
+);
