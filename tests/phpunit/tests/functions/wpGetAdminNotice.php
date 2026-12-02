@@ -295,6 +295,86 @@ class Tests_Functions_WpGetAdminNotice extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that `wp_get_admin_notice()` does not double-encode attribute values
+	 * which the caller has already escaped.
+	 *
+	 * @ticket 66896
+	 *
+	 * @dataProvider data_should_not_double_encode_escaped_attribute_values
+	 *
+	 * @param array  $args      Arguments for the admin notice.
+	 * @param string $attribute The name of the attribute to check.
+	 * @param string $expected  The expected decoded attribute value.
+	 */
+	public function test_should_not_double_encode_escaped_attribute_values( $args, $attribute, $expected ) {
+		$processor = new WP_HTML_Tag_Processor( wp_get_admin_notice( 'A notice.', $args ) );
+		$processor->next_tag( 'div' );
+
+		$this->assertSame( $expected, $processor->get_attribute( $attribute ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ args: array{ id?: string, attributes?: array<string, string> }, attribute: non-falsy-string, expected: non-falsy-string }>
+	 */
+	public static function data_should_not_double_encode_escaped_attribute_values() {
+		return array(
+			'URL escaped with esc_url()'    => array(
+				'args'      => array( 'attributes' => array( 'data-href' => esc_url( 'https://example.com/?a=1&b=2' ) ) ),
+				'attribute' => 'data-href',
+				'expected'  => 'https://example.com/?a=1&b=2',
+			),
+			'value escaped with esc_attr()' => array(
+				'args'      => array( 'attributes' => array( 'data-title' => esc_attr( 'Tom & "Jerry"' ) ) ),
+				'attribute' => 'data-title',
+				'expected'  => 'Tom & "Jerry"',
+			),
+			'unescaped value'               => array(
+				'args'      => array( 'attributes' => array( 'data-title' => 'Tom & "Jerry"' ) ),
+				'attribute' => 'data-title',
+				'expected'  => 'Tom & "Jerry"',
+			),
+			'ID escaped with esc_attr()'    => array(
+				'args'      => array( 'id' => esc_attr( 'notice-"a"&b' ) ),
+				'attribute' => 'id',
+				'expected'  => 'notice-"a"&b',
+			),
+		);
+	}
+
+	/**
+	 * Tests that `wp_get_admin_notice()` omits attributes with empty or falsy values.
+	 *
+	 * @ticket 66896
+	 *
+	 * @dataProvider data_should_omit_attributes_with_falsy_values
+	 *
+	 * @param mixed $value The attribute value.
+	 */
+	public function test_should_omit_attributes_with_falsy_values( $value ) {
+		$processor = new WP_HTML_Tag_Processor( wp_get_admin_notice( 'A notice.', array( 'attributes' => array( 'data-test' => $value ) ) ) );
+		$processor->next_tag( 'div' );
+
+		$this->assertNull( $processor->get_attribute( 'data-test' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ 0: ''|'0'|0|false|null }>
+	 */
+	public static function data_should_omit_attributes_with_falsy_values() {
+		return array(
+			'false'        => array( false ),
+			'null'         => array( null ),
+			'empty string' => array( '' ),
+			'string zero'  => array( '0' ),
+			'integer zero' => array( 0 ),
+		);
+	}
+
+	/**
 	 * Tests that `wp_get_admin_notice()` applies filters.
 	 *
 	 * @ticket 57791
