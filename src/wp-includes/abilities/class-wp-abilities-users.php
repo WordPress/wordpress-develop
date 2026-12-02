@@ -363,7 +363,7 @@ final class WP_Abilities_Users {
 			return $int >= $min ? $int : null;
 		}
 
-		if ( ! rest_is_integer( $value ) ) {
+		if ( ! is_scalar( $value ) || ! rest_is_integer( $value ) ) {
 			return null;
 		}
 
@@ -438,7 +438,7 @@ final class WP_Abilities_Users {
 	 *
 	 * @since 7.2.0
 	 *
-	 * @return array<string, mixed> User field definitions.
+	 * @return array<string, array<string, mixed>> User field definitions.
 	 */
 	private function get_user_properties(): array {
 		return array(
@@ -557,7 +557,8 @@ final class WP_Abilities_Users {
 		foreach ( $this->get_user_properties() as $name => $schema ) {
 			$paths[] = $name;
 
-			foreach ( array_keys( $schema['properties'] ?? array() ) as $sub_field ) {
+			$sub_schemas = $schema['properties'] ?? array();
+			foreach ( is_array( $sub_schemas ) ? array_keys( $sub_schemas ) : array() as $sub_field ) {
 				$paths[] = "{$name}.{$sub_field}";
 			}
 		}
@@ -655,7 +656,7 @@ final class WP_Abilities_Users {
 
 		$value = $where['has_published_posts'];
 
-		if ( rest_is_boolean( $value ) && rest_sanitize_boolean( $value ) ) {
+		if ( true === $value || 1 === $value || ( is_string( $value ) && rest_is_boolean( $value ) && rest_sanitize_boolean( $value ) ) ) {
 			return true;
 		}
 

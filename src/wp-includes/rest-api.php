@@ -3311,8 +3311,8 @@ function rest_filter_response_by_context( $response_data, $schema, $context ) {
  * @since 5.5.0
  * @since 5.6.0 Support the "patternProperties" keyword.
  *
- * @param array $schema The schema to modify.
- * @return array The modified schema.
+ * @param array<string, mixed> $schema The schema to modify.
+ * @return array<string, mixed> The modified schema.
  */
 function rest_default_additional_properties_to_false( $schema ) {
 	$type = (array) $schema['type'];
