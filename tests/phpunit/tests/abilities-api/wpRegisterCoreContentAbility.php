@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-require_once __DIR__ . '/testcase-content-write-ability.php';
+require_once __DIR__ . '/testcase-content-ability.php';
 
 /**
  * Tests for the core/content-query ability shipped with the Abilities API.
@@ -11,7 +11,7 @@ require_once __DIR__ . '/testcase-content-write-ability.php';
  *
  * @group abilities-api
  */
-class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
+class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Content_UnitTestCase {
 
 	/**
 	 * Globals that rendering a post changes: the global post and the globals that
@@ -134,61 +134,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 				)
 			),
 		);
-	}
-
-	/**
-	 * Sets up the content ability category for each test.
-	 *
-	 * @since 7.2.0
-	 */
-	public function set_up(): void {
-		parent::set_up();
-
-		foreach ( WP_Abilities_Content_Write_UnitTestCase::CONTENT_ABILITIES as $ability_name ) {
-			if ( wp_has_ability( $ability_name ) ) {
-				wp_unregister_ability( $ability_name );
-			}
-		}
-
-		if ( ! wp_has_ability_category( 'content' ) ) {
-			global $wp_current_filter;
-			$wp_current_filter[] = 'wp_abilities_api_categories_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Faking the action context to register within it.
-			wp_register_ability_category(
-				'content',
-				array(
-					'label'       => 'Content',
-					'description' => 'Content.',
-				)
-			);
-		}
-	}
-
-	/**
-	 * Removes the content abilities and their category, and resets the post types, after each test.
-	 *
-	 * @since 7.2.0
-	 */
-	public function tear_down(): void {
-		foreach ( WP_Abilities_Content_Write_UnitTestCase::CONTENT_ABILITIES as $ability_name ) {
-			if ( wp_has_ability( $ability_name ) ) {
-				wp_unregister_ability( $ability_name );
-			}
-		}
-
-		if ( wp_has_ability_category( 'content' ) ) {
-			wp_unregister_ability_category( 'content' );
-		}
-
-		/*
-		 * Keep this reset even though the parent set_up() also resets the post types. A test
-		 * may turn off `show_in_abilities` on `post` and `page`, and the next class's
-		 * wpSetUpBeforeClass() runs before the next set_up(). A class that registers the core
-		 * abilities there, such as Tests_REST_API_WpRestAbilitiesContentController, would then
-		 * register no content ability, and all of its tests would fail.
-		 */
-		$this->reset_post_types();
-
-		parent::tear_down();
 	}
 
 	/**

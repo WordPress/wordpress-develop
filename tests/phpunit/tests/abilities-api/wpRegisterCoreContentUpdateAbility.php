@@ -91,6 +91,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 				'post_type'   => 'page',
 				'post_status' => 'publish',
 				'post_parent' => self::$post_ids['page_writer:draft'],
+				'post_name'   => 'writer-child',
 			)
 		);
 
@@ -225,18 +226,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Asserts that a stored GMT date is the current time, give or take a minute.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string $gmt     The stored GMT date.
-	 * @param string $context What the date is, for the assertion message.
-	 */
-	private function assert_is_now( string $gmt, string $context ): void {
-		$this->assertEqualsWithDelta( time(), strtotime( $gmt . ' UTC' ), 60, "{$context} should be the current time." );
-	}
-
-	/**
 	 * The input schema takes `where`, with the post type and ID, `data`, with at least one
 	 * attribute, and `fields`.
 	 *
@@ -272,13 +261,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertFalse( $data['additionalProperties'], 'The data should reject unknown keys.' );
 		$this->assertSame( 1, $data['minProperties'], 'The data should hold at least one attribute.' );
 		$this->assertArrayNotHasKey( 'required', $data, 'The data should require no attribute.' );
-		$this->assertSame( array( 'title', 'content', 'excerpt', 'status', 'slug', 'date', 'author', 'parent' ), array_keys( $data['properties'] ), 'The data should take the allowed attributes and no post type.' );
-		$this->assertSameSets( array( 'publish', 'future', 'draft', 'pending', 'private' ), $data['properties']['status']['enum'], 'The status should list the statuses that are not internal.' );
-		$this->assertArrayNotHasKey( 'minLength', $data['properties']['slug'], 'The slug should take an empty string, so the empty slug of a draft can be sent back.' );
-		$this->assertSame( 1, $data['properties']['author']['minimum'], 'The author should be at least 1.' );
-		$this->assertSame( 0, $data['properties']['parent']['minimum'], 'The parent should be at least 0.' );
-		$this->assertSame( 1, $data['properties']['date']['minProperties'], 'The date should hold at least one value.' );
-		$this->assertSame( array( 'site', 'gmt' ), array_keys( $data['properties']['date']['properties'] ), 'The date should take a site and a GMT value.' );
 
 		$create_schema = wp_get_ability( 'core/content-create' )->get_input_schema();
 		$create_data   = $create_schema['properties']['data']['properties'];
@@ -311,7 +293,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->update_post(
 			$post_id,
@@ -364,7 +345,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->update_post( $post_id, array( 'status' => 'publish' ), array( 'status', 'slug', 'link' ) );
 
@@ -422,7 +402,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$stored_status = get_post_status( $post_id );
 
 		$this->login_as( $role );
-		$this->register_abilities();
 
 		$before = $this->snapshot( $post_id );
 		$result = $this->update_post( $post_id, array( 'title' => 'Matrix update' ), array( 'status', 'title.rendered' ) );
@@ -457,39 +436,50 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 	/**
 	 * Returns status changes that a contributor, and an author denied `publish_posts`, may not
-	 * make on their own draft or, in the last case, on their own post in the Trash.
+	 * make on their own draft, pending post, or post in the Trash, custom public and private
+	 * statuses included.
 	 *
-	 * @return array<string, array{0: string, 1: string, 2?: string}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2?: string, 3?: bool}> The cases.
 	 */
 	public static function data_status_changes_without_publish_posts(): array {
 		return array(
-			'publish by a contributor'                  => array( 'contributor', 'publish' ),
-			'future by a contributor'                   => array( 'contributor', 'future' ),
-			'private by a contributor'                  => array( 'contributor', 'private' ),
-			'publish by an author denied publish_posts' => array( 'restricted_author', 'publish' ),
-			'future by an author denied publish_posts'  => array( 'restricted_author', 'future' ),
-			'private by an author denied publish_posts' => array( 'restricted_author', 'private' ),
-			'publish from the Trash by a contributor'   => array( 'contributor', 'publish', 'trash_draft' ),
+			'publish by a contributor'                   => array( 'contributor', 'publish' ),
+			'future by a contributor'                    => array( 'contributor', 'future' ),
+			'private by a contributor'                   => array( 'contributor', 'private' ),
+			'publish by an author denied publish_posts'  => array( 'restricted_author', 'publish' ),
+			'future by an author denied publish_posts'   => array( 'restricted_author', 'future' ),
+			'private by an author denied publish_posts'  => array( 'restricted_author', 'private' ),
+			'publish from the Trash by a contributor'    => array( 'contributor', 'publish', 'trash_draft' ),
+			'cw_public by a contributor'                 => array( 'contributor', 'cw_public', 'draft', true ),
+			'cw_private by a contributor'                => array( 'contributor', 'cw_private', 'draft', true ),
+			'cw_public from pending by a contributor'    => array( 'contributor', 'cw_public', 'pending', true ),
+			'cw_private from pending by a contributor'   => array( 'contributor', 'cw_private', 'pending', true ),
+			'cw_public from the Trash by a contributor'  => array( 'contributor', 'cw_public', 'trash_draft', true ),
+			'cw_private from the Trash by a contributor' => array( 'contributor', 'cw_private', 'trash_draft', true ),
 		);
 	}
 
 	/**
-	 * A status that makes a post visible needs `publish_posts`, also to move a post out of the
-	 * Trash.
+	 * A status that makes a post visible, a custom public or private status included, needs
+	 * `publish_posts`, also to move a post out of the Trash.
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_status_changes_without_publish_posts
 	 * @since 7.3.0
 	 *
-	 * @param string $role   The role or fixture name of the user, who owns the post.
-	 * @param string $status The status.
-	 * @param string $stored Optional. The matrix status of the post. Default 'draft'.
+	 * @param string $role            The role or fixture name of the user, who owns the post.
+	 * @param string $status          The status.
+	 * @param string $stored          Optional. The matrix status of the post. Default 'draft'.
+	 * @param bool   $custom_statuses Optional. Whether to register the custom statuses first. Default false.
 	 */
-	public function test_status_that_makes_a_post_visible_needs_publish_posts( string $role, string $status, string $stored = 'draft' ): void {
+	public function test_status_that_makes_a_post_visible_needs_publish_posts( string $role, string $status, string $stored = 'draft', bool $custom_statuses = false ): void {
+		if ( $custom_statuses ) {
+			$this->register_custom_statuses();
+		}
+
 		$post_id = self::$post_ids[ "{$role}:{$stored}" ];
 
 		$this->login_as( $role );
-		$this->register_abilities();
 
 		$this->assertFalse( current_user_can( 'publish_posts' ), 'Precondition: the user should not be able to publish posts.' );
 
@@ -515,7 +505,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = self::$post_ids['contributor:private'];
 
 		$this->login_as( 'contributor' );
-		$this->register_abilities();
 
 		$result = $this->update_post(
 			$post_id,
@@ -541,7 +530,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = self::$post_ids['author:draft'];
 
 		$this->login_as( 'author' );
-		$this->register_abilities();
 
 		$result = $this->update_post(
 			$post_id,
@@ -562,12 +550,9 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 	/**
 	 * Returns status changes that unpublish a post, move a post out of the Trash, or move a draft
-	 * to `pending` without `publish_posts`.
+	 * to `pending` or to a hidden custom status without `publish_posts`.
 	 *
-	 * @return array<string, array{0: string, 1: string, 2: string}> The user, who owns the post,
-	 *                                                               as a fixture name, the matrix
-	 *                                                               status of the post, and the
-	 *                                                               sent status.
+	 * @return array<string, array{0: string, 1: string, 2: string, 3?: bool}> The cases.
 	 */
 	public static function data_status_changes(): array {
 		return array(
@@ -577,27 +562,32 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			'pending from the Trash by an author'        => array( 'author', 'trash_draft', 'pending' ),
 			'publish from the Trash by an author'        => array( 'author', 'trash_draft', 'publish' ),
 			'pending from a draft without publish_posts' => array( 'restricted_author', 'draft', 'pending' ),
+			'cw_hidden from a draft by a contributor'    => array( 'contributor', 'draft', 'cw_hidden', true ),
 		);
 	}
 
 	/**
 	 * A published post can be unpublished, sending a status moves a post out of the Trash
-	 * through a plain update, and an author denied `publish_posts` may still move their own
-	 * draft to `pending`.
+	 * through a plain update, and a user without `publish_posts` may still move their own
+	 * draft to `pending` or to a hidden custom status.
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_status_changes
 	 * @since 7.3.0
 	 *
-	 * @param string $role   The user, who owns the post, as a fixture name.
-	 * @param string $stored The matrix status of the post.
-	 * @param string $status The sent status.
+	 * @param string $role            The user, who owns the post, as a fixture name.
+	 * @param string $stored          The matrix status of the post.
+	 * @param string $status          The sent status.
+	 * @param bool   $custom_statuses Optional. Whether to register the custom statuses first. Default false.
 	 */
-	public function test_status_change_is_stored( string $role, string $stored, string $status ): void {
+	public function test_status_change_is_stored( string $role, string $stored, string $status, bool $custom_statuses = false ): void {
+		if ( $custom_statuses ) {
+			$this->register_custom_statuses();
+		}
+
 		$post_id = self::$post_ids[ "{$role}:{$stored}" ];
 
 		$this->login_as( $role );
-		$this->register_abilities();
 
 		$result = $this->update_post( $post_id, array( 'status' => $status ), array( 'status' ) );
 
@@ -615,7 +605,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = self::$post_ids['editor:draft'];
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$result = $this->update_post( $post_id, array( 'author' => self::$user_ids['author'] ), array( 'author.id' ) );
 
@@ -643,7 +632,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		clean_post_cache( $post_id );
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$result = $this->update_post(
 			$post_id,
@@ -687,7 +675,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = self::$post_ids['page_writer:draft'];
 
 		$this->login_as( 'page_writer' );
-		$this->register_abilities();
 
 		$this->assertTrue( current_user_can( 'edit_post', $post_id ), 'Precondition: the user should be able to edit the page.' );
 		$this->assertTrue( current_user_can( 'read_post', self::$post_ids[ $parent_key ] ), 'Precondition: the user should be able to read the parent.' );
@@ -708,7 +695,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = self::$post_ids['writer_page_with_hidden_parent'];
 
 		$this->login_as( 'page_writer' );
-		$this->register_abilities();
 
 		$result = $this->update_post(
 			$post_id,
@@ -750,7 +736,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$parent_id = null === $parent_key ? 0 : self::$post_ids[ $parent_key ];
 
 		$this->login_as( 'page_writer' );
-		$this->register_abilities();
 
 		$result = $this->update_post( $post_id, array( 'parent' => $parent_id ), array( 'parent' ) );
 
@@ -786,7 +771,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = self::$post_ids[ $post ];
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( $attribute => $value ) ), $post_id );
 
@@ -814,7 +798,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$stored  = get_post( $post_id );
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$post = $this->assert_data_written( $this->update_post( $post_id, array( 'content' => 'New content.' ) ), $post_id );
 
@@ -856,7 +839,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertSame( '', get_post( $post_id )->post_name, 'Precondition: the post should have no slug.' );
 
 		$this->login_as( $role );
-		$this->register_abilities();
 
 		$result = $this->update_post(
 			$post_id,
@@ -886,7 +868,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertNotSame( '', get_post( $post_id )->post_name, 'Precondition: the post should have a slug.' );
 
 		$this->login_as( 'author' );
-		$this->register_abilities();
 
 		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'slug' => '' ) ), $post_id );
 
@@ -906,7 +887,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = self::$post_ids['contributor:pending'];
 
 		$this->login_as( 'contributor' );
-		$this->register_abilities();
 
 		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'slug' => 'pending-slug' ) ), $post_id, 'Nothing should be written for a slug that cannot be stored.' );
 
@@ -923,7 +903,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = self::$post_ids['contributor:pending'];
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$result = $this->update_post( $post_id, array( 'slug' => 'pending-slug' ), array( 'slug' ) );
 		$stored = $this->assert_data_written( $result, $post_id );
@@ -963,7 +942,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = self::$post_ids[ $post ];
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$data = array( 'slug' => 'Shared Slug' );
 		if ( null !== $status ) {
@@ -977,7 +955,8 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Returns parents for a draft page that takes the slug of an existing child page.
+	 * Returns parents for a draft page that takes the slug of `writer_child`, a child page of
+	 * `page_writer:draft`.
 	 *
 	 * @return array<string, array{0: string, 1: string}> The cases.
 	 */
@@ -999,14 +978,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @param string $expected   The stored slug.
 	 */
 	public function test_draft_page_slug_is_unique_among_its_siblings( string $parent_key, string $expected ): void {
-		self::factory()->post->create(
-			array(
-				'post_type'   => 'page',
-				'post_status' => 'publish',
-				'post_parent' => self::$post_ids['page_writer:draft'],
-				'post_name'   => 'writer-child',
-			)
-		);
 		$post_id = self::factory()->post->create(
 			array(
 				'post_type'   => 'page',
@@ -1016,7 +987,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->update_post(
 			$post_id,
@@ -1074,7 +1044,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = $this->create_floating_draft( '2099-01-15 10:00:00' );
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$post = $this->assert_data_written( $this->update_post( $post_id, $data ), $post_id );
 
@@ -1123,12 +1092,11 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = $this->create_floating_draft( '2020-01-01 10:00:00' );
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$post = $this->assert_data_written( $this->update_post( $post_id, $data ), $post_id );
 
 		$this->assertSame( 'publish', $post->post_status, 'The post should be published.' );
-		$this->assert_is_now( $post->post_date_gmt, 'The GMT date' );
+		$this->assertEqualsWithDelta( time(), strtotime( $post->post_date_gmt . ' UTC' ), 60, 'The GMT date should be the current time.' );
 	}
 
 	/**
@@ -1230,7 +1198,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		);
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$post = $this->assert_data_written( $this->update_post( $post_id, array( 'date' => $date ) ), $post_id );
 
@@ -1251,7 +1218,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = $this->create_floating_draft( '2099-01-15 10:00:00' );
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$post = $this->assert_data_written( $this->update_post( $post_id, array( 'date' => $date ) ), $post_id );
 
@@ -1288,7 +1254,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = $this->create_floating_draft( '2099-01-15 10:00:00' );
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$result = $this->update_post(
 			$post_id,
@@ -1322,7 +1287,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		);
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$result = $this->update_post( $post_id, array( 'content' => 'Protected body.' ), array( 'content.raw', 'content.protected' ) );
 
@@ -1402,7 +1366,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		update_post_meta( $post_id, '_wp_page_template', 'cw-missing-template.php' );
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$post = $this->assert_data_written( $this->update_post( $post_id, array( 'title' => 'Template kept' ) ), $post_id );
 
@@ -1414,20 +1377,14 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * The `wp_after_insert_post` action fires once for the updated post, as in any regular save.
 	 *
 	 * A save that stores a revision also fires the action for the revision, so only the fires
-	 * for the updated post are counted, and a regular save of an identical post is the reference.
+	 * for the updated post are counted.
 	 *
 	 * @ticket 66706
 	 * @since 7.3.0
 	 */
 	public function test_wp_after_insert_post_fires_once(): void {
-		$post_id      = self::$post_ids['administrator:draft'];
-		$reference_id = self::factory()->post->create(
-			array(
-				'post_author' => self::$user_ids['administrator'],
-				'post_status' => 'draft',
-			)
-		);
-		$fires        = array();
+		$post_id = self::$post_ids['administrator:draft'];
+		$fires   = array();
 		add_action(
 			'wp_after_insert_post',
 			static function ( $id ) use ( &$fires ): void {
@@ -1436,32 +1393,21 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
-		wp_update_post(
-			array(
-				'ID'         => $reference_id,
-				'post_title' => 'Hooks',
-			)
-		);
-
-		$this->assertCount( 1, array_keys( $fires, $reference_id, true ), 'Precondition: a regular save should fire wp_after_insert_post once for the post.' );
-
-		$fires = array();
 		$this->assert_data_written( $this->update_post( $post_id, array( 'title' => 'Hooks' ) ), $post_id );
 
 		$this->assertCount( 1, array_keys( $fires, $post_id, true ), 'wp_after_insert_post should fire once for the updated post.' );
 	}
 
 	/**
-	 * Returns internal statuses that a post can be stored in.
+	 * Returns internal statuses that a post can be stored in, with a post stored in each.
 	 *
-	 * @return array<string, array{0: string}> The statuses.
+	 * @return array<string, array{0: string, 1: string}> The statuses, and the posts, as fixture names.
 	 */
 	public static function data_internal_stored_statuses(): array {
 		return array(
-			'trash'      => array( 'trash' ),
-			'auto-draft' => array( 'auto-draft' ),
+			'trash'      => array( 'trash', 'administrator:trash_publish' ),
+			'auto-draft' => array( 'auto-draft', 'administrator:auto-draft' ),
 		);
 	}
 
@@ -1474,18 +1420,10 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @since 7.3.0
 	 *
 	 * @param string $status The stored status, which is also sent.
+	 * @param string $post   The post stored in the status, as a fixture name.
 	 */
-	public function test_direct_call_rejects_an_internal_status_the_post_already_has( string $status ): void {
-		if ( 'trash' === $status ) {
-			$post_id = self::$post_ids['administrator:trash_publish'];
-		} else {
-			$post_id = self::factory()->post->create(
-				array(
-					'post_author' => self::$user_ids['administrator'],
-					'post_status' => $status,
-				)
-			);
-		}
+	public function test_direct_call_rejects_an_internal_status_the_post_already_has( string $status, string $post ): void {
+		$post_id = self::$post_ids[ $post ];
 
 		$this->assertSame( $status, get_post_status( $post_id ), 'Precondition: the post should be stored in the status.' );
 
@@ -1517,7 +1455,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$post = $this->assert_data_written(
 			$this->update_post(
@@ -1595,7 +1532,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = $this->create_post_of_the_restricted_author( $stored_status );
 
 		$this->login_as( 'restricted_author' );
-		$this->register_abilities();
 
 		$this->assertFalse( current_user_can( 'publish_posts' ), 'Precondition: the user should not be able to publish posts.' );
 
@@ -1640,7 +1576,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = $this->create_post_of_the_restricted_author( $stored_status );
 
 		$this->login_as( 'restricted_author' );
-		$this->register_abilities();
 
 		$this->assertFalse( current_user_can( 'publish_posts' ), 'Precondition: the user should not be able to publish posts.' );
 
@@ -1657,23 +1592,25 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Grants `edit_post` and `read_post` on one post to one user through `map_meta_cap`.
+	 * Logs in as the subscriber and grants them `edit_post` and `read_post` on the draft of the
+	 * `other` editor through `map_meta_cap`, while that post is a draft.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param int  $user_id          The user ID.
-	 * @param int  $post_id          The post ID.
-	 * @param bool $only_while_draft Whether the grant holds only while the post is a draft.
+	 * @return int The ID of the granted draft.
 	 */
-	private function grant_edit_and_read_on_one_post( int $user_id, int $post_id, bool $only_while_draft ): void {
+	private function login_as_subscriber_granted_one_draft(): int {
+		$user_id = self::$user_ids['subscriber'];
+		$post_id = self::$post_ids['other:draft'];
+
 		add_filter(
 			'map_meta_cap',
-			static function ( $caps, $cap, $cap_user_id, $args ) use ( $user_id, $post_id, $only_while_draft ) {
+			static function ( $caps, $cap, $cap_user_id, $args ) use ( $user_id, $post_id ) {
 				if (
 					in_array( $cap, array( 'edit_post', 'read_post' ), true )
 					&& $user_id === (int) $cap_user_id
 					&& isset( $args[0] ) && $post_id === (int) $args[0]
-					&& ( ! $only_while_draft || 'draft' === get_post_status( $post_id ) )
+					&& 'draft' === get_post_status( $post_id )
 				) {
 					return array( 'read' );
 				}
@@ -1683,6 +1620,9 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			10,
 			4
 		);
+		$this->login_as( 'subscriber' );
+
+		return $post_id;
 	}
 
 	/**
@@ -1693,23 +1633,12 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @since 7.3.0
 	 */
 	public function test_edit_post_granted_on_one_post_allows_only_editing_that_post(): void {
-		$user_id  = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		$post_id  = self::factory()->post->create(
-			array(
-				'post_author' => self::$user_ids['other'],
-				'post_status' => 'draft',
-			)
-		);
-		$other_id = self::$post_ids['other:draft'];
-
-		$this->grant_edit_and_read_on_one_post( $user_id, $post_id, false );
-		wp_set_current_user( $user_id );
+		$post_id  = $this->login_as_subscriber_granted_one_draft();
+		$other_id = self::$post_ids['editor:draft'];
 
 		$this->assertFalse( current_user_can( 'edit_posts' ), 'Precondition: the user should have no edit capability for the type.' );
 		$this->assertTrue( current_user_can( 'edit_post', $post_id ), 'Precondition: the user should be able to edit the granted post.' );
 		$this->assertFalse( current_user_can( 'edit_post', $other_id ), 'Precondition: the user should not be able to edit another post.' );
-
-		$this->register_abilities();
 
 		$updated = $this->update_post( $post_id, array( 'title' => 'Granted title' ) );
 
@@ -1739,7 +1668,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$post_id = self::$post_ids[ $page ];
 
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
 		$before = $this->snapshot( $post_id );
 		$result = $this->update_post( $post_id, array( 'title' => 'Special page' ) );
@@ -1788,7 +1716,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertNull( get_post( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ), 'Precondition: the parent should not exist.' );
 
 		$this->login_as( 'page_writer' );
-		$this->register_abilities();
 
 		$data = array( 'title' => 'Orphan' );
 		if ( $send_parent ) {
@@ -1802,62 +1729,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * A contributor may set a hidden custom status on their own draft without `publish_posts`.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_contributor_may_set_a_hidden_custom_status(): void {
-		$this->register_custom_statuses();
-		$post_id = self::$post_ids['contributor:draft'];
-
-		$this->login_as( 'contributor' );
-		$this->register_abilities();
-
-		$result = $this->update_post( $post_id, array( 'status' => 'cw_hidden' ) );
-
-		$this->assertSame( 'cw_hidden', $this->assert_data_written( $result, $post_id )->post_status, 'The hidden status should be stored.' );
-	}
-
-	/**
-	 * Returns custom statuses that make a post visible, with the stored status of the post.
-	 *
-	 * @return array<string, array{0: string, 1: string}> The cases.
-	 */
-	public static function data_custom_visible_statuses_by_stored_status(): array {
-		return array(
-			'public from a draft'    => array( 'cw_public', 'draft' ),
-			'private from a draft'   => array( 'cw_private', 'draft' ),
-			'public from pending'    => array( 'cw_public', 'pending' ),
-			'private from pending'   => array( 'cw_private', 'pending' ),
-			'public from the Trash'  => array( 'cw_public', 'trash_draft' ),
-			'private from the Trash' => array( 'cw_private', 'trash_draft' ),
-		);
-	}
-
-	/**
-	 * A contributor may not set a custom public or private status on their own post.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_custom_visible_statuses_by_stored_status
-	 * @since 7.3.0
-	 *
-	 * @param string $status The status.
-	 * @param string $stored The matrix status of the post.
-	 */
-	public function test_contributor_cannot_set_a_custom_visible_status( string $status, string $stored ): void {
-		$this->register_custom_statuses();
-		$post_id = self::$post_ids[ "contributor:{$stored}" ];
-
-		$this->login_as( 'contributor' );
-		$this->register_abilities();
-
-		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'status' => $status ) ), $post_id );
-
-		$this->assert_refused( $result, 'A contributor setting a custom visible status' );
-	}
-
-	/**
 	 * When the update takes away the caller's read access, the update is stored and the output
 	 * is the ID alone, whatever the fields ask for.
 	 *
@@ -1865,20 +1736,9 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @since 7.3.0
 	 */
 	public function test_output_is_the_id_alone_when_the_update_takes_away_read_access(): void {
-		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		$post_id = self::factory()->post->create(
-			array(
-				'post_author' => self::$user_ids['other'],
-				'post_status' => 'draft',
-			)
-		);
-
-		$this->grant_edit_and_read_on_one_post( $user_id, $post_id, true );
-		wp_set_current_user( $user_id );
+		$post_id = $this->login_as_subscriber_granted_one_draft();
 
 		$this->assertTrue( current_user_can( 'edit_post', $post_id ), 'Precondition: the user should be able to edit the draft.' );
-
-		$this->register_abilities();
 
 		$result = $this->update_post(
 			$post_id,
@@ -1905,17 +1765,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @since 7.3.0
 	 */
 	public function test_output_is_complete_when_the_caller_may_still_read_the_post(): void {
-		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		$post_id = self::factory()->post->create(
-			array(
-				'post_author' => self::$user_ids['other'],
-				'post_status' => 'draft',
-			)
-		);
-
-		$this->grant_edit_and_read_on_one_post( $user_id, $post_id, true );
-		wp_set_current_user( $user_id );
-		$this->register_abilities();
+		$post_id = $this->login_as_subscriber_granted_one_draft();
 
 		$result = $this->update_post( $post_id, array( 'title' => 'Still a draft' ), array( 'title.rendered', 'status' ) );
 

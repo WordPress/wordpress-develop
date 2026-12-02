@@ -2,6 +2,8 @@
 
 declare( strict_types=1 );
 
+require_once __DIR__ . '/testcase-content-ability.php';
+
 /**
  * Base test case for the abilities that write content: core/content-create,
  * core/content-update, and core/content-delete.
@@ -10,7 +12,7 @@ declare( strict_types=1 );
  * @subpackage Abilities API
  * @since 7.3.0
  */
-abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_UnitTestCase {
+abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Content_UnitTestCase {
 
 	/**
 	 * The name of the ability under test, set by each test class.
@@ -20,15 +22,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_UnitTestCase {
 	 * @var string
 	 */
 	protected const ABILITY = '';
-
-	/**
-	 * The content abilities, which every content test unregisters before and after it runs.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @var list<string>
-	 */
-	public const CONTENT_ABILITIES = array( 'core/content-query', 'core/content-create', 'core/content-update', 'core/content-delete' );
 
 	/**
 	 * A GMT date that stays in the future.
@@ -95,58 +88,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Unregisters the content abilities and registers the content category.
-	 *
-	 * @since 7.3.0
-	 */
-	public function set_up(): void {
-		parent::set_up();
-
-		foreach ( self::CONTENT_ABILITIES as $ability_name ) {
-			if ( wp_has_ability( $ability_name ) ) {
-				wp_unregister_ability( $ability_name );
-			}
-		}
-
-		if ( ! wp_has_ability_category( 'content' ) ) {
-			global $wp_current_filter;
-			$wp_current_filter[] = 'wp_abilities_api_categories_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Faking the action context to register within it.
-			wp_register_ability_category(
-				'content',
-				array(
-					'label'       => 'Content',
-					'description' => 'Content.',
-				)
-			);
-		}
-	}
-
-	/**
-	 * Unregisters the content abilities and the category, and resets the post types.
-	 *
-	 * @since 7.3.0
-	 */
-	public function tear_down(): void {
-		foreach ( self::CONTENT_ABILITIES as $ability_name ) {
-			if ( wp_has_ability( $ability_name ) ) {
-				wp_unregister_ability( $ability_name );
-			}
-		}
-
-		if ( wp_has_ability_category( 'content' ) ) {
-			wp_unregister_ability_category( 'content' );
-		}
-
-		/*
-		 * A test may turn off `show_in_abilities` on `post` and `page`, and the next class's
-		 * wpSetUpBeforeClass() runs before the next set_up() resets the post types.
-		 */
-		$this->reset_post_types();
-
-		parent::tear_down();
-	}
-
-	/**
 	 * Registers the content abilities inside a faked init action.
 	 *
 	 * @since 7.3.0
@@ -195,7 +136,9 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs the registered ability under test with the given input.
+	 * Runs the ability under test with the given input.
+	 *
+	 * Registers the content abilities unless the test already did.
 	 *
 	 * @since 7.3.0
 	 *
@@ -205,9 +148,40 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_UnitTestCase {
 	protected function run_ability( $input ) {
 		$ability = static::ABILITY;
 
+		if ( ! wp_has_ability( $ability ) ) {
+			$this->register_abilities();
+		}
 		$this->assertTrue( wp_has_ability( $ability ), "The {$ability} ability should be registered." );
 
 		return wp_get_ability( $ability )->execute( $input );
+	}
+
+	/**
+	 * Creates a published post with one revision, keeps the revision as the `revision` fixture,
+	 * and returns the ID of the post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_UnitTest_Factory $factory The unit test factory.
+	 * @return int The ID of the post that has the revision.
+	 */
+	protected static function create_revision_fixture( WP_UnitTest_Factory $factory ): int {
+		$post_id = $factory->post->create(
+			array(
+				'post_author'  => self::$user_ids['administrator'],
+				'post_status'  => 'publish',
+				'post_content' => 'First version.',
+			)
+		);
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Second version.',
+			)
+		);
+		self::$post_ids['revision'] = (int) array_key_first( wp_get_post_revisions( $post_id ) );
+
+		return $post_id;
 	}
 
 	/**
@@ -274,7 +248,7 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_UnitTestCase {
 	 * @param int|null $post_id Optional. The post ID. Default null.
 	 * @return array<string, mixed> The snapshot.
 	 */
-	protected function snapshot( ?int $post_id = null ): array {
+	public static function snapshot( ?int $post_id = null ): array {
 		global $wpdb;
 
 		$snapshot = array(
@@ -370,8 +344,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_UnitTestCase {
 	 * Asserts that input validation rejects an input of an administrator and that nothing is
 	 * written.
 	 *
-	 * Registers the content abilities unless the test already did.
-	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed    $input   The ability input.
@@ -381,9 +353,6 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_UnitTestCase {
 	 */
 	protected function assert_invalid_input( $input, ?int $post_id, string $context ): void {
 		$this->login_as( 'administrator' );
-		if ( ! wp_has_ability( static::ABILITY ) ) {
-			$this->register_abilities();
-		}
 
 		$result = $this->run_ability_that_writes_nothing( $input, $post_id, "{$context}: nothing should be written." );
 

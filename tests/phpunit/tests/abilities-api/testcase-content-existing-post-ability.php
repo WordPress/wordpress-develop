@@ -95,21 +95,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 			)
 		);
 
-		$revisioned_id = $factory->post->create(
-			array(
-				'post_author'  => self::$user_ids['administrator'],
-				'post_status'  => 'publish',
-				'post_content' => 'First version.',
-			)
-		);
-		wp_update_post(
-			array(
-				'ID'           => $revisioned_id,
-				'post_content' => 'Second version.',
-			)
-		);
-		self::$post_ids['revision'] = (int) array_key_first( wp_get_post_revisions( $revisioned_id ) );
-		self::$post_ids['autosave'] = (int) _wp_put_post_revision( get_post( $revisioned_id ), true );
+		self::$post_ids['autosave'] = (int) _wp_put_post_revision( get_post( self::create_revision_fixture( $factory ) ), true );
 
 		// Posts of core types that are not exposed.
 		foreach ( array(
@@ -337,8 +323,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	public function test_permission_callback_refuses_a_logged_out_user(): void {
 		$post_id = self::$post_ids['admin_post'];
 
-		$this->register_abilities();
-
 		$this->assert_refused( $this->run_ability_that_writes_nothing( $this->build_post_input( $post_id ), $post_id ), 'A logged-out user' );
 	}
 
@@ -404,7 +388,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 		$post_id = self::$post_ids['admin_post'];
 
 		$this->login_as( 'contributor' );
-		$this->register_abilities();
 
 		$input = $this->build_post_input( $post_id );
 		$this->assert_refused( $this->run_ability( $input ), 'Precondition: a call without the filter' );
@@ -494,7 +477,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 		$post_id = self::$post_ids[ $post ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER;
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$this->assert_not_found( $this->run_ability_that_writes_nothing( $this->build_post_input( $post_id, 'post' ), $post_id ), 'A post that is not a post' );
 	}
@@ -586,7 +568,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	public function test_each_call_checks_the_current_user(): void {
 		$own_id   = self::$post_ids['author:draft'];
 		$other_id = self::$post_ids['author:pending'];
-		$this->register_abilities();
 
 		$this->login_as( 'author' );
 		$own_before = $this->snapshot( $own_id );

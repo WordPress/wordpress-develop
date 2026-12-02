@@ -91,21 +91,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			)
 		);
 
-		$revisioned_id = $factory->post->create(
-			array(
-				'post_author'  => self::$user_ids['administrator'],
-				'post_type'    => 'page',
-				'post_status'  => 'publish',
-				'post_content' => 'First version.',
-			)
-		);
-		wp_update_post(
-			array(
-				'ID'           => $revisioned_id,
-				'post_content' => 'Second version.',
-			)
-		);
-		self::$post_ids['revision'] = (int) array_key_first( wp_get_post_revisions( $revisioned_id ) );
+		self::create_revision_fixture( $factory );
 	}
 
 	/**
@@ -291,7 +277,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_creates_a_draft_with_the_default_fields(): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->create_post( array( 'title' => 'Launch notes' ) );
 
@@ -337,16 +322,26 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 				'parent'  => $parent_id,
 				'slug'    => 'pricing',
 			),
-			array( 'status', 'link', 'title.rendered', 'content.rendered', 'parent' )
+			array( 'status', 'link', 'title.rendered', 'content.rendered', 'parent', 'author' )
 		);
 
+		$user = wp_get_current_user();
 		$post = $this->assert_data_written( $result );
 
-		$this->assertSameSets( array( 'id', 'status', 'link', 'title', 'content', 'parent' ), array_keys( $result ), 'The chosen fields should be returned.' );
+		$this->assertSameSets( array( 'id', 'status', 'link', 'title', 'content', 'parent', 'author' ), array_keys( $result ), 'The chosen fields should be returned.' );
 		$this->assertSame( 'publish', $result['status'], 'The page should be published.' );
 		$this->assertSame( home_url( '/products/pricing/' ), $result['link'], 'The link should include the parent.' );
 		$this->assertSame( array( 'rendered' => 'Pricing' ), $result['title'], 'The title should be returned rendered.' );
 		$this->assertSame( $parent_id, $result['parent'], 'The parent should be returned.' );
+		$this->assertSame(
+			array(
+				'id'   => $user->ID,
+				'name' => $user->display_name,
+				'slug' => $user->user_nicename,
+			),
+			$result['author'],
+			'The current user should be returned as the author.'
+		);
 
 		// The rendered markup comes from the regular content filters, as for any query item.
 		$query = wp_get_ability( 'core/content-query' )->execute(
@@ -388,7 +383,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		if ( null !== $role ) {
 			$this->login_as( $role );
 		}
-		$this->register_abilities();
 
 		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( null, array( 'title' => 'Refused' ) ) );
 
@@ -448,11 +442,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			$cases[ "{$role}, no status" ] = array( $role, null, 'draft' );
 			foreach ( array( 'draft', 'pending', 'publish', 'future', 'private' ) as $status ) {
 				// A contributor may only create drafts and pending posts.
-				if ( 'contributor' === $role && ! in_array( $status, array( 'draft', 'pending' ), true ) ) {
-					$cases[ "{$role}, {$status}" ] = array( $role, $status, null );
-				} else {
-					$cases[ "{$role}, {$status}" ] = array( $role, $status, $status );
-				}
+				$cases[ "{$role}, {$status}" ] = array( $role, $status, 'contributor' !== $role || in_array( $status, array( 'draft', 'pending' ), true ) ? $status : null );
 			}
 		}
 
@@ -488,7 +478,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->register_custom_statuses();
 
 		$this->login_as( $role );
-		$this->register_abilities();
 
 		$data = array( 'title' => 'Matrix post' );
 		if ( null !== $status ) {
@@ -527,7 +516,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_permission_result_granted_by_a_filter_is_final(): void {
 		$this->login_as( 'contributor' );
-		$this->register_abilities();
 
 		$input = $this->build_write_input(
 			null,
@@ -574,30 +562,9 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		return array(
 			'no data'        => array( array() ),
 			'no type'        => array( array( 'data' => array( 'title' => 'x' ) ) ),
-			'attachment'     => array(
-				array(
-					'data' => array(
-						'type'  => 'attachment',
-						'title' => 'x',
-					),
-				),
-			),
-			'revision'       => array(
-				array(
-					'data' => array(
-						'type'  => 'revision',
-						'title' => 'x',
-					),
-				),
-			),
-			'unexposed type' => array(
-				array(
-					'data' => array(
-						'type'  => 'cw_unexposed',
-						'title' => 'x',
-					),
-				),
-			),
+			'attachment'     => array( array( 'data' => array( 'type' => 'attachment' ) ) ),
+			'revision'       => array( array( 'data' => array( 'type' => 'revision' ) ) ),
+			'unexposed type' => array( array( 'data' => array( 'type' => 'cw_unexposed' ) ) ),
 		);
 	}
 
@@ -681,7 +648,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_naming_an_author_the_role_may_name( string $role, string $author ): void {
 		$this->login_as( $role );
-		$this->register_abilities();
 
 		$result = $this->create_post(
 			array(
@@ -722,7 +688,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_empty_slug_counts_as_not_sent( string $role, string $status, string $expected ): void {
 		$this->login_as( $role );
-		$this->register_abilities();
 
 		$result = $this->create_post(
 			array(
@@ -747,7 +712,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$parent_id = self::$post_ids['published_post'];
 
 		$this->login_as( 'page_writer' );
-		$this->register_abilities();
 
 		$this->assertTrue( current_user_can( 'read_post', $parent_id ), 'Precondition: the user should be able to read the parent.' );
 
@@ -766,39 +730,46 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * A readable page of the same type can be the parent, and a parent of `0` is accepted.
+	 * Returns parents a new page may have: the role to create as, and the parent as a fixture
+	 * name, or null for 0.
 	 *
-	 * A new page is top level without a parent too, so for `0` only the acceptance and the
-	 * returned value are checked. Moving a page to the top level is an update.
+	 * @return array<string, array{0: string, 1: string|null}> The cases.
+	 */
+	public static function data_parents_that_can_be_used(): array {
+		return array(
+			'readable page'                       => array( 'page_writer', 'published_page' ),
+			'page in the Trash the user may read' => array( 'editor', 'trashed_page' ),
+			'top level'                           => array( 'page_writer', null ),
+		);
+	}
+
+	/**
+	 * A readable page of the same type can be the parent, also from the Trash, and a parent of
+	 * `0` is accepted.
 	 *
 	 * @ticket 66706
+	 * @dataProvider data_parents_that_can_be_used
 	 * @since 7.3.0
+	 *
+	 * @param string      $role       The role to create as.
+	 * @param string|null $parent_key The parent, as a fixture name, or null for 0.
 	 */
-	public function test_parent_is_stored(): void {
-		$this->login_as( 'page_writer' );
-		$this->register_abilities();
+	public function test_parent_is_stored( string $role, ?string $parent_key ): void {
+		$parent_id = null === $parent_key ? 0 : self::$post_ids[ $parent_key ];
 
-		$child = $this->create_post(
+		$this->login_as( $role );
+
+		$result = $this->create_post(
 			array(
 				'type'   => 'page',
 				'title'  => 'Child',
-				'parent' => self::$post_ids['published_page'],
-			),
-			array( 'parent' )
-		);
-		$top   = $this->create_post(
-			array(
-				'type'   => 'page',
-				'title'  => 'Top',
-				'parent' => 0,
+				'parent' => $parent_id,
 			),
 			array( 'parent' )
 		);
 
-		$this->assertSame( self::$post_ids['published_page'], $this->assert_data_written( $child, null, 'The create call of the child page' )->post_parent, 'The parent should be stored.' );
-		$this->assertSame( self::$post_ids['published_page'], $child['parent'], 'The parent should be returned.' );
-		$this->assert_data_written( $top, null, 'The create call with a parent of 0' );
-		$this->assertSame( 0, $top['parent'], 'A parent of 0 should be accepted and returned as 0.' );
+		$this->assertSame( $parent_id, $this->assert_data_written( $result )->post_parent, 'The parent should be stored.' );
+		$this->assertSame( $parent_id, $result['parent'], 'The parent should be returned.' );
 	}
 
 	/**
@@ -846,7 +817,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->register_exposed_post_type( 'cw_title_only', array( 'title' ) );
 
 		$this->login_as( $role );
-		$this->register_abilities();
 
 		// The fixtures do not exist yet when the provider runs.
 		if ( 'author' === $attribute ) {
@@ -859,12 +829,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			'type'     => $type,
 			$attribute => $value,
 		);
-		if ( 'title' !== $attribute && 'cw_no_title' !== $type ) {
-			$data['title'] = 'Unsupported';
-		}
-		if ( 'cw_no_title' === $type ) {
-			$data['content'] = 'Unsupported';
-		}
+		$data[ 'cw_no_title' === $type ? 'content' : 'title' ] = 'Unsupported';
 
 		$result = $this->run_ability_that_writes_nothing( array( 'data' => $data ) );
 
@@ -879,7 +844,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_empty_title_is_valid(): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->create_post(
 			array(
@@ -902,7 +866,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_wp_after_insert_post_fires_once(): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$before = did_action( 'wp_after_insert_post' );
 
@@ -936,7 +899,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_slug_is_sanitized_and_stored( string $slug, string $expected ): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->create_post(
 			array(
@@ -975,7 +937,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_slug_of_another_post_is_made_unique( ?string $status ): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$data = array(
 			'title' => 'Shared',
@@ -1015,7 +976,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public function test_draft_page_slug_is_unique_among_its_siblings( string $parent_key, string $expected ): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->create_post(
 			array(
@@ -1030,23 +990,21 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Returns sent dates and the local and GMT dates they are stored as, in America/New_York.
+	 * Returns sent dates that all name 2016-12-12 14:00 in America/New_York.
 	 *
-	 * @return array<string, array{0: array<string, string>, 1: string, 2: string}> The cases.
+	 * @return array<string, array{0: array<string, string>}> The sent dates.
 	 */
 	public static function data_dates(): array {
 		return array(
-			'site without offset' => array( array( 'site' => '2016-12-12T14:00:00' ), '2016-12-12 14:00:00', '2016-12-12 19:00:00' ),
-			'GMT without offset'  => array( array( 'gmt' => '2016-12-12T19:00:00' ), '2016-12-12 14:00:00', '2016-12-12 19:00:00' ),
-			'site with an offset' => array( array( 'site' => '2016-12-12T18:00:00-01:00' ), '2016-12-12 14:00:00', '2016-12-12 19:00:00' ),
-			'GMT with an offset'  => array( array( 'gmt' => '2016-12-12T18:00:00-01:00' ), '2016-12-12 14:00:00', '2016-12-12 19:00:00' ),
+			'site without offset' => array( array( 'site' => '2016-12-12T14:00:00' ) ),
+			'GMT without offset'  => array( array( 'gmt' => '2016-12-12T19:00:00' ) ),
+			'site with an offset' => array( array( 'site' => '2016-12-12T18:00:00-01:00' ) ),
+			'GMT with an offset'  => array( array( 'gmt' => '2016-12-12T18:00:00-01:00' ) ),
 			'both, the site wins' => array(
 				array(
 					'site' => '2016-12-12T14:00:00',
 					'gmt'  => '2001-01-01T00:00:00',
 				),
-				'2016-12-12 14:00:00',
-				'2016-12-12 19:00:00',
 			),
 		);
 	}
@@ -1058,15 +1016,12 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * @dataProvider data_dates
 	 * @since 7.3.0
 	 *
-	 * @param array<string, string> $date  The sent date.
-	 * @param string                $local The stored local date.
-	 * @param string                $gmt   The stored GMT date.
+	 * @param array<string, string> $date The sent date.
 	 */
-	public function test_date_is_stored_local_and_gmt( array $date, string $local, string $gmt ): void {
+	public function test_date_is_stored_local_and_gmt( array $date ): void {
 		update_option( 'timezone_string', 'America/New_York' );
 
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
 
 		$result = $this->create_post(
 			array(
@@ -1078,8 +1033,8 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$post = $this->assert_data_written( $result );
 
 		$this->assertSame( 'draft', $post->post_status, 'The post should be a draft.' );
-		$this->assertSame( $local, $post->post_date, 'The local date should be stored.' );
-		$this->assertSame( $gmt, $post->post_date_gmt, 'The GMT date should be stored.' );
+		$this->assertSame( '2016-12-12 14:00:00', $post->post_date, 'The local date should be stored.' );
+		$this->assertSame( '2016-12-12 19:00:00', $post->post_date_gmt, 'The GMT date should be stored.' );
 	}
 
 	/**
@@ -1089,7 +1044,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * @since 7.3.0
 	 */
 	public function test_each_call_checks_the_current_user(): void {
-		$this->register_abilities();
 		$input = $this->build_write_input( null, array( 'title' => 'Twice' ) );
 
 		$this->login_as( 'author' );
@@ -1100,36 +1054,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 		$this->assertSame( self::$user_ids['author'], (int) $this->assert_data_written( $first )->post_author, 'The first call should create a post for the author.' );
 		$this->assert_refused( $second, 'The second call as a subscriber' );
-	}
-
-	/**
-	 * Only the requested fields are returned, and the ID always is.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_returns_the_requested_fields_and_the_id(): void {
-		$this->login_as( 'author' );
-		$this->register_abilities();
-
-		$result = $this->create_post( array( 'title' => 'Fields' ), array( 'author', 'title.rendered' ) );
-
-		$user = wp_get_current_user();
-		$post = $this->assert_data_written( $result );
-
-		$this->assertSame(
-			array(
-				'id'     => $post->ID,
-				'title'  => array( 'rendered' => 'Fields' ),
-				'author' => array(
-					'id'   => $user->ID,
-					'name' => $user->display_name,
-					'slug' => $user->user_nicename,
-				),
-			),
-			$result,
-			'The ID and the requested fields should be returned.'
-		);
 	}
 
 	/**
@@ -1195,8 +1119,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 		$this->assertFalse( current_user_can( 'edit_cw_books' ), 'Precondition: the user should not have the edit capability.' );
 
-		$this->register_abilities();
-
 		$draft = $this->create_post(
 			array(
 				'type'  => 'cw_book',
@@ -1242,8 +1164,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 		$this->assertFalse( current_user_can( 'create_cw_books' ), 'Precondition: the user should not have the create capability.' );
 
-		$this->register_abilities();
-
 		$result = $this->run_ability_that_writes_nothing(
 			$this->build_write_input(
 				null,
@@ -1275,7 +1195,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$first_before = $this->snapshot();
 
 		switch_to_blog( $blog_id );
-		$this->register_abilities();
 
 		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( null, array( 'title' => 'Second site' ) ), null, 'Nothing should be written on the second site.' );
 
@@ -1303,7 +1222,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 		wp_set_current_user( $editor_id );
 		switch_to_blog( $blog_id );
-		$this->register_abilities();
 
 		$result = $this->run_ability_that_writes_nothing(
 			$this->build_write_input(
@@ -1318,31 +1236,5 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		restore_current_blog();
 
 		$this->assert_invalid_attribute( $result, 'author', 'An author who is a member of the first site only', 'The author must be an existing user of this site.' );
-	}
-
-	/**
-	 * A page in the Trash that the user may read is accepted as the parent.
-	 *
-	 * @ticket 66706
-	 * @since 7.3.0
-	 */
-	public function test_trashed_page_the_user_may_read_is_accepted_as_the_parent(): void {
-		$parent_id = self::$post_ids['trashed_page'];
-
-		$this->login_as( 'editor' );
-		$this->register_abilities();
-
-		$this->assertSame( 'trash', get_post_status( $parent_id ), 'Precondition: the parent should be in the Trash.' );
-		$this->assertTrue( current_user_can( 'read_post', $parent_id ), 'Precondition: the editor should be able to read the trashed page.' );
-
-		$result = $this->create_post(
-			array(
-				'type'   => 'page',
-				'title'  => 'Child of a trashed page',
-				'parent' => $parent_id,
-			)
-		);
-
-		$this->assertSame( $parent_id, $this->assert_data_written( $result )->post_parent, 'The trashed page should be stored as the parent.' );
 	}
 }
