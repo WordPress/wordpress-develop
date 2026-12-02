@@ -656,9 +656,9 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		 * repeat what that check already did.
 		 */
 		if ( $is_note ) {
-			$post = get_post( (int) $request['post'] );
+			$post = get_post( absint( $request['post'] ) );
 
-			if ( 'note' === $request['type'] && $post instanceof WP_Post ) {
+			if ( $post instanceof WP_Post ) {
 				return $this->check_note_lock_permission( $request, $post );
 			}
 
@@ -2739,50 +2739,99 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 	 * @since 7.2.0
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
-	 * @param WP_Comment|null $comment The targeted note, or null when creating one.
+	 * @param WP_Comment|null $comment The targeted note or reaction, or null when creating one.
 	 * @return string[] The actions the request performs.
 	 */
 	private function get_note_request_actions( $request, $comment ) {
+		$is_reaction = $comment instanceof WP_Comment
+			? 'reaction' === $comment->comment_type
+			: 'reaction' === $request['type'];
+
+		if ( $is_reaction ) {
+			return array( 'react' );
+		}
+
 		if ( 'DELETE' === $request->get_method() ) {
 			return array( 'delete' );
 		}
 
 		// Creating a note: a resolution marker, a reply, or a new thread.
 		if ( ! $comment instanceof WP_Comment ) {
-			$meta = $request['meta'];
+			$actions = array( empty( $request['parent'] ) ? 'create' : 'reply' );
+			$meta    = $request['meta'];
 
 			if ( is_array( $meta ) && isset( $meta['_wp_note_status'] ) ) {
-				return array( 'resolve' );
+				/*
+				 * An empty resolution marker only records the status change. One
+				 * with text (reopen and reply), or one starting a thread, also adds
+				 * a note.
+				 */
+				$content = is_array( $request['content'] ) ? ( $request['content']['raw'] ?? '' ) : $request['content'];
+
+				if ( ! empty( $request['parent'] ) && ( ! is_string( $content ) || '' === trim( $content ) ) ) {
+					$actions = array();
+				}
+				$actions[] = 'resolve';
 			}
 
-			return empty( $request['parent'] ) ? array( 'create' ) : array( 'reply' );
+			return $actions;
 		}
 
 		$actions = array();
 
-		if ( null !== $request['content'] ) {
-			$actions[] = 'edit';
+		/*
+		 * Any writable field besides the status is an edit, even alongside a
+		 * status change, so resolving cannot carry an attribution change with it.
+		 */
+		$edit_fields = array(
+			'content',
+			'author',
+			'author_email',
+			'author_ip',
+			'author_name',
+			'author_url',
+			'author_user_agent',
+			'date',
+			'date_gmt',
+			'meta',
+			'parent',
+			'post',
+			'type',
+		);
+
+		foreach ( $edit_fields as $field ) {
+			if ( null !== $request[ $field ] ) {
+				$actions[] = 'edit';
+				break;
+			}
 		}
 
 		/*
 		 * A status change is the resolve/reopen toggle rather than an edit. Only a
 		 * change counts: re-sending the status the note already has mutates nothing.
 		 */
-		if ( null !== $request['status'] &&
-			$this->prepare_status_response( $request['status'] ) !== $this->prepare_status_response( $comment->comment_approved )
-		) {
-			$actions[] = 'resolve';
+		if ( is_string( $request['status'] ) ) {
+			$old_status = $this->prepare_status_response( $comment->comment_approved );
+			$new_status = $this->prepare_status_response( $request['status'] );
+
+			if ( $new_status !== $old_status ) {
+				// Trashing, spamming or restoring a note is a delete or its undo.
+				$is_removal = in_array( $old_status, array( 'trash', 'spam' ), true ) ||
+					in_array( $new_status, array( 'trash', 'spam' ), true );
+
+				$actions[] = $is_removal ? 'delete' : 'resolve';
+			}
 		}
 
-		// Any other field on the note (author, date, meta) counts as an edit.
+		// A request that changes nothing recognizable still counts as an edit.
 		return empty( $actions ) ? array( 'edit' ) : $actions;
 	}
 
 	/**
 	 * Checks whether a lock forbids what a request does to an existing comment.
 	 *
-	 * Anything that is not a note, and any note whose post has gone missing, is
-	 * left to the rest of the controller to deal with.
+	 * Anything that is not a note or a reaction, and any whose post has gone
+	 * missing, is left to the rest of the controller to deal with.
 	 *
 	 * @since 7.2.0
 	 *
@@ -2791,7 +2840,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 	 * @return true|WP_Error True when nothing is locked, error object otherwise.
 	 */
 	private function check_note_lock_for_comment( $request, $comment ) {
-		if ( 'note' !== $comment->comment_type ) {
+		if ( ! in_array( $comment->comment_type, array( 'note', 'reaction' ), true ) ) {
 			return true;
 		}
 

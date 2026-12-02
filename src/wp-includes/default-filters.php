@@ -155,6 +155,7 @@ add_action( 'init', 'wp_create_initial_comment_meta' );
 
 // Note lock meta, registered late so that post types added on `init` are in place.
 add_action( 'init', 'wp_register_note_lock_meta', 20 );
+add_action( 'rest_api_init', 'wp_register_note_lock_meta' );
 
 // Places to balance tags on input.
 foreach ( array( 'content_save_pre', 'excerpt_save_pre', 'comment_save_pre', 'pre_comment_content' ) as $filter ) {
