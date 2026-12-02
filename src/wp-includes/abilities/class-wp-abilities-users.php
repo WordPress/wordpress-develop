@@ -235,11 +235,11 @@ final class WP_Abilities_Users {
 		wp_register_ability(
 			'core/user-delete',
 			array(
-				'label'               => __( 'Delete User' ),
-				'description'         => __( 'Deletes a user. On a single site the account is deleted permanently, since users have no Trash, and `permanent` must be true. On multisite the user is removed from the current site instead, the account stays in the network, and `permanent` must be false. `reassign` is required: the ID of the user who takes over the content of the deleted user, or null to delete the content with the user. With null, posts and pages go to the Trash where the site has one, and other content is deleted permanently (media too, unless the site keeps a Trash for media); posts of a type that is not deleted with its author, such as patterns, stay as they are. On multisite, null leaves the content in place. Requires permission to delete users, or on multisite to remove users.' ),
-				'category'            => self::CATEGORY,
-				'input_schema'        => $this->get_user_delete_input_schema(),
-				'output_schema'       => array(
+				'label'                 => __( 'Delete User' ),
+				'description'           => __( 'Deletes a user. On a single site the account is deleted permanently, since users have no Trash, and `permanent` must be true. On multisite the user is removed from the current site instead, the account stays in the network, and `permanent` must be false. `reassign` is required: the ID of the user who takes over the content of the deleted user, or null to delete the content with the user. With null, posts and pages go to the Trash where the site has one, and other content is deleted permanently (media too, unless the site keeps a Trash for media); posts of a type that is not deleted with its author, such as patterns, stay as they are. On multisite, null leaves the content in place. Requires permission to delete users, or on multisite to remove users.' ),
+				'category'              => self::CATEGORY,
+				'input_schema'          => $this->get_user_delete_input_schema(),
+				'output_schema'         => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
 					'required'             => array( 'outcome' ),
@@ -251,13 +251,11 @@ final class WP_Abilities_Users {
 						),
 					),
 				),
-				'execute_callback'    => function ( $input = array() ) {
+				'execute_callback'      => function ( $input = array() ) {
 					return $this->execute_user_delete( $input );
 				},
-				'permission_callback' => static function (): bool {
-					return current_user_can( is_multisite() ? 'remove_users' : 'delete_users' );
-				},
-				'meta'                => array(
+				'required_capabilities' => array( is_multisite() ? 'remove_users' : 'delete_users' ),
+				'meta'                  => array(
 					'annotations' => array(
 						'readonly'    => false,
 						'destructive' => true,
@@ -484,22 +482,17 @@ final class WP_Abilities_Users {
 		if ( is_multisite() ) {
 			$signup = wpmu_validate_user_signup( $data['username'], $data['email'] );
 			if ( is_wp_error( $signup['errors'] ) && $signup['errors']->has_errors() ) {
-				$codes = $signup['errors']->get_error_codes();
-				$param = 'data';
-				$code  = $codes[0];
-				$paths = array(
+				$params = array(
 					'user_name'  => 'data[username]',
 					'user_email' => 'data[email]',
 				);
-				foreach ( $paths as $field_code => $path ) {
-					if ( in_array( $field_code, $codes, true ) ) {
-						$param = $path;
-						$code  = $field_code;
-						break;
+				foreach ( $params as $code => $param ) {
+					if ( in_array( $code, $signup['errors']->get_error_codes(), true ) ) {
+						return $this->invalid_attribute_error( $param, $signup['errors']->get_error_message( $code ) );
 					}
 				}
 
-				return $this->invalid_attribute_error( $param, $signup['errors']->get_error_message( $code ) );
+				return $this->invalid_attribute_error( 'data', $signup['errors']->get_error_message() );
 			}
 
 			$user_id = wpmu_create_user( $data['username'], $password, $data['email'] );
@@ -837,6 +830,8 @@ final class WP_Abilities_Users {
 	 * @return WP_Error|null A WP_Error for the first attribute that cannot be saved, or null.
 	 */
 	private function check_attributes( array $data, ?WP_User $target ): ?WP_Error {
+		$properties = $this->get_user_data_properties( null === $target );
+
 		if ( ! $target ) {
 			$error = $this->get_validation_error(
 				'data[username]',
@@ -890,8 +885,10 @@ final class WP_Abilities_Users {
 		}
 
 		if ( array_key_exists( 'email', $data ) ) {
-			if ( ! is_email( $data['email'] ) ) {
-				return $this->invalid_attribute_error( 'data[email]', __( 'Invalid email address.' ) );
+			// Intentionally strict: the address is refused past the column size rather than cut short.
+			$error = $this->get_validation_error( 'data[email]', $data['email'], $properties['email'] );
+			if ( $error ) {
+				return $error;
 			}
 
 			/*
@@ -902,19 +899,6 @@ final class WP_Abilities_Users {
 			/** This filter is documented in wp-includes/user.php */
 			if ( wp_unslash( apply_filters( 'pre_user_email', wp_slash( $data['email'] ) ) ) !== $data['email'] ) {
 				return $this->invalid_attribute_error( 'data[email]', __( 'Invalid email address.' ) );
-			}
-
-			// Intentionally strict: the address is refused past the column size rather than cut short.
-			$error = $this->get_validation_error(
-				'data[email]',
-				$data['email'],
-				array(
-					'type'      => 'string',
-					'maxLength' => 100,
-				)
-			);
-			if ( $error ) {
-				return $error;
 			}
 
 			// The address of another user is refused, the target's own is not.
@@ -931,15 +915,7 @@ final class WP_Abilities_Users {
 			 */
 			/** This filter is documented in wp-includes/user.php */
 			$name  = wp_unslash( apply_filters( 'pre_user_display_name', wp_slash( $data['name'] ) ) );
-			$error = $this->get_validation_error(
-				'data[name]',
-				$name,
-				array(
-					'type'      => 'string',
-					'minLength' => 1,
-					'maxLength' => 250,
-				)
-			);
+			$error = $this->get_validation_error( 'data[name]', $name, $properties['name'] );
 			if ( $error ) {
 				return $error;
 			}
@@ -947,14 +923,7 @@ final class WP_Abilities_Users {
 
 		if ( array_key_exists( 'nickname', $data ) ) {
 			// Intentionally strict: a nickname with nothing left after sanitizing is refused rather than saved empty.
-			$error = $this->get_validation_error(
-				'data[nickname]',
-				sanitize_text_field( $data['nickname'] ),
-				array(
-					'type'      => 'string',
-					'minLength' => 1,
-				)
-			);
+			$error = $this->get_validation_error( 'data[nickname]', sanitize_text_field( $data['nickname'] ), $properties['nickname'] );
 			if ( $error ) {
 				return $error;
 			}
@@ -998,14 +967,7 @@ final class WP_Abilities_Users {
 		}
 
 		if ( array_key_exists( 'locale', $data ) ) {
-			$error = $this->get_validation_error(
-				'data[locale]',
-				$data['locale'],
-				array(
-					'type' => 'string',
-					'enum' => $this->get_locales(),
-				)
-			);
+			$error = $this->get_validation_error( 'data[locale]', $data['locale'], $properties['locale'] );
 			if ( $error ) {
 				return $error;
 			}
