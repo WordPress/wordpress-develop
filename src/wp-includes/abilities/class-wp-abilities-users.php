@@ -1102,10 +1102,17 @@ final class WP_Abilities_Users {
 			'user_url_too_long'      => 'url',
 		);
 
-		$code = (string) $error->get_error_code();
-		if ( isset( $attributes[ $code ] ) && in_array( $attributes[ $code ], $sent, true ) ) {
+		$code      = (string) $error->get_error_code();
+		$attribute = $attributes[ $code ] ?? '';
+
+		// Without a slug, the save builds the slug from the username.
+		if ( 'empty_user_nicename' === $code && ! in_array( 'slug', $sent, true ) ) {
+			$attribute = 'username';
+		}
+
+		if ( in_array( $attribute, $sent, true ) ) {
 			return $this->invalid_attribute_error(
-				"data[{$attributes[ $code ]}]",
+				"data[{$attribute}]",
 				$error->get_error_message(),
 				str_starts_with( $code, 'existing_' ) ? 'user_exists' : 'user_invalid_attribute'
 			);
