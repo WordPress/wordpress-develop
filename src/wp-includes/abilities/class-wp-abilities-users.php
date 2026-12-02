@@ -581,7 +581,7 @@ final class WP_Abilities_Users {
 	 * @return array<string, mixed>|WP_Error The new user, or a WP_Error on failure.
 	 */
 	private function execute_user_create( array $input = array() ) {
-		$data  = $input['data'] ?? array();
+		$data  = $this->get_input_object( $input, 'data' ) ?? array();
 		$roles = null;
 		if ( array_key_exists( 'roles', $data ) ) {
 			$roles = $this->check_roles( $data['roles'], null );
@@ -674,12 +674,13 @@ final class WP_Abilities_Users {
 	 * @return array<string, mixed>|WP_Error The updated user, or a WP_Error on failure.
 	 */
 	private function execute_user_update( array $input = array() ) {
-		$target = $this->get_target_user( $input['where']['id'] ?? null );
+		$where  = $this->get_input_object( $input, 'where' ) ?? array();
+		$target = $this->get_target_user( $where['id'] ?? null );
 		if ( ! $target ) {
 			return $this->not_found_error();
 		}
 
-		$data       = $input['data'] ?? array();
+		$data       = $this->get_input_object( $input, 'data' ) ?? array();
 		$keys       = array_keys( $data );
 		$attributes = array_merge( array( 'email', 'roles' ), array_keys( self::PROFILE_ATTRIBUTES ) );
 		$sent       = array_values( array_intersect( $keys, $attributes ) );
@@ -741,7 +742,8 @@ final class WP_Abilities_Users {
 	 * @return array<string, string>|WP_Error The outcome, or a WP_Error on failure.
 	 */
 	private function execute_user_delete( array $input = array() ) {
-		$target = $this->get_target_user( $input['where']['id'] ?? null );
+		$where  = $this->get_input_object( $input, 'where' ) ?? array();
+		$target = $this->get_target_user( $where['id'] ?? null );
 		if ( ! $target ) {
 			return $this->not_found_error();
 		}
