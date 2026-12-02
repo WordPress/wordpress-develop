@@ -2920,6 +2920,63 @@ class Tests_Query_RandomContentRedirect extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensure the highest post ID is cached when a persistent object cache is in use.
+	 *
+	 * The runtime cache returns the value with the type it was stored as, so the type
+	 * a persistent object cache returns is only seen once the runtime cache is flushed.
+	 * Object cache drop-ins that store scalar values without serializing them return the
+	 * cached integer as a numeric string, which caused the highest post ID to be queried
+	 * on every request.
+	 *
+	 * @ticket 66894
+	 */
+	public function test_wp_get_random_content_sample_ids_caches_the_highest_post_id_in_a_persistent_object_cache(): void {
+		if ( ! wp_using_ext_object_cache() ) {
+			$this->markTestSkipped( 'This test requires a persistent object cache.' );
+		}
+
+		if ( ! wp_cache_supports( 'flush_runtime' ) ) {
+			$this->markTestSkipped( 'This test requires an object cache supporting flushing the runtime cache.' );
+		}
+
+		wp_get_random_content_sample_ids();
+
+		// Discard the runtime cache so the highest post ID is read from the persistent cache.
+		wp_cache_flush_runtime();
+
+		$queries = new MockAction();
+		add_filter( 'query', array( $queries, 'filter' ) );
+
+		$sample_ids = wp_get_random_content_sample_ids();
+
+		$this->assertSame( 0, $queries->get_call_count(), 'The highest post ID should not be queried again once it is cached in a persistent object cache.' );
+		$this->assertContainsOnly( 'int', $sample_ids, true, 'The random post IDs should be integers.' );
+	}
+
+	/**
+	 * Ensure the highest post ID is used when it is cached as a numeric string.
+	 *
+	 * Object cache drop-ins that store scalar values without serializing them return
+	 * the cached integer as a numeric string, as the Redis Object Cache drop-in does
+	 * unless it is configured to use igbinary. Drop-ins serializing every value, such
+	 * as Object Cache Pro, and the Memcached PECL extension, which stores the type
+	 * alongside the value, both return an integer.
+	 *
+	 * @ticket 66894
+	 */
+	public function test_wp_get_random_content_sample_ids_uses_a_highest_post_id_cached_as_a_numeric_string(): void {
+		wp_cache_set( 'max_post_id', '20', 'random-content' );
+
+		$queries = new MockAction();
+		add_filter( 'query', array( $queries, 'filter' ) );
+
+		$sample_ids = wp_get_random_content_sample_ids();
+
+		$this->assertSame( 0, $queries->get_call_count(), 'The highest post ID should not be queried again when it is cached as a numeric string.' );
+		$this->assertSame( range( 1, 20 ), $sample_ids, 'Every post ID up to the cached highest post ID should be returned as an integer.' );
+	}
+
+	/**
 	 * Ensure posts are selected evenly when there are gaps between their IDs.
 	 *
 	 * @ticket 66654
