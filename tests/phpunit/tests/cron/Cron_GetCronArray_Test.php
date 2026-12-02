@@ -6,7 +6,7 @@
  * @group cron
  * @covers ::_get_cron_array
  */
-class Tests_Cron_getCronArray extends WP_UnitTestCase {
+class Cron_GetCronArray_Test extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
