@@ -803,15 +803,16 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 	/**
 	 * Returns attributes that a post type does not support: the post type, the attribute, the
-	 * value, and the expected error message. An author value is a user and a string parent value
-	 * is a post, as fixture names.
+	 * value, the expected error message and, when it is not an administrator, the role of the
+	 * current user. An author value is a user and a string parent value is a post, as fixture names.
 	 *
-	 * @return array<string, array{0: string, 1: string, 2: mixed, 3: string}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: mixed, 3: string, 4?: string}> The cases.
 	 */
 	public static function data_unsupported_attributes(): array {
 		$no_parent  = 'The parent attribute is only supported for hierarchical post types.';
 		$no_title   = 'The title attribute is only supported for post types that support the title feature.';
 		$no_excerpt = 'The excerpt attribute is only supported for post types that support the excerpt feature.';
+		$no_author  = 'The author attribute is only supported for post types that support the author feature.';
 
 		return array(
 			'excerpt of a page'                 => array( 'page', 'excerpt', 'An excerpt', $no_excerpt ),
@@ -821,7 +822,8 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			'title without title support'       => array( 'cw_no_title', 'title', 'A title', $no_title ),
 			'content without editor support'    => array( 'cw_title_only', 'content', 'Some content', 'The content attribute is only supported for post types that support the editor feature.' ),
 			'excerpt without excerpt support'   => array( 'cw_title_only', 'excerpt', 'An excerpt', $no_excerpt ),
-			'author without author support'     => array( 'cw_title_only', 'author', 'administrator', 'The author attribute is only supported for post types that support the author feature.' ),
+			'author without author support'     => array( 'cw_title_only', 'author', 'administrator', $no_author ),
+			'another author as an author'       => array( 'cw_title_only', 'author', 'editor', $no_author, 'author' ),
 			'empty title without title support' => array( 'cw_no_title', 'title', '', $no_title ),
 		);
 	}
@@ -837,12 +839,13 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * @param string $attribute The attribute.
 	 * @param mixed  $value     The value.
 	 * @param string $message   The expected error message.
+	 * @param string $role      Optional. The role of the current user. Default 'administrator'.
 	 */
-	public function test_unsupported_attribute_is_rejected( string $type, string $attribute, $value, string $message ): void {
+	public function test_unsupported_attribute_is_rejected( string $type, string $attribute, $value, string $message, string $role = 'administrator' ): void {
 		$this->register_exposed_post_type( 'cw_no_title', array( 'editor' ) );
 		$this->register_exposed_post_type( 'cw_title_only', array( 'title' ) );
 
-		$this->login_as( 'administrator' );
+		$this->login_as( $role );
 		$this->register_abilities();
 
 		// The fixtures do not exist yet when the provider runs.
