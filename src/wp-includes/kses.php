@@ -1187,13 +1187,17 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 		 * Returns a representation of the given substring of input HTML text content where the
 		 * character references are normalized and unescaped syntax characters are escaped.
 		 *
+		 * @since 7.2.0
+		 * @access private
+		 * @ignore
+		 *
 		 * @param 'data'|'attribute' $context Apply decoding rules pertaining to the appropriate context.
 		 * @param string             $html    Raw HTML document containing the referenced text content.
 		 * @param int                $start   The text span starts here.
 		 * @param int                $length  The text span extends this many bytes.
 		 * @return string Normalized text node content.
 		 */
-		private function normalize_text( string $context, string $html, int $start, int $length ): string {
+		private static function normalize_text( string $context, string $html, int $start, int $length ): string {
 			$output     = '';
 			$ref_length = 0;
 			$at         = $start;
@@ -1217,7 +1221,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 				 * semicolons are seven ASCII bytes long. It’s exactly these situations within
 				 * attributes where the following character might impact what’s decoded; this is
 				 * what {@see WP_HTML_Decoder::read_character_reference()} might see since it
-				 * a doesn’t allow specifying a final offset at which to stop searching.
+				 * doesn’t allow specifying a final offset at which to stop searching.
 				 *
 				 * Therefore, if a match failed within that distance from the end inside an HTML
 				 * attribute’s value, then it is best to cut off the trailing part of the input
@@ -1241,7 +1245,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 					)
 				) {
 					$output .= substr( $html, $was_at, $next_at - $was_at );
-					$output .= $this->normalize_text( $context, substr( $html, $next_at, $remaining_length ), 0, $remaining_length );
+					$output .= self::normalize_text( $context, substr( $html, $next_at, $remaining_length ), 0, $remaining_length );
 					$was_at  = $end;
 					break;
 				}
@@ -2068,7 +2072,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 											// This might be a quoted attribute; find the opening quote.
 											$quoting_at = $equals_at + 1 + strspn( $this->html, " \t\f\r\n", $equals_at + 1, $original_end - $equals_at - 1 );
 											if ( $this->html[ $original_end - 1 ] === $this->html[ $quoting_at ] ) {
-												$escaped = $this->normalize_text( 'attribute', $this->html, $quoting_at + 1, $original_end - $quoting_at - 2 );
+												$escaped = self::normalize_text( 'attribute', $this->html, $quoting_at + 1, $original_end - $quoting_at - 2 );
 												$escaped = str_replace( "\r\n", "\n", $escaped );
 												$escaped = str_replace( "\r", "\n", $escaped );
 												$escaped = str_replace( "\x00", "\u{FFFD}", $escaped );
