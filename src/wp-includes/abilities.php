@@ -51,7 +51,7 @@ function wp_register_core_ability_categories(): void {
  *
  * @since 6.9.0
  * @since 7.2.0 Added the `core/content-query`, `core/settings-get`, and `core/users-query` abilities.
- * @since 7.3.0 Added the `core/media-query` and `core/settings-update` abilities.
+ * @since 7.3.0 Added the `core/media-query`, `core/media-upload`, `core/media-update`, `core/media-delete`, and `core/settings-update` abilities.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  */

@@ -12,9 +12,11 @@ declare( strict_types = 1 );
 /**
  * Core class used to register the media abilities.
  *
- * Registers the read-only `core/media-query` ability, which queries the media attachments
- * the current user can read. It requires a logged-in user and the `attachment` post type to
- * have `show_in_abilities` on.
+ * Registers `core/media-query`, `core/media-upload`, `core/media-update` and
+ * `core/media-delete`, which read and write media attachments. Every ability requires a
+ * logged-in user and the `attachment` post type to have `show_in_abilities` on. Files are
+ * stored through the regular upload handling, so the type and size checks of an upload
+ * apply as for any other upload.
  *
  * Only register() is public. The ability callbacks are closures that call private
  * methods, so callers go through the Abilities API, such as
@@ -154,6 +156,103 @@ final class WP_Abilities_Media {
 				),
 			)
 		);
+
+		wp_register_ability(
+			'core/media-upload',
+			array(
+				'label'               => __( 'Upload Media' ),
+				'description'         => __( 'Stores a file in the media library and returns the new attachment. The file is an image from a URL, or any file the current user may upload as base64 data. Requires an authenticated user who can upload files.' ),
+				'category'            => self::CATEGORY,
+				'input_schema'        => $this->get_upload_input_schema( $fields_schema ),
+				'output_schema'       => $item_schema,
+				'execute_callback'    => function ( $input = array() ) {
+					return $this->execute_media_upload( rest_sanitize_object( $input ) );
+				},
+				'permission_callback' => function ( $input = array() ): bool {
+					return $this->can_use_media() && current_user_can( 'upload_files' ) && $this->can_set_attributes( $input, null );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => false,
+						'idempotent'  => false,
+					),
+					'public'      => true,
+				),
+			)
+		);
+
+		wp_register_ability(
+			'core/media-update',
+			array(
+				'label'               => __( 'Update Media' ),
+				'description'         => __( 'Updates the given attributes of a media attachment and returns it. Attributes that are left out keep their stored values. Requires an authenticated user who can edit the attachment.' ),
+				'category'            => self::CATEGORY,
+				'input_schema'        => $this->get_update_input_schema( $fields_schema ),
+				'output_schema'       => $item_schema,
+				'execute_callback'    => function ( $input = array() ) {
+					return $this->execute_media_update( rest_sanitize_object( $input ) );
+				},
+				'permission_callback' => function ( $input = array() ): bool {
+					return $this->check_item_permission( $input, 'edit_post' );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => false,
+						'idempotent'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
+
+		wp_register_ability(
+			'core/media-delete',
+			array(
+				'label'               => __( 'Delete Media' ),
+				'description'         => __( 'Moves a media attachment to the Trash, or deletes it and its files permanently when `permanent` is true. Unless the site keeps trashed media, only a permanent deletion is possible. Requires an authenticated user who can delete the attachment.' ),
+				'category'            => self::CATEGORY,
+				'input_schema'        => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'where' ),
+					'properties'           => array(
+						'where'     => $this->get_where_id_schema( __( 'Selects the attachment to delete.' ) ),
+						'permanent' => array(
+							'type'        => 'boolean',
+							'description' => __( 'Whether to delete the attachment and its files permanently instead of moving it to the Trash.' ),
+						),
+					),
+				),
+				'output_schema'       => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'outcome' ),
+					'properties'           => array(
+						'outcome' => array(
+							'type'        => 'string',
+							'enum'        => array( 'deleted', 'trashed' ),
+							'description' => __( 'What happened to the attachment: `deleted` or `trashed`.' ),
+						),
+					),
+				),
+				'execute_callback'    => function ( $input = array() ) {
+					return $this->execute_media_delete( rest_sanitize_object( $input ) );
+				},
+				'permission_callback' => function ( $input = array() ): bool {
+					return $this->check_item_permission( $input, 'delete_post' );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => true,
+						'idempotent'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
 	}
 
 	/**
@@ -167,8 +266,49 @@ final class WP_Abilities_Media {
 	private function can_use_media(): bool {
 		$post_type_object = get_post_type_object( 'attachment' );
 
-		// Intentionally strict: the query requires a logged-in user.
+		// Intentionally strict: every media ability requires a logged-in user, the query included.
 		return is_user_logged_in() && $post_type_object instanceof WP_Post_Type && $post_type_object->show_in_abilities;
+	}
+
+	/**
+	 * Permission callback for the `core/media-update` and `core/media-delete` abilities.
+	 *
+	 * The input is read defensively, as WP_Ability::check_permissions() does not prepare it:
+	 * `where.id` must pass the integer schema of the input, and is converted as the input is.
+	 * When it names an attachment, the given capability on it is required and, on update, the
+	 * capabilities that the sent attributes need, see {@see self::can_set_attributes()}. When
+	 * it names nothing or another kind of post, the call is let through, so that the execute
+	 * callback can report it as not found.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed  $input      The ability input.
+	 * @param string $capability The capability required on the attachment: `edit_post` or `delete_post`.
+	 * @return bool True if the request may proceed, false otherwise.
+	 */
+	private function check_item_permission( $input, string $capability ): bool {
+		if ( ! $this->can_use_media() ) {
+			return false;
+		}
+
+		$input     = rest_sanitize_object( $input );
+		$where     = rest_sanitize_object( $input['where'] ?? null );
+		$id_schema = array(
+			'type'    => 'integer',
+			'minimum' => 1,
+		);
+		if ( true !== rest_validate_value_from_schema( $where['id'] ?? null, $id_schema ) ) {
+			return false;
+		}
+
+		$id   = rest_sanitize_value_from_schema( $where['id'], $id_schema );
+		$post = is_int( $id ) ? get_post( $id ) : null;
+		if ( ! $post instanceof WP_Post || 'attachment' !== $post->post_type ) {
+			return true;
+		}
+
+		// Only an update sends attributes.
+		return current_user_can( $capability, $id ) && ( 'edit_post' !== $capability || $this->can_set_attributes( $input, $post ) );
 	}
 
 	/**
@@ -191,6 +331,56 @@ final class WP_Abilities_Media {
 				|| ( 'private' === $status && $this->current_user_can_for_attachments( 'read_private_posts' ) )
 				|| $this->current_user_can_for_attachments( 'edit_posts' );
 			if ( ! $can_use_status ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Checks the capabilities that the sent `author` and `post` need.
+	 *
+	 * Another author than the current user needs the capability to edit the posts of others,
+	 * and a post to attach to the capability to edit that post. A value equal to the stored
+	 * one needs neither. The capability is checked before the user or the post is looked up,
+	 * so a refusal never tells whether it exists. The input is read defensively, as
+	 * WP_Ability::check_permissions() does not prepare it: a value that does not pass the
+	 * schema of the input is refused. The other rules on these attributes are checked by
+	 * {@see self::prepare_attributes()}.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed        $input      The ability input.
+	 * @param WP_Post|null $attachment The stored attachment on update, or null on upload.
+	 * @return bool True if the user may set the sent attributes, false otherwise.
+	 */
+	private function can_set_attributes( $input, ?WP_Post $attachment ): bool {
+		$data       = rest_sanitize_object( rest_sanitize_object( $input )['data'] ?? null );
+		$properties = $this->get_attribute_properties();
+		$stored     = array(
+			'author' => $attachment ? (int) $attachment->post_author : null,
+			'post'   => $attachment ? (int) $attachment->post_parent : null,
+		);
+
+		foreach ( $stored as $attribute => $stored_id ) {
+			if ( ! array_key_exists( $attribute, $data ) ) {
+				continue;
+			}
+
+			if ( true !== rest_validate_value_from_schema( $data[ $attribute ], $properties[ $attribute ] ) ) {
+				return false;
+			}
+
+			$id = rest_sanitize_value_from_schema( $data[ $attribute ], $properties[ $attribute ] );
+			if ( $stored_id === $id ) {
+				continue;
+			}
+
+			$can_set = 'author' === $attribute
+				? get_current_user_id() === $id || $this->current_user_can_for_attachments( 'edit_others_posts' )
+				: 0 === $id || current_user_can( 'edit_post', $id );
+			if ( ! $can_set ) {
 				return false;
 			}
 		}
@@ -359,6 +549,504 @@ final class WP_Abilities_Media {
 	}
 
 	/**
+	 * Executes the `core/media-upload` ability.
+	 *
+	 * The attributes are checked before the file is read, so a refused call never requests
+	 * a URL, decodes data or writes a file. The capability to upload is checked by the
+	 * permission callback.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
+	 * @return array<string, mixed>|WP_Error The new attachment, or a WP_Error on failure.
+	 */
+	private function execute_media_upload( array $input ) {
+		// The author visibility memo is per call; see get_visible_author().
+		$this->visible_authors = array();
+
+		$data    = rest_sanitize_object( $input['data'] ?? null );
+		$postarr = $this->prepare_attributes( $data, null );
+		if ( is_wp_error( $postarr ) ) {
+			return $postarr;
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+
+		// The post date does not usually matter for pages, so an upload to one is not backdated.
+		$time      = null;
+		$parent_id = $postarr['post_parent'] ?? 0;
+		$parent    = is_int( $parent_id ) && $parent_id > 0 ? get_post( $parent_id ) : null;
+		if ( $parent instanceof WP_Post && 'page' !== $parent->post_type && substr( $parent->post_date, 0, 4 ) > 0 ) {
+			$time = $parent->post_date;
+		}
+
+		$file   = rest_sanitize_object( $data['file'] ?? null );
+		$stored = isset( $file['url'] )
+			? $this->store_from_url( $this->get_string( $file, 'url' ), $time )
+			: $this->store_from_base64( $this->get_string( $file, 'base64' ), $this->get_string( $file, 'filename' ), $time );
+		if ( is_wp_error( $stored ) ) {
+			return $stored;
+		}
+
+		$image_meta = wp_read_image_metadata( $stored['file'] );
+
+		if ( '' === ( $postarr['post_title'] ?? '' ) ) {
+			$postarr['post_title'] = ! empty( $image_meta ) && is_string( $image_meta['title'] ) && trim( $image_meta['title'] ) && ! is_numeric( sanitize_title( $image_meta['title'] ) )
+				? $image_meta['title']
+				: preg_replace( '/\.[^.]+$/', '', wp_basename( $stored['file'] ) );
+		}
+
+		if ( '' === ( $postarr['post_excerpt'] ?? '' ) && ! empty( $image_meta ) && is_string( $image_meta['caption'] ) && trim( $image_meta['caption'] ) ) {
+			$postarr['post_excerpt'] = $image_meta['caption'];
+		}
+
+		$alt_text = null;
+		if ( array_key_exists( 'alt_text', $data ) ) {
+			$alt_text = $this->get_string( $data, 'alt_text' );
+		} elseif ( ! empty( $image_meta ) && is_string( $image_meta['alt'] ) && trim( $image_meta['alt'] ) ) {
+			$alt_text = $image_meta['alt'];
+		}
+
+		$postarr['post_mime_type'] = $stored['type'];
+		$postarr['guid']           = $stored['url'];
+
+		$attachment_id = wp_insert_attachment( wp_slash( $postarr ), $stored['file'], 0, true, false );
+		if ( is_wp_error( $attachment_id ) ) {
+			return $this->save_failed_error( $attachment_id );
+		}
+
+		if ( null !== $alt_text ) {
+			update_post_meta( $attachment_id, '_wp_attachment_image_alt', wp_slash( sanitize_text_field( $alt_text ) ) );
+		}
+
+		wp_after_insert_post( $attachment_id, false, null );
+
+		/*
+		 * Create the image sub-sizes and save the metadata. When the metadata cannot be
+		 * generated, the attachment stays and is returned without it.
+		 */
+		wp_update_attachment_metadata( $attachment_id, wp_generate_attachment_metadata( $attachment_id, $stored['file'] ) );
+
+		return $this->prepare_item( $attachment_id, $this->normalize_fields( $input ) );
+	}
+
+	/**
+	 * Downloads an image from a URL and stores it in the uploads folder.
+	 *
+	 * _wp_download_image_from_url() checks the URL and makes the only request. The
+	 * downloaded file must then pass the size checks and be an image as the file check
+	 * sees it, and the temporary file is removed whatever the outcome.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string      $url  The URL of the image.
+	 * @param string|null $time The time the uploads folder is chosen by, or null for now.
+	 * @return array<string, string>|WP_Error The stored file from store_file(), or a WP_Error.
+	 */
+	private function store_from_url( string $url, ?string $time ) {
+		$param    = 'data[file][url]';
+		$download = _wp_download_image_from_url( $url );
+		if ( is_wp_error( $download ) ) {
+			if ( 'invalid_image_url' === $download->get_error_code() ) {
+				return $this->invalid_param_error( 'media_invalid_file', $param, $download->get_error_message() );
+			}
+
+			/*
+			 * Intentionally strict: a failed download gives one fixed error, which holds
+			 * nothing of the remote answer or of the error behind it.
+			 */
+			return new WP_Error( 'media_download_failed', __( 'Download failed.' ), array( 'status' => 500 ) );
+		}
+
+		$tmp_file = $download['tmp_name'];
+		try {
+			$size_error = $this->check_file_size( wp_filesize( $tmp_file ), $param );
+			if ( $size_error ) {
+				return $size_error;
+			}
+
+			/*
+			 * Intentionally strict: the content must be an image as the file check sees it, for
+			 * every user, also one who may upload any type. The upload handling below still
+			 * runs its own type check.
+			 */
+			$checked = wp_check_filetype_and_ext( $tmp_file, $download['name'] );
+			if ( ! $checked['ext'] || ! $checked['type'] || ! str_starts_with( $checked['type'], 'image/' ) ) {
+				return $this->invalid_param_error( 'media_invalid_file', $param, __( 'The provided URL does not point to a supported image file.' ) );
+			}
+
+			return $this->store_file( $download['name'], $tmp_file, $time, $param );
+		} finally {
+			// Of the temporary files, only the one the download returned is ever removed.
+			wp_delete_file( $tmp_file );
+		}
+	}
+
+	/**
+	 * Decodes a file sent as base64 data and stores it in the uploads folder.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string      $base64   The base64 data.
+	 * @param string      $filename The file name, which the upload handling sanitizes.
+	 * @param string|null $time     The time the uploads folder is chosen by, or null for now.
+	 * @return array<string, string>|WP_Error The stored file from store_file(), or a WP_Error.
+	 */
+	private function store_from_base64( string $base64, string $filename, ?string $time ) {
+		$param = 'data[file][base64]';
+
+		/*
+		 * The size is checked before the data is decoded. Strict decoding skips white space
+		 * and the padding, and every four of the other characters decode to three bytes, so
+		 * this is the size of the decoded file.
+		 */
+		$skipped    = array_intersect_key( count_chars( $base64, 1 ), array_flip( array( 9, 10, 13, 32, 61 ) ) );
+		$size_error = $this->check_file_size( intdiv( ( strlen( $base64 ) - array_sum( $skipped ) ) * 3, 4 ), $param );
+		if ( $size_error ) {
+			return $size_error;
+		}
+
+		$bytes = base64_decode( $base64, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- The file is sent as base64 data.
+		if ( false === $bytes ) {
+			return $this->invalid_param_error( 'media_invalid_file', $param, __( 'The file data is not valid base64.' ) );
+		}
+
+		if ( '' === $bytes ) {
+			return $this->invalid_param_error( 'media_invalid_file', $param, __( 'File is empty. Please upload something more substantial.' ) );
+		}
+
+		$tmp_file = wp_tempnam( $filename );
+		try {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Writes the temporary file.
+			if ( false === file_put_contents( $tmp_file, $bytes ) ) {
+				return new WP_Error( 'media_upload_failed', __( 'Could not create temporary file.' ), array( 'status' => 500 ) );
+			}
+
+			return $this->store_file( $filename, $tmp_file, $time, 'data[file][filename]' );
+		} finally {
+			wp_delete_file( $tmp_file );
+		}
+	}
+
+	/**
+	 * Checks the size of a file against the network limits and the maximum upload size.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $size  The file size in bytes.
+	 * @param string $param The input path of the file, such as `data[file][url]`.
+	 * @return WP_Error|null The error, or null when the size is accepted.
+	 */
+	private function check_file_size( int $size, string $param ): ?WP_Error {
+		/* translators: %s: Maximum allowed file size in kilobytes. */
+		$too_big = __( 'This file is too big. Files must be less than %s KB in size.' );
+
+		if ( is_multisite() && ! get_site_option( 'upload_space_check_disabled' ) ) {
+			$space_left = get_upload_space_available();
+			if ( $space_left < $size ) {
+				/* translators: %s: Required disk space in kilobytes. */
+				return $this->invalid_param_error( 'media_quota_exceeded', $param, sprintf( __( 'Not enough space to upload. %s KB needed.' ), number_format( ( $size - $space_left ) / KB_IN_BYTES ) ) );
+			}
+
+			$max_kilobytes = get_site_option( 'fileupload_maxk', 1500 );
+			$max_kilobytes = is_numeric( $max_kilobytes ) ? (int) $max_kilobytes : 0;
+			if ( $size > KB_IN_BYTES * $max_kilobytes ) {
+				return $this->invalid_param_error( 'media_invalid_file', $param, sprintf( $too_big, $max_kilobytes ) );
+			}
+		}
+
+		// Intentionally strict: a file sent as base64 data is held to the maximum upload size too.
+		$max_size = (int) wp_max_upload_size();
+		if ( $max_size > 0 && $size > $max_size ) {
+			return $this->invalid_param_error( 'media_invalid_file', $param, sprintf( $too_big, number_format( $max_size / KB_IN_BYTES ) ) );
+		}
+
+		return null;
+	}
+
+	/**
+	 * Stores a temporary file in the uploads folder through the regular upload handling.
+	 *
+	 * The upload handling decides, for the current user, whether the file may be stored,
+	 * from its name and its content. It is given no type, so the type always comes from
+	 * that check. The same type rule is checked first, so that a refused type is reported
+	 * as invalid input and any other failure of the upload handling as a server error.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string      $filename   The file name.
+	 * @param string      $tmp_file   The path of the temporary file.
+	 * @param string|null $time       The time the uploads folder is chosen by, or null for now.
+	 * @param string      $type_param The input path a refused file type is reported for.
+	 * @return array<string, string>|WP_Error The `file`, `url` and `type` of the stored file, or a WP_Error.
+	 */
+	private function store_file( string $filename, string $tmp_file, ?string $time, string $type_param ) {
+		$checked = wp_check_filetype_and_ext( $tmp_file, $filename );
+		if ( ( ! $checked['ext'] || ! $checked['type'] ) && ! current_user_can( 'unfiltered_upload' ) ) {
+			return $this->invalid_param_error( 'media_invalid_file', $type_param, __( 'Sorry, you are not allowed to upload this file type.' ) );
+		}
+
+		$upload = array(
+			'name'     => $filename,
+			'tmp_name' => $tmp_file,
+			'type'     => '',
+		);
+
+		$stored = wp_handle_sideload( $upload, array( 'test_form' => false ), $time );
+		if ( isset( $stored['error'] ) ) {
+			return new WP_Error( 'media_upload_failed', $stored['error'], array( 'status' => 500 ) );
+		}
+
+		return $stored;
+	}
+
+	/**
+	 * Executes the `core/media-update` ability.
+	 *
+	 * The attachment is looked up first, then every attribute rule is checked, and only then
+	 * is it saved, so a refused call writes nothing. The capability to edit it is checked by
+	 * the permission callback.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
+	 * @return array<string, mixed>|WP_Error The updated attachment, or a WP_Error on failure.
+	 */
+	private function execute_media_update( array $input ) {
+		// The author visibility memo is per call; see get_visible_author().
+		$this->visible_authors = array();
+
+		$attachment = $this->get_requested_attachment( $input );
+		if ( ! $attachment ) {
+			return $this->not_found_error();
+		}
+
+		$data    = rest_sanitize_object( $input['data'] ?? null );
+		$postarr = $this->prepare_attributes( $data, $attachment );
+		if ( is_wp_error( $postarr ) ) {
+			return $postarr;
+		}
+
+		// Every update is saved, also one that only sends the alt text, so its modified date changes.
+		$postarr['ID'] = $attachment->ID;
+		$saved         = wp_update_post( wp_slash( $postarr ), true );
+		if ( is_wp_error( $saved ) ) {
+			return $this->save_failed_error( $saved );
+		}
+
+		// The alt text, when sent, is written once the save succeeded.
+		if ( array_key_exists( 'alt_text', $data ) ) {
+			update_post_meta( $attachment->ID, '_wp_attachment_image_alt', wp_slash( sanitize_text_field( $this->get_string( $data, 'alt_text' ) ) ) );
+		}
+
+		/*
+		 * The save does not run the after-insert action for an attachment, so it runs here,
+		 * once, after the alt text is written, with the attachment as it was before the save.
+		 */
+		wp_after_insert_post( $attachment->ID, true, $attachment );
+
+		return $this->prepare_item( $attachment->ID, $this->normalize_fields( $input ) );
+	}
+
+	/**
+	 * Executes the `core/media-delete` ability.
+	 *
+	 * The attachment is deleted permanently when `permanent` is true; otherwise it is moved
+	 * to the Trash. The outcome is confirmed against the stored attachment afterwards. The
+	 * capability to delete it is checked by the permission callback.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
+	 * @return array<string, string>|WP_Error The outcome, or a WP_Error on failure.
+	 */
+	private function execute_media_delete( array $input ) {
+		$attachment = $this->get_requested_attachment( $input );
+		if ( ! $attachment ) {
+			return $this->not_found_error();
+		}
+
+		/*
+		 * Intentionally strict: the outcome is read from the stored attachment, so a deletion
+		 * that a filter made Core skip is an error, not a reported deletion.
+		 */
+		if ( ! empty( $input['permanent'] ) ) {
+			wp_delete_attachment( $attachment->ID, true );
+
+			return null === get_post( $attachment->ID ) ? array( 'outcome' => 'deleted' ) : $this->delete_failed_error();
+		}
+
+		/*
+		 * Checked before wp_trash_post() is called: without trash days that call would delete
+		 * the attachment, and with media trashing off it would still move the attachment to
+		 * the Trash.
+		 */
+		if ( EMPTY_TRASH_DAYS < 1 || ! MEDIA_TRASH ) {
+			return new WP_Error(
+				'media_trash_not_supported',
+				__( 'The attachment does not support trashing. Set `permanent` to true to delete it.' ),
+				array( 'status' => 501 )
+			);
+		}
+
+		if ( 'trash' === $attachment->post_status ) {
+			return new WP_Error(
+				'media_already_trashed',
+				__( 'The attachment has already been trashed.' ),
+				array( 'status' => 410 )
+			);
+		}
+
+		wp_trash_post( $attachment->ID );
+
+		return 'trash' === get_post_status( $attachment->ID ) ? array( 'outcome' => 'trashed' ) : $this->delete_failed_error();
+	}
+
+	/**
+	 * Returns the attachment that `where.id` names.
+	 *
+	 * The ID is read from the prepared input, and the execute callback uses the returned
+	 * attachment's ID for the write.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $input The ability input.
+	 * @return WP_Post|null The attachment, or null when `where.id` names no attachment.
+	 */
+	private function get_requested_attachment( array $input ): ?WP_Post {
+		$id   = rest_sanitize_object( $input['where'] ?? null )['id'] ?? 0;
+		$post = is_int( $id ) && $id > 0 ? get_post( $id ) : null;
+
+		return $post instanceof WP_Post && 'attachment' === $post->post_type ? $post : null;
+	}
+
+	/**
+	 * Checks the sent attributes and builds the attachment fields to save from them.
+	 *
+	 * Shared by the upload and update abilities. The array is built from scratch, one
+	 * attribute at a time, so only the attributes of {@see self::get_attribute_properties()}
+	 * reach the save, each mapped by name. The alt text is saved apart from the attachment
+	 * and is left out.
+	 *
+	 * The checks run in the order `author`, `post`, `date`, `slug`, and the first failure is
+	 * returned. The capabilities that `author` and `post` need are checked by the permission
+	 * callbacks, see {@see self::can_set_attributes()}.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $data       The `data` input.
+	 * @param WP_Post|null $attachment The stored attachment on update, or null on upload.
+	 * @return array<string, mixed>|WP_Error The unslashed attachment fields, or a WP_Error.
+	 */
+	private function prepare_attributes( array $data, ?WP_Post $attachment ) {
+		$postarr = array();
+
+		if ( array_key_exists( 'author', $data ) ) {
+			$author_id = $data['author'];
+
+			// The stored author sent again changes nothing.
+			if ( ! $attachment || (int) $attachment->post_author !== $author_id ) {
+				// Another author must be an existing user who belongs to this site.
+				if ( ! is_int( $author_id ) || ( get_current_user_id() !== $author_id && ( ! get_userdata( $author_id ) || ( is_multisite() && ! is_user_member_of_blog( $author_id ) ) ) ) ) {
+					return $this->invalid_param_error( 'media_invalid_attribute', 'data[author]', __( 'Invalid author ID.' ) );
+				}
+
+				$postarr['post_author'] = $author_id;
+			}
+		}
+
+		if ( array_key_exists( 'post', $data ) ) {
+			$parent_id = $data['post'];
+
+			// 0 leaves the attachment unattached, or detaches it.
+			if ( ! is_int( $parent_id ) || ( 0 !== $parent_id && in_array( get_post_type( $parent_id ), array( 'revision', 'attachment' ), true ) ) ) {
+				return $this->invalid_param_error( 'media_invalid_attribute', 'data[post]', __( 'Invalid parent type.' ) );
+			}
+
+			// The stored parent sent again changes nothing, also when that post no longer exists.
+			if ( ! $attachment || (int) $attachment->post_parent !== $parent_id ) {
+				$postarr['post_parent'] = $parent_id;
+			}
+		}
+
+		if ( array_key_exists( 'date', $data ) ) {
+			$date         = rest_sanitize_object( $data['date'] );
+			$dates        = null;
+			$is_unchanged = false;
+			if ( isset( $date['site'] ) ) {
+				$dates        = rest_get_date_with_gmt( $this->get_string( $date, 'site' ) );
+				$is_unchanged = $attachment && null !== $dates && $attachment->post_date === $dates[0];
+			} elseif ( isset( $date['gmt'] ) ) {
+				$dates        = rest_get_date_with_gmt( $this->get_string( $date, 'gmt' ), true );
+				$is_unchanged = $attachment && null !== $dates && $attachment->post_date_gmt === $dates[1];
+			}
+
+			if ( null === $dates ) {
+				return $this->invalid_param_error( 'media_invalid_attribute', 'data[date]', __( 'Invalid date.' ) );
+			}
+
+			// On update, a date equal to the stored one counts as not sent.
+			if ( ! $is_unchanged ) {
+				$postarr['post_date']     = $dates[0];
+				$postarr['post_date_gmt'] = $dates[1];
+				if ( $attachment ) {
+					$postarr['edit_date'] = true;
+				}
+			}
+		}
+
+		if ( array_key_exists( 'slug', $data ) ) {
+			$slug = sanitize_title( $this->get_string( $data, 'slug' ) );
+
+			// Intentionally strict: a slug that sanitizes to nothing is an error.
+			if ( '' === $slug ) {
+				return $this->invalid_param_error( 'media_invalid_attribute', 'data[slug]', __( 'The slug must contain at least one character that is valid in a slug.' ) );
+			}
+
+			$postarr['post_name'] = $slug;
+		}
+
+		$text_fields = array(
+			'title'       => 'post_title',
+			'caption'     => 'post_excerpt',
+			'description' => 'post_content',
+		);
+		foreach ( $text_fields as $attribute => $field ) {
+			if ( array_key_exists( $attribute, $data ) ) {
+				$postarr[ $field ] = $data[ $attribute ];
+			}
+		}
+
+		return $postarr;
+	}
+
+	/**
+	 * Returns a written attachment in the requested fields.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int          $attachment_id The attachment ID.
+	 * @param list<string> $fields        The requested field paths.
+	 * @return array<string, mixed> The attachment, or only its ID when the current user may not read it.
+	 */
+	private function prepare_item( int $attachment_id, array $fields ): array {
+		$attachment = get_post( $attachment_id );
+
+		/*
+		 * Intentionally strict: the written attachment passes the same row check as every
+		 * query row. When the current user may not read it, the write stands but only its
+		 * ID is returned, whatever the fields ask for.
+		 */
+		if ( ! $attachment instanceof WP_Post || ! $this->is_readable_media( $attachment ) ) {
+			return array( 'id' => $attachment_id );
+		}
+
+		return $this->format_media( $attachment, $fields );
+	}
+
+	/**
 	 * Checks whether the current user can read an attachment.
 	 *
 	 * Only a post that inherits its status is read through its parent, so the parent chain
@@ -479,7 +1167,7 @@ final class WP_Abilities_Media {
 	}
 
 	/**
-	 * Reads a string member of the input, such as `where.author.slug`.
+	 * Reads a string member of the input, such as `data.slug`.
 	 *
 	 * WP_Ability::execute() prepares the input with its schema, so the member is a string
 	 * when it is sent. Only a direct call to an execute callback can pass another type,
@@ -487,7 +1175,7 @@ final class WP_Abilities_Media {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<mixed> $values The input, or one of its objects, such as `where.author`.
+	 * @param array<mixed> $values The input, or one of its objects, such as `data`.
 	 * @param string       $key    The member name.
 	 * @return string The string, or an empty string when it is missing or not a string.
 	 */
@@ -1024,7 +1712,7 @@ final class WP_Abilities_Media {
 	}
 
 	/**
-	 * Builds the output schema of a single attachment.
+	 * Builds the output schema of a single attachment, shared by all media abilities.
 	 *
 	 * Only `id` is required, because it is always returned. The other fields are optional
 	 * because the `fields` input lets the caller request any subset. The `fields` input
@@ -1223,7 +1911,7 @@ final class WP_Abilities_Media {
 	}
 
 	/**
-	 * Builds the schema of the `fields` input.
+	 * Builds the schema of the `fields` input, shared by the query, upload and update abilities.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1379,6 +2067,181 @@ final class WP_Abilities_Media {
 	}
 
 	/**
+	 * Returns the schemas of the attributes an upload or an update can write.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, array<string, mixed>> The attribute schemas, keyed by name.
+	 */
+	private function get_attribute_properties(): array {
+		return array(
+			'title'       => array(
+				'type'        => 'string',
+				'description' => __( 'The attachment title.' ),
+			),
+			'caption'     => array(
+				'type'        => 'string',
+				'description' => __( 'The attachment caption.' ),
+			),
+			'description' => array(
+				'type'        => 'string',
+				'description' => __( 'The attachment description.' ),
+			),
+			'alt_text'    => array(
+				'type'        => 'string',
+				'description' => __( 'The alternative text of the image.' ),
+			),
+			'slug'        => array(
+				'type'        => 'string',
+				'minLength'   => 1,
+				'description' => __( 'The attachment slug. It is sanitized as a post slug is, and made unique when it is taken.' ),
+			),
+			'date'        => array(
+				'type'                 => 'object',
+				'additionalProperties' => false,
+				'minProperties'        => 1,
+				'properties'           => array(
+					'site' => array(
+						'type'        => 'string',
+						'format'      => 'date-time',
+						'description' => __( "The date in the site's timezone." ),
+					),
+					'gmt'  => array(
+						'type'        => 'string',
+						'format'      => 'date-time',
+						'description' => __( 'The date as GMT.' ),
+					),
+				),
+				'description'          => __( 'The attachment date, as `site`, `gmt` or both; `site` wins when both are given.' ),
+			),
+			'author'      => array(
+				'type'        => 'integer',
+				'minimum'     => 1,
+				'description' => __( 'The user ID of the author. Another user than the current one requires the capability to edit the posts of others.' ),
+			),
+			'post'        => array(
+				'type'        => 'integer',
+				'minimum'     => 0,
+				'description' => __( 'The ID of the post to attach the attachment to, or 0 to leave it unattached or detach it. Requires the capability to edit that post.' ),
+			),
+		);
+	}
+
+	/**
+	 * Builds the input schema for the `core/media-upload` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $fields_schema The `fields` JSON Schema.
+	 * @return array<string, mixed> The input JSON Schema.
+	 */
+	private function get_upload_input_schema( array $fields_schema ): array {
+		$file = array(
+			'file' => array(
+				'anyOf'       => array(
+					array(
+						'type'                 => 'object',
+						'additionalProperties' => false,
+						'required'             => array( 'url' ),
+						'properties'           => array(
+							'url' => array(
+								'type'        => 'string',
+								'format'      => 'uri',
+								'description' => __( 'The public HTTP or HTTPS URL of an image to download.' ),
+							),
+						),
+					),
+					array(
+						'type'                 => 'object',
+						'additionalProperties' => false,
+						'required'             => array( 'base64', 'filename' ),
+						'properties'           => array(
+							'base64'   => array(
+								'type'        => 'string',
+								'minLength'   => 1,
+								'description' => __( 'The file content as base64 data, without a `data:` prefix.' ),
+							),
+							'filename' => array(
+								'type'        => 'string',
+								'minLength'   => 1,
+								'description' => __( 'The file name, with the extension that matches its content.' ),
+							),
+						),
+					),
+				),
+				'description' => __( 'The file: an image from a `url`, or any file the current user may upload as `base64` data with its `filename`.' ),
+			),
+		);
+
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'data' ),
+			'properties'           => array(
+				'data'   => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'file' ),
+					'properties'           => array_merge( $file, $this->get_attribute_properties() ),
+					'description'          => __( 'The file and the attributes of the new attachment. Without a title, the title is taken from the image metadata or the file name.' ),
+				),
+				'fields' => $fields_schema,
+			),
+		);
+	}
+
+	/**
+	 * Builds the input schema for the `core/media-update` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $fields_schema The `fields` JSON Schema.
+	 * @return array<string, mixed> The input JSON Schema.
+	 */
+	private function get_update_input_schema( array $fields_schema ): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'where', 'data' ),
+			'properties'           => array(
+				'where'  => $this->get_where_id_schema( __( 'Selects the attachment to update.' ) ),
+				'data'   => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'minProperties'        => 1,
+					'properties'           => $this->get_attribute_properties(),
+					'description'          => __( 'The attributes to change. Attributes that are left out keep their stored values.' ),
+				),
+				'fields' => $fields_schema,
+			),
+		);
+	}
+
+	/**
+	 * Builds the schema of a `where` input that selects one attachment by ID.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $description The description of `where`.
+	 * @return array<string, mixed> The `where` JSON Schema.
+	 */
+	private function get_where_id_schema( string $description ): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'id' ),
+			'properties'           => array(
+				'id' => array(
+					'type'        => 'integer',
+					'minimum'     => 1,
+					'description' => __( 'The attachment ID.' ),
+				),
+			),
+			'description'          => $description,
+		);
+	}
+
+	/**
 	 * Builds the error for an input value that cannot be applied.
 	 *
 	 * @since 7.3.0
@@ -1396,6 +2259,54 @@ final class WP_Abilities_Media {
 				'status' => 400,
 				'params' => array( $param => $message ),
 			)
+		);
+	}
+
+	/**
+	 * Builds the error for a save that failed, from the error the save returned.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Error $error The error the save returned.
+	 * @return WP_Error The save failed error.
+	 */
+	private function save_failed_error( WP_Error $error ): WP_Error {
+		$is_database_error = in_array( $error->get_error_code(), array( 'db_insert_error', 'db_update_error' ), true );
+
+		return new WP_Error(
+			'media_save_failed',
+			$error->get_error_message(),
+			array( 'status' => $is_database_error ? 500 : 400 )
+		);
+	}
+
+	/**
+	 * Builds the error for an ID that names no attachment.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_Error The not found error.
+	 */
+	private function not_found_error(): WP_Error {
+		return new WP_Error(
+			'media_not_found',
+			__( 'The requested media was not found.' ),
+			array( 'status' => 404 )
+		);
+	}
+
+	/**
+	 * Builds the error for a deletion that failed or could not be confirmed.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_Error The delete failed error.
+	 */
+	private function delete_failed_error(): WP_Error {
+		return new WP_Error(
+			'media_delete_failed',
+			__( 'The attachment could not be deleted.' ),
+			array( 'status' => 500 )
 		);
 	}
 }

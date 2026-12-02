@@ -3,7 +3,8 @@
 declare( strict_types=1 );
 
 /**
- * Base test case for the media abilities: core/media-query.
+ * Base test case for the media abilities: core/media-query, core/media-upload,
+ * core/media-update and core/media-delete.
  *
  * @package WordPress
  * @subpackage Abilities API
@@ -27,7 +28,7 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	 *
 	 * @var list<string>
 	 */
-	protected const MEDIA_ABILITIES = array( 'core/media-query' );
+	protected const MEDIA_ABILITIES = array( 'core/media-query', 'core/media-upload', 'core/media-update', 'core/media-delete' );
 
 	/**
 	 * The top-level keys of an item with the default fields.
@@ -91,20 +92,26 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	 * @var array<string, array<string, bool>>
 	 */
 	protected const ROLES = array(
-		'mdt_uploader'       => array(
+		'mdt_uploader'              => array(
 			'read'         => true,
 			'upload_files' => true,
 		),
-		'mdt_other_editor'   => array(
+		'mdt_other_editor'          => array(
 			'read'               => true,
 			'edit_others_posts'  => true,
 			'edit_private_posts' => true,
 		),
-		'mdt_private_reader' => array(
+		'mdt_other_editor_uploader' => array(
+			'read'               => true,
+			'upload_files'       => true,
+			'edit_others_posts'  => true,
+			'edit_private_posts' => true,
+		),
+		'mdt_private_reader'        => array(
 			'read'               => true,
 			'read_private_posts' => true,
 		),
-		'mdt_no_caps'        => array(),
+		'mdt_no_caps'               => array(),
 	);
 
 	/**
@@ -140,16 +147,17 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 		}
 
 		self::$user_ids = array(
-			'administrator'        => $factory->user->create( array( 'role' => 'administrator' ) ),
-			'editor'               => $factory->user->create( array( 'role' => 'editor' ) ),
-			'author'               => $factory->user->create( array( 'role' => 'author' ) ),
-			'author_without_posts' => $factory->user->create( array( 'role' => 'author' ) ),
-			'contributor'          => $factory->user->create( array( 'role' => 'contributor' ) ),
-			'subscriber'           => $factory->user->create( array( 'role' => 'subscriber' ) ),
-			'uploader'             => $factory->user->create( array( 'role' => 'mdt_uploader' ) ),
-			'other_editor'         => $factory->user->create( array( 'role' => 'mdt_other_editor' ) ),
-			'private_reader'       => $factory->user->create( array( 'role' => 'mdt_private_reader' ) ),
-			'no_caps'              => $factory->user->create( array( 'role' => 'mdt_no_caps' ) ),
+			'administrator'         => $factory->user->create( array( 'role' => 'administrator' ) ),
+			'editor'                => $factory->user->create( array( 'role' => 'editor' ) ),
+			'author'                => $factory->user->create( array( 'role' => 'author' ) ),
+			'author_without_posts'  => $factory->user->create( array( 'role' => 'author' ) ),
+			'contributor'           => $factory->user->create( array( 'role' => 'contributor' ) ),
+			'subscriber'            => $factory->user->create( array( 'role' => 'subscriber' ) ),
+			'uploader'              => $factory->user->create( array( 'role' => 'mdt_uploader' ) ),
+			'other_editor'          => $factory->user->create( array( 'role' => 'mdt_other_editor' ) ),
+			'other_editor_uploader' => $factory->user->create( array( 'role' => 'mdt_other_editor_uploader' ) ),
+			'private_reader'        => $factory->user->create( array( 'role' => 'mdt_private_reader' ) ),
+			'no_caps'               => $factory->user->create( array( 'role' => 'mdt_no_caps' ) ),
 		);
 
 		$posts = array(
@@ -174,6 +182,22 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 					'post_status' => 'private',
 				)
 			),
+			'author_post'  => $factory->post->create(
+				array(
+					'post_author' => self::$user_ids['author'],
+					'post_status' => 'publish',
+					'post_date'   => '2021-07-20 10:00:00',
+				)
+			),
+		);
+
+		$posts['revision'] = $factory->post->create(
+			array(
+				'post_type'   => 'revision',
+				'post_status' => 'inherit',
+				'post_parent' => $posts['post'],
+				'post_author' => self::$user_ids['editor'],
+			)
 		);
 
 		$attachments = array(
@@ -249,11 +273,15 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	 * @since 7.3.0
 	 */
 	public function tear_down(): void {
+		global $wpdb;
+
 		$this->unregister_media_abilities();
 
 		if ( wp_has_ability_category( 'content' ) ) {
 			wp_unregister_ability_category( 'content' );
 		}
+
+		$wpdb->suppress_errors( false );
 
 		$this->remove_added_uploads();
 
@@ -288,6 +316,41 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 		global $wp_current_filter;
 		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Faking the action context to register within it.
 		( new WP_Abilities_Media() )->register();
+	}
+
+	/**
+	 * Registers the media abilities and returns the permission callback of the ability under
+	 * test.
+	 *
+	 * The callback calls private methods, so tests that reach the gate without the input
+	 * checks capture it from the registration arguments.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return callable The permission callback.
+	 */
+	protected function get_permission_callback(): callable {
+		$ability  = static::ABILITY;
+		$callback = null;
+
+		add_filter(
+			'wp_register_ability_args',
+			static function ( array $args, string $name ) use ( &$callback, $ability ): array {
+				if ( $ability === $name ) {
+					$callback = $args['permission_callback'];
+				}
+
+				return $args;
+			},
+			10,
+			2
+		);
+
+		$this->register_abilities();
+
+		$this->assertIsCallable( $callback, "The {$ability} ability should be registered with a permission callback." );
+
+		return $callback;
 	}
 
 	/**
@@ -329,6 +392,15 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Makes the permission callback of every ability pass.
+	 *
+	 * @since 7.3.0
+	 */
+	protected function force_permission(): void {
+		add_filter( 'wp_ability_permission_result', '__return_true' );
+	}
+
+	/**
 	 * Returns the callbacks hooked to a filter, keyed by priority.
 	 *
 	 * @since 7.3.0
@@ -340,6 +412,100 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 		global $wp_filter;
 
 		return isset( $wp_filter[ $hook_name ] ) ? $wp_filter[ $hook_name ]->callbacks : array();
+	}
+
+	/**
+	 * Grants a capability to every user.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $cap The capability.
+	 */
+	protected function grant_cap( string $cap ): void {
+		add_filter(
+			'map_meta_cap',
+			static function ( array $caps, string $requested ) use ( $cap ): array {
+				return $cap === $requested ? array( 'exist' ) : $caps;
+			},
+			10,
+			2
+		);
+	}
+
+	/**
+	 * Makes every save of a post fail, as an empty post or with a database error.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $database_error Whether the save fails with a database error.
+	 */
+	protected function make_saves_fail( bool $database_error ): void {
+		global $wpdb;
+
+		if ( ! $database_error ) {
+			add_filter( 'wp_insert_post_empty_content', '__return_true' );
+			return;
+		}
+
+		$wpdb->suppress_errors( true );
+
+		add_filter(
+			'query',
+			static function ( string $query ) use ( $wpdb ): string {
+				if ( preg_match( '/^\s*(INSERT\s+INTO|UPDATE)\s+`?' . preg_quote( $wpdb->posts, '/' ) . '`?\s/i', $query ) ) {
+					return str_replace( $wpdb->posts, $wpdb->prefix . 'mdt_missing_table', $query );
+				}
+
+				return $query;
+			}
+		);
+	}
+
+	/**
+	 * Returns the files under the uploads folder, sorted.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return list<string> The file paths.
+	 */
+	protected function list_upload_files(): array {
+		$basedir = wp_upload_dir()['basedir'];
+
+		if ( ! is_dir( $basedir ) ) {
+			return array();
+		}
+
+		$files = $this->files_in_dir( $basedir );
+		sort( $files );
+
+		return $files;
+	}
+
+	/**
+	 * Takes a snapshot of the stored media: the number of posts per type and status, the
+	 * number of meta rows, the files under the uploads folder and, when a post is given, the
+	 * row and meta of that post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int|null $post_id Optional. The post ID. Default null.
+	 * @return array<string, mixed> The snapshot.
+	 */
+	protected function snapshot( ?int $post_id = null ): array {
+		global $wpdb;
+
+		$snapshot = array(
+			'posts' => $wpdb->get_results( "SELECT post_type, post_status, COUNT(*) AS total FROM {$wpdb->posts} GROUP BY post_type, post_status ORDER BY post_type, post_status", ARRAY_A ),
+			'meta'  => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta}" ),
+			'files' => $this->list_upload_files(),
+		);
+
+		if ( null !== $post_id ) {
+			$snapshot['post']      = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d", $post_id ), ARRAY_A );
+			$snapshot['post_meta'] = $wpdb->get_results( $wpdb->prepare( "SELECT meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d ORDER BY meta_id", $post_id ), ARRAY_A );
+		}
+
+		return $snapshot;
 	}
 
 	/**
@@ -423,6 +589,19 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Asserts that a result is the not-found error.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed  $result  The ability result.
+	 * @param string $context What the call was, for the assertion messages.
+	 */
+	protected function assert_not_found( $result, string $context ): void {
+		$this->assert_error( $result, 'media_not_found', 404, $context );
+		$this->assertSame( 'The requested media was not found.', $result->get_error_message(), "{$context}: the message should be the not-found message." );
+	}
+
+	/**
 	 * Asserts that a value is an empty object.
 	 *
 	 * @since 7.3.0
@@ -483,6 +662,35 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Asserts the schema of the attributes upload and update take.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed        $schema The `data` schema.
+	 * @param list<string> $before The property names in front of the attributes.
+	 */
+	protected function assert_attributes_schema( $schema, array $before ): void {
+		$names = array_merge( $before, array( 'title', 'caption', 'description', 'alt_text', 'slug', 'date', 'author', 'post' ) );
+
+		$this->assert_object_schema( $schema, $before, $names, 'The data schema' );
+		$this->assertSame( 1, $schema['properties']['author']['minimum'] ?? null, 'The author should be at least 1.' );
+		$this->assertSame( 0, $schema['properties']['post']['minimum'] ?? null, 'The post should be at least 0.' );
+		$this->assertSame( 1, $schema['properties']['date']['minProperties'] ?? null, 'The date should need site or gmt.' );
+	}
+
+	/**
+	 * Asserts the schema of a `where` that names one attachment by ID.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $schema The schema.
+	 */
+	protected function assert_where_id_schema( $schema ): void {
+		$this->assert_object_schema( $schema, array( 'id' ), array( 'id' ), 'The where schema' );
+		$this->assertSame( 1, $schema['properties']['id']['minimum'] ?? null, 'The ID should be at least 1.' );
+	}
+
+	/**
 	 * Asserts the registration of the ability under test: label, category, `public` meta and
 	 * annotations.
 	 *
@@ -507,5 +715,114 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 		$this->assertSame( $read_only, $annotations['readonly'] ?? null, 'The readonly annotation should match.' );
 		$this->assertSame( $destructive, $annotations['destructive'] ?? null, 'The destructive annotation should match.' );
 		$this->assertSame( $idempotent, $annotations['idempotent'] ?? null, 'The idempotent annotation should match.' );
+	}
+
+	/**
+	 * Returns authors the author may not set.
+	 *
+	 * @return array<string, array{author: string}> The authors, as fixture names.
+	 */
+	public static function data_other_authors(): array {
+		return array(
+			'another user' => array( 'editor' ),
+			'missing user' => array( 'missing' ),
+		);
+	}
+
+	/**
+	 * Returns dates, with the stored local and GMT dates in New York in winter.
+	 *
+	 * @return array<string, array{date: array<string, string>, local: string, gmt: string}> The cases.
+	 */
+	public static function data_dates(): array {
+		return array(
+			'site date' => array( array( 'site' => '2099-01-15T10:00:00' ), '2099-01-15 10:00:00', '2099-01-15 15:00:00' ),
+			'GMT date'  => array( array( 'gmt' => '2099-01-15T15:00:00' ), '2099-01-15 10:00:00', '2099-01-15 15:00:00' ),
+			'both'      => array(
+				array(
+					'site' => '2099-01-15T10:00:00',
+					'gmt'  => '2099-01-20T00:00:00',
+				),
+				'2099-01-15 10:00:00',
+				'2099-01-15 15:00:00',
+			),
+		);
+	}
+
+	/**
+	 * Returns save failures with the status of their error.
+	 *
+	 * @return array<string, array{database_error: bool, status: int}> The cases.
+	 */
+	public static function data_save_failures(): array {
+		return array(
+			'empty post'     => array( false, 400 ),
+			'database error' => array( true, 500 ),
+		);
+	}
+
+	/**
+	 * Returns callers who may upload media and edit an attachment of the author, with whether
+	 * their markup is kept. On single site the editor has `unfiltered_html`; on multisite only
+	 * a super admin has it.
+	 *
+	 * @return array<string, array{role: string, kept: bool, super_admin?: bool}> The cases.
+	 */
+	public static function data_markup_roles(): array {
+		if ( is_multisite() ) {
+			return array(
+				'editor'      => array( 'editor', false ),
+				'author'      => array( 'author', false ),
+				'super admin' => array( 'administrator', true, true ),
+			);
+		}
+
+		return array(
+			'editor' => array( 'editor', true ),
+			'author' => array( 'author', false ),
+		);
+	}
+
+	/**
+	 * Returns texts that hold backslashes.
+	 *
+	 * @return array<string, array{text: string}> The texts.
+	 */
+	public static function data_texts_with_backslashes(): array {
+		return array(
+			'single backslashes' => array( 'C:\\mdt\\x' ),
+			'double backslash'   => array( 'a\\\\b' ),
+		);
+	}
+
+	/**
+	 * Returns parents of a type that cannot hold attachments. Both belong to the editor, so
+	 * the author may not edit them.
+	 *
+	 * @return array<string, array{post: string}> The posts, as fixture names.
+	 */
+	public static function data_parents_of_an_invalid_type(): array {
+		return array(
+			'revision'   => array( 'revision' ),
+			'attachment' => array( 'editor_image' ),
+		);
+	}
+
+	/**
+	 * Returns attributes outside the input schema.
+	 *
+	 * @return array<string, array{data: array<string, mixed>}> The attributes.
+	 */
+	public static function data_attributes_outside_the_schema(): array {
+		return array(
+			'author of zero'     => array( array( 'author' => 0 ) ),
+			'negative author'    => array( array( 'author' => -1 ) ),
+			'negative post'      => array( array( 'post' => -1 ) ),
+			'empty date'         => array( array( 'date' => array() ) ),
+			'ID key'             => array( array( 'ID' => 1 ) ),
+			'status key'         => array( array( 'status' => 'private' ) ),
+			'post_mime_type key' => array( array( 'post_mime_type' => 'text/html' ) ),
+			'meta_input key'     => array( array( 'meta_input' => array( 'mdt_key' => 'value' ) ) ),
+		);
 	}
 }
