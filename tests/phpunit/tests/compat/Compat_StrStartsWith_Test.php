@@ -3,30 +3,30 @@
 /**
  * @group compat
  *
- * @covers ::str_ends_with
+ * @covers ::str_starts_with
  */
-class Tests_Compat_StrEndsWith extends WP_UnitTestCase {
+class Compat_StrStartsWith_Test extends WP_UnitTestCase {
 
 	/**
-	 * Test that str_ends_with() is always available (either from PHP or WP).
+	 * Test that str_starts_with() is always available (either from PHP or WP).
 	 *
 	 * @ticket 54377
 	 */
-	public function test_str_ends_with_availability() {
-		$this->assertTrue( function_exists( 'str_ends_with' ) );
+	public function test_str_starts_with_availability() {
+		$this->assertTrue( function_exists( 'str_starts_with' ) );
 	}
 
 	/**
-	 * @dataProvider data_str_ends_with
+	 * @dataProvider data_str_starts_with
 	 *
 	 * @ticket 54377
 	 *
-	 * @param bool   $expected Whether or not `$haystack` is expected to end with `$needle`.
+	 * @param bool   $expected Whether or not `$haystack` is expected to start with `$needle`.
 	 * @param string $haystack The string to search in.
-	 * @param string $needle   The substring to search for at the end of `$haystack`.
+	 * @param string $needle   The substring to search for at the start of `$haystack`.
 	 */
-	public function test_str_ends_with( $expected, $haystack, $needle ) {
-		$this->assertSame( $expected, str_ends_with( $haystack, $needle ) );
+	public function test_str_starts_with( $expected, $haystack, $needle ) {
+		$this->assertSame( $expected, str_starts_with( $haystack, $needle ) );
 	}
 
 	/**
@@ -34,7 +34,7 @@ class Tests_Compat_StrEndsWith extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public static function data_str_ends_with() {
+	public static function data_str_starts_with() {
 		return array(
 			'empty needle'              => array(
 				'expected' => true,
@@ -53,55 +53,59 @@ class Tests_Compat_StrEndsWith extends WP_UnitTestCase {
 			),
 			'lowercase'                 => array(
 				'expected' => true,
-				'haystack' => 'This is a test',
-				'needle'   => 'test',
+				'haystack' => 'this is a test',
+				'needle'   => 'this',
 			),
 			'uppercase'                 => array(
 				'expected' => true,
-				'haystack' => 'This is a TEST',
-				'needle'   => 'TEST',
+				'haystack' => 'THIS is a TEST',
+				'needle'   => 'THIS',
 			),
 			'first letter uppercase'    => array(
 				'expected' => true,
 				'haystack' => 'This is a Test',
-				'needle'   => 'Test',
+				'needle'   => 'This',
+			),
+			'case mismatch'             => array(
+				'expected' => false,
+				'haystack' => 'This is a test',
+				'needle'   => 'this',
 			),
 			'camelCase'                 => array(
 				'expected' => true,
-				'haystack' => 'This is a camelCase',
+				'haystack' => 'camelCase is the start',
 				'needle'   => 'camelCase',
 			),
 			'null'                      => array(
 				'expected' => true,
-				'haystack' => 'This is a null \x00test',
-				'needle'   => '\x00test',
+				'haystack' => 'This\x00is a null test ',
+				'needle'   => 'This\x00is',
 			),
 			'trademark'                 => array(
 				'expected' => true,
-				'haystack' => 'This is a trademark\x2122',
+				'haystack' => 'trademark\x2122 is a null test ',
 				'needle'   => 'trademark\x2122',
 			),
 			'not camelCase'             => array(
 				'expected' => false,
-				'haystack' => 'This is a cammelcase',
+				'haystack' => ' cammelcase is the start',
 				'needle'   => 'cammelCase',
 			),
 			'missing'                   => array(
 				'expected' => false,
-				'haystack' => 'This is a cammelcase',
-				'needle'   => 'cammelCase',
+				'haystack' => 'This is a test',
+				'needle'   => 'camelCase',
 			),
-			'not end'                   => array(
+			'not start'                 => array(
 				'expected' => false,
 				'haystack' => 'This is a test extra',
 				'needle'   => 'test',
 			),
-			'extra space'               => array(
+			'extra_space'               => array(
 				'expected' => false,
-				'haystack' => 'This is a test ',
-				'needle'   => 'test',
+				'haystack' => ' This is a test',
+				'needle'   => 'This',
 			),
-
 		);
 	}
 }
