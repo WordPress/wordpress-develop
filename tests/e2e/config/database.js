@@ -683,6 +683,7 @@ async function createE2EConfig( localDir, developmentConfigFile, baseURL ) {
 		`define( 'UPLOADS', ${ phpString( E2E_UPLOADS ) } );`,
 		`define( 'WP_HOME', ${ phpString( e2eOrigin ) } );`,
 		`define( 'WP_SITEURL', ${ phpString( e2eOrigin ) } );`,
+		"define( 'WP_ENVIRONMENT_TYPE', 'local' );",
 		`define( 'WP_CACHE_KEY_SALT', ${ phpString( `e2e-${ randomUUID() }-` ) } );`,
 		...[
 			'AUTH_KEY',
@@ -1325,6 +1326,11 @@ async function setupE2EDatabase( baseURL ) {
 				'--admin_email=admin@example.com',
 				'--skip-email',
 			],
+			E2E_LOCAL_DIR,
+			E2E_CONFIG_FILE
+		);
+		wpCli(
+			[ 'rewrite', 'structure', '/%year%/%monthnum%/%postname%/' ],
 			E2E_LOCAL_DIR,
 			E2E_CONFIG_FILE
 		);

@@ -339,6 +339,16 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		true
 	);
 	assert.equal(
+		commands.some(
+			( args ) =>
+				args.includes( 'rewrite' ) &&
+				args.includes( 'structure' ) &&
+				args.includes( '/%year%/%monthnum%/%postname%/' ) &&
+				args.includes( '--path=/var/www/build-e2e' )
+		),
+		true
+	);
+	assert.equal(
 		await readFile( path.join( testRoot, 'wp-config.php' ), 'utf8' ),
 		"<?php\ndefine( 'DB_NAME', 'root_config_should_not_be_used' );\n$table_prefix = 'root_';\n"
 	);
@@ -369,6 +379,7 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 	assert.match( e2eConfig, /define\( 'UPLOADS', 'wp-content\/uploads-e2e' \);/ );
 	assert.match( e2eConfig, /define\( 'WP_HOME', 'http:\/\/localhost:8900' \);/ );
 	assert.match( e2eConfig, /define\( 'WP_SITEURL', 'http:\/\/localhost:8900' \);/ );
+	assert.match( e2eConfig, /define\( 'WP_ENVIRONMENT_TYPE', 'local' \);/ );
 	assert.match( e2eConfig, /define\( 'WP_CACHE_KEY_SALT', 'e2e-[0-9a-f-]+-' \);/ );
 	assert.doesNotMatch( e2eConfig, /define\(\s*['"]ABSPATH['"]/ );
 	assert.match(
