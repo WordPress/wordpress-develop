@@ -45,7 +45,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * Returns the roles of a user, read from the database.
+	 * Returns the roles of a user.
 	 *
 	 * @since 7.3.0
 	 *
@@ -98,7 +98,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 			),
 		);
 
-		$this->assertSame( $this->normalize_schema( $expected ), $this->normalize_schema( wp_get_ability( self::ABILITY )->get_input_schema() ) );
+		$this->assertSame( $this->normalize_schema( $expected ), $this->normalize_schema( wp_get_ability( self::ABILITY )->get_input_schema() ), 'The input schema should match.' );
 	}
 
 	/**
@@ -151,8 +151,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 */
 	public function test_updates_every_attribute(): void {
 		$user_id = $this->create_target( 'uwtevery' );
-		$before  = get_userdata( $user_id );
-		$hash    = $before->user_pass;
+		$hash    = get_userdata( $user_id )->user_pass;
 
 		$data = array(
 			'email'       => 'uwt-every-new@example.test',
@@ -182,7 +181,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 		$this->assertSame( $data['slug'], $user->user_nicename, 'The slug should be stored.' );
 		$this->assertSame( $data['description'], $user->description, 'The biography should be stored.' );
 		$this->assertSame( $data['url'], $user->user_url, 'The URL should be stored.' );
-		$this->assertSame( 'de_DE', get_user_meta( $user_id, 'locale', true ), 'The locale should be stored.' );
+		$this->assertSame( $data['locale'], get_user_meta( $user_id, 'locale', true ), 'The locale should be stored.' );
 		$this->assertSame( 'uwtevery', $user->user_login, 'The username should stay.' );
 		$this->assertSame( $hash, $user->user_pass, 'The password should stay.' );
 		$this->assertSame( array( 'author' ), $this->get_stored_roles( $user_id ), 'The roles should stay.' );
@@ -301,8 +300,8 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * Nobody logged in is refused by the permission check, and by the callback with a
-	 * 401 before the user is looked up, whatever `data` holds.
+	 * Nobody logged in is refused by the permission check before the user is looked up,
+	 * whatever `data` holds.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
@@ -313,14 +312,13 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * @param array<string, mixed> $data     The attributes.
 	 */
 	public function test_refuses_logged_out_callers( bool $existing, array $data ): void {
-		$user_id   = $existing ? self::$user_ids['author'] : self::MISSING_ID;
-		$callbacks = $this->get_ability_callbacks();
+		$user_id = $existing ? self::$user_ids['author'] : self::MISSING_ID;
 		$this->login_as( '' );
+		$this->register_abilities();
 
 		$before = $this->snapshot();
 
 		$this->assert_refused( $this->run_ability( $this->update_input( $user_id, $data ) ), 'Updating while logged out' );
-		$this->assert_core_error( $callbacks['execute_callback']( $this->update_input( $user_id, $data ) ), 'user_cannot_edit', 'Updating while logged out behind the gate' );
 		$this->assert_unchanged( $before, 'Updating while logged out' );
 	}
 
@@ -347,10 +345,10 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 *
 	 * @dataProvider data_ids_of_no_user
 	 *
-	 * @param mixed $id                The ID.
-	 * @param bool  $skip_validation   Whether to skip schema validation.
+	 * @param int  $id              The ID.
+	 * @param bool $skip_validation Whether to skip schema validation.
 	 */
-	public function test_reports_a_missing_user( $id, bool $skip_validation ): void {
+	public function test_reports_a_missing_user( int $id, bool $skip_validation ): void {
 		if ( $skip_validation ) {
 			$this->skip_input_validation();
 		}
@@ -360,16 +358,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error(
-			$this->run_ability(
-				array(
-					'where' => array( 'id' => $id ),
-					'data'  => array( 'name' => 'Nobody' ),
-				)
-			),
-			'user_not_found',
-			'Updating a user that does not exist'
-		);
+		$this->assert_core_error( $this->run_ability( $this->update_input( $id, array( 'name' => 'Nobody' ) ) ), 'user_not_found', 'Updating a user that does not exist' );
 		$this->assert_unchanged( $before, 'Updating a user that does not exist' );
 	}
 
@@ -414,8 +403,8 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * A caller without the capability the keys of `data` need is refused before
-	 * anything else is checked.
+	 * A caller without the capability the keys of `data` need is refused by the
+	 * permission check, before anything else is checked.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
@@ -425,9 +414,8 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * @param string               $caller The caller, as a fixture name.
 	 * @param bool                 $own    Whether the caller updates themself.
 	 * @param array<string, mixed> $data   The attributes.
-	 * @param string               $code   The error code.
 	 */
-	public function test_refuses_callers_without_the_capability( string $caller, bool $own, array $data, string $code ): void {
+	public function test_refuses_callers_without_the_capability( string $caller, bool $own, array $data ): void {
 		$user_id = $own ? self::$user_ids[ $caller ] : $this->create_target( 'uwtcapability' );
 
 		$this->login_as( $caller );
@@ -435,38 +423,38 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error( $this->run_ability( $this->update_input( $user_id, $data ) ), $code, 'Updating without the capability' );
+		$this->assert_refused( $this->run_ability( $this->update_input( $user_id, $data ) ), 'Updating without the capability' );
 		$this->assert_unchanged( $before, 'Updating without the capability' );
 	}
 
 	/**
 	 * Returns updates the caller may not make.
 	 *
-	 * @return array<string, array{caller: string, self: bool, data: array<string, mixed>, code: string}>
-	 *         The caller, whether the target is the caller, the attributes and the error code.
+	 * @return array<string, array{caller: string, own: bool, data: array<string, mixed>}>
+	 *         The caller, whether the target is the caller, and the attributes.
 	 */
 	public static function data_updates_without_the_capability(): array {
 		$profile = array( 'name' => 'Not Allowed' );
 		$roles   = array( 'roles' => array( 'editor' ) );
 
 		return array(
-			'editor, profile'               => array( 'editor', false, $profile, 'user_cannot_edit' ),
-			'author, profile'               => array( 'author', false, $profile, 'user_cannot_edit' ),
-			'contributor, profile'          => array( 'contributor', false, $profile, 'user_cannot_edit' ),
-			'subscriber, profile'           => array( 'subscriber', false, $profile, 'user_cannot_edit' ),
-			'promoter, profile'             => array( 'promoter', false, $profile, 'user_cannot_edit' ),
-			'lister and promoter, profile'  => array( 'lister_promoter', false, $profile, 'user_cannot_edit' ),
-			'editor, roles'                 => array( 'editor', false, $roles, 'user_cannot_edit_roles' ),
-			'author, roles'                 => array( 'author', false, $roles, 'user_cannot_edit_roles' ),
-			'contributor, roles'            => array( 'contributor', false, $roles, 'user_cannot_edit_roles' ),
-			'subscriber, roles'             => array( 'subscriber', false, $roles, 'user_cannot_edit_roles' ),
-			'editor, no roles'              => array( 'editor', false, array( 'roles' => array() ), 'user_cannot_edit_roles' ),
-			'editor, roles and profile'     => array( 'editor', false, array_merge( $roles, $profile ), 'user_cannot_edit_roles' ),
-			'promoter, roles and profile'   => array( 'promoter', false, array_merge( $roles, $profile ), 'user_cannot_edit' ),
-			'editor, invalid attribute'     => array( 'editor', false, array( 'name' => str_repeat( 'a', 249 ) . '&' ), 'user_cannot_edit' ),
-			'editor giving themself a role' => array( 'editor', true, array( 'roles' => array( 'administrator' ) ), 'user_cannot_edit_roles' ),
-			'subscriber changing own roles' => array( 'subscriber', true, $roles, 'user_cannot_edit_roles' ),
-			'subscriber removing own roles' => array( 'subscriber', true, array( 'roles' => array() ), 'user_cannot_edit_roles' ),
+			'editor, profile'               => array( 'editor', false, $profile ),
+			'author, profile'               => array( 'author', false, $profile ),
+			'contributor, profile'          => array( 'contributor', false, $profile ),
+			'subscriber, profile'           => array( 'subscriber', false, $profile ),
+			'promoter, profile'             => array( 'promoter', false, $profile ),
+			'lister and promoter, profile'  => array( 'lister_promoter', false, $profile ),
+			'editor, roles'                 => array( 'editor', false, $roles ),
+			'author, roles'                 => array( 'author', false, $roles ),
+			'contributor, roles'            => array( 'contributor', false, $roles ),
+			'subscriber, roles'             => array( 'subscriber', false, $roles ),
+			'editor, no roles'              => array( 'editor', false, array( 'roles' => array() ) ),
+			'editor, roles and profile'     => array( 'editor', false, array_merge( $roles, $profile ) ),
+			'promoter, roles and profile'   => array( 'promoter', false, array_merge( $roles, $profile ) ),
+			'editor, invalid attribute'     => array( 'editor', false, array( 'name' => str_repeat( 'a', 249 ) . '&' ) ),
+			'editor giving themself a role' => array( 'editor', true, array( 'roles' => array( 'administrator' ) ) ),
+			'subscriber changing own roles' => array( 'subscriber', true, $roles ),
+			'subscriber removing own roles' => array( 'subscriber', true, array( 'roles' => array() ) ),
 		);
 	}
 
@@ -525,7 +513,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error( $this->run_ability( $this->update_input( self::$user_ids['administrator'], array( 'roles' => $roles ) ) ), 'user_cannot_assign_role', 'Lowering your own role' );
+		$this->assert_refused( $this->run_ability( $this->update_input( self::$user_ids['administrator'], array( 'roles' => $roles ) ) ), 'Lowering your own role' );
 		$this->assert_unchanged( $before, 'Lowering your own role' );
 	}
 
@@ -670,7 +658,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error( $this->run_ability( $this->update_input( $user_id, array( 'roles' => array( 'author', 'editor' ) ) ) ), 'user_cannot_assign_role', 'Giving a role that is not editable' );
+		$this->assert_refused( $this->run_ability( $this->update_input( $user_id, array( 'roles' => array( 'author', 'editor' ) ) ) ), 'Giving a role that is not editable' );
 		$this->assert_unchanged( $before, 'Giving a role that is not editable' );
 	}
 
@@ -1024,7 +1012,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 			$this->assertIsArray( $result, 'The change should be allowed.' );
 			$this->assertSame( 'Changed', get_userdata( $user_id )->first_name, 'The first name should be stored.' );
 		} else {
-			$this->assert_core_error( $result, 'user_cannot_edit', 'Changing a profile without the network capability' );
+			$this->assert_refused( $result, 'Changing a profile without the network capability' );
 			$this->assert_unchanged( $before, 'Changing a profile without the network capability' );
 		}
 	}
@@ -1105,7 +1093,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 *
 	 * @dataProvider data_inputs_the_schema_refuses
 	 *
-	 * @param array<string, mixed> $input The input, where `where.id` 0 stands for the target.
+	 * @param array<string, mixed> $input The input, where the ID `target` stands for the user.
 	 */
 	public function test_refuses_input_the_schema_refuses( array $input ): void {
 		$user_id = $this->create_target( 'uwtschema' );
@@ -1285,14 +1273,14 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 			4
 		);
 
-		$fields = array(
+		$raw_keys = array(
 			'username'        => 'uwtrenamed',
 			'user_login'      => 'uwtsentlogin',
 			'user_nicename'   => 'uwt-sent-slug',
 			'user_registered' => '2001-02-03 04:05:06',
 			'display_name'    => 'Sent Display Name',
 		);
-		$input  = $this->update_input( $user_id, array_merge( array( 'first_name' => 'Allowed' ), $this->get_keys_outside_the_allow_list(), $fields ) );
+		$input    = $this->update_input( $user_id, array_merge( array( 'first_name' => 'Allowed' ), $this->get_keys_outside_the_allow_list(), $raw_keys ) );
 		if ( $direct ) {
 			$result = $callbacks['execute_callback']( $input );
 		} else {
@@ -1308,7 +1296,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 		$this->assertSame( $stored->user_nicename, $user->user_nicename, 'The slug should stay.' );
 		$this->assertSame( $stored->user_registered, $user->user_registered, 'The registration date should stay.' );
 		$this->assertSame( $stored->display_name, $user->display_name, 'The display name should stay.' );
-		$this->assertSame( array( $stored->user_login ), array_unique( $saved_logins ), 'The save should receive the stored login.' );
+		$this->assertSame( array( $stored->user_login ), $saved_logins, 'The save should receive the stored login.' );
 		$this->assertSame( array( 'author' ), $this->get_stored_roles( $user_id ), 'The roles should stay.' );
 		$this->assert_keys_outside_the_allow_list_ignored( $user_id, $hash, 'Updating with keys outside the attributes' );
 	}

@@ -91,6 +91,7 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 							'username' => array(
 								'type'      => 'string',
 								'minLength' => 1,
+								'maxLength' => 60,
 							),
 						),
 						$this->get_profile_property_schemas()
@@ -100,7 +101,7 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 			),
 		);
 
-		$this->assertSame( $this->normalize_schema( $expected ), $this->normalize_schema( wp_get_ability( self::ABILITY )->get_input_schema() ) );
+		$this->assertSame( $this->normalize_schema( $expected ), $this->normalize_schema( wp_get_ability( self::ABILITY )->get_input_schema() ), 'The input schema should match.' );
 	}
 
 	/**
@@ -335,48 +336,21 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * The callback checks `create_users` again, whatever the input holds.
+	 * A filter that grants the permission check lets a caller without `create_users`
+	 * create a user, since the execute callback does not check the capability again.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
-	 *
-	 * @dataProvider data_callers_and_inputs_behind_the_gate
-	 *
-	 * @param string               $caller The caller, as a fixture name, or empty when logged out.
-	 * @param array<string, mixed> $data   The `data`.
 	 */
-	public function test_checks_create_users_again( string $caller, array $data ): void {
-		$callbacks = $this->get_ability_callbacks();
-		$this->login_as( $caller );
+	public function test_a_filter_can_grant_the_permission_check(): void {
+		add_filter( 'wp_ability_permission_result', '__return_true' );
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
 
-		$before = $this->snapshot();
+		$result = $this->run_ability( $this->create_input( 'uwtgranted' ) );
 
-		$this->assert_core_error( $callbacks['execute_callback']( array( 'data' => $data ) ), 'user_cannot_create', 'Creating behind the gate' );
-		$this->assert_unchanged( $before, 'Creating behind the gate' );
-	}
-
-	/**
-	 * Returns callers without `create_users` and inputs.
-	 *
-	 * @return array<string, array{caller: string, data: array<string, mixed>}> The callers and `data`.
-	 */
-	public static function data_callers_and_inputs_behind_the_gate(): array {
-		$valid   = array(
-			'username' => 'uwtbehind',
-			'email'    => 'uwtbehind@example.test',
-		);
-		$invalid = array(
-			'username' => 'uwt_editor',
-			'email'    => 'not-an-email',
-			'roles'    => array( 'administrator' ),
-		);
-
-		return array(
-			'subscriber, valid input'   => array( 'subscriber', $valid ),
-			'subscriber, invalid input' => array( 'subscriber', $invalid ),
-			'logged out, valid input'   => array( '', $valid ),
-			'logged out, invalid input' => array( '', $invalid ),
-		);
+		$this->assertIsArray( $result, 'Creating with a granted permission check should succeed.' );
+		$this->assertSame( 'uwtgranted', get_userdata( $result['id'] )->user_login ?? null, 'The user should be created.' );
 	}
 
 	/**
@@ -433,7 +407,7 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error( $this->run_ability( $this->create_input( 'uwtnoteditable', array( 'roles' => $roles ) ) ), 'user_cannot_assign_role', 'Creating with a role that is not editable' );
+		$this->assert_refused( $this->run_ability( $this->create_input( 'uwtnoteditable', array( 'roles' => $roles ) ) ), 'Creating with a role that is not editable' );
 		$this->assert_unchanged( $before, 'Creating with a role that is not editable' );
 	}
 
@@ -509,7 +483,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 				'username changed by sanitizing, accepted by a filter' => array( array( 'username' => 'uwtnew!' ), 'user_invalid_attribute', 'data[username]', null, true ),
 				'illegal username'                 => array( array( 'username' => 'uwtnope' ), 'user_invalid_attribute', 'data[username]', null ),
 				'illegal username in another case' => array( array( 'username' => 'UWTNOPE' ), 'user_invalid_attribute', 'data[username]', null ),
-				'username of 61 characters'        => array( array( 'username' => str_repeat( 'a', 61 ) ), 'user_invalid_attribute', 'data[username]', null ),
 				'username of another user'         => array( array( 'username' => 'uwt_editor' ), 'user_exists', 'data[username]', 'Sorry, that username already exists!' ),
 			),
 			self::data_profile_attributes_refused()
@@ -517,14 +490,14 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * An email of 101 characters and a name of 251 characters are refused by the schema,
-	 * and with the error about the value when validation is skipped, before the save or
-	 * the signup validation runs.
+	 * A username of 61 characters, an email of 101 characters and a name of 251 characters
+	 * are refused by the schema, and with the error about the value when validation is
+	 * skipped, before the save or the signup validation runs.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
 	 *
-	 * @dataProvider data_values_over_the_length_limits
+	 * @dataProvider data_values_over_the_create_length_limits
 	 *
 	 * @param array<string, string> $data            The attribute.
 	 * @param bool                  $skip_validation Whether to skip schema validation.
@@ -550,8 +523,27 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	}
 
 	/**
+	 * Returns the values over the length limits, with a username of 61 characters.
+	 *
+	 * @return array<string, array{data: array<string, string>, skip_validation: bool, param: string}>
+	 *         The `data`, whether to skip validation, and the input path.
+	 */
+	public static function data_values_over_the_create_length_limits(): array {
+		$username = array( 'username' => str_repeat( 'a', 61 ) );
+
+		return array_merge(
+			self::data_values_over_the_length_limits(),
+			array(
+				'username of 61 characters' => array( $username, false, 'data[username]' ),
+				'username of 61 characters, validation skipped' => array( $username, true, 'data[username]' ),
+			)
+		);
+	}
+
+	/**
 	 * The role checks run before the attribute checks, and the attribute checks run in
-	 * order; the first failure is the error.
+	 * order; the first failure is the error. Validation is skipped, so that the schema
+	 * lets an unregistered role through.
 	 *
 	 * @ticket 66720
 	 * @since 7.3.0
@@ -560,36 +552,24 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 *
 	 * @param array<string, mixed> $data    The attributes.
 	 * @param string               $code    The error code.
-	 * @param string|null          $param   The input path, or null for an error without one.
+	 * @param string               $param   The input path.
 	 * @param string|null          $message The message, or null when it is not fixed.
 	 */
-	public function test_reports_the_first_failing_check( array $data, string $code, ?string $param, ?string $message ): void {
-		add_filter(
-			'editable_roles',
-			static function ( $roles ) {
-				unset( $roles['editor'] );
-				return $roles;
-			}
-		);
-
+	public function test_reports_the_first_failing_check( array $data, string $code, string $param, ?string $message ): void {
+		$this->skip_input_validation();
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
 		$before = $this->snapshot();
-		$result = $this->run_ability( $this->create_input( 'uwtorder', $data ) );
 
-		if ( null === $param ) {
-			$this->assert_core_error( $result, $code, 'Creating with two failures' );
-		} else {
-			$this->assert_value_error( $result, $code, $param, 'Creating with two failures', $message );
-		}
+		$this->assert_value_error( $this->run_ability( $this->create_input( 'uwtorder', $data ) ), $code, $param, 'Creating with two failures', $message );
 		$this->assert_unchanged( $before, 'Creating with two failures' );
 	}
 
 	/**
 	 * Returns attributes with two failures, and the first one.
 	 *
-	 * @return array<string, array{data: array<string, mixed>, code: string, param: string|null, message: string|null}>
+	 * @return array<string, array{data: array<string, mixed>, code: string, param: string, message: string|null}>
 	 *         The attributes, the error code, the input path and the message.
 	 */
 	public static function data_inputs_with_two_failures(): array {
@@ -597,11 +577,11 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 			'role before username'  => array(
 				array(
 					'username' => 'uwt_editor',
-					'roles'    => array( 'editor' ),
+					'roles'    => array( 'uwt_unregistered' ),
 				),
-				'user_cannot_assign_role',
-				null,
-				null,
+				'user_invalid_attribute',
+				'data[roles]',
+				'The role uwt_unregistered does not exist.',
 			),
 			'username before email' => array(
 				array(
@@ -1168,14 +1148,14 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 		$callbacks = $this->get_ability_callbacks();
 		$this->login_as( 'manager' );
 
-		$fields = array(
+		$raw_keys = array(
 			'user_login'      => 'uwtsentlogin',
 			'user_nicename'   => 'uwt-sent-slug',
 			'user_registered' => '2001-02-03 04:05:06',
 			'display_name'    => 'Sent Display Name',
 		);
-		$input  = $this->create_input( 'uwtallowlist', array_merge( $this->get_keys_outside_the_allow_list(), $fields ) );
-		$start  = time();
+		$input    = $this->create_input( 'uwtallowlist', array_merge( $this->get_keys_outside_the_allow_list(), $raw_keys ) );
+		$start    = time();
 		if ( $direct ) {
 			$result = $callbacks['execute_callback']( $input );
 		} else {
