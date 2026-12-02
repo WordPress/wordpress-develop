@@ -6198,7 +6198,7 @@ function wp_encode_emoji( $content ) {
  * unrepresentable characters with their character-reference equivalents.
  *
  * Because WordPress only supports charsets compatible in the ASCII range,
- * this function will return a common-demoninator for unrecognized encodings
+ * this function will return a common denominator for unrecognized encodings
  * as the ASCII-safe escaping of the input HTML.
  *
  * In the future this function may perform conversion differently in certain
@@ -6227,7 +6227,7 @@ function wp_encode_emoji( $content ) {
  *
  * Future improvement would scan through the HTML using the HTML API and make
  * semantic substitutions where appropriate. For example, JavaScript, JSON,
- * and JSON attributes in block deloimiters should use JavaScript Unicode
+ * and JSON attributes in block delimiters should use JavaScript Unicode
  * escaping, CSS should use CSS Unicode escaping, CDATA sections should be
  * split apart and escaped, while other syntax tokens will not be able to
  * be properly escaped.
