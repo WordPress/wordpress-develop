@@ -231,7 +231,7 @@ final class WP_Abilities_Content {
 			return $int >= $min ? $int : null;
 		}
 
-		if ( ! is_scalar( $value ) || ! rest_is_integer( $value ) ) {
+		if ( ! rest_is_integer( $value ) ) {
 			return null;
 		}
 
@@ -303,9 +303,22 @@ final class WP_Abilities_Content {
 	 * @return bool True if the status may be queried.
 	 */
 	private function can_query_status( string $status, WP_Post_Type $post_type_object ): bool {
-		$edit_posts = $post_type_object->cap->edit_posts;
+		return in_array( $status, array( 'publish', 'private' ), true ) || is_post_status_viewable( $status ) || $this->current_user_can_for_post_type( $post_type_object, 'edit_posts' );
+	}
 
-		return in_array( $status, array( 'publish', 'private' ), true ) || is_post_status_viewable( $status ) || ( is_string( $edit_posts ) && current_user_can( $edit_posts ) );
+	/**
+	 * Checks whether the current user has a capability of a post type, such as `edit_posts`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post_Type $post_type_object The post type.
+	 * @param string       $capability       The name of the capability in the post type's `cap` object.
+	 * @return bool Whether the current user has the capability.
+	 */
+	private function current_user_can_for_post_type( WP_Post_Type $post_type_object, string $capability ): bool {
+		$cap = $post_type_object->cap->$capability ?? null;
+
+		return is_string( $cap ) && current_user_can( $cap );
 	}
 
 	/**
@@ -592,8 +605,7 @@ final class WP_Abilities_Content {
 		$lists_posts = null !== $ids || null !== $slugs;
 		$per_page    = $this->normalize_per_page( $pagination, $lists_posts );
 
-		$prime_post_caches  = $this->should_prime_post_caches( $fields );
-		$read_private_posts = $post_type_object->cap->read_private_posts;
+		$prime_post_caches = $this->should_prime_post_caches( $fields );
 
 		/*
 		 * `orderby` is left unset, which orders by `post_date` descending, matching the
@@ -609,7 +621,7 @@ final class WP_Abilities_Content {
 			'post_status'            => $this->normalize_statuses( $statuses, $post_type_object, $lists_posts ),
 			'posts_per_page'         => $per_page,
 			'paged'                  => $page,
-			'perm'                   => is_string( $read_private_posts ) && current_user_can( $read_private_posts ) ? '' : 'readable',
+			'perm'                   => $this->current_user_can_for_post_type( $post_type_object, 'read_private_posts' ) ? '' : 'readable',
 			'ignore_sticky_posts'    => true,
 			'update_post_meta_cache' => $prime_post_caches,
 			'update_post_term_cache' => $prime_post_caches,
@@ -1127,8 +1139,7 @@ final class WP_Abilities_Content {
 		foreach ( $this->get_post_properties() as $name => $schema ) {
 			$paths[] = $name;
 
-			$sub_schemas = $schema['properties'] ?? array();
-			foreach ( is_array( $sub_schemas ) ? array_keys( $sub_schemas ) : array() as $sub_field ) {
+			foreach ( array_keys( (array) ( $schema['properties'] ?? array() ) ) as $sub_field ) {
 				$paths[] = "{$name}.{$sub_field}";
 			}
 		}
@@ -1405,7 +1416,7 @@ final class WP_Abilities_Content {
 		 * instance can be removed again.
 		 */
 		$allow_password_content = function ( $required, $checked_post ): bool {
-			return $this->allow_password_content( (bool) $required, $checked_post instanceof WP_Post ? $checked_post : null );
+			return $this->allow_password_content( $required, $checked_post );
 		};
 
 		/*
@@ -1555,8 +1566,8 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.2.0
 	 *
-	 * @param bool         $required Whether the post currently requires a password.
-	 * @param WP_Post|null $post     The post being checked, or null if no post is found.
+	 * @param mixed $required Whether the post currently requires a password.
+	 * @param mixed $post     The post being checked, or null if no post is found.
 	 * @return bool Whether the post still requires a password.
 	 */
 	private function allow_password_content( $required, $post ): bool {
@@ -1703,6 +1714,8 @@ final class WP_Abilities_Content {
 	 * @param bool                 $the_post_fired   Whether the `the_post` action had fired before the ability set up the post.
 	 */
 	private function restore_post_context( array $previous_context, bool $the_post_fired ): void {
+		global $wp_actions;
+
 		$previous_post = $previous_context['post'] ?? null;
 
 		/*
@@ -1742,8 +1755,6 @@ final class WP_Abilities_Content {
 			 * or a post was set, the count is left alone.
 			 */
 			if ( ! $previous_post instanceof WP_Post && ! $the_post_fired ) {
-				global $wp_actions;
-
 				unset( $wp_actions['the_post'] );
 			}
 		}
