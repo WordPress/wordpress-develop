@@ -154,6 +154,75 @@ class Tests_Kses extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensures that text following an incomplete token is kept as escaped text
+	 * instead of being silently dropped.
+	 *
+	 * @ticket 66895
+	 *
+	 * @dataProvider data_wp_kses_incomplete_token_input
+	 *
+	 * @param string $input    Process this HTML.
+	 * @param string $expected Expected sanitized output.
+	 */
+	public function test_wp_kses_keeps_text_after_incomplete_token( string $input, string $expected ): void {
+		$this->assertSame( $expected, wp_kses_data( $input ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_wp_kses_incomplete_token_input(): array {
+		return array(
+			'Unclosed SCRIPT'            => array(
+				'I added the <script> tag to header.php and it worked. Thanks for the guide!',
+				'I added the &lt;script&gt; tag to header.php and it worked. Thanks for the guide!',
+			),
+			'Unclosed TEXTAREA'          => array(
+				'The <textarea> element holds the rest of this sentence.',
+				'The &lt;textarea&gt; element holds the rest of this sentence.',
+			),
+			'Unclosed TITLE'             => array(
+				'Use the <title> element for SEO. Second sentence must survive.',
+				'Use the &lt;title&gt; element for SEO. Second sentence must survive.',
+			),
+			'Unclosed STYLE'             => array(
+				'Put <style> in the head. More text.',
+				'Put &lt;style&gt; in the head. More text.',
+			),
+			'Unclosed comment opener'    => array(
+				'<!-- not a comment, the rest of this comment matters',
+				'&lt;!-- not a comment, the rest of this comment matters',
+			),
+			'Incomplete tag'             => array(
+				'Is a<b true? Yes, and this part matters.',
+				'Is a&lt;b true? Yes, and this part matters.',
+			),
+			'Trailing less-than sign'    => array(
+				'trailing <',
+				'trailing &lt;',
+			),
+			'Complete then unclosed'     => array(
+				'ok <b>bold</b> and <script>alert(1)</script> then <script>alert(2) rest <b>x</b>',
+				'ok <b>bold</b> and  then &lt;script&gt;alert(2) rest &lt;b&gt;x&lt;/b&gt;',
+			),
+			'Markup is never kept'       => array(
+				'hi <script>alert(1)//<img src=x onerror=alert(2)>',
+				'hi &lt;script&gt;alert(1)//&lt;img src=x onerror=alert(2)&gt;',
+			),
+			'Character references'       => array(
+				'Tom &amp; Jerry <style>p{} &lt; 3',
+				'Tom &amp; Jerry &lt;style&gt;p{} &lt; 3',
+			),
+			'Block delimiter is escaped' => array(
+				'a <script> <!-- wp:paragraph -->',
+				'a &lt;script&gt; &lt;!-- wp:paragraph --&gt;',
+			),
+		);
+	}
+
+	/**
 	 * Test video tag.
 	 *
 	 * @ticket 50167
@@ -509,6 +578,9 @@ EOF;
 					break;
 				case 'Filter Evasion 2':
 					$this->assertEqualHTML( '\'&gt;" SRC="http://ha.ckers.org/xss.js"&gt;', $result );
+					break;
+				case 'Protocol resolution in script tags':
+					$this->assertEqualHTML( '&lt;SCRIPT SRC=//ha.ckers.org/.j&gt;', $result );
 					break;
 				default:
 					$this->fail( 'KSES failed on ' . $attack->name . ': ' . $result );
