@@ -384,7 +384,7 @@ class WP_Http {
 						);
 
 						// The hook may have changed the URL.
-						if ( ! self::is_requests_url( $request_url ) ) {
+						if ( ! self::is_requests_url( $request_url ) ) { // @phpstan-ignore booleanNot.alwaysFalse (The hook receives the URL by reference.)
 							$results[ $id ] = new WpOrg\Requests\Exception( 'Only HTTP(S) requests are handled.', 'nonhttp', $request_url );
 							continue;
 						}
@@ -544,7 +544,7 @@ class WP_Http {
 				if ( isset( $options['verify'] ) ) {
 					if ( false === $options['verify'] ) {
 						curl_setopt( $handle, CURLOPT_SSL_VERIFYHOST, 0 );
-						curl_setopt( $handle, CURLOPT_SSL_VERIFYPEER, 0 );
+						curl_setopt( $handle, CURLOPT_SSL_VERIFYPEER, false );
 					} elseif ( is_string( $options['verify'] ) ) {
 						curl_setopt( $handle, CURLOPT_CAINFO, $options['verify'] );
 					}
