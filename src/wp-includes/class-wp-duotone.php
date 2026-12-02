@@ -153,9 +153,9 @@ class WP_Duotone {
 	 *
 	 * Direct port of colord's clamp function.
 	 *
-	 * @since 6.3.0
-	 *
 	 * @internal
+	 *
+	 * @since 6.3.0
 	 *
 	 * @link https://github.com/omgovich/colord/blob/3f859e03b0ca622eb15480f611371a0f15c9427f/src/helpers.ts#L23 Sourced from colord.
 	 *
@@ -173,9 +173,9 @@ class WP_Duotone {
 	 *
 	 * Direct port of colord's clampHue function.
 	 *
-	 * @since 6.3.0
-	 *
 	 * @internal
+	 *
+	 * @since 6.3.0
 	 *
 	 * @link https://github.com/omgovich/colord/blob/3f859e03b0ca622eb15480f611371a0f15c9427f/src/helpers.ts#L32 Sourced from colord.
 	 *
@@ -192,9 +192,9 @@ class WP_Duotone {
 	 *
 	 * Direct port of colord's parseHue function.
 	 *
-	 * @since 6.3.0
-	 *
 	 * @internal
+	 *
+	 * @since 6.3.0
 	 *
 	 * @link https://github.com/omgovich/colord/blob/3f859e03b0ca622eb15480f611371a0f15c9427f/src/helpers.ts#L40 Sourced from colord.
 	 *
@@ -219,9 +219,9 @@ class WP_Duotone {
 	 *
 	 * Direct port of colord's parseHex function.
 	 *
-	 * @since 6.3.0
-	 *
 	 * @internal
+	 *
+	 * @since 6.3.0
 	 *
 	 * @link https://github.com/omgovich/colord/blob/3f859e03b0ca622eb15480f611371a0f15c9427f/src/colorModels/hex.ts#L8 Sourced from colord.
 	 *
@@ -267,9 +267,9 @@ class WP_Duotone {
 	 *
 	 * Direct port of colord's clampRgba function.
 	 *
-	 * @since 6.3.0
-	 *
 	 * @internal
+	 *
+	 * @since 6.3.0
 	 *
 	 * @link https://github.com/omgovich/colord/blob/3f859e03b0ca622eb15480f611371a0f15c9427f/src/colorModels/rgb.ts#L5 Sourced from colord.
 	 *
@@ -290,9 +290,9 @@ class WP_Duotone {
 	 *
 	 * Direct port of colord's parseRgbaString function.
 	 *
-	 * @since 6.3.0
-	 *
 	 * @internal
+	 *
+	 * @since 6.3.0
 	 *
 	 * @link https://github.com/omgovich/colord/blob/3f859e03b0ca622eb15480f611371a0f15c9427f/src/colorModels/rgbString.ts#L18 Sourced from colord.
 	 *
@@ -347,9 +347,9 @@ class WP_Duotone {
 	 *
 	 * Direct port of colord's clampHsla function.
 	 *
-	 * @since 6.3.0
-	 *
 	 * @internal
+	 *
+	 * @since 6.3.0
 	 *
 	 * @link https://github.com/omgovich/colord/blob/3f859e03b0ca622eb15480f611371a0f15c9427f/src/colorModels/hsl.ts#L6 Sourced from colord.
 	 *
@@ -370,9 +370,9 @@ class WP_Duotone {
 	 *
 	 * Direct port of colord's hsvaToRgba function.
 	 *
-	 * @since 6.3.0
-	 *
 	 * @internal
+	 *
+	 * @since 6.3.0
 	 *
 	 * @link https://github.com/omgovich/colord/blob/3f859e03b0ca622eb15480f611371a0f15c9427f/src/colorModels/hsv.ts#L52 Sourced from colord.
 	 *
@@ -404,9 +404,9 @@ class WP_Duotone {
 	 *
 	 * Direct port of colord's hslaToHsva function.
 	 *
-	 * @since 6.3.0
-	 *
 	 * @internal
+	 *
+	 * @since 6.3.0
 	 *
 	 * @link https://github.com/omgovich/colord/blob/3f859e03b0ca622eb15480f611371a0f15c9427f/src/colorModels/hsl.ts#L33 Sourced from colord.
 	 *
@@ -434,9 +434,9 @@ class WP_Duotone {
 	 *
 	 * Direct port of colord's hslaToRgba function.
 	 *
-	 * @since 6.3.0
-	 *
 	 * @internal
+	 *
+	 * @since 6.3.0
 	 *
 	 * @link https://github.com/omgovich/colord/blob/3f859e03b0ca622eb15480f611371a0f15c9427f/src/colorModels/hsl.ts#L55 Sourced from colord.
 	 *
@@ -452,9 +452,9 @@ class WP_Duotone {
 	 *
 	 * Direct port of colord's parseHslaString function.
 	 *
-	 * @since 6.3.0
-	 *
 	 * @internal
+	 *
+	 * @since 6.3.0
 	 *
 	 * @link https://github.com/omgovich/colord/blob/3f859e03b0ca622eb15480f611371a0f15c9427f/src/colorModels/hslString.ts#L17 Sourced from colord.
 	 *
@@ -508,9 +508,9 @@ class WP_Duotone {
 	 * Direct port of colord's parse function simplified for our use case. This
 	 * version only supports string parsing and only returns RGBA values.
 	 *
-	 * @since 6.3.0
-	 *
 	 * @internal
+	 *
+	 * @since 6.3.0
 	 *
 	 * @link https://github.com/omgovich/colord/blob/3f859e03b0ca622eb15480f611371a0f15c9427f/src/parse.ts#L37 Sourced from colord.
 	 *
