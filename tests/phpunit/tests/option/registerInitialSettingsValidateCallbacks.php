@@ -90,6 +90,7 @@ class Tests_Option_RegisterInitialSettingsValidateCallbacks extends WP_UnitTestC
 	 * Each setting with a value rule is registered with its validate callback.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @dataProvider data_validate_callbacks
 	 *
@@ -123,6 +124,7 @@ class Tests_Option_RegisterInitialSettingsValidateCallbacks extends WP_UnitTestC
 	 * The other initial settings have no validate callback.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 */
 	public function test_other_settings_have_no_validate_callback() {
 		register_initial_settings();
@@ -141,6 +143,7 @@ class Tests_Option_RegisterInitialSettingsValidateCallbacks extends WP_UnitTestC
 	 * Each validate callback accepts the values its setting can use.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @dataProvider data_usable_values
 	 *
@@ -184,6 +187,7 @@ class Tests_Option_RegisterInitialSettingsValidateCallbacks extends WP_UnitTestC
 	 * Each validate callback refuses the values its setting cannot use, with the error of its rule.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @dataProvider data_unusable_values
 	 *
@@ -240,6 +244,7 @@ class Tests_Option_RegisterInitialSettingsValidateCallbacks extends WP_UnitTestC
 	 * The language error lists English and the installed languages, without naming the option.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 */
 	public function test_language_error_lists_the_installed_languages() {
 		$result = _wp_validate_language_setting( 'xx_XX' );

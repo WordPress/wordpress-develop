@@ -61,6 +61,7 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	 * A setting has no validate callback unless it is registered with one.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @covers ::register_setting
 	 */
@@ -74,6 +75,7 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	 * The validate callback is kept with the registered setting, and saving the option does not call it.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @covers ::register_setting
 	 * @covers ::get_registered_settings
@@ -103,6 +105,7 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	 * Registering a setting again without a validate callback keeps the callback it was registered with.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @covers ::register_setting
 	 */
@@ -120,6 +123,7 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	 * Registering a setting again with a validate callback replaces the callback it was registered with.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @covers ::register_setting
 	 */
@@ -134,6 +138,7 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	 * A setting registered again after it was unregistered has no validate callback unless it is given one.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @covers ::register_setting
 	 * @covers ::unregister_setting

@@ -1495,6 +1495,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * the other settings of the call are not written either.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @since 7.3.0
 	 *
@@ -1578,6 +1579,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * validate callback, and exposed under another name.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @since 7.3.0
 	 */
@@ -1607,6 +1609,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * and nothing is written when it refuses a value.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @since 7.3.0
 	 */
@@ -1634,6 +1637,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * is another setting, which has no value rule unless it is given one.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @since 7.3.0
 	 */
@@ -1661,6 +1665,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * with the message of the callback, and nothing is written.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @since 7.3.0
 	 */
@@ -1690,6 +1695,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * value it accepts is saved.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @since 7.3.0
 	 */
@@ -1714,6 +1720,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * callback that cannot be called.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @since 7.3.0
 	 *
@@ -1751,6 +1758,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * A null value resets the setting without calling its validate callback.
 	 *
 	 * @ticket 64616
+	 * @ticket 66900
 	 *
 	 * @since 7.3.0
 	 */
