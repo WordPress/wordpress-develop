@@ -104,7 +104,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * The taxonomy enum of the query ability lists the exposed taxonomies and no other.
+	 * The taxonomy enums of the four abilities list the exposed taxonomies and no other.
 	 *
 	 * @ticket 66743
 	 */
@@ -133,6 +133,9 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 		$expected = array( 'category', 'post_tag', 'tt_genre' );
 		$paths    = array(
 			'core/terms-query' => array( 'where', 'taxonomy' ),
+			'core/term-create' => array( 'data', 'taxonomy' ),
+			'core/term-update' => array( 'where', 'taxonomy' ),
+			'core/term-delete' => array( 'where', 'taxonomy' ),
 		);
 
 		foreach ( $paths as $ability_name => $path ) {

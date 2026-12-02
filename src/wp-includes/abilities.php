@@ -51,7 +51,7 @@ function wp_register_core_ability_categories(): void {
  *
  * @since 6.9.0
  * @since 7.2.0 Added the `core/content-query`, `core/settings-get`, and `core/users-query` abilities.
- * @since 7.3.0 Added the `core/content-create`, `core/content-update`, `core/content-delete`, `core/settings-update`, and `core/terms-query` abilities.
+ * @since 7.3.0 Added the `core/content-create`, `core/content-update`, `core/content-delete`, `core/settings-update`, `core/terms-query`, `core/term-create`, `core/term-update`, and `core/term-delete` abilities.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  */
@@ -382,6 +382,6 @@ function wp_register_core_abilities(): void {
 	// Register the content abilities (query, create, update, and delete).
 	( new WP_Abilities_Content() )->register();
 
-	// Register the term abilities (currently the read-only `core/terms-query`).
+	// Register the term abilities: `core/terms-query`, `core/term-create`, `core/term-update`, and `core/term-delete`.
 	( new WP_Abilities_Terms() )->register();
 }

@@ -147,6 +147,136 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	}
 
 	/**
+	 * Create runs with POST and the input in a JSON body.
+	 *
+	 * @ticket 66743
+	 */
+	public function test_create_runs_with_post_and_a_json_body(): void {
+		$this->login_as( 'editor' );
+
+		$response = $this->server->dispatch(
+			$this->run_request(
+				'POST',
+				'core/term-create',
+				array(
+					'data'   => array(
+						'taxonomy' => 'category',
+						'name'     => 'Over the run route',
+						'parent'   => self::$term_ids['news'],
+					),
+					'fields' => array( 'name', 'parent' ),
+				)
+			)
+		);
+
+		$this->assertSame( 200, $response->get_status(), 'The create request should succeed.' );
+
+		$data = $response->get_data();
+
+		$this->assertSame( array( 'id', 'name', 'parent' ), array_keys( $data ), 'The created term should be returned in the chosen fields.' );
+		$this->assertSame( 'Over the run route', get_term( $data['id'], 'category' )->name, 'The created term should be stored.' );
+		$this->assertSame( self::$term_ids['news'], $data['parent'], 'The parent should be returned.' );
+	}
+
+	/**
+	 * A subscriber cannot create a category over the run route.
+	 *
+	 * @ticket 66743
+	 */
+	public function test_subscriber_create_returns_403(): void {
+		$this->login_as( 'subscriber' );
+
+		$input = array(
+			'data' => array(
+				'taxonomy' => 'category',
+				'name'     => 'Refused',
+			),
+		);
+
+		$this->dispatch_rejected( $this->run_request( 'POST', 'core/term-create', $input ), 403, 'rest_ability_cannot_execute', 'Subscriber' );
+	}
+
+	/**
+	 * Update runs with POST and the input in a JSON body.
+	 *
+	 * @ticket 66743
+	 */
+	public function test_update_runs_with_post_and_a_json_body(): void {
+		$this->login_as( 'editor' );
+
+		$response = $this->server->dispatch(
+			$this->run_request(
+				'POST',
+				'core/term-update',
+				array(
+					'where'  => array(
+						'taxonomy' => 'post_tag',
+						'id'       => self::$term_ids['beta'],
+					),
+					'data'   => array( 'description' => 'Updated over the run route' ),
+					'fields' => array( 'description' ),
+				)
+			)
+		);
+
+		$this->assertSame( 200, $response->get_status(), 'The update request should succeed.' );
+		$this->assertSame(
+			array(
+				'id'          => self::$term_ids['beta'],
+				'description' => 'Updated over the run route',
+			),
+			$response->get_data(),
+			'The updated term should be returned in the chosen fields.'
+		);
+	}
+
+	/**
+	 * A user who may not edit the term cannot update it over the run route.
+	 *
+	 * @ticket 66743
+	 */
+	public function test_update_by_a_user_who_may_not_edit_the_term_returns_403(): void {
+		$this->login_as( 'author' );
+
+		$input = array(
+			'where' => array(
+				'taxonomy' => 'category',
+				'id'       => self::$term_ids['news'],
+			),
+			'data'  => array( 'description' => 'Refused' ),
+		);
+
+		$this->dispatch_rejected( $this->run_request( 'POST', 'core/term-update', $input ), 403, 'rest_ability_cannot_execute', 'Author' );
+	}
+
+	/**
+	 * Delete runs with DELETE and the input in the query string, where the ID is a string.
+	 *
+	 * @ticket 66743
+	 */
+	public function test_delete_runs_with_delete_and_the_input_in_the_query_string(): void {
+		$this->login_as( 'editor' );
+
+		$response = $this->server->dispatch(
+			$this->run_request(
+				'DELETE',
+				'core/term-delete',
+				array(
+					'where'     => array(
+						'taxonomy' => 'post_tag',
+						'id'       => (string) self::$term_ids['beta'],
+					),
+					'permanent' => 'true',
+				)
+			)
+		);
+
+		$this->assertSame( 200, $response->get_status(), 'The delete request should succeed.' );
+		$this->assertSame( array( 'outcome' => 'deleted' ), $response->get_data(), 'The outcome should be deleted.' );
+		$this->assertNull( get_term( self::$term_ids['beta'] ), 'The tag should be gone.' );
+	}
+
+	/**
 	 * Returns errors of the abilities with the response they give.
 	 *
 	 * @return array<string, array{method: string, ability: string, input: array<string, mixed>, status: int, code: string, data: array<string, mixed>}> The cases.
@@ -155,7 +285,7 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 		$flat = 'The "post_tag" taxonomy is not hierarchical.';
 
 		return array(
-			'parent filter on tags' => array(
+			'parent filter on tags'     => array(
 				'GET',
 				'core/terms-query',
 				array(
@@ -168,6 +298,47 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 				'terms_invalid_filter',
 				array( 'params' => array( 'where[parent]' => $flat ) ),
 			),
+			'update of a missing term'  => array(
+				'POST',
+				'core/term-update',
+				array(
+					'where' => array(
+						'taxonomy' => 'category',
+						'id'       => self::MISSING_ID,
+					),
+					'data'  => array( 'name' => 'Nobody' ),
+				),
+				404,
+				'term_not_found',
+				array(),
+			),
+			'create of an existing tag' => array(
+				'POST',
+				'core/term-create',
+				array(
+					'data' => array(
+						'taxonomy' => 'post_tag',
+						'name'     => 'alpha',
+					),
+				),
+				400,
+				'term_exists',
+				array( 'term_id' => 'alpha' ),
+			),
+			'delete of the default'     => array(
+				'DELETE',
+				'core/term-delete',
+				array(
+					'where'     => array(
+						'taxonomy' => 'category',
+						'id'       => 'uncategorized',
+					),
+					'permanent' => true,
+				),
+				400,
+				'term_is_default',
+				array(),
+			),
 		);
 	}
 
@@ -179,12 +350,19 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	 *
 	 * @param string               $method  The HTTP method.
 	 * @param string               $ability The ability name.
-	 * @param array<string, mixed> $input   The input.
+	 * @param array<string, mixed> $input   The input, with fixture names for term IDs.
 	 * @param int                  $status  The expected status.
 	 * @param string               $code    The expected error code.
 	 * @param array<string, mixed> $data    The expected error data next to the status.
 	 */
 	public function test_ability_errors_reach_the_response( string $method, string $ability, array $input, int $status, string $code, array $data ): void {
+		if ( isset( $input['where']['id'] ) && is_string( $input['where']['id'] ) ) {
+			$input['where']['id'] = self::$term_ids[ $input['where']['id'] ];
+		}
+		if ( isset( $data['term_id'] ) ) {
+			$data['term_id'] = self::$term_ids[ $data['term_id'] ];
+		}
+
 		$this->login_as( 'editor' );
 
 		$response = $this->dispatch_rejected( $this->run_request( $method, $ability, $input ), $status, $code, $code );
@@ -199,7 +377,13 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	 */
 	public static function data_wrong_methods(): array {
 		return array(
-			'query with POST' => array( 'POST', 'core/terms-query' ),
+			'query with POST'    => array( 'POST', 'core/terms-query' ),
+			'create with GET'    => array( 'GET', 'core/term-create' ),
+			'create with DELETE' => array( 'DELETE', 'core/term-create' ),
+			'update with GET'    => array( 'GET', 'core/term-update' ),
+			'update with DELETE' => array( 'DELETE', 'core/term-update' ),
+			'delete with GET'    => array( 'GET', 'core/term-delete' ),
+			'delete with POST'   => array( 'POST', 'core/term-delete' ),
 		);
 	}
 
@@ -215,8 +399,35 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	public function test_wrong_method_returns_405( string $method, string $ability ): void {
 		$this->login_as( 'administrator' );
 
-		$input = array( 'where' => array( 'taxonomy' => 'category' ) );
+		$input = array(
+			'where' => array(
+				'taxonomy' => 'category',
+				'id'       => self::$term_ids['empty'],
+			),
+			'data'  => array(
+				'taxonomy' => 'category',
+				'name'     => 'Wrong method',
+			),
+		);
 
 		$this->dispatch_rejected( $this->run_request( $method, $ability, $input ), 405, 'rest_ability_invalid_method', "{$method} {$ability}" );
+	}
+
+	/**
+	 * Input that fails the schema is refused and stores nothing.
+	 *
+	 * @ticket 66743
+	 */
+	public function test_create_with_input_that_fails_the_schema_returns_400(): void {
+		$this->login_as( 'administrator' );
+
+		$input = array(
+			'data' => array(
+				'taxonomy' => 'category',
+				'name'     => '',
+			),
+		);
+
+		$this->dispatch_rejected( $this->run_request( 'POST', 'core/term-create', $input ), 400, 'ability_invalid_input', 'Empty name' );
 	}
 }
