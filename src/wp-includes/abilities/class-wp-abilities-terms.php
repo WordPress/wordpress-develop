@@ -13,7 +13,9 @@ declare( strict_types = 1 );
  * Core class used to register term-related abilities.
  *
  * Registers `core/terms-query`, which lists the terms of a taxonomy exposed to abilities via
- * `show_in_abilities`.
+ * `show_in_abilities`, and `core/term-create`, `core/term-update`, and `core/term-delete`,
+ * which create, update, and delete one term of such a taxonomy. The write abilities return
+ * the written term in the same shape as a `core/terms-query` item.
  *
  * Only register() is public. The ability callbacks are closures that call private
  * methods, so callers go through the Abilities API, such as
@@ -79,6 +81,9 @@ final class WP_Abilities_Terms {
 		}
 
 		$this->register_terms_query( $taxonomies );
+		$this->register_term_create( $taxonomies );
+		$this->register_term_update( $taxonomies );
+		$this->register_term_delete( $taxonomies );
 	}
 
 	/**
@@ -116,6 +121,108 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
+	 * Registers the `core/term-create` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $taxonomies Exposed taxonomy names.
+	 */
+	private function register_term_create( array $taxonomies ): void {
+		wp_register_ability(
+			'core/term-create',
+			array(
+				'label'               => __( 'Create Term' ),
+				'description'         => __( 'Creates a term in a taxonomy exposed to abilities and returns it. Requires an authenticated user who can create terms in that taxonomy.' ),
+				'category'            => self::CATEGORY,
+				'input_schema'        => $this->get_term_create_input_schema( $taxonomies ),
+				'output_schema'       => $this->get_term_output_schema(),
+				'execute_callback'    => function ( $input = array() ) {
+					return $this->execute_term_create( rest_sanitize_object( $input ) );
+				},
+				'permission_callback' => function ( $input = array() ): bool {
+					return $this->check_create_permission( $input );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => false,
+						'idempotent'  => false,
+					),
+					'public'      => true,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Registers the `core/term-update` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $taxonomies Exposed taxonomy names.
+	 */
+	private function register_term_update( array $taxonomies ): void {
+		wp_register_ability(
+			'core/term-update',
+			array(
+				'label'               => __( 'Update Term' ),
+				'description'         => __( 'Updates the given attributes of a term of a taxonomy exposed to abilities and returns it. Attributes that are left out keep their stored values. Requires an authenticated user who can edit the term.' ),
+				'category'            => self::CATEGORY,
+				'input_schema'        => $this->get_term_update_input_schema( $taxonomies ),
+				'output_schema'       => $this->get_term_output_schema(),
+				'execute_callback'    => function ( $input = array() ) {
+					return $this->execute_term_update( rest_sanitize_object( $input ) );
+				},
+				'permission_callback' => function ( $input = array() ): bool {
+					return $this->check_term_permission( $input, 'edit' );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => false,
+						'idempotent'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Registers the `core/term-delete` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $taxonomies Exposed taxonomy names.
+	 */
+	private function register_term_delete( array $taxonomies ): void {
+		wp_register_ability(
+			'core/term-delete',
+			array(
+				'label'               => __( 'Delete Term' ),
+				'description'         => __( 'Permanently deletes a term of a taxonomy exposed to abilities. Terms cannot be trashed, so `permanent` must be true. The default term of a taxonomy cannot be deleted. Requires an authenticated user who can delete the term.' ),
+				'category'            => self::CATEGORY,
+				'input_schema'        => $this->get_term_delete_input_schema( $taxonomies ),
+				'output_schema'       => $this->get_term_delete_output_schema(),
+				'execute_callback'    => function ( $input = array() ) {
+					return $this->execute_term_delete( rest_sanitize_object( $input ) );
+				},
+				'permission_callback' => function ( $input = array() ): bool {
+					return $this->check_term_permission( $input, 'delete' );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => true,
+						'idempotent'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
+	}
+
+	/**
 	 * Permission callback for the `core/terms-query` ability.
 	 *
 	 * Requires a logged-in user and a `where.taxonomy` that is exposed to abilities. No
@@ -139,7 +246,77 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
-	 * Reads an object member of the raw input, such as `where` or `pagination`.
+	 * Permission callback for the `core/term-create` ability.
+	 *
+	 * Requires a logged-in user, a `data.taxonomy` that is exposed to abilities, and the
+	 * capability to create terms in it. {@see self::execute_term_create()} checks the
+	 * capability again and makes every other decision.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The ability input. Default empty array.
+	 * @return bool True if the request may proceed, false otherwise.
+	 */
+	private function check_create_permission( $input = array() ): bool {
+		if ( ! is_user_logged_in() ) {
+			return false;
+		}
+
+		// The input is read defensively: WP_Ability::check_permissions() does not prepare it.
+		$data = $this->get_raw_member( $input, 'data' );
+		if ( null === $data ) {
+			return false;
+		}
+
+		$taxonomy_object = $this->get_exposed_taxonomy( $data['taxonomy'] ?? null );
+
+		return null !== $taxonomy_object && $this->can_create_terms( $taxonomy_object );
+	}
+
+	/**
+	 * Permission callback for the `core/term-update` and `core/term-delete` abilities.
+	 *
+	 * Requires a logged-in user, a `where.taxonomy` that is exposed to abilities, a valid
+	 * `where.id`, and the capability to edit or delete the term it names. A term that does
+	 * not exist in the taxonomy is let through, so that the execute callback can report it
+	 * as not found. The execute callbacks check the capability again and make every other
+	 * decision.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed  $input  The ability input.
+	 * @param string $action The operation: `edit` or `delete`.
+	 * @return bool True if the request may proceed, false otherwise.
+	 */
+	private function check_term_permission( $input, string $action ): bool {
+		if ( ! is_user_logged_in() ) {
+			return false;
+		}
+
+		// The input is read defensively: WP_Ability::check_permissions() does not prepare it.
+		$where = $this->get_raw_member( $input, 'where' );
+		if ( null === $where ) {
+			return false;
+		}
+
+		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
+		if ( ! $taxonomy_object || null === $this->parse_filter_int( $where['id'] ?? null, 1 ) ) {
+			return false;
+		}
+
+		// get_requested_term() only returns a term of the taxonomy that `where` names.
+		$term = $this->get_requested_term( $where );
+		if ( ! $term ) {
+			return true;
+		}
+
+		return 'delete' === $action
+			? $this->can_delete_term( $term->term_id, $taxonomy_object )
+			: current_user_can( 'edit_term', $term->term_id );
+	}
+
+	/**
+	 * Reads an object member of the raw input, such as `where` or `data`.
 	 *
 	 * Accepts what schema validation reads as an object, such as an array or a `stdClass`.
 	 *
@@ -242,6 +419,105 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
+	 * Returns the term of an ID, when it belongs to the given taxonomy.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $term_id  The term ID.
+	 * @param string $taxonomy The taxonomy name.
+	 * @return WP_Term|null The term, or null when the taxonomy holds no term of that ID.
+	 */
+	private function get_term_in_taxonomy( int $term_id, string $taxonomy ): ?WP_Term {
+		$term = get_term( $term_id, $taxonomy );
+
+		return $term instanceof WP_Term && $taxonomy === $term->taxonomy ? $term : null;
+	}
+
+	/**
+	 * Returns the term that `where` names, when it exists in the named exposed taxonomy.
+	 *
+	 * The permission callback and the execute callbacks each call this method, and both read
+	 * the ID with {@see self::parse_filter_int()}, so they resolve the same term. An ID that is
+	 * not a whole number of at least 1 names no term.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $where The `where` input.
+	 * @return WP_Term|null The term, or null when `where` names no term of an exposed taxonomy.
+	 */
+	private function get_requested_term( array $where ): ?WP_Term {
+		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
+		$term_id         = $this->parse_filter_int( $where['id'] ?? null, 1 );
+		if ( ! $taxonomy_object || null === $term_id ) {
+			return null;
+		}
+
+		return $this->get_term_in_taxonomy( $term_id, $taxonomy_object->name );
+	}
+
+	/**
+	 * Checks whether the current user may create terms in a taxonomy.
+	 *
+	 * Terms of a hierarchical taxonomy need the capability to edit terms; terms of a flat
+	 * taxonomy, such as tags, the capability to assign them.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Taxonomy $taxonomy_object The taxonomy object.
+	 * @return bool Whether the current user may create terms in the taxonomy.
+	 */
+	private function can_create_terms( WP_Taxonomy $taxonomy_object ): bool {
+		$capability = $taxonomy_object->hierarchical ? $taxonomy_object->cap->edit_terms : $taxonomy_object->cap->assign_terms;
+
+		return is_string( $capability ) && current_user_can( $capability );
+	}
+
+	/**
+	 * Checks whether the current user may delete a term.
+	 *
+	 * The default term of a taxonomy can never be deleted, and the `delete_term` capability is
+	 * denied for it. For a default term, the capability to delete terms of the taxonomy is
+	 * checked instead, so that a user who could delete other terms learns that the term is
+	 * the default one. Any other term needs the `delete_term` capability on its ID.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int         $term_id         The term ID.
+	 * @param WP_Taxonomy $taxonomy_object The taxonomy of the term.
+	 * @return bool Whether the current user may delete the term.
+	 */
+	private function can_delete_term( int $term_id, WP_Taxonomy $taxonomy_object ): bool {
+		if ( $this->is_default_term( $term_id, $taxonomy_object ) ) {
+			$delete_terms = $taxonomy_object->cap->delete_terms;
+
+			return is_string( $delete_terms ) && current_user_can( $delete_terms );
+		}
+
+		return current_user_can( 'delete_term', $term_id );
+	}
+
+	/**
+	 * Checks whether a term is the default term of its taxonomy, which wp_delete_term() refuses to delete.
+	 *
+	 * The default term is the term of the `default_category` option for categories, and the term
+	 * of the `default_term_{$taxonomy}` option for a taxonomy registered with a default term. No
+	 * other term is a default term.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int         $term_id         The term ID.
+	 * @param WP_Taxonomy $taxonomy_object The taxonomy of the term.
+	 * @return bool Whether the term is the default term.
+	 */
+	private function is_default_term( int $term_id, WP_Taxonomy $taxonomy_object ): bool {
+		if ( 'category' === $taxonomy_object->name && $this->parse_filter_int( get_option( 'default_category' ), 1 ) === $term_id ) {
+			return true;
+		}
+
+		return ! empty( $taxonomy_object->default_term ) && $this->parse_filter_int( get_option( 'default_term_' . $taxonomy_object->name ), 1 ) === $term_id;
+	}
+
+	/**
 	 * Executes the `core/terms-query` ability.
 	 *
 	 * @since 7.3.0
@@ -253,7 +529,7 @@ final class WP_Abilities_Terms {
 		$where           = $this->get_raw_member( $input, 'where' ) ?? array();
 		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
 		if ( ! $taxonomy_object ) {
-			return $this->taxonomy_not_found_error();
+			return $this->taxonomy_not_found_error( 'terms_taxonomy_not_found' );
 		}
 
 		$taxonomy = $taxonomy_object->name;
@@ -453,6 +729,304 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
+	 * Executes the `core/term-create` ability.
+	 *
+	 * The taxonomy and the capability to create terms in it are checked first, then every
+	 * attribute rule, and only then is the term saved, so a rejected call writes nothing.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
+	 * @return array<string, mixed>|WP_Error The created term, or a WP_Error on failure.
+	 */
+	private function execute_term_create( array $input ) {
+		$data            = $this->get_raw_member( $input, 'data' ) ?? array();
+		$taxonomy_object = $this->get_exposed_taxonomy( $data['taxonomy'] ?? null );
+		if ( ! $taxonomy_object ) {
+			return $this->taxonomy_not_found_error( 'term_taxonomy_not_found' );
+		}
+
+		// Checked again after the permission callback, whose result a filter can change.
+		if ( ! $this->can_create_terms( $taxonomy_object ) ) {
+			return new WP_Error(
+				'term_cannot_create',
+				__( 'Sorry, you are not allowed to create terms in this taxonomy.' ),
+				array( 'status' => 403 )
+			);
+		}
+
+		$error = $this->check_attributes( $data, $taxonomy_object, null );
+		if ( $error ) {
+			return $error;
+		}
+
+		$args = $this->get_save_args( $data );
+		$name = $args['name'] ?? '';
+		unset( $args['name'] );
+
+		$result = wp_insert_term( $name, $taxonomy_object->name, $args );
+
+		return $this->prepare_save_result( $result, $taxonomy_object->name, $this->normalize_fields( $input ) );
+	}
+
+	/**
+	 * Executes the `core/term-update` ability.
+	 *
+	 * The term is looked up first, then the capability to edit it is checked, then every
+	 * attribute rule, and only then is the term saved, so a rejected call writes nothing.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
+	 * @return array<string, mixed>|WP_Error The updated term, or a WP_Error on failure.
+	 */
+	private function execute_term_update( array $input ) {
+		$term            = $this->get_requested_term( $this->get_raw_member( $input, 'where' ) ?? array() );
+		$taxonomy_object = $term ? get_taxonomy( $term->taxonomy ) : false;
+		if ( ! $term || ! $taxonomy_object ) {
+			return $this->term_not_found_error();
+		}
+
+		$term_id = $term->term_id;
+
+		// Checked again after the permission callback, whose result a filter can change.
+		if ( ! current_user_can( 'edit_term', $term_id ) ) {
+			return new WP_Error(
+				'term_cannot_edit',
+				__( 'Sorry, you are not allowed to edit this term.' ),
+				array( 'status' => 403 )
+			);
+		}
+
+		$data  = $this->get_raw_member( $input, 'data' ) ?? array();
+		$error = $this->check_attributes( $data, $taxonomy_object, $term_id );
+		if ( $error ) {
+			return $error;
+		}
+
+		$result = wp_update_term( $term_id, $taxonomy_object->name, $this->get_save_args( $data ) );
+
+		return $this->prepare_save_result( $result, $taxonomy_object->name, $this->normalize_fields( $input ) );
+	}
+
+	/**
+	 * Executes the `core/term-delete` ability.
+	 *
+	 * The term is looked up first, then the capability to delete it is checked. The outcome
+	 * is confirmed against the stored term afterwards.
+	 *
+	 * `permanent` has to be true, since terms have no Trash and the delete cannot be undone.
+	 * False is refused.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
+	 * @return array<string, string>|WP_Error The outcome, or a WP_Error on failure.
+	 */
+	private function execute_term_delete( array $input ) {
+		$term            = $this->get_requested_term( $this->get_raw_member( $input, 'where' ) ?? array() );
+		$taxonomy        = $term ? $term->taxonomy : '';
+		$taxonomy_object = get_taxonomy( $taxonomy );
+		if ( ! $term || '' === $taxonomy || ! $taxonomy_object ) {
+			return $this->term_not_found_error();
+		}
+
+		$term_id = $term->term_id;
+
+		// Checked again after the permission callback, whose result a filter can change.
+		if ( ! $this->can_delete_term( $term_id, $taxonomy_object ) ) {
+			return new WP_Error(
+				'term_cannot_delete',
+				__( 'Sorry, you are not allowed to delete this term.' ),
+				array( 'status' => 403 )
+			);
+		}
+
+		// The caller states that the delete is final, as terms cannot be trashed.
+		if ( empty( $input['permanent'] ) ) {
+			return new WP_Error(
+				'term_trash_not_supported',
+				__( 'Terms do not support trashing. Set `permanent` to true to delete the term.' ),
+				array( 'status' => 501 )
+			);
+		}
+
+		if ( $this->is_default_term( $term_id, $taxonomy_object ) ) {
+			return new WP_Error(
+				'term_is_default',
+				'category' === $taxonomy
+					? __( 'The default category cannot be deleted.' )
+					: __( 'The default term cannot be deleted.' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		wp_delete_term( $term_id, $taxonomy );
+
+		// The return value of the delete is not trusted: the term is looked up again.
+		if ( $this->get_term_in_taxonomy( $term_id, $taxonomy ) ) {
+			return new WP_Error(
+				'term_delete_failed',
+				__( 'The term cannot be deleted.' ),
+				array( 'status' => 500 )
+			);
+		}
+
+		return array( 'outcome' => 'deleted' );
+	}
+
+	/**
+	 * Checks the `data` attributes of a create or update call.
+	 *
+	 * The first rule that fails is returned and nothing is written.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $data            The `data` input.
+	 * @param WP_Taxonomy  $taxonomy_object The taxonomy of the term being written.
+	 * @param int|null     $term_id         The ID of the term on update, or null on create.
+	 * @return WP_Error|null The error for the first attribute that cannot be applied, or null.
+	 */
+	private function check_attributes( array $data, WP_Taxonomy $taxonomy_object, ?int $term_id ): ?WP_Error {
+		if ( array_key_exists( 'parent', $data ) ) {
+			if ( ! $taxonomy_object->hierarchical ) {
+				return $this->invalid_attribute_error( 'parent', __( 'Cannot set parent term, taxonomy is not hierarchical.' ) );
+			}
+
+			// Every failure gives the same error, so it never tells whether a term ID exists.
+			$parent_id = $this->parse_filter_int( $data['parent'], 0 );
+			if ( null === $parent_id || ( 0 !== $parent_id && ! $this->get_term_in_taxonomy( $parent_id, $taxonomy_object->name ) ) ) {
+				return $this->invalid_attribute_error( 'parent', __( 'Parent term does not exist.' ) );
+			}
+
+			/*
+			 * Intentionally strict: a parent that would make a loop is an error. The save would
+			 * store no parent instead, or change the parents of other terms to break the loop.
+			 */
+			if (
+				null !== $term_id && $parent_id > 0
+				&& ( $term_id === $parent_id || wp_find_hierarchy_loop( 'wp_get_term_taxonomy_parent_id', $term_id, $parent_id, array( $taxonomy_object->name ) ) )
+			) {
+				return $this->invalid_attribute_error( 'parent', __( 'The parent term cannot be the term itself or one of its descendants.' ) );
+			}
+		}
+
+		/*
+		 * Intentionally strict: a slug that sanitizes to nothing or to "0" is an error. The save
+		 * would read it as no slug and generate one from the name instead.
+		 */
+		if ( array_key_exists( 'slug', $data ) && ( ! is_string( $data['slug'] ) || empty( sanitize_title( $data['slug'] ) ) ) ) {
+			return $this->invalid_attribute_error( 'slug', __( 'The slug must contain characters that are valid in a slug.' ) );
+		}
+
+		return null;
+	}
+
+	/**
+	 * Builds the slashed arguments of a term save from the `data` input.
+	 *
+	 * Only text attributes that are strings are passed. The parent has already passed
+	 * check_attributes(), so it parses as a non-negative integer.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $data The `data` input.
+	 * @return array{name?: string, slug?: string, description?: string, parent?: non-negative-int} The slashed save arguments.
+	 */
+	private function get_save_args( array $data ): array {
+		$args = array();
+		if ( isset( $data['name'] ) && is_string( $data['name'] ) ) {
+			$args['name'] = wp_slash( $data['name'] );
+		}
+		if ( isset( $data['slug'] ) && is_string( $data['slug'] ) ) {
+			$args['slug'] = wp_slash( $data['slug'] );
+		}
+		if ( isset( $data['description'] ) && is_string( $data['description'] ) ) {
+			$args['description'] = wp_slash( $data['description'] );
+		}
+		if ( array_key_exists( 'parent', $data ) ) {
+			$args['parent'] = max( 0, $this->parse_filter_int( $data['parent'], 0 ) ?? 0 );
+		}
+
+		return $args;
+	}
+
+	/**
+	 * Turns the result of a term save into the ability output.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array{term_id: int, term_taxonomy_id: int|string}|WP_Error $result   The result of wp_insert_term() or wp_update_term().
+	 * @param string                                                     $taxonomy The taxonomy name.
+	 * @param list<string>                                               $fields   The requested fields.
+	 * @return array<string, mixed>|WP_Error The saved term, or a WP_Error on failure.
+	 */
+	private function prepare_save_result( $result, string $taxonomy, array $fields ) {
+		if ( is_wp_error( $result ) ) {
+			return $this->prepare_save_error( $result );
+		}
+
+		// The save may give the term a new ID, so the term is read back with the returned one.
+		$term = $this->get_term_in_taxonomy( $result['term_id'], $taxonomy );
+		if ( ! $term ) {
+			return $this->term_not_found_error();
+		}
+
+		return $this->format_term( $term, $fields );
+	}
+
+	/**
+	 * Builds the ability error for an error returned by a term save.
+	 *
+	 * The error keeps the code and message of the save error. For an attribute at fault, an
+	 * existing term, or a database error, its data only says what the caller needs: the
+	 * status, the input path of the attribute, and for an existing term its ID. Nothing
+	 * else of a database error is passed on. Any other error, such as one a filter returns,
+	 * is the save error itself with the status added, so its own data is kept.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Error $error The error returned by wp_insert_term() or wp_update_term().
+	 * @return WP_Error The ability error.
+	 */
+	private function prepare_save_error( WP_Error $error ): WP_Error {
+		$code    = $error->get_error_code();
+		$message = $error->get_error_message( $code );
+
+		switch ( $code ) {
+			case 'term_exists':
+				$data = array(
+					'status'  => 400,
+					'term_id' => absint( $error->get_error_data( $code ) ),
+				);
+				break;
+			case 'empty_term_name':
+			case 'invalid_term_name':
+				$data = array(
+					'status' => 400,
+					'params' => array( 'data[name]' => $message ),
+				);
+				break;
+			case 'duplicate_term_slug':
+				$data = array(
+					'status' => 400,
+					'params' => array( 'data[slug]' => $message ),
+				);
+				break;
+			case 'db_insert_error':
+			case 'db_update_error':
+				$data = array( 'status' => 500 );
+				break;
+			default:
+				$error->add_data( array( 'status' => 400 ) );
+
+				return $error;
+		}
+
+		return new WP_Error( $code, $message, $data );
+	}
+
+	/**
 	 * Returns the requested fields, or the default fields when none are given.
 	 *
 	 * @since 7.3.0
@@ -470,8 +1044,9 @@ final class WP_Abilities_Terms {
 	/**
 	 * Formats a term into the ability output shape.
 	 *
-	 * The `id` is always included, whether or not it was requested, and the other fields
-	 * follow in a fixed order. `parent` is only returned for hierarchical taxonomies.
+	 * Shared by all term abilities. The `id` is always included, whether or not it was
+	 * requested, and the other fields follow in a fixed order. `parent` is only returned
+	 * for hierarchical taxonomies.
 	 *
 	 * @since 7.3.0
 	 *
@@ -556,7 +1131,7 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
-	 * Builds the schema of the `fields` input.
+	 * Builds the schema of the `fields` input, shared by all term abilities that return terms.
 	 *
 	 * @since 7.3.0
 	 *
@@ -579,7 +1154,7 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
-	 * Builds the `taxonomy` schema.
+	 * Builds the `taxonomy` schema, shared by all term abilities.
 	 *
 	 * @since 7.3.0
 	 *
@@ -683,7 +1258,146 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
-	 * Builds the output schema of a single term.
+	 * Returns the `data` attributes shared by the create and update input schemas.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The attribute schemas, keyed by attribute name.
+	 */
+	private function get_term_write_properties(): array {
+		return array(
+			'name'        => array(
+				'type'        => 'string',
+				'minLength'   => 1,
+				'maxLength'   => 200,
+				'description' => __( 'The term name, as plain text. When it is saved, HTML tags are removed and special characters are encoded as HTML entities, so `Q&A <b>tips</b>` is stored and returned as `Q&amp;A tips`.' ),
+			),
+			'slug'        => array(
+				'type'        => 'string',
+				'minLength'   => 1,
+				'description' => __( 'The term slug. It is sanitized as a term slug is, and made unique in the taxonomy on create and when the parent changes.' ),
+			),
+			'description' => array(
+				'type'        => 'string',
+				'description' => __( 'The term description.' ),
+			),
+			'parent'      => array(
+				'type'        => 'integer',
+				'minimum'     => 0,
+				'description' => __( 'The parent term ID: a term of the same taxonomy, or 0 for a top-level term. Only supported for hierarchical taxonomies.' ),
+			),
+		);
+	}
+
+	/**
+	 * Builds the `where` schema that names one term, shared by the update and delete abilities.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $taxonomies  Exposed taxonomy names.
+	 * @param string       $description The description of `where`.
+	 * @return array<string, mixed> The `where` JSON Schema.
+	 */
+	private function get_where_term_schema( array $taxonomies, string $description ): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'taxonomy', 'id' ),
+			'properties'           => array(
+				'taxonomy' => $this->get_taxonomy_schema( $taxonomies, __( 'The taxonomy of the term.' ) ),
+				'id'       => array(
+					'type'        => 'integer',
+					'minimum'     => 1,
+					'description' => __( 'The term ID.' ),
+				),
+			),
+			'description'          => $description,
+		);
+	}
+
+	/**
+	 * Builds the input schema for the `core/term-create` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $taxonomies Exposed taxonomy names.
+	 * @return array<string, mixed> The input JSON Schema.
+	 */
+	private function get_term_create_input_schema( array $taxonomies ): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'data' ),
+			'properties'           => array(
+				'data'   => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'taxonomy', 'name' ),
+					'properties'           => array_merge(
+						array(
+							'taxonomy' => $this->get_taxonomy_schema( $taxonomies, __( 'The taxonomy of the term to create.' ) ),
+						),
+						$this->get_term_write_properties()
+					),
+					'description'          => __( 'The term to create.' ),
+				),
+				'fields' => $this->get_fields_input_schema(),
+			),
+		);
+	}
+
+	/**
+	 * Builds the input schema for the `core/term-update` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $taxonomies Exposed taxonomy names.
+	 * @return array<string, mixed> The input JSON Schema.
+	 */
+	private function get_term_update_input_schema( array $taxonomies ): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'where', 'data' ),
+			'properties'           => array(
+				'where'  => $this->get_where_term_schema( $taxonomies, __( 'Selects the term to update, by its taxonomy and ID.' ) ),
+				'data'   => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'minProperties'        => 1,
+					'properties'           => $this->get_term_write_properties(),
+					'description'          => __( 'The attributes to change. Attributes that are left out keep their stored values.' ),
+				),
+				'fields' => $this->get_fields_input_schema(),
+			),
+		);
+	}
+
+	/**
+	 * Builds the input schema for the `core/term-delete` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $taxonomies Exposed taxonomy names.
+	 * @return array<string, mixed> The input JSON Schema.
+	 */
+	private function get_term_delete_input_schema( array $taxonomies ): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'where', 'permanent' ),
+			'properties'           => array(
+				'where'     => $this->get_where_term_schema( $taxonomies, __( 'Selects the term to delete, by its taxonomy and ID.' ) ),
+				'permanent' => array(
+					'type'        => 'boolean',
+					'description' => __( 'Whether the term is deleted permanently. Must be true, since terms have no Trash and the delete cannot be undone.' ),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Builds the output schema of a single term, shared by all term abilities.
 	 *
 	 * Only `id` is required, because it is always returned. The other fields are optional
 	 * because the `fields` input lets the caller request any subset.
@@ -740,16 +1454,58 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
+	 * Builds the output schema for the `core/term-delete` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The output JSON Schema.
+	 */
+	private function get_term_delete_output_schema(): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'outcome' ),
+			'properties'           => array(
+				'outcome' => array(
+					'type'        => 'string',
+					'enum'        => array( 'deleted' ),
+					'description' => __( 'What happened to the term: `deleted` when it was deleted permanently.' ),
+				),
+			),
+		);
+	}
+
+	/**
 	 * Builds the error for a taxonomy that is not exposed to abilities.
 	 *
 	 * @since 7.3.0
 	 *
+	 * @param string $code The error code, with the prefix of the ability: `terms_taxonomy_not_found`
+	 *                     for `core/terms-query`, or `term_taxonomy_not_found` for `core/term-create`.
 	 * @return WP_Error The taxonomy not found error.
 	 */
-	private function taxonomy_not_found_error(): WP_Error {
+	private function taxonomy_not_found_error( string $code ): WP_Error {
 		return new WP_Error(
-			'terms_taxonomy_not_found',
+			$code,
 			__( 'The requested taxonomy was not found.' ),
+			array( 'status' => 404 )
+		);
+	}
+
+	/**
+	 * Builds the error for a term that cannot be found.
+	 *
+	 * Returned alike for a missing term, a term of another taxonomy, and a taxonomy that is
+	 * not exposed to abilities, so it never tells which one applies.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_Error The term not found error.
+	 */
+	private function term_not_found_error(): WP_Error {
+		return new WP_Error(
+			'term_not_found',
+			__( 'The requested term was not found.' ),
 			array( 'status' => 404 )
 		);
 	}
@@ -773,6 +1529,29 @@ final class WP_Abilities_Terms {
 			array(
 				'status' => 400,
 				'params' => array( $param => $message ),
+			)
+		);
+	}
+
+	/**
+	 * Builds the error for a `data` attribute that cannot be applied.
+	 *
+	 * The error data maps the attribute's input path, such as `data[parent]`, to the message
+	 * under `params`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $attribute The attribute name, such as `parent`.
+	 * @param string $message   The error message.
+	 * @return WP_Error The invalid attribute error.
+	 */
+	private function invalid_attribute_error( string $attribute, string $message ): WP_Error {
+		return new WP_Error(
+			'term_invalid_attribute',
+			$message,
+			array(
+				'status' => 400,
+				'params' => array( "data[{$attribute}]" => $message ),
 			)
 		);
 	}
