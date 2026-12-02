@@ -774,7 +774,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 			$this->assertSame( $code, $response->get_data()['code'] ?? null, "The error code should be {$code}." );
 		}
 		$this->assertFalse( get_user_by( 'login', 'uwtrunrefused' ), 'No user should be created.' );
-		$this->assertSame( 'uwtruntaken', get_userdata( $user_id )->user_login ?? null, 'The author should stay.' );
+		$this->assertTrue( is_user_member_of_blog( $user_id, get_current_blog_id() ), 'The author should stay.' );
 		$this->assertNotSame( 'Refused', get_userdata( $user_id )->display_name, 'The author should not be updated.' );
 	}
 

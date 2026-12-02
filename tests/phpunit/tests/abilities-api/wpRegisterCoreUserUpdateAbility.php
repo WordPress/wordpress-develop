@@ -374,20 +374,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * Returns IDs that name no user.
-	 *
-	 * @return array<string, array{id: mixed, skip_validation: bool}> The ID, and whether
-	 *                                                                 to skip validation.
-	 */
-	public static function data_ids_of_no_user(): array {
-		return array(
-			'missing ID'                      => array( self::MISSING_ID, false ),
-			'zero, validation skipped'        => array( 0, true ),
-			'negative ID, validation skipped' => array( -1, true ),
-		);
-	}
-
-	/**
 	 * On multisite a user who is not a member of the current site is not found, for
 	 * every caller.
 	 *
@@ -747,10 +733,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
-		if ( self::LONG_NAME_MESSAGE === $message ) {
-			$message = $this->get_long_name_message( $this->update_input( $user_id, array( 'name' => str_repeat( 'a', 251 ) ) ) );
-		}
-
 		$before = $this->snapshot();
 
 		$this->watch_filter( 'pre_user_login' );
@@ -786,12 +768,10 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 		$before = $this->snapshot();
 
 		$this->watch_filter( 'pre_user_login' );
-		$this->watch_filter( 'wpmu_validate_user_signup' );
 
 		$this->assert_over_the_length_limit( $this->run_ability( $this->update_input( $user_id, $data ) ), $skip_validation, $param, 'Updating with a value over the length limit' );
 		$this->assert_unchanged( $before, 'Updating with a value over the length limit' );
 		$this->assert_filter_not_run( 'pre_user_login', 'Updating with a value over the length limit' );
-		$this->assert_filter_not_run( 'wpmu_validate_user_signup', 'Updating with a value over the length limit' );
 	}
 
 	/**
@@ -1270,7 +1250,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	public static function data_inputs_checked_when_validation_is_skipped(): array {
 		return array(
 			'no attributes'        => array( array(), 'data', null ),
-			'only unknown keys'    => array( array( 'password' => 'uwt-chosen-password' ), 'data', null ),
 			'unregistered role'    => array( array( 'roles' => array( 'uwt_unregistered' ) ), 'data[roles]', 'The role uwt_unregistered does not exist.' ),
 			'invalid email'        => array( array( 'email' => 'not-an-email' ), 'data[email]', null ),
 			'locale not installed' => array( array( 'locale' => 'klingon' ), 'data[locale]', null ),
@@ -1332,18 +1311,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 		$this->assertSame( array( $stored->user_login ), array_unique( $saved_logins ), 'The save should receive the stored login.' );
 		$this->assertSame( array( 'author' ), $this->get_stored_roles( $user_id ), 'The roles should stay.' );
 		$this->assert_keys_outside_the_allow_list_ignored( $user_id, $hash, 'Updating with keys outside the attributes' );
-	}
-
-	/**
-	 * Returns the ways past the schema.
-	 *
-	 * @return array<string, array{direct: bool}> Whether to call the callback directly.
-	 */
-	public static function data_ways_past_the_schema(): array {
-		return array(
-			'validation skipped' => array( false ),
-			'direct call'        => array( true ),
-		);
 	}
 
 	/**

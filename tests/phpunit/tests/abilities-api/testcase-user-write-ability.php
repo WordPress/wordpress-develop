@@ -40,16 +40,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	protected const MISSING_ID = 987654321;
 
 	/**
-	 * Stands, in the tables of refused attributes, for the message a name of 251 letters
-	 * gets when schema validation is skipped.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @var string
-	 */
-	protected const LONG_NAME_MESSAGE = 'message of a name of 251 letters';
-
-	/**
 	 * The default roles, one shared user each.
 	 *
 	 * @since 7.3.0
@@ -392,23 +382,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	 */
 	protected function skip_input_validation(): void {
 		add_filter( 'wp_ability_validate_input', '__return_true' );
-	}
-
-	/**
-	 * Returns the message a name of 251 letters gets when schema validation is skipped,
-	 * and turns validation on again.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param array<string, mixed> $input The ability input, with a name of 251 letters.
-	 * @return string The message.
-	 */
-	protected function get_long_name_message( array $input ): string {
-		$this->skip_input_validation();
-		$result = $this->run_ability( $input );
-		remove_filter( 'wp_ability_validate_input', '__return_true' );
-
-		return $result instanceof WP_Error ? $result->get_error_message() : 'A name of 251 letters should be refused.';
 	}
 
 	/**
@@ -901,6 +874,32 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Returns IDs that name no user.
+	 *
+	 * @return array<string, array{id: int, skip_validation: bool}> The ID, and whether
+	 *                                                               to skip validation.
+	 */
+	public static function data_ids_of_no_user(): array {
+		return array(
+			'missing ID'                      => array( self::MISSING_ID, false ),
+			'zero, validation skipped'        => array( 0, true ),
+			'negative ID, validation skipped' => array( -1, true ),
+		);
+	}
+
+	/**
+	 * Returns the ways past the schema.
+	 *
+	 * @return array<string, array{direct: bool}> Whether to call the callback directly.
+	 */
+	public static function data_ways_past_the_schema(): array {
+		return array(
+			'validation skipped' => array( false ),
+			'direct call'        => array( true ),
+		);
+	}
+
+	/**
 	 * Returns profile attributes that are refused, with the error each gets.
 	 *
 	 * The users of the shared fixtures have the username `uwt_<role>`, the email
@@ -915,7 +914,7 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 		return array(
 			'email of another user'                   => array( array( 'email' => 'uwt-editor@example.test' ), 'user_exists', 'data[email]', 'Sorry, that email address is already used!' ),
 			'email of another user in another case'   => array( array( 'email' => 'UWT-Editor@Example.TEST' ), 'user_exists', 'data[email]', 'Sorry, that email address is already used!' ),
-			'name longer once stored'                 => array( array( 'name' => str_repeat( 'a', 249 ) . '&' ), 'user_invalid_attribute', 'data[name]', self::LONG_NAME_MESSAGE ),
+			'name longer once stored'                 => array( array( 'name' => str_repeat( 'a', 249 ) . '&' ), 'user_invalid_attribute', 'data[name]', 'data[name] must be at most 250 characters long.' ),
 			'email stored differently'                => array( array( 'email' => 'uwt&stored@example.test' ), 'user_invalid_attribute', 'data[email]', 'Invalid email address.' ),
 			'name with nothing left after sanitizing' => array( array( 'name' => '<b></b>' ), 'user_invalid_attribute', 'data[name]', null ),
 			'nickname with nothing left'              => array( array( 'nickname' => '<i> </i>' ), 'user_invalid_attribute', 'data[nickname]', null ),
