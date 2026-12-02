@@ -13,21 +13,26 @@ set -euo pipefail
 # shellcheck source=SCRIPTDIR/serve.sh
 source "$( dirname "${BASH_SOURCE[0]}" )/serve.sh"
 
-# Set before anything can fail, so the screenshots upload always has a name. The suffix keeps
-# the name unique even if the action cannot read job.check_run_id.
+# Set before anything can fail, so the screenshots upload always has a name. action.yml adds the job ID.
 # PHP can print notices to stdout around the value, so mark it.
 # shellcheck disable=SC2016 # PHP code, not shell.
 db_version="$(wp eval 'echo "DB_VERSION=", $GLOBALS["wpdb"]->get_var( "SELECT VERSION()" ), "\n";' | sed -n 's/^DB_VERSION=//p')"
 db_type='mysql'
 [[ "${db_version}" != *MariaDB* ]] || db_type='mariadb'
 php_version="$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')"
-artifact_name="browser-checks-wp${version}-php${php_version}-${db_type}${db_version%%-*}${network}-$(date +%s)-${RANDOM}"
+artifact_name="browser-checks-wp${version}-php${php_version}-${db_type}${db_version%%-*}${network}"
 echo "artifact-name=${artifact_name//[^A-Za-z0-9._-]/-}" >> "${GITHUB_OUTPUT}"
 
 prepare_site
 
-npm ci --ignore-scripts --no-audit --no-fund --prefix "${GITHUB_ACTION_PATH}" \
-  || { echo '::error::could not install playwright-core'; exit 1; }
+# The registry can time out, so retry like the run-with-retry action: wait 10 s, then 20 s.
+for attempt in 1 2 3; do
+  npm ci --ignore-scripts --no-audit --no-fund --prefix "${GITHUB_ACTION_PATH}" && break
+  [ "${attempt}" -lt 3 ] || { echo '::error::could not install playwright-core'; exit 1; }
+  echo "::warning::npm ci failed on attempt ${attempt} of 3."
+  sleep $(( attempt * 10 ))
+done
+
 ignore_unload_policy=0
 VERSION="${version}" php -r 'exit( version_compare( getenv( "VERSION" ), "6.4", "<" ) ? 0 : 1 );' \
   && ignore_unload_policy=1
