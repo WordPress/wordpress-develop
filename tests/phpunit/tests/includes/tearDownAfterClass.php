@@ -41,6 +41,9 @@ class Tests_Includes_TearDownAfterClass extends WP_UnitTestCase {
 			get_site_option( 'site_admins' ),
 			'The class cleanup should restore the super admins from before the class fixtures.'
 		);
+
+		// The read above refills the cache the parent flushed.
+		self::flush_cache();
 	}
 }
 
