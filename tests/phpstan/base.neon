@@ -1,6 +1,12 @@
 # Base PHPStan configuration for WordPress Core.
 #
-# This is kept separate from the main PHPStan configuration file to allow for easy overloading while baseline errors are being fixed.
+# This holds what PHPStan needs to know to analyze the WordPress codebase: the extensions for
+# WordPress-specific conventions, the paths analyzed and excluded, the supported PHP versions,
+# and the constants whose values vary. It rarely changes.
+#
+# The standards the code is held to, which are the rule level, the baselines, the errors
+# ignored as not actionable, and the strict rules enabled, are in phpstan.neon.dist instead,
+# so they can be read and reviewed apart from all of this.
 #
 # https://phpstan.org/config-reference
 
@@ -69,8 +75,8 @@ services:
 	# reflected out of a file does not depend on whether that file was analyzed, and
 	# the per-file reflection cache can be keyed on the file's contents alone.
 	#
-	# HashNotationVisitor breaks that agreement. It rewrites `@param`, `@return` and
-	# `@var` docblocks, which are exactly what reflection exposes, so a file read
+	# HashNotationVisitor breaks that agreement. It rewrites `@param` and `@return`
+	# docblocks, which are exactly what reflection exposes, so a file read
 	# through the simple parser reflects the documented `array` where the same file
 	# analyzed reflects the shape its hash notation describes. Analyzing a subset of
 	# the tree then reports against types no longer derived, and writes that reading
@@ -85,6 +91,7 @@ services:
 	# point. Should a future release rename either, this definition stops being wired
 	# into anything and the behavior above returns; the errors it prevents are all of
 	# the quiet sort, so check this first when a hash notation type looks wrong.
+	# Tests/ReflectionParserTest.php fails when that happens.
 	#
 	# `arguments!` replaces the inherited arguments rather than merging with them.
 	# Without the `!`, the original `wrappedParser` argument survives and the container
@@ -99,10 +106,10 @@ parameters:
 	# Cache is stored locally, so it's available for CI.
 	tmpDir: ../../.cache
 
-	# The Minimum PHP Version
+	# Supported PHP versions.
 	phpVersion:
 		min: 70400
-		max: 80500
+		max: 80600
 
 	# If it's not enforced by PHP we can't assume users are passing valid values.
 	treatPhpDocTypesAsCertain: false
@@ -292,12 +299,14 @@ parameters:
 		- ../../src/wp-trackback.php
 		- ../../src/xmlrpc.php
 		- GlobalDocBlockVisitor.php
+		- HashEntry.php
 		- HashNotationVisitor.php
 		- HookDocsVisitor.php
 		- HookDocBlock.php
 		- ApplyFiltersDynamicFunctionReturnTypeExtension.php
 		- HookDocumentationRule.php
 		- HookParamCountRule.php
+		- Tests
 	bootstrapFiles:
 		- bootstrap.php
 	scanFiles:
@@ -305,6 +314,8 @@ parameters:
 		- ../../src/wp-admin/includes/ms.php
 	excludePaths:
 		analyseAndScan:
+			# Fixtures for the tests of the extensions above, which carry the errors those tests expect.
+			- Tests/data
 			# Locally installed npm dependencies, such as in bundled themes, which may include PHP files.
 			- */node_modules/*
 			# Composer dependencies of themes and plugins, which are not part of core.
