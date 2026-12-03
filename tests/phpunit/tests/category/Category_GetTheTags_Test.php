@@ -8,7 +8,7 @@
  *
  * @covers ::get_the_tags
  */
-class Tests_Category_GetTheTags extends WP_UnitTestCase {
+class Category_GetTheTags_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tag object.

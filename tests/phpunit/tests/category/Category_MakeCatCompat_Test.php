@@ -5,7 +5,7 @@
  *
  * @covers ::_make_cat_compat
  */
-class Tests_Category_MakeCatCompat extends WP_UnitTestCase {
+class Category_MakeCatCompat_Test extends WP_UnitTestCase {
 
 	/**
 	 * Validate _make_cat_compat function

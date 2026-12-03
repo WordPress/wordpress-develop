@@ -8,7 +8,7 @@
  *
  * @covers ::the_tags
  */
-class Tests_Category_TheTags extends WP_UnitTestCase {
+class Category_TheTags_Test extends WP_UnitTestCase {
 
 	/**
 	 * First tag object.

@@ -8,7 +8,7 @@
  *
  * @covers ::sanitize_category
  */
-class Tests_Category_SanitizeCategory extends WP_UnitTestCase {
+class Category_SanitizeCategory_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that sanitize_category() sanitizes a category object, casts integer fields

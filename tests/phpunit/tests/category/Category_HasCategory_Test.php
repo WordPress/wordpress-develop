@@ -8,7 +8,7 @@
  *
  * @covers ::has_category
  */
-class Tests_Category_HasCategory extends WP_UnitTestCase {
+class Category_HasCategory_Test extends WP_UnitTestCase {
 
 	/**
 	 * Category object.
