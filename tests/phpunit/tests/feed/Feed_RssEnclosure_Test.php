@@ -7,7 +7,7 @@
  *
  * @covers ::rss_enclosure
  */
-class Tests_Feed_RssEnclosure extends WP_UnitTestCase {
+class Feed_RssEnclosure_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 58798

@@ -6,7 +6,7 @@
  *
  * @covers ::get_default_feed
  */
-class Tests_Feed_GetDefaultFeed extends WP_UnitTestCase {
+class Feed_GetDefaultFeed_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819
