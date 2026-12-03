@@ -66,7 +66,7 @@ jobs:
     name: PHP ${{ inputs.php-version }} with ${{ 'mariadb' == inputs.db-type && 'MariaDB' || 'MySQL' }} ${{ inputs.db-version }}
     permissions:
       contents: read
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Installing a plugin's dependencies before testing it adds a download and an activation for each
     # one, and a dependency the size of WooCommerce is not quick to activate.
     timeout-minutes: 45

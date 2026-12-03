@@ -92,7 +92,7 @@ jobs:
     name: Build plugin matrix
     permissions:
       contents: read
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Dispatched runs are allowed anywhere so that this can be run from a fork, which is the only way for
     # someone without write access to the repository to try it against a plugin of their choosing.
     if: ${{ github.repository == 'WordPress/wordpress-develop' || github.event_name == 'workflow_dispatch' }}
@@ -315,7 +315,7 @@ jobs:
 
   failed-workflow:
     name: Failed workflow tasks
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       actions: write
     # `needs` only exposes the result of the jobs listed here, and Slack succeeds whether or not the runs it
