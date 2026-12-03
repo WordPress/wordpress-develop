@@ -2026,8 +2026,8 @@ EOF;
 			),
 		);
 
-		$content  = '<div data-wp-id="pens-and-pencils">Well formed attribute</div>';
-		$expected = '<div data-wp-id="pens-and-pencils">Well formed attribute</div>';
+		$content  = '<div data-foo-id="pens-and-pencils">Well formed attribute</div>';
+		$expected = '<div data-foo-id="pens-and-pencils">Well formed attribute</div>';
 
 		$actual = wp_kses( $content, $allowed_html );
 
@@ -3021,5 +3021,466 @@ HTML;
 			array( 'content', 'data', array( 'http', 'https' ) ),
 			$received
 		);
+	}
+
+	/**
+	 * Data provider for running a test against both implementations of wp_kses().
+	 *
+	 * @return array<string, array{ use_legacy_parser: bool }>
+	 */
+	public static function data_kses_parsers(): array {
+		return array(
+			'legacy parser'   => array( 'use_legacy_parser' => true ),
+			'HTML API parser' => array( 'use_legacy_parser' => false ),
+		);
+	}
+
+	/**
+	 * Data provider for Interactivity API directives, crossed with both implementations of wp_kses().
+	 *
+	 * @return array<string, array{ use_legacy_parser: bool, directive: string }>
+	 */
+	public static function data_interactivity_directives(): array {
+		$directives = array(
+			'data-wp-interactive'            => 'data-wp-interactive="myPlugin"',
+			'data-wp-on--click'              => 'data-wp-on--click="actions.go"',
+			'data-wp-bind--href'             => 'data-wp-bind--href="context.url"',
+			'data-wp-bind--style'            => 'data-wp-bind--style="context.css"',
+			'data-wp-style--color'           => 'data-wp-style--color="context.color"',
+			'data-wp-context'                => 'data-wp-context=\'{"url":"data:text/html,hi"}\'',
+			'uppercase DATA-WP-ON--CLICK'    => 'DATA-WP-ON--CLICK="actions.go"',
+			'mixed case Data-Wp-Bind--Style' => 'Data-Wp-Bind--Style="context.css"',
+		);
+
+		$data = array();
+		foreach ( self::data_kses_parsers() as $parser_label => $parser ) {
+			foreach ( $directives as $directive_label => $directive ) {
+				$data[ "{$directive_label} ({$parser_label})" ] = array(
+					'use_legacy_parser' => $parser['use_legacy_parser'],
+					'directive'         => $directive,
+				);
+			}
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Selects the implementation of wp_kses() for the current test.
+	 *
+	 * @param bool $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 */
+	private function use_kses_parser( bool $use_legacy_parser ): void {
+		add_filter( 'wp_kses_force_legacy_parser', $use_legacy_parser ? '__return_true' : '__return_false' );
+	}
+
+	/**
+	 * Logs in a user who cannot post unfiltered HTML.
+	 *
+	 * Setting the current user runs kses_init(), which adds the KSES save filters.
+	 */
+	private function log_in_user_without_unfiltered_html(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertFalse( current_user_can( 'unfiltered_html' ), 'The author should not be able to post unfiltered HTML.' );
+	}
+
+	/**
+	 * Logs in a user who can post unfiltered HTML.
+	 */
+	private function log_in_user_with_unfiltered_html(): void {
+		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user_id );
+		}
+		wp_set_current_user( $user_id );
+		$this->assertTrue( current_user_can( 'unfiltered_html' ), 'The administrator should be able to post unfiltered HTML.' );
+	}
+
+	/**
+	 * Saves a post through wp_insert_post() and returns it.
+	 *
+	 * @param string $markup Markup to save as the content, excerpt, and filtered content.
+	 * @return WP_Post The saved post.
+	 */
+	private function save_post_with_markup( string $markup ): WP_Post {
+		$post_id = wp_insert_post(
+			wp_slash(
+				array(
+					'post_title'            => 'Directives',
+					'post_status'           => 'draft',
+					'post_content'          => $markup,
+					'post_excerpt'          => $markup,
+					'post_content_filtered' => $markup,
+				)
+			)
+		);
+
+		$this->assertIsInt( $post_id, 'The post should have been saved.' );
+
+		return get_post( $post_id );
+	}
+
+	/**
+	 * Asserts that the content, excerpt, and filtered content of a post match the expected markup.
+	 *
+	 * @param string  $expected Expected markup.
+	 * @param WP_Post $post     The saved post.
+	 */
+	private function assert_saved_post_fields( string $expected, WP_Post $post ): void {
+		$this->assertEqualHTML( $expected, $post->post_content, '<body>', 'The post content does not match.' );
+		$this->assertEqualHTML( $expected, $post->post_excerpt, '<body>', 'The post excerpt does not match.' );
+		$this->assertEqualHTML( $expected, $post->post_content_filtered, '<body>', 'The filtered post content does not match.' );
+	}
+
+	/**
+	 * Tests that Interactivity API directives are removed from content saved by a user
+	 * who cannot post unfiltered HTML, while other `data-*` attributes are kept.
+	 *
+	 * @ticket 66870
+	 *
+	 * @dataProvider data_interactivity_directives
+	 *
+	 * @covers ::wp_filter_post_kses
+	 * @covers ::_wp_kses_post_for_save
+	 * @covers ::_wp_kses_removes_interactivity_directive
+	 *
+	 * @param bool   $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 * @param string $directive         The directive attribute markup.
+	 */
+	public function test_interactivity_directives_are_removed_on_save_by_user_without_unfiltered_html( bool $use_legacy_parser, string $directive ) {
+		$this->use_kses_parser( $use_legacy_parser );
+		$this->log_in_user_without_unfiltered_html();
+
+		$post = $this->save_post_with_markup( "<a href=\"https://example.org/\" data-foo=\"kept\" {$directive}>Link</a>" );
+
+		$this->assert_saved_post_fields( '<a href="https://example.org/" data-foo="kept">Link</a>', $post );
+	}
+
+	/**
+	 * Tests that Interactivity API directives are kept in content saved by a user who can
+	 * post unfiltered HTML.
+	 *
+	 * @ticket 66870
+	 *
+	 * @dataProvider data_interactivity_directives
+	 *
+	 * @covers ::wp_filter_post_kses
+	 *
+	 * @param bool   $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 * @param string $directive         The directive attribute markup.
+	 */
+	public function test_interactivity_directives_are_kept_on_save_by_user_with_unfiltered_html( bool $use_legacy_parser, string $directive ) {
+		$this->use_kses_parser( $use_legacy_parser );
+		$this->log_in_user_with_unfiltered_html();
+
+		$markup = "<a href=\"https://example.org/\" data-foo=\"kept\" {$directive}>Link</a>";
+		$post   = $this->save_post_with_markup( $markup );
+
+		$this->assert_saved_post_fields( $markup, $post );
+	}
+
+	/**
+	 * Tests that wp_kses_post() keeps Interactivity API directives when it is used outside
+	 * of the save path, for example to escape output, even after a post was saved.
+	 *
+	 * @ticket 66870
+	 *
+	 * @dataProvider data_interactivity_directives
+	 *
+	 * @covers ::wp_kses_post
+	 * @covers ::_wp_kses_removes_interactivity_directive
+	 *
+	 * @param bool   $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 * @param string $directive         The directive attribute markup.
+	 */
+	public function test_interactivity_directives_are_kept_by_wp_kses_post_outside_of_save( bool $use_legacy_parser, string $directive ) {
+		$this->use_kses_parser( $use_legacy_parser );
+		$this->log_in_user_without_unfiltered_html();
+
+		$markup = "<a href=\"https://example.org/\" data-foo=\"kept\" {$directive}>Link</a>";
+
+		// Saving first ensures that the save path does not leave its state behind.
+		$this->save_post_with_markup( $markup );
+
+		$this->assertEqualHTML( $markup, wp_kses_post( $markup ) );
+	}
+
+	/**
+	 * Tests that wp_filter_post_kses() keeps Interactivity API directives in comments by
+	 * users who can post unfiltered HTML, which kses_init_filters() filters with it.
+	 *
+	 * @ticket 66870
+	 *
+	 * @dataProvider data_kses_parsers
+	 *
+	 * @covers ::wp_filter_post_kses
+	 *
+	 * @param bool $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 */
+	public function test_interactivity_directives_are_kept_in_comment_content_filtered_by_wp_filter_post_kses( bool $use_legacy_parser ) {
+		$this->use_kses_parser( $use_legacy_parser );
+		$this->log_in_user_with_unfiltered_html();
+		kses_init_filters();
+
+		$this->assertSame( 10, has_filter( 'pre_comment_content', 'wp_filter_post_kses' ), 'wp_filter_post_kses() should filter comments by this user.' );
+
+		$markup   = '<a href="https://example.org/" data-wp-interactive="myPlugin" data-wp-bind--href="context.url" data-wp-on--click="actions.go">Link</a>';
+		$filtered = wp_unslash( apply_filters( 'pre_comment_content', wp_slash( $markup ) ) );
+
+		$this->assertStringContainsString( 'data-wp-interactive="myPlugin"', $filtered, 'The data-wp-interactive directive should be kept.' );
+		$this->assertStringContainsString( 'data-wp-bind--href="context.url"', $filtered, 'The data-wp-bind--href directive should be kept.' );
+		$this->assertStringContainsString( 'data-wp-on--click="actions.go"', $filtered, 'The data-wp-on--click directive should be kept.' );
+	}
+
+	/**
+	 * Tests that `data-*` attributes which only look like Interactivity API directives are kept.
+	 *
+	 * @ticket 66870
+	 *
+	 * @dataProvider data_kses_parsers
+	 *
+	 * @covers ::_wp_kses_removes_interactivity_directive
+	 *
+	 * @param bool $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 */
+	public function test_data_attributes_resembling_interactivity_directives_are_kept_on_save( bool $use_legacy_parser ) {
+		$this->use_kses_parser( $use_legacy_parser );
+		$this->log_in_user_without_unfiltered_html();
+
+		$markup = '<div data-wpx="1" data-w-p="2" data-wp="3" data-wordpress="4" data-foo-wp-bar="5" data-wp_on="6">Text</div>';
+
+		$this->assert_saved_post_fields( $markup, $this->save_post_with_markup( $markup ) );
+	}
+
+	/**
+	 * Tests that Interactivity API directives listed by name in the allowed HTML are kept.
+	 *
+	 * @ticket 66870
+	 *
+	 * @dataProvider data_kses_parsers
+	 *
+	 * @covers ::_wp_kses_removes_interactivity_directive
+	 *
+	 * @param bool $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 */
+	public function test_explicitly_allowed_interactivity_directives_are_kept_on_save( bool $use_legacy_parser ) {
+		$this->use_kses_parser( $use_legacy_parser );
+		$this->log_in_user_without_unfiltered_html();
+
+		add_filter(
+			'wp_kses_allowed_html',
+			static function ( $tags, $context ) {
+				if ( 'post' === $context ) {
+					$tags['div']['data-wp-interactive'] = true;
+					$tags['div']['data-wp-text']        = true;
+				}
+				return $tags;
+			},
+			10,
+			2
+		);
+
+		$post = $this->save_post_with_markup( '<div data-wp-interactive="myPlugin" data-wp-text="state.label" data-wp-on--click="actions.go">Text</div>' );
+
+		$this->assert_saved_post_fields( '<div data-wp-interactive="myPlugin" data-wp-text="state.label">Text</div>', $post );
+	}
+
+	/**
+	 * Tests that the {@see 'wp_kses_allow_interactivity_directives'} filter can keep directives,
+	 * and that it receives the element and attribute names in lowercase.
+	 *
+	 * @ticket 66870
+	 *
+	 * @dataProvider data_kses_parsers
+	 *
+	 * @covers ::_wp_kses_removes_interactivity_directive
+	 *
+	 * @param bool $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 */
+	public function test_wp_kses_allow_interactivity_directives_filter_keeps_directives_on_save( bool $use_legacy_parser ) {
+		$this->use_kses_parser( $use_legacy_parser );
+		$this->log_in_user_without_unfiltered_html();
+
+		$received = array();
+		add_filter(
+			'wp_kses_allow_interactivity_directives',
+			static function ( $allow, $element, $attribute_name ) use ( &$received ) {
+				$received[] = array( $allow, $element, $attribute_name );
+				return true;
+			},
+			10,
+			3
+		);
+
+		$markup = '<a href="https://example.org/" data-wp-bind--href="context.url" DATA-WP-ON--CLICK="actions.go">Link</a>';
+		$post   = $this->save_post_with_markup( $markup );
+
+		$this->assert_saved_post_fields( $markup, $post );
+		$this->assertContains( array( false, 'a', 'data-wp-bind--href' ), $received, 'The filter should receive the default, element, and attribute name.' );
+		$this->assertContains( array( false, 'a', 'data-wp-on--click' ), $received, 'The filter should receive the attribute name in lowercase.' );
+	}
+
+	/**
+	 * Tests that Interactivity API directives are removed from HTML in block attributes
+	 * saved by a user who cannot post unfiltered HTML.
+	 *
+	 * @ticket 66870
+	 *
+	 * @dataProvider data_kses_parsers
+	 *
+	 * @covers ::wp_filter_post_kses
+	 * @covers ::_wp_kses_post_for_save
+	 *
+	 * @param bool $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 */
+	public function test_interactivity_directives_are_removed_from_block_attributes_on_save( bool $use_legacy_parser ) {
+		$this->use_kses_parser( $use_legacy_parser );
+		$this->log_in_user_without_unfiltered_html();
+
+		$content = serialize_block(
+			array(
+				'blockName'    => 'core/navigation-link',
+				'attrs'        => array(
+					'label' => '<span data-foo="kept" data-wp-text="state.label" data-wp-on--click="actions.go">Home</span>',
+					'url'   => 'https://example.org/',
+				),
+				'innerBlocks'  => array(),
+				'innerHTML'    => '',
+				'innerContent' => array(),
+			)
+		);
+
+		$this->assertStringContainsString( 'data-wp-text', $content, 'The directive should be in the block attributes before saving.' );
+
+		$post   = $this->save_post_with_markup( $content );
+		$blocks = parse_blocks( $post->post_content );
+
+		$this->assertSame( 'core/navigation-link', $blocks[0]['blockName'], 'The block should have been kept.' );
+		$this->assertEqualHTML( '<span data-foo="kept">Home</span>', $blocks[0]['attrs']['label'] );
+	}
+
+	/**
+	 * Data provider for widgets which filter content saved by a user who cannot post
+	 * unfiltered HTML, crossed with both implementations of wp_kses().
+	 *
+	 * @return array<string, array{ use_legacy_parser: bool, widget_class: class-string<WP_Widget>, field: string }>
+	 */
+	public static function data_widgets_filtering_saved_content(): array {
+		$widgets = array(
+			'Text widget'        => array( 'WP_Widget_Text', 'text' ),
+			'Custom HTML widget' => array( 'WP_Widget_Custom_HTML', 'content' ),
+			'Block widget'       => array( 'WP_Widget_Block', 'content' ),
+		);
+
+		$data = array();
+		foreach ( self::data_kses_parsers() as $parser_label => $parser ) {
+			foreach ( $widgets as $widget_label => list( $widget_class, $field ) ) {
+				$data[ "{$widget_label} ({$parser_label})" ] = array(
+					'use_legacy_parser' => $parser['use_legacy_parser'],
+					'widget_class'      => $widget_class,
+					'field'             => $field,
+				);
+			}
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Tests that widgets remove Interactivity API directives from content saved by a user
+	 * who cannot post unfiltered HTML.
+	 *
+	 * @ticket 66870
+	 *
+	 * @dataProvider data_widgets_filtering_saved_content
+	 *
+	 * @covers WP_Widget_Text::update
+	 * @covers WP_Widget_Custom_HTML::update
+	 * @covers WP_Widget_Block::update
+	 *
+	 * @param bool   $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 * @param string $widget_class      The widget class.
+	 * @param string $field             The instance field holding the content.
+	 */
+	public function test_interactivity_directives_are_removed_on_widget_save( bool $use_legacy_parser, string $widget_class, string $field ) {
+		$this->use_kses_parser( $use_legacy_parser );
+		$this->log_in_user_without_unfiltered_html();
+
+		$widget   = new $widget_class();
+		$instance = $widget->update(
+			array(
+				'title' => '',
+				$field  => '<p data-foo="kept" data-wp-interactive="myPlugin" data-wp-on--click="actions.go">Text</p>',
+			),
+			array()
+		);
+
+		$this->assertEqualHTML( '<p data-foo="kept">Text</p>', $instance[ $field ] );
+	}
+
+	/**
+	 * Tests that the Customizer removes Interactivity API directives from Block widget content
+	 * saved by a user who cannot post unfiltered HTML.
+	 *
+	 * @ticket 66870
+	 *
+	 * @dataProvider data_kses_parsers
+	 *
+	 * @covers WP_Customize_Widgets::sanitize_widget_instance
+	 *
+	 * @param bool $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 */
+	public function test_interactivity_directives_are_removed_on_customizer_block_widget_save( bool $use_legacy_parser ) {
+		require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+
+		$this->use_kses_parser( $use_legacy_parser );
+		$this->log_in_user_without_unfiltered_html();
+		add_filter( 'use_widgets_block_editor', '__return_true' );
+
+		$manager  = new WP_Customize_Manager();
+		$instance = $manager->widgets->sanitize_widget_instance(
+			array(
+				'raw_instance' => array(
+					'content' => '<p data-foo="kept" data-wp-interactive="myPlugin" data-wp-on--click="actions.go">Text</p>',
+				),
+			),
+			'block'
+		);
+
+		$this->assertEqualHTML( '<p data-foo="kept">Text</p>', $instance['content'] );
+	}
+
+	/**
+	 * Tests that Interactivity API directives are removed from footnotes saved by a user
+	 * who cannot post unfiltered HTML.
+	 *
+	 * @ticket 66870
+	 *
+	 * @dataProvider data_kses_parsers
+	 *
+	 * @covers ::_wp_filter_post_meta_footnotes
+	 *
+	 * @param bool $use_legacy_parser Whether to use the legacy parser instead of the HTML API.
+	 */
+	public function test_interactivity_directives_are_removed_on_footnotes_save( bool $use_legacy_parser ) {
+		$this->use_kses_parser( $use_legacy_parser );
+		$this->log_in_user_without_unfiltered_html();
+
+		$post_id   = self::factory()->post->create();
+		$footnotes = wp_json_encode(
+			array(
+				array(
+					'id'      => 'footnote-1',
+					'content' => '<em data-foo="kept" data-wp-interactive="myPlugin" data-wp-on--click="actions.go">Note</em>',
+				),
+			)
+		);
+
+		update_post_meta( $post_id, 'footnotes', wp_slash( $footnotes ) );
+
+		$saved = json_decode( get_post_meta( $post_id, 'footnotes', true ), true );
+
+		$this->assertSame( 'footnote-1', $saved[0]['id'], 'The footnote should have been kept.' );
+		$this->assertEqualHTML( '<em data-foo="kept">Note</em>', $saved[0]['content'] );
 	}
 }

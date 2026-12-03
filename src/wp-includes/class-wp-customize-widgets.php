@@ -1469,7 +1469,7 @@ final class WP_Customize_Widgets {
 					 * The content of the 'block' widget is not filtered on the fly while editing.
 					 * Filter the content here to prevent vulnerabilities.
 					 */
-					$value['raw_instance']['content'] = wp_kses_post( $value['raw_instance']['content'] );
+					$value['raw_instance']['content'] = _wp_kses_post_for_save( $value['raw_instance']['content'] );
 				}
 
 				return $value['raw_instance'];

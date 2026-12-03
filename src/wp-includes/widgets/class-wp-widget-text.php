@@ -385,7 +385,7 @@ class WP_Widget_Text extends WP_Widget {
 		if ( current_user_can( 'unfiltered_html' ) ) {
 			$instance['text'] = $new_instance['text'];
 		} else {
-			$instance['text'] = wp_kses_post( $new_instance['text'] );
+			$instance['text'] = _wp_kses_post_for_save( $new_instance['text'] );
 		}
 
 		$instance['filter'] = ! empty( $new_instance['filter'] );
