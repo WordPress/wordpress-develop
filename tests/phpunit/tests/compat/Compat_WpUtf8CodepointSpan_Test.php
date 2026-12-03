@@ -9,7 +9,7 @@
  *
  * @covers ::_wp_utf8_codepoint_span()
  */
-class Compat_WpUtf8CodePointSpan_Test extends WP_UnitTestCase {
+class Compat_WpUtf8CodepointSpan_Test extends WP_UnitTestCase {
 	/**
 	 * Ensures that the span accounts for the requested number of code points.
 	 *
