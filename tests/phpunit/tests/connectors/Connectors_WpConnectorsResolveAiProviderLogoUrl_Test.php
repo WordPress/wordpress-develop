@@ -5,7 +5,7 @@
  * @group connectors
  * @covers ::_wp_connectors_resolve_ai_provider_logo_url
  */
-class Tests_Connectors_WpConnectorsResolveAiProviderLogoUrl extends WP_UnitTestCase {
+class Connectors_WpConnectorsResolveAiProviderLogoUrl_Test extends WP_UnitTestCase {
 
 	/**
 	 * Files to clean up after each test.

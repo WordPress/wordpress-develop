@@ -6,7 +6,7 @@
  *
  * @group connectors
  */
-class Tests_Connectors_WpConnectorsGetApiKeySource extends WP_UnitTestCase {
+class Connectors_WpConnectorsGetApiKeySource_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 64957
