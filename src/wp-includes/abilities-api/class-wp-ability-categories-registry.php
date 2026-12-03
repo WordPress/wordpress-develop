@@ -167,6 +167,8 @@ final class WP_Ability_Categories_Registry {
 	 *
 	 * @param string $slug The slug of the ability category.
 	 * @return bool True if the ability category is registered, false otherwise.
+	 *
+	 * @phpstan-assert-if-true lowercase-string&non-empty-string $slug
 	 */
 	public function is_registered( string $slug ): bool {
 		return isset( $this->registered_categories[ $slug ] );
