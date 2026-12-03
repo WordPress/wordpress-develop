@@ -23,18 +23,18 @@ class WpUploadBitsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that wp_upload_bits() triggers a deprecation warning when the second argument is not empty.
 	 *
-	 * @ticket 57130
+	 * @ticket 65534
 	 *
 	 * @expectedDeprecated wp_upload_bits
 	 */
-	public function test_wp_upload_bits_should_throw_deprecated_error_if_second_parm_present_and_not_null() {
+	public function test_wp_upload_bits_should_throw_deprecated_error_if_second_param_present_and_not_null() {
 		wp_upload_bits( 'filename.txt', 'not_null', 'bits' );
 	}
 
 	/**
 	 * Tests that wp_upload_bits() returns an array with an error message if the filename is empty.
 	 *
-	 * @ticket 57130
+	 * @ticket 65534
 	 */
 	public function test_wp_upload_bits_should_return_an_array_with_error_message_if_no_name_present() {
 		$this->assertSame( array( 'error' => __( 'Empty filename' ) ), wp_upload_bits( '', '', 'bits' ) );
@@ -43,7 +43,7 @@ class WpUploadBitsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that wp_upload_bits() returns an error if a bad time path is passed.
 	 *
-	 * @ticket 57130
+	 * @ticket 65534
 	 */
 	public function test_should_return_error_if_bad_time_path_is_passed() {
 		$this->assertSame(
