@@ -10,7 +10,7 @@
  * @group speculative-loading
  * @covers ::wp_get_speculation_rules_default_configuration
  */
-class Tests_Speculative_Loading_wpGetSpeculationRulesDefaultConfiguration extends WP_UnitTestCase {
+class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends WP_UnitTestCase {
 
 	/**
 	 * Stores the original speculative loading env values for cleanup.

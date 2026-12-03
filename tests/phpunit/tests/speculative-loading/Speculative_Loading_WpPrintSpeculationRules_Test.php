@@ -10,7 +10,7 @@
  * @group speculative-loading
  * @covers ::wp_print_speculation_rules
  */
-class Tests_Speculative_Loading_wpPrintSpeculationRules extends WP_UnitTestCase {
+class Speculative_Loading_WpPrintSpeculationRules_Test extends WP_UnitTestCase {
 
 	private $original_wp_theme_features = array();
 
