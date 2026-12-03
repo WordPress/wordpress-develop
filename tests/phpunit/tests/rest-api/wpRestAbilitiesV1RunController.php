@@ -239,7 +239,7 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 			)
 		);
 
-		// Destructive and idempotent ability (PUT method, PATCH and DELETE also accepted).
+		// Destructive and idempotent ability (PUT method for updates, DELETE method for deletes).
 		$this->register_test_ability(
 			'test/delete-user',
 			array(
@@ -718,7 +718,7 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 		$this->assertSame( 405, $response->get_status() );
 		$data = $response->get_data();
 		$this->assertSame( 'rest_ability_invalid_method', $data['code'] );
-		$this->assertSame( 'Idempotent destructive abilities require PUT method.', $data['message'] );
+		$this->assertSame( 'Idempotent destructive abilities require PUT method for updates or DELETE method for deletes.', $data['message'] );
 	}
 
 	/**
@@ -752,7 +752,7 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 			'destructive with PATCH'             => array( $destructive, 'PATCH', false ),
 			'destructive with DELETE'            => array( $destructive, 'DELETE', false ),
 			'destructive idempotent with PUT'    => array( $destructive_idempotent, 'PUT', true ),
-			'destructive idempotent with PATCH'  => array( $destructive_idempotent, 'PATCH', true ),
+			'destructive idempotent with PATCH'  => array( $destructive_idempotent, 'PATCH', false ),
 			'destructive idempotent with DELETE' => array( $destructive_idempotent, 'DELETE', true ),
 			'destructive idempotent with POST'   => array( $destructive_idempotent, 'POST', false ),
 			'destructive idempotent with GET'    => array( $destructive_idempotent, 'GET', false ),
@@ -786,11 +786,11 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that PUT does not read the input from the query string.
+	 * Tests that PUT rejects input sent in the query string.
 	 *
 	 * @ticket 66801
 	 */
-	public function test_put_ignores_input_in_query_string(): void {
+	public function test_put_rejects_input_in_query_string(): void {
 		$this->register_reflecting_ability(
 			'test/update-title',
 			array(
@@ -810,8 +810,8 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 
 		$response = $this->server->dispatch( $request );
 
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertNull( $response->get_data()['value'] );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_ability_invalid_input_location', $response->get_data()['code'] );
 	}
 
 	/**
@@ -1878,7 +1878,7 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 	/**
 	 * Dispatches a run request for an ability, nesting the value under the `input` parameter.
 	 *
-	 * GET and DELETE send the input as query parameters, POST, PUT and PATCH send it as a JSON body. Pass
+	 * GET and DELETE send the input as query parameters, POST and PUT send it as a JSON body. Pass
 	 * `null` to send no input at all.
 	 *
 	 * @param string $method HTTP method.
@@ -1912,13 +1912,6 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 			'POST'   => array( 'POST', array() ),
 			'PUT'    => array(
 				'PUT',
-				array(
-					'destructive' => true,
-					'idempotent'  => true,
-				),
-			),
-			'PATCH'  => array(
-				'PATCH',
 				array(
 					'destructive' => true,
 					'idempotent'  => true,

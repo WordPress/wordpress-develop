@@ -114,40 +114,38 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 	/**
 	 * Validates if the HTTP method matches the expected method for the ability based on its annotations.
 	 *
-	 * Read-only abilities require GET. Destructive and idempotent abilities require PUT, and also
-	 * accept PATCH and DELETE. All other abilities require POST.
+	 * Read-only abilities require GET. Destructive and idempotent abilities require PUT for
+	 * updates or DELETE for deletes. All other abilities require POST.
 	 *
 	 * @since 6.9.0
-	 * @since 7.3.0 Destructive and idempotent abilities require PUT, and also accept PATCH and DELETE.
+	 * @since 7.3.0 Destructive and idempotent abilities accept PUT for updates, in addition to DELETE for deletes.
 	 *
 	 * @param string                     $request_method The HTTP method of the request.
 	 * @param array<string, (null|bool)> $annotations    The ability annotations.
 	 * @return true|WP_Error True on success, or WP_Error object on failure.
 	 */
 	public function validate_request_method( string $request_method, array $annotations ) {
-		$expected_method  = 'POST';
-		$accepted_methods = array();
+		$allowed_methods = array( 'POST' );
 		if ( ! empty( $annotations['readonly'] ) ) {
-			$expected_method = 'GET';
+			$allowed_methods = array( 'GET' );
 		} elseif ( ! empty( $annotations['destructive'] ) && ! empty( $annotations['idempotent'] ) ) {
 			/*
-			 * Updates and deletes share these annotations. PUT is idempotent by definition
-			 * and carries the input in a JSON body. PATCH also suits partial updates, and
-			 * DELETE stays accepted for clients written before PUT was supported.
+			 * Updates and deletes share these annotations. PUT is for updates and carries
+			 * the input in a JSON body. DELETE is for deletes and carries the input in the
+			 * query string.
 			 */
-			$expected_method  = 'PUT';
-			$accepted_methods = array( 'PATCH', 'DELETE' );
+			$allowed_methods = array( 'PUT', 'DELETE' );
 		}
 
-		if ( $expected_method === $request_method || in_array( $request_method, $accepted_methods, true ) ) {
+		if ( in_array( $request_method, $allowed_methods, true ) ) {
 			return true;
 		}
 
 		$error_message = __( 'Abilities that perform updates require POST method.' );
-		if ( 'GET' === $expected_method ) {
+		if ( in_array( 'GET', $allowed_methods, true ) ) {
 			$error_message = __( 'Read-only abilities require GET method.' );
-		} elseif ( 'PUT' === $expected_method ) {
-			$error_message = __( 'Idempotent destructive abilities require PUT method.' );
+		} elseif ( in_array( 'PUT', $allowed_methods, true ) ) {
+			$error_message = __( 'Idempotent destructive abilities require PUT method for updates or DELETE method for deletes.' );
 		}
 		return new WP_Error(
 			'rest_ability_invalid_method',
@@ -161,6 +159,7 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 	 *
 	 * @since 6.9.0
 	 * @since 7.2.0 Prepares the input read from the raw request.
+	 * @since 7.3.0 Rejects PUT requests that send the input in the query string.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return true|WP_Error True if the request has execution permission, WP_Error object otherwise.
@@ -181,6 +180,18 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 		);
 		if ( is_wp_error( $is_valid ) ) {
 			return $is_valid;
+		}
+
+		/*
+		 * PUT reads the input only from the JSON body. Reject input sent in the query string,
+		 * so that a destructive ability does not silently run with its default input.
+		 */
+		if ( 'PUT' === $request->get_method() && isset( $request->get_query_params()['input'] ) ) {
+			return new WP_Error(
+				'rest_ability_invalid_input_location',
+				__( 'PUT requests must send the input in the JSON body.' ),
+				array( 'status' => 400 )
+			);
 		}
 
 		$input = $ability->prepare_input( $this->get_input_from_request( $request ) );
@@ -237,7 +248,7 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 			return $query_params['input'] ?? null;
 		}
 
-		// For POST, PUT and PATCH requests, look for 'input' in JSON body.
+		// For POST and PUT requests, look for 'input' in JSON body.
 		$json_params = $request->get_json_params();
 		return $json_params['input'] ?? null;
 	}
