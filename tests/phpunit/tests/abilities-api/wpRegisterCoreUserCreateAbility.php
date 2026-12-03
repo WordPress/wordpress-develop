@@ -16,16 +16,12 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	/**
 	 * The name of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const ABILITY = 'core/user-create';
 
 	/**
 	 * Builds the input that creates a user.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string               $username The username, also used for the email.
 	 * @param array<string, mixed> $data     Optional. More attributes. Default empty array.
@@ -46,8 +42,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	/**
 	 * Asserts that no user with the given username exists.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string $username The username.
 	 * @param string $context  What the call was, for the assertion messages.
 	 */
@@ -59,7 +53,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * The ability is registered in the user category with its label and annotations.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_registers_the_ability(): void {
 		$this->assert_registration( 'Create User', false, false );
@@ -70,7 +63,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * required, and the fields of core/users-query.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_input_schema(): void {
 		$this->register_abilities();
@@ -108,7 +100,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * The output schema is the core/users-query user item.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_output_schema(): void {
 		$this->assert_output_schema_is_the_query_item();
@@ -119,7 +110,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * exactly the requested fields.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_creates_a_user_with_chosen_fields(): void {
 		$this->login_as( 'manager' );
@@ -159,7 +149,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * and sets a generated password.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_creates_a_user_from_the_minimum_input(): void {
 		update_option( 'default_role', 'author' );
@@ -208,7 +197,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * On multisite the network admin also gets Core's notice when it is on.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 */
@@ -233,7 +221,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * sent as a comma-separated string.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_role_lists
 	 *
@@ -280,7 +267,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * schema error for invalid input.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_callers_without_create_users
 	 *
@@ -319,7 +305,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * let site administrators add users.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 */
@@ -340,7 +325,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * create a user, since the execute callback does not check the capability again.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_a_filter_can_grant_the_permission_check(): void {
 		add_filter( 'wp_ability_permission_result', '__return_true' );
@@ -357,7 +341,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * A role that was removed after the ability was registered is refused.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_refuses_a_role_removed_after_registration(): void {
 		add_role( 'uwt_gone', 'Gone', array( 'read' => true ) );
@@ -381,7 +364,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * A role that is not editable is refused, also next to an editable one.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_roles_with_one_not_editable
 	 *
@@ -432,7 +414,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * validation runs.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_attributes_refused_on_create
 	 *
@@ -495,7 +476,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * skipped, before the save or the signup validation runs.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_values_over_the_create_length_limits
 	 *
@@ -546,7 +526,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * lets an unregistered role through.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_inputs_with_two_failures
 	 *
@@ -635,7 +614,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * Values at the length limits are accepted and stored.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_accepts_values_at_the_length_limits(): void {
 		$data = array(
@@ -665,7 +643,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * Quotes and backslashes in text values are stored as given.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_stores_quotes_and_backslashes(): void {
 		$this->login_as( 'manager' );
@@ -687,7 +664,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * The slug is cleaned as a title before it is saved, so a slash becomes a hyphen.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_saves_a_slash_in_the_slug_as_a_hyphen(): void {
 		$this->set_permalink_structure( '/%postname%/' );
@@ -715,7 +691,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * of the new user only.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 */
@@ -741,7 +716,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * A caller who may create users but neither edit nor list them reads back the ID only.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_caller_without_list_users_reads_back_the_id_only(): void {
 		if ( is_multisite() ) {
@@ -768,7 +742,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * On multisite the new user becomes a member of the current site only.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 */
@@ -793,7 +766,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * before the save runs.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 *
@@ -864,7 +836,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * and the error is returned.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 *
@@ -917,7 +888,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * A save that fails refuses the call, and nothing is created or mailed.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_failing_saves
 	 *
@@ -963,7 +933,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * A username that leaves an empty slug is refused for the username when no slug is sent.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_refuses_a_username_that_leaves_an_empty_slug(): void {
 		$this->login_as( 'manager' );
@@ -980,7 +949,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * A username that leaves an empty slug is taken when a slug is sent.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-excluded
 	 */
@@ -1006,7 +974,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * A mail that cannot be sent does not change the result.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_succeeds_when_a_mail_cannot_be_sent(): void {
 		add_filter( 'pre_wp_mail', '__return_false' );
@@ -1024,7 +991,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * Input that the schema refuses gets the schema error, and nothing changes.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_inputs_the_schema_refuses
 	 *
@@ -1092,7 +1058,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * With schema validation skipped, the callback refuses what the schema would.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_inputs_checked_when_validation_is_skipped
 	 *
@@ -1138,7 +1103,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * when the callback is called directly.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_ways_past_the_schema
 	 *
@@ -1180,7 +1144,6 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	 * users do not.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_fires_core_hooks_only(): void {
 		$fired = array();

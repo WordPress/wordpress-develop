@@ -16,16 +16,12 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	/**
 	 * The name of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const ABILITY = 'core/user-delete';
 
 	/**
 	 * Builds the input that deletes a user, with the `permanent` value this kind of install takes.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed $user_id  The user ID.
 	 * @param mixed $reassign Optional. The reassign value. Default null, which reassigns nothing.
@@ -41,8 +37,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 
 	/**
 	 * Creates a user who authored a published post and owns a link.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string $login The username.
 	 * @return array{user: int, post: int, link: int} The IDs of the user, the post and the link.
@@ -71,8 +65,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	/**
 	 * Returns the author and status of a post, read from the database.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param int $post_id The post ID.
 	 * @return array{author: int, status: string}|null The author and status, or null when the post is gone.
 	 */
@@ -90,8 +82,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	/**
 	 * Returns the owner of a link, read from the database.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param int $link_id The link ID.
 	 * @return int|null The owner, or null when the link is gone.
 	 */
@@ -106,8 +96,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	/**
 	 * Returns whether a user row exists, read from the database.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param int $user_id The user ID.
 	 * @return bool Whether the user exists.
 	 */
@@ -120,8 +108,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	/**
 	 * Returns the outcome of a successful call on this kind of install.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array{outcome: string} The output.
 	 */
 	private function get_success_output(): array {
@@ -130,8 +116,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 
 	/**
 	 * Asserts that a user was deleted, or on multisite removed from the current site only.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int    $user_id The user ID.
 	 * @param string $context What the call was, for the assertion messages.
@@ -149,7 +133,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * The ability is registered in the user category with its label and annotations.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_registers_the_ability(): void {
 		$this->assert_registration( 'Delete User', true, false );
@@ -159,7 +142,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * The input schema takes `where` with the ID, a required `reassign` and a required `permanent`.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_input_schema(): void {
 		$this->register_abilities();
@@ -187,7 +169,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * The output schema is an object with the outcome only.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_output_schema(): void {
 		$this->register_abilities();
@@ -214,7 +195,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * call finds no user.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_deletes_the_user_once(): void {
 		$user_id = $this->create_target( 'uwtgone' );
@@ -234,7 +214,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * are deleted; on multisite, where the user is only removed, they keep their author.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_deletes_without_reassigning(): void {
 		$target = $this->create_target_with_content( 'uwtnoreassign' );
@@ -267,7 +246,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * with its author.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-excluded
 	 *
@@ -340,7 +318,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * a number or as text; on multisite, the posts of the current site.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_reassign_ids
 	 *
@@ -387,7 +364,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * nothing changes.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_unusable_reassign_values
 	 *
@@ -463,7 +439,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * where the account is never deleted, also for a super admin.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_unsupported_permanent_values
 	 *
@@ -510,7 +485,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * refuses it, and multisite removes the user from the site.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_deletes_no_account_without_permanent_when_validation_is_skipped(): void {
 		$user_id = $this->create_target( 'uwtnopermanentkey' );
@@ -540,7 +514,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * themself, gives its own error for the unsupported value too.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_errors_before_permanent
 	 *
@@ -576,7 +549,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * Input that the schema refuses gets the schema error, and nothing changes.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_inputs_the_schema_refuses
 	 *
@@ -688,7 +660,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * A caller without the capability to delete users is refused, and nothing changes.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_callers_without_the_capability
 	 *
@@ -727,7 +698,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * delete the user, since the execute callback does not check the capability again.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_a_filter_can_grant_the_permission_check(): void {
 		$user_id = $this->create_target( 'uwtgranted' );
@@ -745,7 +715,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * on the target: a caller granted only the capability on the target is refused.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_checks_the_capability_apart_from_the_one_on_the_user(): void {
 		$target  = $this->create_target_with_content( 'uwtgrantedtarget' );
@@ -782,7 +751,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * An ID that no user has is the not-found error.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_ids_of_no_user
 	 *
@@ -807,7 +775,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * A capability filter that denies deleting the target is respected.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_respects_a_denied_capability_for_the_user(): void {
 		$user_id = $this->create_target( 'uwtdenied' );
@@ -839,7 +806,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * last administrator of a single site and a super admin.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_refuses_deleting_yourself(): void {
 		$user_id = self::$user_ids['manager'];
@@ -879,7 +845,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * by the permission check.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 */
@@ -898,7 +863,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * account, the super admin status and the other memberships stay.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 */
@@ -923,7 +887,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * every caller.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 *
@@ -959,7 +922,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * A user that is still stored after the deletion is the delete error.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-excluded
 	 */
@@ -991,7 +953,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * On multisite a user who is still a member after the removal is the delete error.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 */
@@ -1023,7 +984,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * deleting users does not.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_fires_core_hooks_only(): void {
 		$user_id = $this->create_target( 'uwthooks' );
