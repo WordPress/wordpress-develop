@@ -3,30 +3,30 @@
 /**
  * @group compat
  *
- * @covers ::array_find
+ * @covers ::array_find_key
  */
-class Tests_Compat_arrayFind extends WP_UnitTestCase {
+class Compat_ArrayFindKey_Test extends WP_UnitTestCase {
 
 	/**
-	 * Test that array_find() is always available (either from PHP or WP).
+	 * Test that array_find_key() is always available (either from PHP or WP).
 	 *
 	 * @ticket 62558
 	 */
-	public function test_array_find_availability() {
-		$this->assertTrue( function_exists( 'array_find' ) );
+	public function test_array_find_key_availability() {
+		$this->assertTrue( function_exists( 'array_find_key' ) );
 	}
 
 	/**
-	 * @dataProvider data_array_find
+	 * @dataProvider data_array_find_key
 	 *
 	 * @ticket 62558
 	 *
 	 * @param mixed $expected The expected value.
-	 * @param array $arr      The array.
-	 * @param callable $callback The needle.
+	 * @param array $arr The array.
+	 * @param callable $callback The callback.
 	 */
-	public function test_array_find( $expected, array $arr, callable $callback ) {
-		$this->assertSame( $expected, array_find( $arr, $callback ) );
+	public function test_array_find_key( $expected, array $arr, callable $callback ) {
+		$this->assertSame( $expected, array_find_key( $arr, $callback ) );
 	}
 
 	/**
@@ -34,7 +34,7 @@ class Tests_Compat_arrayFind extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public static function data_array_find(): array {
+	public static function data_array_find_key(): array {
 		return array(
 			'empty array'          => array(
 				'expected' => null,
@@ -51,14 +51,14 @@ class Tests_Compat_arrayFind extends WP_UnitTestCase {
 				},
 			),
 			'match'                => array(
-				'expected' => 3,
+				'expected' => 1,
 				'arr'      => array( 2, 3, 4 ),
 				'callback' => function ( $value ) {
 					return 3 === $value;
 				},
 			),
 			'key match'            => array(
-				'expected' => 3,
+				'expected' => 'b',
 				'arr'      => array(
 					'a' => 2,
 					'b' => 3,
@@ -69,13 +69,16 @@ class Tests_Compat_arrayFind extends WP_UnitTestCase {
 				},
 			),
 			'two callback matches' => array(
-				'expected' => 2,
-				'arr'      => array( 2, 3, 4 ),
+				'expected' => 'b',
+				'arr'      => array(
+					'a' => 2,
+					'b' => 3,
+					'c' => 3,
+				),
 				'callback' => function ( $value ) {
-					return 0 === $value % 2;
+					return 3 === $value;
 				},
 			),
-
 		);
 	}
 }

@@ -5,7 +5,7 @@
  *
  * @covers ::array_last
  */
-class Tests_Compat_arrayLast extends WP_UnitTestCase {
+class Compat_ArrayLast_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 63853

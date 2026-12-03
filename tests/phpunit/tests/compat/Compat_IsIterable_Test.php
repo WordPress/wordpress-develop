@@ -5,7 +5,7 @@
  *
  * @covers ::is_iterable
  */
-class Tests_Compat_isIterable extends WP_UnitTestCase {
+class Compat_IsIterable_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test that is_iterable() is always available (either from PHP or WP).

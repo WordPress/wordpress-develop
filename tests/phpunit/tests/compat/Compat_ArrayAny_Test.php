@@ -5,7 +5,7 @@
  *
  * @covers ::array_any
  */
-class Tests_Compat_arrayAny extends WP_UnitTestCase {
+class Compat_ArrayAny_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test that array_any() is always available (either from PHP or WP).

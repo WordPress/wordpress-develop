@@ -9,7 +9,7 @@
  *
  * @covers ::_wp_scan_utf8
  */
-class Tests_Compat_wpScanUtf8 extends WP_UnitTestCase {
+class Compat_WpScanUtf8_Test extends WP_UnitTestCase {
 
 	/**
 	 * Ensures that valid UTF-8 is scanned to the end, counting every code point.
