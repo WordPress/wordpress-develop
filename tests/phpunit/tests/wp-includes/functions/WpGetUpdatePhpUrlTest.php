@@ -101,7 +101,7 @@ class WpGetUpdatePhpUrlTest extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_wp_get_update_php_url_empty_fallbacks
 	 *
-	 * @param string $empty_value The empty value to test.
+	 * @param string|null|false $empty_value The empty value to test.
 	 */
 	public function test_wp_get_update_php_url_empty_fallbacks( $empty_value ) {
 		add_filter(
