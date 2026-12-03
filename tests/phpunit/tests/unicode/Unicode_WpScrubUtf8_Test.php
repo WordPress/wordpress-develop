@@ -8,7 +8,7 @@
  *
  * @covers ::wp_scrub_utf8
  */
-class Tests_Unicode_WpScrubUtf8 extends WP_UnitTestCase {
+class Unicode_WpScrubUtf8_Test extends WP_UnitTestCase {
 
 	/**
 	 * Verifies that WordPress can properly detect valid UTF-8 while replacing invalid byte sequences.
