@@ -239,7 +239,9 @@ final class WP_Abilities_Users {
 			'core/user-delete',
 			array(
 				'label'                 => __( 'Delete User' ),
-				'description'           => __( 'Deletes a user. On a single site the account is deleted permanently, since users have no Trash, and `permanent` must be true. On multisite the user is removed from the current site instead, the account stays in the network, and `permanent` must be false. `reassign` is required: the ID of the user who takes over the content of the deleted user, or null to delete the content with the user. With null, posts and pages go to the Trash where the site has one, and other content is deleted permanently (media too, unless the site keeps a Trash for media); posts of a type that is not deleted with its author, such as patterns, stay as they are. On multisite, null leaves the content in place. Requires permission to delete the user, or on multisite to remove the user. Users cannot delete or remove themselves.' ),
+				'description'           => is_multisite()
+					? __( 'Removes a user from the current site. The account stays in the network, so `permanent` must be false. `reassign` decides what happens to the content of the user. Users cannot remove themselves. Requires permission to remove the user.' )
+					: __( 'Deletes a user permanently. Users have no Trash, so this cannot be undone, and `permanent` must be true. `reassign` decides what happens to the content of the user. Users cannot delete themselves. Requires permission to delete the user.' ),
 				'category'              => self::CATEGORY,
 				'input_schema'          => $this->get_user_delete_input_schema(),
 				'output_schema'         => array(
@@ -2129,7 +2131,9 @@ final class WP_Abilities_Users {
 					'additionalProperties' => false,
 					'required'             => array( 'username', 'email' ),
 					'properties'           => $this->get_user_data_properties( true ),
-					'description'          => __( 'The attributes of the new user. Without `roles`, the user gets the default role of the site, or on multisite no role on the current site.' ),
+					'description'          => is_multisite()
+						? __( 'The attributes of the new user. Without `roles`, the user becomes a member of the current site with no role.' )
+						: __( 'The attributes of the new user. Without `roles`, the user gets the default role of the site.' ),
 				),
 				'fields' => $this->get_user_fields_input_schema(),
 			),
@@ -2183,11 +2187,15 @@ final class WP_Abilities_Users {
 					 */
 					'type'        => array( 'integer', 'null' ),
 					'minimum'     => 1,
-					'description' => __( 'The ID of the user who takes over the content of the deleted user, or null when no user takes it over. With null on a single site, the content is deleted with the account: posts and pages go to the Trash where the site has one, and the rest is deleted permanently. On multisite, null leaves the content where it is.' ),
+					'description' => is_multisite()
+						? __( 'The ID of the user who takes over the content of the removed user on the current site, or null to leave the content where it is.' )
+						: __( 'The ID of the user who takes over the content of the deleted user, or null when no user takes it over. With null, the content is deleted with the account: posts and pages go to the Trash where the site has one, and other content is deleted permanently (media too, unless the site keeps a Trash for media). Posts of a type that is not deleted with its author, such as patterns, stay as they are.' ),
 				),
 				'permanent' => array(
 					'type'        => 'boolean',
-					'description' => __( 'Whether the account is deleted permanently. Must be true on a single site, where users have no Trash and the delete cannot be undone. Must be false on multisite, where the user is removed from the current site and the account stays in the network.' ),
+					'description' => is_multisite()
+						? __( 'Whether the account is deleted permanently. Must be false: the user is removed from the current site, and the account stays in the network.' )
+						: __( 'Whether the account is deleted permanently. Must be true: users have no Trash, so the delete cannot be undone.' ),
 				),
 			),
 		);
