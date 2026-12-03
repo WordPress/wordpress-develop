@@ -131,8 +131,27 @@ class Tests_Kses_WpKsesSpecialAtomicElements extends WP_UnitTestCase {
 		$expected_body     = DOM\HtmlDocument::createFromString( "<!DOCTYPE html><body>{$element}", LIBXML_NOERROR )->body;
 		$sanitized_body    = DOM\HtmlDocument::createFromString( "<!DOCTYPE html><body>{$sanitized_element}", LIBXML_NOERROR )->body;
 
+		$expected_content = $expected_body->firstChild->textContent;
+		switch ( $tag_name ) {
+			case 'iframe':
+				$expected_content = '';
+				break;
+
+			case 'noembed':
+			case 'noframes':
+			case 'xmp':
+				$expected_content = strtr(
+					$expected_content,
+					array(
+						'<' => '⟨',
+						'>' => '⟩',
+					)
+				);
+				break;
+		}
+
 		$this->assertSame(
-			array( $expected_body->childNodes->length, $expected_body->firstChild->textContent ),
+			array( $expected_body->childNodes->length, $expected_content ),
 			array( $sanitized_body->childNodes->length, $sanitized_body->firstChild->textContent ),
 			'Should have preserved the special atomic element and its text content when appearing by itself inside a BODY: check test setup.'
 		);
