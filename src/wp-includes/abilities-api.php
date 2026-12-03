@@ -822,6 +822,8 @@ function wp_unregister_ability_category( string $slug ): ?WP_Ability_Category {
  *
  * @param string $slug The slug of the ability category to check.
  * @return bool `true` if the ability category is registered, `false` otherwise.
+ *
+ * @phpstan-assert-if-true =lowercase-string&non-empty-string $slug
  */
 function wp_has_ability_category( string $slug ): bool {
 	$registry = WP_Ability_Categories_Registry::get_instance();
