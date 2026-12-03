@@ -61,8 +61,6 @@ jobs:
   # - Cleans up after building WordPress.
   # - Ensures version-controlled files are not modified or deleted.
   # - Uploads the ZIP as a GitHub Actions artifact (when building to the build directory).
-  # - Saves the pull request number to a text file.
-  # - Uploads the pull request number as an artifact.
   build-process-tests:
     name: ${{ contains( inputs.os, 'macos-' ) && 'MacOS' || contains( inputs.os, 'windows-' ) && 'Windows' || 'Linux' }}
     permissions:
@@ -152,20 +150,3 @@ jobs:
           path: wordpress.zip
           if-no-files-found: error
           retention-days: 14
-
-      - name: Save PR number
-        if: ${{ inputs.prepare-playground }}
-        run: |
-          mkdir -p ./pr-number
-          echo "${EVENT_NUMBER}" > ./pr-number/NR
-        env:
-          EVENT_NUMBER: ${{ github.event.number }}
-
-      # Uploads the PR number as an artifact for the Pull Request Commenting workflow to download and then
-      # leave a comment detailing how to test the PR within WordPress Playground.
-      - name: Upload PR number as artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: ${{ inputs.prepare-playground && github.repository == 'WordPress/wordpress-develop' && github.event_name == 'pull_request' }}
-        with:
-          name: pr-number
-          path: pr-number/
