@@ -230,8 +230,7 @@ if [ -n "${RESULTS_FILE}" ] && [ -s "${RESULTS_FILE}" ]; then
 	fi
 
 	if [ "${REMAINING_COUNT}" -eq 0 ]; then
-		printf 'Nothing left to test.\n'
-		exit 0
+		NOTHING_LEFT="yes"
 	fi
 fi
 
@@ -658,7 +657,7 @@ install_plugin() {
 #
 # Returns zero when core has recorded the plugin as active.
 is_active() {
-	wp plugin is-active "${1}" --skip-plugins --skip-themes > /dev/null 2>&1
+	wp_limited plugin is-active "${1}" --skip-plugins --skip-themes > /dev/null 2>&1
 }
 
 # plugin_dependencies <slug>
@@ -1202,6 +1201,26 @@ check_expectations() {
 
 	printf '\nEvery result matched what was expected.\n'
 }
+
+# A rerun of a finished run tests nothing, but its saved results still decide the exit code, as they did
+# for the run that wrote them.
+if [ -n "${NOTHING_LEFT:-}" ]; then
+	printf 'Nothing left to test.\n'
+	RESULTS="${RESULTS_FILE}"
+
+	if [ -n "${EXPECT_FILE}" ]; then
+		check_expectations
+		exit $?
+	fi
+
+	if awk -F '\t' '$3 == "FAIL" { found = 1 } END { exit !found }' "${RESULTS}"; then
+		printf '\nThe saved results include plugins that failed:\n'
+		awk -F '\t' '$3 == "FAIL" { print "- " $1 " (" $2 "): " $5 }' "${RESULTS}"
+		exit 1
+	fi
+
+	exit 0
+fi
 
 if [ "${USE_DOCKER}" = "yes" ]; then
 	run_in_docker
