@@ -10,7 +10,7 @@
  *
  * @covers WP_Styles::get_src
  */
-class Tests_Dependencies_WpStyles_GetSrc extends WP_UnitTestCase {
+class Dependencies_WpStyles_GetSrc_Test extends WP_UnitTestCase {
 
 	/**
 	 * Style registry under test.
