@@ -792,6 +792,25 @@ class WP {
 		remove_filter( 'posts_pre_query', 'wp_random_content_posts_pre_query', 20 );
 
 		if ( ! wp_is_random_content_query( $wp_the_query ) ) {
+			/*
+			 * When a random rewrite rule matched (e.g. `/random/?post_type=attachment`),
+			 * there is no non-random archive to fall back to. Return a 404 when no
+			 * queried post types are randomable instead of serving a 200 listing.
+			 */
+			if (
+				$wp_the_query->is_random()
+				&& ! is_admin()
+				&& array() === wp_get_random_content_post_types( $wp_the_query )
+			) {
+				wp_parse_str( $this->matched_query, $matched_query_vars );
+
+				if ( isset( $matched_query_vars['random'] ) ) {
+					$wp_the_query->set_404();
+					status_header( 404 );
+					nocache_headers();
+				}
+			}
+
 			return true;
 		}
 
