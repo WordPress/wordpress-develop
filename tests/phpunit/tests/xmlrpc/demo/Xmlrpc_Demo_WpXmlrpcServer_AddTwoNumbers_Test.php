@@ -7,7 +7,7 @@
  *
  * @covers wp_xmlrpc_server::addTwoNumbers
  */
-class Tests_XMLRPC_demo_addTwoNumbers extends WP_XMLRPC_UnitTestCase {
+class Xmlrpc_Demo_WpXmlrpcServer_AddTwoNumbers_Test extends WP_XMLRPC_UnitTestCase {
 
 	/**
 	 * Tests that addTwoNumbers returns the correct sum for valid integer inputs.
