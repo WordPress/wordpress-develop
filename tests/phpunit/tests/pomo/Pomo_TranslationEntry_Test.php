@@ -3,7 +3,7 @@
 /**
  * @group pomo
  */
-class Tests_POMO_TranslationEntry extends WP_UnitTestCase {
+class Pomo_TranslationEntry_Test extends WP_UnitTestCase {
 
 	public function test_create_entry() {
 		// No singular => empty object.

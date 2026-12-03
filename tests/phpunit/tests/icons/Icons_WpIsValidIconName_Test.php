@@ -10,7 +10,7 @@
  *
  * @covers ::wp_is_valid_icon_name
  */
-class Tests_Icons_WpIsValidIconName extends WP_UnitTestCase {
+class Icons_WpIsValidIconName_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65089

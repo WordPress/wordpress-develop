@@ -10,7 +10,7 @@
  *
  * @covers ::_wp_register_default_icon_collections
  */
-class Tests_Icons_WpRegisterDefaultIconCollections extends WP_UnitTestCase {
+class Icons_WpRegisterDefaultIconCollections_Test extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();

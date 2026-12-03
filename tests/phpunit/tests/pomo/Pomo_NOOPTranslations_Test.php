@@ -3,7 +3,7 @@
 /**
  * @group pomo
  */
-class Tests_POMO_NOOPTranslations extends WP_UnitTestCase {
+class Pomo_NOOPTranslations_Test extends WP_UnitTestCase {
 
 	/**
 	 * NOOP translations object.

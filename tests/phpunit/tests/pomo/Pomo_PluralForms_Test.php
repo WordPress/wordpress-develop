@@ -3,7 +3,7 @@
 /**
  * @group pomo
  */
-class PluralFormsTest extends WP_UnitTestCase {
+class Pomo_PluralForms_Test extends WP_UnitTestCase {
 	/**
 	 * Parenthesize plural expression.
 	 *

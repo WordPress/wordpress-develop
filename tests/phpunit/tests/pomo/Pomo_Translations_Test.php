@@ -3,7 +3,7 @@
 /**
  * @group pomo
  */
-class Tests_POMO_Translations extends WP_UnitTestCase {
+class Pomo_Translations_Test extends WP_UnitTestCase {
 
 	public function test_add_entry() {
 		$entry  = new Translation_Entry( array( 'singular' => 'baba' ) );
