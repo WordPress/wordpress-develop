@@ -6,7 +6,7 @@
  *
  * @covers ::get_the_content_feed
  */
-class Tests_Feed_GetTheContentFeed extends WP_UnitTestCase {
+class Feed_GetTheContentFeed_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID.

@@ -6,7 +6,7 @@
  *
  * @covers ::the_permalink_rss
  */
-class Tests_Feed_ThePermalinkRss extends WP_UnitTestCase {
+class Feed_ThePermalinkRss_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

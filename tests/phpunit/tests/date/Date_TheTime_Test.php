@@ -9,7 +9,7 @@
  *
  * @covers ::the_time
  */
-class Tests_Date_TheTime extends WP_UnitTestCase {
+class Date_TheTime_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test post ID.

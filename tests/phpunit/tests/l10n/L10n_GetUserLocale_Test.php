@@ -6,7 +6,7 @@
  *
  * @covers ::get_user_locale
  */
-class Tests_L10n_GetUserLocale extends WP_UnitTestCase {
+class L10n_GetUserLocale_Test extends WP_UnitTestCase {
 	protected $user_id;
 
 	/**

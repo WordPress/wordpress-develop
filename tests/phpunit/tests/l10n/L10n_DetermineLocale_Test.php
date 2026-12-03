@@ -6,7 +6,7 @@
  *
  * @covers ::determine_locale
  */
-class Tests_L10n_DetermineLocale extends WP_UnitTestCase {
+class L10n_DetermineLocale_Test extends WP_UnitTestCase {
 	protected $locale;
 	protected static $user_id;
 

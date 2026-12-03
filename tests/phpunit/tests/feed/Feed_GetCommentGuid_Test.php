@@ -7,7 +7,7 @@
  *
  * @covers ::get_comment_guid
  */
-class Tests_Feed_GetCommentGuid extends WP_UnitTestCase {
+class Feed_GetCommentGuid_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID.

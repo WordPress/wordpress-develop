@@ -6,7 +6,7 @@
  *
  * @covers ::get_wp_title_rss
  */
-class Tests_Feed_GetWpTitleRss extends WP_UnitTestCase {
+class Feed_GetWpTitleRss_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

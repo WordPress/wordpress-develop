@@ -6,7 +6,7 @@
  *
  * @covers ::comments_link_feed
  */
-class Tests_Feed_CommentsLinkFeed extends WP_UnitTestCase {
+class Feed_CommentsLinkFeed_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 66479

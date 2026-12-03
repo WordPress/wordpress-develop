@@ -6,7 +6,7 @@
  *
  * @covers ::get_the_category_rss
  */
-class Tests_Feed_GetTheCategoryRss extends WP_UnitTestCase {
+class Feed_GetTheCategoryRss_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID.

@@ -6,7 +6,7 @@
  *
  * @covers ::translate_settings_using_i18n_schema
  */
-class Tests_L10n_TranslateSettingsUsingI18nSchema extends WP_UnitTestCase {
+class L10n_TranslateSettingsUsingI18nSchema_Test extends WP_UnitTestCase {
 	/**
 	 * Returns Polish locale string.
 	 *

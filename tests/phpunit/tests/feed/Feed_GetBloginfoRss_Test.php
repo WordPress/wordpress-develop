@@ -6,7 +6,7 @@
  *
  * @covers ::get_bloginfo_rss
  */
-class Tests_Feed_GetBloginfoRss extends WP_UnitTestCase {
+class Feed_GetBloginfoRss_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

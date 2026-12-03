@@ -9,7 +9,7 @@
  *
  * @covers ::wp_checkdate
  */
-class Tests_Date_wpCheckdate extends WP_UnitTestCase {
+class Date_WpCheckdate_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 59825
