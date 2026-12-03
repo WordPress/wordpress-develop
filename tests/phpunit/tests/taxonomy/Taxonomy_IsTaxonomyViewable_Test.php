@@ -3,7 +3,7 @@
 /**
  * @group taxonomy
  */
-class Tests_Taxonomy_IsTaxonomyViewable extends WP_UnitTestCase {
+class Taxonomy_IsTaxonomyViewable_Test extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 
