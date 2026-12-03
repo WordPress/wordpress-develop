@@ -6,7 +6,7 @@ require_once __DIR__ . '/base.php';
  * @group block-templates
  * @covers ::inject_ignored_hooked_blocks_metadata_attributes
  */
-class Tests_Block_Templates_InjectIgnoredHookedBlocksMetadataAttributes extends WP_Block_Templates_UnitTestCase {
+class Block_Templates_InjectIgnoredHookedBlocksMetadataAttributes_Test extends WP_Block_Templates_UnitTestCase {
 
 	/**
 	 * Tear down after each test.

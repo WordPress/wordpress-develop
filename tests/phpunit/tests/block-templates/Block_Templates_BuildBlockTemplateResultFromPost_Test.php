@@ -6,7 +6,7 @@ require_once __DIR__ . '/base.php';
  * @group block-templates
  * @covers ::_build_block_template_result_from_post
  */
-class Tests_Block_Templates_BuildBlockTemplateResultFromPost extends WP_Block_Templates_UnitTestCase {
+class Block_Templates_BuildBlockTemplateResultFromPost_Test extends WP_Block_Templates_UnitTestCase {
 
 	/**
 	 * Tear down each test method.

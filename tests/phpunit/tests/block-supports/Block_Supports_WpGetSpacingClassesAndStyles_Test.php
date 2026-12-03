@@ -4,7 +4,7 @@
  *
  * @covers ::wp_get_spacing_classes_and_styles
  */
-class Tests_Block_Supports_WpGetSpacingClassesAndStyles extends WP_UnitTestCase {
+class Block_Supports_WpGetSpacingClassesAndStyles_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that spacing classes and styles are generated from block attributes.
 	 *
