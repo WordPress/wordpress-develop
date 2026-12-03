@@ -209,11 +209,17 @@ final class WP_Abilities_Content {
 	 * @param list<string> $statuses   Post status slugs that can be set.
 	 */
 	private function register_content_write_abilities( array $post_types, array $statuses ): void {
+		$type_list = '`' . implode( '`, `', $post_types ) . '`';
+
 		wp_register_ability(
 			'core/content-create',
 			array(
 				'label'               => __( 'Create Content' ),
-				'description'         => __( 'Creates a post of a post type exposed to abilities and returns it. Requires an authenticated user who can create posts of that type. The post is saved as a draft unless another status is given.' ),
+				'description'         => sprintf(
+					/* translators: %s: Comma-separated list of content types. */
+					__( 'Creates a content item of one of these types and returns it: %s. Requires an authenticated user who can create items of that type. The item is saved as a draft unless another status is given.' ),
+					$type_list
+				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_content_create_input_schema( $post_types, $statuses ),
 				'output_schema'       => $this->get_content_output_schema(),
@@ -238,7 +244,11 @@ final class WP_Abilities_Content {
 			'core/content-update',
 			array(
 				'label'               => __( 'Update Content' ),
-				'description'         => __( 'Updates the given attributes of a post of a post type exposed to abilities and returns it. Attributes that are left out keep their stored values. Requires an authenticated user who can edit the post.' ),
+				'description'         => sprintf(
+					/* translators: %s: Comma-separated list of content types. */
+					__( 'Updates the given attributes of a content item of one of these types and returns it: %s. Attributes that are left out keep their stored values. Requires an authenticated user who can edit the item.' ),
+					$type_list
+				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_content_update_input_schema( $post_types, $statuses ),
 				'output_schema'       => $this->get_content_output_schema(),
@@ -263,7 +273,11 @@ final class WP_Abilities_Content {
 			'core/content-delete',
 			array(
 				'label'               => __( 'Delete Content' ),
-				'description'         => __( 'Moves a post of a post type exposed to abilities to the Trash, or deletes it permanently when `permanent` is true. Requires an authenticated user who can delete the post.' ),
+				'description'         => sprintf(
+					/* translators: %s: Comma-separated list of content types. */
+					__( 'Moves a content item of one of these types to the Trash: %s. Deletes it permanently instead when `permanent` is true. Requires an authenticated user who can delete the item.' ),
+					$type_list
+				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_content_delete_input_schema( $post_types ),
 				'output_schema'       => $this->get_content_delete_output_schema(),
@@ -1140,7 +1154,7 @@ final class WP_Abilities_Content {
 
 			return $deleted && null === get_post( $post->ID )
 				? array( 'outcome' => 'deleted' )
-				: $this->get_delete_failed_error( __( 'The post could not be deleted.' ) );
+				: $this->get_delete_failed_error( __( 'The item could not be deleted.' ) );
 		}
 
 		/*
@@ -1151,7 +1165,7 @@ final class WP_Abilities_Content {
 		if ( ! $can_trash ) {
 			return new WP_Error(
 				'content_trash_not_supported',
-				__( 'The post does not support trashing. Set `permanent` to true to delete it.' ),
+				__( 'The item does not support trashing. Set `permanent` to true to delete it.' ),
 				array( 'status' => 501 )
 			);
 		}
@@ -1159,7 +1173,7 @@ final class WP_Abilities_Content {
 		if ( 'trash' === $post->post_status ) {
 			return new WP_Error(
 				'content_already_trashed',
-				__( 'The post has already been trashed.' ),
+				__( 'The item is already in the Trash. Set `permanent` to true to delete it.' ),
 				array( 'status' => 410 )
 			);
 		}
@@ -1168,7 +1182,7 @@ final class WP_Abilities_Content {
 
 		return $trashed && 'trash' === get_post_status( $post->ID )
 			? array( 'outcome' => 'trashed' )
-			: $this->get_delete_failed_error( __( 'The post could not be moved to the Trash.' ) );
+			: $this->get_delete_failed_error( __( 'The item could not be moved to the Trash.' ) );
 	}
 
 	/**
@@ -2132,24 +2146,24 @@ final class WP_Abilities_Content {
 		return array(
 			'title'   => array(
 				'type'        => 'string',
-				'description' => __( 'The raw post title. Only supported for post types that support titles.' ),
+				'description' => __( 'The raw title. Only supported for types that support titles.' ),
 			),
 			'content' => array(
 				'type'        => 'string',
-				'description' => __( 'The raw post content, as HTML with or without block markup. Markdown is not supported. The value replaces the whole content. Only supported for post types that support the editor.' ),
+				'description' => __( 'The raw content, as HTML with or without block markup. Markdown is not supported. The value replaces the whole content. Only supported for types that support the editor.' ),
 			),
 			'excerpt' => array(
 				'type'        => 'string',
-				'description' => __( 'The raw post excerpt. Only supported for post types that support excerpts.' ),
+				'description' => __( 'The raw excerpt. Only supported for types that support excerpts.' ),
 			),
 			'status'  => array(
 				'type'        => 'string',
 				'enum'        => $statuses,
-				'description' => __( 'The post status. A status that makes the post visible, such as publish, future, or private, requires the capability to publish posts of the type. A published post with a future date is scheduled, and a scheduled post with a past date is published. To move a post to the Trash, use `core/content-delete`.' ),
+				'description' => __( 'The status. A status that makes the item visible, such as publish, future, or private, requires the capability to publish items of the type. A published item with a future date is scheduled, and a scheduled item with a past date is published. To move an item to the Trash, use `core/content-delete`.' ),
 			),
 			'slug'    => array(
 				'type'        => 'string',
-				'description' => __( 'The post slug. It is sanitized as a post slug is, and made unique among the posts of the type that share its parent. A post that has a slug cannot be given an empty one. Setting the slug of a pending post requires the capability to publish it.' ),
+				'description' => __( 'The slug. It is sanitized and made unique among the items of the type that share its parent. An item that has a slug cannot be given an empty one. Setting the slug of a pending item requires the capability to publish it.' ),
 			),
 			'date'    => array(
 				'type'                 => 'object',
@@ -2159,12 +2173,12 @@ final class WP_Abilities_Content {
 					'site' => array(
 						'type'        => 'string',
 						'format'      => 'date-time',
-						'description' => __( "The publication date, in ISO 8601 format, such as `2099-06-01T12:00:00`. Read in the site's timezone unless it has a UTC offset." ),
+						'description' => __( "The publication date, in ISO 8601 format, such as `2099-06-01T12:00:00` or `2099-06-01T12:00:00+02:00`. Read in the site's timezone unless it has a UTC offset." ),
 					),
 					'gmt'  => array(
 						'type'        => 'string',
 						'format'      => 'date-time',
-						'description' => __( 'The publication date, in ISO 8601 format, such as `2099-06-01T12:00:00`. Read as GMT unless it has a UTC offset.' ),
+						'description' => __( 'The publication date, in ISO 8601 format, such as `2099-06-01T12:00:00` or `2099-06-01T12:00:00+02:00`. Read as GMT unless it has a UTC offset.' ),
 					),
 				),
 				'description'          => __( 'The publication date. When both `site` and `gmt` are given, `site` is used.' ),
@@ -2172,12 +2186,12 @@ final class WP_Abilities_Content {
 			'author'  => array(
 				'type'        => 'integer',
 				'minimum'     => 1,
-				'description' => __( 'The user ID of the author. Naming a user other than the current one requires the capability to edit the posts of others. Only supported for post types that support authors.' ),
+				'description' => __( 'The user ID of the author. Naming a user other than the current one requires the capability to edit the items of others. Only supported for types that support authors.' ),
 			),
 			'parent'  => array(
 				'type'        => 'integer',
 				'minimum'     => 0,
-				'description' => __( 'The parent post ID: a readable post of the same type, or 0 for a top-level post. Only supported for hierarchical post types.' ),
+				'description' => __( 'The parent item ID: a readable item of the same type, or 0 for a top-level item. Only supported for hierarchical types.' ),
 			),
 		);
 	}
@@ -2200,12 +2214,12 @@ final class WP_Abilities_Content {
 				'type' => array(
 					'type'        => 'string',
 					'enum'        => $post_types,
-					'description' => __( 'The post type of the post. A post of another type is reported as not found.' ),
+					'description' => __( 'The type of the item. An item of another type is reported as not found.' ),
 				),
 				'id'   => array(
 					'type'        => 'integer',
 					'minimum'     => 1,
-					'description' => __( 'The post ID.' ),
+					'description' => __( 'The item ID.' ),
 				),
 			),
 			'description'          => $description,
@@ -2225,7 +2239,7 @@ final class WP_Abilities_Content {
 	private function get_content_write_fields_schema(): array {
 		return $this->get_fields_input_schema(
 			/* translators: %s: Comma-separated list of field paths. */
-			__( 'Limit the returned post to these fields. A field such as `title` returns all of its sub-fields the current user can see, while a path such as `title.rendered` returns only that sub-field. The `id` is always included. If omitted or empty, the default fields are returned: %s. Fields that do not apply to the post, such as `parent` for a post type that is not hierarchical, are left out.' )
+			__( 'Limit the returned item to these fields. A field such as `title` returns all of its sub-fields the current user can see, while a path such as `title.rendered` returns only that sub-field. The `id` is always included. If omitted or empty, the default fields are returned: %s. Fields that do not apply to the item, such as `parent` for a type that is not hierarchical, are left out.' )
 		);
 	}
 
@@ -2253,12 +2267,12 @@ final class WP_Abilities_Content {
 							'type' => array(
 								'type'        => 'string',
 								'enum'        => $post_types,
-								'description' => __( 'The post type of the post to create.' ),
+								'description' => __( 'The type of the item to create.' ),
 							),
 						),
 						$this->get_content_write_properties( $statuses )
 					),
-					'description'          => __( 'The post to create. The status defaults to draft.' ),
+					'description'          => __( 'The item to create. The status defaults to draft.' ),
 				),
 				'fields' => $this->get_content_write_fields_schema(),
 			),
@@ -2280,7 +2294,7 @@ final class WP_Abilities_Content {
 			'additionalProperties' => false,
 			'required'             => array( 'where', 'data' ),
 			'properties'           => array(
-				'where'  => $this->get_content_where_post_schema( $post_types, __( 'Selects the post to update, by its type and ID.' ) ),
+				'where'  => $this->get_content_where_post_schema( $post_types, __( 'Selects the item to update, by its type and ID.' ) ),
 				'data'   => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
@@ -2307,10 +2321,10 @@ final class WP_Abilities_Content {
 			'additionalProperties' => false,
 			'required'             => array( 'where' ),
 			'properties'           => array(
-				'where'     => $this->get_content_where_post_schema( $post_types, __( 'Selects the post to delete, by its type and ID.' ) ),
+				'where'     => $this->get_content_where_post_schema( $post_types, __( 'Selects the item to delete, by its type and ID.' ) ),
 				'permanent' => array(
 					'type'        => 'boolean',
-					'description' => __( 'Whether to delete the post permanently instead of moving it to the Trash. Defaults to false.' ),
+					'description' => __( 'Whether to delete the item permanently instead of moving it to the Trash. Defaults to false.' ),
 				),
 			),
 		);

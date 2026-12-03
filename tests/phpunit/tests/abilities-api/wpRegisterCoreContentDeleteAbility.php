@@ -200,7 +200,7 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 
 		if ( $may_delete ) {
 			$this->assert_error( $result, 'content_already_trashed', 410, 'Trashing a trashed post the role may delete' );
-			$this->assertSame( 'The post has already been trashed.', $result->get_error_message(), 'The message should be the already-trashed message.' );
+			$this->assertSame( 'The item is already in the Trash. Set `permanent` to true to delete it.', $result->get_error_message(), 'The message should be the already-trashed message.' );
 		} else {
 			$this->assert_refused( $result, 'Trashing a post the role may not delete' );
 		}
@@ -245,7 +245,7 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		$result = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id ), $post_id, 'A post without Trash support should be left as it was.' );
 
 		$this->assert_error( $result, 'content_trash_not_supported', 501, 'Trashing a post without Trash support' );
-		$this->assertSame( 'The post does not support trashing. Set `permanent` to true to delete it.', $result->get_error_message(), 'The message should ask for a permanent delete.' );
+		$this->assertSame( 'The item does not support trashing. Set `permanent` to true to delete it.', $result->get_error_message(), 'The message should ask for a permanent delete.' );
 
 		$this->assert_deleted( $this->run_ability( $this->delete_input( $post_id, true ) ), $post_id, 'Deleting a post without Trash support permanently' );
 	}
@@ -389,7 +389,7 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		$result = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id, $permanent ), $post_id );
 
 		$this->assert_error( $result, 'content_delete_failed', 500, 'An operation that does not act' );
-		$this->assertSame( $permanent ? 'The post could not be deleted.' : 'The post could not be moved to the Trash.', $result->get_error_message(), 'The message should name the operation that failed.' );
+		$this->assertSame( $permanent ? 'The item could not be deleted.' : 'The item could not be moved to the Trash.', $result->get_error_message(), 'The message should name the operation that failed.' );
 	}
 
 	/**
