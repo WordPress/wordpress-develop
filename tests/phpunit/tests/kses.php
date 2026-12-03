@@ -1287,6 +1287,7 @@ EOF;
 	 * @ticket 64974
 	 * @ticket 65832
 	 * @ticket 64972
+	 * @ticket 66468
 	 *
 	 * @dataProvider data_safecss_filter_attr
 	 *
@@ -1965,6 +1966,125 @@ EOF;
 			array(
 				'css'      => 'anchor-name: --tooltip;anchor-scope: all;position-anchor: --tooltip;position-area: top;position-try: flip-block;position-try-fallbacks: --fallback;position-try-order: most-height;position-visibility: anchors-visible',
 				'expected' => 'anchor-name: --tooltip;anchor-scope: all;position-anchor: --tooltip;position-area: top;position-try: flip-block;position-try-fallbacks: --fallback;position-try-order: most-height;position-visibility: anchors-visible',
+			),
+			// `rotate` introduced in 7.3, limited to a single angle.
+			array(
+				'css'      => 'rotate: -15deg',
+				'expected' => 'rotate: -15deg',
+			),
+			array(
+				'css'      => 'rotate: 0.25turn',
+				'expected' => 'rotate: 0.25turn',
+			),
+			array(
+				'css'      => 'rotate: 1.5rad',
+				'expected' => 'rotate: 1.5rad',
+			),
+			array(
+				'css'      => 'rotate: 100grad',
+				'expected' => 'rotate: 100grad',
+			),
+			array(
+				'css'      => 'rotate: 0',
+				'expected' => 'rotate: 0',
+			),
+			array(
+				'css'      => 'rotate: 45',
+				'expected' => '',
+			),
+			array(
+				'css'      => 'rotate: x 45deg',
+				'expected' => '',
+			),
+			array(
+				'css'      => 'rotate: 1 0 0 45deg',
+				'expected' => '',
+			),
+			array(
+				'css'      => 'rotate: calc(10deg + 5deg)',
+				'expected' => '',
+			),
+			array(
+				'css'      => 'rotate: var(--angle)',
+				'expected' => '',
+			),
+			// `translate` introduced in 7.3, limited to one or two lengths or percentages, or CSS functions.
+			array(
+				'css'      => 'translate: 10px -50%',
+				'expected' => 'translate: 10px -50%',
+			),
+			array(
+				'css'      => 'translate: 1.5rem',
+				'expected' => 'translate: 1.5rem',
+			),
+			array(
+				'css'      => 'translate: 0 0',
+				'expected' => 'translate: 0 0',
+			),
+			array(
+				'css'      => 'translate: 10dvw 5svh',
+				'expected' => 'translate: 10dvw 5svh',
+			),
+			array(
+				'css'      => 'translate: 2cqi 0',
+				'expected' => 'translate: 2cqi 0',
+			),
+			array(
+				'css'      => 'translate: -1em 2ch',
+				'expected' => 'translate: -1em 2ch',
+			),
+			array(
+				'css'      => 'translate: 1px 2px 3px',
+				'expected' => '',
+			),
+			array(
+				'css'      => 'translate: 10 20',
+				'expected' => '',
+			),
+			array(
+				'css'      => 'translate: 5deg',
+				'expected' => '',
+			),
+			array(
+				'css'      => 'translate: none',
+				'expected' => '',
+			),
+			array(
+				'css'      => 'translate: calc(1px + 2px)',
+				'expected' => 'translate: calc(1px + 2px)',
+			),
+			array(
+				'css'      => 'translate: var(--offset)',
+				'expected' => 'translate: var(--offset)',
+			),
+			array(
+				'css'      => 'translate: var(--wp--style--translate-x, 0) var(--wp--style--translate-y, 0)',
+				'expected' => 'translate: var(--wp--style--translate-x, 0) var(--wp--style--translate-y, 0)',
+			),
+			// The `translate` axis custom properties, limited to a single length or percentage.
+			array(
+				'css'      => '--wp--style--translate-x: 10px',
+				'expected' => '--wp--style--translate-x: 10px',
+			),
+			array(
+				'css'      => '--wp--style--translate-y: -50%',
+				'expected' => '--wp--style--translate-y: -50%',
+			),
+			array(
+				'css'      => '--wp--style--translate-x: red',
+				'expected' => '',
+			),
+			array(
+				'css'      => '--wp--style--translate-x: 1px 2px',
+				'expected' => '',
+			),
+			array(
+				'css'      => '--wp--style--translate-y: calc(1px + 2px)',
+				'expected' => '',
+			),
+			array(
+				'css'      => '--wp--style--translate-y: 10',
+				'expected' => '',
 			),
 		);
 	}
@@ -3021,5 +3141,24 @@ HTML;
 			array( 'content', 'data', array( 'http', 'https' ) ),
 			$received
 		);
+	}
+
+	/**
+	 * Tests that an offset saved by a user without `unfiltered_html` keeps its
+	 * axis custom property and the `translate` declaration that reads it.
+	 *
+	 * @ticket 66467
+	 */
+	public function test_translate_axis_survives_post_kses_without_unfiltered_html() {
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		wp_set_current_user( $author );
+		$this->assertFalse( current_user_can( 'unfiltered_html' ) );
+		kses_init();
+
+		$content = '<div class="wp-block-group" style="--wp--style--translate-y:-6px;translate:var(--wp--style--translate-x, 0) var(--wp--style--translate-y, 0)"></div>';
+		$post_id = self::factory()->post->create( array( 'post_content' => $content ) );
+
+		kses_remove_filters();
+		$this->assertSame( $content, get_post( $post_id )->post_content );
 	}
 }

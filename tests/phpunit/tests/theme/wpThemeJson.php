@@ -13,6 +13,8 @@
  * @covers WP_Theme_JSON
  */
 class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
+	const FIT_CONTENT_EXCLUSIONS = ':not(.alignwide):not(.alignfull):not(.is-layout-flex > *):not(.is-layout-grid > *):not(.has-fit-text):where(.is-layout-flow > *, .wp-site-blocks > *, .wp-block-media-text__content > *)';
+
 
 	/**
 	 * Administrator ID.
@@ -342,6 +344,10 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 				'margin'   => true,
 				'padding'  => true,
 			),
+			'transform'  => array(
+				'rotate'    => true,
+				'translate' => true,
+			),
 			'typography' => array(
 				'lineHeight'  => true,
 				'textColumns' => true,
@@ -384,6 +390,10 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 						'blockGap' => false,
 						'margin'   => true,
 						'padding'  => true,
+					),
+					'transform'  => array(
+						'rotate'    => true,
+						'translate' => true,
 					),
 					'typography' => array(
 						'lineHeight'  => false,
@@ -3201,6 +3211,659 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	 * @ticket 60343
 	 * @ticket 61165
 	 */
+	/**
+	 * Tests that block transforms output the individual `rotate` property, under
+	 * feature selectors, for block styles, block states and block style variations.
+	 *
+	 * @ticket 66468
+	 */
+	public function test_get_stylesheet_outputs_rotate_for_block_styles_states_and_variations() {
+		register_block_type(
+			'test/rotate-feature',
+			array(
+				'api_version' => 3,
+				'selectors'   => array(
+					'root'      => '.wp-block-test-rotate-feature',
+					'transform' => '.wp-block-test-rotate-feature img',
+				),
+			)
+		);
+		register_block_style(
+			'test/rotate-feature',
+			array(
+				'name'  => 'tilted',
+				'label' => 'Tilted',
+			)
+		);
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => array(
+					'blocks' => array(
+						'test/rotate-feature' => array(
+							'transform'  => array( 'rotate' => '0.25turn' ),
+							'@mobile'    => array(
+								'transform' => array( 'rotate' => '0' ),
+							),
+							'variations' => array(
+								'tilted' => array(
+									'transform' => array( 'rotate' => '-5deg' ),
+								),
+							),
+						),
+						'core/button'         => array(
+							':hover'  => array(
+								'transform' => array( 'rotate' => '3deg' ),
+							),
+							'@mobile' => array(
+								':hover' => array(
+									'transform' => array( 'rotate' => '6deg' ),
+								),
+							),
+						),
+					),
+				),
+			),
+			'default'
+		);
+
+		$css = $theme_json->get_stylesheet(
+			array( 'styles' ),
+			null,
+			array(
+				'skip_root_layout_styles'        => true,
+				'include_block_style_variations' => true,
+			)
+		);
+		unregister_block_style( 'test/rotate-feature', 'tilted' );
+		unregister_block_type( 'test/rotate-feature' );
+
+		$this->assertStringContainsString( ':root :where(.wp-block-test-rotate-feature img){rotate: 0.25turn;}', $css );
+		$this->assertStringContainsString( '@media (width <= 480px){:root :where(.wp-block-test-rotate-feature img){rotate: 0;}}', $css );
+		$this->assertStringContainsString( ':root :where(.wp-block-test-rotate-feature.is-style-tilted img){rotate: -5deg;}', $css );
+		$this->assertStringContainsString( ':root :where(.wp-block-button .wp-block-button__link:hover){rotate: 3deg;}', $css );
+		$this->assertStringContainsString( '@media (width <= 480px){:root :where(.wp-block-button .wp-block-button__link:hover){rotate: 6deg;}}', $css );
+		$this->assertStringNotContainsString( 'transform', $css );
+	}
+
+	/**
+	 * Tests that a block that does not opt in with `transform.fitContent` keeps
+	 * its width when rotated in Global Styles.
+	 *
+	 * @ticket XXXXX
+	 */
+	public function test_get_stylesheet_keeps_the_width_of_a_block_that_does_not_opt_in_to_fitting() {
+		register_block_type(
+			'test/keep-width',
+			array(
+				'api_version' => 3,
+				'supports'    => array(
+					'transform' => array( 'rotate' => true ),
+				),
+			)
+		);
+		register_block_style(
+			'test/keep-width',
+			array(
+				'name'  => 'tilted',
+				'label' => 'Tilted',
+			)
+		);
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => array(
+					'blocks' => array(
+						'test/keep-width' => array(
+							'transform'  => array( 'rotate' => '4deg' ),
+							'@mobile'    => array(
+								'transform' => array( 'rotate' => '2deg' ),
+							),
+							'variations' => array(
+								'tilted' => array(
+									'transform' => array( 'rotate' => '-4deg' ),
+								),
+							),
+						),
+					),
+				),
+			),
+			'default'
+		);
+
+		$css = $theme_json->get_stylesheet(
+			array( 'styles' ),
+			null,
+			array(
+				'skip_root_layout_styles'        => true,
+				'include_block_style_variations' => true,
+			)
+		);
+		unregister_block_style( 'test/keep-width', 'tilted' );
+		unregister_block_type( 'test/keep-width' );
+
+		$this->assertStringContainsString( ':root :where(.wp-block-test-keep-width){rotate: 4deg;}', $css );
+		$this->assertStringContainsString( ':root :where(.wp-block-test-keep-width.is-style-tilted){rotate: -4deg;}', $css );
+		$this->assertStringContainsString( '@media (width <= 480px){:root :where(.wp-block-test-keep-width){rotate: 2deg;}}', $css );
+		$this->assertStringNotContainsString( 'fit-content', $css );
+	}
+
+	/**
+	 * Registers a block that fits its content when rotated.
+	 */
+	private function register_fit_content_block() {
+		register_block_type(
+			'test/fit-content',
+			array(
+				'api_version' => 3,
+				'supports'    => array(
+					'transform' => array(
+						'rotate'     => true,
+						'fitContent' => true,
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Tests that a block that opts in with `transform.fitContent`, or its block
+	 * style variation, fits its content when rotated in Global Styles.
+	 *
+	 * @ticket XXXXX
+	 */
+	public function test_get_stylesheet_fits_rotated_blocks_to_their_content() {
+		$this->register_fit_content_block();
+		register_block_style(
+			'test/fit-content',
+			array(
+				'name'  => 'tilted',
+				'label' => 'Tilted',
+			)
+		);
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => array(
+					'blocks' => array(
+						'test/fit-content' => array(
+							'transform'  => array( 'rotate' => '15deg' ),
+							'@mobile'    => array(
+								'transform' => array( 'rotate' => '5deg' ),
+							),
+							'variations' => array(
+								'tilted' => array(
+									'transform' => array( 'rotate' => '-5deg' ),
+								),
+							),
+						),
+						'core/group'       => array(
+							'transform' => array( 'rotate' => '15deg' ),
+						),
+					),
+				),
+			),
+			'default'
+		);
+
+		$css = $theme_json->get_stylesheet(
+			array( 'styles' ),
+			null,
+			array(
+				'skip_root_layout_styles'        => true,
+				'include_block_style_variations' => true,
+			)
+		);
+		unregister_block_style( 'test/fit-content', 'tilted' );
+		unregister_block_type( 'test/fit-content' );
+
+		$this->assertStringContainsString( ':root :where(.wp-block-test-fit-content){rotate: 15deg;}' . $this->get_fit_content_ruleset( '.wp-block-test-fit-content' ), $css );
+		$this->assertStringContainsString( '@media (width <= 480px){:root :where(.wp-block-test-fit-content){rotate: 5deg;}' . $this->get_fit_content_ruleset( '.wp-block-test-fit-content' ) . '}', $css );
+		$this->assertStringContainsString( ':root :where(.wp-block-test-fit-content.is-style-tilted){rotate: -5deg;}' . $this->get_fit_content_ruleset( '.wp-block-test-fit-content.is-style-tilted' ), $css );
+		$this->assertStringContainsString( ':root :where(.wp-block-group){rotate: 15deg;}', $css );
+		$this->assertStringNotContainsString( '.wp-block-group:not', $css );
+	}
+
+	/**
+	 * Returns the ruleset that fits a rotated block to its content.
+	 *
+	 * @param string $selector Block or block style variation selector.
+	 * @return string The ruleset.
+	 */
+	private function get_fit_content_ruleset( $selector ) {
+		$fit_selector = ':root :where(' . $selector . self::FIT_CONTENT_EXCLUSIONS . ':not([style*="rotate:"]))';
+
+		return $fit_selector . '{width: fit-content;}' .
+			$fit_selector . ':where(.has-text-align-center){margin-left: auto !important;margin-right: auto !important;}' .
+			$fit_selector . ':where(.has-text-align-right){margin-left: auto !important;}' .
+			$fit_selector . ':where(.has-text-align-left){margin-right: auto !important;}';
+	}
+
+	/**
+	 * Tests that a fitted block moves to a text alignment from Global Styles.
+	 *
+	 * @ticket XXXXX
+	 */
+	public function test_get_stylesheet_moves_a_fitted_block_to_its_text_alignment() {
+		$this->register_fit_content_block();
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => array(
+					'blocks' => array(
+						'test/fit-content' => array(
+							'typography' => array( 'textAlign' => 'center' ),
+							'@mobile'    => array(
+								'transform' => array( 'rotate' => '5deg' ),
+							),
+						),
+					),
+				),
+			),
+			'default'
+		);
+
+		$css = $theme_json->get_stylesheet( array( 'styles' ), null, array( 'skip_root_layout_styles' => true ) );
+		unregister_block_type( 'test/fit-content' );
+
+		$text_align_selector = '.wp-block-test-fit-content' . self::FIT_CONTENT_EXCLUSIONS . ':not(.has-text-align-left):not(.has-text-align-center):not(.has-text-align-right)';
+		$this->assertStringContainsString( ':root :where(.wp-block-test-fit-content){text-align: center;}:root :where(' . $text_align_selector . '.has-rotation){margin-left: auto !important;margin-right: auto !important;}', $css );
+		$this->assertStringContainsString( '@media (width <= 480px){:root :where(.wp-block-test-fit-content){rotate: 5deg;}' . $this->get_fit_content_ruleset( '.wp-block-test-fit-content' ) . ':root :where(' . $text_align_selector . ':where(.has-rotation, :not([style*="rotate:"]))){margin-left: auto !important;margin-right: auto !important;}}', $css );
+	}
+
+	/**
+	 * Tests that a rotated block that sets a width keeps it, and so does its
+	 * block style variation.
+	 *
+	 * @ticket XXXXX
+	 */
+	public function test_get_stylesheet_leaves_a_rotated_block_to_its_width() {
+		$this->register_fit_content_block();
+		register_block_style(
+			'test/fit-content',
+			array(
+				'name'  => 'tilted',
+				'label' => 'Tilted',
+			)
+		);
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => array(
+					'blocks' => array(
+						'test/fit-content' => array(
+							'dimensions' => array( 'width' => '20rem' ),
+							'transform'  => array( 'rotate' => '15deg' ),
+							'variations' => array(
+								'tilted' => array(
+									'transform' => array( 'rotate' => '-5deg' ),
+								),
+							),
+						),
+					),
+				),
+			),
+			'default'
+		);
+
+		$css = $theme_json->get_stylesheet(
+			array( 'styles' ),
+			null,
+			array(
+				'skip_root_layout_styles'        => true,
+				'include_block_style_variations' => true,
+			)
+		);
+		unregister_block_style( 'test/fit-content', 'tilted' );
+		unregister_block_type( 'test/fit-content' );
+
+		$this->assertStringContainsString( ':root :where(.wp-block-test-fit-content.is-style-tilted){rotate: -5deg;}', $css );
+		$this->assertStringNotContainsString( 'fit-content;', $css );
+	}
+
+	/**
+	 * Tests that a zero rotation does not fit the block to its content.
+	 *
+	 * @ticket XXXXX
+	 *
+	 * @dataProvider data_get_stylesheet_does_not_fit_a_zero_rotation
+	 *
+	 * @covers ::_wp_is_zero_rotation
+	 *
+	 * @param string $rotate Rotation value.
+	 */
+	public function test_get_stylesheet_does_not_fit_a_zero_rotation( $rotate ) {
+		$this->register_fit_content_block();
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => array(
+					'blocks' => array(
+						'test/fit-content' => array(
+							'transform' => array( 'rotate' => $rotate ),
+						),
+					),
+				),
+			),
+			'default'
+		);
+
+		$css = $theme_json->get_stylesheet( array( 'styles' ), null, array( 'skip_root_layout_styles' => true ) );
+		unregister_block_type( 'test/fit-content' );
+
+		$this->assertStringContainsString( ':root :where(.wp-block-test-fit-content){rotate: ' . $rotate . ';}', $css );
+		$this->assertStringNotContainsString( 'fit-content;', $css );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_get_stylesheet_does_not_fit_a_zero_rotation() {
+		return array(
+			'unitless zero'       => array( '0' ),
+			'zero degrees'        => array( '0deg' ),
+			'negative zero'       => array( '-0deg' ),
+			'signed zero radians' => array( '+0.0rad' ),
+			'zero gradians'       => array( '.0grad' ),
+			'zero turns'          => array( '0TURN' ),
+		);
+	}
+
+	/**
+	 * Tests that a rotation that is not a single angle is not output.
+	 *
+	 * @ticket 66468
+	 *
+	 * @dataProvider data_get_stylesheet_skips_invalid_rotate_values
+	 *
+	 * @param mixed $rotate Rotation value.
+	 */
+	public function test_get_stylesheet_skips_invalid_rotate_values( $rotate ) {
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => array(
+					'blocks' => array(
+						'core/group' => array(
+							'transform' => array( 'rotate' => $rotate ),
+						),
+					),
+				),
+			),
+			'default'
+		);
+
+		$this->assertStringNotContainsString( 'rotate', $theme_json->get_stylesheet( array( 'styles' ), null, array( 'skip_root_layout_styles' => true ) ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_get_stylesheet_skips_invalid_rotate_values() {
+		return array(
+			'bare number' => array( '45' ),
+			'calc()'      => array( 'calc(10deg + 5deg)' ),
+			'var()'       => array( 'var(--angle)' ),
+			'axis list'   => array( 'x 45deg' ),
+			'number type' => array( 45 ),
+		);
+	}
+
+	/**
+	 * Tests that transform styles are kept for blocks and block style variations
+	 * only, and that the transform setting is kept at every level.
+	 *
+	 * @ticket 66468
+	 */
+	public function test_sanitize_keeps_transform_styles_for_blocks_and_variations_only() {
+		register_block_style(
+			'core/image',
+			array(
+				'name'  => 'tilted',
+				'label' => 'Tilted',
+			)
+		);
+		$rotate     = array( 'rotate' => '15deg' );
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'transform' => array( 'rotate' => false ),
+					'blocks'    => array(
+						'core/image' => array(
+							'transform' => array( 'rotate' => true ),
+						),
+					),
+				),
+				'styles'   => array(
+					'transform' => $rotate,
+					'elements'  => array(
+						'link' => array( 'transform' => $rotate ),
+					),
+					'blocks'    => array(
+						'core/image' => array(
+							'transform'  => $rotate,
+							'variations' => array(
+								'tilted' => array( 'transform' => $rotate ),
+							),
+						),
+					),
+				),
+			)
+		);
+		unregister_block_style( 'core/image', 'tilted' );
+
+		$this->assertEqualSetsWithIndex(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'transform' => array( 'rotate' => false ),
+					'blocks'    => array(
+						'core/image' => array(
+							'transform' => array( 'rotate' => true ),
+						),
+					),
+				),
+				'styles'   => array(
+					'blocks' => array(
+						'core/image' => array(
+							'transform'  => $rotate,
+							'variations' => array(
+								'tilted' => array( 'transform' => $rotate ),
+							),
+						),
+					),
+				),
+			),
+			$theme_json->get_raw_data()
+		);
+	}
+
+	/**
+	 * Tests that block offsets output a custom property for each axis they set
+	 * and the `translate` property, for block styles, states and style
+	 * variations, and combine with a rotation.
+	 *
+	 * @ticket 66467
+	 */
+	public function test_get_stylesheet_outputs_translate_for_block_styles_states_and_variations() {
+		register_block_type(
+			'test/translate-feature',
+			array(
+				'api_version' => 3,
+				'selectors'   => array(
+					'root'      => '.wp-block-test-translate-feature',
+					'transform' => '.wp-block-test-translate-feature img',
+				),
+			)
+		);
+		register_block_style(
+			'test/translate-feature',
+			array(
+				'name'  => 'raised',
+				'label' => 'Raised',
+			)
+		);
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => array(
+					'blocks' => array(
+						'test/translate-feature' => array(
+							'transform'  => array(
+								'rotate'    => '5deg',
+								'translate' => array(
+									'x' => '10px',
+									'y' => '-50%',
+								),
+							),
+							'@mobile'    => array(
+								'transform' => array( 'translate' => array( 'x' => '0' ) ),
+							),
+							'variations' => array(
+								'raised' => array(
+									'transform' => array( 'translate' => array( 'y' => '-1rem' ) ),
+								),
+							),
+						),
+						'core/button'            => array(
+							':hover'  => array(
+								'transform' => array( 'translate' => array( 'y' => '-4px' ) ),
+							),
+							'@mobile' => array(
+								':hover' => array(
+									'transform' => array( 'translate' => array( 'x' => '2px' ) ),
+								),
+							),
+						),
+					),
+				),
+			),
+			'default'
+		);
+
+		$css = $theme_json->get_stylesheet(
+			array( 'styles' ),
+			null,
+			array(
+				'skip_root_layout_styles'        => true,
+				'include_block_style_variations' => true,
+			)
+		);
+		unregister_block_style( 'test/translate-feature', 'raised' );
+		unregister_block_type( 'test/translate-feature' );
+
+		$this->assertStringContainsString( ':root :where(.wp-block-test-translate-feature img){rotate: 5deg;--wp--style--translate-x: 10px;--wp--style--translate-y: -50%;translate: var(--wp--style--translate-x, 0) var(--wp--style--translate-y, 0);}', $css );
+		$this->assertStringContainsString( '@media (width <= 480px){:root :where(.wp-block-test-translate-feature img){--wp--style--translate-x: 0;translate: var(--wp--style--translate-x, 0) var(--wp--style--translate-y, 0);}}', $css );
+		$this->assertStringContainsString( ':root :where(.wp-block-test-translate-feature.is-style-raised img){--wp--style--translate-y: -1rem;translate: var(--wp--style--translate-x, 0) var(--wp--style--translate-y, 0);}', $css );
+		$this->assertStringContainsString( ':root :where(.wp-block-button .wp-block-button__link:hover){--wp--style--translate-y: -4px;translate: var(--wp--style--translate-x, 0) var(--wp--style--translate-y, 0);}', $css );
+		$this->assertStringContainsString( '@media (width <= 480px){:root :where(.wp-block-button .wp-block-button__link:hover){--wp--style--translate-x: 2px;translate: var(--wp--style--translate-x, 0) var(--wp--style--translate-y, 0);}}', $css );
+		$this->assertStringNotContainsString( 'transform', $css );
+	}
+
+	/**
+	 * Tests that an offset with an axis that is not a single length or percentage is not output.
+	 *
+	 * @ticket 66467
+	 *
+	 * @dataProvider data_get_stylesheet_skips_invalid_translate_values
+	 *
+	 * @param mixed $translate Offset value.
+	 */
+	public function test_get_stylesheet_skips_invalid_translate_values( $translate ) {
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => array(
+					'blocks' => array(
+						'core/group' => array(
+							'transform' => array( 'translate' => $translate ),
+						),
+					),
+				),
+			),
+			'default'
+		);
+
+		$this->assertStringNotContainsString( 'translate', $theme_json->get_stylesheet( array( 'styles' ), null, array( 'skip_root_layout_styles' => true ) ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_get_stylesheet_skips_invalid_translate_values() {
+		return array(
+			'string'      => array( '10px 20px' ),
+			'bare number' => array( array( 'x' => '10' ) ),
+			'calc()'      => array( array( 'x' => 'calc(1px + 2px)' ) ),
+			'var()'       => array( array( 'y' => 'var(--offset)' ) ),
+			'list'        => array( array( 'x' => '1px 2px' ) ),
+			'angle'       => array( array( 'x' => '5deg' ) ),
+			'number type' => array( array( 'x' => 10 ) ),
+			'z only'      => array( array( 'z' => '5px' ) ),
+		);
+	}
+
+	/**
+	 * Tests that sanitizing keeps the `x` and `y` offset axes only, and drops an
+	 * offset that is not an object.
+	 *
+	 * @ticket 66467
+	 */
+	public function test_sanitize_keeps_translate_axes_only() {
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'transform' => array( 'translate' => false ),
+				),
+				'styles'   => array(
+					'elements' => array(
+						'link' => array( 'transform' => array( 'translate' => array( 'x' => '1px' ) ) ),
+					),
+					'blocks'   => array(
+						'core/image' => array(
+							'transform' => array(
+								'translate' => array(
+									'x' => '10px',
+									'z' => '5px',
+								),
+							),
+						),
+						'core/group' => array(
+							'transform' => array( 'translate' => '10px 20px' ),
+						),
+					),
+				),
+			)
+		);
+
+		$this->assertEqualSetsWithIndex(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'transform' => array( 'translate' => false ),
+				),
+				'styles'   => array(
+					'blocks' => array(
+						'core/image' => array(
+							'transform' => array(
+								'translate' => array( 'x' => '10px' ),
+							),
+						),
+					),
+				),
+			),
+			$theme_json->get_raw_data()
+		);
+	}
+
 	public function test_get_stylesheet_custom_root_selector() {
 		$theme_json = new WP_Theme_JSON(
 			array(
@@ -10767,5 +11430,69 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 			$reflection->setAccessible( true );
 		}
 		return $reflection->invoke( null, $block_type, $root_selector );
+	}
+
+	/**
+	 * Tests that removing insecure properties keeps a valid offset object, and
+	 * drops an offset with an invalid axis.
+	 *
+	 * @ticket 66467
+	 *
+	 * @dataProvider data_remove_insecure_properties_translate
+	 *
+	 * @param array      $translate Offset to save.
+	 * @param array|null $expected  Offset expected after removing insecure properties.
+	 */
+	public function test_remove_insecure_properties_keeps_valid_translate( $translate, $expected ) {
+		$actual = WP_Theme_JSON::remove_insecure_properties(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => array(
+					'blocks' => array(
+						'core/heading' => array(
+							'transform' => array(
+								'rotate'    => '5deg',
+								'translate' => $translate,
+							),
+						),
+					),
+				),
+			)
+		);
+
+		$transform = array( 'rotate' => '5deg' );
+		if ( null !== $expected ) {
+			$transform['translate'] = $expected;
+		}
+		$this->assertSame( $transform, $actual['styles']['blocks']['core/heading']['transform'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_remove_insecure_properties_translate() {
+		return array(
+			'one axis'     => array( array( 'x' => '3rem' ), array( 'x' => '3rem' ) ),
+			'two axes'     => array(
+				array(
+					'x' => '10px',
+					'y' => '-50%',
+				),
+				array(
+					'x' => '10px',
+					'y' => '-50%',
+				),
+			),
+			'calc() axis'  => array( array( 'x' => 'calc(1px + 2px)' ), null ),
+			'invalid axis' => array(
+				array(
+					'x' => '10px',
+					'y' => 'url(x)',
+				),
+				null,
+			),
+		);
 	}
 }

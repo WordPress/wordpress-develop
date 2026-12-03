@@ -261,6 +261,7 @@ class WP_Theme_JSON {
 	 *              Added `text-indent` property.
 	 * @since 7.1.0 Added `min-width` and `text-shadow`.
 	 * @since 7.2.0 Added `background-clip`.
+	 * @since 7.3.0 Added `rotate` and `translate`.
 	 * @var array
 	 */
 	const PROPERTIES_METADATA = array(
@@ -318,6 +319,10 @@ class WP_Theme_JSON {
 		'padding-right'                     => array( 'spacing', 'padding', 'right' ),
 		'padding-bottom'                    => array( 'spacing', 'padding', 'bottom' ),
 		'padding-left'                      => array( 'spacing', 'padding', 'left' ),
+		'rotate'                            => array( 'transform', 'rotate' ),
+		'--wp--style--translate-x'          => array( 'transform', 'translate', 'x' ),
+		'--wp--style--translate-y'          => array( 'transform', 'translate', 'y' ),
+		'translate'                         => array( 'transform', 'translate' ),
 		'--wp--style--root--padding'        => array( 'spacing', 'padding' ),
 		'--wp--style--root--padding-top'    => array( 'spacing', 'padding', 'top' ),
 		'--wp--style--root--padding-right'  => array( 'spacing', 'padding', 'right' ),
@@ -435,6 +440,7 @@ class WP_Theme_JSON {
 	 *              Added support for `background.gradient`, `dimensions.minWidth` and `blockVisibility.allowEditing`.
 	 * @since 7.2.0 Added support for `typography.textShadow`, `typography.textShadowPresets`,
 	 *              and `typography.defaultTextShadowPresets`.
+	 * @since 7.3.0 Added support for `transform.rotate` and `transform.translate`.
 	 * @var array
 	 */
 	const VALID_SETTINGS = array(
@@ -512,6 +518,10 @@ class WP_Theme_JSON {
 			'presets'        => null,
 			'defaultPresets' => null,
 		),
+		'transform'                     => array(
+			'rotate'    => null,
+			'translate' => null,
+		),
 		'typography'                    => array(
 			'fluid'                    => null,
 			'customFontSize'           => null,
@@ -588,6 +598,7 @@ class WP_Theme_JSON {
 	 * @since 7.1.0 Added support for `background.gradient`,`dimensions.minWidth`,
 	 *              and `typography.textShadow`.
 	 * @since 7.2.0 Added support for `background.backgroundClip`.
+	 * @since 7.3.0 Added support for `transform.rotate` and `transform.translate`, for blocks and block style variations only.
 	 * @var array
 	 */
 	const VALID_STYLES = array(
@@ -636,6 +647,13 @@ class WP_Theme_JSON {
 			'margin'   => null,
 			'padding'  => null,
 			'blockGap' => null,
+		),
+		'transform'  => array(
+			'rotate'    => null,
+			'translate' => array(
+				'x' => null,
+				'y' => null,
+			),
 		),
 		'typography' => array(
 			'fontFamily'     => null,
@@ -1087,6 +1105,7 @@ class WP_Theme_JSON {
 	 * @since 7.0.0 Added `dimensions.width` and `dimensions.height`.
 	 * @since 7.1.0 Added `background.gradient`.
 	 *              Added `dimensions.minWidth`.
+	 * @since 7.3.0 Added `transform.rotate` and `transform.translate`.
 	 * @var array
 	 */
 	const APPEARANCE_TOOLS_OPT_INS = array(
@@ -1110,6 +1129,8 @@ class WP_Theme_JSON {
 		array( 'spacing', 'blockGap' ),
 		array( 'spacing', 'margin' ),
 		array( 'spacing', 'padding' ),
+		array( 'transform', 'rotate' ),
+		array( 'transform', 'translate' ),
 		array( 'typography', 'lineHeight' ),
 		array( 'typography', 'textColumns' ),
 	);
@@ -1365,18 +1386,22 @@ class WP_Theme_JSON {
 		 * - block level elements: `$schema['styles']['blocks']['core/button']['elements']['link'][':hover']`.
 		 * - block responsive elements: `$schema['styles']['blocks']['core/button']['@tablet']['elements']['link'][':hover']`.
 		 */
+		// Transforms are only for blocks and block style variations, not the root or elements.
+		$element_styles = $styles_non_top_level;
+		unset( $element_styles['transform'] );
+
 		foreach ( $valid_element_names as $element ) {
-			$schema_styles_elements[ $element ] = $styles_non_top_level;
+			$schema_styles_elements[ $element ] = $element_styles;
 
 			if ( isset( static::VALID_ELEMENT_PSEUDO_SELECTORS[ $element ] ) ) {
 				foreach ( static::VALID_ELEMENT_PSEUDO_SELECTORS[ $element ] as $pseudo_selector ) {
-					$schema_styles_elements[ $element ][ $pseudo_selector ] = $styles_non_top_level;
+					$schema_styles_elements[ $element ][ $pseudo_selector ] = $element_styles;
 				}
 			}
 
 			// Add responsive breakpoint states for elements.
 			foreach ( array_keys( $responsive_media_queries ) as $breakpoint_state ) {
-				$schema_styles_elements[ $element ][ $breakpoint_state ] = $styles_non_top_level;
+				$schema_styles_elements[ $element ][ $breakpoint_state ] = $element_styles;
 			}
 		}
 
@@ -1507,6 +1532,7 @@ class WP_Theme_JSON {
 		$schema['settings']                               = static::VALID_SETTINGS;
 		$schema['settings']['blocks']                     = $schema_settings_blocks;
 		$schema['settings']['typography']['fontFamilies'] = static::schema_in_root_and_per_origin( static::FONT_FAMILY_SCHEMA );
+		unset( $schema['styles']['transform'] );
 
 		/*
 		 * Add block style variation states to the top-level styles schema.
@@ -1524,7 +1550,8 @@ class WP_Theme_JSON {
 		 * theme.json files are unaffected.
 		 */
 		if ( ! empty( $input['blockTypes'] ) && is_array( $input['blockTypes'] ) ) {
-			$variation_pseudo_selectors = array();
+			$schema['styles']['transform'] = static::VALID_STYLES['transform'];
+			$variation_pseudo_selectors    = array();
 			foreach ( $input['blockTypes'] as $variation_block_type ) {
 				if ( is_string( $variation_block_type ) && isset( static::VALID_BLOCK_PSEUDO_SELECTORS[ $variation_block_type ] ) ) {
 					$variation_pseudo_selectors = array_merge(
@@ -2753,6 +2780,97 @@ class WP_Theme_JSON {
 		return $default_selector;
 	}
 
+
+	/**
+	 * Returns a ruleset that fits a rotated block to its content, like the
+	 * `.has-rotation` rule in the block library common styles. Only children
+	 * of a flow layout fit, since other layouts and classic themes set margins
+	 * that would move the narrower box. A block with its own rotation is
+	 * skipped: `.has-rotation` fits it, and `0deg` keeps its full width.
+	 * The fitted box moves to where its text alignment puts the text.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string      $selector     Block or block style variation selector.
+	 * @param array       $declarations The node's declarations.
+	 * @param array       $nodes        The node and the nodes it layers over, nearest first.
+	 * @param string|null $block_name   Block name, whose `transform.fitContent` support opts in.
+	 * @return string The ruleset, or an empty string.
+	 */
+	protected static function get_rotation_fit_content_ruleset( $selector, $declarations, $nodes, $block_name ) {
+		$values = array_column( $declarations, 'value', 'name' );
+		$rotate = $values['rotate'] ?? null;
+		if ( null === $rotate && ! isset( $values['text-align'] ) ) {
+			return '';
+		}
+
+		$block_type = $block_name ? WP_Block_Type_Registry::get_instance()->get_registered( $block_name ) : null;
+		if ( ! $block_type || ! block_has_support( $block_type, array( 'transform', 'fitContent' ), false ) ) {
+			return '';
+		}
+
+		foreach ( $nodes as $node ) {
+			if ( isset( $node['dimensions']['width'] ) ) {
+				return '';
+			}
+		}
+
+		$exclusions = ':not(.alignwide):not(.alignfull):not(.is-layout-flex > *):not(.is-layout-grid > *):not(.has-fit-text):where(.is-layout-flow > *, .wp-site-blocks > *, .wp-block-media-text__content > *)';
+		// Mirror of the `.has-rotation` margins in the block library common styles.
+		$text_align_margins = array(
+			'center' => array( 'margin-left', 'margin-right' ),
+			'right'  => array( 'margin-left' ),
+			'left'   => array( 'margin-right' ),
+		);
+		$to_margins         = static function ( $properties ) {
+			return array_map(
+				static function ( $property ) {
+					return array(
+						'name'  => $property,
+						'value' => 'auto !important',
+					);
+				},
+				$properties
+			);
+		};
+
+		$ruleset = '';
+		if ( null !== $rotate && ! _wp_is_zero_rotation( $rotate ) ) {
+			$fit_selector = ':root :where(' . static::append_to_selector( $selector, $exclusions . ':not([style*="rotate:"])' ) . ')';
+			$ruleset     .= static::to_ruleset(
+				$fit_selector,
+				array(
+					array(
+						'name'  => 'width',
+						'value' => 'fit-content',
+					),
+				)
+			);
+			foreach ( $text_align_margins as $text_align => $properties ) {
+				$ruleset .= static::to_ruleset( $fit_selector . ':where(.has-text-align-' . $text_align . ')', $to_margins( $properties ) );
+			}
+		}
+
+		// A text alignment from Global Styles has no class to key the margins on.
+		$text_align     = null;
+		$nearest_rotate = $rotate;
+		foreach ( $nodes as $node ) {
+			$text_align     ??= $node['typography']['textAlign'] ?? null;
+			$nearest_rotate ??= $node['transform']['rotate'] ?? null;
+		}
+		if ( is_string( $text_align ) && isset( $text_align_margins[ $text_align ] ) ) {
+			$rotated  = null !== $nearest_rotate && ! _wp_is_zero_rotation( $nearest_rotate )
+				? ':where(.has-rotation, :not([style*="rotate:"]))'
+				: '.has-rotation';
+			$ruleset .= static::to_ruleset(
+				':root :where(' . static::append_to_selector( $selector, $exclusions . ':not(.has-text-align-left):not(.has-text-align-center):not(.has-text-align-right)' . $rotated ) . ')',
+				$to_margins( $text_align_margins[ $text_align ] )
+			);
+		}
+
+		return $ruleset;
+	}
+
 	/**
 	 * Given a selector and a declaration list,
 	 * creates the corresponding ruleset.
@@ -3256,6 +3374,13 @@ class WP_Theme_JSON {
 					$background_size = $styles['background']['backgroundSize'] ?? null;
 					$value           = 'contain' === $background_size ? '50% 50%' : null;
 				}
+			}
+
+			// The style engine validates transform values.
+			if ( 'transform' === $value_path[0] ) {
+				// Each translate axis and the `translate` declaration come from the whole value.
+				$transform_value = 'translate' === $value_path[1] ? ( $styles['transform']['translate'] ?? null ) : $value;
+				$value           = wp_style_engine_get_styles( array( 'transform' => array( $value_path[1] => $transform_value ) ) )['declarations'][ $css_property ] ?? null;
 			}
 
 			// Skip if empty and not "0" or value represents array of longhand values.
@@ -4160,9 +4285,15 @@ class WP_Theme_JSON {
 		$style_variation_responsive_css        = array();
 		$style_variation_responsive_pseudo_css = array();
 		$style_variation_layout_metadata       = array();
+		$style_variation_fit_content_rules     = array();
 		if ( ! $media_query && ! empty( $block_metadata['variations'] ) ) {
+			// A block pseudo node lists the variations too, so read the block's resting styles.
+			$variation_block_node = _wp_array_get( $this->theme_json, array_slice( $block_metadata['path'], 0, 3 ), array() );
+
 			foreach ( $block_metadata['variations'] as $style_variation ) {
 				$style_variation_node = _wp_array_get( $this->theme_json, $style_variation['path'], array() );
+				// Feature selector extraction strips the nodes it reads, so keep the theme.json data.
+				$style_variation_source = $style_variation_node;
 
 				// Generate any feature/subfeature style declarations for the current style variation.
 				$variation_declarations = static::get_feature_declarations_for_node( $block_metadata, $style_variation_node );
@@ -4183,6 +4314,13 @@ class WP_Theme_JSON {
 
 				// Compute declarations for remaining styles not covered by feature level selectors.
 				$style_variation_declarations[ $style_variation['selector'] ] = static::compute_style_properties( $style_variation_node, $settings, null, $this->theme_json );
+
+				$style_variation_fit_content_rules[ $style_variation['selector'] ] = static::get_rotation_fit_content_ruleset(
+					$style_variation['selector'],
+					$style_variation_declarations[ $style_variation['selector'] ],
+					array( $style_variation_source, $variation_block_node ),
+					$block_metadata['path'][2] ?? null
+				);
 
 				// Process pseudo-selectors for this variation (e.g., :hover, :focus)
 				if ( isset( $block_metadata['name'] ) ) {
@@ -4259,6 +4397,12 @@ class WP_Theme_JSON {
 					);
 					if ( ! empty( $breakpoint_declarations ) ) {
 						$base_ruleset              = static::to_ruleset( ':root :where(' . $style_variation['selector'] . ')', $breakpoint_declarations );
+						$base_ruleset             .= static::get_rotation_fit_content_ruleset(
+							$style_variation['selector'],
+							$breakpoint_declarations,
+							array( $style_variation_source[ $breakpoint ], $style_variation_source, $variation_block_node ),
+							$block_metadata['path'][2] ?? null
+						);
 						$variation_responsive_css .= $breakpoint_media . '{' . $base_ruleset . '}';
 					}
 
@@ -4491,6 +4635,21 @@ class WP_Theme_JSON {
 		}
 		$block_rules .= static::to_ruleset( $general_selector, $declarations );
 
+		// Block pseudo nodes, like `:hover`, end their path with the pseudo selector.
+		$node_path_end = end( $block_metadata['path'] );
+		if (
+			'blocks' === ( $block_metadata['path'][1] ?? null ) &&
+			! $is_processing_element &&
+			! str_starts_with( $node_path_end, ':' )
+		) {
+			$block_rules .= static::get_rotation_fit_content_ruleset(
+				$selector,
+				$declarations,
+				array_merge( array( _wp_array_get( $this->theme_json, $block_metadata['path'], array() ) ), $base_styles ),
+				$block_metadata['path'][2]
+			);
+		}
+
 		// 3. Generate and append the rules that use the duotone selector.
 		if ( isset( $block_metadata['duotone'] ) && ! empty( $declarations_duotone ) ) {
 			$block_rules .= static::to_ruleset( $block_metadata['duotone'], $declarations_duotone );
@@ -4512,6 +4671,9 @@ class WP_Theme_JSON {
 		// 6. Generate and append the style variation rulesets.
 		foreach ( $style_variation_declarations as $style_variation_selector => $individual_style_variation_declarations ) {
 			$block_rules .= static::to_ruleset( ":root :where($style_variation_selector)", $individual_style_variation_declarations );
+			if ( isset( $style_variation_fit_content_rules[ $style_variation_selector ] ) ) {
+				$block_rules .= $style_variation_fit_content_rules[ $style_variation_selector ];
+			}
 			if ( isset( $style_variation_layout_metadata[ $style_variation_selector ] ) ) {
 				$variation_data = $style_variation_layout_metadata[ $style_variation_selector ];
 				$block_rules   .= $this->get_layout_styles( $variation_data['metadata'], array( 'node' => $variation_data['node'] ) );
