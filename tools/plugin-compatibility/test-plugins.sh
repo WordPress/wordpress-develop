@@ -83,7 +83,9 @@ Options:
   --port=<port>        Port the PHP built-in server listens on. Default: 8889.
   --keep               Leave the WordPress install in place on exit rather than removing it. Only used with
                        --no-docker.
-  --fixtures=<dir>     Install a plugin from <dir>/<slug> instead of WordPress.org when that directory exists.
+  --plugin-dir=<dir>   Install a plugin from <dir>/<slug> instead of WordPress.org when that directory exists,
+                       to test a checkout of a plugin rather than its release.
+  --fixtures=<dir>     Alias of --plugin-dir, for the plugins that are built to break.
   --fixtures-url=<url> Link each fixture in the GitHub Actions job summary to <url>/<slug>, such as its
                        source on GitHub. Fixtures are not linked without it.
   --expect=<file>      Check each plugin's result against the one listed in <file>, and exit 0 only when they
@@ -99,6 +101,9 @@ Examples:
 
   # Run the checks here, against a database that is already running.
   test-plugins.sh --no-docker --db-host=127.0.0.1:3306 --db-pass=root hello-dolly
+
+  # Check a checkout of a plugin, in /path/to/plugins/my-plugin, rather than its WordPress.org release.
+  test-plugins.sh --plugin-dir=/path/to/plugins my-plugin
 
   # Check that plugins built to break are still caught.
   test-plugins.sh --fixtures=tools/plugin-compatibility/fixtures \
@@ -141,7 +146,7 @@ while [ "$#" -gt 0 ]; do
 		--db-pass=* ) DB_PASS="${1#*=}" ;;
 		--port=* ) SERVER_PORT="${1#*=}" ;;
 		--keep ) KEEP_INSTALL="yes" ;;
-		--fixtures=* ) FIXTURES_DIR="${1#*=}" ;;
+		--plugin-dir=* | --fixtures=* ) FIXTURES_DIR="${1#*=}" ;;
 		--fixtures-url=* ) FIXTURES_URL="${1#*=}" ;;
 		--expect=* ) EXPECT_FILE="${1#*=}" ;;
 		-h | --help ) usage; exit 0 ;;
@@ -153,7 +158,7 @@ done
 
 # Both are resolved now, while relative paths still mean what they meant to whoever passed them.
 if [ -n "${FIXTURES_DIR}" ]; then
-	FIXTURES_DIR="$( cd "${FIXTURES_DIR}" > /dev/null 2>&1 && pwd )" || error "The fixtures directory does not exist."
+	FIXTURES_DIR="$( cd "${FIXTURES_DIR}" > /dev/null 2>&1 && pwd )" || error "The directory given with --plugin-dir or --fixtures does not exist."
 fi
 
 if [ -n "${EXPECT_FILE}" ]; then
