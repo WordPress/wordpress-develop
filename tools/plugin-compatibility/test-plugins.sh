@@ -112,7 +112,7 @@ Examples:
   test-plugins.sh --no-docker --db-host=127.0.0.1:3306 --db-pass=root hello-dolly
 
   # Test a long list overnight, resuming if interrupted, and sharing downloads with later runs.
-  test-plugins.sh --plugins-file=plugins.txt --results=nightly.tsv --cache-dir=~/.cache/plugin-compat
+  test-plugins.sh --plugins-file=plugins.txt --results=nightly.tsv --cache-dir="$HOME/.cache/plugin-compat"
 
   # Check that plugins built to break are still caught.
   test-plugins.sh --fixtures=tools/plugin-compatibility/fixtures \
@@ -307,8 +307,10 @@ run_in_docker() {
 	fi
 
 	if [ -n "${RESULTS_FILE}" ]; then
-		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --volume "${RESULTS_DIR}:/results" )
-		EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"}" "--results=/results/$( basename "${RESULTS_FILE}" )" )
+		# Only the file is mounted, so plugin code cannot touch anything else in its directory, such as the
+		# other parts of a test-all-plugins.sh run.
+		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --volume "${RESULTS_FILE}:/results.tsv" )
+		EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"}" --results=/results.tsv )
 	fi
 
 	if [ -n "${CACHE_DIR}" ]; then
