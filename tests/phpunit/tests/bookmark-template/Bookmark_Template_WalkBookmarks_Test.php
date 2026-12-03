@@ -11,7 +11,7 @@
  *
  * @covers ::_walk_bookmarks
  */
-class Tests_walk_bookmarks extends WP_UnitTestCase {
+class Bookmark_Template_WalkBookmarks_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests formatted output of a list of bookmarks with various arguments and configurations.
