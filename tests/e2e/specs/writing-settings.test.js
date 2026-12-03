@@ -31,10 +31,16 @@ test.describe(
 		} ) => {
 			await admin.visitAdminPage( 'options-writing.php' );
 
-			const defaultPostFormat = page.locator( '#default_post_format' );
-			const mailserverUrl = page.locator( '#mailserver_url' );
-			const mailserverPort = page.locator( '#mailserver_port' );
-			const mailserverLogin = page.locator( '#mailserver_login' );
+			const defaultPostFormat = page.getByLabel( 'Default Post Format', {
+				exact: true,
+			} );
+			const mailserverUrl = page.getByLabel( 'Mail Server', {
+				exact: true,
+			} );
+			const mailserverPort = page.getByLabel( 'Port', { exact: true } );
+			const mailserverLogin = page.getByLabel( 'Login Name', {
+				exact: true,
+			} );
 
 			await defaultPostFormat.selectOption( 'aside' );
 			await mailserverUrl.fill( 'smtp.e2e-test.example' );
@@ -74,7 +80,10 @@ test.describe(
 			try {
 				await admin.visitAdminPage( 'options-writing.php' );
 
-				const defaultCategory = page.locator( '#default_category' );
+				const defaultCategory = page.getByLabel(
+					'Default Post Category',
+					{ exact: true }
+				);
 				await defaultCategory.selectOption( String( category.id ) );
 
 				await page.getByRole( 'button', { name: 'Save Changes' } ).click();
