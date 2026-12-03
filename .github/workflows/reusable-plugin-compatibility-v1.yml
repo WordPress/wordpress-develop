@@ -40,6 +40,11 @@ on:
         required: false
         type: 'boolean'
         default: false
+      label:
+        description: 'Optional. Appended to the job name to tell this run apart from others with the same PHP and database, eg. "Fixtures" or "Shard 2".'
+        required: false
+        type: 'string'
+        default: ''
       db-type:
         description: 'Database type. Valid types are mysql and mariadb.'
         required: false
@@ -63,7 +68,7 @@ jobs:
   # - Sets up PHP and WP-CLI.
   # - Runs the checks against every plugin in the shard.
   plugin-compatibility-tests:
-    name: PHP ${{ inputs.php-version }} with ${{ 'mariadb' == inputs.db-type && 'MariaDB' || 'MySQL' }} ${{ inputs.db-version }}
+    name: PHP ${{ inputs.php-version }} with ${{ 'mariadb' == inputs.db-type && 'MariaDB' || 'MySQL' }} ${{ inputs.db-version }}${{ inputs.label && format( ' - {0}', inputs.label ) || '' }}
     permissions:
       contents: read
     runs-on: ubuntu-26.04
