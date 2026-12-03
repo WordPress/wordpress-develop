@@ -31,6 +31,8 @@ final class WP_Ability_Categories_Registry {
 	 *
 	 * @since 6.9.0
 	 * @var WP_Ability_Category[]
+	 *
+	 * @phpstan-var array<(lowercase-string&non-empty-string)|decimal-int-string, WP_Ability_Category>
 	 */
 	private $registered_categories = array();
 
@@ -146,7 +148,9 @@ final class WP_Ability_Categories_Registry {
 	 *
 	 * @see wp_get_ability_categories()
 	 *
-	 * @return array<array-key, WP_Ability_Category> The array of registered ability categories.
+	 * @return WP_Ability_Category[] The array of registered ability categories.
+	 *
+	 * @phpstan-return array<(lowercase-string&non-empty-string)|decimal-int-string, WP_Ability_Category>
 	 */
 	public function get_all_registered(): array {
 		return $this->registered_categories;
