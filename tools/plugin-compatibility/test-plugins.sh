@@ -374,9 +374,9 @@ run_checks() {
 	# The steps that run a plugin's code are bounded by `timeout`, which can only run a program, so the WP-CLI
 	# command is kept as a list of arguments rather than only behind the `wp` function.
 	if [ "${WP_CLI_IS_LAUNCHER}" = "yes" ]; then
-		WP_CLI_COMMAND=( env "WP_CLI_PHP_ARGS=-d memory_limit=-1${WP_CLI_PHP_ARGS:+ ${WP_CLI_PHP_ARGS}}" "${WP_CLI_BIN}" )
+		WP_CLI_COMMAND=( env "WP_CLI_PHP_ARGS=-d memory_limit=-1${WP_CLI_PHP_ARGS:+ ${WP_CLI_PHP_ARGS}}" "${WP_CLI_BIN}" --context=cli )
 	else
-		WP_CLI_COMMAND=( php -d memory_limit=-1 "${WP_CLI_BIN}" )
+		WP_CLI_COMMAND=( php -d memory_limit=-1 "${WP_CLI_BIN}" --context=cli )
 	fi
 
 	TIMEOUT_COMMAND=()
@@ -543,6 +543,10 @@ run_checks() {
 # php.ini allows. The phar most environments carry is handed to PHP with the limit set, while a shell
 # launcher, such as the `bin/wp` of a Composer install, is run as it is and passed the limit through the
 # `WP_CLI_PHP_ARGS` it reads. Handing a shell script to PHP would print it rather than run it.
+#
+# `--context=cli` keeps WP-CLI 3.0 and later from loading the admin for plugin commands, as 2.x did. In the
+# admin, a redirect on `admin_init`, such as the one WooCommerce makes after activation, ends the command
+# early with exit code 0.
 wp() {
 	"${WP_CLI_COMMAND[@]}" "$@"
 }

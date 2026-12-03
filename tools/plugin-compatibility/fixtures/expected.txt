@@ -24,6 +24,8 @@ fixture-wp-cli-only-fatal          PASS     WP-CLI fatals when it loads WordPres
 fixture-requires-akismet           PASS     akismet
 fixture-requires-broken-dependency SKIPPED  The required plugins are not healthy on their own
 fixture-requires-wp-cli-only-fatal SKIPPED  WP-CLI cannot load WordPress with the required plugins active
+fixture-redirects-in-admin         PASS
+fixture-requires-redirects-in-admin PASS    fixture-redirects-in-admin
 
 # These two must stay together and in this order: the second fatals if anything the first wrote survived the
 # reset between plugins.
