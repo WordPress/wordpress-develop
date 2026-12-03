@@ -23,11 +23,9 @@ declare( strict_types = 1 );
  * returns whether the post was trashed or deleted.
  *
  * Unlike the core abilities registered directly in wp_register_core_abilities() as
- * self-contained closures, the four content abilities live in one dedicated class because
- * their callbacks and schemas share helpers as private methods, such as the read check,
- * the field projection, and the input parsing: the permission and execute callbacks read
- * the post type and the filters through the same code, and the input schema, output schema,
- * and field projection are built from the same field definitions.
+ * self-contained closures, the content abilities live in a dedicated class because they
+ * share helpers: the same private methods read the input, check permissions, and build
+ * the schemas and the returned posts.
  *
  * Only register() is public. The ability callbacks are closures that call private
  * methods, so callers go through the Abilities API, such as
