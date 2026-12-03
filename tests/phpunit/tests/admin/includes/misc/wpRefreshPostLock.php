@@ -221,7 +221,7 @@ class Tests_Admin_Includes_Misc_WpRefreshPostLock extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'wp-refresh-post-lock', $result );
 		$this->assertArrayHasKey( 'new_lock', $result['wp-refresh-post-lock'] );
 
-		$new_lock = $result['wp-refresh-post-lock']['new_lock'];
+		$new_lock   = $result['wp-refresh-post-lock']['new_lock'];
 		$lock_parts = explode( ':', $new_lock );
 		$this->assertCount( 2, $lock_parts );
 		$this->assertSame( (string) self::$user_id, $lock_parts[1] );
