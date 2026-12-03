@@ -207,7 +207,7 @@ final class WP_Abilities_Users {
 			'core/user-update',
 			array(
 				'label'               => __( 'Update User' ),
-				'description'         => __( 'Updates the given attributes of a user and returns the user. Attributes that are left out keep their stored values. Changing roles requires permission to promote the user; changing any other attribute requires permission to edit the user. Requires an authenticated user.' ),
+				'description'         => __( 'Updates the given attributes of a user and returns the user. Attributes that are left out keep their stored values. A change of `email` sends a notice to the previous address. The username and the password cannot be changed. Changing roles requires permission to promote the user; changing any other attribute requires permission to edit the user. Requires an authenticated user.' ),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_user_update_input_schema(),
 				'output_schema'       => $this->get_user_item_schema(),
