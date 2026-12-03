@@ -6,7 +6,7 @@
  * @group connectors
  * @covers ::_wp_register_default_connector_settings
  */
-class Tests_Connectors_WpRegisterDefaultConnectorSettings extends WP_UnitTestCase {
+class Connectors_WpRegisterDefaultConnectorSettings_Test extends WP_UnitTestCase {
 
 	const CONNECTOR_ID             = 'wp_test_non_ai_connector';
 	const SETTING_NAME             = 'connectors_test_non_ai_api_key';

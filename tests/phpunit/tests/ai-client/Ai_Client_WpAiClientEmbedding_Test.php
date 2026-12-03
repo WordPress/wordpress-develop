@@ -8,7 +8,7 @@
 
 use WordPress\AiClient\Messages\DTO\MessagePart;
 
-class Tests_AI_Client_Embedding extends WP_UnitTestCase {
+class Ai_Client_WpAiClientEmbedding_Test extends WP_UnitTestCase {
 
 	/**
 	 * Gets the inputs stored on the wrapped SDK embedding builder.

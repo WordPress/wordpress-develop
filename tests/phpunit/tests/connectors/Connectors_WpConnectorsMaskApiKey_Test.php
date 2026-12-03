@@ -5,7 +5,7 @@
  * @group connectors
  * @covers ::_wp_connectors_mask_api_key
  */
-class Tests_Connectors_WpConnectorsMaskApiKey extends WP_UnitTestCase {
+class Connectors_WpConnectorsMaskApiKey_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that API keys are masked correctly.

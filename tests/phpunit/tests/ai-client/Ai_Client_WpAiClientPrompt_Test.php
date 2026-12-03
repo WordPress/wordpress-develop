@@ -6,7 +6,7 @@
  * @covers ::wp_ai_client_prompt
  */
 
-class Tests_AI_Client_Prompt extends WP_UnitTestCase {
+class Ai_Client_WpAiClientPrompt_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test that wp_ai_client_prompt() returns a WP_AI_Client_Prompt_Builder instance.
