@@ -191,7 +191,7 @@ class WP_Object_Cache {
 	 * @return bool Whether the key exists in the cache for the given group.
 	 */
 	protected function _exists( $key, $group ) {
-		if ( isset( $this->expirations[ $group ][ $key ] ) && time() >= $this->expirations[ $group ][ $key ] ) {
+		if ( isset( $this->expirations[ $group ][ $key ] ) && time() > $this->expirations[ $group ][ $key ] ) {
 			unset( $this->cache[ $group ][ $key ], $this->expirations[ $group ][ $key ] );
 			return false;
 		}
