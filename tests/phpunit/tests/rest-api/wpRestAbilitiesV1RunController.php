@@ -443,6 +443,118 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 			)
 		);
 
+		// Ability that returns an object result with an empty object property.
+		$this->register_test_ability(
+			'test/nested-empty-object-in-object-output',
+			array(
+				'label'               => 'Nested Empty Object In Object Output',
+				'description'         => 'Returns an object result with an empty object property.',
+				'category'            => 'general',
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'settings' => array( 'type' => 'object' ),
+					),
+				),
+				'execute_callback'    => static function () {
+					return (object) array( 'settings' => array() );
+				},
+				'permission_callback' => '__return_true',
+				'meta'                => array(
+					'show_in_rest' => true,
+				),
+			)
+		);
+
+		// Ability that returns a JsonSerializable result with an empty object property.
+		$this->register_test_ability(
+			'test/nested-empty-object-in-json-serializable-output',
+			array(
+				'label'               => 'Nested Empty Object In JsonSerializable Output',
+				'description'         => 'Returns a JsonSerializable result with an empty object property.',
+				'category'            => 'general',
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'settings' => array( 'type' => 'object' ),
+					),
+				),
+				'execute_callback'    => static function () {
+					return new class() implements JsonSerializable {
+						public function jsonSerialize(): array {
+							return array( 'settings' => array() );
+						}
+					};
+				},
+				'permission_callback' => '__return_true',
+				'meta'                => array(
+					'show_in_rest' => true,
+				),
+			)
+		);
+
+		// Ability that returns an empty list.
+		$this->register_test_ability(
+			'test/empty-list-output',
+			array(
+				'label'               => 'Empty List Output',
+				'description'         => 'Returns an empty list.',
+				'category'            => 'general',
+				'output_schema'       => array(
+					'type'  => 'array',
+					'items' => array( 'type' => 'object' ),
+				),
+				'execute_callback'    => static function () {
+					return array();
+				},
+				'permission_callback' => '__return_true',
+				'meta'                => array(
+					'show_in_rest' => true,
+				),
+			)
+		);
+
+		// Ability that returns a list of strings.
+		$this->register_test_ability(
+			'test/string-list-output',
+			array(
+				'label'               => 'String List Output',
+				'description'         => 'Returns a list of strings.',
+				'category'            => 'general',
+				'output_schema'       => array(
+					'type'  => 'array',
+					'items' => array( 'type' => 'string' ),
+				),
+				'execute_callback'    => static function () {
+					return array( 'a', 'b' );
+				},
+				'permission_callback' => '__return_true',
+				'meta'                => array(
+					'show_in_rest' => true,
+				),
+			)
+		);
+
+		// Ability that returns a string.
+		$this->register_test_ability(
+			'test/string-output',
+			array(
+				'label'               => 'String Output',
+				'description'         => 'Returns a string.',
+				'category'            => 'general',
+				'output_schema'       => array(
+					'type' => 'string',
+				),
+				'execute_callback'    => static function () {
+					return 'value';
+				},
+				'permission_callback' => '__return_true',
+				'meta'                => array(
+					'show_in_rest' => true,
+				),
+			)
+		);
+
 		// Read-only ability for query params testing.
 		$this->register_test_ability(
 			'test/query-params',
@@ -637,15 +749,19 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 	 */
 	public static function data_output_is_prepared_for_json_clients(): array {
 		return array(
-			'root empty object stays unchanged'  => array( 'test/empty-object-output', '[]' ),
-			'nested empty object'                => array( 'test/nested-empty-object-output', '{"settings":{}}' ),
-			'numeric collection stays unchanged' => array( 'test/empty-object-list-output', '[[]]' ),
+			'root empty object'       => array( 'test/empty-object-output', '{}' ),
+			'nested empty object'     => array( 'test/nested-empty-object-output', '{"settings":{}}' ),
+			'numeric collection'      => array( 'test/empty-object-list-output', '[{}]' ),
+			'object result'           => array( 'test/nested-empty-object-in-object-output', '{"settings":{}}' ),
+			'JsonSerializable result' => array( 'test/nested-empty-object-in-json-serializable-output', '{"settings":{}}' ),
+			'root empty list'         => array( 'test/empty-list-output', '[]' ),
+			'list of strings'         => array( 'test/string-list-output', '["a","b"]' ),
+			'string'                  => array( 'test/string-output', '"value"' ),
 		);
 	}
 
 	/**
-	 * Tests that ability results are prepared for JSON clients without breaking
-	 * the global `_fields` and `_embed` parameters.
+	 * Tests that ability results are prepared for JSON clients.
 	 *
 	 * @ticket 66267
 	 * @dataProvider data_output_is_prepared_for_json_clients
@@ -657,15 +773,132 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 		$request  = new WP_REST_Request( 'POST', "/wp-abilities/v1/abilities/{$ability_name}/run" );
 		$response = $this->server->dispatch( $request );
 
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( $expected, wp_json_encode( $response->get_data() ) );
+		$this->assertSame( 200, $response->get_status(), 'The ability should run successfully.' );
+		$this->assertSame( $expected, wp_json_encode( $response->get_data() ), 'The result should be encoded as expected.' );
+	}
 
-		$request->set_param( '_fields', 'settings' );
+	/**
+	 * Tests that the global `_fields` and `_embed` parameters and response links leave
+	 * ability results unchanged.
+	 *
+	 * @ticket 66267
+	 */
+	public function test_global_parameters_and_response_links_leave_output_unchanged(): void {
+		$request = new WP_REST_Request( 'POST', '/wp-abilities/v1/abilities/test/nested-empty-object-output/run' );
+
+		// The result has no `other` field, so filtering would leave none of the result.
+		$request->set_query_params(
+			array(
+				'_fields' => 'other',
+				'_embed'  => '1',
+			)
+		);
+
+		add_filter(
+			'rest_post_dispatch',
+			static function ( $response ) {
+				$response->add_link( 'alternate', rest_url( '/wp-abilities/v1/abilities' ), array( 'embeddable' => true ) );
+				return $response;
+			}
+		);
+
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The ability should run successfully.' );
 
 		add_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10, 3 );
 		$response = apply_filters( 'rest_post_dispatch', $response, $this->server, $request );
+		$data     = $this->server->response_to_data( $response, rest_parse_embed_param( $request['_embed'] ) );
 
-		$this->assertSame( $expected, wp_json_encode( $this->server->response_to_data( $response, true ) ) );
+		$this->assertSame( '{"settings":{}}', wp_json_encode( $data ), 'The result should be left unchanged.' );
+	}
+
+	/**
+	 * Tests that the global `_embed` parameter leaves the `_links` returned by an ability
+	 * unchanged, without requesting the linked resources.
+	 *
+	 * @ticket 66267
+	 */
+	public function test_links_in_the_result_are_not_embedded(): void {
+		$result = array(
+			'id'     => 1,
+			'_links' => array(
+				'author' => array(
+					array(
+						'href'       => rest_url( '/wp-abilities/v1/abilities' ),
+						'embeddable' => true,
+					),
+				),
+			),
+		);
+		$this->register_test_ability(
+			'test/links-output',
+			array(
+				'label'               => 'Links Output',
+				'description'         => 'Returns an object with its own embeddable link.',
+				'category'            => 'general',
+				'output_schema'       => array(
+					'type' => 'object',
+				),
+				'execute_callback'    => static function () use ( $result ) {
+					return $result;
+				},
+				'permission_callback' => '__return_true',
+				'meta'                => array(
+					'show_in_rest' => true,
+				),
+			)
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp-abilities/v1/abilities/test/links-output/run' );
+		$request->set_query_params( array( '_embed' => '1' ) );
+
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The ability should run successfully.' );
+
+		$dispatch = new MockAction();
+		add_filter( 'rest_pre_dispatch', array( $dispatch, 'filter' ) );
+		$data = $this->server->response_to_data( $response, rest_parse_embed_param( $request['_embed'] ) );
+
+		$this->assertSame( $result, $data, 'The links returned by the ability should be left unchanged.' );
+		$this->assertSame( 0, $dispatch->get_call_count(), 'No linked resource should be requested.' );
+	}
+
+	/**
+	 * Tests that preloading a read-only ability run keeps the result prepared for
+	 * JSON clients, also with the global `_fields` and `_embed` parameters.
+	 *
+	 * @ticket 66267
+	 */
+	public function test_preloaded_output_is_prepared_for_json_clients(): void {
+		$this->register_test_ability(
+			'test/readonly-output',
+			array(
+				'label'               => 'Read-only Output',
+				'description'         => 'Returns an empty object from a read-only ability.',
+				'category'            => 'general',
+				'output_schema'       => array(
+					'type' => 'object',
+				),
+				'execute_callback'    => static function () {
+					return array();
+				},
+				'permission_callback' => '__return_true',
+				'meta'                => array(
+					'annotations'  => array(
+						'readonly' => true,
+					),
+					'show_in_rest' => true,
+				),
+			)
+		);
+
+		$path    = '/wp-abilities/v1/abilities/test/readonly-output/run?_fields=other&_embed=1';
+		$preload = rest_preload_api_request( array(), $path );
+
+		$this->assertArrayHasKey( $path, $preload, 'The ability run should be preloaded.' );
+		$this->assertSame( '{}', wp_json_encode( $preload[ $path ]['body'] ), 'The preloaded result should be encoded as an empty object.' );
 	}
 
 	/**
@@ -1641,11 +1874,11 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Provides transports and input sources for input that fails coercion.
+	 * Provides transports and input sources for input that fails sanitization.
 	 *
 	 * @return array
 	 */
-	public static function data_coercion_error_inputs(): array {
+	public static function data_sanitization_error_inputs(): array {
 		return array(
 			'query input'      => array( 'GET', 'request' ),
 			'JSON input'       => array( 'POST', 'request' ),
@@ -1655,15 +1888,15 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that coercion failures use existing REST error handling before permission checks.
+	 * Tests that sanitization failures use existing REST error handling before permission checks.
 	 *
 	 * @ticket 66383
-	 * @dataProvider data_coercion_error_inputs
+	 * @dataProvider data_sanitization_error_inputs
 	 *
 	 * @param string $method HTTP method.
-	 * @param string $source Source of the input that fails coercion.
+	 * @param string $source Source of the input that fails sanitization.
 	 */
-	public function test_coercion_error_returns_400( string $method, string $source ): void {
+	public function test_sanitization_error_returns_400( string $method, string $source ): void {
 		$input  = array( '1', '01' );
 		$schema = array(
 			'type'        => 'array',
@@ -1683,13 +1916,13 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 		}
 
 		$unexpected_callback = function () {
-			$this->fail( 'Coercion errors must stop permission checks and execution.' );
+			$this->fail( 'Sanitization errors must stop permission checks and execution.' );
 		};
 		$this->register_test_ability(
-			'test/coercion-error',
+			'test/sanitization-error',
 			array(
-				'label'               => 'Coercion Error',
-				'description'         => 'Rejects inputs that cannot be coerced.',
+				'label'               => 'Sanitization Error',
+				'description'         => 'Rejects inputs that cannot be sanitized.',
 				'category'            => 'general',
 				'input_schema'        => $schema,
 				'permission_callback' => $unexpected_callback,
@@ -1701,19 +1934,14 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 			)
 		);
 
-		$response = $this->dispatch_run( $method, 'test/coercion-error', 'request' === $source ? $input : null );
+		$response = $this->dispatch_run( $method, 'test/sanitization-error', 'request' === $source ? $input : null );
 		$this->assertSame( 400, $response->get_status() );
 		$data = $response->get_data();
-		if ( 'request' === $source ) {
-			$this->assertSame( 'rest_invalid_param', $data['code'] );
-			$this->assertSame( 'ability_invalid_input', $data['data']['details']['input']['code'] );
-		} else {
-			$this->assertSame( 'ability_invalid_input', $data['code'] );
-		}
+		$this->assertSame( 'ability_invalid_input', $data['code'] );
 	}
 
 	/**
-	 * Data provider for input that coercion must not rescue.
+	 * Data provider for input that sanitization must not rescue.
 	 *
 	 * @return array<string, array{0: array, 1: array}> Schema and the invalid raw input.
 	 */
@@ -1744,11 +1972,11 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that coercion never rescues otherwise-invalid input.
+	 * Tests that sanitization never rescues otherwise-invalid input.
 	 *
-	 * Sanitizing invalid input could silently change what is accepted, so coercion runs only on
-	 * input that already validates. Invalid input therefore still returns the authoritative
-	 * `ability_invalid_input` (400) from validation.
+	 * Sanitizing invalid input could silently change what is accepted, so sanitization
+	 * runs only on input that already validates. Invalid input therefore still reports
+	 * the `ability_invalid_input` error from validation.
 	 *
 	 * @ticket 65594
 	 *
@@ -1767,10 +1995,11 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that `validate_input()` decides what gets coerced, filters included.
+	 * Tests that `validate_input()` decides what gets sanitized, filters included.
 	 *
-	 * Coercion gates on `validate_input()`, not the raw schema, so a `wp_ability_validate_input`
-	 * filter that accepts input the schema rejects makes that input coerced too.
+	 * Sanitization gates on `validate_input()`, not the raw schema, so a
+	 * `wp_ability_validate_input` filter that accepts input the schema rejects makes
+	 * that input sanitized too.
 	 *
 	 * @ticket 65594
 	 */
@@ -1939,5 +2168,167 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 		$this->assertNotEmpty( $seen->types, 'The permission callback should have run.' );
 		$this->assertSame( 'integer', $seen->types[0], 'The REST permission gate should receive coerced (typed) input, not a raw string.' );
 		$this->assertSame( array( 'count' => 10 ), $response->get_data(), 'The execute callback should receive coerced input too.' );
+	}
+
+	/**
+	 * Data provider for input sent with the request and input left out.
+	 *
+	 * @return array<string, array{0: array|null}> Request input, or null to use the schema default.
+	 */
+	public static function data_input_prepared_once(): array {
+		return array(
+			'request input'  => array( array( 'count' => '10' ) ),
+			'schema default' => array( null ),
+		);
+	}
+
+	/**
+	 * Tests that the input is prepared only once before the permission check.
+	 *
+	 * @ticket 66383
+	 * @dataProvider data_input_prepared_once
+	 *
+	 * @param array|null $input Request input, or null to use the schema default.
+	 */
+	public function test_input_is_prepared_once_before_permission_check( ?array $input ): void {
+		$calls = new stdClass();
+
+		$calls->normalize = 0;
+		add_filter(
+			'wp_ability_normalize_input',
+			static function ( $value ) use ( $calls ) {
+				++$calls->normalize;
+				return $value;
+			}
+		);
+
+		$this->register_test_ability(
+			'test/prepared-once',
+			array(
+				'label'               => 'Prepared Once',
+				'description'         => 'Records how the input was prepared for the permission check.',
+				'category'            => 'general',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'default'    => array( 'count' => '10' ),
+					'properties' => array(
+						'count' => array( 'type' => 'integer' ),
+					),
+				),
+				'permission_callback' => static function ( $value ) use ( $calls ) {
+					$calls->permission ??= array( $value, $calls->normalize );
+					return true;
+				},
+				'execute_callback'    => static function ( $value ) {
+					return $value;
+				},
+				'meta'                => array(
+					'annotations'  => array( 'readonly' => true ),
+					'show_in_rest' => true,
+				),
+			)
+		);
+
+		$response = $this->dispatch_run( 'GET', 'test/prepared-once', $input );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( array( 'count' => 10 ), 1 ), $calls->permission, 'The permission callback should get input prepared once.' );
+	}
+
+	/**
+	 * Data provider for requests rejected by the permission check.
+	 *
+	 * @return array<string, array{0: string, 1: bool, 2: string}> HTTP method, whether the
+	 *                                                            ability is shown in REST, and the expected error code.
+	 */
+	public static function data_invalid_input_does_not_hide_request_errors(): array {
+		return array(
+			'hidden ability'    => array( 'GET', false, 'rest_ability_not_found' ),
+			'wrong HTTP method' => array( 'POST', true, 'rest_ability_invalid_method' ),
+		);
+	}
+
+	/**
+	 * Tests that invalid input does not replace not found and wrong method errors.
+	 *
+	 * @ticket 66383
+	 * @dataProvider data_invalid_input_does_not_hide_request_errors
+	 *
+	 * @param string $method       HTTP method.
+	 * @param bool   $show_in_rest Whether the ability is shown in REST.
+	 * @param string $error_code   Expected error code.
+	 */
+	public function test_invalid_input_does_not_hide_request_errors( string $method, bool $show_in_rest, string $error_code ): void {
+		$this->register_test_ability(
+			'test/rejected-request',
+			array(
+				'label'               => 'Rejected Request',
+				'description'         => 'Is rejected before its input is checked.',
+				'category'            => 'general',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'count' => array( 'type' => 'integer' ),
+					),
+				),
+				'permission_callback' => '__return_true',
+				'execute_callback'    => '__return_true',
+				'meta'                => array(
+					'annotations'  => array( 'readonly' => true ),
+					'show_in_rest' => $show_in_rest,
+				),
+			)
+		);
+
+		$response = $this->dispatch_run( $method, 'test/rejected-request', array( 'count' => 'not-a-number' ) );
+
+		$this->assertSame( $error_code, $response->get_data()['code'] );
+	}
+
+	/**
+	 * Tests that a REST run normalizes the input only once.
+	 *
+	 * The normalize filter adds `!` to the input, and the schema allows at most
+	 * 4 characters. So `raw` becomes a valid `raw!`, but normalizing it again
+	 * gives `raw!!`, which fails validation.
+	 *
+	 * @ticket 66383
+	 * @dataProvider data_coercion_transports
+	 *
+	 * @param string $method      HTTP method.
+	 * @param array  $annotations Ability annotations.
+	 */
+	public function test_rest_run_normalizes_input_once( string $method, array $annotations ): void {
+		add_filter(
+			'wp_ability_normalize_input',
+			static function ( $input ) {
+				return is_string( $input ) ? $input . '!' : $input;
+			}
+		);
+		$this->register_test_ability(
+			'test/normalize-once',
+			array(
+				'label'               => 'Normalize Once',
+				'description'         => 'Returns the normalized input.',
+				'category'            => 'general',
+				'input_schema'        => array(
+					'type'      => 'string',
+					'maxLength' => 4,
+				),
+				'permission_callback' => '__return_true',
+				'execute_callback'    => static function ( string $input ): string {
+					return $input;
+				},
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => $annotations,
+				),
+			)
+		);
+
+		$response = $this->dispatch_run( $method, 'test/normalize-once', 'raw' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'raw!', $response->get_data() );
 	}
 }
