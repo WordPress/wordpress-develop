@@ -8,7 +8,7 @@
  *
  * @covers ::wp_zip_file_is_valid
  */
-class Tests_Filesystem_WpZipFileIsValid extends WP_UnitTestCase {
+class Filesystem_WpZipFileIsValid_Test extends WP_UnitTestCase {
 
 	/**
 	 * The test data directory.

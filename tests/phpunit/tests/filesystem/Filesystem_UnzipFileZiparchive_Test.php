@@ -8,7 +8,7 @@
  *
  * @covers ::_unzip_file_ziparchive
  */
-class Tests_Filesystem_UnzipFileZiparchive extends WP_UnitTestCase {
+class Filesystem_UnzipFileZiparchive_Test extends WP_UnitTestCase {
 
 	/**
 	 * The test data directory.

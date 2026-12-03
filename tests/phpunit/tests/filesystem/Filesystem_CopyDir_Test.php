@@ -8,7 +8,7 @@
  *
  * @covers ::copy_dir
  */
-class Tests_Filesystem_CopyDir extends WP_UnitTestCase {
+class Filesystem_CopyDir_Test extends WP_UnitTestCase {
 
 	/**
 	 * The test directory.

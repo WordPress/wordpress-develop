@@ -8,7 +8,7 @@
  *
  * @covers ::move_dir
  */
-class Tests_Filesystem_MoveDir extends WP_UnitTestCase {
+class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 
 	/**
 	 * The test directory.
