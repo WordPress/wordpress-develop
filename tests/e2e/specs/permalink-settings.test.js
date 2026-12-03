@@ -25,21 +25,14 @@ async function restorePermalinkOptions( siteOptions, baseURL, values ) {
 }
 
 test.describe( 'Settings -> Permalinks', { lock: PERMALINK_SETTINGS }, () => {
-	test.beforeEach( async ( { siteOptions } ) => {
-		await siteOptions.remember( [
-			'permalink_structure',
-			'category_base',
-			'tag_base',
-		] );
-	} );
-
-	test( 'Saves custom category and tag bases', async ( {
+	test( 'Saves custom category and tag bases and uses category base in archive URLs', async ( {
 		admin,
 		page,
+		requestUtils,
 		siteOptions,
 		baseURL,
 	} ) => {
-		const original = await siteOptions.get( [
+		const original = await siteOptions.remember( [
 			'permalink_structure',
 			'category_base',
 			'tag_base',
@@ -47,6 +40,16 @@ test.describe( 'Settings -> Permalinks', { lock: PERMALINK_SETTINGS }, () => {
 
 		// Pretty permalinks are required for custom bases to matter.
 		expect( original.permalink_structure ).not.toBe( '' );
+
+		const suffix = randomUUID().slice( 0, 8 );
+		const category = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/categories',
+			data: {
+				name: `e2e-permalink-cat-${ suffix }`,
+				slug: `e2e-permalink-cat-${ suffix }`,
+			},
+		} );
 
 		try {
 			await admin.visitAdminPage( 'options-permalink.php' );
@@ -68,49 +71,6 @@ test.describe( 'Settings -> Permalinks', { lock: PERMALINK_SETTINGS }, () => {
 			// Displayed values are slash-trimmed by `_wp_filter_taxonomy_base()`.
 			await expect( categoryBase ).toHaveValue( 'e2e-topics' );
 			await expect( tagBase ).toHaveValue( 'e2e-labels' );
-		} finally {
-			await restorePermalinkOptions( siteOptions, baseURL, original );
-		}
-	} );
-
-	test( 'Category base is used for category archive URLs', async ( {
-		admin,
-		page,
-		requestUtils,
-		siteOptions,
-		baseURL,
-	} ) => {
-		const original = await siteOptions.get( [
-			'permalink_structure',
-			'category_base',
-			'tag_base',
-		] );
-		expect( original.permalink_structure ).not.toBe( '' );
-
-		const suffix = randomUUID().slice( 0, 8 );
-		const category = await requestUtils.rest( {
-			method: 'POST',
-			path: '/wp/v2/categories',
-			data: {
-				name: `e2e-permalink-cat-${ suffix }`,
-				slug: `e2e-permalink-cat-${ suffix }`,
-			},
-		} );
-
-		try {
-			await admin.visitAdminPage( 'options-permalink.php' );
-
-			const categoryBase = page.getByLabel( 'Category base', {
-				exact: true,
-			} );
-			await categoryBase.fill( 'e2e-topics' );
-			await page.getByRole( 'button', { name: 'Save Changes' } ).click();
-
-			await expect(
-				page.locator( '#setting-error-settings_updated' )
-			).toContainText( 'Permalink structure updated.' );
-			// Displayed values are slash-trimmed by `_wp_filter_taxonomy_base()`.
-			await expect( categoryBase ).toHaveValue( 'e2e-topics' );
 
 			await page.goto( `/e2e-topics/${ category.slug }/` );
 			// Body class verifies resolution without depending on archive heading content.
