@@ -14,6 +14,13 @@ class Tests_Includes_TearDownAfterClass extends WP_UnitTestCase {
 	private static $site_admins;
 
 	/**
+	 * The site the class fixtures created.
+	 *
+	 * @var int
+	 */
+	private static $site_id;
+
+	/**
 	 * Replaces the super admins and commits them, as the REST posts tests do, and
 	 * creates a site, which adds the `blog_count` and `site_meta_supported` network options.
 	 */
@@ -23,7 +30,14 @@ class Tests_Includes_TearDownAfterClass extends WP_UnitTestCase {
 		$factory->user->create( array( 'user_login' => 'superadmin' ) );
 		update_site_option( 'site_admins', array( 'superadmin' ) );
 
-		$factory->blog->create();
+		self::$site_id = $factory->blog->create();
+	}
+
+	/**
+	 * Deletes the site: the class cleanup keeps sites, and later classes count them.
+	 */
+	public static function wpTearDownAfterClass() {
+		wp_delete_site( self::$site_id );
 	}
 
 	/**
