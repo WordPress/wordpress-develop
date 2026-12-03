@@ -1982,10 +1982,12 @@ final class WP_Abilities_Content {
 	 * Builds the schema of the `fields` input, shared by the query, create, and update abilities.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 Added the `$description` parameter.
 	 *
+	 * @param string $description Description of the input. Its `%s` placeholder receives the default fields.
 	 * @return array<string, mixed> The `fields` JSON Schema.
 	 */
-	private function get_fields_input_schema(): array {
+	private function get_fields_input_schema( string $description ): array {
 		return array(
 			'type'        => 'array',
 			'uniqueItems' => true,
@@ -1993,11 +1995,7 @@ final class WP_Abilities_Content {
 				'type' => 'string',
 				'enum' => $this->get_field_paths(),
 			),
-			'description' => sprintf(
-				/* translators: %s: Comma-separated list of field paths. */
-				__( 'Limit each returned post to these fields. A field such as `title` returns all of its sub-fields the current user can see, while a path such as `title.rendered` returns only that sub-field. The `id` is always included. If omitted or empty, the default fields are returned: %s. Requested fields that do not apply to a post are left out of it: raw sub-fields, such as `content.raw`, when the current user cannot edit the post, and fields its post type does not support, such as `parent` for a post type that is not hierarchical. A returned post may therefore hold only its `id`. Password-protected posts differ: when the current user cannot edit one, its `excerpt.rendered` and `content.rendered` are returned as empty strings rather than left out, with `protected` set to true.' ),
-				'`' . implode( '`, `', self::DEFAULT_FIELDS ) . '`'
-			),
+			'description' => sprintf( $description, '`' . implode( '`, `', self::DEFAULT_FIELDS ) . '`' ),
 		);
 	}
 
@@ -2091,7 +2089,10 @@ final class WP_Abilities_Content {
 					),
 					'description'          => __( 'Selects the posts to return: the readable posts of a `type`, filtered by any of `ids`, `slugs`, `status`, `author`, and `parent`. A post must match every given filter.' ),
 				),
-				'fields'     => $this->get_fields_input_schema(),
+				'fields'     => $this->get_fields_input_schema(
+					/* translators: %s: Comma-separated list of field paths. */
+					__( 'Limit each returned post to these fields. A field such as `title` returns all of its sub-fields the current user can see, while a path such as `title.rendered` returns only that sub-field. The `id` is always included. If omitted or empty, the default fields are returned: %s. Requested fields that do not apply to a post are left out of it: raw sub-fields, such as `content.raw`, when the current user cannot edit the post, and fields its post type does not support, such as `parent` for a post type that is not hierarchical. A returned post may therefore hold only its `id`. Password-protected posts differ: when the current user cannot edit one, its `excerpt.rendered` and `content.rendered` are returned as empty strings rather than left out, with `protected` set to true.' )
+				),
 				'pagination' => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
@@ -2135,7 +2136,7 @@ final class WP_Abilities_Content {
 			),
 			'content' => array(
 				'type'        => 'string',
-				'description' => __( 'The raw post content, such as block markup. Only supported for post types that support the editor.' ),
+				'description' => __( 'The raw post content, as HTML with or without block markup. Markdown is not supported. The value replaces the whole content. Only supported for post types that support the editor.' ),
 			),
 			'excerpt' => array(
 				'type'        => 'string',
@@ -2144,7 +2145,7 @@ final class WP_Abilities_Content {
 			'status'  => array(
 				'type'        => 'string',
 				'enum'        => $statuses,
-				'description' => __( 'The post status. A status that makes the post visible, such as publish, future, or private, requires the capability to publish posts of the type. A published post with a future date is scheduled, and a scheduled post with a past date is published.' ),
+				'description' => __( 'The post status. A status that makes the post visible, such as publish, future, or private, requires the capability to publish posts of the type. A published post with a future date is scheduled, and a scheduled post with a past date is published. To move a post to the Trash, use `core/content-delete`.' ),
 			),
 			'slug'    => array(
 				'type'        => 'string',
@@ -2158,12 +2159,12 @@ final class WP_Abilities_Content {
 					'site' => array(
 						'type'        => 'string',
 						'format'      => 'date-time',
-						'description' => __( "The publication date, in ISO 8601 format. Read in the site's timezone unless it has a UTC offset." ),
+						'description' => __( "The publication date, in ISO 8601 format, such as `2099-06-01T12:00:00`. Read in the site's timezone unless it has a UTC offset." ),
 					),
 					'gmt'  => array(
 						'type'        => 'string',
 						'format'      => 'date-time',
-						'description' => __( 'The publication date, in ISO 8601 format. Read as GMT unless it has a UTC offset.' ),
+						'description' => __( 'The publication date, in ISO 8601 format, such as `2099-06-01T12:00:00`. Read as GMT unless it has a UTC offset.' ),
 					),
 				),
 				'description'          => __( 'The publication date. When both `site` and `gmt` are given, `site` is used.' ),
@@ -2199,7 +2200,7 @@ final class WP_Abilities_Content {
 				'type' => array(
 					'type'        => 'string',
 					'enum'        => $post_types,
-					'description' => __( 'The post type of the post.' ),
+					'description' => __( 'The post type of the post. A post of another type is reported as not found.' ),
 				),
 				'id'   => array(
 					'type'        => 'integer',
@@ -2208,6 +2209,23 @@ final class WP_Abilities_Content {
 				),
 			),
 			'description'          => $description,
+		);
+	}
+
+	/**
+	 * Builds the schema of the `fields` input of the create and update abilities.
+	 *
+	 * These abilities return a single post the current user can usually edit, so the
+	 * description leaves out the cases that only apply to the posts of a query.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The `fields` JSON Schema.
+	 */
+	private function get_content_write_fields_schema(): array {
+		return $this->get_fields_input_schema(
+			/* translators: %s: Comma-separated list of field paths. */
+			__( 'Limit the returned post to these fields. A field such as `title` returns all of its sub-fields the current user can see, while a path such as `title.rendered` returns only that sub-field. The `id` is always included. If omitted or empty, the default fields are returned: %s. Fields that do not apply to the post, such as `parent` for a post type that is not hierarchical, are left out.' )
 		);
 	}
 
@@ -2242,7 +2260,7 @@ final class WP_Abilities_Content {
 					),
 					'description'          => __( 'The post to create. The status defaults to draft.' ),
 				),
-				'fields' => $this->get_fields_input_schema(),
+				'fields' => $this->get_content_write_fields_schema(),
 			),
 		);
 	}
@@ -2270,7 +2288,7 @@ final class WP_Abilities_Content {
 					'properties'           => $this->get_content_write_properties( $statuses ),
 					'description'          => __( 'The attributes to change. Attributes that are left out keep their stored values.' ),
 				),
-				'fields' => $this->get_fields_input_schema(),
+				'fields' => $this->get_content_write_fields_schema(),
 			),
 		);
 	}
