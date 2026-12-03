@@ -63,8 +63,9 @@ test.describe( 'Settings -> Permalinks', { lock: PERMALINK_SETTINGS }, () => {
 			await expect(
 				page.locator( '#setting-error-settings_updated' )
 			).toContainText( 'Permalink structure updated.' );
-			await expect( categoryBase ).toHaveValue( '/e2e-topics' );
-			await expect( tagBase ).toHaveValue( '/e2e-labels' );
+			// Displayed values are slash-trimmed by `_wp_filter_taxonomy_base()`.
+			await expect( categoryBase ).toHaveValue( 'e2e-topics' );
+			await expect( tagBase ).toHaveValue( 'e2e-labels' );
 		} finally {
 			await restorePermalinkOptions( siteOptions, baseURL, original );
 		}
@@ -104,7 +105,8 @@ test.describe( 'Settings -> Permalinks', { lock: PERMALINK_SETTINGS }, () => {
 			await expect(
 				page.locator( '#setting-error-settings_updated' )
 			).toContainText( 'Permalink structure updated.' );
-			await expect( categoryBase ).toHaveValue( '/e2e-topics' );
+			// Displayed values are slash-trimmed by `_wp_filter_taxonomy_base()`.
+			await expect( categoryBase ).toHaveValue( 'e2e-topics' );
 
 			await page.goto( `/e2e-topics/${ category.slug }/` );
 			// Body class verifies resolution without depending on archive heading content.
@@ -112,12 +114,15 @@ test.describe( 'Settings -> Permalinks', { lock: PERMALINK_SETTINGS }, () => {
 				new RegExp( `\\bcategory-${ category.slug }\\b` )
 			);
 		} finally {
-			await requestUtils.rest( {
-				method: 'DELETE',
-				path: `/wp/v2/categories/${ category.id }`,
-				params: { force: true },
-			} );
-			await restorePermalinkOptions( siteOptions, baseURL, original );
+			try {
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/categories/${ category.id }`,
+					params: { force: true },
+				} );
+			} finally {
+				await restorePermalinkOptions( siteOptions, baseURL, original );
+			}
 		}
 	} );
 } );
