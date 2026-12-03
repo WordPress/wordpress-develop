@@ -5,7 +5,7 @@
  *
  * @covers ::mb_ord
  */
-class Tests_Compat_mbOrd extends WP_UnitTestCase {
+class Compat_MbOrd_Test extends WP_UnitTestCase {
 	/**
 	 * Ensures that the mb_ord() polyfill matches the behavior of mb_ord()
 	 * for the supported UTF-8 encoding.

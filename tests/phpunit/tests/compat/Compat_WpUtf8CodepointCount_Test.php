@@ -11,7 +11,7 @@
  *
  * @covers ::_wp_utf8_codepoint_count()
  */
-class Tests_Compat_wpUtf8CodePointCount extends WP_UnitTestCase {
+class Compat_WpUtf8CodepointCount_Test extends WP_UnitTestCase {
 	/**
 	 * Ensures that there are zero code points reported when starting before the text.
 	 *

@@ -5,7 +5,7 @@
  *
  * @covers ::array_is_list
  */
-class Tests_Compat_arrayIsList extends WP_UnitTestCase {
+class Compat_ArrayIsList_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test that array_is_list() is always available (either from PHP or WP).

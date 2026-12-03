@@ -5,7 +5,7 @@
  *
  * @covers ::clamp
  */
-class Tests_Compat_clamp extends WP_UnitTestCase {
+class Compat_Clamp_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that clamp() is always available (either from PHP or WP).
