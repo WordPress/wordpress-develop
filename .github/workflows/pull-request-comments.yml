@@ -188,7 +188,7 @@ jobs:
               const blueprint = {
                 preferredVersions: {
                   php: 'latest',
-                  wp: `https://playground.wordpress.net/plugin-proxy.php?org=WordPress&repo=wordpress-develop&artifact-id=${ artifact.id }`,
+                  wp: `https://playground.wordpress.net/plugin-proxy.php?org=WordPress&repo=wordpress-develop&artifact-id=${ artifact.id }&pr=${ pr.number }`,
                 },
                 landingPage: '/wp-admin',
                 login: true,
@@ -213,7 +213,7 @@ jobs:
               - All changes will be lost when refreshing the page.
               - A fresh instance is created each time the link below is clicked.
               - This link is pinned to one build artifact and is updated after each successful build of the current PR revision. If a build fails or has not completed, the previous link remains in place. Check the [list of workflow runs to be sure](https://github.com/WordPress/wordpress-develop/actions/workflows/test-build-processes.yml).
-              - The link stops working when its build artifact expires, 14 days after upload.
+              - The link stops working when the PR receives another commit or its build artifact expires after 14 days. A successful build refreshes the link.
 
               For more details about these limitations and more, check out the [Limitations page](https://wordpress.github.io/wordpress-playground/limitations/) in the WordPress Playground documentation.
 
