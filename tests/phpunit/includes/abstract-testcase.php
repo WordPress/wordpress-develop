@@ -61,6 +61,14 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 	private static $original_site_admins = null;
 
 	/**
+	 * The network options table keys before the first test class ran, as `site_id:meta_key`
+	 * array keys, or null if not multisite.
+	 *
+	 * @var array<string, int>|null
+	 */
+	private static $original_sitemeta_keys = null;
+
+	/**
 	 * The value of $GLOBALS['locale'] before each test, or null if it was unset.
 	 *
 	 * @var string|null
@@ -135,6 +143,13 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 				self::$original_options     = $rows;
 				self::$original_site_admins = is_multisite() ? get_site_option( 'site_admins', null ) : null;
 			}
+
+			// An installed network always has options: no keys means the query failed.
+			$sitemeta_keys = is_multisite() ? self::get_sitemeta_keys() : array();
+
+			if ( $sitemeta_keys ) {
+				self::$original_sitemeta_keys = $sitemeta_keys;
+			}
 		}
 
 		/*
@@ -198,13 +213,26 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 	}
 
 	/**
+	 * Fetches the network options table keys, as `site_id:meta_key` array keys.
+	 *
+	 * @return array<string, int> The keys.
+	 */
+	private static function get_sitemeta_keys() {
+		global $wpdb;
+
+		return array_flip( $wpdb->get_col( "SELECT CONCAT( site_id, ':', meta_key ) FROM {$wpdb->sitemeta}" ) );
+	}
+
+	/**
 	 * Restores the options table rows, and the network's super admins, to the ones
-	 * before the first test class ran, and recounts the network's users.
+	 * before the first test class ran, deletes network options added since, and
+	 * recounts the network's users.
 	 *
 	 * A test class commits the options it changes while setting up or tearing down,
-	 * e.g. a deleted `blogdescription`, super admins replaced with a fixture user, or
-	 * a user count raised by fixture users that _delete_all_data() deletes without
-	 * recounting, and they would leak into the next classes.
+	 * e.g. a deleted `blogdescription`, super admins replaced with a fixture user, the
+	 * `blog_count` creating a site sets, or a user count raised by fixture users that
+	 * _delete_all_data() deletes without recounting, and they would leak into the next
+	 * classes.
 	 */
 	private static function restore_options() {
 		global $wpdb;
@@ -234,6 +262,22 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 
 		if ( is_multisite() ) {
 			wp_update_network_user_counts();
+		}
+
+		if ( null === self::$original_sitemeta_keys ) {
+			return;
+		}
+
+		foreach ( array_keys( array_diff_key( self::get_sitemeta_keys(), self::$original_sitemeta_keys ) ) as $key ) {
+			list( $site_id, $meta_key ) = explode( ':', $key, 2 );
+
+			$wpdb->delete(
+				$wpdb->sitemeta,
+				array(
+					'site_id'  => $site_id,
+					'meta_key' => $meta_key,
+				)
+			);
 		}
 	}
 
