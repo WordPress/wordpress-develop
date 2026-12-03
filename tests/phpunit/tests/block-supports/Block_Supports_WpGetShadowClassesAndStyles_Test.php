@@ -4,7 +4,7 @@
  *
  * @covers ::wp_get_shadow_classes_and_styles
  */
-class Tests_Block_Supports_WpGetShadowClassesAndStyles extends WP_UnitTestCase {
+class Block_Supports_WpGetShadowClassesAndStyles_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that shadow classes and styles are generated from block attributes.
 	 *

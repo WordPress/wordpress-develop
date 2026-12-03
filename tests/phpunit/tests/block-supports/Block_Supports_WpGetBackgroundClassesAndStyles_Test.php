@@ -4,7 +4,7 @@
  *
  * @covers ::wp_get_background_classes_and_styles
  */
-class Tests_Block_Supports_WpGetBackgroundClassesAndStyles extends WP_UnitTestCase {
+class Block_Supports_WpGetBackgroundClassesAndStyles_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that background classes and styles are generated from block attributes.
 	 *

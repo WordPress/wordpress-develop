@@ -5,7 +5,7 @@
  *
  * @covers ::wp_create_block_style_variation_instance_name
  */
-class Tests_Block_Supports_WpCreateBlockStyleVariationInstanceName extends WP_UnitTestCase {
+class Block_Supports_WpCreateBlockStyleVariationInstanceName_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that the block style variations block support creates
 	 * the correct variation instance name.

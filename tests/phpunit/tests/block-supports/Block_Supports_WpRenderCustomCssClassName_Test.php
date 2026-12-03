@@ -5,7 +5,7 @@
  *
  * @covers ::wp_render_custom_css_class_name
  */
-class Tests_Block_Supports_WpRenderCustomCssClassName extends WP_UnitTestCase {
+class Block_Supports_WpRenderCustomCssClassName_Test extends WP_UnitTestCase {
 	/**
 	 * @var string|null
 	 */

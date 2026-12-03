@@ -4,7 +4,7 @@
  *
  * @covers ::wp_get_color_classes_and_styles
  */
-class Tests_Block_Supports_WpGetColorClassesAndStyles extends WP_UnitTestCase {
+class Block_Supports_WpGetColorClassesAndStyles_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that color classes and styles are generated from block attributes.
 	 *

@@ -4,7 +4,7 @@
  * @group block-supports
  * @covers ::wp_get_layout_style
  */
-class Tests_Block_Supports_WpGetLayoutStyle extends WP_UnitTestCase {
+class Block_Supports_WpGetLayoutStyle_Test extends WP_UnitTestCase {
 	const ARGS_DEFAULTS = array(
 		'selector'                      => null,
 		'layout'                        => null,
