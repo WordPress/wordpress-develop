@@ -9,8 +9,6 @@ class Tests_Meta_Register_Meta extends WP_UnitTestCase {
 	protected static $comment_id;
 	protected static $user_id;
 	protected static $blog_id;
-	private static $blog_count_was_set;
-	private static $site_meta_supported_was_set;
 
 	public function set_up() {
 		parent::set_up();
@@ -26,10 +24,6 @@ class Tests_Meta_Register_Meta extends WP_UnitTestCase {
 		self::$user_id    = $factory->user->create();
 
 		if ( is_multisite() ) {
-			// Creating a site sets these network options: delete them after the class unless set before.
-			self::$blog_count_was_set          = false !== get_network_option( null, 'blog_count' );
-			self::$site_meta_supported_was_set = false !== get_network_option( get_main_network_id(), 'site_meta_supported' );
-
 			self::$blog_id = $factory->blog->create();
 		}
 	}
@@ -43,14 +37,6 @@ class Tests_Meta_Register_Meta extends WP_UnitTestCase {
 		if ( is_multisite() ) {
 			wp_delete_site( self::$blog_id );
 			wp_update_network_site_counts();
-
-			if ( ! self::$blog_count_was_set ) {
-				delete_network_option( null, 'blog_count' );
-			}
-
-			if ( ! self::$site_meta_supported_was_set ) {
-				delete_network_option( get_main_network_id(), 'site_meta_supported' );
-			}
 		}
 	}
 

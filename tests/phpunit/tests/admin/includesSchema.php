@@ -8,7 +8,6 @@ class Tests_Admin_IncludesSchema extends WP_UnitTestCase {
 	private static $options;
 	private static $blogmeta;
 	private static $sitemeta;
-	private static $site_meta_supported_was_set;
 
 	private $orig_options;
 	private $orig_blogmeta;
@@ -48,9 +47,6 @@ class Tests_Admin_IncludesSchema extends WP_UnitTestCase {
 		$options  = self::$options;
 		$blogmeta = self::$blogmeta;
 		$sitemeta = self::$sitemeta;
-
-		// populate_site_meta() sets it, and a TRUNCATE commits it: delete it after the class unless set before.
-		self::$site_meta_supported_was_set = false !== get_network_option( get_main_network_id(), 'site_meta_supported' );
 
 		require_once ABSPATH . 'wp-admin/includes/schema.php';
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -115,10 +111,6 @@ class Tests_Admin_IncludesSchema extends WP_UnitTestCase {
 		$wpdb->query( "DROP TABLE IF EXISTS {$blogmeta}" );
 		$wpdb->query( "DROP TABLE IF EXISTS {$sitemeta}" );
 		// phpcs:enable
-
-		if ( ! self::$site_meta_supported_was_set ) {
-			delete_network_option( get_main_network_id(), 'site_meta_supported' );
-		}
 	}
 
 	/**
