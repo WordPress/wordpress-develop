@@ -61,7 +61,8 @@ Options:
   --timeout=<seconds>      Passed on to test-plugins.sh.
   -h, --help               Print this message.
 
-The report is written to <out>/report.md. Exits 1 when a plugin regressed, and 0 otherwise.
+The report is written to <out>/report.md. Exits 1 when a plugin regressed, 2 when some plugins were left
+without a result, and 0 otherwise.
 USAGE_EOF
 }
 
@@ -110,11 +111,44 @@ else
 	error "Pass --count, --all, --updated-since or --plugins-file."
 fi
 
+# resolve_version <version>
+#
+# Prints the exact release that "latest" stands for, saved in the output directory the first time, so that a
+# run resumed after a new release still tests every plugin against the same one. Any other version is printed
+# as it is.
+resolve_version() {
+	if [ "${1}" != "latest" ]; then
+		printf '%s' "${1}"
+		return
+	fi
+
+	VERSION_FILE="${OUT_DIR}/latest-version.txt"
+
+	if [ ! -s "${VERSION_FILE}" ]; then
+		curl -fsS --retry 3 'https://api.wordpress.org/core/version-check/1.7/' | jq -er '.offers[0].version' > "${VERSION_FILE}.partial" \
+			|| error "The version that latest stands for could not be looked up."
+		mv "${VERSION_FILE}.partial" "${VERSION_FILE}"
+	fi
+
+	cat "${VERSION_FILE}"
+}
+
+WP_VERSION="$( resolve_version "${WP_VERSION}" )" || exit 1
+
+if [ "${BASELINE_VERSION}" != "none" ]; then
+	BASELINE_VERSION="$( resolve_version "${BASELINE_VERSION}" )" || exit 1
+fi
+
+if [ "${BASELINE_VERSION}" = "${WP_VERSION}" ]; then
+	error "The baseline and the candidate are both ${WP_VERSION}."
+fi
+
 printf 'Testing %s plugins with %s jobs, writing to %s.\n' "$( grep -c . "${LIST_FILE}" )" "${JOBS}" "${OUT_DIR}"
 
 # Each copy's own interrupt trap cannot be relied on here: a background job in a script ignores SIGINT. So an
 # interrupt stops the copies explicitly, and each one cleans up its containers on the way out.
 RUNNING_PIDS=()
+INCOMPLETE=""
 
 # shellcheck disable=SC2329 # Called from the traps below.
 stop_jobs() {
@@ -204,6 +238,7 @@ run_version() {
 
 	if [ "${REMAINING_COUNT}" -gt 0 ]; then
 		printf 'Warning: %s plugins have no result against WordPress %s. See the logs in %s.\n' "${REMAINING_COUNT}" "${VERSION}" "${RESULTS_DIR}" >&2
+		INCOMPLETE="yes"
 	fi
 
 	MERGED_RESULTS="${OUT_DIR}/${LABEL}.tsv"
@@ -212,8 +247,9 @@ run_version() {
 if [ "${BASELINE_VERSION}" = "none" ]; then
 	run_version "${WP_VERSION}"
 	printf '\nNo baseline was tested, so there is nothing to compare. Failures are listed in %s.\n' "${MERGED_RESULTS}"
-	awk -F '\t' '$3 == "FAIL" { found = 1 } END { exit found }' "${MERGED_RESULTS}"
-	exit
+	awk -F '\t' '$3 == "FAIL" { found = 1 } END { exit found }' "${MERGED_RESULTS}" || exit 1
+	[ -z "${INCOMPLETE}" ] || exit 2
+	exit 0
 fi
 
 run_version "${BASELINE_VERSION}"
@@ -227,4 +263,12 @@ printf '\n'
 COMPARE_EXIT_CODE="${PIPESTATUS[0]}"
 
 printf '\nThe report is in %s.\n' "${OUT_DIR}/report.md"
+
+# A plugin left untested on either side is missing from the comparison, so a run with no regressions only
+# counts as clean when it is complete.
+if [ "${COMPARE_EXIT_CODE}" -eq 0 ] && [ -n "${INCOMPLETE}" ]; then
+	printf 'Not every plugin was tested, so the comparison is incomplete. Run the same command again to carry on.\n' >&2
+	exit 2
+fi
+
 exit "${COMPARE_EXIT_CODE}"
