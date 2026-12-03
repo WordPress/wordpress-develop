@@ -1018,9 +1018,10 @@ report_results() {
 				fi
 
 				if [ -n "${EXPECT_FILE}" ]; then
-					EXPECTED_STATUS="$( expected_result "${ROW_SLUG}" | cut -f 1 )"
+					EXPECTATION="$( expected_result "${ROW_SLUG}" )"
+					EXPECTED_STATUS="$( printf '%s' "${EXPECTATION}" | cut -f 1 )"
 
-					if matches_expectation "${ROW_SLUG}"; then
+					if [ -n "${EXPECTATION}" ] && result_matches "${EXPECTED_STATUS}" "$( printf '%s' "${EXPECTATION}" | cut -f 2- )" "${ROW_STATUS}" "${ROW_DEPENDENCIES} ${ROW_REASON}"; then
 						ICON=':white_check_mark:'
 					else
 						ICON=':x:'
@@ -1058,31 +1059,26 @@ report_results() {
 # expected_result <slug>
 #
 # Prints the result the expected results file lists for a plugin, and the text that must accompany it,
-# separated by a tab. Prints nothing when the plugin is not listed.
+# separated by a tab. Prints nothing when the plugin is not listed. Lines are read the same way as in
+# check_expectations, so both trim the same whitespace.
 expected_result() {
-	awk -v slug="${1}" '$1 == slug {
-		text = $0
-		sub( /^[ \t]*[^ \t]+[ \t]+[^ \t]+[ \t]*/, "", text )
-		printf "%s\t%s\n", $2, text
-		exit
-	}' "${EXPECT_FILE}"
+	while read -r EXPECTED_SLUG EXPECTED_STATUS EXPECTED_TEXT || [ -n "${EXPECTED_SLUG}" ]; do
+		if [ "${EXPECTED_SLUG}" = "${1}" ]; then
+			printf '%s\t%s\n' "${EXPECTED_STATUS}" "${EXPECTED_TEXT}"
+			return
+		fi
+	done < "${EXPECT_FILE}"
 }
 
-# matches_expectation <slug>
+# result_matches <expected status> <expected text> <actual status> <actual text>
 #
-# Succeeds when a plugin got the result the expected results file lists for it, including the text that has
-# to appear in its "Also active" or "Details" column.
-matches_expectation() {
-	EXPECTATION="$( expected_result "${1}" )"
-	ROW="$( awk -F '\t' -v slug="${1}" '$1 == slug { print; exit }' "${RESULTS}" )"
+# Succeeds when a result has the expected status and its "Also active" and "Details" columns contain the
+# expected text.
+result_matches() {
+	[ "${3}" = "${1}" ] || return 1
 
-	[ -n "${EXPECTATION}" ] && [ -n "${ROW}" ] || return 1
-	[ "$( printf '%s' "${ROW}" | cut -f 3 )" = "$( printf '%s' "${EXPECTATION}" | cut -f 1 )" ] || return 1
-
-	EXPECTATION_TEXT="$( printf '%s' "${EXPECTATION}" | cut -f 2- )"
-
-	case "$( printf '%s' "${ROW}" | cut -f 4- | tr '\t' ' ' )" in
-		*"${EXPECTATION_TEXT}"* ) return 0 ;;
+	case "${4}" in
+		*"${2}"* ) return 0 ;;
 	esac
 
 	return 1
@@ -1112,7 +1108,7 @@ check_expectations() {
 		ACTUAL_STATUS="$( printf '%s' "${ROW}" | cut -f 3 )"
 		ACTUAL_TEXT="$( printf '%s' "${ROW}" | cut -f 4- | tr '\t' ' ' )"
 
-		if matches_expectation "${EXPECTED_SLUG}"; then
+		if [ -n "${ROW}" ] && result_matches "${EXPECTED_STATUS}" "${EXPECTED_TEXT}" "${ACTUAL_STATUS}" "${ACTUAL_TEXT}"; then
 			MATCH_COUNT=$(( MATCH_COUNT + 1 ))
 			printf 'ok        %s: %s\n' "${EXPECTED_SLUG}" "${EXPECTED_STATUS}"
 		else
