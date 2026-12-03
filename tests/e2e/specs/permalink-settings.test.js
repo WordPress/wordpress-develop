@@ -51,8 +51,10 @@ test.describe( 'Settings -> Permalinks', { lock: PERMALINK_SETTINGS }, () => {
 		try {
 			await admin.visitAdminPage( 'options-permalink.php' );
 
-			const categoryBase = page.locator( '#category_base' );
-			const tagBase = page.locator( '#tag_base' );
+			const categoryBase = page.getByLabel( 'Category base', {
+				exact: true,
+			} );
+			const tagBase = page.getByLabel( 'Tag base', { exact: true } );
 
 			// Non-default values so persistence is verified on a fresh site.
 			await categoryBase.fill( 'e2e-topics' );
@@ -98,7 +100,9 @@ test.describe( 'Settings -> Permalinks', { lock: PERMALINK_SETTINGS }, () => {
 		try {
 			await admin.visitAdminPage( 'options-permalink.php' );
 
-			const categoryBase = page.locator( '#category_base' );
+			const categoryBase = page.getByLabel( 'Category base', {
+				exact: true,
+			} );
 			await categoryBase.fill( 'e2e-topics' );
 			await page.getByRole( 'button', { name: 'Save Changes' } ).click();
 
