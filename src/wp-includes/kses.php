@@ -1197,6 +1197,30 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 		}
 
 		/**
+		 * Indicates whether the content at the current position is being skipped
+		 * because it is inside a disallowed TEMPLATE element or inside foreign content
+		 * whose root element is not allowed.
+		 *
+		 * @since 7.3.0
+		 * @access private
+		 *
+		 * @param int $template_depth How many TEMPLATE elements are currently open.
+		 * @return bool Whether tokens at this position are being skipped.
+		 */
+		private function is_skipping_content( int $template_depth ): bool {
+			return (
+				(
+					$template_depth > 0 &&
+					! isset( $this->allowed_html['template'] )
+				) ||
+				(
+					! empty( $this->foreign_content_stack ) &&
+					! isset( $this->allowed_html[ strtolower( $this->foreign_content_stack[0] ) ] )
+				)
+			);
+		}
+
+		/**
 		 * Sets the value of a given HTML attribute, adjusting URL attributes
 		 * to ensure compatibility with legacy {@see wp_kses()} behavior.
 		 *
@@ -1463,6 +1487,8 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 			$is_in_mathml_text_integration_point = false;
 			$is_in_svg_html_integration_point    = false;
 
+			$last_token_ends_at = 0;
+
 			/**
 			 * These are treated as void elements inside the HTML API
 			 * due to the special handling of their inner text content.
@@ -1484,6 +1510,10 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 				$namespace  = $this->get_namespace();
 				$is_closer  = $this->is_tag_closer();
 				$here       = $this->get_span();
+
+				if ( null !== $here ) {
+					$last_token_ends_at = $here->start + $here->length;
+				}
 
 				/*
 				 * Prevent allowing NOSCRIPT elements whose parsing rules change
@@ -1629,16 +1659,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 					$this->template_column_groups[] = null;
 				}
 
-				$skip_token = (
-					(
-						$template_depth > 0 &&
-						! isset( $this->allowed_html['template'] )
-					) ||
-					(
-						! empty( $this->foreign_content_stack ) &&
-						! isset( $this->allowed_html[ strtolower( $this->foreign_content_stack[0] ) ] )
-					)
-				);
+				$skip_token = $this->is_skipping_content( $template_depth );
 
 				switch ( $token_type ) {
 					case '#text':
@@ -2140,7 +2161,24 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 			 * not end the document; instead, they are likely being inserted into an
 			 * existing document, where the incomplete token might mess with the rest
 			 * of the page’s HTML structure.
+			 *
+			 * An unclosed raw text element or comment opener, or a stray less-than sign,
+			 * is more often prose than markup, and a browser would swallow everything
+			 * that follows it. Rather than silently dropping that text, keep it as
+			 * escaped text, like the PLAINTEXT handling above.
 			 */
+			if ( $this->paused_at_incomplete_token() && ! $this->is_skipping_content( $template_depth ) ) {
+				$output .= strtr(
+					WP_HTML_Decoder::decode_text_node( substr( $this->html, $last_token_ends_at ) ),
+					array(
+						"\x00" => "\u{FFFD}",
+						"\r"   => '&#xD;',
+						'<'    => '&lt;',
+						'&'    => '&amp;',
+						'>'    => '&gt;',
+					)
+				);
+			}
 
 			$sanitized = substr( $output, 0, $foreign_content_starts_at );
 
