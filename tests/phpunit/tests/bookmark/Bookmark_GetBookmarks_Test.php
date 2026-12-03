@@ -3,7 +3,7 @@
 /**
  * @group bookmark
  */
-class Tests_Bookmark_GetBookmarks extends WP_UnitTestCase {
+class Bookmark_GetBookmarks_Test extends WP_UnitTestCase {
 	public function test_should_hit_cache() {
 		$bookmarks = self::factory()->bookmark->create_many( 2 );
 

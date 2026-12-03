@@ -6,7 +6,7 @@
  *
  * @covers ::get_bookmark_field
  */
-class Tests_Bookmark_GetBookmarkField extends WP_UnitTestCase {
+class Bookmark_GetBookmarkField_Test extends WP_UnitTestCase {
 
 	/**
 	 * Bookmark ID.

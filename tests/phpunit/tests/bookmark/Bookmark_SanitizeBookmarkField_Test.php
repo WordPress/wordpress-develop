@@ -5,7 +5,7 @@
  *
  * @group bookmark
  */
-class Tests_Bookmark_SanitizeBookmarkField extends WP_UnitTestCase {
+class Bookmark_SanitizeBookmarkField_Test extends WP_UnitTestCase {
 
 	/**
 	 * Arbitrary bookmark ID passed to the function, which never looks the bookmark up.
