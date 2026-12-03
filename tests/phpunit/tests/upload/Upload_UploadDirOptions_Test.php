@@ -13,7 +13,7 @@
  * @runTestsInSeparateProcesses
  * @preserveGlobalState disabled
  */
-class Tests_Upload_UploadDirOptions extends WP_UnitTestCase {
+class Upload_UploadDirOptions_Test extends WP_UnitTestCase {
 
 	/**
 	 * These path-option tests do not create upload files to track.

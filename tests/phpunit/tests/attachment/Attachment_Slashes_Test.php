@@ -7,7 +7,7 @@
  *
  * @covers ::wp_insert_attachment
  */
-class Tests_Attachment_Slashes extends WP_UnitTestCase {
+class Attachment_Slashes_Test extends WP_UnitTestCase {
 
 	/*
 	 * It is important to test with both even and odd numbered slashes,

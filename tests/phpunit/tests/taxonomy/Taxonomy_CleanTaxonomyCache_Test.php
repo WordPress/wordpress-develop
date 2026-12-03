@@ -5,7 +5,7 @@
  *
  * @covers ::clean_taxonomy_cache
  */
-class Tests_Taxonomy_CleanTaxonomyCache extends WP_UnitTestCase {
+class Taxonomy_CleanTaxonomyCache_Test extends WP_UnitTestCase {
 	/**
 	 * Ensure clearing the cache of a non-hierarchical taxonomy doesn't attempt to delete the hierarchy cache.
 	 *
