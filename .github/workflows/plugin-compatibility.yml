@@ -262,7 +262,7 @@ jobs:
   # are already running. A dispatched run can still name `latest` or any other version.
   plugin-compatibility-tests:
     name: WP ${{ inputs.wp-version || 'nightly' }}
-    uses: ./.github/workflows/reusable-plugin-compatibility-v1.yml
+    uses: $/.github/workflows/reusable-plugin-compatibility-v1.yml
     permissions:
       contents: read
     needs: [ build-plugin-matrix ]
@@ -288,7 +288,7 @@ jobs:
   # The fixtures are installed from the checkout, so nothing is downloaded but WordPress itself.
   fixture-tests:
     name: WP ${{ inputs.wp-version || 'nightly' }}
-    uses: ./.github/workflows/reusable-plugin-compatibility-v1.yml
+    uses: $/.github/workflows/reusable-plugin-compatibility-v1.yml
     permissions:
       contents: read
     if: ${{ github.repository == 'WordPress/wordpress-develop' || github.event_name == 'workflow_dispatch' }}
