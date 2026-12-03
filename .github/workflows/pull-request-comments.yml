@@ -139,11 +139,19 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const run = context.payload.workflow_run;
-            // Fork runs may have no pull_requests entries. Resolve the commit through GitHub.
-            const pulls = await github.paginate( github.rest.repos.listPullRequestsAssociatedWithCommit, {
+            // Fork runs may have no pull_requests entries, and the head commit may
+            // have no associated PRs in this repository. Look up the source owner
+            // and branch, then validate the exact repository and SHA below.
+            const headOwner = run.head_repository?.owner?.login;
+            if ( ! headOwner ) {
+              core.info( 'The build source repository is unavailable.' );
+              return;
+            }
+            const pulls = await github.paginate( github.rest.pulls.list, {
               owner,
               repo,
-              commit_sha: run.head_sha,
+              state: 'open',
+              head: `${ headOwner }:${ run.head_branch }`,
               per_page: 100,
             } );
             const artifacts = await github.paginate( github.rest.actions.listWorkflowRunArtifacts, {
