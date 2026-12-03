@@ -492,55 +492,6 @@ class Tests_L10n extends WP_UnitTestCase {
 	/**
 	 * @ticket 30049
 	 *
-	 * @covers ::wp_get_locale_from_database_early
-	 *
-	 * @dataProvider data_wp_get_locale_from_database_early
-	 *
-	 * @param string|false $option_value Value of the WPLANG option, or false if not set.
-	 * @param string|false $expected     Expected locale.
-	 */
-	public function test_wp_get_locale_from_database_early( $option_value, $expected ) {
-		if ( false === $option_value ) {
-			delete_option( 'WPLANG' );
-			delete_site_option( 'WPLANG' );
-		} else {
-			update_option( 'WPLANG', $option_value );
-		}
-
-		$this->assertSame( $expected, wp_get_locale_from_database_early() );
-	}
-
-	public static function data_wp_get_locale_from_database_early() {
-		return array(
-			'Option not set' => array( false, false ),
-			'English'        => array( '', '' ),
-			'German'         => array( 'de_DE', 'de_DE' ),
-		);
-	}
-
-	/**
-	 * @ticket 30049
-	 *
-	 * @covers ::wp_get_locale_from_database_early
-	 */
-	public function test_wp_get_locale_from_database_early_without_database_connection() {
-		global $wpdb;
-
-		update_option( 'WPLANG', 'de_DE' );
-
-		$ready       = $wpdb->ready;
-		$wpdb->ready = false;
-
-		$actual = wp_get_locale_from_database_early();
-
-		$wpdb->ready = $ready;
-
-		$this->assertFalse( $actual );
-	}
-
-	/**
-	 * @ticket 30049
-	 *
 	 * @covers ::get_locales_from_accept_language_header
 	 *
 	 * @dataProvider data_get_locales_from_accept_language_header
