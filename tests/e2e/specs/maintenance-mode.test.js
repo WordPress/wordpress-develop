@@ -38,9 +38,11 @@ test.describe( 'Maintenance mode', () => {
 
 		test( 'should display maintenance mode page', async ( { page } ) => {
 			await page.goto( '/' );
+			// Only match a part of the string to be resilient against translation changes.
+			await expect( page.getByText( /Wartungsarbeiten/ ) ).toBeVisible();
 			await expect(
-				page.getByText( /Wegen Wartungsarbeiten ist diese Website kurzzeitig nicht verfügbar/ )
-			).toBeVisible();
+				page.getByText( /Briefly unavailable for scheduled maintenance/ )
+			).toBeHidden();
 		} );
 	} );
 } );

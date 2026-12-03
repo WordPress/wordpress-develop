@@ -2098,14 +2098,19 @@ function has_translation( string $singular, string $textdomain = 'default', ?str
  * The locales are returned in the format WordPress expects,
  * so "fr-CH" becomes "fr_CH" and "fr" becomes "fr_FR".
  *
- * @link https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Language
+ * If the list of available translations is already cached,
+ * it is used to map language codes to actually existing locales.
+ * Otherwise, a best-effort approximation is returned.
  *
- * @since 6.7.0
+ * @link https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Language
+ * @link https://www.rfc-editor.org/rfc/rfc9110#field.accept-language
+ *
+ * @since 7.3.0
  * @access private
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
- * @return string[] Locales list.
+ * @return string[] Locales list, ordered by preference.
  */
 function get_locales_from_accept_language_header() {
 	global $wpdb;
@@ -2114,106 +2119,165 @@ function get_locales_from_accept_language_header() {
 		return array();
 	}
 
-	$locales = array();
+	/*
+	 * Parse a header value such as "fr-CH, fr;q=0.9, en;q=0.8, de;q=0.7, *;q=0.5".
+	 *
+	 * Only a limited number of entries is considered, which is more than enough
+	 * for any real browser and protects against excessively long headers.
+	 */
+	$entries = array_slice( explode( ',', $_SERVER['HTTP_ACCEPT_LANGUAGE'] ), 0, 20 );
 
-	$matches = array();
-	// Parses a header value such as "fr-CH, fr;q=0.9, en;q=0.8, de;q=0.7, *;q=0.5".
-	preg_match_all( '/(?P<code>[A-Za-z0-9_-]+|\*)(?:\s*;\s*q\s*=\s*(?P<prio>1(?:\.0{0,3})?|0(?:\.\d{1,3})?))?/i', $_SERVER['HTTP_ACCEPT_LANGUAGE'], $matches );
+	$weighted_codes = array();
 
-	if ( empty( $matches['code'] ) ) {
-		return $locales;
-	}
+	foreach ( $entries as $index => $entry ) {
+		$params = explode( ';', $entry );
+		$code   = trim( array_shift( $params ) );
 
-	$codes = $matches['code'];
+		// Language range as per RFC 4647, e.g. "de", "de-CH", "ca-valencia", or the "*" wildcard.
+		if ( '*' !== $code && ! preg_match( '/^[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*$/', $code ) ) {
+			continue;
+		}
 
-	// An empty priority defaults to 1.
-	$prios = array_map(
-		static function ( $value ) {
-			if ( '' === $value ) {
-				return 1.0;
+		// An absent weight defaults to 1.
+		$weight = 1.0;
+
+		foreach ( $params as $param ) {
+			$param = trim( $param );
+
+			if ( ! preg_match( '/^q\s*=\s*(.*)$/i', $param, $param_matches ) ) {
+				continue;
 			}
 
-			return (float) $value;
-		},
-		$matches['prio']
-	);
+			if ( ! preg_match( '/^(?:1(?:\.0{0,3})?|0(?:\.\d{0,3})?)$/', $param_matches[1] ) ) {
+				// Ignore entries with an invalid weight.
+				continue 2;
+			}
 
-	// Sort codes by priority (stable), keeping duplicates.
-	$weighted_codes = array();
-	foreach ( $codes as $i => $code ) {
+			$weight = (float) $param_matches[1];
+		}
+
+		// A weight of 0 means "not acceptable".
+		if ( $weight <= 0 ) {
+			continue;
+		}
+
 		$weighted_codes[] = array(
-			'code'  => $code,
-			'prio'  => $prios[ $i ] ?? 1.0,
-			'index' => $i,
+			'code'   => $code,
+			'weight' => $weight,
+			'index'  => $index,
 		);
 	}
 
+	// Sort codes by weight, keeping the original order for equal weights.
 	usort(
 		$weighted_codes,
 		static function ( $a, $b ) {
-			$cmp = $b['prio'] <=> $a['prio'];
+			$cmp = $b['weight'] <=> $a['weight'];
 			return 0 !== $cmp ? $cmp : ( $a['index'] <=> $b['index'] );
 		}
 	);
-
-	$codes = array_column( $weighted_codes, 'code' );
 
 	$translations = array();
 
 	/*
 	 * Get list of available translations without potentially deleting an expired transient and causing an HTTP request.
 	 * Only works if either the object cache or the database are already available.
+	 * This function can run very early, e.g. while handling database errors,
+	 * so make sure not to trigger any new errors along the way.
 	 */
 	if ( wp_using_ext_object_cache() ) {
-		wp_start_object_cache();
-		$translations = wp_cache_get( 'available_translations', 'site-transient' );
-	} elseif ( isset( $wpdb ) ) {
+		if ( function_exists( 'wp_cache_get' ) ) {
+			$translations = wp_cache_get( 'available_translations', 'site-transient' );
+		}
+	} elseif ( $wpdb instanceof wpdb && $wpdb->ready && function_exists( 'get_site_option' ) ) {
+		$suppress     = $wpdb->suppress_errors();
 		$translations = get_site_option( '_site_transient_available_translations' );
+		$wpdb->suppress_errors( $suppress );
 	}
 
 	$has_available_translations = is_array( $translations ) && ! empty( $translations );
 
-	foreach ( $codes as $code ) {
+	$locales = array();
+
+	foreach ( $weighted_codes as $weighted_code ) {
+		$code = $weighted_code['code'];
+
 		if ( '*' === $code ) {
 			// Ignore anything after the wildcard, as we can then just default to en_US.
 			break;
 		}
 
-		$locale = sanitize_locale_name( str_replace( '-', '_', $code ) );
+		// Language tags are case-insensitive, normalize them to WordPress' format, e.g. "de-ch" -> "de_CH".
+		$subtags  = explode( '-', strtolower( $code ) );
+		$language = array_shift( $subtags );
+		$parts    = array( $language );
 
-		if ( '' === $locale ) {
-			continue;
+		foreach ( $subtags as $subtag ) {
+			if ( 4 === strlen( $subtag ) && ctype_alpha( $subtag ) ) {
+				// Script subtags such as "Latn" or "Hant" are not part of WordPress locales.
+				continue;
+			}
+
+			if ( 2 === strlen( $subtag ) && ctype_alpha( $subtag ) ) {
+				// Region subtags are uppercase, e.g. "CH".
+				$subtag = strtoupper( $subtag );
+			}
+
+			$parts[] = $subtag;
 		}
 
+		$locale = implode( '_', $parts );
+
 		// If English is accepted, then there is no point in adding any other locales after it.
-		if ( 'en' === $locale ) {
+		if ( 'en' === $locale || 'en_US' === $locale ) {
 			break;
 		}
 
 		if ( $has_available_translations ) {
-			$found = array_keys(
-				array_filter(
-					$translations,
-					static function ( $translation ) use ( $locale, $code ) {
-						return $locale === $translation['language'] || in_array( $code, $translation['iso'], true );
-					}
-				)
-			);
-			sort( $found );
+			$found = array();
 
-			if ( ! empty( $found ) ) {
-				array_push( $locales, ...$found );
+			foreach ( $translations as $translation_locale => $translation ) {
+				$translation_locale = (string) $translation_locale;
+
+				if ( $locale === $translation_locale ) {
+					$found[] = $translation_locale;
+				} elseif (
+					// Language-only codes such as "de" match all locales for that language.
+					$locale === $language &&
+					isset( $translation['iso'] ) &&
+					is_array( $translation['iso'] ) &&
+					in_array( $language, $translation['iso'], true )
+				) {
+					$found[] = $translation_locale;
+				}
 			}
-		} else {
 
+			/*
+			 * Prefer exact matches, then the "main" locale for a language (e.g. "fr_FR" for "fr"),
+			 * then everything else in alphabetical order.
+			 */
+			$main_locale = $language . '_' . strtoupper( $language );
+
+			usort(
+				$found,
+				static function ( $a, $b ) use ( $locale, $main_locale ) {
+					$rank_a = $locale === $a ? 0 : ( $main_locale === $a ? 1 : 2 );
+					$rank_b = $locale === $b ? 0 : ( $main_locale === $b ? 1 : 2 );
+
+					return 0 !== $rank_a - $rank_b ? $rank_a - $rank_b : strcmp( $a, $b );
+				}
+			);
+
+			array_push( $locales, ...$found );
+		} else {
 			$locales[] = $locale;
 
-			// Fallback approximation, supporting cases like "el", but also "fr" -> "fr_FR",
+			// Fallback approximation, supporting cases like "el", but also "fr" -> "fr_FR".
 			if ( 2 === strlen( $locale ) ) {
 				$locales[] = $locale . '_' . strtoupper( $locale );
 			}
 		}
 	}
 
-	return $locales;
+	return array_values( array_unique( $locales ) );
 }
