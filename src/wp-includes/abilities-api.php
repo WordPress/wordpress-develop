@@ -889,7 +889,7 @@ function wp_get_ability_category( string $slug ): ?WP_Ability_Category {
  *                                                keyed by category slug. A numeric slug, such as `'123'`,
  *                                                is keyed by an integer, since PHP casts numeric string
  *                                                array keys to integers; use
- *                                                WP_Ability_Category::get_slug() when a string slug is
+ *                                                {@see WP_Ability_Category::get_slug()} when a string slug is
  *                                                needed. Returns an empty array if no ability categories
  *                                                are registered or if the registry is unavailable.
  *
