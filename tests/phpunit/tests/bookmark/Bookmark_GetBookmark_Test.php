@@ -4,7 +4,7 @@
  * @group bookmark
  * @covers ::get_bookmark
  */
-class Tests_Bookmark_GetBookmark extends WP_UnitTestCase {
+class Bookmark_GetBookmark_Test extends WP_UnitTestCase {
 	/**
 	 * Instance of the bookmark object.
 	 *
