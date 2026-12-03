@@ -5,7 +5,7 @@
  *
  * @covers WP::send_headers
  */
-class Tests_WP_SendHeaders extends WP_UnitTestCase {
+class Wp_SendHeaders_Test extends WP_UnitTestCase {
 	protected $headers_sent = array();
 
 	public function tear_down() {

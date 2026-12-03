@@ -6,7 +6,7 @@
  *
  * @covers WP::handle_random
  */
-class Tests_WP_HandleRandom extends WP_UnitTestCase {
+class Wp_HandleRandom_Test extends WP_UnitTestCase {
 
 	/**
 	 * Message of the exception thrown in place of the `exit` following a redirect.

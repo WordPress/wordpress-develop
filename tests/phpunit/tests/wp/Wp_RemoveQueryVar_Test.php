@@ -5,7 +5,7 @@
  *
  * @covers WP::remove_query_var
  */
-class Tests_WP_RemoveQueryVar extends WP_UnitTestCase {
+class Wp_RemoveQueryVar_Test extends WP_UnitTestCase {
 
 	/**
 	 * @var WP
