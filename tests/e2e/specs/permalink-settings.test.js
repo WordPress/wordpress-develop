@@ -25,6 +25,14 @@ async function restorePermalinkOptions( siteOptions, baseURL, values ) {
 }
 
 test.describe( 'Settings -> Permalinks', { lock: PERMALINK_SETTINGS }, () => {
+	test.beforeEach( async ( { siteOptions } ) => {
+		await siteOptions.remember( [
+			'permalink_structure',
+			'category_base',
+			'tag_base',
+		] );
+	} );
+
 	test( 'Saves custom category and tag bases', async ( {
 		admin,
 		page,
@@ -99,12 +107,10 @@ test.describe( 'Settings -> Permalinks', { lock: PERMALINK_SETTINGS }, () => {
 			await expect( categoryBase ).toHaveValue( '/e2e-topics' );
 
 			await page.goto( `/e2e-topics/${ category.slug }/` );
-			await expect(
-				page.getByRole( 'heading', {
-					name: category.name,
-					exact: true,
-				} )
-			).toBeVisible();
+			// Body class verifies resolution without depending on archive heading content.
+			await expect( page.locator( 'body' ) ).toHaveClass(
+				new RegExp( `\\bcategory-${ category.slug }\\b` )
+			);
 		} finally {
 			await requestUtils.rest( {
 				method: 'DELETE',
