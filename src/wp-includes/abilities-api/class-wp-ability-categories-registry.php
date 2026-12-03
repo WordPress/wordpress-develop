@@ -30,7 +30,7 @@ final class WP_Ability_Categories_Registry {
 	 * Holds the registered ability categories.
 	 *
 	 * @since 6.9.0
-	 * @var WP_Ability_Category[]
+	 * @var array<string|int, WP_Ability_Category>
 	 *
 	 * @phpstan-var array<(lowercase-string&non-empty-string)|non-negative-int, WP_Ability_Category>
 	 */
