@@ -5,7 +5,7 @@
  *
  * @covers ::_disable_block_editor_for_navigation_post_type
  */
-class Tests_Editor_DisableBlockEditorForNavigationPostType extends WP_UnitTestCase {
+class Editor_DisableBlockEditorForNavigationPostType_Test extends WP_UnitTestCase {
 	const NAVIGATION_POST_TYPE = 'wp_navigation';
 
 	/**
