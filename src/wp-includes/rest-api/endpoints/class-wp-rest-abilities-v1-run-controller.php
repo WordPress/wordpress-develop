@@ -159,7 +159,7 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 	 *
 	 * @since 6.9.0
 	 * @since 7.2.0 Prepares the input read from the raw request.
-	 * @since 7.3.0 Rejects PUT requests that send the input in the query string.
+	 * @since 7.3.0 Rejects PUT input in the query string and DELETE input in the body.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return true|WP_Error True if the request has execution permission, WP_Error object otherwise.
@@ -183,13 +183,25 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 		}
 
 		/*
-		 * PUT reads the input only from the JSON body. Reject input sent in the query string,
-		 * so that a destructive ability does not silently run with its default input.
+		 * PUT reads the input only from the JSON body, and DELETE only from the query string.
+		 * Reject input sent in the other place, so that a destructive ability does not silently
+		 * run with its default input.
 		 */
-		if ( 'PUT' === $request->get_method() && isset( $request->get_query_params()['input'] ) ) {
+		$method = $request->get_method();
+		if ( 'PUT' === $method && isset( $request->get_query_params()['input'] ) ) {
 			return new WP_Error(
 				'rest_ability_invalid_input_location',
 				__( 'PUT requests must send the input in the JSON body.' ),
+				array( 'status' => 400 )
+			);
+		}
+		if (
+			'DELETE' === $method &&
+			( isset( $request->get_json_params()['input'] ) || isset( $request->get_body_params()['input'] ) )
+		) {
+			return new WP_Error(
+				'rest_ability_invalid_input_location',
+				__( 'DELETE requests must send the input in the query string.' ),
 				array( 'status' => 400 )
 			);
 		}

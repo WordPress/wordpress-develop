@@ -815,6 +815,65 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that DELETE rejects input sent in the body.
+	 *
+	 * @ticket 66801
+	 *
+	 * @dataProvider data_delete_body_transports
+	 *
+	 * @param bool $is_json Whether the body is sent as JSON instead of form data.
+	 */
+	public function test_delete_rejects_input_in_body( bool $is_json ): void {
+		$this->register_deleting_ability();
+
+		$request = new WP_REST_Request( 'DELETE', '/wp-abilities/v1/abilities/test/delete-post/run' );
+		if ( $is_json ) {
+			$request->set_header( 'Content-Type', 'application/json' );
+			$request->set_body( wp_json_encode( array( 'input' => array( 'id' => 5 ) ) ) );
+		} else {
+			$request->set_body_params( array( 'input' => array( 'id' => 5 ) ) );
+		}
+
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 400, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertSame( 'rest_ability_invalid_input_location', $data['code'] );
+		$this->assertSame( 'DELETE requests must send the input in the query string.', $data['message'] );
+	}
+
+	/**
+	 * Data provider for test_delete_rejects_input_in_body().
+	 *
+	 * @return array<string, array{0: bool}>
+	 */
+	public static function data_delete_body_transports(): array {
+		return array(
+			'JSON body' => array( true ),
+			'form body' => array( false ),
+		);
+	}
+
+	/**
+	 * Tests that DELETE accepts a body without input, and reads the input from the query string.
+	 *
+	 * @ticket 66801
+	 */
+	public function test_delete_accepts_body_without_input(): void {
+		$this->register_deleting_ability();
+
+		$request = new WP_REST_Request( 'DELETE', '/wp-abilities/v1/abilities/test/delete-post/run' );
+		$request->set_query_params( array( 'input' => array( 'id' => 5 ) ) );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( wp_json_encode( array( 'other' => 'value' ) ) );
+
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'value' => array( 'id' => 5 ) ), $response->get_data() );
+	}
+
+	/**
 	 * Test output validation against schema.
 	 * Note: When output validation fails in WP_Ability::execute(), it returns null,
 	 * which causes the REST controller to return 'ability_invalid_output'.
@@ -1871,6 +1930,25 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 					'annotations'  => $annotations,
 					'show_in_rest' => true,
 				),
+			)
+		);
+	}
+
+	/**
+	 * Registers a destructive and idempotent ability that reflects its input, for DELETE tests.
+	 */
+	private function register_deleting_ability(): void {
+		$this->register_reflecting_ability(
+			'test/delete-post',
+			array(
+				'type'       => array( 'object', 'null' ),
+				'properties' => array(
+					'id' => array( 'type' => 'integer' ),
+				),
+			),
+			array(
+				'destructive' => true,
+				'idempotent'  => true,
 			)
 		);
 	}
