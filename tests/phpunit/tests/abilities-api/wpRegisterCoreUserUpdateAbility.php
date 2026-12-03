@@ -16,16 +16,12 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	/**
 	 * The name of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const ABILITY = 'core/user-update';
 
 	/**
 	 * Builds the input that updates a user.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int                  $user_id The user ID.
 	 * @param array<string, mixed> $data    The attributes.
@@ -47,8 +43,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	/**
 	 * Returns the roles of a user.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param int $user_id The user ID.
 	 * @return list<string> The roles.
 	 */
@@ -60,7 +54,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * The ability is registered in the user category with its label and annotations.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_registers_the_ability(): void {
 		$this->assert_registration( 'Update User', false, true );
@@ -72,7 +65,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * core/users-query.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_input_schema(): void {
 		$this->register_abilities();
@@ -105,7 +97,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * The output schema is the core/users-query user item.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_output_schema(): void {
 		$this->assert_output_schema_is_the_query_item();
@@ -115,7 +106,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * The roles and the biography are changed, and the output shows the new state.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_updates_roles_and_description(): void {
 		$user_id = $this->create_target( 'uwtmaya', array( 'role' => 'editor' ) );
@@ -147,7 +137,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * password stay.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_updates_every_attribute(): void {
 		$user_id = $this->create_target( 'uwtevery' );
@@ -192,7 +181,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * letter case changed, and no password mail is sent.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_email_changes
 	 *
@@ -256,7 +244,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * the user stays a member of the site.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_role_replacements
 	 *
@@ -304,7 +291,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * whatever `data` holds.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_updates_while_logged_out
 	 *
@@ -341,7 +327,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * An ID that no user has is the not-found error.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_ids_of_no_user
 	 *
@@ -367,7 +352,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * every caller.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 *
@@ -407,7 +391,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * permission check, before anything else is checked.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_updates_without_the_capability
 	 *
@@ -463,7 +446,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * cannot take the email of another user in another case.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_editor_updates_their_own_email(): void {
 		$editor_id = self::$user_ids['editor'];
@@ -501,7 +483,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * `edit_users`, also next to a role with it.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_own_roles_without_edit_users
 	 *
@@ -534,7 +515,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * Nobody removes all of their own roles, a super admin included, and nothing changes.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_callers_who_may_change_their_roles
 	 *
@@ -574,7 +554,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * again, since it lets them edit users.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_administrator_sets_their_own_role_again(): void {
 		$user_id = self::$user_ids['administrator'];
@@ -603,7 +582,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * On multisite a super admin can lower their own role.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 */
@@ -631,7 +609,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * A role that is not editable is refused.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_ways_a_role_is_not_editable
 	 *
@@ -678,7 +655,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * A role that was removed after the ability was registered is refused.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_refuses_a_role_removed_after_registration(): void {
 		$user_id = $this->create_target( 'uwtgone' );
@@ -704,7 +680,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * Attributes that cannot be applied are refused before the save runs.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_profile_attributes_refused
 	 *
@@ -735,7 +710,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * and with the error about the value when validation is skipped, before the save runs.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_values_over_the_length_limits
 	 *
@@ -766,7 +740,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * An email of 100 characters and a name of 250 characters are accepted and stored.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_accepts_values_at_the_length_limits(): void {
 		$user_id = $this->create_target( 'uwtlimits' );
@@ -789,7 +762,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * Quotes and backslashes in text values are stored as given.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_stores_quotes_and_backslashes(): void {
 		$user_id = $this->create_target( 'uwtquotes' );
@@ -806,7 +778,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * The locale is stored, and the output shows the locale the user gets.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_locales
 	 *
@@ -848,7 +819,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * An empty URL clears the URL, and the user's own slug can be sent again.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_clears_the_url_and_keeps_the_slug(): void {
 		$user_id = $this->create_target( 'uwtsameslug', array( 'user_url' => 'https://example.test/old' ) );
@@ -884,7 +854,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * also when that gives the slug the user already has.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_slugs_before_a_slug_with_a_slash
 	 *
@@ -924,7 +893,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * when they may list users.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_callers_who_may_only_change_roles
 	 *
@@ -962,7 +930,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * back the public fields only.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 */
@@ -986,7 +953,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * and those of a super admin need a super admin.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @group ms-required
 	 *
@@ -1037,7 +1003,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * A save that fails refuses the call, and the roles stay.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_failing_saves
 	 *
@@ -1089,7 +1054,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * Input that the schema refuses gets the schema error, and nothing changes.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_inputs_the_schema_refuses
 	 *
@@ -1208,7 +1172,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * With schema validation skipped, the callback refuses what the schema would.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_inputs_checked_when_validation_is_skipped
 	 *
@@ -1249,7 +1212,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * when the callback is called directly; the username and password stay.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_ways_past_the_schema
 	 *
@@ -1306,7 +1268,6 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * users do not.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_fires_core_hooks_only(): void {
 		$user_id = $this->create_target( 'uwthooks' );
