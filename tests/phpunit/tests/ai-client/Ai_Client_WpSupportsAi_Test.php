@@ -6,7 +6,7 @@
  * @covers ::wp_supports_ai
  */
 
-class Tests_WP_Supports_AI extends WP_UnitTestCase {
+class Ai_Client_WpSupportsAi_Test extends WP_UnitTestCase {
 	/**
 	 * Test that wp_supports_ai() defaults to true.
 	 *
