@@ -107,9 +107,10 @@ jobs:
           # An explicit list of slugs to test in place of the most popular ones. Empty for everything but a
           # dispatched run that filled the input in.
           PLUGIN_SLUGS: ${{ inputs.plugin-slugs }}
-          # Runs that carry no inputs fall back to the defaults. Pull request and push runs exist to test
-          # this workflow rather than the ecosystem, so they use a small count.
-          PLUGIN_COUNT: ${{ inputs.plugin-count || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && '10' ) || '100' }}
+          # Runs that carry no inputs fall back to the defaults. Pull request runs exist to test changes to
+          # this workflow rather than the ecosystem, so they use a small count. A push to trunk runs the
+          # full count, so that a merged change is tested the way the scheduled run will use it.
+          PLUGIN_COUNT: ${{ inputs.plugin-count || ( github.event_name == 'pull_request' && '10' ) || '100' }}
           # Anything higher would take longer than the 20 minute wall time this is meant to fit inside. The
           # directory holds roughly 66,000 plugins, so this is a guard against a typo, not a real limit.
           MAX_PLUGIN_COUNT: '1000'
