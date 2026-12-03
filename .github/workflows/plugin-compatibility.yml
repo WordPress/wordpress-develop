@@ -36,7 +36,7 @@ on:
     # Always test the workflow after it's updated.
     paths:
       - '.github/workflows/plugin-compatibility.yml'
-      - '.github/workflows/reusable-plugin-compatibility.yml'
+      - '.github/workflows/reusable-plugin-compatibility-v1.yml'
       - 'tools/plugin-compatibility/**'
   pull_request:
     # This workflow is only meant to run from trunk. Pull requests changing this file with different BASE branches should be ignored.
@@ -45,7 +45,7 @@ on:
     # Always test the workflow when changes are suggested.
     paths:
       - '.github/workflows/plugin-compatibility.yml'
-      - '.github/workflows/reusable-plugin-compatibility.yml'
+      - '.github/workflows/reusable-plugin-compatibility-v1.yml'
       - 'tools/plugin-compatibility/**'
   schedule:
     - cron: '0 2 * * 1'
@@ -262,7 +262,7 @@ jobs:
   # default to nightly and the full count.
   plugin-compatibility-tests:
     name: WP ${{ inputs.wp-version || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && 'latest' ) || 'nightly' }} / Shard ${{ matrix.shard.index }}
-    uses: ./.github/workflows/reusable-plugin-compatibility.yml
+    uses: ./.github/workflows/reusable-plugin-compatibility-v1.yml
     permissions:
       contents: read
     needs: [ build-plugin-matrix ]
@@ -286,7 +286,7 @@ jobs:
   # The fixtures are installed from the checkout, so nothing is downloaded but WordPress itself.
   fixture-tests:
     name: WP ${{ inputs.wp-version || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && 'latest' ) || 'nightly' }} / Fixture plugins
-    uses: ./.github/workflows/reusable-plugin-compatibility.yml
+    uses: ./.github/workflows/reusable-plugin-compatibility-v1.yml
     permissions:
       contents: read
     if: ${{ github.repository == 'WordPress/wordpress-develop' || github.event_name == 'workflow_dispatch' }}
