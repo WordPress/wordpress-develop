@@ -9,7 +9,7 @@
  *
  * @covers ::register_core_entity_actions
  */
-class Tests_Entity_Actions_RegisterCoreEntityActions extends WP_UnitTestCase {
+class Entity_Actions_RegisterCoreEntityActions_Test extends WP_UnitTestCase {
 
 	/**
 	 * The script module of the actions of every post type.
