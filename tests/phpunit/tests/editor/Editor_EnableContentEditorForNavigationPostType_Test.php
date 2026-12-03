@@ -5,7 +5,7 @@
  *
  * @covers ::_enable_content_editor_for_navigation_post_type
  */
-class Tests_Editor_EnableContentEditorForNavigationPostType extends WP_UnitTestCase {
+class Editor_EnableContentEditorForNavigationPostType_Test extends WP_UnitTestCase {
 	const NAVIGATION_POST_TYPE = 'wp_navigation';
 
 	public function tear_down() {

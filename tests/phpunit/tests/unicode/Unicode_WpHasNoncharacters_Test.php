@@ -7,7 +7,7 @@
  *
  * @covers ::wp_has_noncharacters
  */
-class Tests_Unicode_WpHasNoncharacters extends WP_UnitTestCase {
+class Unicode_WpHasNoncharacters_Test extends WP_UnitTestCase {
 
 	/**
 	 * Ensures that a noncharacter inside a string will be properly detected.

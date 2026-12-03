@@ -4,7 +4,7 @@
  *
  * @covers ::wp_tinymce_inline_scripts
  */
-class Tests_Editor_wpTinyMceInlineScripts extends WP_UnitTestCase {
+class Editor_WpTinyMceInlineScripts_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that the function applies the `wp_editor_settings` filter

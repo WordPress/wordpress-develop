@@ -8,7 +8,7 @@
  *
  * @covers ::wp_check_invalid_utf8
  */
-class Tests_Unicode_WpCheckInvalidUtf8 extends WP_UnitTestCase {
+class Unicode_WpCheckInvalidUtf8_Test extends WP_UnitTestCase {
 
 	/**
 	 * Verifies that WordPress can properly detect valid and invalid UTF-8.
