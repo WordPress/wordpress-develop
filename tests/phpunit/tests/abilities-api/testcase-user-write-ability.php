@@ -8,14 +8,11 @@ declare( strict_types=1 );
  *
  * @package WordPress
  * @subpackage Abilities API
- * @since 7.3.0
  */
 abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * The name of the ability under test, set by each test class.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var string
 	 */
@@ -24,16 +21,12 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * The user abilities, which every test unregisters before and after it runs.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var list<string>
 	 */
 	protected const USER_ABILITIES = array( 'core/users-query', 'core/user-create', 'core/user-update', 'core/user-delete' );
 
 	/**
 	 * An ID that no user has.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var int
 	 */
@@ -42,16 +35,12 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * The default roles, one shared user each.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var list<string>
 	 */
 	protected const ROLES = array( 'administrator', 'editor', 'author', 'contributor', 'subscriber' );
 
 	/**
 	 * The custom roles of the shared users, with their capabilities.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, list<string>>
 	 */
@@ -64,16 +53,12 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * The fields only a caller who may edit the user can read.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var list<string>
 	 */
 	protected const PRIVATE_FIELDS = array( 'username', 'email', 'first_name', 'last_name', 'nickname', 'locale', 'registered', 'roles' );
 
 	/**
 	 * Every top-level output field.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var list<string>
 	 */
@@ -82,16 +67,12 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * The fields returned when none are requested.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var list<string>
 	 */
 	protected const DEFAULT_FIELDS = array( 'id', 'name', 'link', 'slug', 'avatar_urls' );
 
 	/**
 	 * The status and message of each error code with a fixed message.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, array{0: int, 1: string}>
 	 */
@@ -108,16 +89,12 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role or fixture name.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var array<string, int>
 	 */
 	protected static $user_ids = array();
 
 	/**
 	 * The ID of a second site on multisite.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var int
 	 */
@@ -126,16 +103,12 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * The passwords of 24 characters generated during the current test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var list<string>
 	 */
 	protected $generated_passwords = array();
 
 	/**
 	 * How often each watched filter ran during the current test.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -146,8 +119,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	 *
 	 * Each user of a role has the username `uwt_<role>` and the email
 	 * `uwt-<role>@example.test`.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -219,8 +190,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Removes the custom roles, the super admins and the second site, and forgets the fixtures.
-	 *
-	 * @since 7.3.0
 	 */
 	public static function wpTearDownAfterClass(): void {
 		if ( is_multisite() ) {
@@ -245,8 +214,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Clears the sent mail, unregisters the user abilities, registers the user category
 	 * and records the generated passwords.
-	 *
-	 * @since 7.3.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -290,8 +257,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Unregisters the user abilities and the category.
-	 *
-	 * @since 7.3.0
 	 */
 	public function tear_down(): void {
 		foreach ( self::USER_ABILITIES as $ability_name ) {
@@ -311,8 +276,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Registers the user abilities inside a faked init action.
-	 *
-	 * @since 7.3.0
 	 */
 	protected function register_abilities(): void {
 		global $wp_current_filter;
@@ -326,8 +289,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	 *
 	 * The callback calls private methods, so tests that reach the checks behind the
 	 * permission check capture it from the registration arguments.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, callable> The execute callback, keyed by argument name.
 	 */
@@ -358,8 +319,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Runs the registered ability under test with the given input.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed $input The ability input.
 	 * @return mixed The ability result.
 	 */
@@ -373,8 +332,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Makes the abilities skip schema validation of their input.
-	 *
-	 * @since 7.3.0
 	 */
 	protected function skip_input_validation(): void {
 		add_filter( 'wp_ability_validate_input', '__return_true' );
@@ -382,8 +339,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Logs in as the shared user with the given role or fixture name, or logs out.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string $name The role or fixture name, or an empty string to log out.
 	 */
@@ -393,8 +348,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Creates a user for a test that changes it.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string               $login The username, also used for the email.
 	 * @param array<string, mixed> $args  Optional. More user arguments. Default empty array.
@@ -416,8 +369,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Counts the runs of a filter from now on.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string $hook The filter.
 	 */
 	protected function watch_filter( string $hook ): void {
@@ -434,8 +385,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a watched filter did not run.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string $hook    The filter.
 	 * @param string $context What the call was, for the assertion messages.
 	 */
@@ -447,8 +396,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	 * Takes a snapshot of the stored users and what they own: every user row and user
 	 * meta row (roles, capabilities and site memberships included), the authors and
 	 * statuses of the posts, the owners of the links, the super admins and the mail sent.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, mixed> The snapshot.
 	 */
@@ -468,8 +415,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a refused call changed nothing and sent no mail.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param array<string, mixed> $before  The snapshot taken before the call.
 	 * @param string               $context What the call was, for the assertion messages.
 	 */
@@ -482,8 +427,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Returns the mail sent since the last reset.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return list<array{to: list<string>, subject: string, body: string}> The mails, with
 	 *                                                                      the recipient addresses.
@@ -504,8 +447,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Returns the site name as the mails show it.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return string The site name.
 	 */
 	protected function get_mail_site_name(): string {
@@ -514,8 +455,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Reads a user through core/users-query, as the current user.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int          $user_id The user ID.
 	 * @param list<string> $fields  Optional. The fields. Default the default fields.
@@ -539,8 +478,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a write result is a user item equal to what core/users-query shows.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed        $result  The ability result.
 	 * @param list<string> $fields  The requested fields, or an empty list for the default ones.
 	 * @param string       $context What the call was, for the assertion messages.
@@ -559,8 +496,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a result is an error with the given code and status.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $code    The expected error code.
 	 * @param int    $status  The expected error status.
@@ -578,8 +513,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a result is an error with a fixed message, and its status, which is
 	 * 401 instead of 403 when nobody is logged in.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $code    The expected error code.
@@ -602,8 +535,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a result is a 400 error about one input value.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed       $result  The ability result.
 	 * @param string      $code    The expected error code.
 	 * @param string      $param   The input path of the value.
@@ -624,8 +555,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a result is the error of a call that the permission check refused.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $context What the call was, for the assertion messages.
 	 */
@@ -637,8 +566,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a result is the error of input the schema refused.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $context What the call was, for the assertion messages.
 	 */
@@ -649,8 +576,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Asserts that no generated password shows in a result or in the mail sent.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $context What the call was, for the assertion messages.
@@ -671,8 +596,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Normalizes a schema for comparison: removes the descriptions, sorts the keys of
 	 * objects and sorts lists of plain values.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed $schema The schema.
 	 * @return mixed The normalized schema.
@@ -701,8 +624,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Returns the schema of the attributes that create and update share.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, mixed> The property schemas, keyed by attribute.
 	 */
@@ -749,8 +670,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Returns the schema of `where` of update and delete.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, mixed> The schema.
 	 */
 	protected function get_where_schema(): array {
@@ -769,8 +688,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Asserts that the output schema of the ability under test is the core/users-query item.
-	 *
-	 * @since 7.3.0
 	 */
 	protected function assert_output_schema_is_the_query_item(): void {
 		$this->register_abilities();
@@ -787,8 +704,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Asserts the registration of the ability under test.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string $label       The label.
 	 * @param bool   $destructive Whether the ability is destructive.
@@ -832,8 +747,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Returns the keys outside the allow list as one `data` fragment.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, mixed> The keys and values.
 	 */
 	protected function get_keys_outside_the_allow_list(): array {
@@ -847,8 +760,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Asserts that none of the keys outside the allow list reached a user.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int    $user_id        The user ID.
 	 * @param string $password_hash  The password hash the user should still have, or an
@@ -946,8 +857,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	 * Asserts that a value over a length limit was refused: by the schema, or with the
 	 * error about the value when schema validation was skipped.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result          The ability result.
 	 * @param bool   $skip_validation Whether schema validation was skipped.
 	 * @param string $param           The input path of the value.
@@ -964,8 +873,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Returns text values with quotes and backslashes.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, string> The values, keyed by attribute.
 	 */
 	protected function get_quoted_values(): array {
@@ -980,8 +887,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Asserts that the text values with quotes and backslashes were stored as given.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int    $user_id The user ID.
 	 * @param string $context What the call was, for the assertion messages.

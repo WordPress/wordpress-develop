@@ -511,8 +511,6 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 * Builds a run request: a POST request carries the input in a JSON body, and other
 	 * requests carry it in the query string.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string       $method The HTTP method.
 	 * @param string       $route  The run route.
 	 * @param array<mixed> $input  The ability input.
@@ -536,7 +534,6 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 * A user is created through the run route with a POST request.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_creates_a_user_with_a_post_request(): void {
 		wp_set_current_user( self::$manager_id );
@@ -565,7 +562,6 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 * A user is updated through the run route with a POST request.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_updates_a_user_with_a_post_request(): void {
 		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
@@ -592,7 +588,6 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 * in its body.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 */
 	public function test_deletes_a_user_with_a_post_request(): void {
 		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
@@ -620,7 +615,6 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 * request, with the input in the query string, are refused.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_wrong_methods
 	 *
@@ -678,7 +672,6 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 * Refused calls of the user write abilities carry their status.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_refused_calls
 	 *
@@ -784,7 +777,6 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 * anything. The other values are covered by the ability tests.
 	 *
 	 * @ticket 66720
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_reassign_values_in_the_body
 	 *
