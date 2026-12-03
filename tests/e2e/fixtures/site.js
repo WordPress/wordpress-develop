@@ -110,6 +110,37 @@ export const siteSettings = async ( { requestUtils }, use ) => {
 	);
 };
 
+const NUMERIC_READING_OPTIONS = new Set( [
+	'page_on_front',
+	'page_for_posts',
+	'posts_per_page',
+	'posts_per_rss',
+	'rss_use_excerpt',
+	'blog_public',
+] );
+
+/**
+ * Normalizes integer values for known numeric Reading options when comparing
+ * captured and restored settings, since `get_option()` can return either a
+ * numeric string from the database or an integer from the object cache.
+ *
+ * @param {Object} options Option name-value map.
+ * @return {Object} Normalized option name-value map.
+ */
+function normalizeOptionsForComparison( options ) {
+	return Object.fromEntries(
+		Object.entries( options ).map( ( [ name, value ] ) => {
+			if (
+				NUMERIC_READING_OPTIONS.has( name ) &&
+				typeof value === 'number'
+			) {
+				return [ name, String( value ) ];
+			}
+			return [ name, value ];
+		} )
+	);
+}
+
 /**
  * Reads and changes site options through WP-CLI. Teardown restores the keys passed to `remember` or `set`.
  */
@@ -132,7 +163,11 @@ export const siteOptions = async ( { baseURL }, use ) => {
 
 	const names = Object.keys( originals );
 	if ( names.length > 0 ) {
-		expect( syncOptions( baseURL, names, originals ) ).toEqual( originals );
+		expect(
+			normalizeOptionsForComparison(
+				syncOptions( baseURL, names, originals )
+			)
+		).toEqual( normalizeOptionsForComparison( originals ) );
 	}
 };
 
