@@ -9,7 +9,7 @@
  *
  * @covers ::wp_is_auto_update_enabled_for_type
  */
-class Tests_Admin_Includes_Update_WpIsAutoUpdateEnabledForType extends WP_UnitTestCase {
+class Admin_Includes_Update_WpIsAutoUpdateEnabledForType_Test extends WP_UnitTestCase {
 
 	/**
 	 * Loads the tested file.

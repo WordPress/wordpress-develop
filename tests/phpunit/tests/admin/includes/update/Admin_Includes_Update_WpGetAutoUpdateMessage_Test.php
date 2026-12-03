@@ -8,7 +8,7 @@
  *
  * @covers ::wp_get_auto_update_message
  */
-class Tests_Admin_Includes_Update_WpGetAutoUpdateMessage extends WP_UnitTestCase {
+class Admin_Includes_Update_WpGetAutoUpdateMessage_Test extends WP_UnitTestCase {
 
 	public static function set_up_before_class() {
 		parent::set_up_before_class();

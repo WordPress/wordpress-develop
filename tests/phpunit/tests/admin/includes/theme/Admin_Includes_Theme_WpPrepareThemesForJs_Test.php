@@ -8,7 +8,7 @@
  *
  * @covers ::wp_prepare_themes_for_js
  */
-class Tests_Admin_Includes_Theme_wpPrepareThemesForJs extends WP_UnitTestCase {
+class Admin_Includes_Theme_WpPrepareThemesForJs_Test extends WP_UnitTestCase {
 
 	/**
 	 * ID of an administrator.
