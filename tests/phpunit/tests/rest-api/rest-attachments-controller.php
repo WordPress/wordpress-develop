@@ -118,6 +118,15 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		if ( file_exists( self::$test_rtf_file ) ) {
 			unlink( self::$test_rtf_file );
 		}
+		if ( file_exists( self::$test_svg_file ) ) {
+			unlink( self::$test_svg_file );
+		}
+
+		// Sub-sizes generated from `self::$test_file`.
+		$sub_sizes = glob( get_temp_dir() . 'canola-*x*.jpg' );
+		if ( $sub_sizes ) {
+			array_map( 'unlink', $sub_sizes );
+		}
 
 		self::delete_user( self::$editor_id );
 		self::delete_user( self::$author_id );
@@ -5254,7 +5263,8 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$editor = wp_get_image_editor( self::$test_file );
 		$this->assertNotWPError( $editor );
 		$editor->rotate( 90 );
-		$saved = $editor->save( wp_tempnam( 'rotated.jpg' ), 'image/jpeg' );
+		$temp_file = wp_tempnam( 'rotated.jpg' );
+		$saved     = $editor->save( $temp_file, 'image/jpeg' );
 		$this->assertNotWPError( $saved );
 		$rotated_path = $saved['path'];
 
@@ -5268,6 +5278,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$original_data = $response->get_data();
 
 		unlink( $rotated_path );
+		unlink( $temp_file );
 
 		// The transposed dimensions must be accepted, not rejected with a 400.
 		$this->assertSame( 200, $response->get_status(), 'Transposed original sideload should succeed.' );
@@ -5353,7 +5364,8 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$editor = wp_get_image_editor( $fixture );
 		$this->assertNotWPError( $editor );
 		$editor->maybe_exif_rotate();
-		$saved = $editor->save( wp_tempnam( 'client-rotated.jpg' ), 'image/jpeg' );
+		$temp_file = wp_tempnam( 'client-rotated.jpg' );
+		$saved     = $editor->save( $temp_file, 'image/jpeg' );
 		$this->assertNotWPError( $saved );
 
 		// Sideload the rotated file as the original, then finalize.
@@ -5366,6 +5378,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$original_data = $response->get_data();
 
 		unlink( $saved['path'] );
+		unlink( $temp_file );
 
 		$this->assertSame( 200, $response->get_status(), 'Sideloading the rotated original should succeed.' );
 

@@ -138,6 +138,7 @@ class Tests_POMO_MO extends WP_UnitTestCase {
 
 		$again = new MO();
 		$again->import_from_file( $temp_fn );
+		unlink( $temp_fn );
 
 		$this->assertSame( count( $entries ), count( $again->entries ) );
 		foreach ( $entries as $entry ) {
@@ -161,6 +162,7 @@ class Tests_POMO_MO extends WP_UnitTestCase {
 
 		$again = new MO();
 		$again->import_from_file( $temp_fn );
+		unlink( $temp_fn );
 
 		$this->assertCount( 0, $again->entries );
 	}

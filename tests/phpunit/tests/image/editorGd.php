@@ -1047,7 +1047,7 @@ class Tests_Image_Editor_GD extends WP_Image_UnitTestCase {
 		$gd_image_editor = new WP_Image_Editor_GD( $file );
 		$gd_image_editor->load();
 
-		$save_to_file = tempnam( get_temp_dir(), '' ) . '.png';
+		$save_to_file = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'transparent.png' );
 
 		$gd_image_editor->save( $save_to_file );
 
@@ -1072,7 +1072,7 @@ class Tests_Image_Editor_GD extends WP_Image_UnitTestCase {
 		$gd_image_editor->load();
 
 		$gd_image_editor->resize( 5, 5 );
-		$save_to_file = tempnam( get_temp_dir(), '' ) . '.png';
+		$save_to_file = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'transparent.png' );
 
 		$gd_image_editor->save( $save_to_file );
 
@@ -1099,7 +1099,7 @@ class Tests_Image_Editor_GD extends WP_Image_UnitTestCase {
 		$gd_image_editor->load();
 
 		$gd_image_editor->rotate( 180 );
-		$save_to_file = tempnam( get_temp_dir(), '' ) . '.png';
+		$save_to_file = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'transparent.png' );
 
 		$gd_image_editor->save( $save_to_file );
 
