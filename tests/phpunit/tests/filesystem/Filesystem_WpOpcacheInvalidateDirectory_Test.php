@@ -8,7 +8,7 @@
  *
  * @covers ::wp_opcache_invalidate_directory
  */
-class Tests_Filesystem_WpOpcacheInvalidateDirectory extends WP_UnitTestCase {
+class Filesystem_WpOpcacheInvalidateDirectory_Test extends WP_UnitTestCase {
 
 	/**
 	 * Sets up the filesystem before any tests run.
