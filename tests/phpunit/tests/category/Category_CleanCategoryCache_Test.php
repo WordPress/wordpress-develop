@@ -8,7 +8,7 @@
  *
  * @covers ::clean_category_cache
  */
-class Tests_Category_CleanCategoryCache extends WP_UnitTestCase {
+class Category_CleanCategoryCache_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that clean_category_cache() invalidates stale category data in the terms cache

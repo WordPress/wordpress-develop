@@ -8,7 +8,7 @@
  *
  * @covers ::tag_description
  */
-class Tests_Category_TagDescription extends WP_UnitTestCase {
+class Category_TagDescription_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tag object with a description.

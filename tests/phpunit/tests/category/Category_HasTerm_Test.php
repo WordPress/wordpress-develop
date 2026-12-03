@@ -7,7 +7,7 @@
  *
  * @covers ::has_term
  */
-class Tests_Category_HasTerm extends WP_UnitTestCase {
+class Category_HasTerm_Test extends WP_UnitTestCase {
 
 	const TAXONOMY = 'wptests_tax';
 

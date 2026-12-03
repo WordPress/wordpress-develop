@@ -9,7 +9,7 @@
  *
  * @covers ::walk_category_tree
  */
-class Tests_Category_WalkCategoryTree extends WP_UnitTestCase {
+class Category_WalkCategoryTree_Test extends WP_UnitTestCase {
 
 	/**
 	 * Parent category object.

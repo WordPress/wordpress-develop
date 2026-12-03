@@ -5,7 +5,7 @@
  *
  * @covers ::get_category_by_slug
  */
-class Tests_Category_GetCategoryBySlug extends WP_UnitTestCase {
+class Category_GetCategoryBySlug_Test extends WP_UnitTestCase {
 
 	/**
 	 * Validate get_category_by_slug function

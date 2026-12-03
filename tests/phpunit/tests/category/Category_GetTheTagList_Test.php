@@ -8,7 +8,7 @@
  *
  * @covers ::get_the_tag_list
  */
-class Tests_Category_GetTheTagList extends WP_UnitTestCase {
+class Category_GetTheTagList_Test extends WP_UnitTestCase {
 
 	/**
 	 * First tag object.

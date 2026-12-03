@@ -5,7 +5,7 @@
  *
  * @covers ::get_category_by_path
  */
-class Tests_Category_GetCategoryByPath extends WP_UnitTestCase {
+class Category_GetCategoryByPath_Test extends WP_UnitTestCase {
 
 	/**
 	 * Validate get_category_by_path function

@@ -5,7 +5,7 @@
  *
  * @covers ::get_cat_name
  */
-class Tests_Category_GetCatName extends WP_UnitTestCase {
+class Category_GetCatName_Test extends WP_UnitTestCase {
 
 	/**
 	 * Validate get_cat_name function

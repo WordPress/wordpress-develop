@@ -5,7 +5,7 @@
  *
  * @covers ::get_all_category_ids
  */
-class Tests_Category_GetAllCategoryIds extends WP_UnitTestCase {
+class Category_GetAllCategoryIds_Test extends WP_UnitTestCase {
 
 	/**
 	 * Validate get_all_category_ids

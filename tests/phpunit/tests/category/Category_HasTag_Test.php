@@ -8,7 +8,7 @@
  *
  * @covers ::has_tag
  */
-class Tests_Category_HasTag extends WP_UnitTestCase {
+class Category_HasTag_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tag object assigned to post.
