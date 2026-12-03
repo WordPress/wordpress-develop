@@ -17,7 +17,7 @@ require_once __DIR__ . '/abilities/class-wp-abilities-users.php';
  * Registers the core ability categories.
  *
  * @since 6.9.0
- * @since 7.2.0 Added the `content` and `uncategorized` categories.
+ * @since 7.2.0 Added the `content` category.
  */
 function wp_register_core_ability_categories(): void {
 	wp_register_ability_category(
@@ -43,14 +43,6 @@ function wp_register_core_ability_categories(): void {
 			'description' => __( 'Abilities that retrieve or manage posts and other content.' ),
 		)
 	);
-
-	wp_register_ability_category(
-		'uncategorized',
-		array(
-			'label'       => __( 'Uncategorized' ),
-			'description' => __( 'Abilities that have not been assigned to a specific category.' ),
-		)
-	);
 }
 
 /**
@@ -58,6 +50,7 @@ function wp_register_core_ability_categories(): void {
  *
  * @since 6.9.0
  * @since 7.2.0 Added the `core/content-query`, `core/settings-get`, and `core/users-query` abilities.
+ * @since 7.3.0 Added the `core/settings-update` ability.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  */
@@ -379,7 +372,7 @@ function wp_register_core_abilities(): void {
 		)
 	);
 
-	// Register the settings abilities (currently the read-only `core/settings-get`).
+	// Register the settings abilities (`core/settings-get` and `core/settings-update`).
 	( new WP_Abilities_Settings() )->register();
 
 	// Register the user abilities (currently the read-only `core/users-query`).
