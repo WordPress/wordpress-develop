@@ -7,7 +7,7 @@
  *
  * @covers ::find_core_update
  */
-class Tests_Admin_Includes_Update_FindCoreUpdate extends WP_UnitTestCase {
+class Admin_Includes_Update_FindCoreUpdate_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819
