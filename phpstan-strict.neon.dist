@@ -35,6 +35,11 @@ parameters:
 	# cover. https://phpstan.org/config-reference#reportpossiblynonexistentconstantarrayoffset
 	reportPossiblyNonexistentConstantArrayOffset: true
 
+	# Report a condition that is always true even when it is the last one in an if/elseif chain or a match, which is
+	# otherwise exempt, since it could be replaced with an else or a default arm.
+	# https://phpstan.org/config-reference#reportalwaystrueinlastcondition
+	reportAlwaysTrueInLastCondition: true
+
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
 	# would be discarded by every run of the other analysis.
