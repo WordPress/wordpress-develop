@@ -9,7 +9,7 @@
  *
  * @coversDefaultClass WP_Icon_Collections_Registry
  */
-class Tests_Icons_WpIconCollectionsRegistry extends WP_UnitTestCase {
+class Icons_WpIconCollectionsRegistry_Test extends WP_UnitTestCase {
 
 	/**
 	 * @var WP_Icon_Collections_Registry

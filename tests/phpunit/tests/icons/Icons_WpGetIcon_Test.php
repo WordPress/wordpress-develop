@@ -10,7 +10,7 @@
  *
  * @covers ::wp_get_icon
  */
-class Tests_Icons_WpGetIcon extends WP_UnitTestCase {
+class Icons_WpGetIcon_Test extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();

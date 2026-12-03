@@ -11,7 +11,7 @@
  *
  * @coversDefaultClass WP_REST_Icon_Collections_Controller
  */
-class Tests_REST_WpRestIconCollectionsController extends WP_Test_REST_Controller_Testcase {
+class Rest_WpRestIconCollectionsController_Test extends WP_Test_REST_Controller_Testcase {
 	protected static $editor_id;
 	protected static $contributor_id;
 	protected static $subscriber_id;
