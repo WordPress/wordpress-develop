@@ -108,8 +108,7 @@ jobs:
           # dispatched run that filled the input in.
           PLUGIN_SLUGS: ${{ inputs.plugin-slugs }}
           # Runs that carry no inputs fall back to the defaults. Pull request and push runs exist to test
-          # this workflow rather than the ecosystem, so they use a small count. See the note on the
-          # plugin-compatibility-tests job below.
+          # this workflow rather than the ecosystem, so they use a small count.
           PLUGIN_COUNT: ${{ inputs.plugin-count || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && '10' ) || '100' }}
           # Anything higher would take longer than the 20 minute wall time this is meant to fit inside. The
           # directory holds roughly 66,000 plugins, so this is a guard against a typo, not a real limit.
@@ -255,13 +254,11 @@ jobs:
 
   # Tests each shard of plugins against the version of WordPress being tested.
   #
-  # Pull request and push runs are here to check that this workflow itself still works, not to report on the
-  # health of the ecosystem. They use the latest stable release and a small number of plugins, because a genuine
-  # fatal against nightly is a true result that should not sit as a red check on every future change to these
-  # two files. Scheduled and manually dispatched runs are the ones that carry the ecosystem signal, and they
-  # default to nightly and the full count.
+  # Every run defaults to nightly, because the point of this workflow is to find a plugin that a change to core
+  # breaks before that change is released. Testing an already released version would only confirm what sites
+  # are already running. A dispatched run can still name `latest` or any other version.
   plugin-compatibility-tests:
-    name: WP ${{ inputs.wp-version || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && 'latest' ) || 'nightly' }} / Shard ${{ matrix.shard.index }}
+    name: WP ${{ inputs.wp-version || 'nightly' }} / Shard ${{ matrix.shard.index }}
     uses: ./.github/workflows/reusable-plugin-compatibility-v1.yml
     permissions:
       contents: read
@@ -272,7 +269,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON( needs.build-plugin-matrix.outputs.shards ) }}
     with:
-      wp-version: ${{ inputs.wp-version || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && 'latest' ) || 'nightly' }}
+      wp-version: ${{ inputs.wp-version || 'nightly' }}
       php-version: '8.5'
       plugin-slugs: ${{ matrix.shard.slugs }}
       db-type: 'mysql'
@@ -285,13 +282,13 @@ jobs:
   # caught, so a change to the checks that stops catching one fails here instead of quietly passing everything.
   # The fixtures are installed from the checkout, so nothing is downloaded but WordPress itself.
   fixture-tests:
-    name: WP ${{ inputs.wp-version || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && 'latest' ) || 'nightly' }} / Fixture plugins
+    name: WP ${{ inputs.wp-version || 'nightly' }} / Fixture plugins
     uses: ./.github/workflows/reusable-plugin-compatibility-v1.yml
     permissions:
       contents: read
     if: ${{ github.repository == 'WordPress/wordpress-develop' || github.event_name == 'workflow_dispatch' }}
     with:
-      wp-version: ${{ inputs.wp-version || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && 'latest' ) || 'nightly' }}
+      wp-version: ${{ inputs.wp-version || 'nightly' }}
       php-version: '8.5'
       fixtures: true
       db-type: 'mysql'
