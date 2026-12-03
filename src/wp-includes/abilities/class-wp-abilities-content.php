@@ -43,7 +43,7 @@ declare( strict_types = 1 );
  *     excerpt?: string,
  *     status?: string,
  *     slug?: string,
- *     date?: array{ site: string, gmt?: string }|array{ site?: string, gmt: string },
+ *     date?: non-empty-array<'site'|'gmt', string>,
  *     author?: int,
  *     parent?: int
  * }
