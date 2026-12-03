@@ -2240,6 +2240,72 @@ function has_translation( string $singular, string $textdomain = 'default', ?str
 	return WP_Translation_Controller::get_instance()->has_translation( $singular, $textdomain, $locale );
 }
 
+
+/**
+ * Determines whether options can be safely retrieved during early bootstrap.
+ *
+ * Translations can be loaded very early, e.g. while handling database errors,
+ * before the object cache is started or before the database connection is ready.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @return bool Whether options can be retrieved.
+ */
+function wp_can_query_options_early() {
+	global $wpdb;
+
+	return $wpdb instanceof wpdb
+		&& $wpdb->ready
+		&& function_exists( 'get_option' )
+		// The options API relies on the object cache, which is started after the database connection.
+		&& function_exists( 'wp_cache_get' );
+}
+
+/**
+ * Retrieves the site's locale from the database during early bootstrap.
+ *
+ * Mirrors the logic in get_locale(), but without caching the result
+ * in the `$locale` global, without applying filters, and without
+ * triggering database errors.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @see get_locale()
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @return string|false The locale stored in the database (an empty string means en_US),
+ *                      or false if it could not be determined.
+ */
+function wp_get_locale_from_database_early() {
+	global $wpdb;
+
+	if ( ! wp_can_query_options_early() ) {
+		return false;
+	}
+
+	$suppress = $wpdb->suppress_errors();
+
+	if ( is_multisite() ) {
+		// Don't check blog option when installing.
+		$db_locale = wp_installing() ? false : get_option( 'WPLANG' );
+
+		if ( false === $db_locale ) {
+			$db_locale = get_site_option( 'WPLANG' );
+		}
+	} else {
+		$db_locale = get_option( 'WPLANG' );
+	}
+
+	$wpdb->suppress_errors( $suppress );
+
+	return is_string( $db_locale ) ? $db_locale : false;
+}
+
 /**
  * Parses the `Accept-Language` header to get a list of locales.
  *
@@ -2337,7 +2403,7 @@ function get_locales_from_accept_language_header() {
 		if ( function_exists( 'wp_cache_get' ) ) {
 			$translations = wp_cache_get( 'available_translations', 'site-transient' );
 		}
-	} elseif ( $wpdb instanceof wpdb && $wpdb->ready && function_exists( 'get_site_option' ) ) {
+	} elseif ( wp_can_query_options_early() ) {
 		$suppress     = $wpdb->suppress_errors();
 		$translations = get_site_option( '_site_transient_available_translations' );
 		$wpdb->suppress_errors( $suppress );

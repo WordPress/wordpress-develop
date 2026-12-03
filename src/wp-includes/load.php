@@ -1601,19 +1601,30 @@ function wp_load_translations_early() {
 	}
 
 	while ( true ) {
-		if ( defined( 'WPLANG' ) ) {
-			if ( '' === WPLANG ) {
+		// The site's locale stored in the database takes precedence, if it can be retrieved.
+		$db_locale = wp_get_locale_from_database_early();
+
+		if ( false !== $db_locale ) {
+			if ( '' === $db_locale ) {
 				break;
 			}
-			$locales[] = WPLANG;
-		}
 
-		if ( isset( $wp_local_package ) ) {
-			$locales[] = $wp_local_package;
-		}
+			$locales[] = $db_locale;
+		} else {
+			if ( defined( 'WPLANG' ) ) {
+				if ( '' === WPLANG ) {
+					break;
+				}
+				$locales[] = WPLANG;
+			}
 
-		// Try the browser's locale.
-		$locales = array_merge( $locales, get_locales_from_accept_language_header() );
+			if ( isset( $wp_local_package ) ) {
+				$locales[] = $wp_local_package;
+			}
+
+			// The site's locale could not be retrieved from the database, so try the browser's locale.
+			$locales = array_merge( $locales, get_locales_from_accept_language_header() );
+		}
 
 		if ( ! $locales ) {
 			break;
