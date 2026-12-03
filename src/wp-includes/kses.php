@@ -1142,6 +1142,21 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 		private $math_annotation_xml_depth = 0;
 
 		/**
+		 * Tracks, for each TEMPLATE element open in the output, whether a browser parses
+		 * its contents in the "in column group" insertion mode, which ignores the start
+		 * tags of special atomic elements.
+		 *
+		 * Each entry is `null` until the first start tag written into the template decides
+		 * it: a COL element starts a column group, while most other start tags start other
+		 * insertion modes, none of which ignore these start tags.
+		 *
+		 * @since 7.2.0
+		 *
+		 * @var array<bool|null>
+		 */
+		private $template_column_groups = array();
+
+		/**
 		 * Constructor function, used internally.
 		 *
 		 * @since 7.2.0
@@ -1382,6 +1397,53 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 		}
 
 		/**
+		 * Finds the next token, first telling the tokenizer which special atomic elements a
+		 * browser would insert from their start tags, given the output written so far.
+		 *
+		 * Where a browser ignores one of these start tags, it parses what follows as markup
+		 * instead of as the element's text, so it must be sanitized as markup.
+		 *
+		 * @since 7.2.0
+		 * @access private
+		 *
+		 * @return bool Whether a token was parsed.
+		 */
+		public function next_token(): bool {
+			$this->inserts_special_atomic_elements = true !== end( $this->template_column_groups );
+
+			return parent::next_token();
+		}
+
+		/**
+		 * Records how a start tag written to the output affects the parsing of special
+		 * atomic elements in a browser.
+		 *
+		 * @since 7.2.0
+		 * @access private
+		 *
+		 * @param string $token_name Name of the start tag written to the output.
+		 * @param string $token_namespace Namespace of the start tag.
+		 * @phpstan-param non-falsy-string $token_name
+		 * @phpstan-param non-falsy-string $token_namespace
+		 */
+		private function note_written_start_tag( string $token_name, string $token_namespace ): void {
+			$innermost = count( $this->template_column_groups ) - 1;
+			if ( $innermost < 0 || null !== $this->template_column_groups[ $innermost ] ) {
+				return;
+			}
+
+			// These start tags are processed without deciding how the template contents are parsed.
+			if (
+				'html' === $token_namespace &&
+				in_array( $token_name, array( 'BASE', 'BASEFONT', 'BGSOUND', 'LINK', 'META', 'NOFRAMES', 'SCRIPT', 'STYLE', 'TEMPLATE', 'TITLE' ), true )
+			) {
+				return;
+			}
+
+			$this->template_column_groups[ $innermost ] = 'html' === $token_namespace && 'COL' === $token_name;
+		}
+
+		/**
 		 * Returns a sanitized copy of the input HTML.
 		 *
 		 * @since 7.2.0
@@ -1431,6 +1493,15 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 				 */
 				if ( 'NOSCRIPT' === $token_name && ! $is_closer ) {
 					break;
+				}
+
+				/*
+				 * Output should only ever render inside a BODY element or its
+				 * descendants, where FRAMESET is ignored. Prevent untrusted
+				 * sources from creating these tags to avoid further confusion.
+				 */
+				if ( 'FRAMESET' === $token_name && 'html' === $namespace ) {
+					continue;
 				}
 
 				/*
@@ -1555,6 +1626,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 
 				if ( 'TEMPLATE' === $token_name && 'html' === $namespace && ! $is_closer ) {
 					++$template_depth;
+					$this->template_column_groups[] = null;
 				}
 
 				$skip_token = (
@@ -1790,6 +1862,15 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 							in_array( $token_name, $special_atomic_elements, true )
 						);
 
+						// A browser ignores this start tag, so leave it out; its contents were parsed as markup.
+						if (
+							$is_special_atomic_element &&
+							true !== $this->inserts_special_atomic_elements &&
+							$token_name !== $this->inserts_special_atomic_elements
+						) {
+							break;
+						}
+
 						$expects_closer = ! (
 							'html' === $namespace
 								? ( WP_HTML_Processor::is_void( $token_name ) || $is_special_atomic_element )
@@ -1929,6 +2010,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 							 * missing, but strip them of their attributes.
 							 */
 							$output .= "<{$tag_name}>";
+							$this->note_written_start_tag( $token_name, $namespace );
 							if ( $needs_special_newline ) {
 								$special_newline_at = strlen( $output );
 							}
@@ -1936,33 +2018,73 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 						}
 
 						if ( $is_special_atomic_element ) {
-							if ( 'TITLE' === $token_name || 'TEXTAREA' === $token_name ) {
-								/*
-								 * RCDATA nodes can be safely escaped, but this must be
-								 * done after enqueuing the update to avoid double-escaping.
-								 */
-								$tag_maker->set_modifiable_text( $text );
-								$tag_maker->lexical_updates['modifiable text']->text = strtr(
-									$tag_maker->lexical_updates['modifiable text']->text,
-									array(
-										"\x00" => "\u{FFFD}",
-										"\r"   => '&#xD;',
-									)
-								);
-							} elseif ( ! self::contains_a_block_delimiter( $text ) ) {
-								// Other nodes not containing a block delimiter are safe.
-								$tag_maker->set_modifiable_text( $text );
-							} else {
-								/*
-								 * But RAWTEXT and SCRIPT cannot be generally escaped, so reject
-								 * updates which would include something that could be misparsed
-								 * as a block comment delimiter.
-								 */
-								$tag_maker->set_modifiable_text( '' );
+							switch ( $token_name ) {
+								case 'IFRAME':
+									/*
+									 * IFRAME contents are ignored, so there is no reason to allow
+									 * them from untrusted inputs.
+									 */
+									$tag_maker->set_modifiable_text( '' );
+									break;
+
+								case 'TEXTAREA':
+								case 'TITLE':
+									/*
+									 * RCDATA nodes can be safely escaped, but this must be
+									 * done after enqueuing the update to avoid double-escaping.
+									 */
+									$tag_maker->set_modifiable_text( $text );
+									$tag_maker->lexical_updates['modifiable text']->text = strtr(
+										$tag_maker->lexical_updates['modifiable text']->text,
+										array(
+											"\x00" => "\u{FFFD}",
+											"\r"   => '&#xD;',
+										)
+									);
+									break;
+
+								case 'NOEMBED':
+								case 'NOFRAMES':
+								case 'XMP':
+									/*
+									 * These elements are obsolete and their contents are not
+									 * unescaped; therefore make a visual change to prevent
+									 * downstream parsers from interpreting content as markup.
+									 * The alternative is rejecting the elements entirely, which
+									 * is the default behavior unless they are specifically allowed.
+									 *
+									 * Replacing angle brackets with U+27E8 and U+27E9 is a practical
+									 * content degradation that will mostly preserve the contents
+									 * perceptually while retaining as much as is safely possible.
+									 */
+									$text = strtr(
+										$text,
+										array(
+											'<' => '⟨',
+											'>' => '⟩',
+										)
+									);
+									$tag_maker->set_modifiable_text( $text );
+									break;
+
+								default:
+									if ( self::contains_a_block_delimiter( $text ) ) {
+										/*
+										 * Reject special atomic elements whose contents contain the syntax
+										 * for a block comment delimiter to prevent accidental parses. There
+										 * is no reliable way to escape their content, so rejecting it is a
+										 * more fitting approach for untrusted inputs.
+										 */
+										$tag_maker->set_modifiable_text( '' );
+									} else {
+										// Otherwise consider the contents safe to pass through.
+										$tag_maker->set_modifiable_text( $text );
+									}
 							}
 						}
 
 						$output .= $tag_maker->get_updated_html();
+						$this->note_written_start_tag( $token_name, $namespace );
 						if ( $needs_special_newline ) {
 							$special_newline_at = strlen( $output );
 						}
@@ -2007,6 +2129,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 
 				if ( 'TEMPLATE' === $token_name && $template_depth > 0 && $is_closer && 'html' === $namespace ) {
 					--$template_depth;
+					array_pop( $this->template_column_groups );
 				}
 			}
 
