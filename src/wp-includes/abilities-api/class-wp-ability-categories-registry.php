@@ -123,7 +123,8 @@ final class WP_Ability_Categories_Registry {
 	 * @return WP_Ability_Category|null The unregistered ability category instance on success, null on failure.
 	 */
 	public function unregister( string $slug ): ?WP_Ability_Category {
-		if ( ! $this->is_registered( $slug ) ) {
+		$unregistered_category = $this->get_registered( $slug );
+		if ( null === $unregistered_category ) {
 			_doing_it_wrong(
 				__METHOD__,
 				/* translators: %s: Ability category slug. */
@@ -133,7 +134,6 @@ final class WP_Ability_Categories_Registry {
 			return null;
 		}
 
-		$unregistered_category = $this->registered_categories[ $slug ];
 		unset( $this->registered_categories[ $slug ] );
 
 		return $unregistered_category;
