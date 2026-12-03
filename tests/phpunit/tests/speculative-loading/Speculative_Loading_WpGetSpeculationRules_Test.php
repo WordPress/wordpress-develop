@@ -10,7 +10,7 @@
  * @group speculative-loading
  * @covers ::wp_get_speculation_rules
  */
-class Tests_Speculative_Loading_wpGetSpeculationRules extends WP_UnitTestCase {
+class Speculative_Loading_WpGetSpeculationRules_Test extends WP_UnitTestCase {
 
 	private $prefetch_config  = array(
 		'mode'      => 'prefetch',

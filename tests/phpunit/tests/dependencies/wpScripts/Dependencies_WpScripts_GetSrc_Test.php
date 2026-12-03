@@ -10,7 +10,7 @@
  *
  * @covers WP_Scripts::get_src
  */
-class Tests_Dependencies_WpScripts_GetSrc extends WP_UnitTestCase {
+class Dependencies_WpScripts_GetSrc_Test extends WP_UnitTestCase {
 
 	/**
 	 * Script registry under test.
