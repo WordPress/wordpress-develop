@@ -148,7 +148,7 @@ final class WP_Ability_Categories_Registry {
 	 *
 	 * @see wp_get_ability_categories()
 	 *
-	 * @return WP_Ability_Category[] The array of registered ability categories.
+	 * @return array<string|int, WP_Ability_Category> The array of registered ability categories.
 	 *
 	 * @phpstan-return array<(lowercase-string&non-empty-string)|non-negative-int, WP_Ability_Category>
 	 */
