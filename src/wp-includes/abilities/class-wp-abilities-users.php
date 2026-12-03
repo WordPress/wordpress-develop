@@ -2044,7 +2044,9 @@ final class WP_Abilities_Users {
 				'type'        => 'string',
 				'minLength'   => 1,
 				'maxLength'   => 60,
-				'description' => __( 'Login name for the user.' ),
+				'description' => is_multisite()
+					? __( 'Login name for the user. Only lowercase letters (a-z) and numbers are allowed, with at least 4 characters and at least one letter. It cannot be changed with `core/user-update`.' )
+					: __( 'Login name for the user. Only letters (a-z, A-Z), numbers, spaces, and the characters `_`, `.`, `-` and `@` are allowed. It cannot be changed with `core/user-update`.' ),
 			);
 		}
 
@@ -2063,11 +2065,11 @@ final class WP_Abilities_Users {
 			),
 			'first_name'  => array(
 				'type'        => 'string',
-				'description' => __( 'First name for the user.' ),
+				'description' => __( 'First name for the user, or an empty string for none.' ),
 			),
 			'last_name'   => array(
 				'type'        => 'string',
-				'description' => __( 'Last name for the user.' ),
+				'description' => __( 'Last name for the user, or an empty string for none.' ),
 			),
 			'nickname'    => array(
 				'type'        => 'string',
@@ -2077,20 +2079,22 @@ final class WP_Abilities_Users {
 			'slug'        => array(
 				'type'        => 'string',
 				'minLength'   => 1,
-				'description' => __( 'An alphanumeric identifier for the user.' ),
+				'description' => $is_create
+					? __( 'The name of the user in the author archive URL. It must be unique. Without it, the slug is made from the username.' )
+					: __( 'The name of the user in the author archive URL. It must be unique.' ),
 			),
 			'description' => array(
 				'type'        => 'string',
-				'description' => __( 'Description of the user.' ),
+				'description' => __( 'Description of the user, or an empty string for none.' ),
 			),
 			'url'         => array(
 				'type'        => 'string',
-				'description' => __( 'URL of the user.' ),
+				'description' => __( 'URL of the user, or an empty string for none.' ),
 			),
 			'locale'      => array(
 				'type'        => 'string',
 				'enum'        => $this->get_locales(),
-				'description' => __( 'Locale for the user.' ),
+				'description' => __( 'Locale for the user, or an empty string for the site language.' ),
 			),
 			'roles'       => array(
 				'type'        => 'array',
