@@ -185,7 +185,7 @@ final class WP_Ability_Categories_Registry {
 	 * @return WP_Ability_Category|null The registered ability category instance, or null if it is not registered.
 	 */
 	public function get_registered( string $slug ): ?WP_Ability_Category {
-		if ( ! $this->is_registered( $slug ) ) {
+		if ( ! isset( $this->registered_categories[ $slug ] ) ) {
 			_doing_it_wrong(
 				__METHOD__,
 				/* translators: %s: Ability category slug. */
