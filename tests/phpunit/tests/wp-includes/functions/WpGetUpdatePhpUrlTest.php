@@ -91,9 +91,6 @@ class WpGetUpdatePhpUrlTest extends WP_UnitTestCase {
 
 		$url = wp_get_update_php_url();
 
-		// Clean up the filter to prevent bleeding into other tests.
-		remove_filter( 'wp_update_php_url', $callback );
-
 		$this->assertSame( $custom_url, $url );
 	}
 
@@ -121,9 +118,7 @@ class WpGetUpdatePhpUrlTest extends WP_UnitTestCase {
 	 * Data provider for test_wp_get_update_php_url_empty_fallbacks().
 	 *
 	 * @return array<string, array{
-	 *     empty_value: string,
-	 * }>
-	 */
+	 * @return array<string, array{ 0: string|null|false }>
 	public static function data_wp_get_update_php_url_empty_fallbacks(): array {
 		return array(
 			'empty string' => array( '' ),
