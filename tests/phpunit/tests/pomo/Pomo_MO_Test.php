@@ -3,7 +3,7 @@
 /**
  * @group pomo
  */
-class Tests_POMO_MO extends WP_UnitTestCase {
+class Pomo_MO_Test extends WP_UnitTestCase {
 
 	public function test_mo_simple() {
 		$mo = new MO();
