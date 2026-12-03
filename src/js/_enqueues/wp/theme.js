@@ -1746,15 +1746,20 @@ themes.view.Installer = themes.view.Appearance.extend({
 
 			var details = '';
 
-			if ( response && response.errorData ) {
-				// Error payload sent by wp_ajax_query_themes().
-				details = response.errorData;
-			} else if ( response && response.status && 200 !== response.status ) {
-				// HTTP-level failure, e.g. 500, 502, or 504.
-				details = response.status + ( response.statusText ? ' ' + response.statusText : '' );
-			} else if ( response && response.responseText ) {
-				// A 200 response that could not be parsed as JSON.
-				details = wp.i18n.__( 'The server response was not valid JSON.' );
+			if ( response ) {
+				if ( response.errorData ) {
+					// Unwrapped error payload returned by wp.ajax.send() on HTTP 200 responses.
+					details = response.errorData;
+				} else if ( response.responseJSON && response.responseJSON.data && response.responseJSON.data.errorData ) {
+					// Raw jqXHR object when wp_send_json_error() returns a non-200 HTTP status.
+					details = response.responseJSON.data.errorData;
+				} else if ( response.status && response.status >= 400 ) {
+					// Server-level HTTP error responses (e.g., 502 Bad Gateway).
+					details = response.statusText ? response.status + ' ' + response.statusText : String( response.status );
+				} else if ( response.responseText ) {
+					// HTTP 200 responses with a body that could not be parsed as valid JSON.
+					details = wp.i18n.__( 'The server response was not valid JSON.' );
+				}
 			}
 
 			if ( details ) {
