@@ -4,9 +4,9 @@
  * @group l10n
  * @group i18n
  *
- * @covers ::wp_get_list_item_separator
+ * @covers ::wp_get_word_count_type
  */
-class Tests_L10n_wpGetListItemSeparator extends WP_UnitTestCase {
+class L10n_WpGetWordCountType_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that the function returns a value when the $wp_locale global is not set.
@@ -19,10 +19,10 @@ class Tests_L10n_wpGetListItemSeparator extends WP_UnitTestCase {
 		$original_locale = $wp_locale;
 		$wp_locale       = null;
 
-		$actual = wp_get_list_item_separator();
+		$actual = wp_get_word_count_type();
 
 		$wp_locale = $original_locale;
 
-		$this->assertSame( __( ', ' ), $actual );
+		$this->assertSame( 'words', $actual );
 	}
 }

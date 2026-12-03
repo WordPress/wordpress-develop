@@ -6,7 +6,7 @@
  *
  * @covers ::wp_dropdown_languages
  */
-class Tests_L10n_wpDropdownLanguages extends WP_UnitTestCase {
+class L10n_WpDropdownLanguages_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 35294
