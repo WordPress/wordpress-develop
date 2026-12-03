@@ -4001,4 +4001,71 @@ class Tests_Query_RandomContentRedirect extends WP_UnitTestCase {
 		$this->assertQueryTrue( 'is_archive', 'is_category' );
 		$this->assertSame( $category, get_queried_object_id(), 'The category at the random base should be queried.' );
 	}
+
+	/**
+	 * Ensure random rewrite rule URLs return a 404 when no queried post type is randomable.
+	 *
+	 * @ticket 66897
+	 *
+	 * @dataProvider data_random_rewrite_url_with_non_randomable_post_type_returns_404
+	 *
+	 * @param string $path Request path with query string.
+	 */
+	public function test_random_rewrite_url_with_non_randomable_post_type_returns_404( string $path ): void {
+		register_post_type(
+			'wptests_hidden',
+			array(
+				'public'      => true,
+				'has_archive' => false,
+			)
+		);
+		$this->create_post( array( 'post_type' => 'wptests_hidden' ) );
+		flush_rewrite_rules();
+
+		$this->go_to( home_url( $path ) );
+
+		$this->assertNotRedirected( 'A random rewrite URL with a non-randomable post type should not redirect.' );
+		$this->assertTrue( is_404(), 'A random rewrite URL with a non-randomable post type should return a 404.' );
+		$this->assertFalse( is_home(), 'A random rewrite URL with a non-randomable post type should not serve a home listing.' );
+	}
+
+	/**
+	 * Data provider for {@see self::test_random_rewrite_url_with_non_randomable_post_type_returns_404()}.
+	 *
+	 * @return array<non-falsy-string, array{ 0: non-falsy-string }>
+	 */
+	public static function data_random_rewrite_url_with_non_randomable_post_type_returns_404(): array {
+		return array(
+			'core attachment post type'           => array( '/random/?post_type=attachment' ),
+			'custom non-randomable post type'     => array( '/random/?post_type=wptests_hidden' ),
+			'random category with non-randomable' => array( '/random/category/arts/?post_type=attachment' ),
+		);
+	}
+
+	/**
+	 * Ensure random rewrite rule URLs redirect when at least one queried post type is randomable.
+	 *
+	 * @ticket 66897
+	 */
+	public function test_random_rewrite_url_with_mixed_post_types_redirects(): void {
+		$this->go_to( home_url( '/random/?post_type[]=attachment&post_type[]=post' ) );
+
+		$this->assertRedirectedToOneOf(
+			array( self::$arts_post, self::$sport_post ),
+			'A random rewrite URL with at least one randomable post type should redirect to an eligible post.'
+		);
+		$this->assertFalse( is_404(), 'A random rewrite URL with a randomable post type should not 404.' );
+	}
+
+	/**
+	 * Ensure the random query string does not return a 404 for a non-randomable post type.
+	 *
+	 * @ticket 66897
+	 */
+	public function test_query_string_random_with_non_randomable_post_type_does_not_404(): void {
+		$this->go_to( home_url( '/?random&post_type=attachment' ) );
+
+		$this->assertNotRedirected( 'A query string random request for attachment should not redirect.' );
+		$this->assertFalse( is_404(), 'A query string random request without a random rewrite rule should not 404.' );
+	}
 }
