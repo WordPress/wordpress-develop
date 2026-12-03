@@ -7,14 +7,8 @@
  */
 class Tests_Multisite_wpGetSites extends WP_UnitTestCase {
 	protected static $site_ids;
-	private static $blog_count_was_set;
-	private static $site_meta_supported_was_set;
 
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
-		// Creating a site sets these network options: delete them after the class unless set before.
-		self::$blog_count_was_set          = false !== get_network_option( null, 'blog_count' );
-		self::$site_meta_supported_was_set = false !== get_network_option( get_main_network_id(), 'site_meta_supported' );
-
 		self::$site_ids = array(
 			'w.org/'      => array(
 				'domain'     => 'w.org',
@@ -51,17 +45,6 @@ class Tests_Multisite_wpGetSites extends WP_UnitTestCase {
 		}
 
 		wp_update_network_site_counts();
-
-		// Network 2 does not exist: deleting its sites set its count.
-		delete_network_option( 2, 'blog_count' );
-
-		if ( ! self::$blog_count_was_set ) {
-			delete_network_option( null, 'blog_count' );
-		}
-
-		if ( ! self::$site_meta_supported_was_set ) {
-			delete_network_option( get_main_network_id(), 'site_meta_supported' );
-		}
 	}
 
 	/**
