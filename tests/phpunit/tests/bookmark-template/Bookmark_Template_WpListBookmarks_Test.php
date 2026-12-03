@@ -11,7 +11,7 @@
  *
  * @covers ::wp_list_bookmarks
  */
-class Tests_wp_list_bookmarks extends WP_UnitTestCase {
+class Bookmark_Template_WpListBookmarks_Test extends WP_UnitTestCase {
 
 	/**
 	 * Categorized bookmarks listing test.
