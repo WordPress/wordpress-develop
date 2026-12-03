@@ -61,13 +61,6 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 	private static $original_site_admins = null;
 
 	/**
-	 * The network's user count before the first test class ran, or null if not multisite or unset.
-	 *
-	 * @var string|null
-	 */
-	private static $original_user_count = null;
-
-	/**
 	 * The value of $GLOBALS['locale'] before each test, or null if it was unset.
 	 *
 	 * @var string|null
@@ -141,7 +134,6 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 			if ( $rows ) {
 				self::$original_options     = $rows;
 				self::$original_site_admins = is_multisite() ? get_site_option( 'site_admins', null ) : null;
-				self::$original_user_count  = is_multisite() ? get_site_option( 'user_count', null ) : null;
 			}
 		}
 
@@ -206,8 +198,8 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 	}
 
 	/**
-	 * Restores the options table rows, and the network's super admins and user count,
-	 * to the ones before the first test class ran.
+	 * Restores the options table rows, and the network's super admins, to the ones
+	 * before the first test class ran, and recounts the network's users.
 	 *
 	 * A test class commits the options it changes while setting up or tearing down,
 	 * e.g. a deleted `blogdescription`, super admins replaced with a fixture user, or
@@ -240,8 +232,8 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 			update_site_option( 'site_admins', self::$original_site_admins );
 		}
 
-		if ( null !== self::$original_user_count ) {
-			update_site_option( 'user_count', self::$original_user_count );
+		if ( is_multisite() ) {
+			wp_update_network_user_counts();
 		}
 	}
 
