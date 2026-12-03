@@ -542,8 +542,8 @@ final class WP_Abilities_Content {
 	 *
 	 * Accepts the whole numbers that the integer schema accepts: native integers, floats such
 	 * as the 2.0 that JSON encoders produce, and integer strings such as "2", "2.0", or "+2".
-	 * WP_Ability::execute() converts input to the schema types, but
-	 * WP_Ability::check_permissions() does not, so a permission callback can receive any of them.
+	 * WP_Ability::prepare_input() converts input to the schema types before the permission
+	 * check, but a direct call to WP_Ability::check_permissions() that skips it can pass any of them.
 	 * Anything else, such as a fraction, is rejected rather than coerced: a malformed ID would
 	 * otherwise resolve to another post, and a malformed `parent` filter would be read as 0,
 	 * which asks for top-level posts.
@@ -1547,8 +1547,9 @@ final class WP_Abilities_Content {
 	 * Reads an object member of the input, such as `where` or `pagination`.
 	 *
 	 * Accepts what schema validation reads as an object: an array, a `stdClass`, or an
-	 * empty string. WP_Ability::execute() converts input to the schema types, but
-	 * WP_Ability::check_permissions() does not, so a permission callback can receive any of them.
+	 * empty string. WP_Ability::prepare_input() converts input to the schema types before the
+	 * permission check, but a direct call to WP_Ability::check_permissions() that skips it can
+	 * pass any of them.
 	 *
 	 * @since 7.2.0
 	 *
