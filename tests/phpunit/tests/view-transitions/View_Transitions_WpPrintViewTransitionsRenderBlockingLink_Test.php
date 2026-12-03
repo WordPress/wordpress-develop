@@ -10,7 +10,7 @@
  * @group view-transitions
  * @covers ::wp_print_view_transitions_render_blocking_link
  */
-class Tests_View_Transitions_wpPrintViewTransitionsRenderBlockingLink extends WP_UnitTestCase {
+class View_Transitions_WpPrintViewTransitionsRenderBlockingLink_Test extends WP_UnitTestCase {
 
 	private ?WP_Styles $original_wp_styles = null;
 
