@@ -6,7 +6,7 @@
  *
  * @covers WP::handle_404
  */
-class Tests_WP_Handle404 extends WP_UnitTestCase {
+class Wp_Handle404_Test extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
