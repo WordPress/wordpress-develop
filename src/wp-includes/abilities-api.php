@@ -888,9 +888,10 @@ function wp_get_ability_category( string $slug ): ?WP_Ability_Category {
  * @return array<string|int, WP_Ability_Category> An array of registered ability category instances,
  *                                                keyed by category slug. A numeric slug, such as `'123'`,
  *                                                is keyed by an integer, since PHP casts numeric string
- *                                                array keys to integers. Returns an empty array if no
- *                                                ability categories are registered or if the registry
- *                                                is unavailable.
+ *                                                array keys to integers; use
+ *                                                WP_Ability_Category::get_slug() when a string slug is
+ *                                                needed. Returns an empty array if no ability categories
+ *                                                are registered or if the registry is unavailable.
  *
  * @phpstan-return array<(lowercase-string&non-empty-string)|non-negative-int, WP_Ability_Category>
  */
