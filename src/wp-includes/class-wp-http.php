@@ -295,6 +295,8 @@ class WP_Http {
 	 * }
 	 * @return array Responses keyed like $requests. Each is a response array, or a WP_Error
 	 *               on failure. See {@see WP_Http::request()} for the response format.
+	 *               A value returned by the {@see 'pre_http_request'} filter to short-circuit
+	 *               a request is passed through unchanged.
 	 * @phpstan-param array<string|array{ url?: string, args?: string|HTTP_Request_Args }> $requests
 	 * @phpstan-return array<HTTP_Response|WP_Error>
 	 */

@@ -563,6 +563,8 @@ class Tests_HTTP_wpRemoteRequestMultiple extends WP_UnitTestCase {
 	/**
 	 * @ticket 37459
 	 *
+	 * @group external-http
+	 *
 	 * @covers WP_Http::request_multiple
 	 */
 	public function test_should_return_the_same_error_as_a_single_request_for_a_curl_error() {

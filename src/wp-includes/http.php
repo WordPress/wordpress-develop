@@ -196,6 +196,8 @@ function wp_safe_remote_head( $url, $args = array() ) {
  *     @type int $concurrency Maximum number of requests to send at once. Default 6.
  * }
  * @return array Responses keyed like $requests. Each is a response array, or a WP_Error on failure.
+ *               A value returned by the {@see 'pre_http_request'} filter to short-circuit
+ *               a request is passed through unchanged.
  * @phpstan-param array<string|array{ url?: string, args?: string|mixed[] }> $requests
  * @phpstan-return array<array{
  *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
@@ -379,6 +381,8 @@ function wp_remote_head( $url, $args = array() ) {
  *     @type int $concurrency Maximum number of requests to send at once. Default 6.
  * }
  * @return array Responses keyed like $requests. Each is a response array, or a WP_Error on failure.
+ *               A value returned by the {@see 'pre_http_request'} filter to short-circuit
+ *               a request is passed through unchanged.
  * @phpstan-param array<string|array{ url?: string, args?: string|mixed[] }> $requests
  * @phpstan-return array<array{
  *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
