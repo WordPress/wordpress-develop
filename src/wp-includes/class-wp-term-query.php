@@ -1128,6 +1128,17 @@ class WP_Term_Query {
 
 		$like = '%' . $wpdb->esc_like( $search ) . '%';
 
+		/*
+		 * Slugs containing non-ASCII characters are stored percent-encoded, so also
+		 * match the encoded form of the search string against the slug.
+		 */
+		$slug_search = strtolower( utf8_uri_encode( $search ) );
+		if ( $slug_search !== $search ) {
+			$slug_like = '%' . $wpdb->esc_like( $slug_search ) . '%';
+
+			return $wpdb->prepare( '((t.name LIKE %s) OR (t.slug LIKE %s) OR (t.slug LIKE %s))', $like, $like, $slug_like );
+		}
+
 		return $wpdb->prepare( '((t.name LIKE %s) OR (t.slug LIKE %s))', $like, $like );
 	}
 
