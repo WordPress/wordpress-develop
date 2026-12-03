@@ -62,7 +62,7 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 
 	/**
 	 * The network options table keys before the first test class ran, as `site_id:meta_key`
-	 * array keys, or null if not multisite.
+	 * array keys, or null if not multisite or the query failed.
 	 *
 	 * @var array<string, int>|null
 	 */
@@ -225,14 +225,11 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 
 	/**
 	 * Restores the options table rows, and the network's super admins, to the ones
-	 * before the first test class ran, deletes network options added since, and
-	 * recounts the network's users.
+	 * before the first test class ran, and deletes network options added since.
 	 *
 	 * A test class commits the options it changes while setting up or tearing down,
-	 * e.g. a deleted `blogdescription`, super admins replaced with a fixture user, the
-	 * `blog_count` creating a site sets, or a user count raised by fixture users that
-	 * _delete_all_data() deletes without recounting, and they would leak into the next
-	 * classes.
+	 * e.g. a deleted `blogdescription`, super admins replaced with a fixture user, or
+	 * the `blog_count` creating a site sets, and they would leak into the next classes.
 	 */
 	private static function restore_options() {
 		global $wpdb;
@@ -258,10 +255,6 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 
 		if ( null !== self::$original_site_admins ) {
 			update_site_option( 'site_admins', self::$original_site_admins );
-		}
-
-		if ( is_multisite() ) {
-			wp_update_network_user_counts();
 		}
 
 		if ( null === self::$original_sitemeta_keys ) {
