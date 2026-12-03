@@ -12,6 +12,7 @@ class WP_REST_Plugins_Controller_Test extends WP_Test_REST_Controller_Testcase {
 	const BASE        = '/wp/v2/plugins';
 	const PLUGIN      = 'test-plugin/test-plugin';
 	const PLUGIN_FILE = self::PLUGIN . '.php';
+	const UPGRADE_DIR = WP_CONTENT_DIR . '/upgrade';
 
 	/**
 	 * Subscriber user ID.
@@ -48,7 +49,7 @@ class WP_REST_Plugins_Controller_Test extends WP_Test_REST_Controller_Testcase {
 	private static $plugin_api_decoded_response;
 
 	/**
-	 * Whether the `wp-content/upgrade` directory existed before the tests ran.
+	 * Whether the `wp-content/upgrade` directory existed before the test class ran.
 	 *
 	 * @var bool
 	 */
@@ -84,7 +85,7 @@ class WP_REST_Plugins_Controller_Test extends WP_Test_REST_Controller_Testcase {
 
 		self::$plugin_api_decoded_response = json_decode( file_get_contents( DIR_TESTDATA . '/plugins/link-manager.json' ) );
 
-		self::$upgrade_dir_existed = is_dir( WP_CONTENT_DIR . '/upgrade' );
+		self::$upgrade_dir_existed = is_dir( self::UPGRADE_DIR );
 	}
 
 	/**
@@ -118,9 +119,9 @@ class WP_REST_Plugins_Controller_Test extends WP_Test_REST_Controller_Testcase {
 		}
 
 		// Plugin installs create the upgrade directory: remove it unless it existed before.
-		if ( ! self::$upgrade_dir_existed && is_dir( WP_CONTENT_DIR . '/upgrade' ) ) {
-			$this->rmdir( WP_CONTENT_DIR . '/upgrade' );
-			$this->delete_folders( WP_CONTENT_DIR . '/upgrade' );
+		if ( ! self::$upgrade_dir_existed && is_dir( self::UPGRADE_DIR ) ) {
+			$this->rmdir( self::UPGRADE_DIR );
+			$this->delete_folders( self::UPGRADE_DIR );
 		}
 
 		parent::tear_down();
