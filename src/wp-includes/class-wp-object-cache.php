@@ -35,6 +35,14 @@ class WP_Object_Cache {
 	private $cache = array();
 
 	/**
+	 * Expiration timestamps, only for keys stored with an expiration.
+	 *
+	 * @since 7.3.0
+	 * @var array
+	 */
+	private $expirations = array();
+
+	/**
 	 * The amount of times the cache data was already stored in the cache.
 	 *
 	 * @since 2.5.0
@@ -183,6 +191,11 @@ class WP_Object_Cache {
 	 * @return bool Whether the key exists in the cache for the given group.
 	 */
 	protected function _exists( $key, $group ) {
+		if ( isset( $this->expirations[ $group ][ $key ] ) && time() >= $this->expirations[ $group ][ $key ] ) {
+			unset( $this->cache[ $group ][ $key ], $this->expirations[ $group ][ $key ] );
+			return false;
+		}
+
 		return isset( $this->cache[ $group ] ) && ( isset( $this->cache[ $group ][ $key ] ) || array_key_exists( $key, $this->cache[ $group ] ) );
 	}
 
@@ -292,17 +305,18 @@ class WP_Object_Cache {
 	 * the group should be used with care and should follow normal function
 	 * naming guidelines outside of core WordPress usage.
 	 *
-	 * The $expire parameter is not used, because the cache will automatically
-	 * expire for each time a page is accessed and PHP finishes. The method is
-	 * more for cache plugins which use files.
+	 * The cache is discarded when PHP finishes. An $expire value greater than
+	 * zero also expires the contents during long-running requests.
 	 *
 	 * @since 2.0.0
 	 * @since 6.1.0 Returns false if cache key is invalid.
+	 * @since 7.3.0 The $expire parameter is respected.
 	 *
 	 * @param int|string $key    What to call the contents in the cache.
 	 * @param mixed      $data   The contents to store in the cache.
 	 * @param string     $group  Optional. Where to group the cache contents. Default 'default'.
-	 * @param int        $expire Optional. Not used.
+	 * @param int        $expire Optional. When to expire the cache contents, in seconds.
+	 *                           Default 0 (no expiration).
 	 * @return bool True if contents were set, false if key is invalid.
 	 */
 	public function set( $key, $data, $group = 'default', $expire = 0 ) {
@@ -323,6 +337,13 @@ class WP_Object_Cache {
 		}
 
 		$this->cache[ $group ][ $key ] = $data;
+
+		if ( (int) $expire > 0 ) {
+			$this->expirations[ $group ][ $key ] = time() + (int) $expire;
+		} else {
+			unset( $this->expirations[ $group ][ $key ] );
+		}
+
 		return true;
 	}
 
@@ -447,7 +468,7 @@ class WP_Object_Cache {
 			return false;
 		}
 
-		unset( $this->cache[ $group ][ $key ] );
+		unset( $this->cache[ $group ][ $key ], $this->expirations[ $group ][ $key ] );
 		return true;
 	}
 
@@ -565,7 +586,8 @@ class WP_Object_Cache {
 	 * @return true Always returns true.
 	 */
 	public function flush() {
-		$this->cache = array();
+		$this->cache       = array();
+		$this->expirations = array();
 
 		return true;
 	}
@@ -579,7 +601,7 @@ class WP_Object_Cache {
 	 * @return true Always returns true.
 	 */
 	public function flush_group( $group ) {
-		unset( $this->cache[ $group ] );
+		unset( $this->cache[ $group ], $this->expirations[ $group ] );
 
 		return true;
 	}
@@ -626,7 +648,7 @@ class WP_Object_Cache {
 		// Clear out non-global caches since the blog ID has changed.
 		foreach ( array_keys( $this->cache ) as $group ) {
 			if ( ! isset( $this->global_groups[ $group ] ) ) {
-				unset( $this->cache[ $group ] );
+				unset( $this->cache[ $group ], $this->expirations[ $group ] );
 			}
 		}
 	}
