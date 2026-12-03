@@ -447,6 +447,41 @@ class Tests_Term_getTerms extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 43626
+	 */
+	public function test_get_terms_search_matches_non_ascii_slug() {
+		$term_id1 = self::factory()->tag->create(
+			array(
+				'name' => 'tag1',
+				'slug' => 'slug1',
+			)
+		);
+		$term_id2 = self::factory()->tag->create(
+			array(
+				'name' => 'تاج1',
+				'slug' => 'سلج1',
+			)
+		);
+		$term_id3 = self::factory()->tag->create(
+			array(
+				'name' => 'Foo',
+				'slug' => 'foo',
+			)
+		);
+
+		$args = array(
+			'hide_empty' => false,
+			'fields'     => 'ids',
+		);
+
+		$this->assertSame( array( $term_id1 ), get_terms( 'post_tag', $args + array( 'search' => 'slug1' ) ), 'An ASCII slug should still match.' );
+		$this->assertSame( array( $term_id2 ), get_terms( 'post_tag', $args + array( 'search' => 'سلج1' ) ), 'A non-ASCII slug should match.' );
+		$this->assertSame( array( $term_id2 ), get_terms( 'post_tag', $args + array( 'search' => 'تاج1' ) ), 'A non-ASCII name should still match.' );
+		$this->assertSame( array(), get_terms( 'post_tag', $args + array( 'search' => 'سلج2' ) ), 'A non-matching non-ASCII search should not match.' );
+		$this->assertNotContains( $term_id3, get_terms( 'post_tag', $args + array( 'search' => 'سلج1' ) ) );
+	}
+
+	/**
 	 * @ticket 8214
 	 */
 	public function test_get_terms_like() {
