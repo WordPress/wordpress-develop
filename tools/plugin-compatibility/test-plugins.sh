@@ -52,6 +52,7 @@ DB_PASS="password"
 SERVER_PORT="8889"
 KEEP_INSTALL="no"
 FIXTURES_DIR=""
+FIXTURES_URL=""
 EXPECT_FILE=""
 
 # How many levels of `Requires Plugins` to follow. Chains in the directory are one level deep in practice, so
@@ -83,6 +84,8 @@ Options:
   --keep               Leave the WordPress install in place on exit rather than removing it. Only used with
                        --no-docker.
   --fixtures=<dir>     Install a plugin from <dir>/<slug> instead of WordPress.org when that directory exists.
+  --fixtures-url=<url> Link each fixture in the GitHub Actions job summary to <url>/<slug>, such as its
+                       source on GitHub. Fixtures are not linked without it.
   --expect=<file>      Check each plugin's result against the one listed in <file>, and exit 0 only when they
                        all match. Plugins are taken from the file when none are named.
   -h, --help           Print this message.
@@ -139,6 +142,7 @@ while [ "$#" -gt 0 ]; do
 		--port=* ) SERVER_PORT="${1#*=}" ;;
 		--keep ) KEEP_INSTALL="yes" ;;
 		--fixtures=* ) FIXTURES_DIR="${1#*=}" ;;
+		--fixtures-url=* ) FIXTURES_URL="${1#*=}" ;;
 		--expect=* ) EXPECT_FILE="${1#*=}" ;;
 		-h | --help ) usage; exit 0 ;;
 		-* ) usage >&2; error "Unknown option ${1}." ;;
@@ -991,18 +995,50 @@ report_results() {
 		{
 			printf '### WordPress %s / PHP %s\n\n' "${WP_VERSION}" "${PHP_VERSION}"
 			printf '%s passed, %s failed, %s skipped.\n\n' "${PASS_COUNT}" "${FAIL_COUNT}" "${SKIP_COUNT}"
-			printf '| Plugin | Version | Result | Also active | Details |\n'
-			printf '| --- | --- | --- | --- | --- |\n'
+
+			# With expected results, a fixture built to fail is working when it fails, so the icon shows
+			# whether each result matched rather than whether the plugin passed.
+			if [ -n "${EXPECT_FILE}" ]; then
+				printf '| Plugin | Version | Expected | Result | Also active | Details |\n'
+				printf '| --- | --- | --- | --- | --- | --- |\n'
+			else
+				printf '| Plugin | Version | Result | Also active | Details |\n'
+				printf '| --- | --- | --- | --- | --- |\n'
+			fi
 
 			while IFS=$'\t' read -r ROW_SLUG ROW_VERSION ROW_STATUS ROW_DEPENDENCIES ROW_REASON; do
+				if [ -n "${FIXTURES_DIR}" ] && [ -d "${FIXTURES_DIR}/${ROW_SLUG}" ]; then
+					if [ -n "${FIXTURES_URL}" ]; then
+						PLUGIN_CELL="[${ROW_SLUG}](${FIXTURES_URL%/}/${ROW_SLUG})"
+					else
+						PLUGIN_CELL="${ROW_SLUG}"
+					fi
+				else
+					PLUGIN_CELL="[${ROW_SLUG}](https://wordpress.org/plugins/${ROW_SLUG}/)"
+				fi
+
+				if [ -n "${EXPECT_FILE}" ]; then
+					EXPECTED_STATUS="$( expected_result "${ROW_SLUG}" | cut -f 1 )"
+
+					if matches_expectation "${ROW_SLUG}"; then
+						ICON=':white_check_mark:'
+					else
+						ICON=':x:'
+					fi
+
+					printf '| %s | %s | %s | %s %s | %s | %s |\n' \
+						"${PLUGIN_CELL}" "${ROW_VERSION}" "${EXPECTED_STATUS:-none listed}" "${ICON}" "${ROW_STATUS}" "${ROW_DEPENDENCIES}" "${ROW_REASON}"
+					continue
+				fi
+
 				case "${ROW_STATUS}" in
 					PASS ) ICON=':white_check_mark:' ;;
 					FAIL ) ICON=':x:' ;;
 					* ) ICON=':warning:' ;;
 				esac
 
-				printf '| [%s](https://wordpress.org/plugins/%s/) | %s | %s %s | %s | %s |\n' \
-					"${ROW_SLUG}" "${ROW_SLUG}" "${ROW_VERSION}" "${ICON}" "${ROW_STATUS}" "${ROW_DEPENDENCIES}" "${ROW_REASON}"
+				printf '| %s | %s | %s %s | %s | %s |\n' \
+					"${PLUGIN_CELL}" "${ROW_VERSION}" "${ICON}" "${ROW_STATUS}" "${ROW_DEPENDENCIES}" "${ROW_REASON}"
 			done < "${RESULTS}"
 
 			printf '\n'
@@ -1017,6 +1053,39 @@ report_results() {
 	fi
 
 	printf '\nNo plugins fataled against WordPress %s.\n' "${WP_VERSION}"
+}
+
+# expected_result <slug>
+#
+# Prints the result the expected results file lists for a plugin, and the text that must accompany it,
+# separated by a tab. Prints nothing when the plugin is not listed.
+expected_result() {
+	awk -v slug="${1}" '$1 == slug {
+		text = $0
+		sub( /^[ \t]*[^ \t]+[ \t]+[^ \t]+[ \t]*/, "", text )
+		printf "%s\t%s\n", $2, text
+		exit
+	}' "${EXPECT_FILE}"
+}
+
+# matches_expectation <slug>
+#
+# Succeeds when a plugin got the result the expected results file lists for it, including the text that has
+# to appear in its "Also active" or "Details" column.
+matches_expectation() {
+	EXPECTATION="$( expected_result "${1}" )"
+	ROW="$( awk -F '\t' -v slug="${1}" '$1 == slug { print; exit }' "${RESULTS}" )"
+
+	[ -n "${EXPECTATION}" ] && [ -n "${ROW}" ] || return 1
+	[ "$( printf '%s' "${ROW}" | cut -f 3 )" = "$( printf '%s' "${EXPECTATION}" | cut -f 1 )" ] || return 1
+
+	EXPECTATION_TEXT="$( printf '%s' "${EXPECTATION}" | cut -f 2- )"
+
+	case "$( printf '%s' "${ROW}" | cut -f 4- | tr '\t' ' ' )" in
+		*"${EXPECTATION_TEXT}"* ) return 0 ;;
+	esac
+
+	return 1
 }
 
 ##
@@ -1042,18 +1111,8 @@ check_expectations() {
 		ROW="$( awk -F '\t' -v slug="${EXPECTED_SLUG}" '$1 == slug { print; exit }' "${RESULTS}" )"
 		ACTUAL_STATUS="$( printf '%s' "${ROW}" | cut -f 3 )"
 		ACTUAL_TEXT="$( printf '%s' "${ROW}" | cut -f 4- | tr '\t' ' ' )"
-		MATCHED="yes"
 
-		if [ -z "${ROW}" ] || [ "${ACTUAL_STATUS}" != "${EXPECTED_STATUS}" ]; then
-			MATCHED="no"
-		elif [ -n "${EXPECTED_TEXT}" ]; then
-			case "${ACTUAL_TEXT}" in
-				*"${EXPECTED_TEXT}"* ) ;;
-				* ) MATCHED="no" ;;
-			esac
-		fi
-
-		if [ "${MATCHED}" = "yes" ]; then
+		if matches_expectation "${EXPECTED_SLUG}"; then
 			MATCH_COUNT=$(( MATCH_COUNT + 1 ))
 			printf 'ok        %s: %s\n' "${EXPECTED_SLUG}" "${EXPECTED_STATUS}"
 		else

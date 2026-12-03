@@ -119,12 +119,17 @@ jobs:
           FIXTURES: ${{ inputs.fixtures }}
           WP_VERSION: ${{ inputs.wp-version }}
           DB_PORT: ${{ job.services.database.ports['3306'] }}
+          # Fixtures are not in the plugin directory, so the summary links each one to its source at the
+          # commit being tested. A pull request links to its head commit, because the merge commit Actions
+          # checks out is not kept.
+          FIXTURES_URL: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.event.pull_request.head.sha || github.sha }}/tools/plugin-compatibility/fixtures
         run: |
           set -uo pipefail
 
           if [ "${FIXTURES}" = "true" ]; then
             SELECTION=(
               --fixtures=./tools/plugin-compatibility/fixtures
+              --fixtures-url="${FIXTURES_URL}"
               --expect=./tools/plugin-compatibility/fixtures/expected.txt
             )
           else
