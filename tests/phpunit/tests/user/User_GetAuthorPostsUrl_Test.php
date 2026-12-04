@@ -8,7 +8,7 @@
  *
  * @covers ::get_author_posts_url
  */
-class Tests_User_GetAuthorPostsUrl extends WP_UnitTestCase {
+class User_GetAuthorPostsUrl_Test extends WP_UnitTestCase {
 
 	/**
 	 * Author user ID.

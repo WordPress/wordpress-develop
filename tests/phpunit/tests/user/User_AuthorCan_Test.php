@@ -8,7 +8,7 @@
  *
  * @covers ::author_can
  */
-class Tests_User_AuthorCan extends WP_UnitTestCase {
+class User_AuthorCan_Test extends WP_UnitTestCase {
 
 	/**
 	 * Editor user ID.
