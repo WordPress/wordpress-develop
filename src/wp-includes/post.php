@@ -3096,10 +3096,14 @@ function sanitize_post( $post, $context = 'display' ) {
  *                        'attribute' and 'js'. The 'sample' value is used for permalink previewing. Default 'display'.
  * @return mixed Sanitized value.
  *
+ * @phpstan-template T
+ * @phpstan-param T $value
  * @phpstan-param 'raw'|'edit'|'db'|'display'|'attribute'|'js'|'sample' $context
  * @phpstan-return (
- *     $field is 'ID'|'post_parent'|'menu_order' ? int : (
- *         $field is 'ancestors' ? non-negative-int[] : string
+ *     $field is 'ancestors' ? non-negative-int[] : (
+ *         $context is 'raw' ? ( $field is 'ID'|'post_parent'|'menu_order' ? int : T ) : (
+ *             $context is 'edit'|'attribute'|'js' ? string : mixed
+ *         )
  *     )
  * )
  */
@@ -6562,7 +6566,6 @@ function get_page_by_path( $page_path, $output = OBJECT, $post_type = 'page' ) {
 			post_status IN ('draft', 'pending', 'auto-draft') ASC, ID ASC
 	";
 
-	/** @var array<object{ ID: string, post_name: string, post_parent: string, post_type: string }> $pages */
 	$pages = $wpdb->get_results( $sql, OBJECT_K ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- The escaping has been applied above via esc_sql().
 
 	$revparts = array_reverse( $parts );
