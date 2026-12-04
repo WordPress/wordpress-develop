@@ -7,7 +7,7 @@
  *
  * @covers wpdb::_real_escape
  */
-class Tests_DB_RealEscape extends WP_UnitTestCase {
+class Db_Wpdb_RealEscape_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test that various types of input passed to `wpdb::_real_escape()` are handled correctly.
