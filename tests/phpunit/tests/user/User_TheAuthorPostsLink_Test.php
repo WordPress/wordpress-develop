@@ -8,7 +8,7 @@
  *
  * @covers ::the_author_posts_link
  */
-class Tests_User_TheAuthorPostsLink extends WP_UnitTestCase {
+class User_TheAuthorPostsLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Author user ID.

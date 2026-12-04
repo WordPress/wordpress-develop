@@ -4,9 +4,9 @@
  * @group author
  * @group user
  *
- * @covers ::get_the_author
+ * @covers ::get_the_author_posts
  */
-class Tests_User_GetTheAuthor extends WP_UnitTestCase {
+class User_GetTheAuthorPosts_Test extends WP_UnitTestCase {
 	protected static $author_id = 0;
 	protected static $post_id   = 0;
 
@@ -38,20 +38,30 @@ class Tests_User_GetTheAuthor extends WP_UnitTestCase {
 		setup_postdata( get_post( self::$post_id ) );
 	}
 
-	public function test_get_the_author() {
-		$author_name = get_the_author();
-		$user        = new WP_User( self::$author_id );
-
-		$this->assertSame( $user->display_name, $author_name );
-		$this->assertSame( 'Test Author', $author_name );
+	public function test_get_the_author_posts() {
+		// Test with no global post, result should be 0 because no author is found.
+		$this->assertSame( 0, get_the_author_posts() );
+		$GLOBALS['post'] = self::$post_id;
+		$this->assertSame( 1, get_the_author_posts() );
 	}
 
 	/**
-	 * @ticket 58157
+	 * @ticket 30904
 	 */
-	public function test_get_the_author_should_return_empty_string_if_authordata_is_not_set() {
-		unset( $GLOBALS['authordata'] );
+	public function test_get_the_author_posts_with_custom_post_type() {
+		register_post_type( 'wptests_pt' );
 
-		$this->assertSame( '', get_the_author() );
+		$cpt_ids         = self::factory()->post->create_many(
+			2,
+			array(
+				'post_author' => self::$author_id,
+				'post_type'   => 'wptests_pt',
+			)
+		);
+		$GLOBALS['post'] = $cpt_ids[0];
+
+		$this->assertSame( 2, get_the_author_posts() );
+
+		_unregister_post_type( 'wptests_pt' );
 	}
 }

@@ -6,7 +6,7 @@
  *
  * @covers ::get_the_author_link
  */
-class Tests_User_GetTheAuthorLink extends WP_UnitTestCase {
+class User_GetTheAuthorLink_Test extends WP_UnitTestCase {
 	protected static $author_id = 0;
 	protected static $post_id   = 0;
 
