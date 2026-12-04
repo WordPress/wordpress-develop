@@ -7,7 +7,7 @@ require_once ABSPATH . WPINC . '/class-wp-xmlrpc-server.php';
 /**
  * @group xmlrpc
  */
-class Tests_XMLRPC_Basic extends WP_XMLRPC_UnitTestCase {
+class Xmlrpc_Basic_Test extends WP_XMLRPC_UnitTestCase {
 	public function test_enabled() {
 		$result = $this->myxmlrpcserver->wp_getOptions( array( 1, 'username', 'password' ) );
 

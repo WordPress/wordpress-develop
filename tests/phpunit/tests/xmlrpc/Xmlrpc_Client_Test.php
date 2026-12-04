@@ -5,7 +5,7 @@ require_once ABSPATH . WPINC . '/class-wp-http-ixr-client.php';
 /**
  * @group xmlrpc
  */
-class Tests_XMLRPC_Client extends WP_XMLRPC_UnitTestCase {
+class Xmlrpc_Client_Test extends WP_XMLRPC_UnitTestCase {
 
 	/**
 	 * @ticket 26947

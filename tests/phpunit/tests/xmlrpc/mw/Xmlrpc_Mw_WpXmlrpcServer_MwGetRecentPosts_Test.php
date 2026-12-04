@@ -3,7 +3,7 @@
 /**
  * @group xmlrpc
  */
-class Tests_XMLRPC_mw_getRecentPosts extends WP_XMLRPC_UnitTestCase {
+class Xmlrpc_Mw_WpXmlrpcServer_MwGetRecentPosts_Test extends WP_XMLRPC_UnitTestCase {
 	protected static $post_id;
 
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
