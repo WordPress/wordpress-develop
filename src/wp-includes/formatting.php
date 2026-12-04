@@ -6235,9 +6235,8 @@ function wp_encode_emoji( $content ) {
  * @ignore
  *
  * @param string $mysql_charset Convert into this encoding, according to MySQL charset names.
- * @param string $html_in_utf8  Convert this HTML. UTF-8 for the `utf8`, `utf8mb3`, and `utf8mb4`
- *                              charsets; any bytes for other charsets, which are returned unchanged.
- * @return string The processed HTML for the three UTF-8 charsets, or the original input for any other charset.
+ * @param string $html_in_utf8  Convert this HTML.
+ * @return string The processed HTML for UTF-8 charsets, or the original input for any other charset.
  */
 function _wp_escape_html_for_mysql_charset( string $mysql_charset, string $html_in_utf8 ): string {
 	if ( ! in_array( $mysql_charset, array( 'utf8', 'utf8mb3', 'utf8mb4' ), true ) ) {
