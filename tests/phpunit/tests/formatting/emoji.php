@@ -485,6 +485,8 @@ class Tests_Formatting_Emoji extends WP_UnitTestCase {
 			'utf8mb4, four-byte character' => array( 'utf8mb4', '🅰', '🅰' ),
 			'utf8mb3, invalid UTF-8 byte'  => array( 'utf8mb3', "\xC0", "\u{FFFD}" ),
 			'utf8mb4, invalid UTF-8 byte'  => array( 'utf8mb4', "\xC0", "\u{FFFD}" ),
+			'utf8mb3, ZWJ sequence'        => array( 'utf8mb3', "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", "&#x1F468;\u{200D}&#x1F469;\u{200D}&#x1F467;" ),
+			'utf8mb3, range boundaries'    => array( 'utf8mb3', "\u{FFFF}\u{10000}\u{10FFFF}", "\u{FFFF}&#x10000;&#x10FFFF;" ),
 		);
 	}
 
