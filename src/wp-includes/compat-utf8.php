@@ -318,6 +318,7 @@ function _wp_scrub_utf8_fallback( string $bytes ): string {
  * @since 7.2.0
  * @access private
  * @internal
+ * @ignore
  *
  * @param string      $bytes The string to be encoded.
  * @param int[]       $map   map is array specifies code area to convert.
@@ -400,6 +401,7 @@ function _wp_encode_utf8_numericentity( $bytes, $map, $hex = false ) {
  * @since 7.2.0
  * @access private
  * @internal
+ * @ignore
  *
  * @param int         $byte_length Encode code points taking this many bytes or more to represent.
  * @param string      $bytes       The string to be encoded.
