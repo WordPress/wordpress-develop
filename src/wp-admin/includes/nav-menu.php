@@ -1033,9 +1033,40 @@ function wp_nav_menu_item_taxonomy_meta_box( $data_object, $box ) {
 				class="categorychecklist form-no-clear"
 			>
 				<?php
+				$menu_items = array_map( 'wp_setup_nav_menu_item', $terms );
+
+				if ( $db_fields && $num_pages > 1 ) {
+					// Children can appear on a different page from their parent.
+					$parent_ids = array_diff(
+						wp_list_pluck( $terms, 'parent' ),
+						array( 0 ),
+						wp_list_pluck( $terms, 'term_id' )
+					);
+
+					_prime_term_caches( array_unique( $parent_ids ), false );
+
+					foreach ( $parent_ids as $key => $parent_id ) {
+						$parent = get_term( $parent_id, $taxonomy_name );
+
+						if ( ! $parent instanceof WP_Term ) {
+							continue;
+						}
+
+						$menu_item = $menu_items[ $key ];
+						$label     = ! empty( $menu_item->label ) ? $menu_item->label : $menu_item->title;
+
+						$menu_item->label = sprintf(
+							/* translators: 1: Term name, 2: Parent term name. */
+							__( '%1$s (%2$s)' ),
+							$label,
+							$parent->name
+						);
+					}
+				}
+
 				$args['walker'] = $walker;
 				echo walk_nav_menu_tree(
-					array_map( 'wp_setup_nav_menu_item', $terms ),
+					$menu_items,
 					0,
 					(object) $args
 				);
