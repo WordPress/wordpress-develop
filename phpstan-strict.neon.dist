@@ -94,6 +94,10 @@ parameters:
 	# https://phpstan.org/config-reference#pollutescopewithalwaysiterableforeach
 	polluteScopeWithAlwaysIterableForeach: false
 
+	# Treat a variable assigned in a separate `{ ... }` block as undefined after the block.
+	# https://phpstan.org/config-reference#pollutescopewithblock
+	polluteScopeWithBlock: false
+
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
 	# would be discarded by every run of the other analysis.
