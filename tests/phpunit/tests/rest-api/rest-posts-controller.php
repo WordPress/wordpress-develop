@@ -200,6 +200,7 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 				'categories',
 				'categories_exclude',
 				'context',
+				'excerpt_length',
 				'exclude',
 				'format',
 				'ignore_sticky',
@@ -2749,6 +2750,49 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 			$response->get_data()
 		);
 		$this->assertSame( 0, $filter_count );
+	}
+
+	/**
+	 * @ticket 66940
+	 *
+	 * @covers WP_REST_Posts_Controller::get_items
+	 */
+	public function test_get_items_override_excerpt_length() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_excerpt' => '',
+				'post_content' => implode( ' ', array_fill( 0, 60, 'word' ) ),
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts' );
+		$request->set_param( 'include', array( $post_id ) );
+		$request->set_param( 'excerpt_length', 10 );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertCount( 1, $data, 'Exactly one post should be returned.' );
+
+		// 10 words plus the ellipsis added via the 'excerpt_more' filter.
+		$this->assertCount(
+			11,
+			explode( ' ', trim( wp_strip_all_tags( $data[0]['excerpt']['rendered'] ) ) ),
+			'Expected the excerpt to contain 11 words (10 words plus an ellipsis).'
+		);
+	}
+
+	/**
+	 * @ticket 66940
+	 *
+	 * @covers WP_REST_Posts_Controller::get_items
+	 */
+	public function test_get_items_invalid_excerpt_length() {
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts' );
+		$request->set_param( 'excerpt_length', 'abc' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
 	}
 
 	/**
