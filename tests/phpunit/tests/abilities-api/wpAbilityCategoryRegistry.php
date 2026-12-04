@@ -352,6 +352,35 @@ class Tests_Abilities_API_WpAbilityCategoryRegistry extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a category with a numeric slug is stored under an integer key.
+	 *
+	 * PHP casts a numeric string array key to an integer, so the registry
+	 * must still find the category by its string slug.
+	 *
+	 * @ticket 66739
+	 */
+	public function test_numeric_category_slug(): void {
+		$category = $this->registry->register(
+			'123',
+			array(
+				'label'       => 'Numeric',
+				'description' => 'A category with a numeric slug.',
+			)
+		);
+
+		$this->assertInstanceOf( WP_Ability_Category::class, $category );
+		$this->assertSame( '123', $category->get_slug() );
+		$this->assertTrue( $this->registry->is_registered( '123' ) );
+		$this->assertSame( $category, $this->registry->get_registered( '123' ) );
+		$this->assertSame( array( 123 ), array_keys( $this->registry->get_all_registered() ), 'Expected the numeric slug to be an integer key.' );
+
+		$this->assertSame( $category, $this->registry->unregister( '123' ) );
+		$this->assertFalse( $this->registry->is_registered( '123' ) );
+		$this->assertSame( array(), $this->registry->get_all_registered() );
+		$this->assertSame( array(), $this->doing_it_wrong_log, 'Expected no incorrect usage notices.' );
+	}
+
+	/**
 	 * Test category is_registered method.
 	 *
 	 * @ticket 64098
