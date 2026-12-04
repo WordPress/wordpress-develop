@@ -9,7 +9,7 @@
  *
  * @covers ::get_author_feed_link
  */
-class Tests_Link_GetAuthorFeedLink extends WP_UnitTestCase {
+class Link_GetAuthorFeedLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Author ID for tests.

@@ -6,7 +6,7 @@
  * @group link
  * @covers ::user_trailingslashit
  */
-class Tests_Link_UserTrailingslashit extends WP_UnitTestCase {
+class Link_UserTrailingslashit_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests user_trailingslashit() when trailing slashes are enabled.

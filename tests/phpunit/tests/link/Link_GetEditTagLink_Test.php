@@ -5,7 +5,7 @@
  *
  * @covers ::get_edit_tag_link
  */
-class Tests_Link_GetEditTagLink extends WP_UnitTestCase {
+class Link_GetEditTagLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Admin user ID.

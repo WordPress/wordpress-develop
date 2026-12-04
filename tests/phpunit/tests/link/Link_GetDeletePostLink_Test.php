@@ -7,7 +7,7 @@
  *
  * @covers ::get_delete_post_link
  */
-class Tests_Link_GetDeletePostLink extends WP_UnitTestCase {
+class Link_GetDeletePostLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test post ID.

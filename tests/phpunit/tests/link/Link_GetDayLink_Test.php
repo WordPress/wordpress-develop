@@ -7,7 +7,7 @@
  *
  * @covers ::get_day_link
  */
-class Tests_Link_GetDayLink extends WP_UnitTestCase {
+class Link_GetDayLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that get_day_link() returns the plain query string format when permalinks are disabled.

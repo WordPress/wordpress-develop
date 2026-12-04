@@ -8,7 +8,7 @@
  * @group query
  * @ticket 51173
  */
-class Tests_Canonical_ChangePassword extends WP_UnitTestCase {
+class Canonical_WpRedirectAdminLocations_Test extends WP_UnitTestCase {
 	/**
 	 * Returns the redirect URL triggered by wp_redirect_admin_locations()
 	 * for the given REQUEST_URI, or null if no redirect fires.

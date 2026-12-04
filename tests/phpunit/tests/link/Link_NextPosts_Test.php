@@ -9,7 +9,7 @@
  *
  * @covers ::next_posts
  */
-class Tests_Link_NextPosts extends WP_UnitTestCase {
+class Link_NextPosts_Test extends WP_UnitTestCase {
 
 	/**
 	 * Creates posts before any tests run.

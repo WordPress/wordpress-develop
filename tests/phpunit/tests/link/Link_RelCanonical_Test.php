@@ -6,7 +6,7 @@
  * @group link
  * @covers ::rel_canonical
  */
-class Tests_Link_RelCanonical extends WP_UnitTestCase {
+class Link_RelCanonical_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID for tests.

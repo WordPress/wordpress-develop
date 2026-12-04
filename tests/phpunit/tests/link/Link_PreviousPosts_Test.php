@@ -9,7 +9,7 @@
  *
  * @covers ::previous_posts
  */
-class Tests_Link_PreviousPosts extends WP_UnitTestCase {
+class Link_PreviousPosts_Test extends WP_UnitTestCase {
 
 	/**
 	 * The absence of a deprecation notice on PHP 8.1+ also shows that the issue is resolved.

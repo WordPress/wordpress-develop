@@ -4,7 +4,7 @@
  * @group comment
  * @covers ::get_edit_comment_link
  */
-class Tests_Link_GetEditCommentLink extends WP_UnitTestCase {
+class Link_GetEditCommentLink_Test extends WP_UnitTestCase {
 
 	public static $comment_id;
 	public static $user_ids;

@@ -8,7 +8,7 @@
  *
  * @covers ::the_privacy_policy_link
  */
-class Tests_Link_ThePrivacyPolicyLink extends WP_UnitTestCase {
+class Link_ThePrivacyPolicyLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Privacy policy page ID.

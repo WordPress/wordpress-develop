@@ -6,7 +6,7 @@
  * @group link
  * @covers ::wp_shortlink_wp_head
  */
-class Tests_Link_WpShortlinkWpHead extends WP_UnitTestCase {
+class Link_WpShortlinkWpHead_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID for testing.

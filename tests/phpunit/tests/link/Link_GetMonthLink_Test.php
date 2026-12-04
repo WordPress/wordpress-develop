@@ -7,7 +7,7 @@
  *
  * @covers ::get_month_link
  */
-class Tests_Link_GetMonthLink extends WP_UnitTestCase {
+class Link_GetMonthLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that get_month_link() returns the plain query string format when permalinks are disabled.

@@ -7,7 +7,7 @@
  * @group comment
  * @covers ::paginate_comments_links
  */
-class Tests_Link_PaginateCommentsLinks extends WP_UnitTestCase {
+class Link_PaginateCommentsLinks_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID for testing.

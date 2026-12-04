@@ -7,7 +7,7 @@
  * @group comment
  * @covers ::get_comments_pagenum_link
  */
-class Tests_Link_GetCommentsPagenumLink extends WP_UnitTestCase {
+class Link_GetCommentsPagenumLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID for testing.

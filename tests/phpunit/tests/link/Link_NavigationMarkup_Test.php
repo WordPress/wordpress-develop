@@ -8,7 +8,7 @@
  *
  * @covers ::_navigation_markup
  */
-class Tests_Link_NavigationMarkup extends WP_UnitTestCase {
+class Link_NavigationMarkup_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests default markup structure and attributes.
