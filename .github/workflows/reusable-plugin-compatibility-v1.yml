@@ -40,6 +40,11 @@ on:
         required: false
         type: 'boolean'
         default: false
+      label:
+        description: 'Optional. Appended to the job name to tell this run apart from others with the same PHP and database, eg. "Fixtures" or "Shard 2".'
+        required: false
+        type: 'string'
+        default: ''
       db-type:
         description: 'Database type. Valid types are mysql and mariadb.'
         required: false
@@ -63,10 +68,10 @@ jobs:
   # - Sets up PHP and WP-CLI.
   # - Runs the checks against every plugin in the shard.
   plugin-compatibility-tests:
-    name: PHP ${{ inputs.php-version }} with ${{ 'mariadb' == inputs.db-type && 'MariaDB' || 'MySQL' }} ${{ inputs.db-version }}
+    name: PHP ${{ inputs.php-version }} with ${{ 'mariadb' == inputs.db-type && 'MariaDB' || 'MySQL' }} ${{ inputs.db-version }}${{ inputs.label && format( ' - {0}', inputs.label ) || '' }}
     permissions:
       contents: read
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Installing a plugin's dependencies before testing it adds a download and an activation for each
     # one, and a dependency the size of WooCommerce is not quick to activate.
     timeout-minutes: 45
@@ -114,12 +119,17 @@ jobs:
           FIXTURES: ${{ inputs.fixtures }}
           WP_VERSION: ${{ inputs.wp-version }}
           DB_PORT: ${{ job.services.database.ports['3306'] }}
+          # Fixtures are not in the plugin directory, so the summary links each one to its source at the
+          # commit being tested. A pull request links to its head commit, because the merge commit Actions
+          # checks out is not kept.
+          FIXTURES_URL: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.event.pull_request.head.sha || github.sha }}/tools/plugin-compatibility/fixtures
         run: |
           set -uo pipefail
 
           if [ "${FIXTURES}" = "true" ]; then
             SELECTION=(
               --fixtures=./tools/plugin-compatibility/fixtures
+              --fixtures-url="${FIXTURES_URL}"
               --expect=./tools/plugin-compatibility/fixtures/expected.txt
             )
           else
