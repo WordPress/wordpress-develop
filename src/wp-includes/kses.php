@@ -1397,92 +1397,6 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 		}
 
 		/**
-		 * Moves past the NOSCRIPT element whose opening tag is the current token, if
-		 * a browser would end it in the same place whether scripting is enabled or not.
-		 *
-		 * With scripting enabled, a browser reads the contents of a NOSCRIPT element as
-		 * plain text up to the first `</noscript` followed by whitespace, `/` or `>`.
-		 * With scripting disabled, as in the Tag Processor, it parses them as HTML. The
-		 * two readings are only taken to agree when:
-		 *
-		 *  - no token parsed as HTML reaches past that first `</noscript`;
-		 *  - the only tokens before it are text, comments, and A, IFRAME, IMG and STYLE
-		 *    tags, which cover the NOSCRIPT fallbacks found in common embed codes;
-		 *  - every A closing tag closes an A element opened inside, and the last A
-		 *    element opened inside is closed before it;
-		 *  - a NOSCRIPT closing tag starts right there; and
-		 *  - the contents hold no block delimiters.
-		 *
-		 * When they agree, the processor is left on the closing tag, so that nothing
-		 * from the element reaches the output. Otherwise, the processor may have moved
-		 * forward and the rest of the document should not be used.
-		 *
-		 * @since 7.2.0
-		 * @access private
-		 *
-		 * @return bool Whether the processor moved past the NOSCRIPT element.
-		 */
-		private function skip_noscript_element(): bool {
-			$opener = $this->get_span();
-			if ( null === $opener ) {
-				return false;
-			}
-
-			$contents_start = $opener->start + $opener->length;
-			if ( 1 !== preg_match( '~</noscript[ \t\n\f\r/>]~i', $this->html, $matches, PREG_OFFSET_CAPTURE, $contents_start ) ) {
-				return false;
-			}
-
-			$raw_end   = $matches[0][1];
-			$a_is_open = false;
-			while ( $this->next_token() ) {
-				$span = $this->get_span();
-				if ( null === $span ) {
-					return false;
-				}
-
-				$token_name = $this->get_token_name();
-				if ( $raw_end === $span->start ) {
-					return (
-						'NOSCRIPT' === $token_name &&
-						$this->is_tag_closer() &&
-						! $a_is_open &&
-						! self::contains_a_block_delimiter( substr( $this->html, $contents_start, $raw_end - $contents_start ) )
-					);
-				}
-
-				if ( $span->start + $span->length > $raw_end ) {
-					return false;
-				}
-
-				switch ( $token_name ) {
-					case '#comment':
-					case '#text':
-					case 'IFRAME':
-					case 'IMG':
-					case 'STYLE':
-						break;
-
-					case 'A':
-						if ( $this->is_tag_closer() ) {
-							if ( ! $a_is_open ) {
-								return false;
-							}
-							$a_is_open = false;
-						} else {
-							$a_is_open = true;
-						}
-						break;
-
-					default:
-						return false;
-				}
-			}
-
-			return false;
-		}
-
-		/**
 		 * Finds the next token, first telling the tokenizer which special atomic elements a
 		 * browser would insert from their start tags, given the output written so far.
 		 *
@@ -1542,6 +1456,8 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 			$output                    = '';
 			$special_newline_at        = PHP_INT_MIN;
 			$foreign_content_starts_at = PHP_INT_MAX;
+			$noscript_starts_at        = PHP_INT_MAX;
+			$noscript_must_end_at      = PHP_INT_MAX;
 			$open_blocks               = array();
 			$open_blocks_at            = array();
 			$foreign_closed_blocks     = array();
@@ -1570,6 +1486,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 				$namespace  = $this->get_namespace();
 				$is_closer  = $this->is_tag_closer();
 				$here       = $this->get_span();
+				$after_here = $here->start + $here->length;
 
 				/*
 				 * Prevent allowing NOSCRIPT elements whose parsing rules change
@@ -1581,12 +1498,76 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 				 * agree on where it ends, so that the content after it is kept.
 				 * Otherwise, stop, as the rest of the document is ambiguous.
 				 */
-				if ( 'NOSCRIPT' === $token_name && ! $is_closer ) {
-					if ( 'html' !== $namespace || ! $this->skip_noscript_element() ) {
+				$in_noscript = $noscript_starts_at < PHP_INT_MAX;
+
+				if ( 'NOSCRIPT' === $token_name && ! $is_closer && 'html' === $namespace && ! $in_noscript ) {
+					/*
+					 * Find the place where an appropriate NOSCRIPT closing tag must appear in order to
+					 * correspond to the parsing in the RAWTEXT mode when the scripting-disabled flag is false.
+					 *
+					 * This is a conservative match: since the closing tag must be complete, this could match
+					 * on text that is part of the inner contents. However, it is safe to reject some inputs
+					 * which might be unambiguous, but which might still be risky for downstream parsers trying
+					 * to identify the end of the NOSCRIPT region.
+					 */
+					if ( 1 !== preg_match( '~</noscript[ \t\f\r\n/>]~i', $this->html, $closer_match, PREG_OFFSET_CAPTURE, $after_here ) ) {
 						break;
 					}
 
-					continue;
+					$this->set_bookmark( 'noscript opener' );
+					$noscript_starts_at   = strlen( $output );
+					$noscript_must_end_at = $closer_match[0][1];
+				}
+
+				// Process special rules inside an open NOSCRIPT element.
+				if ( $in_noscript ) {
+					$noscript_opener = $this->bookmarks['noscript opener'];
+
+					// Process the NOSCRIPT when it terminates unambiguously.
+					if ( 'NOSCRIPT' === $token_name && $is_closer && $here->start === $noscript_must_end_at ) {
+						$after_noscript    = $noscript_opener->start + $noscript_opener->length;
+						$noscript_contents = substr( $this->html, $after_noscript, $noscript_must_end_at - $after_noscript );
+						$contains_block    = self::contains_a_block_delimiter( $noscript_contents );
+
+						/*
+						 * Truncate before NOSCRIPT elements containing block markup, which might be
+						 * a situation without a clear resolution. It was probably mistaken input.
+						 */
+						if ( $contains_block ) {
+							break;
+						}
+
+						// If the tags aren’t allowed, remove the entire element from the output.
+						if ( ! isset( $this->allowed_html['noscript'] ) ) {
+							$output = substr( $output, 0, $noscript_starts_at );
+						}
+
+						$this->release_bookmark( 'noscript opener' );
+						$noscript_starts_at   = PHP_INT_MAX;
+						$noscript_must_end_at = PHP_INT_MAX;
+					}
+
+					/*
+					 * Reject any inputs where the end of the NOSCRIPT is ambiguous.
+					 * The equality case matters here in addition to the inequality because
+					 * only the closing NOSCRIPT tag is allowable at the RAWTEXT boundary,
+					 * which would have been caught in the preceding case above.
+					 */
+					if ( $after_here >= $noscript_must_end_at ) {
+						break;
+					}
+
+					/*
+					 * Reject potentially ambiguous or otherwise complicated parsing rules
+					 * inside NOSCRIPT elements.
+					 */
+					switch ( $token_name ) {
+						case 'COL':
+						case 'MATH':
+						case 'SVG':
+						case 'TEMPLATE':
+							break 2;
+					}
 				}
 
 				/*
@@ -2236,7 +2217,11 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 			 * of the page’s HTML structure.
 			 */
 
-			$sanitized = substr( $output, 0, $foreign_content_starts_at );
+			$truncation_point = min( $foreign_content_starts_at, $noscript_starts_at );
+
+			$sanitized = $truncation_point < PHP_INT_MAX
+				? substr( $output, 0, $truncation_point )
+				: $output;
 
 			// Templates should be contained within blocks, so close them first.
 			if ( $template_depth > 0 && isset( $this->allowed_html['template'] ) ) {
@@ -2249,7 +2234,11 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 			}
 
 			for ( $i = count( $open_blocks ) - 1; $i >= 0; $i-- ) {
-				// Skip blocks that were opened when inside truncated foreign content.
+				/*
+				 * Skip blocks that were opened when inside truncated foreign content.
+				 * Since block content is not allowed within NOSCRIPT elements, there
+				 * is no needs to additionally check for blocks closed inside of them.
+				 */
 				if ( $open_blocks_at[ $i ] >= $foreign_content_starts_at ) {
 					continue;
 				}
