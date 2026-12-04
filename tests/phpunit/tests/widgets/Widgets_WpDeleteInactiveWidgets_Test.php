@@ -6,7 +6,7 @@
  * @group widgets
  * @covers ::wp_delete_inactive_widgets
  */
-class Tests_Widgets_WpDeleteInactiveWidgets extends WP_UnitTestCase {
+class Widgets_WpDeleteInactiveWidgets_Test extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		require_once ABSPATH . 'wp-admin/includes/widgets.php';
