@@ -18,7 +18,7 @@ require_once __DIR__ . '/base.php';
  * @covers ::wp_register_core_post_type_supports_fields
  * @covers ::wp_register_core_field_collections
  */
-class Tests_Entity_Fields_WpRegisterCoreFieldCollections extends WP_Entity_Fields_UnitTestCase {
+class Entity_Fields_WpRegisterCoreFieldCollections_Test extends WP_Entity_Fields_UnitTestCase {
 
 	/**
 	 * The ids of the default fields every post type gets, whatever it
