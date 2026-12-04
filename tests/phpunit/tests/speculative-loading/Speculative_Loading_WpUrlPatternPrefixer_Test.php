@@ -10,7 +10,7 @@
  * @group speculative-loading
  * @coversDefaultClass WP_URL_Pattern_Prefixer
  */
-class Tests_Speculative_Loading_wpUrlPatternPrefixer extends WP_UnitTestCase {
+class Speculative_Loading_WpUrlPatternPrefixer_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests prefixing URL path patterns with a consistent demo context.
