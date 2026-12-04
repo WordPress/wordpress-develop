@@ -10,7 +10,7 @@
  *
  * @covers ::wp_render_block_visibility_support
  */
-class Tests_Block_Supports_BlockVisibility extends WP_UnitTestCase {
+class Block_Supports_WpRenderBlockVisibilitySupport_Test extends WP_UnitTestCase {
 
 	private ?string $test_block_name;
 
