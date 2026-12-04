@@ -4,7 +4,7 @@
  * @group rewrite
  * @covers ::wp_resolve_numeric_slug_conflicts
  */
-class Tests_Rewrite_wpResolveNumericSlugConflicts extends WP_UnitTestCase {
+class Rewrite_WpResolveNumericSlugConflicts_Test extends WP_UnitTestCase {
 
 	/**
 	 * Fixed date post ID.
