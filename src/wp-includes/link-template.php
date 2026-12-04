@@ -4093,6 +4093,7 @@ function get_edit_profile_url( $user_id = 0, $scheme = 'admin' ) {
  * pagination arguments too.
  *
  * @since 4.6.0
+ * @since 7.3.0 The URL scheme now always matches the scheme of the 'home' option.
  *
  * @param int|WP_Post $post Optional. Post ID or object. Default is global `$post`.
  * @return string|false The canonical URL. False if the post does not exist
@@ -4126,6 +4127,15 @@ function wp_get_canonical_url( $post = null ) {
 		if ( $cpage ) {
 			$canonical_url = get_comments_pagenum_link( $cpage );
 		}
+	}
+
+	/*
+	 * Use the scheme of the 'home' option, so the canonical URL does not change
+	 * depending on whether the current request was made over HTTPS.
+	 */
+	$home_scheme = wp_parse_url( get_option( 'home' ), PHP_URL_SCHEME );
+	if ( in_array( $home_scheme, array( 'http', 'https' ), true ) ) {
+		$canonical_url = set_url_scheme( $canonical_url, $home_scheme );
 	}
 
 	/**
