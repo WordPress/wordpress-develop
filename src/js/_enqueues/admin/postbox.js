@@ -323,8 +323,12 @@
 					}
 				}
 
-				postboxes.save_state( page );
+				/*
+				 * Update the empty areas before saving the state, so a postbox that was
+				 * just shown is not still hidden inside an `.empty-container`.
+				 */
 				postboxes._mark_area();
+				postboxes.save_state( page );
 
 				/**
 				 * @since 4.0.0
