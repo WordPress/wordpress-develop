@@ -7,7 +7,7 @@
  *
  * @covers ::get_http_origin
  */
-class Tests_HTTP_GetHttpOrigin extends WP_UnitTestCase {
+class Http_GetHttpOrigin_Test extends WP_UnitTestCase {
 
 	public function tear_down() {
 		unset( $_SERVER['HTTP_ORIGIN'] );
