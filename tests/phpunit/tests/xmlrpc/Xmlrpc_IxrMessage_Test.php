@@ -11,7 +11,7 @@
  *
  * @group xmlrpc
  */
-class Xmlrpc_Message_Test extends WP_UnitTestCase {
+class Xmlrpc_IxrMessage_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that `IXR_Message::tag_open()` does not create a dynamic `currentTag` property,
