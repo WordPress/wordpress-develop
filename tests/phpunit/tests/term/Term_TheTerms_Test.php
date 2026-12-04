@@ -7,7 +7,7 @@
  *
  * @covers ::the_terms
  */
-class Tests_Term_TheTerms extends WP_UnitTestCase {
+class Term_TheTerms_Test extends WP_UnitTestCase {
 
 	/**
 	 * First tag object.

@@ -5,7 +5,7 @@
  *
  * @covers ::is_term_publicly_viewable
  */
-class Tests_Term_IsTermPubliclyViewable extends WP_UnitTestCase {
+class Term_IsTermPubliclyViewable_Test extends WP_UnitTestCase {
 	/**
 	 * Unit tests for is_term_publicly_viewable().
 	 *

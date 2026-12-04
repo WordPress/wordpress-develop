@@ -4,7 +4,7 @@
  * @group taxonomy
  * @covers ::wp_create_category
  */
-class Tests_Term_WpCreateCategory extends WP_UnitTestCase {
+class Term_WpCreateCategory_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that a new category is created.

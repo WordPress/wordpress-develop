@@ -6,7 +6,7 @@
  *
  * @covers ::get_term_to_edit
  */
-class Tests_Term_GetTermToEdit extends WP_UnitTestCase {
+class Term_GetTermToEdit_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

@@ -7,7 +7,7 @@
  *
  * @covers ::term_description
  */
-class Tests_Term_TermDescription extends WP_UnitTestCase {
+class Term_TermDescription_Test extends WP_UnitTestCase {
 
 	/**
 	 * Category object with a description.
