@@ -10,7 +10,7 @@
  * @group blocks
  * @group block-hooks
  */
-class Tests_Blocks_SetIgnoredHookedBlocksMetadata extends WP_UnitTestCase {
+class Blocks_SetIgnoredHookedBlocksMetadata_Test extends WP_UnitTestCase {
 	/**
 	 * @ticket 60506
 	 */

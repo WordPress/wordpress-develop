@@ -10,7 +10,7 @@
  * @group blocks
  * @covers ::get_block_asset_url
  */
-class Tests_Get_Block_Asset_Url extends WP_UnitTestCase {
+class Blocks_GetBlockAssetUrl_Test extends WP_UnitTestCase {
 	/**
 	 * Original theme directory.
 	 *
