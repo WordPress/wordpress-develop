@@ -44,6 +44,10 @@ parameters:
 	# property, which is deprecated as of PHP 8.2. https://phpstan.org/config-reference#checkdynamicproperties
 	checkDynamicProperties: true
 
+	# Report a code path that ends without a return in a function or method declared to return `mixed`.
+	# https://phpstan.org/config-reference#checkexplicitmixedmissingreturn
+	checkExplicitMixedMissingReturn: true
+
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
 	# would be discarded by every run of the other analysis.
