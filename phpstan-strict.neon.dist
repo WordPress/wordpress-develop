@@ -71,6 +71,11 @@ parameters:
 	# error. https://phpstan.org/config-reference#checkuninitializedproperties
 	checkUninitializedProperties: true
 
+	# Report an inline `@var` tag that widens the type of its expression in any way, such as from a list to an array,
+	# rather than only in ways the level considers unsafe.
+	# https://phpstan.org/config-reference#reportanytypewideninginvartag
+	reportAnyTypeWideningInVarTag: true
+
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
 	# would be discarded by every run of the other analysis.
