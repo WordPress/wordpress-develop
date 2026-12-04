@@ -247,8 +247,9 @@ run_version() {
 if [ "${BASELINE_VERSION}" = "none" ]; then
 	run_version "${WP_VERSION}"
 	printf '\nNo baseline was tested, so there is nothing to compare. Failures are listed in %s.\n' "${MERGED_RESULTS}"
-	awk -F '\t' '$3 == "FAIL" { found = 1 } END { exit found }' "${MERGED_RESULTS}" || exit 1
+	# An incomplete run takes precedence, so callers can tell missing coverage apart from a plugin failure.
 	[ -z "${INCOMPLETE}" ] || exit 2
+	awk -F '\t' '$3 == "FAIL" { found = 1 } END { exit found }' "${MERGED_RESULTS}" || exit 1
 	exit 0
 fi
 
