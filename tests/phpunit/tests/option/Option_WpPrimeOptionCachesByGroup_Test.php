@@ -6,7 +6,7 @@
  *
  * @covers ::wp_prime_option_caches_by_group
  */
-class Tests_Option_WpPrimeOptionCachesByGroup extends WP_UnitTestCase {
+class Option_WpPrimeOptionCachesByGroup_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that wp_prime_option_caches_by_group() only primes options in the specified group.

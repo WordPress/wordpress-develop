@@ -6,7 +6,7 @@
  *
  * @covers ::wp_prime_network_option_caches
  */
-class Tests_Option_WpPrimeNetworkOptionCaches extends WP_UnitTestCase {
+class Option_WpPrimeNetworkOptionCaches_Test extends WP_UnitTestCase {
 
 	/**
 	 * @var int|WP_Error

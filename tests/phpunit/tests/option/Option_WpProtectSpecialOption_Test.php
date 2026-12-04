@@ -7,7 +7,7 @@
  *
  * @covers ::wp_protect_special_option
  */
-class Tests_Option_WpProtectSpecialOption extends WP_UnitTestCase {
+class Option_WpProtectSpecialOption_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

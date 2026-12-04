@@ -7,7 +7,7 @@
  *
  * @covers ::form_option
  */
-class Tests_Option_FormOption extends WP_UnitTestCase {
+class Option_FormOption_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

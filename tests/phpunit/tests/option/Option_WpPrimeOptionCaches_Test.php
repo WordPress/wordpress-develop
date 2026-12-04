@@ -6,7 +6,7 @@
  *
  * @covers ::wp_prime_option_caches
  */
-class Tests_Option_WpPrimeOptionCaches extends WP_UnitTestCase {
+class Option_WpPrimeOptionCaches_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that wp_prime_option_caches() primes multiple options.
