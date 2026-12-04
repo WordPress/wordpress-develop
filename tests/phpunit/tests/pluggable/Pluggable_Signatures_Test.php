@@ -5,7 +5,7 @@
  *
  * @coversNothing
  */
-class Tests_Pluggable_Signatures extends WP_UnitTestCase {
+class Pluggable_Signatures_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that the signatures of all functions in pluggable.php match their expected signature.

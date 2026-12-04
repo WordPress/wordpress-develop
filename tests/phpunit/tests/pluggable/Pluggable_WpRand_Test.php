@@ -5,7 +5,7 @@
  *
  * @covers ::wp_rand
  */
-class Tests_Pluggable_wpRand extends WP_UnitTestCase {
+class Pluggable_WpRand_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that wp_rand() returns a non-negative integer for both positive and negative input.
