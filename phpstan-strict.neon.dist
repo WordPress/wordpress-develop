@@ -80,6 +80,10 @@ parameters:
 	# not only of the native type. https://phpstan.org/config-reference#reportwrongphpdoctypeinvartag
 	reportWrongPhpDocTypeInVarTag: true
 
+	# Report a property whose PHPDoc type is not the same as that of the property it overrides, rather than only one that
+	# is certainly incompatible. https://phpstan.org/config-reference#reportmaybesinpropertyphpdoctypes
+	reportMaybesInPropertyPhpDocTypes: true
+
 	# Report an array key that is neither an int nor a string, such as a bool, float, or null, which PHP casts implicitly.
 	# https://phpstan.org/config-reference#reportnonintstringarraykey
 	reportNonIntStringArrayKey: true
