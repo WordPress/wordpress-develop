@@ -3,7 +3,7 @@
 /**
  * @group xmlrpc
  */
-class Tests_XMLRPC_mt_getRecentPostTitles extends WP_XMLRPC_UnitTestCase {
+class Xmlrpc_Mt_GetRecentPostTitles_Test extends WP_XMLRPC_UnitTestCase {
 
 	public function test_invalid_username_password() {
 		$result = $this->myxmlrpcserver->mt_getRecentPostTitles( array( 1, 'username', 'password' ) );
