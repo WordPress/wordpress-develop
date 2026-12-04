@@ -6251,11 +6251,7 @@ function _wp_escape_html_for_mysql_charset( string $mysql_charset, string $html_
 
 	// Replace four-byte UTF-8 code points.
 	$replacement_range = array( 0x10000, 0x10FFFF, 0, 0x1FFFFF );
-
-	$previous_substitute_character = mb_substitute_character();
-	mb_substitute_character( 0xFFFD );
-	$transformed = mb_encode_numericentity( $html_in_utf8, $replacement_range, 'UTF-8', true );
-	mb_substitute_character( $previous_substitute_character );
+	$transformed       = mb_encode_numericentity( $html_in_utf8, $replacement_range, 'UTF-8', true );
 
 	return $transformed;
 }
