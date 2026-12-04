@@ -7,7 +7,7 @@
  *
  * @covers ::wp_is_ini_value_changeable
  */
-class Tests_Load_wpIsIniValueChangeable extends WP_UnitTestCase {
+class Load_WpIsIniValueChangeable_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests the determining of the changeability of a PHP ini value.

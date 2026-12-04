@@ -7,7 +7,7 @@
  *
  * @covers ::wp_is_jsonp_request
  */
-class Tests_Load_WpIsJsonpRequest extends WP_UnitTestCase {
+class Load_WpIsJsonpRequest_Test extends WP_UnitTestCase {
 
 	/**
 	 * Whether $_GET['_jsonp'] was set before the test.

@@ -7,7 +7,7 @@
  *
  * @covers ::wp_convert_hr_to_bytes
  */
-class Tests_Load_wpConvertHrToBytes extends WP_UnitTestCase {
+class Load_WpConvertHrToBytes_Test extends WP_UnitTestCase {
 	/**
 	 * Tests converting (PHP ini) byte values to integer byte values.
 	 *

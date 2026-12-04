@@ -7,7 +7,7 @@
  *
  * @covers ::wp_is_xml_request
  */
-class Tests_Load_WpIsXmlRequest extends WP_UnitTestCase {
+class Load_WpIsXmlRequest_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original HTTP_ACCEPT value.

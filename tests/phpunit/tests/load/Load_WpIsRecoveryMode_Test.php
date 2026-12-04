@@ -8,7 +8,7 @@
  *
  * @covers ::wp_is_recovery_mode
  */
-class Tests_Load_WpIsRecoveryMode extends WP_UnitTestCase {
+class Load_WpIsRecoveryMode_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original recovery mode is_active property.

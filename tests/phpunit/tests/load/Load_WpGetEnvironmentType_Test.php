@@ -7,7 +7,7 @@
  *
  * @covers ::wp_get_environment_type
  */
-class Tests_Load_WpGetEnvironmentType extends WP_UnitTestCase {
+class Load_WpGetEnvironmentType_Test extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();

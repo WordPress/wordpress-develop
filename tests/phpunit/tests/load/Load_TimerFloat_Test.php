@@ -7,7 +7,7 @@
  *
  * @covers ::timer_float
  */
-class Tests_Load_TimerFloat extends WP_UnitTestCase {
+class Load_TimerFloat_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original $_SERVER['REQUEST_TIME_FLOAT'] value.

@@ -7,7 +7,7 @@
  *
  * @covers ::wp_get_server_protocol
  */
-class Tests_Load_WpGetServerProtocol extends WP_UnitTestCase {
+class Load_WpGetServerProtocol_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original SERVER_PROTOCOL value.

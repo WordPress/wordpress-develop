@@ -7,7 +7,7 @@
  *
  * @covers ::wp_is_file_mod_allowed
  */
-class Tests_Load_WpIsFileModAllowed extends WP_UnitTestCase {
+class Load_WpIsFileModAllowed_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819
