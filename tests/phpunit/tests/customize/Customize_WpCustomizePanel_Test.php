@@ -5,7 +5,7 @@
  *
  * @group customize
  */
-class Tests_WP_Customize_Panel extends WP_UnitTestCase {
+class Customize_WpCustomizePanel_Test extends WP_UnitTestCase {
 
 	/**
 	 * ID of the administrator user.
