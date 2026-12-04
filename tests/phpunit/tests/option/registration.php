@@ -58,6 +58,100 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A setting has no validate callback unless it is registered with one.
+	 *
+	 * @ticket 64616
+	 * @ticket 66900
+	 *
+	 * @covers ::register_setting
+	 */
+	public function test_register_without_validate_callback() {
+		register_setting( 'test_group', 'test_no_validate_callback' );
+
+		$this->assertNull( get_registered_settings()['test_no_validate_callback']['validate_callback'] );
+	}
+
+	/**
+	 * The validate callback is kept with the registered setting, and saving the option does not call it.
+	 *
+	 * @ticket 64616
+	 * @ticket 66900
+	 *
+	 * @covers ::register_setting
+	 * @covers ::get_registered_settings
+	 */
+	public function test_register_with_validate_callback() {
+		$calls    = 0;
+		$callback = static function () use ( &$calls ) {
+			++$calls;
+			return new WP_Error( 'test_invalid', 'Invalid.' );
+		};
+
+		register_setting(
+			'test_group',
+			'test_validate_callback',
+			array(
+				'validate_callback' => $callback,
+			)
+		);
+		update_option( 'test_validate_callback', 'value' );
+
+		$this->assertSame( $callback, get_registered_settings()['test_validate_callback']['validate_callback'], 'The callback should be kept with the setting.' );
+		$this->assertSame( 'value', get_option( 'test_validate_callback' ), 'update_option() should save the value.' );
+		$this->assertSame( 0, $calls, 'update_option() should not call the callback.' );
+	}
+
+	/**
+	 * Registering a setting again without a validate callback keeps the callback it was registered with.
+	 *
+	 * @ticket 64616
+	 * @ticket 66900
+	 *
+	 * @covers ::register_setting
+	 */
+	public function test_register_again_without_validate_callback_keeps_it() {
+		register_setting( 'test_group', 'test_validate_callback_kept', array( 'validate_callback' => '__return_true' ) );
+		register_setting( 'test_group', 'test_validate_callback_kept', array( 'type' => 'integer' ) );
+
+		$registered = get_registered_settings()['test_validate_callback_kept'];
+
+		$this->assertSame( '__return_true', $registered['validate_callback'], 'The callback should be kept.' );
+		$this->assertSame( 'integer', $registered['type'], 'The other arguments should be replaced.' );
+	}
+
+	/**
+	 * Registering a setting again with a validate callback replaces the callback it was registered with.
+	 *
+	 * @ticket 64616
+	 * @ticket 66900
+	 *
+	 * @covers ::register_setting
+	 */
+	public function test_register_again_with_validate_callback_replaces_it() {
+		register_setting( 'test_group', 'test_validate_callback_replaced', array( 'validate_callback' => '__return_true' ) );
+		register_setting( 'test_group', 'test_validate_callback_replaced', array( 'validate_callback' => '__return_false' ) );
+
+		$this->assertSame( '__return_false', get_registered_settings()['test_validate_callback_replaced']['validate_callback'] );
+	}
+
+	/**
+	 * A setting registered again after it was unregistered has no validate callback unless it is given one.
+	 *
+	 * @ticket 64616
+	 * @ticket 66900
+	 *
+	 * @covers ::register_setting
+	 * @covers ::unregister_setting
+	 */
+	public function test_register_after_unregister_has_no_validate_callback() {
+		register_setting( 'test_group', 'test_validate_callback_unregistered', array( 'validate_callback' => '__return_true' ) );
+		unregister_setting( 'test_group', 'test_validate_callback_unregistered' );
+		register_setting( 'test_group', 'test_validate_callback_unregistered' );
+
+		$this->assertNull( get_registered_settings()['test_validate_callback_unregistered']['validate_callback'] );
+	}
+
+	/**
 	 * @ticket 38176
 	 *
 	 * @covers ::register_setting
