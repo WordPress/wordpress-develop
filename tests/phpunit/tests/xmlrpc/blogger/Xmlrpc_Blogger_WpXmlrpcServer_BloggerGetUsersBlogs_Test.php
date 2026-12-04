@@ -4,7 +4,7 @@
  * @group xmlrpc
  * @group user
  */
-class Xmlrpc_Blogger_GetUsersBlogs_Test extends WP_XMLRPC_UnitTestCase {
+class Xmlrpc_Blogger_WpXmlrpcServer_BloggerGetUsersBlogs_Test extends WP_XMLRPC_UnitTestCase {
 
 	/**
 	 * @ticket 65536
