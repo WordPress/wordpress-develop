@@ -3218,11 +3218,116 @@ class Tests_Comment extends WP_UnitTestCase {
 		$this->assertSame( $commentdata['comment_content'], $approved_data['comment_content'] );
 	}
 
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_insert_comment
+	 * @covers ::wp_update_comment
+	 */
+	public function test_comment_on_latin1_columns_is_stored_unchanged(): void {
+		global $wpdb;
+
+		if ( 'utf8mb4' !== $wpdb->get_col_charset( $wpdb->comments, 'comment_author' )
+			|| 'utf8mb4' !== $wpdb->get_col_charset( $wpdb->comments, 'comment_content' )
+		) {
+			$this->markTestSkipped( 'This test requires utf8mb4 comment author and content columns.' );
+		}
+
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_latin1_for_comment_fields' ), 10, 3 );
+
+		$comment_id = wp_insert_comment(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'comment_author'  => 'José 😀',
+				'comment_content' => 'Café 😀',
+			)
+		);
+
+		$this->assertIsInt( $comment_id, 'Expected wp_insert_comment() to return the new comment ID.' );
+
+		$comment = get_comment( $comment_id );
+
+		$this->assertSame( 'José 😀', $comment->comment_author );
+		$this->assertSame( 'Café 😀', $comment->comment_content );
+
+		$result = wp_update_comment(
+			array(
+				'comment_ID'    => $comment_id,
+				'comment_karma' => 1,
+			)
+		);
+
+		$this->assertSame( 1, $result );
+		$this->assertSame( 'José 😀', get_comment( $comment_id )->comment_author, 'Expected wp_update_comment() to leave the author unchanged.' );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::check_comment
+	 * @covers ::comment_exists
+	 * @covers ::wp_allow_comment
+	 */
+	public function test_lookups_on_latin1_columns_find_existing_comment(): void {
+		update_option( 'comment_previously_approved', '1' );
+
+		$author  = 'José';
+		$email   = 'jose@example.org';
+		$content = 'Hello.';
+		$date    = '2014-05-06 12:00:00';
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => self::$post_id,
+				'comment_author'       => $author,
+				'comment_author_email' => $email,
+				'comment_content'      => $content,
+				'comment_date'         => $date,
+				'comment_approved'     => 1,
+			)
+		);
+
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_latin1_for_comment_fields' ), 10, 3 );
+
+		$this->assertTrue(
+			check_comment( $author, $email, '', 'Another comment.', '', '', 'comment' ),
+			'Expected check_comment() to recognize the previously approved author.'
+		);
+		$this->assertSame(
+			(string) self::$post_id,
+			comment_exists( $author, $date ),
+			'Expected comment_exists() to find the existing comment.'
+		);
+
+		$result = wp_allow_comment(
+			array(
+				'comment_post_ID'      => self::$post_id,
+				'comment_parent'       => 0,
+				'comment_author'       => $author,
+				'comment_author_email' => $email,
+				'comment_content'      => $content,
+			),
+			true
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'comment_duplicate', $result->get_error_code() );
+	}
+
 	public function filter_pre_get_col_charset_utf8mb3_for_comment_fields( $charset, $table, $column ) {
 		global $wpdb;
 
 		if ( $wpdb->comments === $table && in_array( $column, array( 'comment_author', 'comment_content' ), true ) ) {
 			return 'utf8mb3';
+		}
+
+		return $charset;
+	}
+
+	public function filter_pre_get_col_charset_latin1_for_comment_fields( $charset, $table, $column ) {
+		global $wpdb;
+
+		if ( $wpdb->comments === $table && in_array( $column, array( 'comment_author', 'comment_content' ), true ) ) {
+			return 'latin1';
 		}
 
 		return $charset;

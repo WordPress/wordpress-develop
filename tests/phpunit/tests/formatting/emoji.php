@@ -456,6 +456,38 @@ class Tests_Formatting_Emoji extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::_wp_escape_html_for_mysql_charset
+	 *
+	 * @dataProvider data_escape_html_for_mysql_charset
+	 *
+	 * @param string $charset  MySQL charset name.
+	 * @param string $input    Input bytes.
+	 * @param string $expected Expected output.
+	 */
+	public function test_escape_html_for_mysql_charset( $charset, $input, $expected ): void {
+		$this->assertSame( $expected, _wp_escape_html_for_mysql_charset( $charset, $input ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ string, string, string }>
+	 */
+	public static function data_escape_html_for_mysql_charset(): array {
+		return array(
+			'latin1, four-byte character'  => array( 'latin1', '🅰', '🅰' ),
+			'latin1, invalid UTF-8 byte'   => array( 'latin1', "\xC0", "\xC0" ),
+			'latin1, U+00C0 as UTF-8'      => array( 'latin1', "\xC3\x80", "\xC3\x80" ),
+			'utf8mb3, four-byte character' => array( 'utf8mb3', '🅰', '&#x1F170;' ),
+			'utf8mb4, four-byte character' => array( 'utf8mb4', '🅰', '🅰' ),
+			'utf8mb3, invalid UTF-8 byte'  => array( 'utf8mb3', "\xC0", "\u{FFFD}" ),
+			'utf8mb4, invalid UTF-8 byte'  => array( 'utf8mb4', "\xC0", "\u{FFFD}" ),
+		);
+	}
+
 	public function filter_pre_get_col_charset_utf8mb3_for_legacy_field( $charset, $table, $column ) {
 		return 'legacy_field' === $column ? 'utf8mb3' : 'utf8mb4';
 	}

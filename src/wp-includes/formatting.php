@@ -6197,9 +6197,10 @@ function wp_encode_emoji( $content ) {
  * Escapes a UTF-8-encoded HTML document for a given MySQL charset, replacing
  * unrepresentable characters with their character-reference equivalents.
  *
- * Because WordPress only supports charsets compatible in the ASCII range,
- * this function will return a common denominator for unrecognized encodings
- * as the ASCII-safe escaping of the input HTML.
+ * For `utf8`, `utf8mb3`, and `utf8mb4`, this function replaces invalid UTF-8
+ * sequences with the replacement character (U+FFFD). For `utf8` and `utf8mb3`,
+ * it also converts four-byte characters to numeric character references.
+ * For all other charset names, it returns the input unchanged.
  *
  * In the future this function may perform conversion differently in certain
  * cases, as not all content may be safely transformed; specifically, there
@@ -6208,22 +6209,19 @@ function wp_encode_emoji( $content ) {
  *
  * Example:
  *
- *     '&#x1F170;' === _wp_escape_html_for_mysql_charset( 'latin1', '🅰' );
  *     '&#x1F170;' === _wp_escape_html_for_mysql_charset( 'utf8mb3', '🅰' );
  *     '🅰'        === _wp_escape_html_for_mysql_charset( 'utf8mb4', '🅰' );
+ *     '🅰'        === _wp_escape_html_for_mysql_charset( 'latin1', '🅰' );
  *
- * Because invalid byte spans are not generally safe for database storage, this
- * function will replace those spans with an appropriate substitution character.
+ * Invalid byte spans are not generally safe for storage in a UTF-8
+ * column, so this function substitutes those spans with the replacement
+ * character (U+FFFD).
  *
  * Example:
  *
  *     '�'        === _wp_escape_html_for_mysql_charset( 'utf8mb4', "\xC0" );
  *     '�'        === _wp_escape_html_for_mysql_charset( 'utf8mb3', "\xC0" );
- *
- *     // Input HTML must be UTF-8; convert into UTF-8 first if not.
- *     '&#xFFFD;' === _wp_escape_html_for_mysql_charset( 'latin1', "\xC0" );
- *     'À'        === _wp_escape_html_for_mysql_charset( 'latin1', "\u{C0}" );
- *     'À'        === _wp_escape_html_for_mysql_charset( 'latin1', "\xC3\x80" );
+ *     "\xC0"     === _wp_escape_html_for_mysql_charset( 'latin1', "\xC0" );
  *
  * Future improvement would scan through the HTML using the HTML API and make
  * semantic substitutions where appropriate. For example, JavaScript, JSON,
@@ -6237,20 +6235,23 @@ function wp_encode_emoji( $content ) {
  * @ignore
  *
  * @param string $mysql_charset Convert into this encoding, according to MySQL charset names.
- * @param string $html_in_utf8  Convert this HTML.
- * @return string Transformed input safe for storing in a MySQL column of the given charset.
+ * @param string $html_in_utf8  Convert this HTML. UTF-8 for the `utf8`, `utf8mb3`, and `utf8mb4`
+ *                              charsets; any bytes for other charsets, which are returned unchanged.
+ * @return string The processed HTML for the three UTF-8 charsets, or the original input for any other charset.
  */
 function _wp_escape_html_for_mysql_charset( string $mysql_charset, string $html_in_utf8 ): string {
+	if ( ! in_array( $mysql_charset, array( 'utf8', 'utf8mb3', 'utf8mb4' ), true ) ) {
+		return $html_in_utf8;
+	}
+
 	$html_in_utf8 = wp_scrub_utf8( $html_in_utf8 );
 
 	if ( 'utf8mb4' === $mysql_charset ) {
 		return $html_in_utf8;
 	}
 
-	$is_utf8mb3        = 'utf8' === $mysql_charset || 'utf8mb3' === $mysql_charset;
-	$replacement_range = $is_utf8mb3
-		? array( 0x10000, 0x10FFFF, 0, 0x1FFFFF ) // Replace four-byte UTF-8 code points.
-		: array( 0x80, 0x10FFFF, 0, 0x1FFFFF );   // Replace all multi-byte UTF-8 code points.
+	// Replace four-byte UTF-8 code points.
+	$replacement_range = array( 0x10000, 0x10FFFF, 0, 0x1FFFFF );
 
 	$previous_substitute_character = mb_substitute_character();
 	mb_substitute_character( 0xFFFD );
