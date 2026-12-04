@@ -4,7 +4,7 @@
  * @group xmlrpc
  * @requires function imagejpeg
  */
-class Xmlrpc_Wp_WpXmlrpcServer_WpUploadFile_Test extends WP_XMLRPC_UnitTestCase {
+class Xmlrpc_Wp_WpXmlrpcServer_MwNewMediaObject_Test extends WP_XMLRPC_UnitTestCase {
 
 	public function tear_down() {
 		$this->remove_added_uploads();
