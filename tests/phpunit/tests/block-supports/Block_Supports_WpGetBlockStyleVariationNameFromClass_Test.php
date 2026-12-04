@@ -5,7 +5,7 @@
  *
  * @covers ::wp_get_block_style_variation_name_from_class
  */
-class Tests_Block_Supports_WpGetBlockStyleVariationNameFromClass extends WP_UnitTestCase {
+class Block_Supports_WpGetBlockStyleVariationNameFromClass_Test extends WP_UnitTestCase {
 	/**
 	 * Tests variation names are extracted correctly from a CSS class string.
 	 *
