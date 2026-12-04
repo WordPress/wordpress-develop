@@ -10,7 +10,7 @@
  * @covers WP_Block_Pattern_Categories_Registry::is_registered
  */
 
-class Block_Pattern_WpBlockPatternCategoriesRegistry_Test extends WP_UnitTestCase {
+class Block_Pattern_WpBlockPatternCategoriesRegistry_IsRegistered_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 63957
