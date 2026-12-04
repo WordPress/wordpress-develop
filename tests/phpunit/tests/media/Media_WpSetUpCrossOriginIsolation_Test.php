@@ -6,7 +6,7 @@
  * @group media
  * @covers ::wp_set_up_cross_origin_isolation
  */
-class Tests_Media_wpMediaNewCrossOriginIsolation extends WP_UnitTestCase {
+class Media_WpSetUpCrossOriginIsolation_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original HTTP_USER_AGENT value.

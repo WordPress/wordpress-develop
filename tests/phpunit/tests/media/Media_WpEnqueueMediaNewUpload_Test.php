@@ -6,7 +6,7 @@
  * @group media
  * @covers ::wp_enqueue_media_new_upload
  */
-class Tests_Media_wpEnqueueMediaNewUpload extends WP_UnitTestCase {
+class Media_WpEnqueueMediaNewUpload_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original HTTP_HOST value.

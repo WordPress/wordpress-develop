@@ -6,7 +6,7 @@
  * @group media
  * @covers ::wp_is_document_isolation_policy_supported
  */
-class Tests_Media_wpIsDocumentIsolationPolicySupported extends WP_UnitTestCase {
+class Media_WpIsDocumentIsolationPolicySupported_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original HTTP_USER_AGENT value.

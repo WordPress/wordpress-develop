@@ -7,7 +7,7 @@
  *
  * @covers ::wp_mediaelement_fallback
  */
-class Tests_Media_WpMediaelementFallback extends WP_UnitTestCase {
+class Media_WpMediaelementFallback_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

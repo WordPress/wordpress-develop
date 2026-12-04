@@ -5,7 +5,7 @@
  *
  * @covers ::wp_filter_oembed_iframe_title_attribute
  */
-class Tests_oEmbed_wpFilterOembedIframeTitleAttribute extends WP_UnitTestCase {
+class Oembed_WpFilterOembedIframeTitleAttribute_Test extends WP_UnitTestCase {
 
 	/**
 	 * @dataProvider data_oembed_iframe_title_attribute

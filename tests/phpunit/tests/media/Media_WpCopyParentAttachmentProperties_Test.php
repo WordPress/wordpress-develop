@@ -6,7 +6,7 @@
  * @group media
  * @covers ::wp_copy_parent_attachment_properties
  */
-class Tests_Media_wpCopyParentAttachmentProperties extends WP_UnitTestCase {
+class Media_WpCopyParentAttachmentProperties_Test extends WP_UnitTestCase {
 
 	public function tear_down() {
 		$this->remove_added_uploads();
