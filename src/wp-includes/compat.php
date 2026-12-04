@@ -399,7 +399,7 @@ if ( ! function_exists( 'mb_encode_numericentity' ) ) :
 		if ( isset( $encoding ) && 'UTF-8' !== $encoding ) {
 			wp_trigger_error(
 				__FUNCTION__,
-				'Only UTF-8 is supported in the wp_encode_numericentity() polyfill; treating as UTF-8.',
+				'Only UTF-8 is supported in the mb_encode_numericentity() polyfill; treating as UTF-8.',
 				E_USER_WARNING
 			);
 		}
