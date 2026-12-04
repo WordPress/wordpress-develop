@@ -7,7 +7,7 @@
  *
  * @covers ::wp_is_site_protected_by_basic_auth
  */
-class Tests_Load_WpIsSiteProtectedByBasicAuth extends WP_UnitTestCase {
+class Load_WpIsSiteProtectedByBasicAuth_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original PHP_AUTH_USER value, or null if unset.

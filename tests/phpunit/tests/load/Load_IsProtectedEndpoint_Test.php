@@ -7,7 +7,7 @@
  *
  * @covers ::is_protected_endpoint
  */
-class Tests_Load_IsProtectedEndpoint extends WP_UnitTestCase {
+class Load_IsProtectedEndpoint_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original $pagenow value.

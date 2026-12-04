@@ -8,7 +8,7 @@
  *
  * @covers ::wp_get_active_and_valid_themes
  */
-class Tests_Load_WpGetActiveAndValidThemes extends WP_UnitTestCase {
+class Load_WpGetActiveAndValidThemes_Test extends WP_UnitTestCase {
 
 	const TEST_SESSION_ID = 'test_active_valid_themes_session';
 

@@ -12,7 +12,7 @@
  *
  * @covers ::wp_debug_mode
  */
-class Tests_WP_Debug_Mode extends WP_UnitTestCase {
+class Load_WpDebugMode_Test extends WP_UnitTestCase {
 	/**
 	 * Original error_reporting level.
 	 *

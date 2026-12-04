@@ -8,7 +8,7 @@
  *
  * @covers ::wp_skip_paused_plugins
  */
-class Tests_Load_WpSkipPausedPlugins extends WP_UnitTestCase {
+class Load_WpSkipPausedPlugins_Test extends WP_UnitTestCase {
 
 	const TEST_SESSION_ID = 'test_skip_paused_plugins_session';
 

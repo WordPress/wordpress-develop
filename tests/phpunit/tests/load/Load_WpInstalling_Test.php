@@ -7,7 +7,7 @@
  *
  * @covers ::wp_installing
  */
-class Tests_Load_WpInstalling extends WP_UnitTestCase {
+class Load_WpInstalling_Test extends WP_UnitTestCase {
 
 	public function tear_down() {
 		/*

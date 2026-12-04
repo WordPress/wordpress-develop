@@ -7,7 +7,7 @@
  *
  * @covers ::wp_start_scraping_edited_file_errors
  */
-class Tests_Load_WpStartScrapingEditedFileErrors extends WP_UnitTestCase {
+class Load_WpStartScrapingEditedFileErrors_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original $_REQUEST scrape values.

@@ -7,7 +7,7 @@
  *
  * @covers ::is_protected_ajax_action
  */
-class Tests_Load_IsProtectedAjaxAction extends WP_UnitTestCase {
+class Load_IsProtectedAjaxAction_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original $_REQUEST['action'] value.

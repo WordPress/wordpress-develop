@@ -7,7 +7,7 @@
  *
  * @covers ::wp_finalize_scraping_edited_file_errors
  */
-class Tests_Load_WpFinalizeScrapingEditedFileErrors extends WP_UnitTestCase {
+class Load_WpFinalizeScrapingEditedFileErrors_Test extends WP_UnitTestCase {
 
 	public function tear_down() {
 		// Don't leave the error from test_ignores_non_fatal_errors() for later tests.

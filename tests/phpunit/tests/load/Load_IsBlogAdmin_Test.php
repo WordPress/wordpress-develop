@@ -7,7 +7,7 @@
  *
  * @covers ::is_blog_admin
  */
-class Tests_Load_IsBlogAdmin extends WP_UnitTestCase {
+class Load_IsBlogAdmin_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

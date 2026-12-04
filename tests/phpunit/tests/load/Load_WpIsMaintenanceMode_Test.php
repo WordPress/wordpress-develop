@@ -7,7 +7,7 @@
  *
  * @covers ::wp_is_maintenance_mode
  */
-class Tests_Load_WpIsMaintenanceMode extends WP_UnitTestCase {
+class Load_WpIsMaintenanceMode_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original $upgrading global.

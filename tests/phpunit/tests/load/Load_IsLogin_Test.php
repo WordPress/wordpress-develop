@@ -7,7 +7,7 @@
  *
  * @covers ::is_login
  */
-class Tests_Load_IsLogin extends WP_UnitTestCase {
+class Load_IsLogin_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original $_SERVER['SCRIPT_NAME'].

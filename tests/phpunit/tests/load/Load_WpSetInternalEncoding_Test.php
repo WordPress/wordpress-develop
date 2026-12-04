@@ -7,7 +7,7 @@
  *
  * @covers ::wp_set_internal_encoding
  */
-class Tests_Load_WpSetInternalEncoding extends WP_UnitTestCase {
+class Load_WpSetInternalEncoding_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original mb_internal_encoding value.

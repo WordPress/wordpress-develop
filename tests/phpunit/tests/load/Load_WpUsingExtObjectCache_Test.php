@@ -7,7 +7,7 @@
  *
  * @covers ::wp_using_ext_object_cache
  */
-class Tests_Load_WpUsingExtObjectCache extends WP_UnitTestCase {
+class Load_WpUsingExtObjectCache_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original external object cache flag.

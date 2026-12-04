@@ -7,7 +7,7 @@
  *
  * @covers ::wp_magic_quotes
  */
-class Tests_Load_WpMagicQuotes extends WP_UnitTestCase {
+class Load_WpMagicQuotes_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original $_GET value.

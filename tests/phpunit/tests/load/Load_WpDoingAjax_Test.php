@@ -7,7 +7,7 @@
  *
  * @covers ::wp_doing_ajax
  */
-class Tests_Load_WpDoingAjax extends WP_UnitTestCase {
+class Load_WpDoingAjax_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

@@ -7,7 +7,7 @@
  *
  * @covers ::wp_is_json_request
  */
-class Tests_Load_WpIsJsonRequest extends WP_UnitTestCase {
+class Load_WpIsJsonRequest_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original HTTP_ACCEPT value.

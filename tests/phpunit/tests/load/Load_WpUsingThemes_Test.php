@@ -7,7 +7,7 @@
  *
  * @covers ::wp_using_themes
  */
-class Tests_Load_WpUsingThemes extends WP_UnitTestCase {
+class Load_WpUsingThemes_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819
