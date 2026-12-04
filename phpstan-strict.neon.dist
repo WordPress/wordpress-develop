@@ -62,6 +62,11 @@ parameters:
 	# https://phpstan.org/config-reference#checktoowideparameteroutinprotectedandpublicmethods
 	checkTooWideParameterOutInProtectedAndPublicMethods: true
 
+	# Report an exception in the `@throws` of a method that the method never throws, also for a public or protected
+	# method that can be overridden, which the level only checks for private and final methods.
+	# https://phpstan.org/config-reference#checktoowidethrowtypesinprotectedandpublicmethods
+	checkTooWideThrowTypesInProtectedAndPublicMethods: true
+
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
 	# would be discarded by every run of the other analysis.
