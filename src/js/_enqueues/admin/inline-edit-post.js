@@ -496,7 +496,7 @@ window.wp = window.wp || {};
 	 *                   Enter on a focused field.
 	 */
 	save : function(id) {
-		var params, fields, page = $('.post_status_page').val() || '';
+		var params, fields, wasChecked, page = $('.post_status_page').val() || '';
 
 		if ( typeof(id) === 'object' ) {
 			id = this.getId(id);
@@ -515,6 +515,9 @@ window.wp = window.wp || {};
 		fields = $('#edit-'+id).find(':input').serialize();
 		params = fields + '&' + $.param(params);
 
+		// Remember whether the row was selected, as the row is replaced after saving.
+		wasChecked = $( inlineEditPost.what + id ).find( '.check-column input[type="checkbox"]' ).prop( 'checked' );
+
 		// Make Ajax request.
 		$.post( ajaxurl, params,
 			function(r) {
@@ -527,6 +530,10 @@ window.wp = window.wp || {};
 					if ( -1 !== r.indexOf( '<tr' ) ) {
 						$(inlineEditPost.what+id).siblings('tr.hidden').addBack().remove();
 						$('#edit-'+id).before(r).remove();
+
+						// Restore the selected state of the row checkbox.
+						$( inlineEditPost.what + id ).find( '.check-column input[type="checkbox"]' ).prop( 'checked', wasChecked );
+
 						$( inlineEditPost.what + id ).hide().fadeIn( 400, function() {
 							// Move focus back to the Quick Edit button. $( this ) is the row being animated.
 							$( this ).find( '.editinline' )
