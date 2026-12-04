@@ -3,7 +3,7 @@
  * @group dependencies
  * @group scripts
  */
-class Tests_Dependencies_wpLocalizeScript extends WP_UnitTestCase {
+class Dependencies_WpLocalizeScript_Test extends WP_UnitTestCase {
 	/**
 	 * @var WP_Scripts
 	 */
