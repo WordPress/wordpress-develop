@@ -48,6 +48,10 @@ parameters:
 	# https://phpstan.org/config-reference#checkexplicitmixedmissingreturn
 	checkExplicitMixedMissingReturn: true
 
+	# Report a reference to a built-in PHP class whose name is not written in its declared case.
+	# https://phpstan.org/config-reference#checkinternalclasscasesensitivity
+	checkInternalClassCaseSensitivity: true
+
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
 	# would be discarded by every run of the other analysis.
