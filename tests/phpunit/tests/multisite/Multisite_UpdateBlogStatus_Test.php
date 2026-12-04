@@ -7,7 +7,7 @@
  *
  * @covers ::update_blog_status
  */
-class Tests_Multisite_UpdateBlogStatus extends WP_UnitTestCase {
+class Multisite_UpdateBlogStatus_Test extends WP_UnitTestCase {
 
 	/**
 	 * Updating a field returns the same value that was passed.
