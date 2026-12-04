@@ -3,7 +3,7 @@
 /**
  * @group import
  */
-class Tests_Import_Import extends WP_UnitTestCase {
+class Import_GetImporters_Test extends WP_UnitTestCase {
 	/**
 	 * @covers ::get_importers
 	 */
