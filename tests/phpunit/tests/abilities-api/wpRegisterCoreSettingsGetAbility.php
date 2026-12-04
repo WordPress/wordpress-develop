@@ -133,6 +133,39 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	}
 
 	/**
+	 * The WordPress address and the administration email address, marked read only, keep their
+	 * names and schemas, and the `readonly` marker is not part of their schemas.
+	 *
+	 * @ticket 66899
+	 *
+	 * @since 7.3.0
+	 *
+	 * @group ms-excluded
+	 */
+	public function test_core_settings_get_describes_the_read_only_core_settings(): void {
+		$properties = wp_get_ability( 'core/settings-get' )->get_output_schema()['properties'];
+
+		$this->assertSame(
+			array(
+				'type'        => 'string',
+				'description' => 'The URL where WordPress core files are served. May differ from the public site URL.',
+				'format'      => 'uri',
+			),
+			$properties['url'],
+			'The WordPress address should keep its schema.'
+		);
+		$this->assertSame(
+			array(
+				'type'        => 'string',
+				'description' => 'This address is used for admin purposes, like new user notification.',
+				'format'      => 'email',
+			),
+			$properties['email'],
+			'The administration email address should keep its schema.'
+		);
+	}
+
+	/**
 	 * A setting exposed with `show_in_abilities => true` reuses its REST API name and schema,
 	 * while an array is used instead of the REST API arguments.
 	 *
@@ -350,6 +383,41 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 		$result = $ability->execute( array( 'fields' => array( 'core_settings_get_ability_test_option' ) ) );
 
 		$this->assertSame( array( 'core_settings_get_ability_test_option' => 7 ), $result, 'A custom setting should be returned with its typed value.' );
+	}
+
+	/**
+	 * A setting marked read only in its `show_in_abilities` array can still be read.
+	 *
+	 * @ticket 66844
+	 * @since 7.3.0
+	 */
+	public function test_core_settings_get_exposes_a_read_only_setting(): void {
+		$option = 'core_settings_get_ability_read_only_test_option';
+
+		register_setting(
+			'general',
+			$option,
+			array(
+				'type'              => 'string',
+				'show_in_abilities' => array(
+					'name'     => 'read_only_test_setting',
+					'readonly' => true,
+				),
+			)
+		);
+		update_option( $option, 'value' );
+
+		try {
+			$this->register_ability();
+			$this->become_admin();
+
+			$result = wp_get_ability( 'core/settings-get' )->execute( array( 'fields' => array( 'read_only_test_setting' ) ) );
+		} finally {
+			unregister_setting( 'general', $option );
+			$this->register_ability();
+		}
+
+		$this->assertSame( array( 'read_only_test_setting' => 'value' ), $result, 'A read only setting should be returned under its exposed name.' );
 	}
 
 	/**

@@ -2741,6 +2741,7 @@ function set_site_transient( $transient, $value, $expiration = 0 ) {
  * @since 6.0.1 The `show_on_front`, `page_on_front`, and `page_for_posts` options were added.
  * @since 7.2.0 The `wp_page_for_privacy_policy` option was registered, exposed as `page_for_privacy_policy`.
  * @since 7.2.0 Added `show_in_abilities` support for the exposed settings.
+ * @since 7.3.0 The `siteurl` and `admin_email` settings are read only through abilities.
  */
 function register_initial_settings() {
 	register_setting(
@@ -2782,7 +2783,13 @@ function register_initial_settings() {
 						'format' => 'uri',
 					),
 				),
-				'show_in_abilities' => true,
+				'show_in_abilities' => array(
+					'name'     => 'url',
+					'schema'   => array(
+						'format' => 'uri',
+					),
+					'readonly' => true,
+				),
 				'type'              => 'string',
 				'description'       => __( 'The URL where WordPress core files are served. May differ from the public site URL.' ),
 			)
@@ -2800,7 +2807,13 @@ function register_initial_settings() {
 						'format' => 'email',
 					),
 				),
-				'show_in_abilities' => true,
+				'show_in_abilities' => array(
+					'name'     => 'email',
+					'schema'   => array(
+						'format' => 'email',
+					),
+					'readonly' => true,
+				),
 				'type'              => 'string',
 				'description'       => __( 'This address is used for admin purposes, like new user notification.' ),
 			)
@@ -3049,7 +3062,7 @@ function _wp_register_initial_settings_for_abilities(): void {
  * @since 6.6.0 Added the `label` argument.
  * @since 7.2.0 Added the `show_in_abilities` argument.
  * @since 7.3.0 Settings exposed with the `show_in_abilities` argument can be updated through the Abilities API,
- *              unless their schema sets 'readonly' to true.
+ *              unless its array sets 'readonly' to true.
  *
  * @global array $new_allowed_options
  * @global array $wp_registered_settings
@@ -3074,16 +3087,13 @@ function _wp_register_initial_settings_for_abilities(): void {
  *                                            optionally be an array with a 'schema' key.
  *     @type bool|array    $show_in_abilities Whether this setting should be exposed through the Abilities API,
  *                                            where users who can manage options can read and update it.
- *                                            The WordPress address, the site address and the administration
- *                                            email address cannot be updated. The date format, the time format,
- *                                            the default category, what to show on the front page, and the
- *                                            default comment and ping statuses cannot be reset with a null value.
+ *                                            The date format, the time format, the default category, what to
+ *                                            show on the front page, and the default comment and ping statuses
+ *                                            cannot be reset with a null value.
  *                                            When true, it uses the same name and schema as `$show_in_rest`.
  *                                            It may also be an array with 'name' and 'schema' keys, used instead of
- *                                            `$show_in_rest` rather than merged with it.
- *                                            A setting whose schema sets 'readonly' to true can be read but
- *                                            not updated. Only 'readonly' at the top level of the schema
- *                                            counts, not inside the properties of an object setting.
+ *                                            `$show_in_rest` rather than merged with it, and a 'readonly' key
+ *                                            that, when true, lets abilities read the setting but not write it.
  *                                            Settings registered after abilities initialize are not exposed.
  *     @type mixed         $default           Default value when calling `get_option()`.
  * }
@@ -3313,7 +3323,9 @@ function unregister_setting( $option_group, $option_name, $deprecated = '' ) {
  *         @type bool|array    $show_in_abilities Whether this setting should be exposed through the Abilities API.
  *                                                When true, it uses the same name and schema as `$show_in_rest`.
  *                                                It may also be an array with 'name' and 'schema' keys, used
- *                                                instead of `$show_in_rest` rather than merged with it.
+ *                                                instead of `$show_in_rest` rather than merged with it, and a
+ *                                                'readonly' key that, when true, lets abilities read the setting
+ *                                                but not write it.
  *         @type mixed         $default           Default value when calling `get_option()`. Only present when the
  *                                                setting was registered with a default.
  *     }
