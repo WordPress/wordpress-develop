@@ -9,7 +9,7 @@
  *
  * @coversDefaultClass WP_Token_Map
  */
-class Tests_WpTokenMap extends WP_UnitTestCase {
+class Wp_Token_Map_Test extends WP_UnitTestCase {
 	/**
 	 * Number of unique HTML5 named character references, including
 	 * variations of a given name that don't require the trailing semicolon.
