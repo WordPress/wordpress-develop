@@ -8,7 +8,7 @@
  *
  * @covers ::wp_body_open
  */
-class Tests_General_WpBodyOpen extends WP_UnitTestCase {
+class General_WpBodyOpen_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that wp_body_open() triggers the action and outputs content from hooked callbacks.

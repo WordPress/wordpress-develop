@@ -7,7 +7,7 @@
  *
  * @covers ::delete_get_calendar_cache
  */
-class Tests_General_DeleteGetCalendarCache extends WP_UnitTestCase {
+class General_DeleteGetCalendarCache_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that delete_get_calendar_cache() clears the calendar cache.

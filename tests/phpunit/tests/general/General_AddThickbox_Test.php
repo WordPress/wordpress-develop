@@ -8,7 +8,7 @@
  *
  * @covers ::add_thickbox
  */
-class Tests_General_AddThickbox extends WP_UnitTestCase {
+class General_AddThickbox_Test extends WP_UnitTestCase {
 
 	protected $old_wp_scripts;
 	protected $old_wp_styles;

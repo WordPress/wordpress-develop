@@ -8,7 +8,7 @@
  *
  * @covers ::wp_get_tooltip_helper
  */
-class Tests_General_WpGetTooltipHelper extends WP_UnitTestCase {
+class General_WpGetTooltipHelper_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that empty or whitespace content returns an empty string.

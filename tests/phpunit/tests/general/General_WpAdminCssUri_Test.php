@@ -7,7 +7,7 @@
  *
  * @covers ::wp_admin_css_uri
  */
-class Tests_General_wpAdminCssUri extends WP_UnitTestCase {
+class General_WpAdminCssUri_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests wp_admin_css_uri() returns the admin stylesheet URI with version parameter.

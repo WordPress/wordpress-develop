@@ -8,7 +8,7 @@
  *
  * @covers ::bloginfo
  */
-class Tests_General_Bloginfo extends WP_UnitTestCase {
+class General_Bloginfo_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that bloginfo() displays the site name by default.

@@ -9,7 +9,7 @@
  *
  * @covers ::the_date_xml
  */
-class Tests_General_TheDateXml extends WP_UnitTestCase {
+class General_TheDateXml_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that the_date_xml() outputs the formatted date for the global post.

@@ -8,7 +8,7 @@
  *
  * @covers ::get_archives_link
  */
-class Tests_General_GetArchivesLink extends WP_UnitTestCase {
+class General_GetArchivesLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests the markup for each format.

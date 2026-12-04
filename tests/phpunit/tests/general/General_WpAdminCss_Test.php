@@ -8,7 +8,7 @@
  *
  * @covers ::wp_admin_css
  */
-class Tests_General_WpAdminCss extends WP_UnitTestCase {
+class General_WpAdminCss_Test extends WP_UnitTestCase {
 
 	private ?WP_Styles $original_wp_styles = null;
 

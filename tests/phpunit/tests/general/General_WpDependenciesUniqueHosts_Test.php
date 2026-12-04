@@ -8,7 +8,7 @@
  *
  * @covers ::wp_dependencies_unique_hosts
  */
-class Tests_General_WpDependenciesUniqueHosts extends WP_UnitTestCase {
+class General_WpDependenciesUniqueHosts_Test extends WP_UnitTestCase {
 
 	protected $old_wp_scripts;
 	protected $old_wp_styles;

@@ -8,7 +8,7 @@
  *
  * @covers ::wp_login_url
  */
-class Tests_General_WpLoginUrl extends WP_UnitTestCase {
+class General_WpLoginUrl_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that wp_login_url() returns the default login URL.

@@ -9,7 +9,7 @@
  *
  * @covers ::get_the_post_type_description
  */
-class Tests_General_GetThePostTypeDescription extends WP_UnitTestCase {
+class General_GetThePostTypeDescription_Test extends WP_UnitTestCase {
 
 	const POST_TYPE_WITH_DESC    = 'cpt_with_desc';
 	const POST_TYPE_WITHOUT_DESC = 'cpt_without_desc';

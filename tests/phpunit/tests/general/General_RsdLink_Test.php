@@ -8,7 +8,7 @@
  *
  * @covers ::rsd_link
  */
-class Tests_General_RsdLink extends WP_UnitTestCase {
+class General_RsdLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that rsd_link() outputs the expected EditURI link tag.

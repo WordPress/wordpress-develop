@@ -7,7 +7,7 @@
  *
  * @covers ::calendar_week_mod
  */
-class Tests_General_CalendarWeekMod extends WP_UnitTestCase {
+class General_CalendarWeekMod_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

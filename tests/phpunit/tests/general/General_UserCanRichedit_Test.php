@@ -8,7 +8,7 @@
  *
  * @covers ::user_can_richedit
  */
-class Tests_General_UserCanRichedit extends WP_UnitTestCase {
+class General_UserCanRichedit_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original $is_chrome global.

@@ -8,7 +8,7 @@
  *
  * @covers ::wp_login_form
  */
-class Tests_General_WpLoginForm extends WP_UnitTestCase {
+class General_WpLoginForm_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests returning the login form HTML when `echo` is false.

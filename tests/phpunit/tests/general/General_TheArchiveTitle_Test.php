@@ -8,7 +8,7 @@
  *
  * @covers ::the_archive_title
  */
-class Tests_General_TheArchiveTitle extends WP_UnitTestCase {
+class General_TheArchiveTitle_Test extends WP_UnitTestCase {
 
 	/**
 	 * Category ID.

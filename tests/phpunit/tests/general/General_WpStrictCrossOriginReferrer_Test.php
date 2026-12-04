@@ -8,7 +8,7 @@
  *
  * @covers ::wp_strict_cross_origin_referrer
  */
-class Tests_General_WpStrictCrossOriginReferrer extends WP_UnitTestCase {
+class General_WpStrictCrossOriginReferrer_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that wp_strict_cross_origin_referrer() outputs the expected meta tag.

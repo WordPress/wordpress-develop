@@ -8,7 +8,7 @@
  *
  * @covers ::post_type_archive_title
  */
-class Tests_General_PostTypeArchiveTitle extends WP_UnitTestCase {
+class General_PostTypeArchiveTitle_Test extends WP_UnitTestCase {
 
 	const POST_TYPE = 'wptests_pt';
 

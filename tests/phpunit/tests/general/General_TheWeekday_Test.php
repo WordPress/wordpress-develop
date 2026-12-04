@@ -9,7 +9,7 @@
  *
  * @covers ::the_weekday
  */
-class Tests_General_TheWeekday extends WP_UnitTestCase {
+class General_TheWeekday_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID.

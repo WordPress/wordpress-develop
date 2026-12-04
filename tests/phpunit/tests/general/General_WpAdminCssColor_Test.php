@@ -7,7 +7,7 @@
  *
  * @covers ::wp_admin_css_color
  */
-class Tests_General_wpAdminCssColor extends WP_UnitTestCase {
+class General_WpAdminCssColor_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original $_wp_admin_css_colors global.

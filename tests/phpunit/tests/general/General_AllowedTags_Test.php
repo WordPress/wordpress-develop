@@ -8,7 +8,7 @@
  *
  * @covers ::allowed_tags
  */
-class Tests_General_AllowedTags extends WP_UnitTestCase {
+class General_AllowedTags_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original allowed tags.
