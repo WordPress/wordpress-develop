@@ -613,8 +613,18 @@
 		 */
 		_mark_area : function() {
 			var visible = $( 'div.postbox:visible' ).length,
-				visibleSortables = $( '#dashboard-widgets .meta-box-sortables:visible, #post-body .meta-box-sortables:visible' ),
+				allSortables = $( '#dashboard-widgets .meta-box-sortables, #post-body .meta-box-sortables' ),
+				visibleSortables,
 				areAllVisibleSortablesEmpty = true;
+
+			/*
+			 * Reset the empty state before checking visibility. When meta box
+			 * reordering is disabled, empty containers are hidden with CSS, so
+			 * they would be skipped by the `:visible` check below and keep a
+			 * stale `empty-container` class after widgets are shown again.
+			 */
+			allSortables.removeClass( 'empty-container' );
+			visibleSortables = allSortables.filter( ':visible' );
 
 			visibleSortables.each( function() {
 				var t = $(this);
