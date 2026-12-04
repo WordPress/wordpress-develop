@@ -5,7 +5,7 @@
  * @group connectors
  * @covers ::_wp_connectors_get_connector_script_module_data
  */
-class Tests_Connectors_WpConnectorsGetConnectorScriptModuleData extends WP_UnitTestCase {
+class Connectors_WpConnectorsGetConnectorScriptModuleData_Test extends WP_UnitTestCase {
 
 	const CONNECTOR_ID             = 'wp_test_application_password_connector';
 	const CREDENTIALS_SETTING_NAME = 'connectors_test_remote_credentials';

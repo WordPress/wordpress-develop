@@ -5,7 +5,7 @@
  * @group connectors
  * @covers ::wp_connectors_sanitize_application_password_credentials
  */
-class Tests_Connectors_WpConnectorsSanitizeApplicationPasswordCredentials extends WP_UnitTestCase {
+class Connectors_WpConnectorsSanitizeApplicationPasswordCredentials_Test extends WP_UnitTestCase {
 
 	const CONNECTOR_ID             = 'wp_test_application_password_connector';
 	const CREDENTIALS_SETTING_NAME = 'connectors_test_remote_credentials';

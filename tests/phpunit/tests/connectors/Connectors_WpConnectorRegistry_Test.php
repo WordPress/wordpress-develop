@@ -8,7 +8,7 @@
  *
  * @phpstan-import-type Connector from WP_Connector_Registry
  */
-class Tests_Connectors_WpConnectorRegistry extends WP_UnitTestCase {
+class Connectors_WpConnectorRegistry_Test extends WP_UnitTestCase {
 
 	/**
 	 * Connector registry instance.
