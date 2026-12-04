@@ -141,7 +141,7 @@ function plugins_api( $action, $args = array() ) {
 
 		$query = array(
 			'action'  => $action,
-			'request' => $args,
+			'request' => (array) $args,
 		);
 
 		$url = 'http://api.wordpress.org/plugins/info/1.2/?' . http_build_query( $query, '', '&' );

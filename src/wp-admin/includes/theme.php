@@ -533,7 +533,7 @@ function themes_api( $action, $args = array() ) {
 	if ( ! $res ) {
 		$query = array(
 			'action'  => $action,
-			'request' => $args,
+			'request' => (array) $args,
 		);
 
 		$url = 'http://api.wordpress.org/themes/info/1.2/?' . http_build_query( $query, '', '&' );
