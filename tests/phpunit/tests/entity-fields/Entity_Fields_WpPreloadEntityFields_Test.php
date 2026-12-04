@@ -14,7 +14,7 @@ require_once __DIR__ . '/base.php';
  * @covers ::_wp_add_entity_preload_paths
  * @covers ::_wp_preload_entity_fields
  */
-class Tests_Entity_Fields_WpPreloadEntityFields extends WP_Entity_Fields_UnitTestCase {
+class Entity_Fields_WpPreloadEntityFields_Test extends WP_Entity_Fields_UnitTestCase {
 
 	public function tear_down() {
 		unset( $_GET['p'] );

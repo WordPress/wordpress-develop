@@ -4,7 +4,7 @@
  *
  * @covers ::wp_apply_aria_label_support
  */
-class Tests_Block_Supports_Aria_Label extends WP_UnitTestCase {
+class Block_Supports_WpApplyAriaLabelSupport_Test extends WP_UnitTestCase {
 	/**
 	 * @var string|null
 	 */

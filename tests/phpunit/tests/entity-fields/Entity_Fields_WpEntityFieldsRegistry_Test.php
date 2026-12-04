@@ -19,7 +19,7 @@ require_once __DIR__ . '/base.php';
  * @covers ::wp_get_registered_entity_field_modules
  * @covers ::wp_get_all_registered_entity_field_modules
  */
-class Tests_Entity_Fields_WpEntityFieldsRegistry extends WP_Entity_Fields_UnitTestCase {
+class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTestCase {
 
 	/**
 	 * Reading the registry fires `wp_entity_fields_api_init` once, whichever

@@ -6,7 +6,7 @@
  *
  * @covers ::register_block_type_from_metadata
  */
-class Tests_Blocks_RegisterBlockTypeFromMetadataWithRegistry extends WP_UnitTestCase {
+class Blocks_RegisterBlockTypeFromMetadataWithRegistry_Test extends WP_UnitTestCase {
 	private $temp_manifest_file;
 
 	public function set_up() {

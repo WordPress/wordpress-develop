@@ -14,7 +14,7 @@
  *
  * @coversDefaultClass WP_Style_Engine_Processor
  */
-class Tests_Style_Engine_wpStyleEngineProcessor extends WP_UnitTestCase {
+class Style_Engine_WpStyleEngineProcessor_Test extends WP_UnitTestCase {
 	/**
 	 * Tests adding rules and returning compiled CSS rules.
 	 *

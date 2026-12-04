@@ -5,7 +5,7 @@
  *
  * @covers ::wp_render_position_support
  */
-class Tests_Block_Supports_WpRenderPositionSupport extends WP_UnitTestCase {
+class Block_Supports_WpRenderPositionSupport_Test extends WP_UnitTestCase {
 	/**
 	 * @var string|null
 	 */

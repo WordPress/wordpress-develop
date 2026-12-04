@@ -10,7 +10,7 @@
  * @group blocks
  * @covers ::update_ignored_hooked_blocks_postmeta
  */
-class Tests_Blocks_UpdateIgnoredHookedBlocksPostMeta extends WP_UnitTestCase {
+class Blocks_UpdateIgnoredHookedBlocksPostmeta_Test extends WP_UnitTestCase {
 	/**
 	 * Post object.
 	 *

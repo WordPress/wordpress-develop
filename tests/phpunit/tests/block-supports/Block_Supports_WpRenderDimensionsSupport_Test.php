@@ -4,7 +4,7 @@
  *
  * @covers ::wp_render_dimensions_support
  */
-class Tests_Block_Supports_WpRenderDimensionsSupport extends WP_UnitTestCase {
+class Block_Supports_WpRenderDimensionsSupport_Test extends WP_UnitTestCase {
 	/**
 	 * @var string|null
 	 */

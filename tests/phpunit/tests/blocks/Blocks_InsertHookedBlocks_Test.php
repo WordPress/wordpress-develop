@@ -12,7 +12,7 @@
  *
  * @covers ::insert_hooked_blocks
  */
-class Tests_Blocks_InsertHookedBlocks extends WP_UnitTestCase {
+class Blocks_InsertHookedBlocks_Test extends WP_UnitTestCase {
 	const ANCHOR_BLOCK_TYPE       = 'tests/anchor-block';
 	const HOOKED_BLOCK_TYPE       = 'tests/hooked-block';
 	const OTHER_HOOKED_BLOCK_TYPE = 'tests/other-hooked-block';

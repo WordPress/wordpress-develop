@@ -17,7 +17,7 @@ require_once __DIR__ . '/base.php';
  * @covers WP_Entity_Fields_Registry::get_collection
  * @covers WP_Entity_Fields_Registry::get_collection_fields
  */
-class Tests_Entity_Fields_WpRegisterEntityFieldCollection extends WP_Entity_Fields_UnitTestCase {
+class Entity_Fields_WpRegisterEntityFieldCollection_Test extends WP_Entity_Fields_UnitTestCase {
 
 	/**
 	 * Registers the fields of fixture collections at priority 0, for the

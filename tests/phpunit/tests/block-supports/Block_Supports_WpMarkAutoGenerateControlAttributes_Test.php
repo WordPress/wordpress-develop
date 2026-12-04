@@ -4,7 +4,7 @@
  *
  * @covers ::wp_mark_auto_generate_control_attributes
  */
-class Tests_Block_Supports_Auto_Register extends WP_UnitTestCase {
+class Block_Supports_WpMarkAutoGenerateControlAttributes_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that attributes are marked when autoRegister is enabled.

@@ -10,7 +10,7 @@
  * @group blocks
  * @covers ::get_block_wrapper_attributes
  */
-class Tests_Blocks_GetBlockWrapperAttributes extends WP_UnitTestCase {
+class Blocks_GetBlockWrapperAttributes_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tear down after each test.

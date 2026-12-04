@@ -14,7 +14,7 @@ require_once __DIR__ . '/base.php';
  * @covers ::_wp_add_entity_field_modules_to_editor_script
  * @covers ::_wp_add_entity_modules_to_editor_script
  */
-class Tests_Entity_Fields_WpAddEntityFieldModulesToEditorScript extends WP_Entity_Fields_UnitTestCase {
+class Entity_Fields_WpAddEntityFieldModulesToEditorScript_Test extends WP_Entity_Fields_UnitTestCase {
 
 	/**
 	 * Unregisters the fields of every entity with a script module, so a
