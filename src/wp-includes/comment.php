@@ -4623,6 +4623,134 @@ function _wp_check_for_scheduled_update_comment_type() {
 }
 
 /**
+ * Retrieves the note actions a lock can apply to.
+ *
+ * Reopening a note is classified as `resolve`: it is the same state machine
+ * running in the opposite direction. Trashing, spamming and restoring a note
+ * are classified as `delete`. Adding or removing an emoji reaction is `react`.
+ *
+ * @since 7.2.0
+ *
+ * @return string[] The action names.
+ */
+function wp_get_note_lock_actions() {
+	return array( 'create', 'reply', 'edit', 'resolve', 'delete', 'react' );
+}
+
+/**
+ * Determines whether a note action is locked for a post.
+ *
+ * A lock freezes note mutation while leaving notes readable. It is expressed
+ * per action, so a site can either freeze a post's notes entirely or preserve
+ * them selectively, for example by disallowing deletion while review continues.
+ *
+ * Two layers feed the result: the `_wp_notes_locked` post meta locks every
+ * action on that post, and the {@see 'note_action_is_locked'} filter then
+ * refines the computed value.
+ *
+ * @since 7.2.0
+ *
+ * @param string          $action  Note action. Accepts 'create', 'reply', 'edit', 'resolve', 'delete', 'react'.
+ * @param int|WP_Post     $post    Post ID or post object the note belongs to.
+ * @param WP_Comment|null $comment Optional. The note or reaction being mutated. Null when creating one. Default null.
+ * @return bool Whether the action is locked.
+ */
+function wp_note_action_is_locked( $action, $post, $comment = null ) {
+	$post = get_post( $post );
+
+	if ( ! $post instanceof WP_Post ) {
+		return false;
+	}
+
+	return _wp_filter_note_action_lock(
+		(bool) get_post_meta( $post->ID, '_wp_notes_locked', true ),
+		$action,
+		$post,
+		$comment
+	);
+}
+
+/**
+ * Applies the {@see 'note_action_is_locked'} filter to a lock value.
+ *
+ * Lets the block editor settings compute the locked actions for both values of
+ * the `_wp_notes_locked` post meta.
+ *
+ * @since 7.2.0
+ * @access private
+ *
+ * @param bool            $locked  Whether the action is locked before filtering.
+ * @param string          $action  Note action.
+ * @param WP_Post         $post    The post the note belongs to.
+ * @param WP_Comment|null $comment Optional. The note or reaction being mutated. Default null.
+ * @return bool Whether the action is locked.
+ */
+function _wp_filter_note_action_lock( $locked, $action, $post, $comment = null ) {
+	/**
+	 * Filters whether a note action is locked.
+	 *
+	 * Locking freezes note mutation but never affects reading notes. Returning
+	 * true blocks the action for every user, including administrators, unless
+	 * the filter itself carves out an exception.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param bool            $locked  Whether the action is locked. Defaults to the
+	 *                                 post's `_wp_notes_locked` meta value.
+	 * @param string          $action  Note action. Accepts 'create', 'reply', 'edit', 'resolve', 'delete', 'react'.
+	 * @param WP_Post         $post    The post the note belongs to.
+	 * @param WP_Comment|null $comment The note or reaction being mutated. Null when creating one, and
+	 *                                 when the editor asks for the post-wide lock state.
+	 */
+	return (bool) apply_filters( 'note_action_is_locked', $locked, $action, $post, $comment );
+}
+
+/**
+ * Registers the note lock meta on every post type that supports notes.
+ *
+ * Runs late on the `init` action so that post types registered at the default
+ * priority are already in place, and again on `rest_api_init` to pick up post
+ * types registered after that.
+ *
+ * @since 7.2.0
+ */
+function wp_register_note_lock_meta(): void {
+	foreach ( get_post_types_by_support( 'editor' ) as $post_type ) {
+		if ( ! _wp_post_type_supports_notes( $post_type ) ) {
+			continue;
+		}
+
+		register_post_meta(
+			$post_type,
+			'_wp_notes_locked',
+			array(
+				'type'              => 'boolean',
+				'description'       => __( 'Whether notes are locked for this post.' ),
+				'single'            => true,
+				'default'           => false,
+				'show_in_rest'      => true,
+				'sanitize_callback' => 'rest_sanitize_boolean',
+				/*
+				 * Locking is an editorial decision, so it takes more than being the
+				 * post's author: an author locking reviewers out of their own review
+				 * thread would defeat the point.
+				 */
+				'auth_callback'     => static function ( $allowed, $meta_key, $post_id ) {
+					$post_type_object = is_numeric( $post_id ) ? get_post_type_object( (string) get_post_type( (int) $post_id ) ) : null;
+
+					if ( ! $post_type_object instanceof WP_Post_Type || ! is_string( $post_type_object->cap->edit_others_posts ) ) {
+						return false;
+					}
+
+					return current_user_can( $post_type_object->cap->edit_others_posts ) &&
+						current_user_can( 'edit_post', (int) $post_id );
+				},
+			)
+		);
+	}
+}
+
+/**
  * Register initial note status meta.
  *
  * @since 6.9.0
