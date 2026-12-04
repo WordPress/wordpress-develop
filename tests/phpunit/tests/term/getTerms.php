@@ -468,6 +468,12 @@ class Tests_Term_getTerms extends WP_UnitTestCase {
 				'slug' => 'foo',
 			)
 		);
+		$term_id4 = self::factory()->tag->create(
+			array(
+				'name' => 'Cyrillic',
+				'slug' => 'тест',
+			)
+		);
 
 		$args = array(
 			'hide_empty' => false,
@@ -478,6 +484,9 @@ class Tests_Term_getTerms extends WP_UnitTestCase {
 		$this->assertSame( array( $term_id2 ), get_terms( 'post_tag', $args + array( 'search' => 'سلج1' ) ), 'A non-ASCII slug should match.' );
 		$this->assertSame( array( $term_id2 ), get_terms( 'post_tag', $args + array( 'search' => 'تاج1' ) ), 'A non-ASCII name should still match.' );
 		$this->assertSame( array(), get_terms( 'post_tag', $args + array( 'search' => 'سلج2' ) ), 'A non-matching non-ASCII search should not match.' );
+		$this->assertSame( array( $term_id4 ), get_terms( 'post_tag', $args + array( 'search' => 'тест' ) ), 'A lowercase non-Latin search should match.' );
+		$this->assertSame( array( $term_id4 ), get_terms( 'post_tag', $args + array( 'search' => 'Тест' ) ), 'A capitalized non-Latin search should match.' );
+		$this->assertSame( array( $term_id4 ), get_terms( 'post_tag', $args + array( 'search' => 'ТЕСТ' ) ), 'An uppercase non-Latin search should match.' );
 		$this->assertNotContains( $term_id3, get_terms( 'post_tag', $args + array( 'search' => 'سلج1' ) ) );
 	}
 
