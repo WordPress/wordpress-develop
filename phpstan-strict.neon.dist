@@ -139,19 +139,19 @@ parameters:
 	# bleedingEdge until PHPStan 3.0. https://phpstan.org/config-reference#checkstrictprintfplaceholdertypes
 	#checkStrictPrintfPlaceholderTypes: true
 
-	#exceptions:
+	exceptions:
 		# Treat a function or method without a `@throws` tag as throwing nothing, rather than possibly any exception.
 		# https://phpstan.org/config-reference#exceptions.implicitthrows
 		#implicitThrows: false
 
-		#check:
+		check:
 			# Report a checked exception that can be thrown but is missing from `@throws`.
 			# https://phpstan.org/config-reference#exceptions.check.missingcheckedexceptioninthrows
 			#missingCheckedExceptionInThrows: true
 
 			# Report a type in `@throws` that is never thrown also when the tag is inherited or inferred, rather than
 			# only when it is written. https://phpstan.org/config-reference#exceptions.check.toowideimplicitthrowtype
-			#tooWideImplicitThrowType: true
+			tooWideImplicitThrowType: true
 
 			# Report a `@throws` type of an overriding method that is not covariant with that of the method it
 			# overrides. https://phpstan.org/config-reference#exceptions.check.throwtypecovariance
