@@ -1710,27 +1710,30 @@ class WP_List_Table {
 	 * Generates the table navigation above or below the table.
 	 *
 	 * @since 3.1.0
+	 * @since 7.3.0 The bottom navigation is output, but hidden, when there are no items.
 	 *
 	 * @param string $which The location of the navigation: Either 'top' or 'bottom'.
 	 *
 	 * @phpstan-param 'top'|'bottom' $which
 	 */
 	protected function display_tablenav( $which ) {
-		if ( 'bottom' === $which && ! $this->has_items() ) {
-			return;
-		}
 		if ( 'top' === $which ) {
 			wp_nonce_field( 'bulk-' . $this->_args['plural'] );
 		}
-		?>
-	<div class="tablenav <?php echo esc_attr( $which ); ?>">
 
-		<?php
 		$visibility = ' hidden';
 		if ( $this->has_items() ) {
 			$visibility = '';
 		}
+
+		/*
+		 * When there are no items, the bottom navigation is hidden rather than omitted,
+		 * so that it can be revealed if items are added without a page reload.
+		 */
+		$tablenav_visibility = ( 'bottom' === $which ) ? $visibility : '';
 		?>
+	<div class="tablenav <?php echo esc_attr( $which ) . $tablenav_visibility; ?>">
+
 		<div class="alignleft actions bulkactions<?php echo $visibility; ?>">
 			<?php $this->bulk_actions( $which ); ?>
 		</div>
