@@ -76,6 +76,10 @@ parameters:
 	# https://phpstan.org/config-reference#reportanytypewideninginvartag
 	reportAnyTypeWideningInVarTag: true
 
+	# Report an inline `@var` tag whose type is not a subtype of the type PHPStan infers from PHPDoc for its expression,
+	# not only of the native type. https://phpstan.org/config-reference#reportwrongphpdoctypeinvartag
+	reportWrongPhpDocTypeInVarTag: true
+
 	# Report an array key that is neither an int nor a string, such as a bool, float, or null, which PHP casts implicitly.
 	# https://phpstan.org/config-reference#reportnonintstringarraykey
 	reportNonIntStringArrayKey: true
