@@ -7,7 +7,7 @@
  *
  * @covers ::has_nav_menu
  */
-class Tests_Menu_HasNavMenu extends WP_UnitTestCase {
+class Menu_HasNavMenu_Test extends WP_UnitTestCase {
 
 	/**
 	 * Menu ID used by the tests.
