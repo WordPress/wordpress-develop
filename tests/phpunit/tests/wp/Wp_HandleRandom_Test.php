@@ -159,14 +159,12 @@ class Wp_HandleRandom_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Makes eligible posts too sparse among the post IDs to be found by looking up
-	 * random post IDs, so a pool of posts is selected.
-	 *
-	 * With random post IDs of up to 4 billion, the probability of one of them being a
-	 * post is less than 1 in a million.
+	 * Makes every sampled ID miss so the request selects a pool of posts.
 	 */
 	protected function make_posts_sparse(): void {
-		wp_cache_set( 'max_post_id', 4000000000, 'random-content' );
+		// Bootstrap removes the default post at ID 1.
+		$this->assertNull( get_post( 1 ), 'The only sampled ID must be unoccupied.' );
+		wp_cache_set( 'max_post_id', 1, 'random-content' );
 	}
 
 	/**
