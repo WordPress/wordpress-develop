@@ -2839,9 +2839,9 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 	 *
 	 * @dataProvider data_create_item_with_slug_statuses
 	 *
-	 * @param string $status Post status.
+	 * @param non-falsy-string $status Post status.
 	 */
-	public function test_create_item_with_slug_and_unpublished_status( $status ) {
+	public function test_create_item_with_slug_and_unpublished_status( string $status ) {
 		wp_set_current_user( self::$editor_id );
 
 		$caught = array();
@@ -2875,9 +2875,9 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{ 0: string }>
+	 * @return array<non-falsy-string, array{ 0: non-falsy-string }>
 	 */
-	public static function data_create_item_with_slug_statuses() {
+	public static function data_create_item_with_slug_statuses(): array {
 		return array(
 			'draft'   => array( 'draft' ),
 			'pending' => array( 'pending' ),
