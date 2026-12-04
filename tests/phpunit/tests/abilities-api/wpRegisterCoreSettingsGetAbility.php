@@ -586,4 +586,58 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 		$this->assertArrayNotHasKey( $option, $ability->get_output_schema()['properties'], 'A setting of an unsupported type should not be described in the output schema.' );
 		$this->assertArrayNotHasKey( $option, $ability->execute( array() ), 'A setting of an unsupported type should not be returned.' );
 	}
+
+	/**
+	 * A site without a timezone string reads as its manual UTC offset, the value of the timezone
+	 * list that sets it. A timezone identifier is read as stored.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_timezones
+	 *
+	 * @param string|null $timezone_string The stored timezone string, or null for no stored value.
+	 * @param string|null $gmt_offset      The stored UTC offset, or null for no stored value.
+	 * @param string      $expected        The expected timezone.
+	 */
+	public function test_core_settings_get_reads_the_timezone( ?string $timezone_string, ?string $gmt_offset, string $expected ): void {
+		foreach ( array(
+			'timezone_string' => $timezone_string,
+			'gmt_offset'      => $gmt_offset,
+		) as $option => $value ) {
+			if ( null === $value ) {
+				delete_option( $option );
+			} else {
+				update_option( $option, $value );
+			}
+		}
+		$this->become_admin();
+
+		$result = wp_get_ability( 'core/settings-get' )->execute( array( 'fields' => array( 'timezone' ) ) );
+
+		$this->assertSame( array( 'timezone' => $expected ), $result );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string|null, 1: string|null, 2: string}> Stored timezone strings and UTC offsets, and the expected timezones.
+	 */
+	public static function data_timezones(): array {
+		return array(
+			'a positive offset'                 => array( '', '2', 'UTC+2' ),
+			'a negative offset'                 => array( '', '-5.5', 'UTC-5.5' ),
+			'an offset of 45 minutes'           => array( '', '5.75', 'UTC+5.75' ),
+			'an offset of half an hour'         => array( '', '0.5', 'UTC+0.5' ),
+			'a negative offset of half an hour' => array( '', '-0.5', 'UTC-0.5' ),
+			'no offset'                         => array( '', '0', 'UTC+0' ),
+			'an offset with a trailing zero'    => array( '', '5.50', 'UTC+5.5' ),
+			'an empty offset'                   => array( '', '', 'UTC+0' ),
+			'no stored offset'                  => array( '', null, 'UTC+0' ),
+			'no stored timezone string'         => array( null, '3', 'UTC+3' ),
+			'a timezone identifier'             => array( 'Europe/Lisbon', '5', 'Europe/Lisbon' ),
+			'UTC'                               => array( 'UTC', '3', 'UTC' ),
+		);
+	}
 }
