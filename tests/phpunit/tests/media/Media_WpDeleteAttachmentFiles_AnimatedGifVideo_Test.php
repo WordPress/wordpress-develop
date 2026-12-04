@@ -6,7 +6,7 @@
  * @group media
  * @covers ::wp_delete_attachment_files
  */
-class Tests_Media_wpDeleteAttachmentAnimatedGifVideo extends WP_UnitTestCase {
+class Media_WpDeleteAttachmentFiles_AnimatedGifVideo_Test extends WP_UnitTestCase {
 
 	public function tear_down(): void {
 		$this->remove_added_uploads();

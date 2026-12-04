@@ -6,7 +6,7 @@
  * @group media
  * @covers ::wp_get_chromium_major_version
  */
-class Tests_Media_wpGetChromiumMajorVersion extends WP_UnitTestCase {
+class Media_WpGetChromiumMajorVersion_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original HTTP_USER_AGENT value.

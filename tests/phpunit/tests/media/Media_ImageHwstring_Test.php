@@ -6,7 +6,7 @@
  *
  * @covers ::image_hwstring
  */
-class Tests_Media_ImageHwstring extends WP_UnitTestCase {
+class Media_ImageHwstring_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

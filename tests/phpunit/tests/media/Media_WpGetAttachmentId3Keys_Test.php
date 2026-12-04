@@ -7,7 +7,7 @@
  *
  * @covers ::wp_get_attachment_id3_keys
  */
-class Tests_Media_WpGetAttachmentId3Keys extends WP_UnitTestCase {
+class Media_WpGetAttachmentId3Keys_Test extends WP_UnitTestCase {
 
 	/**
 	 * Attachment fixture.

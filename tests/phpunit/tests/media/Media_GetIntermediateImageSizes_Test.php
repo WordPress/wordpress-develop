@@ -6,7 +6,7 @@
  *
  * @covers ::get_intermediate_image_sizes
  */
-class Tests_Media_GetIntermediateImageSizes extends WP_UnitTestCase {
+class Media_GetIntermediateImageSizes_Test extends WP_UnitTestCase {
 
 	/**
 	 * Stored additional image sizes.
