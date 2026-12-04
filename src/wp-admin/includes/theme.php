@@ -531,14 +531,12 @@ function themes_api( $action, $args = array() ) {
 	$res = apply_filters( 'themes_api', false, $action, $args );
 
 	if ( ! $res ) {
-		$url = 'http://api.wordpress.org/themes/info/1.2/';
-		$url = add_query_arg(
-			array(
-				'action'  => $action,
-				'request' => $args,
-			),
-			$url
+		$query = array(
+			'action'  => $action,
+			'request' => $args,
 		);
+
+		$url = 'http://api.wordpress.org/themes/info/1.2/?' . http_build_query( $query, '', '&' );
 
 		$http_url = $url;
 		$ssl      = wp_http_supports( array( 'ssl' ) );
