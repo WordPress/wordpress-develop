@@ -7,7 +7,7 @@
  * @covers ::mb_strlen
  * @covers ::_mb_strlen
  */
-class Tests_Compat_mbStrlen extends WP_UnitTestCase {
+class Compat_MbStrlen_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test that the native mb_strlen() is available.

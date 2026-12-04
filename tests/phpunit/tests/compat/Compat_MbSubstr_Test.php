@@ -7,7 +7,7 @@
  * @covers ::mb_substr
  * @covers ::_mb_substr
  */
-class Tests_Compat_mbSubstr extends WP_UnitTestCase {
+class Compat_MbSubstr_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test that mb_substr() is always available (either from PHP or WP).
