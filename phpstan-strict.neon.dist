@@ -76,6 +76,10 @@ parameters:
 	# https://phpstan.org/config-reference#reportanytypewideninginvartag
 	reportAnyTypeWideningInVarTag: true
 
+	# Report an array key that is neither an int nor a string, such as a bool, float, or null, which PHP casts implicitly.
+	# https://phpstan.org/config-reference#reportnonintstringarraykey
+	reportNonIntStringArrayKey: true
+
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
 	# would be discarded by every run of the other analysis.
