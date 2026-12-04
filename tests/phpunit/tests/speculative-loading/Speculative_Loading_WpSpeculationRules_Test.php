@@ -10,7 +10,7 @@
  * @group speculative-loading
  * @coversDefaultClass WP_Speculation_Rules
  */
-class Tests_Speculative_Loading_wpSpeculationRules extends WP_UnitTestCase {
+class Speculative_Loading_WpSpeculationRules_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that adding a speculation rule is subject to the expected validation.
