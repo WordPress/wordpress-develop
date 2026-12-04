@@ -2303,6 +2303,7 @@ if ( ! function_exists( 'wp_new_user_notification' ) ) :
 	 * @since 4.3.0 The `$plaintext_pass` parameter was changed to `$notify`.
 	 * @since 4.3.1 The `$plaintext_pass` parameter was deprecated. `$notify` added as a third parameter.
 	 * @since 4.6.0 The `$notify` parameter accepts 'user' for sending notification only to the user created.
+	 * @since 7.3.0 No notifications are sent if the user does not exist.
 	 *
 	 * @param int    $user_id    User ID.
 	 * @param mixed  $deprecated Not used.
@@ -2320,6 +2321,10 @@ if ( ! function_exists( 'wp_new_user_notification' ) ) :
 		}
 
 		$user = get_userdata( $user_id );
+
+		if ( ! $user ) {
+			return;
+		}
 
 		/*
 		 * The blogname option is escaped with esc_html() on the way into the database in sanitize_option().

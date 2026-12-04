@@ -2069,6 +2069,53 @@ class Tests_User extends WP_UnitTestCase {
 	}
 
 	/**
+	 * No email is sent, and the admin send filter does not run, for an ID that has no user.
+	 *
+	 * @ticket 66872
+	 *
+	 * @covers ::wp_new_user_notification
+	 */
+	public function test_wp_new_user_notification_does_nothing_for_nonexistent_user_id() {
+		$admin_filter = new MockAction();
+
+		add_filter( 'wp_send_new_user_notification_to_admin', array( $admin_filter, 'filter' ) );
+
+		wp_new_user_notification( PHP_INT_MAX, null, 'both' );
+
+		$this->assertSame( array(), tests_retrieve_phpmailer_instance()->mock_sent, 'No email should be sent.' );
+		$this->assertSame( 0, $admin_filter->get_call_count(), 'The admin send filter should not run.' );
+	}
+
+	/**
+	 * No email is sent when edit_user() fails to create a user.
+	 *
+	 * @ticket 66872
+	 *
+	 * @covers ::edit_user
+	 * @covers ::wp_new_user_notification
+	 */
+	public function test_edit_user_sends_no_notification_when_user_creation_fails() {
+		wp_set_current_user( self::$admin_id );
+
+		$_POST               = array();
+		$_GET                = array();
+		$_REQUEST            = array();
+		$_POST['user_login'] = '@';
+		$_POST['email']      = 'empty-nicename@example.com';
+		$_POST['pass1']      = 'password';
+		$_POST['pass2']      = 'password';
+		$_POST['role']       = 'subscriber';
+
+		$response = edit_user();
+
+		$_POST = array();
+
+		$this->assertWPError( $response );
+		$this->assertSame( 'empty_user_nicename', $response->get_error_code() );
+		$this->assertSame( array(), tests_retrieve_phpmailer_instance()->mock_sent, 'No email should be sent.' );
+	}
+
+	/**
 	 * Callback that returns 0.0.
 	 *
 	 * @return float 0.0.
