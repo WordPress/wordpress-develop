@@ -10,7 +10,7 @@
  *
  * @covers ::force_ssl_content
  */
-class Tests_Functions_ForceSslContent extends WP_UnitTestCase {
+class Multisite_ForceSslContent_Test extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();

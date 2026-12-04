@@ -6,7 +6,7 @@
  *
  * @covers ::wpmu_log_new_registrations
  */
-class Tests_Multisite_wpmuLogNewRegistrations extends WP_UnitTestCase {
+class Multisite_WpmuLogNewRegistrations_Test extends WP_UnitTestCase {
 
 	public function test_wpmu_log_new_registrations() {
 		global $wpdb;

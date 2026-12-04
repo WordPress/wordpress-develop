@@ -8,7 +8,7 @@
  *
  * @covers ::activate_plugin
  */
-class Tests_Admin_Includes_Plugin_ActivatePlugin extends WP_UnitTestCase {
+class Admin_Includes_Plugin_ActivatePlugin_Test extends WP_UnitTestCase {
 
 	/**
 	 * The slug of the test plugin.

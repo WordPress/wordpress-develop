@@ -8,7 +8,7 @@
  *
  * @covers ::deactivate_plugins
  */
-class Tests_Admin_Includes_Plugin_DeactivatePlugins extends WP_UnitTestCase {
+class Admin_Includes_Plugin_DeactivatePlugins_Test extends WP_UnitTestCase {
 
 	/**
 	 * The deactivation hooks that fired, with their arguments.

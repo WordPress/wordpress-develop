@@ -19,7 +19,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_autocomplete_user
  */
-class Tests_Ajax_wpAjaxAutocompleteUser extends WP_Ajax_UnitTestCase {
+class Ajax_WpAjaxAutocompleteUser_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * A user with super admin privileges.
