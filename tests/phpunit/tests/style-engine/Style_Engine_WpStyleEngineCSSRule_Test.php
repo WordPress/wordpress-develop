@@ -14,7 +14,7 @@
  *
  * @coversDefaultClass WP_Style_Engine_CSS_Rule
  */
-class Tests_Style_Engine_wpStyleEngineCSSRule extends WP_UnitTestCase {
+class Style_Engine_WpStyleEngineCSSRule_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that declarations are set on instantiation.
 	 *
