@@ -8,7 +8,7 @@
  *
  * @covers ::get_admin_page_title
  */
-class Tests_Admin_Includes_Plugin_GetAdminPageTitle extends WP_UnitTestCase {
+class Admin_Includes_Plugin_GetAdminPageTitle_Test extends WP_UnitTestCase {
 
 	/**
 	 * Names of the globals used by the function under test.

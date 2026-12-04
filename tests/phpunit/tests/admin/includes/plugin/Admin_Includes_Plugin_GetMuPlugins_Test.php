@@ -8,7 +8,7 @@
  *
  * @covers ::get_mu_plugins
  */
-class Tests_Admin_Includes_Plugin_GetMuPlugins extends WP_UnitTestCase {
+class Admin_Includes_Plugin_GetMuPlugins_Test extends WP_UnitTestCase {
 
 	/**
 	 * Created test files to clean up in tear_down.

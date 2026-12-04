@@ -8,7 +8,7 @@
  *
  * @covers ::wp_clean_plugins_cache
  */
-class Tests_Admin_Includes_Plugin_WpCleanPluginsCache extends WP_UnitTestCase {
+class Admin_Includes_Plugin_WpCleanPluginsCache_Test extends WP_UnitTestCase {
 
 	/**
 	 * Sample plugins cache payload.

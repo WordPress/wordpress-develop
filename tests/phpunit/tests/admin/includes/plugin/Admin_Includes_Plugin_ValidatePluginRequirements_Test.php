@@ -8,7 +8,7 @@
  *
  * @covers ::validate_plugin_requirements
  */
-class Tests_Admin_Includes_Plugin_ValidatePluginRequirements extends WP_UnitTestCase {
+class Admin_Includes_Plugin_ValidatePluginRequirements_Test extends WP_UnitTestCase {
 
 	/**
 	 * List of created test plugin files to delete on tear_down.

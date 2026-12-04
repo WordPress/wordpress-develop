@@ -11,7 +11,7 @@
  *
  * @covers ::plugin_sandbox_scrape
  */
-class Tests_Admin_Includes_Plugin_PluginSandboxScrape extends WP_UnitTestCase {
+class Admin_Includes_Plugin_PluginSandboxScrape_Test extends WP_UnitTestCase {
 
 	/**
 	 * The slug of the test plugin.
