@@ -1132,7 +1132,7 @@ class WP_Term_Query {
 		 * Slugs containing non-ASCII characters are stored percent-encoded, so also
 		 * match the encoded form of the search string against the slug.
 		 */
-		$slug_search = strtolower( utf8_uri_encode( $search ) );
+		$slug_search = utf8_uri_encode( function_exists( 'mb_strtolower' ) ? mb_strtolower( $search, 'UTF-8' ) : strtolower( $search ) );
 		if ( $slug_search !== $search ) {
 			$slug_like = '%' . $wpdb->esc_like( $slug_search ) . '%';
 
