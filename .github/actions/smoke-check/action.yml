@@ -1,5 +1,5 @@
 name: 'Smoke check a WordPress installation'
-description: 'Serves an installed single site with PHP built-in web server and checks that its front end, REST API, and admin respond.'
+description: 'Serves an installed single site or network with PHP built-in web server and checks that its front end, REST API, and admin respond.'
 
 inputs:
   admin-user:

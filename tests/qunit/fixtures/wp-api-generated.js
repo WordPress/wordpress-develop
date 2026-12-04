@@ -657,6 +657,11 @@ mockedApiResponse.Schema = {
                                 "type": "string"
                             },
                             "required": false
+                        },
+                        "excerpt_length": {
+                            "description": "Override the default excerpt length.",
+                            "type": "integer",
+                            "required": false
                         }
                     }
                 },
@@ -1997,6 +2002,11 @@ mockedApiResponse.Schema = {
                                 ],
                                 "type": "string"
                             },
+                            "required": false
+                        },
+                        "excerpt_length": {
+                            "description": "Override the default excerpt length.",
+                            "type": "integer",
                             "required": false
                         }
                     }
@@ -5158,6 +5168,11 @@ mockedApiResponse.Schema = {
                                     "additionalProperties": false
                                 }
                             ],
+                            "required": false
+                        },
+                        "excerpt_length": {
+                            "description": "Override the default excerpt length.",
+                            "type": "integer",
                             "required": false
                         }
                     }
@@ -11138,7 +11153,8 @@ mockedApiResponse.Schema = {
                             "description": "Limit result set to comments of specific parent IDs.",
                             "type": "array",
                             "items": {
-                                "type": "integer"
+                                "type": "integer",
+                                "minimum": 0
                             },
                             "required": false
                         },
@@ -11262,12 +11278,14 @@ mockedApiResponse.Schema = {
                             "default": 0,
                             "description": "The ID for the parent of the comment.",
                             "type": "integer",
+                            "minimum": 0,
                             "required": false
                         },
                         "post": {
                             "default": 0,
                             "description": "The ID of the associated post object.",
                             "type": "integer",
+                            "minimum": 0,
                             "required": false
                         },
                         "status": {
@@ -11410,11 +11428,13 @@ mockedApiResponse.Schema = {
                         "parent": {
                             "description": "The ID for the parent of the comment.",
                             "type": "integer",
+                            "minimum": 0,
                             "required": false
                         },
                         "post": {
                             "description": "The ID of the associated post object.",
                             "type": "integer",
+                            "minimum": 0,
                             "required": false
                         },
                         "status": {
@@ -11765,6 +11785,8 @@ mockedApiResponse.Schema = {
                             "title": "",
                             "description": "A day number of the week that the week should start on.",
                             "type": "integer",
+                            "minimum": 0,
+                            "maximum": 6,
                             "required": false
                         },
                         "language": {
@@ -11801,6 +11823,10 @@ mockedApiResponse.Schema = {
                             "title": "Show on front",
                             "description": "What to show on the front page",
                             "type": "string",
+                            "enum": [
+                                "posts",
+                                "page"
+                            ],
                             "required": false
                         },
                         "page_on_front": {
