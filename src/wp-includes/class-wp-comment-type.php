@@ -14,6 +14,8 @@
  *
  * @see register_comment_type()
  *
+ * Keep in sync with the `$args` shape on register_comment_type(), which cannot import this alias.
+ *
  * @phpstan-type Comment_Type_Args array{
  *     label?:       string,
  *     labels?:      string[],

@@ -449,6 +449,15 @@ function create_initial_comment_types(): void {
  *                                  WP_Error object on failure.
  *
  * @phpstan-param non-falsy-string $comment_type
+ * @phpstan-param array{
+ *     label?:       string,
+ *     labels?:      string[],
+ *     description?: string,
+ *     public?:      bool,
+ *     internal?:    bool,
+ *     _builtin?:    bool,
+ *     ...
+ * } $args
  */
 function register_comment_type( string $comment_type, array $args = array() ) {
 	global $wp_comment_types;
