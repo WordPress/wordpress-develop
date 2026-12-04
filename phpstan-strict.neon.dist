@@ -110,6 +110,53 @@ parameters:
 	# value. https://phpstan.org/config-reference#rememberpossiblyimpurefunctionvalues
 	rememberPossiblyImpureFunctionValues: false
 
+	# Stricter checks that the strict paths do not meet yet. Each is to be uncommented once the errors it reports are
+	# fixed or baselined.
+
+	# Check a benevolent union, such as the `string|false` returned by many PHP functions, as strictly as any other
+	# union. https://phpstan.org/config-reference#checkbenevolentuniontypes
+	#checkBenevolentUnionTypes: true
+
+	# Report a `callable` or `Closure` type that does not give its signature, such as `callable(string): bool`.
+	# https://phpstan.org/config-reference#vague-typehints
+	#checkMissingCallableSignature: true
+
+	# Report a method whose parameter or return types are only possibly compatible with those of the method it
+	# overrides, rather than only one that is certainly incompatible.
+	# https://phpstan.org/config-reference#reportmaybesinmethodsignatures
+	#reportMaybesInMethodSignatures: true
+
+	# Report reading an offset of a general array, such as `array<string, int>`, that may not be one of its keys.
+	# https://phpstan.org/config-reference#reportpossiblynonexistentgeneralarrayoffset
+	#reportPossiblyNonexistentGeneralArrayOffset: true
+
+	# Account for PHP casting a string array key that looks like a decimal integer, such as `'123'`, to an int. With
+	# `detect`, a key read from an `array<string, …>` is typed `int|non-decimal-int-string`. With `prevent`, such an
+	# array accepts only keys that are not cast. https://phpstan.org/config-reference#reportunsafearraystringkeycasting
+	#reportUnsafeArrayStringKeyCasting: detect
+
+	# Restrict the types each printf placeholder accepts, such as only an int for `%d`. It has no effect without
+	# bleedingEdge until PHPStan 3.0. https://phpstan.org/config-reference#checkstrictprintfplaceholdertypes
+	#checkStrictPrintfPlaceholderTypes: true
+
+	#exceptions:
+		# Treat a function or method without a `@throws` tag as throwing nothing, rather than possibly any exception.
+		# https://phpstan.org/config-reference#exceptions.implicitthrows
+		#implicitThrows: false
+
+		#check:
+			# Report a checked exception that can be thrown but is missing from `@throws`.
+			# https://phpstan.org/config-reference#exceptions.check.missingcheckedexceptioninthrows
+			#missingCheckedExceptionInThrows: true
+
+			# Report a type in `@throws` that is never thrown also when the tag is inherited or inferred, rather than
+			# only when it is written. https://phpstan.org/config-reference#exceptions.check.toowideimplicitthrowtype
+			#tooWideImplicitThrowType: true
+
+			# Report a `@throws` type of an overriding method that is not covariant with that of the method it
+			# overrides. https://phpstan.org/config-reference#exceptions.check.throwtypecovariance
+			#throwTypeCovariance: true
+
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
 	# would be discarded by every run of the other analysis.
