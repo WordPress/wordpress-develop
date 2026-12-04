@@ -3,7 +3,7 @@
 /**
  * @group xmlrpc
  */
-class Tests_XMLRPC_mw_editPost extends WP_XMLRPC_UnitTestCase {
+class Xmlrpc_Mw_EditPost_Test extends WP_XMLRPC_UnitTestCase {
 
 	public function test_invalid_username_password() {
 		$post   = array();
