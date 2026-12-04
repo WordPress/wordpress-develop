@@ -10,7 +10,7 @@
  *
  * @covers ::script_concat_settings
  */
-class Tests_Dependencies_ScriptConcatSettings extends WP_UnitTestCase {
+class Dependencies_ScriptConcatSettings_Test extends WP_UnitTestCase {
 
 	/**
 	 * Names of the globals that script_concat_settings() sets.
