@@ -7,7 +7,7 @@
  *
  * @covers ::format_for_editor
  */
-class Tests_Formatting_FormatForEditor extends WP_UnitTestCase {
+class Formatting_FormatForEditor_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that format_for_editor() encodes HTML entities but preserves quotes.

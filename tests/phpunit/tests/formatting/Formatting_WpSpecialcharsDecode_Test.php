@@ -7,7 +7,7 @@
  *
  * @covers ::wp_specialchars_decode
  */
-class Tests_Formatting_wpSpecialcharsDecode extends WP_UnitTestCase {
+class Formatting_WpSpecialcharsDecode_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

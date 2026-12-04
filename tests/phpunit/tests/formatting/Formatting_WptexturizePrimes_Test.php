@@ -7,7 +7,7 @@
  *
  * @covers ::wptexturize_primes
  */
-class Tests_Formatting_WptexturizePrimes extends WP_UnitTestCase {
+class Formatting_WptexturizePrimes_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests prime replacement for single quotes after numbers.

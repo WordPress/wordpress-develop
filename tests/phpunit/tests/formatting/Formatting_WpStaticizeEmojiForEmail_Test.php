@@ -7,7 +7,7 @@
  *
  * @covers ::wp_staticize_emoji_for_email
  */
-class Tests_formating_wpStaticizeEmojiForEmail extends WP_UnitTestCase {
+class Formatting_WpStaticizeEmojiForEmail_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 60300

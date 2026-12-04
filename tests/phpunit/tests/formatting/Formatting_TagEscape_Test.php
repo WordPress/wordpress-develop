@@ -7,7 +7,7 @@
  *
  * @covers ::tag_escape
  */
-class Tests_Formatting_TagEscape extends WP_UnitTestCase {
+class Formatting_TagEscape_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

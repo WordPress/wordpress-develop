@@ -7,7 +7,7 @@
  *
  * @covers ::translate_smiley
  */
-class Tests_Formatting_TranslateSmiley extends WP_UnitTestCase {
+class Formatting_TranslateSmiley_Test extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();

@@ -7,7 +7,7 @@
  *
  * @covers ::htmlentities2
  */
-class Tests_Formatting_Htmlentities2 extends WP_UnitTestCase {
+class Formatting_Htmlentities2_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

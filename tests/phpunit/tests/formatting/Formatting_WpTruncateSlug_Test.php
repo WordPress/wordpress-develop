@@ -5,7 +5,7 @@
  *
  * @covers ::wp_truncate_slug
  */
-class Tests_Formatting_wpTruncateSlug extends WP_UnitTestCase {
+class Formatting_WpTruncateSlug_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that wp_truncate_slug() correctly truncates slugs.

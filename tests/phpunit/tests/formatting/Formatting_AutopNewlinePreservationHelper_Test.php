@@ -5,7 +5,7 @@
  *
  * @covers ::_autop_newline_preservation_helper
  */
-class Tests_Formatting_AutopNewlinePreservationHelper extends WP_UnitTestCase {
+class Formatting_AutopNewlinePreservationHelper_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that newlines in the full pattern match are replaced with placeholders.

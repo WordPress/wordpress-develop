@@ -7,7 +7,7 @@
  *
  * @covers ::_deep_replace
  */
-class Tests_Formatting_DeepReplace extends WP_UnitTestCase {
+class Formatting_DeepReplace_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

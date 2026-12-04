@@ -7,7 +7,7 @@
  *
  * @covers ::wp_enqueue_emoji_styles
  */
-class Tests_formatting_wpEnqueueEmojiEtyles extends WP_UnitTestCase {
+class Formatting_WpEnqueueEmojiStyles_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 60301

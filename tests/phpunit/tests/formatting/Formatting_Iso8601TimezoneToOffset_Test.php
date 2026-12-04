@@ -7,7 +7,7 @@
  *
  * @covers ::iso8601_timezone_to_offset
  */
-class Tests_Formatting_Iso8601TimezoneToOffset extends WP_UnitTestCase {
+class Formatting_Iso8601TimezoneToOffset_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

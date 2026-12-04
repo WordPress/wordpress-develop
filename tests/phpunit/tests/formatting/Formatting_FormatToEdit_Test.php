@@ -7,7 +7,7 @@
  *
  * @covers ::format_to_edit
  */
-class Tests_Formatting_FormatToEdit extends WP_UnitTestCase {
+class Formatting_FormatToEdit_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that format_to_edit() escapes text for textarea by default ($rich_text = false).

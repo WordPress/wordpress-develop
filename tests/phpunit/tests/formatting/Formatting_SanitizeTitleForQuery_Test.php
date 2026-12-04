@@ -7,7 +7,7 @@
  *
  * @covers ::sanitize_title_for_query
  */
-class Tests_Formatting_SanitizeTitleForQuery extends WP_UnitTestCase {
+class Formatting_SanitizeTitleForQuery_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819
