@@ -4,7 +4,7 @@
  *
  * @covers ::wp_apply_colors_support
  */
-class Tests_Block_Supports_Colors extends WP_UnitTestCase {
+class Block_Supports_WpApplyColorsSupport_Test extends WP_UnitTestCase {
 	/**
 	 * @var string|null
 	 */
