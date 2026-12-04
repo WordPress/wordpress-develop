@@ -1045,21 +1045,35 @@ function wp_nav_menu_item_taxonomy_meta_box( $data_object, $box ) {
 
 					_prime_term_caches( array_unique( $parent_ids ), false );
 
-					foreach ( $parent_ids as $key => $parent_id ) {
-						$parent = get_term( $parent_id, $taxonomy_name );
+					$parent_paths = array();
+					$separator    = ' / ';
 
-						if ( ! $parent instanceof WP_Term ) {
+					foreach ( $parent_ids as $key => $parent_id ) {
+						// Keep children nested even when this branch starts on another page.
+						$menu_item                    = clone $menu_items[ $key ];
+						$menu_item->parent            = 0;
+						$menu_items[ $key ]           = $menu_item;
+						$parent_paths[ $parent_id ] ??= get_term_parents_list(
+							$parent_id,
+							$taxonomy_name,
+							array(
+								'link'      => false,
+								'separator' => $separator,
+							)
+						);
+
+						$path = $parent_paths[ $parent_id ];
+
+						if ( ! is_string( $path ) || '' === $path ) {
 							continue;
 						}
 
-						$menu_item = $menu_items[ $key ];
-						$label     = ! empty( $menu_item->label ) ? $menu_item->label : $menu_item->title;
-
+						$label            = ! empty( $menu_item->label ) ? $menu_item->label : $menu_item->title;
 						$menu_item->label = sprintf(
-							/* translators: 1: Term name, 2: Parent term name. */
+							/* translators: 1: Term name, 2: Path to the parent term. */
 							__( '%1$s (%2$s)' ),
 							$label,
-							$parent->name
+							substr( $path, 0, -strlen( $separator ) )
 						);
 					}
 				}
