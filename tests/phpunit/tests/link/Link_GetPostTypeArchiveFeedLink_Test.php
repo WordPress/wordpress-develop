@@ -8,7 +8,7 @@
  *
  * @covers ::get_post_type_archive_feed_link
  */
-class Tests_Link_GetPostTypeArchiveFeedLink extends WP_UnitTestCase {
+class Link_GetPostTypeArchiveFeedLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Registers a post type with an archive.

@@ -8,7 +8,7 @@
  *
  * @covers ::get_edit_post_link
  */
-class Tests_Link_GetEditPostLink extends WP_UnitTestCase {
+class Link_GetEditPostLink_Test extends WP_UnitTestCase {
 	/**
 	 * The name of the theme to use for the test.
 	 *

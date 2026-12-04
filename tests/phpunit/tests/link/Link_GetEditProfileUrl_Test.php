@@ -8,7 +8,7 @@
  *
  * @covers ::get_edit_profile_url
  */
-class Tests_Link_GetEditProfileUrl extends WP_UnitTestCase {
+class Link_GetEditProfileUrl_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test administrator user ID.

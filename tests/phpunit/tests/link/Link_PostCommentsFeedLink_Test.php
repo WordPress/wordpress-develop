@@ -5,7 +5,7 @@
  *
  * @covers ::post_comments_feed_link
  */
-class Tests_Link_PostCommentsFeedLink extends WP_UnitTestCase {
+class Link_PostCommentsFeedLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test post ID.

@@ -8,7 +8,7 @@
  *
  * @covers ::edit_post_link
  */
-class Tests_Link_EditPostLink extends WP_UnitTestCase {
+class Link_EditPostLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test post ID.

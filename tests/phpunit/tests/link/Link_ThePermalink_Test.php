@@ -7,7 +7,7 @@
  *
  * @covers ::the_permalink
  */
-class Tests_Link_ThePermalink extends WP_UnitTestCase {
+class Link_ThePermalink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Shared post ID.

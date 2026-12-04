@@ -5,7 +5,7 @@
  *
  * @covers ::the_feed_link
  */
-class Tests_Link_TheFeedLink extends WP_UnitTestCase {
+class Link_TheFeedLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests the_feed_link() with pretty permalink structure and default feed.

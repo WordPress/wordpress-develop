@@ -7,7 +7,7 @@
  *
  * @covers ::get_year_link
  */
-class Tests_Link_GetYearLink extends WP_UnitTestCase {
+class Link_GetYearLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that get_year_link() returns the plain query string format when permalinks are disabled.

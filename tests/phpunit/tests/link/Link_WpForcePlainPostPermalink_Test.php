@@ -7,7 +7,7 @@
  *
  * @covers ::wp_force_plain_post_permalink
  */
-class Tests_Link_WpForcePlainPostPermalink extends WP_UnitTestCase {
+class Link_WpForcePlainPostPermalink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Administrator user ID.

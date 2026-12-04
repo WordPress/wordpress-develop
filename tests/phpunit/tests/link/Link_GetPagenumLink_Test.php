@@ -4,7 +4,7 @@
  * @group link
  * @covers ::get_pagenum_link
  */
-class Tests_Link_GetPagenumLink extends WP_UnitTestCase {
+class Link_GetPagenumLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * The original value of `$_SERVER['REQUEST_URI']`.
