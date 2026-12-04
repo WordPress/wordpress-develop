@@ -57,6 +57,11 @@ parameters:
 	# https://phpstan.org/config-reference#checktoowidereturntypesinprotectedandpublicmethods
 	checkTooWideReturnTypesInProtectedAndPublicMethods: true
 
+	# Report a type in the `@param-out` of a method that the method never assigns to the parameter, also for a public or
+	# protected method that can be overridden, which the level only checks for private and final methods.
+	# https://phpstan.org/config-reference#checktoowideparameteroutinprotectedandpublicmethods
+	checkTooWideParameterOutInProtectedAndPublicMethods: true
+
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
 	# would be discarded by every run of the other analysis.
