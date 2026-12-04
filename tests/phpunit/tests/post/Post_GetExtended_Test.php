@@ -6,7 +6,7 @@
  *
  * @covers ::get_extended
  */
-class Tests_Post_GetExtended extends WP_UnitTestCase {
+class Post_GetExtended_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

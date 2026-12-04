@@ -7,7 +7,7 @@
  *
  * @covers ::wp_get_attachment_link
  */
-class Tests_Post_WpGetAttachmentLink extends WP_UnitTestCase {
+class Post_WpGetAttachmentLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * The ID of an attachment for testing.

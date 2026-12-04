@@ -7,7 +7,7 @@
  *
  * @covers ::post_custom
  */
-class Tests_Post_PostCustom extends WP_UnitTestCase {
+class Post_PostCustom_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test post ID.

@@ -7,7 +7,7 @@
  *
  * @covers ::get_post_mime_types
  */
-class Tests_Post_GetPostMimeTypes extends WP_UnitTestCase {
+class Post_GetPostMimeTypes_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

@@ -9,7 +9,7 @@
  *
  * @covers ::_update_term_count_on_transition_post_status
  */
-class Tests_Taxonomy_UpdateTermCountOnTransitionPostStatus extends WP_UnitTestCase {
+class Post_UpdateTermCountOnTransitionPostStatus_Test extends WP_UnitTestCase {
 
 	/**
 	 * @var int Post ID.

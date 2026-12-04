@@ -8,7 +8,7 @@
  *
  * @covers ::wp_get_attachment_metadata
  */
-class Tests_Post_WpGetAttachmentMetadata extends WP_UnitTestCase {
+class Post_WpGetAttachmentMetadata_Test extends WP_UnitTestCase {
 
 	/**
 	 * Ensure metadata that was never stored is reported as missing.

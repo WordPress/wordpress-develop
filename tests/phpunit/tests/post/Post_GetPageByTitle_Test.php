@@ -5,7 +5,7 @@
  *
  * @covers ::get_page_by_title
  */
-class Tests_Post_GetPageByTitle extends WP_UnitTestCase {
+class Post_GetPageByTitle_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that `get_page_by_title()` has been deprecated.

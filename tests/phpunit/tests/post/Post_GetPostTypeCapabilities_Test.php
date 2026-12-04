@@ -7,7 +7,7 @@
  *
  * @covers ::get_post_type_capabilities
  */
-class Tests_Post_GetPostTypeCapabilities extends WP_UnitTestCase {
+class Post_GetPostTypeCapabilities_Test extends WP_UnitTestCase {
 
 	/**
 	 * The meta capabilities stored before each test.

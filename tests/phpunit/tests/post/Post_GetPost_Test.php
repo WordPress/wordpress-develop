@@ -6,7 +6,7 @@
  *
  * @covers ::get_post
  */
-class Tests_Post_GetPost extends WP_UnitTestCase {
+class Post_GetPost_Test extends WP_UnitTestCase {
 
 	private static int $post_id;
 

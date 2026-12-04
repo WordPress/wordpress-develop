@@ -6,7 +6,7 @@
  *
  * @covers ::get_page_template_slug
  */
-class Tests_Post_GetPageTemplateSlug extends WP_UnitTestCase {
+class Post_GetPageTemplateSlug_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 31389

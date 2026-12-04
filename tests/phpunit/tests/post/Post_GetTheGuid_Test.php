@@ -7,7 +7,7 @@
  *
  * @covers ::get_the_guid
  */
-class Tests_Post_GetTheGuid extends WP_UnitTestCase {
+class Post_GetTheGuid_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test post ID.

@@ -6,7 +6,7 @@
  *
  * @covers ::get_post_type
  */
-class Tests_Post_GetPostType extends WP_UnitTestCase {
+class Post_GetPostType_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

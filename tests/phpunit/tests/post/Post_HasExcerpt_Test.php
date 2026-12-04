@@ -7,7 +7,7 @@
  *
  * @covers ::has_excerpt
  */
-class Tests_Post_HasExcerpt extends WP_UnitTestCase {
+class Post_HasExcerpt_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test post ID with excerpt.

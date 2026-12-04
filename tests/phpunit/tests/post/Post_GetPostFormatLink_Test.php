@@ -8,7 +8,7 @@
  *
  * @covers ::get_post_format_link
  */
-class Tests_Post_GetPostFormatLink extends WP_UnitTestCase {
+class Post_GetPostFormatLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Sets up test fixtures before any tests run.
