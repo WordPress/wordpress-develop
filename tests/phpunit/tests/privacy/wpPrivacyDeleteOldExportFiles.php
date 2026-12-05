@@ -71,6 +71,8 @@ class Tests_Privacy_wpPrivacyDeleteOldExportFiles extends WP_UnitTestCase {
 	public static function wpTearDownAfterClass() {
 		wp_delete_file( self::$expired_export_file );
 		wp_delete_file( self::$active_export_file );
+		wp_delete_file( self::$index_path );
+		rmdir( wp_privacy_exports_dir() );
 	}
 
 	/**

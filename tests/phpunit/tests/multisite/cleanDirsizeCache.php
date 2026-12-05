@@ -55,6 +55,7 @@ class Tests_Multisite_CleanDirsizeCache extends WP_UnitTestCase {
 
 		// Cleanup.
 		$this->remove_added_uploads();
+		$this->delete_folders( $upload_dir['basedir'] );
 		restore_current_blog();
 	}
 
@@ -103,6 +104,7 @@ class Tests_Multisite_CleanDirsizeCache extends WP_UnitTestCase {
 
 		// Cleanup.
 		$this->remove_added_uploads();
+		$this->delete_folders( $upload_dir['basedir'] );
 		restore_current_blog();
 	}
 
@@ -151,6 +153,7 @@ class Tests_Multisite_CleanDirsizeCache extends WP_UnitTestCase {
 
 		// Cleanup.
 		$this->remove_added_uploads();
+		$this->delete_folders( $upload_dir['basedir'] );
 		restore_current_blog();
 	}
 
@@ -197,6 +200,7 @@ class Tests_Multisite_CleanDirsizeCache extends WP_UnitTestCase {
 
 		// Cleanup.
 		$this->remove_added_uploads();
+		$this->delete_folders( $upload_dir['basedir'] );
 		restore_current_blog();
 	}
 
@@ -294,7 +298,7 @@ class Tests_Multisite_CleanDirsizeCache extends WP_UnitTestCase {
 
 		// Cleanup.
 		$this->remove_added_uploads();
-		rmdir( $upload_dir['basedir'] . '/2/1' );
+		$this->delete_folders( $upload_dir['basedir'] );
 
 		restore_current_blog();
 	}
