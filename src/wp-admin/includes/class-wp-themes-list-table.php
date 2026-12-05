@@ -226,7 +226,7 @@ class WP_Themes_List_Table extends WP_List_Table {
 			);
 
 			if ( current_user_can( 'edit_theme_options' ) && current_user_can( 'customize' ) ) {
-				$actions['preview'] .= sprintf(
+				$actions['preview'] = sprintf(
 					'<a href="%s" class="load-customize hide-if-no-customize">%s</a>',
 					wp_customize_url( $stylesheet ),
 					__( 'Live Preview' )
