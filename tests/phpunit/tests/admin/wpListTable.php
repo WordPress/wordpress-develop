@@ -656,4 +656,89 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 		$this->assertSame( 'test-themes-list-table-nonce', $processor->get_attribute( 'nonce' ), 'The nonce attribute added via wp_inline_script_attributes was not printed.' );
 		$this->assertStringContainsString( 'theme_list_args =', $processor->get_modifiable_text(), 'The expected JavaScript variable was not printed.' );
 	}
+
+	/**
+	 * Tests that `WP_List_Table::display_tablenav()` outputs the bottom navigation,
+	 * hidden, when there are no items, so it can be revealed client-side.
+	 *
+	 * @ticket 66878
+	 *
+	 * @covers WP_List_Table::display_tablenav
+	 *
+	 * @dataProvider data_display_tablenav_visibility
+	 *
+	 * @param string $which             The location of the navigation: Either 'top' or 'bottom'.
+	 * @param array  $items             The list table items.
+	 * @param bool   $tablenav_hidden   Whether the navigation container should be hidden.
+	 * @param bool   $bulkaction_hidden Whether the bulk actions container should be hidden.
+	 */
+	public function test_display_tablenav_visibility( $which, $items, $tablenav_hidden, $bulkaction_hidden ) {
+		$this->list_table->items = $items;
+
+		$display_tablenav = new ReflectionMethod( $this->list_table, 'display_tablenav' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$display_tablenav->setAccessible( true );
+		}
+
+		ob_start();
+		$display_tablenav->invoke( $this->list_table, $which );
+		$output = ob_get_clean();
+
+		$processor = new WP_HTML_Tag_Processor( $output );
+
+		$this->assertTrue(
+			$processor->next_tag( array( 'class_name' => 'tablenav' ) ),
+			"The {$which} table navigation was not output."
+		);
+		$this->assertTrue( $processor->has_class( $which ), "The table navigation does not have the {$which} class." );
+		$this->assertSame(
+			$tablenav_hidden,
+			$processor->has_class( 'hidden' ),
+			'The table navigation container visibility is not as expected.'
+		);
+
+		$this->assertTrue(
+			$processor->next_tag( array( 'class_name' => 'bulkactions' ) ),
+			'The bulk actions container was not output.'
+		);
+		$this->assertSame(
+			$bulkaction_hidden,
+			$processor->has_class( 'hidden' ),
+			'The bulk actions container visibility is not as expected.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_display_tablenav_visibility() {
+		return array(
+			'top, no items'     => array(
+				'which'             => 'top',
+				'items'             => array(),
+				'tablenav_hidden'   => false,
+				'bulkaction_hidden' => true,
+			),
+			'bottom, no items'  => array(
+				'which'             => 'bottom',
+				'items'             => array(),
+				'tablenav_hidden'   => true,
+				'bulkaction_hidden' => true,
+			),
+			'top, has items'    => array(
+				'which'             => 'top',
+				'items'             => array( 'item' ),
+				'tablenav_hidden'   => false,
+				'bulkaction_hidden' => false,
+			),
+			'bottom, has items' => array(
+				'which'             => 'bottom',
+				'items'             => array( 'item' ),
+				'tablenav_hidden'   => false,
+				'bulkaction_hidden' => false,
+			),
+		);
+	}
 }
