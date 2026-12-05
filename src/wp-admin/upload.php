@@ -13,6 +13,9 @@ if ( ! current_user_can( 'upload_files' ) ) {
 	wp_die( __( 'Sorry, you are not allowed to upload files.' ) );
 }
 
+// The notice arguments below are removed from the URL, but a redirect to a valid page needs to keep them.
+$request_uri_with_notice = $_SERVER['REQUEST_URI'];
+
 $message = '';
 if ( ! empty( $_GET['posted'] ) ) {
 	$message = __( 'Media file updated.' );
@@ -358,7 +361,15 @@ if ( $doaction ) {
 	exit;
 }
 
+/*
+ * If the requested page no longer exists, for example after every media file on the
+ * last page was deleted, preparing the items redirects to the last page. Keep the
+ * notice arguments in the URL until then, so the notice is shown on that page.
+ */
+$request_uri            = $_SERVER['REQUEST_URI'];
+$_SERVER['REQUEST_URI'] = $request_uri_with_notice;
 $wp_list_table->prepare_items();
+$_SERVER['REQUEST_URI'] = $request_uri;
 
 // Used in the HTML title tag.
 $title       = __( 'Media Library' );
