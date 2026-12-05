@@ -5,7 +5,7 @@
  *
  * @covers Services_JSON
  */
-class Tests_Compat_jsonEncodeDecode extends WP_UnitTestCase {
+class Compat_ServicesJson_Test extends WP_UnitTestCase {
 
 	public function test_json_encode_decode() {
 		$this->setExpectedDeprecated( 'class-json.php' );

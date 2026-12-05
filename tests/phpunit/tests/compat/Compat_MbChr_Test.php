@@ -5,7 +5,7 @@
  *
  * @covers ::mb_chr
  */
-class Tests_Compat_mbChr extends WP_UnitTestCase {
+class Compat_MbChr_Test extends WP_UnitTestCase {
 	/**
 	 * Ensures that the mb_chr() polyfill matches the behavior of mb_chr()
 	 * for the supported UTF-8 encoding.

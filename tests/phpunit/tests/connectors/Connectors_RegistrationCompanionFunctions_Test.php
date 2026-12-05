@@ -7,7 +7,7 @@
  * @covers ::wp_get_connector
  * @covers ::wp_get_connectors
  */
-class Tests_Connectors_WpRegisterConnector extends WP_UnitTestCase {
+class Connectors_RegistrationCompanionFunctions_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 64791

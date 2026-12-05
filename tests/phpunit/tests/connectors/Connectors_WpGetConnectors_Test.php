@@ -8,7 +8,7 @@ require_once dirname( __DIR__, 2 ) . '/includes/wp-ai-client-mock-provider-trait
  * @group connectors
  * @covers ::wp_get_connectors
  */
-class Tests_Connectors_WpGetConnectors extends WP_UnitTestCase {
+class Connectors_WpGetConnectors_Test extends WP_UnitTestCase {
 
 	use WP_AI_Client_Mock_Provider_Trait;
 
