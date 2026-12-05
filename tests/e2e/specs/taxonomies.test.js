@@ -8,6 +8,12 @@ import { randomUUID } from 'node:crypto';
  */
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 
+/**
+ * Internal dependencies
+ */
+import { bulkActionApply, bulkActionSelect } from '../utils/admin';
+import { WRITING_SETTINGS } from '../utils/locks';
+
 for ( const { taxonomy, endpoint, label } of [
 	{ taxonomy: 'category', endpoint: 'categories', label: 'Category' },
 	{ taxonomy: 'post_tag', endpoint: 'tags', label: 'Tag' },
@@ -237,7 +243,7 @@ for ( const { taxonomy, endpoint, label } of [
 				expect( terms[ 0 ].parent ).toBe( parent.id );
 			} );
 
-			test( 'bulk deletes selected categories; the default category cannot be selected', async ( {
+			test( 'bulk deletes selected categories; the default category cannot be selected', { lock: WRITING_SETTINGS }, async ( {
 				admin,
 				page,
 				requestUtils,
@@ -275,10 +281,8 @@ for ( const { taxonomy, endpoint, label } of [
 					.locator( `#tag-${ second.id }` )
 					.getByRole( 'checkbox' )
 					.check();
-				await page
-					.locator( '#bulk-action-selector-top' )
-					.selectOption( 'delete' );
-				await page.locator( '#doaction' ).click();
+				await bulkActionSelect( page ).selectOption( 'delete' );
+				await bulkActionApply( page ).click();
 
 				await expect(
 					page.locator( `#tag-${ first.id }` )
