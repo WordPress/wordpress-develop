@@ -657,6 +657,11 @@ mockedApiResponse.Schema = {
                                 "type": "string"
                             },
                             "required": false
+                        },
+                        "excerpt_length": {
+                            "description": "Override the default excerpt length.",
+                            "type": "integer",
+                            "required": false
                         }
                     }
                 },
@@ -1862,6 +1867,11 @@ mockedApiResponse.Schema = {
                                 ],
                                 "type": "string"
                             },
+                            "required": false
+                        },
+                        "excerpt_length": {
+                            "description": "Override the default excerpt length.",
+                            "type": "integer",
                             "required": false
                         }
                     }
@@ -4888,6 +4898,11 @@ mockedApiResponse.Schema = {
                                     "additionalProperties": false
                                 }
                             ],
+                            "required": false
+                        },
+                        "excerpt_length": {
+                            "description": "Override the default excerpt length.",
+                            "type": "integer",
                             "required": false
                         }
                     }
