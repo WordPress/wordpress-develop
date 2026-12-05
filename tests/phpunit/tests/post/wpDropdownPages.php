@@ -240,6 +240,8 @@ NO;
 				'post_parent' => $parent_id,
 			)
 		);
+		clean_post_cache( $parent_id );
+		clean_post_cache( $child_id );
 		$bump      = '&nbsp;&nbsp;&nbsp;';
 		$expected  = "<select name='page_id' id='page_id'>\n";
 		$expected .= "\t<option value=\"0\">None</option>\n";
@@ -266,5 +268,29 @@ NO;
 
 		$this->assertSame( $expected, $found );
 		$this->assertStringNotContainsString( "{$wpdb->posts}.*", implode( "\n", $queries ) );
+	}
+
+	/**
+	 * @ticket 41714
+	 */
+	public function test_wp_dropdown_pages_with_dropdown_fields_falls_back_for_unloaded_value_field() {
+		$page_id = self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'A page',
+			)
+		);
+		$guid    = get_post( $page_id )->guid;
+
+		$found = wp_dropdown_pages(
+			array(
+				'echo'        => 0,
+				'fields'      => 'dropdown',
+				'value_field' => 'guid',
+			)
+		);
+
+		$this->assertNotEmpty( $guid );
+		$this->assertStringContainsString( 'value="' . esc_attr( $guid ) . '"', $found );
 	}
 }

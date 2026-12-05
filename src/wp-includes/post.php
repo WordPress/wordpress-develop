@@ -6791,10 +6791,11 @@ function get_page_uri( $page = 0 ) {
  *                                      Default 'publish'.
  *     @type string       $fields       Which fields to load. Accepts 'all' for complete page objects, or
  *                                      'dropdown' for page objects with only ID, post_author, post_date,
- *                                      post_date_gmt, post_title, post_status, post_name, post_parent,
- *                                      menu_order, and post_type. With 'dropdown', other fields such as
- *                                      post_content are empty, including in callbacks on the 'get_pages'
- *                                      filter, and the pages are not added to the post cache.
+ *                                      post_date_gmt, post_title, post_status, post_password, post_name,
+ *                                      post_parent, menu_order, and post_type. With 'dropdown', other
+ *                                      fields retain their default WP_Post property values (such as an
+ *                                      empty string for post_content), including in callbacks on the
+ *                                      'get_pages' filter, and the pages are not added to the post cache.
  *                                      Default 'all'.
  * }
  * @return WP_Post[]|false Array of pages (or hierarchical post type items). Boolean false if the
@@ -6823,7 +6824,7 @@ function get_pages( $args = array() ) {
 	$parsed_args = wp_parse_args( $args, $defaults );
 
 	// Not in $defaults, so that the arguments passed to the filters below are unchanged for existing callers.
-	$dropdown_fields = isset( $parsed_args['fields'] ) && 'dropdown' === $parsed_args['fields'];
+	$dropdown_fields = 'dropdown' === ( $parsed_args['fields'] ?? null );
 
 	$number       = (int) $parsed_args['number'];
 	$offset       = (int) $parsed_args['offset'];
@@ -6955,7 +6956,7 @@ function get_pages( $args = array() ) {
 	$pages = $pages->query( $query_args );
 
 	// A 'get_pages_query_args' callback may have removed 'fields', in which case the pages are complete.
-	if ( $dropdown_fields && isset( $query_args['fields'] ) && 'ids' === $query_args['fields'] ) {
+	if ( $dropdown_fields && 'ids' === ( $query_args['fields'] ?? null ) ) {
 		$pages = _get_pages_dropdown_fields( $pages );
 	}
 
@@ -7004,37 +7005,82 @@ function get_pages( $args = array() ) {
  *
  * @param int[] $page_ids Page IDs, in the order to return them.
  * @return WP_Post[] Pages with only the dropdown fields set, in the order of `$page_ids`.
+ *
+ * @phpstan-return list<WP_Post>
  */
-function _get_pages_dropdown_fields( $page_ids ) {
+function _get_pages_dropdown_fields( array $page_ids ): array {
 	global $wpdb;
 
-	$page_ids = array_map( 'intval', $page_ids );
+	$page_ids = array_values(
+		array_filter(
+			array_map( 'intval', $page_ids ),
+			static function ( int $id ): bool {
+				return $id > 0;
+			}
+		)
+	);
 	if ( empty( $page_ids ) ) {
 		return array();
 	}
 
-	$last_changed = wp_cache_get_last_changed( 'posts' );
-	$cache_key    = 'get_pages_dropdown_fields:' . md5( implode( ',', $page_ids ) );
-	$rows         = wp_cache_get_salted( $cache_key, 'post-queries', $last_changed );
+	/*
+	 * Sort and deduplicate IDs before chunking so callers with different sort orders
+	 * share the same cache entries, and each cached chunk stays well under Memcached's 1 MB limit.
+	 */
+	$sorted_ids = array_unique( $page_ids, SORT_NUMERIC );
+	sort( $sorted_ids, SORT_NUMERIC );
 
-	if ( false === $rows ) {
-		$rows = array();
-		foreach ( array_chunk( $page_ids, 1000 ) as $chunk ) {
-			$ids   = implode( ',', $chunk );
-			$rows += $wpdb->get_results(
-				"SELECT ID, post_author, post_date, post_date_gmt, post_title, post_status, post_name, post_parent, menu_order, post_type
-				FROM $wpdb->posts WHERE ID IN ($ids)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $ids holds integers only.
-				OBJECT_K
-			);
+	$chunks = array();
+	foreach ( array_chunk( $sorted_ids, 500 ) as $chunk ) {
+		$cache_key            = 'get_pages_dropdown_fields:' . md5( implode( ',', $chunk ) );
+		$chunks[ $cache_key ] = $chunk;
+	}
+
+	$last_changed  = wp_cache_get_last_changed( 'posts' );
+	$cached_chunks = wp_cache_get_multiple_salted( array_keys( $chunks ), 'post-queries', $last_changed );
+
+	$rows     = array();
+	$to_cache = array();
+	foreach ( $chunks as $cache_key => $chunk ) {
+		$chunk_rows = $cached_chunks[ $cache_key ] ?? false;
+		if ( is_array( $chunk_rows ) ) {
+			$rows += $chunk_rows;
+			continue;
 		}
-		wp_cache_set_salted( $cache_key, $rows, 'post-queries', $last_changed );
+
+		$fresh_rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT ID, post_author, post_date, post_date_gmt, post_title, post_status, post_password, post_name, post_parent, menu_order, post_type
+				FROM $wpdb->posts WHERE ID IN (" . implode( ',', array_fill( 0, count( $chunk ), '%d' ) ) . ')',
+				...$chunk
+			),
+			OBJECT_K
+		);
+
+		if ( is_array( $fresh_rows ) ) {
+			$sanitized_chunk = array();
+			foreach ( $fresh_rows as $row_id => $row ) {
+				$sanitized_chunk[ (int) $row_id ] = sanitize_post( $row, 'raw' );
+			}
+			$rows += $sanitized_chunk;
+			if ( '' === $wpdb->last_error ) {
+				$to_cache[ $cache_key ] = $sanitized_chunk;
+			}
+		}
+	}
+
+	if ( ! empty( $to_cache ) ) {
+		wp_cache_set_multiple_salted( $to_cache, 'post-queries', $last_changed );
 	}
 
 	$pages = array();
 	foreach ( $page_ids as $page_id ) {
-		if ( isset( $rows[ $page_id ] ) ) {
-			// Clone so that get_post() sanitizing the row doesn't change the cached copy.
-			$pages[] = get_post( clone $rows[ $page_id ] );
+		if ( isset( $rows[ $page_id ] ) && $rows[ $page_id ] instanceof stdClass ) {
+			$row = $rows[ $page_id ];
+			if ( empty( $row->filter ) || 'raw' !== $row->filter ) {
+				$row = sanitize_post( clone $row, 'raw' );
+			}
+			$pages[] = new WP_Post( $row );
 		}
 	}
 
