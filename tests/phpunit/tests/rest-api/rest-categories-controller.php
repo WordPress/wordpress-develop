@@ -577,6 +577,175 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 	}
 
 	/**
+	 * @ticket 66915
+	 */
+	public function test_get_items_limits_the_terms_query() {
+		$limits = array();
+		add_filter(
+			'terms_clauses',
+			static function ( $clauses ) use ( &$limits ) {
+				$limits[] = $clauses['limits'];
+				return $clauses;
+			}
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertContains( 'LIMIT 2,2', $limits, 'The terms query should only read the requested page.' );
+
+		$expected_ids = get_terms(
+			array(
+				'taxonomy'   => 'category',
+				'hide_empty' => false,
+				'number'     => 2,
+				'offset'     => 2,
+				'fields'     => 'ids',
+			)
+		);
+		$this->assertSame( $expected_ids, wp_list_pluck( $response->get_data(), 'id' ), 'The second page should list the same terms as before.' );
+	}
+
+	/**
+	 * @ticket 66915
+	 */
+	public function test_get_items_parent_arg_pages_terms_of_taxonomy_with_query_args() {
+		register_taxonomy(
+			'genre',
+			'post',
+			array(
+				'show_in_rest' => true,
+				'hierarchical' => true,
+				'args'         => array(
+					'hierarchical' => false,
+				),
+			)
+		);
+		$controller = new WP_REST_Terms_Controller( 'genre' );
+		$controller->register_routes();
+
+		$parent    = self::factory()->term->create(
+			array(
+				'name'     => 'Fiction',
+				'taxonomy' => 'genre',
+			)
+		);
+		$child_ids = array();
+		for ( $i = 1; $i <= 5; $i++ ) {
+			$child_ids[] = self::factory()->term->create(
+				array(
+					'name'     => "Novel {$i}",
+					'taxonomy' => 'genre',
+					'parent'   => $parent,
+				)
+			);
+		}
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/genre' );
+		$request->set_param( 'parent', $parent );
+		$request->set_param( 'per_page', 2 );
+
+		$pages = array();
+		foreach ( array( 1, 2, 3 ) as $page ) {
+			$request->set_param( 'page', $page );
+			$response       = rest_get_server()->dispatch( $request );
+			$pages[ $page ] = wp_list_pluck( $response->get_data(), 'id' );
+
+			$this->assertSame( 5, $response->get_headers()['X-WP-Total'], "X-WP-Total should count every child on page {$page}." );
+		}
+
+		$this->assertSame( array_slice( $child_ids, 0, 2 ), $pages[1], 'The first page should list the first two children.' );
+		$this->assertSame( array_slice( $child_ids, 2, 2 ), $pages[2], 'The second page should list the next two children.' );
+		$this->assertSame( array_slice( $child_ids, 4 ), $pages[3], 'The last page should list the last child.' );
+	}
+
+	/**
+	 * @ticket 66915
+	 */
+	public function test_get_items_parent_and_hide_empty_args_keep_query_args_of_taxonomy() {
+		register_taxonomy(
+			'genre',
+			'post',
+			array(
+				'show_in_rest' => true,
+				'hierarchical' => true,
+				'args'         => array(
+					'hierarchical' => false,
+				),
+			)
+		);
+		$controller = new WP_REST_Terms_Controller( 'genre' );
+		$controller->register_routes();
+
+		$fiction = self::factory()->term->create(
+			array(
+				'name'     => 'Fiction',
+				'taxonomy' => 'genre',
+			)
+		);
+		$crime   = self::factory()->term->create(
+			array(
+				'name'     => 'Crime',
+				'taxonomy' => 'genre',
+				'parent'   => $fiction,
+			)
+		);
+		$noir    = self::factory()->term->create(
+			array(
+				'name'     => 'Noir',
+				'taxonomy' => 'genre',
+				'parent'   => $crime,
+			)
+		);
+		$horror  = self::factory()->term->create(
+			array(
+				'name'     => 'Horror',
+				'taxonomy' => 'genre',
+				'parent'   => $fiction,
+			)
+		);
+
+		$post_id = self::factory()->post->create();
+		wp_set_object_terms( $post_id, array( $noir, $horror ), 'genre' );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/genre' );
+		$request->set_param( 'parent', $fiction );
+		$request->set_param( 'hide_empty', true );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( array( $horror ), wp_list_pluck( $response->get_data(), 'id' ), 'An empty child should not be listed when the taxonomy query args turn off hierarchical.' );
+		$this->assertSame( 1, $response->get_headers()['X-WP-Total'], 'X-WP-Total should match the listed children.' );
+	}
+
+	/**
+	 * @ticket 66915
+	 */
+	public function test_get_items_hide_empty_arg_lists_empty_parent_of_used_child() {
+		$post_id = self::factory()->post->create();
+		$parent  = self::factory()->category->create( array( 'name' => 'Empty Parent' ) );
+		$child   = self::factory()->category->create(
+			array(
+				'name'   => 'Used Child',
+				'parent' => $parent,
+			)
+		);
+		self::factory()->category->create( array( 'name' => 'Empty Other' ) );
+
+		wp_set_object_terms( $post_id, array( $child ), 'category' );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'hide_empty', true );
+		$request->set_param( 'per_page', self::$per_page );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSameSets( array( $parent, $child ), wp_list_pluck( $response->get_data(), 'id' ), 'The empty parent of a used child should be listed.' );
+	}
+
+	/**
 	 * @dataProvider data_readable_http_methods
 	 * @ticket 56481
 	 *
