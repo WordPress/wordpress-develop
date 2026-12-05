@@ -7,7 +7,7 @@
  *
  * @covers ::sanitize_user_field
  */
-class Tests_User_SanitizeUserField extends WP_UnitTestCase {
+class User_SanitizeUserField_Test extends WP_UnitTestCase {
 
 	/**
 	 * Arbitrary user ID passed to the function, which never looks the user up.

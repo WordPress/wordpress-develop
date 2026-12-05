@@ -11,7 +11,7 @@
  * @group capabilities
  * @covers ::map_meta_cap
  */
-class Tests_User_MapMetaCapDisallowUnfilteredHtml extends WP_UnitTestCase {
+class User_MapMetaCapDisallowUnfilteredHtml_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 20488
