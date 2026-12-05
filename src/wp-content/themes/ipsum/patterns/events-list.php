@@ -4,7 +4,7 @@
  * Slug: ipsum/events-list
  * Categories: text
  * Viewport width: 1280
- * Description: A stack of event rows under dotted rules. Each row has the title, date and place, with a reserve link on the right.
+ * Description: A stack of event rows under dotted rules. Each row has the title, date and place. The first event includes a reserve link on the right.
  *
  * @package Ipsum
  * @since Ipsum 1.0
@@ -69,14 +69,6 @@ $ipsum_event_chevron = is_rtl() ? 'core/chevron-left-small' : 'core/chevron-righ
 <!-- wp:paragraph {"fontSize":"small","fontFamily":"manrope"} -->
 <p class="has-manrope-font-family has-small-font-size"><?php esc_html_e( 'Lisbon, Portugal', 'ipsum' ); ?></p>
 <!-- /wp:paragraph --></div>
-<!-- /wp:group -->
-
-<!-- wp:group {"metadata":{"name":"<?php echo esc_html_x( 'Link and Icon', 'Name of the link and icon group', 'ipsum' ); ?>"},"style":{"spacing":{"blockGap":{"left":"0"}}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
-<div class="wp-block-group"><!-- wp:paragraph {"metadata":{"name":"<?php echo esc_html_x( 'Link', 'Name of the link paragraph', 'ipsum' ); ?>"},"style":{"typography":{"fontStyle":"normal","fontWeight":"700"}},"fontSize":"small","fontFamily":"manrope"} -->
-<p class="has-manrope-font-family has-small-font-size" style="font-style:normal;font-weight:700"><a href="#"><?php esc_html_e( 'Reserve a seat', 'ipsum' ); ?></a></p>
-<!-- /wp:paragraph -->
-
-<!-- wp:icon {"icon":"<?php echo esc_attr( $ipsum_event_chevron ); ?>"} /--></div>
 <!-- /wp:group --></div>
 <!-- /wp:group --></div>
 <!-- /wp:group -->
@@ -97,14 +89,6 @@ $ipsum_event_chevron = is_rtl() ? 'core/chevron-left-small' : 'core/chevron-righ
 <!-- wp:paragraph {"fontSize":"small","fontFamily":"manrope"} -->
 <p class="has-manrope-font-family has-small-font-size"><?php esc_html_e( 'São Paulo, Brazil', 'ipsum' ); ?></p>
 <!-- /wp:paragraph --></div>
-<!-- /wp:group -->
-
-<!-- wp:group {"metadata":{"name":"<?php echo esc_html_x( 'Link and Icon', 'Name of the link and icon group', 'ipsum' ); ?>"},"style":{"spacing":{"blockGap":{"left":"0"}}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
-<div class="wp-block-group"><!-- wp:paragraph {"metadata":{"name":"<?php echo esc_html_x( 'Link', 'Name of the link paragraph', 'ipsum' ); ?>"},"style":{"typography":{"fontStyle":"normal","fontWeight":"700"}},"fontSize":"small","fontFamily":"manrope"} -->
-<p class="has-manrope-font-family has-small-font-size" style="font-style:normal;font-weight:700"><a href="#"><?php esc_html_e( 'Reserve a seat', 'ipsum' ); ?></a></p>
-<!-- /wp:paragraph -->
-
-<!-- wp:icon {"icon":"<?php echo esc_attr( $ipsum_event_chevron ); ?>"} /--></div>
 <!-- /wp:group --></div>
 <!-- /wp:group --></div>
 <!-- /wp:group -->
@@ -125,14 +109,6 @@ $ipsum_event_chevron = is_rtl() ? 'core/chevron-left-small' : 'core/chevron-righ
 <!-- wp:paragraph {"fontSize":"small","fontFamily":"manrope"} -->
 <p class="has-manrope-font-family has-small-font-size"><?php esc_html_e( 'Online, from anywhere', 'ipsum' ); ?></p>
 <!-- /wp:paragraph --></div>
-<!-- /wp:group -->
-
-<!-- wp:group {"metadata":{"name":"<?php echo esc_html_x( 'Link and Icon', 'Name of the link and icon group', 'ipsum' ); ?>"},"style":{"spacing":{"blockGap":{"left":"0"}}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
-<div class="wp-block-group"><!-- wp:paragraph {"metadata":{"name":"<?php echo esc_html_x( 'Link', 'Name of the link paragraph', 'ipsum' ); ?>"},"style":{"typography":{"fontStyle":"normal","fontWeight":"700"}},"fontSize":"small","fontFamily":"manrope"} -->
-<p class="has-manrope-font-family has-small-font-size" style="font-style:normal;font-weight:700"><a href="#"><?php esc_html_e( 'Reserve a seat', 'ipsum' ); ?></a></p>
-<!-- /wp:paragraph -->
-
-<!-- wp:icon {"icon":"<?php echo esc_attr( $ipsum_event_chevron ); ?>"} /--></div>
 <!-- /wp:group --></div>
 <!-- /wp:group --></div>
 <!-- /wp:group --></div>
