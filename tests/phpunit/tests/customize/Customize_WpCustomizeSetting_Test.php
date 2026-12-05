@@ -5,7 +5,7 @@
  *
  * @group customize
  */
-class Tests_WP_Customize_Setting extends WP_UnitTestCase {
+class Customize_WpCustomizeSetting_Test extends WP_UnitTestCase {
 
 	/**
 	 * @var WP_Customize_Manager
