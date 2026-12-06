@@ -1,15 +1,42 @@
 /**
  * Cookie functions.
  *
+ * Provides helpers to read and write cookies, and to store the user settings
+ * of the admin screens in the `wp-settings-{user_id}` cookie.
+ *
+ * @since 2.7.0
+ *
  * @output wp-includes/js/utils.js
  */
 
 /* global userSettings, getAllUserSettings, wpCookies, setUserSetting */
 /* exported getUserSetting, setUserSetting, deleteUserSetting */
 
+/**
+ * Helper functions to read and write cookies.
+ *
+ * @since 2.7.0
+ *
+ * @namespace wpCookies
+ */
 window.wpCookies = {
 // The following functions are from Cookie.js class in TinyMCE 3, Moxiecode, used under LGPL.
 
+	/**
+	 * Calls a function for each item of an array or each property of an object.
+	 *
+	 * The loop stops when the callback returns false.
+	 *
+	 * @since 2.7.0
+	 *
+	 * @param {(Array|Object)} obj     The array or object to loop through.
+	 * @param {Function}       cb      The callback to call. Receives the value, the index
+	 *                                 or key, and the array or object.
+	 * @param {Object}         [scope] Optional. The value of `this` in the callback.
+	 *                                 Default is the array or object itself.
+	 * @return {number} 1 when all items were looped through, 0 when the loop stopped
+	 *                  or there was nothing to loop through.
+	 */
 	each: function( obj, cb, scope ) {
 		var n, l;
 
@@ -41,6 +68,8 @@ window.wpCookies = {
 	 * Get a multi-values cookie.
 	 * Returns a JS object with the name: 'value' pairs.
 	 *
+	 * @since 2.7.0
+	 *
 	 * @param {string} name The name of the cookie.
 	 * @return {Object} The cookie values as a JS object.
 	 */
@@ -63,6 +92,8 @@ window.wpCookies = {
 	 *
 	 * 'values_obj' is the JS object that is stored. It is encoded as URI in wpCookies.set().
 	 *
+	 * @since 2.7.0
+	 *
 	 * @param {string}      name       The name of the cookie.
 	 * @param {Object}      values_obj The values to store in the cookie.
 	 * @param {number|Date} [expires]  Optional. Expiration time in seconds or a Date object.
@@ -82,6 +113,9 @@ window.wpCookies = {
 
 	/**
 	 * Get a cookie.
+	 *
+	 * @since 2.7.0
+	 *
 	 * @param {string} name The name of the cookie.
 	 * @return {void|string} The cookie value.
 	 */
@@ -121,6 +155,8 @@ window.wpCookies = {
 	 * The 'expires' arg can be either a JS Date() object set to the expiration date (back-compat)
 	 * or the number of seconds until expiration.
 	 *
+	 * @since 2.7.0
+	 *
 	 * @param {string}      name      The name of the cookie.
 	 * @param {string}      value     The value of the cookie.
 	 * @param {number|Date} [expires] Optional. Expiration time in seconds or a Date object.
@@ -152,6 +188,8 @@ window.wpCookies = {
 	 *
 	 * This is done by setting it to an empty value and setting the expiration time in the past.
 	 *
+	 * @since 2.7.0
+	 *
 	 * @param {string}  name     The name of the cookie.
 	 * @param {string}  [path]   Optional. The path on the server in which the cookie will be available on.
 	 * @param {string}  [domain] Optional. The domain that the cookie is available to.
@@ -162,7 +200,16 @@ window.wpCookies = {
 	}
 };
 
-// Returns the value as string. Second arg or empty string is returned when value is not set.
+/**
+ * Gets a user setting stored in the `wp-settings-{user_id}` cookie.
+ *
+ * @since 2.7.0
+ *
+ * @param {string} name  The name of the setting.
+ * @param {*}      [def] Optional. The value to return when the setting is not set.
+ * @return {*} The value of the setting as a string. The default value, or an empty
+ *             string, when the setting is not set.
+ */
 window.getUserSetting = function( name, def ) {
 	var settings = getAllUserSettings();
 
@@ -177,10 +224,21 @@ window.getUserSetting = function( name, def ) {
 	return '';
 };
 
-/*
+/**
+ * Saves a user setting in the `wp-settings-{user_id}` cookie.
+ *
  * Both name and value must be only ASCII letters, numbers or underscore
  * and the shorter, the better (cookies can store maximum 4KB). Not suitable to store text.
  * The value is converted and stored as string.
+ *
+ * @since 2.7.0
+ *
+ * @param {string}          name   The name of the setting.
+ * @param {(string|number)} value  The value of the setting.
+ * @param {boolean}         [_del] Optional. Whether to delete the setting instead.
+ *                                 Used by deleteUserSetting(). Default false.
+ * @return {(string|boolean)} The name of the setting, or false when the user
+ *                            settings are not available.
  */
 window.setUserSetting = function( name, value, _del ) {
 	if ( 'object' !== typeof userSettings ) {
@@ -214,11 +272,27 @@ window.setUserSetting = function( name, value, _del ) {
 	return name;
 };
 
+/**
+ * Deletes a user setting from the `wp-settings-{user_id}` cookie.
+ *
+ * @since 2.7.0
+ *
+ * @param {string} name The name of the setting to delete.
+ * @return {(string|boolean)} The name of the setting, or false when the user
+ *                            settings are not available.
+ */
 window.deleteUserSetting = function( name ) {
 	return setUserSetting( name, '', 1 );
 };
 
-// Returns all settings as JS object.
+/**
+ * Gets all the user settings stored in the `wp-settings-{user_id}` cookie.
+ *
+ * @since 2.7.0
+ *
+ * @return {Object} All the user settings as a JS object, or an empty object
+ *                  when there are none.
+ */
 window.getAllUserSettings = function() {
 	if ( 'object' !== typeof userSettings ) {
 		return {};
