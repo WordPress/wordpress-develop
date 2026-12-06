@@ -9,7 +9,7 @@
  *
  * @group script-modules
  */
-class Tests_Script_Modules_WpScriptModules extends WP_UnitTestCase {
+class Script_Modules_WpScriptModules_Test extends WP_UnitTestCase {
 
 	protected ?WP_Script_Modules $original_script_modules;
 
