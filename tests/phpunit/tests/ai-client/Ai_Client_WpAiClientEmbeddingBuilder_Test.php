@@ -31,7 +31,7 @@ use WordPress\AiClient\Results\DTO\Embedding;
 use WordPress\AiClient\Results\DTO\EmbeddingResult;
 use WordPress\AiClient\Results\DTO\TokenUsage;
 
-class Tests_AI_Client_EmbeddingBuilder extends WP_UnitTestCase {
+class Ai_Client_WpAiClientEmbeddingBuilder_Test extends WP_UnitTestCase {
 
 	/**
 	 * @var ProviderRegistry

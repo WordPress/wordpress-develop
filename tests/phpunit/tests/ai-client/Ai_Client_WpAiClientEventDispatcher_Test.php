@@ -8,7 +8,7 @@
 
 require_once dirname( __DIR__, 2 ) . '/includes/wp-ai-client-mock-event.php';
 
-class Tests_AI_Client_EventDispatcher extends WP_UnitTestCase {
+class Ai_Client_WpAiClientEventDispatcher_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test that dispatch fires the appropriate action hook.
