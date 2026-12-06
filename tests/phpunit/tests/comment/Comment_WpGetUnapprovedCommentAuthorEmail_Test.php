@@ -7,7 +7,7 @@
  *
  * @covers ::wp_get_unapproved_comment_author_email
  */
-class Tests_Comment_WpGetUnapprovedCommentAuthorEmail extends WP_UnitTestCase {
+class Comment_WpGetUnapprovedCommentAuthorEmail_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post the comments belong to.

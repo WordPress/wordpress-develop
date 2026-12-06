@@ -4,7 +4,7 @@
  * @group comment
  * @covers ::pings_open
  */
-class Tests_Comment_PingsOpen extends WP_UnitTestCase {
+class Comment_PingsOpen_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 54159

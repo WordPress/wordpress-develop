@@ -5,7 +5,7 @@
  *
  * @covers ::wp_update_comment_count_now
  */
-class Tests_Comment_wpUpdateCommentCountNow extends WP_UnitTestCase {
+class Comment_WpUpdateCommentCountNow_Test extends WP_UnitTestCase {
 
 	public function test_invalid_post_bails_early() {
 		$this->assertFalse( wp_update_comment_count_now( 100 ) );
