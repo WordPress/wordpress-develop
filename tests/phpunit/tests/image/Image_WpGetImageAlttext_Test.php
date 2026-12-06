@@ -9,7 +9,7 @@
  *
  * @covers ::wp_get_image_alttext
  */
-class Tests_Image_Alttext extends WP_UnitTestCase {
+class Image_WpGetImageAlttext_Test extends WP_UnitTestCase {
 
 	/**
 	 * Temporary files to delete in tear_down().

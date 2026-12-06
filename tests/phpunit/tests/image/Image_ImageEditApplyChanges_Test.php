@@ -8,7 +8,7 @@
  *
  * @covers ::image_edit_apply_changes
  */
-class Tests_Image_ImageEditApplyChanges extends WP_UnitTestCase {
+class Image_ImageEditApplyChanges_Test extends WP_UnitTestCase {
 
 	/**
 	 * Editor operations recorded by get_recording_editor(), in order.
