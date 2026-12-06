@@ -1,4 +1,7 @@
 <?php
+
+require_once __DIR__ . '/base.php';
+
 /**
  * Test WP_Font_Library::get_font_collections().
  *
@@ -10,7 +13,7 @@
  *
  * @covers WP_Font_Library::get_font_collections
  */
-class Tests_Fonts_WpFontLibrary_GetFontCollections extends WP_Font_Library_UnitTestCase {
+class Fonts_Font_Library_WpFontLibrary_GetFontCollections_Test extends WP_Font_Library_UnitTestCase {
 	public function test_should_get_an_empty_list() {
 		$font_collections = WP_Font_Library::get_instance()->get_font_collections();
 		$this->assertEmpty( $font_collections, 'Should return an empty array.' );

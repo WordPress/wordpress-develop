@@ -1,4 +1,7 @@
 <?php
+
+require_once __DIR__ . '/base.php';
+
 /**
  * Test WP_Font_Library::get_font_collections().
  *
@@ -10,7 +13,7 @@
  *
  * @covers WP_Font_Library::get_font_collection
  */
-class Tests_Fonts_WpFontLibrary_GetFontCollection extends WP_Font_Library_UnitTestCase {
+class Fonts_Font_Library_WpFontLibrary_GetFontCollection_Test extends WP_Font_Library_UnitTestCase {
 
 	public function test_should_get_font_collection() {
 		$mock_collection_data = array(
