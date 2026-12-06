@@ -3,7 +3,7 @@
 /**
  * @group error-protection
  */
-class Tests_Error_Protection_wpRecoveryModeCookieService extends WP_UnitTestCase {
+class Error_Protection_WpRecoveryModeCookieService_Test extends WP_UnitTestCase {
 
 	/**
 	 * Whether the recovery mode cookie was set before the test.

@@ -7,7 +7,7 @@
  *
  * @coversDefaultClass WP_Fatal_Error_Handler
  */
-class Tests_Error_Protection_wpFatalErrorHandler extends WP_UnitTestCase {
+class Error_Protection_WpFatalErrorHandler_Test extends WP_UnitTestCase {
 
 	const TROUBLESHOOTING_LINK = '<p><a href="https://wordpress.org/documentation/article/faq-troubleshooting/">Learn more about troubleshooting WordPress.</a></p>';
 

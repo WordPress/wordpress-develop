@@ -8,7 +8,7 @@
  *
  * @group error-protection
  */
-class Tests_Error_Protection_wpPausedExtensionsStorage extends WP_UnitTestCase {
+class Error_Protection_WpPausedExtensionsStorage_Test extends WP_UnitTestCase {
 
 	/**
 	 * Unique recovery mode session ID for testing.
