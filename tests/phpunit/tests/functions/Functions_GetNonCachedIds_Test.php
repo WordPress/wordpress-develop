@@ -10,7 +10,7 @@
  * @covers ::_get_non_cached_ids
  * @covers ::_validate_cache_id
  */
-class Tests_Functions_GetNonCachedIds extends WP_UnitTestCase {
+class Functions_GetNonCachedIds_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 57593
