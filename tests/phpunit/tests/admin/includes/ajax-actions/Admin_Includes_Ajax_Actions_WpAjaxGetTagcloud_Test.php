@@ -15,7 +15,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_get_tagcloud
  */
-class Tests_Admin_Includes_AjaxActions_getTagcloud extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxGetTagcloud_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Administrator user ID.

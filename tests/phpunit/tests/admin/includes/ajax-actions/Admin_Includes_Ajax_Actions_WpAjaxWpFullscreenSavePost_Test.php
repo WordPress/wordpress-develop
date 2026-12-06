@@ -12,7 +12,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_wp_fullscreen_save_post
  */
-class Tests_wp_ajax_wp_fullscreen_save_post extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxWpFullscreenSavePost_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * @covers ::wp_ajax_wp_fullscreen_save_post

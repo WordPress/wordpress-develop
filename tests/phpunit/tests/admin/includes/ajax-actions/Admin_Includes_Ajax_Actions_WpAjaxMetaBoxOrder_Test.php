@@ -16,7 +16,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_meta_box_order
  */
-class Tests_wp_ajax_meta_box_order extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxMetaBoxOrder_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Administrator user ID.

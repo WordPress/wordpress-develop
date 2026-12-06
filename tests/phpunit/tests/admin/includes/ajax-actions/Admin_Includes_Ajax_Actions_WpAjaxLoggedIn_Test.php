@@ -19,7 +19,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_logged_in
  */
-class Tests_Ajax_WpAjaxLoggedIn extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxLoggedIn_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Tests the logged-in AJAX action.

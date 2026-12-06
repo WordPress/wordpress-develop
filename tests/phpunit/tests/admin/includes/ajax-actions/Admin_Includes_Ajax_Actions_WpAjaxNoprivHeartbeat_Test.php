@@ -16,7 +16,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_nopriv_heartbeat
  */
-class Tests_wp_ajax_nopriv_heartbeat extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxNoprivHeartbeat_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Tests the Heartbeat API in the no-privilege context.

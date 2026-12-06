@@ -15,7 +15,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_delete_post
  */
-class Tests_Admin_Includes_AjaxActions_deletePost extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxDeletePost_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Administrator user ID.

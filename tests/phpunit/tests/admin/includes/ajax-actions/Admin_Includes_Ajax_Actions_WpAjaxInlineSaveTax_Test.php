@@ -16,7 +16,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_inline_save_tax
  */
-class Tests_wp_ajax_inline_save_tax extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxInlineSaveTax_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Administrator user ID.

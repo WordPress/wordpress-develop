@@ -16,7 +16,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_menu_locations_save
  */
-class Tests_wp_ajax_menu_locations_save extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxMenuLocationsSave_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Administrator user ID.

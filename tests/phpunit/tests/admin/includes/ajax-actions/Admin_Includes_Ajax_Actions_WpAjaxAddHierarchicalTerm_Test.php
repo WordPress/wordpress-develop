@@ -18,7 +18,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::_wp_ajax_add_hierarchical_term
  */
-class Tests_Admin_Includes_AjaxActions_addHierarchicalTerm extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxAddHierarchicalTerm_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Administrator user ID.
