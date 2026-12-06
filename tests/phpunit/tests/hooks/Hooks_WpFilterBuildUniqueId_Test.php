@@ -6,7 +6,7 @@
  * @group hooks
  * @covers ::_wp_filter_build_unique_id
  */
-class Tests_Hooks_BuildUniqueId extends WP_UnitTestCase {
+class Hooks_WpFilterBuildUniqueId_Test extends WP_UnitTestCase {
 
 	public static function set_up_before_class() {
 		parent::set_up_before_class();

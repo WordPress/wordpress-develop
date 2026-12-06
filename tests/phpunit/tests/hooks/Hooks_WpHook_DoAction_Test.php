@@ -6,7 +6,7 @@
  * @group hooks
  * @covers WP_Hook::do_action
  */
-class Tests_Hooks_DoAction extends WP_UnitTestCase {
+class Hooks_WpHook_DoAction_Test extends WP_UnitTestCase {
 	private $events        = array();
 	private $action_output = '';
 	private $hook;
