@@ -14,7 +14,7 @@ require_once __DIR__ . '/base.php';
  *
  * @covers WP_Filesystem_Direct::chown
  */
-class Tests_Filesystem_WpFilesystemDirect_Chown extends WP_Filesystem_Direct_UnitTestCase {
+class Filesystem_WpFilesystemDirect_Chown_Test extends WP_Filesystem_Direct_UnitTestCase {
 
 	/**
 	 * Tests that `WP_Filesystem_Direct::chown()`

@@ -12,7 +12,7 @@
  *
  * @covers WP_Filesystem_Direct::__construct
  */
-class Tests_Filesystem_WpFilesystemDirect_Construct extends WP_Filesystem_Direct_UnitTestCase {
+class Filesystem_WpFilesystemDirect_Construct_Test extends WP_Filesystem_Direct_UnitTestCase {
 
 	/**
 	 * Tests that the $method and $errors properties are set upon

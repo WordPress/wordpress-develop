@@ -12,7 +12,7 @@
  *
  * @covers WP_Filesystem_Direct::exists
  */
-class Tests_Filesystem_WpFilesystemDirect_Exists extends WP_Filesystem_Direct_UnitTestCase {
+class Filesystem_WpFilesystemDirect_Exists_Test extends WP_Filesystem_Direct_UnitTestCase {
 
 	/**
 	 * Tests that `WP_Filesystem_Direct::exists()` determines that
