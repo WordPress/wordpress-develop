@@ -5,7 +5,7 @@
  *
  * @coversDefaultClass WP_Sitemaps_Users
  */
-class Tests_Sitemaps_wpSitemapsUsers extends WP_UnitTestCase {
+class Sitemaps_WpSitemapsUsers_Test extends WP_UnitTestCase {
 
 	/**
 	 * List of user IDs.

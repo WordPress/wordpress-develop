@@ -7,7 +7,7 @@
  *
  * @coversDefaultClass WP_Sitemaps_Provider
  */
-class Tests_Sitemaps_wpSitemapsProvider extends WP_UnitTestCase {
+class Sitemaps_WpSitemapsProvider_Test extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();

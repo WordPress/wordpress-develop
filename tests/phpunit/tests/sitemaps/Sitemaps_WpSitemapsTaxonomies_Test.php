@@ -3,7 +3,7 @@
 /**
  * @group sitemaps
  */
-class Tests_Sitemaps_wpSitemapsTaxonomies extends WP_UnitTestCase {
+class Sitemaps_WpSitemapsTaxonomies_Test extends WP_UnitTestCase {
 
 	/**
 	 * List of post_tag IDs.

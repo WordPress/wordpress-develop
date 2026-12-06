@@ -3,7 +3,7 @@
 /**
  * @group sitemaps
  */
-class Tests_Sitemaps_wpSitemapsRegistry extends WP_UnitTestCase {
+class Sitemaps_WpSitemapsRegistry_Test extends WP_UnitTestCase {
 
 	public function test_add_provider() {
 		$provider = new WP_Sitemaps_Test_Provider();

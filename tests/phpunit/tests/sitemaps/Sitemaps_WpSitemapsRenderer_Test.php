@@ -3,7 +3,7 @@
 /**
  * @group sitemaps
  */
-class Tests_Sitemaps_wpSitemapsRenderer extends WP_Test_XML_TestCase {
+class Sitemaps_WpSitemapsRenderer_Test extends WP_Test_XML_TestCase {
 
 	/**
 	 * Test XML output for the sitemap index renderer.

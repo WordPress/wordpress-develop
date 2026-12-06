@@ -7,7 +7,7 @@
  *
  * @covers WP_Recovery_Mode_Link_Service
  */
-class Tests_Error_Protection_wpRecoveryModeLinkService extends WP_UnitTestCase {
+class Error_Protection_WpRecoveryModeLinkService_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original $pagenow value.

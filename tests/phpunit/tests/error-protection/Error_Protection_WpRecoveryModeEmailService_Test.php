@@ -7,7 +7,7 @@
  *
  * @covers WP_Recovery_Mode_Email_Service
  */
-class Tests_Error_Protection_wpRecoveryModeEmailService extends WP_UnitTestCase {
+class Error_Protection_WpRecoveryModeEmailService_Test extends WP_UnitTestCase {
 
 	/**
 	 * Mock link service instance.

@@ -5,7 +5,7 @@
  *
  * @covers WP_Sitemaps_Stylesheet
  */
-class Tests_Sitemaps_wpSitemapsStylesheet extends WP_UnitTestCase {
+class Sitemaps_WpSitemapsStylesheet_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that the stylesheet methods are deprecated and return an empty string.

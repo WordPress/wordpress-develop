@@ -9,7 +9,7 @@
  * @covers WP_Recovery_Mode::handle_error
  * @covers WP_Recovery_Mode::is_network_plugin
  */
-class Tests_Error_Protection_wpRecoveryModeNetworkPlugins extends WP_UnitTestCase {
+class Error_Protection_WpRecoveryModeNetworkPlugins_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that an error from a network-activated plugin is rejected and not stored.

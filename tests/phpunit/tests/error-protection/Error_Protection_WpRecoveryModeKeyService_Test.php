@@ -3,7 +3,7 @@
 /**
  * @group error-protection
  */
-class Tests_Error_Protection_wpRecoveryModeKeyService extends WP_UnitTestCase {
+class Error_Protection_WpRecoveryModeKeyService_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 46130

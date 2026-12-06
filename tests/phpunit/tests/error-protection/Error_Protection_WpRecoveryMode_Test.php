@@ -7,7 +7,7 @@
  *
  * @coversDefaultClass WP_Recovery_Mode
  */
-class Tests_Error_Protection_wpRecoveryMode extends WP_UnitTestCase {
+class Error_Protection_WpRecoveryMode_Test extends WP_UnitTestCase {
 
 	const TEST_SESSION_ID = 'test_recovery_mode_session';
 
