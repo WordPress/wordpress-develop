@@ -103,12 +103,15 @@ while : ; do
 		--data-urlencode 'request[fields][screenshots]=0' \
 		-o "${PAGE_FILE}" || error "Page ${PAGE} could not be fetched from the WordPress.org API."
 
-	PAGE_COUNT="$( jq '.plugins | length' "${PAGE_FILE}" )" || error "Page ${PAGE} was not valid JSON."
+	# An error comes back as JSON with no list of plugins in it, which must not pass for an empty page and
+	# end the list early.
+	PAGE_COUNT="$( jq -e '.plugins | arrays | length' "${PAGE_FILE}" 2> /dev/null )" \
+		|| error "Page ${PAGE} was not a list of plugins: $( head -c 200 "${PAGE_FILE}" )"
 
 	# `last_updated` reads like "2024-11-25 3:02pm GMT", so its first ten characters compare as a date.
 	jq -r --arg since "${UPDATED_SINCE}" \
 		'.plugins[] | select( $since == "" or ( .last_updated // "" )[0:10] >= $since ) | .slug // empty' \
-		"${PAGE_FILE}" >> "${RAW_FILE}"
+		"${PAGE_FILE}" >> "${RAW_FILE}" || error "The plugins on page ${PAGE} could not be read."
 
 	# Ordering can shift between two requests, so the same slug can turn up on more than one page. Only its
 	# first appearance counts.
