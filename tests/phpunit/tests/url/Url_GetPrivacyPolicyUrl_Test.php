@@ -11,7 +11,7 @@
  *
  * @covers ::get_privacy_policy_url
  */
-class Tests_Url_GetPrivacyPolicyUrl extends WP_UnitTestCase {
+class Url_GetPrivacyPolicyUrl_Test extends WP_UnitTestCase {
 	/**
 	 * The ID of the Privacy Policy page.
 	 *
