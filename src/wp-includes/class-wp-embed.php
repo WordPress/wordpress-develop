@@ -224,6 +224,19 @@ class WP_Embed {
 			return $embed_handler_html;
 		}
 
+		// Apply the site's provider choices before looking up or refreshing cached HTML.
+		$disabled_providers = get_option( 'disabled_oembed_providers', array() );
+		if ( is_array( $disabled_providers ) && $disabled_providers ) {
+			$provider_id = _wp_oembed_get_object()->get_default_provider_id( $url );
+			if ( null !== $provider_id && in_array( $provider_id, $disabled_providers, true ) ) {
+				if ( $this->return_false_on_fail ) {
+					return false;
+				}
+
+				return '<a href="' . esc_url( $url ) . '">' . esc_html( $url ) . '</a>';
+			}
+		}
+
 		$post_id = ( ! empty( $post->ID ) ) ? $post->ID : null;
 
 		// Potentially set by WP_Embed::cache_oembed().
