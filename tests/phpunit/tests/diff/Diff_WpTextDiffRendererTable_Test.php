@@ -5,7 +5,7 @@
  *
  * @group diff
  */
-class Tests_Diff_WpTextDiffRendererTable extends WP_UnitTestCase {
+class Diff_WpTextDiffRendererTable_Test extends WP_UnitTestCase {
 	/**
 	 * @var WP_Text_Diff_Renderer_Table
 	 */
