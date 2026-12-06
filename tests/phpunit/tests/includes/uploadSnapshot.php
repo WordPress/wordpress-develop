@@ -9,6 +9,17 @@
  * @preserveGlobalState disabled
  */
 class Tests_Includes_UploadSnapshot extends PHPUnit_Adapter_TestCase {
+
+	/**
+	 * Each process loads WordPress, caching options and sites in the persistent
+	 * object cache. Flushes it, as WP_UnitTestCase does after each class.
+	 */
+	public static function tear_down_after_class() {
+		WP_UnitTestCase_Base::flush_cache();
+
+		parent::tear_down_after_class();
+	}
+
 	/**
 	 * @dataProvider data_initial_uploads
 	 *
