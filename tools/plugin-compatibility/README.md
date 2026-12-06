@@ -39,7 +39,7 @@ tools/plugin-compatibility/test-all-plugins.sh --updated-since=2024-11-01 --wp-v
 tools/plugin-compatibility/test-all-plugins.sh --all --wp-version=7.2-RC1 --jobs=8
 ```
 
-Everything is written to `plugin-compatibility-results/`: the plugin list, a results file and log per copy, the download cache, and `report.md`. If the run is interrupted, run the same command again to carry on where it stopped. Pass an exact version rather than `nightly` for a run that may be resumed on another day, because nightly moves. The release `latest` stands for is looked up once and saved as `latest-version.txt`, so a resumed run keeps testing against it after a new release.
+Everything is written to `plugin-compatibility-results/`: the plugin list, a results file and log per copy, the download cache, and `report.md`. If the run is interrupted, run the same command again to carry on where it stopped. Pass an exact version rather than `nightly` for a run that may be resumed on another day, because nightly moves. The release `latest` stands for is looked up once and saved as `latest-version.txt`, so a resumed run keeps testing against it after a new release. `--php-image`, `--db-image` and `--timeout` are saved as `run-options.txt`, and a run that passes different ones stops instead of reusing results from another environment. Use a different `--out` for those.
 
 The script exits 1 when a plugin regressed, 2 when some plugins were left without a result and the comparison is incomplete, and 0 otherwise.
 

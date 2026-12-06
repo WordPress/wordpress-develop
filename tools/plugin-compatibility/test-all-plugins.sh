@@ -30,6 +30,9 @@ BASELINE_VERSION="latest"
 JOBS=4
 OUT_DIR="plugin-compatibility-results"
 PASSTHROUGH_ARGS=()
+PHP_IMAGE="default"
+DB_IMAGE="default"
+PLUGIN_TIMEOUT="default"
 # How many times a part is started again when it stops before testing everything, as long as each attempt
 # gets further than the one before.
 MAX_ATTEMPTS=3
@@ -59,6 +62,7 @@ Options:
   --php-image=<image>      Passed on to test-plugins.sh.
   --db-image=<image>       Passed on to test-plugins.sh.
   --timeout=<seconds>      Passed on to test-plugins.sh.
+                           These three are saved in <out>, and a run that carries on there has to match them.
   -h, --help               Print this message.
 
 The report is written to <out>/report.md. Exits 1 when a plugin regressed, 2 when some plugins were left
@@ -80,7 +84,9 @@ while [ "$#" -gt 0 ]; do
 		--baseline=* ) BASELINE_VERSION="${1#*=}" ;;
 		--jobs=* ) JOBS="${1#*=}" ;;
 		--out=* ) OUT_DIR="${1#*=}" ;;
-		--php-image=* | --db-image=* | --timeout=* ) PASSTHROUGH_ARGS=( ${PASSTHROUGH_ARGS[@]+"${PASSTHROUGH_ARGS[@]}"} "${1}" ) ;;
+		--php-image=* ) PHP_IMAGE="${1#*=}"; PASSTHROUGH_ARGS=( ${PASSTHROUGH_ARGS[@]+"${PASSTHROUGH_ARGS[@]}"} "${1}" ) ;;
+		--db-image=* ) DB_IMAGE="${1#*=}"; PASSTHROUGH_ARGS=( ${PASSTHROUGH_ARGS[@]+"${PASSTHROUGH_ARGS[@]}"} "${1}" ) ;;
+		--timeout=* ) PLUGIN_TIMEOUT="${1#*=}"; PASSTHROUGH_ARGS=( ${PASSTHROUGH_ARGS[@]+"${PASSTHROUGH_ARGS[@]}"} "${1}" ) ;;
 		-h | --help ) usage; exit 0 ;;
 		* ) usage >&2; error "Unknown option ${1}." ;;
 	esac
@@ -96,6 +102,19 @@ fi
 mkdir -p "${OUT_DIR}" || error "The output directory could not be created."
 OUT_DIR="$( cd "${OUT_DIR}" > /dev/null 2>&1 && pwd )"
 LIST_FILE="${OUT_DIR}/plugins.txt"
+OPTIONS_FILE="${OUT_DIR}/run-options.txt"
+
+# The images and the timeout decide a plugin's result as much as the version of WordPress does, so they are
+# saved with the results. A run that asks for different ones would otherwise skip every plugin already
+# recorded and report the earlier environment's results as its own.
+RUN_OPTIONS="$( printf -- '--php-image=%s\n--db-image=%s\n--timeout=%s' "${PHP_IMAGE}" "${DB_IMAGE}" "${PLUGIN_TIMEOUT}" )"
+
+if [ ! -s "${OPTIONS_FILE}" ]; then
+	printf '%s\n' "${RUN_OPTIONS}" > "${OPTIONS_FILE}" || error "${OPTIONS_FILE} could not be written."
+elif [ "$( cat "${OPTIONS_FILE}" )" != "${RUN_OPTIONS}" ]; then
+	printf 'The results in %s were recorded with:\n%s\nThis run asked for:\n%s\n' "${OUT_DIR}" "$( cat "${OPTIONS_FILE}" )" "${RUN_OPTIONS}" >&2
+	error "Pass the same options to carry on, or a different --out to start a new run."
+fi
 
 # The list is built once and kept, so that a resumed run, and the candidate run after the baseline, test
 # exactly the same plugins even if the directory has changed in the meantime.
