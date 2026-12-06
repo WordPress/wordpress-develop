@@ -15,7 +15,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_imgedit_preview
  */
-class Tests_Admin_Includes_AjaxActions_imgeditPreview extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxImgeditPreview_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Administrator user ID.

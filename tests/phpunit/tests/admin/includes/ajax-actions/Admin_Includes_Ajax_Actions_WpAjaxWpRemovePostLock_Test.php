@@ -12,7 +12,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_wp_remove_post_lock
  */
-class Tests_wp_ajax_wp_remove_post_lock extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxWpRemovePostLock_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * @covers ::wp_ajax_wp_remove_post_lock

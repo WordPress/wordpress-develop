@@ -15,7 +15,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_add_link_category
  */
-class Tests_Admin_Includes_AjaxActions_addLinkCategory extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxAddLinkCategory_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Administrator user ID.

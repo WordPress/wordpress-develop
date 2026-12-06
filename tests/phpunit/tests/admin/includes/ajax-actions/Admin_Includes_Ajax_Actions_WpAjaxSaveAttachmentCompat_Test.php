@@ -16,7 +16,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_save_attachment_compat
  */
-class Tests_wp_ajax_save_attachment_compat extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxSaveAttachmentCompat_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Administrator user ID.

@@ -12,7 +12,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_dismiss_wp_pointer
  */
-class Tests_wp_ajax_dismiss_wp_pointer extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxDismissWpPointer_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * @covers ::wp_ajax_dismiss_wp_pointer

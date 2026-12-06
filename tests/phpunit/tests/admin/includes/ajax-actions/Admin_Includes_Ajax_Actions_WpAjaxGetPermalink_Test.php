@@ -15,7 +15,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_get_permalink
  */
-class Tests_Admin_Includes_AjaxActions_getPermalink extends WP_Ajax_UnitTestCase {
+class Admin_Includes_Ajax_Actions_WpAjaxGetPermalink_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Administrator user ID.
