@@ -9,7 +9,7 @@
  *
  * @group restapi
  */
-class Tests_REST_WpRestTemplatesControllerSanitizeTemplateId extends WP_UnitTestCase {
+class Rest_Api_WpRestTemplatesController_SanitizeTemplateId_Test extends WP_UnitTestCase {
 	/**
 	 * @ticket 54507
 	 * @dataProvider data_sanitize_template_id

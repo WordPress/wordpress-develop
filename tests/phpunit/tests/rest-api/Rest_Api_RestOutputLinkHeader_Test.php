@@ -10,7 +10,7 @@
  *
  * @covers ::rest_output_link_header
  */
-class Tests_REST_API_RestOutputLinkHeader extends WP_UnitTestCase {
+class Rest_Api_RestOutputLinkHeader_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

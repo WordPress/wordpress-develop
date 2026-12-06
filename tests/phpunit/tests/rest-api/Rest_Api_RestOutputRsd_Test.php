@@ -7,7 +7,7 @@
  *
  * @covers ::rest_output_rsd
  */
-class Tests_REST_API_RestOutputRsd extends WP_UnitTestCase {
+class Rest_Api_RestOutputRsd_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

@@ -11,7 +11,7 @@
  *
  * @covers ::rest_is_boolean
  */
-class Tests_REST_API_RestSanitizeBoolean extends WP_UnitTestCase {
+class Rest_Api_RestIsBoolean_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

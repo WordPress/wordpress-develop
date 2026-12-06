@@ -7,7 +7,7 @@
  *
  * @covers ::rest_get_queried_resource_route
  */
-class Tests_REST_API_RestGetQueriedResourceRoute extends WP_UnitTestCase {
+class Rest_Api_RestGetQueriedResourceRoute_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819
