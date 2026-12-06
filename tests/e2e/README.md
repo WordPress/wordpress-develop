@@ -5,7 +5,7 @@ End-To-End (E2E) tests for WordPress.
 
 ## Running the tests
 
-The e2e tests require a production-like environment to run. By default, they will assume an environment is available at `http://localhost:8889`, with username `admin` and password `password`.
+The e2e tests require a production-like environment to run. By default, the development site remains at `http://localhost:8889`, and the E2E site uses the next port, `http://localhost:8890`. The E2E port defaults to `LOCAL_PORT + 1`; set `LOCAL_E2E_PORT` to choose another port. The E2E site runs from a disposable `build-e2e` document tree copied from the configured `LOCAL_DIR` at the start of each run.
 
 If you don't already have an environment ready, you can set one up by following [these instructions](https://github.com/WordPress/wordpress-develop/blob/master/README.md).
 
@@ -17,12 +17,16 @@ npm run test:e2e
 
 which will run the test suite using a headless browser.
 
-If your environment has a different url, username or password to the default, you can provide the base URL, username and password like this:
+The E2E site has its own document tree, `wp-config.php`, `wordpress_develop_e2e` database, `uploads-e2e` directory, and Memcached service when persistent caching is enabled. The development URL keeps using its original files, database, and configuration throughout the run. E2E setup checks that the E2E port serves the copied site and database before it clears any content. It preserves an existing `build-e2e` directory and stops if a writable E2E path is symlinked.
+
+The suite uses the local E2E document tree for HTTP, WP-CLI, and filesystem operations. Custom external `WP_BASE_URL` values are not supported because the suite cannot verify that its CLI and filesystem operations target the same isolated site. A local development URL in `WP_BASE_URL` is normalized to the configured E2E port. Set the base URL, username, and password only for the isolated local E2E site:
 
 ```
-WP_BASE_URL=http://mycustomurl WP_USERNAME=username WP_PASSWORD=password npm run test:e2e
+WP_BASE_URL=http://localhost:8890 WP_USERNAME=admin WP_PASSWORD=password npm run test:e2e
 ```
-**DO NOT run these tests in an actual production environment, as they will delete all your content.**
+The E2E setup clears test posts, blocks, and preferences in the disposable E2E site. It refuses unsupported targets before making HTTP, WP-CLI, or filesystem changes.
+
+The local E2E setup holds a lock while it prepares the separate document tree and site configuration. A second E2E run in the same checkout exits before changing configuration. Interrupted runs discard the partial E2E tree and configuration before the next run creates a clean copy. PHPUnit continues to use `wordpress_develop_tests`.
 
 For debugging purposes, you might want to follow the test visually. You can do so by running the tests in an interactive mode:
 
