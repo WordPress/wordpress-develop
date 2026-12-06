@@ -36,7 +36,7 @@ on:
     # Always test the workflow after it's updated.
     paths:
       - '.github/workflows/plugin-compatibility.yml'
-      - '.github/workflows/reusable-plugin-compatibility.yml'
+      - '.github/workflows/reusable-plugin-compatibility-v1.yml'
       - 'tools/plugin-compatibility/**'
   pull_request:
     # This workflow is only meant to run from trunk. Pull requests changing this file with different BASE branches should be ignored.
@@ -45,7 +45,7 @@ on:
     # Always test the workflow when changes are suggested.
     paths:
       - '.github/workflows/plugin-compatibility.yml'
-      - '.github/workflows/reusable-plugin-compatibility.yml'
+      - '.github/workflows/reusable-plugin-compatibility-v1.yml'
       - 'tools/plugin-compatibility/**'
   schedule:
     - cron: '0 2 * * 1'
@@ -92,13 +92,14 @@ jobs:
     name: Build plugin matrix
     permissions:
       contents: read
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Dispatched runs are allowed anywhere so that this can be run from a fork, which is the only way for
     # someone without write access to the repository to try it against a plugin of their choosing.
     if: ${{ github.repository == 'WordPress/wordpress-develop' || github.event_name == 'workflow_dispatch' }}
     timeout-minutes: 5
     outputs:
       shards: ${{ steps.plugin-shards.outputs.shards }}
+      shard-count: ${{ steps.plugin-shards.outputs.shard-count }}
 
     steps:
       - name: Build the list of plugins to test
@@ -107,10 +108,10 @@ jobs:
           # An explicit list of slugs to test in place of the most popular ones. Empty for everything but a
           # dispatched run that filled the input in.
           PLUGIN_SLUGS: ${{ inputs.plugin-slugs }}
-          # Runs that carry no inputs fall back to the defaults. Pull request and push runs exist to test
-          # this workflow rather than the ecosystem, so they use a small count. See the note on the
-          # plugin-compatibility-tests job below.
-          PLUGIN_COUNT: ${{ inputs.plugin-count || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && '10' ) || '100' }}
+          # Runs that carry no inputs fall back to the defaults. Pull request runs exist to test changes to
+          # this workflow rather than the ecosystem, so they use a small count. A push to trunk runs the
+          # full count, so that a merged change is tested the way the scheduled run will use it.
+          PLUGIN_COUNT: ${{ inputs.plugin-count || ( github.event_name == 'pull_request' && '10' ) || '100' }}
           # Anything higher would take longer than the 20 minute wall time this is meant to fit inside. The
           # directory holds roughly 66,000 plugins, so this is a guard against a typo, not a real limit.
           MAX_PLUGIN_COUNT: '1000'
@@ -252,17 +253,16 @@ jobs:
           printf '%s\n' "${SHARDS}" | jq -r '.[] | "Shard \(.index): \(.slugs)"'
 
           printf 'shards=%s\n' "${SHARDS}" >> "${GITHUB_OUTPUT}"
+          printf 'shard-count=%s\n' "$( printf '%s' "${SHARDS}" | jq 'length' )" >> "${GITHUB_OUTPUT}"
 
   # Tests each shard of plugins against the version of WordPress being tested.
   #
-  # Pull request and push runs are here to check that this workflow itself still works, not to report on the
-  # health of the ecosystem. They use the latest stable release and a small number of plugins, because a genuine
-  # fatal against nightly is a true result that should not sit as a red check on every future change to these
-  # two files. Scheduled and manually dispatched runs are the ones that carry the ecosystem signal, and they
-  # default to nightly and the full count.
+  # Every run defaults to nightly, because the point of this workflow is to find a plugin that a change to core
+  # breaks before that change is released. Testing an already released version would only confirm what sites
+  # are already running. A dispatched run can still name `latest` or any other version.
   plugin-compatibility-tests:
-    name: WP ${{ inputs.wp-version || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && 'latest' ) || 'nightly' }} / Shard ${{ matrix.shard.index }}
-    uses: ./.github/workflows/reusable-plugin-compatibility.yml
+    name: WP ${{ inputs.wp-version || 'nightly' }}
+    uses: $/.github/workflows/reusable-plugin-compatibility-v1.yml
     permissions:
       contents: read
     needs: [ build-plugin-matrix ]
@@ -272,9 +272,11 @@ jobs:
       matrix:
         shard: ${{ fromJSON( needs.build-plugin-matrix.outputs.shards ) }}
     with:
-      wp-version: ${{ inputs.wp-version || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && 'latest' ) || 'nightly' }}
+      wp-version: ${{ inputs.wp-version || 'nightly' }}
       php-version: '8.5'
       plugin-slugs: ${{ matrix.shard.slugs }}
+      # Only numbered when there is more than one shard to tell apart.
+      label: ${{ needs.build-plugin-matrix.outputs.shard-count > 1 && format( 'Shard {0}', matrix.shard.index ) || '' }}
       db-type: 'mysql'
       db-version: '9.7'
 
@@ -285,15 +287,16 @@ jobs:
   # caught, so a change to the checks that stops catching one fails here instead of quietly passing everything.
   # The fixtures are installed from the checkout, so nothing is downloaded but WordPress itself.
   fixture-tests:
-    name: WP ${{ inputs.wp-version || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && 'latest' ) || 'nightly' }} / Fixture plugins
-    uses: ./.github/workflows/reusable-plugin-compatibility.yml
+    name: WP ${{ inputs.wp-version || 'nightly' }}
+    uses: $/.github/workflows/reusable-plugin-compatibility-v1.yml
     permissions:
       contents: read
     if: ${{ github.repository == 'WordPress/wordpress-develop' || github.event_name == 'workflow_dispatch' }}
     with:
-      wp-version: ${{ inputs.wp-version || ( contains( fromJSON('["pull_request", "push"]'), github.event_name ) && 'latest' ) || 'nightly' }}
+      wp-version: ${{ inputs.wp-version || 'nightly' }}
       php-version: '8.5'
       fixtures: true
+      label: 'Fixtures'
       db-type: 'mysql'
       db-version: '9.7'
 
@@ -315,7 +318,7 @@ jobs:
 
   failed-workflow:
     name: Failed workflow tasks
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       actions: write
     # `needs` only exposes the result of the jobs listed here, and Slack succeeds whether or not the runs it
