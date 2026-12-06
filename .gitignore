@@ -19,6 +19,7 @@ wp-tests-config.php
 /tests/performance/**/*.test.results.json
 /src/.wp-tests-version
 /node_modules
+/.github/actions/smoke-check/node_modules
 /npm-debug.log
 /build
 /gutenberg
