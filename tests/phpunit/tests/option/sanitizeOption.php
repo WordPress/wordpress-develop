@@ -88,6 +88,17 @@ class Tests_Option_SanitizeOption extends WP_UnitTestCase {
 			),
 			array( 'permalink_structure', '', '' ),
 			array( 'permalink_structure', '/%year%/%20%postname%', '/%year%/ %postname%' ),
+			// @ticket 43713
+			'only known oEmbed providers are saved once' => array(
+				'disabled_oembed_providers',
+				array( 'vimeo', 'youtube' ),
+				array( 'youtube', array( 'nested' ), 'vimeo', 'youtube', 'unknown', '' ),
+			),
+			'clearing all oEmbed provider choices' => array(
+				'disabled_oembed_providers',
+				array(),
+				array( '' ),
+			),
 			array( 'default_role', 'subscriber', 'subscriber' ),
 			array( 'default_role', 'subscriber', 'invalid' ),
 			array( 'default_role', 'editor', 'editor' ),

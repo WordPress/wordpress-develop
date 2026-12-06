@@ -31,6 +31,14 @@ class WP_oEmbed {
 	public $providers = array();
 
 	/**
+	 * Built-in URL patterns and their original endpoints, regex flags and provider IDs.
+	 *
+	 * @since 7.3.0
+	 * @var array
+	 */
+	private $default_providers = array();
+
+	/**
 	 * A list of an early oEmbed providers.
 	 *
 	 * @since 4.0.0
@@ -52,64 +60,71 @@ class WP_oEmbed {
 	 * @since 2.9.0
 	 */
 	public function __construct() {
-		$host      = urlencode( home_url() );
-		$providers = array(
-			'#https?://((m|www)\.)?youtube\.com/watch.*#i' => array( 'https://www.youtube.com/oembed', true ),
-			'#https?://((m|www)\.)?youtube\.com/playlist.*#i' => array( 'https://www.youtube.com/oembed', true ),
-			'#https?://((m|www)\.)?youtube\.com/shorts/*#i' => array( 'https://www.youtube.com/oembed', true ),
-			'#https?://((m|www)\.)?youtube\.com/live/*#i'  => array( 'https://www.youtube.com/oembed', true ),
-			'#https?://youtu\.be/.*#i'                     => array( 'https://www.youtube.com/oembed', true ),
-			'#https?://(.+\.)?vimeo\.com/.*#i'             => array( 'https://vimeo.com/api/oembed.{format}', true ),
-			'#https?://(www\.)?dailymotion\.com/.*#i'      => array( 'https://www.dailymotion.com/services/oembed', true ),
-			'#https?://dai\.ly/.*#i'                       => array( 'https://www.dailymotion.com/services/oembed', true ),
-			'#https?://(www\.)?flickr\.com/.*#i'           => array( 'https://www.flickr.com/services/oembed/', true ),
-			'#https?://flic\.kr/.*#i'                      => array( 'https://www.flickr.com/services/oembed/', true ),
-			'#https?://(.+\.)?smugmug\.com/.*#i'           => array( 'https://api.smugmug.com/services/oembed/', true ),
-			'#https?://(www\.)?scribd\.com/(doc|document)/.*#i' => array( 'https://www.scribd.com/services/oembed', true ),
-			'#https?://wordpress\.tv/.*#i'                 => array( 'https://wordpress.tv/oembed/', true ),
-			'#https?://(.+\.)?crowdsignal\.net/.*#i'       => array( 'https://api.crowdsignal.com/oembed', true ),
-			'#https?://(.+\.)?polldaddy\.com/.*#i'         => array( 'https://api.crowdsignal.com/oembed', true ),
-			'#https?://poll\.fm/.*#i'                      => array( 'https://api.crowdsignal.com/oembed', true ),
-			'#https?://(.+\.)?survey\.fm/.*#i'             => array( 'https://api.crowdsignal.com/oembed', true ),
-			'#https?://(www\.)?twitter\.com/\w{1,15}/status(es)?/.*#i' => array( 'https://publish.twitter.com/oembed', true ),
-			'#https?://(www\.)?twitter\.com/\w{1,15}$#i'   => array( 'https://publish.twitter.com/oembed', true ),
-			'#https?://(www\.)?twitter\.com/\w{1,15}/likes$#i' => array( 'https://publish.twitter.com/oembed', true ),
-			'#https?://(www\.)?twitter\.com/\w{1,15}/lists/.*#i' => array( 'https://publish.twitter.com/oembed', true ),
-			'#https?://(www\.)?twitter\.com/\w{1,15}/timelines/.*#i' => array( 'https://publish.twitter.com/oembed', true ),
-			'#https?://(www\.)?twitter\.com/i/moments/.*#i' => array( 'https://publish.twitter.com/oembed', true ),
-			'#https?://(www\.)?soundcloud\.com/.*#i'       => array( 'https://soundcloud.com/oembed', true ),
-			'#https?://(open|play)\.spotify\.com/.*#i'     => array( 'https://embed.spotify.com/oembed/', true ),
-			'#https?://(www\.)?issuu\.com/.+/docs/.+#i'    => array( 'https://issuu.com/oembed_wp', true ),
-			'#https?://(www\.)?mixcloud\.com/.*#i'         => array( 'https://app.mixcloud.com/oembed/', true ),
-			'#https?://(www\.|embed\.)?ted\.com/talks/.*#i' => array( 'https://www.ted.com/services/v1/oembed.{format}', true ),
-			'#https?://(www\.)?(animoto|video214)\.com/play/.*#i' => array( 'https://animoto.com/oembeds/create', true ),
-			'#https?://(.+)\.tumblr\.com/.*#i'             => array( 'https://www.tumblr.com/oembed/1.0', true ),
-			'#https?://(www\.)?kickstarter\.com/projects/.*#i' => array( 'https://www.kickstarter.com/services/oembed', true ),
-			'#https?://kck\.st/.*#i'                       => array( 'https://www.kickstarter.com/services/oembed', true ),
-			'#https?://cloudup\.com/.*#i'                  => array( 'https://cloudup.com/oembed', true ),
-			'#https?://((legacy|www)\.)?reverbnation\.com/.*#i' => array( 'https://legacy.reverbnation.com/oembed', true ),
-			'#https?://videopress\.com/v/.*#'              => array( 'https://public-api.wordpress.com/oembed/?for=' . $host, true ),
-			'#https?://(www\.)?reddit\.com/r/[^/]+/comments/.*#i' => array( 'https://www.reddit.com/oembed', true ),
-			'#https?://(www\.)?speakerdeck\.com/.*#i'      => array( 'https://speakerdeck.com/oembed.{format}', true ),
-			'#https?://([a-z0-9-]+\.)?amazon\.(com|com\.mx|com\.br|ca)/.*#i' => array( 'https://read.amazon.com/kp/api/oembed', true ),
-			'#https?://([a-z0-9-]+\.)?amazon\.(co\.uk|de|fr|it|es|in|nl|ru)/.*#i' => array( 'https://read.amazon.co.uk/kp/api/oembed', true ),
-			'#https?://([a-z0-9-]+\.)?amazon\.(co\.jp|com\.au)/.*#i' => array( 'https://read.amazon.com.au/kp/api/oembed', true ),
-			'#https?://([a-z0-9-]+\.)?amazon\.cn/.*#i'     => array( 'https://read.amazon.cn/kp/api/oembed', true ),
-			'#https?://(www\.)?a\.co/.*#i'                 => array( 'https://read.amazon.com/kp/api/oembed', true ),
-			'#https?://(www\.)?amzn\.to/.*#i'              => array( 'https://read.amazon.com/kp/api/oembed', true ),
-			'#https?://(www\.)?amzn\.eu/.*#i'              => array( 'https://read.amazon.co.uk/kp/api/oembed', true ),
-			'#https?://(www\.)?amzn\.in/.*#i'              => array( 'https://read.amazon.in/kp/api/oembed', true ),
-			'#https?://(www\.)?amzn\.asia/.*#i'            => array( 'https://read.amazon.com.au/kp/api/oembed', true ),
-			'#https?://(www\.)?z\.cn/.*#i'                 => array( 'https://read.amazon.cn/kp/api/oembed', true ),
-			'#https?://(www\.)?tiktok\.com/.*/video/.*#i'  => array( 'https://www.tiktok.com/oembed', true ),
-			'#https?://(www\.)?tiktok\.com/@.*#i'          => array( 'https://www.tiktok.com/oembed', true ),
-			'#https?://([a-z]{2}|www)\.pinterest\.com(\.(au|mx))?/.*#i' => array( 'https://www.pinterest.com/oembed.json', true ),
-			'#https?://(www\.)?wolframcloud\.com/obj/.+#i' => array( 'https://www.wolframcloud.com/oembed', true ),
-			'#https?://pca\.st/.+#i'                       => array( 'https://pca.st/oembed.json', true ),
-			'#https?://((play|www)\.)?anghami\.com/.*#i'   => array( 'https://api.anghami.com/rest/v1/oembed.view', true ),
-			'#https?://bsky.app/profile/.*/post/.*#i'      => array( 'https://embed.bsky.app/oembed', true ),
-			'#https?://(www\.)?canva\.com/design/.*/view.*#i' => array( 'https://canva.com/_oembed', true ),
+		$host = urlencode( home_url() );
+
+		$this->default_providers = array(
+			'#https?://((m|www)\.)?youtube\.com/watch.*#i' => array( 'https://www.youtube.com/oembed', true, 'youtube' ),
+			'#https?://((m|www)\.)?youtube\.com/playlist.*#i' => array( 'https://www.youtube.com/oembed', true, 'youtube' ),
+			'#https?://((m|www)\.)?youtube\.com/shorts/*#i' => array( 'https://www.youtube.com/oembed', true, 'youtube' ),
+			'#https?://((m|www)\.)?youtube\.com/live/*#i'  => array( 'https://www.youtube.com/oembed', true, 'youtube' ),
+			'#https?://youtu\.be/.*#i'                     => array( 'https://www.youtube.com/oembed', true, 'youtube' ),
+			'#https?://(.+\.)?vimeo\.com/.*#i'             => array( 'https://vimeo.com/api/oembed.{format}', true, 'vimeo' ),
+			'#https?://(www\.)?dailymotion\.com/.*#i'      => array( 'https://www.dailymotion.com/services/oembed', true, 'dailymotion' ),
+			'#https?://dai\.ly/.*#i'                       => array( 'https://www.dailymotion.com/services/oembed', true, 'dailymotion' ),
+			'#https?://(www\.)?flickr\.com/.*#i'           => array( 'https://www.flickr.com/services/oembed/', true, 'flickr' ),
+			'#https?://flic\.kr/.*#i'                      => array( 'https://www.flickr.com/services/oembed/', true, 'flickr' ),
+			'#https?://(.+\.)?smugmug\.com/.*#i'           => array( 'https://api.smugmug.com/services/oembed/', true, 'smugmug' ),
+			'#https?://(www\.)?scribd\.com/(doc|document)/.*#i' => array( 'https://www.scribd.com/services/oembed', true, 'scribd' ),
+			'#https?://wordpress\.tv/.*#i'                 => array( 'https://wordpress.tv/oembed/', true, 'wordpresstv' ),
+			'#https?://(.+\.)?crowdsignal\.net/.*#i'       => array( 'https://api.crowdsignal.com/oembed', true, 'crowdsignal' ),
+			'#https?://(.+\.)?polldaddy\.com/.*#i'         => array( 'https://api.crowdsignal.com/oembed', true, 'crowdsignal' ),
+			'#https?://poll\.fm/.*#i'                      => array( 'https://api.crowdsignal.com/oembed', true, 'crowdsignal' ),
+			'#https?://(.+\.)?survey\.fm/.*#i'             => array( 'https://api.crowdsignal.com/oembed', true, 'crowdsignal' ),
+			'#https?://(www\.)?twitter\.com/\w{1,15}/status(es)?/.*#i' => array( 'https://publish.twitter.com/oembed', true, 'twitter' ),
+			'#https?://(www\.)?twitter\.com/\w{1,15}$#i'   => array( 'https://publish.twitter.com/oembed', true, 'twitter' ),
+			'#https?://(www\.)?twitter\.com/\w{1,15}/likes$#i' => array( 'https://publish.twitter.com/oembed', true, 'twitter' ),
+			'#https?://(www\.)?twitter\.com/\w{1,15}/lists/.*#i' => array( 'https://publish.twitter.com/oembed', true, 'twitter' ),
+			'#https?://(www\.)?twitter\.com/\w{1,15}/timelines/.*#i' => array( 'https://publish.twitter.com/oembed', true, 'twitter' ),
+			'#https?://(www\.)?twitter\.com/i/moments/.*#i' => array( 'https://publish.twitter.com/oembed', true, 'twitter' ),
+			'#https?://(www\.)?soundcloud\.com/.*#i'       => array( 'https://soundcloud.com/oembed', true, 'soundcloud' ),
+			'#https?://(open|play)\.spotify\.com/.*#i'     => array( 'https://embed.spotify.com/oembed/', true, 'spotify' ),
+			'#https?://(www\.)?issuu\.com/.+/docs/.+#i'    => array( 'https://issuu.com/oembed_wp', true, 'issuu' ),
+			'#https?://(www\.)?mixcloud\.com/.*#i'         => array( 'https://app.mixcloud.com/oembed/', true, 'mixcloud' ),
+			'#https?://(www\.|embed\.)?ted\.com/talks/.*#i' => array( 'https://www.ted.com/services/v1/oembed.{format}', true, 'ted' ),
+			'#https?://(www\.)?(animoto|video214)\.com/play/.*#i' => array( 'https://animoto.com/oembeds/create', true, 'animoto' ),
+			'#https?://(.+)\.tumblr\.com/.*#i'             => array( 'https://www.tumblr.com/oembed/1.0', true, 'tumblr' ),
+			'#https?://(www\.)?kickstarter\.com/projects/.*#i' => array( 'https://www.kickstarter.com/services/oembed', true, 'kickstarter' ),
+			'#https?://kck\.st/.*#i'                       => array( 'https://www.kickstarter.com/services/oembed', true, 'kickstarter' ),
+			'#https?://cloudup\.com/.*#i'                  => array( 'https://cloudup.com/oembed', true, 'cloudup' ),
+			'#https?://((legacy|www)\.)?reverbnation\.com/.*#i' => array( 'https://legacy.reverbnation.com/oembed', true, 'reverbnation' ),
+			'#https?://videopress\.com/v/.*#'              => array( 'https://public-api.wordpress.com/oembed/?for=' . $host, true, 'videopress' ),
+			'#https?://(www\.)?reddit\.com/r/[^/]+/comments/.*#i' => array( 'https://www.reddit.com/oembed', true, 'reddit' ),
+			'#https?://(www\.)?speakerdeck\.com/.*#i'      => array( 'https://speakerdeck.com/oembed.{format}', true, 'speakerdeck' ),
+			'#https?://([a-z0-9-]+\.)?amazon\.(com|com\.mx|com\.br|ca)/.*#i' => array( 'https://read.amazon.com/kp/api/oembed', true, 'amazon' ),
+			'#https?://([a-z0-9-]+\.)?amazon\.(co\.uk|de|fr|it|es|in|nl|ru)/.*#i' => array( 'https://read.amazon.co.uk/kp/api/oembed', true, 'amazon' ),
+			'#https?://([a-z0-9-]+\.)?amazon\.(co\.jp|com\.au)/.*#i' => array( 'https://read.amazon.com.au/kp/api/oembed', true, 'amazon' ),
+			'#https?://([a-z0-9-]+\.)?amazon\.cn/.*#i'     => array( 'https://read.amazon.cn/kp/api/oembed', true, 'amazon' ),
+			'#https?://(www\.)?a\.co/.*#i'                 => array( 'https://read.amazon.com/kp/api/oembed', true, 'amazon' ),
+			'#https?://(www\.)?amzn\.to/.*#i'              => array( 'https://read.amazon.com/kp/api/oembed', true, 'amazon' ),
+			'#https?://(www\.)?amzn\.eu/.*#i'              => array( 'https://read.amazon.co.uk/kp/api/oembed', true, 'amazon' ),
+			'#https?://(www\.)?amzn\.in/.*#i'              => array( 'https://read.amazon.in/kp/api/oembed', true, 'amazon' ),
+			'#https?://(www\.)?amzn\.asia/.*#i'            => array( 'https://read.amazon.com.au/kp/api/oembed', true, 'amazon' ),
+			'#https?://(www\.)?z\.cn/.*#i'                 => array( 'https://read.amazon.cn/kp/api/oembed', true, 'amazon' ),
+			'#https?://(www\.)?tiktok\.com/.*/video/.*#i'  => array( 'https://www.tiktok.com/oembed', true, 'tiktok' ),
+			'#https?://(www\.)?tiktok\.com/@.*#i'          => array( 'https://www.tiktok.com/oembed', true, 'tiktok' ),
+			'#https?://([a-z]{2}|www)\.pinterest\.com(\.(au|mx))?/.*#i' => array( 'https://www.pinterest.com/oembed.json', true, 'pinterest' ),
+			'#https?://(www\.)?wolframcloud\.com/obj/.+#i' => array( 'https://www.wolframcloud.com/oembed', true, 'wolframcloud' ),
+			'#https?://pca\.st/.+#i'                       => array( 'https://pca.st/oembed.json', true, 'pocketcasts' ),
+			'#https?://((play|www)\.)?anghami\.com/.*#i'   => array( 'https://api.anghami.com/rest/v1/oembed.view', true, 'anghami' ),
+			'#https?://bsky.app/profile/.*/post/.*#i'      => array( 'https://embed.bsky.app/oembed', true, 'bluesky' ),
+			'#https?://(www\.)?canva\.com/design/.*/view.*#i' => array( 'https://canva.com/_oembed', true, 'canva' ),
 		);
+
+		// Only the endpoint and regex flag belong to the public provider registry.
+		$providers = array();
+		foreach ( $this->default_providers as $match_mask => $data ) {
+			$providers[ $match_mask ] = array( $data[0], $data[1] );
+		}
 
 		if ( ! empty( self::$early_providers['add'] ) ) {
 			foreach ( self::$early_providers['add'] as $format => $data ) {
@@ -296,6 +311,100 @@ class WP_oEmbed {
 	}
 
 	/**
+	 * Returns the names of built-in providers, keyed by their IDs in privacy settings.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return string[] Provider names keyed by stable ID.
+	 */
+	public static function get_default_provider_names() {
+		return array(
+			'amazon'       => 'Amazon',
+			'anghami'      => 'Anghami',
+			'animoto'      => 'Animoto',
+			'bluesky'      => 'Bluesky',
+			'canva'        => 'Canva',
+			'cloudup'      => 'Cloudup',
+			'crowdsignal'  => 'Crowdsignal',
+			'dailymotion'  => 'Dailymotion',
+			'flickr'       => 'Flickr',
+			'issuu'        => 'Issuu',
+			'kickstarter'  => 'Kickstarter',
+			'mixcloud'     => 'Mixcloud',
+			'pinterest'    => 'Pinterest',
+			'pocketcasts'  => 'Pocket Casts',
+			'reddit'       => 'Reddit',
+			'reverbnation' => 'ReverbNation',
+			'scribd'       => 'Scribd',
+			'smugmug'      => 'SmugMug',
+			'soundcloud'   => 'SoundCloud',
+			'speakerdeck'  => 'Speaker Deck',
+			'spotify'      => 'Spotify',
+			'ted'          => 'TED',
+			'tiktok'       => 'TikTok',
+			'tumblr'       => 'Tumblr',
+			'twitter'      => 'Twitter',
+			'videopress'   => 'VideoPress',
+			'vimeo'        => 'Vimeo',
+			'wolframcloud' => 'Wolfram Cloud',
+			'wordpresstv'  => 'WordPress.tv',
+			'youtube'      => 'YouTube',
+		);
+	}
+
+	/**
+	 * Identifies the built-in provider responsible for a URL without performing discovery.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $url The content URL.
+	 * @return string|null Built-in provider ID, or null for other providers.
+	 */
+	public function get_default_provider_id( $url ) {
+		$provider = $this->get_registered_provider( $url );
+		if ( null === $provider ) {
+			return null;
+		}
+
+		$default = $this->default_providers[ $provider['match_mask'] ] ?? null;
+		if ( null === $default || $provider['endpoint'] !== $default[0] || $provider['is_regex'] !== $default[1] ) {
+			return null;
+		}
+
+		return $default[2];
+	}
+
+	/**
+	 * Finds the first registered provider matching a URL.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $url The content URL.
+	 * @return array{ match_mask: non-empty-string, endpoint: non-empty-string, is_regex: bool }|null Provider data, or null if unmatched.
+	 */
+	private function get_registered_provider( $url ) {
+		foreach ( $this->providers as $match_mask => $data ) {
+			$provider_data = $this->sanitize_provider( $match_mask, $data );
+			if ( null === $provider_data ) {
+				continue;
+			}
+			$match_mask = $provider_data['match_mask'];
+
+			// Turn the asterisk-type provider URLs into regex.
+			if ( ! $provider_data['is_regex'] ) {
+				$match_mask = '#' . str_replace( '___wildcard___', '(.+)', preg_quote( str_replace( '*', '___wildcard___', $match_mask ), '#' ) ) . '#i';
+				$match_mask = (string) preg_replace( '|^#http\\\://|', '#https?\://', $match_mask );
+			}
+
+			if ( preg_match( $match_mask, $url ) ) {
+				return $provider_data;
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * Takes a URL and returns the corresponding oEmbed provider's URL, if there is one.
 	 *
 	 * @since 4.0.0
@@ -321,23 +430,10 @@ class WP_oEmbed {
 			$args['discover'] = true;
 		}
 
-		foreach ( $this->providers as $match_mask => $data ) {
-			$provider_data = $this->sanitize_provider( $match_mask, $data );
-			if ( null === $provider_data ) {
-				continue;
-			}
-			$match_mask = $provider_data['match_mask'];
-
-			// Turn the asterisk-type provider URLs into regex.
-			if ( ! $provider_data['is_regex'] ) {
-				$match_mask = '#' . str_replace( '___wildcard___', '(.+)', preg_quote( str_replace( '*', '___wildcard___', $match_mask ), '#' ) ) . '#i';
-				$match_mask = (string) preg_replace( '|^#http\\\://|', '#https?\://', $match_mask );
-			}
-
-			if ( preg_match( $match_mask, $url ) ) {
-				$provider = str_replace( '{format}', 'json', $provider_data['endpoint'] ); // JSON is easier to deal with than XML.
-				break;
-			}
+		$registered_provider = $this->get_registered_provider( $url );
+		if ( null !== $registered_provider ) {
+			// JSON is easier to deal with than XML.
+			$provider = str_replace( '{format}', 'json', $registered_provider['endpoint'] );
 		}
 
 		if ( ! $provider && $args['discover'] ) {
