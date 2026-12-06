@@ -708,6 +708,47 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 		$this->assertSame( 10, $data['posts_per_page'] );
 	}
 
+	/**
+	 * A null value resets each setting that a new site gets a value for to that value.
+	 *
+	 * @ticket 66901
+	 *
+	 * @dataProvider data_update_item_with_null_resets_to_the_default
+	 *
+	 * @param non-falsy-string $setting  The name of the setting, which is also the name of its option.
+	 * @param mixed            $value    A value other than the default.
+	 * @param mixed            $expected The default.
+	 */
+	public function test_update_item_with_null_resets_to_the_default( string $setting, $value, $expected ) {
+		update_option( $setting, $value );
+
+		wp_set_current_user( self::$administrator );
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
+		$request->set_param( $setting, null );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'The update should succeed.' );
+		$this->assertSame( $expected, $data[ $setting ], 'The response should have the default.' );
+		$this->assertSame( $expected, get_option( $setting ), 'The setting should read as the default.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ 0: non-falsy-string, 1: mixed, 2: mixed }>
+	 */
+	public static function data_update_item_with_null_resets_to_the_default(): array {
+		return array(
+			'date_format'            => array( 'date_format', 'Y-m-d', 'F j, Y' ),
+			'time_format'            => array( 'time_format', 'H:i', 'g:i a' ),
+			'start_of_week'          => array( 'start_of_week', 3, 1 ),
+			'show_on_front'          => array( 'show_on_front', 'page', 'posts' ),
+			'default_ping_status'    => array( 'default_ping_status', 'closed', 'open' ),
+			'default_comment_status' => array( 'default_comment_status', 'closed', 'open' ),
+		);
+	}
+
 	public function test_update_item_with_invalid_enum() {
 		wp_set_current_user( self::$administrator );
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
