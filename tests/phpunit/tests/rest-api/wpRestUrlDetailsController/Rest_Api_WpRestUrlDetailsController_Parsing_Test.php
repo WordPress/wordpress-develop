@@ -15,7 +15,7 @@
  * @group url-details
  * @group restapi
  */
-class Tests_REST_WpRestUrlDetailsController_Parsing extends WP_UnitTestCase {
+class Rest_Api_WpRestUrlDetailsController_Parsing_Test extends WP_UnitTestCase {
 
 	/**
 	 * @covers WP_REST_URL_Details_Controller::get_title
