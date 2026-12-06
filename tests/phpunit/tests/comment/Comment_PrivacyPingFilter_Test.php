@@ -6,7 +6,7 @@
  *
  * @covers ::privacy_ping_filter
  */
-class Tests_Comment_PrivacyPingFilter extends WP_UnitTestCase {
+class Comment_PrivacyPingFilter_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

@@ -5,7 +5,7 @@
  *
  * @covers ::_wp_batch_update_comment_type
  */
-class Tests_Comment_wpBatchUpdateCommentType extends WP_UnitTestCase {
+class Comment_WpBatchUpdateCommentType_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 49236

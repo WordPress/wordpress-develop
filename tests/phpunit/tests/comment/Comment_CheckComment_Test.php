@@ -5,7 +5,7 @@
  *
  * @covers ::check_comment
  */
-class Tests_Comment_CheckComment extends WP_UnitTestCase {
+class Comment_CheckComment_Test extends WP_UnitTestCase {
 	public function test_should_return_true_when_comment_previously_approved_is_disabled() {
 		$author       = 'BobtheBuilder';
 		$author_email = 'bob@example.com';

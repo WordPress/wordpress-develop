@@ -10,7 +10,7 @@
  *
  * @covers ::is_avatar_comment_type
  */
-class Tests_Comment_IsAvatarCommentType extends WP_UnitTestCase {
+class Comment_IsAvatarCommentType_Test extends WP_UnitTestCase {
 	/**
 	 * Test the `is_avatar_comment_type()` function.
 	 *

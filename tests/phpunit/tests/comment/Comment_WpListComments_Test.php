@@ -5,7 +5,7 @@
  *
  * @covers ::wp_list_comments
  */
-class Tests_Comment_WpListComments extends WP_UnitTestCase {
+class Comment_WpListComments_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original stylesheet.

@@ -6,7 +6,7 @@
  *
  * @covers ::get_default_comment_status
  */
-class Tests_Comment_GetDefaultCommentStatus extends WP_UnitTestCase {
+class Comment_GetDefaultCommentStatus_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819
