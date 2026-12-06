@@ -6,7 +6,7 @@
  * @group admin
  * @group plugins
  */
-class Tests_Admin_Includes_Plugin_PluginNotices extends WP_UnitTestCase {
+class Admin_Includes_Plugin_PluginNotices_Test extends WP_UnitTestCase {
 
 	/**
 	 * Names of the globals changed by the tests.
