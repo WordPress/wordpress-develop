@@ -4,7 +4,7 @@
  * @group meta
  * @covers ::update_metadata
  */
-class Tests_Meta_UpdateMetadata extends WP_UnitTestCase {
+class Meta_UpdateMetadata_Test extends WP_UnitTestCase {
 	/**
 	 * @ticket 35795
 	 */
