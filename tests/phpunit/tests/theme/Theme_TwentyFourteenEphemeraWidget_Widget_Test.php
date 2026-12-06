@@ -6,7 +6,7 @@
  *
  * @covers Twenty_Fourteen_Ephemera_Widget::widget
  */
-class Tests_Theme_TwentyFourteenEphemeraWidget extends WP_UnitTestCase {
+class Theme_TwentyFourteenEphemeraWidget_Widget_Test extends WP_UnitTestCase {
 
 	/**
 	 * The names of the globals these tests overwrite.

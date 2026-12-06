@@ -7,7 +7,7 @@
  *
  * @covers ::wp_get_global_settings
  */
-class Tests_Theme_wpGetGlobalSettings extends WP_UnitTestCase {
+class Theme_WpGetGlobalSettings_Test extends WP_UnitTestCase {
 
 	public function tear_down(): void {
 		// Required to reset properties in WP_Theme_JSON_Resolver.

@@ -9,7 +9,7 @@
  * @covers ::wp_script_is
  * @covers WP_Scripts::query
  */
-class Tests_Dependencies_WpScriptIs extends WP_UnitTestCase {
+class Dependencies_WpScriptIs_Test extends WP_UnitTestCase {
 	private static $wp_scripts;
 	private static $wp_scripts_was_set = false;
 

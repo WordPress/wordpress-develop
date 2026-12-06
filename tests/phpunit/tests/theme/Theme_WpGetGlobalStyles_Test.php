@@ -7,7 +7,7 @@
  *
  * @covers ::wp_get_global_styles
  */
-class Tests_Theme_wpGetGlobalStyles extends WP_UnitTestCase {
+class Theme_WpGetGlobalStyles_Test extends WP_UnitTestCase {
 
 	public function tear_down(): void {
 		wp_clean_theme_json_cache();

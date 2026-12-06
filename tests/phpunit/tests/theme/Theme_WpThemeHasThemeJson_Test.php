@@ -9,7 +9,7 @@ require_once __DIR__ . '/base.php';
  *
  * @covers ::wp_theme_has_theme_json
  */
-class Tests_Theme_WpThemeHasThemeJson extends WP_Theme_UnitTestCase {
+class Theme_WpThemeHasThemeJson_Test extends WP_Theme_UnitTestCase {
 
 	/**
 	 * @ticket 56975

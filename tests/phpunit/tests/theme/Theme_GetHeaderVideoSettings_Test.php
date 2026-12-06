@@ -6,7 +6,7 @@
  *
  * @covers ::get_header_video_settings
  */
-class Tests_Theme_GetHeaderVideoSettings extends WP_UnitTestCase {
+class Theme_GetHeaderVideoSettings_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that get_header_video_settings() resolves the expected mimeType for video URLs.

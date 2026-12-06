@@ -10,7 +10,7 @@
  *
  * @covers WP_Font_Utils::sanitize_from_schema
  */
-class Tests_Fonts_WpFontUtils_SanitizeFromSchema extends WP_UnitTestCase {
+class Fonts_Font_Library_WpFontUtils_SanitizeFromSchema_Test extends WP_UnitTestCase {
 	/**
 	 * @dataProvider data_sanitize_from_schema
 	 *
