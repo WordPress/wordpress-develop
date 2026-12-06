@@ -2537,7 +2537,7 @@ function _excerpt_render_inner_blocks( $parsed_block, $allowed_blocks ) {
 }
 
 /**
- * Renders a single block into a HTML string.
+ * Renders a single block into an HTML string.
  *
  * @since 5.0.0
  *
