@@ -271,7 +271,25 @@ jobs:
           docker -v
 
       - name: Pull Docker images
-        run: npm run env:pull
+        run: |
+          if [ -f tools/local-env/scripts/docker.js ] && grep -qE 'maxAttempts|compose_with_retry' tools/local-env/scripts/docker.js; then
+            npm run env:pull
+          else
+            # Older branches (< 7.1) do not retry Docker pulls inside docker.js.
+            for attempt in 1 2 3; do
+              if npm run env:pull; then
+                break
+              fi
+
+              if [ "$attempt" -eq 3 ]; then
+                echo "npm run env:pull failed after $attempt attempts."
+                exit 1
+              fi
+
+              echo "npm run env:pull failed (attempt $attempt); retrying..."
+              sleep $(( attempt * 10 ))
+            done
+          fi
 
       - name: Start Docker environment
         run: |
