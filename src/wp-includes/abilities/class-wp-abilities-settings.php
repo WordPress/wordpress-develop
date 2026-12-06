@@ -35,7 +35,7 @@ declare( strict_types = 1 );
  *
  * @access private
  *
- * @phpstan-type Exposed_Setting array{option: string, group: string, default: mixed, schema: array<string, mixed>}
+ * @phpstan-type Exposed_Setting array{option: string, group: string, default: mixed, schema: array<string, mixed>, show_in_abilities: mixed}
  */
 final class WP_Abilities_Settings {
 
@@ -46,17 +46,6 @@ final class WP_Abilities_Settings {
 	 * @var string
 	 */
 	private const CATEGORY = 'site';
-
-	/**
-	 * Options that `core/settings-update` cannot write, whatever name exposes them.
-	 *
-	 * The WordPress address, the site address and the administration email address are left to
-	 * Settings > General, which confirms a new administration email address before it is used.
-	 *
-	 * @since 7.3.0
-	 * @var string[]
-	 */
-	private const READ_ONLY_OPTIONS = array( 'siteurl', 'home', 'admin_email' );
 
 	/**
 	 * Options that `core/settings-update` cannot reset with a null value, whatever name exposes them.
@@ -113,15 +102,13 @@ final class WP_Abilities_Settings {
 
 		/*
 		 * Intentional: every exposed setting can be updated, including the settings exposed
-		 * before `core/settings-update` existed, except the options in READ_ONLY_OPTIONS and the
-		 * settings whose schema sets `readonly` to true. Naming one of those is refused like any
-		 * unknown name. Only `readonly` at the top level of the schema counts: a read-only
-		 * property inside an object setting is written with the rest of the object.
+		 * before `core/settings-update` existed, except the settings whose `show_in_abilities`
+		 * value marks them read only (see wp_is_writable_through_abilities()). Naming one of
+		 * those is refused like any unknown name.
 		 */
 		$this->writable_settings = array_filter(
 			$this->exposed_settings,
-			static fn( array $setting ): bool => empty( $setting['schema']['readonly'] )
-				&& ! in_array( strtolower( $setting['option'] ), self::READ_ONLY_OPTIONS, true )
+			static fn( array $setting ): bool => wp_is_writable_through_abilities( $setting['show_in_abilities'] )
 		);
 
 		$this->register_settings_get();
@@ -681,7 +668,8 @@ final class WP_Abilities_Settings {
 	 * `show_in_abilities` argument, of a type the settings endpoint supports. Each entry is
 	 * keyed by its exposed name and carries the underlying option name, the settings group,
 	 * the default (the exposure schema's default when it declares one, otherwise the registered
-	 * default, or null when there is none), and a JSON Schema describing the value.
+	 * default, or null when there is none), a JSON Schema describing the value, and the
+	 * `show_in_abilities` value, which tells whether `core/settings-update` can write it.
 	 *
 	 * Two settings exposed under the same name trigger a notice, and the later one is exposed.
 	 *
@@ -732,10 +720,11 @@ final class WP_Abilities_Settings {
 				 * The options API trims the name and the database ignores its case, so the rules
 				 * that name an option compare the trimmed name in lower case.
 				 */
-				'option'  => trim( $option_name ),
-				'group'   => $args['group'] ?? '',
-				'default' => array_key_exists( 'default', $schema ) ? $schema['default'] : ( $args['default'] ?? null ),
-				'schema'  => $schema,
+				'option'            => trim( $option_name ),
+				'group'             => $args['group'] ?? '',
+				'default'           => array_key_exists( 'default', $schema ) ? $schema['default'] : ( $args['default'] ?? null ),
+				'schema'            => $schema,
+				'show_in_abilities' => $args['show_in_abilities'],
 			);
 		}
 
