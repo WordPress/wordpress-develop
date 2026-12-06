@@ -2531,17 +2531,24 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	 * @phpstan-return non-negative-int|null
 	 */
 	protected function get_attachment_filesize( int $attachment_id ): ?int {
-		$meta = wp_get_attachment_metadata( $attachment_id );
+		$original_path = wp_get_original_image_path( $attachment_id );
+		$attached_file = get_attached_file( $attachment_id );
+		$file_path     = $original_path ? $original_path : $attached_file;
 
-		if ( isset( $meta['filesize'] ) && is_numeric( $meta['filesize'] ) && $meta['filesize'] > 0 ) {
-			return (int) $meta['filesize'];
+		/*
+		 * The stored file size belongs to the attached file. For a scaled image,
+		 * that is the scaled copy, not the original file the `filename` field names.
+		 */
+		if ( $file_path === $attached_file ) {
+			$meta = wp_get_attachment_metadata( $attachment_id );
+
+			if ( isset( $meta['filesize'] ) && is_numeric( $meta['filesize'] ) && $meta['filesize'] > 0 ) {
+				return (int) $meta['filesize'];
+			}
 		}
 
-		$original_path = wp_get_original_image_path( $attachment_id );
-		$attached_file = $original_path ? $original_path : get_attached_file( $attachment_id );
-
-		if ( is_string( $attached_file ) && is_readable( $attached_file ) ) {
-			return wp_filesize( $attached_file );
+		if ( is_string( $file_path ) && is_readable( $file_path ) ) {
+			return wp_filesize( $file_path );
 		}
 
 		return null;
