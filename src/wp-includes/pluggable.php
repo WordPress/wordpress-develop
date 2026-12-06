@@ -3139,6 +3139,7 @@ if ( ! function_exists( 'wp_set_password' ) ) :
 	 *
 	 * @since 2.5.0
 	 * @since 6.8.0 The password is now hashed using bcrypt by default instead of phpass.
+	 * @since 7.3.0 Records the `password_last_changed` user meta timestamp when the password is saved.
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
@@ -3154,8 +3155,8 @@ if ( ! function_exists( 'wp_set_password' ) ) :
 
 		$old_user_data = get_userdata( $user_id );
 
-		$hash = wp_hash_password( $password );
-		$wpdb->update(
+		$hash    = wp_hash_password( $password );
+		$updated = $wpdb->update(
 			$wpdb->users,
 			array(
 				'user_pass'           => $hash,
@@ -3165,6 +3166,10 @@ if ( ! function_exists( 'wp_set_password' ) ) :
 		);
 
 		clean_user_cache( $user_id );
+
+		if ( false !== $updated && '' !== $password ) {
+			wp_update_password_last_changed( $user_id );
+		}
 
 		/**
 		 * Fires after the user password is set.

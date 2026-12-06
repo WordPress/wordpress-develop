@@ -734,6 +734,20 @@ switch ( $action ) {
 											<span class="text"><?php _e( 'Cancel' ); ?></span>
 										</button>
 									</div>
+									<?php
+									$password_last_changed = (int) get_user_meta( $user_id, 'password_last_changed', true );
+									if ( $password_last_changed > 0 ) :
+										?>
+										<p class="description user-password-last-changed">
+											<?php
+											printf(
+												/* translators: %s: Localized date when the password was last changed. */
+												__( 'Last changed: %s' ),
+												esc_html( wp_date( __( 'F j, Y' ), $password_last_changed ) )
+											);
+											?>
+										</p>
+									<?php endif; ?>
 								</td>
 							</tr>
 							<tr class="user-pass2-wrap hide-if-js">
