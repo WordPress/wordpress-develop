@@ -5,7 +5,7 @@
  *
  * @group user
  */
-class Tests_User_wpDropdownUsers extends WP_UnitTestCase {
+class User_WpDropdownUsers_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 31251

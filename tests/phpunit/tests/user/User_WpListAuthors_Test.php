@@ -4,7 +4,7 @@
  * @group user
  * @covers ::wp_list_authors
  */
-class Tests_User_wpListAuthors extends WP_UnitTestCase {
+class User_WpListAuthors_Test extends WP_UnitTestCase {
 	public static $user_ids = array();
 	public static $fred_id;
 	public static $posts     = array();

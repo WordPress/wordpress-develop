@@ -4,7 +4,7 @@
  * @group user
  * @covers ::get_user_count
  */
-class Tests_User_GetUserCount extends WP_UnitTestCase {
+class User_GetUserCount_Test extends WP_UnitTestCase {
 	/**
 	 * @ticket 40386
 	 * @group multisite

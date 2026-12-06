@@ -5,7 +5,7 @@
  *
  * @covers ::wp_register_persisted_preferences_meta
  */
-class Tests_User_WpRegisterPersistedPreferencesMeta extends WP_UnitTestCase {
+class User_WpRegisterPersistedPreferencesMeta_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test that user persisted preferences meta is registered.

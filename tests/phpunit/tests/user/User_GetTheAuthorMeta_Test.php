@@ -6,7 +6,7 @@
  *
  * @covers ::get_the_author_meta
  */
-class Tests_User_GetTheAuthorMeta extends WP_UnitTestCase {
+class User_GetTheAuthorMeta_Test extends WP_UnitTestCase {
 	protected static $author_id = 0;
 	protected static $post_id   = 0;
 

@@ -8,7 +8,7 @@
  * @group user
  * @covers ::retrieve_password
  */
-class Tests_User_RetrievePassword extends WP_UnitTestCase {
+class User_RetrievePassword_Test extends WP_UnitTestCase {
 	/**
 	 * Test user.
 	 *
