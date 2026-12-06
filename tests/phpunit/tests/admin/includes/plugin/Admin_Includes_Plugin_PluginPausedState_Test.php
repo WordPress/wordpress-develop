@@ -7,7 +7,7 @@
  * @group plugins
  * @group error-protection
  */
-class Tests_Admin_Includes_Plugin_PluginPausedState extends WP_UnitTestCase {
+class Admin_Includes_Plugin_PluginPausedState_Test extends WP_UnitTestCase {
 
 	const TEST_SESSION_ID = 'test_recovery_session_123';
 
