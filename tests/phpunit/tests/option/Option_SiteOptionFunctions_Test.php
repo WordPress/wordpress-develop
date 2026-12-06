@@ -3,7 +3,7 @@
 /**
  * @group option
  */
-class Tests_Option_SiteOption extends WP_UnitTestCase {
+class Option_SiteOptionFunctions_Test extends WP_UnitTestCase {
 	public function __return_foo() {
 		return 'foo';
 	}
