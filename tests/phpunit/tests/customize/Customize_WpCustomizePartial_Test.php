@@ -6,7 +6,7 @@
  *
  * @group customize
  */
-class Test_WP_Customize_Partial extends WP_UnitTestCase {
+class Customize_WpCustomizePartial_Test extends WP_UnitTestCase {
 
 	/**
 	 * Manager.
