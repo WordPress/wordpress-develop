@@ -7,7 +7,7 @@
  *
  * @covers ::rest_cookie_check_errors
  */
-class Tests_REST_API_RestCookieCheckErrors extends WP_UnitTestCase {
+class Rest_Api_RestCookieCheckErrors_Test extends WP_UnitTestCase {
 
 	public function tear_down() {
 		$GLOBALS['wp_rest_server'] = null;

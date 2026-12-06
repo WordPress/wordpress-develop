@@ -7,7 +7,7 @@
  *
  * @covers ::rest_get_route_for_taxonomy_items
  */
-class Tests_REST_API_RestGetRouteForTaxonomyItems extends WP_UnitTestCase {
+class Rest_Api_RestGetRouteForTaxonomyItems_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

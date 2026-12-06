@@ -7,7 +7,7 @@
  *
  * @covers ::rest_get_route_for_post_type_items
  */
-class Tests_REST_API_RestGetRouteForPostTypeItems extends WP_UnitTestCase {
+class Rest_Api_RestGetRouteForPostTypeItems_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

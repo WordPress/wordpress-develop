@@ -10,7 +10,7 @@
  * @group restapi-global-styles
  * @group restapi
  */
-class WP_REST_Global_Styles_Controller_CSS_Validation_Test extends WP_UnitTestCase {
+class Rest_Api_WpRestGlobalStylesController_ValidateCustomCss_Test extends WP_UnitTestCase {
 	/**
 	 * @covers WP_REST_Global_Styles_Controller::validate_custom_css
 	 * @ticket 64418

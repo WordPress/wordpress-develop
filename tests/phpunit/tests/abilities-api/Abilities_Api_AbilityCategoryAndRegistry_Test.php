@@ -8,7 +8,7 @@
  *
  * @group abilities-api
  */
-class Tests_Abilities_API_WpAbilityCategoryRegistry extends WP_UnitTestCase {
+class Abilities_Api_AbilityCategoryAndRegistry_Test extends WP_UnitTestCase {
 
 	/**
 	 * Category registry instance.

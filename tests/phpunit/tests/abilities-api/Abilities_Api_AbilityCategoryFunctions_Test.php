@@ -11,7 +11,7 @@
  *
  * @group abilities-api
  */
-class Tests_Abilities_API_WpRegisterAbilityCategory extends WP_UnitTestCase {
+class Abilities_Api_AbilityCategoryFunctions_Test extends WP_UnitTestCase {
 
 	public static $test_ability_category_name = 'test-math';
 	public static $test_ability_category_args = array();

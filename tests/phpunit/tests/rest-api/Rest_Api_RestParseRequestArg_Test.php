@@ -7,7 +7,7 @@
  *
  * @covers ::rest_parse_request_arg
  */
-class Tests_REST_API_RestParseRequestArg extends WP_UnitTestCase {
+class Rest_Api_RestParseRequestArg_Test extends WP_UnitTestCase {
 
 	/**
 	 * Request with typed args.
