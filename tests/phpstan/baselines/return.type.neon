@@ -69,11 +69,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/fonts.php
 		-
-			message: '#^Function update_meta_cache\(\) should return array\|false but returns bool\.$#'
-			identifier: return.type
-			count: 1
-			path: ../../../src/wp-includes/meta.php
-		-
 			message: '#^Function wp_post_revision_title\(\) should return string\|false but returns null\.$#'
 			identifier: return.type
 			count: 1
