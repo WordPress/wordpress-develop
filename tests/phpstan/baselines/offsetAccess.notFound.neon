@@ -24,11 +24,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/includes/class-wp-site-health.php
 		-
-			message: '#^Offset ''preview'' does not exist on array\{activate\: non\-falsy\-string\}\.$#'
-			identifier: offsetAccess.notFound
-			count: 1
-			path: ../../../src/wp-admin/includes/class-wp-themes-list-table.php
-		-
 			message: '#^Offset ''basedir'' does not exist on string\.$#'
 			identifier: offsetAccess.notFound
 			count: 2
