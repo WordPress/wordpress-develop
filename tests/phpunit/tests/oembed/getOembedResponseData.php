@@ -13,6 +13,12 @@ class Tests_oEmbed_GetOembedResponseData extends WP_UnitTestCase {
 		self::touch( ABSPATH . WPINC . '/js/wp-embed.js' );
 	}
 
+	public function tear_down() {
+		$this->remove_added_uploads();
+
+		parent::tear_down();
+	}
+
 	private function normalize_secret_attribute( $data ) {
 		if ( is_array( $data ) ) {
 			$html = $data['html'];

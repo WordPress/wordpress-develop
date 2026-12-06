@@ -102,6 +102,7 @@ class Tests_General_Template extends WP_UnitTestCase {
 		$this->remove_custom_logo();
 		$this->remove_site_icon();
 		$wp_customize = null;
+		$this->remove_added_uploads();
 
 		parent::tear_down();
 	}
@@ -219,9 +220,13 @@ class Tests_General_Template extends WP_UnitTestCase {
 		$blog_id = self::factory()->blog->create();
 		switch_to_blog( $blog_id );
 		$this->set_site_icon();
+		$upload_dir = wp_upload_dir();
 		restore_current_blog();
 
 		$this->assertTrue( has_site_icon( $blog_id ) );
+
+		$this->remove_added_uploads();
+		$this->delete_folders( $upload_dir['basedir'] );
 	}
 
 	/**
@@ -408,9 +413,13 @@ class Tests_General_Template extends WP_UnitTestCase {
 		$blog_id = self::factory()->blog->create();
 		switch_to_blog( $blog_id );
 		$this->set_custom_logo();
+		$upload_dir = wp_upload_dir();
 		restore_current_blog();
 
 		$this->assertTrue( has_custom_logo( $blog_id ) );
+
+		$this->remove_added_uploads();
+		$this->delete_folders( $upload_dir['basedir'] );
 	}
 
 	/**
@@ -454,6 +463,7 @@ class Tests_General_Template extends WP_UnitTestCase {
 		switch_to_blog( $blog_id );
 
 		$this->set_custom_logo();
+		$upload_dir = wp_upload_dir();
 
 		$custom_logo_attr = array(
 			'class'   => 'custom-logo',
@@ -472,6 +482,9 @@ class Tests_General_Template extends WP_UnitTestCase {
 
 		$expected_custom_logo = '<a href="' . $home_url . '" class="custom-logo-link" rel="home">' . $image . '</a>';
 		$this->assertSame( $expected_custom_logo, get_custom_logo( $blog_id ) );
+
+		$this->remove_added_uploads();
+		$this->delete_folders( $upload_dir['basedir'] );
 	}
 
 	/**
