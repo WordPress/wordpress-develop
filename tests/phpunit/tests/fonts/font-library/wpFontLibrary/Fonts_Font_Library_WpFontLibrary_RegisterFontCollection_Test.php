@@ -1,4 +1,7 @@
 <?php
+
+require_once __DIR__ . '/base.php';
+
 /**
  * Test WP_Font_Library::register_font_collection().
  *
@@ -10,7 +13,7 @@
  *
  * @covers WP_Font_Library::register_font_collection
  */
-class Tests_Fonts_WpFontLibrary_RegisterFontCollection extends WP_Font_Library_UnitTestCase {
+class Fonts_Font_Library_WpFontLibrary_RegisterFontCollection_Test extends WP_Font_Library_UnitTestCase {
 	public function test_should_register_font_collection() {
 		$config = array(
 			'name'          => 'My Collection',
