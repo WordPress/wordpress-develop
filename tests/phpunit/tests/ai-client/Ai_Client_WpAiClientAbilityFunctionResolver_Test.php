@@ -14,7 +14,7 @@ use WordPress\AiClient\Tools\DTO\FunctionResponse;
 
 require_once dirname( __DIR__, 2 ) . '/includes/wp-ai-client-test-abilities-trait.php';
 
-class Tests_AI_Client_AbilityFunctionResolver extends WP_UnitTestCase {
+class Ai_Client_WpAiClientAbilityFunctionResolver_Test extends WP_UnitTestCase {
 	use WP_AI_Client_Test_Abilities_Trait;
 
 	/**

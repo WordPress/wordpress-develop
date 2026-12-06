@@ -5,7 +5,7 @@
  * @group ai-client
  * @covers WP_AI_Client_HTTP_Client
  */
-class Tests_AI_Client_HTTP_Client extends WP_UnitTestCase {
+class Ai_Client_WpAiClientHttpClient_Test extends WP_UnitTestCase {
 
 	/**
 	 * HTTP client instance under test.

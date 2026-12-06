@@ -43,7 +43,7 @@ use WordPress\AiClient\Tools\DTO\FunctionResponse;
 require_once dirname( __DIR__, 2 ) . '/includes/wp-ai-client-mock-model-creation-trait.php';
 require_once dirname( __DIR__, 2 ) . '/includes/wp-ai-client-test-abilities-trait.php';
 
-class Tests_AI_Client_PromptBuilder extends WP_UnitTestCase {
+class Ai_Client_WpAiClientPromptBuilder_Test extends WP_UnitTestCase {
 	use WP_AI_Client_Mock_Model_Creation_Trait;
 	use WP_AI_Client_Test_Abilities_Trait;
 
