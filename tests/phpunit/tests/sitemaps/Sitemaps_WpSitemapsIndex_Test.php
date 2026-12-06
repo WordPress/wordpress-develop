@@ -3,7 +3,7 @@
 /**
  * @group sitemaps
  */
-class Tests_Sitemaps_wpSitemapsIndex extends WP_UnitTestCase {
+class Sitemaps_WpSitemapsIndex_Test extends WP_UnitTestCase {
 
 	public function test_get_sitemap_list() {
 		$registry = new WP_Sitemaps_Registry();
