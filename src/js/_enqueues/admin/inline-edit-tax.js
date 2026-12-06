@@ -197,7 +197,7 @@ window.inlineEditTax = {
 			 * @param {string} r The string with which to replace the table row.
 			 */
 			function(r) {
-				var row, new_id, option_value,
+				var row, new_id, option_value, wasChecked,
 					$errorNotice = $( '#edit-' + id + ' .inline-edit-save .notice-error' ),
 					$error = $errorNotice.find( '.error' );
 
@@ -205,6 +205,9 @@ window.inlineEditTax = {
 
 				if (r) {
 					if ( -1 !== r.indexOf( '<tr' ) ) {
+						// The row is replaced with freshly rendered markup, so remember whether it was selected.
+						wasChecked = $( inlineEditTax.what + id ).find( '.check-column input[type="checkbox"]' ).prop( 'checked' );
+
 						$(inlineEditTax.what+id).siblings('tr.hidden').addBack().remove();
 						new_id = $(r).attr('id');
 
@@ -217,6 +220,9 @@ window.inlineEditTax = {
 							option_value = id;
 							row = $( inlineEditTax.what + id );
 						}
+
+						// Keep the row selected, so it matches the "Select all" checkboxes.
+						row.find( '.check-column input[type="checkbox"]' ).prop( 'checked', wasChecked );
 
 						// Update the value in the Parent dropdown.
 						$( '#parent' ).find( 'option[value=' + option_value + ']' ).text( row.find( '.row-title' ).text() );
