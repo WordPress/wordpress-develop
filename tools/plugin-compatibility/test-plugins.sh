@@ -382,11 +382,13 @@ run_checks() {
 
 	TIMEOUT_COMMAND=()
 
+	# `-k` follows up with a KILL when the command is still running 10 seconds after it was asked to stop, for
+	# a plugin that ignores TERM.
 	if [ "${PLUGIN_TIMEOUT}" -gt 0 ]; then
 		if command -v timeout > /dev/null 2>&1; then
-			TIMEOUT_COMMAND=( timeout "${PLUGIN_TIMEOUT}" )
+			TIMEOUT_COMMAND=( timeout -k 10 "${PLUGIN_TIMEOUT}" )
 		elif command -v gtimeout > /dev/null 2>&1; then
-			TIMEOUT_COMMAND=( gtimeout "${PLUGIN_TIMEOUT}" )
+			TIMEOUT_COMMAND=( gtimeout -k 10 "${PLUGIN_TIMEOUT}" )
 		else
 			printf 'Warning: timeout is not installed, so a plugin that hangs will stall the run.\n' >&2
 		fi
@@ -562,10 +564,10 @@ wp_limited() {
 
 # timed_out <exit code>
 #
-# Returns zero when the exit code is the one `timeout` uses for a command it stopped: 124 from GNU
-# coreutils, 143 from BusyBox, which the WP-CLI image carries.
+# Returns zero when the exit code is one `timeout` uses for a command it stopped: 124 from GNU coreutils,
+# 143 from BusyBox, which the WP-CLI image carries, and 137 from either when it had to follow up with a KILL.
 timed_out() {
-	[ "${#TIMEOUT_COMMAND[@]}" -gt 0 ] && { [ "${1}" -eq 124 ] || [ "${1}" -eq 143 ]; }
+	[ "${#TIMEOUT_COMMAND[@]}" -gt 0 ] && { [ "${1}" -eq 124 ] || [ "${1}" -eq 143 ] || [ "${1}" -eq 137 ]; }
 }
 
 # record <slug> <version> <status> <dependencies> <reason>
