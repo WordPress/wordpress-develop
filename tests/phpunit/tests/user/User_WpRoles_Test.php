@@ -8,7 +8,7 @@
  *
  * @covers ::wp_roles
  */
-class Tests_User_wpRoles extends WP_UnitTestCase {
+class User_WpRoles_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original roles object.

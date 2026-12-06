@@ -6,7 +6,7 @@
  *
  * @covers ::get_the_modified_author
  */
-class Tests_User_GetTheModifiedAuthor extends WP_UnitTestCase {
+class User_GetTheModifiedAuthor_Test extends WP_UnitTestCase {
 	protected static $author_id = 0;
 	protected static $post_id   = 0;
 

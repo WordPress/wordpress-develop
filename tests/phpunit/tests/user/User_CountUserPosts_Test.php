@@ -4,7 +4,7 @@
  * @group user
  * @group post
  */
-class Tests_User_CountUserPosts extends WP_UnitTestCase {
+class User_CountUserPosts_Test extends WP_UnitTestCase {
 	public static $user_id;
 	public static $post_ids = array();
 

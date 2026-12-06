@@ -3,7 +3,7 @@
 /**
  * @group user
  */
-class Tests_User_wpAuthenticateSpamCheck extends WP_UnitTestCase {
+class User_WpAuthenticateSpamCheck_Test extends WP_UnitTestCase {
 
 	/**
 	 * @group ms-excluded
