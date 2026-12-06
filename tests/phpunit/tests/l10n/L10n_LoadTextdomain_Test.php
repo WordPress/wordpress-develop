@@ -4,7 +4,7 @@
  * @group l10n
  * @group i18n
  */
-class Tests_L10n_LoadTextdomain extends WP_UnitTestCase {
+class L10n_LoadTextdomain_Test extends WP_UnitTestCase {
 	protected static $user_id;
 
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
