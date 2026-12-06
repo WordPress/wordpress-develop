@@ -5,7 +5,7 @@
  *
  * @covers ::ipsum_get_design_guide
  */
-class Tests_Theme_IpsumDesignGuide extends WP_UnitTestCase {
+class Theme_IpsumGetDesignGuide_Test extends WP_UnitTestCase {
 
 	/**
 	 * The block patterns registry before the current test replaced it.

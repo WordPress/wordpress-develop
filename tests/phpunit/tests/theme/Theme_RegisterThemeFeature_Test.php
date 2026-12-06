@@ -6,7 +6,7 @@
  *
  * @covers ::register_theme_feature
  */
-class Tests_Theme_RegisterThemeFeature extends WP_UnitTestCase {
+class Theme_RegisterThemeFeature_Test extends WP_UnitTestCase {
 	/**
 	 * @ticket 49406
 	 *
