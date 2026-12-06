@@ -1025,6 +1025,38 @@ class WP {
 					} else {
 						$content_found = false;
 					}
+				} elseif ( $post && ! empty( $this->query_vars['paged'] ) && is_front_page()
+					&& str_contains( $post->post_content, $next )
+				) {
+					/*
+					 * Paginated states of a static front page use the 'paged' query var,
+					 * e.g. example.com/page/3/, rather than the 'page' query var.
+					 *
+					 * Blocks, shortcodes and other code on the front page may also use
+					 * the 'paged' query var for their own pagination, so only content that
+					 * is actually split with <!--nextpage--> is checked here.
+					 */
+					$paged     = (int) trim( $this->query_vars['paged'], '/' );
+					$max_pages = substr_count( $post->post_content, $next ) + 1;
+
+					/**
+					 * Filters whether content was found for a paginated state of a static front page.
+					 *
+					 * This only applies when the static front page's content is split with
+					 * <!--nextpage-->. Returning true allows code that paginates its own content
+					 * on the front page with the 'paged' query var to keep page numbers beyond
+					 * the number of <!--nextpage--> pages from being treated as not found.
+					 *
+					 * @since 7.3.0
+					 *
+					 * @param bool    $content_found Whether content was found for the requested page.
+					 *                               Default true when the page number is not greater
+					 *                               than the number of <!--nextpage--> pages.
+					 * @param int     $paged         The requested page number.
+					 * @param int     $max_pages     The number of <!--nextpage--> pages of the front page.
+					 * @param WP_Post $post          The static front page.
+					 */
+					$content_found = (bool) apply_filters( 'front_page_paged_content_found', $paged <= $max_pages, $paged, $max_pages, $post );
 				}
 			}
 
