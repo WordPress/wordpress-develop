@@ -7,7 +7,7 @@
  *
  * @covers ::comment_time
  */
-class Tests_Comment_CommentTime extends WP_UnitTestCase {
+class Comment_CommentTime_Test extends WP_UnitTestCase {
 
 	/**
 	 * A post ID.

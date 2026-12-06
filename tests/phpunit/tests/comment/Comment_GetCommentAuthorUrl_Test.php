@@ -5,7 +5,7 @@
  *
  * @covers ::get_comment_author_url
  */
-class Tests_Comment_GetCommentAuthorUrl extends WP_UnitTestCase {
+class Comment_GetCommentAuthorUrl_Test extends WP_UnitTestCase {
 
 	private static $comment;
 

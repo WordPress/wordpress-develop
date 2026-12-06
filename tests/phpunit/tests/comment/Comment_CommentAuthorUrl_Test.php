@@ -5,7 +5,7 @@
  *
  * @group comment
  */
-class Tests_Comment_CommentAuthorUrl extends WP_UnitTestCase {
+class Comment_CommentAuthorUrl_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post fixture.

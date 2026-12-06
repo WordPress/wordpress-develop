@@ -5,7 +5,7 @@
  *
  * @covers ::comment_form
  */
-class Tests_Comment_CommentForm extends WP_UnitTestCase {
+class Comment_CommentForm_Test extends WP_UnitTestCase {
 	public static $post_id;
 
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {

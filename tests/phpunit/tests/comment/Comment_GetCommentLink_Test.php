@@ -5,7 +5,7 @@
  *
  * @covers ::get_comment_link
  */
-class Tests_Comment_GetCommentLink extends WP_UnitTestCase {
+class Comment_GetCommentLink_Test extends WP_UnitTestCase {
 	protected static $p;
 	protected static $comments = array();
 

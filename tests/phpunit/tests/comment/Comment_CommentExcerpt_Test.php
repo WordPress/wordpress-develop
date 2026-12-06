@@ -8,7 +8,7 @@
  * @covers ::comment_excerpt
  * @covers ::get_comment_excerpt
  */
-class Tests_Comment_CommentExcerpt extends WP_UnitTestCase {
+class Comment_CommentExcerpt_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post fixture.
