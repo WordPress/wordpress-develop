@@ -6,7 +6,7 @@
  *
  * @group customize
  */
-class Test_WP_Customize_Media_Control extends WP_UnitTestCase {
+class Customize_WpCustomizeMediaControl_Test extends WP_UnitTestCase {
 
 	/**
 	 * Set up.
