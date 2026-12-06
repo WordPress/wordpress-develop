@@ -181,6 +181,252 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 		$this->assertWPError( rest_validate_value_from_schema( 'email', $schema ) );
 	}
 
+	/**
+	 * @ticket 66858
+	 */
+	public function test_custom_format_validation() {
+		$schema = array(
+			'type'      => 'string',
+			'format'    => 'test-format',
+			'minLength' => 3,
+			'enum'      => array( 'valid', 'also-valid' ),
+		);
+		$error  = new WP_Error( 'invalid_test_format', 'Please enter a valid identifier.' );
+
+		add_filter(
+			'rest_validate_format_test-format',
+			function ( $valid, $value, $args, $param ) use ( $schema, $error ) {
+				$this->assertTrue( $valid );
+				$this->assertSame( $schema, $args );
+				$this->assertSame( 'identifier', $param );
+				return 'valid' === $value ? true : $error;
+			},
+			10,
+			4
+		);
+
+		$this->assertTrue( rest_validate_value_from_schema( 'valid', $schema, 'identifier' ) );
+		$this->assertSame( $error, rest_validate_value_from_schema( 'also-valid', $schema, 'identifier' ) );
+		$this->assertWPError( rest_validate_value_from_schema( array(), $schema, 'identifier' ) );
+		$this->assertWPError( rest_validate_value_from_schema( 'a', $schema, 'identifier' ) );
+		$this->assertWPError( rest_validate_value_from_schema( 'not-in-enum', $schema, 'identifier' ) );
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_custom_format_validation_false_returns_error() {
+		add_filter( 'rest_validate_format_false-format', '__return_false' );
+		$false_result = rest_validate_value_from_schema(
+			'invalid',
+			array(
+				'type'   => 'string',
+				'format' => 'false-format',
+			),
+			'identifier'
+		);
+		$this->assertWPError( $false_result );
+		$this->assertSame( 'rest_invalid_format', $false_result->get_error_code() );
+		$this->assertSame( 'identifier is not a valid value.', $false_result->get_error_message() );
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_custom_format_validation_in_nested_array() {
+		add_filter( 'rest_validate_format_false-format', '__return_false' );
+		$nested_schema = array(
+			'type'       => 'object',
+			'properties' => array(
+				'identifiers' => array(
+					'type'  => 'array',
+					'items' => array(
+						'type'   => 'string',
+						'format' => 'false-format',
+					),
+				),
+			),
+		);
+		$nested_result = rest_validate_value_from_schema( array( 'identifiers' => array( 'bad' ) ), $nested_schema, 'payload' );
+		$this->assertWPError( $nested_result );
+		$this->assertSame( 'payload[identifiers][0] is not a valid value.', $nested_result->get_error_message() );
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_custom_format_validation_ignores_invalid_format_names() {
+		add_filter( 'rest_validate_format_', '__return_false' );
+		$this->assertTrue(
+			rest_validate_value_from_schema(
+				'value',
+				array(
+					'type'   => 'string',
+					'format' => '',
+				)
+			)
+		);
+		$this->assertTrue(
+			rest_validate_value_from_schema(
+				'value',
+				array(
+					'type'   => 'string',
+					'format' => array(),
+				)
+			)
+		);
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_custom_format_validation_supports_non_string_types() {
+		add_filter(
+			'rest_validate_format_even-int',
+			function ( $valid, $value, $args ) {
+				$this->assertSame( 'integer', $args['type'] );
+				return 0 === $value % 2;
+			},
+			10,
+			3
+		);
+		$int_schema = array(
+			'type'   => 'integer',
+			'format' => 'even-int',
+		);
+		$this->assertTrue( rest_validate_value_from_schema( 4, $int_schema ) );
+		$this->assertWPError( rest_validate_value_from_schema( 3, $int_schema ) );
+		$not_int = rest_validate_value_from_schema( 'not-an-int', $int_schema, 'count' );
+		$this->assertWPError( $not_int );
+		$this->assertSame( 'rest_invalid_type', $not_int->get_error_code() );
+
+		add_filter(
+			'rest_validate_format_actor-object',
+			static function ( $valid, $value ) {
+				return is_array( $value ) && isset( $value['id'] );
+			},
+			10,
+			2
+		);
+		$obj_schema = array(
+			'type'   => 'object',
+			'format' => 'actor-object',
+		);
+		$this->assertTrue( rest_validate_value_from_schema( array( 'id' => 'https://example.org/actor' ), $obj_schema ) );
+		$this->assertWPError( rest_validate_value_from_schema( array(), $obj_schema ) );
+
+		add_filter(
+			'rest_validate_format_pair',
+			static function ( $valid, $value ) {
+				return is_array( $value ) && 2 === count( $value );
+			},
+			10,
+			2
+		);
+		$array_schema = array(
+			'type'   => 'array',
+			'format' => 'pair',
+		);
+		$this->assertTrue( rest_validate_value_from_schema( array( 'a', 'b' ), $array_schema ) );
+		$this->assertWPError( rest_validate_value_from_schema( array( 'a' ), $array_schema ) );
+	}
+
+	/**
+	 * @ticket 66858
+	 * @dataProvider data_custom_format_combining_keywords
+	 *
+	 * @param string $keyword Combining keyword.
+	 */
+	public function test_custom_format_validation_selects_matching_schema( $keyword ) {
+		add_filter(
+			'rest_validate_format_test-format',
+			static function ( $valid, $value ) {
+				return 'valid' === $value;
+			},
+			10,
+			2
+		);
+		$schema = array(
+			$keyword => array(
+				array(
+					'type'   => 'string',
+					'format' => 'test-format',
+				),
+				array( 'type' => 'integer' ),
+			),
+		);
+
+		$this->assertTrue( rest_validate_value_from_schema( 'valid', $schema ) );
+		$this->assertTrue( rest_validate_value_from_schema( 5, $schema ) );
+		$this->assertWPError( rest_validate_value_from_schema( 'invalid', $schema ) );
+	}
+
+	/**
+	 * @return array
+	 */
+	public static function data_custom_format_combining_keywords() {
+		return array(
+			'anyOf' => array( 'anyOf' ),
+			'oneOf' => array( 'oneOf' ),
+		);
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_custom_format_validation_does_not_override_builtin_formats() {
+		$values = array(
+			'hex-color'      => '#fff',
+			'date-time'      => '2026-11-30T10:00:00Z',
+			'email'          => 'test@example.org',
+			'uri'            => 'https://example.org/',
+			'ip'             => '127.0.0.1',
+			'uuid'           => '123e4567-e89b-12d3-a456-426655440000',
+			'text-field'     => 'text',
+			'textarea-field' => "line one\nline two",
+		);
+		foreach ( $values as $format => $value ) {
+			add_filter( "rest_validate_format_{$format}", '__return_false' );
+			$this->assertTrue(
+				rest_validate_value_from_schema(
+					$value,
+					array(
+						'type'   => 'string',
+						'format' => $format,
+					)
+				),
+				$format
+			);
+		}
+		$this->assertTrue(
+			rest_validate_value_from_schema(
+				'not-an-email',
+				array(
+					'type'   => 'array',
+					'format' => 'email',
+				)
+			)
+		);
+		$this->assertWPError(
+			rest_validate_value_from_schema(
+				'invalid',
+				array(
+					'type'   => 'string',
+					'format' => 'email',
+				)
+			)
+		);
+		$this->assertTrue(
+			rest_validate_value_from_schema(
+				'unchanged',
+				array(
+					'type'   => 'string',
+					'format' => 'unhandled-format',
+				)
+			)
+		);
+	}
+
 	public function test_type_array() {
 		$schema = array(
 			'type'  => 'array',
