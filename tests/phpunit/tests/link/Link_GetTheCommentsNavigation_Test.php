@@ -8,7 +8,7 @@
  * @covers ::get_the_comments_navigation
  * @covers ::the_comments_navigation
  */
-class Tests_Link_GetTheCommentsNavigation extends WP_UnitTestCase {
+class Link_GetTheCommentsNavigation_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID for testing.

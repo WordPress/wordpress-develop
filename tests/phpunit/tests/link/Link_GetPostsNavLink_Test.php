@@ -7,7 +7,7 @@
  * @covers ::get_posts_nav_link
  * @covers ::posts_nav_link
  */
-class Tests_Link_GetPostsNavLink extends WP_UnitTestCase {
+class Link_GetPostsNavLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Whether the pagination global was set before the test.

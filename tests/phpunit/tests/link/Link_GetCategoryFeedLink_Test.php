@@ -9,7 +9,7 @@
  * @covers ::get_category_feed_link
  * @covers ::get_term_feed_link
  */
-class Tests_Link_GetCategoryFeedLink extends WP_UnitTestCase {
+class Link_GetCategoryFeedLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Category ID for tests.

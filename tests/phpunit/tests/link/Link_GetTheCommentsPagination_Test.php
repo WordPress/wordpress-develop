@@ -8,7 +8,7 @@
  * @covers ::get_the_comments_pagination
  * @covers ::the_comments_pagination
  */
-class Tests_Link_GetTheCommentsPagination extends WP_UnitTestCase {
+class Link_GetTheCommentsPagination_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID for testing.
