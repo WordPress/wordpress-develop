@@ -35,7 +35,7 @@ declare( strict_types = 1 );
  *
  * @access private
  *
- * @phpstan-type Exposed_Setting array{option: string, group: string, default: mixed, schema: array<string, mixed>}
+ * @phpstan-type Exposed_Setting array{option: string, group: string, default: mixed, schema: array<string, mixed>, validate_callback: mixed}
  */
 final class WP_Abilities_Settings {
 
@@ -278,8 +278,9 @@ final class WP_Abilities_Settings {
 
 		/*
 		 * Intentionally strict: every value is checked before the first write, so a call refused
-		 * here changes nothing. A value is refused when the setting cannot use it, instead of being
-		 * saved as sent or silently replaced with the stored value. A null value is refused while
+		 * here changes nothing. A value is refused when the validate callback of its setting refuses
+		 * it, instead of being saved as sent or silently replaced with the stored value. The callback
+		 * does not check a null value, which resets the setting. A null value is refused while
 		 * the setting has a stored value that `core/settings-get` leaves out, because the value does
 		 * not match the setting's schema: the caller cannot see what would be replaced or deleted.
 		 * Unusable values are reported first.
@@ -306,9 +307,14 @@ final class WP_Abilities_Settings {
 			}
 
 			if ( null !== $data[ $exposed_name ] ) {
-				$message = $this->get_invalid_value_message( $setting['option'], $value, "data[{$exposed_name}]" );
-				if ( null !== $message ) {
-					$invalid_params[ "data[{$exposed_name}]" ] = $message;
+				$validity = true;
+				if ( ! empty( $setting['validate_callback'] ) ) {
+					// A callback that cannot be called refuses every value, instead of letting any value through.
+					$validity = is_callable( $setting['validate_callback'] ) ? call_user_func( $setting['validate_callback'], $value, $setting['option'] ) : false;
+				}
+
+				if ( true !== $validity ) {
+					$invalid_params[ "data[{$exposed_name}]" ] = is_wp_error( $validity ) ? $validity->get_error_message() : __( 'Invalid parameter.' );
 				}
 			} elseif (
 				// The stored value reads as null when there is none, and then there is nothing to replace.
@@ -398,75 +404,6 @@ final class WP_Abilities_Settings {
 				'params' => $params,
 			)
 		);
-	}
-
-	/**
-	 * Checks a value that matches its schema against what the option can use.
-	 *
-	 * The rules belong to the option, whatever name exposes it.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string $option The option name.
-	 * @param mixed  $value  The value to save, which is not null.
-	 * @param string $param  The input path of the setting, used in the message.
-	 * @return string|null The error message when the option cannot use the value, null otherwise.
-	 */
-	private function get_invalid_value_message( string $option, $value, string $param ): ?string {
-		switch ( strtolower( $option ) ) {
-			case 'timezone_string':
-				if ( '' !== $value && ! in_array( $value, timezone_identifiers_list( DateTimeZone::ALL_WITH_BC ), true ) ) {
-					return __( 'The timezone you have entered is not valid. Please select a valid timezone.' );
-				}
-				break;
-
-			case 'wplang':
-				$languages = get_available_languages();
-				if ( '' !== $value && ! in_array( $value, $languages, true ) ) {
-					/* translators: 1: Parameter, 2: List of valid values. */
-					return wp_sprintf( __( '%1$s is not one of %2$l.' ), $param, array_merge( array( 'en_US' ), $languages ) );
-				}
-				break;
-
-			case 'default_post_format':
-				// An empty value is the standard format, as `0` is.
-				if ( '0' !== $value && '' !== $value && ! in_array( $value, get_post_format_slugs(), true ) ) {
-					return __( 'Invalid post format.' );
-				}
-				break;
-
-			case 'page_on_front':
-			case 'page_for_posts':
-			case 'wp_page_for_privacy_policy':
-				/*
-				 * The Settings screens never offer a page that is in the trash or an auto-draft.
-				 *
-				 * Known gap: a page in any other status is accepted, such as a draft, pending, private
-				 * or scheduled page, which logged-out visitors cannot see. Settings > Reading offers only
-				 * published pages for the front page and the page for posts, but only in its form: the
-				 * Settings API has no rule for the status of these pages yet.
-				 */
-				if (
-					0 !== $value
-					&& (
-						! is_int( $value )
-						|| 'page' !== get_post_type( $value )
-						|| in_array( get_post_status( $value ), array( 'trash', 'auto-draft' ), true )
-					)
-				) {
-					return __( 'Invalid post ID.' );
-				}
-				break;
-
-			case 'default_category':
-				// A negative ID would be looked up as its absolute value.
-				if ( ! is_int( $value ) || $value <= 0 || ! term_exists( $value, 'category' ) ) {
-					return __( 'Invalid term ID.' );
-				}
-				break;
-		}
-
-		return null;
 	}
 
 	/**
@@ -681,7 +618,8 @@ final class WP_Abilities_Settings {
 	 * `show_in_abilities` argument, of a type the settings endpoint supports. Each entry is
 	 * keyed by its exposed name and carries the underlying option name, the settings group,
 	 * the default (the exposure schema's default when it declares one, otherwise the registered
-	 * default, or null when there is none), and a JSON Schema describing the value.
+	 * default, or null when there is none), a JSON Schema describing the value, and the
+	 * registered validate callback, or null when there is none.
 	 *
 	 * Two settings exposed under the same name trigger a notice, and the later one is exposed.
 	 *
@@ -732,10 +670,11 @@ final class WP_Abilities_Settings {
 				 * The options API trims the name and the database ignores its case, so the rules
 				 * that name an option compare the trimmed name in lower case.
 				 */
-				'option'  => trim( $option_name ),
-				'group'   => $args['group'] ?? '',
-				'default' => array_key_exists( 'default', $schema ) ? $schema['default'] : ( $args['default'] ?? null ),
-				'schema'  => $schema,
+				'option'            => trim( $option_name ),
+				'group'             => $args['group'] ?? '',
+				'default'           => array_key_exists( 'default', $schema ) ? $schema['default'] : ( $args['default'] ?? null ),
+				'schema'            => $schema,
+				'validate_callback' => $args['validate_callback'] ?? null,
 			);
 		}
 
