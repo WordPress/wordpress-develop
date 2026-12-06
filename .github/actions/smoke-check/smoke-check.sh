@@ -1,16 +1,18 @@
 #!/bin/bash
 #
-# Smoke checks an installed WordPress single site over HTTP.
+# Smoke checks an installed WordPress single site or the main site of a network over HTTP.
 #
-# Runs from the root of the installation, with WP-CLI available. Multisite is not supported because
-# a network's domain lives in wp-config.php and the database, not just an option.
+# Runs from the root of the installation, with WP-CLI available. The site must be installed at
+# http://localhost/. curl connects to the local server but sends Host: localhost, so a network finds its
+# main site and no URL in the database changes. php -S does no rewrites, so subsites are not checked.
 
 set -euo pipefail
 
 : "${RUNNER_TEMP:?}" "${WP_ADMIN_USER:?}" "${WP_ADMIN_PASSWORD:?}"
 
 site_port=8889
-site_url="http://127.0.0.1:${site_port}"
+site_url='http://localhost'
+connect_to="localhost:80:127.0.0.1:${site_port}"
 server_log="${RUNNER_TEMP}/server.log"
 jar="${RUNNER_TEMP}/cookies.txt"
 : > "${jar}"
@@ -20,9 +22,12 @@ http_code=''
 
 version="$(wp core version)"
 
-# Nothing undoes these, so the site is only good for this check afterwards.
-wp option update home "${site_url}"
-wp option update siteurl "${site_url}"
+# Every request sends Host: localhost, so another install URL would fail later with a vague error.
+installed_url="$(wp option get siteurl)"
+[ "${installed_url%/}" = "${site_url}" ] \
+  || { echo "::error::the site must be installed at ${site_url}/, not ${installed_url}"; exit 1; }
+
+# Nothing undoes these, so cron stays off and external requests stay blocked afterwards.
 # A fresh install shows posts here already, but the front page check below needs it.
 wp option update show_on_front posts
 # Both make requests no check asked for, and the update checks call api.wordpress.org.
@@ -45,7 +50,8 @@ trap stop_server EXIT
 # No connection prints 000 and exits 7, which set -e would take as fatal.
 deadline=$(( SECONDS + 30 ))
 while :; do
-  ready_code="$(curl --silent --max-time 5 --output /dev/null --write-out '%{http_code}' "${site_url}/" || true)"
+  ready_code="$(curl --silent --max-time 5 --output /dev/null --write-out '%{http_code}' \
+    --connect-to "${connect_to}" "${site_url}/" || true)"
   [ "${ready_code}" = '000' ] || break
   [ "${SECONDS}" -lt "${deadline}" ] || { echo '::error::the server never answered'; exit 1; }
   sleep 1
@@ -63,7 +69,7 @@ fetch() {
   shift
   : > "${response}"
   curl --silent --show-error --max-time 30 --output "${response}" \
-    --write-out '%{http_code}' --cookie "${jar}" --cookie-jar "${jar}" \
+    --write-out '%{http_code}' --cookie "${jar}" --cookie-jar "${jar}" --connect-to "${connect_to}" \
     "$@" "${site_url}${path}" > "${code}" || status=$?
   http_code="$(cat "${code}")"
   [ "${status}" -eq 0 ] || [ "${status}" -eq 22 ] \
@@ -107,6 +113,12 @@ echo 'ok  login'
 
 # The admin bar renders only for a logged-in user.
 check '/wp-admin/' 'id="wpadminbar"' '</html>'
+
+if wp core is-installed --network; then
+  check '/wp-admin/network/' 'id="wpadminbar"' ' network-admin' '</html>'
+else
+  echo 'skip /wp-admin/network/ (not a network)'
+fi
 
 # Catches a fatal during shutdown. An empty log would let the grep pass silently.
 [ -s "${server_log}" ] || { echo '::error::the server wrote no log'; exit 1; }
