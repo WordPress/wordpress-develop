@@ -121,7 +121,11 @@ fi
 if [ -s "${LIST_FILE}" ]; then
 	printf 'Using the %s plugins already listed in %s.\n' "$( grep -c . "${LIST_FILE}" )" "${LIST_FILE}"
 elif [ -n "${PLUGINS_FILE}" ]; then
-	grep -v '^[[:space:]]*#' "${PLUGINS_FILE}" | grep . > "${LIST_FILE}" || error "No plugins were listed in ${PLUGINS_FILE}."
+	# Split and deduplicated the way test-plugins.sh does it, so that every slug here matches the one a
+	# result is recorded under. A carriage return left on a slug would leave it untested for good.
+	grep -v '^[[:space:]]*#' "${PLUGINS_FILE}" | tr ',[:space:]' '\n' | grep . | awk '!seen[$0]++' > "${LIST_FILE}.partial"
+	[ -s "${LIST_FILE}.partial" ] || error "No plugins were listed in ${PLUGINS_FILE}."
+	mv "${LIST_FILE}.partial" "${LIST_FILE}"
 elif [ "${#LIST_ARGS[@]}" -gt 0 ]; then
 	"${SCRIPT_DIR}/list-plugins.sh" "${LIST_ARGS[@]}" > "${LIST_FILE}.partial" || error "The plugin list could not be built."
 	mv "${LIST_FILE}.partial" "${LIST_FILE}"
