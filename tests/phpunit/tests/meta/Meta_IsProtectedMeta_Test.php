@@ -4,7 +4,7 @@
  * @group meta
  * @covers ::is_protected_meta
  */
-class Tests_Meta_isProtectedMeta extends WP_UnitTestCase {
+class Meta_IsProtectedMeta_Test extends WP_UnitTestCase {
 
 	/**
 	 * @dataProvider data_is_protected_meta_true

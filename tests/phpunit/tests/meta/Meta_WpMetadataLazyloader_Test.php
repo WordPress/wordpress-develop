@@ -7,7 +7,7 @@
  *
  * @coversDefaultClass WP_Metadata_Lazyloader
  */
-class Tests_Meta_wpMetadataLazyloader extends WP_UnitTestCase {
+class Meta_WpMetadataLazyloader_Test extends WP_UnitTestCase {
 
 	/**
 	 * IDs of terms that have metadata.
