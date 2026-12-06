@@ -181,7 +181,9 @@ fi
 if [ -n "${RESULTS_FILE}" ]; then
 	RESULTS_DIR="$( cd "$( dirname "${RESULTS_FILE}" )" > /dev/null 2>&1 && pwd )" || error "The directory for the results file does not exist."
 	RESULTS_FILE="${RESULTS_DIR%/}/$( basename "${RESULTS_FILE}" )"
-	touch "${RESULTS_FILE}" || error "The results file ${RESULTS_FILE} could not be written."
+	# Opened for appending rather than touched: `touch` succeeds on a read-only file its owner holds, and every
+	# result would then be lost.
+	{ : >> "${RESULTS_FILE}"; } 2> /dev/null || error "The results file ${RESULTS_FILE} could not be written."
 fi
 
 if [ -n "${CACHE_DIR}" ]; then
