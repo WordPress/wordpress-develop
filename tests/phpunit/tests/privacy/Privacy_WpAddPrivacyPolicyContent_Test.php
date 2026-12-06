@@ -10,7 +10,7 @@
  * @covers ::wp_add_privacy_policy_content
  * @covers WP_Privacy_Policy_Content::add
  */
-class Tests_Privacy_wpAddPrivacyPolicyContent extends WP_UnitTestCase {
+class Privacy_WpAddPrivacyPolicyContent_Test extends WP_UnitTestCase {
 
 	/**
 	 * The original suggested policy content.

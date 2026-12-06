@@ -5,7 +5,7 @@
  *
  * @group diff
  */
-final class Tests_Diff_TextDiff extends WP_UnitTestCase {
+final class Diff_TextDiffAndRenderer_Test extends WP_UnitTestCase {
 
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
