@@ -6,7 +6,7 @@
  *
  * @covers ::get_comment_pages_count
  */
-class Tests_Comment_GetCommentsPagesCount extends WP_UnitTestCase {
+class Comment_GetCommentsPagesCount_Test extends WP_UnitTestCase {
 	protected $option_page_comments;
 	protected $option_comments_per_page;
 	protected $option_thread_comments;

@@ -5,7 +5,7 @@
  *
  * @covers ::get_comment_class
  */
-class Tests_Comment_GetCommentClass extends WP_UnitTestCase {
+class Comment_GetCommentClass_Test extends WP_UnitTestCase {
 	public function test_should_accept_comment_id() {
 		$post_id    = self::factory()->post->create();
 		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );

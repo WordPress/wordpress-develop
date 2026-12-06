@@ -7,7 +7,7 @@
  *
  * @covers ::comments_template
  */
-class Tests_Comment_CommentsTemplate extends WP_UnitTestCase {
+class Comment_CommentsTemplate_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original stylesheet.

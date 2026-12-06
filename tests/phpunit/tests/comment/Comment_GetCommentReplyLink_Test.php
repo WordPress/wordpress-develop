@@ -5,7 +5,7 @@
  *
  * @covers ::get_comment_reply_link
  */
-class Tests_Comment_GetCommentReplyLink extends WP_UnitTestCase {
+class Comment_GetCommentReplyLink_Test extends WP_UnitTestCase {
 	/**
 	 * @ticket 38170
 	 */

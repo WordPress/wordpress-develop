@@ -5,7 +5,7 @@
  *
  * @covers ::get_page_of_comment
  */
-class Tests_Comment_GetPageOfComment extends WP_UnitTestCase {
+class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 
 	public function test_last_comment() {
 		$p = self::factory()->post->create();

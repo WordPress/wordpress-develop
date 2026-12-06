@@ -5,7 +5,7 @@
  *
  * @covers ::comments_open
  */
-class Tests_Comment_CommentsOpen extends WP_UnitTestCase {
+class Comment_CommentsOpen_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 54159

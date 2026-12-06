@@ -4,7 +4,7 @@
  *
  * @covers ::get_comment_author_email_link
  */
-class Tests_Comment_GetCommentAuthorEmailLink extends WP_UnitTestCase {
+class Comment_GetCommentAuthorEmailLink_Test extends WP_UnitTestCase {
 
 	public static $comment;
 
