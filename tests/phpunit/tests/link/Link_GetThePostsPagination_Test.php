@@ -8,7 +8,7 @@
  * @covers ::get_the_posts_pagination
  * @covers ::the_posts_pagination
  */
-class Tests_Link_GetThePostsPagination extends WP_UnitTestCase {
+class Link_GetThePostsPagination_Test extends WP_UnitTestCase {
 
 	/**
 	 * Set up test fixtures before class.
