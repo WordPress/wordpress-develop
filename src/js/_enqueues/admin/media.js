@@ -194,6 +194,11 @@
 					event.preventDefault();
 					findPosts.open();
 				} else if ( 'delete' === optionValue ) {
+					// Nothing to delete, so there is nothing to confirm.
+					if ( ! $( 'input[name="media[]"]:checked' ).length ) {
+						return;
+					}
+
 					if ( ! showNotice.warn() ) {
 						event.preventDefault();
 					}
