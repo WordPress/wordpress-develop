@@ -12,7 +12,7 @@
  *
  * @covers WP_Filesystem_Direct::cwd
  */
-class Tests_Filesystem_WpFilesystemDirect_Cwd extends WP_Filesystem_Direct_UnitTestCase {
+class Filesystem_WpFilesystemDirect_Cwd_Test extends WP_Filesystem_Direct_UnitTestCase {
 
 	/**
 	 * Tests that `WP_Filesystem_Direct::cwd()` returns the current

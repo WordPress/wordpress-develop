@@ -8,7 +8,7 @@
  *
  * @covers ::_unzip_file_pclzip
  */
-class Tests_Filesystem_UnzipFilePclzip extends WP_UnitTestCase {
+class Filesystem_UnzipFilePclzip_Test extends WP_UnitTestCase {
 
 	/**
 	 * The test data directory.
