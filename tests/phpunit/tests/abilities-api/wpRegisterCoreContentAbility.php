@@ -825,7 +825,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * `show_in_abilities` on: the media abilities handle them.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_does_not_expose_attachments(): void {
 		$this->assertTrue( get_post_type_object( 'attachment' )->show_in_abilities, 'The attachment post type should have show_in_abilities on.' );

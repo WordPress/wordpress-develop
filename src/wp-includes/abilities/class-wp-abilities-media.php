@@ -107,7 +107,7 @@ final class WP_Abilities_Media {
 			'core/media-query',
 			array(
 				'label'               => __( 'Query Media' ),
-				'description'         => __( 'Retrieves a paginated list of the media attachments the current user can read, filtered by any of IDs, slugs, status, media type, MIME type, parent post, and author. Requires an authenticated user. Filters are exact-match only; the ability does not perform full-text search.' ),
+				'description'         => __( 'Retrieves a paginated list of the media attachments the current user can read, filtered by any of IDs, slugs, status, media type, MIME type, parent content item, and author. Requires an authenticated user. Filters are exact-match only; the ability does not perform full-text search.' ),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_query_input_schema( $fields_schema ),
 				'output_schema'       => array(
@@ -175,8 +175,8 @@ final class WP_Abilities_Media {
 	 * Checks the capabilities that the `where.status` values of a query need.
 	 *
 	 * `inherit` needs none, `private` the capability to read private posts or to edit posts,
-	 * and `trash` the capability to edit posts. The input is read defensively, as
-	 * WP_Ability::check_permissions() does not prepare it.
+	 * and `trash` the capability to edit posts. The input is read defensively, as a direct
+	 * call to WP_Ability::check_permissions() does not prepare it.
 	 *
 	 * @since 7.3.0
 	 *
@@ -278,7 +278,7 @@ final class WP_Abilities_Media {
 			$query_args['post_mime_type'] = array_values( array_unique( $mime_types ) );
 		}
 
-		// The parent post is never looked up.
+		// The parent content item is never looked up.
 		if ( array_key_exists( 'post', $where ) ) {
 			$query_args['post_parent'] = $where['post'];
 		}
@@ -1197,7 +1197,7 @@ final class WP_Abilities_Media {
 				),
 				'post'          => array(
 					'type'        => 'integer',
-					'description' => __( 'The ID of the post the attachment is attached to, 0 when it is unattached.' ),
+					'description' => __( 'The ID of the content item the attachment is attached to, 0 when it is unattached.' ),
 				),
 				'author'        => array(
 					'type'                 => 'object',
@@ -1327,7 +1327,7 @@ final class WP_Abilities_Media {
 						'post'       => array(
 							'type'        => 'integer',
 							'minimum'     => 0,
-							'description' => __( 'Filter by the ID of the post the attachments are attached to, as stored. The post itself is not checked, so the attachments of a post the current user cannot read count in `pagination.total` but are not listed. Use 0 for unattached attachments.' ),
+							'description' => __( 'Filter by the ID of the content item the attachments are attached to, as stored. The item itself is not checked, so the attachments of an item the current user cannot read count in `pagination.total` but are not listed. Use 0 for unattached attachments.' ),
 						),
 						'author'     => array(
 							'type'                 => 'object',

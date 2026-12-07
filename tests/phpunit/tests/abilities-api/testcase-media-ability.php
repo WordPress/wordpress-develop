@@ -7,14 +7,11 @@ declare( strict_types=1 );
  *
  * @package WordPress
  * @subpackage Abilities API
- * @since 7.3.0
  */
 abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * The name of the ability under test, set by each test class.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var string
 	 */
@@ -23,8 +20,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * The media abilities, which every test unregisters before and after it runs.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var list<string>
 	 */
 	protected const MEDIA_ABILITIES = array( 'core/media-query' );
@@ -32,16 +27,12 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * The top-level keys of an item with the default fields.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var list<string>
 	 */
 	protected const DEFAULT_KEYS = array( 'id', 'status', 'date', 'slug', 'title', 'media_type', 'mime_type', 'source_url' );
 
 	/**
 	 * The values the `fields` input takes, in schema order.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var list<string>
 	 */
@@ -86,8 +77,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * The roles the shared fixtures add, keyed by role name, with their capabilities.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var array<string, array<string, bool>>
 	 */
 	protected const ROLES = array(
@@ -110,16 +99,12 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role or fixture name.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var array<string, int>
 	 */
 	protected static $user_ids = array();
 
 	/**
 	 * Shared post and attachment IDs keyed by fixture name.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -129,8 +114,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	 * Creates the shared users, posts and attachments.
 	 *
 	 * The attachments are rows without files, so no test class leaves a file behind.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -207,8 +190,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Forgets the shared fixtures and removes the roles they added.
-	 *
-	 * @since 7.3.0
 	 */
 	public static function wpTearDownAfterClass(): void {
 		foreach ( array_keys( self::ROLES ) as $role ) {
@@ -221,8 +202,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Unregisters the media abilities and registers the content category.
-	 *
-	 * @since 7.3.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -245,8 +224,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Unregisters the media abilities and the category, removes the files a test added to the
 	 * uploads folder, and resets the post types.
-	 *
-	 * @since 7.3.0
 	 */
 	public function tear_down(): void {
 		$this->unregister_media_abilities();
@@ -268,8 +245,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Unregisters the media abilities that are registered.
-	 *
-	 * @since 7.3.0
 	 */
 	private function unregister_media_abilities(): void {
 		foreach ( self::MEDIA_ABILITIES as $ability_name ) {
@@ -281,8 +256,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Registers the media abilities inside a faked init action.
-	 *
-	 * @since 7.3.0
 	 */
 	protected function register_abilities(): void {
 		global $wp_current_filter;
@@ -292,8 +265,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Runs the registered ability under test with the given input.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed $input The ability input.
 	 * @return mixed The ability result.
@@ -310,8 +281,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	 * Logs in as the shared user with the given role or fixture name, or logs out for
 	 * `logged_out`.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string $role The role or fixture name.
 	 */
 	protected function login_as( string $role ): void {
@@ -321,8 +290,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Makes every input pass schema validation. The input is still converted to the schema
 	 * types.
-	 *
-	 * @since 7.3.0
 	 */
 	protected function skip_input_validation(): void {
 		add_filter( 'wp_ability_validate_input', '__return_true' );
@@ -330,8 +297,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Returns the callbacks hooked to a filter, keyed by priority.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string $hook_name The filter name.
 	 * @return array<int, array<string, mixed>> The callbacks, or an empty array when none is hooked.
@@ -344,8 +309,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Asserts that a result is an error with the given code and status.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $code    The expected error code.
@@ -364,8 +327,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a result is the error of an input the schema rejects.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $context What the call was, for the assertion messages.
 	 */
@@ -377,8 +338,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a result is an error with the given code and status and one `params`
 	 * entry, keyed by the given input path, with a reason as its value.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $code    The expected error code.
@@ -398,8 +357,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts the message of an error result.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $message The expected message.
 	 * @param string $context What the call was, for the assertion messages.
@@ -412,8 +369,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a result is the error of a call that the permission callback refused.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $context What the call was, for the assertion messages.
 	 */
@@ -425,8 +380,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a value is an empty object.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $value   The value.
 	 * @param string $message The assertion message.
 	 */
@@ -437,8 +390,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts the shape of an object schema: no other properties, the required keys, and
 	 * the property names in order.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed        $schema     The schema.
 	 * @param list<string> $required   The required keys.
@@ -456,8 +407,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts the output schema of one attachment.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed $schema The schema.
 	 */
 	protected function assert_item_schema( $schema ): void {
@@ -473,8 +422,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts the schema of the `fields` input.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed $schema The schema.
 	 */
 	protected function assert_fields_schema( $schema ): void {
@@ -485,8 +432,6 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts the registration of the ability under test: label, category, `public` meta and
 	 * annotations.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string $label       The expected label.
 	 * @param bool   $read_only   The expected `readonly` annotation.
