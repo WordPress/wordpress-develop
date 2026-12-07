@@ -1474,6 +1474,8 @@ switch ( $action ) {
 		// Clear any stale cookies.
 		if ( $reauth ) {
 			wp_clear_auth_cookie();
+			// Let background requests distinguish this login form from a successful response.
+			header( 'X-WP-Login-Required: 1' );
 		}
 
 		// Obtain user from password reset cookie flow before clearing the cookie.
