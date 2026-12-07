@@ -6,7 +6,7 @@
  *
  * @covers ::new_user_email_admin_notice
  */
-class Tests_User_NewUserEmailAdminNotice extends WP_UnitTestCase {
+class User_NewUserEmailAdminNotice_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test user ID.

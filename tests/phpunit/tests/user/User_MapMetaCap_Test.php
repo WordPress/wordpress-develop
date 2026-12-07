@@ -5,7 +5,7 @@
  * @group capabilities
  * @covers ::map_meta_cap
  */
-class Tests_User_MapMetaCap extends WP_UnitTestCase {
+class User_MapMetaCap_Test extends WP_UnitTestCase {
 
 	protected static $post_type    = 'mapmetacap';
 	protected static $super_admins = null;

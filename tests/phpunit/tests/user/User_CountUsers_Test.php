@@ -3,7 +3,7 @@
 /**
  * @group user
  */
-class Tests_User_CountUsers extends WP_UnitTestCase {
+class User_CountUsers_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 22993

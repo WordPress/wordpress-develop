@@ -8,7 +8,7 @@
  * @group ms-user
  * @group multisite
  */
-class Tests_User_GetActiveBlogForUser extends WP_UnitTestCase {
+class User_GetActiveBlogForUser_Test extends WP_UnitTestCase {
 
 	public static $user_id = false;
 
