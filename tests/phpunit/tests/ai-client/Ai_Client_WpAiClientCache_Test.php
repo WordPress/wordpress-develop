@@ -5,7 +5,7 @@
  * @group ai-client
  * @covers WP_AI_Client_Cache
  */
-class Tests_AI_Client_Cache extends WP_UnitTestCase {
+class Ai_Client_WpAiClientCache_Test extends WP_UnitTestCase {
 
 	/**
 	 * Cache instance under test.

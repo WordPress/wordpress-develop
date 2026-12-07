@@ -5,7 +5,7 @@
  * @group ai-client
  * @covers WP_AI_Client_Discovery_Strategy
  */
-class Tests_AI_Client_Discovery_Strategy extends WP_UnitTestCase {
+class Ai_Client_WpAiClientDiscoveryStrategy_Test extends WP_UnitTestCase {
 
 	/**
 	 * Saved strategies to restore after each test.
