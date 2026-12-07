@@ -788,7 +788,7 @@ function redirect_canonical( $requested_url = null, $do_redirect = true ) {
 		return null;
 	}
 
-	if ( ! $redirect_url || $redirect_url === $requested_url ) {
+	if ( $redirect_url === $requested_url ) {
 		return null;
 	}
 
