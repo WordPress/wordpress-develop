@@ -81,6 +81,71 @@ const local_env_utils = {
 	},
 
 	/**
+	 * Gets the Docker services required for an ordinary or E2E environment startup.
+	 *
+	 * @param {boolean} isE2EStartup       Whether the environment is starting for E2E tests.
+	 * @param {boolean} isMemcachedEnabled Whether Memcached is enabled.
+	 * @return {string[]} Docker services.
+	 */
+	get_startup_containers: function( isE2EStartup, isMemcachedEnabled ) {
+		const containers = [ 'wordpress-develop' ];
+
+		if ( isE2EStartup ) {
+			containers.push( 'wordpress-develop-e2e' );
+		}
+
+		containers.push( 'cli' );
+
+		if ( isMemcachedEnabled ) {
+			containers.push( 'memcached' );
+
+			if ( isE2EStartup ) {
+				containers.push( 'memcached-e2e' );
+			}
+		}
+
+		return containers;
+	},
+
+	/**
+	 * Gets the Docker Compose arguments for an ordinary or E2E startup.
+	 *
+	 * E2E startup stays attached so Playwright can wait for the web server and stop it after tests.
+	 *
+	 * @param {boolean}  isE2EStartup Whether the environment is starting for E2E tests.
+	 * @param {string[]} containers   Docker services to start.
+	 * @return {string[]} Docker Compose arguments.
+	 */
+	get_startup_compose_args: function( isE2EStartup, containers ) {
+		const args = [ 'up', '--quiet-pull' ];
+
+		if ( ! isE2EStartup ) {
+			args.push( '-d' );
+		}
+
+		args.push( ...containers );
+		return args;
+	},
+
+	/**
+	 * Gets the host ports that need forwarding for an environment startup.
+	 *
+	 * @param {boolean} isE2EStartup Whether the environment is starting for E2E tests.
+	 * @param {string}  localPort    The development site port.
+	 * @param {string}  e2ePort      The E2E site port.
+	 * @return {string[]} Ports to forward.
+	 */
+	get_forwarded_ports: function( isE2EStartup, localPort, e2ePort ) {
+		const ports = [ localPort ];
+
+		if ( isE2EStartup ) {
+			ports.push( e2ePort );
+		}
+
+		return ports;
+	},
+
+	/**
 	 * Determines which Docker compose files are required to properly configure the local environment given the
 	 * specified PHP version, database type, and database version.
 	 *

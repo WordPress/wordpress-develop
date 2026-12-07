@@ -8,6 +8,9 @@ const local_env_utils = require( './utils' );
 local_env_utils.ensure_env_file();
 
 dotenvExpand.expand( dotenv.config() );
+process.env.LOCAL_E2E_PORT ||= String( Number( process.env.LOCAL_PORT || 8889 ) + 1 );
+const isE2EStartup = process.argv.includes( '--e2e' );
+process.env.LOCAL_ENV_E2E_STARTUP = String( isE2EStartup );
 
 // Check if the Docker service is running.
 try {
@@ -21,13 +24,22 @@ try {
 }
 
 // Start the local-env containers.
-const containers = [ 'wordpress-develop', 'cli' ];
-if ( process.env.LOCAL_PHP_MEMCACHED === 'true' ) {
-	containers.push( 'memcached' );
-}
+const containers = local_env_utils.get_startup_containers(
+	isE2EStartup,
+	process.env.LOCAL_PHP_MEMCACHED === 'true'
+);
+const forwardedPorts = local_env_utils.get_forwarded_ports(
+	isE2EStartup,
+	process.env.LOCAL_PORT,
+	process.env.LOCAL_E2E_PORT
+);
+const startupArgs = local_env_utils.get_startup_compose_args(
+	isE2EStartup,
+	containers
+);
 
 // `up` pulls any image that is missing, so it is re-attempted for the same reasons as `env:pull`.
-const up = local_env_utils.compose_with_retry( [ 'up', '--quiet-pull', '-d', ...containers ], 3 );
+const up = local_env_utils.compose_with_retry( startupArgs, 3 );
 
 // No signal is exempt here, unlike in `docker.js`: `env:start` runs `composer update -W` next, and
 // that must not run against containers that never came up.
@@ -40,7 +52,7 @@ if ( up.status !== 0 ) {
 	process.exit( up.status ?? 1 );
 }
 
-// If Docker Toolbox is being used, we need to manually forward LOCAL_PORT to the Docker VM.
+// If Docker Toolbox is being used, forward the ports required by this startup mode.
 if ( process.env.DOCKER_TOOLBOX_INSTALL_PATH ) {
 	// VBoxManage is added to the PATH on every platform except Windows.
 	const vboxmanage = process.env.VBOX_MSI_INSTALL_PATH ? `${ process.env.VBOX_MSI_INSTALL_PATH }/VBoxManage` : 'VBoxManage';
@@ -65,8 +77,11 @@ if ( process.env.DOCKER_TOOLBOX_INSTALL_PATH ) {
 		// Parse it down so `rule` only contains the data inside quotes, split by ','.
 		const rule = info.replace( /(^.*?"|"$)/, '' ).split( ',' );
 
-		// Delete rules that are using the port we need.
-		if ( rule[ 3 ] === process.env.LOCAL_PORT || rule[ 5 ] === process.env.LOCAL_PORT ) {
+		// Delete rules that are using a port we need.
+		if (
+			forwardedPorts.includes( rule[ 3 ] ) ||
+			forwardedPorts.includes( rule[ 5 ] )
+		) {
 			spawnSync(
 				vboxmanage,
 				[
@@ -81,26 +96,30 @@ if ( process.env.DOCKER_TOOLBOX_INSTALL_PATH ) {
 		}
 	} );
 
-	// Add our port forwarding rule.
-	spawnSync(
-		vboxmanage,
-		[
-			'controlvm',
-			process.env.DOCKER_MACHINE_NAME,
-			'natpf1',
-			`tcp-port${ process.env.LOCAL_PORT },tcp,127.0.0.1,${ process.env.LOCAL_PORT },,${ process.env.LOCAL_PORT }`
-		],
-		{ stdio: 'inherit' }
-	);
+	// Add the port forwarding rules required by this startup mode.
+	for ( const port of forwardedPorts ) {
+		spawnSync(
+			vboxmanage,
+			[
+				'controlvm',
+				process.env.DOCKER_MACHINE_NAME,
+				'natpf1',
+				`tcp-port${ port },tcp,127.0.0.1,${ port },,${ port }`
+			],
+			{ stdio: 'inherit' }
+		);
+	}
 }
 
-// `composer update` reaches repo.packagist.org, so it is re-attempted for the same reasons as `up`.
-const composer = local_env_utils.compose_with_retry( [ 'run', '-T', '--rm', 'php', 'composer', 'update', '-W', ...process.argv.slice( 2 ) ], 3 );
+if ( ! isE2EStartup ) {
+	// `composer update` reaches repo.packagist.org, so it is re-attempted for the same reasons as `up`.
+	const composer = local_env_utils.compose_with_retry( [ 'run', '-T', '--rm', 'php', 'composer', 'update', '-W', ...process.argv.slice( 2 ) ], 3 );
 
-if ( composer.status !== 0 ) {
-	console.error( '\nThere was an error while running PHP Composer update.' );
-	console.error( 'This is often caused by network issues or Packagist.org downtime.' );
-	console.error( 'Please check your internet connection and try again.' );
+	if ( composer.status !== 0 ) {
+		console.error( '\nThere was an error while running PHP Composer update.' );
+		console.error( 'This is often caused by network issues or Packagist.org downtime.' );
+		console.error( 'Please check your internet connection and try again.' );
 
-	process.exit( composer.status ?? 1 );
+		process.exit( composer.status ?? 1 );
+	}
 }
