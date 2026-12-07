@@ -467,10 +467,13 @@ class WP_Debug_Data {
 			: false;
 
 		if ( is_array( $opcache_status ) ) {
+			// In file cache only mode, opcache_enabled is false even though scripts are cached.
+			$opcache_enabled = $opcache_status['opcache_enabled'] || ! empty( $opcache_status['file_cache_only'] );
+
 			$fields['opcode_cache'] = array(
 				'label' => __( 'Opcode cache' ),
-				'value' => $opcache_status['opcache_enabled'] ? __( 'Enabled' ) : __( 'Disabled' ),
-				'debug' => $opcache_status['opcache_enabled'],
+				'value' => $opcache_enabled ? __( 'Enabled' ) : __( 'Disabled' ),
+				'debug' => $opcache_enabled,
 			);
 
 			if ( true === $opcache_status['opcache_enabled'] ) {
@@ -527,9 +530,8 @@ class WP_Debug_Data {
 		} elseif ( extension_loaded( 'Zend OPcache' ) && ini_get( 'opcache.enable' ) ) {
 			/*
 			 * OPcache is enabled but opcache_get_status() returned no data, for
-			 * example in file cache only mode (opcache.file_cache_only=1) or when the
-			 * function is listed in disable_functions. Detailed statistics are
-			 * unavailable in this case.
+			 * example when the function is listed in disable_functions or blocked by
+			 * opcache.restrict_api. Detailed statistics are unavailable in this case.
 			 */
 			$fields['opcode_cache'] = array(
 				'label' => __( 'Opcode cache' ),

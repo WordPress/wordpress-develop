@@ -2800,18 +2800,19 @@ class WP_Site_Health {
 		$opcode_cache_enabled = false;
 		if ( extension_loaded( 'Zend OPcache' ) && ini_get( 'opcache.enable' ) ) {
 			/*
-			 * OPcache is enabled. When it operates in file cache only mode
-			 * (opcache.file_cache_only=1), opcache_get_status() returns false
-			 * even though opcode caching is active, so treat the extension being
-			 * enabled as sufficient and only defer to opcache_get_status() when
-			 * it returns usable data.
+			 * OPcache is enabled. opcache_get_status() may return no data, for
+			 * example when it is blocked by opcache.restrict_api, so treat the
+			 * extension being enabled as sufficient and only defer to
+			 * opcache_get_status() when it returns usable data. In file cache only
+			 * mode (opcache.file_cache_only=1) it reports opcache_enabled as false
+			 * even though opcode caching is active.
 			 */
 			$opcode_cache_enabled = true;
 
 			if ( function_exists( 'opcache_get_status' ) ) {
 				$status = @opcache_get_status( false ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Warning emitted in failure case.
 				if ( is_array( $status ) && isset( $status['opcache_enabled'] ) ) {
-					$opcode_cache_enabled = (bool) $status['opcache_enabled'];
+					$opcode_cache_enabled = $status['opcache_enabled'] || ! empty( $status['file_cache_only'] );
 				}
 			}
 		}

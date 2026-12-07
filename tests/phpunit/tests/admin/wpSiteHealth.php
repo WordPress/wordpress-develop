@@ -682,8 +682,8 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 	 * Tests get_test_opcode_cache() result when opcode cache is enabled or not.
 	 *
 	 * Covers: opcache enabled, disabled, not available, file cache only mode
-	 * (where opcache_get_status() returns false), and opcache_get_status()
-	 * being unavailable via disable_functions.
+	 * (where opcache_get_status() reports opcache_enabled as false), and
+	 * opcache_get_status() being unavailable via disable_functions.
 	 *
 	 * @ticket 63697
 	 * @ticket 64707
@@ -700,7 +700,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 			if ( function_exists( 'opcache_get_status' ) ) {
 				$status = @opcache_get_status( false ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Warning emitted in failure case.
 				if ( is_array( $status ) && isset( $status['opcache_enabled'] ) ) {
-					$opcache_enabled = (bool) $status['opcache_enabled'];
+					$opcache_enabled = $status['opcache_enabled'] || ! empty( $status['file_cache_only'] );
 				}
 			}
 		}
@@ -713,6 +713,30 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 			$this->assertSame( __( 'Opcode cache is not enabled' ), $result['label'] );
 			$this->assertStringContainsString( __( 'Enabling this cache can significantly improve the performance of your site.' ), $result['description'] );
 		}
+	}
+
+	/**
+	 * Tests that get_test_opcode_cache() passes in file cache only mode.
+	 *
+	 * The mode can only be set in the PHP configuration, so the test is skipped
+	 * in other setups. To run it, pass these options to PHP: -d opcache.enable_cli=1
+	 * -d opcache.file_cache=/tmp -d opcache.file_cache_only=1
+	 *
+	 * @ticket 64707
+	 *
+	 * @covers ::get_test_opcode_cache()
+	 */
+	public function test_get_test_opcode_cache_in_file_cache_only_mode() {
+		$status = function_exists( 'opcache_get_status' ) ? @opcache_get_status( false ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Warning emitted in failure case.
+
+		if ( empty( $status['file_cache_only'] ) ) {
+			$this->markTestSkipped( 'OPcache is not running in file cache only mode.' );
+		}
+
+		$result = $this->instance->get_test_opcode_cache();
+
+		$this->assertSame( 'good', $result['status'] );
+		$this->assertSame( __( 'Opcode cache is enabled' ), $result['label'] );
 	}
 
 	/**
