@@ -319,7 +319,7 @@ jobs:
         # slow-test signal is advisory only.
         if: >-
           ${{
-            ! cancelled() && inputs.report && inputs.php == '8.5' &&
+            ! cancelled() && inputs.report && inputs.php == '8.6' &&
             ( github.event_name == 'pull_request' ||
               ( github.event_name == 'push' && github.ref == 'refs/heads/trunk' ) )
           }}
@@ -340,7 +340,7 @@ jobs:
         if: |
           github.event_name == 'push' &&
           github.ref == 'refs/heads/trunk' &&
-          inputs.php == '8.5' &&
+          inputs.php == '8.6' &&
           inputs.report
         env:
           CODEVITALS_PROJECT_TOKEN: ${{ secrets.CODEVITALS_PROJECT_TOKEN }}
@@ -370,21 +370,22 @@ jobs:
           fi
           echo 'Published six PHPUnit timing metrics to CodeVitals.'
 
+      # Each run below writes its own JUnit report so junit.xml keeps the main suite's results.
       - name: Run AJAX tests
         if: ${{ ! inputs.phpunit-test-groups && ! inputs.coverage-report }}
         continue-on-error: ${{ inputs.allow-errors }}
-        run: node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit --verbose -c "${PHPUNIT_CONFIG}" --group ajax
+        run: node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit --verbose -c "${PHPUNIT_CONFIG}" --group ajax --log-junit tests/phpunit/build/logs/junit-ajax.xml
 
       - name: Run ms-files tests as a multisite install
         if: ${{ inputs.multisite && ! inputs.phpunit-test-groups && ! inputs.coverage-report }}
         continue-on-error: ${{ inputs.allow-errors }}
-        run: node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit --verbose -c "${PHPUNIT_CONFIG}" --group ms-files
+        run: node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit --verbose -c "${PHPUNIT_CONFIG}" --group ms-files --log-junit tests/phpunit/build/logs/junit-ms-files.xml
 
       # __fakegroup__ is excluded to force PHPUnit to ignore the <exclude> settings in phpunit.xml.dist.
       - name: Run (Xdebug) tests
         if: ${{ ! inputs.phpunit-test-groups && ! inputs.coverage-report }}
         continue-on-error: ${{ inputs.allow-errors }}
-        run: LOCAL_PHP_XDEBUG=true node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit -v --group xdebug --exclude-group __fakegroup__
+        run: LOCAL_PHP_XDEBUG=true node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit -v --group xdebug --exclude-group __fakegroup__ --log-junit tests/phpunit/build/logs/junit-xdebug.xml
 
       - name: Upload test coverage report to Codecov
         if: ${{ inputs.coverage-report }}
