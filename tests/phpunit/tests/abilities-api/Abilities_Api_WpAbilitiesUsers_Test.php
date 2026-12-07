@@ -9,7 +9,7 @@ declare( strict_types=1 );
  *
  * @group abilities-api
  */
-class Tests_Abilities_API_WpRegisterCoreUsersAbility extends WP_UnitTestCase {
+class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 
 	/**
 	 * The result of a query that matches no user, on any page.
