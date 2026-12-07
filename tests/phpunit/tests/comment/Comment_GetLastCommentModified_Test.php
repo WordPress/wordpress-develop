@@ -6,7 +6,7 @@
  *
  * @covers ::get_lastcommentmodified
  */
-class Tests_Comment_GetLastCommentModified extends WP_UnitTestCase {
+class Comment_GetLastCommentModified_Test extends WP_UnitTestCase {
 	public function test_no_comments() {
 		$this->assertFalse( get_lastcommentmodified() );
 	}

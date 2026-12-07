@@ -6,7 +6,7 @@
  * @group comment
  * @group link
  */
-class Tests_Comment_GetPostReplyLink extends WP_UnitTestCase {
+class Comment_GetPostReplyLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID with comments open.

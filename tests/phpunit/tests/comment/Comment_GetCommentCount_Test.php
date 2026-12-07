@@ -5,7 +5,7 @@
  *
  * @covers ::get_comment_count
  */
-class Tests_Comment_GetCommentCount extends WP_UnitTestCase {
+class Comment_GetCommentCount_Test extends WP_UnitTestCase {
 
 	public function test_get_comment_count() {
 		$count = get_comment_count();

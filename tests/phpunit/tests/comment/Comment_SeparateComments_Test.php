@@ -7,7 +7,7 @@
  *
  * @covers ::separate_comments
  */
-class Tests_Comment_SeparateComments extends WP_UnitTestCase {
+class Comment_SeparateComments_Test extends WP_UnitTestCase {
 
 	/**
 	 * Creates an in-memory comment of the given type.

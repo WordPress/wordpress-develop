@@ -5,7 +5,7 @@
  *
  * @group comment
  */
-class Tests_Comment_GetCommentAuthorIP extends WP_UnitTestCase {
+class Comment_GetCommentAuthorIp_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post fixture.

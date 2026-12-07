@@ -6,7 +6,7 @@
  * @group comment
  * @group link
  */
-class Tests_Comment_GetTrackbackUrl extends WP_UnitTestCase {
+class Comment_GetTrackbackUrl_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID.
