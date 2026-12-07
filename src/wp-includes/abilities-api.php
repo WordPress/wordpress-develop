@@ -1042,6 +1042,7 @@ function wp_register_ability_post_query_filter( string $extension_namespace, str
  * @return bool True if the extension was registered, false otherwise.
  */
 function _wp_register_ability_post_extension( string $kind, string $callback_key, string $function_name, string $extension_namespace, string $name, array $args ): bool {
+	/** @var array<string, array<string, array<string, array{schema: array<string, mixed>, callback: callable, object_types: list<string>}>>>|null $wp_ability_post_extensions */
 	global $wp_ability_post_extensions;
 
 	$error = '';
@@ -1073,7 +1074,7 @@ function _wp_register_ability_post_extension( string $kind, string $callback_key
 	$wp_ability_post_extensions[ $kind ][ $extension_namespace ][ $name ] = array(
 		'schema'       => $args['schema'],
 		'callback'     => $args[ $callback_key ],
-		'object_types' => array_values( $args['object_types'] ?? array() ),
+		'object_types' => array_values( array_filter( (array) ( $args['object_types'] ?? array() ), 'is_string' ) ),
 	);
 
 	return true;
@@ -1092,6 +1093,7 @@ function _wp_register_ability_post_extension( string $kind, string $callback_key
  *         The extensions, keyed by namespace, then name.
  */
 function _wp_get_ability_post_extensions( string $kind ): array {
+	/** @var array<string, array<string, array<string, array{schema: array<string, mixed>, callback: callable, object_types: list<string>}>>>|null $wp_ability_post_extensions */
 	global $wp_ability_post_extensions;
 
 	return $wp_ability_post_extensions[ $kind ] ?? array();

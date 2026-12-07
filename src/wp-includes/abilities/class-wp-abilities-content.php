@@ -864,14 +864,16 @@ final class WP_Abilities_Content {
 				foreach ( array( 'meta_query', 'tax_query' ) as $key ) {
 					if ( ! empty( $clauses[ $key ] ) ) {
 						// Nested as one clause, so its own relation cannot change how the other clauses join.
-						$query_args[ $key ][] = $clauses[ $key ];
+						$clause_list        = (array) ( $query_args[ $key ] ?? array() );
+						$clause_list[]      = $clauses[ $key ];
+						$query_args[ $key ] = $clause_list;
 					}
 				}
 
 				if ( isset( $clauses['post__in'] ) ) {
 					$ids = array_map( 'absint', (array) $clauses['post__in'] );
 
-					$query_args['post__in'] = isset( $query_args['post__in'] ) ? array_intersect( $query_args['post__in'], $ids ) : $ids;
+					$query_args['post__in'] = isset( $query_args['post__in'] ) ? array_intersect( array_map( 'absint', (array) $query_args['post__in'] ), $ids ) : $ids;
 					$query_args['post__in'] = array_values( array_filter( $query_args['post__in'] ) );
 
 					// WP_Query ignores an empty `post__in`, which would return every post.
@@ -881,14 +883,14 @@ final class WP_Abilities_Content {
 				}
 
 				if ( ! empty( $clauses['post__not_in'] ) ) {
-					$query_args['post__not_in'] = array_values( array_unique( array_merge( $query_args['post__not_in'] ?? array(), array_map( 'absint', (array) $clauses['post__not_in'] ) ) ) );
+					$query_args['post__not_in'] = array_values( array_unique( array_map( 'absint', array_merge( (array) ( $query_args['post__not_in'] ?? array() ), (array) $clauses['post__not_in'] ) ) ) );
 				}
 			}
 		}
 
 		// WP_Query ignores `post__not_in` when `post__in` is set, so apply the exclusions to the inclusions.
 		if ( ! empty( $query_args['post__in'] ) && ! empty( $query_args['post__not_in'] ) ) {
-			$query_args['post__in'] = array_values( array_diff( $query_args['post__in'], $query_args['post__not_in'] ) );
+			$query_args['post__in'] = array_values( array_diff( array_map( 'absint', (array) $query_args['post__in'] ), array_map( 'absint', (array) $query_args['post__not_in'] ) ) );
 			if ( empty( $query_args['post__in'] ) ) {
 				$query_args['post__in'] = array( 0 );
 			}
