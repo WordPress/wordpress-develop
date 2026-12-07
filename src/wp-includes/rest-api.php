@@ -2289,6 +2289,17 @@ function rest_validate_enum( $value, $args, $param ) {
 }
 
 /**
+ * Get the built-in REST API schema formats.
+ *
+ * @since 7.3.0
+ *
+ * @return string[] Built-in schema format names.
+ */
+function rest_get_builtin_schema_formats() {
+	return array( 'hex-color', 'date-time', 'email', 'ip', 'uuid', 'uri', 'text-field', 'textarea-field' );
+}
+
+/**
  * Get all valid JSON schema properties.
  *
  * @since 5.6.0
@@ -2341,6 +2352,7 @@ function rest_get_allowed_schema_keywords() {
  *              Support the "multipleOf" keyword for numbers and integers.
  *              Support the "patternProperties" keyword for objects.
  *              Support the "anyOf" and "oneOf" keywords.
+ * @since 7.3.0 Support custom formats via the {@see 'rest_validate_format_$format'} filter.
  *
  * @param mixed  $value The value to validate.
  * @param array  $args  Schema array to use for validation.
@@ -2439,43 +2451,74 @@ function rest_validate_value_from_schema( $value, $args, $param = '' ) {
 		}
 	}
 
-	/*
-	 * The "format" keyword should only be applied to strings. However, for backward compatibility,
-	 * we allow the "format" keyword if the type keyword was not specified, or was set to an invalid value.
-	 */
-	if ( isset( $args['format'] )
-		&& ( ! isset( $args['type'] ) || 'string' === $args['type'] || ! in_array( $args['type'], $allowed_types, true ) )
-	) {
-		switch ( $args['format'] ) {
-			case 'hex-color':
-				if ( ! rest_parse_hex_color( $value ) ) {
-					return new WP_Error( 'rest_invalid_hex_color', __( 'Invalid hex color.' ) );
-				}
-				break;
+	if ( isset( $args['format'] ) && is_string( $args['format'] ) && '' !== $args['format'] ) {
+		$builtin_formats = rest_get_builtin_schema_formats();
 
-			case 'date-time':
-				if ( false === rest_parse_date( $value ) ) {
-					return new WP_Error( 'rest_invalid_date', __( 'Invalid date.' ) );
-				}
-				break;
+		if ( in_array( $args['format'], $builtin_formats, true ) ) {
+			/*
+			 * Built-in formats should only be applied to strings. However, for backward compatibility,
+			 * we allow the "format" keyword if the type keyword was not specified, or was set to an invalid value.
+			 */
+			if ( ! isset( $args['type'] ) || 'string' === $args['type'] || ! in_array( $args['type'], $allowed_types, true ) ) {
+				switch ( $args['format'] ) {
+					case 'hex-color':
+						if ( ! rest_parse_hex_color( $value ) ) {
+							return new WP_Error( 'rest_invalid_hex_color', __( 'Invalid hex color.' ) );
+						}
+						break;
 
-			case 'email':
-				if ( ! is_email( $value ) ) {
-					return new WP_Error( 'rest_invalid_email', __( 'Invalid email address.' ) );
+					case 'date-time':
+						if ( false === rest_parse_date( $value ) ) {
+							return new WP_Error( 'rest_invalid_date', __( 'Invalid date.' ) );
+						}
+						break;
+
+					case 'email':
+						if ( ! is_email( $value ) ) {
+							return new WP_Error( 'rest_invalid_email', __( 'Invalid email address.' ) );
+						}
+						break;
+
+					case 'ip':
+						if ( ! rest_is_ip_address( $value ) ) {
+							/* translators: %s: IP address. */
+							return new WP_Error( 'rest_invalid_ip', sprintf( __( '%s is not a valid IP address.' ), $param ) );
+						}
+						break;
+
+					case 'uuid':
+						if ( ! wp_is_uuid( $value ) ) {
+							/* translators: %s: The name of a JSON field expecting a valid UUID. */
+							return new WP_Error( 'rest_invalid_uuid', sprintf( __( '%s is not a valid UUID.' ), $param ) );
+						}
+						break;
 				}
-				break;
-			case 'ip':
-				if ( ! rest_is_ip_address( $value ) ) {
-					/* translators: %s: IP address. */
-					return new WP_Error( 'rest_invalid_ip', sprintf( __( '%s is not a valid IP address.' ), $param ) );
+			}
+		} else {
+			/**
+			 * Filters whether a value matches a custom schema format.
+			 *
+			 * The dynamic portion of the hook name, `$args['format']`, refers to the format name.
+			 * Built-in formats are not filterable. May run multiple times while selecting a schema.
+			 *
+			 * @since 7.3.0
+			 *
+			 * @param bool|WP_Error $valid Whether the value is valid. Default true. Return a
+			 *                             WP_Error to provide a custom error message.
+			 * @param mixed         $value The value to validate.
+			 * @param array         $args  Schema array to use for validation.
+			 * @param string        $param The parameter name, used in error messages.
+			 */
+			$valid = apply_filters( "rest_validate_format_{$args['format']}", true, $value, $args, $param );
+
+			if ( true !== $valid ) {
+				if ( is_wp_error( $valid ) ) {
+					return $valid;
 				}
-				break;
-			case 'uuid':
-				if ( ! wp_is_uuid( $value ) ) {
-					/* translators: %s: The name of a JSON field expecting a valid UUID. */
-					return new WP_Error( 'rest_invalid_uuid', sprintf( __( '%s is not a valid UUID.' ), $param ) );
-				}
-				break;
+
+				/* translators: %s: Parameter. */
+				return new WP_Error( 'rest_invalid_format', sprintf( __( '%s is not a valid value.' ), $param ) );
+			}
 		}
 	}
 
@@ -2939,6 +2982,8 @@ function rest_validate_integer_value_from_schema( $value, $args, $param ) {
  * @since 5.5.0 Added the `$param` parameter.
  * @since 5.6.0 Support the "anyOf" and "oneOf" keywords.
  * @since 5.9.0 Added `text-field` and `textarea-field` formats.
+ * @since 7.3.0 Support custom formats via the {@see 'rest_sanitize_format_$format'} filter
+ *              and propagate `WP_Error` results from nested schemas.
  *
  * @param mixed  $value The value to sanitize.
  * @param array  $args  Schema array to use for sanitization.
@@ -2946,17 +2991,22 @@ function rest_validate_integer_value_from_schema( $value, $args, $param ) {
  * @return mixed|WP_Error The sanitized value or a WP_Error instance if the value cannot be safely sanitized.
  */
 function rest_sanitize_value_from_schema( $value, $args, $param = '' ) {
+	$original_type = isset( $args['type'] ) ? $args['type'] : null;
+
 	if ( isset( $args['anyOf'] ) ) {
 		$matching_schema = rest_find_any_matching_schema( $value, $args, $param );
 		if ( is_wp_error( $matching_schema ) ) {
 			return $matching_schema;
 		}
 
-		if ( ! isset( $args['type'] ) ) {
+		if ( ! isset( $args['type'] ) && isset( $matching_schema['type'] ) ) {
 			$args['type'] = $matching_schema['type'];
 		}
 
 		$value = rest_sanitize_value_from_schema( $value, $matching_schema, $param );
+		if ( is_wp_error( $value ) ) {
+			return $value;
+		}
 	}
 
 	if ( isset( $args['oneOf'] ) ) {
@@ -2965,133 +3015,163 @@ function rest_sanitize_value_from_schema( $value, $args, $param = '' ) {
 			return $matching_schema;
 		}
 
-		if ( ! isset( $args['type'] ) ) {
+		if ( ! isset( $args['type'] ) && isset( $matching_schema['type'] ) ) {
 			$args['type'] = $matching_schema['type'];
 		}
 
 		$value = rest_sanitize_value_from_schema( $value, $matching_schema, $param );
-	}
-
-	$allowed_types = array( 'array', 'object', 'string', 'number', 'integer', 'boolean', 'null' );
-
-	if ( ! isset( $args['type'] ) ) {
-		/* translators: %s: Parameter. */
-		_doing_it_wrong( __FUNCTION__, sprintf( __( 'The "type" schema keyword for %s is required.' ), $param ), '5.5.0' );
-	}
-
-	if ( is_array( $args['type'] ) ) {
-		$best_type = rest_handle_multi_type_schema( $value, $args, $param );
-
-		if ( ! $best_type ) {
-			return null;
+		if ( is_wp_error( $value ) ) {
+			return $value;
 		}
-
-		$args['type'] = $best_type;
 	}
 
-	if ( ! in_array( $args['type'], $allowed_types, true ) ) {
-		_doing_it_wrong(
-			__FUNCTION__,
-			/* translators: 1: Parameter, 2: The list of allowed types. */
-			wp_sprintf( __( 'The "type" schema keyword for %1$s can only be one of the built-in types: %2$l.' ), $param, $allowed_types ),
-			'5.5.0'
-		);
-	}
+	$is_combining_passthrough = ( isset( $args['anyOf'] ) || isset( $args['oneOf'] ) )
+		&& ( null === $original_type || ( isset( $matching_schema['type'] ) && in_array( $matching_schema['type'], (array) $original_type, true ) ) )
+		&& ! array_intersect( array( 'properties', 'patternProperties', 'additionalProperties', 'items', 'uniqueItems' ), array_keys( $args ) )
+		&& ( ! isset( $args['format'] ) || ! in_array( $args['format'], rest_get_builtin_schema_formats(), true ) );
 
-	if ( 'array' === $args['type'] ) {
-		$value = rest_sanitize_array( $value );
+	if ( ! $is_combining_passthrough ) {
+		$allowed_types = array( 'array', 'object', 'string', 'number', 'integer', 'boolean', 'null' );
 
-		if ( ! empty( $args['items'] ) ) {
-			foreach ( $value as $index => $v ) {
-				$value[ $index ] = rest_sanitize_value_from_schema( $v, $args['items'], $param . '[' . $index . ']' );
-			}
-		}
-
-		if ( ! empty( $args['uniqueItems'] ) && ! rest_validate_array_contains_unique_items( $value ) ) {
+		if ( ! isset( $args['type'] ) ) {
 			/* translators: %s: Parameter. */
-			return new WP_Error( 'rest_duplicate_items', sprintf( __( '%s has duplicate items.' ), $param ) );
+			_doing_it_wrong( __FUNCTION__, sprintf( __( 'The "type" schema keyword for %s is required.' ), $param ), '5.5.0' );
 		}
 
-		return $value;
-	}
+		if ( is_array( $args['type'] ) ) {
+			$best_type = rest_handle_multi_type_schema( $value, $args, $param );
 
-	if ( 'object' === $args['type'] ) {
-		$value = rest_sanitize_object( $value );
-
-		foreach ( $value as $property => $v ) {
-			if ( isset( $args['properties'][ $property ] ) ) {
-				$value[ $property ] = rest_sanitize_value_from_schema( $v, $args['properties'][ $property ], $param . '[' . $property . ']' );
-				continue;
+			if ( ! $best_type ) {
+				return null;
 			}
 
-			$pattern_property_schema = rest_find_matching_pattern_property_schema( $property, $args );
-			if ( null !== $pattern_property_schema ) {
-				$value[ $property ] = rest_sanitize_value_from_schema( $v, $pattern_property_schema, $param . '[' . $property . ']' );
-				continue;
-			}
+			$args['type'] = $best_type;
+		}
 
-			if ( isset( $args['additionalProperties'] ) ) {
-				if ( false === $args['additionalProperties'] ) {
-					unset( $value[ $property ] );
-				} elseif ( is_array( $args['additionalProperties'] ) ) {
-					$value[ $property ] = rest_sanitize_value_from_schema( $v, $args['additionalProperties'], $param . '[' . $property . ']' );
+		if ( ! in_array( $args['type'], $allowed_types, true ) ) {
+			_doing_it_wrong(
+				__FUNCTION__,
+				/* translators: 1: Parameter, 2: The list of allowed types. */
+				wp_sprintf( __( 'The "type" schema keyword for %1$s can only be one of the built-in types: %2$l.' ), $param, $allowed_types ),
+				'5.5.0'
+			);
+		}
+
+		if ( 'array' === $args['type'] ) {
+			$value = rest_sanitize_array( $value );
+
+			if ( ! empty( $args['items'] ) ) {
+				foreach ( $value as $index => $v ) {
+					$value[ $index ] = rest_sanitize_value_from_schema( $v, $args['items'], $param . '[' . $index . ']' );
+					if ( is_wp_error( $value[ $index ] ) ) {
+						return $value[ $index ];
+					}
 				}
 			}
+
+			if ( ! empty( $args['uniqueItems'] ) && ! rest_validate_array_contains_unique_items( $value ) ) {
+				/* translators: %s: Parameter. */
+				return new WP_Error( 'rest_duplicate_items', sprintf( __( '%s has duplicate items.' ), $param ) );
+			}
+		} elseif ( 'object' === $args['type'] ) {
+			$value = rest_sanitize_object( $value );
+
+			foreach ( $value as $property => $v ) {
+				$property_schema = null;
+
+				if ( isset( $args['properties'][ $property ] ) ) {
+					$property_schema = $args['properties'][ $property ];
+				} else {
+					$pattern_property_schema = rest_find_matching_pattern_property_schema( $property, $args );
+					if ( null !== $pattern_property_schema ) {
+						$property_schema = $pattern_property_schema;
+					} elseif ( isset( $args['additionalProperties'] ) ) {
+						if ( false === $args['additionalProperties'] ) {
+							unset( $value[ $property ] );
+							continue;
+						}
+
+						if ( is_array( $args['additionalProperties'] ) ) {
+							$property_schema = $args['additionalProperties'];
+						}
+					}
+				}
+
+				if ( null !== $property_schema ) {
+					$value[ $property ] = rest_sanitize_value_from_schema( $v, $property_schema, $param . '[' . $property . ']' );
+					if ( is_wp_error( $value[ $property ] ) ) {
+						return $value[ $property ];
+					}
+				}
+			}
+		} elseif ( 'null' === $args['type'] ) {
+			$value = null;
+		} elseif ( 'integer' === $args['type'] ) {
+			$value = (int) $value;
+		} elseif ( 'number' === $args['type'] ) {
+			$value = (float) $value;
+		} elseif ( 'boolean' === $args['type'] ) {
+			$value = rest_sanitize_boolean( $value );
+		} else {
+			// This behavior matches rest_validate_value_from_schema().
+			if ( isset( $args['format'] )
+				&& ( ! isset( $args['type'] ) || 'string' === $args['type'] || ! in_array( $args['type'], $allowed_types, true ) )
+			) {
+				switch ( $args['format'] ) {
+					case 'hex-color':
+						return (string) sanitize_hex_color( $value );
+
+					case 'date-time':
+						return sanitize_text_field( $value );
+
+					case 'email':
+						// sanitize_email() validates, which would be unexpected.
+						return sanitize_text_field( $value );
+
+					case 'uri':
+						return sanitize_url( $value );
+
+					case 'ip':
+						return sanitize_text_field( $value );
+
+					case 'uuid':
+						return sanitize_text_field( $value );
+
+					case 'text-field':
+						return sanitize_text_field( $value );
+
+					case 'textarea-field':
+						return sanitize_textarea_field( $value );
+				}
+			}
+
+			if ( 'string' === $args['type'] ) {
+				$value = (string) $value;
+			}
 		}
-
-		return $value;
 	}
 
-	if ( 'null' === $args['type'] ) {
-		return null;
-	}
-
-	if ( 'integer' === $args['type'] ) {
-		return (int) $value;
-	}
-
-	if ( 'number' === $args['type'] ) {
-		return (float) $value;
-	}
-
-	if ( 'boolean' === $args['type'] ) {
-		return rest_sanitize_boolean( $value );
-	}
-
-	// This behavior matches rest_validate_value_from_schema().
-	if ( isset( $args['format'] )
-		&& ( ! isset( $args['type'] ) || 'string' === $args['type'] || ! in_array( $args['type'], $allowed_types, true ) )
+	if ( isset( $args['format'] ) && is_string( $args['format'] ) && '' !== $args['format']
+		&& ! in_array( $args['format'], rest_get_builtin_schema_formats(), true )
+		&& has_filter( "rest_sanitize_format_{$args['format']}" )
 	) {
-		switch ( $args['format'] ) {
-			case 'hex-color':
-				return (string) sanitize_hex_color( $value );
-
-			case 'date-time':
-				return sanitize_text_field( $value );
-
-			case 'email':
-				// sanitize_email() validates, which would be unexpected.
-				return sanitize_text_field( $value );
-
-			case 'uri':
-				return sanitize_url( $value );
-
-			case 'ip':
-				return sanitize_text_field( $value );
-
-			case 'uuid':
-				return sanitize_text_field( $value );
-
-			case 'text-field':
-				return sanitize_text_field( $value );
-
-			case 'textarea-field':
-				return sanitize_textarea_field( $value );
-		}
-	}
-
-	if ( 'string' === $args['type'] ) {
-		return (string) $value;
+		/**
+		 * Filters the sanitized value of a custom schema format.
+		 *
+		 * The dynamic portion of the hook name, `$args['format']`, refers to the format name.
+		 * Built-in formats are not filterable.
+		 *
+		 * Runs after base-type, property, item, and `anyOf`/`oneOf` branch sanitization, so
+		 * callbacks receive the sanitized value and may change its type. May run multiple times,
+		 * including during enum validation.
+		 *
+		 * @since 7.3.0
+		 *
+		 * @param mixed  $value The sanitized value. Return a WP_Error if sanitization fails.
+		 * @param array  $args  Schema array to use for sanitization.
+		 * @param string $param The parameter name, used in error messages.
+		 */
+		return apply_filters( "rest_sanitize_format_{$args['format']}", $value, $args, $param );
 	}
 
 	return $value;
