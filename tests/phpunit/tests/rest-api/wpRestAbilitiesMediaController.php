@@ -15,16 +15,12 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 	/**
 	 * The server instance for the current test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var WP_REST_Server
 	 */
 	protected $server;
 
 	/**
 	 * Shared user IDs keyed by role.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -33,16 +29,12 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 	/**
 	 * Shared attachment IDs keyed by fixture name.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var array<string, int>
 	 */
 	protected static $attachment_ids = array();
 
 	/**
 	 * Creates the shared users and attachments and registers the core abilities.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -92,8 +84,6 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 
 	/**
 	 * Unregisters the abilities and categories and forgets the shared fixtures.
-	 *
-	 * @since 7.3.0
 	 */
 	public static function wpTearDownAfterClass(): void {
 		foreach ( wp_get_abilities() as $ability ) {
@@ -109,8 +99,6 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 
 	/**
 	 * Sets up the server.
-	 *
-	 * @since 7.3.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -123,8 +111,6 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 
 	/**
 	 * Removes the server.
-	 *
-	 * @since 7.3.0
 	 */
 	public function tear_down(): void {
 		global $wp_rest_server;
@@ -136,8 +122,6 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 	/**
 	 * Returns the run route of a media ability.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string $operation The operation.
 	 * @return string The route.
 	 */
@@ -147,8 +131,6 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 
 	/**
 	 * Dispatches a run request with the input in the query string.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string               $method    The HTTP method.
 	 * @param string               $operation The operation.
@@ -164,8 +146,6 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 
 	/**
 	 * Dispatches a run request with the input in a JSON body.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string               $method    The HTTP method.
 	 * @param string               $operation The operation.
@@ -183,8 +163,6 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 	/**
 	 * Asserts the status and error code of a response.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param WP_REST_Response $response The response.
 	 * @param int              $status   The expected status.
 	 * @param string           $code     The expected error code.
@@ -199,8 +177,6 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 	 * Dispatches a request that should be refused and asserts the error.
 	 *
 	 * GET requests carry the input in the query string, POST requests in a JSON body.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string               $operation The operation.
 	 * @param string               $method    The HTTP method.
@@ -223,7 +199,6 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 	 * A query runs with GET and the input in the query string.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_query_runs_with_get(): void {
 		wp_set_current_user( self::$user_ids['editor'] );
@@ -255,7 +230,6 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 	 * A query with input the schema refuses is a bad request.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_query_with_invalid_input_is_a_bad_request(): void {
 		wp_set_current_user( self::$user_ids['editor'] );
@@ -281,7 +255,6 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_wrong_methods
-	 * @since 7.3.0
 	 *
 	 * @param string               $operation The operation.
 	 * @param string               $method    The HTTP method.
@@ -311,7 +284,6 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_refused_requests
-	 * @since 7.3.0
 	 *
 	 * @param string               $operation The operation.
 	 * @param string               $method    The HTTP method.

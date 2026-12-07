@@ -11,12 +11,10 @@ require_once __DIR__ . '/testcase-media-ability.php';
  *
  * @group abilities-api
  */
-class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_UnitTestCase {
+class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_Media_UnitTestCase {
 
 	/**
 	 * The name of the ability under test.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var string
 	 */
@@ -24,8 +22,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 
 	/**
 	 * The result of a query that matches nothing, on any page.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, array<mixed>>
 	 */
@@ -39,8 +35,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 
 	/**
 	 * Creates the shared fixtures, and the attachments of the order and paging tests.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -93,8 +87,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	/**
 	 * Runs the query and returns the IDs of the items.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param array<string, mixed> $input The input.
 	 * @return list<int> The item IDs.
 	 */
@@ -109,8 +101,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 
 	/**
 	 * Returns the item of one attachment, with the given fields.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int               $id     The attachment ID.
 	 * @param list<string>|null $fields The fields, or null for the defaults.
@@ -141,7 +131,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * The ability is registered with its label, category, meta and annotations.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_registers_the_query_ability(): void {
 		$this->assert_registration( 'Query Media', true, false, true );
@@ -152,7 +141,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * attachments with its totals.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_schemas(): void {
 		$this->register_abilities();
@@ -200,7 +188,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_logged_in_roles
-	 * @since 7.3.0
 	 *
 	 * @param string $role The role.
 	 */
@@ -218,7 +205,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * has `show_in_abilities` off.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_permission_callback_refuses_logged_out_callers_and_hidden_attachments(): void {
 		$this->register_abilities();
@@ -237,7 +223,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * answered before the permission callback.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_generic_errors(): void {
 		$this->login_as( 'logged_out' );
@@ -255,7 +240,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * `inherit` status are listed.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_default_status_is_inherit(): void {
 		$this->login_as( 'editor' );
@@ -280,7 +264,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * `inherit` and `private` statuses, and not the trashed ones.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_default_statuses_with_ids_or_slugs_are_inherit_and_private(): void {
 		$this->login_as( 'editor' );
@@ -313,7 +296,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * slug, while the private attachment of another user is neither listed nor counted.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_subscriber_finds_their_own_private_attachment_by_ids_or_slugs(): void {
 		$own = self::factory()->attachment->create_object(
@@ -386,7 +368,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_status_filters
-	 * @since 7.3.0
 	 *
 	 * @param string       $role    The role.
 	 * @param list<string> $status  The status filter.
@@ -432,7 +413,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * The status filter lists the attachments in the requested statuses.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_status_filter_selects_statuses(): void {
 		$this->login_as( 'editor' );
@@ -470,7 +450,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * IDs select attachments; an ID of another post type or of nothing matches nothing.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_ids_select_attachments_only(): void {
 		$this->login_as( 'editor' );
@@ -492,7 +471,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * slugs that sanitize to nothing is an invalid filter.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_slugs_are_sanitized_as_post_slugs(): void {
 		$id = self::factory()->attachment->create_object(
@@ -515,7 +493,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * A media type selects every type of its group, and several groups add up.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_media_type_selects_groups(): void {
 		$this->login_as( 'editor' );
@@ -553,7 +530,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * The MIME filters also match attachments of a type the current user may not upload.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_mime_filters_match_types_outside_the_upload_list(): void {
 		$legacy = self::factory()->attachment->create_object(
@@ -597,7 +573,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * A MIME type selects attachments of exactly that type.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_mime_type_selects_exact_types(): void {
 		$this->login_as( 'editor' );
@@ -619,7 +594,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * A full MIME type that no attachment has matches nothing.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_mime_type_without_attachments_matches_nothing(): void {
 		$this->login_as( 'editor' );
@@ -649,7 +623,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_media_type_and_mime_type_together
-	 * @since 7.3.0
 	 *
 	 * @param list<string> $media_types The media type filter.
 	 * @param list<string> $mime_types  The MIME type filter.
@@ -682,7 +655,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * A post filter selects the attachments of that post, and 0 selects unattached ones.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_post_filter_selects_the_attachments_of_a_post(): void {
 		$this->login_as( 'subscriber' );
@@ -721,7 +693,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_post_filters_that_select_nothing
-	 * @since 7.3.0
 	 *
 	 * @param string $post  The post, as a fixture name.
 	 * @param int    $total The expected total, which is also the expected number of pages.
@@ -754,7 +725,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * so it also matches a user the caller may not see.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_author_id_filter(): void {
 		$this->login_as( 'subscriber' );
@@ -785,7 +755,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * An author filter with a slug matches the attachments of a user the caller may see.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_author_slug_filter_for_a_visible_user(): void {
 		$this->login_as( 'subscriber' );
@@ -822,7 +791,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_author_filters_that_match_nothing
-	 * @since 7.3.0
 	 *
 	 * @param string $filter The filter, as a case name.
 	 */
@@ -846,7 +814,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * Filters combine with AND.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_filters_combine_with_and(): void {
 		$this->login_as( 'editor' );
@@ -869,7 +836,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * Items are ordered by date, newest first, then by ID, highest first, also across pages.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_order_is_date_then_id_descending(): void {
 		$this->login_as( 'subscriber' );
@@ -908,7 +874,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * never listed.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_rows_of_another_post_type_are_never_listed(): void {
 		$page = get_post( self::$post_ids['page'] );
@@ -933,7 +898,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * A page holds 10 items by default, and 100 when IDs or slugs are sent.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_per_page_defaults(): void {
 		$this->login_as( 'subscriber' );
@@ -994,7 +958,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_row_check
-	 * @since 7.3.0
 	 *
 	 * @param string $attachment The attachment, as a fixture name.
 	 * @param string $role       The role.
@@ -1014,7 +977,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * `read_private_posts`, and not for another contributor.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_private_attachments_are_listed_for_callers_who_may_read_them(): void {
 		$own = self::factory()->attachment->create_object(
@@ -1052,7 +1014,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * An attachment whose parent no longer exists counts as unattached and is listed.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_attachment_whose_parent_no_longer_exists_is_listed(): void {
 		global $wpdb;
@@ -1077,7 +1038,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * caller without any capability.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_attachment_of_a_parent_in_a_public_custom_status_is_listed(): void {
 		register_post_status(
@@ -1116,7 +1076,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * while the parent's type has `show_in_abilities` on.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_attachment_of_a_published_post_needs_the_parent_type_shown(): void {
 		$this->login_as( 'no_caps' );
@@ -1137,7 +1096,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * attachment itself.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_attachment_of_a_published_post_is_listed_for_a_reader_while_the_parent_type_is_hidden(): void {
 		$this->login_as( 'subscriber' );
@@ -1156,7 +1114,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * not listed.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_attachments_in_a_parent_loop_are_not_listed(): void {
 		global $wpdb;
@@ -1197,7 +1154,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * attachment is read through it and is listed.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_parent_loop_through_a_published_post_is_listed(): void {
 		global $wpdb;
@@ -1224,7 +1180,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * An attachment that is its own parent counts as unattached and is listed.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_attachment_that_is_its_own_parent_is_listed(): void {
 		global $wpdb;
@@ -1249,7 +1204,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * than the total.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_total_counts_a_withheld_attachment(): void {
 		$this->login_as( 'subscriber' );
@@ -1278,7 +1232,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * something matches.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_pages_past_the_end(): void {
 		$this->login_as( 'subscriber' );
@@ -1328,7 +1281,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_filter_values_outside_the_schema
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $where The filters.
 	 */
@@ -1357,7 +1309,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_unusable_filter_values
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $where The filters.
 	 * @param string               $path  The path of the error.
@@ -1388,7 +1339,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_default_field_inputs
-	 * @since 7.3.0
 	 *
 	 * @param list<string>|null $fields The fields, or null to send none.
 	 */
@@ -1452,7 +1402,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_field_selections
-	 * @since 7.3.0
 	 *
 	 * @param list<string>                     $fields   The fields.
 	 * @param array<string, list<string>|null> $expected The expected keys, with their sub-keys.
@@ -1476,7 +1425,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * out.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_raw_values_need_edit_post(): void {
 		$this->login_as( 'subscriber' );
@@ -1498,7 +1446,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * the same after the call.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_rendered_values(): void {
 		$id = self::factory()->attachment->create_object(
@@ -1534,7 +1481,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * Core's title prefixes work as before after a call that returns rendered titles.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_title_prefixes_work_after_the_call(): void {
 		$this->login_as( 'editor' );
@@ -1555,7 +1501,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * and the media type.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_stored_values(): void {
 		update_post_meta( self::$post_ids['attached'], '_wp_attachment_image_alt', 'Stored alt' );
@@ -1602,7 +1547,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_stored_mime_types
-	 * @since 7.3.0
 	 *
 	 * @param string $mime_type  The stored MIME type.
 	 * @param string $file       The stored file, or an empty string for none.
@@ -1645,7 +1589,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * source URL is then the attachment's GUID.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_file_keys_are_left_out_without_a_file(): void {
 		$id = self::factory()->attachment->create_object(
@@ -1671,7 +1614,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * describe the original upload, not the scaled copy.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_file_name_and_size_of_a_scaled_image_describe_the_original(): void {
 		add_filter(
@@ -1705,7 +1647,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * with the default fields.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_source_url_is_null_when_the_attachment_url_is_false(): void {
 		add_filter( 'wp_get_attachment_url', '__return_empty_string' );
@@ -1737,7 +1678,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * full size next to the sub-sizes; a sub-size without a file or a height is left out.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_media_details_from_the_stored_metadata(): void {
 		$id = self::factory()->attachment->create_object(
@@ -1815,7 +1755,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * or notice.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_full_size_is_added_when_no_sub_size_is_complete(): void {
 		$id = self::factory()->attachment->create_object(
@@ -1852,7 +1791,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * lacks its height, and the call succeeds without a PHP warning or notice.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_sizes_of_a_file_whose_full_size_lacks_a_height_are_left_out(): void {
 		$id = self::factory()->attachment->create_object(
@@ -1895,7 +1833,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * type stored for that preview, not the MIME type of the file.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_full_size_of_a_pdf_has_the_preview_mime_type(): void {
 		$id = self::factory()->attachment->create_object(
@@ -1940,7 +1877,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * object without metadata.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_media_details_without_sizes_or_metadata(): void {
 		$with_meta = self::factory()->attachment->create_object(
@@ -1973,7 +1909,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * Without metadata, the media details asked for only through a sub-path are left out.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_media_details_asked_for_through_a_sub_path_are_left_out_without_metadata(): void {
 		$this->login_as( 'editor' );
@@ -1988,7 +1923,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * Dates are returned as a site date and a GMT date.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_dates(): void {
 		update_option( 'timezone_string', 'America/New_York' );
@@ -2028,7 +1962,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_date_columns
-	 * @since 7.3.0
 	 *
 	 * @param string $field      The output field.
 	 * @param string $column     The site date column.
@@ -2070,7 +2003,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_date_columns
-	 * @since 7.3.0
 	 *
 	 * @param string $field      The output field.
 	 * @param string $column     The site date column.
@@ -2116,7 +2048,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_date_columns
-	 * @since 7.3.0
 	 *
 	 * @param string $field      The output field.
 	 * @param string $column     The site date column.
@@ -2176,7 +2107,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_author_visibility
-	 * @since 7.3.0
 	 *
 	 * @param string $viewer     The role of the caller.
 	 * @param string $attachment The attachment, as a fixture name.
@@ -2228,7 +2158,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_post_types_that_do_not_show_the_author
-	 * @since 7.3.0
 	 *
 	 * @param array<string, bool> $args The post type arguments.
 	 */
@@ -2271,7 +2200,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaAbility extends WP_Abilities_Media_
 	 * Whether the author is visible is worked out for each caller, also in the same request.
 	 *
 	 * @ticket 66719
-	 * @since 7.3.0
 	 */
 	public function test_author_visibility_is_worked_out_for_each_caller(): void {
 		$author = self::factory()->user->create( array( 'role' => 'author' ) );
