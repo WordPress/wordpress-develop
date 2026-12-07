@@ -14,6 +14,10 @@ const {
 } = require( 'node:fs/promises' );
 const os = require( 'node:os' );
 const path = require( 'node:path' );
+const localEnvUtils = require( path.join(
+	process.cwd(),
+	'tools/local-env/scripts/utils.js'
+) );
 const databasePath = require.resolve( './database.js' );
 /**
  * Load the database module without reusing its cached environment configuration.
@@ -50,6 +54,8 @@ test( 'starts E2E with a non-mutating local environment command', async () => {
 		'utf8'
 	);
 	assert.match( startScript, /process\.argv\.includes\( '--e2e' \)/ );
+	assert.match( startScript, /get_startup_containers\(\s*isE2EStartup/ );
+	assert.match( startScript, /get_forwarded_ports\(\s*isE2EStartup/ );
 	assert.ok(
 		startScript.indexOf( 'if ( ! isE2EStartup ) {' ) <
 			startScript.indexOf( "'composer', 'update'" )
@@ -57,6 +63,39 @@ test( 'starts E2E with a non-mutating local environment command', async () => {
 	assert.match(
 		await readFile( path.join( process.cwd(), 'docker-compose.yml' ), 'utf8' ),
 		/if \[ \$\{LOCAL_ENV_E2E_STARTUP-false\} != true \]; then/
+	);
+} );
+
+test( 'starts E2E services and forwards the E2E port only for E2E startup', () => {
+	assert.deepEqual(
+		localEnvUtils.get_startup_containers( false, false ),
+		[ 'wordpress-develop', 'cli' ]
+	);
+	assert.deepEqual(
+		localEnvUtils.get_startup_containers( false, true ),
+		[ 'wordpress-develop', 'cli', 'memcached' ]
+	);
+	assert.deepEqual(
+		localEnvUtils.get_startup_containers( true, false ),
+		[ 'wordpress-develop', 'wordpress-develop-e2e', 'cli' ]
+	);
+	assert.deepEqual(
+		localEnvUtils.get_startup_containers( true, true ),
+		[
+			'wordpress-develop',
+			'wordpress-develop-e2e',
+			'cli',
+			'memcached',
+			'memcached-e2e',
+		]
+	);
+	assert.deepEqual(
+		localEnvUtils.get_forwarded_ports( false, '8889', '8890' ),
+		[ '8889' ]
+	);
+	assert.deepEqual(
+		localEnvUtils.get_forwarded_ports( true, '8889', '8890' ),
+		[ '8889', '8890' ]
 	);
 } );
 
