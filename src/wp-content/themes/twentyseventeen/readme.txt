@@ -58,7 +58,7 @@ Source: https://fontsource.org/fonts/libre-franklin
 
 Bundled header image, Copyright Alvin Engler
 License: CC0 1.0 Universal (CC0 1.0)
-Source: https://unsplash.com/@englr?photo=bIhpiQA009k
+https://commons.wikimedia.org/wiki/File:Succulent_office_plants_(Unsplash).jpg
 
 Bundled block pattern images, Copyright Solo Shutter
 License: CC0 1.0 Universal (CC0 1.0)
@@ -67,7 +67,7 @@ Source: https://stocksnap.io/photo/striped-lines-BTNYMDDCBW
 
 Bundled block pattern image, Copyright Seacoast Sage
 License: CC0 1.0 Universal (CC0 1.0)
-Source: https://commons.wikimedia.org/wiki/File:Succulent_office_plants_(Unsplash).jpg
+Source: https://stocksnap.io/photo/striped-fabric-9CBVWF2CDU
 
 == Changelog ==
 
