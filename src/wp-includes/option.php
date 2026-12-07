@@ -802,7 +802,7 @@ function wp_load_core_site_options( $network_id = null ) {
 	if ( ! is_multisite() || wp_installing() ) {
 		return;
 	}
-	$core_options = array( 'site_name', 'siteurl', 'active_sitewide_plugins', '_site_transient_timeout_theme_roots', '_site_transient_theme_roots', 'site_admins', 'can_compress_scripts', 'global_terms_enabled', 'ms_files_rewriting', 'WPLANG' );
+	$core_options = array( 'site_name', 'siteurl', 'active_sitewide_plugins', '_site_transient_timeout_theme_roots', '_site_transient_theme_roots', 'site_admins', 'global_terms_enabled', 'ms_files_rewriting', 'WPLANG' );
 
 	wp_prime_network_option_caches( $network_id, $core_options );
 }
@@ -1474,9 +1474,7 @@ function get_transient( $transient ) {
 			}
 		}
 
-		if ( ! isset( $value ) ) {
-			$value = get_option( $transient_option );
-		}
+		$value ??= get_option( $transient_option );
 	}
 
 	/**
@@ -2607,9 +2605,7 @@ function get_site_transient( $transient ) {
 			}
 		}
 
-		if ( ! isset( $value ) ) {
-			$value = get_site_option( $transient_option );
-		}
+		$value ??= get_site_option( $transient_option );
 	}
 
 	/**
@@ -2850,7 +2846,12 @@ function register_initial_settings() {
 		'general',
 		'start_of_week',
 		array(
-			'show_in_rest'      => true,
+			'show_in_rest'      => array(
+				'schema' => array(
+					'minimum' => 0,
+					'maximum' => 6,
+				),
+			),
 			'show_in_abilities' => true,
 			'type'              => 'integer',
 			'description'       => __( 'A day number of the week that the week should start on.' ),
@@ -2922,7 +2923,11 @@ function register_initial_settings() {
 		'reading',
 		'show_on_front',
 		array(
-			'show_in_rest'      => true,
+			'show_in_rest'      => array(
+				'schema' => array(
+					'enum' => array( 'posts', 'page' ),
+				),
+			),
 			'show_in_abilities' => true,
 			'type'              => 'string',
 			'label'             => __( 'Show on front' ),
@@ -3043,16 +3048,19 @@ function _wp_register_initial_settings_for_abilities(): void {
  *              Please consider writing more inclusive code.
  * @since 6.6.0 Added the `label` argument.
  * @since 7.2.0 Added the `show_in_abilities` argument.
+ * @since 7.3.0 Settings exposed with the `show_in_abilities` argument can be updated through the Abilities API,
+ *              unless their schema sets 'readonly' to true.
  *
  * @global array $new_allowed_options
  * @global array $wp_registered_settings
  *
- * @param string $option_group A settings group name. Should correspond to an allowed option key name.
- *                             Default allowed option key names include 'general', 'discussion', 'media',
- *                             'reading', 'writing', and 'options'.
- * @param string $option_name  The name of an option to sanitize and save.
- * @param array  $args {
- *     Data used to describe the setting when registered.
+ * @param string         $option_group A settings group name. Should correspond to an allowed option key name.
+ *                                     Default allowed option key names include 'general', 'discussion', 'media',
+ *                                     'reading', 'writing', and 'options'.
+ * @param string         $option_name  The name of an option to sanitize and save.
+ * @param array|callable $args {
+ *     Data used to describe the setting when registered. For backward compatibility, a callable
+ *     may be passed instead, which is used as the `$sanitize_callback`.
  *
  *     @type string        $type              The type of data associated with this setting.
  *                                            Valid values are 'string', 'boolean', 'integer', 'number', 'array',
@@ -3064,10 +3072,18 @@ function _wp_register_initial_settings_for_abilities(): void {
  *     @type bool|array    $show_in_rest      Whether data associated with this setting should be included in the
  *                                            REST API. When registering complex settings, this argument may
  *                                            optionally be an array with a 'schema' key.
- *     @type bool|array    $show_in_abilities Whether this setting should be exposed through the Abilities API.
+ *     @type bool|array    $show_in_abilities Whether this setting should be exposed through the Abilities API,
+ *                                            where users who can manage options can read and update it.
+ *                                            The WordPress address, the site address and the administration
+ *                                            email address cannot be updated. The date format, the time format,
+ *                                            the default category, what to show on the front page, and the
+ *                                            default comment and ping statuses cannot be reset with a null value.
  *                                            When true, it uses the same name and schema as `$show_in_rest`.
  *                                            It may also be an array with 'name' and 'schema' keys, used instead of
  *                                            `$show_in_rest` rather than merged with it.
+ *                                            A setting whose schema sets 'readonly' to true can be read but
+ *                                            not updated. Only 'readonly' at the top level of the schema
+ *                                            counts, not inside the properties of an object setting.
  *                                            Settings registered after abilities initialize are not exposed.
  *     @type mixed         $default           Default value when calling `get_option()`.
  * }
@@ -3181,9 +3197,11 @@ function register_setting( $option_group, $option_name, $args = array() ) {
  * @global array $new_allowed_options
  * @global array $wp_registered_settings
  *
- * @param string   $option_group The settings group name used during registration.
- * @param string   $option_name  The name of the option to unregister.
- * @param callable $deprecated   Optional. Deprecated.
+ * @param string $option_group The settings group name used during registration.
+ * @param string $option_name  The name of the option to unregister.
+ * @param string $deprecated   Optional. Deprecated.
+ *
+ * @phpstan-param '' $deprecated
  */
 function unregister_setting( $option_group, $option_name, $deprecated = '' ) {
 	global $new_allowed_options, $wp_registered_settings;
