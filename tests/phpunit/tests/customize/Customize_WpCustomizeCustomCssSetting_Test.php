@@ -1,7 +1,5 @@
 <?php
 /**
- * Test Test_WP_Customize_Custom_CSS_Setting.
- *
  * Tests WP_Customize_Custom_CSS_Setting.
  *
  * @group customize

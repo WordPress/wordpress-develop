@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for the Test_WP_Customize_Partial class.
+ * Tests WP_Customize_Partial.
  *
  * @package WordPress
  *
