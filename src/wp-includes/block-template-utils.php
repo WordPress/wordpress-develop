@@ -651,7 +651,7 @@ function _build_block_template_result_from_file( $template_file, $template_type 
 	}
 
 	// Templates from theme.json `customTemplates` have `postTypes` and stay custom.
-	if ( 'wp_template' === $template_type && $template->is_custom && ! isset( $template_file['postTypes'] ) ) {
+	if ( 'wp_template' === $template_type && ! isset( $template_file['postTypes'] ) ) {
 		$hierarchy_template = _wp_get_post_type_or_taxonomy_block_template_info( $template_file['slug'] );
 		if ( $hierarchy_template ) {
 			if ( empty( $template->title ) || $template->title === $template->slug ) {
@@ -861,7 +861,7 @@ function _wp_build_title_and_description_for_taxonomy_block_template( $taxonomy,
  * Gets the title and description of a `single-{post_type}`, `archive-{post_type}` or `taxonomy-{taxonomy}` template.
  *
  * Only matches slugs the template hierarchy uses, and returns the title and description the Site Editor gives
- * these templates.
+ * these templates, adding the slug to the title when another post type or taxonomy has the same name.
  *
  * @since 7.3.0
  * @access private
@@ -875,154 +875,97 @@ function _wp_build_title_and_description_for_taxonomy_block_template( $taxonomy,
  * }
  */
 function _wp_get_post_type_or_taxonomy_block_template_info( $slug ) {
-	if ( ! is_string( $slug ) || ! preg_match( '/^(single|archive|taxonomy)-(.+)$/', $slug, $matches ) ) {
+	if ( ! preg_match( '/^(single|archive|taxonomy)-(.+)$/', $slug, $matches ) ) {
 		return null;
 	}
 
 	list( , $type, $name ) = $matches;
+
+	// Names of the post types or taxonomies to compare, keyed by slug.
+	$names = array();
 
 	if ( 'taxonomy' === $type ) {
 		if ( in_array( $name, array( 'category', 'post_tag' ), true ) || ! is_taxonomy_viewable( $name ) ) {
 			return null;
 		}
 
-		$labels = get_taxonomy( $name )->labels;
-		$title  = ! empty( $labels->template_name ) ? $labels->template_name : $labels->singular_name;
-
-		if ( _wp_block_template_name_needs_slug( $name, $title, array_filter( get_taxonomies( array(), 'objects' ), 'is_taxonomy_viewable' ), true ) ) {
-			$title = ! empty( $labels->template_name )
-				? sprintf(
-					/* translators: 1: Template name, e.g. "Products by Category". 2: Taxonomy slug, e.g. "product_cat". */
-					_x( '%1$s (%2$s)', 'taxonomy template menu label' ),
-					$title,
-					$name
-				)
-				: sprintf(
-					/* translators: 1: Taxonomy name, e.g. "Category". 2: Taxonomy slug, e.g. "product_cat". */
-					_x( '%1$s (%2$s)', 'taxonomy menu label' ),
-					$title,
-					$name
-				);
+		foreach ( get_taxonomies( array(), 'objects' ) as $taxonomy ) {
+			if ( is_taxonomy_viewable( $taxonomy ) ) {
+				$labels                   = $taxonomy->labels;
+				$names[ $taxonomy->name ] = ! empty( $labels->template_name ) ? $labels->template_name : $labels->singular_name;
+			}
 		}
 
-		return array(
-			'title'       => $title,
-			'description' => sprintf(
-				/* translators: %s: Taxonomy name. */
-				__( 'Displays taxonomy: %s.' ),
-				$labels->singular_name
-			),
+		$title       = $names[ $name ];
+		$description = sprintf(
+			/* translators: %s: Taxonomy name. */
+			__( 'Displays taxonomy: %s.' ),
+			get_taxonomy( $name )->labels->singular_name
 		);
-	}
-
-	if ( 'page' === $name || ! is_post_type_viewable( $name ) ) {
-		return null;
-	}
-
-	$post_type_object = get_post_type_object( $name );
-	$labels           = $post_type_object->labels;
-
-	if ( 'archive' === $type && ! $post_type_object->has_archive ) {
-		return null;
-	}
-
-	// The Site Editor ignores attachments when comparing names.
-	$post_types = array_filter(
-		get_post_types( array(), 'objects' ),
-		static function ( $post_type ) {
-			return 'attachment' !== $post_type->name && is_post_type_viewable( $post_type );
+	} else {
+		if ( 'page' === $name || ! is_post_type_viewable( $name ) ) {
+			return null;
 		}
-	);
 
-	if ( 'archive' === $type ) {
-		if ( _wp_block_template_name_needs_slug( $name, $labels->singular_name, $post_types, false ) ) {
-			$title = sprintf(
-				/* translators: 1: Post type name, e.g. "Post". 2: Post type slug, e.g. "book". */
-				__( 'Archive: %1$s (%2$s)' ),
-				$labels->singular_name,
-				$name
-			);
-		} else {
+		$post_type_object = get_post_type_object( $name );
+		if ( 'archive' === $type && ! $post_type_object->has_archive ) {
+			return null;
+		}
+
+		foreach ( get_post_types( array(), 'objects' ) as $post_type ) {
+			if ( ! is_post_type_viewable( $post_type ) ) {
+				continue;
+			}
+
+			$labels = $post_type->labels;
+			if ( 'archive' === $type ) {
+				$names[ $post_type->name ] = $labels->singular_name;
+			} else {
+				$names[ $post_type->name ] = ! empty( $labels->template_name ) ? $labels->template_name : sprintf(
+					/* translators: %s: Post type name. */
+					__( 'Single item: %s' ),
+					$labels->singular_name
+				);
+			}
+		}
+
+		$singular_name = $post_type_object->labels->singular_name;
+		if ( 'archive' === $type ) {
 			$title = sprintf(
 				/* translators: %s: Post type name. */
 				__( 'Archive: %s' ),
-				$labels->singular_name
+				$singular_name
 			);
-		}
-
-		return array(
-			'title'       => $title,
-			'description' => sprintf(
+			$description = sprintf(
 				/* translators: %s: Post type name. */
 				__( 'Displays an archive with the latest posts of type: %s.' ),
-				$labels->singular_name
-			),
-		);
+				$singular_name
+			);
+		} else {
+			$title       = $names[ $name ];
+			$description = sprintf(
+				/* translators: %s: Post type name. */
+				__( 'Displays a single item: %s.' ),
+				$singular_name
+			);
+		}
 	}
 
-	$template_name = ! empty( $labels->template_name ) ? $labels->template_name : $labels->singular_name;
-
-	if ( _wp_block_template_name_needs_slug( $name, $template_name, $post_types, true ) ) {
-		$title = ! empty( $labels->template_name )
-			? sprintf(
-				/* translators: 1: Template name, e.g. "Single item: Post". 2: Post type slug, e.g. "book". */
-				_x( '%1$s (%2$s)', 'post type menu label' ),
-				$labels->template_name,
-				$name
-			)
-			: sprintf(
-				/* translators: 1: Post type name, e.g. "Post". 2: Post type slug, e.g. "book". */
-				_x( 'Single item: %1$s (%2$s)', 'post type menu label' ),
-				$labels->singular_name,
-				$name
-			);
-	} elseif ( ! empty( $labels->template_name ) ) {
-		$title = $labels->template_name;
-	} else {
+	// Add the slug when another post type or taxonomy has the same name, unless the name is the slug.
+	$compared_name = strtolower( $names[ $name ] );
+	if ( $compared_name !== $name && count( array_keys( array_map( 'strtolower', $names ), $compared_name, true ) ) > 1 ) {
 		$title = sprintf(
-			/* translators: %s: Post type name. */
-			__( 'Single item: %s' ),
-			$labels->singular_name
+			/* translators: 1: Template title, 2: Post type or taxonomy slug. */
+			__( '%1$s (%2$s)' ),
+			$title,
+			$name
 		);
 	}
 
 	return array(
 		'title'       => $title,
-		'description' => sprintf(
-			/* translators: %s: Post type name. */
-			__( 'Displays a single item: %s.' ),
-			$labels->singular_name
-		),
+		'description' => $description,
 	);
-}
-
-/**
- * Checks whether a template title needs the slug, because another post type or taxonomy has the same name.
- *
- * @since 7.3.0
- * @access private
- *
- * @param string                       $slug              Post type or taxonomy slug, e.g. book.
- * @param string                       $name              Name to check.
- * @param WP_Post_Type[]|WP_Taxonomy[] $objects           Post types or taxonomies to compare with.
- * @param bool                         $use_template_name Whether to compare `template_name` instead of `singular_name`.
- * @return bool Whether to add the slug to the title.
- */
-function _wp_block_template_name_needs_slug( $slug, $name, $objects, $use_template_name ) {
-	$name = strtolower( $name );
-	if ( $name === $slug ) {
-		return false;
-	}
-
-	$count = 0;
-	foreach ( $objects as $object ) {
-		$other_name = $use_template_name && ! empty( $object->labels->template_name ) ? $object->labels->template_name : $object->labels->singular_name;
-		if ( strtolower( $other_name ) === $name ) {
-			++$count;
-		}
-	}
-
-	return $count > 1;
 }
 
 /**
