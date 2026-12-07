@@ -71,6 +71,40 @@ class Tests_Functions_RegisterUninstallHook extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a closure or an invokable object is rejected.
+	 *
+	 * @ticket 31496
+	 *
+	 * @expectedIncorrectUsage register_uninstall_hook
+	 *
+	 * @dataProvider data_object_callbacks
+	 *
+	 * @param callable $callback The uninstall callback.
+	 */
+	public function test_should_reject_object_callback( $callback ) {
+		register_uninstall_hook( WP_PLUGIN_DIR . '/my-plugin/my-plugin.php', $callback );
+
+		$this->assertSame( array(), get_option( 'uninstall_plugins' ), 'No callback should be stored.' );
+		$this->assertSame( 0, $this->option_updates, 'The option should not be updated.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_object_callbacks() {
+		return array(
+			'closure'          => array( static function () {} ),
+			'invokable object' => array(
+				new class() {
+					public function __invoke() {}
+				},
+			),
+		);
+	}
+
+	/**
 	 * Tests that callbacks of other plugins are kept.
 	 *
 	 * @ticket 65819

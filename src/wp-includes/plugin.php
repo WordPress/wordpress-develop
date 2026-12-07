@@ -948,6 +948,7 @@ function register_deactivation_hook( $file, $callback ) {
  * executing.
  *
  * @since 2.7.0
+ * @since 7.3.0 Closures and invokable objects are now rejected.
  *
  * @param string   $file     Plugin file.
  * @param callable $callback The callback to run when the hook is called. Must be
@@ -956,7 +957,7 @@ function register_deactivation_hook( $file, $callback ) {
  * @phpstan-param (callable-string|array{class-string, non-empty-string})&(callable(): mixed) $callback
  */
 function register_uninstall_hook( $file, $callback ) {
-	if ( is_array( $callback ) && is_object( $callback[0] ) ) {
+	if ( is_object( $callback ) || ( is_array( $callback ) && is_object( $callback[0] ) ) ) {
 		_doing_it_wrong( __FUNCTION__, __( 'Only a static class method or function can be used in an uninstall hook.' ), '3.1.0' );
 		return;
 	}
