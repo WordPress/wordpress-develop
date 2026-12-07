@@ -90,6 +90,28 @@ test( 'starts E2E services and forwards the E2E port only for E2E startup', () =
 		]
 	);
 	assert.deepEqual(
+		localEnvUtils.get_startup_compose_args(
+			false,
+			localEnvUtils.get_startup_containers( false, false )
+		),
+		[ 'up', '--quiet-pull', '-d', 'wordpress-develop', 'cli' ]
+	);
+	assert.deepEqual(
+		localEnvUtils.get_startup_compose_args(
+			true,
+			localEnvUtils.get_startup_containers( true, true )
+		),
+		[
+			'up',
+			'--quiet-pull',
+			'wordpress-develop',
+			'wordpress-develop-e2e',
+			'cli',
+			'memcached',
+			'memcached-e2e',
+		]
+	);
+	assert.deepEqual(
 		localEnvUtils.get_forwarded_ports( false, '8889', '8890' ),
 		[ '8889' ]
 	);
