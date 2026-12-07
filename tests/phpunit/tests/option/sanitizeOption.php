@@ -94,7 +94,7 @@ class Tests_Option_SanitizeOption extends WP_UnitTestCase {
 				array( 'vimeo', 'youtube' ),
 				array( 'youtube', array( 'nested' ), 'vimeo', 'youtube', 'unknown', '' ),
 			),
-			'clearing all oEmbed provider choices' => array(
+			'clearing all oEmbed provider choices'       => array(
 				'disabled_oembed_providers',
 				array(),
 				array( '' ),
