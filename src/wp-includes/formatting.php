@@ -4998,6 +4998,12 @@ function sanitize_option( $option, $value ) {
 			}
 			break;
 
+		case 'disabled_oembed_providers':
+			$provider_ids = array_keys( WP_oEmbed::get_default_provider_names() );
+			$value        = is_array( $value ) ? array_filter( $value, 'is_string' ) : array();
+			$value        = array_values( array_intersect( $provider_ids, $value ) );
+			break;
+
 		case 'thumbnail_size_w':
 		case 'thumbnail_size_h':
 		case 'medium_size_w':
