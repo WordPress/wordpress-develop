@@ -24,10 +24,15 @@ try {
 }
 
 // Start the local-env containers.
-const containers = [ 'wordpress-develop', 'wordpress-develop-e2e', 'cli' ];
-if ( process.env.LOCAL_PHP_MEMCACHED === 'true' ) {
-	containers.push( 'memcached', 'memcached-e2e' );
-}
+const containers = local_env_utils.get_startup_containers(
+	isE2EStartup,
+	process.env.LOCAL_PHP_MEMCACHED === 'true'
+);
+const forwardedPorts = local_env_utils.get_forwarded_ports(
+	isE2EStartup,
+	process.env.LOCAL_PORT,
+	process.env.LOCAL_E2E_PORT
+);
 
 // `up` pulls any image that is missing, so it is re-attempted for the same reasons as `env:pull`.
 const up = local_env_utils.compose_with_retry( [ 'up', '--quiet-pull', '-d', ...containers ], 3 );
@@ -43,7 +48,7 @@ if ( up.status !== 0 ) {
 	process.exit( up.status ?? 1 );
 }
 
-// If Docker Toolbox is being used, forward both local site ports to the Docker VM.
+// If Docker Toolbox is being used, forward the ports required by this startup mode.
 if ( process.env.DOCKER_TOOLBOX_INSTALL_PATH ) {
 	// VBoxManage is added to the PATH on every platform except Windows.
 	const vboxmanage = process.env.VBOX_MSI_INSTALL_PATH ? `${ process.env.VBOX_MSI_INSTALL_PATH }/VBoxManage` : 'VBoxManage';
@@ -68,10 +73,10 @@ if ( process.env.DOCKER_TOOLBOX_INSTALL_PATH ) {
 		// Parse it down so `rule` only contains the data inside quotes, split by ','.
 		const rule = info.replace( /(^.*?"|"$)/, '' ).split( ',' );
 
-		// Delete rules that are using either port we need.
+		// Delete rules that are using a port we need.
 		if (
-			[ process.env.LOCAL_PORT, process.env.LOCAL_E2E_PORT ].includes( rule[ 3 ] ) ||
-			[ process.env.LOCAL_PORT, process.env.LOCAL_E2E_PORT ].includes( rule[ 5 ] )
+			forwardedPorts.includes( rule[ 3 ] ) ||
+			forwardedPorts.includes( rule[ 5 ] )
 		) {
 			spawnSync(
 				vboxmanage,
@@ -87,8 +92,8 @@ if ( process.env.DOCKER_TOOLBOX_INSTALL_PATH ) {
 		}
 	} );
 
-	// Add both port forwarding rules.
-	for ( const port of [ process.env.LOCAL_PORT, process.env.LOCAL_E2E_PORT ] ) {
+	// Add the port forwarding rules required by this startup mode.
+	for ( const port of forwardedPorts ) {
 		spawnSync(
 			vboxmanage,
 			[
