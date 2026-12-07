@@ -31,6 +31,13 @@ var Router = Backbone.Router.extend(/** @lends wp.media.view.MediaFrame.Manage.R
 
 	// Respond to the search route by filling the search field and triggering the input event.
 	search: function( query ) {
+		var params = new URLSearchParams( window.location.search );
+
+		// Backbone's :query also captures any query args after `search`, already decoded.
+		if ( params.has( 'search' ) ) {
+			query = params.get( 'search' );
+		}
+
 		jQuery( '#media-search-input' ).val( query ).trigger( 'input' );
 	},
 
