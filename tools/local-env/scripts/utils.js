@@ -108,6 +108,26 @@ const local_env_utils = {
 	},
 
 	/**
+	 * Gets the Docker Compose arguments for an ordinary or E2E startup.
+	 *
+	 * E2E startup stays attached so Playwright can wait for the web server and stop it after tests.
+	 *
+	 * @param {boolean}  isE2EStartup Whether the environment is starting for E2E tests.
+	 * @param {string[]} containers   Docker services to start.
+	 * @return {string[]} Docker Compose arguments.
+	 */
+	get_startup_compose_args: function( isE2EStartup, containers ) {
+		const args = [ 'up', '--quiet-pull' ];
+
+		if ( ! isE2EStartup ) {
+			args.push( '-d' );
+		}
+
+		args.push( ...containers );
+		return args;
+	},
+
+	/**
 	 * Gets the host ports that need forwarding for an environment startup.
 	 *
 	 * @param {boolean} isE2EStartup Whether the environment is starting for E2E tests.
