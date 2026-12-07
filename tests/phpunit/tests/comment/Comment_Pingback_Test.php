@@ -4,7 +4,7 @@
  * @group comment
  * @covers ::pingback
  */
-class Tests_Comment_Pingback extends WP_UnitTestCase {
+class Comment_Pingback_Test extends WP_UnitTestCase {
 
 	protected static $post_id;
 	protected $response = array();

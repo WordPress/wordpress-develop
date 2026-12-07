@@ -6,7 +6,7 @@
  *
  * @covers ::wp_comments_personal_data_exporter
  */
-class Tests_Comment_wpCommentsPersonalDataExporter extends WP_UnitTestCase {
+class Comment_WpCommentsPersonalDataExporter_Test extends WP_UnitTestCase {
 
 	protected static $post_id;
 

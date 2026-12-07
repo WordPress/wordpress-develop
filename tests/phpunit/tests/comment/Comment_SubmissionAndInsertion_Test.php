@@ -5,7 +5,7 @@
  *
  * @covers ::wp_handle_comment_submission
  */
-class Tests_Comment_wpHandleCommentSubmission extends WP_UnitTestCase {
+class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 
 	protected static $post;
 	protected static $author_id;

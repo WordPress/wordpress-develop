@@ -13,7 +13,7 @@
  *
  * @covers ::wp_strip_inline_note_markers
  */
-class Tests_Comment_StripInlineNoteMarkers extends WP_UnitTestCase {
+class Comment_WpStripInlineNoteMarkers_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65482
