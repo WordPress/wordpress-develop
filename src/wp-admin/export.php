@@ -202,7 +202,7 @@ function export_date_options( $post_type = 'post' ) {
 		wp_dropdown_categories(
 			array(
 				'show_option_none'  => __( 'All' ),
-				'option_none_value' => 0,
+				'option_none_value' => '0',
 			)
 		);
 		?>
