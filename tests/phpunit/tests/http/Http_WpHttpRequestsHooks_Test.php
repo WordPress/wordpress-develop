@@ -7,7 +7,7 @@
  * @covers WP_HTTP_Requests_Hooks
  * @covers WP_HTTP_Requests_Hooks::dispatch
  */
-class Tests_HTTP_wpHttpRequestsHooks extends WP_UnitTestCase {
+class Http_WpHttpRequestsHooks_Test extends WP_UnitTestCase {
 
 	/**
 	 * cURL handle passed into the http_api_curl action.

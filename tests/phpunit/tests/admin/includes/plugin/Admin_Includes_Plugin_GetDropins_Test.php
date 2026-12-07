@@ -9,7 +9,7 @@
  * @covers ::get_dropins
  * @covers ::_get_dropins
  */
-class Tests_Admin_Includes_Plugin_GetDropins extends WP_UnitTestCase {
+class Admin_Includes_Plugin_GetDropins_Test extends WP_UnitTestCase {
 
 	/**
 	 * Created test files to clean up in tear_down.
