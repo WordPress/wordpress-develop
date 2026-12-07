@@ -4129,7 +4129,7 @@ function wp_hoist_late_printed_styles(): void {
 	$printed_global_styles      = '';
 	$printed_late_styles        = '';
 
-	$capture_late_styles = static function () use ( &$printed_core_block_styles, &$printed_other_block_styles, &$printed_global_styles, &$printed_late_styles ) {
+	$capture_block_styles = static function () use ( &$printed_core_block_styles, &$printed_other_block_styles, &$printed_global_styles ) {
 		// Gather the styles related to on-demand block enqueues.
 		$all_core_block_style_handles  = array();
 		$all_other_block_style_handles = array();
@@ -4153,7 +4153,7 @@ function wp_hoist_late_printed_styles(): void {
 		if ( count( $enqueued_core_block_styles ) > 0 ) {
 			ob_start();
 			wp_styles()->do_items( $enqueued_core_block_styles );
-			$printed_core_block_styles = (string) ob_get_clean();
+			$printed_core_block_styles .= (string) ob_get_clean();
 		}
 
 		// Capture non-core block styles so they can get printed at the point where wp_enqueue_registered_block_scripts_and_styles() runs.
@@ -4161,15 +4161,26 @@ function wp_hoist_late_printed_styles(): void {
 		if ( count( $enqueued_other_block_styles ) > 0 ) {
 			ob_start();
 			wp_styles()->do_items( $enqueued_other_block_styles );
-			$printed_other_block_styles = (string) ob_get_clean();
+			$printed_other_block_styles .= (string) ob_get_clean();
 		}
 
 		// Capture the global-styles so that it can be printed at the point where wp_enqueue_global_styles() runs.
 		if ( wp_style_is( 'global-styles' ) ) {
 			ob_start();
 			wp_styles()->do_items( array( 'global-styles' ) );
-			$printed_global_styles = (string) ob_get_clean();
+			$printed_global_styles .= (string) ob_get_clean();
 		}
+	};
+
+	/*
+	 * Capture any block styles enqueued during `wp_head` (for example, via `get_the_excerpt()` before
+	 * `wp_print_styles()` runs at priority 8) so they are hoisted to their expected cascade position
+	 * instead of being printed after the theme stylesheet.
+	 */
+	add_action( 'wp_print_styles', $capture_block_styles, PHP_INT_MAX );
+
+	$capture_late_styles = static function () use ( $capture_block_styles, &$printed_late_styles ) {
+		$capture_block_styles();
 
 		/*
 		 * Print all remaining styles not related to blocks. This contains a subset of the logic from
