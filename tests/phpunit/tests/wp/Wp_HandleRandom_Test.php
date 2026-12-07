@@ -163,8 +163,21 @@ class Wp_HandleRandom_Test extends WP_UnitTestCase {
 	 */
 	protected function make_posts_sparse(): void {
 		// Bootstrap removes the default post at ID 1.
-		$this->assertNull( get_post( 1 ), 'The only sampled ID must be unoccupied.' );
+		$this->assertNull( get_post( 1 ), 'The retry sample ID must be unoccupied.' );
 		wp_cache_set( 'max_post_id', 1, 'random-content' );
+
+		// Vary the first sample across requests while the retries sample the same vacant ID.
+		add_action(
+			'pre_get_posts',
+			static function ( WP_Query $query ): void {
+				static $vacant_id = PHP_INT_MAX;
+
+				if ( wp_is_random_content_query( $query ) ) {
+					$query->set( 'random_sample_ids', array( $vacant_id-- ) );
+				}
+			},
+			30
+		);
 	}
 
 	/**
