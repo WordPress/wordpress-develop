@@ -864,7 +864,8 @@ function _wp_build_title_and_description_for_taxonomy_block_template( $taxonomy,
  * Recognizes `single-{post_type}`, `archive-{post_type}` and `taxonomy-{taxonomy}` slugs, but only where the
  * template hierarchy uses them: `page` uses the `page` template, `category` and `post_tag` use the `category`
  * and `tag` templates, and `archive-{post_type}` needs a post type with an archive. The title and description
- * match the ones the Site Editor gives these templates when it creates them.
+ * match the ones the Site Editor gives these templates when it creates them, including the slug it adds to
+ * the title when another post type or taxonomy has the same name.
  *
  * @since 7.3.0
  * @access private
@@ -890,9 +891,26 @@ function _wp_get_post_type_or_taxonomy_block_template_info( $slug ) {
 		}
 
 		$labels = get_taxonomy( $name )->labels;
+		$title  = ! empty( $labels->template_name ) ? $labels->template_name : $labels->singular_name;
+
+		if ( _wp_block_template_name_needs_slug( $name, $title, array_filter( get_taxonomies( array(), 'objects' ), 'is_taxonomy_viewable' ), true ) ) {
+			$title = ! empty( $labels->template_name )
+				? sprintf(
+					/* translators: 1: Template name, e.g. "Products by Category". 2: Taxonomy slug, e.g. "product_cat". */
+					_x( '%1$s (%2$s)', 'taxonomy template menu label' ),
+					$title,
+					$name
+				)
+				: sprintf(
+					/* translators: 1: Taxonomy name, e.g. "Category". 2: Taxonomy slug, e.g. "product_cat". */
+					_x( '%1$s (%2$s)', 'taxonomy menu label' ),
+					$title,
+					$name
+				);
+		}
 
 		return array(
-			'title'       => ! empty( $labels->template_name ) ? $labels->template_name : $labels->singular_name,
+			'title'       => $title,
 			'description' => sprintf(
 				/* translators: %s: Taxonomy name. */
 				__( 'Displays taxonomy: %s.' ),
@@ -908,17 +926,36 @@ function _wp_get_post_type_or_taxonomy_block_template_info( $slug ) {
 	$post_type_object = get_post_type_object( $name );
 	$labels           = $post_type_object->labels;
 
-	if ( 'archive' === $type ) {
-		if ( ! $post_type_object->has_archive ) {
-			return null;
-		}
+	if ( 'archive' === $type && ! $post_type_object->has_archive ) {
+		return null;
+	}
 
-		return array(
-			'title'       => sprintf(
+	// The Site Editor compares the names of all viewable post types except attachments.
+	$post_types = array_filter(
+		get_post_types( array(), 'objects' ),
+		static function ( $post_type ) {
+			return 'attachment' !== $post_type->name && is_post_type_viewable( $post_type );
+		}
+	);
+
+	if ( 'archive' === $type ) {
+		if ( _wp_block_template_name_needs_slug( $name, $labels->singular_name, $post_types, false ) ) {
+			$title = sprintf(
+				/* translators: 1: Post type name, e.g. "Post". 2: Post type slug, e.g. "book". */
+				__( 'Archive: %1$s (%2$s)' ),
+				$labels->singular_name,
+				$name
+			);
+		} else {
+			$title = sprintf(
 				/* translators: %s: Post type name. */
 				__( 'Archive: %s' ),
 				$labels->singular_name
-			),
+			);
+		}
+
+		return array(
+			'title'       => $title,
 			'description' => sprintf(
 				/* translators: %s: Post type name. */
 				__( 'Displays an archive with the latest posts of type: %s.' ),
@@ -927,11 +964,31 @@ function _wp_get_post_type_or_taxonomy_block_template_info( $slug ) {
 		);
 	}
 
-	$title = ! empty( $labels->template_name ) ? $labels->template_name : sprintf(
-		/* translators: %s: Post type name. */
-		__( 'Single item: %s' ),
-		$labels->singular_name
-	);
+	$template_name = ! empty( $labels->template_name ) ? $labels->template_name : $labels->singular_name;
+
+	if ( _wp_block_template_name_needs_slug( $name, $template_name, $post_types, true ) ) {
+		$title = ! empty( $labels->template_name )
+			? sprintf(
+				/* translators: 1: Template name, e.g. "Single item: Post". 2: Post type slug, e.g. "book". */
+				_x( '%1$s (%2$s)', 'post type menu label' ),
+				$labels->template_name,
+				$name
+			)
+			: sprintf(
+				/* translators: 1: Post type name, e.g. "Post". 2: Post type slug, e.g. "book". */
+				_x( 'Single item: %1$s (%2$s)', 'post type menu label' ),
+				$labels->singular_name,
+				$name
+			);
+	} elseif ( ! empty( $labels->template_name ) ) {
+		$title = $labels->template_name;
+	} else {
+		$title = sprintf(
+			/* translators: %s: Post type name. */
+			__( 'Single item: %s' ),
+			$labels->singular_name
+		);
+	}
 
 	return array(
 		'title'       => $title,
@@ -941,6 +998,39 @@ function _wp_get_post_type_or_taxonomy_block_template_info( $slug ) {
 			$labels->singular_name
 		),
 	);
+}
+
+/**
+ * Checks whether a post type or taxonomy name is shared by another post type or taxonomy.
+ *
+ * The Site Editor adds the slug to a template title in this case, so the templates can be told apart.
+ * Names are compared without regard to case, and a name equal to the slug never needs it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string                           $slug              Post type or taxonomy slug, e.g. book.
+ * @param string                           $name              Name of the post type or taxonomy to check.
+ * @param WP_Post_Type[]|WP_Taxonomy[] $objects           Post types or taxonomies to compare with, including this one.
+ * @param bool                             $use_template_name Whether to compare the `template_name` label,
+ *                                                            falling back to `singular_name`, instead of `singular_name`.
+ * @return bool Whether the slug needs to be added to the template title.
+ */
+function _wp_block_template_name_needs_slug( $slug, $name, $objects, $use_template_name ) {
+	$name = strtolower( $name );
+	if ( $name === $slug ) {
+		return false;
+	}
+
+	$count = 0;
+	foreach ( $objects as $object ) {
+		$other_name = $use_template_name && ! empty( $object->labels->template_name ) ? $object->labels->template_name : $object->labels->singular_name;
+		if ( strtolower( $other_name ) === $name ) {
+			++$count;
+		}
+	}
+
+	return $count > 1;
 }
 
 /**

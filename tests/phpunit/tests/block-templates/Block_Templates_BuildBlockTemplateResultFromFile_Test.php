@@ -44,7 +44,9 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 	 */
 	public function tear_down() {
 		unregister_taxonomy( 'genre' );
+		unregister_taxonomy( 'book_genre' );
 		unregister_post_type( 'book' );
+		unregister_post_type( 'novel' );
 
 		$registry = WP_Block_Type_Registry::get_instance();
 
@@ -366,6 +368,56 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 			'single page'             => array( 'single-page' ),
 			'archive without archive' => array( 'archive-post' ),
 			'category taxonomy'       => array( 'taxonomy-category' ),
+		);
+	}
+
+	/**
+	 * Tests that the slug is added to the title when another post type or taxonomy has the same name.
+	 */
+	public function test_should_add_slug_to_title_when_names_are_shared() {
+		register_post_type(
+			'novel',
+			array(
+				'public'      => true,
+				'has_archive' => true,
+				'labels'      => array(
+					'name'          => 'Books',
+					'singular_name' => 'Book',
+				),
+			)
+		);
+		register_taxonomy(
+			'book_genre',
+			'book',
+			array(
+				'public' => true,
+				'labels' => array(
+					'name'          => 'Genres',
+					'singular_name' => 'Genre',
+				),
+			)
+		);
+
+		$titles = array();
+		foreach ( array( 'single-book', 'archive-book', 'archive-novel', 'taxonomy-genre' ) as $slug ) {
+			$titles[ $slug ] = _build_block_template_result_from_file(
+				array(
+					'slug' => $slug,
+					'path' => DIR_TESTDATA . '/templates/template.html',
+				),
+				'wp_template'
+			)->title;
+		}
+
+		$this->assertSame(
+			array(
+				'single-book'    => 'Single item: Book (book)',
+				// A name equal to the slug, like "Book" for `book`, does not get the slug added.
+				'archive-book'   => 'Archive: Book',
+				'archive-novel'  => 'Archive: Book (novel)',
+				'taxonomy-genre' => 'Genre Archives (genre)',
+			),
+			$titles
 		);
 	}
 
