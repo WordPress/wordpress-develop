@@ -5,7 +5,7 @@
  *
  * @group comment
  */
-class Comment_GetCommentID_Test extends WP_UnitTestCase {
+class Comment_GetCommentId_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post fixture.
