@@ -5471,7 +5471,13 @@ function wp_ajax_health_check_site_status_result() {
 		wp_send_json_error();
 	}
 
-	set_transient( 'health-check-site-status-result', wp_json_encode( $_POST['counts'] ) );
+	$counts = array(
+		'good'        => isset( $_POST['counts']['good'] ) ? absint( $_POST['counts']['good'] ) : 0,
+		'recommended' => isset( $_POST['counts']['recommended'] ) ? absint( $_POST['counts']['recommended'] ) : 0,
+		'critical'    => isset( $_POST['counts']['critical'] ) ? absint( $_POST['counts']['critical'] ) : 0,
+	);
+
+	set_transient( 'health-check-site-status-result', wp_json_encode( $counts ) );
 
 	wp_send_json_success();
 }
