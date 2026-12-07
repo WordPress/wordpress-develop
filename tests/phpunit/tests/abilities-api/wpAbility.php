@@ -1829,12 +1829,13 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests wp_ability_validate_output filter receives WP_Error on validation failure.
+	 * Tests wp_ability_validate_output filter receives execution context on validation failure.
 	 *
 	 * @ticket 64311
 	 */
 	public function test_validate_output_filter_receives_error_on_invalid_output() {
-		$error_code = null;
+		$received_error   = null;
+		$received_message = null;
 
 		$args = array_merge(
 			self::$test_ability_properties,
@@ -1851,45 +1852,10 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 
 		add_filter(
 			'wp_ability_validate_output',
-			static function ( $is_valid ) use ( &$error_code ) {
-				if ( is_wp_error( $is_valid ) ) {
-					$error_code = $is_valid->get_error_code();
-				}
+			static function ( $is_valid ) use ( &$received_error, &$received_message ) {
+				$received_error   = $is_valid;
+				$received_message = $is_valid->get_error_message();
 				return $is_valid;
-			},
-			10,
-			1
-		);
-
-		$ability = new WP_Ability( self::$test_ability_name, $args );
-		$ability->execute();
-
-		$this->assertSame( 'ability_invalid_output', $error_code );
-	}
-
-	/**
-	 * Tests wp_ability_validate_output filter can replace error with custom error.
-	 *
-	 * @ticket 64311
-	 */
-	public function test_validate_output_filter_replaces_error_with_custom() {
-		$args = array_merge(
-			self::$test_ability_properties,
-			array(
-				'output_schema'    => array(
-					'type'        => 'string',
-					'description' => 'The result string.',
-				),
-				'execute_callback' => static function (): int {
-					return 42;
-				},
-			)
-		);
-
-		add_filter(
-			'wp_ability_validate_output',
-			static function () {
-				return new WP_Error( 'custom_output_error', 'Custom output message.' );
 			},
 			10,
 			1
@@ -1898,8 +1864,32 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		$ability = new WP_Ability( self::$test_ability_name, $args );
 		$result  = $ability->execute();
 
-		$this->assertWPError( $result );
-		$this->assertSame( 'custom_output_error', $result->get_error_code() );
+		$this->assertWPError( $received_error );
+		$this->assertSame( 'ability_output_schema_mismatch', $received_error->get_error_code() );
+		$this->assertSame( 'Ability "test/calculator" returned a result that failed validation. Reason: output is not of type string.', $received_message );
+		$this->assertSame( $received_error, $result );
+	}
+
+	/**
+	 * Custom output errors are returned unchanged.
+	 *
+	 * @ticket 64311
+	 */
+	public function test_validate_output_filter_replaces_error_with_custom() {
+		$original = new WP_Error( 'custom_output_error', 'Rejected.', array( 'status' => 422 ) );
+		add_filter(
+			'wp_ability_validate_output',
+			static function () use ( $original ) {
+				return $original;
+			}
+		);
+
+		$args                          = self::$test_ability_properties;
+		$args['output_schema']['type'] = 'string';
+		$ability                       = new WP_Ability( self::$test_ability_name, $args );
+		$result                        = $ability->execute();
+
+		$this->assertSame( $original, $result );
 	}
 
 	/**
@@ -2362,7 +2352,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 	public static function data_input_coercion(): array {
 		return array_intersect_key(
 			self::data_input_is_coerced(),
-			array_flip( array( 'integer number', 'stdClass object input', 'default', 'text-field format' ) )
+			array_flip( array( 'integer number', 'stdClass object input', 'default', 'text-field format', 'top-level string unchanged' ) )
 		);
 	}
 
@@ -2420,14 +2410,18 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $ability->execute( $input ) );
 		$this->assertSame( $input, $seen['invoked'] );
-		$this->assertSame( empty( $schema ) ? array() : array( $normalized ), $seen['validation'], 'Validate the normalized input exactly once.' );
+		$expected_validation = array( $normalized );
+		if ( $expected !== $normalized ) {
+			$expected_validation[] = $expected;
+		}
+		$this->assertSame( $expected_validation, $seen['validation'], 'Validate normalized input, then sanitized input only when it changes.' );
 		$this->assertSame( $expected, $seen['permission'] );
 		$this->assertSame( $expected, $seen['before'] );
 		$this->assertSame( $expected, $seen['execute'] );
 	}
 
 	/**
-	 * Provides top-level and nested collisions introduced by sanitization.
+	 * Provides input that sanitization rejects or makes invalid.
 	 *
 	 * @return array
 	 */
@@ -2449,16 +2443,43 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 			'ids'  => '1,01',
 		);
 
+		$text = array(
+			'type'       => 'object',
+			'properties' => array(
+				'title' => array(
+					'type'      => 'string',
+					'format'    => 'text-field',
+					'minLength' => 1,
+				),
+			),
+		);
+
 		return array(
-			'top-level array' => array( $unique, array( '1', '01' ), 'input' ),
-			'nested object'   => array( $object, $input, 'input[ids]' ),
-			'object in list'  => array(
+			'top-level array'                => array( $unique, array( '1', '01' ), 'input has duplicate items.' ),
+			'nested object'                  => array( $object, $input, 'input[ids] has duplicate items.' ),
+			'object in list'                 => array(
 				array(
 					'type'  => 'array',
 					'items' => $object,
 				),
 				array( $input ),
-				'input[0][ids]',
+				'input[0][ids] has duplicate items.',
+			),
+			'whitespace below minLength'     => array( $text, array( 'title' => '   ' ), 'input[title] must be at least 1 character long.' ),
+			'markup below minLength'         => array( $text, array( 'title' => '<b></b>' ), 'input[title] must be at least 1 character long.' ),
+			// An out-of-range numeric string is cast to `PHP_INT_MAX`, which is not a multiple of 10.
+			'integer cast breaks multipleOf' => array(
+				array(
+					'type'       => 'object',
+					'properties' => array(
+						'count' => array(
+							'type'       => 'integer',
+							'multipleOf' => 10,
+						),
+					),
+				),
+				array( 'count' => '1e19' ),
+				'input[count] must be a multiple of 10.',
 			),
 		);
 	}
@@ -2469,11 +2490,11 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 	 * @ticket 66383
 	 * @dataProvider data_input_sanitization_errors
 	 *
-	 * @param array  $schema Input schema.
-	 * @param mixed  $input  Input accepted by validation but rejected by sanitization.
-	 * @param string $path   Path of the duplicate items in the error message.
+	 * @param array  $schema  Input schema.
+	 * @param mixed  $input   Input accepted by validation but rejected by sanitization.
+	 * @param string $message Expected error message fragment.
 	 */
-	public function test_input_sanitization_errors( array $schema, $input, string $path ): void {
+	public function test_input_sanitization_errors( array $schema, $input, string $message ): void {
 		$args                 = self::$test_ability_properties;
 		$args['input_schema'] = $schema;
 		$unexpected_callback  = function () {
@@ -2491,8 +2512,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		$error = $ability->prepare_input( $input );
 		$this->assertWPError( $error );
 		$this->assertSame( 'ability_invalid_input', $error->get_error_code() );
-		$this->assertStringContainsString( $path . ' has duplicate items.', $error->get_error_message() );
-		// Keep assertEquals() because the objects are intentionally compared by value.
+		$this->assertStringContainsString( $message, $error->get_error_message() );
 		$this->assertEquals( $error, $ability->execute( $input ), 'Execution should propagate the sanitization error.' );
 	}
 
@@ -2549,6 +2569,30 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		);
 		remove_filter( 'wp_ability_validate_input', '__return_true' );
 		$this->assertSame( array( array( 'count' => 10 ) ), $seen );
+	}
+
+	/**
+	 * Validation filters can reject the sanitized value before callbacks receive it.
+	 *
+	 * @ticket 66665
+	 */
+	public function test_validation_filter_can_reject_sanitized_input(): void {
+		$args                 = self::$test_ability_properties;
+		$args['input_schema'] = array( 'type' => 'integer' );
+		$ability              = new WP_Ability( self::$test_ability_name, $args );
+		$error                = new WP_Error( 'sanitized_input_rejected' );
+		$seen                 = array();
+		$validate             = static function ( $valid, $input ) use ( &$seen, $error ) {
+			$seen[] = $input;
+			return is_int( $input ) ? $error : $valid;
+		};
+
+		add_filter( 'wp_ability_validate_input', $validate, 10, 2 );
+		$result = $ability->execute( '2' );
+		remove_filter( 'wp_ability_validate_input', $validate );
+
+		$this->assertSame( array( '2', 2 ), $seen, 'The filter should receive both raw and sanitized input.' );
+		$this->assertSame( $error, $result, 'Execution should propagate the filter rejection unchanged.' );
 	}
 
 	/**
@@ -2863,5 +2907,41 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		$ability = $this->create_custom_class_ability( $this->get_properties_with_required_capabilities( array( 'manage_options' ) ) );
 
 		$this->assertTrue( $ability->check_permissions() );
+	}
+
+	/**
+	 * A filter rejection includes retry guidance unless the ability is explicitly read-only.
+	 *
+	 * @ticket 66433
+	 * @dataProvider data_output_retry_guidance
+	 *
+	 * @param bool|null $is_readonly The normalized read-only annotation.
+	 * @param string    $expected    Expected error message.
+	 */
+	public function test_output_retry_guidance( $is_readonly, $expected ) {
+		add_filter( 'wp_ability_validate_output', '__return_false' );
+		$args                                    = self::$test_ability_properties;
+		$args['meta']['annotations']['readonly'] = $is_readonly;
+		$ability                                 = new WP_Ability( self::$test_ability_name, $args );
+
+		$result = $ability->execute();
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'ability_output_rejected', $result->get_error_code() );
+		$this->assertSame( $expected, $result->get_error_message() );
+	}
+
+	/**
+	 * @return array[] Read-only annotations and their expected messages.
+	 */
+	public static function data_output_retry_guidance() {
+		$readonly_message = 'Ability "test/calculator" returned a result that failed validation. Reason: Not specified.';
+		$write_message    = 'Ability "test/calculator" ran, but its result failed validation. The requested action may already have taken effect. Check the outcome before retrying. Reason: Not specified.';
+
+		return array(
+			'read-only'     => array( true, $readonly_message ),
+			'not read-only' => array( false, $write_message ),
+			'default'       => array( null, $write_message ),
+		);
 	}
 }

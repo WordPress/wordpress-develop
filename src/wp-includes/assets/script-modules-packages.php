@@ -10,7 +10,7 @@
 			'wp-data',
 			'wp-i18n'
 		),
-		'version' => '9448bb3053516a39086d'
+		'version' => '7b7f8864674e8ec61abe'
 	),
 	'block-editor/utils/fit-text-frontend.js' => array(
 		'dependencies' => array(
@@ -349,7 +349,7 @@
 				'import' => 'static'
 			)
 		),
-		'version' => '2aa2fe44937a04cb98c7'
+		'version' => '0abf6b4e5634a4cf917b'
 	),
 	'core-fields/root_site.js' => array(
 		'dependencies' => array(
@@ -466,7 +466,7 @@
 		'dependencies' => array(
 			
 		),
-		'version' => 'b2185b9b3c06dcd1869d'
+		'version' => '0c838873c424e941c437'
 	),
 	'interactivity-router/full-page.js' => array(
 		'dependencies' => array(
@@ -494,7 +494,7 @@
 				'import' => 'static'
 			)
 		),
-		'version' => 'c0110eac0afb41d3f204'
+		'version' => '4555574d1243e79178f5'
 	),
 	'latex-to-mathml/index.js' => array(
 		'dependencies' => array(
@@ -614,6 +614,6 @@
 				'import' => 'dynamic'
 			)
 		),
-		'version' => '5c1018436ffde73ed4a7'
+		'version' => 'c3870fcc69c912a5f83c'
 	)
 );
