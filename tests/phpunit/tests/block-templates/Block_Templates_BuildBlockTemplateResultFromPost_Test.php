@@ -384,6 +384,8 @@ class Block_Templates_BuildBlockTemplateResultFromPost_Test extends WP_Block_Tem
 
 	/**
 	 * Tests that a `single-post` template saved with its slug as the title gets a title and is not custom.
+	 *
+	 * @ticket 66951
 	 */
 	public function test_should_build_post_type_hierarchy_template() {
 		$template_post = self::factory()->post->create_and_get(

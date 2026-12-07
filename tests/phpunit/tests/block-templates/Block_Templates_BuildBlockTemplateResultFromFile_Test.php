@@ -305,6 +305,8 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 	/**
 	 * Tests that per-type template hierarchy files are not custom templates.
 	 *
+	 * @ticket 66951
+	 *
 	 * @dataProvider data_should_recognize_post_type_and_taxonomy_hierarchy_templates
 	 *
 	 * @param string $slug        Template slug.
@@ -341,6 +343,8 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 	/**
 	 * Tests that slugs the template hierarchy does not use stay custom templates.
 	 *
+	 * @ticket 66951
+	 *
 	 * @dataProvider data_should_not_recognize_other_templates_as_hierarchy_templates
 	 *
 	 * @param string $slug Template slug.
@@ -373,6 +377,8 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 
 	/**
 	 * Tests that the slug is added to a title shared with another post type or taxonomy.
+	 *
+	 * @ticket 66951
 	 */
 	public function test_should_add_slug_to_title_when_names_are_shared() {
 		register_post_type(
@@ -423,6 +429,8 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 
 	/**
 	 * Tests that a theme.json custom template stays custom.
+	 *
+	 * @ticket 66951
 	 */
 	public function test_should_keep_theme_json_custom_template_with_hierarchy_slug_custom() {
 		$template = _build_block_template_result_from_file(
