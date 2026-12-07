@@ -3170,7 +3170,7 @@ function rest_preload_api_request( $memo, $path ) {
 			);
 		} else {
 			$memo[ $path ] = array(
-				'body'    => $data,
+				'body'    => _rest_convert_response_empty_objects( $data, $response, $server ),
 				'headers' => $response->headers,
 			);
 		}
@@ -3199,6 +3199,144 @@ function rest_parse_embed_param( $embed ) {
 	}
 
 	return $rels;
+}
+
+/**
+ * Converts empty arrays to objects where the schema expects an object.
+ *
+ * PHP encodes an empty array as a JSON array. This ensures fields with an
+ * "object" type in the schema are encoded as `{}` instead of `[]`.
+ *
+ * @since 7.3.0
+ *
+ * @param mixed $data   The data to convert.
+ * @param array $schema The schema for the data.
+ * @return mixed The converted data.
+ */
+function rest_convert_empty_objects_by_schema( $data, $schema ) {
+	if ( ! is_array( $data ) ) {
+		return $data;
+	}
+
+	if ( isset( $schema['type'] ) ) {
+		$type = (array) $schema['type'];
+	} elseif ( isset( $schema['properties'] ) ) {
+		$type = array( 'object' ); // Back compat if a developer accidentally omitted the type.
+	} else {
+		return $data;
+	}
+
+	$is_array_type  = in_array( 'array', $type, true );
+	$is_object_type = in_array( 'object', $type, true );
+
+	// When both types are allowed, an empty array is valid as is.
+	if ( $is_array_type && $is_object_type ) {
+		if ( array() === $data ) {
+			return $data;
+		}
+
+		$is_object_type = ! array_is_list( $data );
+		$is_array_type  = ! $is_object_type;
+	}
+
+	if ( $is_object_type ) {
+		if ( array() === $data ) {
+			return (object) array();
+		}
+
+		foreach ( $data as $key => $value ) {
+			if ( isset( $schema['properties'][ $key ] ) ) {
+				$property_schema = $schema['properties'][ $key ];
+			} else {
+				$property_schema = rest_find_matching_pattern_property_schema( $key, $schema );
+
+				if ( null === $property_schema && isset( $schema['additionalProperties'] ) && is_array( $schema['additionalProperties'] ) ) {
+					$property_schema = $schema['additionalProperties'];
+				}
+			}
+
+			if ( null !== $property_schema ) {
+				$data[ $key ] = rest_convert_empty_objects_by_schema( $value, $property_schema );
+			}
+		}
+	} elseif ( $is_array_type && isset( $schema['items'] ) ) {
+		foreach ( $data as $key => $value ) {
+			$data[ $key ] = rest_convert_empty_objects_by_schema( $value, $schema['items'] );
+		}
+	}
+
+	return $data;
+}
+
+/**
+ * Converts empty arrays to objects in response data, using the schema of the matched route.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed            $data     Response data, as returned by WP_REST_Server::response_to_data().
+ * @param WP_HTTP_Response $response The response the data came from.
+ * @param WP_REST_Server   $server   Server instance.
+ * @return mixed The converted data.
+ */
+function _rest_convert_response_empty_objects( $data, $response, $server ) {
+	// An empty top-level array is an empty collection, keep it as is.
+	if ( empty( $data ) || ! is_array( $data ) || ! $response instanceof WP_REST_Response ) {
+		return $data;
+	}
+
+	// Error data does not follow the route schema.
+	if ( $response->is_error() ) {
+		return $data;
+	}
+
+	$route = $response->get_matched_route();
+	if ( ! $route ) {
+		return $data;
+	}
+
+	// Avoid building the schema when there is nothing to convert.
+	$has_empty_array = static function ( $value, $depth = 0 ) use ( &$has_empty_array ) {
+		// Same limit as the default JSON encoding depth, also stops on recursive data.
+		if ( $depth >= 512 ) {
+			return false;
+		}
+
+		foreach ( $value as $child ) {
+			if ( array() === $child || ( is_array( $child ) && $has_empty_array( $child, $depth + 1 ) ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	};
+
+	if ( ! $has_empty_array( $data ) ) {
+		return $data;
+	}
+
+	$options = $server->get_route_options( $route );
+	if ( empty( $options['schema'] ) || ! is_callable( $options['schema'] ) ) {
+		return $data;
+	}
+
+	$schema = call_user_func( $options['schema'] );
+	if ( ! is_array( $schema ) ) {
+		return $data;
+	}
+
+	$type = isset( $schema['type'] ) ? (array) $schema['type'] : array();
+
+	// Collection routes share the item schema, so apply it to each item.
+	if ( array_is_list( $data ) && ! in_array( 'array', $type, true ) ) {
+		foreach ( $data as $index => $item ) {
+			$data[ $index ] = rest_convert_empty_objects_by_schema( $item, $schema );
+		}
+
+		return $data;
+	}
+
+	return rest_convert_empty_objects_by_schema( $data, $schema );
 }
 
 /**
