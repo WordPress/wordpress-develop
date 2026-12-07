@@ -3,7 +3,7 @@
 /**
  * @group taxonomy
  */
-class Tests_Term_termCount extends WP_UnitTestCase {
+class Term_TermCounts_Test extends WP_UnitTestCase {
 
 	/**
 	 * Term ID for testing attachment counts.

@@ -6,7 +6,7 @@
  *
  * @group functions
  */
-class Tests_Functions_UnderscoreReturn extends WP_UnitTestCase {
+class Functions_UnderscoreReturn_Test extends WP_UnitTestCase {
 
 	/**
 	 * @covers ::__return_true
