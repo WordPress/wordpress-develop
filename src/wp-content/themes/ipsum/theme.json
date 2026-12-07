@@ -188,7 +188,7 @@
 							]
 						}
 					],
-					"fontFamily": "\"Inter\", sans-serif",
+					"fontFamily": "\"Inter\", \"Inter Fallback\", sans-serif",
 					"name": "Inter",
 					"slug": "inter"
 				},

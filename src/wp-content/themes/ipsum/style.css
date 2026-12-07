@@ -29,6 +29,26 @@ Tags: one-column, featured-images, full-site-editing, block-patterns, rtl-langua
 	}
 }
 
+/*
+ * Inter fallback
+ *
+ * Until Inter loads, text is shown in a local sans-serif font that is
+ * narrower, so paragraphs can rewrap and move the content below them when
+ * Inter replaces it. This face scales Arial (or the metric-compatible
+ * Helvetica and Liberation Sans) to Inter's width and vertical metrics at
+ * the body font size, so the text keeps its line breaks when Inter loads.
+ * theme.json cannot output `local()` sources or metric overrides.
+ * See https://core.trac.wordpress.org/ticket/66935.
+ */
+@font-face {
+	font-family: "Inter Fallback";
+	src: local("Arial"), local("ArialMT"), local("Helvetica"), local("Liberation Sans");
+	size-adjust: 105.36%;
+	ascent-override: 91.95%;
+	descent-override: 22.89%;
+	line-gap-override: 0%;
+}
+
 /* Font smoothing */
 body {
 	text-rendering: geometricprecision;
