@@ -5867,6 +5867,58 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 		$this->assertEqualSetsWithIndex( $expected, $actual );
 	}
 
+	public function test_export_data_flattens_spacing_scale() {
+		$theme = new WP_Theme_JSON(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'spacing' => array(
+						'spacingScale' => array(
+							'operator'   => '+',
+							'increment'  => 16,
+							'steps'      => 0,
+							'mediumStep' => 32,
+							'unit'       => 'px',
+						),
+					),
+				),
+			)
+		);
+		$user  = new WP_Theme_JSON(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'spacing' => array(
+						'spacingScale' => array(
+							'mediumStep' => 24,
+						),
+					),
+				),
+			),
+			'custom'
+		);
+
+		$theme->merge( $user );
+		$actual   = $theme->get_data();
+		$expected = array(
+			'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+			'settings' => array(
+				'spacing' => array(
+					'spacingScale' => array(
+						'operator'   => '+',
+						'increment'  => 16,
+						'steps'      => 0,
+						'mediumStep' => 24,
+						'unit'       => 'px',
+					),
+					'spacingSizes' => array(),
+				),
+			),
+		);
+
+		$this->assertEqualSetsWithIndex( $expected, $actual );
+	}
+
 	/**
 	 * @ticket 55505
 	 */
