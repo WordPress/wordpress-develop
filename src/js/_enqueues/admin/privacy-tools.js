@@ -373,11 +373,11 @@ jQuery( function( $ ) {
 		var $parent,
 			range,
 			$target = $( event.target ),
-			copiedNotice = $target.siblings( '.success' );
+			copiedNotice = $target.closest( 'button.privacy-text-copy' ).siblings( '.success' );
 
 		clearTimeout( copiedNoticeTimeout );
 
-		if ( $target.is( 'button.privacy-text-copy' ) ) {
+		if ( $target.closest( 'button.privacy-text-copy' ).length ) {
 			$parent = $target.closest( '.privacy-settings-accordion-panel' );
 
 			if ( $parent.length ) {
