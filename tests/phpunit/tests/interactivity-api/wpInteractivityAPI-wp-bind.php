@@ -1060,16 +1060,16 @@ class Tests_WP_Interactivity_API_WP_Bind extends WP_UnitTestCase {
 	/**
 	 * Data provider for directive bindings.
 	 *
-	 * @return array<non-empty-string, array{ attribute: non-empty-string }> Data provider.
+	 * @return array<non-empty-string, array{ non-empty-string }> Data provider.
 	 */
 	public static function data_wp_bind_removes_directive_bindings(): array {
 		return array(
-			'interactive directive'                     => array( 'attribute' => 'data-wp-bind--data-wp-interactive' ),
-			'context directive'                         => array( 'attribute' => 'data-wp-bind--data-wp-context' ),
-			'text directive'                            => array( 'attribute' => 'data-wp-bind--data-wp-text' ),
-			'bind directive'                            => array( 'attribute' => 'data-wp-bind--data-wp-bind--id' ),
-			'context directive with an empty unique ID' => array( 'attribute' => 'data-wp-bind--data-wp-context---' ),
-			'context directive with a unique ID'        => array( 'attribute' => 'data-wp-bind--data-wp-context---unique-id' ),
+			'interactive directive'                     => array( 'data-wp-bind--data-wp-interactive' ),
+			'context directive'                         => array( 'data-wp-bind--data-wp-context' ),
+			'text directive'                            => array( 'data-wp-bind--data-wp-text' ),
+			'bind directive'                            => array( 'data-wp-bind--data-wp-bind--id' ),
+			'context directive with an empty unique ID' => array( 'data-wp-bind--data-wp-context---' ),
+			'context directive with a unique ID'        => array( 'data-wp-bind--data-wp-context---unique-id' ),
 		);
 	}
 }
