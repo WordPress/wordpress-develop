@@ -256,6 +256,52 @@ class Tests_Functions_Anonymization extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that wp_privacy_anonymize_ip() returns '::' for malformed IPv6 addresses
+	 * that contain only valid IPv6 characters without throwing a TypeError.
+	 *
+	 * @dataProvider data_wp_privacy_anonymize_ip_malformed_ipv6
+	 *
+	 * @ticket 63437
+	 * @requires function inet_ntop
+	 * @requires function inet_pton
+	 *
+	 * @covers ::wp_privacy_anonymize_ip
+	 *
+	 * @param string $raw_ip Malformed IPv6 address.
+	 */
+	public function test_wp_privacy_anonymize_ip_with_malformed_ipv6( $raw_ip ) {
+		$this->assertSame(
+			'::',
+			wp_privacy_anonymize_ip( $raw_ip ),
+			'Malformed IPv6 address should return "::" when $ipv6_fallback is false.'
+		);
+
+		$this->assertSame(
+			'::',
+			wp_privacy_anonymize_ip( $raw_ip, true ),
+			'Malformed IPv6 address should return "::" when $ipv6_fallback is true.'
+		);
+	}
+
+	/**
+	 * Data provider for `test_wp_privacy_anonymize_ip_with_malformed_ipv6()`.
+	 *
+	 * @return array[]
+	 */
+	public static function data_wp_privacy_anonymize_ip_malformed_ipv6() {
+		return array(
+			'too many groups with double colon'    => array( '2001:db8::1:2:3:4:5:6:7' ),
+			'multiple double colons'               => array( '1::2::3' ),
+			'triple colon'                         => array( ':::' ),
+			'group exceeding four hex digits'      => array( '2001:db8:12345::1' ),
+			'too many groups without double colon' => array( '1:2:3:4:5:6:7:8:9' ),
+			'reversed brackets'                    => array( ']2001:db8::1[' ),
+			'malformed IPv6 with port'             => array( '[2001:db8::1:2:3:4:5:6:7]:8080' ),
+			'malformed IPv6 with scope'            => array( '2001:db8::1:2:3:4:5:6:7%eth0' ),
+		);
+	}
+
+	/**
 	 * Tests email anonymization of `wp_privacy_anonymize_data()`.
 	 */
 	public function test_anonymize_email() {
