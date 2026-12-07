@@ -6,7 +6,7 @@
  *
  * @group customize
  */
-class Customize_WpCustomizeCustomCSSSetting_Test extends WP_UnitTestCase {
+class Customize_WpCustomizeCustomCssSetting_Test extends WP_UnitTestCase {
 
 	/**
 	 * Instance of WP_Customize_Manager which is reset for each test.
