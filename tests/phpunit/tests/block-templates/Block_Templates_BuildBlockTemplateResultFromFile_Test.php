@@ -8,11 +8,44 @@ require_once __DIR__ . '/base.php';
  */
 class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Templates_UnitTestCase {
 	/**
+	 * Set up each test method.
+	 */
+	public function set_up() {
+		parent::set_up();
+
+		register_post_type(
+			'book',
+			array(
+				'public'      => true,
+				'has_archive' => true,
+				'labels'      => array(
+					'name'          => 'Books',
+					'singular_name' => 'Book',
+				),
+			)
+		);
+		register_taxonomy(
+			'genre',
+			'book',
+			array(
+				'public' => true,
+				'labels' => array(
+					'name'          => 'Genres',
+					'singular_name' => 'Genre',
+				),
+			)
+		);
+	}
+
+	/**
 	 * Tear down each test method.
 	 *
 	 * @since 6.7.0
 	 */
 	public function tear_down() {
+		unregister_taxonomy( 'genre' );
+		unregister_post_type( 'book' );
+
 		$registry = WP_Block_Type_Registry::get_instance();
 
 		if ( $registry->is_registered( 'tests/my-block' ) ) {
@@ -265,5 +298,92 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 			'wp_template_part'
 		);
 		$this->assertStringEndsWith( '<!-- wp:tests/my-block /-->', $template_part->content );
+	}
+
+	/**
+	 * Tests that template hierarchy files for a single post type or taxonomy are not custom templates.
+	 *
+	 * @dataProvider data_should_recognize_post_type_and_taxonomy_hierarchy_templates
+	 *
+	 * @param string $slug        Template slug.
+	 * @param string $title       Expected title.
+	 * @param string $description Expected description.
+	 */
+	public function test_should_recognize_post_type_and_taxonomy_hierarchy_templates( $slug, $title, $description ) {
+		$template = _build_block_template_result_from_file(
+			array(
+				'slug' => $slug,
+				'path' => DIR_TESTDATA . '/templates/template.html',
+			),
+			'wp_template'
+		);
+
+		$this->assertFalse( $template->is_custom, 'The template should not be a custom template.' );
+		$this->assertSame( $title, $template->title, 'The template title does not match.' );
+		$this->assertSame( $description, $template->description, 'The template description does not match.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_should_recognize_post_type_and_taxonomy_hierarchy_templates() {
+		return array(
+			'single post'     => array( 'single-post', 'Single item: Post', 'Displays a single item: Post.' ),
+			'CPT archive'     => array( 'archive-book', 'Archive: Book', 'Displays an archive with the latest posts of type: Book.' ),
+			'custom taxonomy' => array( 'taxonomy-genre', 'Genre Archives', 'Displays taxonomy: Genre.' ),
+		);
+	}
+
+	/**
+	 * Tests that slugs the template hierarchy does not use for a single post type or taxonomy stay custom templates.
+	 *
+	 * @dataProvider data_should_not_recognize_other_templates_as_hierarchy_templates
+	 *
+	 * @param string $slug Template slug.
+	 */
+	public function test_should_not_recognize_other_templates_as_hierarchy_templates( $slug ) {
+		$template = _build_block_template_result_from_file(
+			array(
+				'slug' => $slug,
+				'path' => DIR_TESTDATA . '/templates/template.html',
+			),
+			'wp_template'
+		);
+
+		$this->assertTrue( $template->is_custom, 'The template should be a custom template.' );
+		$this->assertSame( $slug, $template->title, 'The template title should be its slug.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_should_not_recognize_other_templates_as_hierarchy_templates() {
+		return array(
+			'single page'             => array( 'single-page' ),
+			'archive without archive' => array( 'archive-post' ),
+			'category taxonomy'       => array( 'taxonomy-category' ),
+		);
+	}
+
+	/**
+	 * Tests that a template declared in `customTemplates` in theme.json stays a custom template.
+	 */
+	public function test_should_keep_theme_json_custom_template_with_hierarchy_slug_custom() {
+		$template = _build_block_template_result_from_file(
+			array(
+				'slug'      => 'single-book',
+				'title'     => 'Featured Book',
+				'postTypes' => array( 'book' ),
+				'path'      => DIR_TESTDATA . '/templates/template.html',
+			),
+			'wp_template'
+		);
+
+		$this->assertTrue( $template->is_custom, 'The template should be a custom template.' );
+		$this->assertSame( 'Featured Book', $template->title, 'The template title should come from theme.json.' );
 	}
 }

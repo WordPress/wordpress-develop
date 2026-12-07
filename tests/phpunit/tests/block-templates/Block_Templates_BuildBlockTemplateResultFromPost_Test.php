@@ -381,4 +381,33 @@ class Block_Templates_BuildBlockTemplateResultFromPost_Test extends WP_Block_Tem
 		);
 		$this->assertStringNotContainsString( '<!-- wp:tests/ignored /-->', $template_part->content );
 	}
+
+	/**
+	 * Tests that a saved template hierarchy template for a single post type, such as an edited theme file
+	 * saved with its slug as the title, is not a custom template and gets a title and description.
+	 */
+	public function test_should_build_post_type_hierarchy_template() {
+		$template_post = self::factory()->post->create_and_get(
+			array(
+				'post_type'    => 'wp_template',
+				'post_name'    => 'single-post',
+				'post_title'   => 'single-post',
+				'post_content' => 'Content',
+				'post_excerpt' => '',
+				'tax_input'    => array(
+					'wp_theme' => array(
+						self::TEST_THEME,
+					),
+				),
+			)
+		);
+		wp_set_post_terms( $template_post->ID, self::TEST_THEME, 'wp_theme' );
+
+		$template = _build_block_template_result_from_post( $template_post );
+
+		$this->assertNotWPError( $template, 'Building the template should not return an error.' );
+		$this->assertFalse( $template->is_custom, 'The template should not be a custom template.' );
+		$this->assertSame( 'Single item: Post', $template->title, 'The template title does not match.' );
+		$this->assertSame( 'Displays a single item: Post.', $template->description, 'The template description does not match.' );
+	}
 }
