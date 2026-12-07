@@ -303,7 +303,7 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 	}
 
 	/**
-	 * Tests that template hierarchy files for a single post type or taxonomy are not custom templates.
+	 * Tests that per-type template hierarchy files are not custom templates.
 	 *
 	 * @dataProvider data_should_recognize_post_type_and_taxonomy_hierarchy_templates
 	 *
@@ -339,7 +339,7 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 	}
 
 	/**
-	 * Tests that slugs the template hierarchy does not use for a single post type or taxonomy stay custom templates.
+	 * Tests that slugs the template hierarchy does not use stay custom templates.
 	 *
 	 * @dataProvider data_should_not_recognize_other_templates_as_hierarchy_templates
 	 *
@@ -372,7 +372,7 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 	}
 
 	/**
-	 * Tests that the slug is added to the title when another post type or taxonomy has the same name.
+	 * Tests that the slug is added to a title shared with another post type or taxonomy.
 	 */
 	public function test_should_add_slug_to_title_when_names_are_shared() {
 		register_post_type(
@@ -412,7 +412,7 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 		$this->assertSame(
 			array(
 				'single-book'    => 'Single item: Book (book)',
-				// A name equal to the slug, like "Book" for `book`, does not get the slug added.
+				// "Book" equals the slug `book`, so no slug is added.
 				'archive-book'   => 'Archive: Book',
 				'archive-novel'  => 'Archive: Book (novel)',
 				'taxonomy-genre' => 'Genre Archives (genre)',
@@ -422,7 +422,7 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 	}
 
 	/**
-	 * Tests that a template declared in `customTemplates` in theme.json stays a custom template.
+	 * Tests that a theme.json custom template stays custom.
 	 */
 	public function test_should_keep_theme_json_custom_template_with_hierarchy_slug_custom() {
 		$template = _build_block_template_result_from_file(

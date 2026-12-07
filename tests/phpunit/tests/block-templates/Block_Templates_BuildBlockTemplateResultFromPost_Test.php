@@ -383,8 +383,7 @@ class Block_Templates_BuildBlockTemplateResultFromPost_Test extends WP_Block_Tem
 	}
 
 	/**
-	 * Tests that a saved template hierarchy template for a single post type, such as an edited theme file
-	 * saved with its slug as the title, is not a custom template and gets a title and description.
+	 * Tests that a `single-post` template saved with its slug as the title gets a title and is not custom.
 	 */
 	public function test_should_build_post_type_hierarchy_template() {
 		$template_post = self::factory()->post->create_and_get(

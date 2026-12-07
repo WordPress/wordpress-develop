@@ -610,8 +610,7 @@ function _remove_theme_attribute_from_template_part_block( &$block ) {
  * @since 5.9.0
  * @since 6.3.0 Added `modified` property to template objects.
  * @since 7.1.0 Added `date` property to template objects.
- * @since 7.3.0 Recognizes `single-{post_type}`, `archive-{post_type}` and `taxonomy-{taxonomy}` templates
- *              as template hierarchy templates instead of custom templates.
+ * @since 7.3.0 Templates for a single post type or taxonomy, such as `single-post`, are no longer custom templates.
  * @access private
  *
  * @param array  $template_file Theme file.
@@ -651,7 +650,7 @@ function _build_block_template_result_from_file( $template_file, $template_type 
 		$template->is_custom   = false;
 	}
 
-	// Templates declared in `customTemplates` in theme.json always have `postTypes` and stay custom templates.
+	// Templates from theme.json `customTemplates` have `postTypes` and stay custom.
 	if ( 'wp_template' === $template_type && $template->is_custom && ! isset( $template_file['postTypes'] ) ) {
 		$hierarchy_template = _wp_get_post_type_or_taxonomy_block_template_info( $template_file['slug'] );
 		if ( $hierarchy_template ) {
@@ -859,13 +858,10 @@ function _wp_build_title_and_description_for_taxonomy_block_template( $taxonomy,
 }
 
 /**
- * Returns the title and description of a template hierarchy template for a single post type or taxonomy.
+ * Gets the title and description of a `single-{post_type}`, `archive-{post_type}` or `taxonomy-{taxonomy}` template.
  *
- * Recognizes `single-{post_type}`, `archive-{post_type}` and `taxonomy-{taxonomy}` slugs, but only where the
- * template hierarchy uses them: `page` uses the `page` template, `category` and `post_tag` use the `category`
- * and `tag` templates, and `archive-{post_type}` needs a post type with an archive. The title and description
- * match the ones the Site Editor gives these templates when it creates them, including the slug it adds to
- * the title when another post type or taxonomy has the same name.
+ * Only matches slugs the template hierarchy uses, and returns the title and description the Site Editor gives
+ * these templates.
  *
  * @since 7.3.0
  * @access private
@@ -930,7 +926,7 @@ function _wp_get_post_type_or_taxonomy_block_template_info( $slug ) {
 		return null;
 	}
 
-	// The Site Editor compares the names of all viewable post types except attachments.
+	// The Site Editor ignores attachments when comparing names.
 	$post_types = array_filter(
 		get_post_types( array(), 'objects' ),
 		static function ( $post_type ) {
@@ -1001,20 +997,16 @@ function _wp_get_post_type_or_taxonomy_block_template_info( $slug ) {
 }
 
 /**
- * Checks whether a post type or taxonomy name is shared by another post type or taxonomy.
- *
- * The Site Editor adds the slug to a template title in this case, so the templates can be told apart.
- * Names are compared without regard to case, and a name equal to the slug never needs it.
+ * Checks whether a template title needs the slug, because another post type or taxonomy has the same name.
  *
  * @since 7.3.0
  * @access private
  *
- * @param string                           $slug              Post type or taxonomy slug, e.g. book.
- * @param string                           $name              Name of the post type or taxonomy to check.
- * @param WP_Post_Type[]|WP_Taxonomy[] $objects           Post types or taxonomies to compare with, including this one.
- * @param bool                             $use_template_name Whether to compare the `template_name` label,
- *                                                            falling back to `singular_name`, instead of `singular_name`.
- * @return bool Whether the slug needs to be added to the template title.
+ * @param string                       $slug              Post type or taxonomy slug, e.g. book.
+ * @param string                       $name              Name to check.
+ * @param WP_Post_Type[]|WP_Taxonomy[] $objects           Post types or taxonomies to compare with.
+ * @param bool                         $use_template_name Whether to compare `template_name` instead of `singular_name`.
+ * @return bool Whether to add the slug to the title.
  */
 function _wp_block_template_name_needs_slug( $slug, $name, $objects, $use_template_name ) {
 	$name = strtolower( $name );
@@ -1041,7 +1033,7 @@ function _wp_block_template_name_needs_slug( $slug, $name, $objects, $use_templa
  * query the database for additional information.
  *
  * @since 6.5.3
- * @since 7.3.0 Saved copies of templates for a single post type or taxonomy, such as an edited `single-post.html` theme file, are no longer custom templates.
+ * @since 7.3.0 Saved templates for a single post type or taxonomy, such as `single-post`, are no longer custom templates.
  * @access private
  *
  * @param WP_Post $post  Template post.
@@ -1086,10 +1078,7 @@ function _build_block_template_object_from_post_object( $post, $terms = array(),
 		$template->is_custom = false;
 	}
 
-	/*
-	 * A template hierarchy template for a single post type or taxonomy, such as a customized
-	 * `single-post.html` theme file, is not a custom template.
-	 */
+	// Also covers edited theme files, which are saved without `is_wp_suggestion`.
 	if (
 		'wp_template' === $post->post_type &&
 		$template->is_custom &&
@@ -1112,8 +1101,7 @@ function _build_block_template_object_from_post_object( $post, $terms = array(),
  * @since 5.9.0
  * @since 6.3.0 Added `modified` property to template objects.
  * @since 6.4.0 Added support for a revision post to be passed to this function.
- * @since 7.3.0 Gives templates for a single post type or taxonomy, such as `single-post`, a title and description
- *              when they are saved with their slug as the title.
+ * @since 7.3.0 Adds a title to templates for a single post type or taxonomy saved with their slug as the title.
  * @access private
  *
  * @param WP_Post $post Template post.
@@ -1164,14 +1152,14 @@ function _build_block_template_result_from_post( $post ) {
 	if ( 'wp_template' === $parent_post->post_type && empty( $template->description ) && ( empty( $template->title ) || $template->title === $template->slug ) ) {
 		$matches = array();
 
-		// Templates for a single post type or taxonomy, such as `single-post`, are not custom templates.
 		$hierarchy_template = $template->is_custom ? null : _wp_get_post_type_or_taxonomy_block_template_info( $template->slug );
-
 		if ( $hierarchy_template ) {
 			$template->title       = $hierarchy_template['title'];
 			$template->description = $hierarchy_template['description'];
-		} elseif ( preg_match( '/(author|page|single|tag|category|taxonomy)-(.+)/', $template->slug, $matches ) ) {
-			// Check for a block template for a single author, page, post, tag, category, custom post type, or custom taxonomy.
+		}
+
+		// Check for a block template for a single author, page, post, tag, category, custom post type, or custom taxonomy.
+		if ( ! $hierarchy_template && preg_match( '/(author|page|single|tag|category|taxonomy)-(.+)/', $template->slug, $matches ) ) {
 			$type           = $matches[1];
 			$slug_remaining = $matches[2];
 
