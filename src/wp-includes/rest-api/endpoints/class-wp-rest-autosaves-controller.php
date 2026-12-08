@@ -348,7 +348,6 @@ class WP_REST_Autosaves_Controller extends WP_REST_Revisions_Controller {
 		}
 
 		$autosaves = get_posts( $query_args );
-
 		// Each author has at most one autosave; keep only the newest if not.
 		$seen_authors = array();
 
