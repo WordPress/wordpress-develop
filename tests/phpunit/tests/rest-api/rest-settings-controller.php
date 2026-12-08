@@ -91,10 +91,20 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
-	 * @doesNotPerformAssertions
+	 * Settings endpoint does not support the context request parameter.
+	 *
+	 * @ticket 40538
 	 */
 	public function test_context_param() {
-		// Controller does not use get_context_param().
+		$request  = new WP_REST_Request( 'OPTIONS', '/wp/v2/settings' );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertCount( 2, $data['endpoints'] );
+		foreach ( $data['endpoints'] as $endpoint ) {
+			$this->assertArrayNotHasKey( 'context', $endpoint['args'] );
+		}
 	}
 
 	public function test_get_item_is_not_public_not_authenticated() {
@@ -403,10 +413,26 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
-	 * @doesNotPerformAssertions
+	 * Settings has no create_item(); POST on the registered route updates.
+	 *
+	 * @ticket 66073
 	 */
 	public function test_create_item() {
-		// Controller does not implement create_item().
+		wp_set_current_user( self::$administrator );
+
+		$route = '/wp/v2/settings';
+
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', $route ) );
+		$this->assertSame( 200, $response->get_status() );
+
+		$request = new WP_REST_Request( 'POST', $route );
+		$request->set_param( 'title', 'Settings title via POST' );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Settings title via POST', $data['title'] );
+		$this->assertSame( get_option( 'blogname' ), $data['title'] );
 	}
 
 	public function test_update_item() {
@@ -690,6 +716,77 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
 	}
 
+	/**
+	 * A value outside the ones a setting accepts is refused, and the setting keeps its value.
+	 *
+	 * @ticket 66804
+	 *
+	 * @dataProvider data_update_item_with_value_outside_schema
+	 *
+	 * @param non-falsy-string $setting The name of the setting, which is also the name of its option.
+	 * @param mixed            $value   The value to send.
+	 */
+	public function test_update_item_with_value_outside_schema( string $setting, $value ) {
+		$stored = get_option( $setting );
+
+		wp_set_current_user( self::$administrator );
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
+		$request->set_param( $setting, $value );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame( $stored, get_option( $setting ), 'The setting should keep its stored value.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ 0: non-falsy-string, 1: mixed }>
+	 */
+	public static function data_update_item_with_value_outside_schema(): array {
+		return array(
+			'show_on_front that is not posts or page' => array( 'show_on_front', 'banana' ),
+			'empty show_on_front'                     => array( 'show_on_front', '' ),
+			'start_of_week below Sunday'              => array( 'start_of_week', -1 ),
+			'start_of_week above Saturday'            => array( 'start_of_week', 7 ),
+		);
+	}
+
+	/**
+	 * The values a setting accepts are saved.
+	 *
+	 * @ticket 66804
+	 *
+	 * @dataProvider data_update_item_with_value_inside_schema
+	 *
+	 * @param non-falsy-string $setting The name of the setting.
+	 * @param mixed            $value   The value to send.
+	 */
+	public function test_update_item_with_value_inside_schema( string $setting, $value ) {
+		wp_set_current_user( self::$administrator );
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
+		$request->set_param( $setting, $value );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'The update should succeed.' );
+		$this->assertSame( $value, $data[ $setting ], 'The response should have the new value.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ 0: non-falsy-string, 1: mixed }>
+	 */
+	public static function data_update_item_with_value_inside_schema(): array {
+		return array(
+			'show_on_front set to page'  => array( 'show_on_front', 'page' ),
+			'show_on_front set to posts' => array( 'show_on_front', 'posts' ),
+			'start_of_week on Sunday'    => array( 'start_of_week', 0 ),
+			'start_of_week on Saturday'  => array( 'start_of_week', 6 ),
+		);
+	}
+
 	public function test_update_item_with_invalid_stored_value_in_options() {
 		wp_set_current_user( self::$administrator );
 
@@ -711,11 +808,23 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 		$this->assertErrorResponse( 'rest_invalid_stored_value', $response, 500 );
 	}
 
+	/**
+	 * Settings route is not deletable; delete requests should not match a route.
+	 *
+	 * @ticket 66073
+	 */
 	public function test_delete_item() {
-		/** Settings can't be deleted */
-		$request  = new WP_REST_Request( 'DELETE', '/wp/v2/settings/title' );
+		wp_set_current_user( self::$administrator );
+
+		$route = '/wp/v2/settings';
+
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', $route ) );
+		$this->assertSame( 200, $response->get_status() );
+
+		$request  = new WP_REST_Request( 'DELETE', $route );
 		$response = rest_get_server()->dispatch( $request );
-		$this->assertSame( 404, $response->get_status() );
+
+		$this->assertErrorResponse( 'rest_no_route', $response, 404 );
 	}
 
 	/**
