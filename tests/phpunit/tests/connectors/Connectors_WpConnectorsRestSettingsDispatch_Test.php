@@ -210,6 +210,74 @@ class Connectors_WpConnectorsRestSettingsDispatch_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensures a submitted AI provider key that fails validation is discarded
+	 * for every update method, including PATCH.
+	 *
+	 * @ticket 66910
+	 *
+	 * @dataProvider data_update_methods
+	 *
+	 * @param string $method HTTP method.
+	 */
+	public function test_discards_submitted_invalid_ai_key_for_update_methods( string $method ): void {
+		$submitted_key = 'sk-submitted-invalid-key';
+		update_option( self::AI_KEY_SETTING_NAME, $submitted_key );
+
+		self::set_mock_provider_configured( false );
+
+		$request = new WP_REST_Request( $method, '/wp/v2/settings' );
+		$request->set_param( self::AI_KEY_SETTING_NAME, $submitted_key );
+		$response = new WP_REST_Response( array( self::AI_KEY_SETTING_NAME => $submitted_key ) );
+
+		$result = _wp_connectors_rest_settings_dispatch( $response, rest_get_server(), $request );
+
+		$this->assertSame( '', get_option( self::AI_KEY_SETTING_NAME ) );
+		$this->assertSame( '', $result->get_data()[ self::AI_KEY_SETTING_NAME ] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function data_update_methods(): array {
+		return array(
+			'POST'  => array( 'POST' ),
+			'PUT'   => array( 'PUT' ),
+			'PATCH' => array( 'PATCH' ),
+		);
+	}
+
+	/**
+	 * Ensures resubmitting a masked API key keeps the stored key.
+	 *
+	 * @ticket 66910
+	 */
+	public function test_sanitize_api_key_preserves_stored_key_for_masked_value(): void {
+		$stored_key = 'sk-stored-valid-key';
+		update_option( self::AI_KEY_SETTING_NAME, $stored_key );
+
+		$this->assertSame(
+			$stored_key,
+			_wp_connectors_sanitize_api_key( _wp_connectors_mask_api_key( $stored_key ), self::AI_KEY_SETTING_NAME )
+		);
+	}
+
+	/**
+	 * Ensures a new API key replaces the stored key.
+	 *
+	 * @ticket 66910
+	 */
+	public function test_sanitize_api_key_accepts_new_key(): void {
+		update_option( self::AI_KEY_SETTING_NAME, 'sk-stored-valid-key' );
+
+		$this->assertSame(
+			'sk-new-key',
+			_wp_connectors_sanitize_api_key( ' sk-new-key ', self::AI_KEY_SETTING_NAME )
+		);
+	}
+
+	/**
 	 * Ensures credentials are masked for every spelling of the settings route
 	 * that the REST server matches.
 	 *
