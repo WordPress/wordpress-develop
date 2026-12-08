@@ -899,6 +899,7 @@ function plugin_dir_url( $file ) {
  */
 function register_activation_hook( $file, $callback ) {
 	$file = plugin_basename( $file );
+	// @phpstan-ignore return.void (The callback is the caller's own, and WordPress discards an action callback's return value.)
 	add_action( 'activate_' . $file, $callback );
 }
 
@@ -924,6 +925,7 @@ function register_activation_hook( $file, $callback ) {
  */
 function register_deactivation_hook( $file, $callback ) {
 	$file = plugin_basename( $file );
+	// @phpstan-ignore return.void (The callback is the caller's own, and WordPress discards an action callback's return value.)
 	add_action( 'deactivate_' . $file, $callback );
 }
 
