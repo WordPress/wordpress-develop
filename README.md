@@ -58,6 +58,8 @@ Alternatively, if you have the [GitHub CLI](https://cli.github.com/) installed, 
 
 After this, remember to run `cd wordpress-develop`.
 
+`npm run env:install` creates the local site and its PHPUnit configuration. Running it again overwrites `wp-config.php` and `wp-tests-config.php` and clears the local site database before reinstalling WordPress. To start an existing environment, use `npm run env:start`.
+
 Once you have forked and cloned the repository to your computer, run the following commands in a terminal:
 
 ```
@@ -67,8 +69,6 @@ npm run env:start
 npm run env:install
 ```
 Your WordPress site will be accessible at http://localhost:8889. You can view or change the configuration settings in the `.env` file located in the root directory of the project.
-
-`npm run env:install` creates the local site and its PHPUnit configuration. Running it again overwrites `wp-config.php` and `wp-tests-config.php` and clears the local site database before reinstalling WordPress. To start an existing environment, use `npm run env:start`.
 
 #### To watch for changes
 
