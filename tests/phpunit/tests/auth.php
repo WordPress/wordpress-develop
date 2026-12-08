@@ -937,15 +937,27 @@ class Tests_Auth extends WP_UnitTestCase {
 		);
 		clean_user_cache( $this->user );
 
-		// Expire the key half a second after the time of the check.
+		// Expire the key half a second after the second in which the filter runs.
+		$filter_time = 0;
 		add_filter(
 			'password_reset_expiration',
-			static function () use ( $request_time ) {
-				return time() - (int) floor( $request_time );
+			static function () use ( $request_time, &$filter_time ) {
+				$filter_time = time();
+				return $filter_time - (int) floor( $request_time );
 			}
 		);
 
-		$check = check_password_reset_key( $key, $this->user->user_login );
+		/*
+		 * If the clock moves to the next second during the check, the key has correctly expired.
+		 * Check again in that case, so the test does not fail at a second boundary.
+		 */
+		for ( $attempt = 1; $attempt <= 3; $attempt++ ) {
+			$check = check_password_reset_key( $key, $this->user->user_login );
+			if ( time() === $filter_time ) {
+				break;
+			}
+		}
+
 		$this->assertInstanceOf( 'WP_User', $check );
 		$this->assertSame( $this->user->ID, $check->ID );
 	}
