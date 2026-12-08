@@ -48,9 +48,11 @@ test.describe( 'Admin', () => {
 					page,
 					admin,
 					metrics,
+					requestUtils,
 				} ) => {
-					// Clear caches using the clear-cache.php mu-plugin. Not actually loading the page.
-					await page.goto( '/?clear_cache' );
+					// Request the cache-clearing URL without loading it in the browser,
+					// so the browser cache stays empty for the measured page.
+					await requestUtils.request.get( '/?clear_cache' );
 
 					// This is the actual page to test.
 					await admin.visitAdminPage( '/' );
