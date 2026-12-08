@@ -314,8 +314,12 @@ function _wp_get_iframed_editor_assets() {
 	 * Register all currently registered styles and scripts. The actions that
 	 * follow enqueue assets, but don't necessarily register them.
 	 */
-	$wp_styles->registered  = $current_wp_styles->registered;
-	$wp_scripts->registered = $current_wp_scripts->registered;
+	if ( $current_wp_styles instanceof WP_Styles ) {
+		$wp_styles->registered = $current_wp_styles->registered;
+	}
+	if ( $current_wp_scripts instanceof WP_Scripts ) {
+		$wp_scripts->registered = $current_wp_scripts->registered;
+	}
 
 	/*
 	 * We generally do not need reset styles for the iframed editor.
