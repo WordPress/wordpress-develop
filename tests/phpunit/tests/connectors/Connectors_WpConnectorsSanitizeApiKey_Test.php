@@ -5,7 +5,7 @@
  * @group connectors
  * @covers ::wp_connectors_sanitize_api_key
  */
-class Tests_Connectors_WpConnectorsSanitizeApiKey extends WP_UnitTestCase {
+class Connectors_WpConnectorsSanitizeApiKey_Test extends WP_UnitTestCase {
 
 	const CONNECTOR_ID    = 'wp_test_api_key_connector';
 	const API_KEY_SETTING = 'connectors_test_service_api_key';
