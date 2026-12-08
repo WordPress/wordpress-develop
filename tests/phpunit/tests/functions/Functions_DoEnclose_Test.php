@@ -12,7 +12,7 @@
  *
  * @covers ::do_enclose
  */
-class Tests_Functions_DoEnclose extends WP_UnitTestCase {
+class Functions_DoEnclose_Test extends WP_UnitTestCase {
 
 	/**
 	 * Setup before each test method.

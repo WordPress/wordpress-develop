@@ -5,7 +5,7 @@
  *
  * @covers ::get_weekstartend
  */
-class Tests_Functions_GetWeekstartend extends WP_UnitTestCase {
+class Functions_GetWeekstartend_Test extends WP_UnitTestCase {
 
 	public function test_default_start_of_week_option_is_monday() {
 		$expected = array(

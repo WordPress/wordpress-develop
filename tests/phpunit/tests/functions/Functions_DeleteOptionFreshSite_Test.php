@@ -7,7 +7,7 @@
  *
  * @covers ::_delete_option_fresh_site
  */
-class Tests_Functions_DeleteOptionFreshSite extends WP_UnitTestCase {
+class Functions_DeleteOptionFreshSite_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 57191

@@ -6,7 +6,7 @@
  *
  * @covers ::wp_allowed_protocols
  */
-class Tests_Functions_AllowedProtocols extends WP_UnitTestCase {
+class Functions_WpAllowedProtocols_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 19354

@@ -7,7 +7,7 @@
  *
  * @covers ::list_files
  */
-class Tests_Functions_ListFiles extends WP_UnitTestCase {
+class Functions_ListFiles_Test extends WP_UnitTestCase {
 
 	public function test_list_files_returns_a_list_of_files() {
 		$admin_files = list_files( ABSPATH . 'wp-admin/' );

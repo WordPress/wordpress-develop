@@ -8,7 +8,7 @@
  *
  * @covers ::number_format_i18n
  */
-class Tests_Functions_NumberFormatI18n extends WP_UnitTestCase {
+class Functions_NumberFormatI18n_Test extends WP_UnitTestCase {
 
 	public function test_should_fall_back_to_number_format_when_wp_locale_is_not_set() {
 		$locale               = clone $GLOBALS['wp_locale'];

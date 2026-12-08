@@ -8,7 +8,7 @@
  *
  * @covers ::plugin_basename
  */
-class Tests_Functions_PluginBasename extends WP_UnitTestCase {
+class Functions_PluginBasename_Test extends WP_UnitTestCase {
 
 	/**
 	 * @var array
