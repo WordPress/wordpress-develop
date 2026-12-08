@@ -53,6 +53,20 @@ Rough sizes, at the roughly 7 seconds per plugin measured on the most popular pl
 
 Each job runs its own database and PHP containers, so memory is usually what limits `--jobs`.
 
+### What a plugin can reach
+
+A plugin under test runs whatever its author wrote, so the checks run in a container and are handed as little as possible:
+
+```
+fetch container  ── writes ──► cache/ ── read only ──► checks container ── appends ──► part-N.tsv
+(downloads only, never                                 (installs and activates
+ unpacks or loads a plugin)                             the plugins)
+```
+
+The download cache is shared by every plugin, every job and both versions, and WP-CLI installs a cached archive without checking it. So it is filled ahead of the checks by a container that only downloads, and the checks get it read only. A plugin cannot swap the archive another plugin, or WordPress itself, is installed from.
+
+The checks container still has the network, and can append to its own results file. Run a large list on a machine that holds nothing you would mind a stranger's code reaching.
+
 ## Testing a few plugins
 
 ```

@@ -55,6 +55,7 @@ FIXTURES_DIR=""
 EXPECT_FILE=""
 RESULTS_FILE=""
 CACHE_DIR=""
+FETCH_ONLY="no"
 # Long enough for the slowest download or activation seen in the directory, short enough that a plugin which
 # hangs does not stall a run that is meant to finish overnight.
 PLUGIN_TIMEOUT=300
@@ -96,7 +97,12 @@ Options:
                        have a row in it. Running the same command again after an interruption carries on
                        where it stopped.
   --cache-dir=<dir>    Keep WP-CLI's download cache in <dir>, so that a second run, against another version
-                       of WordPress for example, does not download every plugin again.
+                       of WordPress for example, does not download every plugin again. The downloads are
+                       made ahead of the checks, which are only given the cache to read, so no plugin can
+                       change what another one is installed from.
+  --fetch-only         Download WordPress and the plugins into --cache-dir and stop, without installing or
+                       running any of them. Only used with --no-docker. This is the step a run with
+                       --cache-dir starts with.
   --timeout=<seconds>  Give up on a plugin's download, activation or WP-CLI check after this long. A plugin
                        whose activation does not finish in time fails. 0 turns this off. Default: 300.
   -h, --help           Print this message.
@@ -165,6 +171,7 @@ $( grep -v '^[[:space:]]*#' "${PLUGINS_FILE}" )"
 			;;
 		--results=* ) RESULTS_FILE="${1#*=}" ;;
 		--cache-dir=* ) CACHE_DIR="${1#*=}" ;;
+		--fetch-only ) FETCH_ONLY="yes" ;;
 		--timeout=* ) PLUGIN_TIMEOUT="${1#*=}" ;;
 		-h | --help ) usage; exit 0 ;;
 		-* ) usage >&2; error "Unknown option ${1}." ;;
@@ -249,11 +256,56 @@ run_in_docker() {
 	DOCKER_NETWORK="plugin-compatibility-$$"
 	DB_CONTAINER="plugin-compatibility-db-$$"
 	CHECKS_CONTAINER="plugin-compatibility-checks-$$"
+	FETCH_CONTAINER="plugin-compatibility-fetch-$$"
 
-	# Both are removed however this exits, an interrupt included. `--volumes` takes the anonymous volume the
-	# database image keeps its data in along with the container, which would otherwise pile up run after run.
-	trap 'docker rm --force "${CHECKS_CONTAINER}" > /dev/null 2>&1; docker rm --force --volumes "${DB_CONTAINER}" > /dev/null 2>&1; docker network rm "${DOCKER_NETWORK}" > /dev/null 2>&1; rm -f "${PLUGINS_LIST_FILE:-}"' EXIT
+	# All of them are removed however this exits, an interrupt included. `--volumes` takes the anonymous volume
+	# the database image keeps its data in along with the container, which would otherwise pile up run after run.
+	trap 'docker rm --force "${FETCH_CONTAINER}" "${CHECKS_CONTAINER}" > /dev/null 2>&1; docker rm --force --volumes "${DB_CONTAINER}" > /dev/null 2>&1; docker network rm "${DOCKER_NETWORK}" > /dev/null 2>&1; rm -f "${PLUGINS_LIST_FILE:-}"' EXIT
 	exit_on_signal
+
+	# The list is handed over as a file, because the whole directory would not fit on a command line.
+	PLUGINS_LIST_FILE="$( mktemp )"
+	printf '%s\n' "${PLUGIN_SLUGS}" > "${PLUGINS_LIST_FILE}"
+	chmod 644 "${PLUGINS_LIST_FILE}"
+
+	# The cache is shared: between the plugins in this run, with later runs, and under test-all-plugins.sh
+	# with every other copy. Whatever can write to it decides what all of those install, WordPress included,
+	# because WP-CLI trusts a cached archive without checking it. So it is filled here, by a container that
+	# downloads and never unpacks or loads a plugin, and the checks below, which run plugin code, are only
+	# given it to read.
+	if [ -n "${CACHE_DIR}" ]; then
+		printf 'Downloading WordPress and the plugins into %s.\n' "${CACHE_DIR}"
+
+		FETCH_DOCKER_ARGS=()
+		FETCH_SCRIPT_ARGS=()
+
+		if [ -n "${FIXTURES_DIR}" ]; then
+			FETCH_DOCKER_ARGS=( --volume "${FIXTURES_DIR}:/fixtures:ro" )
+			FETCH_SCRIPT_ARGS=( --fixtures=/fixtures )
+		fi
+
+		# Run as the user who owns the cache, as the checks are. Backgrounded and waited on for the same
+		# reason they are too, which is explained below.
+		docker run --rm --name "${FETCH_CONTAINER}" \
+			--user "$( id -u ):$( id -g )" \
+			--volume "${SCRIPT_PATH}:/usr/local/bin/test-plugins.sh:ro" \
+			--volume "${PLUGINS_LIST_FILE}:/plugins.txt:ro" \
+			--volume "${CACHE_DIR}:/wp-cli-cache" \
+			${FETCH_DOCKER_ARGS[@]+"${FETCH_DOCKER_ARGS[@]}"} \
+			--env HOME=/tmp \
+			--entrypoint bash \
+			"${PHP_IMAGE}" /usr/local/bin/test-plugins.sh \
+			--no-docker \
+			--fetch-only \
+			--wp-version="${WP_VERSION}" \
+			--cache-dir=/wp-cli-cache \
+			--timeout="${PLUGIN_TIMEOUT}" \
+			${FETCH_SCRIPT_ARGS[@]+"${FETCH_SCRIPT_ARGS[@]}"} \
+			--plugins-file=/plugins.txt &
+
+		# Anything that could not be downloaded here is downloaded by the checks instead, and not kept.
+		wait "$!" || printf 'Warning: the downloads could not all be made ahead of the checks.\n' >&2
+	fi
 
 	printf 'Starting %s.\n' "${DB_IMAGE}"
 
@@ -301,8 +353,8 @@ run_in_docker() {
 		EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"}" --expect=/expected.txt )
 	fi
 
-	# The results file and the cache are written to from inside the container, so it runs as the user who
-	# owns them. Without that a Linux host would refuse the image's own user.
+	# The results file is written to and the cache is read from inside the container, so it runs as the user
+	# who owns them. Without that a Linux host would refuse the image's own user.
 	if [ -n "${RESULTS_FILE}" ] || [ -n "${CACHE_DIR}" ]; then
 		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --user "$( id -u ):$( id -g )" )
 	fi
@@ -315,14 +367,9 @@ run_in_docker() {
 	fi
 
 	if [ -n "${CACHE_DIR}" ]; then
-		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --volume "${CACHE_DIR}:/wp-cli-cache" )
+		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --volume "${CACHE_DIR}:/wp-cli-cache:ro" )
 		EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"}" --cache-dir=/wp-cli-cache )
 	fi
-
-	# The list is handed over as a file, because the whole directory would not fit on a command line.
-	PLUGINS_LIST_FILE="$( mktemp )"
-	printf '%s\n' "${PLUGIN_SLUGS}" > "${PLUGINS_LIST_FILE}"
-	chmod 644 "${PLUGINS_LIST_FILE}"
 
 	# WordPress is installed inside the container rather than in a mounted directory, so a plugin cannot
 	# leave anything behind on the host and file ownership never comes into it. `HOME` is pointed at a
@@ -354,9 +401,9 @@ run_in_docker() {
 }
 
 ##
-# Installs WordPress, starts a web server, and checks each plugin against it.
+# Finds WP-CLI and works out how to run it, with and without a time limit.
 ##
-run_checks() {
+find_wp_cli() {
 	for REQUIRED_COMMAND in php curl; do
 		command -v "${REQUIRED_COMMAND}" > /dev/null 2>&1 || error "${REQUIRED_COMMAND} is required to run the checks without Docker."
 	done
@@ -395,6 +442,165 @@ run_checks() {
 			printf 'Warning: timeout is not installed, so a plugin that hangs will stall the run.\n' >&2
 		fi
 	fi
+}
+
+##
+# Downloads WordPress and the listed plugins into the cache, and stops.
+#
+# Nothing downloaded here is unpacked, installed or loaded, which is what lets a cache written by this step be
+# trusted by the checks that come after it. A plugin is saved under the name WP-CLI looks a download up by,
+# `plugin/<slug>-<version>.zip`, along with the plugins the directory says it requires. Anything that cannot
+# be downloaded is left for the checks to download themselves.
+##
+fetch_downloads() {
+	[ -n "${CACHE_DIR}" ] || error "--fetch-only needs --cache-dir."
+
+	find_wp_cli
+
+	mkdir -p "${CACHE_DIR}/core" "${CACHE_DIR}/plugin" || error "The cache directory could not be written to."
+
+	FETCH_DIR="$( mktemp -d )"
+	trap 'rm -rf "${FETCH_DIR}"; rm -f "${CACHE_DIR}"/.partial.*' EXIT
+	exit_on_signal
+
+	# WP-CLI downloads WordPress itself, so that the archive is checked against the release's hash and saved
+	# under the right name. It does that into a cache of its own, because it writes a cached file in place:
+	# another copy reading the shared cache at that moment would find half an archive.
+	mkdir -p "${FETCH_DIR}/cache/core" "${FETCH_DIR}/wordpress"
+	cp -p "${CACHE_DIR}"/core/* "${FETCH_DIR}/cache/core/" 2> /dev/null
+	export WP_CLI_CACHE_DIR="${FETCH_DIR}/cache"
+
+	if wp core download --version="${WP_VERSION}" --path="${FETCH_DIR}/wordpress" > /dev/null; then
+		for ARCHIVE in "${FETCH_DIR}"/cache/core/*; do
+			[ -f "${ARCHIVE}" ] || continue
+			[ -f "${CACHE_DIR}/core/$( basename "${ARCHIVE}" )" ] || add_to_cache "${ARCHIVE}" "core/$( basename "${ARCHIVE}" )"
+		done
+	else
+		printf 'Warning: WordPress %s could not be downloaded ahead of the checks.\n' "${WP_VERSION}" >&2
+	fi
+
+	rm -rf "${FETCH_DIR}/wordpress"
+
+	# Required plugins are shared by a great many plugins, WooCommerce above all, so each is looked up once.
+	FETCHED_DEPENDENCIES=$'\n'
+	FETCH_FAILURES=0
+
+	while IFS= read -r SLUG; do
+		[ -n "${SLUG}" ] || continue
+		fetch_plugin "${SLUG}" 0
+	done <<< "${PLUGIN_SLUGS}"
+
+	[ "${FETCH_FAILURES}" -eq 0 ]
+}
+
+# add_to_cache <file> <name in the cache>
+#
+# Copies a file into the cache under a temporary name and renames it into place, so that a copy of this
+# script reading the cache at the same time sees the whole file or none of it.
+add_to_cache() {
+	local PARTIAL
+
+	PARTIAL="$( mktemp "${CACHE_DIR}/.partial.XXXXXX" )" || return 1
+
+	if cp "${1}" "${PARTIAL}" && chmod 644 "${PARTIAL}" && mv "${PARTIAL}" "${CACHE_DIR}/${2}"; then
+		return 0
+	fi
+
+	rm -f "${PARTIAL}"
+	return 1
+}
+
+# fetch_plugin <slug> <depth>
+#
+# Downloads a plugin's current version into the cache unless it is already there, then does the same for
+# each plugin it requires.
+fetch_plugin() {
+	local CACHE_NAME DOWNLOAD_LINK REQUIRED DEPENDENCY DOWNLOAD
+
+	# A fixture is installed from its directory and has nothing to download.
+	if [ -n "${FIXTURES_DIR}" ] && [ -d "${FIXTURES_DIR}/${1}" ]; then
+		return
+	fi
+
+	# The directory is asked the same question WP-CLI asks it when it installs the plugin, so the version
+	# and the link are the ones it will look for. The name is made the way WP-CLI makes its cache key, and
+	# only a link to a zip on the directory's own download server is followed.
+	#
+	# shellcheck disable=SC2016
+	{ IFS= read -r CACHE_NAME; IFS= read -r DOWNLOAD_LINK; IFS= read -r REQUIRED; } < <(
+		curl -sS --fail --retry 2 --max-time 60 \
+			--get 'https://api.wordpress.org/plugins/info/1.2/' \
+			--data-urlencode 'action=plugin_information' \
+			--data-urlencode "request[slug]=${1}" \
+			--data-urlencode 'request[fields][sections]=0' \
+			--data-urlencode 'request[fields][reviews]=0' \
+			--data-urlencode 'request[fields][banners]=0' \
+			--data-urlencode 'request[fields][icons]=0' \
+			--data-urlencode 'request[fields][screenshots]=0' \
+			--data-urlencode 'request[fields][contributors]=0' \
+			--data-urlencode 'request[fields][versions]=0' 2> /dev/null \
+		| php -r '
+			$info    = json_decode( stream_get_contents( STDIN ), true );
+			$slug    = $argv[1];
+			$version = is_array( $info ) && is_string( $info["version"] ?? null ) ? $info["version"] : "";
+			$link    = is_array( $info ) && is_string( $info["download_link"] ?? null ) ? $info["download_link"] : "";
+
+			if ( "" === $version || strpbrk( $version, "/\\" ) || ! preg_match( "#^https://downloads\.wordpress\.org/plugin/[A-Za-z0-9._-]+\.zip$#", $link ) ) {
+				exit( 1 );
+			}
+
+			$required = array();
+
+			foreach ( (array) ( $info["requires_plugins"] ?? array() ) as $dependency ) {
+				if ( is_string( $dependency ) && preg_match( "/^[a-z0-9]+(-[a-z0-9]+)*$/", $dependency ) ) {
+					$required[] = $dependency;
+				}
+			}
+
+			echo rtrim( preg_replace( "#[^a-z0-9._-]#i", "-", "{$slug}-{$version}.zip" ), "." ), "\n";
+			echo $link, "\n";
+			echo implode( " ", $required ), "\n";
+		' "${1}"
+	)
+
+	if [ -z "${CACHE_NAME:-}" ] || [ -z "${DOWNLOAD_LINK:-}" ]; then
+		printf '%s: not found in the directory, so not downloaded ahead.\n' "${1}"
+		FETCH_FAILURES=$(( FETCH_FAILURES + 1 ))
+		return
+	fi
+
+	# WP-CLI stops using a cached file after six months, so one that is getting on for that is replaced.
+	if [ -z "$( find "${CACHE_DIR}/plugin/${CACHE_NAME}" -mtime -150 2> /dev/null )" ]; then
+		DOWNLOAD="$( mktemp "${FETCH_DIR}/download.XXXXXX" )"
+
+		if curl -sS --fail --location --retry 2 --max-time "${PLUGIN_TIMEOUT}" -o "${DOWNLOAD}" "${DOWNLOAD_LINK}" \
+			&& add_to_cache "${DOWNLOAD}" "plugin/${CACHE_NAME}"; then
+			printf '%s: downloaded %s.\n' "${1}" "${CACHE_NAME}"
+		else
+			printf '%s: %s could not be downloaded ahead.\n' "${1}" "${CACHE_NAME}"
+			FETCH_FAILURES=$(( FETCH_FAILURES + 1 ))
+		fi
+
+		rm -f "${DOWNLOAD}"
+	fi
+
+	[ "${2}" -lt "${MAX_DEPENDENCY_DEPTH}" ] || return
+
+	for DEPENDENCY in ${REQUIRED:-}; do
+		case "${FETCHED_DEPENDENCIES}" in
+			*$'\n'"${DEPENDENCY}"$'\n'* ) continue ;;
+		esac
+
+		FETCHED_DEPENDENCIES="${FETCHED_DEPENDENCIES}${DEPENDENCY}"$'\n'
+		fetch_plugin "${DEPENDENCY}" "$(( ${2} + 1 ))"
+	done
+}
+
+##
+# Installs WordPress, starts a web server, and checks each plugin against it.
+##
+run_checks() {
+	find_wp_cli
 
 	WORK_DIR="$( mktemp -d )"
 	RESULTS="${RESULTS_FILE:-${WORK_DIR}/results.tsv}"
@@ -1242,6 +1448,11 @@ fi
 
 if [ "${USE_DOCKER}" = "yes" ]; then
 	run_in_docker
+	exit $?
+fi
+
+if [ "${FETCH_ONLY}" = "yes" ]; then
+	fetch_downloads
 	exit $?
 fi
 
