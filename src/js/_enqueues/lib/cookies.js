@@ -71,7 +71,8 @@ window.wpCookies = {
 	 * @since 2.7.0
 	 *
 	 * @param {string} name The name of the cookie.
-	 * @return {Object} The cookie values as a JS object.
+	 * @return {(Object|undefined)} The cookie values as a JS object, or undefined
+	 *                              when the cookie is not set or is empty.
 	 */
 	getHash: function( name ) {
 		var cookie = this.get( name ), values;
@@ -117,7 +118,9 @@ window.wpCookies = {
 	 * @since 2.7.0
 	 *
 	 * @param {string} name The name of the cookie.
-	 * @return {void|string} The cookie value.
+	 * @return {(string|null|undefined)} The cookie value. Null when the cookie
+	 *                                   is not set, or undefined when there are
+	 *                                   no cookies at all.
 	 */
 	get: function( name ) {
 		var e, b,
@@ -189,6 +192,7 @@ window.wpCookies = {
 	 * This is done by setting it to an empty value and setting the expiration time in the past.
 	 *
 	 * @since 2.7.0
+	 * @since 4.0.0 Added the `domain` and `secure` parameters.
 	 *
 	 * @param {string}  name     The name of the cookie.
 	 * @param {string}  [path]   Optional. The path on the server in which the cookie will be available on.
@@ -227,16 +231,16 @@ window.getUserSetting = function( name, def ) {
 /**
  * Saves a user setting in the `wp-settings-{user_id}` cookie.
  *
- * Both name and value must be only ASCII letters, numbers or underscore
+ * Both name and value must be only ASCII letters, numbers, underscore or hyphen
  * and the shorter, the better (cookies can store maximum 4KB). Not suitable to store text.
  * The value is converted and stored as string.
  *
  * @since 2.7.0
  *
- * @param {string}          name   The name of the setting.
- * @param {(string|number)} value  The value of the setting.
- * @param {boolean}         [_del] Optional. Whether to delete the setting instead.
- *                                 Used by deleteUserSetting(). Default false.
+ * @param {string}           name   The name of the setting.
+ * @param {(string|number)}  value  The value of the setting.
+ * @param {(boolean|number)} [_del] Optional. Whether to delete the setting instead.
+ *                                  Used by deleteUserSetting(). Default false.
  * @return {(string|boolean)} The name of the setting, or false when the user
  *                            settings are not available.
  */
