@@ -1,6 +1,6 @@
 const test = require( 'node:test' );
 const assert = require( 'node:assert' );
-const { judge, isBadScript, connectArgs, escapeAnnotation, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, UNLOAD_POLICY_ERROR, NOT_FOUND_ERROR, SYNC_XHR_ERROR } = require( './browser-smoke' );
+const { judge, isBadScript, adminRedirectOf, connectArgs, escapeAnnotation, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, UNLOAD_POLICY_ERROR, NOT_FOUND_ERROR, SYNC_XHR_ERROR } = require( './browser-smoke' );
 
 const cleanRun = () => ( {
 	login: { logged_in: true },
@@ -134,6 +134,16 @@ test( 'verdictOf', () => {
 	assert.strictEqual( verdictOf( 500, clean ), 'HTTP 500' );
 	assert.strictEqual( verdictOf( 500, { fatal: false, needsBuild: false, empty: true } ), 'HTTP 500' );
 	assert.strictEqual( verdictOf( 'ERR', clean ), 'HTTP ERR' );
+	assert.strictEqual( verdictOf( 200, clean, '/wp-login.php' ), 'REDIRECT to /wp-login.php' );
+} );
+
+test( 'adminRedirectOf finds only redirects of admin pages', () => {
+	const editor = 'http://localhost/wp-admin/post-new.php';
+	assert.strictEqual( adminRedirectOf( editor, editor ), '' );
+	assert.strictEqual( adminRedirectOf( editor, 'http://localhost/wp-admin/' ), '/wp-admin/' );
+	assert.strictEqual( adminRedirectOf( editor, 'http://localhost/wp-login.php?reauth=1' ), '/wp-login.php' );
+	assert.strictEqual( adminRedirectOf( 'http://localhost/wp-admin/edit.php?post_type=page', 'http://localhost/wp-admin/edit.php' ), '' );
+	assert.strictEqual( adminRedirectOf( 'http://localhost/?p=1', 'http://localhost/hello-world/' ), '' );
 } );
 
 test( 'frameOf returns the first frame line with a URL', () => {

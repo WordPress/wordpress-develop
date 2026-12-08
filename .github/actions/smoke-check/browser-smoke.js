@@ -33,7 +33,7 @@ const IGNORED_CONSOLE_ERRORS = [
 	{ text: UNLOAD_POLICY_ERROR, urlPath: '/wp-admin/load-scripts.php', flag: 'SMOKE_IGNORE_UNLOAD_POLICY' },
 	// TinyMCE, which the post editor loads.
 	{ text: UNLOAD_POLICY_ERROR, urlPath: '/wp-includes/js/tinymce/wp-tinymce.php', flag: 'SMOKE_IGNORE_UNLOAD_POLICY' },
-	// The editor saves with a synchronous request when the page closes, which Chrome blocks.
+	// The editor releases the post lock with a synchronous request when the page closes, which Chrome blocks.
 	{ text: SYNC_XHR_ERROR, urlPath: '/wp-includes/js/dist/editor.min.js', flag: 'SMOKE_IGNORE_SYNC_XHR' },
 	// The editor asks for /?p=<id>&_wp-find-template=true, which returns 404.
 	{ text: NOT_FOUND_ERROR, urlPath: '/', flag: 'SMOKE_IGNORE_FIND_TEMPLATE' },
@@ -66,12 +66,20 @@ const frameOf = ( stack ) => ( stack || '' ).split( '\n' ).find( ( l ) => /^\s*a
 const frameUrlOf = ( stack ) => ( /((?:https?|file):\/\/[^\s)]+?)(?::\d+){0,2}\)?\s*$/.exec( frameOf( stack ) ) || [] )[ 1 ] || '';
 
 // A page that could not be read was never checked, so it must not pass.
-const verdictOf = ( status, info ) => {
+const verdictOf = ( status, info, redirect = '' ) => {
 	if ( info === null ) return 'UNCHECKED';
 	if ( info.needsBuild ) return 'NEEDS-BUILD';
 	if ( info.fatal ) return 'FATAL';
 	if ( status !== 200 ) return `HTTP ${ status }`;
+	if ( redirect ) return `REDIRECT to ${ redirect }`;
 	return info.empty ? 'EMPTY' : 'OK';
+};
+
+// The path that an admin page redirected to, or an empty string. Front-end pages can redirect to their permalink.
+const adminRedirectOf = ( requestedUrl, finalUrl ) => {
+	const finalPath = urlPathOf( finalUrl );
+	const requestedPath = urlPathOf( requestedUrl );
+	return requestedPath.includes( '/wp-admin/' ) && finalPath !== requestedPath ? finalPath : '';
 };
 
 const JAVASCRIPT_TYPE = /^(?:application\/(?:x-)?(?:java|ecma)script|text\/(?:(?:x-)?(?:java|ecma)script|javascript1\.[0-5]|jscript|livescript))$/i;
@@ -228,10 +236,12 @@ const main = async () => {
 		page.on( 'pageerror', onerr );
 		page.on( 'response', onresponse );
 		let status = 'ERR';
+		let redirect = '';
 		try {
 			// Wait for load, because async scripts can still be on their way at domcontentloaded.
 			const r = await goto( BASE + path, { waitUntil: 'load', timeout: 25000 } );
 			status = r ? r.status() : 'ERR';
+			redirect = r ? adminRedirectOf( BASE + path, r.url() ) : '';
 		} catch ( e ) {}
 		await sleep( 900 );
 		const info = await page.evaluate( () => {
@@ -249,7 +259,7 @@ const main = async () => {
 		page.off( 'console', onmsg );
 		page.off( 'pageerror', onerr );
 		page.off( 'response', onresponse );
-		const verdict = verdictOf( status, info );
+		const verdict = verdictOf( status, info, redirect );
 		out.flows.push( {
 			slug,
 			path,
@@ -323,4 +333,4 @@ if ( require.main === module ) {
 	} );
 }
 
-module.exports = { judge, isBadScript, connectArgs, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, escapeAnnotation, UNLOAD_POLICY_ERROR, NOT_FOUND_ERROR, SYNC_XHR_ERROR };
+module.exports = { judge, isBadScript, adminRedirectOf, connectArgs, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, escapeAnnotation, UNLOAD_POLICY_ERROR, NOT_FOUND_ERROR, SYNC_XHR_ERROR };
