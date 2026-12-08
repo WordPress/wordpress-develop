@@ -311,6 +311,8 @@ class WP_REST_Autosaves_Controller extends WP_REST_Revisions_Controller {
 	 * @since 7.3.0 Autosaves are queried directly rather than filtered out of
 	 *              every revision of the parent. Added the `author` parameter.
 	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
 	 */
@@ -325,15 +327,34 @@ class WP_REST_Autosaves_Controller extends WP_REST_Revisions_Controller {
 			return new WP_REST_Response( array() );
 		}
 
+		global $wpdb;
+
 		$response  = array();
 		$parent_id = $parent->ID;
+
+		/*
+		 * Autosaves made before WordPress 3.6 are named "{$parent_id}-autosave",
+		 * with a numeric suffix when several authors autosaved, and are only
+		 * renamed to "-v1" when a new revision is saved. Match on the prefix so
+		 * those are still returned.
+		 */
+		$autosave_ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT ID FROM $wpdb->posts WHERE post_parent = %d AND post_type = 'revision' AND post_status = 'inherit' AND post_name LIKE %s",
+				$parent_id,
+				$wpdb->esc_like( $parent_id . '-autosave' ) . '%'
+			)
+		);
+
+		if ( empty( $autosave_ids ) ) {
+			return rest_ensure_response( $response );
+		}
 
 		$query_args = array(
 			'post_type'        => 'revision',
 			'post_status'      => 'inherit',
 			'post_parent'      => $parent_id,
-			// Unlike `name`, this does not make the query singular.
-			'post_name__in'    => array( $parent_id . '-autosave-v1' ),
+			'post__in'         => wp_parse_id_list( $autosave_ids ),
 			'orderby'          => array(
 				'date' => 'DESC',
 				'ID'   => 'DESC',
@@ -363,8 +384,6 @@ class WP_REST_Autosaves_Controller extends WP_REST_Revisions_Controller {
 
 		return rest_ensure_response( $response );
 	}
-
-
 
 	/**
 	 * Retrieves the autosave's schema, conforming to JSON Schema.

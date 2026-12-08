@@ -1285,6 +1285,37 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 	}
 
 	/**
+	 * Tests that autosaves still carrying pre-3.6 names are returned.
+	 *
+	 * @ticket 62057
+	 */
+	public function test_get_items_includes_legacy_autosave_names(): void {
+		global $wpdb;
+		$this->assertInstanceOf( wpdb::class, $wpdb );
+
+		$autosave_ids = $this->create_autosaves_for_extra_users();
+		$legacy_names = array(
+			self::$extra_users[0] => self::$post_id . '-autosave',
+			self::$extra_users[1] => self::$post_id . '-autosave-2',
+		);
+
+		foreach ( $legacy_names as $user_id => $legacy_name ) {
+			$wpdb->update( $wpdb->posts, array( 'post_name' => $legacy_name ), array( 'ID' => $autosave_ids[ $user_id ] ) );
+			clean_post_cache( $autosave_ids[ $user_id ] );
+		}
+
+		wp_set_current_user( self::$editor_id );
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/posts/' . self::$post_id . '/autosaves' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$ids = $this->get_collection_field( $response );
+		foreach ( array_keys( $legacy_names ) as $user_id ) {
+			$this->assertContains( $autosave_ids[ $user_id ], $ids, 'An autosave with a legacy name should be returned.' );
+		}
+	}
+
+	/**
 	 * Tests that author IDs below 1 are rejected rather than widening the query.
 	 *
 	 * @ticket 62057
