@@ -174,7 +174,8 @@ final class WP_Site {
 			return false;
 		}
 
-		$_site = wp_cache_get( $site_id, 'sites' );
+		$found = false;
+		$_site = wp_cache_get( $site_id, 'sites', false, $found );
 
 		// A cached -1 records a previous lookup that found nothing. Any other non-numeric value that is not a site object is treated as a cache miss.
 		if (
@@ -182,20 +183,21 @@ final class WP_Site {
 			&&
 			! is_numeric( $_site )
 		) {
+			/*
+			 * Delete the unusable value rather than overwrite it with wp_cache_set(), so the
+			 * wp_cache_add() below still respects wp_suspend_cache_addition().
+			 */
+			if ( $found ) {
+				wp_cache_delete( $site_id, 'sites' );
+			}
+
 			$_site = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->blogs} WHERE blog_id = %d LIMIT 1", $site_id ) );
 
 			if ( empty( $_site ) || is_wp_error( $_site ) ) {
 				$_site = -1;
 			}
 
-			/*
-			 * Not wp_cache_add(), since an unusable cached value may still be present and must be
-			 * replaced. add() checks wp_suspend_cache_addition() and set() does not, so the check
-			 * moves to the call site.
-			 */
-			if ( ! wp_suspend_cache_addition() ) {
-				wp_cache_set( $site_id, $_site, 'sites' );
-			}
+			wp_cache_add( $site_id, $_site, 'sites' );
 		}
 
 		if ( is_numeric( $_site ) ) {

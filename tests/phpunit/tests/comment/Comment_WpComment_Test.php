@@ -262,4 +262,34 @@ class Comment_WpComment_Test extends WP_UnitTestCase {
 		$this->assertSame( self::$comment_id, (int) $comment->comment_ID, 'The wrong comment was returned.' );
 		$this->assertFalse( wp_cache_get( self::$comment_id, 'comment' ), 'The comment was added to the cache.' );
 	}
+
+	/**
+	 * Tests that a poisoned cache value is removed, and nothing is added in its place,
+	 * while cache addition is suspended.
+	 *
+	 * @ticket 66006
+	 *
+	 * @covers WP_Comment::get_instance
+	 *
+	 * @dataProvider data_get_instance_treats_a_poisoned_cache_value_as_a_cache_miss
+	 *
+	 * @param mixed $cache_value Value to poison the object cache with.
+	 */
+	public function test_get_instance_removes_a_poisoned_cache_value_while_cache_addition_is_suspended( $cache_value ): void {
+		wp_cache_set( self::$comment_id, $cache_value, 'comment' );
+
+		$suspend = wp_suspend_cache_addition();
+		wp_suspend_cache_addition( true );
+
+		$comment = WP_Comment::get_instance( self::$comment_id );
+
+		wp_suspend_cache_addition( $suspend );
+
+		$found = false;
+		wp_cache_get( self::$comment_id, 'comment', false, $found );
+
+		$this->assertInstanceOf( WP_Comment::class, $comment, 'A comment object was not returned.' );
+		$this->assertSame( self::$comment_id, (int) $comment->comment_ID, 'The wrong comment was returned.' );
+		$this->assertFalse( $found, 'The poisoned value is still cached, or the comment was added to the cache.' );
+	}
 }

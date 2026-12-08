@@ -240,4 +240,57 @@ class Tests_Term_WpTerm extends WP_UnitTestCase {
 		$this->assertSame( self::$term_id, $term->term_id, 'The wrong term was returned.' );
 		$this->assertFalse( wp_cache_get( self::$term_id, 'terms' ), 'The term was added to the cache.' );
 	}
+
+	/**
+	 * Tests that a poisoned cache value is removed, and nothing is added in its place,
+	 * while cache addition is suspended.
+	 *
+	 * @ticket 66006
+	 *
+	 * @covers WP_Term::get_instance
+	 *
+	 * @dataProvider data_get_instance_treats_a_poisoned_cache_value_as_a_cache_miss
+	 *
+	 * @param mixed $cache_value Value to poison the object cache with.
+	 */
+	public function test_get_instance_removes_a_poisoned_cache_value_while_cache_addition_is_suspended( $cache_value ): void {
+		wp_cache_set( self::$term_id, $cache_value, 'terms' );
+
+		$suspend = wp_suspend_cache_addition();
+		wp_suspend_cache_addition( true );
+
+		$term = WP_Term::get_instance( self::$term_id, 'wptests_tax' );
+
+		wp_suspend_cache_addition( $suspend );
+
+		$found = false;
+		wp_cache_get( self::$term_id, 'terms', false, $found );
+
+		$this->assertInstanceOf( WP_Term::class, $term, 'A term object was not returned.' );
+		$this->assertSame( self::$term_id, $term->term_id, 'The wrong term was returned.' );
+		$this->assertFalse( $found, 'The poisoned value is still cached, or the term was added to the cache.' );
+	}
+
+	/**
+	 * Tests that a term cached under another taxonomy is left in the cache.
+	 *
+	 * It is a valid entry for that taxonomy, so it is not an unusable value to remove.
+	 *
+	 * @ticket 66006
+	 *
+	 * @covers WP_Term::get_instance
+	 */
+	public function test_get_instance_keeps_a_term_cached_under_another_taxonomy(): void {
+		register_taxonomy( 'wptests_tax2', 'post' );
+
+		// Prime the object cache.
+		WP_Term::get_instance( self::$term_id, 'wptests_tax' );
+
+		$this->assertFalse( WP_Term::get_instance( self::$term_id, 'wptests_tax2' ), 'A term was returned for the wrong taxonomy.' );
+
+		$cached = wp_cache_get( self::$term_id, 'terms' );
+
+		$this->assertIsObject( $cached, 'The cached term was removed.' );
+		$this->assertSame( 'wptests_tax', $cached->taxonomy, 'The cached term was replaced.' );
+	}
 }

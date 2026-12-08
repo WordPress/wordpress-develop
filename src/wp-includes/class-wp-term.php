@@ -122,17 +122,24 @@ final class WP_Term {
 			return false;
 		}
 
-		$_term = wp_cache_get( $term_id, 'terms' );
+		$found   = false;
+		$_term   = wp_cache_get( $term_id, 'terms', false, $found );
+		$is_term = is_object( $_term ) && isset( $_term->term_id, $_term->taxonomy );
 
 		/*
 		 * If there isn't a usable cached version, hit the database. A cached value that is
 		 * not a term object, or that belongs to another taxonomy, is treated as a cache miss.
 		 */
-		if (
-			! is_object( $_term )
-			|| ! isset( $_term->term_id, $_term->taxonomy )
-			|| ( $taxonomy && $taxonomy !== $_term->taxonomy )
-		) {
+		if ( ! $is_term || ( $taxonomy && $taxonomy !== $_term->taxonomy ) ) {
+			/*
+			 * Delete an unusable value rather than overwrite it with wp_cache_set(), so the
+			 * wp_cache_add() below still respects wp_suspend_cache_addition(). A term cached
+			 * under another taxonomy is still a valid entry, so it is left in place.
+			 */
+			if ( $found && ! $is_term ) {
+				wp_cache_delete( $term_id, 'terms' );
+			}
+
 			// Any term found in the cache is not a match, so don't use it.
 			$_term = false;
 
@@ -185,14 +192,7 @@ final class WP_Term {
 
 			// Don't cache terms that are shared between taxonomies.
 			if ( 1 === count( $terms ) ) {
-				/*
-				 * Not wp_cache_add(), since an unusable cached value may still be present and must be
-				 * replaced. add() checks wp_suspend_cache_addition() and set() does not, so the check
-				 * moves to the call site.
-				 */
-				if ( ! wp_suspend_cache_addition() ) {
-					wp_cache_set( $term_id, $_term, 'terms' );
-				}
+				wp_cache_add( $term_id, $_term, 'terms' );
 			}
 		}
 
