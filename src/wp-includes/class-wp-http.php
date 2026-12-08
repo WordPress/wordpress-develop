@@ -319,7 +319,7 @@ class WP_Http {
 			// Batches cannot send non-blocking requests, each request is performed in full.
 			$args['blocking'] = true;
 
-			$prepared = $this->prepare_request( $url, $args );
+			$prepared = $this->prepare_request( $url, $args, true );
 
 			if ( is_wp_error( $prepared ) ) {
 				$responses[ $id ] = $prepared;
@@ -436,8 +436,8 @@ class WP_Http {
 	 * @since 7.3.0
 	 *
 	 * @param array    $prepared     The prepared request, see {@see WP_Http::prepare_request()}.
-	 * @param string[] $stream_files The files that other requests of the batch stream to.
-	 *                               The file of this request is added to it.
+	 * @param string[] $stream_files Identifiers of the files that other requests of the batch stream to.
+	 *                               The identifiers of the file of this request are added to it.
 	 * @return array {
 	 *     The request, for Requests::request_multiple().
 	 *
@@ -485,9 +485,7 @@ class WP_Http {
 		$url = self::normalize_batch_url( $url, $options );
 
 		if ( ! empty( $options['filename'] ) ) {
-			$filename = self::check_batch_stream_file( $options['filename'], $stream_files );
-
-			$stream_files[] = $filename;
+			$stream_files = array_merge( $stream_files, self::check_batch_stream_file( $options['filename'], $stream_files ) );
 		}
 
 		$this->register_batch_hooks( $options );
@@ -513,7 +511,7 @@ class WP_Http {
 	 * @throws WpOrg\Requests\Exception When the URL is not an HTTP(S) URL, or its host cannot be encoded.
 	 */
 	private static function normalize_batch_url( $url, array $options ): string {
-		if ( $url instanceof Stringable ) {
+		if ( WpOrg\Requests\Utility\InputValidator::is_stringable_object( $url ) ) {
 			$url = (string) $url;
 		}
 
@@ -541,27 +539,34 @@ class WP_Http {
 	 * @since 7.3.0
 	 *
 	 * @param string   $filename     The file to stream the response to.
-	 * @param string[] $stream_files The normalized paths of the files that other requests of the batch stream to.
-	 * @return string The normalized path of the file.
+	 * @param string[] $stream_files Identifiers of the files that other requests of the batch stream to.
+	 * @return string[] Identifiers of the file: its resolved path and, for an existing file,
+	 *                  its device and inode numbers, which also identify it through hard links.
 	 *
 	 * @throws WpOrg\Requests\Exception When the file cannot be used.
 	 */
-	private static function check_batch_stream_file( string $filename, array $stream_files ): string {
-		$directory  = realpath( dirname( $filename ) );
-		$normalized = ( false === $directory ) ? $filename : $directory . DIRECTORY_SEPARATOR . basename( $filename );
+	private static function check_batch_stream_file( string $filename, array $stream_files ): array {
+		// Resolve symbolic links to an existing file, or the directory of a file that does not exist yet.
+		$path = realpath( $filename );
 
-		if ( in_array( $normalized, $stream_files, true ) ) {
-			throw new WpOrg\Requests\Exception(
-				sprintf( 'Another request of the batch streams to the same file: %s', $filename ),
-				'fopen'
-			);
+		if ( false === $path ) {
+			$directory = realpath( dirname( $filename ) );
+			$path      = ( false === $directory ) ? $filename : $directory . DIRECTORY_SEPARATOR . basename( $filename );
 		}
 
-		$existed = file_exists( $filename );
+		/*
+		 * Create the file only if it does not exist, so that only a file created here is deleted
+		 * below, and not one that another process creates in the meantime. Otherwise, open the
+		 * existing file without truncating it, as the request may still fail before it is sent.
+		 */
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failing is expected if the file exists.
+		$handle  = @fopen( $filename, 'xb' );
+		$created = ( false !== $handle );
 
-		// Open the file without truncating it, as the request may still fail before it is sent.
-		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The error is thrown instead.
-		$handle = @fopen( $filename, 'ab' );
+		if ( ! $created ) {
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The error is thrown instead.
+			$handle = @fopen( $filename, 'ab' );
+		}
 
 		if ( false === $handle ) {
 			$error = error_get_last();
@@ -569,13 +574,29 @@ class WP_Http {
 			throw new WpOrg\Requests\Exception( $error['message'] ?? sprintf( 'Could not open %s for writing.', $filename ), 'fopen' );
 		}
 
+		$stat = fstat( $handle );
+
 		fclose( $handle );
 
-		if ( ! $existed ) {
+		if ( $created ) {
 			unlink( $filename );
 		}
 
-		return $normalized;
+		$identifiers = array( $path );
+
+		// The inode of a file created and deleted here may be reused, so only use it for existing files.
+		if ( ! $created && false !== $stat && ! empty( $stat['ino'] ) ) {
+			$identifiers[] = sprintf( 'inode:%d:%d', $stat['dev'], $stat['ino'] );
+		}
+
+		if ( array_intersect( $identifiers, $stream_files ) ) {
+			throw new WpOrg\Requests\Exception(
+				sprintf( 'Another request of the batch streams to the same file: %s', $filename ),
+				'fopen'
+			);
+		}
+
+		return $identifiers;
 	}
 
 	/**
@@ -638,6 +659,16 @@ class WP_Http {
 			}
 		);
 
+		// The cURL transport fires 'curl.after_send' for a single request whether or not the transfer failed.
+		$hooks->register(
+			'transport.internal.parse_error',
+			static function () use ( &$sent_with_curl, $hooks ) {
+				if ( $sent_with_curl ) {
+					$hooks->dispatch( 'curl.after_send', array() );
+				}
+			}
+		);
+
 		/*
 		 * Requests::request_multiple() parses the response in this hook. Registered before it,
 		 * at the same priority, this callback runs first, with the raw response.
@@ -662,7 +693,7 @@ class WP_Http {
 	 *
 	 * For a single request, the cURL transport of the Requests library sends the request
 	 * again without compression when the response cannot be decompressed or written, but
-	 * not for the requests of a batch.
+	 * not for the requests of a batch. Those are sent again on their own, without compression.
 	 *
 	 * @since 7.3.0
 	 *
@@ -685,6 +716,21 @@ class WP_Http {
 	 * @phpstan-param array{ url: string, headers: mixed[], data: mixed, type: string, options: array<string, mixed> } $request
 	 */
 	private static function retry_batch_request( array $request ) {
+		$hooks = $request['options']['hooks'];
+
+		if ( $hooks instanceof WpOrg\Requests\HookManager ) {
+			/*
+			 * The request was already sent with compression, so start without it,
+			 * as the cURL transport does when it sends a single request again.
+			 */
+			$hooks->register(
+				'curl.before_send',
+				static function ( &$handle ) {
+					curl_setopt( $handle, CURLOPT_ENCODING, 'none' );
+				}
+			);
+		}
+
 		try {
 			return WpOrg\Requests\Requests::request(
 				$request['url'],
@@ -708,7 +754,10 @@ class WP_Http {
 	 * @since 7.3.0
 	 *
 	 * @param string               $url  The request URL.
-	 * @param array<string, mixed> $args Optional. Request arguments. See {@see WP_Http::request()}.
+	 * @param array<string, mixed> $args           Optional. Request arguments. See {@see WP_Http::request()}.
+	 * @param bool                 $force_blocking Optional. Whether to make the request blocking even if
+	 *                                             the {@see 'http_request_args'} filter turned it off.
+	 *                                             Default false.
 	 * @return array|WP_Error {
 	 *     The prepared request, or a WP_Error if the request cannot be sent. If the request was
 	 *     short-circuited by the 'pre_http_request' filter, only the 'response' key is present.
@@ -724,7 +773,7 @@ class WP_Http {
 	 * @phpstan-param HTTP_Request_Args $args
 	 * @phpstan-return Prepared_Request|array{ response: HTTP_Response|WP_Error }|WP_Error
 	 */
-	private function prepare_request( $url, array $args = array() ) {
+	private function prepare_request( $url, array $args = array(), bool $force_blocking = false ) {
 		$defaults = array(
 			'method'              => 'GET',
 			/**
@@ -805,6 +854,10 @@ class WP_Http {
 		 * @param string $url         The request URL.
 		 */
 		$parsed_args = apply_filters( 'http_request_args', $parsed_args, $url );
+
+		if ( $force_blocking ) {
+			$parsed_args['blocking'] = true;
+		}
 
 		// The transports decrement this, store a copy of the original value for loop purposes.
 		if ( ! isset( $parsed_args['_redirection'] ) ) {

@@ -101,6 +101,16 @@ class Tests_HTTP_wpRemoteRequestMultiple extends WP_UnitTestCase {
 	public function test_should_perform_each_request_in_full() {
 		$blocking = null;
 
+		// A filter must not turn blocking off again either.
+		add_filter(
+			'http_request_args',
+			static function ( $parsed_args ) {
+				$parsed_args['blocking'] = false;
+
+				return $parsed_args;
+			}
+		);
+
 		add_filter(
 			'pre_http_request',
 			static function ( $response, $parsed_args ) use ( &$blocking ) {
@@ -623,7 +633,9 @@ class Tests_HTTP_wpRemoteRequestMultiple extends WP_UnitTestCase {
 	 * @covers WP_Http::request_multiple
 	 */
 	public function test_should_not_stream_two_batched_requests_to_the_same_file() {
+		$this->skip_without_curl();
 		$this->allow_requests_rejected_before_sending();
+		$this->fail_batches_before_sending();
 
 		$filename = get_temp_dir() . 'request-multiple-' . uniqid() . '.txt';
 		$args     = array(
@@ -648,6 +660,8 @@ class Tests_HTTP_wpRemoteRequestMultiple extends WP_UnitTestCase {
 			unlink( $filename );
 		}
 
+		$this->assertWPError( $responses['first'] );
+		$this->assertSame( 'Batch failed.', $responses['first']->get_error_message(), 'The first request should not have been rejected.' );
 		$this->assertWPError( $responses['second'] );
 		$this->assertStringContainsString( 'same file', $responses['second']->get_error_message() );
 	}
@@ -723,7 +737,9 @@ class Tests_HTTP_wpRemoteRequestMultiple extends WP_UnitTestCase {
 	 * @covers WP_Http::request_multiple
 	 */
 	public function test_should_detect_two_batched_requests_streaming_to_the_same_file_through_different_paths() {
+		$this->skip_without_curl();
 		$this->allow_requests_rejected_before_sending();
+		$this->fail_batches_before_sending();
 
 		$name = 'request-multiple-' . uniqid() . '.txt';
 
@@ -750,8 +766,312 @@ class Tests_HTTP_wpRemoteRequestMultiple extends WP_UnitTestCase {
 			unlink( get_temp_dir() . $name );
 		}
 
+		$this->assertWPError( $responses['first'] );
+		$this->assertSame( 'Batch failed.', $responses['first']->get_error_message(), 'The first request should not have been rejected.' );
 		$this->assertWPError( $responses['second'] );
 		$this->assertStringContainsString( 'same file', $responses['second']->get_error_message() );
+	}
+
+	/**
+	 * @ticket 37459
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_detect_two_batched_requests_streaming_to_the_same_file_through_symbolic_links() {
+		if ( ! function_exists( 'symlink' ) ) {
+			$this->markTestSkipped( 'This test requires symbolic links.' );
+		}
+
+		$this->skip_without_curl();
+		$this->allow_requests_rejected_before_sending();
+		$this->fail_batches_before_sending();
+
+		$directory = get_temp_dir() . 'request-multiple-' . uniqid();
+		mkdir( $directory );
+		touch( $directory . '/target.txt' );
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Creating links may not be allowed.
+		if ( ! @symlink( $directory . '/target.txt', $directory . '/first.txt' ) || ! @symlink( $directory . '/target.txt', $directory . '/second.txt' ) ) {
+			$this->remove_directory( $directory );
+			$this->markTestSkipped( 'Symbolic links cannot be created.' );
+		}
+
+		$responses = $this->stream_two_requests_to( $directory . '/first.txt', $directory . '/second.txt' );
+
+		$this->remove_directory( $directory );
+
+		$this->assertSame( 'Batch failed.', $responses['first']->get_error_message(), 'The first request should not have been rejected.' );
+		$this->assertStringContainsString( 'same file', $responses['second']->get_error_message() );
+	}
+
+	/**
+	 * @ticket 37459
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_detect_two_batched_requests_streaming_to_the_same_file_through_hard_links() {
+		if ( ! function_exists( 'link' ) ) {
+			$this->markTestSkipped( 'This test requires hard links.' );
+		}
+
+		$this->skip_without_curl();
+		$this->allow_requests_rejected_before_sending();
+		$this->fail_batches_before_sending();
+
+		$directory = get_temp_dir() . 'request-multiple-' . uniqid();
+		mkdir( $directory );
+		file_put_contents( $directory . '/first.txt', 'Existing content.' );
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Creating links may not be allowed.
+		if ( ! @link( $directory . '/first.txt', $directory . '/second.txt' ) ) {
+			$this->remove_directory( $directory );
+			$this->markTestSkipped( 'Hard links cannot be created.' );
+		}
+
+		$responses = $this->stream_two_requests_to( $directory . '/first.txt', $directory . '/second.txt' );
+
+		$this->remove_directory( $directory );
+
+		$this->assertSame( 'Batch failed.', $responses['first']->get_error_message(), 'The first request should not have been rejected.' );
+		$this->assertStringContainsString( 'same file', $responses['second']->get_error_message() );
+	}
+
+	/**
+	 * @ticket 37459
+	 *
+	 * @group external-http
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_fire_curl_after_send_for_a_failed_transfer_like_a_single_request() {
+		$this->skip_without_curl();
+		$this->allow_requests_rejected_before_sending();
+
+		$count = 0;
+
+		add_action(
+			'requests-curl.after_send',
+			static function () use ( &$count ) {
+				++$count;
+			}
+		);
+
+		// Nothing listens on port 1, so the connection is refused without leaving the machine.
+		wp_remote_get( 'http://127.0.0.1:1/' );
+
+		$this->assertSame( 1, $count, 'The hook should fire for a single request.' );
+
+		wp_remote_request_multiple( array( 'http://127.0.0.1:1/' ) );
+
+		$this->assertSame( 2, $count, 'The hook should fire for a batched request as well.' );
+	}
+
+	/**
+	 * @ticket 37459
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_send_a_request_whose_response_cannot_be_decompressed_again_without_compression() {
+		$this->skip_without_curl();
+		$this->allow_requests_rejected_before_sending();
+
+		/*
+		 * The server claims that the response is compressed whenever compression is accepted,
+		 * but it is not, so it can only be read when the request is sent without compression.
+		 */
+		$server = $this->start_local_server(
+			implode(
+				"\n",
+				array(
+					'<?php',
+					'file_put_contents( getenv( "REQUEST_LOG" ), "sent\\n", FILE_APPEND );',
+					'if ( false !== strpos( $_SERVER["HTTP_ACCEPT_ENCODING"] ?? "", "gzip" ) ) {',
+					'	header( "Content-Encoding: gzip" );',
+					'	echo "Not compressed.";',
+					'} else {',
+					'	echo "Readable.";',
+					'}',
+				)
+			)
+		);
+
+		$responses = wp_remote_request_multiple(
+			array(
+				array(
+					'url'  => $server['url'],
+					'args' => array( 'method' => 'POST' ),
+				),
+			)
+		);
+
+		$sent = substr_count( (string) file_get_contents( $server['log'] ), 'sent' );
+
+		$this->stop_local_server( $server );
+
+		$this->assertNotWPError( $responses[0] );
+		$this->assertSame( 'Readable.', wp_remote_retrieve_body( $responses[0] ) );
+		$this->assertSame( 2, $sent, 'The request should be sent once with and once without compression, like a single request.' );
+	}
+
+	/**
+	 * @ticket 37459
+	 *
+	 * @covers WP_Http::request_multiple
+	 */
+	public function test_should_accept_a_stringable_object_as_url_from_requests_before_request() {
+		$this->skip_without_curl();
+		$this->allow_requests_rejected_before_sending();
+		$this->fail_batches_before_sending();
+
+		add_action(
+			'requests-requests.before_request',
+			static function ( &$url ) {
+				$url = new class() {
+					public function __toString() {
+						return 'https://example.org/';
+					}
+				};
+			}
+		);
+
+		$responses = wp_remote_request_multiple( array( 'https://example.com/' ) );
+
+		$this->assertWPError( $responses[0] );
+		$this->assertSame( 'Batch failed.', $responses[0]->get_error_message(), 'The request should have been sent.' );
+	}
+
+	/**
+	 * Streams the responses of two batched requests to the given files.
+	 *
+	 * @param string $first  The file of the first request.
+	 * @param string $second The file of the second request.
+	 * @return array The responses, keyed 'first' and 'second'.
+	 */
+	private function stream_two_requests_to( $first, $second ) {
+		return wp_remote_request_multiple(
+			array(
+				'first'  => array(
+					'url'  => 'http://127.0.0.1:1/first',
+					'args' => array(
+						'stream'   => true,
+						'filename' => $first,
+					),
+				),
+				'second' => array(
+					'url'  => 'http://127.0.0.1:1/second',
+					'args' => array(
+						'stream'   => true,
+						'filename' => $second,
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Removes a directory and the files and links in it.
+	 *
+	 * @param string $directory The directory.
+	 */
+	private function remove_directory( $directory ) {
+		foreach ( scandir( $directory ) as $file ) {
+			if ( '.' !== $file && '..' !== $file ) {
+				unlink( $directory . '/' . $file );
+			}
+		}
+
+		rmdir( $directory );
+	}
+
+	/**
+	 * Starts PHP's built-in web server on the loopback interface, or skips the test if it cannot.
+	 *
+	 * @param string $script The script that handles every request. The REQUEST_LOG environment
+	 *                       variable holds the path of a file it can write to.
+	 * @return array {
+	 *     The server.
+	 *
+	 *     @type string   $url       The URL of the server.
+	 *     @type string   $log       The path of the file that the script can write to.
+	 *     @type string   $directory The directory of the script.
+	 *     @type resource $process   The server process.
+	 * }
+	 */
+	private function start_local_server( $script ) {
+		if ( ! function_exists( 'proc_open' ) ) {
+			$this->markTestSkipped( 'This test requires proc_open().' );
+		}
+
+		// Let the system pick a free port.
+		$socket = stream_socket_server( 'tcp://127.0.0.1:0' );
+
+		if ( false === $socket ) {
+			$this->markTestSkipped( 'No port is available for a local server.' );
+		}
+
+		$address = stream_socket_get_name( $socket, false );
+		fclose( $socket );
+
+		$directory = get_temp_dir() . 'request-multiple-server-' . uniqid();
+		mkdir( $directory );
+		file_put_contents( $directory . '/index.php', $script );
+		touch( $directory . '/requests.log' );
+
+		$environment = array( 'REQUEST_LOG' => $directory . '/requests.log' );
+
+		if ( false !== getenv( 'PATH' ) ) {
+			$environment['PATH'] = getenv( 'PATH' );
+		}
+
+		$null_device = ( '\\' === DIRECTORY_SEPARATOR ) ? 'NUL' : '/dev/null';
+		$process     = proc_open(
+			array( PHP_BINARY, '-S', $address, '-t', $directory, $directory . '/index.php' ),
+			array(
+				1 => array( 'file', $null_device, 'w' ),
+				2 => array( 'file', $null_device, 'w' ),
+			),
+			$pipes,
+			$directory,
+			$environment
+		);
+
+		$server = array(
+			'url'       => 'http://' . $address . '/',
+			'log'       => $directory . '/requests.log',
+			'directory' => $directory,
+			'process'   => $process,
+		);
+
+		// Wait for the server to accept connections.
+		for ( $attempt = 0; $attempt < 50; $attempt++ ) {
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The server may not be ready yet.
+			$connection = @stream_socket_client( 'tcp://' . $address, $errno, $errstr, 0.1 );
+
+			if ( false !== $connection ) {
+				fclose( $connection );
+
+				return $server;
+			}
+
+			usleep( 100000 );
+		}
+
+		$this->stop_local_server( $server );
+		$this->markTestSkipped( 'The local server could not be started.' );
+	}
+
+	/**
+	 * Stops a server started with start_local_server() and removes its files.
+	 *
+	 * @param array $server The server.
+	 */
+	private function stop_local_server( $server ) {
+		if ( is_resource( $server['process'] ) ) {
+			proc_terminate( $server['process'] );
+			proc_close( $server['process'] );
+		}
+
+		$this->remove_directory( $server['directory'] );
 	}
 
 	/**
