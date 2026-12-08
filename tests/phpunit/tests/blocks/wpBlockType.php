@@ -651,4 +651,208 @@ class Tests_Blocks_wpBlockType extends WP_UnitTestCase {
 			array( 'name' => 'var2' ),
 		);
 	}
+
+	/**
+	 * Tests that WP_Block_Type::render() passes a WP_Block instance to a render callback
+	 * that expects three arguments, including parsed inner blocks and prepared attributes.
+	 *
+	 * @ticket 64118
+	 * @covers WP_Block_Type::render
+	 */
+	public function test_render_passes_block_instance_to_three_arg_callback() {
+		$captured_block = null;
+
+		$block_type = new WP_Block_Type(
+			'core/fake-three-args',
+			array(
+				'attributes'      => array(
+					'defaulted' => array(
+						'type'    => 'string',
+						'default' => 'fallback',
+					),
+				),
+				'render_callback' => static function ( $attributes, $content, WP_Block $block ) use ( &$captured_block ) {
+					$captured_block = $block;
+					return $block->name . ':' . $attributes['defaulted'];
+				},
+			)
+		);
+
+		$content = '<!-- wp:paragraph --><p>Inner</p><!-- /wp:paragraph -->';
+		$output  = $block_type->render( array( 'custom' => 'value' ), $content );
+
+		$this->assertSame(
+			'core/fake-three-args:fallback',
+			$output,
+			'Rendered output should reflect the block name and prepared default attribute.'
+		);
+		$this->assertInstanceOf(
+			WP_Block::class,
+			$captured_block,
+			'Third argument passed to render_callback should be a WP_Block instance.'
+		);
+		$this->assertSame(
+			'core/fake-three-args',
+			$captured_block->name,
+			'WP_Block::$name should match the block type name.'
+		);
+		$this->assertSame(
+			$block_type,
+			$captured_block->block_type,
+			'WP_Block::$block_type should reference the WP_Block_Type instance.'
+		);
+		$this->assertSame(
+			array(
+				'custom'    => 'value',
+				'defaulted' => 'fallback',
+			),
+			$captured_block->attributes,
+			'WP_Block::$attributes should contain prepared attributes.'
+		);
+		$this->assertCount(
+			1,
+			$captured_block->inner_blocks,
+			'WP_Block::$inner_blocks should contain parsed inner blocks from $content.'
+		);
+		$this->assertSame(
+			'core/paragraph',
+			$captured_block->inner_blocks[0]->name,
+			'Parsed inner block should preserve its block name.'
+		);
+	}
+
+	/**
+	 * Tests that WP_Block_Type::render() does not pass a third argument when the
+	 * render callback declares fewer than three parameters.
+	 *
+	 * @ticket 64118
+	 * @covers WP_Block_Type::render
+	 */
+	public function test_render_does_not_pass_block_instance_to_two_arg_callback() {
+		$arg_count = null;
+
+		$block_type = new WP_Block_Type(
+			'core/fake-two-args',
+			array(
+				'render_callback' => static function ( $attributes, $content ) use ( &$arg_count ) {
+					$arg_count = func_num_args();
+					return 'ok';
+				},
+			)
+		);
+
+		$output = $block_type->render( array(), '<p>Hello</p>' );
+
+		$this->assertSame( 'ok', $output, 'Render callback should still return expected output.' );
+		$this->assertSame(
+			2,
+			$arg_count,
+			'Two-argument render callback should only receive two arguments.'
+		);
+	}
+
+	/**
+	 * Tests that WP_Block_Type::render() passes a WP_Block instance for all supported
+	 * PHP callable forms that accept a third argument.
+	 *
+	 * @ticket 64118
+	 * @covers WP_Block_Type::render
+	 *
+	 * @dataProvider data_render_callable_types
+	 *
+	 * @param callable $callback Render callback to test.
+	 */
+	public function test_render_passes_block_instance_for_various_callable_types( $callback ) {
+		$block_type = new WP_Block_Type(
+			'core/fake-callable',
+			array(
+				'render_callback' => $callback,
+			)
+		);
+
+		$output = $block_type->render( array( 'key' => 'val' ), 'plain content' );
+
+		$this->assertSame(
+			'core/fake-callable|plain content',
+			$output,
+			'Callable should receive a WP_Block instance with matching name and inner_html.'
+		);
+	}
+
+	/**
+	 * Data provider for test_render_passes_block_instance_for_various_callable_types().
+	 *
+	 * @return array[]
+	 */
+	public static function data_render_callable_types() {
+		$invokable = new class() {
+			public function __invoke( $attributes, $content, WP_Block $block ) {
+				return $block->name . '|' . $block->inner_html;
+			}
+		};
+
+		$magic_callable = new class() {
+			public function __call( $name, $arguments ) {
+				$block = $arguments[2];
+				return $block->name . '|' . $block->inner_html;
+			}
+		};
+
+		return array(
+			'three-arg closure'    => array(
+				static function ( $attributes, $content, WP_Block $block ) {
+					return $block->name . '|' . $block->inner_html;
+				},
+			),
+			'variadic closure'     => array(
+				static function ( ...$args ) {
+					$block = $args[2];
+					return $block->name . '|' . $block->inner_html;
+				},
+			),
+			'invokable object'     => array( $invokable ),
+			'magic __call object'  => array( array( $magic_callable, 'dynamic_render' ) ),
+			'static method array'  => array( array( __CLASS__, 'render_static_block_with_instance' ) ),
+			'static method string' => array( __CLASS__ . '::render_static_block_with_instance' ),
+		);
+	}
+
+	/**
+	 * Static render callback helper accepting a WP_Block instance.
+	 *
+	 * @param array    $attributes Block attributes.
+	 * @param string   $content    Block content.
+	 * @param WP_Block $block      Block instance.
+	 * @return string Rendered output.
+	 */
+	public static function render_static_block_with_instance( $attributes, $content, WP_Block $block ) {
+		return $block->name . '|' . $block->inner_html;
+	}
+
+	/**
+	 * Tests that WP_Block_Type::render() can render core/block (synced pattern),
+	 * whose render_callback requires a third WP_Block argument.
+	 *
+	 * @ticket 64118
+	 * @covers WP_Block_Type::render
+	 */
+	public function test_render_core_block_synced_pattern() {
+		$reusable_block_id = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_title'   => 'Synced Pattern',
+				'post_content' => '<!-- wp:paragraph --><p>Synced content</p><!-- /wp:paragraph -->',
+			)
+		);
+
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( 'core/block' );
+		$output     = $block_type->render( array( 'ref' => $reusable_block_id ) );
+
+		$this->assertStringContainsString(
+			'Synced content',
+			$output,
+			'Rendering core/block via WP_Block_Type::render() should return the synced pattern content.'
+		);
+	}
 }
