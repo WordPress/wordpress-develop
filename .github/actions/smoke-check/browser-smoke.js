@@ -73,6 +73,14 @@ const verdictOf = ( status, info ) => {
 	return status === 200 ? 'OK' : `HTTP ${ status }`;
 };
 
+const JAVASCRIPT_TYPE = /^(?:application\/(?:x-)?(?:java|ecma)script|text\/(?:(?:x-)?(?:java|ecma)script|javascript1\.[0-5]|jscript|livescript))$/i;
+
+// Other hosts do not count, because main() answers them with an empty response.
+const isBadScript = ( url, status, contentType, siteHost ) => {
+	if ( new URL( url ).host !== siteHost || ( status >= 300 && status < 400 ) ) return false;
+	return status >= 400 || ! JAVASCRIPT_TYPE.test( contentType.split( ';' )[ 0 ].trim() );
+};
+
 // php -S on PHP 7.3 and older answers one request at a time and now and then drops a connection.
 const isConnectionError = ( error ) => /net::ERR_(?:CONNECTION_RESET|CONNECTION_REFUSED|EMPTY_RESPONSE)\b/.test( error?.message || '' );
 
@@ -84,7 +92,8 @@ const annotationsOf = ( problems ) => [
 	...( problems.length > 7 ? [ `::error::${ problems.length - 7 } more problems, see result.json` ] : [] ),
 ];
 
-// A port of package_smoke_functional_result() in core-release-utils package-smoke.php, with the same problem texts.
+// Based on package_smoke_functional_result() in core-release-utils package-smoke.php, with the same problem texts.
+// Here a bad script response also fails without a console error: Chrome logs none for an empty script with status 200.
 const judge = ( result ) => {
 	const problems = [];
 	if ( true !== result?.login?.logged_in ) {
@@ -110,14 +119,15 @@ const judge = ( result ) => {
 					? flow.console_error_messages.filter( ( message ) => typeof message === 'string' )
 					: [];
 				problems.push( `${ slug } logged console errors${ messages.length ? ': ' + messages.slice( 0, 3 ).join( ' | ' ) : '' }` );
-				for ( const failure of Array.isArray( flow.script_failures ) ? flow.script_failures : [ null ] ) {
-					const fields = failure && typeof failure === 'object' ? [ failure.url, failure.status, failure.content_type ] : [];
-					if ( fields.length !== 3 || ! fields.every( ( field ) => [ 'string', 'number', 'boolean' ].includes( typeof field ) ) ) {
-						problems.push( `${ slug } recorded an invalid script failure` );
-						continue;
-					}
-					problems.push( `${ slug } script response: ${ fields[ 0 ] } (${ fields[ 1 ] } ${ fields[ 2 ] })` );
+			}
+			const failures = flow.script_failures ?? [];
+			for ( const failure of Array.isArray( failures ) ? failures : [ null ] ) {
+				const fields = failure && typeof failure === 'object' ? [ failure.url, failure.status, failure.content_type ] : [];
+				if ( fields.length !== 3 || ! fields.every( ( field ) => [ 'string', 'number', 'boolean' ].includes( typeof field ) ) ) {
+					problems.push( `${ slug } recorded an invalid script failure` );
+					continue;
 				}
+				problems.push( `${ slug } script response: ${ fields[ 0 ] } (${ fields[ 1 ] } ${ fields[ 2 ] })` );
 			}
 		}
 	}
@@ -209,10 +219,9 @@ const main = async () => {
 			consoleErrs.push( 'pageerror: ' + e.message.slice( 0, 1000 ) + ( frame ? ` (${ frame.trim() })` : '' ) );
 		};
 		const onresponse = ( r ) => {
-			if ( r.request().resourceType() !== 'script' || scriptFailures.length >= 10 || ( r.status() >= 300 && r.status() < 400 ) ) return;
+			if ( r.request().resourceType() !== 'script' || scriptFailures.length >= 10 ) return;
 			const contentType = r.headers()[ 'content-type' ] || '';
-			const isJavaScript = /^(?:application\/(?:x-)?(?:java|ecma)script|text\/(?:(?:x-)?(?:java|ecma)script|javascript1\.[0-5]|jscript|livescript))$/i.test( contentType.split( ';' )[ 0 ].trim() );
-			if ( r.status() >= 400 || ! isJavaScript ) scriptFailures.push( { url: r.url(), status: r.status(), content_type: contentType } );
+			if ( isBadScript( r.url(), r.status(), contentType, siteHost ) ) scriptFailures.push( { url: r.url(), status: r.status(), content_type: contentType } );
 		};
 		page.on( 'console', onmsg );
 		page.on( 'pageerror', onerr );
@@ -309,4 +318,4 @@ if ( require.main === module ) {
 	} );
 }
 
-module.exports = { judge, connectArgs, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, escapeAnnotation, UNLOAD_POLICY_ERROR, NOT_FOUND_ERROR, SYNC_XHR_ERROR };
+module.exports = { judge, isBadScript, connectArgs, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, escapeAnnotation, UNLOAD_POLICY_ERROR, NOT_FOUND_ERROR, SYNC_XHR_ERROR };

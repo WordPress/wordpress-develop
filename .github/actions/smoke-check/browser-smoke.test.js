@@ -1,6 +1,6 @@
 const test = require( 'node:test' );
 const assert = require( 'node:assert' );
-const { judge, connectArgs, escapeAnnotation, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, UNLOAD_POLICY_ERROR, NOT_FOUND_ERROR, SYNC_XHR_ERROR } = require( './browser-smoke' );
+const { judge, isBadScript, connectArgs, escapeAnnotation, isIgnored, urlPathOf, frameOf, frameUrlOf, verdictOf, annotationsOf, isConnectionError, UNLOAD_POLICY_ERROR, NOT_FOUND_ERROR, SYNC_XHR_ERROR } = require( './browser-smoke' );
 
 const cleanRun = () => ( {
 	login: { logged_in: true },
@@ -57,11 +57,32 @@ test( 'judge fails console errors', () => {
 	assert.match( problemsOf( result ), /01-home script response: http:\/\/localhost\/wp-includes\/js\/missing\.js \(404 text\/html\)/ );
 } );
 
+test( 'judge fails a bad script response without console errors', () => {
+	const result = cleanRun();
+	result.flows[ 1 ].script_failures = [ { url: 'http://localhost/wp-admin/load-scripts.php', status: 200, content_type: 'text/html' } ];
+	assert.deepStrictEqual( judge( result ), {
+		ok: false,
+		problems: [ '05-dashboard script response: http://localhost/wp-admin/load-scripts.php (200 text/html)' ],
+	} );
+} );
+
 test( 'judge fails new fatals', () => {
 	const result = cleanRun();
 	result.new_fatals = [ 'PHP Fatal error: x' ];
 	assert.strictEqual( judge( result ).ok, false );
 	assert.match( problemsOf( result ), /debug\.log recorded a new PHP fatal/ );
+} );
+
+test( 'isBadScript', () => {
+	const script = 'http://localhost/wp-admin/load-scripts.php?c=1';
+	assert.strictEqual( isBadScript( script, 200, 'application/javascript; charset=UTF-8', 'localhost' ), false );
+	assert.strictEqual( isBadScript( script, 200, 'text/javascript', 'localhost' ), false );
+	assert.strictEqual( isBadScript( script, 304, '', 'localhost' ), false );
+	assert.strictEqual( isBadScript( script, 200, 'text/html', 'localhost' ), true );
+	assert.strictEqual( isBadScript( script, 200, '', 'localhost' ), true );
+	assert.strictEqual( isBadScript( script, 404, 'application/javascript', 'localhost' ), true );
+	assert.strictEqual( isBadScript( 'https://example.org/a.js', 204, '', 'localhost' ), false );
+	assert.strictEqual( isBadScript( 'blob:http://localhost/x', 200, '', 'localhost' ), false );
 } );
 
 test( 'connectArgs maps localhost', () => {

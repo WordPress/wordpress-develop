@@ -28,7 +28,8 @@ runs:
 
     - name: Check the site in a browser
       id: browser-checks
-      if: ${{ inputs.browser-checks == 'true' }}
+      # Also runs after a failed HTTP check, because the screenshots help to debug it.
+      if: ${{ !cancelled() && inputs.browser-checks == 'true' }}
       shell: bash
       run: bash "${GITHUB_ACTION_PATH}/browser-checks.sh"
       env:
