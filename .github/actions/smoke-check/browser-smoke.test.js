@@ -130,7 +130,9 @@ test( 'verdictOf', () => {
 	assert.strictEqual( verdictOf( 200, null ), 'UNCHECKED' );
 	assert.strictEqual( verdictOf( 200, { fatal: true, needsBuild: false } ), 'FATAL' );
 	assert.strictEqual( verdictOf( 200, { fatal: false, needsBuild: true } ), 'NEEDS-BUILD' );
+	assert.strictEqual( verdictOf( 200, { fatal: false, needsBuild: false, empty: true } ), 'EMPTY' );
 	assert.strictEqual( verdictOf( 500, clean ), 'HTTP 500' );
+	assert.strictEqual( verdictOf( 500, { fatal: false, needsBuild: false, empty: true } ), 'HTTP 500' );
 	assert.strictEqual( verdictOf( 'ERR', clean ), 'HTTP ERR' );
 } );
 

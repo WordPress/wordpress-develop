@@ -70,7 +70,8 @@ const verdictOf = ( status, info ) => {
 	if ( info === null ) return 'UNCHECKED';
 	if ( info.needsBuild ) return 'NEEDS-BUILD';
 	if ( info.fatal ) return 'FATAL';
-	return status === 200 ? 'OK' : `HTTP ${ status }`;
+	if ( status !== 200 ) return `HTTP ${ status }`;
+	return info.empty ? 'EMPTY' : 'OK';
 };
 
 const JAVASCRIPT_TYPE = /^(?:application\/(?:x-)?(?:java|ecma)script|text\/(?:(?:x-)?(?:java|ecma)script|javascript1\.[0-5]|jscript|livescript))$/i;
@@ -228,7 +229,8 @@ const main = async () => {
 		page.on( 'response', onresponse );
 		let status = 'ERR';
 		try {
-			const r = await goto( BASE + path, { waitUntil: 'domcontentloaded', timeout: 25000 } );
+			// Wait for load, because async scripts can still be on their way at domcontentloaded.
+			const r = await goto( BASE + path, { waitUntil: 'load', timeout: 25000 } );
 			status = r ? r.status() : 'ERR';
 		} catch ( e ) {}
 		await sleep( 900 );
@@ -237,6 +239,7 @@ const main = async () => {
 			const text = document.body ? document.body.innerText : '';
 			return {
 				title: document.title,
+				empty: ! html.trim(),
 				fatal: /Fatal error|There has been a critical error|call to undefined/i.test( html ),
 				needsBuild: /without JavaScript and CSS files/i.test( text ),
 				snippet: text.replace( /\s+/g, ' ' ).slice( 0, 120 ),
@@ -292,9 +295,11 @@ const main = async () => {
 		await goto( logoutHref, { waitUntil: 'domcontentloaded' } ).catch( () => {} );
 		const confirm = await page.$( 'a[href*="action=logout"][href*="_wpnonce"]' ).catch( () => null );
 		if ( confirm ) await confirm.click().catch( () => {} );
-		await sleep( 700 );
-		out.logout = { confirmed: await page.evaluate( () => /logged out|user_login|loginform/i.test( document.body.innerText + document.body.innerHTML ) ).catch( () => false ) };
+		await page.waitForSelector( '#loginform', { timeout: 25000 } ).catch( () => {} );
 		await page.screenshot( { path: `${ OUT }/13-logout.png` } ).catch( () => {} );
+		// The login form also shows to a logged-in user, so check that wp-admin now asks to log in.
+		const r = await goto( `${ BASE }/wp-admin/`, { waitUntil: 'domcontentloaded', timeout: 25000 } ).catch( () => null );
+		out.logout = { confirmed: !! r && await page.evaluate( () => /\/wp-login\.php$/.test( location.pathname ) && !! document.getElementById( 'loginform' ) ).catch( () => false ) };
 	} else out.logout = { confirmed: 'no-link' };
 
 	if ( DEBUG_LOG ) {
