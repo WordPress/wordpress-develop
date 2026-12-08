@@ -8,7 +8,7 @@
  * @covers ::wp_safe_remote_request_multiple
  * @covers WP_Http::request_multiple
  */
-class Tests_HTTP_wpRemoteRequestMultiple extends WP_UnitTestCase {
+class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 
 	/**
 	 * URL of a script that redirects as many times as requested.
