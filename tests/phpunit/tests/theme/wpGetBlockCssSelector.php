@@ -38,8 +38,8 @@ class Tests_Theme_WpGetBlockCssSelector extends WP_Theme_UnitTestCase {
 	}
 
 	/**
-	* @ticket 58586
-	*/
+	 * @ticket 58586
+	 */
 	public function test_get_root_selector_via_selectors_api() {
 		$block_type = self::register_test_block(
 			'test/block-with-selectors',
