@@ -118,9 +118,9 @@ window.wpCookies = {
 	 * @since 2.7.0
 	 *
 	 * @param {string} name The name of the cookie.
-	 * @return {(string|null|undefined)} The cookie value. Null when the cookie
-	 *                                   is not set, or undefined when there are
-	 *                                   no cookies at all.
+	 * @return {string|null|undefined} The cookie value. Null when the cookie
+	 *                                 is not set, or undefined when there are
+	 *                                 no cookies at all.
 	 */
 	get: function( name ) {
 		var e, b,
