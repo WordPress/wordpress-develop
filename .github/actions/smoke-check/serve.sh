@@ -46,12 +46,16 @@ stop_server() {
 }
 
 start_server() {
-  local deadline ready_code
+  local deadline ready_code prepend_file=''
+  # See flush-headers.php for the PHP 7.1 crash it prevents.
+  ! php -r 'exit( PHP_VERSION_ID >= 70100 && PHP_VERSION_ID < 70200 ? 0 : 1 );' > /dev/null \
+    || prepend_file="$( cd "$( dirname "${BASH_SOURCE[0]}" )" > /dev/null && pwd )/flush-headers.php"
   # Job control gives the server its own process group.
   set -m
   # opcache counts php -S as a web SAPI, so the runner's JIT runs here and segfaults.
   # A browser asks for many files at once. PHP 7.4 and newer answer them in parallel; older PHP ignores the variable.
-  PHP_CLI_SERVER_WORKERS=4 php -d opcache.jit=disable -S "127.0.0.1:${site_port}" -t . > "${server_log}" 2>&1 &
+  PHP_CLI_SERVER_WORKERS=4 php -d opcache.jit=disable -d auto_prepend_file="${prepend_file}" \
+    -S "127.0.0.1:${site_port}" -t . > "${server_log}" 2>&1 &
   server_pid=$!
   set +m
   trap stop_server EXIT
@@ -69,9 +73,19 @@ start_server() {
 
 # Catches a fatal during shutdown too. An empty log would let the grep pass silently.
 check_server_log() {
+  local processes
   [ -s "${server_log}" ] || { echo '::error::the server wrote no log'; exit 1; }
-  if grep -qE 'Fatal error|Uncaught|Segmentation fault' "${server_log}"; then
+  if grep -qE 'Fatal error|Uncaught' "${server_log}"; then
     echo '::error::the server logged a fatal error'
+    exit 1
+  fi
+  # The log does not show a crash. A crashed worker stays in the process group as a zombie, and the server runs on.
+  # Wait first, because a crashed process becomes a zombie only after its core dump.
+  sleep 1
+  processes="$(ps -A -o pgid=,stat=)"
+  if ! kill -0 "${server_pid}" 2> /dev/null \
+    || ! awk -v group="${server_pid}" '$1 == group && $2 ~ /^Z/ { found = 1 } END { exit found }' <<< "${processes}"; then
+    echo '::error::a server process stopped before the checks ended'
     exit 1
   fi
   echo 'ok  server log'
