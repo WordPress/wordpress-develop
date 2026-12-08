@@ -8056,13 +8056,28 @@ function wp_delete_file( $file ) {
  */
 function wp_delete_file_from_directory( $file, $directory ) {
 	if ( wp_is_stream( $file ) ) {
-		if ( ! str_starts_with( strtolower( $file ), 'file:' ) ) {
+		if ( str_starts_with( $file, 'file://' ) ) {
+			if ( ! str_starts_with( $directory, 'file://' ) ) {
+				return false;
+			}
 
-			return false;
+			// Resolve local file URLs before checking whether the file is in the directory.
+			$paths = array( substr( $file, 7 ), substr( $directory, 7 ) );
+			foreach ( $paths as &$path ) {
+				if ( 0 === strncasecmp( $path, 'localhost/', 10 ) ) {
+					$path = substr( $path, 9 );
+				}
+				if ( '\\' === DIRECTORY_SEPARATOR && preg_match( '|^/[a-zA-Z]:/|', $path ) ) {
+					$path = substr( $path, 1 );
+				}
+				$path = realpath( $path );
+			}
+			unset( $path );
+			list( $real_file, $real_directory ) = $paths;
+		} else {
+			$real_file      = $file;
+			$real_directory = $directory;
 		}
-
-		$real_file = $file;
-		$real_directory = $directory;
 	} else {
 		$real_file      = realpath( wp_normalize_path( $file ) );
 		$real_directory = realpath( wp_normalize_path( $directory ) );
