@@ -38,6 +38,13 @@ class Tests_Privacy_wpPrivacyDeleteOldExportFiles extends WP_UnitTestCase {
 	protected static $active_export_file;
 
 	/**
+	 * Whether the fixtures created the exports directory.
+	 *
+	 * @var bool $created_exports_dir
+	 */
+	private static $created_exports_dir = false;
+
+	/**
 	 * Create fixtures that are shared by multiple test cases.
 	 *
 	 * @param WP_UnitTest_Factory $factory The base factory object.
@@ -46,7 +53,7 @@ class Tests_Privacy_wpPrivacyDeleteOldExportFiles extends WP_UnitTestCase {
 		$exports_dir = wp_privacy_exports_dir();
 
 		if ( ! is_dir( $exports_dir ) ) {
-			wp_mkdir_p( $exports_dir );
+			self::$created_exports_dir = wp_mkdir_p( $exports_dir );
 		}
 
 		self::$index_path          = $exports_dir . 'index.php';
@@ -71,6 +78,11 @@ class Tests_Privacy_wpPrivacyDeleteOldExportFiles extends WP_UnitTestCase {
 	public static function wpTearDownAfterClass() {
 		wp_delete_file( self::$expired_export_file );
 		wp_delete_file( self::$active_export_file );
+
+		if ( ! self::$created_exports_dir ) {
+			return;
+		}
+
 		wp_delete_file( self::$index_path );
 		rmdir( wp_privacy_exports_dir() );
 	}
