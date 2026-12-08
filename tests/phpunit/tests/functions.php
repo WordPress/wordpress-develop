@@ -144,7 +144,7 @@ class Tests_Functions extends WP_UnitTestCase {
 	 *
 	 * @return string[][]
 	 */
-	public function data_path_join() {
+	public static function data_path_join() {
 		return array(
 			// Absolute paths.
 			'absolute path should return path' => array(
@@ -201,7 +201,7 @@ class Tests_Functions extends WP_UnitTestCase {
 		$this->assertSame( $expected, wp_normalize_path( $path ) );
 	}
 
-	public function data_wp_normalize_path() {
+	public static function data_wp_normalize_path() {
 		return array(
 			// Windows paths.
 			array( 'C:\\www\\path\\', 'C:/www/path/' ),
@@ -419,7 +419,6 @@ class Tests_Functions extends WP_UnitTestCase {
 	 * (if the image editor in PHP supports it).
 	 *
 	 * @param array $formats
-	 *
 	 * @return array
 	 */
 	public function image_editor_output_format_handler( $formats ) {
@@ -610,7 +609,7 @@ class Tests_Functions extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_add_query_arg_removes_question_mark() {
+	public static function data_add_query_arg_removes_question_mark() {
 		return array(
 			'anchor'                                     => array(
 				'url'      => 'http://example.org?#anchor',
@@ -742,7 +741,7 @@ class Tests_Functions extends WP_UnitTestCase {
 		$this->assertSame( $expected, $actual );
 	}
 
-	public function data_device_can_upload() {
+	public static function data_device_can_upload() {
 		return array(
 			// iPhone iOS 5.0.1, Safari 5.1.
 			array(
@@ -1104,6 +1103,112 @@ class Tests_Functions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests decoding a non-existent file.
+	 *
+	 * @ticket 64620
+	 */
+	public function test_wp_json_file_decode_with_non_existent_file() {
+		$non_existent_file = DIR_TESTDATA . '/non-existent.json';
+
+		list( $result, $messages ) = $this->wp_json_file_decode_and_capture_errors( $non_existent_file );
+
+		$this->assertNull( $result );
+		$this->assertSame( array( "File {$non_existent_file} doesn't exist!" ), $messages );
+	}
+
+	/**
+	 * Tests decoding an unreadable file.
+	 *
+	 * @ticket 64620
+	 */
+	public function test_wp_json_file_decode_with_unreadable_file() {
+		if ( ! function_exists( 'posix_getpwuid' ) || ! function_exists( 'posix_geteuid' ) ) {
+			$this->markTestSkipped( 'The POSIX extension is not available.' );
+		}
+
+		$pwuid = posix_getpwuid( posix_geteuid() );
+		if ( is_array( $pwuid ) && isset( $pwuid['name'] ) && 'root' === $pwuid['name'] ) {
+			$this->markTestSkipped( 'Cannot test unreadable file permissions when running as root.' );
+		}
+
+		$unreadable_file = tempnam( sys_get_temp_dir(), 'unreadable-json' );
+		chmod( $unreadable_file, 0000 );
+		try {
+			list( $result, $messages ) = $this->wp_json_file_decode_and_capture_errors( $unreadable_file );
+		} finally {
+			chmod( $unreadable_file, 0644 );
+			unlink( $unreadable_file );
+		}
+
+		$this->assertNull( $result );
+		$this->assertSame( array( "{$unreadable_file} is not a readable file." ), $messages );
+	}
+
+	/**
+	 * Tests decoding a directory instead of a file.
+	 *
+	 * @ticket 64620
+	 */
+	public function test_wp_json_file_decode_with_directory() {
+		$directory = DIR_TESTDATA . '/themedir1/block-theme';
+
+		list( $result, $messages ) = $this->wp_json_file_decode_and_capture_errors( $directory );
+
+		$this->assertNull( $result );
+		$this->assertSame( array( "{$directory} is not a readable file." ), $messages );
+	}
+
+	/**
+	 * Tests decoding a file with invalid JSON.
+	 *
+	 * @ticket 64620
+	 */
+	public function test_wp_json_file_decode_with_invalid_json() {
+		$invalid_json_file = tempnam( sys_get_temp_dir(), 'invalid-json' );
+		file_put_contents( $invalid_json_file, '{ invalid json }' );
+		try {
+			list( $result, $messages ) = $this->wp_json_file_decode_and_capture_errors( $invalid_json_file );
+		} finally {
+			unlink( $invalid_json_file );
+		}
+
+		// The error message varies between PHP versions, e.g. PHP 8.6 appends the error location.
+		json_decode( '{ invalid json }' );
+		$expected_message = "Error when decoding a JSON file at path {$invalid_json_file}: " . json_last_error_msg();
+
+		$this->assertNull( $result );
+		$this->assertSame( array( $expected_message ), $messages );
+	}
+
+	/**
+	 * Calls wp_json_file_decode() and captures the messages passed to wp_trigger_error().
+	 *
+	 * The errors are not triggered, so the test can assert the return value.
+	 *
+	 * @param string $filename Path to the JSON file.
+	 * @return array {
+	 *     @type mixed    $0 The value returned by wp_json_file_decode().
+	 *     @type string[] $1 The messages passed to wp_trigger_error().
+	 * }
+	 */
+	private function wp_json_file_decode_and_capture_errors( $filename ) {
+		$messages = array();
+		add_filter(
+			'wp_trigger_error_trigger_error',
+			static function ( $trigger, $function_name, $message ) use ( &$messages ) {
+				$messages[] = $message;
+				return false;
+			},
+			10,
+			3
+		);
+
+		$result = wp_json_file_decode( $filename );
+
+		return array( $result, $messages );
+	}
+
+	/**
 	 * @ticket 36054
 	 * @dataProvider data_mysql_to_rfc3339
 	 */
@@ -1113,10 +1218,11 @@ class Tests_Functions extends WP_UnitTestCase {
 		$this->assertIsString( $date_return, 'The date return must be a string' );
 		$this->assertNotEmpty( $date_return, 'The date return could not be an empty string' );
 		$this->assertSame( $expected, $date_return, 'The date does not match' );
+		// Keep assertEquals() because the objects are intentionally compared by value.
 		$this->assertEquals( new DateTime( $expected ), new DateTime( $date_return ), 'The date is not the same after the call method' );
 	}
 
-	public function data_mysql_to_rfc3339() {
+	public static function data_mysql_to_rfc3339() {
 		return array(
 			array( '2016-03-15T18:54:46', '15-03-2016 18:54:46' ),
 			array( '2016-03-02T19:13:25', '2016-03-02 19:13:25' ),
@@ -1147,11 +1253,20 @@ class Tests_Functions extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 35987
+	 * @ticket 65819
+	 * @covers ::wp_ext2type
 	 */
 	public function test_wp_ext2type() {
 		$extensions = wp_get_ext_types();
 
 		$this->assertNotEmpty( $extensions );
+
+		// Literal mappings stay independent of the current registry contents.
+		$this->assertSame( 'image', wp_ext2type( 'jpg' ) );
+		$this->assertSame( 'image', wp_ext2type( 'PNG' ) );
+		$this->assertSame( 'audio', wp_ext2type( 'mp3' ) );
+		$this->assertSame( 'video', wp_ext2type( 'mp4' ) );
+		$this->assertSame( 'document', wp_ext2type( 'pdf' ) );
 
 		foreach ( $extensions as $type => $extension_list ) {
 			foreach ( $extension_list as $extension ) {
@@ -1182,7 +1297,7 @@ class Tests_Functions extends WP_UnitTestCase {
 
 		$this->assertSame( $ini_limit_before, $ini_limit_after );
 		$this->assertFalse( $raised_limit );
-		$this->assertEquals( WP_MAX_MEMORY_LIMIT, $ini_limit_after );
+		$this->assertSame( (string) WP_MAX_MEMORY_LIMIT, $ini_limit_after );
 	}
 
 	/**
@@ -1300,7 +1415,7 @@ class Tests_Functions extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_wp_get_image_mime().
 	 */
-	public function data_wp_get_image_mime() {
+	public static function data_wp_get_image_mime() {
 		$data = array(
 			// Standard JPEG.
 			array(
@@ -1404,7 +1519,7 @@ class Tests_Functions extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_wp_getimagesize().
 	 */
-	public function data_wp_getimagesize() {
+	public static function data_wp_getimagesize() {
 		$data = array(
 			// Standard JPEG.
 			array(
@@ -1613,7 +1728,7 @@ class Tests_Functions extends WP_UnitTestCase {
 		$this->assertSame( $expected, wp_check_filetype_and_ext( $file, $filename ) );
 	}
 
-	public function data_wp_check_filetype_and_ext() {
+	public static function data_wp_check_filetype_and_ext() {
 		$data = array(
 			// Standard image.
 			array(
@@ -1752,6 +1867,34 @@ class Tests_Functions extends WP_UnitTestCase {
 							'proper_filename' => false,
 						),
 					),
+					/*
+					 * Audio wrapped in an MP4/ISO-BMFF container (e.g. .m4a from a phone
+					 * recorder) is detected by fileinfo as video/mp4, while the extension
+					 * maps to audio/mpeg. The differing major types must not cause a rejection.
+					 */
+					array(
+						DIR_TESTDATA . '/uploads/audio-in-video-container.m4a',
+						'audio-in-video-container.m4a',
+						array(
+							'ext'             => 'm4a',
+							'type'            => 'audio/mpeg',
+							'proper_filename' => false,
+						),
+					),
+					/*
+					 * Audio wrapped in an 3GPP TS 26.244 container (e.g. .m4a from a phone
+					 * recorder) is detected by fileinfo as video/3gpp, while the extension
+					 * maps to audio/mpeg. The differing major types must not cause a rejection.
+					 */
+					array(
+						DIR_TESTDATA . '/uploads/audio-only-3gp4.m4a',
+						'audio-only-3gp4.m4a',
+						array(
+							'ext'             => 'm4a',
+							'type'            => 'audio/mpeg',
+							'proper_filename' => false,
+						),
+					),
 					// Assorted text/* sample files
 					array(
 						DIR_TESTDATA . '/uploads/test.vtt',
@@ -1853,6 +1996,86 @@ class Tests_Functions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that TrueType fonts are accepted whether font/ttf or font/sfnt is expected.
+	 *
+	 * libmagic 5.47 changed the type reported for TrueType fonts from font/sfnt to font/ttf.
+	 * Expecting each type in turn ensures that whichever one libmagic reports, a file is also
+	 * accepted when the other is expected.
+	 *
+	 * @ticket 66419
+	 * @group ms-excluded
+	 * @requires extension fileinfo
+	 *
+	 * @dataProvider data_wp_check_filetype_and_ext_with_ttf_mime_types
+	 *
+	 * @covers ::wp_check_filetype_and_ext
+	 *
+	 * @param string $mime_type The mime type expected for TTF files.
+	 */
+	public function test_wp_check_filetype_and_ext_accepts_either_ttf_mime_type( $mime_type ) {
+		$file     = DIR_TESTDATA . '/fonts/OpenSans-Regular.ttf';
+		$filename = 'OpenSans-Regular.ttf';
+
+		$filter = static function ( $mimes ) use ( $mime_type ) {
+			$mimes['ttf'] = $mime_type;
+			return $mimes;
+		};
+		add_filter( 'upload_mimes', $filter );
+
+		$expected = array(
+			'ext'             => 'ttf',
+			'type'            => $mime_type,
+			'proper_filename' => false,
+		);
+
+		$this->assertSame( $expected, wp_check_filetype_and_ext( $file, $filename ) );
+
+		remove_filter( 'upload_mimes', $filter );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_wp_check_filetype_and_ext_with_ttf_mime_types() {
+		return array(
+			'font/ttf'  => array( 'font/ttf' ),
+			'font/sfnt' => array( 'font/sfnt' ),
+		);
+	}
+
+	/**
+	 * Tests that a font file of another format is rejected when named with a .ttf extension.
+	 *
+	 * @ticket 66419
+	 * @group ms-excluded
+	 * @requires extension fileinfo
+	 *
+	 * @covers ::wp_check_filetype_and_ext
+	 */
+	public function test_wp_check_filetype_and_ext_rejects_other_font_formats_as_ttf() {
+		$file     = DIR_TESTDATA . '/fonts/OpenSans-Regular.woff';
+		$filename = 'OpenSans-Regular.ttf';
+
+		$filter = static function ( $mimes ) {
+			$mimes['ttf'] = 'font/ttf';
+			return $mimes;
+		};
+		add_filter( 'upload_mimes', $filter );
+
+		$expected = array(
+			'ext'             => false,
+			'type'            => false,
+			'proper_filename' => false,
+		);
+
+		$this->assertSame( $expected, wp_check_filetype_and_ext( $file, $filename ) );
+
+		remove_filter( 'upload_mimes', $filter );
+	}
+
+	/**
 	 * Test file path validation
 	 *
 	 * @ticket 42016
@@ -1878,7 +2101,7 @@ class Tests_Functions extends WP_UnitTestCase {
 	 *     }
 	 * }
 	 */
-	public function data_validate_file() {
+	public static function data_validate_file() {
 		return array(
 
 			// Allowed files:
@@ -1984,6 +2207,121 @@ class Tests_Functions extends WP_UnitTestCase {
 				0,
 			),
 
+			/*
+			 * Windows UNC and device paths.
+			 *
+			 * wp_normalize_path() folds backslashes to forward slashes but
+			 * deliberately preserves a leading '//' for network shares, so
+			 * these arrive with no colon at offset 1 and must be matched on
+			 * the '//' prefix instead.
+			 */
+			array(
+				'//system07/C$/',
+				array(),
+				2,
+			),
+			array(
+				'//Server2/Share/Test/Foo.txt',
+				array(),
+				2,
+			),
+			array(
+				'//127.0.0.1/c$/temp/test-file.txt',
+				array(),
+				2,
+			),
+			array(
+				'//./c:/temp/test-file.txt',
+				array(),
+				2,
+			),
+			array(
+				'//?/c:/temp/test-file.txt',
+				array(),
+				2,
+			),
+			array(
+				'//./UNC/LOCALHOST/c$/temp/test-file.txt',
+				array(),
+				2,
+			),
+			// The backslash form a Windows caller actually supplies.
+			array(
+				'\\\\system07\\C$\\',
+				array(),
+				2,
+			),
+			// Shortest matching input.
+			array(
+				'//',
+				array(),
+				2,
+			),
+			// A UNC path is rejected even when explicitly allowed, matching
+			// the precedence the drive-letter check already has.
+			array(
+				'//system07/C$/foo.php',
+				array( '//system07/C$/foo.php' ),
+				2,
+			),
+
+			/*
+			 * Absolute POSIX paths are NOT rejected. validate_file() has never
+			 * screened them and does not begin to here. Callers needing that
+			 * must check separately; core's convention is to concatenate onto
+			 * a trusted base directory and stat the result.
+			 */
+			array(
+				'/etc/passwd',
+				array(),
+				0,
+			),
+			array(
+				'/Server2/Share/Test/Foo.txt',
+				array(),
+				0,
+			),
+			array(
+				'/',
+				array(),
+				0,
+			),
+			/*
+			 * A deliberate exception. POSIX.1 leaves a pathname beginning with
+			 * two successive slashes implementation-defined, and Linux resolves
+			 * it as a single slash, so this is a valid POSIX path. It is still
+			 * rejected: after normalization it cannot be told apart from a UNC
+			 * path, and wp_normalize_path() already preserves a leading '//' on
+			 * the assumption that it denotes a network share.
+			 */
+			array(
+				'//home/user/file.php',
+				array(),
+				2,
+			),
+
+			/*
+			 * Stream wrappers stay allowed via two different mechanisms.
+			 * A registered wrapper keeps its '://' through wp_normalize_path()'s
+			 * scheme split; an unregistered one has its '//' collapsed. Neither
+			 * ends up with a leading '//'.
+			 */
+			array(
+				'php://memory',
+				array(),
+				0,
+			),
+			array(
+				'file:///tmp/test-file.txt',
+				array(),
+				0,
+			),
+			array(
+				'myapp://foo/bar',
+				array(),
+				0,
+			),
+
 			// Disallowed files:
 			array(
 				'foo.ext',
@@ -2030,7 +2368,7 @@ class Tests_Functions extends WP_UnitTestCase {
 	 *     }
 	 * }
 	 */
-	public function data_wp_is_stream() {
+	public static function data_wp_is_stream() {
 		return array(
 			// Legitimate stream examples.
 			array( 'http://example.com', true ),
@@ -2070,7 +2408,7 @@ class Tests_Functions extends WP_UnitTestCase {
 	 *     }
 	 * }
 	 */
-	public function data_human_readable_duration() {
+	public static function data_human_readable_duration() {
 		return array(
 			// Valid ii:ss cases.
 			array( '0:0', '0 minutes, 0 seconds' ),
@@ -2134,7 +2472,7 @@ class Tests_Functions extends WP_UnitTestCase {
 	}
 
 
-	public function data_wp_is_json_media_type() {
+	public static function data_wp_is_json_media_type() {
 		return array(
 			array( 'application/ld+json', true ),
 			array( 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"', true ),
@@ -2150,11 +2488,15 @@ class Tests_Functions extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 53668
+	 * @ticket 65819
+	 * @covers ::wp_get_default_extension_for_mime_type
 	 */
 	public function test_wp_get_default_extension_for_mime_type() {
 		$this->assertSame( 'jpg', wp_get_default_extension_for_mime_type( 'image/jpeg' ), 'jpg not returned as default extension for "image/jpeg"' );
-		$this->assertNotEquals( 'jpeg', wp_get_default_extension_for_mime_type( 'image/jpeg' ), 'jpeg should not be returned as default extension for "image/jpeg"' );
+		$this->assertNotSame( 'jpeg', wp_get_default_extension_for_mime_type( 'image/jpeg' ), 'jpeg should not be returned as default extension for "image/jpeg"' );
 		$this->assertSame( 'png', wp_get_default_extension_for_mime_type( 'image/png' ), 'png not returned as default extension for "image/png"' );
+		$this->assertSame( 'pdf', wp_get_default_extension_for_mime_type( 'application/pdf' ), 'pdf not returned as default extension for "application/pdf"' );
+		$this->assertSame( 'mp3', wp_get_default_extension_for_mime_type( 'audio/mpeg' ), 'mp3 not returned as default extension for "audio/mpeg"' );
 		$this->assertFalse( wp_get_default_extension_for_mime_type( 'wibble/wobble' ), 'false not returned for unrecognized mime type' );
 		$this->assertFalse( wp_get_default_extension_for_mime_type( '' ), 'false not returned when empty string as mime type supplied' );
 		$this->assertFalse( wp_get_default_extension_for_mime_type( '   ' ), 'false not returned when empty string as mime type supplied' );
