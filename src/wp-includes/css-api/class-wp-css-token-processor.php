@@ -474,11 +474,9 @@ final class WP_CSS_Token_Processor {
 	/**
 	 * Creates a processor over a byte range of this processor's CSS.
 	 *
-	 * The new processor reads the same string as this one. It starts at
-	 * `$start` and produces every token that starts before `$start + $length`.
-	 * Token offsets index the whole string, and a token that starts in the
-	 * range is read to its end in the string, even past the range. So the
-	 * range gives the same tokens that this processor gives for those bytes.
+	 * The new processor reads the same string as this one. Token offsets
+	 * index the whole string. The range must lie inside this processor's
+	 * range. A processor from create() has the whole string as its range.
 	 *
 	 * The same bytes tokenized as a string of their own can differ. A `\`
 	 * followed by a newline is a delim token, but a `\` at the end of the
@@ -505,18 +503,32 @@ final class WP_CSS_Token_Processor {
 	 * // ident-token at byte 0
 	 * ```
 	 *
-	 * `$start` must be a byte offset at which a token starts when the whole
-	 * string is tokenized, or the length of the string. The processor does
-	 * not check this, because the check needs the tokens before `$start`.
-	 * From any other offset, it tokenizes the bytes as if a token started
-	 * there.
+	 * A range of whole component values returns the tokens that start there
+	 * when the original string is tokenized. In `f(x)`, both `f(x)` and `x`
+	 * are whole component values.
 	 *
-	 * The range must lie inside this processor's range. A processor from
-	 * create() has the whole string as its range.
+	 * If a range within the byte bounds breaks these rules, its tokens are
+	 * unspecified. Iteration still ends. Each token starts within the range
+	 * and ends at or before the end of the string.
+	 *
+	 * Two ranges that split component values:
+	 *
+	 *     content: "a;b"; color: red;
+	 *                ╰┬╯
+	 *     Starts inside the string `"a;b"`. The range reads `;` as a
+	 *     semicolon, and its `"` opens a new string through the end of
+	 *     the input.
+	 *
+	 *     width: calc( 1px + 2px );
+	 *            ╰───┬───╯
+	 *     Ends inside `calc()`. The range includes the function token
+	 *     and omits its closing `)`.
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#component-value
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param int $start  Byte offset of the first token.
+	 * @param int $start  Byte offset where the range begins.
 	 * @param int $length Byte length of the range.
 	 * @return self|null The created processor, or null when the range is not
 	 *                     inside this processor's range.

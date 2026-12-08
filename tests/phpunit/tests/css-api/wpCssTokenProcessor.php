@@ -2627,7 +2627,7 @@ CSS;
 	 *
 	 * @ticket 65738
 	 *
-	 * @covers WP_CSS_Token_Processor::create
+	 * @covers ::create
 	 */
 	public function test_create_returns_processor_before_first_token(): void {
 		$processor = WP_CSS_Token_Processor::create( 'a' );
@@ -2642,6 +2642,8 @@ CSS;
 	 * Tests that the constructor cannot be called from outside the class.
 	 *
 	 * @ticket 65738
+	 *
+	 * @covers ::__construct
 	 */
 	public function test_constructor_is_not_public(): void {
 		$this->expectException( Error::class );
@@ -2669,6 +2671,37 @@ CSS;
 			);
 		}
 		return $tokens;
+	}
+
+	/**
+	 * Asserts that iteration ends and that tokens respect the byte bounds.
+	 *
+	 * Each token starts within the range and ends at or before the end of
+	 * the original string.
+	 *
+	 * @param string                      $css   CSS the processor reads.
+	 * @param WP_CSS_Token_Processor|null $range Processor from create_range_processor().
+	 * @param int                         $start Range start.
+	 * @param int                         $end   Range end.
+	 */
+	private function assert_range_ends_within_bounds( string $css, ?WP_CSS_Token_Processor $range, int $start, int $end ): void {
+		$this->assertInstanceOf( WP_CSS_Token_Processor::class, $range );
+
+		$max_calls = strlen( $css ) - $start + 1;
+		$ended     = false;
+		for ( $calls = 0; $calls < $max_calls; $calls++ ) {
+			if ( ! $range->next_token() ) {
+				$ended = true;
+				break;
+			}
+
+			$token_start = $range->get_token_start();
+			$this->assertGreaterThanOrEqual( $start, $token_start, 'A token should not start before the range.' );
+			$this->assertLessThan( $end, $token_start, 'A token should start before the range end.' );
+			$this->assertLessThanOrEqual( strlen( $css ), $token_start + $range->get_token_length(), 'A token should end at or before the end of the string.' );
+		}
+
+		$this->assertTrue( $ended, "next_token() should return false within {$max_calls} calls." );
 	}
 
 	/**
@@ -2726,29 +2759,6 @@ CSS;
 		$alone = self::collect_range_tokens( 'a\\', WP_CSS_Token_Processor::create( 'a\\' ) );
 		$this->assertCount( 1, $alone, 'The bytes `a\\` tokenized alone should form one token.' );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_IDENT, $alone[0]['type'] );
-	}
-
-	/**
-	 * Tests that a token that starts in the range and ends past it is produced whole.
-	 *
-	 * The range covers `"a` of `"abc" x`; the string token runs to its
-	 * closing quote.
-	 *
-	 * @ticket 65738
-	 *
-	 * @covers ::create_range_processor
-	 */
-	public function test_token_running_past_range_end_is_whole(): void {
-		$processor = WP_CSS_Token_Processor::create( '"abc" x' );
-		$range     = $processor->create_range_processor( 0, 2 );
-
-		$this->assertTrue( $range->next_token() );
-		$this->assertSame( WP_CSS_Token_Processor::TOKEN_STRING, $range->get_token_type() );
-		$this->assertSame( 0, $range->get_token_start() );
-		$this->assertSame( 5, $range->get_token_length() );
-		$this->assertTrue( $range->get_token()->is_terminated() );
-		$this->assertSame( 'abc', $range->get_token()->get_value() );
-		$this->assertFalse( $range->next_token() );
 	}
 
 	/**
@@ -2843,81 +2853,131 @@ CSS;
 	/**
 	 * Tests that a range of a range may end where its outer range ends.
 	 *
-	 * The outer range covers `"a` of `"abc" x`, and its string token runs
-	 * past it. The inner range covers the same bytes and produces the same
-	 * whole string token.
+	 * Both ranges cover `"a` of `"abc" x`. Iteration must end and obey the
+	 * byte bounds when the range ends inside the string token.
 	 *
 	 * @ticket 65738
 	 *
 	 * @covers ::create_range_processor
 	 */
-	public function test_range_of_a_range_ending_at_outer_end(): void {
+	public function test_range_of_a_range_can_end_at_outer_end(): void {
 		$css   = '"abc" x';
 		$outer = WP_CSS_Token_Processor::create( $css )->create_range_processor( 0, 2 );
 		$inner = $outer->create_range_processor( 0, 2 );
 
-		$this->assertSame( self::collect_range_tokens( $css, $outer ), self::collect_range_tokens( $css, $inner ) );
+		$this->assert_range_ends_within_bounds( $css, $inner, 0, 2 );
+		$this->assert_range_ends_within_bounds( $css, $outer, 0, 2 );
 	}
 
 	/**
-	 * Tests that a range starting inside a token tokenizes as if a token started there.
+	 * Tests that a range from an advanced processor matches one from a fresh processor.
 	 *
-	 * The range starts at the `;` inside the string token `"a;b"` and covers
-	 * `;b"`. The `"` at its end starts a string token that runs to the end of
-	 * the input.
+	 * Creating the range does not move the processor that creates it.
 	 *
 	 * @ticket 65738
 	 *
 	 * @covers ::create_range_processor
 	 */
-	public function test_start_inside_a_token(): void {
-		$css   = '"a;b" c';
-		$range = WP_CSS_Token_Processor::create( $css )->create_range_processor( 2, 3 );
+	public function test_range_from_advanced_processor(): void {
+		$css       = 'color: red; width: 10px';
+		$processor = WP_CSS_Token_Processor::create( $css );
+		$processor->next_token();
+		$processor->next_token();
 
-		$expected = array(
-			array(
-				'type'   => WP_CSS_Token_Processor::TOKEN_SEMICOLON,
-				'raw'    => ';',
-				'start'  => 2,
-				'length' => 1,
-			),
-			array(
-				'type'   => WP_CSS_Token_Processor::TOKEN_IDENT,
-				'raw'    => 'b',
-				'start'  => 3,
-				'length' => 1,
-			),
-			array(
-				'type'   => WP_CSS_Token_Processor::TOKEN_STRING,
-				'raw'    => '" c',
-				'start'  => 4,
-				'length' => 3,
-			),
-		);
-		$this->assertSame( $expected, self::collect_range_tokens( $css, $range ) );
+		$expected = self::collect_range_tokens( $css, WP_CSS_Token_Processor::create( $css )->create_range_processor( 12, 11 ) );
+		$this->assertNotEmpty( $expected );
+		$this->assertSame( $expected, self::collect_range_tokens( $css, $processor->create_range_processor( 12, 11 ) ) );
+
+		$this->assertTrue( $processor->next_token() );
+		$this->assertSame( WP_CSS_Token_Processor::TOKEN_WHITESPACE, $processor->get_token_type() );
+		$this->assertSame( 6, $processor->get_token_start() );
 	}
 
 	/**
-	 * Tests that a range produces the tokens that the whole string has in that range.
+	 * Reports whether a range of a string holds whole component values.
+	 *
+	 * The range starts and ends at token boundaries. A function or block
+	 * whose opener or matching closer is in the range must fit entirely
+	 * in the range. An unclosed function or block ends at the end of the string.
+	 *
+	 * @param array[] $all    Every token of the string, from collect_range_tokens().
+	 * @param int     $length Length of the string.
+	 * @param int     $start  Range start.
+	 * @param int     $end    Range end.
+	 * @return bool Whether the range holds whole component values.
+	 */
+	private static function holds_whole_component_values( array $all, int $length, int $start, int $end ): bool {
+		$starts = array_column( $all, 'start' );
+		if ( ( ! in_array( $start, $starts, true ) && $length !== $start ) || ( ! in_array( $end, $starts, true ) && $length !== $end ) ) {
+			return false;
+		}
+
+		$closers = array(
+			WP_CSS_Token_Processor::TOKEN_FUNCTION     => WP_CSS_Token_Processor::TOKEN_RIGHT_PAREN,
+			WP_CSS_Token_Processor::TOKEN_LEFT_PAREN   => WP_CSS_Token_Processor::TOKEN_RIGHT_PAREN,
+			WP_CSS_Token_Processor::TOKEN_LEFT_BRACKET => WP_CSS_Token_Processor::TOKEN_RIGHT_BRACKET,
+			WP_CSS_Token_Processor::TOKEN_LEFT_BRACE   => WP_CSS_Token_Processor::TOKEN_RIGHT_BRACE,
+		);
+
+		// Map each opener to the end of its value and each matched closer to its opener.
+		$ends_at   = array();
+		$starts_at = array();
+		$open      = array();
+		foreach ( $all as $token ) {
+			if ( isset( $closers[ $token['type'] ] ) ) {
+				$open[] = $token;
+			} elseif ( array() !== $open && $closers[ end( $open )['type'] ] === $token['type'] ) {
+				$opener                       = array_pop( $open );
+				$ends_at[ $opener['start'] ]  = $token['start'] + $token['length'];
+				$starts_at[ $token['start'] ] = $opener['start'];
+			}
+		}
+		foreach ( $open as $opener ) {
+			$ends_at[ $opener['start'] ] = $length;
+		}
+
+		foreach ( $all as $token ) {
+			if ( $token['start'] < $start || $token['start'] >= $end ) {
+				continue;
+			}
+			if ( isset( $ends_at[ $token['start'] ] ) && $ends_at[ $token['start'] ] > $end ) {
+				return false;
+			}
+			if ( isset( $starts_at[ $token['start'] ] ) && $starts_at[ $token['start'] ] < $start ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Tests tokenization of every byte range in the original string.
+	 *
+	 * A range of whole component values returns the tokens that start there
+	 * when the whole string is tokenized. For other ranges, assert that
+	 * iteration ends and that tokens respect the byte bounds.
 	 *
 	 * @ticket 65738
-	 * @dataProvider data_ranges_at_token_boundaries
+	 * @dataProvider data_css_for_ranges
 	 *
 	 * @covers ::create_range_processor
 	 *
 	 * @param string $css CSS to tokenize.
 	 */
 	public function test_range_matches_whole_string_tokens( string $css ): void {
-		$all    = self::collect_range_tokens( $css, WP_CSS_Token_Processor::create( $css ) );
-		$starts = array_column( $all, 'start' );
-
-		// Token starts and the string length are the token boundaries.
-		$boundaries   = $starts;
-		$boundaries[] = strlen( $css );
-
+		$all       = self::collect_range_tokens( $css, WP_CSS_Token_Processor::create( $css ) );
 		$processor = WP_CSS_Token_Processor::create( $css );
-		foreach ( $boundaries as $start ) {
-			for ( $end = $start; $end <= strlen( $css ); $end++ ) {
+		$length    = strlen( $css );
+		for ( $start = 0; $start <= $length; $start++ ) {
+			for ( $end = $start; $end <= $length; $end++ ) {
+				$range = $processor->create_range_processor( $start, $end - $start );
+
+				if ( ! self::holds_whole_component_values( $all, $length, $start, $end ) ) {
+					$this->assert_range_ends_within_bounds( $css, $range, $start, $end );
+					continue;
+				}
+
 				$expected = array();
 				foreach ( $all as $token ) {
 					if ( $token['start'] >= $start && $token['start'] < $end ) {
@@ -2925,7 +2985,6 @@ CSS;
 					}
 				}
 
-				$range = $processor->create_range_processor( $start, $end - $start );
 				$this->assertSame(
 					$expected,
 					self::collect_range_tokens( $css, $range ),
@@ -2940,12 +2999,13 @@ CSS;
 	 *
 	 * @return array[]
 	 */
-	public static function data_ranges_at_token_boundaries(): array {
+	public static function data_css_for_ranges(): array {
 		return array(
 			'Declarations'                  => array( 'color: red; width: calc(1px + 2px)' ),
 			'Backslash before a newline'    => array( "--x: a\\\n; b: c\\" ),
 			'Backslash before CR LF'        => array( "a\\\r\nb \\\r c\r\n" ),
 			'Backslash before a form feed'  => array( "a\\\fb \\\f" ),
+			'String with a semicolon'       => array( '"a;b" c' ),
 			'Strings and comments'          => array( "a: 'x;y' /* z */ \"w" ),
 			'URL and bad URL'               => array( 'a: url( b.png ) url(c d) e' ),
 			'Escapes and numbers'           => array( '\\66 oo #\\31 a 1\\70 x -1.5e3% --y' ),
