@@ -572,13 +572,27 @@ timed_out() {
 	[ "${#TIMEOUT_COMMAND[@]}" -gt 0 ] && { [ "${1}" -eq 124 ] || [ "${1}" -eq 143 ] || [ "${1}" -eq 137 ]; }
 }
 
+# flatten <text>
+#
+# Prints the text on one line with nothing in it that could start a new row or column in the results file, or
+# a new cell in the markdown table generated from it: newlines, tabs and pipes become spaces, and any other
+# control character, such as a terminal escape, is dropped.
+flatten() {
+	printf '%s' "${1}" | tr '\n\t|' '   ' | tr -d '[:cntrl:]'
+}
+
 # record <slug> <version> <status> <dependencies> <reason>
 #
-# Appends one tab separated row to the results file. The reason is flattened so that it cannot break the
-# markdown table that is generated from these rows later on.
+# Appends one tab separated row to the results file.
+#
+# The version and the reason are text the plugin chose: one is read from its header and the other can quote
+# its error message. Both are flattened, because a tab in either would shift the columns after it, and a
+# plugin could put "PASS" where its own result is read from.
 record() {
-	SAFE_REASON="$( printf '%s' "${5:--}" | tr '\n\t|' '   ' )"
-	printf '%s\t%s\t%s\t%s\t%s\n' "${1}" "${2:-unknown}" "${3}" "${4:--}" "${SAFE_REASON}" >> "${RESULTS}"
+	SAFE_VERSION="$( flatten "${2:-unknown}" | cut -c 1-64 )"
+	SAFE_DEPENDENCIES="$( flatten "${4:--}" )"
+	SAFE_REASON="$( flatten "${5:--}" )"
+	printf '%s\t%s\t%s\t%s\t%s\n' "${1}" "${SAFE_VERSION:-unknown}" "${3}" "${SAFE_DEPENDENCIES:--}" "${SAFE_REASON:--}" >> "${RESULTS}"
 }
 
 # check_url <path>
