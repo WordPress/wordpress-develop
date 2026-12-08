@@ -14,9 +14,9 @@
  *
  * @see register_block_type()
  *
- * @property-read array[]  $variations   Block variations, read through WP_Block_Type::get_variations().
- * @property-read string[] $uses_context Context values inherited by blocks of this type,
- *                                       read through WP_Block_Type::get_uses_context().
+ * @property array[]  $variations   Block variations. Reads go through WP_Block_Type::get_variations().
+ * @property string[] $uses_context Context values inherited by blocks of this type.
+ *                                  Reads go through WP_Block_Type::get_uses_context().
  */
 #[AllowDynamicProperties]
 class WP_Block_Type {
