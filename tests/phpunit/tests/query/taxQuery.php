@@ -1759,4 +1759,203 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 		$this->assertSameSets( array( $p ), $q->posts );
 		$this->assertStringNotContainsString( 'LIMIT 1', $query );
 	}
+
+	/**
+	 * Tests that calling WP_Query::get_posts() again on a query with category__in
+	 * does not add duplicate taxonomy JOINs or narrow results to the first category.
+	 *
+	 * @ticket 62401
+	 * @covers WP_Query::get_posts
+	 */
+	public function test_get_posts_repeated_with_category_in_preserves_sql_and_results() {
+		$cat1 = self::factory()->category->create( array( 'slug' => 'cat-one' ) );
+		$cat2 = self::factory()->category->create( array( 'slug' => 'cat-two' ) );
+
+		$p1 = self::factory()->post->create( array( 'post_category' => array( $cat1 ) ) );
+		$p2 = self::factory()->post->create( array( 'post_category' => array( $cat2 ) ) );
+
+		$q = new WP_Query(
+			array(
+				'post_type'    => 'post',
+				'post_status'  => 'publish',
+				'fields'       => 'ids',
+				'category__in' => array( $cat1, $cat2 ),
+			)
+		);
+
+		$first_request = $q->request;
+		$this->assertSameSets(
+			array( $p1, $p2 ),
+			$q->posts,
+			'Initial WP_Query with category__in should return posts from both categories.'
+		);
+
+		$second_posts = $q->get_posts();
+
+		$this->assertSame(
+			$first_request,
+			$q->request,
+			'Calling get_posts() again should produce the exact same SQL without extra JOINs.'
+		);
+		$this->assertSameSets(
+			array( $p1, $p2 ),
+			$second_posts,
+			'Calling get_posts() again should still return posts from both categories.'
+		);
+		$this->assertSame(
+			$cat1,
+			$q->get( 'cat' ),
+			'Backward-compatible cat query var should remain populated after get_posts().'
+		);
+		$this->assertSame(
+			'cat-one',
+			$q->get( 'category_name' ),
+			'Backward-compatible category_name query var should remain populated after get_posts().'
+		);
+	}
+
+	/**
+	 * Tests that calling WP_Query::get_posts() again on a query with tag__in
+	 * does not add duplicate taxonomy JOINs or narrow results to the first tag.
+	 *
+	 * @ticket 62401
+	 * @covers WP_Query::get_posts
+	 */
+	public function test_get_posts_repeated_with_tag_in_preserves_sql_and_results() {
+		$tag1 = self::factory()->tag->create( array( 'slug' => 'tag-one' ) );
+		$tag2 = self::factory()->tag->create( array( 'slug' => 'tag-two' ) );
+
+		$p1 = self::factory()->post->create();
+		$p2 = self::factory()->post->create();
+		wp_set_post_tags( $p1, array( $tag1 ) );
+		wp_set_post_tags( $p2, array( $tag2 ) );
+
+		$q = new WP_Query(
+			array(
+				'fields'  => 'ids',
+				'tag__in' => array( $tag1, $tag2 ),
+			)
+		);
+
+		$first_request = $q->request;
+		$second_posts  = $q->get_posts();
+
+		$this->assertSame(
+			$first_request,
+			$q->request,
+			'Calling get_posts() again with tag__in should produce the exact same SQL.'
+		);
+		$this->assertSameSets(
+			array( $p1, $p2 ),
+			$second_posts,
+			'Calling get_posts() again with tag__in should return posts from both tags.'
+		);
+		$this->assertSame(
+			$tag1,
+			$q->get( 'tag_id' ),
+			'Backward-compatible tag_id query var should remain populated after get_posts().'
+		);
+	}
+
+	/**
+	 * Tests that calling WP_Query::get_posts() again on a custom taxonomy tax_query
+	 * does not add duplicate taxonomy JOINs or narrow results to the first term.
+	 *
+	 * @ticket 62401
+	 * @covers WP_Query::get_posts
+	 */
+	public function test_get_posts_repeated_with_custom_tax_query_preserves_sql_and_results() {
+		register_taxonomy( 'wptests_tax', 'post' );
+		$t1 = self::factory()->term->create(
+			array(
+				'taxonomy' => 'wptests_tax',
+				'slug'     => 'term-one',
+			)
+		);
+		$t2 = self::factory()->term->create(
+			array(
+				'taxonomy' => 'wptests_tax',
+				'slug'     => 'term-two',
+			)
+		);
+
+		$p1 = self::factory()->post->create();
+		$p2 = self::factory()->post->create();
+		wp_set_object_terms( $p1, array( $t1 ), 'wptests_tax' );
+		wp_set_object_terms( $p2, array( $t2 ), 'wptests_tax' );
+
+		$q = new WP_Query(
+			array(
+				'fields'    => 'ids',
+				'tax_query' => array(
+					array(
+						'taxonomy' => 'wptests_tax',
+						'field'    => 'slug',
+						'terms'    => array( 'term-one', 'term-two' ),
+					),
+				),
+			)
+		);
+
+		$first_request = $q->request;
+		$second_posts  = $q->get_posts();
+
+		$this->assertSame(
+			$first_request,
+			$q->request,
+			'Calling get_posts() again with tax_query should produce the exact same SQL.'
+		);
+		$this->assertSameSets(
+			array( $p1, $p2 ),
+			$second_posts,
+			'Calling get_posts() again with tax_query should return posts from both terms.'
+		);
+		$this->assertSame(
+			'wptests_tax',
+			$q->get( 'taxonomy' ),
+			'Backward-compatible taxonomy query var should remain populated after get_posts().'
+		);
+		$this->assertSame(
+			'term-one',
+			$q->get( 'term' ),
+			'Backward-compatible term query var should remain populated after get_posts().'
+		);
+	}
+
+	/**
+	 * Tests that explicitly modifying a taxonomy query var between get_posts() calls
+	 * is respected rather than overwritten by backward-compatibility restoration.
+	 *
+	 * @ticket 62401
+	 * @covers WP_Query::get_posts
+	 */
+	public function test_get_posts_respects_explicit_cat_set_between_calls() {
+		$cat1 = self::factory()->category->create( array( 'slug' => 'explicit-one' ) );
+		$cat2 = self::factory()->category->create( array( 'slug' => 'explicit-two' ) );
+
+		$p1 = self::factory()->post->create( array( 'post_category' => array( $cat1 ) ) );
+		$p2 = self::factory()->post->create( array( 'post_category' => array( $cat2 ) ) );
+
+		$q = new WP_Query(
+			array(
+				'fields'       => 'ids',
+				'category__in' => array( $cat1, $cat2 ),
+			)
+		);
+
+		$this->assertSameSets(
+			array( $p1, $p2 ),
+			$q->posts,
+			'Initial query should return posts from both categories.'
+		);
+
+		$q->set( 'cat', $cat2 );
+		$posts = $q->get_posts();
+
+		$this->assertSameSets(
+			array( $p2 ),
+			$posts,
+			'Explicitly setting cat before a second get_posts() call should filter to that category.'
+		);
+	}
 }

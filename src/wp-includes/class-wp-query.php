@@ -508,6 +508,17 @@ class WP_Query {
 	private $query_cache_key = '';
 
 	/**
+	 * Taxonomy query vars populated for backward compatibility during get_posts().
+	 *
+	 * Restored before re-parsing on subsequent get_posts() calls if not modified
+	 * by the caller, preventing duplicate taxonomy JOINs.
+	 *
+	 * @since 7.2.0
+	 * @var array
+	 */
+	private $compat_tax_query_vars = array();
+
+	/**
 	 * Resets query flags to false.
 	 *
 	 * The query flags are what page info WordPress was able to figure out.
@@ -571,6 +582,7 @@ class WP_Query {
 		$this->found_posts           = 0;
 		$this->max_num_pages         = 0;
 		$this->max_num_comment_pages = 0;
+		$this->compat_tax_query_vars = array();
 
 		$this->init_query_flags();
 	}
@@ -1900,6 +1912,36 @@ class WP_Query {
 	}
 
 	/**
+	 * Sets a taxonomy query var for backward compatibility and records its prior state
+	 * so subsequent get_posts() calls do not treat it as an additional query constraint.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param string $key   Query variable key.
+	 * @param mixed  $value Backward-compatibility value to set.
+	 */
+	private function set_compat_tax_query_var( $key, $value ) {
+		$existed  = array_key_exists( $key, $this->query_vars );
+		$previous = $existed ? $this->query_vars[ $key ] : null;
+
+		if ( $existed && $previous === $value ) {
+			return;
+		}
+
+		if ( ! isset( $this->compat_tax_query_vars[ $key ] ) ) {
+			$this->compat_tax_query_vars[ $key ] = array(
+				'existed'  => $existed,
+				'previous' => $previous,
+				'value'    => $value,
+			);
+		} else {
+			$this->compat_tax_query_vars[ $key ]['value'] = $value;
+		}
+
+		$this->set( $key, $value );
+	}
+
+	/**
 	 * Retrieves an array of posts based on query variables.
 	 *
 	 * There are a few filters and actions that can be used to modify the post
@@ -1913,6 +1955,19 @@ class WP_Query {
 	 */
 	public function get_posts() {
 		global $wpdb;
+
+		if ( ! empty( $this->compat_tax_query_vars ) ) {
+			foreach ( $this->compat_tax_query_vars as $compat_key => $compat_var ) {
+				if ( array_key_exists( $compat_key, $this->query_vars ) && $this->query_vars[ $compat_key ] === $compat_var['value'] ) {
+					if ( $compat_var['existed'] ) {
+						$this->query_vars[ $compat_key ] = $compat_var['previous'];
+					} else {
+						unset( $this->query_vars[ $compat_key ] );
+					}
+				}
+			}
+			$this->compat_tax_query_vars = array();
+		}
 
 		$this->parse_query();
 
@@ -2346,12 +2401,12 @@ class WP_Query {
 					}
 
 					if ( ! in_array( $queried_taxonomy, array( 'category', 'post_tag' ), true ) ) {
-						$query_vars['taxonomy'] = $queried_taxonomy;
+						$this->set_compat_tax_query_var( 'taxonomy', $queried_taxonomy );
 
 						if ( 'slug' === $queried_items['field'] ) {
-							$query_vars['term'] = $queried_items['terms'][0];
+							$this->set_compat_tax_query_var( 'term', $queried_items['terms'][0] );
 						} else {
-							$query_vars['term_id'] = $queried_items['terms'][0];
+							$this->set_compat_tax_query_var( 'term_id', $queried_items['terms'][0] );
 						}
 
 						// Take the first one we find.
@@ -2369,8 +2424,8 @@ class WP_Query {
 				if ( 'category' === $queried_taxonomy ) {
 					$the_cat = get_term_by( $queried_items['field'], $queried_items['terms'][0], 'category' );
 					if ( $the_cat ) {
-						$this->set( 'cat', $the_cat->term_id );
-						$this->set( 'category_name', $the_cat->slug );
+						$this->set_compat_tax_query_var( 'cat', $the_cat->term_id );
+						$this->set_compat_tax_query_var( 'category_name', $the_cat->slug );
 					}
 					unset( $the_cat );
 				}
@@ -2378,7 +2433,7 @@ class WP_Query {
 				if ( 'post_tag' === $queried_taxonomy ) {
 					$the_tag = get_term_by( $queried_items['field'], $queried_items['terms'][0], 'post_tag' );
 					if ( $the_tag ) {
-						$this->set( 'tag_id', $the_tag->term_id );
+						$this->set_compat_tax_query_var( 'tag_id', $the_tag->term_id );
 					}
 					unset( $the_tag );
 				}
