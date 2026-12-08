@@ -8,18 +8,50 @@
  */
 class Tests_Functions_wpDeleteFileFromDirectory extends WP_UnitTestCase {
 
+	private $file;
+	private $directory;
+	private $other_directory;
+	private $link;
+
+	public function set_up() {
+		parent::set_up();
+
+		$this->file      = tempnam( get_temp_dir(), 'wp-delete-' );
+		$this->directory = dirname( $this->file );
+	}
+
+	public function tear_down() {
+		if ( $this->link && is_link( $this->link ) ) {
+			unlink( $this->link );
+		}
+		if ( $this->file && file_exists( $this->file ) ) {
+			unlink( $this->file );
+		}
+		if ( $this->other_directory && is_dir( $this->other_directory ) ) {
+			rmdir( $this->other_directory );
+		}
+
+		parent::tear_down();
+	}
+
+	private function file_url( $path ) {
+		return 'file://' . wp_normalize_path( $path );
+	}
+
+	private function create_other_directory() {
+		$this->other_directory = tempnam( $this->directory, 'wp-delete-dir-' );
+		unlink( $this->other_directory );
+		mkdir( $this->other_directory );
+	}
+
 	/**
 	 * Call with file and correct directory.
 	 *
 	 * @ticket 59781
 	 */
 	public function test_wp_delete_file_from_directory() {
-		$file      = realpath( DIR_TESTDATA ) . '/temp_file.txt';
-		$directory = realpath( DIR_TESTDATA );
-		touch( $file );
-
-		$this->assertTrue( wp_delete_file_from_directory( $file, $directory ) );
-		$this->assertFileDoesNotExist( $file );
+		$this->assertTrue( wp_delete_file_from_directory( $this->file, $this->directory ) );
+		$this->assertFileDoesNotExist( $this->file );
 	}
 
 	/**
@@ -28,11 +60,10 @@ class Tests_Functions_wpDeleteFileFromDirectory extends WP_UnitTestCase {
 	 * @ticket 59781
 	 */
 	public function test_wp_delete_file_from_directory_no_file() {
-		$file      = realpath( DIR_TESTDATA ) . '/temp_file.txt';
-		$directory = realpath( DIR_TESTDATA );
+		unlink( $this->file );
 
-		$this->assertFalse( wp_delete_file_from_directory( $file, $directory ) );
-		$this->assertFileDoesNotExist( $file );
+		$this->assertFalse( wp_delete_file_from_directory( $this->file, $this->directory ) );
+		$this->assertFileDoesNotExist( $this->file );
 	}
 
 	/**
@@ -41,30 +72,108 @@ class Tests_Functions_wpDeleteFileFromDirectory extends WP_UnitTestCase {
 	 * @ticket 59781
 	 */
 	public function test_wp_delete_file_from_directory_file_stream() {
-		$file      = realpath( DIR_TESTDATA ) . '/temp_file.txt';
-		$directory = realpath( DIR_TESTDATA );
-		touch( $file );
+		$file_url = $this->file_url( $this->file );
+		$filtered = null;
+		$filter   = static function ( $path ) use ( &$filtered ) {
+			$filtered = $path;
+			return $path;
+		};
+		add_filter( 'wp_delete_file', $filter );
 
-		$file_url      = 'file://' . ( '/' === $file[0] ? $file : '/' . wp_normalize_path( $file ) );
-		$directory_url = 'file://' . ( '/' === $directory[0] ? $directory : '/' . wp_normalize_path( $directory ) );
-
-		$this->assertTrue( wp_delete_file_from_directory( $file_url, $directory_url ) );
-		$this->assertFileDoesNotExist( $file );
+		try {
+			$this->assertTrue( wp_delete_file_from_directory( $file_url, $this->file_url( $this->directory ) ) );
+			$this->assertSame( $file_url, $filtered );
+			$this->assertFileDoesNotExist( $this->file );
+		} finally {
+			remove_filter( 'wp_delete_file', $filter );
+		}
 	}
 
 	/**
-	 * Call with unsupported stream file.
+	 * Registered wrappers that support unlinking should remain usable.
 	 *
 	 * @ticket 59781
 	 */
-	public function test_wp_delete_file_from_directory_non_file_stream() {
-		$file      = realpath( DIR_TESTDATA ) . '/temp_file.txt';
-		$directory = realpath( DIR_TESTDATA );
-		touch( $file );
+	public function test_wp_delete_file_from_directory_registered_stream() {
+		$this->assertTrue( stream_wrapper_register( 'wpdeletetest', 'WP_Delete_File_Test_Stream' ) );
+		try {
+			$file      = 'wpdeletetest://' . wp_normalize_path( $this->file );
+			$directory = 'wpdeletetest://' . wp_normalize_path( $this->directory );
 
-		$this->assertFalse( wp_delete_file_from_directory( 'php://temp', 'php://temp' ) );
-		$this->assertFileExists( $file );
-		@unlink( $file );
+			$this->assertTrue( wp_delete_file_from_directory( $file, $directory ) );
+			$this->assertFileDoesNotExist( $this->file );
+		} finally {
+			stream_wrapper_unregister( 'wpdeletetest' );
+		}
+	}
+
+	/**
+	 * A file URL must not escape the directory using a parent path segment.
+	 *
+	 * @ticket 59781
+	 */
+	public function test_wp_delete_file_from_directory_file_stream_traversal() {
+		$this->create_other_directory();
+		$file = $this->other_directory . '/../' . basename( $this->file );
+
+		$this->assertFalse( wp_delete_file_from_directory( $this->file_url( $file ), $this->file_url( $this->other_directory ) ) );
+		$this->assertFileExists( $this->file );
+	}
+
+	/**
+	 * Traversal within the directory is allowed after resolving both paths.
+	 *
+	 * @ticket 59781
+	 */
+	public function test_wp_delete_file_from_directory_file_stream_contained_traversal() {
+		$this->create_other_directory();
+		$file      = $this->other_directory . '/../' . basename( $this->file );
+		$directory = $this->other_directory . '/..';
+
+		$this->assertTrue( wp_delete_file_from_directory( $this->file_url( $file ), $this->file_url( $directory ) ) );
+		$this->assertFileDoesNotExist( $this->file );
+	}
+
+	/**
+	 * Symbolic links must not resolve to a file outside the directory.
+	 *
+	 * @ticket 59781
+	 */
+	public function test_wp_delete_file_from_directory_file_stream_symlink() {
+		$this->create_other_directory();
+		$this->link = $this->other_directory . '/link';
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Symlink creation may be unavailable on Windows.
+		if ( ! @symlink( $this->file, $this->link ) ) {
+			$this->markTestSkipped( 'Unable to create symbolic links.' );
+		}
+
+		$this->assertFalse( wp_delete_file_from_directory( $this->file_url( $this->link ), $this->file_url( $this->other_directory ) ) );
+		$this->assertFileExists( $this->file );
+		$this->assertTrue( is_link( $this->link ) );
+	}
+
+	/**
+	 * Missing files cannot be resolved through a file URL.
+	 *
+	 * @ticket 59781
+	 */
+	public function test_wp_delete_file_from_directory_missing_file_stream() {
+		unlink( $this->file );
+
+		$this->assertFalse( wp_delete_file_from_directory( $this->file_url( $this->file ), $this->file_url( $this->directory ) ) );
+	}
+
+	/**
+	 * The localhost authority identifies the local directory.
+	 *
+	 * @ticket 59781
+	 */
+	public function test_wp_delete_file_from_directory_file_stream_localhost_directory() {
+		$directory = wp_normalize_path( $this->directory );
+		$directory = 'file://localhost' . ( '/' === $directory[0] ? $directory : '/' . $directory );
+
+		$this->assertTrue( wp_delete_file_from_directory( $this->file_url( $this->file ), $directory ) );
+		$this->assertFileDoesNotExist( $this->file );
 	}
 
 	/**
@@ -73,12 +182,17 @@ class Tests_Functions_wpDeleteFileFromDirectory extends WP_UnitTestCase {
 	 * @ticket 59781
 	 */
 	public function test_wp_delete_file_from_directory_no_folder() {
-		$file      = realpath( DIR_TESTDATA ) . '/temp_file.txt';
-		$directory = realpath( DIR_TESTDATA ) . '/images';
-		touch( $file );
+		$this->create_other_directory();
 
-		$this->assertFalse( wp_delete_file_from_directory( $file, $directory ) );
-		$this->assertFileExists( $file );
-		@unlink( $file );
+		$this->assertFalse( wp_delete_file_from_directory( $this->file, $this->other_directory ) );
+		$this->assertFileExists( $this->file );
+	}
+}
+
+class WP_Delete_File_Test_Stream {
+	public $context;
+
+	public function unlink( $path ) {
+		return unlink( substr( $path, strlen( 'wpdeletetest://' ) ) );
 	}
 }
