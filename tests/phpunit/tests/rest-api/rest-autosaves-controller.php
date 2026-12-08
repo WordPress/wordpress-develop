@@ -1266,6 +1266,7 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 
 		// Revisions come back newest first, so this is the one just created.
 		$revisions = wp_get_post_revisions( self::$post_id, array( 'check_enabled' => false ) );
+		$this->assertCount( 1, $revisions );
 		$revision  = array_first( $revisions );
 		$this->assertInstanceOf( WP_Post::class, $revision );
 		$this->set_post_date( $revision->ID, '2030-01-01 00:00:00' );
