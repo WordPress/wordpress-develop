@@ -484,10 +484,8 @@ class WP_HTML_Style_Attribute_Processor {
 		$this->ensure_parsed();
 
 		$old_declaration_count = count( $this->declarations );
-		$trimmed_style         = rtrim( $this->style, self::WHITESPACE );
-		$insert_at             = strlen( $trimmed_style );
-		$repair_at             = strlen( $this->style );
-		$eof_repair            = $this->get_eof_repair( $repair_at );
+		$insert_at             = $this->get_append_offset();
+		$eof_repair            = $this->get_eof_repair( $insert_at );
 		if ( null === $eof_repair ) {
 			return false;
 		}
@@ -500,7 +498,7 @@ class WP_HTML_Style_Attribute_Processor {
 			return false;
 		}
 
-		$updated = $this->verify_append( $repair_at, $eof_repair, $separator, $declaration_text, $old_declaration_count, $name, $parsed_value, $important );
+		$updated = $this->verify_append( $insert_at, $eof_repair, $separator, $declaration_text, $old_declaration_count, $name, $parsed_value, $important );
 		if ( null === $updated ) {
 			return false;
 		}
@@ -540,7 +538,7 @@ class WP_HTML_Style_Attribute_Processor {
 		$this->tokens       = array();
 		$this->declarations = array();
 
-		$processor = new WP_CSS_Token_Processor( $this->style );
+		$processor = WP_CSS_Token_Processor::create( $this->style );
 
 		while ( $processor->next_token() ) {
 			$this->tokens[] = $processor->get_token();
@@ -1147,6 +1145,29 @@ class WP_HTML_Style_Attribute_Processor {
 	}
 
 	/**
+	 * Gets the byte offset at which to append a declaration.
+	 *
+	 * A whitespace token at the end of the style stays after the appended
+	 * declaration, so the separator follows the text before it. Trailing
+	 * whitespace inside another token, such as an unterminated string or
+	 * an escaped space, is part of that token and stays before the
+	 * appended declaration.
+	 *
+	 * @since 7.3.0
+	 * @ignore
+	 *
+	 * @return int Byte offset.
+	 */
+	private function get_append_offset(): int {
+		$last_token = end( $this->tokens );
+		if ( false !== $last_token && WP_CSS_Token_Processor::TOKEN_WHITESPACE === $last_token->get_type() ) {
+			return $last_token->get_start();
+		}
+
+		return strlen( $this->style );
+	}
+
+	/**
 	 * Gets the separator to use before an appended declaration.
 	 *
 	 * Comments and whitespace are CSS parser trivia. They do not determine
@@ -1387,7 +1408,7 @@ class WP_HTML_Style_Attribute_Processor {
 	 * @return string Value text.
 	 */
 	private function serialize_value( string $value ): string {
-		$processor = new WP_CSS_Token_Processor( $value );
+		$processor = WP_CSS_Token_Processor::create( $value );
 		$tokens    = array();
 		while ( $processor->next_token() ) {
 			$tokens[] = $processor->get_token();
@@ -1522,7 +1543,7 @@ class WP_HTML_Style_Attribute_Processor {
 			return false;
 		}
 
-		$processor = new WP_CSS_Token_Processor( $property_name );
+		$processor = WP_CSS_Token_Processor::create( $property_name );
 		if ( ! $processor->next_token() ) {
 			return false;
 		}
@@ -1539,7 +1560,7 @@ class WP_HTML_Style_Attribute_Processor {
 			return false;
 		}
 
-		$sentinel_processor = new WP_CSS_Token_Processor( $property_name . ': sentinel' );
+		$sentinel_processor = WP_CSS_Token_Processor::create( $property_name . ': sentinel' );
 		if ( ! $sentinel_processor->next_token() ) {
 			return false;
 		}
@@ -1573,7 +1594,7 @@ class WP_HTML_Style_Attribute_Processor {
 		}
 
 		$sentinel_property = '--wp-style-attribute-processor-sentinel';
-		$processor         = new WP_CSS_Token_Processor( $value . ';' . $sentinel_property . ':1' );
+		$processor         = WP_CSS_Token_Processor::create( $value . ';' . $sentinel_property . ':1' );
 
 		$stack            = array();
 		$top_level_tokens = array();
