@@ -457,6 +457,7 @@ class WP_Block_Type {
 	 * Renders the block type output for given attributes.
 	 *
 	 * @since 5.0.0
+	 * @since 7.2.0 Passes a `WP_Block` instance as the third argument when the render callback accepts it.
 	 *
 	 * @param array  $attributes Optional. Block attributes. Default empty array.
 	 * @param string $content    Optional. Block content. Default empty string.
@@ -469,7 +470,77 @@ class WP_Block_Type {
 
 		$attributes = $this->prepare_attributes_for_render( $attributes );
 
-		return (string) call_user_func( $this->render_callback, $attributes, $content );
+		if ( ! $this->render_callback_expects_block_instance() ) {
+			return (string) call_user_func( $this->render_callback, $attributes, $content );
+		}
+
+		$inner_blocks  = array();
+		$inner_html    = '';
+		$inner_content = array();
+
+		if ( '' !== $content ) {
+			if ( has_blocks( $content ) ) {
+				foreach ( parse_blocks( $content ) as $parsed_inner_block ) {
+					if ( null !== $parsed_inner_block['blockName'] ) {
+						$inner_blocks[]  = $parsed_inner_block;
+						$inner_content[] = null;
+					} else {
+						$inner_html     .= $parsed_inner_block['innerHTML'];
+						$inner_content[] = $parsed_inner_block['innerHTML'];
+					}
+				}
+			} else {
+				$inner_html    = $content;
+				$inner_content = array( $content );
+			}
+		}
+
+		$block = new WP_Block(
+			array(
+				'blockName'    => $this->name,
+				'attrs'        => $attributes,
+				'innerBlocks'  => $inner_blocks,
+				'innerHTML'    => $inner_html,
+				'innerContent' => $inner_content,
+			)
+		);
+
+		if ( null === $block->block_type ) {
+			$block->block_type = $this;
+		}
+
+		return (string) call_user_func( $this->render_callback, $attributes, $content, $block );
+	}
+
+	/**
+	 * Determines whether the block type's render callback accepts a third
+	 * `WP_Block` instance argument.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @return bool True if the render callback accepts a third argument (or cannot be reflected),
+	 *              false otherwise.
+	 */
+	private function render_callback_expects_block_instance() {
+		$callback = $this->render_callback;
+
+		try {
+			if ( is_array( $callback ) ) {
+				$reflection = new ReflectionMethod( $callback[0], $callback[1] );
+			} elseif ( is_string( $callback ) && str_contains( $callback, '::' ) ) {
+				list( $class, $method ) = explode( '::', $callback, 2 );
+				$reflection             = new ReflectionMethod( $class, $method );
+			} elseif ( is_object( $callback ) && ! ( $callback instanceof Closure ) ) {
+				$reflection = new ReflectionMethod( $callback, '__invoke' );
+			} else {
+				$reflection = new ReflectionFunction( $callback );
+			}
+		} catch ( ReflectionException $e ) {
+			// Magic callables (`__call`/`__callStatic`) cannot be reflected; pass the block instance.
+			return true;
+		}
+
+		return $reflection->isVariadic() || $reflection->getNumberOfParameters() >= 3;
 	}
 
 	/**
