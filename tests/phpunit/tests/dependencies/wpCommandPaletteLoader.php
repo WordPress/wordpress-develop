@@ -9,8 +9,9 @@
  * @group scripts
  * @group admin-bar
  *
- * @covers ::wp_enqueue_command_palette_loader
  * @covers ::wp_enqueue_command_palette_assets
+ * @covers ::wp_load_command_palette_on_demand
+ * @covers ::wp_other_enqueued_scripts_need_command_palette
  * @covers ::wp_print_command_palette_assets_template
  * @covers ::wp_admin_bar_command_palette_menu
  */
@@ -65,24 +66,50 @@ class Tests_Dependencies_WpCommandPaletteLoader extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the loader is hooked to admin screens in place of the palette's assets.
+	 * Runs the admin screen's enqueue action, as wp-admin/admin-header.php does.
+	 */
+	private function enqueue_admin_screen_assets(): void {
+		do_action( 'admin_enqueue_scripts', 'options-general.php' );
+	}
+
+	/**
+	 * Marks the loader as printed, as the admin footer does before the template is printed.
+	 */
+	private function mark_loader_printed(): void {
+		wp_scripts()->done[] = 'wp-command-palette-loader';
+	}
+
+	/**
+	 * Tells whether the toolbar has the Command Palette button.
+	 *
+	 * @return bool Whether the button is added.
+	 */
+	private function admin_bar_has_command_palette_button(): bool {
+		$admin_bar = new WP_Admin_Bar();
+		wp_admin_bar_command_palette_menu( $admin_bar );
+
+		return null !== $admin_bar->get_node( 'command-palette' );
+	}
+
+	/**
+	 * Tests that admin screens enqueue the palette as before and decide after every other
+	 * callback whether to load it on demand.
 	 *
 	 * @ticket 66642
 	 */
-	public function test_loader_is_hooked_to_admin_enqueue_scripts(): void {
-		$this->assertSame( 10, has_action( 'admin_enqueue_scripts', 'wp_enqueue_command_palette_loader' ) );
-		$this->assertFalse( has_action( 'admin_enqueue_scripts', 'wp_enqueue_command_palette_assets' ) );
+	public function test_palette_functions_are_hooked(): void {
+		$this->assertSame( 10, has_action( 'admin_enqueue_scripts', 'wp_enqueue_command_palette_assets' ) );
+		$this->assertSame( PHP_INT_MAX, has_action( 'admin_enqueue_scripts', 'wp_load_command_palette_on_demand' ) );
 		$this->assertSame( 20, has_action( 'admin_print_footer_scripts', 'wp_print_command_palette_assets_template' ) );
 	}
 
 	/**
-	 * Tests that a screen without the commands package only gets the loader, not the palette's
-	 * scripts and styles.
+	 * Tests that a classic screen only keeps the loader, not the palette's scripts and styles.
 	 *
 	 * @ticket 66642
 	 */
-	public function test_loader_does_not_enqueue_palette_assets_on_classic_screen(): void {
-		wp_enqueue_command_palette_loader();
+	public function test_classic_screen_loads_palette_on_demand(): void {
+		$this->enqueue_admin_screen_assets();
 
 		$this->assertTrue( wp_script_is( 'wp-command-palette-loader', 'enqueued' ), 'Expected the loader to be enqueued.' );
 		$this->assertFalse( wp_script_is( 'wp-core-commands', 'enqueued' ), 'Expected wp-core-commands not to be enqueued.' );
@@ -97,12 +124,12 @@ class Tests_Dependencies_WpCommandPaletteLoader extends WP_UnitTestCase {
 	 *
 	 * @ticket 66642
 	 */
-	public function test_loader_adds_initialization_with_menu_commands(): void {
+	public function test_palette_initialization_includes_menu_commands(): void {
 		$GLOBALS['menu'] = array(
 			array( 'Settings', 'manage_options', 'options-general.php' ),
 		);
 
-		wp_enqueue_command_palette_loader();
+		$this->enqueue_admin_screen_assets();
 
 		$after = implode( '', wp_scripts()->get_data( 'wp-core-commands', 'after' ) );
 
@@ -111,27 +138,35 @@ class Tests_Dependencies_WpCommandPaletteLoader extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a screen which already loads the commands package, such as the block editor,
-	 * keeps loading the whole palette up front.
+	 * Tests that a screen with another script that needs the commands package, such as the
+	 * block editor, keeps loading the whole palette up front and fires the palette's action.
 	 *
 	 * @ticket 66642
 	 */
-	public function test_loader_enqueues_palette_assets_when_screen_loads_commands_package(): void {
+	public function test_palette_stays_up_front_when_another_script_needs_it(): void {
+		$action = new MockAction();
+		add_action( 'enqueue_command_palette_assets', array( $action, 'action' ) );
 		wp_register_script( 'test-editor', '/test-editor.js', array( 'wp-commands' ) );
 		wp_enqueue_script( 'test-editor' );
 
-		wp_enqueue_command_palette_loader();
+		$this->enqueue_admin_screen_assets();
 
 		$this->assertTrue( wp_script_is( 'wp-core-commands', 'enqueued' ), 'Expected wp-core-commands to be enqueued.' );
 		$this->assertTrue( wp_style_is( 'wp-commands', 'enqueued' ), 'Expected the wp-commands style to be enqueued.' );
+		$this->assertTrue( wp_script_is( 'wp-command-palette-loader', 'enqueued' ), 'Expected the loader to be enqueued.' );
+		$this->assertSame( 1, $action->get_call_count(), 'Expected the palette\'s action to fire once.' );
 	}
 
 	/**
-	 * Tests that enqueuing the palette's assets directly still loads all of them up front.
+	 * Tests that enqueuing the palette's assets outside the admin enqueue action loads all of
+	 * them up front and fires the palette's action.
 	 *
 	 * @ticket 66642
 	 */
-	public function test_enqueue_assets_loads_palette_up_front(): void {
+	public function test_direct_call_loads_palette_up_front(): void {
+		$action = new MockAction();
+		add_action( 'enqueue_command_palette_assets', array( $action, 'action' ) );
+
 		wp_enqueue_command_palette_assets();
 
 		$this->assertTrue( wp_script_is( 'wp-command-palette-loader', 'enqueued' ), 'Expected the loader to be enqueued.' );
@@ -143,6 +178,75 @@ class Tests_Dependencies_WpCommandPaletteLoader extends WP_UnitTestCase {
 			wp_scripts()->get_data( 'wp-core-commands', 'after' ),
 			'Expected the palette to be initialized once.'
 		);
+		$this->assertSame( 1, $action->get_call_count(), 'Expected the palette\'s action to fire once.' );
+	}
+
+	/**
+	 * Tests that removing the palette from the admin enqueue action still turns it off.
+	 *
+	 * @ticket 66642
+	 */
+	public function test_removing_palette_action_turns_palette_off(): void {
+		remove_action( 'admin_enqueue_scripts', 'wp_enqueue_command_palette_assets' );
+
+		$this->enqueue_admin_screen_assets();
+		$printed_scripts = get_echo( array( wp_scripts(), 'do_items' ), array( false ) );
+		$this->assertStringNotContainsString( 'core-commands', $printed_scripts, 'Expected the palette\'s scripts not to be printed.' );
+
+		$this->assertFalse( wp_script_is( 'wp-command-palette-loader', 'enqueued' ), 'Expected the loader not to be enqueued.' );
+		$this->assertFalse( $this->admin_bar_has_command_palette_button(), 'Expected no toolbar button.' );
+		$this->assertSame( '', get_echo( 'wp_print_command_palette_assets_template' ), 'Expected no template.' );
+	}
+
+	/**
+	 * Tests that dequeuing the palette's scripts on the admin enqueue action still turns it off.
+	 *
+	 * @ticket 66642
+	 */
+	public function test_dequeuing_palette_scripts_turns_palette_off(): void {
+		add_action(
+			'admin_enqueue_scripts',
+			static function () {
+				wp_dequeue_script( 'wp-commands' );
+				wp_dequeue_script( 'wp-core-commands' );
+			},
+			100
+		);
+
+		$this->enqueue_admin_screen_assets();
+		$this->assertFalse( wp_script_is( 'wp-command-palette-loader', 'enqueued' ), 'Expected the loader to be dequeued.' );
+		$this->assertFalse( $this->admin_bar_has_command_palette_button(), 'Expected no toolbar button.' );
+
+		$printed_scripts = get_echo( array( wp_scripts(), 'do_items' ), array( false ) );
+		$this->assertStringNotContainsString( 'core-commands', $printed_scripts, 'Expected the palette\'s scripts not to be printed.' );
+		$this->assertSame( '', get_echo( 'wp_print_command_palette_assets_template' ), 'Expected no template.' );
+	}
+
+	/**
+	 * Tests that code checking whether `wp-commands` is enqueued, as plugins adding commands do,
+	 * still finds it, and that its script loads the palette up front.
+	 *
+	 * @ticket 66642
+	 */
+	public function test_plugin_checking_for_commands_package_still_adds_its_commands(): void {
+		$commands_package_was_enqueued = null;
+
+		add_action(
+			'admin_enqueue_scripts',
+			static function () use ( &$commands_package_was_enqueued ) {
+				$commands_package_was_enqueued = wp_script_is( 'wp-commands', 'enqueued' );
+
+				if ( $commands_package_was_enqueued ) {
+					wp_enqueue_script( 'test-plugin-commands', '/test-plugin-commands.js', array( 'wp-commands' ) );
+				}
+			}
+		);
+
+		$this->enqueue_admin_screen_assets();
+
+		$this->assertTrue( $commands_package_was_enqueued, 'Expected wp-commands to be enqueued while plugins enqueue their scripts.' );
+		$this->assertTrue( wp_script_is( 'test-plugin-commands', 'enqueued' ), 'Expected the plugin\'s commands to be enqueued.' );
+		$this->assertTrue( wp_script_is( 'wp-core-commands', 'enqueued' ), 'Expected the palette to stay on the page.' );
 	}
 
 	/**
@@ -152,8 +256,8 @@ class Tests_Dependencies_WpCommandPaletteLoader extends WP_UnitTestCase {
 	 * @ticket 66642
 	 */
 	public function test_template_holds_palette_assets_not_yet_printed(): void {
-		wp_enqueue_command_palette_loader();
-		wp_scripts()->done[] = 'wp-command-palette-loader';
+		$this->enqueue_admin_screen_assets();
+		$this->mark_loader_printed();
 		wp_scripts()->done[] = 'wp-i18n';
 
 		$output = get_echo( 'wp_print_command_palette_assets_template' );
@@ -173,54 +277,21 @@ class Tests_Dependencies_WpCommandPaletteLoader extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the palette's action fires when the palette is loaded up front, and not when it
-	 * is loaded on demand.
-	 *
-	 * @ticket 66642
-	 *
-	 * @dataProvider data_enqueue_command_palette_assets_action
-	 *
-	 * @param bool $screen_loads_commands_package Whether the screen enqueues a script depending on wp-commands.
-	 * @param int  $expected_count                Expected number of times the action fires.
-	 */
-	public function test_loader_fires_action_only_when_palette_loads_up_front( bool $screen_loads_commands_package, int $expected_count ): void {
-		$action = new MockAction();
-		add_action( 'enqueue_command_palette_assets', array( $action, 'action' ) );
-
-		if ( $screen_loads_commands_package ) {
-			wp_register_script( 'test-editor', '/test-editor.js', array( 'wp-commands' ) );
-			wp_enqueue_script( 'test-editor' );
-		}
-
-		wp_enqueue_command_palette_loader();
-
-		$this->assertSame( $expected_count, $action->get_call_count() );
-	}
-
-	/**
-	 * Data provider for test_loader_fires_action_only_when_palette_loads_up_front().
-	 *
-	 * @return array<string, array{ 0: bool, 1: int }>
-	 */
-	public function data_enqueue_command_palette_assets_action(): array {
-		return array(
-			'palette loaded on demand' => array( false, 0 ),
-			'palette loaded up front'  => array( true, 1 ),
-		);
-	}
-
-	/**
-	 * Tests that enqueuing the palette's assets directly fires the palette's action.
+	 * Tests that the palette's action does not fire while the screen enqueues its assets when the
+	 * palette is loaded on demand, but when the template is printed.
 	 *
 	 * @ticket 66642
 	 */
-	public function test_enqueue_assets_fires_action(): void {
+	public function test_action_fires_with_template_when_palette_loads_on_demand(): void {
 		$action = new MockAction();
 		add_action( 'enqueue_command_palette_assets', array( $action, 'action' ) );
 
-		wp_enqueue_command_palette_assets();
+		$this->enqueue_admin_screen_assets();
+		$this->assertSame( 0, $action->get_call_count(), 'Expected the action not to fire while the screen enqueues its assets.' );
 
-		$this->assertSame( 1, $action->get_call_count() );
+		$this->mark_loader_printed();
+		get_echo( 'wp_print_command_palette_assets_template' );
+		$this->assertSame( 1, $action->get_call_count(), 'Expected the action to fire with the template.' );
 	}
 
 	/**
@@ -242,8 +313,8 @@ class Tests_Dependencies_WpCommandPaletteLoader extends WP_UnitTestCase {
 			}
 		);
 
-		wp_enqueue_command_palette_loader();
-		wp_scripts()->done[] = 'wp-command-palette-loader';
+		$this->enqueue_admin_screen_assets();
+		$this->mark_loader_printed();
 
 		$output = get_echo( 'wp_print_command_palette_assets_template' );
 
@@ -263,7 +334,7 @@ class Tests_Dependencies_WpCommandPaletteLoader extends WP_UnitTestCase {
 	 * @param string[] $done_handles Script handles already printed.
 	 */
 	public function test_template_is_not_printed( array $done_handles ): void {
-		wp_enqueue_command_palette_loader();
+		$this->enqueue_admin_screen_assets();
 		wp_scripts()->done = array_merge( wp_scripts()->done, $done_handles );
 
 		$this->assertSame( '', get_echo( 'wp_print_command_palette_assets_template' ) );
@@ -288,7 +359,7 @@ class Tests_Dependencies_WpCommandPaletteLoader extends WP_UnitTestCase {
 	 * @ticket 66642
 	 */
 	public function test_admin_bar_button_relies_on_loader(): void {
-		wp_enqueue_command_palette_loader();
+		$this->enqueue_admin_screen_assets();
 
 		$admin_bar = new WP_Admin_Bar();
 		wp_admin_bar_command_palette_menu( $admin_bar );
@@ -304,9 +375,6 @@ class Tests_Dependencies_WpCommandPaletteLoader extends WP_UnitTestCase {
 	 * @ticket 66642
 	 */
 	public function test_admin_bar_button_requires_loader(): void {
-		$admin_bar = new WP_Admin_Bar();
-		wp_admin_bar_command_palette_menu( $admin_bar );
-
-		$this->assertNull( $admin_bar->get_node( 'command-palette' ) );
+		$this->assertFalse( $this->admin_bar_has_command_palette_button() );
 	}
 }

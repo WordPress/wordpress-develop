@@ -1011,7 +1011,7 @@ function wp_admin_bar_edit_menu( $wp_admin_bar ) {
  * for opening the command palette.
  *
  * @since 7.0.0
- * @since 7.3.0 Opens the palette through the script enqueued by wp_enqueue_command_palette_loader().
+ * @since 7.3.0 Opens the palette through the `wp-command-palette-loader` script.
  *
  * @param WP_Admin_Bar $wp_admin_bar The WP_Admin_Bar instance.
  */

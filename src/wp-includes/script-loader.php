@@ -2517,7 +2517,7 @@ function wp_prefetch_admin_assets(): void {
 		 * (for `jquery`) in wp-admin/admin.php, `colors` (for `wp-admin` and `buttons`) and `utils` in
 		 * wp-admin/admin-header.php, `admin-bar` in WP_Admin_Bar::initialize(), and `wp-auth-check`
 		 * in wp_auth_check_load(). The command palette's stylesheet is not among them: admin screens
-		 * load it when the palette is first opened, see wp_enqueue_command_palette_loader().
+		 * load it when the palette is first opened, see wp_load_command_palette_on_demand().
 		 */
 		$script_roots = array(
 			'jquery',
@@ -3833,32 +3833,18 @@ function wp_enqueue_classic_theme_styles() {
 /**
  * Enqueues the assets required for the Command Palette.
  *
- * Loads the whole palette up front. Admin screens use wp_enqueue_command_palette_loader()
- * instead, which loads the palette when it is first opened.
+ * On admin screens, wp_load_command_palette_on_demand() decides afterwards whether the palette
+ * stays on the page or is loaded when it is first opened. Called on its own, outside the
+ * {@see 'admin_enqueue_scripts'} action, it loads the palette up front.
  *
  * @since 6.9.0
- * @since 7.3.0 Moved the palette's settings to wp_enqueue_command_palette_loader().
- */
-function wp_enqueue_command_palette_assets() {
-	wp_enqueue_script( 'wp-commands' );
-	wp_enqueue_command_palette_loader();
-}
-
-/**
- * Enqueues the Command Palette loader and the palette's settings.
- *
- * The loader adds the palette's scripts and styles to the page when the palette is first
- * opened, with the keyboard shortcut or the toolbar button, so that they do not hold back
- * every admin screen. Until then they wait in the template printed by
- * wp_print_command_palette_assets_template(). A screen that already loads the commands
- * package, such as the block editor, gets the rest of the palette up front instead.
- *
- * @since 7.3.0
+ * @since 7.3.0 Also enqueues the script that opens the palette from the keyboard shortcut and
+ *              the toolbar button.
  *
  * @global array  $menu
  * @global array  $submenu
  */
-function wp_enqueue_command_palette_loader() {
+function wp_enqueue_command_palette_assets() {
 	global $menu, $submenu;
 
 	$command_palette_settings = array(
@@ -3969,6 +3955,9 @@ function wp_enqueue_command_palette_loader() {
 		$command_palette_settings['menu_commands'] = $menu_commands;
 	}
 
+	wp_enqueue_script( 'wp-commands' );
+	wp_enqueue_style( 'wp-commands' );
+	wp_enqueue_script( 'wp-core-commands' );
 	wp_enqueue_script( 'wp-command-palette-loader' );
 
 	wp_add_inline_script(
@@ -3979,10 +3968,7 @@ function wp_enqueue_command_palette_loader() {
 		)
 	);
 
-	if ( wp_script_is( 'wp-commands', 'enqueued' ) ) {
-		wp_enqueue_style( 'wp-commands' );
-		wp_enqueue_script( 'wp-core-commands' );
-
+	if ( ! doing_action( 'admin_enqueue_scripts' ) ) {
 		/**
 		 * Fires when the Command Palette's scripts and styles are enqueued.
 		 *
@@ -3997,12 +3983,78 @@ function wp_enqueue_command_palette_loader() {
 }
 
 /**
+ * Loads the Command Palette when it is first opened, instead of with the admin screen.
+ *
+ * Runs after every other callback on {@see 'admin_enqueue_scripts'}. Until then the palette is
+ * enqueued as before, so removing wp_enqueue_command_palette_assets() from that action or
+ * dequeuing `wp-core-commands` still turns the palette off, and code that checks whether
+ * `wp-commands` is enqueued still finds it. When another script on the screen needs the
+ * commands package, as in the block editor, the palette stays on the page. Otherwise its
+ * scripts and styles are dequeued, and wp_print_command_palette_assets_template() prints
+ * them into a template that the `wp-command-palette-loader` script adds to the page on first use.
+ *
+ * @since 7.3.0
+ */
+function wp_load_command_palette_on_demand() {
+	if ( ! wp_script_is( 'wp-core-commands', 'enqueued' ) ) {
+		wp_dequeue_script( 'wp-command-palette-loader' );
+		return;
+	}
+
+	if ( wp_other_enqueued_scripts_need_command_palette() ) {
+		/** This action is documented in wp-includes/script-loader.php */
+		do_action( 'enqueue_command_palette_assets' );
+		return;
+	}
+
+	wp_dequeue_script( 'wp-core-commands' );
+	wp_dequeue_script( 'wp-commands' );
+	wp_dequeue_style( 'wp-commands' );
+}
+
+/**
+ * Determines whether a script enqueued on the page, other than the Command Palette's own,
+ * depends on the palette's scripts.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return bool Whether another enqueued script depends on `wp-commands` or `wp-core-commands`.
+ */
+function wp_other_enqueued_scripts_need_command_palette(): bool {
+	$scripts         = wp_scripts();
+	$palette_handles = array( 'wp-commands', 'wp-core-commands', 'wp-command-palette-loader' );
+	$handles_to_scan = array_diff( $scripts->queue, $palette_handles );
+	$scanned_handles = array();
+
+	while ( $handles_to_scan ) {
+		$handle = array_shift( $handles_to_scan );
+
+		if ( isset( $scanned_handles[ $handle ] ) || ! isset( $scripts->registered[ $handle ] ) ) {
+			continue;
+		}
+
+		$scanned_handles[ $handle ] = true;
+
+		foreach ( $scripts->registered[ $handle ]->deps as $dependency ) {
+			if ( 'wp-commands' === $dependency || 'wp-core-commands' === $dependency ) {
+				return true;
+			}
+
+			$handles_to_scan[] = $dependency;
+		}
+	}
+
+	return false;
+}
+
+/**
  * Prints the Command Palette's scripts and styles into an inert template.
  *
  * The template holds what the palette needs and the page has not printed yet, including the
- * scripts and styles enqueued on the {@see 'enqueue_command_palette_assets'} action. The script
- * enqueued by wp_enqueue_command_palette_loader() adds it to the page when the palette is
- * first opened. Nothing is printed when the palette is already on the page.
+ * scripts and styles enqueued on the {@see 'enqueue_command_palette_assets'} action. The
+ * `wp-command-palette-loader` script adds it to the page when the palette is first opened.
+ * Nothing is printed when the palette is already on the page or has been turned off.
  *
  * @since 7.3.0
  */

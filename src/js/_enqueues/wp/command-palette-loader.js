@@ -23,8 +23,12 @@
 	const USED_PALETTE_SETTING = 'commandpalette';
 	const IS_APPLE_OS = /Mac|iPod|iPhone|iPad/.test( window.navigator.platform );
 
-	/** @type {Promise<void>|null} */
+	/** @type {Promise<boolean>|null} */
 	let paletteAssetsLoading = null;
+	/** @type {HTMLScriptElement[]|null} */
+	let paletteScriptsNotYetRun = null;
+	/** @type {Promise<unknown>} */
+	let paletteStylesLoading = Promise.resolve();
 	let arePaletteAssetsLoaded = false;
 	let isWaitingToOpen = false;
 
@@ -46,7 +50,7 @@
 	 * @return {boolean} Whether the assets are still in their template or still loading.
 	 */
 	function arePaletteAssetsPending() {
-		return ! arePaletteAssetsLoaded && ( null !== paletteAssetsLoading || null !== document.getElementById( TEMPLATE_ID ) );
+		return ! arePaletteAssetsLoaded && ( null !== paletteScriptsNotYetRun || null !== document.getElementById( TEMPLATE_ID ) );
 	}
 
 	/**
@@ -75,7 +79,7 @@
 	 * each one keeps the order in which they were printed.
 	 *
 	 * @param {HTMLScriptElement} templateScript The script as printed in the template.
-	 * @return {Promise<void>} Resolves once the script has run or failed to load.
+	 * @return {Promise<boolean>} Resolves to whether the script loaded and ran.
 	 */
 	function insertScript( templateScript ) {
 		const script = document.createElement( 'script' );
@@ -87,12 +91,15 @@
 
 		if ( ! script.hasAttribute( 'src' ) ) {
 			document.body.appendChild( script );
-			return Promise.resolve();
+			return Promise.resolve( true );
 		}
 
 		return new Promise( ( resolve ) => {
-			script.onload = () => resolve();
-			script.onerror = () => resolve();
+			script.onload = () => resolve( true );
+			script.onerror = () => {
+				script.remove();
+				resolve( false );
+			};
 			document.body.appendChild( script );
 		} );
 	}
@@ -207,20 +214,39 @@
 	}
 
 	/**
-	 * Adds the Command Palette's scripts and styles from the template to the page.
+	 * Takes the Command Palette's assets out of the template and adds its styles to the page.
 	 *
-	 * All scripts are preloaded at once and then run one after the other.
-	 *
-	 * @param {DocumentFragment} assets The template content.
-	 * @return {Promise<void>} Resolves once every script has run and every stylesheet has loaded.
+	 * @return {HTMLScriptElement[]} The palette's scripts, in the order they were printed.
 	 */
-	async function insertPaletteAssets( assets ) {
-		const scripts = Array.from( assets.querySelectorAll( 'script' ) );
-		const styles = Array.from(
-			assets.querySelectorAll( 'link[rel="stylesheet"], style' ),
-			( style ) => /** @type {HTMLLinkElement|HTMLStyleElement} */ ( style )
+	function takePaletteAssetsFromTemplate() {
+		const template = /** @type {HTMLTemplateElement|null} */ ( document.getElementById( TEMPLATE_ID ) );
+
+		if ( ! template ) {
+			return [];
+		}
+
+		template.remove();
+
+		paletteStylesLoading = Promise.all(
+			Array.from(
+				template.content.querySelectorAll( 'link[rel="stylesheet"], style' ),
+				( style ) => insertStyle( /** @type {HTMLLinkElement|HTMLStyleElement} */ ( style ) )
+			)
 		);
 
+		return Array.from( template.content.querySelectorAll( 'script' ) );
+	}
+
+	/**
+	 * Runs the Command Palette's scripts that have not run yet, in their printed order.
+	 *
+	 * All of them are preloaded at once and then run one after the other. When one fails to
+	 * load, the ones from there on are kept, so that the next attempt continues with them.
+	 *
+	 * @param {HTMLScriptElement[]} scripts The scripts that have not run yet. Emptied as they run.
+	 * @return {Promise<boolean>} Resolves to whether every script has run.
+	 */
+	async function runPaletteScripts( scripts ) {
 		for ( const script of scripts ) {
 			const url = script.getAttribute( 'src' );
 
@@ -229,33 +255,39 @@
 			}
 		}
 
-		const stylesLoaded = Promise.all( styles.map( insertStyle ) );
+		while ( scripts.length ) {
+			if ( ! ( await insertScript( scripts[ 0 ] ) ) ) {
+				return false;
+			}
 
-		for ( const script of scripts ) {
-			await insertScript( script );
+			scripts.shift();
 		}
 
-		await stylesLoaded;
+		return true;
 	}
 
 	/**
-	 * Moves the Command Palette's assets from the template into the page, once.
+	 * Adds the Command Palette's assets to the page, or retries the scripts that failed to load.
 	 *
-	 * @return {Promise<void>} Resolves once the assets are in the page.
+	 * @return {Promise<boolean>} Resolves to whether the palette is ready to open.
 	 */
 	function loadPaletteAssets() {
 		if ( ! paletteAssetsLoading ) {
-			const template = /** @type {HTMLTemplateElement|null} */ ( document.getElementById( TEMPLATE_ID ) );
-
-			if ( template ) {
-				template.remove();
-				paletteAssetsLoading = insertPaletteAssets( template.content );
-			} else {
-				paletteAssetsLoading = Promise.resolve();
+			if ( null === paletteScriptsNotYetRun ) {
+				paletteScriptsNotYetRun = takePaletteAssetsFromTemplate();
 			}
 
-			paletteAssetsLoading.then( () => {
-				arePaletteAssetsLoaded = true;
+			paletteAssetsLoading = Promise.all( [
+				runPaletteScripts( paletteScriptsNotYetRun ),
+				paletteStylesLoading,
+			] ).then( ( [ arePaletteScriptsRun ] ) => {
+				arePaletteAssetsLoaded = arePaletteScriptsRun;
+
+				if ( ! arePaletteScriptsRun ) {
+					paletteAssetsLoading = null;
+				}
+
+				return arePaletteScriptsRun;
 			} );
 		}
 
@@ -275,9 +307,14 @@
 		if ( ! arePaletteAssetsLoaded ) {
 			isWaitingToOpen = true;
 			showPaletteLoading( true );
-			await loadPaletteAssets();
+			const isPaletteReady = await loadPaletteAssets();
 			showPaletteLoading( false );
 			isWaitingToOpen = false;
+
+			if ( ! isPaletteReady ) {
+				window.wp.a11y.speak( window.wp.i18n.__( 'The command palette could not be loaded. Please try again.' ), 'assertive' );
+				return;
+			}
 		}
 
 		window.wp.data.dispatch( 'core/commands' ).open();

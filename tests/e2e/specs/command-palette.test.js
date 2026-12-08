@@ -65,6 +65,34 @@ test.describe( 'Command Palette', () => {
 		await expect( page.locator( '#wp-command-palette-assets' ) ).toHaveCount( 0 );
 	} );
 
+	test( 'opens on the next attempt after a script failed to load', async ( {
+		admin,
+		page,
+		pageUtils,
+	} ) => {
+		await page.addInitScript( () => {
+			window.requestIdleCallback = () => 0;
+		} );
+		const blockDataScript = ( route ) => route.abort();
+		await page.route( /\/dist\/data(\.min)?\.js/, blockDataScript );
+		await admin.visitAdminPage( '/options-general.php' );
+
+		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
+
+		await pageUtils.pressKeys( 'primary+k' );
+		await expect( page.locator( '#a11y-speak-assertive' ) ).toContainText(
+			'The command palette could not be loaded.'
+		);
+		await expect( palette ).toBeHidden();
+		await expect(
+			page.locator( '#wp-admin-bar-command-palette' )
+		).not.toHaveClass( /is-loading/ );
+
+		await page.unroute( /\/dist\/data(\.min)?\.js/, blockDataScript );
+		await pageUtils.pressKeys( 'primary+k' );
+		await expect( palette ).toBeVisible();
+	} );
+
 	test( 'opens from the toolbar button on a classic screen', async ( {
 		admin,
 		page,
