@@ -6,7 +6,7 @@
  *
  * @covers ::wp
  */
-class Tests_Functions_WP extends WP_UnitTestCase {
+class Functions_Wp_Test extends WP_UnitTestCase {
 
 	public function test_wp_sets_global_vars() {
 		global $wp, $wp_query, $wp_the_query;

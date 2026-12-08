@@ -8,7 +8,7 @@
  *
  * @covers ::wp_cache_get_salted
  */
-class Tests_Functions_wpCacheGetSalted extends WP_UnitTestCase {
+class Functions_WpCacheGetSalted_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test that wp_cache_get_salted returns the cached data.

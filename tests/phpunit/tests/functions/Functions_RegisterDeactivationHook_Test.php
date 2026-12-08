@@ -8,7 +8,7 @@
  *
  * @covers ::register_deactivation_hook
  */
-class Tests_Functions_RegisterDeactivationHook extends WP_UnitTestCase {
+class Functions_RegisterDeactivationHook_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that the callback runs when the plugin is deactivated.

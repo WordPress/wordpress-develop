@@ -9,7 +9,7 @@
  *
  * @covers ::send_frame_options_header
  */
-class Tests_Functions_SendFrameOptionsHeader extends WP_UnitTestCase {
+class Functions_SendFrameOptionsHeader_Test extends WP_UnitTestCase {
 
 	/**
 	 * Just test for function

@@ -8,7 +8,7 @@
  *
  * @covers ::register_activation_hook
  */
-class Tests_Functions_RegisterActivationHook extends WP_UnitTestCase {
+class Functions_RegisterActivationHook_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that the callback runs when the plugin is activated.
