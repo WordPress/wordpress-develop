@@ -1147,7 +1147,7 @@ class Tests_Image_Editor_GD extends WP_Image_UnitTestCase {
 
 		$gd_image_editor->load();
 
-		$save_to_file = tempnam( get_temp_dir(), '' ) . '.webp';
+		$save_to_file = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'dice-palette.webp' );
 
 		$gd_image_editor->save( $save_to_file );
 
