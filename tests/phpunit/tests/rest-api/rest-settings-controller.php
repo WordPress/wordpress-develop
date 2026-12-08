@@ -855,6 +855,11 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 		$expected = 'page as string' === $kind ? (int) $value : $value;
 
 		wp_set_current_user( self::$administrator );
+
+		if ( is_multisite() && 'page_for_privacy_policy' === $setting ) {
+			grant_super_admin( self::$administrator );
+		}
+
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
 		$request->set_param( $setting, $value );
 		$response = rest_get_server()->dispatch( $request );
