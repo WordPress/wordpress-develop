@@ -10163,7 +10163,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	 * @covers WP_Theme_JSON::get_style_nodes
 	 * @covers WP_Theme_JSON::scope_feature_selectors
 	 *
-	 * @ticket XXXXX
+	 * @ticket 66966
 	 */
 	public function test_block_custom_states_scope_feature_selectors() {
 		$block_type         = WP_Block_Type_Registry::get_instance()->get_registered( 'core/navigation-link' );
@@ -10208,7 +10208,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	 * @covers WP_Theme_JSON::get_style_nodes
 	 * @covers WP_Theme_JSON::scope_feature_selectors
 	 *
-	 * @ticket XXXXX
+	 * @ticket 66966
 	 */
 	public function test_block_custom_states_scope_feature_selectors_with_pseudo_selectors() {
 		$block_type         = WP_Block_Type_Registry::get_instance()->get_registered( 'core/navigation-link' );
