@@ -145,6 +145,94 @@ class Admin_EditFormComment_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 66962
+	 */
+	public function test_should_mark_pending_parents() {
+		$approved_parent_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'comment_content' => 'Approved parent',
+			)
+		);
+		$pending_parent_id  = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => '0',
+				'comment_content'  => 'Pending parent',
+			)
+		);
+		$comment_id         = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => '0',
+			)
+		);
+
+		$dropdown = $this->get_parent_dropdown( $comment_id );
+
+		$this->assertMatchesRegularExpression( "|<option value='{$pending_parent_id}'[^>]* data-pending='1'[^>]*>[^<]*Pending parent \(Pending\)</option>|", $dropdown, 'A pending parent should be marked and labeled as pending.' );
+		$this->assertMatchesRegularExpression( "|<option value='{$approved_parent_id}'(?![^>]*data-pending)[^>]*>[^<]*Approved parent</option>|", $dropdown, 'An approved parent should not be marked as pending.' );
+	}
+
+	/**
+	 * @ticket 66962
+	 *
+	 * @dataProvider data_ping_comment_types
+	 *
+	 * @param string $comment_type Comment type.
+	 */
+	public function test_should_not_render_parent_selector_for_pings( $comment_type ) {
+		self::factory()->comment->create( array( 'comment_post_ID' => self::$post_id ) );
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'comment_type'    => $comment_type,
+			)
+		);
+
+		$output = $this->render_edit_form( $comment_id );
+
+		$this->assertStringContainsString( 'id="comment-parent-display"', $output, 'The parent should still be displayed.' );
+		$this->assertStringNotContainsString( 'name="comment_parent"', $output, 'The parent selector should not be rendered.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_ping_comment_types() {
+		return array(
+			'pingback'  => array( 'pingback' ),
+			'trackback' => array( 'trackback' ),
+		);
+	}
+
+	/**
+	 * @ticket 66962
+	 */
+	public function test_should_only_list_parents_of_the_same_comment_type() {
+		$review_parent_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'comment_type'    => 'review',
+			)
+		);
+		$regular_id       = self::factory()->comment->create( array( 'comment_post_ID' => self::$post_id ) );
+		$comment_id       = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'comment_type'    => 'review',
+			)
+		);
+
+		$dropdown = $this->get_parent_dropdown( $comment_id );
+
+		$this->assertStringContainsString( "value='{$review_parent_id}'", $dropdown, 'A comment of the same type should be listed.' );
+		$this->assertStringNotContainsString( "value='{$regular_id}'", $dropdown, 'A comment of a different type should not be listed.' );
+	}
+
+	/**
 	 * @ticket 65570
 	 */
 	public function test_should_not_render_parent_selector_when_comment_threading_is_disabled() {
