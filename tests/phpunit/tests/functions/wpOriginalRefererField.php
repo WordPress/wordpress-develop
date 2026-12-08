@@ -16,7 +16,8 @@ class Tests_Functions_WpOriginalRefererField extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		unset( $_REQUEST['_wp_original_http_referer'], $_REQUEST['_wp_http_referer'], $_SERVER['HTTP_REFERER'], $_SERVER['REQUEST_URI'] );
+		unset( $_SERVER['HTTP_REFERER'] );
+		$_SERVER['REQUEST_URI'] = '';
 
 		parent::tear_down();
 	}

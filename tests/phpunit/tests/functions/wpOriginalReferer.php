@@ -15,12 +15,6 @@ class Tests_Functions_WpOriginalReferer extends WP_UnitTestCase {
 		add_filter( 'home_url', array( $this, 'filter_home_url' ) );
 	}
 
-	public function tear_down() {
-		unset( $_REQUEST['_wp_original_http_referer'] );
-
-		parent::tear_down();
-	}
-
 	public function filter_home_url(): string {
 		return 'http://example.com';
 	}
