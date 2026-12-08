@@ -1581,6 +1581,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 			$foreign_content_starts_at = PHP_INT_MAX;
 			$noscript_starts_at        = PHP_INT_MAX;
 			$noscript_must_end_at      = PHP_INT_MAX;
+			$noscript_open_blocks      = array();
 			$open_blocks               = array();
 			$open_blocks_at            = array();
 			$foreign_closed_blocks     = array();
@@ -1664,11 +1665,6 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 							break;
 						}
 
-						// If the tags aren’t allowed, remove the entire element from the output.
-						if ( ! isset( $this->allowed_html['noscript'] ) ) {
-							$output = substr( $output, 0, $noscript_starts_at );
-						}
-
 						$this->release_bookmark( 'noscript opener' );
 						$noscript_starts_at   = PHP_INT_MAX;
 						$noscript_must_end_at = PHP_INT_MAX;
@@ -1686,14 +1682,93 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 
 					/*
 					 * Reject potentially ambiguous or otherwise complicated parsing rules
-					 * inside NOSCRIPT elements.
+					 * inside NOSCRIPT elements: this includes tokens which could affect
+					 * meaningful properties of the rest of the page; tokens which generate
+					 * implied end tags; and tokens which change the parsing insertion mode
+					 * out of “in body” insertion mode.
+					 *
+					 * Additionally, this list is allowed to be over-conservative to avoid
+					 * any kind of malformed content likely to cause issue from downstream
+					 * parsers.
 					 */
 					switch ( $token_name ) {
+						case '#html':
+						case 'ADDRESS':
+						case 'APPLET':
+						case 'ARTICLE':
+						case 'ASIDE':
+						case 'BLOCKQUOTE':
+						case 'BODY':
+						case 'BUTTON':
+						case 'CENTER':
 						case 'COL':
+						case 'DD':
+						case 'DETAILS':
+						case 'DIALOG':
+						case 'DIR':
+						case 'DIV':
+						case 'DL':
+						case 'DT':
+						case 'FIELDSET':
+						case 'FIGCAPTION':
+						case 'FIGURE':
+						case 'FOOTER':
+						case 'FORM':
+						case 'FRAMESET':
+						case 'H1':
+						case 'H2':
+						case 'H3':
+						case 'H4':
+						case 'H5':
+						case 'H6':
+						case 'HEADER':
+						case 'HGROUP':
+						case 'HR':
+						case 'HTML':
+						case 'LI':
+						case 'LISTING':
+						case 'MAIN':
+						case 'MARQUEE':
 						case 'MATH':
+						case 'MENU':
+						case 'NAV':
+						case 'NOSCRIPT':
+						case 'OBJECT':
+						case 'OL':
+						case 'OPTION':
+						case 'OPTGROUP':
+						case 'P':
+						case 'PLAINTEXT':
+						case 'PRE':
+						case 'RB':
+						case 'RP':
+						case 'RT':
+						case 'RTC':
+						case 'SEARCH':
+						case 'SECTION':
+						case 'SELECT':
+						case 'SUMMARY':
 						case 'SVG':
+						case 'TABLE':
 						case 'TEMPLATE':
+						case 'UL':
+						case 'XMP':
 							break 2;
+					}
+
+					/*
+					 * Finally, ensure well-formed content within NOSCRIPT to avoid calls
+					 * to the “generate implied end tags” routine. Since certain elements,
+					 * like H1–H6 and P, are rejected already, there should be nothing that
+					 * breaks the over-simplified model of “balanced tags are sufficient.”
+					 */
+					if ( $is_closer ) {
+						$last_element = array_pop( $noscript_open_blocks );
+						if ( null === $last_element || $token_name !== $last_element ) {
+							break;
+						}
+					} elseif ( ! WP_HTML_Processor::is_void( $token_name ) ) {
+						$noscript_open_blocks[] = $token_name;
 					}
 				}
 
@@ -1824,6 +1899,10 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 					(
 						! empty( $this->foreign_content_stack ) &&
 						! isset( $this->allowed_html[ strtolower( $this->foreign_content_stack[0] ) ] )
+					) ||
+					(
+						$in_noscript &&
+						! isset( $this->allowed_html['noscript'] )
 					)
 				);
 
