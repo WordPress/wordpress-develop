@@ -107,7 +107,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -122,7 +122,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -137,7 +137,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -154,7 +154,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -169,7 +169,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -184,7 +184,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -199,7 +199,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -216,7 +216,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -230,7 +230,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -244,7 +244,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -272,7 +272,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -288,7 +288,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -305,7 +305,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_get_font_face_src_for_export
 	 */
@@ -340,7 +340,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_prepare_theme_json_fonts_for_export
 	 */
@@ -365,7 +365,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_prepare_theme_json_fonts_for_export
 	 */
@@ -393,7 +393,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 *
 	 * @covers ::_wp_prepare_theme_json_fonts_for_export
 	 */
@@ -533,7 +533,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 * @requires extension zip
 	 *
 	 * @covers ::wp_generate_block_templates_export_file
@@ -550,7 +550,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 * @requires extension zip
 	 *
 	 * @covers ::wp_generate_block_templates_export_file
@@ -566,7 +566,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 * @requires extension zip
 	 *
 	 * @covers ::wp_generate_block_templates_export_file
@@ -581,7 +581,7 @@ class Tests_Block_Template_Export_Fonts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 66964
 	 * @requires extension zip
 	 *
 	 * @covers ::wp_generate_block_templates_export_file
