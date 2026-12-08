@@ -19,9 +19,10 @@
 #
 #     tools/plugin-compatibility/test-plugins.sh --wp-version=nightly woocommerce classic-editor
 #
+# The workflow runs them the same way, in the same containers.
+#
 # Pass `--no-docker` to run the checks in the current environment instead, against a database that is already
-# running. That is the path the workflow takes, where the runner already has PHP, WP-CLI and a database
-# service.
+# running. The plugins then run as the current user, so that is best kept to a throwaway environment.
 #
 # Usage: test-plugins.sh [options] [slug...]
 #
@@ -246,11 +247,31 @@ run_in_docker() {
 	if [ -n "${FIXTURES_DIR}" ]; then
 		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --volume "${FIXTURES_DIR}:/fixtures:ro" )
 		EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"}" --fixtures=/fixtures )
+
+		if [ -n "${FIXTURES_URL}" ]; then
+			EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]}" --fixtures-url="${FIXTURES_URL}" )
+		fi
 	fi
 
 	if [ -n "${EXPECT_FILE}" ]; then
 		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --volume "${EXPECT_FILE}:/expected.txt:ro" )
 		EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"}" --expect=/expected.txt )
+	fi
+
+	# In Actions the checks still collapse each plugin's output and write the workflow summary, so the container
+	# is told it is running there and is handed the summary file. It runs as the user who owns that file,
+	# without which it could not append to it.
+	if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --env GITHUB_ACTIONS=true )
+
+		if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "${GITHUB_STEP_SUMMARY}" ]; then
+			EXTRA_DOCKER_ARGS=(
+				"${EXTRA_DOCKER_ARGS[@]}"
+				--user "$( id -u ):$( id -g )"
+				--volume "${GITHUB_STEP_SUMMARY}:/step-summary.md"
+				--env GITHUB_STEP_SUMMARY=/step-summary.md
+			)
+		fi
 	fi
 
 	# WordPress is installed inside the container rather than in a mounted directory, so a plugin cannot
