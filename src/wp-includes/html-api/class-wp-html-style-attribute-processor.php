@@ -538,7 +538,7 @@ class WP_HTML_Style_Attribute_Processor {
 		$this->tokens       = array();
 		$this->declarations = array();
 
-		$processor = new WP_CSS_Token_Processor( $this->style );
+		$processor = WP_CSS_Token_Processor::create( $this->style );
 
 		while ( $processor->next_token() ) {
 			$this->tokens[] = $processor->get_token();
@@ -1408,7 +1408,7 @@ class WP_HTML_Style_Attribute_Processor {
 	 * @return string Value text.
 	 */
 	private function serialize_value( string $value ): string {
-		$processor = new WP_CSS_Token_Processor( $value );
+		$processor = WP_CSS_Token_Processor::create( $value );
 		$tokens    = array();
 		while ( $processor->next_token() ) {
 			$tokens[] = $processor->get_token();
@@ -1543,7 +1543,7 @@ class WP_HTML_Style_Attribute_Processor {
 			return false;
 		}
 
-		$processor = new WP_CSS_Token_Processor( $property_name );
+		$processor = WP_CSS_Token_Processor::create( $property_name );
 		if ( ! $processor->next_token() ) {
 			return false;
 		}
@@ -1560,7 +1560,7 @@ class WP_HTML_Style_Attribute_Processor {
 			return false;
 		}
 
-		$sentinel_processor = new WP_CSS_Token_Processor( $property_name . ': sentinel' );
+		$sentinel_processor = WP_CSS_Token_Processor::create( $property_name . ': sentinel' );
 		if ( ! $sentinel_processor->next_token() ) {
 			return false;
 		}
@@ -1594,7 +1594,7 @@ class WP_HTML_Style_Attribute_Processor {
 		}
 
 		$sentinel_property = '--wp-style-attribute-processor-sentinel';
-		$processor         = new WP_CSS_Token_Processor( $value . ';' . $sentinel_property . ':1' );
+		$processor         = WP_CSS_Token_Processor::create( $value . ';' . $sentinel_property . ':1' );
 
 		$stack            = array();
 		$top_level_tokens = array();
