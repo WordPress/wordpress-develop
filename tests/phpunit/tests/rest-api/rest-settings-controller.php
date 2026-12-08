@@ -787,6 +787,263 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 		);
 	}
 
+	/**
+	 * A page, term or post format that the setting cannot use is refused, and nothing in the request is saved.
+	 *
+	 * @ticket 66900
+	 *
+	 * @dataProvider data_update_item_with_unusable_reference
+	 *
+	 * @param non-falsy-string $setting The name of the setting in the REST API.
+	 * @param non-falsy-string $option  The name of its option.
+	 * @param string           $kind    What to send: 'missing post', 'trashed page', 'auto-draft page',
+	 *                                  'post', 'missing category', 'zero' or 'unknown format'.
+	 * @param string           $message The expected error message.
+	 */
+	public function test_update_item_with_unusable_reference( string $setting, string $option, string $kind, string $message ) {
+		$value    = $this->get_reference_value( $kind );
+		$stored   = get_option( $option );
+		$blogname = get_option( 'blogname' );
+
+		wp_set_current_user( self::$administrator );
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
+		$request->set_param( 'title', 'A new title' );
+		$request->set_param( $setting, $value );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame( $message, $response->get_data()['data']['params'][ $setting ], 'The error should name the reason.' );
+		$this->assertSame( $stored, get_option( $option ), 'The setting should keep its stored value.' );
+		$this->assertSame( $blogname, get_option( 'blogname' ), 'The other setting in the request should not be saved.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ 0: non-falsy-string, 1: non-falsy-string, 2: string, 3: string }>
+	 */
+	public static function data_update_item_with_unusable_reference(): array {
+		return array(
+			'page_on_front that does not exist'           => array( 'page_on_front', 'page_on_front', 'missing post', 'Invalid post ID.' ),
+			'page_on_front in the trash'                  => array( 'page_on_front', 'page_on_front', 'trashed page', 'Invalid post ID.' ),
+			'page_on_front that is an auto-draft'         => array( 'page_on_front', 'page_on_front', 'auto-draft page', 'Invalid post ID.' ),
+			'page_on_front that is a post'                => array( 'page_on_front', 'page_on_front', 'post', 'Invalid post ID.' ),
+			'page_for_posts that does not exist'          => array( 'page_for_posts', 'page_for_posts', 'missing post', 'Invalid post ID.' ),
+			'page_for_posts in the trash'                 => array( 'page_for_posts', 'page_for_posts', 'trashed page', 'Invalid post ID.' ),
+			'page_for_privacy_policy that does not exist' => array( 'page_for_privacy_policy', 'wp_page_for_privacy_policy', 'missing post', 'Invalid post ID.' ),
+			'page_for_privacy_policy that is a post'      => array( 'page_for_privacy_policy', 'wp_page_for_privacy_policy', 'post', 'Invalid post ID.' ),
+			'default_category that does not exist'        => array( 'default_category', 'default_category', 'missing category', 'Invalid term ID.' ),
+			'default_category of zero'                    => array( 'default_category', 'default_category', 'zero', 'Invalid term ID.' ),
+			'default_post_format that is not a format'    => array( 'default_post_format', 'default_post_format', 'unknown format', 'Invalid post format.' ),
+		);
+	}
+
+	/**
+	 * A page, term or post format that the setting can use is saved, also when sent as a string.
+	 *
+	 * @ticket 66900
+	 *
+	 * @dataProvider data_update_item_with_usable_reference
+	 *
+	 * @param non-falsy-string $setting  The name of the setting in the REST API.
+	 * @param string           $kind     What to send: 'page', 'page as string', 'zero',
+	 *                                   'category' or 'format'.
+	 */
+	public function test_update_item_with_usable_reference( string $setting, string $kind ) {
+		$value = $this->get_reference_value( $kind );
+		// The setting's schema turns an ID sent as a string into an integer.
+		$expected = 'page as string' === $kind ? (int) $value : $value;
+
+		wp_set_current_user( self::$administrator );
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
+		$request->set_param( $setting, $value );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The update should succeed.' );
+		$this->assertSame( $expected, $response->get_data()[ $setting ], 'The response should have the new value.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ 0: non-falsy-string, 1: string }>
+	 */
+	public static function data_update_item_with_usable_reference(): array {
+		return array(
+			'page_on_front set to a page'           => array( 'page_on_front', 'page' ),
+			'page_on_front set to a page as string' => array( 'page_on_front', 'page as string' ),
+			'page_on_front unset'                   => array( 'page_on_front', 'zero' ),
+			'page_for_posts set to a page'          => array( 'page_for_posts', 'page' ),
+			'page_for_privacy_policy set to a page' => array( 'page_for_privacy_policy', 'page' ),
+			'default_category set to a category'    => array( 'default_category', 'category' ),
+			'default_post_format set to a format'   => array( 'default_post_format', 'format' ),
+		);
+	}
+
+	/**
+	 * A stored page that has since become unusable can be sent back unchanged with other settings.
+	 *
+	 * @ticket 66900
+	 */
+	public function test_update_item_with_unchanged_unusable_reference() {
+		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		update_option( 'wp_page_for_privacy_policy', $page );
+		wp_trash_post( $page );
+
+		wp_set_current_user( self::$administrator );
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
+		$request->set_param( 'page_for_privacy_policy', $page );
+		$request->set_param( 'title', 'A new title' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The update should succeed.' );
+		$this->assertSame( 'A new title', get_option( 'blogname' ), 'The other setting should be saved.' );
+		$this->assertSame( $page, (int) get_option( 'wp_page_for_privacy_policy' ), 'The unchanged setting should keep its value.' );
+	}
+
+	/**
+	 * A stored page that has since become unusable is refused when the request turns on a static front page.
+	 *
+	 * @ticket 66900
+	 *
+	 * @dataProvider data_update_item_with_unchanged_unusable_front_page
+	 *
+	 * @param non-falsy-string $setting The name of the setting, which is also the name of its option.
+	 */
+	public function test_update_item_with_unchanged_unusable_reference_and_static_front_page( string $setting ) {
+		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		wp_trash_post( $page );
+		// Trashing a page resets these settings, so store the stale value afterwards, as an import could.
+		update_option( 'show_on_front', 'posts' );
+		update_option( $setting, $page );
+
+		wp_set_current_user( self::$administrator );
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
+		$request->set_param( 'show_on_front', 'page' );
+		$request->set_param( $setting, $page );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame( 'posts', get_option( 'show_on_front' ), 'The front page should keep showing posts.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ 0: non-falsy-string }>
+	 */
+	public static function data_update_item_with_unchanged_unusable_front_page(): array {
+		return array(
+			'page_on_front'  => array( 'page_on_front' ),
+			'page_for_posts' => array( 'page_for_posts' ),
+		);
+	}
+
+	/**
+	 * A static front page is not turned on when a stored page it would show cannot be used.
+	 *
+	 * @ticket 66900
+	 *
+	 * @dataProvider data_update_item_with_unchanged_unusable_front_page
+	 *
+	 * @param non-falsy-string $setting The name of the setting, which is also the name of its option.
+	 */
+	public function test_update_item_turning_on_static_front_page_with_unusable_stored_page( string $setting ) {
+		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		wp_trash_post( $page );
+		// Trashing a page resets these settings, so store the stale value afterwards, as an import could.
+		update_option( 'show_on_front', 'posts' );
+		update_option( $setting, $page );
+
+		wp_set_current_user( self::$administrator );
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
+		$request->set_param( 'show_on_front', 'page' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame( 'posts', get_option( 'show_on_front' ), 'The front page should keep showing posts.' );
+	}
+
+	/**
+	 * A static front page is turned on when the request replaces an unusable stored page,
+	 * or when no page is stored.
+	 *
+	 * @ticket 66900
+	 *
+	 * @dataProvider data_update_item_turning_on_static_front_page
+	 *
+	 * @param string $stored The stored front page: 'trashed page' or 'zero'.
+	 * @param string $sent   The front page to send: 'page', or 'none' to leave it out.
+	 */
+	public function test_update_item_turning_on_static_front_page( string $stored, string $sent ) {
+		update_option( 'show_on_front', 'posts' );
+		update_option( 'page_for_posts', 0 );
+		$stored_page = $this->get_reference_value( $stored );
+		update_option( 'page_on_front', $stored_page );
+
+		wp_set_current_user( self::$administrator );
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
+		$request->set_param( 'show_on_front', 'page' );
+		if ( 'none' !== $sent ) {
+			$request->set_param( 'page_on_front', $this->get_reference_value( $sent ) );
+		}
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The update should succeed.' );
+		$this->assertSame( 'page', get_option( 'show_on_front' ), 'The front page should show a page.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ 0: string, 1: string }>
+	 */
+	public static function data_update_item_turning_on_static_front_page(): array {
+		return array(
+			'unusable stored page replaced by a page' => array( 'trashed page', 'page' ),
+			'no stored page and none sent'            => array( 'zero', 'none' ),
+		);
+	}
+
+	/**
+	 * Returns the value to send for a kind of page, term or post format.
+	 *
+	 * @param string $kind The kind of value.
+	 * @return int|string The value.
+	 */
+	private function get_reference_value( string $kind ) {
+		switch ( $kind ) {
+			case 'missing post':
+			case 'missing category':
+				return REST_TESTS_IMPOSSIBLY_HIGH_NUMBER;
+			case 'trashed page':
+				$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+				wp_trash_post( $page );
+				return $page;
+			case 'auto-draft page':
+				return self::factory()->post->create(
+					array(
+						'post_type'   => 'page',
+						'post_status' => 'auto-draft',
+					)
+				);
+			case 'post':
+				return self::factory()->post->create();
+			case 'page':
+				return self::factory()->post->create( array( 'post_type' => 'page' ) );
+			case 'page as string':
+				return (string) self::factory()->post->create( array( 'post_type' => 'page' ) );
+			case 'zero':
+				return 0;
+			case 'category':
+				return self::factory()->category->create();
+			case 'unknown format':
+				return 'banana';
+			case 'format':
+				return 'aside';
+		}
+	}
+
 	public function test_update_item_with_invalid_stored_value_in_options() {
 		wp_set_current_user( self::$administrator );
 
