@@ -151,6 +151,11 @@ abstract class WP_HTTP_UnitTestCase extends WP_UnitTestCase {
 
 		if ( ! $socket ) {
 			self::remove_file_stream_fixture_dir( $fixture_dir );
+			if ( '1' === getenv( 'WP_TESTS_SKIP_HTTP_LOOPBACK' ) ) {
+				self::$file_stream_fixture_skip_reason = 'Loopback listening is restricted on this test host.';
+				return;
+			}
+
 			self::$file_stream_fixture_fail_reason = sprintf(
 				'Could not reserve a local TCP port for the HTTP stream fixture server (%d: %s).',
 				(int) $errno,
@@ -478,9 +483,10 @@ abstract class WP_HTTP_UnitTestCase extends WP_UnitTestCase {
 	 */
 	public function test_redirections_greater() {
 		// 10 > 5.
-		$res = $this->wp_remote_request( $this->get_redirection_script() . '?rt=' . 10, array( 'redirection' => 5 ) );
+		$res = wp_remote_request( $this->get_redirection_script() . '?rt=' . 10, array( 'redirection' => 5 ) );
 
 		$this->assertWPError( $res );
+		$this->assertSame( 'Too many redirects', $res->get_error_message() );
 	}
 
 	/**
@@ -488,9 +494,10 @@ abstract class WP_HTTP_UnitTestCase extends WP_UnitTestCase {
 	 */
 	public function test_redirections_greater_edgecase() {
 		// 6 > 5 (close edge case).
-		$res = $this->wp_remote_request( $this->get_redirection_script() . '?rt=' . 6, array( 'redirection' => 5 ) );
+		$res = wp_remote_request( $this->get_redirection_script() . '?rt=' . 6, array( 'redirection' => 5 ) );
 
 		$this->assertWPError( $res );
+		$this->assertSame( 'Too many redirects', $res->get_error_message() );
 	}
 
 	/**
