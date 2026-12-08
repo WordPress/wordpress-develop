@@ -790,7 +790,7 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	/**
 	 * A page, term or post format that the setting cannot use is refused, and nothing in the request is saved.
 	 *
-	 * @ticket 66900
+	 * @ticket 66963
 	 *
 	 * @dataProvider data_update_item_with_unusable_reference
 	 *
@@ -841,7 +841,7 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	/**
 	 * A page, term or post format that the setting can use is saved, also when sent as a string.
 	 *
-	 * @ticket 66900
+	 * @ticket 66963
 	 *
 	 * @dataProvider data_update_item_with_usable_reference
 	 *
@@ -883,7 +883,7 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	/**
 	 * A stored page that has since become unusable can be sent back unchanged with other settings.
 	 *
-	 * @ticket 66900
+	 * @ticket 66963
 	 */
 	public function test_update_item_with_unchanged_unusable_reference() {
 		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
@@ -904,7 +904,7 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	/**
 	 * A stored page that has since become unusable is refused when the request turns on a static front page.
 	 *
-	 * @ticket 66900
+	 * @ticket 66963
 	 *
 	 * @dataProvider data_update_item_with_unchanged_unusable_front_page
 	 *
@@ -942,7 +942,7 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	/**
 	 * A static front page is not turned on when a stored page it would show cannot be used.
 	 *
-	 * @ticket 66900
+	 * @ticket 66963
 	 *
 	 * @dataProvider data_update_item_with_unchanged_unusable_front_page
 	 *
@@ -968,7 +968,7 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	 * A static front page is turned on when the request replaces an unusable stored page,
 	 * or when no page is stored.
 	 *
-	 * @ticket 66900
+	 * @ticket 66963
 	 *
 	 * @dataProvider data_update_item_turning_on_static_front_page
 	 *
