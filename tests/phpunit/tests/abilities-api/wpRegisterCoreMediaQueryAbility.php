@@ -167,18 +167,14 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 	}
 
 	/**
-	 * Returns logged-in roles.
+	 * Returns logged-in roles: the check only needs a logged-in user, so the lowest role
+	 * and a role without capabilities cover it.
 	 *
 	 * @return array<string, array{role: string}> The roles.
 	 */
 	public static function data_logged_in_roles(): array {
 		return array(
 			'subscriber'                => array( 'subscriber' ),
-			'contributor'               => array( 'contributor' ),
-			'author'                    => array( 'author' ),
-			'editor'                    => array( 'editor' ),
-			'administrator'             => array( 'administrator' ),
-			'read and upload'           => array( 'uploader' ),
 			'role without capabilities' => array( 'no_caps' ),
 		);
 	}
@@ -1640,6 +1636,33 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 
 		$this->assertSame( wp_basename( $original ), $item['filename'], 'The file name should be the original file\'s.' );
 		$this->assertSame( wp_filesize( $original ), $item['filesize'], 'The file size should be the original file\'s.' );
+	}
+
+	/**
+	 * For a file that is not a scaled copy, the file size is the one stored in the metadata,
+	 * also when the file cannot be read.
+	 *
+	 * @ticket 66719
+	 */
+	public function test_file_size_of_a_file_that_is_not_scaled_comes_from_the_metadata(): void {
+		$id = self::factory()->attachment->create_object(
+			array(
+				'file'           => '2026/01/mdt-document.pdf',
+				'post_mime_type' => 'application/pdf',
+			)
+		);
+		wp_update_attachment_metadata( $id, array( 'filesize' => 4321 ) );
+
+		$this->assertFalse( wp_get_original_image_path( $id ), 'A PDF should have no original image.' );
+		$this->assertFileDoesNotExist( get_attached_file( $id ), 'The attached file should not exist.' );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$item = $this->query_item( $id, array( 'filename', 'filesize' ) );
+
+		$this->assertSame( 'mdt-document.pdf', $item['filename'], 'The file name should be the attached file\'s.' );
+		$this->assertSame( 4321, $item['filesize'], 'The file size should be the stored one.' );
 	}
 
 	/**
