@@ -361,11 +361,13 @@ final class WP_Abilities_Media {
 	/**
 	 * Checks whether the current user can read an attachment.
 	 *
-	 * Only a post that inherits its status is read through its parent, so the parent chain
-	 * is walked with get_post() alone first, for as long as its posts inherit their status:
-	 * a loop of two or more such posts is not readable, and it must be found before any
-	 * capability is checked, because the status lookup does not end for attachments that
-	 * are each other's parent. An attachment that is its own parent counts as unattached.
+	 * An attachment that inherits its status is read through its parent. Before any
+	 * capability is checked, the parent chain is walked while its posts inherit their
+	 * status, to find loops:
+	 *
+	 * - A loop of two or more posts is not readable. The status lookup of attachments
+	 *   that are each other's parent never ends, so the loop must be found first.
+	 * - An attachment that is its own parent counts as unattached.
 	 *
 	 * @since 7.3.0
 	 *
@@ -392,14 +394,17 @@ final class WP_Abilities_Media {
 	}
 
 	/**
-	 * Checks the read rule for an attachment or one of its parents, once the parent chain is
-	 * known to be free of loops.
+	 * Checks whether the current user can read an attachment or one of its parents.
 	 *
-	 * A post is readable when it is published or the current user can read it, when its
-	 * status is public, or when it inherits its status: then from its parent, whose post
-	 * type must have `show_in_abilities` on and which must pass this check itself, or, without
-	 * a parent or with one that no longer exists, as readable. The parent's post type and
-	 * status only matter when the current user cannot read the post itself.
+	 * The parent chain must already be known to be free of loops. A post is readable when:
+	 *
+	 * - It is published, or the current user can read it.
+	 * - Its status is public.
+	 * - It inherits its status and has no parent, or its parent no longer exists.
+	 * - It inherits its status, its parent's post type has `show_in_abilities` on, and
+	 *   the parent is readable by this same check.
+	 *
+	 * The parent only matters when the current user cannot read the post itself.
 	 *
 	 * @since 7.3.0
 	 *
