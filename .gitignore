@@ -15,6 +15,7 @@ wp-tests-config.php
 /tests/phpunit/data/plugins/wordpress-importer
 /tests/phpunit/data/.trac-ticket-cache*
 /tests/qunit/compiled.html
+/tests/qunit/common-compiled.html
 /tests/performance/**/*.test.results.json
 /src/.wp-tests-version
 /node_modules
@@ -24,6 +25,7 @@ wp-tests-config.php
 /tests/phpunit/build
 /wp-cli.local.yml
 /phpstan.neon
+/phpstan-strict.neon
 /*.tsbuildinfo
 /jsdoc
 /composer.lock
