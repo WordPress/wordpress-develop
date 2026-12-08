@@ -113,6 +113,42 @@ class Tests_Comment_WpCommentType extends WP_UnitTestCase {
 	/**
 	 * @ticket 35214
 	 *
+	 * @covers ::set_props
+	 *
+	 * @dataProvider data_invalid_labels
+	 *
+	 * @param mixed $label Filtered label value.
+	 */
+	public function test_set_props_falls_back_to_default_label_for_invalid_filtered_label( $label ): void {
+		$filter = static function ( array $args ) use ( $label ): array {
+			$args['label'] = $label;
+			return $args;
+		};
+
+		add_filter( 'register_comment_type_args', $filter );
+		$comment_type = new WP_Comment_Type( 'foo' );
+		remove_filter( 'register_comment_type_args', $filter );
+
+		$this->assertSame( 'Comments', $comment_type->label );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ mixed }>
+	 */
+	public function data_invalid_labels(): array {
+		return array(
+			'null'    => array( null ),
+			'integer' => array( 123 ),
+			'array'   => array( array( 'Not a string' ) ),
+			'false'   => array( false ),
+		);
+	}
+
+	/**
+	 * @ticket 35214
+	 *
 	 * @covers ::get_default_labels
 	 * @covers ::reset_default_labels
 	 */

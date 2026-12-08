@@ -201,7 +201,7 @@ final class WP_Comment_Type {
 		$args['public']      = (bool) $args['public'];
 		$args['internal']    = (bool) $args['internal'];
 
-		if ( isset( $args['label'] ) && ! is_string( $args['label'] ) ) {
+		if ( array_key_exists( 'label', $args ) && ! is_string( $args['label'] ) ) {
 			unset( $args['label'] );
 		}
 
