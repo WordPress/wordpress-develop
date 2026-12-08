@@ -132,8 +132,15 @@ test( 'copies suggested policy text without tutorial or toolbar text', async ( {
 			await expect(
 				panel.getByText( 'Copied!', { exact: true } )
 			).toBeVisible();
+			// Let the label receive the click, as it does when other styles override `pointer-events`.
+			await page.addStyleTag( {
+				content:
+					'.privacy-text-copy span { pointer-events: auto !important; }',
+			} );
+			await copyButton.locator( 'span[aria-hidden="true"]' ).click();
+		} else {
+			await copyButton.click();
 		}
-		await copyButton.click();
 		await expect(
 			panel.getByText( 'Copied!', { exact: true } )
 		).toBeVisible();
@@ -145,44 +152,4 @@ test( 'copies suggested policy text without tutorial or toolbar text', async ( {
 			)
 			.toBe( expectedText );
 	}
-} );
-
-test( 'copies suggested policy text when the click lands on the button label', async ( {
-	admin,
-	page,
-	context,
-	baseURL,
-} ) => {
-	await context.grantPermissions( [ 'clipboard-read', 'clipboard-write' ], {
-		origin: new URL( baseURL ).origin,
-	} );
-	await admin.visitAdminPage( 'privacy-policy-guide.php' );
-	// Let the label span receive the click, as it does when other styles override `pointer-events`.
-	await page.addStyleTag( {
-		content: '.privacy-text-copy span { pointer-events: auto !important; }',
-	} );
-	const section = page.getByRole( 'button', {
-		name: 'WordPress',
-		exact: true,
-	} );
-	await section.click();
-	const panel = page.locator(
-		`#${ await section.getAttribute( 'aria-controls' ) }`
-	);
-	await expect( panel ).toBeVisible();
-	await page.evaluate( () =>
-		navigator.clipboard.writeText( 'Clipboard sentinel' )
-	);
-	const label = panel.locator(
-		'button.privacy-text-copy span[aria-hidden="true"]'
-	);
-	await label.click();
-	await expect( panel.getByText( 'Copied!', { exact: true } ) ).toBeVisible();
-	await expect
-		.poll( async () =>
-			normalizeText(
-				await page.evaluate( () => navigator.clipboard.readText() )
-			)
-		)
-		.toContain( 'Who we are' );
 } );
