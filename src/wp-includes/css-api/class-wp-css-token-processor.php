@@ -51,7 +51,7 @@
  * Basic iteration:
  *
  * ```php interactive
- * $processor = new WP_CSS_Token_Processor( 'width: 10px;' );
+ * $processor = WP_CSS_Token_Processor::create( 'width: 10px;' );
  * while ( $processor->next_token() ) {
  *     echo $processor->get_token_type() . "\n";
  * }
@@ -67,7 +67,7 @@
  *
  * ```php interactive
  * $css       = "color: red;\ncolor: \"re\nd\";";
- * $processor = new WP_CSS_Token_Processor( $css );
+ * $processor = WP_CSS_Token_Processor::create( $css );
  * while ( $processor->next_token() ) {
  *     if ( WP_CSS_Token_Processor::TOKEN_BAD_STRING === $processor->get_token_type() ) {
  *         echo "Bad string at byte {$processor->get_token_start()}, {$processor->get_token_length()} bytes long.\n";
@@ -81,7 +81,7 @@
  * @link https://www.w3.org/TR/css-syntax-3/#tokenization
  * @link https://www.unicode.org/versions/Unicode18.0.0/core-spec/chapter-3/#G66453
  */
-class WP_CSS_Token_Processor {
+final class WP_CSS_Token_Processor {
 	/**
 	 * Token type constants matching the CSS Syntax Level 3 specification.
 	 *
@@ -269,6 +269,32 @@ class WP_CSS_Token_Processor {
 	private $at = 0;
 
 	/**
+	 * Byte offset of the first token in the processor's range.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 * @ignore
+	 *
+	 * @var int
+	 */
+	private $range_start = 0;
+
+	/**
+	 * Byte offset at which the processor's range ends.
+	 *
+	 * The processor produces no token that starts at or after this offset.
+	 * A token that starts before it is produced whole, even when it ends
+	 * after it.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 * @ignore
+	 *
+	 * @var int
+	 */
+	private $range_end = 0;
+
+	/**
 	 * The type of the current token. One of the self::TOKEN_* constants.
 	 *
 	 * @since 7.3.0
@@ -405,15 +431,111 @@ class WP_CSS_Token_Processor {
 	/**
 	 * Constructor.
 	 *
+	 * Use create() or create_range_processor() to create a processor.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 * @ignore
+	 *
+	 * @see WP_CSS_Token_Processor::create()
+	 * @see WP_CSS_Token_Processor::create_range_processor()
+	 *
+	 * @param string $css CSS source to tokenize.
+	 */
+	private function __construct( string $css ) {
+		$this->css       = $css;
+		$this->length    = strlen( $css );
+		$this->range_end = $this->length;
+	}
+
+	/**
+	 * Creates a processor over a string of CSS.
+	 *
 	 * The CSS is read as UTF-8. Convert CSS in another encoding to UTF-8 first.
+	 *
+	 * Example:
+	 *
+	 * ```php interactive
+	 * $processor = WP_CSS_Token_Processor::create( 'width: 10px;' );
+	 * $processor->next_token();
+	 * echo $processor->get_token_type();
+	 * // Outputs: ident-token
+	 * ```
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param string $css CSS source to tokenize.
+	 * @return self The created processor.
 	 */
-	public function __construct( string $css ) {
-		$this->css    = $css;
-		$this->length = strlen( $css );
+	public static function create( string $css ): self {
+		return new self( $css );
+	}
+
+	/**
+	 * Creates a processor over a byte range of this processor's CSS.
+	 *
+	 * The new processor reads the same string as this one. It starts at
+	 * `$start` and produces every token that starts before `$start + $length`.
+	 * Token offsets index the whole string, and a token that starts in the
+	 * range is read to its end in the string, even past the range. So the
+	 * range gives the same tokens that this processor gives for those bytes.
+	 *
+	 * The same bytes tokenized as a string of their own can differ. A `\`
+	 * followed by a newline is a delim token, but a `\` at the end of the
+	 * input starts an escape:
+	 *
+	 * ```php interactive
+	 * $css       = "--x: a\\\n;";
+	 * $processor = WP_CSS_Token_Processor::create( $css );
+	 *
+	 * // The range covers the bytes `a\`.
+	 * $value = $processor->create_range_processor( 5, 2 );
+	 * while ( $value->next_token() ) {
+	 *     echo $value->get_token_type() . ' at byte ' . $value->get_token_start() . "\n";
+	 * }
+	 * // Outputs:
+	 * // ident-token at byte 5
+	 * // delim-token at byte 6
+	 *
+	 * $alone = WP_CSS_Token_Processor::create( substr( $css, 5, 2 ) );
+	 * while ( $alone->next_token() ) {
+	 *     echo $alone->get_token_type() . ' at byte ' . $alone->get_token_start() . "\n";
+	 * }
+	 * // Outputs:
+	 * // ident-token at byte 0
+	 * ```
+	 *
+	 * `$start` must be a byte offset at which a token starts when the whole
+	 * string is tokenized, or the length of the string. The processor does
+	 * not check this, because the check needs the tokens before `$start`.
+	 * From any other offset, it tokenizes the bytes as if a token started
+	 * there.
+	 *
+	 * The range must lie inside this processor's range. A processor from
+	 * create() has the whole string as its range.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $start  Byte offset of the first token.
+	 * @param int $length Byte length of the range.
+	 * @return self|null The created processor, or null when the range is not
+	 *                     inside this processor's range.
+	 */
+	public function create_range_processor( int $start, int $length ): ?self {
+		if ( $start < $this->range_start || $length < 0 || $length > $this->range_end - $start ) {
+			_doing_it_wrong(
+				__METHOD__,
+				'The range must lie inside the CSS string and inside the range of the processor that creates it.',
+				'7.3.0'
+			);
+			return null;
+		}
+
+		$processor              = new self( $this->css );
+		$processor->at          = $start;
+		$processor->range_start = $start;
+		$processor->range_end   = $start + $length;
+		return $processor;
 	}
 
 	/**
@@ -432,8 +554,8 @@ class WP_CSS_Token_Processor {
 	public function next_token(): bool {
 		$this->after_token();
 
-		// Stop at the end of the input.
-		if ( $this->at >= $this->length ) {
+		// Stop at a token that starts at or after the end of the range.
+		if ( $this->at >= $this->range_end ) {
 			return false;
 		}
 
@@ -716,7 +838,7 @@ class WP_CSS_Token_Processor {
 	 * Example:
 	 *
 	 * ```php interactive
-	 * $processor = new WP_CSS_Token_Processor( 'a "b"' );
+	 * $processor = WP_CSS_Token_Processor::create( 'a "b"' );
 	 * $tokens    = array();
 	 * while ( $processor->next_token() ) {
 	 *     $tokens[] = $processor->get_token();
