@@ -48,7 +48,7 @@ function build_style_attribute_declarations( string $style ): ?array {
 
 		// The serializer separates tokens that would read as one with an empty comment.
 		$serialized = WP_CSS_Token_Serializer::serialize( $tokens );
-		$reader     = new WP_CSS_Token_Processor( $serialized );
+		$reader     = WP_CSS_Token_Processor::create( $serialized );
 		$value      = '';
 		while ( $reader->next_token() ) {
 			$token  = $reader->get_token();
@@ -62,7 +62,7 @@ function build_style_attribute_declarations( string $style ): ?array {
 	}
 
 	// Any token not counted above, other than whitespace, a comment or a `;`, is not part of a declaration.
-	$reader = new WP_CSS_Token_Processor( $style );
+	$reader = WP_CSS_Token_Processor::create( $style );
 	while ( $reader->next_token() ) {
 		$token = $reader->get_token();
 		if ( ! $is_ignored( $token ) && WP_CSS_Token_Processor::TOKEN_SEMICOLON !== $token->get_type() ) {
