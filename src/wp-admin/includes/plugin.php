@@ -1415,7 +1415,6 @@ function add_menu_page( $page_title, $menu_title, $capability, $menu_slug, $call
 	$hookname = get_plugin_page_hookname( $menu_slug, '' );
 
 	if ( ! empty( $callback ) && ! empty( $hookname ) && current_user_can( $capability ) ) {
-		// @phpstan-ignore return.void (The callback is the caller's own, and WordPress discards an action callback's return value.)
 		add_action( $hookname, $callback );
 	}
 
@@ -1580,7 +1579,6 @@ function add_submenu_page( $parent_slug, $page_title, $menu_title, $capability, 
 
 	$hookname = get_plugin_page_hookname( $menu_slug, $parent_slug );
 	if ( ! empty( $callback ) && ! empty( $hookname ) ) {
-		// @phpstan-ignore return.void (The callback is the caller's own, and WordPress discards an action callback's return value.)
 		add_action( $hookname, $callback );
 	}
 

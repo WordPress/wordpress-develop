@@ -264,7 +264,6 @@ function add_feed( $feedname, $callback ) {
 	// Remove default function hook.
 	remove_action( $hook, $hook );
 
-	// @phpstan-ignore return.void (The callback is the caller's own, and WordPress discards an action callback's return value.)
 	add_action( $hook, $callback, 10, 2 );
 
 	return $hook;

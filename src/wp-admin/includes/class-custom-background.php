@@ -90,7 +90,6 @@ class Custom_Background {
 		add_action( "load-{$page}", array( $this, 'handle_upload' ), 49 );
 
 		if ( $this->admin_header_callback ) {
-			// @phpstan-ignore return.void (The callback is the caller's own, and WordPress discards an action callback's return value.)
 			add_action( "admin_head-{$page}", $this->admin_header_callback, 51 );
 		}
 	}

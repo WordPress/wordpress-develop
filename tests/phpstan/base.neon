@@ -75,12 +75,13 @@ services:
 			- phpstan.broker.dynamicFunctionReturnTypeExtension
 
 	# Checks the callback given to add_action() and add_filter() against the call: that
-	# `$accepted_args` agrees with the number of parameters the callback declares, that
-	# a filter callback returns a value, and that an action callback does not. Core
-	# registers functions that return a value on actions deliberately; each such
-	# registration carries an inline `@phpstan-ignore return.void` saying so.
+	# `$accepted_args` agrees with the number of parameters the callback declares, and
+	# that a filter callback returns a value. This is phpstan-wordpress's rule through a
+	# subclass in this directory, which drops its third check, that an action callback
+	# returns nothing: core registers functions that return a value on actions as a
+	# matter of course, and WordPress discards the value. See HookCallbackRule.php.
 	-
-		class: SzepeViktor\PHPStan\WordPress\HookCallbackRule
+		class: WordPress\PHPStan\HookCallbackRule
 		tags:
 			- phpstan.rules.rule
 
