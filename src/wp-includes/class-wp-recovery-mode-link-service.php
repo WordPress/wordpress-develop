@@ -79,6 +79,10 @@ class WP_Recovery_Mode_Link_Service {
 			return;
 		}
 
+		if ( ! is_string( $_GET['rm_token'] ) || ! is_string( $_GET['rm_key'] ) ) {
+			return;
+		}
+
 		if ( ! function_exists( 'wp_generate_password' ) ) {
 			require_once ABSPATH . WPINC . '/pluggable.php';
 		}

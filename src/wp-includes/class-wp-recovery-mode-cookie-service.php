@@ -183,6 +183,10 @@ final class WP_Recovery_Mode_Cookie_Service {
 	 * @return array|WP_Error Cookie parts array, or error object on failure.
 	 */
 	private function parse_cookie( $cookie ) {
+		if ( ! is_string( $cookie ) ) {
+			return new WP_Error( 'invalid_format', __( 'Invalid cookie format.' ) );
+		}
+
 		$cookie = base64_decode( $cookie );
 		$parts  = explode( '|', $cookie );
 
