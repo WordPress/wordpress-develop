@@ -58,6 +58,7 @@ class Tests_Admin_Includes_Misc_WpRefreshMetaboxLoaderNonces extends WP_UnitTest
 	 */
 	public function test_wp_refresh_metabox_loader_nonces_invalid_post_id() {
 		wp_set_current_user( self::$user_id );
+		$GLOBALS['post'] = get_post( self::$post_id );
 
 		$response = array( 'existing' => 'data' );
 
