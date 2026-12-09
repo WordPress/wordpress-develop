@@ -8067,13 +8067,15 @@ function wp_delete_file_from_directory( $file, $directory ) {
 				if ( 0 === strncasecmp( $path, 'localhost/', 10 ) ) {
 					$path = substr( $path, 9 );
 				}
+				if ( ! str_starts_with( $path, '/' ) && ( '\\' !== DIRECTORY_SEPARATOR || ! preg_match( '|^[a-zA-Z]:/|', $path ) ) ) {
+					return false;
+				}
 				if ( '\\' === DIRECTORY_SEPARATOR && preg_match( '|^/[a-zA-Z]:/|', $path ) ) {
 					$path = substr( $path, 1 );
 				}
-				$path = realpath( $path );
 			}
 			unset( $path );
-			list( $real_file, $real_directory ) = $paths;
+			list( $real_file, $real_directory ) = array_map( 'realpath', $paths );
 		} else {
 			$real_file      = $file;
 			$real_directory = $directory;

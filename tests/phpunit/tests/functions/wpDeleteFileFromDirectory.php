@@ -177,6 +177,42 @@ class Tests_Functions_wpDeleteFileFromDirectory extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A file URL with a remote authority must not resolve relative to the working directory.
+	 *
+	 * @ticket 59781
+	 */
+	public function test_wp_delete_file_from_directory_file_stream_remote_authority() {
+		$previous_directory = getcwd();
+		$working_directory  = $this->directory . '/wp-delete-working-directory';
+		$remote_directory   = $working_directory . '/remotehost/uploads';
+		$file               = $remote_directory . '/file.txt';
+
+		try {
+			mkdir( $remote_directory, 0777, true );
+			touch( $file );
+			chdir( $working_directory );
+
+			$this->assertFalse( wp_delete_file_from_directory( 'file://remotehost/uploads/file.txt', 'file://remotehost/uploads' ) );
+			$this->assertFileExists( $file );
+		} finally {
+			chdir( $previous_directory );
+
+			if ( file_exists( $file ) ) {
+				unlink( $file );
+			}
+			if ( is_dir( $remote_directory ) ) {
+				rmdir( $remote_directory );
+			}
+			if ( is_dir( dirname( $remote_directory ) ) ) {
+				rmdir( dirname( $remote_directory ) );
+			}
+			if ( is_dir( $working_directory ) ) {
+				rmdir( $working_directory );
+			}
+		}
+	}
+
+	/**
 	 * Call with incorrect directory.
 	 *
 	 * @ticket 59781
