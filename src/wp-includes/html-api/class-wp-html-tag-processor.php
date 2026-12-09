@@ -839,10 +839,28 @@ class WP_HTML_Tag_Processor {
 	 *         WP_HTML_Text_Replacement( 14, 28, 'https://my-site.my-domain/wp-content/uploads/2014/08/kittens.jpg' )
 	 *     );
 	 *
+	 * Updates for the currently-matched tag are keyed by the comparable name
+	 * of the attribute they change, or by `modifiable text`. All other updates,
+	 * such as those left over from earlier tags, are keyed by strings starting
+	 * with a space, which cannot appear in an attribute name. Note that PHP
+	 * stores numeric attribute names such as `0` as integer keys.
+	 *
 	 * @since 6.2.0
 	 * @var array<int|string, WP_HTML_Text_Replacement>
+	 *
+	 * @see WP_HTML_Tag_Processor::enqueue_unnamed_update()
 	 */
 	protected $lexical_updates = array();
+
+	/**
+	 * Counter used to build unique keys for unnamed lexical updates.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 *
+	 * @see WP_HTML_Tag_Processor::enqueue_unnamed_update()
+	 */
+	private $unnamed_update_count = 0;
 
 	/**
 	 * Tracks and limits `seek()` calls to prevent accidental infinite loops.
@@ -2438,12 +2456,12 @@ class WP_HTML_Tag_Processor {
 				break;
 			}
 
-			if ( is_int( $name ) ) {
+			if ( ! self::is_named_update_key( $name ) ) {
 				continue;
 			}
 
-			$this->lexical_updates[] = $update;
 			unset( $this->lexical_updates[ $name ] );
+			$this->enqueue_unnamed_update( $update );
 		}
 
 		$this->token_starts_at          = null;
@@ -2458,6 +2476,37 @@ class WP_HTML_Tag_Processor {
 		$this->comment_type             = null;
 		$this->text_node_classification = self::TEXT_IS_GENERIC;
 		$this->duplicate_attributes     = null;
+	}
+
+	/**
+	 * Enqueues a lexical update which is not keyed by an attribute name.
+	 *
+	 * Unnamed updates are stored under keys starting with a space. Attribute
+	 * names cannot contain whitespace, so these keys never collide with the
+	 * keys of updates for the currently-matched tag, including numeric
+	 * attribute names such as `0`, which PHP stores as integer keys.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_HTML_Text_Replacement $update Update to enqueue.
+	 */
+	private function enqueue_unnamed_update( WP_HTML_Text_Replacement $update ): void {
+		$this->lexical_updates[ ' ' . ++$this->unnamed_update_count ] = $update;
+	}
+
+	/**
+	 * Indicates whether a lexical update key names what it updates on the
+	 * currently-matched tag: an attribute or the `modifiable text`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_HTML_Tag_Processor::enqueue_unnamed_update()
+	 *
+	 * @param int|string $key Key into the lexical updates array.
+	 * @return bool Whether the key names an attribute or the modifiable text.
+	 */
+	private static function is_named_update_key( $key ): bool {
+		return is_int( $key ) || ! str_starts_with( $key, ' ' );
 	}
 
 	/**
@@ -3022,8 +3071,25 @@ class WP_HTML_Tag_Processor {
 		$additions = array();
 		$removals  = array();
 		foreach ( $this->lexical_updates as $update_name => $update ) {
-			if ( is_int( $update_name ) || 'modifiable text' === $update_name ) {
+			if ( ! self::is_named_update_key( $update_name ) || 'modifiable text' === $update_name ) {
 				continue;
+			}
+
+			/*
+			 * Integer keys are either numeric attribute names, e.g. `0`, which
+			 * PHP stores as integers, or updates appended by a subclass with `[]`.
+			 * Only count those which change the attribute named by the key.
+			 */
+			if ( is_int( $update_name ) ) {
+				$update_name = (string) $update_name;
+
+				$is_attribute_update = isset( $this->attributes[ $update_name ] )
+					? $this->attributes[ $update_name ]->start === $update->start
+					: ( " {$update_name}" === $update->text || str_starts_with( $update->text, " {$update_name}=" ) );
+
+				if ( ! $is_attribute_update ) {
+					continue;
+				}
 			}
 
 			if ( '' === $update->text ) {
@@ -3035,6 +3101,8 @@ class WP_HTML_Tag_Processor {
 
 		$matches = array();
 		foreach ( array_keys( $this->attributes ) as $attr_name ) {
+			// PHP stores numeric attribute names, e.g. `0`, as integer keys.
+			$attr_name = (string) $attr_name;
 			if ( str_starts_with( $attr_name, $comparable ) && ! isset( $removals[ $attr_name ] ) ) {
 				$matches[] = $attr_name;
 			}
@@ -4856,10 +4924,12 @@ class WP_HTML_Tag_Processor {
 
 		// Removes any duplicated attributes if they were also present.
 		foreach ( $this->duplicate_attributes[ $name ] ?? array() as $attribute_token ) {
-			$this->lexical_updates[] = new WP_HTML_Text_Replacement(
-				$attribute_token->start,
-				$attribute_token->length,
-				''
+			$this->enqueue_unnamed_update(
+				new WP_HTML_Text_Replacement(
+					$attribute_token->start,
+					$attribute_token->length,
+					''
+				)
 			);
 		}
 
