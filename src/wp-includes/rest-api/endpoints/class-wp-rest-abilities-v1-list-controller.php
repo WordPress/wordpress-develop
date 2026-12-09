@@ -111,7 +111,6 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 
 		$page     = $request['page'];
 		$per_page = $request['per_page'];
-		$offset   = ( $page - 1 ) * $per_page;
 
 		$total_abilities = count( $abilities );
 		$max_pages       = (int) ceil( $total_abilities / $per_page );
@@ -119,7 +118,8 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 		if ( $request->get_method() === 'HEAD' ) {
 			$response = new WP_REST_Response( array() );
 		} else {
-			$abilities = array_slice( $abilities, $offset, $per_page );
+			// A page beyond the last one has no items, and its offset may be too large for an integer.
+			$abilities = $page > $max_pages ? array() : array_slice( $abilities, ( $page - 1 ) * $per_page, $per_page );
 
 			$data = array();
 			foreach ( $abilities as $ability ) {

@@ -90,7 +90,6 @@ class WP_REST_Abilities_V1_Categories_Controller extends WP_REST_Controller {
 
 		$page     = $request['page'];
 		$per_page = $request['per_page'];
-		$offset   = ( $page - 1 ) * $per_page;
 
 		$total_categories = count( $categories );
 		$max_pages        = (int) ceil( $total_categories / $per_page );
@@ -98,7 +97,8 @@ class WP_REST_Abilities_V1_Categories_Controller extends WP_REST_Controller {
 		if ( $request->get_method() === 'HEAD' ) {
 			$response = new WP_REST_Response( array() );
 		} else {
-			$categories = array_slice( $categories, $offset, $per_page );
+			// A page beyond the last one has no items, and its offset may be too large for an integer.
+			$categories = $page > $max_pages ? array() : array_slice( $categories, ( $page - 1 ) * $per_page, $per_page );
 
 			$data = array();
 			foreach ( $categories as $category ) {
