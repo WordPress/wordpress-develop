@@ -250,6 +250,31 @@ function wp_enqueue_block_custom_css() {
 }
 
 /**
+ * Moves the block custom CSS to the end of the style queue, so it is printed
+ * after the block supports styles and can override layout styles of the same
+ * specificity.
+ *
+ * Runs right after {@see wp_enqueue_stored_styles()}. The custom CSS is still
+ * enqueued early by {@see wp_enqueue_block_custom_css()}, so code that dequeues
+ * `wp-block-custom-css` at the default priority keeps working: a dequeued style
+ * is not in the queue, and this function leaves it out.
+ *
+ * On classic themes, blocks render after `wp_enqueue_scripts`, so the style is
+ * registered, and joins the queue, only then. The block supports styles are
+ * enqueued at `wp_footer`, which is why this also runs there.
+ *
+ * @since 7.3.0
+ */
+function wp_print_block_custom_css_after_block_supports() {
+	if ( ! wp_style_is( 'wp-block-custom-css', 'enqueued' ) ) {
+		return;
+	}
+
+	wp_dequeue_style( 'wp-block-custom-css' );
+	wp_enqueue_style( 'wp-block-custom-css' );
+}
+
+/**
  * Applies the custom CSS class name to the block's rendered HTML.
  *
  * Uses the class name that {@see wp_render_custom_css_support_styles()}
@@ -316,6 +341,8 @@ function wp_render_custom_css_class_name( $block_content, $block ) {
 add_filter( 'render_block', 'wp_render_custom_css_class_name', 10, 2 );
 add_filter( 'render_block_data', 'wp_render_custom_css_support_styles', 10, 1 );
 add_action( 'wp_enqueue_scripts', 'wp_enqueue_block_custom_css', 1 );
+add_action( 'wp_enqueue_scripts', 'wp_print_block_custom_css_after_block_supports', 11 );
+add_action( 'wp_footer', 'wp_print_block_custom_css_after_block_supports', 2 );
 
 /**
  * Registers the style block attribute for block types that support it.
