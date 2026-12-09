@@ -19,6 +19,35 @@ abstract class WP_Abilities_Content_UnitTestCase extends WP_UnitTestCase {
 	public const CONTENT_ABILITIES = array( 'core/content-query', 'core/content-create', 'core/content-update', 'core/content-delete' );
 
 	/**
+	 * The name of the ability under test, set by each test class.
+	 *
+	 * @var string
+	 */
+	protected const ABILITY = '';
+
+	/**
+	 * Shared user IDs keyed by role or fixture name.
+	 *
+	 * @var array<string, int>
+	 */
+	protected static $user_ids = array();
+
+	/**
+	 * Shared post IDs keyed by fixture name.
+	 *
+	 * @var array<string, int>
+	 */
+	protected static $post_ids = array();
+
+	/**
+	 * Forgets the shared fixtures, so a test class never reads the ones of another.
+	 */
+	public static function wpTearDownAfterClass(): void {
+		self::$user_ids = array();
+		self::$post_ids = array();
+	}
+
+	/**
 	 * Unregisters the content abilities and registers the content category.
 	 */
 	public function set_up(): void {
@@ -67,5 +96,58 @@ abstract class WP_Abilities_Content_UnitTestCase extends WP_UnitTestCase {
 		$this->reset_post_types();
 
 		parent::tear_down();
+	}
+
+	/**
+	 * Registers the content abilities inside a faked init action.
+	 */
+	protected function register_abilities(): void {
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Faking the action context to register within it.
+		( new WP_Abilities_Content() )->register();
+	}
+
+	/**
+	 * Registers the content abilities and returns the callbacks of the ability under test.
+	 *
+	 * The callbacks call private methods, so tests that skip input validation or the
+	 * permission check capture them from the registration arguments.
+	 *
+	 * @return array<string, callable> The permission and execute callbacks, keyed by argument name.
+	 */
+	protected function get_ability_callbacks(): array {
+		$ability   = static::ABILITY;
+		$callbacks = array();
+
+		add_filter(
+			'wp_register_ability_args',
+			static function ( array $args, string $name ) use ( &$callbacks, $ability ): array {
+				if ( $ability === $name ) {
+					$callbacks = array(
+						'permission_callback' => $args['permission_callback'],
+						'execute_callback'    => $args['execute_callback'],
+					);
+				}
+
+				return $args;
+			},
+			10,
+			2
+		);
+
+		$this->register_abilities();
+
+		$this->assertArrayHasKey( 'execute_callback', $callbacks, "The {$ability} ability should be registered with callbacks." );
+
+		return $callbacks;
+	}
+
+	/**
+	 * Logs in as the shared user with the given role or fixture name.
+	 *
+	 * @param string $role The role or fixture name.
+	 */
+	protected function login_as( string $role ): void {
+		wp_set_current_user( self::$user_ids[ $role ] );
 	}
 }
