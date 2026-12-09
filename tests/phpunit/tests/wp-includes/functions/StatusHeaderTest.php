@@ -57,7 +57,7 @@ class StatusHeaderTest extends WP_UnitTestCase {
 	 *     expected_regex: string,
 	 * }>
 	 */
-	public static function data_status_header(): array{
+	public static function data_status_header(): array {
 		return array(
 			'200 OK'                => array(
 				200,
