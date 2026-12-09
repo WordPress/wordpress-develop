@@ -2220,8 +2220,9 @@ function _post_type_meta_capabilities( $capabilities = array() ): void {
  *                                                 Default is 'Post Link' / 'Page Link'.
  *     @type string      $item_link_description    Description for a navigation link block variation.
  *                                                 Default is 'A link to a post.' / 'A link to a page.'
- *     @type string      $template_name            Label for the single item template. Only set when the post type is
- *                                                 given a `singular_name` label.
+ *     @type string      $template_name            Optional. Label for the single item template. Only set when the
+ *                                                 post type is given a `label` argument, or a `name` or
+ *                                                 `singular_name` label.
  *                                                 Default is 'Single item: ' followed by the singular name.
  * }
  */
@@ -2782,6 +2783,14 @@ function delete_post_meta( $post_id, $meta_key, $meta_value = '' ) {
 
 /**
  * Retrieves a post meta field for the given post ID.
+ *
+ * When given a revision ID, this reads the meta stored on the revision itself,
+ * unlike add_post_meta(), update_post_meta() and delete_post_meta(), which act
+ * on the revision's parent post. Revisions only store meta for the keys returned
+ * by wp_post_revision_meta_keys(), such as those registered with `revisions_enabled`.
+ *
+ * To read the parent post's meta, pass the ID returned by wp_is_post_revision().
+ * To write meta to a revision, use add_metadata() or update_metadata() directly.
  *
  * @since 1.5.0
  *
