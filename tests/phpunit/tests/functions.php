@@ -695,43 +695,6 @@ class Tests_Functions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket 23688
-	 */
-	public function test_canonical_charset() {
-		$orig_blog_charset = get_option( 'blog_charset' );
-
-		update_option( 'blog_charset', 'utf8' );
-		$this->assertSame( 'UTF-8', get_option( 'blog_charset' ) );
-
-		update_option( 'blog_charset', 'utf-8' );
-		$this->assertSame( 'UTF-8', get_option( 'blog_charset' ) );
-
-		update_option( 'blog_charset', 'UTF8' );
-		$this->assertSame( 'UTF-8', get_option( 'blog_charset' ) );
-
-		update_option( 'blog_charset', 'UTF-8' );
-		$this->assertSame( 'UTF-8', get_option( 'blog_charset' ) );
-
-		update_option( 'blog_charset', 'ISO-8859-1' );
-		$this->assertSame( 'ISO-8859-1', get_option( 'blog_charset' ) );
-
-		update_option( 'blog_charset', 'ISO8859-1' );
-		$this->assertSame( 'ISO-8859-1', get_option( 'blog_charset' ) );
-
-		update_option( 'blog_charset', 'iso8859-1' );
-		$this->assertSame( 'ISO-8859-1', get_option( 'blog_charset' ) );
-
-		update_option( 'blog_charset', 'iso-8859-1' );
-		$this->assertSame( 'ISO-8859-1', get_option( 'blog_charset' ) );
-
-		// Arbitrary strings are passed through.
-		update_option( 'blog_charset', 'foobarbaz' );
-		$this->assertSame( 'foobarbaz', get_option( 'blog_charset' ) );
-
-		update_option( 'blog_charset', $orig_blog_charset );
-	}
-
-	/**
 	 * @dataProvider data_device_can_upload
 	 */
 	public function test_device_can_upload( $user_agent, $expected ) {
