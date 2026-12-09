@@ -3210,17 +3210,19 @@ function _make_clickable_rel_attr( $url ) {
 function make_clickable( $text ) {
 	$r               = '';
 	$textarr         = preg_split( '/(<[^<>]+>)/', $text, -1, PREG_SPLIT_DELIM_CAPTURE ); // Split out HTML tags.
-	$nested_code_pre = 0; // Keep track of how many levels link is nested inside <pre> or <code>.
+	$nested_code_pre = 0; // Keep track of how many levels link is nested inside <a>, <pre> or <code>.
 	foreach ( $textarr as $piece ) {
 
-		if ( preg_match( '|^<code[\s>]|i', $piece )
+		if ( preg_match( '|^<a[\s>]|i', $piece )
+			|| preg_match( '|^<code[\s>]|i', $piece )
 			|| preg_match( '|^<pre[\s>]|i', $piece )
 			|| preg_match( '|^<script[\s>]|i', $piece )
 			|| preg_match( '|^<style[\s>]|i', $piece )
 		) {
 			++$nested_code_pre;
 		} elseif ( $nested_code_pre
-			&& ( '</code>' === strtolower( $piece )
+			&& ( '</a>' === strtolower( $piece )
+				|| '</code>' === strtolower( $piece )
 				|| '</pre>' === strtolower( $piece )
 				|| '</script>' === strtolower( $piece )
 				|| '</style>' === strtolower( $piece )
