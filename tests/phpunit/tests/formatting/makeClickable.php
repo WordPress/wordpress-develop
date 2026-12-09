@@ -546,7 +546,7 @@ class Tests_Formatting_MakeClickable extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public function data_does_not_nest_links_when_url_ends_in_punctuation() {
+	public static function data_does_not_nest_links_when_url_ends_in_punctuation() {
 		return array(
 			'trailing colon in fragment'  => array( '<a href="http://en.wikipedia.org/wiki/URI_scheme#tel:">http://en.wikipedia.org/wiki/URI_scheme#tel:</a>' ),
 			'trailing period'             => array( '<a href="http://example.com/">http://example.com/.</a>' ),
