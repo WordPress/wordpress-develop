@@ -1,4 +1,7 @@
 <?php
+
+require_once DIR_TESTROOT . '/includes/class-wp-test-stream.php';
+
 /**
  * Test cases for the `wp_privacy_generate_personal_data_export_file()` function.
  *
@@ -631,6 +634,137 @@ class Tests_Privacy_wpPrivacyGeneratePersonalDataExportFile extends WP_UnitTestC
 	}
 
 	/**
+	 * Tests that an incomplete report write is reported before the archive is created.
+	 *
+	 * @ticket 66977
+	 *
+	 * @dataProvider data_incomplete_report_writes
+	 *
+	 * @param string $extension      The extension of the report whose write should be incomplete.
+	 * @param int    $accepted_bytes The number of bytes the stream accepts for that report.
+	 * @param string $expected_error The expected error message.
+	 */
+	public function test_should_generate_json_error_when_report_write_is_incomplete( $extension, $accepted_bytes, $expected_error ) {
+		WP_Test_Stream_Privacy_Export::$write_limits = array( $extension => $accepted_bytes );
+
+		$files = $this->generate_export_file_in_stream( $expected_error );
+
+		$this->assertSame( '', $this->export_file_name, 'The file created action should not fire.' );
+		$this->assertSame( array( '/index.php' ), $files, 'Only the index file should remain in the exports directory.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_incomplete_report_writes() {
+		return array(
+			'JSON report, nothing written'     => array(
+				'.json',
+				0,
+				'Unable to write personal data export file (JSON report).',
+			),
+			'JSON report, partially written'   => array(
+				'.json',
+				10,
+				'Unable to write personal data export file (JSON report).',
+			),
+			'HTML report, nothing written'     => array(
+				'.html',
+				0,
+				'Unable to write personal data export file (HTML report).',
+			),
+			'HTML report, partially written'   => array(
+				'.html',
+				20,
+				'Unable to write personal data export file (HTML report).',
+			),
+			'HTML report, last write is short' => array(
+				'.html',
+				-1,
+				'Unable to write personal data export file (HTML report).',
+			),
+		);
+	}
+
+	/**
+	 * Tests that a report that cannot be flushed on close is reported before the archive is created.
+	 *
+	 * PHP 8.6 is the first version where fclose() reports flush and close failures.
+	 *
+	 * @ticket 66977
+	 *
+	 * @requires PHP >= 8.6
+	 *
+	 * @dataProvider data_report_flush_failures
+	 *
+	 * @param string $extension      The extension of the report that cannot be flushed.
+	 * @param string $expected_error The expected error message.
+	 */
+	public function test_should_generate_json_error_when_report_flush_fails( $extension, $expected_error ) {
+		WP_Test_Stream_Privacy_Export::$flush_failures = array( $extension );
+
+		$files = $this->generate_export_file_in_stream( $expected_error );
+
+		$this->assertSame( '', $this->export_file_name, 'The file created action should not fire.' );
+		$this->assertSame( array( '/index.php' ), $files, 'Only the index file should remain in the exports directory.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_report_flush_failures() {
+		return array(
+			'JSON report' => array( '.json', 'Unable to write personal data export file (JSON report).' ),
+			'HTML report' => array( '.html', 'Unable to write personal data export file (HTML report).' ),
+		);
+	}
+
+	/**
+	 * Generates the export file in an in-memory exports directory, expecting a JSON error.
+	 *
+	 * @param string $expected_error The expected error message.
+	 * @return string[] The paths of the files left in the exports directory.
+	 */
+	private function generate_export_file_in_stream( $expected_error ) {
+		$protocol = 'wptestprivacyexport';
+
+		stream_wrapper_register( $protocol, 'WP_Test_Stream_Privacy_Export' );
+		WP_Test_Stream::$data = array();
+
+		add_filter(
+			'wp_privacy_exports_dir',
+			static function () use ( $protocol ) {
+				return $protocol . '://exports/';
+			}
+		);
+
+		$died = false;
+
+		try {
+			wp_privacy_generate_personal_data_export_file( self::$export_request_id );
+		} catch ( WPDieException $e ) {
+			$died = true;
+		} finally {
+			// Entries that were only looked up are stored as null.
+			$files = array_keys( array_filter( WP_Test_Stream::$data['exports'] ?? array(), 'is_string' ) );
+
+			stream_wrapper_unregister( $protocol );
+			WP_Test_Stream::$data                          = array();
+			WP_Test_Stream_Privacy_Export::$write_limits   = array();
+			WP_Test_Stream_Privacy_Export::$flush_failures = array();
+		}
+
+		$this->assertTrue( $died, 'The export should stop with an error.' );
+		$this->expectOutputString( '{"success":false,"data":"' . $expected_error . '"}' );
+
+		return $files;
+	}
+
+	/**
 	 * Test should generate JSON error when JSON encoding fails.
 	 *
 	 * @ticket 52892
@@ -670,5 +804,84 @@ class Tests_Privacy_wpPrivacyGeneratePersonalDataExportFile extends WP_UnitTestC
 		fclose( $file );
 
 		return array( $value );
+	}
+}
+
+/**
+ * A stream wrapper that can limit the bytes accepted for, or fail to flush, chosen files.
+ */
+class WP_Test_Stream_Privacy_Export extends WP_Test_Stream {
+
+	/**
+	 * The number of bytes accepted per file, keyed by file extension.
+	 *
+	 * A negative limit accepts everything except that many trailing bytes of the closing HTML tag.
+	 *
+	 * @var int[]
+	 */
+	public static $write_limits = array();
+
+	/**
+	 * The file extensions that cannot be flushed.
+	 *
+	 * @var string[]
+	 */
+	public static $flush_failures = array();
+
+	/**
+	 * Whether this stream has stopped accepting data.
+	 *
+	 * @var bool
+	 */
+	private $is_full = false;
+
+	public function stream_write( $data ) {
+		if ( $this->is_full ) {
+			return 0;
+		}
+
+		foreach ( self::$write_limits as $extension => $limit ) {
+			if ( ! str_ends_with( $this->file, $extension ) ) {
+				continue;
+			}
+
+			if ( $limit < 0 ) {
+				if ( "</html>\n" !== $data ) {
+					break;
+				}
+
+				$limit = $this->position + strlen( $data ) + $limit;
+			}
+
+			if ( $this->position + strlen( $data ) > $limit ) {
+				$this->is_full = true;
+				$data          = substr( $data, 0, max( 0, $limit - $this->position ) );
+			}
+		}
+
+		return parent::stream_write( $data );
+	}
+
+	public function stream_flush() {
+		foreach ( self::$flush_failures as $extension ) {
+			if ( str_ends_with( $this->file, $extension ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	public function unlink( $path ) {
+		$bucket = parse_url( $path, PHP_URL_HOST );
+		$file   = parse_url( $path, PHP_URL_PATH );
+
+		if ( ! isset( WP_Test_Stream::$data[ $bucket ][ $file ] ) ) {
+			return false;
+		}
+
+		unset( WP_Test_Stream::$data[ $bucket ][ $file ] );
+
+		return true;
 	}
 }
