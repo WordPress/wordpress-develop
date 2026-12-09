@@ -230,6 +230,7 @@ function the_content_feed( $feed_type = null ) {
  */
 function the_excerpt_rss() {
 	$output = get_the_excerpt();
+	$output = str_replace( ']]>', ']]&gt;', $output );
 	/**
 	 * Filters the post excerpt for a feed.
 	 *
