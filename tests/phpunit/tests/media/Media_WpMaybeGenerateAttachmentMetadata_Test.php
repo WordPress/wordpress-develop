@@ -38,11 +38,11 @@ class Media_WpMaybeGenerateAttachmentMetadata_Test extends WP_UnitTestCase {
 	 * @param mixed $attachment Attachment value.
 	 */
 	public function test_should_return_early_for_empty_attachment( $attachment ) {
-		$filter = new MockAction();
-		add_filter( 'wp_generate_attachment_metadata', array( $filter, 'filter' ) );
+		$file_filter = new MockAction();
+		add_filter( 'get_attached_file', array( $file_filter, 'filter' ) );
 
 		$this->assertNull( wp_maybe_generate_attachment_metadata( $attachment ) );
-		$this->assertSame( 0, $filter->get_call_count(), 'Metadata should not be generated.' );
+		$this->assertSame( 0, $file_filter->get_call_count(), 'The function should return before looking up the file.' );
 	}
 
 	/**
@@ -69,11 +69,20 @@ class Media_WpMaybeGenerateAttachmentMetadata_Test extends WP_UnitTestCase {
 
 		$this->assertFalse( wp_get_attachment_metadata( $attachment_id ), 'The metadata should be missing before the call.' );
 
+		add_filter(
+			'wp_generate_attachment_metadata',
+			static function ( $metadata ) {
+				$metadata['test_marker'] = 'generated';
+				return $metadata;
+			}
+		);
+
 		wp_maybe_generate_attachment_metadata( get_post( $attachment_id ) );
 
 		$metadata = wp_get_attachment_metadata( $attachment_id );
 
 		$this->assertIsArray( $metadata, 'The metadata should have been generated.' );
+		$this->assertSame( 'generated', $metadata['test_marker'] ?? null, 'The final generated metadata should be saved.' );
 		$this->assertSame( 640, $metadata['width'], 'The generated width does not match the image.' );
 		$this->assertSame( 480, $metadata['height'], 'The generated height does not match the image.' );
 		$this->assertSame( get_post_meta( $attachment_id, '_wp_attached_file', true ), $metadata['file'], 'The generated file path does not match.' );
@@ -88,6 +97,16 @@ class Media_WpMaybeGenerateAttachmentMetadata_Test extends WP_UnitTestCase {
 		$attachment_id = $this->create_attachment_without_metadata();
 		$lock          = 'wp_generating_att_' . $attachment_id;
 		$lock_value    = null;
+		$early_lock    = null;
+
+		// Fires in wp_create_image_subsizes() before any sub-size is created.
+		add_filter(
+			'big_image_size_threshold',
+			static function ( $threshold ) use ( $lock, &$early_lock ) {
+				$early_lock = get_transient( $lock );
+				return $threshold;
+			}
+		);
 
 		add_filter(
 			'wp_generate_attachment_metadata',
@@ -99,6 +118,7 @@ class Media_WpMaybeGenerateAttachmentMetadata_Test extends WP_UnitTestCase {
 
 		wp_maybe_generate_attachment_metadata( get_post( $attachment_id ) );
 
+		$this->assertSame( get_attached_file( $attachment_id ), $early_lock, 'The lock should be set before the image is resized.' );
 		$this->assertSame( get_attached_file( $attachment_id ), $lock_value, 'The lock should hold the file path while generating.' );
 		$this->assertFalse( get_transient( $lock ), 'The lock should be removed after generating.' );
 	}
@@ -145,7 +165,7 @@ class Media_WpMaybeGenerateAttachmentMetadata_Test extends WP_UnitTestCase {
 		wp_maybe_generate_attachment_metadata( get_post( $attachment_id ) );
 
 		$this->assertSame( 0, $filter->get_call_count(), 'Metadata should not be generated.' );
-		$this->assertFalse( wp_get_attachment_metadata( $attachment_id ), 'No metadata should be stored.' );
+		$this->assertFalse( metadata_exists( 'post', $attachment_id, '_wp_attachment_metadata' ), 'No metadata entry should be stored.' );
 	}
 
 	/**
@@ -163,7 +183,7 @@ class Media_WpMaybeGenerateAttachmentMetadata_Test extends WP_UnitTestCase {
 		wp_maybe_generate_attachment_metadata( get_post( $attachment_id ) );
 
 		$this->assertSame( 0, $filter->get_call_count(), 'Metadata should not be generated.' );
-		$this->assertSame( '', get_post_meta( $attachment_id, '_wp_attachment_metadata', true ), 'The empty metadata should not change.' );
+		$this->assertSame( array( '' ), get_post_meta( $attachment_id, '_wp_attachment_metadata', false ), 'The empty metadata entry should be kept as is.' );
 	}
 
 	/**
@@ -182,7 +202,7 @@ class Media_WpMaybeGenerateAttachmentMetadata_Test extends WP_UnitTestCase {
 		wp_maybe_generate_attachment_metadata( get_post( $attachment_id ) );
 
 		$this->assertSame( 0, $filter->get_call_count(), 'Metadata should not be generated.' );
-		$this->assertFalse( wp_get_attachment_metadata( $attachment_id ), 'No metadata should be stored.' );
+		$this->assertFalse( metadata_exists( 'post', $attachment_id, '_wp_attachment_metadata' ), 'No metadata entry should be stored.' );
 		$this->assertSame( 'locked', get_transient( $lock ), 'The existing lock should not be removed.' );
 	}
 }
