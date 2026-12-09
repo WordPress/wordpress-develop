@@ -212,11 +212,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @ticket 66706
 	 */
 	public function test_input_schema(): void {
-		$this->register_abilities();
-
-		$this->assertTrue( wp_has_ability( self::ABILITY ), 'The update ability should be registered.' );
-
-		$schema = wp_get_ability( self::ABILITY )->get_input_schema();
+		$schema = $this->get_registered_ability()->get_input_schema();
 
 		$this->assertSame( 'object', $schema['type'], 'The input should be an object.' );
 		$this->assertFalse( $schema['additionalProperties'], 'The input should reject unknown keys.' );
@@ -335,9 +331,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @ticket 66706
 	 */
 	public function test_lookup_comes_before_the_attribute_rules(): void {
-		$this->login_as( 'subscriber' );
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-
 		$input         = $this->build_post_input( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, 'post' );
 		$input['data'] = array(
 			'status' => 'trash',
@@ -345,11 +338,8 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			'title'  => array( 'x' ),
 		);
 
-		$before = self::snapshot( self::$post_ids['administrator:draft'] );
-		$result = $execute( $input );
-
-		$this->assert_not_found( $result, 'A missing post with invalid data' );
-		$this->assertSame( $before, self::snapshot( self::$post_ids['administrator:draft'] ), 'Nothing should be written for a missing post.' );
+		$this->login_as( 'subscriber' );
+		$this->assert_not_found( $this->execute_callback_that_writes_nothing( $input, self::$post_ids['administrator:draft'] ), 'A missing post with invalid data' );
 	}
 
 	/**
@@ -1303,13 +1293,9 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertSame( $status, get_post_status( $post_id ), 'Precondition: the post should be stored in the status.' );
 
 		$this->login_as( 'administrator' );
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-
-		$before = self::snapshot( $post_id );
-		$result = $execute( $this->build_write_input( $post_id, array( 'status' => $status ) ) );
+		$result = $this->execute_callback_that_writes_nothing( $this->build_write_input( $post_id, array( 'status' => $status ) ), $post_id );
 
 		$this->assert_invalid_attribute( $result, 'status', 'A direct call with the internal status the post already has', 'The status must be a registered post status that is not internal.' );
-		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**

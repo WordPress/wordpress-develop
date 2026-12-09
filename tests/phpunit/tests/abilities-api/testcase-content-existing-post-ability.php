@@ -362,12 +362,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 		);
 
 		$this->login_as( 'administrator' );
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-
-		$before = self::snapshot( $post_id );
-
-		$this->assert_not_found( $execute( $input ), 'A direct call with an ID that is not a whole number of at least 1' );
-		$this->assertSame( $before, self::snapshot( $post_id ), 'The direct call should write nothing.' );
+		$this->assert_not_found( $this->execute_callback_that_writes_nothing( $input, $post_id ), 'A direct call with an ID that is not a whole number of at least 1' );
 
 		$this->assert_invalid_input( $input, $post_id, 'An ID that is not a whole number of at least 1' );
 	}
@@ -431,12 +426,7 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 		$post_id = self::factory()->post->create( array( 'post_type' => 'cw_unexposed' ) );
 
 		$this->login_as( 'administrator' );
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-
-		$before = self::snapshot( $post_id );
-
-		$this->assert_not_found( $execute( $this->build_post_input( $post_id ) ), 'A direct call for a type that is not exposed' );
-		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
+		$this->assert_not_found( $this->execute_callback_that_writes_nothing( $this->build_post_input( $post_id ), $post_id ), 'A direct call for a type that is not exposed' );
 	}
 
 	/**
@@ -461,17 +451,12 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 * @param array<string, mixed>|null $where The `where`, or null to send none.
 	 */
 	public function test_direct_call_with_a_malformed_where_is_not_found( ?array $where ): void {
-		$this->login_as( 'administrator' );
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-
 		$input = $this->build_input( $where );
 		if ( null === $where ) {
 			unset( $input['where'] );
 		}
 
-		$before = self::snapshot( self::$post_ids['admin_post'] );
-
-		$this->assert_not_found( $execute( $input ), 'A direct call with a malformed where' );
-		$this->assertSame( $before, self::snapshot( self::$post_ids['admin_post'] ), 'Nothing should be written.' );
+		$this->login_as( 'administrator' );
+		$this->assert_not_found( $this->execute_callback_that_writes_nothing( $input, self::$post_ids['admin_post'] ), 'A direct call with a malformed where' );
 	}
 }

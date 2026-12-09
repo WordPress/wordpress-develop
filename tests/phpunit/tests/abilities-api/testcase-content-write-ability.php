@@ -42,6 +42,20 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	protected const ROLES = array( 'administrator', 'editor', 'author', 'contributor', 'subscriber' );
 
 	/**
+	 * Registers the content abilities and returns the ability under test.
+	 *
+	 * @return WP_Ability The ability under test.
+	 */
+	protected function get_registered_ability(): WP_Ability {
+		$this->register_abilities();
+
+		$ability = wp_get_ability( static::ABILITY );
+		$this->assertInstanceOf( WP_Ability::class, $ability, 'The ability should be registered.' );
+
+		return $ability;
+	}
+
+	/**
 	 * Runs the ability under test with the given input.
 	 *
 	 * Registers the content abilities unless the test already did.
@@ -125,6 +139,26 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 		$result = $this->run_ability( $input );
 
 		$this->assertSame( $before, self::snapshot( $post_id ), $message );
+
+		return $result;
+	}
+
+	/**
+	 * Calls the execute callback directly, without input validation or the permission check,
+	 * and asserts that the call wrote nothing.
+	 *
+	 * @param mixed    $input   The ability input.
+	 * @param int|null $post_id Optional. The ID of the post that should be left as it was.
+	 *                          Default null.
+	 * @return mixed The execute callback result.
+	 */
+	protected function execute_callback_that_writes_nothing( $input, ?int $post_id = null ) {
+		$execute = $this->get_ability_callbacks()['execute_callback'];
+
+		$before = self::snapshot( $post_id );
+		$result = $execute( $input );
+
+		$this->assertSame( $before, self::snapshot( $post_id ), 'The direct call should write nothing.' );
 
 		return $result;
 	}
@@ -230,11 +264,8 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 * @ticket 66706
 	 */
 	public function test_registers_the_ability(): void {
-		$this->register_abilities();
+		$ability = $this->get_registered_ability();
 
-		$ability = wp_get_ability( static::ABILITY );
-
-		$this->assertInstanceOf( WP_Ability::class, $ability, 'The ability should be registered.' );
 		$this->assertSame( static::LABEL, $ability->get_label(), 'The ability should have its label.' );
 		$this->assertSame( 'content', $ability->get_category(), 'The ability should use the content category.' );
 		$this->assertTrue( $ability->get_meta_item( 'public', false ), 'The ability should be marked public.' );

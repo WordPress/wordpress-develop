@@ -91,11 +91,7 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 * @ticket 66706
 	 */
 	public function test_input_schema(): void {
-		$this->register_abilities();
-
-		$this->assertTrue( wp_has_ability( self::ABILITY ), 'The delete ability should be registered.' );
-
-		$schema = wp_get_ability( self::ABILITY )->get_input_schema();
+		$schema = $this->get_registered_ability()->get_input_schema();
 
 		$this->assertSame( 'object', $schema['type'], 'The input should be an object.' );
 		$this->assertFalse( $schema['additionalProperties'], 'The input should reject unknown keys.' );
@@ -114,11 +110,7 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	 * @ticket 66706
 	 */
 	public function test_output_schema(): void {
-		$this->register_abilities();
-
-		$this->assertTrue( wp_has_ability( self::ABILITY ), 'The delete ability should be registered.' );
-
-		$schema = wp_get_ability( self::ABILITY )->get_output_schema();
+		$schema = $this->get_registered_ability()->get_output_schema();
 
 		$this->assertSame( 'object', $schema['type'], 'The output should be an object.' );
 		$this->assertFalse( $schema['additionalProperties'], 'The output should not take unknown keys.' );

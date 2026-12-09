@@ -137,21 +137,18 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$post_id = $this->get_write_post_id( 'administrator' );
 
 		$this->login_as( 'administrator' );
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-
-		$before = self::snapshot( $post_id );
-		$result = $execute(
+		$result = $this->execute_callback_that_writes_nothing(
 			$this->build_write_input(
 				$post_id,
 				array(
 					'title'  => 'Unusable status',
 					'status' => $status,
 				)
-			)
+			),
+			$post_id
 		);
 
 		$this->assert_invalid_attribute( $result, 'status', 'A direct call with a status that can never be set', 'The status must be a registered post status that is not internal.' );
-		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -186,21 +183,18 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$post_id = $this->get_write_post_id( 'administrator' );
 
 		$this->login_as( 'administrator' );
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-
-		$before = self::snapshot( $post_id );
-		$result = $execute(
+		$result = $this->execute_callback_that_writes_nothing(
 			$this->build_write_input(
 				$post_id,
 				array(
 					'title' => 'Unreadable date',
 					'date'  => $date,
 				)
-			)
+			),
+			$post_id
 		);
 
 		$this->assert_invalid_attribute( $result, 'date', 'A direct call with a date that cannot be read', 'The date must be a valid date in ISO 8601 format.' );
-		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
@@ -596,15 +590,13 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * @ticket 66706
 	 */
 	public function test_fields_and_output_schema_are_those_of_the_query(): void {
-		$this->register_abilities();
+		$ability = $this->get_registered_ability();
 
-		$this->assertTrue( wp_has_ability( self::ABILITY ), 'The ability should be registered.' );
 		$this->assertTrue( wp_has_ability( 'core/content-query' ), 'The query ability should be registered next to the ability.' );
 
-		$ability = wp_get_ability( self::ABILITY );
-		$query   = wp_get_ability( 'core/content-query' );
-		$schema  = $ability->get_output_schema();
-		$item    = $query->get_output_schema()['properties']['items']['items'];
+		$query  = wp_get_ability( 'core/content-query' );
+		$schema = $ability->get_output_schema();
+		$item   = $query->get_output_schema()['properties']['items']['items'];
 
 		$this->assertSame( $this->strip_descriptions( $query->get_input_schema()['properties']['fields'] ), $this->strip_descriptions( $ability->get_input_schema()['properties']['fields'] ), 'The fields should be the same list as the fields of the query.' );
 		$this->assertSame( array( 'id' ), $schema['required'], 'The output should always hold the ID.' );

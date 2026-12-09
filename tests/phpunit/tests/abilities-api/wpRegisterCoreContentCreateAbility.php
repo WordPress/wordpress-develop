@@ -178,11 +178,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * @ticket 66706
 	 */
 	public function test_input_schema(): void {
-		$this->register_abilities();
-
-		$this->assertTrue( wp_has_ability( self::ABILITY ), 'The create ability should be registered.' );
-
-		$schema = wp_get_ability( self::ABILITY )->get_input_schema();
+		$schema = $this->get_registered_ability()->get_input_schema();
 
 		$this->assertSame( 'object', $schema['type'], 'The input should be an object.' );
 		$this->assertFalse( $schema['additionalProperties'], 'The input should reject unknown keys.' );
@@ -240,11 +236,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			)
 		);
 
-		$this->register_abilities();
-
-		$this->assertTrue( wp_has_ability( self::ABILITY ), 'The create ability should be registered.' );
-
-		$properties = wp_get_ability( self::ABILITY )->get_input_schema()['properties']['data']['properties'];
+		$properties = $this->get_registered_ability()->get_input_schema()['properties']['data']['properties'];
 
 		$this->assertSameSets( array( 'post', 'page', 'cw_book' ), $properties['type']['enum'], 'The post type should list every exposed post type and no other.' );
 		$this->assertContains( 'cw_archived', $properties['status']['enum'], 'The status should list a custom status.' );
@@ -544,13 +536,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		register_post_type( 'cw_unexposed', array( 'public' => true ) );
 
 		$this->login_as( 'administrator' );
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-
-		$before = self::snapshot();
-		$result = $execute( $input );
-
-		$this->assert_not_found( $result, 'A direct call without an exposed type' );
-		$this->assertSame( $before, self::snapshot(), 'Nothing should be written.' );
+		$this->assert_not_found( $this->execute_callback_that_writes_nothing( $input ), 'A direct call without an exposed type' );
 	}
 
 	/**
