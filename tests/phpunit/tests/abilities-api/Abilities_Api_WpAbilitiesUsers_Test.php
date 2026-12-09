@@ -1117,7 +1117,7 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{int}>
 	 */
-	public function data_page_too_large_for_an_integer_offset(): array {
+	public static function data_page_too_large_for_an_integer_offset(): array {
 		return array(
 			'a page whose offset is just too large' => array( intdiv( PHP_INT_MAX, 2 ) + 2 ),
 			'the largest page number'               => array( PHP_INT_MAX ),

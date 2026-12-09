@@ -522,7 +522,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	 *
 	 * @return array[]
 	 */
-	public function data_get_items_page_too_large_for_an_integer_offset() {
+	public static function data_get_items_page_too_large_for_an_integer_offset() {
 		return array(
 			'a page whose offset is just too large' => array( intdiv( PHP_INT_MAX, 2 ) + 2 ),
 			'the largest page number'               => array( PHP_INT_MAX ),

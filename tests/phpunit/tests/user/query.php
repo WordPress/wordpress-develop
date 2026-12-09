@@ -1307,7 +1307,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public function data_offset_too_large_for_an_integer() {
+	public static function data_offset_too_large_for_an_integer() {
 		return array(
 			'a page whose offset is just too large' => array(
 				array(
