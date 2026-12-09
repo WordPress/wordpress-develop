@@ -1841,7 +1841,7 @@ function get_all_user_settings() {
 
 	$user_settings = array();
 
-	if ( isset( $_COOKIE[ 'wp-settings-' . $user_id ] ) ) {
+	if ( isset( $_COOKIE[ 'wp-settings-' . $user_id ] ) && is_string( $_COOKIE[ 'wp-settings-' . $user_id ] ) ) {
 		$cookie = preg_replace( '/[^A-Za-z0-9=&_-]/', '', $_COOKIE[ 'wp-settings-' . $user_id ] );
 
 		if ( strpos( $cookie, '=' ) ) { // '=' cannot be 1st char.

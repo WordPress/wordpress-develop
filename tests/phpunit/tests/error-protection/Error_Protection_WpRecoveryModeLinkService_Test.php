@@ -357,4 +357,43 @@ class Error_Protection_WpRecoveryModeLinkService_Test extends WP_UnitTestCase {
 		$records = get_option( 'recovery_keys', array() );
 		$this->assertArrayNotHasKey( $token, $records );
 	}
+
+	/**
+	 * Tests that handle_begin_link bails early when the token or key is sent as an array.
+	 *
+	 * @ticket 66983
+	 *
+	 * @dataProvider data_non_string_token_or_key
+	 *
+	 * @covers WP_Recovery_Mode_Link_Service::handle_begin_link
+	 *
+	 * @param string $param Query parameter to send as an array.
+	 */
+	public function test_handle_begin_link_bails_if_token_or_key_is_not_a_string( $param ) {
+		$token = $this->key_service->generate_recovery_mode_token();
+		$key   = $this->key_service->generate_and_store_recovery_mode_key( $token );
+
+		$GLOBALS['pagenow'] = 'wp-login.php';
+		$_GET               = array(
+			'action'   => WP_Recovery_Mode_Link_Service::LOGIN_ACTION_ENTER,
+			'rm_token' => $token,
+			'rm_key'   => $key,
+		);
+		$_GET[ $param ]     = array( $_GET[ $param ] );
+
+		$this->assertNull( $this->service->handle_begin_link( HOUR_IN_SECONDS ) );
+		$this->assertArrayHasKey( $token, get_option( 'recovery_keys', array() ), 'The stored key should not be consumed.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, string[]>
+	 */
+	public static function data_non_string_token_or_key() {
+		return array(
+			'token' => array( 'rm_token' ),
+			'key'   => array( 'rm_key' ),
+		);
+	}
 }

@@ -51,4 +51,27 @@ class Tests_Post_PostPasswordRequired extends WP_UnitTestCase {
 		// Password is not required:
 		$this->assertFalse( $required );
 	}
+
+	/**
+	 * Tests that a post password cookie sent as an array does not unlock the post.
+	 *
+	 * @ticket 66983
+	 */
+	public function test_post_password_required_with_non_string_cookie() {
+		$password = 'password';
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_password' => $password,
+			)
+		);
+
+		$_COOKIE[ 'wp-postpass_' . COOKIEHASH ] = array( self::$wp_hasher->HashPassword( $password ) );
+
+		$required = post_password_required( $post_id );
+
+		unset( $_COOKIE[ 'wp-postpass_' . COOKIEHASH ] );
+
+		$this->assertTrue( $required );
+	}
 }
