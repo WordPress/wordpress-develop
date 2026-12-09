@@ -313,7 +313,7 @@ final class WP_Abilities_Media {
 		$lists_items      = isset( $query_args['post__in'] ) || isset( $query_args['post_name__in'] );
 		$default_per_page = $lists_items ? self::MAX_PER_PAGE : self::DEFAULT_PER_PAGE;
 		$page             = $pagination['page'] ?? 1;
-		$page             = is_int( $page ) ? $page : 1;
+		$page             = is_int( $page ) && $page > 0 ? $page : 1;
 
 		$query_args['paged']          = $page;
 		$query_args['posts_per_page'] = $pagination['per_page'] ?? $default_per_page;
