@@ -219,28 +219,19 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	}
 
 	/**
-	 * A post that cannot be moved to the Trash is not deleted in its place: the call fails
-	 * and asks for `permanent`, which then deletes the post.
+	 * Attachments are not exposed by the content abilities, although their post type has
+	 * `show_in_abilities` on: the media abilities handle them. Neither a trash nor a permanent
+	 * delete reaches them.
 	 *
-	 * Attachments only support the Trash when `MEDIA_TRASH` is on, so the test exposes them.
-	 *
-	 * @ticket 66706
+	 * @ticket 66719
 	 */
-	public function test_post_without_trash_support_needs_permanent(): void {
+	public function test_attachments_cannot_be_deleted(): void {
 		$post_id = self::$post_ids['attachment'];
 
-		get_post_type_object( 'attachment' )->show_in_abilities = true;
+		$this->assertTrue( get_post_type_object( 'attachment' )->show_in_abilities, 'Precondition: the attachment post type should have show_in_abilities on.' );
 
-		$this->login_as( 'administrator' );
-
-		$this->assertFalse( MEDIA_TRASH, 'Precondition: attachments should not support the Trash.' );
-
-		$result = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id ), $post_id, 'A post without Trash support should be left as it was.' );
-
-		$this->assert_error( $result, 'content_trash_not_supported', 501, 'Trashing a post without Trash support' );
-		$this->assertSame( 'The item does not support trashing. Set `permanent` to true to delete it.', $result->get_error_message(), 'The message should ask for a permanent delete.' );
-
-		$this->assert_deleted( $this->run_ability( $this->delete_input( $post_id, true ) ), $post_id, 'Deleting a post without Trash support permanently' );
+		$this->assert_invalid_input( $this->delete_input( $post_id ), $post_id, 'Trashing an attachment' );
+		$this->assert_invalid_input( $this->delete_input( $post_id, true ), $post_id, 'Deleting an attachment permanently' );
 	}
 
 	/**
