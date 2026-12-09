@@ -382,6 +382,6 @@ function wp_register_core_abilities(): void {
 	// Register the content abilities (query, create, update, and delete).
 	( new WP_Abilities_Content() )->register();
 
-	// Register the term abilities: `core/terms-query`, `core/term-create`, `core/term-update`, and `core/term-delete`.
+	// Register the term abilities (query, create, update, and delete).
 	( new WP_Abilities_Terms() )->register();
 }
