@@ -8912,6 +8912,7 @@ function wp_cache_set_posts_last_changed() {
  * Gets all available post MIME types for a given post type.
  *
  * @since 2.5.0
+ * @since 7.3.0 The result of the database query is cached.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -8932,7 +8933,15 @@ function get_available_post_mime_types( $type = 'attachment' ) {
 	$mime_types = apply_filters( 'pre_get_available_post_mime_types', null, $type );
 
 	if ( ! is_array( $mime_types ) ) {
-		$mime_types = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT post_mime_type FROM $wpdb->posts WHERE post_type = %s AND post_mime_type != ''", $type ) );
+		$cache_key    = 'get_available_post_mime_types:' . md5( $type );
+		$last_changed = wp_cache_get_last_changed( 'posts' );
+		$mime_types   = wp_cache_get_salted( $cache_key, 'post-queries', $last_changed );
+
+		if ( ! is_array( $mime_types ) ) {
+			$mime_types = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT post_mime_type FROM $wpdb->posts WHERE post_type = %s AND post_mime_type != ''", $type ) );
+
+			wp_cache_set_salted( $cache_key, $mime_types, 'post-queries', $last_changed );
+		}
 	}
 
 	// Remove nulls from returned $mime_types.
