@@ -178,6 +178,13 @@
 		// Binds the click event to the search button.
 		$( '#find-posts-search' ).on( 'click', findPosts.send );
 
+		// Re-runs the search when the search clear button is clicked.
+		$( '#find-posts-input' ).on( 'search', function() {
+			if ( '' === this.value ) {
+				findPosts.send();
+			}
+		} );
+
 		// Binds the close dialog click event.
 		$( '#find-posts-close' ).on( 'click', findPosts.close );
 
