@@ -408,7 +408,9 @@ final class WP_Abilities_Terms {
 			$listed = get_terms( $unpaged );
 			$listed = is_array( $listed ) ? array_values( $listed ) : array();
 			$total  = count( $listed );
-			$terms  = array_slice( $listed, $args['offset'], $per_page );
+
+			// A page beyond the last one has no terms, and its offset may be too large for an integer.
+			$terms = $args['offset'] < $total ? array_slice( $listed, $args['offset'], $per_page ) : array();
 		} else {
 			$terms = get_terms( $args );
 			$total = wp_count_terms( $unpaged );
