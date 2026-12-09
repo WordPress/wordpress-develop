@@ -1318,6 +1318,54 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 	}
 
 	/**
+	 * Returns page numbers below 1.
+	 *
+	 * @return array<string, array{page: int}> The page numbers.
+	 */
+	public static function data_page_numbers_below_one(): array {
+		return array(
+			'zero'             => array( 0 ),
+			'negative'         => array( -2 ),
+			'smallest integer' => array( PHP_INT_MIN ),
+		);
+	}
+
+	/**
+	 * With validation skipped, a page number below 1 reads the first page.
+	 *
+	 * @ticket 66719
+	 * @dataProvider data_page_numbers_below_one
+	 *
+	 * @param int $page The page number.
+	 */
+	public function test_page_number_below_one_reads_the_first_page( int $page ): void {
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+		$this->skip_input_validation();
+
+		$where    = array( 'post' => self::$post_ids['order_parent'] );
+		$expected = $this->run_ability(
+			array(
+				'where'      => $where,
+				'pagination' => array( 'per_page' => 2 ),
+			)
+		);
+		$result   = $this->run_ability(
+			array(
+				'where'      => $where,
+				'pagination' => array(
+					'per_page' => 2,
+					'page'     => $page,
+				),
+			)
+		);
+
+		$this->assertIsArray( $expected, 'The first page should be read.' );
+		$this->assertSame( 4, $expected['pagination']['total'] ?? null, 'The query should match four attachments.' );
+		$this->assertSame( $expected, $result, 'The result should be the first page.' );
+	}
+
+	/**
 	 * Returns `fields` values that select the default fields.
 	 *
 	 * @return array<string, array{fields: list<string>|null}> The values.
