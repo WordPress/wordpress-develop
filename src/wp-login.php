@@ -927,8 +927,9 @@ switch ( $action ) {
 
 	case 'resetpass':
 	case 'rp':
-		list( $rp_path ) = explode( '?', wp_unslash( $_SERVER['REQUEST_URI'] ) );
-		$rp_cookie       = 'wp-resetpass-' . COOKIEHASH;
+		// Scope the cookie to the reset form's action URL, so it is sent when the form is submitted.
+		$rp_path   = (string) wp_parse_url( network_site_url( 'wp-login.php', 'login_post' ), PHP_URL_PATH );
+		$rp_cookie = 'wp-resetpass-' . COOKIEHASH;
 
 		if ( isset( $_GET['key'] ) && isset( $_GET['login'] ) ) {
 			$value = sprintf( '%s:%s', wp_unslash( $_GET['login'] ), wp_unslash( $_GET['key'] ) );
@@ -1479,8 +1480,8 @@ switch ( $action ) {
 		// Obtain user from password reset cookie flow before clearing the cookie.
 		$rp_cookie = 'wp-resetpass-' . COOKIEHASH;
 		if ( isset( $_COOKIE[ $rp_cookie ] ) && is_string( $_COOKIE[ $rp_cookie ] ) ) {
-			$user_login      = sanitize_user( strtok( wp_unslash( $_COOKIE[ $rp_cookie ] ), ':' ) );
-			list( $rp_path ) = explode( '?', wp_unslash( $_SERVER['REQUEST_URI'] ) );
+			$user_login = sanitize_user( strtok( wp_unslash( $_COOKIE[ $rp_cookie ] ), ':' ) );
+			$rp_path    = (string) wp_parse_url( network_site_url( 'wp-login.php', 'login_post' ), PHP_URL_PATH );
 			setcookie( $rp_cookie, ' ', time() - YEAR_IN_SECONDS, $rp_path, COOKIE_DOMAIN, is_ssl(), true );
 		}
 
