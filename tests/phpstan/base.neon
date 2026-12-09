@@ -1,6 +1,12 @@
 # Base PHPStan configuration for WordPress Core.
 #
-# This is kept separate from the main PHPStan configuration file to allow for easy overloading while baseline errors are being fixed.
+# This holds what PHPStan needs to know to analyze the WordPress codebase: the extensions for
+# WordPress-specific conventions, the paths analyzed and excluded, the supported PHP versions,
+# and the constants whose values vary. It rarely changes.
+#
+# The standards the code is held to, which are the rule level, the baselines, the errors
+# ignored as not actionable, and the strict rules enabled, are in phpstan.neon.dist instead,
+# so they can be read and reviewed apart from all of this.
 #
 # https://phpstan.org/config-reference
 
@@ -69,8 +75,8 @@ services:
 	# reflected out of a file does not depend on whether that file was analyzed, and
 	# the per-file reflection cache can be keyed on the file's contents alone.
 	#
-	# HashNotationVisitor breaks that agreement. It rewrites `@param`, `@return` and
-	# `@var` docblocks, which are exactly what reflection exposes, so a file read
+	# HashNotationVisitor breaks that agreement. It rewrites `@param` and `@return`
+	# docblocks, which are exactly what reflection exposes, so a file read
 	# through the simple parser reflects the documented `array` where the same file
 	# analyzed reflects the shape its hash notation describes. Analyzing a subset of
 	# the tree then reports against types no longer derived, and writes that reading
@@ -85,6 +91,7 @@ services:
 	# point. Should a future release rename either, this definition stops being wired
 	# into anything and the behavior above returns; the errors it prevents are all of
 	# the quiet sort, so check this first when a hash notation type looks wrong.
+	# Tests/ReflectionParserTest.php fails when that happens.
 	#
 	# `arguments!` replaces the inherited arguments rather than merging with them.
 	# Without the `!`, the original `wrappedParser` argument survives and the container
@@ -99,10 +106,10 @@ parameters:
 	# Cache is stored locally, so it's available for CI.
 	tmpDir: ../../.cache
 
-	# The Minimum PHP Version
+	# Supported PHP versions.
 	phpVersion:
 		min: 70400
-		max: 80500
+		max: 80600
 
 	# If it's not enforced by PHP we can't assume users are passing valid values.
 	treatPhpDocTypesAsCertain: false
@@ -243,6 +250,7 @@ parameters:
 		# Also defined as numeric strings, from options or getenv(). Core casts with (int).
 		WP_POST_REVISIONS: 'bool|int'
 		WP_REPAIRING: 'bool'
+		WP_RUN_CORE_TESTS: 'bool'
 		# Raw getenv() configs also yield false when unset.
 		WP_SITEURL: 'string'
 		WP_START_TIMESTAMP: 'float'
@@ -261,6 +269,7 @@ parameters:
 	paths:
 		- ../../src/wp-admin
 		- ../../src/wp-includes
+		- ../../src/wp-content/themes/ipsum
 		- ../../src/wp-content/themes/twentyeleven
 		- ../../src/wp-content/themes/twentyfifteen
 		- ../../src/wp-content/themes/twentyfourteen
@@ -290,12 +299,14 @@ parameters:
 		- ../../src/wp-trackback.php
 		- ../../src/xmlrpc.php
 		- GlobalDocBlockVisitor.php
+		- HashEntry.php
 		- HashNotationVisitor.php
 		- HookDocsVisitor.php
 		- HookDocBlock.php
 		- ApplyFiltersDynamicFunctionReturnTypeExtension.php
 		- HookDocumentationRule.php
 		- HookParamCountRule.php
+		- Tests
 	bootstrapFiles:
 		- bootstrap.php
 	scanFiles:
@@ -303,6 +314,8 @@ parameters:
 		- ../../src/wp-admin/includes/ms.php
 	excludePaths:
 		analyseAndScan:
+			# Fixtures for the tests of the extensions above, which carry the errors those tests expect.
+			- Tests/data
 			# Locally installed npm dependencies, such as in bundled themes, which may include PHP files.
 			- */node_modules/*
 			# Composer dependencies of themes and plugins, which are not part of core.
@@ -350,30 +363,10 @@ parameters:
 			- ../../src/wp-includes/pomo
 			- ../../src/wp-includes/rss.php
 			- ../../src/wp-includes/sodium_compat
-	typeAliases:
-		# A callable that may not be defined in the current scope.
-		Maybe_Callable: '''
-			callable|string|array{
-				0: string|object,
-				1: string,
-			}
-		'''
 
-		# The properties of a block style as WP_Block_Styles_Registry stores them, which is
-		# more than its register() hash accepts: `name` is required for a style to be
-		# registered at all, and `label` is filled in from the name when the caller omits
-		# it, so both are always present on the way back out. The shape stays open because
-		# the array is stored verbatim, so a caller's own keys survive — including into the
-		# REST response, which does not set `additionalProperties` to false. Read from
-		# procedural files as well as classes, which is why it is declared here.
-		Block_Style_Properties: '''
-			array{
-				name: string,
-				label: string,
-				inline_style?: string,
-				style_handle?: string,
-				is_default?: bool,
-				style_data?: array<string, mixed>,
-				...
-			}
-		'''
+	# No global `typeAliases` are defined here, since docblocks in src/ that use them are not
+	# self-contained: the aliases are lost from the stubs generated from core, and anyone who
+	# analyzes against core would have to define each one. Declare an alias with `@phpstan-type`
+	# on a class, and import it with `@phpstan-import-type` into other classes, instead. A type
+	# used by functions has to be repeated until PHPStan supports declaring an alias with
+	# `@phpstan-type` outside a class: https://github.com/phpstan/phpstan/issues/9164
