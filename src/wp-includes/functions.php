@@ -8064,6 +8064,9 @@ function wp_delete_file_from_directory( $file, $directory ) {
 			// Resolve local file URLs before checking whether the file is in the directory.
 			$paths = array( substr( $file, 7 ), substr( $directory, 7 ) );
 			foreach ( $paths as &$path ) {
+				if ( '\\' === DIRECTORY_SEPARATOR ) {
+					$path = wp_normalize_path( $path );
+				}
 				if ( 0 === strncasecmp( $path, 'localhost/', 10 ) ) {
 					$path = substr( $path, 9 );
 				}
