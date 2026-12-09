@@ -600,22 +600,21 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Returns readable parents that a page may not have.
+	 * Returns readable parents that would make a loop.
 	 *
 	 * @return array<string, array{0: string}> The parents, as fixture names.
 	 */
 	public static function data_parents_that_cannot_be_used(): array {
 		return array(
-			'post of another type' => array( 'admin_post' ),
-			'the page itself'      => array( 'page_writer:draft' ),
-			'a child'              => array( 'writer_child' ),
-			'a grandchild'         => array( 'writer_grandchild' ),
+			'the page itself' => array( 'page_writer:draft' ),
+			'a child'         => array( 'writer_child' ),
+			'a grandchild'    => array( 'writer_grandchild' ),
 		);
 	}
 
 	/**
-	 * A readable parent of another type and a parent that would make a loop are invalid parents
-	 * with one identical error.
+	 * A parent that would make a loop is an invalid parent, with the error of a parent of another
+	 * type.
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_parents_that_cannot_be_used
@@ -1296,40 +1295,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$result = $this->execute_callback_that_writes_nothing( $this->build_write_input( $post_id, array( 'status' => $status ) ), $post_id );
 
 		$this->assert_invalid_attribute( $result, 'status', 'A direct call with the internal status the post already has', 'The status must be a registered post status that is not internal.' );
-	}
-
-	/**
-	 * An empty excerpt and an empty title are stored on a post that keeps its content.
-	 *
-	 * @ticket 66706
-	 */
-	public function test_stores_an_empty_excerpt_and_an_empty_title(): void {
-		$post_id = self::factory()->post->create(
-			array(
-				'post_author'  => self::$user_ids['administrator'],
-				'post_status'  => 'draft',
-				'post_title'   => 'Title to clear',
-				'post_content' => 'Content to keep.',
-				'post_excerpt' => 'Excerpt to clear.',
-			)
-		);
-
-		$this->login_as( 'administrator' );
-
-		$post = $this->assert_data_written(
-			$this->update_post(
-				$post_id,
-				array(
-					'excerpt' => '',
-					'title'   => '',
-				)
-			),
-			$post_id
-		);
-
-		$this->assertSame( '', $post->post_excerpt, 'The empty excerpt should be stored.' );
-		$this->assertSame( '', $post->post_title, 'The empty title should be stored.' );
-		$this->assertSame( 'Content to keep.', $post->post_content, 'The content should be kept.' );
 	}
 
 	/**

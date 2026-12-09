@@ -740,6 +740,67 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	}
 
 	/**
+	 * A readable parent of another type is an invalid parent.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_parent_of_another_type_is_an_invalid_parent(): void {
+		$post_id   = $this->get_write_post_id( 'page_writer' );
+		$parent_id = self::$post_ids['admin_post'];
+
+		$this->login_as( 'page_writer' );
+
+		$this->assertTrue( current_user_can( 'read_post', $parent_id ), 'Precondition: the user should be able to read the parent.' );
+
+		$input  = $this->build_write_input(
+			$post_id,
+			array(
+				'title'  => 'Child',
+				'parent' => $parent_id,
+			),
+			null,
+			'page'
+		);
+		$result = $this->run_ability_that_writes_nothing( $input, $post_id );
+
+		$this->assert_invalid_attribute( $result, 'parent', 'A parent of another type', 'The parent must be 0, or a post of the same post type that is neither the post itself nor one of its descendants.' );
+	}
+
+	/**
+	 * An empty title and an empty excerpt are stored next to other content.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_empty_title_and_excerpt_are_stored(): void {
+		$post_id = $this->get_write_post_id( 'administrator' );
+		if ( null !== $post_id ) {
+			wp_update_post(
+				array(
+					'ID'           => $post_id,
+					'post_title'   => 'Title to clear',
+					'post_excerpt' => 'Excerpt to clear.',
+				)
+			);
+		}
+
+		$this->login_as( 'administrator' );
+
+		$input = $this->build_write_input(
+			$post_id,
+			array(
+				'title'   => '',
+				'excerpt' => '',
+				'content' => 'Only content.',
+			)
+		);
+		$post  = $this->assert_data_written( $this->run_ability( $input ), $post_id );
+
+		$this->assertSame( '', $post->post_title, 'The empty title should be stored.' );
+		$this->assertSame( '', $post->post_excerpt, 'The empty excerpt should be stored.' );
+		$this->assertSame( 'Only content.', $post->post_content, 'The content should be stored.' );
+	}
+
+	/**
 	 * A user who may not publish posts cannot set the slug of a post that becomes pending.
 	 *
 	 * Intentionally strict: the save would drop the slug, so the call is refused instead of the

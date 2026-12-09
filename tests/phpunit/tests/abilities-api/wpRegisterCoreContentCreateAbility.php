@@ -53,7 +53,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 		self::create_data_write_fixtures( $factory );
 
-		self::$post_ids['published_post'] = $factory->post->create(
+		self::$post_ids['admin_post'] = $factory->post->create(
 			array(
 				'post_author' => self::$user_ids['administrator'],
 				'post_status' => 'publish',
@@ -649,32 +649,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * A readable parent of another type is an invalid parent.
-	 *
-	 * @ticket 66706
-	 */
-	public function test_parent_of_another_type_is_an_invalid_parent(): void {
-		$parent_id = self::$post_ids['published_post'];
-
-		$this->login_as( 'page_writer' );
-
-		$this->assertTrue( current_user_can( 'read_post', $parent_id ), 'Precondition: the user should be able to read the parent.' );
-
-		$result = $this->run_ability_that_writes_nothing(
-			$this->build_write_input(
-				null,
-				array(
-					'type'   => 'page',
-					'title'  => 'Child',
-					'parent' => $parent_id,
-				)
-			)
-		);
-
-		$this->assert_invalid_attribute( $result, 'parent', 'A parent of another type', 'The parent must be 0, or a post of the same post type that is neither the post itself nor one of its descendants.' );
-	}
-
-	/**
 	 * Returns parents a new page may have: the role to create as, and the parent as a fixture
 	 * name, or null for 0.
 	 *
@@ -732,7 +706,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		return array(
 			'excerpt of a page'                 => array( 'page', 'excerpt', 'An excerpt', $no_excerpt ),
 			'parent of a post'                  => array( 'post', 'parent', 1, $no_parent ),
-			'existing parent of a post'         => array( 'post', 'parent', 'published_post', $no_parent ),
+			'existing parent of a post'         => array( 'post', 'parent', 'admin_post', $no_parent ),
 			'parent 0 of a post'                => array( 'post', 'parent', 0, $no_parent ),
 			'title without title support'       => array( 'cw_no_title', 'title', 'A title', $no_title ),
 			'content without editor support'    => array( 'cw_title_only', 'content', 'Some content', 'The content attribute is only supported for post types that support the editor feature.' ),
@@ -777,27 +751,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$result = $this->run_ability_that_writes_nothing( array( 'data' => $data ) );
 
 		$this->assert_invalid_attribute( $result, $attribute, 'An unsupported attribute', $message );
-	}
-
-	/**
-	 * An empty title is valid next to other content.
-	 *
-	 * @ticket 66706
-	 */
-	public function test_empty_title_is_valid(): void {
-		$this->login_as( 'administrator' );
-
-		$result = $this->create_post(
-			array(
-				'title'   => '',
-				'content' => 'Only content.',
-			)
-		);
-
-		$post = $this->assert_data_written( $result );
-
-		$this->assertSame( '', $post->post_title, 'The empty title should be stored.' );
-		$this->assertSame( 'Only content.', $post->post_content, 'The content should be stored.' );
 	}
 
 	/**
