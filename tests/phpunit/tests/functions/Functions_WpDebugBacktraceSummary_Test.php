@@ -7,7 +7,7 @@
  *
  * @covers ::wp_debug_backtrace_summary
  */
-class Tests_functions_wpDebugBacktraceSummary extends WP_UnitTestCase {
+class Functions_WpDebugBacktraceSummary_Test extends WP_UnitTestCase {
 
 	/**
 	 * Default test

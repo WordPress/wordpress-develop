@@ -7,7 +7,7 @@
  *
  * @covers ::wp_get_admin_notice
  */
-class Tests_Functions_WpGetAdminNotice extends WP_UnitTestCase {
+class Functions_WpGetAdminNotice_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that `wp_get_admin_notice()` returns the expected admin notice markup.

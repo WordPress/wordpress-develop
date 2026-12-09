@@ -7,7 +7,7 @@
  *
  * @covers ::wp_get_ext_types
  */
-class Tests_Functions_WpGetExtTypes extends WP_UnitTestCase {
+class Functions_WpGetExtTypes_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that wp_get_ext_types() returns the expected type keys.

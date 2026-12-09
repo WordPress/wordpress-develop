@@ -5,7 +5,7 @@
  *
  * @covers ::wp_get_archives
  */
-class Tests_Functions_wpGetArchives extends WP_UnitTestCase {
+class Functions_WpGetArchives_Test extends WP_UnitTestCase {
 	protected static $post_ids;
 	protected $month_url;
 	protected $year_url;

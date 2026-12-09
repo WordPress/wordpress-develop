@@ -7,7 +7,7 @@
  *
  * @covers ::wp_fuzzy_number_match
  */
-class Tests_Functions_wpFuzzyNumberMatch extends WP_UnitTestCase {
+class Functions_WpFuzzyNumberMatch_Test extends WP_UnitTestCase {
 
 	/**
 	 * @dataProvider data_wp_fuzzy_number_match

@@ -8,7 +8,7 @@
  *
  * @covers ::wp_is_serving_rest_request
  */
-class Tests_Functions_WpIsServingRestRequest extends WP_UnitTestCase {
+class Functions_WpIsServingRestRequest_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that the function returns false when REST_REQUEST is not defined.

@@ -7,7 +7,7 @@
  *
  * @covers ::wp_guess_url
  */
-class Tests_Functions_wpGuessUrl extends WP_UnitTestCase {
+class Functions_WpGuessUrl_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 36827

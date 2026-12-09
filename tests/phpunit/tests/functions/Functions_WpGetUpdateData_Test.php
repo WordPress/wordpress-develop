@@ -9,7 +9,7 @@
  *
  * @covers ::wp_get_update_data
  */
-class Tests_Functions_WpGetUpdateData extends WP_UnitTestCase {
+class Functions_WpGetUpdateData_Test extends WP_UnitTestCase {
 
 	/**
 	 * Administrator user ID.

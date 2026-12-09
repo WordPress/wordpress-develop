@@ -7,7 +7,7 @@
  *
  * @covers ::wp_direct_php_update_button
  */
-class Tests_Functions_WpDirectPhpUpdateButton extends WP_UnitTestCase {
+class Functions_WpDirectPhpUpdateButton_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819
