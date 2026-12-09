@@ -2346,7 +2346,7 @@ final class WP_Abilities_Content {
 				'outcome' => array(
 					'type'        => 'string',
 					'enum'        => array( 'trashed', 'deleted' ),
-					'description' => __( 'What happened to the post: `trashed` when it was moved to the Trash, `deleted` when it was deleted permanently.' ),
+					'description' => __( 'What happened to the item: `trashed` when it was moved to the Trash, `deleted` when it was deleted permanently.' ),
 				),
 			),
 		);
