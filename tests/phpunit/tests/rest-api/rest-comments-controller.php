@@ -5011,13 +5011,13 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 					array_filter(
 						$emojis,
 						static function ( $emoji ): bool {
-							return ! is_array( $emoji ) || '2764' !== ( $emoji['hex_key'] ?? '' );
+							return ! is_array( $emoji ) || "\u{2764}\u{FE0F}" !== ( $emoji['emoji'] ?? '' );
 						}
 					)
 				);
 				$emojis[] = array(
-					'hex_key' => '1F984',
-					'label'   => 'unicorn',
+					'emoji' => "\u{1F984}",
+					'label' => 'unicorn',
 				);
 				return $emojis;
 			}

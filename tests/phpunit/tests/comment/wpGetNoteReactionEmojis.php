@@ -8,7 +8,7 @@
  *
  * @covers ::wp_get_note_reaction_emojis
  * @covers ::wp_get_note_reaction_keys
- * @covers ::wp_normalize_note_reaction_key
+ * @covers ::wp_get_note_reaction_key
  */
 class Tests_Comment_WpGetNoteReactionEmojis extends WP_UnitTestCase {
 
@@ -30,8 +30,8 @@ class Tests_Comment_WpGetNoteReactionEmojis extends WP_UnitTestCase {
 			'wp_note_reaction_emojis',
 			static function ( array $emojis ): array {
 				$emojis[] = array(
-					'hex_key' => '1f984',
-					'label'   => 'unicorn',
+					'emoji' => "\u{1F984}",
+					'label' => 'unicorn',
 				);
 				return array_slice( $emojis, 1 );
 			}
@@ -58,7 +58,7 @@ class Tests_Comment_WpGetNoteReactionEmojis extends WP_UnitTestCase {
 	public function test_falls_back_to_the_defaults_when_the_filter_returns_no_list(): void {
 		add_filter( 'wp_note_reaction_emojis', '__return_null' );
 
-		$this->assertCount( 7, wp_get_note_reaction_emojis() );
+		$this->assertCount( 7, wp_get_note_reaction_keys() );
 	}
 
 	/**
@@ -69,38 +69,38 @@ class Tests_Comment_WpGetNoteReactionEmojis extends WP_UnitTestCase {
 			'wp_note_reaction_emojis',
 			static function () {
 				return array(
-					// Normalized: lowercase, padded, U+FE0F dropped.
+					// U+FE0F stays in the emoji and is dropped from the key.
 					array(
-						'hex_key' => '2764-FE0F',
-						'label'   => 'heart',
+						'emoji' => "\u{2764}\u{FE0F}",
+						'label' => 'heart',
 					),
 					// The same key again.
 					array(
-						'hex_key' => '2764',
-						'label'   => 'red heart',
+						'emoji' => "\u{2764}",
+						'label' => 'red heart',
 					),
 					array(
-						'hex_key' => '1F468-200D-1F4BB',
-						'label'   => '<b>technologist</b>',
+						'emoji' => " \u{1F468}\u{200D}\u{1F4BB} ",
+						'label' => '<b>technologist</b>',
 					),
 					array(
-						'hex_key' => 'not-hex',
-						'label'   => 'broken',
+						'emoji' => "\xF0\x9F",
+						'label' => 'invalid UTF-8',
 					),
 					array(
-						'hex_key' => 'd83d',
-						'label'   => 'surrogate',
+						'emoji' => '',
+						'label' => 'empty',
 					),
 					array(
-						'hex_key' => '110000',
-						'label'   => 'past U+10FFFF',
+						'emoji' => 0x1f984,
+						'label' => 'not a string',
 					),
 					array(
-						'hex_key' => '1f984',
-						'label'   => '',
+						'emoji' => "\u{1F984}",
+						'label' => '',
 					),
-					array( 'hex_key' => '1f680' ),
-					'1f389',
+					array( 'emoji' => "\u{1F680}" ),
+					"\u{1F389}",
 				);
 			}
 		);
@@ -108,10 +108,12 @@ class Tests_Comment_WpGetNoteReactionEmojis extends WP_UnitTestCase {
 		$this->assertSame(
 			array(
 				array(
+					'emoji'   => "\u{2764}\u{FE0F}",
 					'hex_key' => '2764',
 					'label'   => 'heart',
 				),
 				array(
+					'emoji'   => "\u{1F468}\u{200D}\u{1F4BB}",
 					'hex_key' => '1f468-200d-1f4bb',
 					'label'   => 'technologist',
 				),
@@ -121,35 +123,35 @@ class Tests_Comment_WpGetNoteReactionEmojis extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Reactions are already stored under these keys, so the key derived from
+	 * an emoji must never change.
+	 *
 	 * @ticket 66276
 	 *
-	 * @dataProvider data_normalize_note_reaction_key
+	 * @dataProvider data_get_note_reaction_key
 	 *
-	 * @param mixed  $hex_key  The key to normalize.
-	 * @param string $expected The normalized key.
+	 * @param string $emoji    The emoji.
+	 * @param string $expected The key its reactions are stored under.
 	 */
-	public function test_normalize_note_reaction_key( $hex_key, $expected ): void {
-		$this->assertSame( $expected, wp_normalize_note_reaction_key( $hex_key ) );
+	public function test_get_note_reaction_key( string $emoji, string $expected ): void {
+		$this->assertSame( $expected, wp_get_note_reaction_key( $emoji ) );
 	}
 
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{mixed, string}>
+	 * @return array<string, array{ string, string }>
 	 */
-	public static function data_normalize_note_reaction_key(): array {
+	public static function data_get_note_reaction_key(): array {
 		return array(
-			'already normalized' => array( '1f984', '1f984' ),
-			'uppercase'          => array( '1F984', '1f984' ),
-			'short code point'   => array( '23', '0023' ),
-			'variation selector' => array( '2764-fe0f', '2764' ),
-			'ZWJ sequence'       => array( '1f468-200d-1f4bb', '1f468-200d-1f4bb' ),
-			'surrogate'          => array( 'd83d', '' ),
-			'past U+10FFFF'      => array( '110000', '' ),
-			'not hex'            => array( 'heart', '' ),
-			'trailing separator' => array( '2764-', '' ),
-			'not a string'       => array( 0x2764, '' ),
-			'empty'              => array( '', '' ),
+			'single code point' => array( "\u{1F44D}", '1f44d' ),
+			'three bytes'       => array( "\u{2795}", '2795' ),
+			'U+FE0F dropped'    => array( "\u{2764}\u{FE0F}", '2764' ),
+			'keycap, padded'    => array( "#\u{FE0F}\u{20E3}", '0023-20e3' ),
+			'ZWJ sequence'      => array( "\u{1F468}\u{200D}\u{1F4BB}", '1f468-200d-1f4bb' ),
+			'skin tone'         => array( "\u{261D}\u{1F3FD}", '261d-1f3fd' ),
+			'invalid UTF-8'     => array( "\xF0\x9F", '' ),
+			'empty'             => array( '', '' ),
 		);
 	}
 }

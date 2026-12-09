@@ -2450,11 +2450,12 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			$key       = $note_id . ':' . $emoji_key;
 
 			/*
-			 * Only well-formed keys in their stored form are summarized. This is not
+			 * Only keys in their stored form are summarized: lowercase code points of
+			 * four to six hex digits, without U+FE0F or surrogates. This is not
 			 * limited to wp_get_note_reaction_keys(), so a reaction whose emoji is
 			 * later filtered out still shows and its author can still remove it.
 			 */
-			if ( '' === $emoji_key || wp_normalize_note_reaction_key( $emoji_key ) !== $emoji_key ) {
+			if ( ! preg_match( '/^(?!.*\b(?:fe0f|d[89a-f][0-9a-f]{2})\b)[0-9a-f]{4,6}(?:-[0-9a-f]{4,6})*$/', $emoji_key ) ) {
 				continue;
 			}
 
