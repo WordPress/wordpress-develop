@@ -151,4 +151,48 @@ class Comment_GetCommentLink_Test extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'comment-page-1', $found );
 	}
+
+	/**
+	 * Reproduces the original report: get_comment_link() with 'per_page' on a
+	 * site where threading is disabled but older comments have a parent.
+	 *
+	 * @ticket 34475
+	 *
+	 * @covers ::get_comment_link
+	 */
+	public function test_comment_link_should_use_correct_page_when_threading_is_disabled_and_replies_exist() {
+		update_option( 'thread_comments', 0 );
+		update_option( 'page_comments', 1 );
+		update_option( 'default_comments_page', 'oldest' );
+
+		$post_id = self::factory()->post->create();
+		$now     = time();
+
+		$top_1 = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_date_gmt' => gmdate( 'Y-m-d H:i:s', $now - 300 ),
+			)
+		);
+
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_parent'   => $top_1,
+				'comment_date_gmt' => gmdate( 'Y-m-d H:i:s', $now - 200 ),
+			)
+		);
+
+		$top_2 = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_date_gmt' => gmdate( 'Y-m-d H:i:s', $now - 100 ),
+			)
+		);
+
+		$link = get_comment_link( $top_2, array( 'per_page' => 2 ) );
+
+		$this->assertStringContainsString( 'cpage=2', $link );
+		$this->assertStringEndsWith( '#comment-' . $top_2, $link );
+	}
 }

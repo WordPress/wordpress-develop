@@ -1158,11 +1158,13 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 	}
 
 	if ( null === $page ) {
+		$parent = 0;
 		if ( '' === $args['max_depth'] ) {
 			if ( get_option( 'thread_comments' ) ) {
 				$args['max_depth'] = get_option( 'thread_comments_depth' );
 			} else {
 				$args['max_depth'] = -1;
+				$parent            = '';
 			}
 		}
 
@@ -1178,7 +1180,7 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 			'count'      => true,
 			'status'     => 'approve',
 			'orderby'    => 'none',
-			'parent'     => 0,
+			'parent'     => $parent,
 			'date_query' => array(
 				array(
 					'column' => "$wpdb->comments.comment_date_gmt",
