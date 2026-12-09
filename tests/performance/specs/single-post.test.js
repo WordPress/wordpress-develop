@@ -51,9 +51,12 @@ test.describe( 'Single Post', () => {
 						metrics,
 						requestUtils,
 					} ) => {
-						// Request the cache-clearing URL without loading it in the browser,
-						// so the browser cache stays empty for the measured page.
+						// Clear the server caches with the clear-cache.php mu-plugin, then warm them
+						// again with the measured page, as the same user. Neither request loads in the
+						// browser, so the measured page starts with warm server caches and an empty
+						// browser cache.
 						await requestUtils.request.get( '/?clear_cache' );
+						await page.request.get( '/2018/11/03/block-image/' );
 
 						// This is the actual page to test.
 						await page.goto( '/2018/11/03/block-image/' );
