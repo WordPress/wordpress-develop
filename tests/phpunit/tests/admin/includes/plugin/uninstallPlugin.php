@@ -235,6 +235,37 @@ class Tests_Admin_Includes_Plugin_UninstallPlugin extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a plugin path containing a NUL byte is not uninstallable.
+	 *
+	 * PHP 8.6 throws a ValueError from file_exists() for such a path.
+	 *
+	 * @ticket 66978
+	 *
+	 * @covers ::is_uninstallable_plugin
+	 *
+	 * @dataProvider data_plugin_paths_with_nul_byte
+	 *
+	 * @param string $plugin Plugin file path containing a NUL byte.
+	 */
+	public function test_is_uninstallable_plugin_returns_false_for_path_with_nul_byte( $plugin ) {
+		delete_option( 'uninstall_plugins' );
+
+		$this->assertFalse( is_uninstallable_plugin( $plugin ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_plugin_paths_with_nul_byte() {
+		return array(
+			'NUL byte in directory name'           => array( "a\0b/plugin.php" ),
+			'NUL byte in directory name, absolute' => array( WP_PLUGIN_DIR . "/a\0b/plugin.php" ),
+		);
+	}
+
+	/**
 	 * Tests that only plugins with a registered uninstall callback are uninstallable.
 	 *
 	 * @ticket 65819

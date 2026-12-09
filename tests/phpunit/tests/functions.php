@@ -2343,6 +2343,42 @@ class Tests_Functions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a path containing a NUL byte is rejected.
+	 *
+	 * PHP 8.6 throws a ValueError from file_exists() and related functions
+	 * for such a path, so callers must be able to rely on it being rejected.
+	 *
+	 * @ticket 66978
+	 *
+	 * @covers ::validate_file
+	 *
+	 * @dataProvider data_validate_file_rejects_nul_byte
+	 *
+	 * @param string   $file          File path.
+	 * @param string[] $allowed_files List of allowed files.
+	 */
+	public function test_validate_file_rejects_nul_byte( $file, $allowed_files ) {
+		$this->assertSame( 1, validate_file( $file, $allowed_files ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_validate_file_rejects_nul_byte() {
+		return array(
+			'NUL byte only'                  => array( "\0", array() ),
+			'NUL byte in file name'          => array( "a\0b", array() ),
+			'NUL byte in directory name'     => array( "a\0b/plugin.php", array() ),
+			'NUL byte before extension'      => array( "plugin\0.php", array() ),
+			'NUL byte at end'                => array( "plugin.php\0", array() ),
+			'NUL byte and in allowed files'  => array( "a\0b.php", array( "a\0b.php" ) ),
+			'NUL byte, not in allowed files' => array( "a\0b.php", array( 'plugin.php' ) ),
+		);
+	}
+
+	/**
 	 * Test stream URL validation.
 	 *
 	 * @dataProvider data_wp_is_stream

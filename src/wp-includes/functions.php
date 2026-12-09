@@ -6487,7 +6487,8 @@ function iis7_supports_permalinks() {
 /**
  * Validates a file name and path against an allowed set of rules.
  *
- * A return value of `1` means the file path contains directory traversal.
+ * A return value of `1` means the file path contains directory traversal
+ * or a NUL byte.
  *
  * A return value of `2` means the file path contains an absolute Windows path.
  * This covers drive paths such as `C:/WINDOWS`, UNC network share paths such as
@@ -6505,6 +6506,7 @@ function iis7_supports_permalinks() {
  *
  * @since 1.2.0
  * @since 7.2.0 A return value of `2` also covers UNC and Windows device paths.
+ * @since 7.3.0 A return value of `1` also covers paths containing a NUL byte.
  *
  * @param string   $file          File path.
  * @param string[] $allowed_files Optional. Array of allowed files. Default empty array.
@@ -6515,6 +6517,14 @@ function iis7_supports_permalinks() {
 function validate_file( $file, $allowed_files = array() ) {
 	if ( ! is_scalar( $file ) || '' === $file ) {
 		return 0;
+	}
+
+	/*
+	 * A path containing a NUL byte can never name a real file, and as of PHP 8.6
+	 * file_exists() and related functions throw a ValueError when given one.
+	 */
+	if ( str_contains( (string) $file, "\0" ) ) {
+		return 1;
 	}
 
 	// Normalize path for Windows servers.
