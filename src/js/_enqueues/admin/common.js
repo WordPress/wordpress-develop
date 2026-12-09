@@ -1789,34 +1789,38 @@ $( function() {
 					return;
 				}
 
-				var focusIsInToggle  = $.contains( $( '#wp-admin-bar-menu-toggle' )[0], event.target );
-				var focusIsInSidebar = $.contains( $( '#adminmenuwrap' )[0], event.target );
+				var toggleButton     = $( '#wp-admin-bar-menu-toggle' )[0];
+				var sidebar          = $( '#adminmenumain' )[0] || $( '#adminmenuwrap' )[0];
+				var focusIsInToggle  = toggleButton && ( toggleButton === event.target || $.contains( toggleButton, event.target ) );
+				var focusIsInSidebar = sidebar && ( sidebar === event.target || $.contains( sidebar, event.target ) );
 
 				if ( ! focusIsInToggle && ! focusIsInSidebar ) {
-					$( '#wp-admin-bar-menu-toggle' ).trigger( 'click.wp-responsive' );
+					$wpwrap.removeClass( 'wp-responsive-open' );
+					$( '#wp-admin-bar-menu-toggle a' ).attr( 'aria-expanded', 'false' );
 				}
 			} );
 
 			// Close sidebar when a keypress completes outside of toggle and sidebar.
 			$( document ).on( 'keyup', function( event ) {
-				var toggleButton   = $( '#wp-admin-bar-menu-toggle' )[0];
+				var toggleButton = $( '#wp-admin-bar-menu-toggle' )[0];
 				if ( ! $wpwrap.hasClass( 'wp-responsive-open' ) ) {
-				    return;
+					return;
 				}
 				if ( 27 === event.keyCode ) {
-					$( toggleButton ).trigger( 'click.wp-responsive' );
-					$( toggleButton ).find( 'a' ).trigger( 'focus' );
+					$wpwrap.removeClass( 'wp-responsive-open' );
+					$( toggleButton ).find( 'a' ).attr( 'aria-expanded', 'false' ).trigger( 'focus' );
 				} else {
 					if ( 9 === event.keyCode ) {
-						var sidebar        = $( '#adminmenuwrap' )[0];
+						var sidebar        = $( '#adminmenumain' )[0] || $( '#adminmenuwrap' )[0];
 						var focusedElement = event.relatedTarget || document.activeElement;
 						// A brief delay is required to allow focus to switch to another element.
 						setTimeout( function() {
-							var focusIsInToggle  = $.contains( toggleButton, focusedElement );
-							var focusIsInSidebar = $.contains( sidebar, focusedElement );
+							var focusIsInToggle  = toggleButton && ( toggleButton === focusedElement || $.contains( toggleButton, focusedElement ) );
+							var focusIsInSidebar = sidebar && ( sidebar === focusedElement || $.contains( sidebar, focusedElement ) );
 
 							if ( ! focusIsInToggle && ! focusIsInSidebar ) {
-								$( toggleButton ).trigger( 'click.wp-responsive' );
+								$wpwrap.removeClass( 'wp-responsive-open' );
+								$( toggleButton ).find( 'a' ).attr( 'aria-expanded', 'false' );
 							}
 						}, 10 );
 					}
@@ -2255,6 +2259,123 @@ $( function( $ ) {
 })();
 
 }( jQuery, window ));
+
+/**
+ * Manages overflow indicators and keyboard access for list tables.
+ *
+ * @since 7.3.0
+ */
+( function initListTableOverflow() {
+	if ( document.readyState === 'loading' ) {
+		document.addEventListener( 'DOMContentLoaded', initListTableOverflow, { once: true } );
+		return;
+	}
+
+	const content = document.getElementById( 'wpbody-content' );
+	if (
+		! content ||
+		! content.querySelector( '.wp-list-table-scroll' )
+	) {
+		return;
+	}
+
+	/** @type {Map<HTMLTableElement, { wrapper: HTMLElement, cleanup: function(): void }>} */
+	const tables = new Map();
+
+	/**
+	 * Tracks a table's scroll position and dimensions.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {HTMLTableElement} table The table inside a scroll wrapper.
+	 *
+	 * @return {void}
+	 */
+	function observeTableOverflow( table ) {
+		const wrapper = table.parentElement;
+		const tabIndex = wrapper.getAttribute( 'tabindex' );
+
+		/**
+		 * Updates the overflow indicators and the wrapper's place in the Tab order.
+		 *
+		 * @since 7.3.0
+		 *
+		 * @return {void}
+		 */
+		function update() {
+			const style = window.getComputedStyle( wrapper );
+			const isRTL = style.direction === 'rtl';
+			const scrollLeft = isRTL ? -wrapper.scrollLeft : wrapper.scrollLeft;
+			const maxScroll = Math.max( 0, wrapper.scrollWidth - wrapper.clientWidth );
+			const position = Math.min( maxScroll, Math.max( 0, scrollLeft ) );
+
+			// Skip non-scrolling wrappers without moving focus if the wrapper is already focused.
+			wrapper.tabIndex = maxScroll > 0 &&
+				( style.overflowX === 'auto' || style.overflowX === 'scroll' ) ? 0 : -1;
+
+			// Allow for fractional scroll positions at either end of the table.
+			wrapper.classList.toggle( 'has-scroll-overflow-start', position > 1 );
+			wrapper.classList.toggle( 'has-scroll-overflow-end', maxScroll - position > 1 );
+		}
+
+		const observer = new window.ResizeObserver( update );
+		observer.observe( wrapper );
+		observer.observe( table );
+		wrapper.addEventListener( 'scroll', update, { passive: true } );
+		update();
+
+		tables.set( table, {
+			wrapper,
+
+			/**
+			 * Releases overflow tracking and restores the wrapper's original Tab order.
+			 *
+			 * @since 7.3.0
+			 *
+			 * @return {void}
+			 */
+			cleanup: () => {
+				observer.disconnect();
+				wrapper.removeEventListener( 'scroll', update );
+				wrapper.classList.remove( 'has-scroll-overflow-start', 'has-scroll-overflow-end' );
+				if ( tabIndex === null ) {
+					wrapper.removeAttribute( 'tabindex' );
+				} else {
+					wrapper.setAttribute( 'tabindex', tabIndex );
+				}
+			},
+		} );
+	}
+
+	/**
+	 * Initializes added tables and releases observers for removed tables.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return {void}
+	 */
+	function refreshTables() {
+		tables.forEach( ( state, table ) => {
+			if ( ! content.contains( table ) || table.parentElement !== state.wrapper ) {
+				state.cleanup();
+				tables.delete( table );
+			}
+		} );
+
+		content.querySelectorAll( '.wp-list-table-scroll > .wp-list-table' )
+			.forEach( ( table ) => {
+				if ( ! tables.has( table ) ) {
+					observeTableOverflow( table );
+				}
+			} );
+	}
+
+	refreshTables();
+
+	// Plugins live search replaces the table and its wrapper.
+	const observer = new window.MutationObserver( refreshTables );
+	observer.observe( content, { childList: true, subtree: true } );
+}() );
 
 /**
  * Freeze animated plugin icons when reduced motion is enabled.

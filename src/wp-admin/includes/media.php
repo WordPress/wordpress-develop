@@ -1237,6 +1237,8 @@ function image_align_input_fields( $post, $checked = '' ) {
  * @param WP_Post     $post
  * @param bool|string $check
  * @return array<string, string> An array of data for the image size input fields.
+ *
+ * @phpstan-return array{label: string, input: 'html', html: string}
  */
 function image_size_input_fields( $post, $check = '' ) {
 	/**
@@ -1937,6 +1939,8 @@ function get_media_item( $attachment_id, $args = null ) {
  * @param int   $attachment_id
  * @param array $args
  * @return array<string, string> An array containing the media item and its metadata.
+ *
+ * @phpstan-return array{item: string, meta: string}
  */
 function get_compat_media_markup( $attachment_id, $args = null ) {
 	$post = get_post( $attachment_id );
@@ -3437,9 +3441,9 @@ function attachment_submitbox_metadata() {
 	?>
 	<div class="misc-pub-section misc-pub-uploadedby word-wrap-break-word">
 		<?php if ( $uploaded_by_link ) { ?>
-			<?php _e( 'Uploaded by:' ); ?> <a href="<?php echo $uploaded_by_link; ?>"><strong><?php echo $uploaded_by_name; ?></strong></a>
+			<?php _e( 'Uploaded by:' ); ?> <a href="<?php echo esc_url( $uploaded_by_link ); ?>"><strong><?php echo esc_html( $uploaded_by_name ); ?></strong></a>
 		<?php } else { ?>
-			<?php _e( 'Uploaded by:' ); ?> <strong><?php echo $uploaded_by_name; ?></strong>
+			<?php _e( 'Uploaded by:' ); ?> <strong><?php echo esc_html( $uploaded_by_name ); ?></strong>
 		<?php } ?>
 	</div>
 
@@ -3452,9 +3456,9 @@ function attachment_submitbox_metadata() {
 			?>
 			<div class="misc-pub-section misc-pub-uploadedto">
 				<?php if ( $uploaded_to_link ) { ?>
-					<?php _e( 'Uploaded to:' ); ?> <a href="<?php echo $uploaded_to_link; ?>"><strong><?php echo $uploaded_to_title; ?></strong></a>
+					<?php _e( 'Uploaded to:' ); ?> <a href="<?php echo esc_url( $uploaded_to_link ); ?>"><strong><?php echo esc_html( $uploaded_to_title ); ?></strong></a>
 				<?php } else { ?>
-					<?php _e( 'Uploaded to:' ); ?> <strong><?php echo $uploaded_to_title; ?></strong>
+					<?php _e( 'Uploaded to:' ); ?> <strong><?php echo esc_html( $uploaded_to_title ); ?></strong>
 				<?php } ?>
 			</div>
 			<?php
