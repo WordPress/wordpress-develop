@@ -6824,6 +6824,74 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
+	 * A reaction whose emoji the site stopped offering still shows in the
+	 * summary, so its author can find and remove it.
+	 *
+	 * @ticket 66276
+	 */
+	public function test_reaction_summary_keeps_reactions_filtered_out_of_the_emoji_list(): void {
+		list( $post_id, $note_id ) = $this->create_editor_note();
+
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_type'     => 'reaction',
+				'comment_parent'   => $note_id,
+				'comment_approved' => 1,
+				'user_id'          => self::$subscriber_id,
+				'comment_content'  => self::HEART_REACTION_KEY,
+			)
+		);
+
+		add_filter( 'wp_note_reaction_emojis', '__return_empty_array' );
+
+		$summary = $this->get_reaction_summary( $note_id );
+
+		$this->assertArrayHasKey( self::HEART_REACTION_KEY, $summary );
+		$this->assertSame( 1, $summary[ self::HEART_REACTION_KEY ]['count'] );
+	}
+
+	/**
+	 * Keys not in their stored form are not summarized.
+	 *
+	 * @ticket 66276
+	 *
+	 * @dataProvider data_reaction_summary_ignores_keys_not_in_stored_form
+	 *
+	 * @param string $key Reaction content.
+	 */
+	public function test_reaction_summary_ignores_keys_not_in_stored_form( string $key ): void {
+		list( $post_id, $note_id ) = $this->create_editor_note();
+
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_type'     => 'reaction',
+				'comment_parent'   => $note_id,
+				'comment_approved' => 1,
+				'user_id'          => self::$subscriber_id,
+				'comment_content'  => $key,
+			)
+		);
+
+		$this->assertSame( array(), $this->get_reaction_summary( $note_id ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string }>
+	 */
+	public static function data_reaction_summary_ignores_keys_not_in_stored_form(): array {
+		return array(
+			'uppercase'          => array( '1F44D' ),
+			'variation selector' => array( '2764-fe0f' ),
+			'unpadded'           => array( 'a9' ),
+			'surrogate'          => array( 'd800' ),
+		);
+	}
+
+	/**
 	 * Rows that strip to the same key are counted together rather than the
 	 * last one overwriting the others.
 	 *
