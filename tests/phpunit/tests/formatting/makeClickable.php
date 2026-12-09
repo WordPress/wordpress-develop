@@ -530,6 +530,7 @@ class Tests_Formatting_MakeClickable extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 23050
 	 * @ticket 23922
 	 *
 	 * @dataProvider data_does_not_nest_links_when_url_ends_in_punctuation
@@ -547,10 +548,12 @@ class Tests_Formatting_MakeClickable extends WP_UnitTestCase {
 	 */
 	public function data_does_not_nest_links_when_url_ends_in_punctuation() {
 		return array(
-			'trailing colon in fragment' => array( '<a href="http://en.wikipedia.org/wiki/URI_scheme#tel:">http://en.wikipedia.org/wiki/URI_scheme#tel:</a>' ),
-			'trailing period'            => array( '<a href="http://example.com/">http://example.com/.</a>' ),
-			'trailing text after URL'    => array( '<a href="http://example.com/">http://example.com/ is here</a>' ),
-			'colon inside fragment'      => array( '<a href="http://example.com/#comment:2">http://example.com/#comment:2</a>' ),
+			'trailing colon in fragment'  => array( '<a href="http://en.wikipedia.org/wiki/URI_scheme#tel:">http://en.wikipedia.org/wiki/URI_scheme#tel:</a>' ),
+			'trailing period'             => array( '<a href="http://example.com/">http://example.com/.</a>' ),
+			'trailing text after URL'     => array( '<a href="http://example.com/">http://example.com/ is here</a>' ),
+			'colon inside fragment'       => array( '<a href="http://example.com/#comment:2">http://example.com/#comment:2</a>' ),
+			'url and words, ticket 23050' => array( 'Hey! <a href="http://wordpress.org">http://wordpress.org is awesome</a> in case you didn\'t know!' ),
+			'url inside nested markup'    => array( '<a href="http://example.com/"><strong>http://example.com/</strong>: home</a>' ),
 		);
 	}
 }
