@@ -9,7 +9,7 @@
  * @group blocks
  * @group block-bindings
  */
-class Block_Bindings_Register_Test extends WP_UnitTestCase {
+class Block_Bindings_SourceRegistration_Test extends WP_UnitTestCase {
 
 	public static $test_source_name       = 'test/source';
 	public static $test_source_properties = array();
