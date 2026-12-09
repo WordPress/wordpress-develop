@@ -1,6 +1,6 @@
 <?php
 
-namespace WordPress\Tests\WP_Includes\Functions;
+namespace WordPress\Tests\wp_includes\functions;
 
 use WP_UnitTestCase;
 
@@ -117,8 +117,8 @@ class WpGetUpdatePhpUrlTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_wp_get_update_php_url_empty_fallbacks().
 	 *
-	 * @return array<string, array{
-	 * @return array<string, array{ 0: string|null|false }>
+	 * @return array<string, array{0: string|null|false}>
+	 */
 	public static function data_wp_get_update_php_url_empty_fallbacks(): array {
 		return array(
 			'empty string' => array( '' ),
