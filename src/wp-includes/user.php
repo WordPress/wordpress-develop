@@ -3710,12 +3710,17 @@ function register_new_user( $user_login, $user_email ) {
  * @since 4.6.0 Converted the `$notify` parameter to accept 'user' for sending
  *              notifications only to the user created.
  *
- * @param int    $user_id ID of the newly created user.
- * @param string $notify  Optional. Type of notification that should happen. Accepts 'admin'
- *                        or an empty string (admin only), 'user', or 'both' (admin and user).
- *                        Default 'both'.
+ * @param int|WP_Error $user_id ID of the newly created user, or a WP_Error if the user
+ *                              could not be created, in which case nothing is sent.
+ * @param string       $notify  Optional. Type of notification that should happen. Accepts 'admin'
+ *                              or an empty string (admin only), 'user', or 'both' (admin and user).
+ *                              Default 'both'.
  */
 function wp_send_new_user_notifications( $user_id, $notify = 'both' ) {
+	if ( is_wp_error( $user_id ) ) {
+		return;
+	}
+
 	wp_new_user_notification( $user_id, null, $notify );
 }
 
