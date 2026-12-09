@@ -1160,7 +1160,7 @@ final class WP_Abilities_Content {
 		 * Checked before wp_trash_post() is called: without a Trash, it deletes the post
 		 * permanently instead.
 		 */
-		$can_trash = EMPTY_TRASH_DAYS > 0 && ( 'attachment' !== $post->post_type || MEDIA_TRASH );
+		$can_trash = EMPTY_TRASH_DAYS > 0;
 		if ( ! $can_trash ) {
 			return new WP_Error(
 				'content_trash_not_supported',

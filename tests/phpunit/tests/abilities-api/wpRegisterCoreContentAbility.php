@@ -830,7 +830,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 		$this->assertTrue( get_post_type_object( 'attachment' )->show_in_abilities, 'The attachment post type should have show_in_abilities on.' );
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability = wp_get_ability( 'core/content-query' );
 		$enum    = $ability->get_input_schema()['properties']['where']['properties']['type']['enum'];
