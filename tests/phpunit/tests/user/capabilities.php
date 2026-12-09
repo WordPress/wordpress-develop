@@ -2143,8 +2143,12 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	 * @expectedDeprecated WP_Roles::reinit
 	 */
 	public function test_wp_roles_reinit_deprecated() {
-		$wp_roles = new WP_Roles();
+		$wp_roles        = new WP_Roles();
+		$wp_roles->roles = array();
+
 		$wp_roles->reinit();
+
+		$this->assertArrayHasKey( 'administrator', $wp_roles->roles, 'The roles should be loaded again.' );
 	}
 
 	/**
