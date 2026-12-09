@@ -2604,9 +2604,13 @@ function wp_insert_user( $userdata ) {
 		if ( $user_email !== $old_user_data->user_email || $user_pass !== $old_user_data->user_pass ) {
 			$data['user_activation_key'] = '';
 		}
-		$wpdb->update( $wpdb->users, $data, array( 'ID' => $user_id ) );
+		if ( false === $wpdb->update( $wpdb->users, $data, array( 'ID' => $user_id ) ) ) {
+			return new WP_Error( 'db_update_error', __( 'Could not update user in the database.' ), $wpdb->last_error );
+		}
 	} else {
-		$wpdb->insert( $wpdb->users, $data );
+		if ( false === $wpdb->insert( $wpdb->users, $data ) ) {
+			return new WP_Error( 'db_insert_error', __( 'Could not insert user into the database.' ), $wpdb->last_error );
+		}
 		$user_id = (int) $wpdb->insert_id;
 	}
 
