@@ -1,5 +1,7 @@
 <?php
 
+require_once DIR_TESTROOT . '/includes/class-wp-test-stream.php';
+
 /**
  * @group pomo
  */
@@ -409,5 +411,92 @@ msgstr[2] "бабаяга"',
 		);
 	}
 
-	// TODO: Add tests for bad files.
+	/**
+	 * Tests that exporting to a stream reports success when all data is written.
+	 *
+	 * @ticket 66974
+	 *
+	 * @covers PO::export_to_file
+	 */
+	public function test_export_to_file_should_return_true_when_stream_write_succeeds() {
+		$po     = $this->get_po_for_export();
+		$actual = $this->export_po_to_stream( $po, 'WP_Test_Stream' );
+
+		$this->assertTrue( $actual['result'], 'The export should succeed.' );
+		$this->assertSame( $po->export(), $actual['contents'], 'The stream contents should match the exported PO data.' );
+	}
+
+	/**
+	 * Tests that an incomplete stream write is reported as a failure.
+	 *
+	 * @ticket 66974
+	 *
+	 * @covers PO::export_to_file
+	 */
+	public function test_export_to_file_should_return_false_when_stream_write_is_short() {
+		$po     = $this->get_po_for_export();
+		$actual = $this->export_po_to_stream( $po, 'WP_Test_Stream_PO_Short_Write' );
+
+		$this->assertFalse( $actual['result'], 'The export should fail.' );
+		$this->assertNotSame( $po->export(), $actual['contents'], 'The stream should not have accepted all of the PO data.' );
+	}
+
+	/**
+	 * Creates a PO object with entries to export.
+	 *
+	 * @return PO The PO object.
+	 */
+	private function get_po_for_export() {
+		$po = new PO();
+		$po->set_header( 'Project-Id-Version', 'WordPress' );
+		$po->add_entry(
+			array(
+				'singular'     => 'baba',
+				'translations' => array( 'dyado' ),
+			)
+		);
+
+		return $po;
+	}
+
+	/**
+	 * Exports a PO object to a file handled by a stream wrapper.
+	 *
+	 * @param PO     $po            The PO object to export.
+	 * @param string $wrapper_class The stream wrapper class.
+	 * @return array The result and the contents accepted by the stream.
+	 */
+	private function export_po_to_stream( $po, $wrapper_class ) {
+		$protocol = 'wptestpo';
+
+		stream_wrapper_register( $protocol, $wrapper_class );
+		WP_Test_Stream::$data = array();
+
+		try {
+			$result = $po->export_to_file( $protocol . '://PO/export.po' );
+
+			return array(
+				'result'   => $result,
+				'contents' => WP_Test_Stream::$data['PO']['/export.po'] ?? '',
+			);
+		} finally {
+			stream_wrapper_unregister( $protocol );
+			WP_Test_Stream::$data = array();
+		}
+	}
+}
+
+/**
+ * A stream wrapper that only accepts the first bytes of the PO data.
+ */
+class WP_Test_Stream_PO_Short_Write extends WP_Test_Stream {
+	public function stream_write( $data ) {
+		$accepted = max( 0, 10 - $this->position );
+
+		if ( 0 === $accepted ) {
+			return 0;
+		}
+
+		return parent::stream_write( substr( $data, 0, $accepted ) );
+	}
 }
