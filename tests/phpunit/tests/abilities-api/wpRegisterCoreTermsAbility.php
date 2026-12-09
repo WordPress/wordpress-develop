@@ -1710,6 +1710,60 @@ class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_
 	}
 
 	/**
+	 * Returns queries with a page number whose offset is too large for an integer.
+	 *
+	 * @return array<string, array{where: array<string, mixed>, page: int, per_page: int}> The cases.
+	 */
+	public static function data_pages_with_an_offset_too_large_for_an_integer(): array {
+		$used_categories = array(
+			'taxonomy'   => 'category',
+			'hide_empty' => true,
+		);
+
+		return array(
+			'used categories, smallest page that overflows' => array( $used_categories, 4611686018427387905, 2 ),
+			'used categories, largest integer'             => array( $used_categories, PHP_INT_MAX, 100 ),
+			'every category, smallest page that overflows' => array( array( 'taxonomy' => 'category' ), 4611686018427387905, 2 ),
+			'every tag, largest integer'                   => array( array( 'taxonomy' => 'post_tag' ), PHP_INT_MAX, 100 ),
+		);
+	}
+
+	/**
+	 * A page whose offset is too large for an integer is a page beyond the last one.
+	 *
+	 * @ticket 66743
+	 * @dataProvider data_pages_with_an_offset_too_large_for_an_integer
+	 *
+	 * @param array<string, mixed> $where    The filters.
+	 * @param int                  $page     The page number.
+	 * @param int                  $per_page The page size.
+	 */
+	public function test_page_with_an_offset_too_large_for_an_integer_is_an_error( array $where, int $page, int $per_page ): void {
+		self::factory()->post->create(
+			array(
+				'post_status'   => 'publish',
+				'post_category' => array( self::$term_ids['roadmap'] ),
+			)
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$result = $this->run_rejected(
+			array(
+				'where'      => $where,
+				'pagination' => array(
+					'page'     => $page,
+					'per_page' => $per_page,
+				),
+			),
+			"Page {$page}"
+		);
+
+		$this->assert_error( $result, 'terms_invalid_page_number', 404, 'The page number requested is larger than the number of pages available.', "Page {$page}" );
+	}
+
+	/**
 	 * Filters that match nothing give an empty list and zero totals, on any page.
 	 *
 	 * @ticket 66743
