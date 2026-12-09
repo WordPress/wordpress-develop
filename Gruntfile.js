@@ -1530,27 +1530,11 @@ module.exports = function(grunt) {
 				expand: true,
 				cwd: SOURCE_DIR,
 				src: [
-					'wp-{admin,includes}/images/**/*.{png,jpg,gif,jpeg}',
-					'wp-content/themes/**/*.{png,jpg,gif,jpeg}',
-					'wp-includes/js/tinymce/skins/wordpress/images/*.{png,jpg,gif,jpeg}'
+					'wp-{admin,includes}/images/**/*.{png,jpg,gif,jpeg,webp}',
+					'wp-content/themes/**/*.{png,jpg,gif,jpeg,webp}',
+					'wp-includes/js/tinymce/skins/wordpress/images/*.{png,jpg,gif,jpeg,webp}'
 				],
 				dest: SOURCE_DIR
-			}
-		},
-		cwebp: {
-			dynamic: {
-				options: {
-					q: 80
-				},
-				files: [{
-					expand: true,
-					cwd: SOURCE_DIR,
-					src: [
-						'wp-{admin,includes}/images/**/*.webp',
-						'wp-content/themes/**/*.webp'
-					],
-					dest: SOURCE_DIR
-				}],
 			}
 		},
 		replace: {
@@ -1892,7 +1876,7 @@ module.exports = function(grunt) {
 		grunt.task.run( '_' + this.nameArgs );
 	} );
 
-	grunt.registerMultiTask( 'imagemin', 'Losslessly optimizes PNG, JPEG and GIF images.', require( './tools/imagemin/task.js' )( grunt ) );
+	grunt.registerMultiTask( 'imagemin', 'Losslessly optimizes PNG, JPEG, GIF and WebP images.', require( './tools/imagemin/task.js' )( grunt ) );
 
 	grunt.registerTask( 'precommit:image', 'Optimizes core images in preparation for a commit.', [
 		'imagemin:core'
