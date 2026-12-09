@@ -18,8 +18,7 @@ class Formatting_Iso8601TimezoneToOffset_Test extends WP_UnitTestCase {
 	 * @param int|float $expected Offset in seconds.
 	 */
 	public function test_iso8601_timezone_to_offset( $timezone, $expected ) {
-		// Function is documented to return int|float; compare numerically.
-		$this->assertEquals( $expected, iso8601_timezone_to_offset( $timezone ) );
+		$this->assertSame( $expected, iso8601_timezone_to_offset( $timezone ) );
 	}
 
 	/**
@@ -31,10 +30,10 @@ class Formatting_Iso8601TimezoneToOffset_Test extends WP_UnitTestCase {
 		return array(
 			'Zulu / UTC'           => array( 'Z', 0 ),
 			'zero offset'          => array( '+0000', 0 ),
-			'positive half hour'   => array( '+0030', 0.5 * HOUR_IN_SECONDS ),
-			'positive hours mins'  => array( '+0530', 5.5 * HOUR_IN_SECONDS ),
-			'negative whole hours' => array( '-0800', -8 * HOUR_IN_SECONDS ),
-			'negative hours mins'  => array( '-0530', -5.5 * HOUR_IN_SECONDS ),
+			'positive half hour'   => array( '+0030', 1800.0 ),
+			'positive hours mins'  => array( '+0530', 19800.0 ),
+			'negative whole hours' => array( '-0800', -28800 ),
+			'negative hours mins'  => array( '-0530', -19800.0 ),
 		);
 	}
 }
