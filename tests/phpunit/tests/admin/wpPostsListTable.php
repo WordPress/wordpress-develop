@@ -310,7 +310,7 @@ class Tests_Admin_wpPostsListTable extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public function data_search_hierarchical_display_is_flat() {
+	public static function data_search_hierarchical_display_is_flat() {
 		return array(
 			'children keep their result order before their parent' => array(
 				'posts'    => array( 'child_1_1', 'top_1', 'child_1_2' ),
