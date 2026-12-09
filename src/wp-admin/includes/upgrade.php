@@ -587,8 +587,9 @@ if ( ! function_exists( 'wp_new_blog_notification' ) ) :
 		$login_url = wp_login_url();
 
 		$message = sprintf(
-			/* translators: New site notification email. 1: New site URL, 2: User login, 3: User password or password reset link, 4: Login URL. */
-			__(
+			/* translators: New site notification email. 1: New site URL, 2: User login, 3: User password or password reset link, 4: Login URL. Do not use HTML entities (&nbsp;, etc.) in this string; it is used in a plain-text email. */
+			WP_HTML_Decoder::decode_text_node(
+				__(
 				'Your new WordPress site has been successfully set up at:
 
 %1$s
@@ -604,6 +605,7 @@ We hope you enjoy your new site. Thanks!
 --The WordPress Team
 https://wordpress.org/
 '
+				)
 			),
 			$blog_url,
 			$name,
@@ -613,7 +615,8 @@ https://wordpress.org/
 
 		$installed_email = array(
 			'to'      => $email,
-			'subject' => __( 'New WordPress Site' ),
+			/* translators: Do not use HTML entities (&nbsp;, etc.) in this string; it is used in a plain-text email. */
+			'subject' => WP_HTML_Decoder::decode_text_node( __( 'New WordPress Site' ) ),
 			'message' => $message,
 			'headers' => '',
 		);
