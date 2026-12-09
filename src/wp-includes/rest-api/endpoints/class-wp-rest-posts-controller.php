@@ -1392,12 +1392,11 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 
 		// Author.
 		if ( ! empty( $schema['properties']['author'] ) && ! empty( $request['author'] ) ) {
-			$post_author = (int) $request['author'];
+			$post_author    = (int) $request['author'];
+			$current_author = isset( $existing_post ) ? (int) $existing_post->post_author : 0;
 
-			if ( get_current_user_id() !== $post_author ) {
-				$user_obj = get_userdata( $post_author );
-
-				if ( ! $user_obj ) {
+			if ( get_current_user_id() !== $post_author && $current_author !== $post_author ) {
+				if ( ! is_user_member_of_blog( $post_author ) ) {
 					return new WP_Error(
 						'rest_invalid_author',
 						__( 'Invalid author ID.' ),
@@ -3017,6 +3016,7 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 	 * @since 4.7.0
 	 * @since 5.4.0 The `tax_relation` query parameter was added.
 	 * @since 5.7.0 The `modified_after` and `modified_before` query parameters were added.
+	 * @since 7.3.0 The `excerpt_length` query parameter was added.
 	 *
 	 * @return array Collection parameters.
 	 */
@@ -3207,6 +3207,14 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 					'enum' => array_values( get_post_format_slugs() ),
 					'type' => 'string',
 				),
+			);
+		}
+
+		$schema = $this->get_item_schema();
+		if ( isset( $schema['properties']['excerpt'] ) ) {
+			$query_params['excerpt_length'] = array(
+				'description' => __( 'Override the default excerpt length.' ),
+				'type'        => 'integer',
 			);
 		}
 
