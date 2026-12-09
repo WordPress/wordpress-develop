@@ -15,7 +15,7 @@ declare( strict_types = 1 );
  * Registers the read-only `core/content-query` ability, which queries the readable posts of a
  * post type exposed to abilities via `show_in_abilities`, filtered by any of post IDs, slugs,
  * status, author, and parent. Raw fields are only returned for posts the current user can
- * edit.
+ * edit, and the author's name and slug only for authors the current user may see.
  *
  * Unlike the core abilities registered directly in wp_register_core_abilities() as
  * self-contained closures, the content ability lives in a dedicated class because
@@ -91,6 +91,14 @@ final class WP_Abilities_Content {
 	 * @var list<string>
 	 */
 	private const LOOP_GLOBALS = array( 'post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages' );
+
+	/**
+	 * Whether each author seen in the current query has posts the current user may read.
+	 *
+	 * @since 7.2.0
+	 * @var array<int, bool>
+	 */
+	private $visible_authors = array();
 
 	/**
 	 * Registers all content abilities.
@@ -274,13 +282,10 @@ final class WP_Abilities_Content {
 	 * @return bool True if the requested statuses may be queried.
 	 */
 	private function can_query_statuses( array $where, WP_Post_Type $post_type_object ): bool {
-		foreach ( $this->get_requested_statuses( $where ) as $status ) {
-			if ( ! $this->can_query_status( $status, $post_type_object ) ) {
-				return false;
-			}
-		}
-
-		return true;
+		return array_all(
+			$this->get_requested_statuses( $where ),
+			fn( $status ) => $this->can_query_status( $status, $post_type_object )
+		);
 	}
 
 	/**
@@ -298,7 +303,22 @@ final class WP_Abilities_Content {
 	 * @return bool True if the status may be queried.
 	 */
 	private function can_query_status( string $status, WP_Post_Type $post_type_object ): bool {
-		return in_array( $status, array( 'publish', 'private' ), true ) || is_post_status_viewable( $status ) || current_user_can( $post_type_object->cap->edit_posts );
+		return in_array( $status, array( 'publish', 'private' ), true ) || is_post_status_viewable( $status ) || $this->current_user_can_for_post_type( $post_type_object, 'edit_posts' );
+	}
+
+	/**
+	 * Checks whether the current user has a capability of a post type, such as `edit_posts`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post_Type $post_type_object The post type.
+	 * @param string       $capability       The name of the capability in the post type's `cap` object.
+	 * @return bool Whether the current user has the capability.
+	 */
+	private function current_user_can_for_post_type( WP_Post_Type $post_type_object, string $capability ): bool {
+		$cap = $post_type_object->cap->$capability ?? null;
+
+		return is_string( $cap ) && current_user_can( $cap );
 	}
 
 	/**
@@ -396,6 +416,9 @@ final class WP_Abilities_Content {
 	private function execute_content_query( $input = array() ) {
 		$input  = rest_sanitize_object( $input );
 		$fields = $this->normalize_fields( $input );
+
+		// The author visibility memo is per query; see get_visible_author().
+		$this->visible_authors = array();
 
 		/*
 		 * A `where` that is not an object cannot be honored. Reject it rather than reading it
@@ -506,10 +529,13 @@ final class WP_Abilities_Content {
 				/*
 				 * The slug is looked up as given, like the `slug` of the users endpoint: the
 				 * collation of the users table decides whether the case matters. A slug that
-				 * names no user, or names another user than `id`, matches no post, as a post
-				 * must match every given filter.
+				 * names no user, or a user the current user may not see, or names another user
+				 * than `id`, matches no post, as a post must match every given filter. The
+				 * visibility rule is the one the `author` field follows, so a slug the field
+				 * withholds cannot be confirmed through the filter.
 				 */
 				$user = get_user_by( 'slug', $author_filter['slug'] );
+				$user = $user ? $this->get_visible_author( $user->ID ) : null;
 				if ( ! $user || ( null !== $author_id && $user->ID !== $author_id ) ) {
 					$author_id = false;
 				} else {
@@ -595,7 +621,7 @@ final class WP_Abilities_Content {
 			'post_status'            => $this->normalize_statuses( $statuses, $post_type_object, $lists_posts ),
 			'posts_per_page'         => $per_page,
 			'paged'                  => $page,
-			'perm'                   => current_user_can( $post_type_object->cap->read_private_posts ) ? '' : 'readable',
+			'perm'                   => $this->current_user_can_for_post_type( $post_type_object, 'read_private_posts' ) ? '' : 'readable',
 			'ignore_sticky_posts'    => true,
 			'update_post_meta_cache' => $prime_post_caches,
 			'update_post_term_cache' => $prime_post_caches,
@@ -618,10 +644,10 @@ final class WP_Abilities_Content {
 		}
 
 		/*
-		 * A slug that names no user, or an ID and a slug that name different users, match no
-		 * post, like IDs and slugs that name no post, rather than failing the query. An `id` is
-		 * not looked up: the query matches the stored author ID, so the posts of a deleted user
-		 * still match it.
+		 * A slug that names no user or a user the current user may not see, or an ID and a slug
+		 * that name different users, match no post, like IDs and slugs that name no post, rather
+		 * than failing the query. An `id` is not looked up: the query matches the stored author
+		 * ID, so the posts of a deleted user still match it.
 		 */
 		if ( false === $author_id ) {
 			return $this->prepare_output( array(), 0, 0 );
@@ -635,8 +661,8 @@ final class WP_Abilities_Content {
 		 * does, since query filters such as `pre_get_posts` callbacks can change it. Without
 		 * paging, the query returns every post on one page.
 		 */
-		$query_per_page = (int) $query->get( 'posts_per_page' );
-		if ( $query->get( 'nopaging' ) || $query_per_page < 1 ) {
+		$query_per_page = $query->get( 'posts_per_page' );
+		if ( $query->get( 'nopaging' ) || ! is_int( $query_per_page ) || $query_per_page < 1 ) {
 			$total_pages = $total > 0 ? 1 : 0;
 		} else {
 			$total_pages = (int) ceil( $total / $query_per_page );
@@ -657,17 +683,18 @@ final class WP_Abilities_Content {
 		 * inherited read permissions read the parent, and format_post() sets up every post
 		 * with setup_postdata(), which reads the author.
 		 */
-		update_post_parent_caches( $query->posts );
-		update_post_author_caches( $query->posts );
+		$query_posts = array_filter( $query->posts ?? array(), static fn( $post ): bool => $post instanceof WP_Post );
+		update_post_parent_caches( $query_posts );
+		update_post_author_caches( $query_posts );
 
 		$posts = array();
-		foreach ( $query->posts as $post ) {
+		foreach ( $query_posts as $post ) {
 			/*
 			 * Skip posts of other post types, which query filters can add, such as a
 			 * `pre_get_posts` callback that adds post types to the blog home without an
 			 * is_main_query() check.
 			 */
-			if ( ! $post instanceof WP_Post || $post_type !== $post->post_type ) {
+			if ( $post_type !== $post->post_type ) {
 				continue;
 			}
 			if ( ! $this->check_read_permission( $post ) ) {
@@ -776,13 +803,10 @@ final class WP_Abilities_Content {
 	 * @return bool True when post meta and term caches should be primed.
 	 */
 	private function should_prime_post_caches( array $fields ): bool {
-		foreach ( self::CACHE_PRIMING_FIELDS as $field ) {
-			if ( $this->is_field_requested( $field, $fields ) ) {
-				return true;
-			}
-		}
-
-		return false;
+		return array_any(
+			self::CACHE_PRIMING_FIELDS,
+			fn( $field ) => $this->is_field_requested( $field, $fields )
+		);
 	}
 
 	/**
@@ -960,7 +984,7 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.2.0
 	 *
-	 * @return array<string, mixed> Post field definitions.
+	 * @return array<string, array<string, mixed>> Post field definitions.
 	 */
 	private function get_post_properties(): array {
 		return array(
@@ -980,12 +1004,12 @@ final class WP_Abilities_Content {
 				'type'                 => 'object',
 				'additionalProperties' => false,
 				'properties'           => array(
-					'local' => array(
+					'site' => array(
 						'type'        => array( 'string', 'null' ),
 						'format'      => 'date-time',
 						'description' => __( "The publication date, in ISO 8601 format using the site's timezone. Null when the date cannot be resolved." ),
 					),
-					'gmt'   => array(
+					'gmt'  => array(
 						'type'        => array( 'string', 'null' ),
 						'format'      => 'date-time',
 						'description' => __( 'The publication date, in ISO 8601 format as GMT. Null when the date cannot be resolved.' ),
@@ -997,12 +1021,12 @@ final class WP_Abilities_Content {
 				'type'                 => 'object',
 				'additionalProperties' => false,
 				'properties'           => array(
-					'local' => array(
+					'site' => array(
 						'type'        => array( 'string', 'null' ),
 						'format'      => 'date-time',
 						'description' => __( "The last modified date, in ISO 8601 format using the site's timezone. Null when the date cannot be resolved." ),
 					),
-					'gmt'   => array(
+					'gmt'  => array(
 						'type'        => array( 'string', 'null' ),
 						'format'      => 'date-time',
 						'description' => __( 'The last modified date, in ISO 8601 format as GMT. Null when the date cannot be resolved.' ),
@@ -1016,6 +1040,7 @@ final class WP_Abilities_Content {
 			),
 			'link'     => array(
 				'type'        => 'string',
+				'format'      => 'uri',
 				'description' => __( 'The permalink URL.' ),
 			),
 			'title'    => array(
@@ -1081,11 +1106,11 @@ final class WP_Abilities_Content {
 					),
 					'name' => array(
 						'type'        => array( 'string', 'null' ),
-						'description' => __( "The author's display name, as the REST API users endpoint returns it in `name`. Null when the author no longer exists." ),
+						'description' => __( "The author's display name, as the REST API users endpoint returns it in `name`. Null when the author no longer exists or the current user may not see them." ),
 					),
 					'slug' => array(
 						'type'        => array( 'string', 'null' ),
-						'description' => __( "The author's user slug (nicename), as the REST API users endpoint returns it in `slug`, and as the `author.slug` filter takes it. Null when the author no longer exists." ),
+						'description' => __( "The author's user slug (nicename), as the REST API users endpoint returns it in `slug`, and as the `author.slug` filter takes it. Null when the author no longer exists or the current user may not see them." ),
 					),
 				),
 				'description'          => __( 'The post author. Present when the post type supports authors.' ),
@@ -1114,7 +1139,7 @@ final class WP_Abilities_Content {
 		foreach ( $this->get_post_properties() as $name => $schema ) {
 			$paths[] = $name;
 
-			foreach ( array_keys( $schema['properties'] ?? array() ) as $sub_field ) {
+			foreach ( array_keys( (array) ( $schema['properties'] ?? array() ) ) as $sub_field ) {
 				$paths[] = "{$name}.{$sub_field}";
 			}
 		}
@@ -1225,7 +1250,7 @@ final class WP_Abilities_Content {
 									'description' => __( "The author's user slug (nicename), as `author.slug` is returned and as the REST API users endpoint returns it in `slug`." ),
 								),
 							),
-							'description'          => __( 'Filter by the post author, given as the `id` or the `slug` the `author` field of a post returns. An `id` matches the author ID stored on the post, even when that user no longer exists. A `slug` that names no user, or an `id` and a `slug` that name different users, match no post. Only supported for post types that support authors.' ),
+							'description'          => __( 'Filter by the post author, given as the `id` or the `slug` the `author` field of a post returns. An `id` matches the author ID stored on the post, even when that user no longer exists. A `slug` that names no user or a user the current user may not see, as the `author` field reports them, or an `id` and a `slug` that name different users, match no post. Only supported for post types that support authors.' ),
 						),
 						'parent' => array(
 							'type'        => 'integer',
@@ -1325,6 +1350,42 @@ final class WP_Abilities_Content {
 	}
 
 	/**
+	 * Returns a user when the current user may see them as an author.
+	 *
+	 * The current user may see themselves, the users they can edit, every user when they can
+	 * list users, and otherwise the authors of posts they can read in a publicly viewable post
+	 * type exposed to abilities: this ability returns those posts with their author, so the
+	 * author is already in view. Which post types the REST API exposes plays no part. A user
+	 * the current user may not see is reported like a missing one.
+	 *
+	 * The `author` field and the `author` slug filter share this rule, so the filter never
+	 * confirms a slug the field withholds. The post count is kept per author for the query,
+	 * since count_user_posts() is not cached.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param int $user_id The user ID.
+	 * @return WP_User|null The user, or null when they no longer exist or may not be seen.
+	 */
+	private function get_visible_author( int $user_id ): ?WP_User {
+		$user = get_userdata( $user_id );
+		if ( ! $user ) {
+			return null;
+		}
+
+		if ( get_current_user_id() === $user_id || current_user_can( 'list_users' ) || current_user_can( 'edit_user', $user_id ) ) {
+			return $user;
+		}
+
+		if ( ! isset( $this->visible_authors[ $user_id ] ) ) {
+			$post_types                        = array_values( array_filter( get_post_types( array( 'show_in_abilities' => true ), 'names' ), 'is_post_type_viewable' ) );
+			$this->visible_authors[ $user_id ] = (int) count_user_posts( $user_id, $post_types ) > 0;
+		}
+
+		return $this->visible_authors[ $user_id ] ? $user : null;
+	}
+
+	/**
 	 * Formats a post into the ability output shape.
 	 *
 	 * As the REST posts controller does, the post is set up as the global post while its
@@ -1416,8 +1477,8 @@ final class WP_Abilities_Content {
 
 		foreach ( array( 'date', 'modified' ) as $field ) {
 			$dates = array();
-			if ( $this->is_field_requested( "{$field}.local", $fields ) ) {
-				$dates['local'] = $this->format_date( $post, $field, false );
+			if ( $this->is_field_requested( "{$field}.site", $fields ) ) {
+				$dates['site'] = $this->format_date( $post, $field, false );
 			}
 			if ( $this->is_field_requested( "{$field}.gmt", $fields ) ) {
 				$dates['gmt'] = $this->format_date( $post, $field, true );
@@ -1469,7 +1530,10 @@ final class WP_Abilities_Content {
 		}
 
 		if ( $this->is_field_requested( 'author', $fields ) && post_type_supports( $post_type, 'author' ) ) {
-			$user   = get_userdata( (int) $post->post_author );
+			$user = null;
+			if ( $this->is_field_requested( 'author.name', $fields ) || $this->is_field_requested( 'author.slug', $fields ) ) {
+				$user = $this->get_visible_author( (int) $post->post_author );
+			}
 			$author = array();
 			if ( $this->is_field_requested( 'author.id', $fields ) ) {
 				$author['id'] = (int) $post->post_author;
@@ -1503,7 +1567,7 @@ final class WP_Abilities_Content {
 	 * @since 7.2.0
 	 *
 	 * @param mixed $required Whether the post currently requires a password.
-	 * @param mixed $post     The post being checked; a WP_Post when invoked by the core filter.
+	 * @param mixed $post     The post being checked, or null if no post is found.
 	 * @return bool Whether the post still requires a password.
 	 */
 	private function allow_password_content( $required, $post ): bool {
@@ -1644,10 +1708,14 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.2.0
 	 *
+	 * @global array<string, positive-int> $wp_actions Stores the number of times each action was triggered.
+	 *
 	 * @param array<string, mixed> $previous_context The loop globals that get_post_context() returned.
 	 * @param bool                 $the_post_fired   Whether the `the_post` action had fired before the ability set up the post.
 	 */
 	private function restore_post_context( array $previous_context, bool $the_post_fired ): void {
+		global $wp_actions;
+
 		$previous_post = $previous_context['post'] ?? null;
 
 		/*
@@ -1687,7 +1755,7 @@ final class WP_Abilities_Content {
 			 * or a post was set, the count is left alone.
 			 */
 			if ( ! $previous_post instanceof WP_Post && ! $the_post_fired ) {
-				unset( $GLOBALS['wp_actions']['the_post'] );
+				unset( $wp_actions['the_post'] );
 			}
 		}
 	}
@@ -1722,7 +1790,7 @@ final class WP_Abilities_Content {
 		 */
 		$date = ( $gmt ? $datetime->setTimezone( new DateTimeZone( 'UTC' ) ) : $datetime )->format( 'c' );
 
-		return rest_parse_date( $date ) ? $date : null;
+		return false !== rest_parse_date( $date ) ? $date : null;
 	}
 
 	/**

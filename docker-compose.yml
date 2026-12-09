@@ -42,12 +42,20 @@ services:
     environment:
       LOCAL_PHP_XDEBUG: ${LOCAL_PHP_XDEBUG-false}
       XDEBUG_MODE: ${LOCAL_PHP_XDEBUG_MODE-develop,debug}
+      LOCAL_PHP_PCOV: ${LOCAL_PHP_PCOV-false}
       LOCAL_PHP_MEMCACHED: ${LOCAL_PHP_MEMCACHED-false}
       PHP_FPM_UID: ${PHP_FPM_UID-1000}
       PHP_FPM_GID: ${PHP_FPM_GID-1000}
       GITHUB_REF: ${GITHUB_REF-false}
       GITHUB_EVENT_NAME: ${GITHUB_EVENT_NAME-false}
       HOST_PATH: ${PWD-}/${LOCAL_DIR-src}
+      # Passed through for the live AI provider tests, and only when they are set.
+      WP_TESTS_AI_ANTHROPIC_API_KEY:
+      WP_TESTS_AI_GOOGLE_API_KEY:
+      WP_TESTS_AI_OPENAI_API_KEY:
+      WP_TESTS_AI_ANTHROPIC_MODEL:
+      WP_TESTS_AI_GOOGLE_MODEL:
+      WP_TESTS_AI_OPENAI_MODEL:
 
     volumes:
       - ./tools/local-env/php-config.ini:/usr/local/etc/php/conf.d/php-config.ini
@@ -118,6 +126,7 @@ services:
 
     environment:
       LOCAL_PHP_XDEBUG: ${LOCAL_PHP_XDEBUG-false}
+      LOCAL_PHP_PCOV: ${LOCAL_PHP_PCOV-false}
       LOCAL_PHP_MEMCACHED: ${LOCAL_PHP_MEMCACHED-false}
       PHP_FPM_UID: ${PHP_FPM_UID-1000}
       PHP_FPM_GID: ${PHP_FPM_GID-1000}
