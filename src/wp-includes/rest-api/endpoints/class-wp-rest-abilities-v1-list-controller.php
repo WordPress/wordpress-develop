@@ -138,6 +138,11 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 
 		if ( $page > 1 ) {
 			$prev_page = $page - 1;
+
+			if ( $prev_page > $max_pages ) {
+				$prev_page = $max_pages;
+			}
+
 			$prev_link = add_query_arg( 'page', $prev_page, $base );
 			$response->link_header( 'prev', $prev_link );
 		}

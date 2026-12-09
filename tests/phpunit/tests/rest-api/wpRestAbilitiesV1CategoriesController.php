@@ -360,7 +360,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 		$headers = $response->get_headers();
 		$this->assertSame( $first_page->get_headers()['X-WP-Total'], $headers['X-WP-Total'] );
 		$this->assertSame( $first_page->get_headers()['X-WP-TotalPages'], $headers['X-WP-TotalPages'] );
-		$this->assertStringContainsString( 'rel="prev"', $headers['Link'] );
+		$this->assertStringContainsString( 'page=' . $headers['X-WP-TotalPages'] . '>; rel="prev"', $headers['Link'] );
 		$this->assertStringNotContainsString( 'rel="next"', $headers['Link'] );
 	}
 
