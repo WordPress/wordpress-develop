@@ -2112,7 +2112,7 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 	 *
 	 * @return array[]
 	 */
-	public function data_get_items_non_finite_integer_parameter() {
+	public static function data_get_items_non_finite_integer_parameter() {
 		return array(
 			'page'   => array( 'page' ),
 			'offset' => array( 'offset' ),

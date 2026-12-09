@@ -45,7 +45,7 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public function data_non_finite_numbers() {
+	public static function data_non_finite_numbers() {
 		$data = array();
 
 		foreach ( array( 'integer', 'number' ) as $type ) {
