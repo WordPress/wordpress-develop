@@ -428,7 +428,8 @@ function get_the_category_rss( $type = null ) {
 		} elseif ( 'atom' === $type ) {
 			$the_list .= sprintf( '<category scheme="%1$s" term="%2$s" />', esc_attr( $atom_scheme ), esc_attr( $cat_name ) );
 		} else {
-			$the_list .= "\t\t<category><![CDATA[" . html_entity_decode( $cat_name, ENT_COMPAT, $blog_charset ) . "]]></category>\n";
+			$cat_name  = html_entity_decode( $cat_name, ENT_COMPAT, $blog_charset );
+			$the_list .= "\t\t<category><![CDATA[" . str_replace( ']]>', ']]]]><![CDATA[>', $cat_name ) . "]]></category>\n";
 		}
 	}
 
