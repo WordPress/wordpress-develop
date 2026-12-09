@@ -471,8 +471,16 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 
 		$data = $response->get_data();
 
-		$this->assertSameSets( array( 'id', 'status', 'title' ), array_keys( $data ), 'The created post should be returned in the chosen fields.' );
-		$this->assertSame( 'draft', $data['status'], 'The created post should be a draft.' );
+		$this->assertIsInt( $data['id'] ?? null, 'The created post should be returned with its ID.' );
+		$this->assertSameSetsWithIndex(
+			array(
+				'id'     => $data['id'],
+				'status' => 'draft',
+				'title'  => array( 'rendered' => 'Over the run route' ),
+			),
+			$data,
+			'The created draft should be returned in the chosen fields.'
+		);
 		$this->assertSame( 'Over the run route', get_post( $data['id'] )->post_title, 'The created post should be stored.' );
 	}
 

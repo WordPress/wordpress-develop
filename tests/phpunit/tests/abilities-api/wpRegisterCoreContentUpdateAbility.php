@@ -178,7 +178,10 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertIsArray( $result, 'The update should succeed.' );
 		$this->assertSame( $post_id, $result['id'] ?? null, 'The updated post should be returned with its ID.' );
 
-		return get_post( $post_id );
+		$post = get_post( $post_id );
+		$this->assertInstanceOf( WP_Post::class, $post, 'The updated post should be stored.' );
+
+		return $post;
 	}
 
 	/**
@@ -667,15 +670,18 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Returns attributes that a post type does not support.
+	 * Returns attributes that a post type does not support: the post, the attribute, the value,
+	 * and the expected error message.
 	 *
-	 * @return array<string, array{0: string, 1: string, 2: mixed}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: mixed, 3: string}> The cases.
 	 */
 	public static function data_unsupported_attributes(): array {
+		$no_parent = 'The parent attribute is only supported for hierarchical post types.';
+
 		return array(
-			'excerpt of a page'  => array( 'admin_page', 'excerpt', 'An excerpt' ),
-			'parent of a post'   => array( 'admin_post', 'parent', 1 ),
-			'parent 0 of a post' => array( 'admin_post', 'parent', 0 ),
+			'excerpt of a page'  => array( 'admin_page', 'excerpt', 'An excerpt', 'The excerpt attribute is only supported for post types that support the excerpt feature.' ),
+			'parent of a post'   => array( 'admin_post', 'parent', 1, $no_parent ),
+			'parent 0 of a post' => array( 'admin_post', 'parent', 0, $no_parent ),
 		);
 	}
 
@@ -688,15 +694,16 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * @param string $post      The post, as a fixture name.
 	 * @param string $attribute The attribute.
 	 * @param mixed  $value     The value.
+	 * @param string $message   The expected error message.
 	 */
-	public function test_unsupported_attribute_is_rejected( string $post, string $attribute, $value ): void {
+	public function test_unsupported_attribute_is_rejected( string $post, string $attribute, $value, string $message ): void {
 		$post_id = self::$post_ids[ $post ];
 
 		$this->login_as( 'administrator' );
 
 		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( $attribute => $value ) ), $post_id );
 
-		$this->assert_invalid_attribute( $result, $attribute, 'An unsupported attribute' );
+		$this->assert_invalid_attribute( $result, $attribute, 'An unsupported attribute', $message );
 	}
 
 	/**
