@@ -442,6 +442,7 @@ function get_http_origin() {
  * Retrieves list of allowed HTTP origins.
  *
  * @since 3.4.0
+ * @since 7.3.0 The insecure origin for the admin or home URL is only allowed when that URL does not use HTTPS.
  *
  * @return string[] Array of origin URLs.
  *
@@ -474,6 +475,7 @@ function get_allowed_http_origins() {
 	 * Changes the origin types allowed for HTTP requests.
 	 *
 	 * @since 3.4.0
+	 * @since 7.3.0 The insecure origin for the admin or home URL is only included when that URL does not use HTTPS.
 	 *
 	 * @param string[] $allowed_origins Array of allowed HTTP origins.
 	 *
