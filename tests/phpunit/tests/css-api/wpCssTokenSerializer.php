@@ -435,14 +435,17 @@ class Tests_CssApi_WpCssTokenSerializer extends WP_UnitTestCase {
 	 */
 	public static function data_open_blocks(): array {
 		return array(
-			'function'               => array( 'calc(1px', 'calc(1px)' ),
-			'nested blocks'          => array( 'a(b[c{d', 'a(b[c{d}])' ),
-			'closed block'           => array( '(a)', '(a)' ),
-			'mismatched closer'      => array( '(]', '(])' ),
-			'closer without a block' => array( ')', ')' ),
-			'brace'                  => array( '{', '{}' ),
-			'function with a string' => array( 'url("a"', 'url("a")' ),
-			'inner block closed'     => array( 'a((b)', 'a((b))' ),
+			'function'                                     => array( 'calc(1px', 'calc(1px)' ),
+			'nested blocks'                                => array( 'a(b[c{d', 'a(b[c{d}])' ),
+			'closed block'                                 => array( '(a)', '(a)' ),
+			'mismatched closer'                            => array( '(]', '(])' ),
+			'closer without a block'                       => array( ')', ')' ),
+			'brace'                                        => array( '{', '{}' ),
+			'function with a string'                       => array( 'url("a"', 'url("a")' ),
+			'inner block closed'                           => array( 'a((b)', 'a((b))' ),
+			'closer inside a block that does not match it' => array( '([)]', '([)])' ),
+			'block closed, then another opened'            => array( '(a)[b', '(a)[b]' ),
+			'1,000 open blocks'                            => array( str_repeat( '(', 1000 ), str_repeat( '(', 1000 ) . str_repeat( ')', 1000 ) ),
 		);
 	}
 
