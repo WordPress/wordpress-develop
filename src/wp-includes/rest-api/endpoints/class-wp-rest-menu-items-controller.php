@@ -886,7 +886,12 @@ class WP_REST_Menu_Items_Controller extends WP_REST_Posts_Controller {
 			'format'      => 'uri',
 			'context'     => array( 'view', 'edit', 'embed' ),
 			'arg_options' => array(
-				'validate_callback' => static function ( $url ) {
+				'validate_callback' => static function ( $url, $request, $param ) {
+					$valid_type = rest_validate_value_from_schema( $url, array( 'type' => 'string' ), $param );
+					if ( is_wp_error( $valid_type ) ) {
+						return $valid_type;
+					}
+
 					if ( '' === $url ) {
 						return true;
 					}
