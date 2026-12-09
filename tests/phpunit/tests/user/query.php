@@ -1303,6 +1303,49 @@ class Tests_User_Query extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that an overflowing offset remains a valid query.
+	 *
+	 * @ticket 66996
+	 * @dataProvider data_overflowing_offsets
+	 *
+	 * @param array<string, int|float> $query_args Query arguments that produce an overflowing offset.
+	 */
+	public function test_overflowing_offset( array $query_args ) {
+		global $wpdb;
+
+		$q = new WP_User_Query(
+			array_merge(
+				array(
+					'number' => 2,
+					'fields' => 'ID',
+				),
+				$query_args
+			)
+		);
+
+		$this->assertSame( 'LIMIT ' . PHP_INT_MAX . ', 2', $q->query_limit );
+		$this->assertSame( array(), $q->get_results() );
+		$this->assertGreaterThan( 0, $q->get_total() );
+		$this->assertSame( '', $wpdb->last_error );
+	}
+
+	/**
+	 * Data provider for overflowing offsets.
+	 *
+	 * @return array<string, array{0: array<string, int|float>}>
+	 */
+	public static function data_overflowing_offsets() {
+		return array(
+			'calculated from page' => array(
+				array( 'paged' => intdiv( PHP_INT_MAX, 2 ) + 2 ),
+			),
+			'explicit offset'      => array(
+				array( 'offset' => PHP_INT_MAX * 2 ),
+			),
+		);
+	}
+
+	/**
 	 * @ticket 33449
 	 */
 	public function test_query_vars_should_be_filled_in_after_pre_get_users() {

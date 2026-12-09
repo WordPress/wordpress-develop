@@ -685,9 +685,9 @@ class WP_User_Query {
 		// Limit.
 		if ( isset( $qv['number'] ) && $qv['number'] > 0 ) {
 			if ( $qv['offset'] ) {
-				$this->query_limit = $wpdb->prepare( 'LIMIT %d, %d', $qv['offset'], $qv['number'] );
+				$this->query_limit = $wpdb->prepare( 'LIMIT %d, %d', absint( $qv['offset'] ), $qv['number'] );
 			} else {
-				$this->query_limit = $wpdb->prepare( 'LIMIT %d, %d', $qv['number'] * ( $qv['paged'] - 1 ), $qv['number'] );
+				$this->query_limit = $wpdb->prepare( 'LIMIT %d, %d', absint( $qv['number'] * ( $qv['paged'] - 1 ) ), $qv['number'] );
 			}
 		}
 
