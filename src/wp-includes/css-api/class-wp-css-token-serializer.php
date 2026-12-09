@@ -143,7 +143,7 @@ class WP_CSS_Token_Serializer {
 	);
 
 	/**
-	 * Closing token type of each token type that opens a block.
+	 * Closing character of each token type that opens a block.
 	 *
 	 * @since 7.3.0
 	 * @ignore
@@ -151,10 +151,10 @@ class WP_CSS_Token_Serializer {
 	 * @var array<string, string>
 	 */
 	private const BLOCK_CLOSERS = array(
-		WP_CSS_Token_Processor::TOKEN_FUNCTION     => WP_CSS_Token_Processor::TOKEN_RIGHT_PAREN,
-		WP_CSS_Token_Processor::TOKEN_LEFT_PAREN   => WP_CSS_Token_Processor::TOKEN_RIGHT_PAREN,
-		WP_CSS_Token_Processor::TOKEN_LEFT_BRACKET => WP_CSS_Token_Processor::TOKEN_RIGHT_BRACKET,
-		WP_CSS_Token_Processor::TOKEN_LEFT_BRACE   => WP_CSS_Token_Processor::TOKEN_RIGHT_BRACE,
+		WP_CSS_Token_Processor::TOKEN_FUNCTION     => ')',
+		WP_CSS_Token_Processor::TOKEN_LEFT_PAREN   => ')',
+		WP_CSS_Token_Processor::TOKEN_LEFT_BRACKET => ']',
+		WP_CSS_Token_Processor::TOKEN_LEFT_BRACE   => '}',
 	);
 
 	/**
@@ -259,8 +259,11 @@ class WP_CSS_Token_Serializer {
 	 * @return string CSS text.
 	 */
 	public static function serialize( iterable $tokens ): string {
-		$output  = '';
-		$closers = array();
+		$output = '';
+
+		// Closing characters of the open blocks, innermost last, and how many are open.
+		$closers = '';
+		$depth   = 0;
 
 		// Pair key of the last token written, or the whitespace type after a space.
 		$last = null;
@@ -304,16 +307,15 @@ class WP_CSS_Token_Serializer {
 			$last_text        = $text;
 
 			if ( isset( self::BLOCK_CLOSERS[ $type ] ) ) {
-				$closers[] = self::BLOCK_CLOSERS[ $type ];
-			} elseif ( end( $closers ) === $type ) {
-				array_pop( $closers );
+				$closers[ $depth ] = self::BLOCK_CLOSERS[ $type ];
+				++$depth;
+			} elseif ( $depth > 0 && $closers[ $depth - 1 ] === $text ) {
+				// Only a closing token that matches the innermost block closes it.
+				--$depth;
 			}
 		}
 
-		while ( array() !== $closers ) {
-			$output .= self::FIXED_TEXT[ array_pop( $closers ) ];
-		}
-
+		$output .= strrev( substr( $closers, 0, $depth ) );
 		return $output;
 	}
 
