@@ -73,7 +73,7 @@ abstract class WP_Abilities_Content_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Unregisters the content abilities and the category, and resets the post types.
+	 * Unregisters the content abilities and the category, and resets the post types and statuses.
 	 */
 	public function tear_down(): void {
 		foreach ( self::CONTENT_ABILITIES as $ability_name ) {
@@ -87,13 +87,14 @@ abstract class WP_Abilities_Content_UnitTestCase extends WP_UnitTestCase {
 		}
 
 		/*
-		 * Keep this reset even though the parent set_up() also resets the post types. A test
-		 * may turn off `show_in_abilities` on `post` and `page`, and the next class's
-		 * wpSetUpBeforeClass() runs before the next set_up(). A class that registers the core
-		 * abilities there, such as Tests_REST_API_WpRestAbilitiesContentController, would then
-		 * register no content ability, and all of its tests would fail.
+		 * Keep these resets even though the parent set_up() also runs them. A test may turn off
+		 * `show_in_abilities` on `post` and `page`, or register a post status, and the next
+		 * class's wpSetUpBeforeClass() runs before the next set_up(). A class that registers the
+		 * core abilities there, such as Tests_REST_API_WpRestAbilitiesContentController, would
+		 * then register no content ability, or list the test status in its input schemas.
 		 */
 		$this->reset_post_types();
+		$this->reset_post_statuses();
 
 		parent::tear_down();
 	}
