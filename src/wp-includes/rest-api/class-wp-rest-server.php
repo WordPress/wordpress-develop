@@ -623,8 +623,9 @@ class WP_REST_Server {
 	/**
 	 * Validates an HTTP method override and, if it is valid, sets it as the request method.
 	 *
-	 * Accepts only ASCII letters, underscores, and hyphens. The pattern ends with `\z`
-	 * because `$` also matches before a trailing newline.
+	 * Accepts any syntactically valid method token (RFC 9110, section 9.1), using the same
+	 * pattern as rest_send_cors_headers(). The `D` modifier stops `$` from matching before
+	 * a trailing newline.
 	 *
 	 * @since 7.2.0
 	 *
@@ -635,7 +636,7 @@ class WP_REST_Server {
 	 */
 	private function apply_method_override( WP_REST_Request $request, $method, string $source ): ?WP_Error {
 		$method = wp_unslash( $method );
-		if ( ! is_string( $method ) || ! preg_match( '/^[a-zA-Z_-]+\z/', $method ) ) {
+		if ( ! is_string( $method ) || ! preg_match( '/^[!#$%&\'*+.^_`|~0-9A-Za-z-]+$/D', $method ) ) {
 			return new WP_Error(
 				'rest_invalid_param',
 				/* translators: %s: List of invalid parameters. */

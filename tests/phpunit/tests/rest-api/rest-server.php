@@ -1737,7 +1737,7 @@ class Tests_REST_Server extends WP_Test_REST_TestCase {
 			'/test/method',
 			array(
 				array(
-					'methods'             => array( 'GET', 'MY_CUSTOM-METHOD' ),
+					'methods'             => array( 'GET', 'AZ09!#$%&\'*+-.^_`|~' ),
 					'callback'            => static function ( WP_REST_Request $request ) {
 						return new WP_REST_Response( $request->get_method() );
 					},
@@ -1768,7 +1768,7 @@ class Tests_REST_Server extends WP_Test_REST_TestCase {
 		$invalid_param_error = '{"code":"rest_invalid_param","message":"Invalid parameter(s): _method","data":{"status":400}}';
 
 		return array(
-			'custom method'    => array( 'My_Custom-Method', 200, '"MY_CUSTOM-METHOD"' ),
+			'token characters' => array( 'Az09!#$%&\'*+-.^_`|~', 200, '"AZ09!#$%&\'*+-.^_`|~"' ),
 			'trailing newline' => array( "POST\n", 400, $invalid_param_error ),
 			'list array'       => array( array( 'DELETE' ), 400, $invalid_param_error ),
 			'empty'            => array( '', 400, $invalid_param_error ),
@@ -1786,7 +1786,7 @@ class Tests_REST_Server extends WP_Test_REST_TestCase {
 		$server = rest_get_server();
 		$this->assertInstanceOf( Spy_REST_Server::class, $server );
 
-		$_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'] = 'GE.T';
+		$_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'] = 'GE T';
 
 		$server->serve_request( '/' );
 
