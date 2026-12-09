@@ -601,6 +601,31 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the `prev` link of an empty collection points to the first page.
+	 *
+	 * @ticket 66988
+	 */
+	public function test_prev_link_of_empty_collection_points_to_first_page(): void {
+		wp_set_current_user( self::$user_id );
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' );
+		$request->set_query_params(
+			array(
+				'category' => 'missing',
+				'page'     => 2,
+			)
+		);
+		$response = $this->server->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data() );
+		$this->assertSame( 0, (int) $headers['X-WP-TotalPages'] );
+		$this->assertStringContainsString( 'page=1>; rel="prev"', $headers['Link'] );
+		$this->assertStringNotContainsString( 'rel="next"', $headers['Link'] );
+	}
+
+	/**
 	 * Data provider.
 	 *
 	 * @return array<string, array{ int|string }>

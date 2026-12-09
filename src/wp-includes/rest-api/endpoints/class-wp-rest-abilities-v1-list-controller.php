@@ -140,7 +140,8 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 			$prev_page = $page - 1;
 
 			if ( $prev_page > $max_pages ) {
-				$prev_page = $max_pages;
+				// With no items there are no pages, and page 1 is the only valid one.
+				$prev_page = max( 1, $max_pages );
 			}
 
 			$prev_link = add_query_arg( 'page', $prev_page, $base );
