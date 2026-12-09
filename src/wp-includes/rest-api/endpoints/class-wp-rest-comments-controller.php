@@ -2455,7 +2455,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			 * limited to wp_get_note_reaction_keys(), so a reaction whose emoji is
 			 * later filtered out still shows and its author can still remove it.
 			 */
-			if ( ! preg_match( '/^(?!.*\b(?:fe0f|d[89a-f][0-9a-f]{2})\b)[0-9a-f]{4,6}(?:-[0-9a-f]{4,6})*$/', $emoji_key ) ) {
+			if ( ! preg_match( '/^(?!.*\b(?:fe0f|d[89a-f][0-9a-f]{2})\b)[0-9a-f]{4,6}(?:-[0-9a-f]{4,6})*\z/', $emoji_key ) ) {
 				continue;
 			}
 
