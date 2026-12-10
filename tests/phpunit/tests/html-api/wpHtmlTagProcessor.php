@@ -358,6 +358,18 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 			$invalid_names[ "C0 Controls: {$i}" ] = array( "shut{$c}down" );
 		}
 
+		// DEL and C1 controls.
+		for ( $i = 0x7F; $i <= 0x9F; $i++ ) {
+			$h                                     = strtoupper( dechex( $i ) );
+			$c                                     = mb_chr( $i );
+			$invalid_names[ "Control: U+00{$h}" ] = array( "shut{$c}down" );
+		}
+
+		foreach ( array( 0x7F, 0x80, 0x85, 0x9F ) as $i ) {
+			$h                                           = strtoupper( dechex( $i ) );
+			$invalid_names[ "Control alone: U+00{$h}" ] = array( mb_chr( $i ) );
+		}
+
 		// Noncharacters.
 		for ( $i = 0xFDD0; $i <= 0xFDEF; $i++ ) {
 			$h                                       = dechex( $i );
@@ -375,6 +387,49 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 		}
 
 		return $invalid_names;
+	}
+
+	/**
+	 * Ensures that set_attribute accepts names whose characters
+	 * are near, but outside of, the forbidden control ranges.
+	 *
+	 * @covers WP_HTML_Tag_Processor::set_attribute
+	 *
+	 * @dataProvider data_valid_attribute_names_near_controls
+	 *
+	 * @param string $valid_name Valid attribute name.
+	 */
+	public function test_set_attribute_accepts_valid_names_near_controls( $valid_name ) {
+		$processor = new WP_HTML_Tag_Processor( '<div>' );
+		$processor->next_tag();
+
+		$this->assertTrue(
+			$processor->set_attribute( $valid_name, true ),
+			'Should have accepted valid attribute name.'
+		);
+
+		$this->assertSame(
+			"<div {$valid_name}>",
+			$processor->get_updated_html(),
+			'Should have added the attribute to the tag.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_valid_attribute_names_near_controls() {
+		return array(
+			'U+007E before DEL'         => array( 'a~b' ),
+			'U+00A0 after C1 controls'  => array( "a\u{00A0}b" ),
+			'U+00A0 alone'              => array( "\u{00A0}" ),
+			'U+00BF'                    => array( "a\u{00BF}b" ),
+			'U+0100 with an 0x80 byte'  => array( "a\u{0100}b" ),
+			'U+2080 with an 0x80 byte'  => array( "a\u{2080}b" ),
+			'Multibyte letters'         => array( 'données' ),
+		);
 	}
 
 	/**
