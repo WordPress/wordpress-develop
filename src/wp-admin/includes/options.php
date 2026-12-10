@@ -137,3 +137,62 @@ function options_reading_blog_charset() {
 	echo '<input name="blog_charset" type="text" id="blog_charset" value="' . esc_attr( get_option( 'blog_charset' ) ) . '" class="regular-text" />';
 	echo '<p class="description">' . __( 'The <a href="https://wordpress.org/documentation/article/wordpress-glossary/#character-set">character encoding</a> of your site (UTF-8 is recommended)' ) . '</p>';
 }
+
+/**
+ * Prepares display and editability state for an option on the All Settings screen.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param object $option Option row object with `option_name` and `option_value` properties.
+ * @return array {
+ *     Prepared option display data.
+ *
+ *     @type string $value    Value to display in the form field.
+ *     @type bool   $disabled Whether the field should be disabled and excluded from `page_options`.
+ * }
+ */
+function _wp_prepare_all_options_field( $option ) {
+	$disabled = false;
+
+	if ( 'home' === $option->option_name && defined( 'WP_HOME' ) ) {
+		$disabled = true;
+	}
+
+	if ( 'siteurl' === $option->option_name && defined( 'WP_SITEURL' ) ) {
+		$disabled = true;
+	}
+
+	if ( is_serialized( $option->option_value ) ) {
+		if ( is_serialized_string( $option->option_value ) ) {
+			// This is a serialized string, so we should display it.
+			$value = maybe_unserialize( $option->option_value );
+		} else {
+			$value    = 'SERIALIZED DATA';
+			$disabled = true;
+		}
+	} elseif ( str_starts_with( $option->option_name, 'connectors_' )
+		&& str_ends_with( $option->option_name, '_api_key' )
+	) {
+		// Mask connector API keys and prevent updates from this screen.
+		$value    = _wp_connectors_mask_api_key( $option->option_value );
+		$disabled = true;
+	} else {
+		$value = $option->option_value;
+	}
+
+	/*
+	 * PHP converts dots, spaces, and open square brackets in submitted form field
+	 * names to underscores (or parses brackets as arrays), and `page_options` is
+	 * comma-delimited. Disable options whose names contain those characters so
+	 * saving the form does not overwrite them with an empty value.
+	 */
+	if ( preg_match( '/[\s.\[,]/', $option->option_name ) ) {
+		$disabled = true;
+	}
+
+	return array(
+		'value'    => $value,
+		'disabled' => $disabled,
+	);
+}
