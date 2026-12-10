@@ -850,6 +850,8 @@ function strip_shortcode_tag( $m ) {
 class WP_Shortcode_Processor {
 	private $document;
 
+	private $html_processor;
+
 	private $recursion_mode = self::MODE_NON_RECURSIVE;
 
 	private $parsing_spans = array();
@@ -886,6 +888,24 @@ class WP_Shortcode_Processor {
 
 		$this->document       = $document;
 		$this->recursion_mode = $recursion_mode;
+
+		$this->html_processor = new class( $document ) extends WP_HTML_Tag_Processor {
+			public function attribute_thingy( $attribute_name ) {
+				if ( true === $this->get_attribute( $attribute_name ) ) {
+					return null;
+				}
+
+				$lexical_updates = $this->lexical_updates;
+				$this->set_attribute( $attribute_name, true );
+				$replacement = $this->lexical_updates[ $attribute_name ];
+				$span
+			}
+
+			public function get_span() {
+				$this->set_bookmark( 'here' );
+				return $this->bookmarks['here'];
+			}
+		};
 
 		/**
 		 * @todo Optimize passing in a cached lookup.
