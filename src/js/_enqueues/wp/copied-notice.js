@@ -3,14 +3,28 @@
  */
 
 ( function( $, wp ) {
-	var namespace = '.wpCopiedNotice',
-		$visibleNotice = $();
+	var $visibleNotice = $(),
+		currentTrigger = null;
 
+	/**
+	 * Hides the visible "Copied!" confirmation, if any.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return {void}
+	 */
 	function hideCopiedNotice() {
 		$visibleNotice.addClass( 'hidden' );
 		$visibleNotice = $();
-		$( document ).off( namespace );
+		currentTrigger = null;
 	}
+
+	// Hide the visible confirmation once the user clicks or moves focus outside its copy button.
+	$( document ).on( 'click.wpCopiedNotice focusin.wpCopiedNotice', function( event ) {
+		if ( currentTrigger && ! currentTrigger.contains( event.target ) ) {
+			hideCopiedNotice();
+		}
+	} );
 
 	/**
 	 * Shows a visual "Copied!" confirmation until the user moves on.
@@ -28,15 +42,6 @@
 	wp.showCopiedNotice = function( $notice, trigger ) {
 		hideCopiedNotice();
 		$visibleNotice = $notice.removeClass( 'hidden' );
-
-		$( document ).on( 'click' + namespace + ' focusin' + namespace, function( event ) {
-			/*
-			 * jQuery still runs a handler unbound mid-dispatch, so skip it once
-			 * a newer notice has replaced this one, as on the privacy policy guide.
-			 */
-			if ( $visibleNotice === $notice && ! trigger.contains( event.target ) ) {
-				hideCopiedNotice();
-			}
-		} );
+		currentTrigger = trigger;
 	};
 }( jQuery, window.wp = window.wp || {} ) );

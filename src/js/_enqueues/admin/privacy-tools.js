@@ -407,6 +407,9 @@ jQuery( function( $ ) {
 						document.body.scrollTop = bodyPosition;
 					}
 
+					// Focus the button, as ClipboardJS does on other copy buttons, so the notice survives a window switch.
+					event.target.focus( { preventScroll: true } );
+
 					// Display and speak notice to indicate action complete.
 					wp.showCopiedNotice( copiedNotice, event.target );
 					wp.a11y.speak( __( 'The suggested policy text has been copied to your clipboard.' ) );
