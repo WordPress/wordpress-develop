@@ -722,8 +722,7 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 
 	/**
 	 * Test output validation against schema.
-	 * Note: When output validation fails in WP_Ability::execute(), it returns null,
-	 * which causes the REST controller to return 'ability_invalid_output'.
+	 * Output validation errors retain their message and data in the REST response.
 	 *
 	 * @ticket 64098
 	 */
@@ -735,9 +734,10 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 
 		$this->assertSame( 500, $response->get_status() );
 		$data = $response->get_data();
-		$this->assertSame( 'ability_invalid_output', $data['code'] );
+		$this->assertSame( 'ability_output_schema_mismatch', $data['code'] );
+		$this->assertNull( $data['data'] );
 		$this->assertSame(
-			'Ability "test/invalid-output" has invalid output. Reason: output is not of type number.',
+			'Ability "test/invalid-output" ran, but its result failed validation. The requested action may already have taken effect. Check the outcome before retrying. Reason: output is not of type number.',
 			$data['message']
 		);
 	}
@@ -1208,9 +1208,9 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 		// Should return error when output validation fails.
 		$this->assertSame( 500, $response->get_status() );
 		$data = $response->get_data();
-		$this->assertSame( 'ability_invalid_output', $data['code'] );
+		$this->assertSame( 'ability_output_schema_mismatch', $data['code'] );
 		$this->assertSame(
-			'Ability "test/strict-output" has invalid output. Reason: status is a required property of output.',
+			'Ability "test/strict-output" ran, but its result failed validation. The requested action may already have taken effect. Check the outcome before retrying. Reason: status is a required property of output.',
 			$data['message']
 		);
 	}
@@ -2193,12 +2193,12 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 	public function test_input_is_prepared_once_before_permission_check( ?array $input ): void {
 		$calls = new stdClass();
 
-		$calls->validate = 0;
+		$calls->normalize = 0;
 		add_filter(
-			'wp_ability_validate_input',
-			static function ( $is_valid ) use ( $calls ) {
-				++$calls->validate;
-				return $is_valid;
+			'wp_ability_normalize_input',
+			static function ( $value ) use ( $calls ) {
+				++$calls->normalize;
+				return $value;
 			}
 		);
 
@@ -2216,7 +2216,7 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 					),
 				),
 				'permission_callback' => static function ( $value ) use ( $calls ) {
-					$calls->permission ??= array( $value, $calls->validate );
+					$calls->permission ??= array( $value, $calls->normalize );
 					return true;
 				},
 				'execute_callback'    => static function ( $value ) {
