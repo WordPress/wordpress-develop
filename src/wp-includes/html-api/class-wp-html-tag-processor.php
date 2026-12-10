@@ -4670,12 +4670,15 @@ class WP_HTML_Tag_Processor {
 			0 === $name_length ||
 			// Syntax-like characters.
 			strcspn( $name, '"\'>&</ =' ) !== $name_length ||
-			// Control characters.
+			// C0 controls (U+0000 to U+001F) and DEL (U+007F).
 			strcspn(
 				$name,
 				"\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F" .
-				"\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F"
+				"\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F" .
+				"\x7F"
 			) !== $name_length ||
+			// C1 controls (U+0080 to U+009F), encoded in UTF-8 as C2 80 to C2 9F.
+			1 === preg_match( '~\xC2[\x80-\x9F]~', $name ) ||
 			// Unicode noncharacters.
 			wp_has_noncharacters( $name )
 		) {
