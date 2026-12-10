@@ -28,8 +28,8 @@ class Tests_Formatting_EncodePlaintextForXmlTextnode extends WP_UnitTestCase {
 			'null byte becomes U+FFFD'              => array( "a\x00b", "a\u{FFFD}b" ),
 			'U+FFFE becomes U+FFFD'                 => array( "a\u{FFFE}b", "a\u{FFFD}b" ),
 			'U+FFFF becomes U+FFFD'                 => array( "a\u{FFFF}b", "a\u{FFFD}b" ),
-			'astral character passes through'      => array( "a\u{1F600}b", "a\u{1F600}b" ),
-			'empty string'                         => array( '', '' ),
+			'astral character passes through'       => array( "a\u{1F600}b", "a\u{1F600}b" ),
+			'empty string'                          => array( '', '' ),
 		);
 	}
 }
