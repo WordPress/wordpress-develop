@@ -616,7 +616,7 @@ https://wordpress.org/
 		$installed_email = array(
 			'to'      => $email,
 			/* translators: */
-			'subject' => WP_HTML_Decoder::decode_text_node( __( 'New WordPress Site' ) ),
+			'subject' => str_replace( array( "\r", "\n" ), ' ', WP_HTML_Decoder::decode_text_node( __( 'New WordPress Site' ) ) ),
 			'message' => $message,
 			'headers' => '',
 		);

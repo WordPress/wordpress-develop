@@ -4507,33 +4507,25 @@ function ent2ncr( $text ) {
  * @return string Text safe to print inside an XML text node.
  */
 function _wp_encode_plaintext_for_xml_textnode( $text ) {
-	$text = wp_check_invalid_utf8( $text );
+	$text = wp_scrub_utf8( $text );
 
-	$encoded = preg_replace_callback(
-		'/./us',
-		static function ( $matches ) {
-			$char = $matches[0];
-			switch ( $char ) {
-				case '&':
-					return '&#38;';
-				case '<':
-					return '&#60;';
-				case '>':
-					return '&#62;';
-			}
+	// Replace characters XML 1.0 cannot represent with U+FFFD.
+	$text = preg_replace( '/[^\x{0009}\x{000A}\x{000D}\x{0020}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', "\u{FFFD}", $text );
 
-			$code  = mb_ord( $char, 'UTF-8' );
-			$valid = ( 0x9 === $code || 0xA === $code || 0xD === $code )
-				|| ( $code >= 0x20 && $code <= 0xD7FF )
-				|| ( $code >= 0xE000 && $code <= 0xFFFD )
-				|| ( $code >= 0x10000 && $code <= 0x10FFFF );
+	if ( null === $text ) {
+		return '';
+	}
 
-			return $valid ? $char : "\u{FFFD}";
-		},
-		$text
+	// Escape &, < and > as numeric character references.
+	return mb_encode_numericentity(
+		$text,
+		array(
+			0x26, 0x26, 0, 0xFFFF, // &
+			0x3C, 0x3C, 0, 0xFFFF, // <
+			0x3E, 0x3E, 0, 0xFFFF, // >
+		),
+		'UTF-8'
 	);
-
-	return null === $encoded ? '' : $encoded;
 }
 
 /**

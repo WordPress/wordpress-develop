@@ -1380,7 +1380,7 @@ if ( ! function_exists( 'check_admin_referer' ) ) :
 	function check_admin_referer( $action = -1, $query_arg = '_wpnonce' ) {
 		if ( -1 === $action ) {
 			/* translators: */
-			_doing_it_wrong( __FUNCTION__, WP_HTML_Decoder::decode_text_node( __( 'You should specify an action to be verified by using the first parameter.' ) ), '3.2.0' );
+			_doing_it_wrong( __FUNCTION__, __( 'You should specify an action to be verified by using the first parameter.' ), '3.2.0' );
 		}
 
 		$adminurl = strtolower( admin_url() );
@@ -1428,7 +1428,7 @@ if ( ! function_exists( 'check_ajax_referer' ) ) :
 	function check_ajax_referer( $action = -1, $query_arg = false, $stop = true ) {
 		if ( -1 === $action ) {
 			/* translators: */
-			_doing_it_wrong( __FUNCTION__, WP_HTML_Decoder::decode_text_node( __( 'You should specify an action to be verified by using the first parameter.' ) ), '4.7.0' );
+			_doing_it_wrong( __FUNCTION__, __( 'You should specify an action to be verified by using the first parameter.' ), '4.7.0' );
 		}
 
 		$nonce = '';
@@ -1909,7 +1909,7 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 					/* translators: */
 					$notify_message .= WP_HTML_Decoder::decode_text_node( __( 'You can see all trackbacks on this post here:' ) ) . "\r\n";
 					/* translators: Trackback notification email subject. 1: Site title, 2: Post title. */
-					$subject = sprintf( WP_HTML_Decoder::decode_text_node( __( '[%1$s] Trackback: "%2$s"' ) ), $blogname, $post->post_title );
+					$subject = sprintf( str_replace( array( "\r", "\n" ), ' ', WP_HTML_Decoder::decode_text_node( __( '[%1$s] Trackback: "%2$s"' ) ) ), $blogname, $post->post_title );
 					break;
 
 				case 'pingback':
@@ -1924,7 +1924,7 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 					/* translators: */
 					$notify_message .= WP_HTML_Decoder::decode_text_node( __( 'You can see all pingbacks on this post here:' ) ) . "\r\n";
 					/* translators: Pingback notification email subject. 1: Site title, 2: Post title. */
-					$subject = sprintf( WP_HTML_Decoder::decode_text_node( __( '[%1$s] Pingback: "%2$s"' ) ), $blogname, $post->post_title );
+					$subject = sprintf( str_replace( array( "\r", "\n" ), ' ', WP_HTML_Decoder::decode_text_node( __( '[%1$s] Pingback: "%2$s"' ) ) ), $blogname, $post->post_title );
 					break;
 
 				case 'note':
@@ -1942,7 +1942,7 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 					/* translators: */
 					$notify_message .= WP_HTML_Decoder::decode_text_node( __( 'You can see all notes on this post here:' ) ) . "\r\n";
 					/* translators: Note notification email subject. 1: Site title, 2: Post title. */
-					$subject = sprintf( WP_HTML_Decoder::decode_text_node( __( '[%1$s] Note: "%2$s"' ) ), $blogname, $post->post_title );
+					$subject = sprintf( str_replace( array( "\r", "\n" ), ' ', WP_HTML_Decoder::decode_text_node( __( '[%1$s] Note: "%2$s"' ) ) ), $blogname, $post->post_title );
 					break;
 
 				default: // Comments.
@@ -1965,7 +1965,7 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 					/* translators: */
 					$notify_message .= WP_HTML_Decoder::decode_text_node( __( 'You can see all comments on this post here:' ) ) . "\r\n";
 					/* translators: Comment notification email subject. 1: Site title, 2: Post title. */
-					$subject = sprintf( WP_HTML_Decoder::decode_text_node( __( '[%1$s] Comment: "%2$s"' ) ), $blogname, $post->post_title );
+					$subject = sprintf( str_replace( array( "\r", "\n" ), ' ', WP_HTML_Decoder::decode_text_node( __( '[%1$s] Comment: "%2$s"' ) ) ), $blogname, $post->post_title );
 					break;
 			}
 
@@ -2194,7 +2194,7 @@ if ( ! function_exists( 'wp_notify_moderator' ) ) :
 			$notify_message .= admin_url( 'edit-comments.php?comment_status=moderated#wpbody-content' ) . "\r\n";
 
 			/* translators: Comment moderation notification email subject. 1: Site title, 2: Post title. */
-			$subject = sprintf( WP_HTML_Decoder::decode_text_node( __( '[%1$s] Please moderate: "%2$s"' ) ), $blogname, $post->post_title );
+			$subject = sprintf( str_replace( array( "\r", "\n" ), ' ', WP_HTML_Decoder::decode_text_node( __( '[%1$s] Please moderate: "%2$s"' ) ) ), $blogname, $post->post_title );
 
 			/**
 			 * Filters the comment moderation email text.
@@ -2262,7 +2262,7 @@ if ( ! function_exists( 'wp_password_change_notification' ) ) :
 			$wp_password_change_notification_email = array(
 				'to'      => get_option( 'admin_email' ),
 				/* translators: Password change notification email subject. %s: Site title. */
-				'subject' => WP_HTML_Decoder::decode_text_node( __( '[%s] Password Changed' ) ),
+				'subject' => str_replace( array( "\r", "\n" ), ' ', WP_HTML_Decoder::decode_text_node( __( '[%s] Password Changed' ) ) ),
 				'message' => $message,
 				'headers' => '',
 			);
@@ -2363,7 +2363,7 @@ if ( ! function_exists( 'wp_new_user_notification' ) ) :
 			$wp_new_user_notification_email_admin = array(
 				'to'      => get_option( 'admin_email' ),
 				/* translators: New user registration notification email subject. %s: Site title. */
-				'subject' => WP_HTML_Decoder::decode_text_node( __( '[%s] New User Registration' ) ),
+				'subject' => str_replace( array( "\r", "\n" ), ' ', WP_HTML_Decoder::decode_text_node( __( '[%s] New User Registration' ) ) ),
 				'message' => $message,
 				'headers' => '',
 			);
@@ -2435,7 +2435,7 @@ if ( ! function_exists( 'wp_new_user_notification' ) ) :
 		$wp_new_user_notification_email = array(
 			'to'      => $user->user_email,
 			/* translators: Login details notification email subject. %s: Site title. */
-			'subject' => WP_HTML_Decoder::decode_text_node( __( '[%s] Login Details' ) ),
+			'subject' => str_replace( array( "\r", "\n" ), ' ', WP_HTML_Decoder::decode_text_node( __( '[%s] Login Details' ) ) ),
 			'message' => $message,
 			'headers' => '',
 		);
