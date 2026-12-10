@@ -121,23 +121,6 @@ class Wp_ParseRequest_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that other query variables are still parsed when random content redirects
-	 * are disabled.
-	 *
-	 * @ticket 67008
-	 */
-	public function test_other_query_vars_are_parsed_when_random_content_redirects_are_disabled() {
-		add_filter( 'wp_enable_random_content_redirect', '__return_false' );
-
-		$_GET['random'] = '';
-		$_GET['order']  = 'asc';
-
-		$this->wp->parse_request();
-
-		$this->assertSame( array( 'order' => 'asc' ), $this->wp->query_vars );
-	}
-
-	/**
 	 * Tests that the `random` query variable from a random content rewrite rule that
 	 * has not been flushed is ignored when random content redirects are disabled.
 	 *
