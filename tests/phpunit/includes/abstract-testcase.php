@@ -423,6 +423,12 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 		$this->_restore_hooks();
 		if ( null !== $this->original_meta_state ) {
 			self::restore_meta_state( $this->original_meta_state );
+
+			/*
+			 * Release the snapshot. It can hold closures, and PHPUnit serializes the
+			 * test case when it reports a failure from a process-isolated test.
+			 */
+			$this->original_meta_state = null;
 		}
 		wp_set_current_user( 0 );
 
