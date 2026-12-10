@@ -46,16 +46,19 @@
 		var iframes = document.querySelectorAll( 'iframe[data-secret="' + data.secret + '"]' ),
 			blockquotes = document.querySelectorAll( 'blockquote[data-secret="' + data.secret + '"]' ),
 			allowedProtocols = new RegExp( '^https?:$', 'i' ),
-			i, source, height, sourceURL, targetURL;
+			i, blockquote, source, height, sourceSrc, sourceURL, targetURL;
 
 		for ( i = 0; i < blockquotes.length; i++ ) {
-			blockquotes[ i ].style.display = 'none';
+			blockquote = blockquotes[ i ];
+			if ( blockquote instanceof HTMLElement ) {
+				blockquote.style.display = 'none';
+			}
 		}
 
 		for ( i = 0; i < iframes.length; i++ ) {
 			source = iframes[ i ];
 
-			if ( e.source !== source.contentWindow ) {
+			if ( ! ( source instanceof HTMLIFrameElement ) || e.source !== source.contentWindow ) {
 				continue;
 			}
 
@@ -70,13 +73,18 @@
 					height = 200;
 				}
 
-				source.height = height;
+				source.height = String( height );
 			} else if ( 'link' === data.message ) {
 				/* Link to a specific URL on request. */
-				sourceURL = new URL( source.getAttribute( 'src' ) );
+				sourceSrc = source.getAttribute( 'src' );
+				if ( ! sourceSrc ) {
+					continue;
+				}
+				sourceURL = new URL( sourceSrc );
 				targetURL = new URL( data.value );
 
 				if (
+					window.top &&
 					allowedProtocols.test( targetURL.protocol ) &&
 					targetURL.host === sourceURL.host &&
 					document.activeElement === source
@@ -95,8 +103,11 @@
 			i, source, secret;
 
 		for ( i = 0; i < iframes.length; i++ ) {
-			/** @type {HTMLIFrameElement}} */
 			source = iframes[ i ];
+
+			if ( ! ( source instanceof HTMLIFrameElement ) ) {
+				continue;
+			}
 
 			secret = source.getAttribute( 'data-secret' );
 			if ( ! secret ) {
@@ -111,10 +122,12 @@
 			 * loaded before wp-embed.js was loaded. When the ready message is received by the post embed window, the
 			 * window will then (re-)send the height message right away.
 			 */
-			source.contentWindow.postMessage( {
-				message: 'ready',
-				secret: secret
-			}, '*' );
+			if ( source.contentWindow ) {
+				source.contentWindow.postMessage( {
+					message: 'ready',
+					secret: secret
+				}, '*' );
+			}
 		}
 	}
 
