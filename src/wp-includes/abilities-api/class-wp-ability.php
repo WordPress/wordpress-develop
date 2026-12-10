@@ -544,7 +544,7 @@ class WP_Ability {
 			} else {
 				// No input is an empty object or array, unless the schema allows `null`.
 				$types = (array) ( $input_schema['type'] ?? array() );
-				if ( ! in_array( 'null', $types, true ) && array_intersect( array( 'object', 'array' ), $types ) ) {
+				if ( ! in_array( 'null', $types, true ) && ( in_array( 'object', $types, true ) || in_array( 'array', $types, true ) ) ) {
 					$input = array();
 				}
 			}
