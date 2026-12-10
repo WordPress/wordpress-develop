@@ -1,0 +1,1606 @@
+<?php
+
+declare( strict_types=1 );
+
+require_once __DIR__ . '/testcase-content-existing-post-ability.php';
+require_once __DIR__ . '/trait-content-data-write-tests.php';
+
+/**
+ * Tests for the core/content-update ability shipped with the Abilities API.
+ *
+ * @covers WP_Abilities_Content
+ *
+ * @group abilities-api
+ */
+class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilities_Content_Existing_Post_UnitTestCase {
+
+	use WP_Abilities_Content_Data_Write_Tests;
+
+	/**
+	 * The name of the ability under test.
+	 *
+	 * @var string
+	 */
+	protected const ABILITY = 'core/content-update';
+
+	/**
+	 * The label of the ability under test.
+	 *
+	 * @var string
+	 */
+	protected const LABEL = 'Update Content';
+
+	/**
+	 * The annotations of the ability under test.
+	 *
+	 * @var array<string, bool>
+	 */
+	protected const ANNOTATIONS = array(
+		'readonly'    => false,
+		'destructive' => false,
+		'idempotent'  => true,
+	);
+
+	/**
+	 * The input that the shared tests send next to `where`.
+	 *
+	 * @var array<string, mixed>
+	 */
+	protected const OTHER_INPUT = array( 'data' => array( 'title' => 'x' ) );
+
+	/**
+	 * Creates shared users and posts.
+	 *
+	 * @param WP_UnitTest_Factory $factory The unit test factory.
+	 */
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
+		parent::wpSetUpBeforeClass( $factory );
+		self::create_data_write_fixtures( $factory );
+
+		self::$post_ids['publisher:draft'] = $factory->post->create(
+			array(
+				'post_author'  => self::$user_ids['publisher'],
+				'post_status'  => 'draft',
+				'post_title'   => 'Publisher draft',
+				'post_content' => 'Draft body.',
+			)
+		);
+
+		self::$post_ids['page_writer:draft'] = $factory->post->create(
+			array(
+				'post_author' => self::$user_ids['page_writer'],
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+				'post_title'  => 'Writer page',
+			)
+		);
+
+		self::$post_ids['writer_child'] = $factory->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'post_parent' => self::$post_ids['page_writer:draft'],
+				'post_name'   => 'writer-child',
+			)
+		);
+
+		self::$post_ids['writer_grandchild'] = $factory->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'post_parent' => self::$post_ids['writer_child'],
+			)
+		);
+
+		// A page of the writer whose stored parent the writer may not read.
+		self::$post_ids['writer_page_with_hidden_parent'] = $factory->post->create(
+			array(
+				'post_author' => self::$user_ids['page_writer'],
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+				'post_title'  => 'Hidden parent',
+				'post_parent' => self::$post_ids['editor_draft_page'],
+			)
+		);
+
+		// An author whose role grants publish_posts, denied it for this user.
+		self::$user_ids['restricted_author'] = $factory->user->create( array( 'role' => 'author' ) );
+		get_userdata( self::$user_ids['restricted_author'] )->add_cap( 'publish_posts', false );
+
+		self::$post_ids['restricted_author:draft'] = $factory->post->create(
+			array(
+				'post_author' => self::$user_ids['restricted_author'],
+				'post_status' => 'draft',
+			)
+		);
+
+		self::$post_ids['administrator:auto-draft'] = $factory->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_status' => 'auto-draft',
+			)
+		);
+	}
+
+	/**
+	 * Returns the draft of the role, which the shared tests update.
+	 *
+	 * @param string $role The role, as a fixture name.
+	 * @return int The post ID.
+	 */
+	protected function get_write_post_id( string $role ): int {
+		return self::$post_ids[ "{$role}:draft" ];
+	}
+
+	/**
+	 * Builds the input that updates a post with the given data.
+	 *
+	 * @param int|null             $post_id The post ID.
+	 * @param array<string, mixed> $data    The data.
+	 * @param list<string>|null    $fields  Optional. The fields, or null for the default. Default null.
+	 * @param string               $type    Unused: the post keeps its type.
+	 * @return array<string, mixed> The input.
+	 */
+	protected function build_write_input( ?int $post_id, array $data, ?array $fields = null, string $type = 'post' ): array {
+		$input = array(
+			'where' => $this->build_where( (int) $post_id ),
+			'data'  => $data,
+		);
+		if ( null !== $fields ) {
+			$input['fields'] = $fields;
+		}
+
+		return $input;
+	}
+
+	/**
+	 * Runs the update ability on a post with the given data.
+	 *
+	 * @param int                  $post_id The post ID.
+	 * @param array<string, mixed> $data    The data.
+	 * @param list<string>|null    $fields  Optional. The fields, or null for the default. Default null.
+	 * @return mixed The ability result.
+	 */
+	private function update_post( int $post_id, array $data, ?array $fields = null ) {
+		return $this->run_ability( $this->build_write_input( $post_id, $data, $fields ) );
+	}
+
+	/**
+	 * Asserts that a result is the post item of a successful update and returns the stored post.
+	 *
+	 * @param mixed    $result  The ability result.
+	 * @param int|null $post_id The ID of the updated post.
+	 * @return WP_Post The stored post.
+	 */
+	protected function assert_data_written( $result, ?int $post_id ): WP_Post {
+		$this->assertIsArray( $result, 'The update should succeed.' );
+		$this->assertSame( $post_id, $result['id'] ?? null, 'The updated post should be returned with its ID.' );
+
+		$post = get_post( $post_id );
+		$this->assertInstanceOf( WP_Post::class, $post, 'The updated post should be stored.' );
+
+		return $post;
+	}
+
+	/**
+	 * Sets the timezone of the site to America/New_York and creates a draft with a floating
+	 * date, stored in that timezone with no GMT date.
+	 *
+	 * @param string $local The local date, as `Y-m-d H:i:s`.
+	 * @return int The post ID.
+	 */
+	private function create_floating_draft( string $local ): int {
+		update_option( 'timezone_string', 'America/New_York' );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['editor'],
+				'post_status' => 'draft',
+				'post_title'  => 'Floating',
+				'post_date'   => $local,
+			)
+		);
+
+		$this->assertSame( '0000-00-00 00:00:00', get_post( $post_id )->post_date_gmt, 'Precondition: the draft should have a floating date.' );
+
+		return $post_id;
+	}
+
+	/**
+	 * The input schema takes `where`, with the post type and ID, `data`, with at least one
+	 * attribute, and `fields`.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_input_schema(): void {
+		$schema = $this->get_registered_ability()->get_input_schema();
+
+		$this->assertSame( 'object', $schema['type'], 'The input should be an object.' );
+		$this->assertFalse( $schema['additionalProperties'], 'The input should reject unknown keys.' );
+		$this->assertSame( array( 'where', 'data' ), $schema['required'], 'The input should require where and data.' );
+		$this->assertSame( array( 'where', 'data', 'fields' ), array_keys( $schema['properties'] ), 'The input should take where, data, and fields.' );
+
+		$where = $schema['properties']['where'];
+
+		$this->assertSame( 'object', $where['type'], 'The where should be an object.' );
+		$this->assertFalse( $where['additionalProperties'], 'The where should reject unknown keys.' );
+		$this->assertSame( array( 'type', 'id' ), $where['required'], 'The where should require the type and the ID.' );
+		$this->assertSame( array( 'type', 'id' ), array_keys( $where['properties'] ), 'The where should take the type and the ID.' );
+		$this->assertSame( 'string', $where['properties']['type']['type'], 'The type should be a string.' );
+		$this->assertSameSets( array( 'post', 'page' ), $where['properties']['type']['enum'], 'The type should list the exposed post types.' );
+		$this->assertSame( 'integer', $where['properties']['id']['type'], 'The ID should be an integer.' );
+		$this->assertSame( 1, $where['properties']['id']['minimum'], 'The ID should be at least 1.' );
+
+		$data = $schema['properties']['data'];
+
+		$this->assertSame( 'object', $data['type'], 'The data should be an object.' );
+		$this->assertFalse( $data['additionalProperties'], 'The data should reject unknown keys.' );
+		$this->assertSame( 1, $data['minProperties'], 'The data should hold at least one attribute.' );
+		$this->assertArrayNotHasKey( 'required', $data, 'The data should require no attribute.' );
+
+		$create_schema = wp_get_ability( 'core/content-create' )->get_input_schema();
+		$create_data   = $create_schema['properties']['data']['properties'];
+		unset( $create_data['type'] );
+
+		$this->assertSame( $this->strip_descriptions( $create_data ), $this->strip_descriptions( $data['properties'] ), 'The attributes should have the same schemas as on create.' );
+	}
+
+	/**
+	 * A new title and excerpt are stored, and the post is returned in the chosen fields.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_updates_the_title_and_excerpt(): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_status' => 'draft',
+				'post_title'  => 'Launch notes',
+			)
+		);
+
+		$this->login_as( 'administrator' );
+
+		$result = $this->update_post(
+			$post_id,
+			array(
+				'title'   => 'Launch notes, updated',
+				'excerpt' => 'What shipped and what is next.',
+			),
+			array( 'modified', 'title', 'excerpt' )
+		);
+
+		$this->assert_data_written( $result, $post_id );
+
+		$this->assertSameSets( array( 'id', 'modified', 'title', 'excerpt' ), array_keys( $result ), 'The ID and the chosen fields should be returned.' );
+		$this->assertSameSets( array( 'site', 'gmt' ), array_keys( $result['modified'] ), 'The modified date should be given in site time and GMT.' );
+		$this->assertNotFalse( rest_parse_date( $result['modified']['gmt'] ), 'The modified GMT date should be a date-time.' );
+		$this->assertSame(
+			array(
+				'raw'      => 'Launch notes, updated',
+				'rendered' => 'Launch notes, updated',
+			),
+			$result['title'],
+			'The new title should be returned raw and rendered.'
+		);
+		$this->assertSame(
+			array(
+				'raw'       => 'What shipped and what is next.',
+				'rendered'  => "<p>What shipped and what is next.</p>\n",
+				'protected' => false,
+			),
+			$result['excerpt'],
+			'The new excerpt should be returned raw, rendered, and unprotected.'
+		);
+	}
+
+	/**
+	 * A draft is published by setting its status.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_publishes_the_draft(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_status' => 'draft',
+				'post_title'  => 'Launch notes, updated',
+			)
+		);
+
+		$this->login_as( 'administrator' );
+
+		$result = $this->update_post( $post_id, array( 'status' => 'publish' ), array( 'status', 'slug', 'link' ) );
+
+		$this->assertSame(
+			array(
+				'id'     => $post_id,
+				'status' => 'publish',
+				'slug'   => 'launch-notes-updated',
+				'link'   => home_url( '/launch-notes-updated/' ),
+			),
+			$result,
+			'The published post should be returned in the chosen fields.'
+		);
+	}
+
+	/**
+	 * The lookup comes before everything else: a missing post with invalid data is not found.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_lookup_comes_before_the_attribute_rules(): void {
+		$input         = $this->build_post_input( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, 'post' );
+		$input['data'] = array(
+			'status' => 'trash',
+			'parent' => 1,
+			'title'  => array( 'x' ),
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->assert_not_found( $this->execute_callback_that_writes_nothing( $input, self::$post_ids['administrator:draft'] ), 'A missing post with invalid data' );
+	}
+
+	/**
+	 * Each role may update the posts it may edit, in any status, and is refused for the others,
+	 * whatever their status.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_capability_matrix
+	 *
+	 * @param string $role    The role to update as.
+	 * @param string $owner   The role of the author of the post, or `other`.
+	 * @param string $status  The matrix status of the post.
+	 * @param bool   $allowed Whether the update is allowed.
+	 */
+	public function test_update_matrix( string $role, string $owner, string $status, bool $allowed ): void {
+		$post_id       = self::$post_ids[ "{$owner}:{$status}" ];
+		$stored_status = get_post_status( $post_id );
+
+		$this->login_as( $role );
+
+		$before = self::snapshot( $post_id );
+		$result = $this->update_post( $post_id, array( 'title' => 'Matrix update' ), array( 'status', 'title.rendered' ) );
+
+		if ( ! $allowed ) {
+			$this->assert_refused( $result, 'Updating a post the role may not edit' );
+			$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
+			return;
+		}
+
+		$post = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( 'Matrix update', $post->post_title, 'The title should be stored.' );
+		$this->assertSame( $stored_status, $post->post_status, 'The status should not change.' );
+		$this->assertSame( $stored_status, $result['status'], 'The stored status should be returned.' );
+		$this->assertSame( array( 'rendered' => 'Matrix update' ), $result['title'], 'The new title should be returned.' );
+	}
+
+	/**
+	 * Returns keys that are not part of the input, and where they are sent. The shared tests send
+	 * the `data` keys that the create ability rejects too.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: mixed}> The cases.
+	 */
+	public static function data_keys_outside_the_allow_list(): array {
+		return array(
+			'data type'    => array( 'data', 'type', 'page' ),
+			'where status' => array( 'where', 'status', 'draft' ),
+			'where ID'     => array( 'where', 'ID', 1 ),
+		);
+	}
+
+	/**
+	 * Returns status changes that a contributor, and an author denied `publish_posts`, may not
+	 * make on their own draft, pending post, or post in the Trash, custom public and private
+	 * statuses included.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2?: string, 3?: bool}> The cases.
+	 */
+	public static function data_status_changes_without_publish_posts(): array {
+		return array(
+			'publish by a contributor'                   => array( 'contributor', 'publish' ),
+			'future by a contributor'                    => array( 'contributor', 'future' ),
+			'private by a contributor'                   => array( 'contributor', 'private' ),
+			'publish by an author denied publish_posts'  => array( 'restricted_author', 'publish' ),
+			'future by an author denied publish_posts'   => array( 'restricted_author', 'future' ),
+			'private by an author denied publish_posts'  => array( 'restricted_author', 'private' ),
+			'publish from the Trash by a contributor'    => array( 'contributor', 'publish', 'trash_draft' ),
+			'cw_public by a contributor'                 => array( 'contributor', 'cw_public', 'draft', true ),
+			'cw_private by a contributor'                => array( 'contributor', 'cw_private', 'draft', true ),
+			'cw_public from pending by a contributor'    => array( 'contributor', 'cw_public', 'pending', true ),
+			'cw_private from pending by a contributor'   => array( 'contributor', 'cw_private', 'pending', true ),
+			'cw_public from the Trash by a contributor'  => array( 'contributor', 'cw_public', 'trash_draft', true ),
+			'cw_private from the Trash by a contributor' => array( 'contributor', 'cw_private', 'trash_draft', true ),
+		);
+	}
+
+	/**
+	 * A status that makes a post visible, a custom public or private status included, needs
+	 * `publish_posts`, also to move a post out of the Trash.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_status_changes_without_publish_posts
+	 *
+	 * @param string $role            The role or fixture name of the user, who owns the post.
+	 * @param string $status          The status.
+	 * @param string $stored          Optional. The matrix status of the post. Default 'draft'.
+	 * @param bool   $custom_statuses Optional. Whether to register the custom statuses first. Default false.
+	 */
+	public function test_status_that_makes_a_post_visible_needs_publish_posts( string $role, string $status, string $stored = 'draft', bool $custom_statuses = false ): void {
+		if ( $custom_statuses ) {
+			$this->register_custom_statuses();
+		}
+
+		$post_id = self::$post_ids[ "{$role}:{$stored}" ];
+
+		$this->login_as( $role );
+
+		$this->assertFalse( current_user_can( 'publish_posts' ), 'Precondition: the user should not be able to publish posts.' );
+
+		$data = array( 'status' => $status );
+		if ( 'future' === $status ) {
+			$data['date'] = array( 'gmt' => self::FUTURE_GMT );
+		}
+
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, $data ), $post_id );
+
+		$this->assert_refused( $result, 'A status that makes a post visible without publish_posts' );
+	}
+
+	/**
+	 * Returns attributes sent with their stored value: the role, the post as a fixture name, the
+	 * attribute, and the post field that stores it. A contributor may edit their own private
+	 * post but may not make a post private, the stored author of `orphan` no longer exists, and
+	 * the page writer may not read the stored parent.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string, 3: string}> The cases.
+	 */
+	public static function data_attributes_sent_with_their_stored_value(): array {
+		return array(
+			'status the user may not set'  => array( 'contributor', 'contributor:private', 'status', 'post_status' ),
+			'author that no longer exists' => array( 'editor', 'orphan', 'author', 'post_author' ),
+			'parent the user may not read' => array( 'page_writer', 'writer_page_with_hidden_parent', 'parent', 'post_parent' ),
+		);
+	}
+
+	/**
+	 * An attribute sent with its stored value changes nothing and passes with no check.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_attributes_sent_with_their_stored_value
+	 *
+	 * @param string $role      The role to update as.
+	 * @param string $post_key  The post, as a fixture name.
+	 * @param string $attribute The attribute.
+	 * @param string $field     The post field that stores the attribute.
+	 */
+	public function test_attribute_sent_with_its_stored_value_passes_with_no_check( string $role, string $post_key, string $attribute, string $field ): void {
+		global $wpdb;
+
+		if ( 'orphan' === $post_key ) {
+			$post_id = self::factory()->post->create(
+				array(
+					'post_author' => self::$user_ids['editor'],
+					'post_status' => 'draft',
+				)
+			);
+			$wpdb->update( $wpdb->posts, array( 'post_author' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ), array( 'ID' => $post_id ) );
+			clean_post_cache( $post_id );
+		} else {
+			$post_id = self::$post_ids[ $post_key ];
+		}
+
+		$stored = get_post( $post_id )->$field;
+
+		$this->login_as( $role );
+
+		$result = $this->update_post(
+			$post_id,
+			array(
+				$attribute => is_numeric( $stored ) ? (int) $stored : $stored,
+				'title'    => 'Unchanged',
+			)
+		);
+
+		$post = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( 'Unchanged', $post->post_title, 'The title should be stored.' );
+		$this->assertSame( $stored, $post->$field, 'The stored value should not change.' );
+	}
+
+	/**
+	 * A draft is scheduled with `future` and a date in the future.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_schedules_a_draft(): void {
+		$post_id = self::$post_ids['author:draft'];
+
+		$this->login_as( 'author' );
+
+		$result = $this->update_post(
+			$post_id,
+			array(
+				'status' => 'future',
+				'date'   => array( 'gmt' => self::FUTURE_GMT ),
+			),
+			array( 'status', 'date' )
+		);
+
+		$post = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( 'future', $post->post_status, 'The post should be scheduled.' );
+		$this->assertSame( str_replace( 'T', ' ', self::FUTURE_GMT ), $post->post_date_gmt, 'The post should be scheduled for the sent date.' );
+		$this->assertSame( 'future', $result['status'], 'The scheduled status should be returned.' );
+		$this->assertSame( self::FUTURE_GMT . '+00:00', $result['date']['gmt'], 'The sent date should be returned.' );
+	}
+
+	/**
+	 * Returns status changes that unpublish a post, move a post out of the Trash, or move a draft
+	 * to `pending` or to a hidden custom status without `publish_posts`.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string, 3?: bool}> The cases.
+	 */
+	public static function data_status_changes(): array {
+		return array(
+			'draft from publish by an editor'            => array( 'editor', 'publish', 'draft' ),
+			'pending from publish by an editor'          => array( 'editor', 'publish', 'pending' ),
+			'draft from the Trash by a contributor'      => array( 'contributor', 'trash_draft', 'draft' ),
+			'pending from the Trash by an author'        => array( 'author', 'trash_draft', 'pending' ),
+			'publish from the Trash by an author'        => array( 'author', 'trash_draft', 'publish' ),
+			'pending from a draft without publish_posts' => array( 'restricted_author', 'draft', 'pending' ),
+			'cw_hidden from a draft by a contributor'    => array( 'contributor', 'draft', 'cw_hidden', true ),
+		);
+	}
+
+	/**
+	 * A published post can be unpublished, sending a status moves a post out of the Trash
+	 * through a plain update, and a user without `publish_posts` may still move their own
+	 * draft to `pending` or to a hidden custom status.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_status_changes
+	 *
+	 * @param string $role            The user, who owns the post, as a fixture name.
+	 * @param string $stored          The matrix status of the post.
+	 * @param string $status          The sent status.
+	 * @param bool   $custom_statuses Optional. Whether to register the custom statuses first. Default false.
+	 */
+	public function test_status_change_is_stored( string $role, string $stored, string $status, bool $custom_statuses = false ): void {
+		if ( $custom_statuses ) {
+			$this->register_custom_statuses();
+		}
+
+		$post_id = self::$post_ids[ "{$role}:{$stored}" ];
+
+		$this->login_as( $role );
+
+		$result = $this->update_post( $post_id, array( 'status' => $status ), array( 'status' ) );
+
+		$this->assertSame( $status, $this->assert_data_written( $result, $post_id )->post_status, 'The post should be stored in the sent status.' );
+		$this->assertSame( $status, $result['status'], 'The new status should be returned.' );
+	}
+
+	/**
+	 * A user with `edit_others_posts` may change the author of a post.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_changes_the_author(): void {
+		$post_id = self::$post_ids['editor:draft'];
+
+		$this->login_as( 'editor' );
+
+		$result = $this->update_post( $post_id, array( 'author' => self::$user_ids['author'] ), array( 'author.id' ) );
+
+		$this->assertSame( self::$user_ids['author'], (int) $this->assert_data_written( $result, $post_id )->post_author, 'The new author should be stored.' );
+		$this->assertSame( array( 'id' => self::$user_ids['author'] ), $result['author'], 'The new author should be returned.' );
+	}
+
+	/**
+	 * Returns readable parents that would make a loop.
+	 *
+	 * @return array<string, array{0: string}> The parents, as fixture names.
+	 */
+	public static function data_parents_that_cannot_be_used(): array {
+		return array(
+			'the page itself' => array( 'page_writer:draft' ),
+			'a child'         => array( 'writer_child' ),
+			'a grandchild'    => array( 'writer_grandchild' ),
+		);
+	}
+
+	/**
+	 * A parent that would make a loop is an invalid parent, with the error of a parent of another
+	 * type.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_parents_that_cannot_be_used
+	 *
+	 * @param string $parent_key The parent, as a fixture name.
+	 */
+	public function test_parent_that_cannot_be_used_is_an_invalid_parent( string $parent_key ): void {
+		$post_id = self::$post_ids['page_writer:draft'];
+
+		$this->login_as( 'page_writer' );
+
+		$this->assertTrue( current_user_can( 'edit_post', $post_id ), 'Precondition: the user should be able to edit the page.' );
+		$this->assertTrue( current_user_can( 'read_post', self::$post_ids[ $parent_key ] ), 'Precondition: the user should be able to read the parent.' );
+
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'parent' => self::$post_ids[ $parent_key ] ) ), $post_id );
+
+		$this->assert_invalid_attribute( $result, 'parent', 'A parent that cannot be used', 'The parent must be 0, or a post of the same post type that is neither the post itself nor one of its descendants.' );
+	}
+
+	/**
+	 * Returns parents a page may be moved to.
+	 *
+	 * @return array<string, array{0: string|null}> The parents, as fixture names, or null for 0.
+	 */
+	public static function data_parents_that_can_be_used(): array {
+		return array(
+			'readable page' => array( 'admin_page' ),
+			'top level'     => array( null ),
+		);
+	}
+
+	/**
+	 * A readable page of the same type can be the parent, and `0` makes the page a top-level page.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_parents_that_can_be_used
+	 *
+	 * @param string|null $parent_key The parent, as a fixture name, or null for 0.
+	 */
+	public function test_moves_a_page_to_another_parent( ?string $parent_key ): void {
+		$post_id   = self::$post_ids['writer_page_with_hidden_parent'];
+		$parent_id = null === $parent_key ? 0 : self::$post_ids[ $parent_key ];
+
+		$this->login_as( 'page_writer' );
+
+		$result = $this->update_post( $post_id, array( 'parent' => $parent_id ), array( 'parent' ) );
+
+		$this->assertSame( $parent_id, $this->assert_data_written( $result, $post_id )->post_parent, 'The new parent should be stored.' );
+		$this->assertSame( $parent_id, $result['parent'], 'The new parent should be returned.' );
+	}
+
+	/**
+	 * Returns attributes that a post type does not support: the post, the attribute, the value,
+	 * and the expected error message.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: mixed, 3: string}> The cases.
+	 */
+	public static function data_unsupported_attributes(): array {
+		$no_parent = 'The parent attribute is only supported for hierarchical post types.';
+
+		return array(
+			'excerpt of a page'  => array( 'admin_page', 'excerpt', 'An excerpt', 'The excerpt attribute is only supported for post types that support the excerpt feature.' ),
+			'parent of a post'   => array( 'admin_post', 'parent', 1, $no_parent ),
+			'parent 0 of a post' => array( 'admin_post', 'parent', 0, $no_parent ),
+		);
+	}
+
+	/**
+	 * An attribute the post type does not support is rejected, even when it would change nothing.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_unsupported_attributes
+	 *
+	 * @param string $post      The post, as a fixture name.
+	 * @param string $attribute The attribute.
+	 * @param mixed  $value     The value.
+	 * @param string $message   The expected error message.
+	 */
+	public function test_unsupported_attribute_is_rejected( string $post, string $attribute, $value, string $message ): void {
+		$post_id = self::$post_ids[ $post ];
+
+		$this->login_as( 'administrator' );
+
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( $attribute => $value ) ), $post_id );
+
+		$this->assert_invalid_attribute( $result, $attribute, 'An unsupported attribute', $message );
+	}
+
+	/**
+	 * Attributes that were not sent keep their stored values.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_attributes_not_sent_keep_their_stored_values(): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author'  => self::$user_ids['author'],
+				'post_status'  => 'publish',
+				'post_title'   => 'Kept title',
+				'post_content' => 'Kept content.',
+				'post_excerpt' => 'Kept excerpt.',
+				'post_name'    => 'kept-slug',
+				'post_date'    => '2016-12-12 14:00:00',
+			)
+		);
+		$stored  = get_post( $post_id );
+
+		$this->login_as( 'editor' );
+
+		$post = $this->assert_data_written( $this->update_post( $post_id, array( 'content' => 'New content.' ) ), $post_id );
+
+		$this->assertSame( 'New content.', $post->post_content, 'The content should be stored.' );
+		$this->assertSame( $stored->post_title, $post->post_title, 'The title should be kept.' );
+		$this->assertSame( $stored->post_excerpt, $post->post_excerpt, 'The excerpt should be kept.' );
+		$this->assertSame( $stored->post_name, $post->post_name, 'The slug should be kept.' );
+		$this->assertSame( $stored->post_status, $post->post_status, 'The status should be kept.' );
+		$this->assertSame( $stored->post_author, $post->post_author, 'The author should be kept.' );
+		$this->assertSame( $stored->post_date_gmt, $post->post_date_gmt, 'The date should be kept.' );
+	}
+
+	/**
+	 * Returns posts with an empty slug and the role of their author.
+	 *
+	 * @return array<string, array{0: string, 1: string}> The role and the post, as a fixture name.
+	 */
+	public static function data_posts_with_an_empty_slug(): array {
+		return array(
+			'draft'        => array( 'author', 'author:draft' ),
+			'pending post' => array( 'contributor', 'contributor:pending' ),
+		);
+	}
+
+	/**
+	 * The empty slug of a draft or a pending post, as the query returns it, can be sent back,
+	 * also by a user who may not publish the post.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_posts_with_an_empty_slug
+	 *
+	 * @param string $role The role of the author of the post.
+	 * @param string $post The post, as a fixture name.
+	 */
+	public function test_empty_slug_of_a_post_without_a_slug_can_be_sent_back( string $role, string $post ): void {
+		$post_id = self::$post_ids[ $post ];
+
+		$this->assertSame( '', get_post( $post_id )->post_name, 'Precondition: the post should have no slug.' );
+
+		$this->login_as( $role );
+
+		$result = $this->update_post(
+			$post_id,
+			array(
+				'title' => 'Round trip',
+				'slug'  => '',
+			),
+			array( 'slug' )
+		);
+
+		$stored = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( 'Round trip', $stored->post_title, 'The title should be stored.' );
+		$this->assertSame( '', $stored->post_name, 'The post should still have no slug.' );
+		$this->assertSame( '', $result['slug'], 'The empty slug should be returned.' );
+	}
+
+	/**
+	 * An empty slug sent for a post that has a slug is an invalid slug.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_empty_slug_of_a_post_with_a_slug_is_an_invalid_slug(): void {
+		$post_id = self::$post_ids['author:publish'];
+
+		$this->assertNotSame( '', get_post( $post_id )->post_name, 'Precondition: the post should have a slug.' );
+
+		$this->login_as( 'author' );
+
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'slug' => '' ) ), $post_id );
+
+		$this->assert_invalid_attribute( $result, 'slug', 'An empty slug', 'The slug must contain characters that are valid in a slug.' );
+	}
+
+	/**
+	 * A user who may not publish the post cannot set the slug of a post that is already pending.
+	 *
+	 * Intentionally strict: the save would drop the slug, so the call is refused instead of the
+	 * slug being dropped without notice.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_slug_of_a_stored_pending_post_is_refused_without_publish_posts(): void {
+		$post_id = self::$post_ids['contributor:pending'];
+
+		$this->login_as( 'contributor' );
+
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'slug' => 'pending-slug' ) ), $post_id, 'Nothing should be written for a slug that cannot be stored.' );
+
+		$this->assert_refused( $result, 'A slug on a stored pending post without publish_posts' );
+	}
+
+	/**
+	 * A user who may publish the post sets the slug of a post that is already pending.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_slug_of_a_stored_pending_post_is_stored_with_publish_posts(): void {
+		$post_id = self::$post_ids['contributor:pending'];
+
+		$this->login_as( 'editor' );
+
+		$result = $this->update_post( $post_id, array( 'slug' => 'pending-slug' ), array( 'slug' ) );
+		$stored = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( 'pending', $stored->post_status, 'The post should stay pending.' );
+		$this->assertSame( 'pending-slug', $stored->post_name, 'The slug of the pending post should be stored.' );
+		$this->assertSame( 'pending-slug', $result['slug'], 'The slug of the pending post should be returned.' );
+	}
+
+	/**
+	 * Returns posts that take the slug of another post.
+	 *
+	 * @return array<string, array{0: string, 1: string|null}> The cases.
+	 */
+	public static function data_posts_taking_a_used_slug(): array {
+		return array(
+			'stored draft'       => array( 'administrator:draft', null ),
+			'stored auto-draft'  => array( 'administrator:auto-draft', null ),
+			'stored pending'     => array( 'administrator:pending', null ),
+			'draft from publish' => array( 'administrator:publish', 'draft' ),
+			'published post'     => array( 'administrator:publish', null ),
+		);
+	}
+
+	/**
+	 * A post never takes the slug of another post, also as a draft, an auto-draft, or a pending
+	 * post.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_posts_taking_a_used_slug
+	 *
+	 * @param string      $post   The post, as a fixture name.
+	 * @param string|null $status The status sent next to the slug, or null to send none.
+	 */
+	public function test_slug_of_another_post_is_made_unique( string $post, ?string $status ): void {
+		$post_id = self::$post_ids[ $post ];
+
+		$this->login_as( 'administrator' );
+
+		$data = array( 'slug' => 'Shared Slug' );
+		if ( null !== $status ) {
+			$data['status'] = $status;
+		}
+
+		$result = $this->update_post( $post_id, $data, array( 'slug' ) );
+
+		$this->assertSame( 'shared-slug-2', $this->assert_data_written( $result, $post_id )->post_name, 'The sanitized slug should be made unique.' );
+		$this->assertSame( 'shared-slug-2', $result['slug'], 'The unique slug should be returned.' );
+	}
+
+	/**
+	 * Returns parents for a draft page that takes the slug of `writer_child`, a child page of
+	 * `page_writer:draft`.
+	 *
+	 * @return array<string, array{0: string, 1: string}> The cases.
+	 */
+	public static function data_draft_page_slugs_by_parent(): array {
+		return array(
+			'shared parent sent'    => array( 'page_writer:draft', 'writer-child-2' ),
+			'different parent sent' => array( 'admin_page', 'writer-child' ),
+		);
+	}
+
+	/**
+	 * The slug of a draft page is made unique among the pages that share the sent parent.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_draft_page_slugs_by_parent
+	 *
+	 * @param string $parent_key The parent, as a fixture name.
+	 * @param string $expected   The stored slug.
+	 */
+	public function test_draft_page_slug_is_unique_among_its_siblings( string $parent_key, string $expected ): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+				'post_title'  => 'Moving page',
+			)
+		);
+
+		$this->login_as( 'administrator' );
+
+		$result = $this->update_post(
+			$post_id,
+			array(
+				'slug'   => 'writer-child',
+				'parent' => self::$post_ids[ $parent_key ],
+			)
+		);
+
+		$this->assertSame( $expected, $this->assert_data_written( $result, $post_id )->post_name, 'The slug should be unique among the siblings.' );
+	}
+
+	/**
+	 * Returns updates without a new date of a floating draft, 2099-01-15 10:00 in
+	 * America/New_York, with the status they store.
+	 *
+	 * The date is in winter because PHP versions before 8.1 apply no daylight saving time
+	 * after 2037.
+	 *
+	 * @return array<string, array{0: array<string, mixed>, 1: string}> The data, and the stored status.
+	 */
+	public static function data_updates_without_a_new_date_of_a_floating_draft(): array {
+		return array(
+			'title'                             => array( array( 'title' => 'Still floating' ), 'draft' ),
+			'pending'                           => array( array( 'status' => 'pending' ), 'pending' ),
+			'title with the site date it shows' => array(
+				array(
+					'date'  => array( 'site' => '2099-01-15T10:00:00' ),
+					'title' => 'Same date',
+				),
+				'draft',
+			),
+			'title with the GMT date it shows'  => array(
+				array(
+					'date'  => array( 'gmt' => '2099-01-15T15:00:00' ),
+					'title' => 'Same date',
+				),
+				'draft',
+			),
+		);
+	}
+
+	/**
+	 * An update without a date keeps a floating draft floating, also when it moves the draft
+	 * to pending. Sending back the date the draft shows counts as not sent and never pins it.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_updates_without_a_new_date_of_a_floating_draft
+	 *
+	 * @param array<string, mixed> $data   The data.
+	 * @param string               $status The stored status.
+	 */
+	public function test_update_without_a_new_date_keeps_a_draft_floating( array $data, string $status ): void {
+		$post_id = $this->create_floating_draft( '2099-01-15 10:00:00' );
+
+		$this->login_as( 'editor' );
+
+		$post = $this->assert_data_written( $this->update_post( $post_id, $data ), $post_id );
+
+		$this->assertSame( $status, $post->post_status, "The post should be stored as {$status}." );
+		$this->assertSame( '0000-00-00 00:00:00', $post->post_date_gmt, 'The post should keep floating.' );
+	}
+
+	/**
+	 * Returns updates that publish a floating draft with a past local date, 2020-01-01 10:00 in
+	 * America/New_York: a status that does not float, sent without a date, and `publish` sent
+	 * with the date the draft shows.
+	 *
+	 * @return array<string, array{0: array<string, mixed>}> The data.
+	 */
+	public static function data_updates_that_stamp_the_current_time(): array {
+		return array(
+			'publish without a date'           => array( array( 'status' => 'publish' ) ),
+			'future without a date'            => array( array( 'status' => 'future' ) ),
+			'publish with the shown site date' => array(
+				array(
+					'date'   => array( 'site' => '2020-01-01T10:00:00' ),
+					'status' => 'publish',
+				),
+			),
+			'publish with the shown GMT date'  => array(
+				array(
+					'date'   => array( 'gmt' => '2020-01-01T15:00:00' ),
+					'status' => 'publish',
+				),
+			),
+		);
+	}
+
+	/**
+	 * Publishing a floating draft with a past local date stamps the current time: without a
+	 * date, also when it is sent as scheduled, and with the date it shows, as if no date was
+	 * sent.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_updates_that_stamp_the_current_time
+	 *
+	 * @param array<string, mixed> $data The data.
+	 */
+	public function test_publishing_a_floating_draft_with_a_past_date_stamps_the_current_time( array $data ): void {
+		$post_id = $this->create_floating_draft( '2020-01-01 10:00:00' );
+
+		$this->login_as( 'editor' );
+
+		$post = $this->assert_data_written( $this->update_post( $post_id, $data ), $post_id );
+
+		$this->assertSame( 'publish', $post->post_status, 'The post should be published.' );
+		$this->assertEqualsWithDelta( time(), strtotime( $post->post_date_gmt . ' UTC' ), 60, 'The GMT date should be the current time.' );
+	}
+
+	/**
+	 * Returns dates that differ from the stored ones, in America/New_York.
+	 *
+	 * @return array<string, array{0: array<string, string>}> The dates, each 2017-01-01 10:00 local.
+	 */
+	public static function data_new_dates(): array {
+		return array(
+			'site'                => array( array( 'site' => '2017-01-01T10:00:00' ) ),
+			'gmt'                 => array( array( 'gmt' => '2017-01-01T15:00:00' ) ),
+			'site with an offset' => array( array( 'site' => '2017-01-01T16:00:00+01:00' ) ),
+			'both, the site wins' => array(
+				array(
+					'site' => '2017-01-01T10:00:00',
+					'gmt'  => '2001-01-01T00:00:00',
+				),
+			),
+		);
+	}
+
+	/**
+	 * The date that core/content-query returns can be sent back after the site's timezone
+	 * changed, when its `site` and `gmt` dates name different times: `site` wins, and as it
+	 * equals the stored local date, the stored dates are kept.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_queried_date_can_be_sent_back_after_a_timezone_change(): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author'   => self::$user_ids['editor'],
+				'post_status'   => 'publish',
+				'post_date'     => '2017-01-01 10:00:00',
+				'post_date_gmt' => '2017-01-01 10:00:00',
+			)
+		);
+
+		update_option( 'timezone_string', 'Europe/Paris' );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$queried = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'ids'  => array( $post_id ),
+				),
+				'fields' => array( 'date' ),
+			)
+		);
+
+		$this->assertIsArray( $queried, 'The query should succeed.' );
+		$date = $queried['items'][0]['date'];
+		$this->assertSame(
+			array(
+				'site' => '2017-01-01T10:00:00+01:00',
+				'gmt'  => '2017-01-01T10:00:00+00:00',
+			),
+			$date,
+			'Precondition: the queried `site` and `gmt` dates should name different times.'
+		);
+
+		$result = $this->update_post(
+			$post_id,
+			array(
+				'title' => 'Round trip',
+				'date'  => $date,
+			)
+		);
+
+		$post = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( 'Round trip', $post->post_title, 'The title should be stored.' );
+		$this->assertSame( '2017-01-01 10:00:00', $post->post_date, 'The local date should be kept.' );
+		$this->assertSame( '2017-01-01 10:00:00', $post->post_date_gmt, 'The GMT date should be kept.' );
+	}
+
+	/**
+	 * A date that differs from the stored one is stored as sent, local and GMT, on a published
+	 * post and on a floating draft, which it pins.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_new_dates
+	 *
+	 * @param array<string, string> $date The sent date.
+	 */
+	public function test_new_date_is_stored_local_and_gmt( array $date ): void {
+		$draft_id     = $this->create_floating_draft( '2099-01-15 10:00:00' );
+		$published_id = self::factory()->post->create(
+			array(
+				'post_author'   => self::$user_ids['editor'],
+				'post_status'   => 'publish',
+				'post_date'     => '2016-12-12 14:00:00',
+				'post_date_gmt' => '2016-12-12 19:00:00',
+			)
+		);
+
+		$this->login_as( 'editor' );
+
+		$published = $this->assert_data_written( $this->update_post( $published_id, array( 'date' => $date ) ), $published_id );
+		$draft     = $this->assert_data_written( $this->update_post( $draft_id, array( 'date' => $date ) ), $draft_id );
+
+		$this->assertSame( '2017-01-01 10:00:00', $published->post_date, 'The local date should be stored.' );
+		$this->assertSame( '2017-01-01 15:00:00', $published->post_date_gmt, 'The GMT date should be stored.' );
+		$this->assertSame( 'draft', $draft->post_status, 'The post should stay a draft.' );
+		$this->assertSame( '2017-01-01 10:00:00', $draft->post_date, 'The local date of the draft should be stored.' );
+		$this->assertSame( '2017-01-01 15:00:00', $draft->post_date_gmt, 'The draft should no longer float.' );
+	}
+
+	/**
+	 * Returns statuses that do not float, for scheduling a floating draft for the date it shows.
+	 *
+	 * @return array<string, array{0: string, 1: array<string, string>}> The cases.
+	 */
+	public static function data_schedules_a_floating_draft_for_the_date_it_shows(): array {
+		return array(
+			'future, site'  => array( 'future', array( 'site' => '2099-01-15T10:00:00' ) ),
+			'future, gmt'   => array( 'future', array( 'gmt' => '2099-01-15T15:00:00' ) ),
+			'publish, site' => array( 'publish', array( 'site' => '2099-01-15T10:00:00' ) ),
+			'publish, gmt'  => array( 'publish', array( 'gmt' => '2099-01-15T15:00:00' ) ),
+		);
+	}
+
+	/**
+	 * Scheduling a floating draft for the future date it shows schedules it for that date.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_schedules_a_floating_draft_for_the_date_it_shows
+	 *
+	 * @param string                $status The status.
+	 * @param array<string, string> $date   The sent date.
+	 */
+	public function test_scheduling_a_floating_draft_for_the_date_it_shows( string $status, array $date ): void {
+		$post_id = $this->create_floating_draft( '2099-01-15 10:00:00' );
+
+		$this->login_as( 'editor' );
+
+		$result = $this->update_post(
+			$post_id,
+			array(
+				'date'   => $date,
+				'status' => $status,
+			),
+			array( 'status' )
+		);
+		$post   = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( 'future', $post->post_status, 'The post should be scheduled.' );
+		$this->assertSame( '2099-01-15 10:00:00', $post->post_date, 'The local date should be the sent date.' );
+		$this->assertSame( '2099-01-15 15:00:00', $post->post_date_gmt, 'The GMT date should be the sent date.' );
+		$this->assertSame( 'future', $result['status'], 'The scheduled status should be returned.' );
+	}
+
+	/**
+	 * A password-protected post is returned with its protection flag.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_password_protected_post_is_returned_with_its_protection_flag(): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author'   => self::$user_ids['editor'],
+				'post_status'   => 'publish',
+				'post_password' => 'secret',
+			)
+		);
+
+		$this->login_as( 'editor' );
+
+		$result = $this->update_post( $post_id, array( 'content' => 'Protected body.' ), array( 'content.raw', 'content.protected' ) );
+
+		$this->assert_data_written( $result, $post_id );
+
+		$this->assertSame(
+			array(
+				'raw'       => 'Protected body.',
+				'protected' => true,
+			),
+			$result['content'],
+			'The content should be returned raw to the editor and flagged as protected.'
+		);
+		$this->assertSame( 'secret', get_post( $post_id )->post_password, 'The password should be kept.' );
+	}
+
+	/**
+	 * The author visibility is checked again at each call.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_each_call_checks_the_author_visibility_again(): void {
+		$writer  = self::factory()->user->create( array( 'role' => 'author' ) );
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $writer,
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->login_as( 'editor' );
+		$this->assertFalse( current_user_can( 'list_users' ), 'Precondition: the editor should not be able to list users.' );
+
+		$execute = $this->get_ability_callbacks()['execute_callback'];
+		$input   = $this->build_write_input( $post_id, array( 'title' => 'Visibility' ), array( 'author' ) );
+
+		$hidden = $execute( $input );
+
+		self::factory()->post->create(
+			array(
+				'post_author' => $writer,
+				'post_status' => 'publish',
+			)
+		);
+
+		$visible = $execute( $input );
+
+		$this->assertIsArray( $hidden, 'The first call should succeed.' );
+		$this->assertIsArray( $visible, 'The second call should succeed.' );
+		$this->assertSame(
+			array(
+				'id'   => $writer,
+				'name' => null,
+				'slug' => null,
+			),
+			$hidden['author'],
+			'An author without published posts should not be shown.'
+		);
+		$this->assertSame( get_userdata( $writer )->display_name, $visible['author']['name'], 'The author should be shown once they have a published post.' );
+	}
+
+	/**
+	 * A stored page template that no longer exists does not fail an unrelated update and is kept.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_stale_page_template_does_not_fail_an_update(): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+			)
+		);
+		update_post_meta( $post_id, '_wp_page_template', 'cw-missing-template.php' );
+
+		$this->login_as( 'administrator' );
+
+		$post = $this->assert_data_written( $this->update_post( $post_id, array( 'title' => 'Template kept' ) ), $post_id );
+
+		$this->assertSame( 'Template kept', $post->post_title, 'The title should be stored.' );
+		$this->assertSame( 'cw-missing-template.php', get_post_meta( $post_id, '_wp_page_template', true ), 'The stored page template should be kept.' );
+	}
+
+	/**
+	 * Returns internal statuses that a post can be stored in, with a post stored in each.
+	 *
+	 * @return array<string, array{0: string, 1: string}> The statuses, and the posts, as fixture names.
+	 */
+	public static function data_internal_stored_statuses(): array {
+		return array(
+			'trash'      => array( 'trash', 'administrator:trash_publish' ),
+			'auto-draft' => array( 'auto-draft', 'administrator:auto-draft' ),
+		);
+	}
+
+	/**
+	 * Called directly, an internal status is rejected also for a post that is already stored in
+	 * it, and the post is found whatever its stored status.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_internal_stored_statuses
+	 *
+	 * @param string $status The stored status, which is also sent.
+	 * @param string $post   The post stored in the status, as a fixture name.
+	 */
+	public function test_direct_call_rejects_an_internal_status_the_post_already_has( string $status, string $post ): void {
+		$post_id = self::$post_ids[ $post ];
+
+		$this->assertSame( $status, get_post_status( $post_id ), 'Precondition: the post should be stored in the status.' );
+
+		$this->login_as( 'administrator' );
+		$result = $this->execute_callback_that_writes_nothing( $this->build_write_input( $post_id, array( 'status' => $status ) ), $post_id );
+
+		$this->assert_invalid_attribute( $result, 'status', 'A direct call with the internal status the post already has', 'The status must be a registered post status that is not internal.' );
+	}
+
+	/**
+	 * Creates a published or scheduled post owned by the author denied `publish_posts`.
+	 *
+	 * @param string $status The status, `publish` or `future`.
+	 * @return int The post ID.
+	 */
+	private function create_post_of_the_restricted_author( string $status ): int {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['restricted_author'],
+				'post_status' => $status,
+				'post_date'   => 'future' === $status ? '2099-01-01 00:00:00' : '2020-01-01 00:00:00',
+			)
+		);
+
+		$this->assertSame( $status, get_post_status( $post_id ), "Precondition: the post should be stored as {$status}." );
+
+		return $post_id;
+	}
+
+	/**
+	 * Returns date changes on a published or scheduled post, with the status the save stores.
+	 *
+	 * @return array<string, array{0: string, 1: bool, 2: string, 3: string}> The cases.
+	 */
+	public static function data_date_changes_on_a_published_or_scheduled_post(): array {
+		$ahead = '2099-01-15T12:00:00';
+		$past  = '2021-06-01T12:00:00';
+
+		return array(
+			'published post, date ahead'                => array( 'publish', false, $ahead, 'future' ),
+			'published post, date ahead, stored status' => array( 'publish', true, $ahead, 'future' ),
+			'published post, past date'                 => array( 'publish', false, $past, 'publish' ),
+			'scheduled post, past date'                 => array( 'future', false, $past, 'publish' ),
+			'scheduled post, past date, stored status'  => array( 'future', true, $past, 'publish' ),
+			'scheduled post, another date ahead'        => array( 'future', false, $ahead, 'future' ),
+		);
+	}
+
+	/**
+	 * A date written to a published or scheduled post needs no `publish_posts`.
+	 *
+	 * The call sets no status. The save stores `future` for a date ahead and `publish`
+	 * for any other date, so the date alone can schedule or publish the post.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_date_changes_on_a_published_or_scheduled_post
+	 *
+	 * @param string $stored_status   The status the post has.
+	 * @param bool   $send_status     Whether the call also sends the stored status.
+	 * @param string $date            The sent GMT date.
+	 * @param string $expected_status The status the save stores.
+	 */
+	public function test_date_on_a_published_or_scheduled_post_needs_no_publish_posts( string $stored_status, bool $send_status, string $date, string $expected_status ): void {
+		$post_id = $this->create_post_of_the_restricted_author( $stored_status );
+
+		$this->login_as( 'restricted_author' );
+
+		$this->assertFalse( current_user_can( 'publish_posts' ), 'Precondition: the user should not be able to publish posts.' );
+
+		$data = array( 'date' => array( 'gmt' => $date ) );
+		if ( $send_status ) {
+			$data['status'] = $stored_status;
+		}
+
+		$result = $this->update_post( $post_id, $data, array( 'status' ) );
+		$post   = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( str_replace( 'T', ' ', $date ), $post->post_date_gmt, 'The sent date should be stored.' );
+		$this->assertSame( $expected_status, $post->post_status, 'The stored status should follow the date.' );
+		$this->assertSame( $expected_status, $result['status'], 'The status that follows the date should be returned.' );
+	}
+
+	/**
+	 * Returns changes between `publish` and `future` that name the new status.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}> The cases.
+	 */
+	public static function data_named_status_changes_on_a_published_or_scheduled_post(): array {
+		return array(
+			'published post to future, date ahead' => array( 'publish', 'future', '2099-01-15T12:00:00' ),
+			'scheduled post to publish, past date' => array( 'future', 'publish', '2021-06-01T12:00:00' ),
+		);
+	}
+
+	/**
+	 * A call that names the other status, `future` or `publish`, needs `publish_posts`,
+	 * also when the sent date alone would lead to that status.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_named_status_changes_on_a_published_or_scheduled_post
+	 *
+	 * @param string $stored_status The status the post has.
+	 * @param string $status        The sent status.
+	 * @param string $date          The sent GMT date.
+	 */
+	public function test_naming_the_status_a_date_leads_to_needs_publish_posts( string $stored_status, string $status, string $date ): void {
+		$post_id = $this->create_post_of_the_restricted_author( $stored_status );
+
+		$this->login_as( 'restricted_author' );
+
+		$this->assertFalse( current_user_can( 'publish_posts' ), 'Precondition: the user should not be able to publish posts.' );
+
+		$input  = $this->build_write_input(
+			$post_id,
+			array(
+				'status' => $status,
+				'date'   => array( 'gmt' => $date ),
+			)
+		);
+		$result = $this->run_ability_that_writes_nothing( $input, $post_id );
+
+		$this->assert_refused( $result, 'A published or scheduled post moved to the other status without publish_posts' );
+	}
+
+	/**
+	 * Logs in as the subscriber and grants them `edit_post` and `read_post` on the draft of the
+	 * `other` editor through `map_meta_cap`, while that post is a draft.
+	 *
+	 * @return int The ID of the granted draft.
+	 */
+	private function login_as_subscriber_granted_one_draft(): int {
+		$user_id = self::$user_ids['subscriber'];
+		$post_id = self::$post_ids['other:draft'];
+
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap, $cap_user_id, $args ) use ( $user_id, $post_id ) {
+				if (
+					in_array( $cap, array( 'edit_post', 'read_post' ), true )
+					&& $user_id === (int) $cap_user_id
+					&& isset( $args[0] ) && $post_id === (int) $args[0]
+					&& 'draft' === get_post_status( $post_id )
+				) {
+					return array( 'read' );
+				}
+
+				return $caps;
+			},
+			10,
+			4
+		);
+		$this->login_as( 'subscriber' );
+
+		return $post_id;
+	}
+
+	/**
+	 * A user with no edit capability for the type who is granted `edit_post` on exactly one post
+	 * may update that post's title, and nothing more.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_edit_post_granted_on_one_post_allows_only_editing_that_post(): void {
+		$post_id  = $this->login_as_subscriber_granted_one_draft();
+		$other_id = self::$post_ids['editor:draft'];
+
+		$this->assertFalse( current_user_can( 'edit_posts' ), 'Precondition: the user should have no edit capability for the type.' );
+		$this->assertTrue( current_user_can( 'edit_post', $post_id ), 'Precondition: the user should be able to edit the granted post.' );
+		$this->assertFalse( current_user_can( 'edit_post', $other_id ), 'Precondition: the user should not be able to edit another post.' );
+
+		$updated = $this->update_post( $post_id, array( 'title' => 'Granted title' ) );
+
+		$this->assertSame( 'Granted title', $this->assert_data_written( $updated, $post_id )->post_title, 'The title of the granted post should be stored.' );
+
+		$other = $this->run_ability_that_writes_nothing( $this->build_write_input( $other_id, array( 'title' => 'Not granted' ) ), $other_id, 'Nothing should be written for the post that is not granted.' );
+
+		$this->assert_refused( $other, 'Updating a post that is not granted' );
+
+		$publish = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'status' => 'publish' ) ), $post_id, 'Nothing should be written for the refused publish.' );
+
+		$this->assert_refused( $publish, 'Publishing the granted post' );
+	}
+
+	/**
+	 * An editor may update the title of the front page and of the posts page, but not the
+	 * privacy policy page.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_special_pages
+	 *
+	 * @param string $page The page, as a fixture name.
+	 */
+	public function test_editor_may_update_a_special_page_other_than_the_privacy_policy_page( string $page ): void {
+		$this->set_special_pages();
+		$post_id = self::$post_ids[ $page ];
+
+		$this->login_as( 'editor' );
+
+		$before = self::snapshot( $post_id );
+		$result = $this->update_post( $post_id, array( 'title' => 'Special page' ) );
+
+		if ( 'privacy_page' === $page ) {
+			$this->assert_refused( $result, 'An editor updating the privacy policy page' );
+			$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
+			return;
+		}
+
+		$this->assertSame( 'Special page', $this->assert_data_written( $result, $post_id )->post_title, 'The title of the special page should be stored.' );
+	}
+
+	/**
+	 * Returns updates of a page whose stored parent no longer exists.
+	 *
+	 * @return array<string, array{0: bool}> The cases.
+	 */
+	public static function data_updates_of_a_page_with_a_missing_parent(): array {
+		return array(
+			'parent equal to the stored parent' => array( true ),
+			'title only'                        => array( false ),
+		);
+	}
+
+	/**
+	 * A page whose stored parent no longer exists can be updated, and keeps that parent.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_updates_of_a_page_with_a_missing_parent
+	 *
+	 * @param bool $send_parent Whether the stored parent is sent.
+	 */
+	public function test_page_with_a_missing_parent_can_be_updated( bool $send_parent ): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['page_writer'],
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+				'post_parent' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER,
+			)
+		);
+
+		$this->assertSame( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, get_post( $post_id )->post_parent, 'Precondition: the page should keep the missing parent.' );
+		$this->assertNull( get_post( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ), 'Precondition: the parent should not exist.' );
+
+		$this->login_as( 'page_writer' );
+
+		$data = array( 'title' => 'Orphan' );
+		if ( $send_parent ) {
+			$data['parent'] = REST_TESTS_IMPOSSIBLY_HIGH_NUMBER;
+		}
+
+		$post = $this->assert_data_written( $this->update_post( $post_id, $data ), $post_id );
+
+		$this->assertSame( 'Orphan', $post->post_title, 'The title should be stored.' );
+		$this->assertSame( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, $post->post_parent, 'The stored parent should not change.' );
+	}
+
+	/**
+	 * When the update takes away the caller's read access, the update is stored and the output
+	 * is the ID alone, whatever the fields ask for.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_output_is_the_id_alone_when_the_update_takes_away_read_access(): void {
+		$post_id = $this->login_as_subscriber_granted_one_draft();
+
+		$this->assertTrue( current_user_can( 'edit_post', $post_id ), 'Precondition: the user should be able to edit the draft.' );
+
+		$result = $this->update_post(
+			$post_id,
+			array(
+				'status' => 'pending',
+				'title'  => 'Out of reach',
+			),
+			array( 'title.rendered', 'status', 'content.rendered' )
+		);
+
+		$post = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( 'pending', $post->post_status, 'The new status should be stored.' );
+		$this->assertSame( 'Out of reach', $post->post_title, 'The new title should be stored.' );
+		$this->assertFalse( current_user_can( 'read_post', $post_id ), 'The user should no longer be able to read the post.' );
+		$this->assertSame( array( 'id' => $post_id ), $result, 'The output should be the ID alone.' );
+	}
+
+	/**
+	 * When the caller may still read the post after the update, the output holds the requested
+	 * fields.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_output_is_complete_when_the_caller_may_still_read_the_post(): void {
+		$post_id = $this->login_as_subscriber_granted_one_draft();
+
+		$result = $this->update_post( $post_id, array( 'title' => 'Still a draft' ), array( 'title.rendered', 'status' ) );
+
+		$this->assert_data_written( $result, $post_id );
+		$this->assertTrue( current_user_can( 'read_post', $post_id ), 'The user should still be able to read the post.' );
+
+		$this->assertSameSetsWithIndex(
+			array(
+				'id'     => $post_id,
+				'status' => 'draft',
+				'title'  => array( 'rendered' => 'Still a draft' ),
+			),
+			$result,
+			'The output should hold the ID and the requested fields.'
+		);
+	}
+}
