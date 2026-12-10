@@ -110,6 +110,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 				self::$test_ability_properties['meta']['annotations'],
 				array(
 					'idempotent' => null,
+					'open_world' => null,
 				)
 			),
 			$ability->get_meta_item( 'annotations' )
@@ -132,6 +133,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 				'readonly'    => null,
 				'destructive' => null,
 				'idempotent'  => null,
+				'open_world'  => null,
 			),
 			$ability->get_meta_item( 'annotations' )
 		);
@@ -147,6 +149,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 			'readonly'    => true,
 			'destructive' => false,
 			'idempotent'  => false,
+			'open_world'  => true,
 		);
 		$args        = array_merge(
 			self::$test_ability_properties,
@@ -160,6 +163,40 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		$ability = new WP_Ability( self::$test_ability_name, $args );
 
 		$this->assertSame( $annotations, $ability->get_meta_item( 'annotations' ) );
+	}
+
+	/**
+	 * Tests that the `open_world` annotation preserves explicit values and stays unspecified otherwise.
+	 *
+	 * @ticket 66799
+	 *
+	 * @dataProvider data_open_world_annotation
+	 *
+	 * @param array     $annotations Annotations passed at registration.
+	 * @param bool|null $expected    Expected `open_world` value.
+	 */
+	public function test_open_world_annotation( array $annotations, $expected ) {
+		$args                 = self::$test_ability_properties;
+		$args['meta']         = array( 'annotations' => $annotations );
+		$ability              = new WP_Ability( self::$test_ability_name, $args );
+		$resolved_annotations = $ability->get_meta_item( 'annotations' );
+
+		$this->assertArrayHasKey( 'open_world', $resolved_annotations, 'The annotation should always be present.' );
+		$this->assertSame( $expected, $resolved_annotations['open_world'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: array, 1: bool|null}>
+	 */
+	public function data_open_world_annotation(): array {
+		return array(
+			'explicit true'  => array( array( 'open_world' => true ), true ),
+			'explicit false' => array( array( 'open_world' => false ), false ),
+			'explicit null'  => array( array( 'open_world' => null ), null ),
+			'omitted'        => array( array( 'readonly' => true ), null ),
+		);
 	}
 
 	/**
@@ -2353,6 +2390,54 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		return array_intersect_key(
 			self::data_input_is_coerced(),
 			array_flip( array( 'integer number', 'stdClass object input', 'default', 'text-field format', 'top-level string unchanged' ) )
+		);
+	}
+
+	/**
+	 * Tests that normalize_input() turns missing input into an empty array for object and array schemas.
+	 *
+	 * @ticket 67010
+	 * @dataProvider data_normalize_input_without_input
+	 *
+	 * @param array $schema   Input schema.
+	 * @param mixed $expected Expected normalized input.
+	 */
+	public function test_normalize_input_without_input( array $schema, $expected ): void {
+		$args                 = self::$test_ability_properties;
+		$args['input_schema'] = $schema;
+		$ability              = new WP_Ability( self::$test_ability_name, $args );
+
+		$this->assertSame( $expected, $ability->normalize_input( null ) );
+	}
+
+	/**
+	 * Data provider for test_normalize_input_without_input().
+	 *
+	 * @return array<string, array{0: array, 1: mixed}>
+	 */
+	public function data_normalize_input_without_input(): array {
+		return array(
+			'object'           => array( array( 'type' => 'object' ), array() ),
+			'array'            => array( array( 'type' => 'array' ), array() ),
+			'object or string' => array( array( 'type' => array( 'object', 'string' ) ), array() ),
+			'nullable object'  => array( array( 'type' => array( 'object', 'null' ) ), null ),
+			'default'          => array(
+				array(
+					'type'    => 'object',
+					'default' => array( 'limit' => 5 ),
+				),
+				array( 'limit' => 5 ),
+			),
+			'null default'     => array(
+				array(
+					'type'    => 'object',
+					'default' => null,
+				),
+				null,
+			),
+			'scalar'           => array( array( 'type' => 'string' ), null ),
+			'no type'          => array( array( 'description' => 'Any input.' ), null ),
+			'empty schema'     => array( array(), null ),
 		);
 	}
 
