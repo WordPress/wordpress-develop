@@ -212,7 +212,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	/**
 	 * Ensure wp_check_password() remains compatible with an increase to the default bcrypt cost.
 	 *
-	 * The test verifies this by reducing the cost used to generate the hash, therefore mimicing a hash
+	 * The test verifies this by reducing the cost used to generate the hash, therefore mimicking a hash
 	 * which was generated prior to the default cost being increased.
 	 *
 	 * Notably the bcrypt cost was increased in PHP 8.4: https://wiki.php.net/rfc/bcrypt_cost_2023 .
@@ -235,7 +235,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	/**
 	 * Ensure wp_check_password() remains compatible with a reduction of the default bcrypt cost.
 	 *
-	 * The test verifies this by increasing the cost used to generate the hash, therefore mimicing a hash
+	 * The test verifies this by increasing the cost used to generate the hash, therefore mimicking a hash
 	 * which was generated prior to the default cost being reduced.
 	 *
 	 * A reduction of the cost is unlikely to occur but is fully supported.
