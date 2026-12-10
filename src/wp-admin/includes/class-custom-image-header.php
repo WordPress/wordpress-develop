@@ -1218,9 +1218,9 @@ endif;
 		if ( $uploaded && isset( $uploaded[ $choice ] ) ) {
 			$header_image_data = $uploaded[ $choice ];
 		} else {
-			$this->process_default_headers();
-			if ( isset( $this->default_headers[ $choice ] ) ) {
-				$header_image_data = $this->default_headers[ $choice ];
+			$default_headers = $this->get_default_header_images();
+			if ( isset( $default_headers[ $choice ] ) ) {
+				$header_image_data = $default_headers[ $choice ];
 			} else {
 				return;
 			}
