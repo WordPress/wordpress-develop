@@ -584,7 +584,7 @@ function delete_comment_meta( $comment_id, $meta_key, $meta_value = '' ) {
  *               the type it was registered with, which may be an integer, float, or
  *               boolean.
  *
- * @phpstan-param int|numeric-string $comment_id
+ * @phpstan-param int|decimal-int-string $comment_id
  * @phpstan-return (
  *     $key is ''|'0'
  *         ? array<array-key, list<string>>|false
@@ -659,10 +659,27 @@ function wp_set_comment_cookies( $comment, $user, $cookies_consent = true ) {
 
 	if ( false === $cookies_consent ) {
 		// Remove any existing cookies.
-		$past = time() - YEAR_IN_SECONDS;
-		setcookie( 'comment_author_' . COOKIEHASH, ' ', $past, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( 'comment_author_email_' . COOKIEHASH, ' ', $past, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( 'comment_author_url_' . COOKIEHASH, ' ', $past, COOKIEPATH, COOKIE_DOMAIN );
+		wp_remove_cookie(
+			'comment_author_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			'comment_author_email_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			'comment_author_url_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
 
 		return;
 	}
@@ -679,9 +696,39 @@ function wp_set_comment_cookies( $comment, $user, $cookies_consent = true ) {
 
 	$secure = ( 'https' === parse_url( home_url(), PHP_URL_SCHEME ) );
 
-	setcookie( 'comment_author_' . COOKIEHASH, $comment->comment_author, $comment_cookie_lifetime, COOKIEPATH, COOKIE_DOMAIN, $secure );
-	setcookie( 'comment_author_email_' . COOKIEHASH, $comment->comment_author_email, $comment_cookie_lifetime, COOKIEPATH, COOKIE_DOMAIN, $secure );
-	setcookie( 'comment_author_url_' . COOKIEHASH, esc_url( $comment->comment_author_url ), $comment_cookie_lifetime, COOKIEPATH, COOKIE_DOMAIN, $secure );
+	wp_set_cookie(
+		'comment_author_' . COOKIEHASH,
+		$comment->comment_author,
+		array(
+			'expires'  => $comment_cookie_lifetime,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
+	wp_set_cookie(
+		'comment_author_email_' . COOKIEHASH,
+		$comment->comment_author_email,
+		array(
+			'expires'  => $comment_cookie_lifetime,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
+	wp_set_cookie(
+		'comment_author_url_' . COOKIEHASH,
+		esc_url( $comment->comment_author_url ),
+		array(
+			'expires'  => $comment_cookie_lifetime,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
 }
 
 /**
@@ -1074,19 +1121,17 @@ function get_comment_pages_count( $comments = null, $per_page = null, $threaded 
 		return 1;
 	}
 
-	if ( ! isset( $per_page ) ) {
-		$per_page = (int) get_query_var( 'comments_per_page' );
-	}
+	$per_page ??= (int) get_query_var( 'comments_per_page' );
+
 	if ( 0 === $per_page ) {
 		$per_page = (int) get_option( 'comments_per_page' );
 	}
+
 	if ( 0 === $per_page ) {
 		return 1;
 	}
 
-	if ( ! isset( $threaded ) ) {
-		$threaded = get_option( 'thread_comments' );
-	}
+	$threaded ??= get_option( 'thread_comments' );
 
 	if ( $threaded ) {
 		$walker = new Walker_Comment();
@@ -2006,6 +2051,8 @@ function wp_unspam_comment( $comment_id ) {
  *
  * @param int|WP_Comment $comment_id Comment ID or WP_Comment object
  * @return string|false Status might be 'trash', 'approved', 'unapproved', 'spam'. False on failure.
+ *
+ * @phpstan-return 'approved'|'spam'|'trash'|'unapproved'|false
  */
 function wp_get_comment_status( $comment_id ) {
 	$comment = get_comment( $comment_id );
@@ -2508,13 +2555,8 @@ function wp_new_comment( $commentdata, $wp_error = false ) {
 
 	$prefiltered_user_id = ( isset( $commentdata['user_id'] ) ) ? (int) $commentdata['user_id'] : 0;
 
-	if ( ! isset( $commentdata['comment_author_IP'] ) ) {
-		$commentdata['comment_author_IP'] = $_SERVER['REMOTE_ADDR'];
-	}
-
-	if ( ! isset( $commentdata['comment_agent'] ) ) {
-		$commentdata['comment_agent'] = $_SERVER['HTTP_USER_AGENT'] ?? '';
-	}
+	$commentdata['comment_author_IP'] ??= $_SERVER['REMOTE_ADDR'];
+	$commentdata['comment_agent']     ??= $_SERVER['HTTP_USER_AGENT'] ?? '';
 
 	/**
 	 * Filters a comment's data before it is sanitized and inserted into the database.
