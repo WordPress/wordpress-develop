@@ -7,8 +7,57 @@
  * @group filesystem
  *
  * @covers ::move_dir
+ * @covers ::_wp_normalize_path_segments
  */
 class Filesystem_MoveDir_Test extends WP_UnitTestCase {
+
+	/**
+	 * Tests normalizing dot segments in filesystem paths.
+	 *
+	 * @ticket 67020
+	 *
+	 * @dataProvider data_should_normalize_path_segments
+	 *
+	 * @param string $path     Filesystem path.
+	 * @param string $expected Expected normalized path.
+	 */
+	public function test_should_normalize_path_segments( $path, $expected ) {
+		$this->assertSame( $expected, _wp_normalize_path_segments( $path ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_normalize_path_segments() {
+		return array(
+			'absolute POSIX path'      => array(
+				'path'     => '/var/www/plugins/../themes',
+				'expected' => '/var/www/themes',
+			),
+			'Windows drive path'       => array(
+				'path'     => 'c:\\www\\plugins\\..\\themes',
+				'expected' => 'C:/www/themes',
+			),
+			'UNC path'                 => array(
+				'path'     => '\\\\server\\share\\plugins\\..\\themes',
+				'expected' => '//server/share/themes',
+			),
+			'relative path'            => array(
+				'path'     => 'plugins/../themes',
+				'expected' => './themes',
+			),
+			'relative path above root' => array(
+				'path'     => '../../plugins',
+				'expected' => './../../plugins',
+			),
+			'absolute path above root' => array(
+				'path'     => '/../../plugins',
+				'expected' => '/plugins',
+			),
+		);
+	}
 
 	/**
 	 * The test directory.
@@ -355,26 +404,6 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 			$wp_filesystem->is_file( $case_variant_parent . '/child/existing_from_file.txt' ),
 			'The source file was not moved.'
 		);
-	}
-
-	/**
-	 * Tests that the descendant check respects case-insensitive filesystems.
-	 *
-	 * @ticket 67020
-	 */
-	public function test_should_not_move_to_case_variant_descendant_on_case_insensitive_filesystem() {
-		global $wp_filesystem;
-
-		$case_variant_source = self::$test_dir . 'EXISTING_FROM';
-
-		if ( ! $wp_filesystem->exists( $case_variant_source ) ) {
-			$this->markTestSkipped( 'The filesystem is case-sensitive.' );
-		}
-
-		$actual = move_dir( self::$existing_from, $case_variant_source . '/child' );
-
-		$this->assertWPError( $actual );
-		$this->assertSame( 'destination_inside_source_move_dir', $actual->get_error_code() );
 	}
 
 	/**

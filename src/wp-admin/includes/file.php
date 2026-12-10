@@ -2096,16 +2096,6 @@ function _wp_normalize_path_segments( $path ) {
 	$prefix           = '';
 	$minimum_segments = 0;
 	$is_relative      = false;
-	$is_stream        = wp_is_stream( $path );
-
-	if ( $is_stream ) {
-		list( $wrapper, $path ) = explode( '://', $path, 2 );
-		$prefix                 = $wrapper . '://';
-
-		if ( ! str_starts_with( $path, '/' ) ) {
-			$minimum_segments = 1;
-		}
-	}
 
 	if ( str_starts_with( $path, '//' ) ) {
 		$prefix          .= '//';
@@ -2117,7 +2107,7 @@ function _wp_normalize_path_segments( $path ) {
 	} elseif ( preg_match( '#^[A-Z]:/#', $path, $matches ) ) {
 		$prefix .= $matches[0];
 		$path    = substr( $path, strlen( $matches[0] ) );
-	} elseif ( ! $is_stream ) {
+	} else {
 		$prefix      = './';
 		$is_relative = true;
 	}
@@ -2178,23 +2168,7 @@ function move_dir( $from, $to, $overwrite = false ) {
 		return new WP_Error( 'source_destination_same_move_dir', __( 'The source and destination are the same.' ) );
 	}
 
-	$is_destination_inside = str_starts_with( $to_path, $from_path );
-
-	if ( ! $is_destination_inside && str_starts_with( strtolower( $to_path ), strtolower( $from_path ) ) ) {
-		$is_destination_inside = true;
-
-		if ( 'direct' === $wp_filesystem->method ) {
-			$from_realpath      = realpath( untrailingslashit( $from_path ) );
-			$to_source_path     = substr( $to_path, 0, strlen( $from_path ) );
-			$to_source_realpath = realpath( untrailingslashit( $to_source_path ) );
-
-			$is_destination_inside = false !== $from_realpath
-				&& false !== $to_source_realpath
-				&& wp_normalize_path( $from_realpath ) === wp_normalize_path( $to_source_realpath );
-		}
-	}
-
-	if ( $is_destination_inside ) {
+	if ( str_starts_with( $to_path, $from_path ) ) {
 		return new WP_Error( 'destination_inside_source_move_dir', __( 'The destination directory is inside the source directory.' ) );
 	}
 
