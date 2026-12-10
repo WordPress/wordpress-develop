@@ -36,14 +36,14 @@ do_action( 'rss_tag_pre', 'rss2-comments' );
 	<title>
 	<?php
 	if ( is_singular() ) {
-		/* translators: Comments feed title. %s: Post title. Do not use HTML entities (&nbsp;, etc.) in this string; it is used in a feed. */
-		printf( ent2ncr( WP_HTML_Decoder::decode_text_node( __( 'Comments on: %s' ) ) ), get_the_title_rss() );
+		/* translators: Comments feed title. %s: Post title. */
+		printf( _wp_encode_plaintext_for_xml_textnode( WP_HTML_Decoder::decode_text_node( __( 'Comments on: %s' ) ) ), get_the_title_rss() );
 	} elseif ( is_search() ) {
-		/* translators: Comments feed title. 1: Site title, 2: Search query. Do not use HTML entities (&nbsp;, etc.) in this string; it is used in a feed. */
-		printf( ent2ncr( WP_HTML_Decoder::decode_text_node( __( 'Comments for %1$s searching on %2$s' ) ) ), get_bloginfo_rss( 'name' ), get_search_query() );
+		/* translators: Comments feed title. 1: Site title, 2: Search query. */
+		printf( _wp_encode_plaintext_for_xml_textnode( WP_HTML_Decoder::decode_text_node( __( 'Comments for %1$s searching on %2$s' ) ) ), get_bloginfo_rss( 'name' ), get_search_query() );
 	} else {
-		/* translators: Comments feed title. %s: Site title. Do not use HTML entities (&nbsp;, etc.) in this string; it is used in a feed. */
-		printf( ent2ncr( WP_HTML_Decoder::decode_text_node( __( 'Comments for %s' ) ) ), get_wp_title_rss() );
+		/* translators: Comments feed title. %s: Site title. */
+		printf( _wp_encode_plaintext_for_xml_textnode( WP_HTML_Decoder::decode_text_node( __( 'Comments for %s' ) ) ), get_wp_title_rss() );
 	}
 	?>
 	</title>
@@ -86,11 +86,11 @@ do_action( 'rss_tag_pre', 'rss2-comments' );
 			$title = get_the_title( $comment_post->ID );
 			/** This filter is documented in wp-includes/feed.php */
 			$title = apply_filters( 'the_title_rss', $title );
-			/* translators: Individual comment title. 1: Post title, 2: Comment author name. Do not use HTML entities (&nbsp;, etc.) in this string; it is used in a feed. */
-			printf( ent2ncr( WP_HTML_Decoder::decode_text_node( __( 'Comment on %1$s by %2$s' ) ) ), $title, get_comment_author_rss() );
+			/* translators: Individual comment title. 1: Post title, 2: Comment author name. */
+			printf( _wp_encode_plaintext_for_xml_textnode( WP_HTML_Decoder::decode_text_node( __( 'Comment on %1$s by %2$s' ) ) ), $title, get_comment_author_rss() );
 		} else {
-			/* translators: Comment author title. %s: Comment author name. Do not use HTML entities (&nbsp;, etc.) in this string; it is used in a feed. */
-			printf( ent2ncr( WP_HTML_Decoder::decode_text_node( __( 'By: %s' ) ) ), get_comment_author_rss() );
+			/* translators: Comment author title. %s: Comment author name. */
+			printf( _wp_encode_plaintext_for_xml_textnode( WP_HTML_Decoder::decode_text_node( __( 'By: %s' ) ) ), get_comment_author_rss() );
 		}
 		?>
 		</title>
@@ -101,7 +101,7 @@ do_action( 'rss_tag_pre', 'rss2-comments' );
 		<guid isPermaLink="false"><?php comment_guid(); ?></guid>
 
 		<?php if ( post_password_required( $comment_post ) ) : ?>
-			<description><?php /* translators: Do not use HTML entities (&nbsp;, etc.) in this string; it is used in a feed. */ echo ent2ncr( WP_HTML_Decoder::decode_text_node( __( 'Protected Comments: Please enter your password to view comments.' ) ) ); ?></description>
+			<description><?php /* translators: */ echo _wp_encode_plaintext_for_xml_textnode( WP_HTML_Decoder::decode_text_node( __( 'Protected Comments: Please enter your password to view comments.' ) ) ); ?></description>
 			<content:encoded><![CDATA[<?php echo get_the_password_form(); ?>]]></content:encoded>
 		<?php else : ?>
 			<description><![CDATA[<?php comment_text_rss(); ?>]]></description>

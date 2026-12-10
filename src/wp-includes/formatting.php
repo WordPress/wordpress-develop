@@ -4492,6 +4492,51 @@ function ent2ncr( $text ) {
 }
 
 /**
+ * Encodes plain text for use inside an XML text node.
+ *
+ * Characters that cannot appear literally in an XML text node (&, < and >)
+ * are escaped with numeric character references. Characters that XML 1.0
+ * cannot represent at all (most control characters and the noncharacters
+ * U+FFFE and U+FFFF) are replaced with the Unicode replacement character
+ * U+FFFD. All other characters are passed through unchanged, so the input
+ * is expected to be decoded plain text (see WP_HTML_Decoder::decode_text_node()).
+ *
+ * @since 7.2.0
+ *
+ * @param string $text Plain text to encode.
+ * @return string Text safe to print inside an XML text node.
+ */
+function _wp_encode_plaintext_for_xml_textnode( $text ) {
+	$text = wp_check_invalid_utf8( $text );
+
+	$encoded = preg_replace_callback(
+		'/./us',
+		static function ( $matches ) {
+			$char = $matches[0];
+			switch ( $char ) {
+				case '&':
+					return '&#38;';
+				case '<':
+					return '&#60;';
+				case '>':
+					return '&#62;';
+			}
+
+			$code  = mb_ord( $char, 'UTF-8' );
+			$valid = ( 0x9 === $code || 0xA === $code || 0xD === $code )
+				|| ( $code >= 0x20 && $code <= 0xD7FF )
+				|| ( $code >= 0xE000 && $code <= 0xFFFD )
+				|| ( $code >= 0x10000 && $code <= 0x10FFFF );
+
+			return $valid ? $char : "\u{FFFD}";
+		},
+		$text
+	);
+
+	return null === $encoded ? '' : $encoded;
+}
+
+/**
  * Formats text for the editor.
  *
  * Generally the browsers treat everything inside a textarea as text, but
