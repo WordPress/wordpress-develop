@@ -440,8 +440,11 @@ foreach ( (array) $options as $option ) :
 		$value    = _wp_connectors_mask_api_key( $option->option_value );
 		$disabled = true;
 	} else {
-		$value               = $option->option_value;
-		$options_to_update[] = $option->option_name;
+		$value = $option->option_value;
+
+		if ( ! $disabled ) {
+			$options_to_update[] = $option->option_name;
+		}
 	}
 
 	$class = 'all-options';
