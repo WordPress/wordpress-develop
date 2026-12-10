@@ -2754,9 +2754,7 @@ function get_calendar( $args = array() ) {
 	<thead>
 	<tr>';
 
-	// week_begins = 0 stands for Sunday.
-	$week_begins = (int) get_option( 'start_of_week' );
-	$myweek      = array();
+	$myweek = array();
 
 	for ( $wdcount = 0; $wdcount <= 6; $wdcount++ ) {
 		$myweek[] = $wp_locale->get_weekday( ( $wdcount + $week_begins ) % 7 );
