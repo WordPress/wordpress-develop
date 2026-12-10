@@ -147,7 +147,7 @@ class WP_REST_Widget_Types_Controller extends WP_REST_Controller {
 	public function get_items( $request ) {
 		if ( $request->is_method( 'HEAD' ) ) {
 			// Return early as this handler doesn't add any response headers.
-			return new WP_REST_Response();
+			return new WP_REST_Response( array() );
 		}
 
 		$data = array();
@@ -306,7 +306,7 @@ class WP_REST_Widget_Types_Controller extends WP_REST_Controller {
 		// Don't prepare the response body for HEAD requests.
 		if ( $request->is_method( 'HEAD' ) ) {
 			/** This filter is documented in wp-includes/rest-api/endpoints/class-wp-rest-widget-types-controller.php */
-			return apply_filters( 'rest_prepare_widget_type', new WP_REST_Response(), $widget_type, $request );
+			return apply_filters( 'rest_prepare_widget_type', new WP_REST_Response( array() ), $widget_type, $request );
 		}
 
 		$fields = $this->get_fields_for_response( $request );
@@ -504,7 +504,7 @@ class WP_REST_Widget_Types_Controller extends WP_REST_Controller {
 			isset( $request['form_data'][ "widget-$id" ] ) &&
 			is_array( $request['form_data'][ "widget-$id" ] )
 		) {
-			$new_instance = array_values( $request['form_data'][ "widget-$id" ] )[0];
+			$new_instance = array_first( $request['form_data'][ "widget-$id" ] );
 			$old_instance = $instance;
 
 			$instance = $widget_object->update( $new_instance, $old_instance );
@@ -572,7 +572,7 @@ class WP_REST_Widget_Types_Controller extends WP_REST_Controller {
 	 * @since 5.8.0
 	 *
 	 * @param WP_Widget $widget_object Widget object to call widget() on.
-	 * @param array     $instance Widget instance settings.
+	 * @param array     $instance      Widget instance settings.
 	 * @return string
 	 */
 	private function get_widget_form( $widget_object, $instance ) {
@@ -604,14 +604,13 @@ class WP_REST_Widget_Types_Controller extends WP_REST_Controller {
 	 * @since 5.9.0
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
-	 *
 	 * @return array An array with rendered Legacy Widget HTML.
 	 */
 	public function render( $request ) {
 		return array(
 			'preview' => $this->render_legacy_widget_preview_iframe(
 				$request['id'],
-				isset( $request['instance'] ) ? $request['instance'] : null
+				$request['instance'] ?? null
 			),
 		);
 	}
@@ -621,9 +620,8 @@ class WP_REST_Widget_Types_Controller extends WP_REST_Controller {
 	 *
 	 * @since 5.9.0
 	 *
-	 * @param string $id_base The id base of the requested widget.
+	 * @param string $id_base  The id base of the requested widget.
 	 * @param array  $instance The widget instance attributes.
-	 *
 	 * @return string Rendered Legacy Widget block preview.
 	 */
 	private function render_legacy_widget_preview_iframe( $id_base, $instance ) {

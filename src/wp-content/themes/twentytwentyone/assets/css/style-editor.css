@@ -542,7 +542,7 @@ a:hover {
 }
 
 .has-background .wp-block-button__link:not(:hover):not(:active):not(.has-text-color) {
-	color: var(--local--color-background, var(--global--color-primary));
+	color: var(--local--color-background, var(--global--color-background));
 }
 
 .has-background .wp-block-button__link:not(:hover):not(:active):not(.has-text-color).has-background {
@@ -885,7 +885,7 @@ a:hover {
 }
 
 .has-background .wp-block-file .wp-block-file__button:not(:hover):not(:active):not(.has-text-color) {
-	color: var(--local--color-background, var(--global--color-primary));
+	color: var(--local--color-background, var(--global--color-background));
 }
 
 .has-background .wp-block-file .wp-block-file__button:not(:hover):not(:active):not(.has-text-color).has-background {
@@ -1109,6 +1109,18 @@ h6,
 
 .wp-block-image.is-style-twentytwentyone-image-frame img {
 	padding: var(--global--spacing-unit);
+}
+
+.wp-block[data-align=left] > .wp-block-image {
+
+	/*rtl:ignore*/
+	margin-left: 0;
+}
+
+.wp-block[data-align=right] > .wp-block-image {
+
+	/*rtl:ignore*/
+	margin-right: 0;
 }
 
 .wp-block-latest-comments {
@@ -1878,7 +1890,7 @@ pre.wp-block-preformatted {
 }
 
 .has-background .wp-block-search .wp-block-search__button.wp-block-search__button:not(:hover):not(:active):not(.has-text-color) {
-	color: var(--local--color-background, var(--global--color-primary));
+	color: var(--local--color-background, var(--global--color-background));
 }
 
 .has-background .wp-block-search .wp-block-search__button.wp-block-search__button:not(:hover):not(:active):not(.has-text-color).has-background {
@@ -2268,7 +2280,7 @@ pre.wp-block-verse {
 	color: var(--global--color-primary);
 }
 
-[data-block] {
+[data-block]:where(:not(.wp-block-list-item)) {
 	margin-top: var(--global--spacing-vertical);
 	margin-bottom: var(--global--spacing-vertical);
 }
@@ -2311,11 +2323,15 @@ pre.wp-block-verse {
 
 	.wp-block[data-align=left] > * {
 		max-width: 290px;
+
+		/*rtl:ignore*/
 		margin-right: var(--global--spacing-horizontal);
 	}
 
 	.wp-block[data-align=right] > * {
 		max-width: 290px;
+
+		/*rtl:ignore*/
 		margin-left: var(--global--spacing-horizontal);
 	}
 }
@@ -2340,6 +2356,7 @@ body {
 	font-family: var(--global--font-secondary);
 	font-size: var(--global--font-size-base);
 	font-weight: normal;
+	line-height: var(--global--line-height-body);
 	-moz-osx-font-smoothing: grayscale;
 	-webkit-font-smoothing: antialiased;
 }

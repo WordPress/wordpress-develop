@@ -45,28 +45,55 @@ class WP_Test_REST_Sidebars_Controller extends WP_Test_REST_Controller_Testcase 
 	public static function wpTearDownAfterClass() {
 		self::delete_user( self::$admin_id );
 		self::delete_user( self::$author_id );
+
+		global $wp_widget_factory, $wp_registered_widgets, $wp_registered_widget_controls, $wp_registered_widget_updates;
+
+		// Clear existing registrations so rebuilding does not discard default widget objects.
+		$wp_widget_factory->widgets    = array();
+		$wp_registered_widgets         = array();
+		$wp_registered_widget_controls = array();
+		$wp_registered_widget_updates  = array();
+		wp_widgets_init();
 	}
+
+	/**
+	 * Original stylesheet.
+	 *
+	 * @var string
+	 */
+	protected $original_stylesheet;
 
 	public function set_up() {
 		parent::set_up();
 
+		$this->original_stylesheet = get_stylesheet();
 		wp_set_current_user( self::$admin_id );
 
 		// Unregister all widgets and sidebars.
-		global $wp_registered_sidebars, $_wp_sidebars_widgets;
+		global $wp_registered_sidebars, $_wp_sidebars_widgets, $sidebars_widgets;
 		$wp_registered_sidebars = array();
 		$_wp_sidebars_widgets   = array();
+		$sidebars_widgets       = array();
 		update_option( 'sidebars_widgets', array() );
 	}
 
+	public function tear_down() {
+		if ( get_stylesheet() !== $this->original_stylesheet ) {
+			switch_theme( $this->original_stylesheet );
+		}
+
+		parent::tear_down();
+	}
+
 	public function clean_up_global_scope() {
-		global $wp_widget_factory, $wp_registered_sidebars, $wp_registered_widgets, $wp_registered_widget_controls, $wp_registered_widget_updates;
+		global $wp_widget_factory, $wp_registered_sidebars, $wp_registered_widgets, $wp_registered_widget_controls, $wp_registered_widget_updates, $sidebars_widgets;
 
 		$wp_registered_sidebars        = array();
 		$wp_registered_widgets         = array();
 		$wp_registered_widget_controls = array();
 		$wp_registered_widget_updates  = array();
 		$wp_widget_factory->widgets    = array();
+		$sidebars_widgets              = array();
 
 		parent::clean_up_global_scope();
 	}
@@ -85,12 +112,15 @@ class WP_Test_REST_Sidebars_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	private function setup_sidebar( $id, $attrs = array(), $widgets = array() ) {
-		global $wp_registered_sidebars;
+		global $wp_registered_sidebars, $sidebars_widgets;
+		$sidebars_widgets = array();
+		if ( empty( $widgets ) ) {
+			$sidebars_widgets['wp_inactive_widgets'] = array();
+		}
+		$sidebars_widgets[ $id ] = $widgets;
 		update_option(
 			'sidebars_widgets',
-			array(
-				$id => $widgets,
-			)
+			$sidebars_widgets
 		);
 		$wp_registered_sidebars[ $id ] = array_merge(
 			array(
@@ -109,6 +139,13 @@ class WP_Test_REST_Sidebars_Controller extends WP_Test_REST_Controller_Testcase 
 				$wp_registered_widget['callback'][0]->_register();
 			}
 		}
+	}
+
+	private function register_new_sidebar( $args ) {
+		global $sidebars_widgets;
+		$sidebars_widgets = array( 'wp_inactive_widgets' => array() );
+
+		register_sidebar( $args );
 	}
 
 	/**
@@ -171,7 +208,7 @@ class WP_Test_REST_Sidebars_Controller extends WP_Test_REST_Controller_Testcase 
 
 		$this->assertSame( 200, $response->get_status(), 'The response status should be 200.' );
 		$this->assertSame( 0, $filter->get_call_count(), 'The "' . $hook_name . '" filter was called when it should not be for HEAD requests.' );
-		$this->assertNull( $response->get_data(), 'The server should not generate a body in response to a HEAD request.' );
+		$this->assertSame( array(), $response->get_data(), 'The server should not generate a body in response to a HEAD request.' );
 	}
 
 	/**
@@ -398,7 +435,7 @@ class WP_Test_REST_Sidebars_Controller extends WP_Test_REST_Controller_Testcase 
 	 * @ticket 53489
 	 */
 	public function test_get_items_when_registering_new_sidebars() {
-		register_sidebar(
+		$this->register_new_sidebar(
 			array(
 				'name'          => 'New Sidebar',
 				'id'            => 'new-sidebar',
@@ -448,7 +485,7 @@ class WP_Test_REST_Sidebars_Controller extends WP_Test_REST_Controller_Testcase 
 	 * @ticket 53646
 	 */
 	public function test_get_items_when_descriptions_have_markup() {
-		register_sidebar(
+		$this->register_new_sidebar(
 			array(
 				'name'          => 'New Sidebar',
 				'id'            => 'new-sidebar',
@@ -567,7 +604,46 @@ class WP_Test_REST_Sidebars_Controller extends WP_Test_REST_Controller_Testcase 
 		if ( 'HEAD' !== $method ) {
 			return null;
 		}
-		$this->assertNull( $response->get_data(), 'The server should not generate a body in response to a HEAD request.' );
+		$this->assertSame( array(), $response->get_data(), 'The server should not generate a body in response to a HEAD request.' );
+	}
+
+	/**
+	 * @dataProvider data_head_request_with_specified_fields_returns_success_response
+	 * @ticket 56481
+	 *
+	 * @param string $path The path to test.
+	 */
+	public function test_head_request_with_specified_fields_returns_success_response( $path ) {
+		$this->setup_sidebar(
+			'sidebar-1',
+			array(
+				'name' => 'Test sidebar',
+			)
+		);
+
+		$request = new WP_REST_Request( 'HEAD', $path );
+		// This endpoint doesn't seem to support _fields param, but we need to set it to reproduce the fatal error.
+		$request->set_param( '_fields', 'name' );
+		$server   = rest_get_server();
+		$response = $server->dispatch( $request );
+		add_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10, 3 );
+		$response = apply_filters( 'rest_post_dispatch', $response, $server, $request );
+		remove_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10 );
+
+		$this->assertSame( 200, $response->get_status(), 'The response status should be 200.' );
+	}
+
+	/**
+	 * Data provider intended to provide paths for testing HEAD requests.
+	 *
+	 * @return array
+	 */
+	public static function data_head_request_with_specified_fields_returns_success_response() {
+		return array(
+
+			'get_item request'  => array( '/wp/v2/sidebars/sidebar-1' ),
+			'get_items request' => array( '/wp/v2/sidebars' ),
+		);
 	}
 
 	/**
@@ -659,12 +735,17 @@ class WP_Test_REST_Sidebars_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
-	 * The create_item() method does not exist for sidebar.
+	 * Sidebars collection is read-only; create requests should not match a route.
 	 *
-	 * @doesNotPerformAssertions
+	 * @ticket 66073
 	 */
 	public function test_create_item() {
-		// Controller does not implement create_item().
+		wp_set_current_user( self::$admin_id );
+
+		$request  = new WP_REST_Request( 'POST', '/wp/v2/sidebars' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_no_route', $response, 404 );
 	}
 
 	/**
@@ -1046,21 +1127,96 @@ class WP_Test_REST_Sidebars_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
-	 * The delete_item() method does not exist for sidebar.
+	 * Sidebars item route is not deletable; delete requests should not match a route.
 	 *
-	 * @doesNotPerformAssertions
+	 * @ticket 66073
 	 */
 	public function test_delete_item() {
-		// Controller does not implement delete_item().
+		wp_set_current_user( self::$admin_id );
+
+		$this->setup_sidebar(
+			'sidebar-1',
+			array(
+				'name' => 'Test sidebar',
+			)
+		);
+
+		$route = '/wp/v2/sidebars/sidebar-1';
+
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', $route ) );
+		$this->assertSame( 200, $response->get_status() );
+
+		$request  = new WP_REST_Request( 'DELETE', $route );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_no_route', $response, 404 );
 	}
 
 	/**
-	 * The prepare_item() method does not exist for sidebar.
+	 * @ticket 40538
 	 *
-	 * @doesNotPerformAssertions
+	 * @covers WP_REST_Sidebars_Controller::prepare_item_for_response
 	 */
 	public function test_prepare_item() {
-		// Controller does not implement prepare_item().
+		$this->setup_sidebar(
+			'sidebar-1',
+			array(
+				'name'        => 'Test sidebar',
+				'description' => 'Test description',
+			)
+		);
+
+		$raw_sidebar = array(
+			'id'   => 'sidebar-1',
+			'name' => 'Test sidebar',
+		);
+
+		$controller = new WP_REST_Sidebars_Controller();
+		$request    = new WP_REST_Request( 'GET', '/wp/v2/sidebars/sidebar-1' );
+		$response   = $controller->prepare_item_for_response( $raw_sidebar, $request );
+
+		$this->assertInstanceOf( WP_REST_Response::class, $response );
+		$this->assertSame( 200, $response->get_status() );
+
+		$data = $response->get_data();
+		$this->assertSame( 'sidebar-1', $data['id'] );
+		$this->assertSame( 'Test sidebar', $data['name'] );
+		$this->assertSame( 'Test description', $data['description'] );
+		$this->assertSame( 'active', $data['status'] );
+		$this->assertSame( array(), $data['widgets'] );
+
+		$links = $response->get_links();
+		$this->assertArrayHasKey( 'self', $links );
+		$this->assertSame( rest_url( 'wp/v2/sidebars/sidebar-1' ), $links['self'][0]['href'] );
+		$this->assertArrayHasKey( 'collection', $links );
+		$this->assertSame( rest_url( 'wp/v2/sidebars' ), $links['collection'][0]['href'] );
+	}
+
+	/**
+	 * @ticket 40538
+	 *
+	 * @covers WP_REST_Sidebars_Controller::prepare_item_for_response
+	 */
+	public function test_prepare_item_limit_fields() {
+		$this->setup_sidebar(
+			'sidebar-1',
+			array(
+				'name' => 'Test sidebar',
+			)
+		);
+
+		$raw_sidebar = array(
+			'id'   => 'sidebar-1',
+			'name' => 'Test sidebar',
+		);
+
+		$controller = new WP_REST_Sidebars_Controller();
+		$request    = new WP_REST_Request( 'GET', '/wp/v2/sidebars/sidebar-1' );
+		$request->set_param( '_fields', 'id,name' );
+
+		$response = $controller->prepare_item_for_response( $raw_sidebar, $request );
+
+		$this->assertEmpty( $response->get_links(), 'Links should be omitted when _links is not in _fields.' );
 	}
 
 	/**
@@ -1090,7 +1246,6 @@ class WP_Test_REST_Sidebars_Controller extends WP_Test_REST_Controller_Testcase 
 	 * Helper to remove links key.
 	 *
 	 * @param array $data Array of data.
-	 *
 	 * @return array
 	 */
 	protected function remove_links( $data ) {

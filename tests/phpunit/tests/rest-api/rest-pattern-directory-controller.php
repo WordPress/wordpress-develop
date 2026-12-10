@@ -82,7 +82,7 @@ class WP_REST_Pattern_Directory_Controller_Test extends WP_Test_REST_Controller_
 	 */
 	public function assertPatternMatchesSchema( $pattern ) {
 		$schema     = static::$controller->get_item_schema();
-		$pattern_id = isset( $pattern->id ) ? $pattern->id : '{pattern ID is missing}';
+		$pattern_id = $pattern->id ?? '{pattern ID is missing}';
 
 		$this->assertTrue(
 			rest_validate_value_from_schema( $pattern, $schema ),
@@ -167,7 +167,24 @@ class WP_REST_Pattern_Directory_Controller_Test extends WP_Test_REST_Controller_
 		$this->assertSame( 200, $response->get_status(), 'The response status should be 200.' );
 
 		$this->assertSame( 0, $filter->get_call_count(), 'The "' . $hook_name . '" filter was called when it should not be for HEAD requests.' );
-		$this->assertNull( $response->get_data(), 'The server should not generate a body in response to a HEAD request.' );
+		$this->assertSame( array(), $response->get_data(), 'The server should not generate a body in response to a HEAD request.' );
+	}
+
+	/**
+	 * @ticket 56481
+	 */
+	public function test_get_items_head_request_with_specified_fields_returns_success_response() {
+		wp_set_current_user( self::$contributor_id );
+		self::mock_successful_response( 'browse-all', true );
+		$request = new WP_REST_Request( 'HEAD', '/wp/v2/pattern-directory/patterns' );
+		$request->set_param( '_fields', 'id' );
+		$server   = rest_get_server();
+		$response = $server->dispatch( $request );
+		add_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10, 3 );
+		$response = apply_filters( 'rest_post_dispatch', $response, $server, $request );
+		remove_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10 );
+
+		$this->assertSame( 200, $response->get_status(), 'The response status should be 200.' );
 	}
 
 	/**
@@ -432,7 +449,7 @@ class WP_REST_Pattern_Directory_Controller_Test extends WP_Test_REST_Controller_
 	 *
 	 * return array[]
 	 */
-	public function data_get_items_query_args() {
+	public static function data_get_items_query_args() {
 		return array(
 			'per_page default'   => array(
 				'param'    => 'per_page',
@@ -562,31 +579,63 @@ class WP_REST_Pattern_Directory_Controller_Test extends WP_Test_REST_Controller_
 	}
 
 	/**
-	 * @doesNotPerformAssertions
+	 * Pattern directory has no item route.
+	 *
+	 * @ticket 66073
 	 */
 	public function test_get_item() {
-		// Controller does not implement get_item().
+		wp_set_current_user( self::$contributor_id );
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/pattern-directory/patterns/1' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_no_route', $response, 404 );
 	}
 
 	/**
-	 * @doesNotPerformAssertions
+	 * Pattern directory is read-only; create requests should not match a route.
+	 *
+	 * @ticket 66073
 	 */
 	public function test_create_item() {
-		// Controller does not implement create_item().
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/pattern-directory/patterns' );
+		$request->set_param( 'title', 'Example pattern' );
+
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_no_route', $response, 404 );
 	}
 
 	/**
-	 * @doesNotPerformAssertions
+	 * Pattern directory has no item route; update requests should not match a route.
+	 *
+	 * @ticket 66073
 	 */
 	public function test_update_item() {
-		// Controller does not implement update_item().
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/pattern-directory/patterns/1' );
+		$request->set_param( 'title', 'Updated' );
+
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_no_route', $response, 404 );
 	}
 
 	/**
-	 * @doesNotPerformAssertions
+	 * Pattern directory has no item route; delete requests should not match a route.
+	 *
+	 * @ticket 66073
 	 */
 	public function test_delete_item() {
-		// Controller does not implement delete_item().
+		wp_set_current_user( self::$contributor_id );
+
+		$request  = new WP_REST_Request( 'DELETE', '/wp/v2/pattern-directory/patterns/1' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_no_route', $response, 404 );
 	}
 
 	/**
@@ -662,14 +711,34 @@ class WP_REST_Pattern_Directory_Controller_Test extends WP_Test_REST_Controller_
 	}
 
 	/**
+	 * @ticket 40538
+	 *
 	 * @covers WP_REST_Pattern_Directory_Controller::get_item_schema
 	 *
 	 * @since 5.8.0
-	 *
-	 * @doesNotPerformAssertions
 	 */
 	public function test_get_item_schema() {
-		// The controller's schema is hardcoded, so tests would not be meaningful.
+		$request  = new WP_REST_Request( 'OPTIONS', '/wp/v2/pattern-directory/patterns' );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 200, $response->get_status() );
+		$data = $response->get_data();
+
+		$this->assertSame( 'pattern-directory-item', $data['schema']['title'] );
+
+		$properties = $data['schema']['properties'];
+		$this->assertSameSets(
+			array(
+				'id',
+				'title',
+				'content',
+				'categories',
+				'keywords',
+				'description',
+				'viewport_width',
+				'block_types',
+			),
+			array_keys( $properties )
+		);
 	}
 
 	/**
@@ -690,7 +759,9 @@ class WP_REST_Pattern_Directory_Controller_Test extends WP_Test_REST_Controller_
 	 */
 	public function test_transient_keys_get_generated_correctly( $parameters_1, $parameters_2, $message, $assert_same = true ) {
 		$reflection_method = new ReflectionMethod( static::$controller, 'get_transient_key' );
-		$reflection_method->setAccessible( true );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$reflection_method->setAccessible( true );
+		}
 
 		$result_1 = $reflection_method->invoke( self::$controller, $parameters_1 );
 		$result_2 = $reflection_method->invoke( self::$controller, $parameters_2 );
@@ -713,7 +784,7 @@ class WP_REST_Pattern_Directory_Controller_Test extends WP_Test_REST_Controller_
 	 *
 	 * @ticket 55617
 	 */
-	public function data_get_query_parameters() {
+	public static function data_get_query_parameters() {
 		return array(
 			'same key and empty slugs'              => array(
 				'parameters_1' => array(

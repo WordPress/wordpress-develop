@@ -32,6 +32,20 @@ class REST_Block_Type_Controller_Test extends WP_Test_REST_Controller_Testcase {
 	protected static $subscriber_id;
 
 	/**
+	 * Pre-existing block types registered before the current test.
+	 *
+	 * @var string[] $registered_block_types
+	 */
+	private $registered_block_types = array();
+
+	/**
+	 * Pre-existing block styles registered before the current test, grouped by block type name.
+	 *
+	 * @var array[] $registered_block_styles
+	 */
+	private $registered_block_styles = array();
+
+	/**
 	 * Create fake data before our tests run.
 	 *
 	 * @since 5.5.0
@@ -49,21 +63,55 @@ class REST_Block_Type_Controller_Test extends WP_Test_REST_Controller_Testcase {
 				'role' => 'subscriber',
 			)
 		);
-
-		$name     = 'fake/test';
-		$settings = array(
-			'icon' => 'text',
-		);
-
-		register_block_type( $name, $settings );
 	}
 
 	public static function wpTearDownAfterClass() {
 		self::delete_user( self::$admin_id );
 		self::delete_user( self::$subscriber_id );
-		unregister_block_type( 'fake/test' );
-		unregister_block_type( 'fake/invalid' );
-		unregister_block_type( 'fake/false' );
+	}
+
+	/**
+	 * Sets up each test method.
+	 *
+	 * Records the registered block types and block styles so that anything
+	 * registered by a test can be unregistered again in tear_down(), and
+	 * registers a block type used by many tests in this class.
+	 */
+	public function set_up() {
+		parent::set_up();
+
+		$this->registered_block_types  = array_keys( WP_Block_Type_Registry::get_instance()->get_all_registered() );
+		$this->registered_block_styles = WP_Block_Styles_Registry::get_instance()->get_all_registered();
+
+		register_block_type(
+			'fake/test',
+			array(
+				'icon' => 'text',
+			)
+		);
+	}
+
+	/**
+	 * Tears down each test method.
+	 *
+	 * Unregisters any block types and block styles registered while the test ran.
+	 */
+	public function tear_down() {
+		foreach ( WP_Block_Styles_Registry::get_instance()->get_all_registered() as $block_name => $block_styles ) {
+			foreach ( array_keys( $block_styles ) as $block_style_name ) {
+				if ( ! isset( $this->registered_block_styles[ $block_name ][ $block_style_name ] ) ) {
+					unregister_block_style( $block_name, $block_style_name );
+				}
+			}
+		}
+
+		foreach ( array_keys( WP_Block_Type_Registry::get_instance()->get_all_registered() ) as $block_name ) {
+			if ( ! in_array( $block_name, $this->registered_block_types, true ) ) {
+				unregister_block_type( $block_name );
+			}
+		}
+
+		parent::tear_down();
 	}
 
 	/**
@@ -636,7 +684,7 @@ class REST_Block_Type_Controller_Test extends WP_Test_REST_Controller_Testcase {
 		if ( 'HEAD' !== $method ) {
 			return null;
 		}
-		$this->assertNull( $response->get_data(), 'The server should not generate a body in response to a HEAD request.' );
+		$this->assertSame( array(), $response->get_data(), 'The server should not generate a body in response to a HEAD request.' );
 	}
 
 	/**
@@ -659,7 +707,38 @@ class REST_Block_Type_Controller_Test extends WP_Test_REST_Controller_Testcase {
 		$request  = new WP_REST_Request( 'HEAD', '/wp/v2/block-types' );
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertSame( 200, $response->get_status(), 'The response status should be 200.' );
-		$this->assertNull( $response->get_data(), 'The server should not generate a body in response to a HEAD request.' );
+		$this->assertSame( array(), $response->get_data(), 'The server should not generate a body in response to a HEAD request.' );
+	}
+
+	/**
+	 * @dataProvider data_head_request_with_specified_fields_returns_success_response
+	 * @ticket 56481
+	 *
+	 * @param string $path The path to test.
+	 */
+	public function test_head_request_with_specified_fields_returns_success_response( $path ) {
+		wp_set_current_user( self::$admin_id );
+		$request = new WP_REST_Request( 'HEAD', $path );
+		$request->set_param( '_fields', 'title' );
+		$server   = rest_get_server();
+		$response = $server->dispatch( $request );
+		add_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10, 3 );
+		$response = apply_filters( 'rest_post_dispatch', $response, $server, $request );
+		remove_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10 );
+
+		$this->assertSame( 200, $response->get_status(), 'The response status should be 200.' );
+	}
+
+	/**
+	 * Data provider intended to provide paths for testing HEAD requests.
+	 *
+	 * @return array
+	 */
+	public static function data_head_request_with_specified_fields_returns_success_response() {
+		return array(
+			'get_item request'  => array( '/wp/v2/block-types/fake/test' ),
+			'get_items request' => array( '/wp/v2/block-types' ),
+		);
 	}
 
 	/**
@@ -719,11 +798,8 @@ class REST_Block_Type_Controller_Test extends WP_Test_REST_Controller_Testcase {
 	}
 
 	/**
-	 * @dataProvider data_readable_http_methods
 	 * @ticket 47620
 	 * @ticket 56481
-	 *
-	 * @param string $method HTTP method to use.
 	 */
 	public function test_prepare_item() {
 		$registry = new WP_Block_Type_Registry();
@@ -857,29 +933,44 @@ class REST_Block_Type_Controller_Test extends WP_Test_REST_Controller_Testcase {
 	}
 
 	/**
-	 * The create_item() method does not exist for block types.
+	 * Block types is read-only; create requests should not match a route.
 	 *
-	 * @doesNotPerformAssertions
+	 * @ticket 66073
 	 */
 	public function test_create_item() {
-		// Controller does not implement create_item().
+		wp_set_current_user( self::$admin_id );
+
+		$request  = new WP_REST_Request( 'POST', '/wp/v2/block-types' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_no_route', $response, 404 );
 	}
 
 	/**
-	 * The update_item() method does not exist for block types.
+	 * Block types is read-only; update requests should not match a route.
 	 *
-	 * @doesNotPerformAssertions
+	 * @ticket 66073
 	 */
 	public function test_update_item() {
-		// Controller does not implement create_item().
+		wp_set_current_user( self::$admin_id );
+
+		$request  = new WP_REST_Request( 'POST', '/wp/v2/block-types/fake/test' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_no_route', $response, 404 );
 	}
 
 	/**
-	 * The delete_item() method does not exist for block types.
+	 * Block types is read-only; delete requests should not match a route.
 	 *
-	 * @doesNotPerformAssertions
+	 * @ticket 66073
 	 */
 	public function test_delete_item() {
-		// Controller does not implement delete_item().
+		wp_set_current_user( self::$admin_id );
+
+		$request  = new WP_REST_Request( 'DELETE', '/wp/v2/block-types/fake/test' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_no_route', $response, 404 );
 	}
 }
