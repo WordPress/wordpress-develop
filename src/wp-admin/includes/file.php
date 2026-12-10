@@ -2080,6 +2080,72 @@ function copy_dir( $from, $to, $skip_list = array() ) {
 }
 
 /**
+ * Normalizes dot segments in a filesystem path.
+ *
+ * Unlike realpath(), this function does not require the path to exist and can
+ * be used with paths handled by non-direct filesystem transports.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $path Filesystem path.
+ * @return string Path with `.` and `..` segments resolved.
+ */
+function _wp_normalize_path_segments( $path ) {
+	$path             = wp_normalize_path( $path );
+	$prefix           = '';
+	$minimum_segments = 0;
+	$is_relative      = false;
+	$is_stream        = wp_is_stream( $path );
+
+	if ( $is_stream ) {
+		list( $wrapper, $path ) = explode( '://', $path, 2 );
+		$prefix                 = $wrapper . '://';
+
+		if ( ! str_starts_with( $path, '/' ) ) {
+			$minimum_segments = 1;
+		}
+	}
+
+	if ( str_starts_with( $path, '//' ) ) {
+		$prefix          .= '//';
+		$path             = substr( $path, 2 );
+		$minimum_segments = 2;
+	} elseif ( str_starts_with( $path, '/' ) ) {
+		$prefix .= '/';
+		$path    = ltrim( $path, '/' );
+	} elseif ( preg_match( '#^[A-Z]:/#', $path, $matches ) ) {
+		$prefix .= $matches[0];
+		$path    = substr( $path, strlen( $matches[0] ) );
+	} elseif ( ! $is_stream ) {
+		$prefix      = './';
+		$is_relative = true;
+	}
+
+	$segments = array();
+
+	foreach ( explode( '/', $path ) as $segment ) {
+		if ( '' === $segment || '.' === $segment ) {
+			continue;
+		}
+
+		if ( '..' === $segment ) {
+			if ( count( $segments ) > $minimum_segments && '..' !== end( $segments ) ) {
+				array_pop( $segments );
+			} elseif ( $is_relative ) {
+				$segments[] = $segment;
+			}
+
+			continue;
+		}
+
+		$segments[] = $segment;
+	}
+
+	return $prefix . implode( '/', $segments );
+}
+
+/**
  * Moves a directory from one location to another.
  *
  * Recursively invalidates OPcache on success.
@@ -2105,10 +2171,10 @@ function copy_dir( $from, $to, $skip_list = array() ) {
 function move_dir( $from, $to, $overwrite = false ) {
 	global $wp_filesystem;
 
-	$from_path = trailingslashit( strtolower( wp_normalize_path( $from ) ) );
-	$to_path   = trailingslashit( strtolower( wp_normalize_path( $to ) ) );
+	$from_path = trailingslashit( _wp_normalize_path_segments( $from ) );
+	$to_path   = trailingslashit( _wp_normalize_path_segments( $to ) );
 
-	if ( $from_path === $to_path ) {
+	if ( strtolower( $from_path ) === strtolower( $to_path ) ) {
 		return new WP_Error( 'source_destination_same_move_dir', __( 'The source and destination are the same.' ) );
 	}
 

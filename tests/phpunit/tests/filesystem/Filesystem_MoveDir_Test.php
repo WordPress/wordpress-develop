@@ -172,7 +172,7 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 	 */
 	public static function data_should_return_wp_error() {
 		return array(
-			'$overwrite is false and $to exists' => array(
+			'$overwrite is false and $to exists'           => array(
 				'from'      => 'existing_from',
 				'to'        => 'existing_to',
 				'overwrite' => false,
@@ -208,8 +208,20 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 				'overwrite' => false,
 				'expected'  => 'source_destination_same_move_dir',
 			),
-			'destination is inside source'       => array(
+			'destination is inside source'                 => array(
 				'from'      => 'existing_from',
+				'to'        => 'existing_from/existing_from_subdir',
+				'overwrite' => true,
+				'expected'  => 'destination_inside_source_move_dir',
+			),
+			'destination with dot segment is inside source' => array(
+				'from'      => 'existing_from',
+				'to'        => './existing_from/existing_from_subdir',
+				'overwrite' => true,
+				'expected'  => 'destination_inside_source_move_dir',
+			),
+			'source with dot segment contains destination' => array(
+				'from'      => './existing_from',
 				'to'        => 'existing_from/existing_from_subdir',
 				'overwrite' => true,
 				'expected'  => 'destination_inside_source_move_dir',
@@ -225,16 +237,18 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_should_move_directory
 	 *
-	 * @param string $from      The source directory path.
-	 * @param string $to        The destination directory path.
-	 * @param bool   $overwrite Whether to overwrite the destination directory.
+	 * @param string      $from        The source directory path.
+	 * @param string      $to          The destination directory path.
+	 * @param bool        $overwrite   Whether to overwrite the destination directory.
+	 * @param string|null $expected_to Optional. The resolved destination directory path. Default null.
 	 */
-	public function test_should_move_directory( $from, $to, $overwrite ) {
+	public function test_should_move_directory( $from, $to, $overwrite, $expected_to = null ) {
 		global $wp_filesystem;
 
-		$from   = self::$test_dir . $from;
-		$to     = self::$test_dir . $to;
-		$result = move_dir( $from, $to, $overwrite );
+		$expected_to = self::$test_dir . ( $expected_to ?? $to );
+		$from        = self::$test_dir . $from;
+		$to          = self::$test_dir . $to;
+		$result      = move_dir( $from, $to, $overwrite );
 
 		$this->assertTrue(
 			$result,
@@ -247,11 +261,11 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 		);
 
 		$this->assertTrue(
-			$wp_filesystem->exists( $to ),
+			$wp_filesystem->exists( $expected_to ),
 			'The destination directory does not exist.'
 		);
 
-		$dirlist = $wp_filesystem->dirlist( $to, true, true );
+		$dirlist = $wp_filesystem->dirlist( $expected_to, true, true );
 
 		// Prevent PHP array sorting bugs from breaking tests.
 		$to_contents = array_keys( $dirlist );
@@ -294,6 +308,52 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 				'to'        => 'existing_from_2',
 				'overwrite' => false,
 			),
+			'destination with parent segment is outside source' => array(
+				'from'        => 'existing_from',
+				'to'          => 'existing_from/../existing_from_2',
+				'overwrite'   => false,
+				'expected_to' => 'existing_from_2',
+			),
+		);
+	}
+
+	/**
+	 * Tests that the descendant check respects case-sensitive filesystems.
+	 *
+	 * @ticket 67020
+	 */
+	public function test_should_move_to_case_variant_sibling_on_case_sensitive_filesystem() {
+		global $wp_filesystem;
+
+		$case_variant_parent = self::$test_dir . 'EXISTING_FROM';
+
+		if ( $wp_filesystem->exists( $case_variant_parent ) ) {
+			$this->markTestSkipped( 'The filesystem is case-insensitive.' );
+		}
+
+		$wp_filesystem->mkdir( $case_variant_parent );
+
+		$wpfilesystem_backup = $wp_filesystem;
+		$filesystem_mock     = $this->getMockBuilder( 'WP_Filesystem_Direct' )
+			->setConstructorArgs( array( null ) )
+			->onlyMethods( array( 'move' ) )
+			->getMock();
+		$filesystem_mock->expects( $this->once() )->method( 'move' )->willReturn( false );
+		$wp_filesystem = $filesystem_mock;
+
+		try {
+			$actual = move_dir( self::$existing_from, $case_variant_parent . '/child' );
+		} finally {
+			$wp_filesystem = $wpfilesystem_backup;
+		}
+
+		$this->assertTrue(
+			$actual,
+			'The directory was not moved.'
+		);
+		$this->assertTrue(
+			$wp_filesystem->is_file( $case_variant_parent . '/child/existing_from_file.txt' ),
+			'The source file was not moved.'
 		);
 	}
 
