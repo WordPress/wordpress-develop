@@ -5262,7 +5262,7 @@ function register_admin_color_schemes() {
 		admin_url( "css/colors/modern/colors$suffix.css" ),
 		array( '#1e1e1e', '#3858e9', '#7b90ff' ),
 		array(
-			'base'    => '#f3f1f1',
+			'base'    => '#b0b0b0',
 			'focus'   => '#fff',
 			'current' => '#fff',
 		)
