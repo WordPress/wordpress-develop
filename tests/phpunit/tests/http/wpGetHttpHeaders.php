@@ -21,7 +21,7 @@ class Tests_HTTP_wpGetHttpHeaders extends WP_UnitTestCase {
 	 */
 	public function test_wp_get_http_headers_valid_url() {
 		$result = wp_get_http_headers( 'http://example.com' );
-		$this->assertTrue( $result );
+		$this->assertSame( array( 'content-type' => 'text/html' ), $result );
 	}
 
 	/**
@@ -41,7 +41,7 @@ class Tests_HTTP_wpGetHttpHeaders extends WP_UnitTestCase {
 		$this->setExpectedDeprecated( 'wp_get_http_headers' );
 
 		$result = wp_get_http_headers( 'http://example.com', true );
-		$this->assertTrue( $result );
+		$this->assertSame( array( 'content-type' => 'text/html' ), $result );
 	}
 
 	/**
@@ -54,7 +54,7 @@ class Tests_HTTP_wpGetHttpHeaders extends WP_UnitTestCase {
 	 */
 	public function mock_http_request( $response, $parsed_args, $url ) {
 		if ( 'http://example.com' === $url ) {
-			return array( 'headers' => true );
+			return array( 'headers' => array( 'content-type' => 'text/html' ) );
 		}
 
 		if ( 'not_an_url' === $url ) {
