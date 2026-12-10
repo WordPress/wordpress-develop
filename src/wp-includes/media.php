@@ -4828,7 +4828,9 @@ function wp_prepare_attachment_for_js( $attachment ) {
 			);
 		}
 
-		$response = array_merge( $response, array( 'sizes' => $sizes ) );
+		if ( $sizes ) {
+			$response = array_merge( $response, array( 'sizes' => $sizes ) );
+		}
 	}
 
 	if ( $meta && 'video' === $type ) {
