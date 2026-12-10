@@ -2673,7 +2673,7 @@ function get_calendar( $args = array() ) {
 
 	if ( isset( $_GET['w'] ) ) {
 		$w = (int) $_GET['w'];
-		if ( $w >= 52 ) {
+		if ( $w < 0 || $w > 53 ) {
 			$w = null;
 		}
 	}
@@ -2708,6 +2708,10 @@ function get_calendar( $args = array() ) {
 	} else {
 		$thisyear  = $current_year;
 		$thismonth = $current_month;
+	}
+
+	if ( $thismonth < 1 || $thismonth > 12 ) {
+		$thismonth = (int) current_time( 'm' );
 	}
 
 	$unixmonth = mktime( 0, 0, 0, $thismonth, 1, $thisyear );
