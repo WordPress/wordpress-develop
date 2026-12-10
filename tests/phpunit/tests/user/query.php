@@ -1303,6 +1303,38 @@ class Tests_User_Query extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that non-positive page numbers use the first page.
+	 *
+	 * @ticket 66996
+	 * @dataProvider data_non_positive_page_numbers
+	 *
+	 * @param int $paged Page number.
+	 */
+	public function test_non_positive_page_numbers_use_the_first_page( $paged ) {
+		$q = new WP_User_Query(
+			array(
+				'number' => 2,
+				'paged'  => $paged,
+				'fields' => 'ID',
+			)
+		);
+
+		$this->assertSame( 'LIMIT 0, 2', $q->query_limit );
+	}
+
+	/**
+	 * Data provider for non-positive page numbers.
+	 *
+	 * @return array<string, array{0: int}>
+	 */
+	public static function data_non_positive_page_numbers() {
+		return array(
+			'zero'     => array( 0 ),
+			'negative' => array( -1 ),
+		);
+	}
+
+	/**
 	 * Tests that an overflowing offset remains a valid query.
 	 *
 	 * @ticket 66996
