@@ -159,18 +159,22 @@ class GetCalendarTest extends WP_UnitTestCase {
 		$year     = 2024;
 		$monthnum = 11;
 
+		$original_timezone = date_default_timezone_get();
 		date_default_timezone_set( 'Europe/Paris' );
 
-		// Clear any previous errors
-		$wpdb->last_error = '';
+		try {
+			// Clear any previous errors
+			$wpdb->last_error = '';
 
-		$output = get_calendar( true, false );
+			$output = get_calendar( true, false );
 
-		// Verify no SQL errors occurred
-		$this->assertSame( '', $wpdb->last_error, 'SQL error occurred when handling month boundary' );
+			// Verify no SQL errors occurred
+			$this->assertSame( '', $wpdb->last_error, 'SQL error occurred when handling month boundary' );
 
-		// Verify the calendar contains November
-		$this->assertStringContainsString( '<caption>November 2024</caption>', $output );
-		date_default_timezone_set( 'UTC' );
+			// Verify the calendar contains November
+			$this->assertStringContainsString( '<caption>November 2024</caption>', $output );
+		} finally {
+			date_default_timezone_set( $original_timezone );
+		}
 	}
 }
