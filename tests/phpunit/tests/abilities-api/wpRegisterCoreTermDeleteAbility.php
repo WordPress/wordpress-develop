@@ -82,6 +82,7 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 		$this->assertFalse( $annotations['readonly'], 'The ability should not be marked read-only.' );
 		$this->assertTrue( $annotations['destructive'], 'The ability should be marked destructive.' );
 		$this->assertTrue( $annotations['idempotent'], 'The ability should be marked idempotent.' );
+		$this->assertNull( $annotations['open_world'], 'The ability should leave `open_world` unspecified.' );
 	}
 
 	/**
