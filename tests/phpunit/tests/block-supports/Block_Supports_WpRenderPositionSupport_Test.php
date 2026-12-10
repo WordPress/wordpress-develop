@@ -60,8 +60,10 @@ class Block_Supports_WpRenderPositionSupport_Test extends WP_UnitTestCase {
 		remove_filter( 'theme_root', array( $this, 'filter_set_theme_root' ) );
 		remove_filter( 'stylesheet_root', array( $this, 'filter_set_theme_root' ) );
 		remove_filter( 'template_root', array( $this, 'filter_set_theme_root' ) );
+		remove_filter( 'wp_theme_json_data_theme', array( $this, 'filter_enable_fixed_position' ) );
 
 		wp_clean_themes_cache();
+		WP_Theme_JSON_Resolver::clean_cached_data();
 		unset( $GLOBALS['wp_themes'] );
 
 		if ( get_stylesheet() !== $this->original_stylesheet ) {
@@ -78,24 +80,51 @@ class Block_Supports_WpRenderPositionSupport_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Enables fixed positioning in the theme's settings.
+	 *
+	 * @param WP_Theme_JSON_Data $theme_json Theme JSON data.
+	 * @return WP_Theme_JSON_Data Updated theme JSON data.
+	 */
+	public function filter_enable_fixed_position( $theme_json ) {
+		return $theme_json->update_with(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'position' => array(
+						'fixed' => true,
+					),
+				),
+			)
+		);
+	}
+
+	/**
 	 * Tests that position block support works as expected.
 	 *
 	 * @ticket 57618
 	 * @ticket 66166
+	 * @ticket 66981
 	 *
 	 * @covers ::wp_render_position_support
 	 *
 	 * @dataProvider data_position_block_support
 	 *
-	 * @param string $theme_name        The theme to switch to.
-	 * @param string $block_name        The test block name to register.
-	 * @param mixed  $position_settings The position block support settings.
-	 * @param mixed  $style_attribute   The style attribute of the block.
-	 * @param string $expected_wrapper  Expected markup for the block wrapper.
-	 * @param string $expected_styles   Expected styles enqueued by the style engine.
+	 * @param string $theme_name            The theme to switch to.
+	 * @param string $block_name            The test block name to register.
+	 * @param mixed  $position_settings     The position block support settings.
+	 * @param mixed  $style_attribute       The style attribute of the block.
+	 * @param string $expected_wrapper      Expected markup for the block wrapper.
+	 * @param string $expected_styles       Expected styles enqueued by the style engine.
+	 * @param bool   $enable_fixed_position Whether to enable fixed positioning in the theme.
 	 */
-	public function test_position_block_support( $theme_name, $block_name, $position_settings, $style_attribute, $expected_wrapper, $expected_styles ) {
+	public function test_position_block_support( $theme_name, $block_name, $position_settings, $style_attribute, $expected_wrapper, $expected_styles, $enable_fixed_position = false ) {
 		switch_theme( $theme_name );
+
+		if ( $enable_fixed_position ) {
+			add_filter( 'wp_theme_json_data_theme', array( $this, 'filter_enable_fixed_position' ) );
+			WP_Theme_JSON_Resolver::clean_cached_data();
+		}
+
 		$this->test_block_name = $block_name;
 
 		register_block_type(
@@ -291,23 +320,24 @@ class Block_Supports_WpRenderPositionSupport_Test extends WP_UnitTestCase {
 				'expected_styles'   => '/^' . $block . $sticky_top_0 . $mobile_query . $block . preg_quote( '{position:static;}' ) . $end_media . $tablet_query . $template_part . $sticky_top_0 . $end_media . $desktop_query . $template_part . $sticky_top_0 . $end_media . '$/',
 			),
 			'template part position style is not applied for a fixed position' => array(
-				'theme_name'        => 'block-theme-child-with-fluid-typography',
-				'block_name'        => 'test/position-rules-are-output',
-				'position_settings' => true,
-				'style_attribute'   => array(
+				'theme_name'            => 'block-theme-child-with-fluid-typography',
+				'block_name'            => 'test/position-rules-are-output',
+				'position_settings'     => true,
+				'style_attribute'       => array(
 					'position' => array(
 						'type' => 'fixed',
 						'top'  => '0px',
 					),
 				),
-				'expected_wrapper'  => '/^<div class="wp-container-\d+ is-position-fixed">Content<\/div>$/',
-				'expected_styles'   => '/^' . $block . $fixed_top_0 . '$/',
+				'expected_wrapper'      => '/^<div class="wp-container-\d+ is-position-fixed">Content<\/div>$/',
+				'expected_styles'       => '/^' . $block . $fixed_top_0 . '$/',
+				'enable_fixed_position' => true,
 			),
 			'template part position style is not applied where a viewport state is not sticky' => array(
-				'theme_name'        => 'block-theme-child-with-fluid-typography',
-				'block_name'        => 'test/position-rules-are-output',
-				'position_settings' => true,
-				'style_attribute'   => array(
+				'theme_name'            => 'block-theme-child-with-fluid-typography',
+				'block_name'            => 'test/position-rules-are-output',
+				'position_settings'     => true,
+				'style_attribute'       => array(
 					'position' => array(
 						'type' => 'sticky',
 						'top'  => '0px',
@@ -318,8 +348,9 @@ class Block_Supports_WpRenderPositionSupport_Test extends WP_UnitTestCase {
 						),
 					),
 				),
-				'expected_wrapper'  => '/^<div class="wp-container-\d+ is-position-sticky is-position-fixed">Content<\/div>$/',
-				'expected_styles'   => '/^' . $block . $sticky_top_0 . $tablet_query . $block . $fixed_top_0 . $end_media . $mobile_query . $template_part . $sticky_top_0 . $end_media . $desktop_query . $template_part . $sticky_top_0 . $end_media . '$/',
+				'expected_wrapper'      => '/^<div class="wp-container-\d+ is-position-sticky is-position-fixed">Content<\/div>$/',
+				'expected_styles'       => '/^' . $block . $sticky_top_0 . $tablet_query . $block . $fixed_top_0 . $end_media . $mobile_query . $template_part . $sticky_top_0 . $end_media . $desktop_query . $template_part . $sticky_top_0 . $end_media . '$/',
+				'enable_fixed_position' => true,
 			),
 		);
 	}
