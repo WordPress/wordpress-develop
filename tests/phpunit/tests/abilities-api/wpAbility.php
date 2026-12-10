@@ -2394,6 +2394,54 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that normalize_input() turns missing input into an empty array for object and array schemas.
+	 *
+	 * @ticket 67010
+	 * @dataProvider data_normalize_input_without_input
+	 *
+	 * @param array $schema   Input schema.
+	 * @param mixed $expected Expected normalized input.
+	 */
+	public function test_normalize_input_without_input( array $schema, $expected ): void {
+		$args                 = self::$test_ability_properties;
+		$args['input_schema'] = $schema;
+		$ability              = new WP_Ability( self::$test_ability_name, $args );
+
+		$this->assertSame( $expected, $ability->normalize_input( null ) );
+	}
+
+	/**
+	 * Data provider for test_normalize_input_without_input().
+	 *
+	 * @return array<string, array{0: array, 1: mixed}>
+	 */
+	public function data_normalize_input_without_input(): array {
+		return array(
+			'object'           => array( array( 'type' => 'object' ), array() ),
+			'array'            => array( array( 'type' => 'array' ), array() ),
+			'object or string' => array( array( 'type' => array( 'object', 'string' ) ), array() ),
+			'nullable object'  => array( array( 'type' => array( 'object', 'null' ) ), null ),
+			'default'          => array(
+				array(
+					'type'    => 'object',
+					'default' => array( 'limit' => 5 ),
+				),
+				array( 'limit' => 5 ),
+			),
+			'null default'     => array(
+				array(
+					'type'    => 'object',
+					'default' => null,
+				),
+				null,
+			),
+			'scalar'           => array( array( 'type' => 'string' ), null ),
+			'no type'          => array( array( 'description' => 'Any input.' ), null ),
+			'empty schema'     => array( array(), null ),
+		);
+	}
+
+	/**
 	 * Tests coercion after validation and consistent input throughout execution.
 	 *
 	 * @ticket 66383
