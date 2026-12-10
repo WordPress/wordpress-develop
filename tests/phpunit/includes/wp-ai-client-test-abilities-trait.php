@@ -132,6 +132,55 @@ trait WP_AI_Client_Test_Abilities_Trait {
 			)
 		);
 
+		wp_register_ability(
+			'wpaiclienttests/optional-params',
+			array(
+				'label'               => 'Test Ability With Optional Parameters',
+				'description'         => 'A test ability whose input properties are all optional.',
+				'category'            => 'wpaiclienttests',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'limit' => array( 'type' => 'integer' ),
+					),
+				),
+				'execute_callback'    => static function ( array $input ) {
+					return array(
+						'success' => true,
+						'input'   => $input,
+					);
+				},
+				'permission_callback' => static function () {
+					return true;
+				},
+			)
+		);
+
+		wp_register_ability(
+			'wpaiclienttests/default-params',
+			array(
+				'label'               => 'Test Ability With Default Input',
+				'description'         => 'A test ability whose input schema declares a default.',
+				'category'            => 'wpaiclienttests',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'limit' => array( 'type' => 'integer' ),
+					),
+					'default'    => array( 'limit' => 5 ),
+				),
+				'execute_callback'    => static function ( array $input ) {
+					return array(
+						'success' => true,
+						'input'   => $input,
+					);
+				},
+				'permission_callback' => static function () {
+					return true;
+				},
+			)
+		);
+
 		array_pop( $wp_current_filter );
 	}
 
@@ -148,6 +197,8 @@ trait WP_AI_Client_Test_Abilities_Trait {
 		wp_unregister_ability( 'wpaiclienttests/empty-object' );
 		wp_unregister_ability( 'wpaiclienttests/returns-error' );
 		wp_unregister_ability( 'wpaiclienttests/hyphen-test' );
+		wp_unregister_ability( 'wpaiclienttests/optional-params' );
+		wp_unregister_ability( 'wpaiclienttests/default-params' );
 
 		// Unregister test ability category.
 		wp_unregister_ability_category( 'wpaiclienttests' );
