@@ -13,7 +13,18 @@ class GetCalendarTest extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
+		$GLOBALS['m']        = null;
+		$GLOBALS['year']     = null;
+		$GLOBALS['monthnum'] = null;
+
 		$this->post_id = self::factory()->post->create();
+	}
+
+	public function tear_down() {
+		$GLOBALS['m']        = null;
+		$GLOBALS['year']     = null;
+		$GLOBALS['monthnum'] = null;
+		parent::tear_down();
 	}
 
 	/**
@@ -27,6 +38,28 @@ class GetCalendarTest extends WP_UnitTestCase {
 		$output = get_calendar( true, false );
 
 		$this->assertStringContainsString( $current_month_calendar_html, $output );
+	}
+
+	/**
+	 * @ticket 61732
+	 */
+	public function test_get_calendar_highlights_today_when_month_is_specified_by_m() {
+		$GLOBALS['m'] = current_time( 'Ym' );
+
+		$output = get_calendar( true, false );
+
+		$this->assertMatchesRegularExpression( '/<td id="today">(?:<a [^>]+>)?' . (int) current_time( 'j' ) . '(?:<\/a>)?<\/td>/', $output );
+	}
+
+	/**
+	 * @ticket 61732
+	 */
+	public function test_get_calendar_falls_back_to_january_for_zero_month() {
+		$GLOBALS['m'] = '202400';
+
+		$output = get_calendar( true, false );
+
+		$this->assertStringContainsString( '<caption>January 2024</caption>', $output );
 	}
 
 	/**
@@ -102,18 +135,101 @@ class GetCalendarTest extends WP_UnitTestCase {
 	 * @ticket 61732
 	 */
 	public function test_Get_calendar_returns_post_day_31_in_october_in_non_UTC_timezone() {
-
-		// date_default_timezone_set( 'Europe/Paris' );
 		$day_31_in_calendar_html = '<td><a href="http://example.org/?m=20241031" aria-label="Posts published on October 31, 2024">31</a>';
-		$post_id                 = self::factory()->post->create( array( 'post_date' => '2024-10-31 10:00:00' ) );
+		self::factory()->post->create( array( 'post_date' => '2024-10-31 10:00:00' ) );
 		self::factory()->post->create( array( 'post_date' => '2024-10-30 10:00:00' ) );
-		global $year, $monthnum, $wpdb;
+		global $year, $monthnum;
 		$year     = 2024;
 		$monthnum = 10;
 
-		$output = get_calendar( true, false );
+		$original_timezone = date_default_timezone_get();
+		// phpcs:ignore WordPress.DateTime.RestrictedFunctions.timezone_change_date_default_timezone_set -- Test behavior when the PHP timezone has been changed.
+		date_default_timezone_set( 'Europe/Paris' );
+		try {
+			$output = get_calendar( true, false );
 
-		$this->assertStringContainsString( $day_31_in_calendar_html, $output );
+			$this->assertStringContainsString( $day_31_in_calendar_html, $output );
+		} finally {
+			// phpcs:ignore WordPress.DateTime.RestrictedFunctions.timezone_change_date_default_timezone_set -- Restore the original PHP timezone.
+			date_default_timezone_set( $original_timezone );
+		}
+	}
+
+	/**
+	 * @ticket 61732
+	 * @dataProvider data_calendar_is_independent_of_php_timezone
+	 *
+	 * @param string $timezone PHP timezone to test.
+	 */
+	public function test_calendar_is_independent_of_php_timezone( $timezone ) {
+		foreach ( array( '2024-09-30', '2024-10-01', '2024-10-31', '2024-11-01' ) as $date ) {
+			self::factory()->post->create( array( 'post_date' => $date . ' 10:00:00' ) );
+		}
+		update_option( 'start_of_week', 1 );
+		$GLOBALS['year']     = 2024;
+		$GLOBALS['monthnum'] = 10;
+		wp_cache_delete( 'get_calendar', 'calendar' );
+
+		$original_timezone = date_default_timezone_get();
+		// phpcs:ignore WordPress.DateTime.RestrictedFunctions.timezone_change_date_default_timezone_set -- Test behavior when the PHP timezone has been changed.
+		date_default_timezone_set( $timezone );
+		try {
+			$output = get_calendar( true, false );
+
+			$this->assertStringContainsString( '<caption>October 2024</caption>', $output );
+			$this->assertStringContainsString( '<td colspan="1" class="pad">&nbsp;</td>', $output );
+			$this->assertStringContainsString( '<td class="pad" colspan="3">&nbsp;</td>', $output );
+			$this->assertStringContainsString( 'aria-label="Posts published on October 1, 2024">1</a>', $output );
+			$this->assertStringContainsString( 'aria-label="Posts published on October 31, 2024">31</a>', $output );
+			$this->assertMatchesRegularExpression( '#<td>6</td>\s*</tr>\s*<tr>\s*<td>7</td>#', $output );
+			$this->assertStringContainsString( '<a href="' . get_month_link( 2024, 9 ) . '">&laquo; Sep</a>', $output );
+			$this->assertStringContainsString( '<a href="' . get_month_link( 2024, 11 ) . '">Nov &raquo;</a>', $output );
+		} finally {
+			// phpcs:ignore WordPress.DateTime.RestrictedFunctions.timezone_change_date_default_timezone_set -- Restore the original PHP timezone.
+			date_default_timezone_set( $original_timezone );
+		}
+	}
+
+	public function data_calendar_is_independent_of_php_timezone() {
+		return array(
+			'positive offset' => array( 'Europe/Paris' ),
+			'negative offset' => array( 'America/New_York' ),
+			'large offset'    => array( 'Pacific/Kiritimati' ),
+		);
+	}
+
+	/**
+	 * @ticket 61732
+	 * @dataProvider data_calendar_is_independent_of_php_timezone
+	 *
+	 * @param string $timezone PHP timezone to test.
+	 */
+	public function test_calendar_handles_year_boundary_in_different_php_timezones( $timezone ) {
+		foreach ( array( '2024-12-31', '2025-01-01', '2025-01-31', '2025-02-01' ) as $date ) {
+			self::factory()->post->create( array( 'post_date' => $date . ' 10:00:00' ) );
+		}
+		update_option( 'start_of_week', 1 );
+		$GLOBALS['year']     = 2025;
+		$GLOBALS['monthnum'] = 1;
+		wp_cache_delete( 'get_calendar', 'calendar' );
+
+		$original_timezone = date_default_timezone_get();
+		// phpcs:ignore WordPress.DateTime.RestrictedFunctions.timezone_change_date_default_timezone_set -- Test behavior when the PHP timezone has been changed.
+		date_default_timezone_set( $timezone );
+		try {
+			$output = get_calendar( true, false );
+
+			$this->assertStringContainsString( '<caption>January 2025</caption>', $output );
+			$this->assertStringContainsString( '<td colspan="2" class="pad">&nbsp;</td>', $output );
+			$this->assertStringContainsString( '<td class="pad" colspan="2">&nbsp;</td>', $output );
+			$this->assertStringContainsString( 'aria-label="Posts published on January 1, 2025">1</a>', $output );
+			$this->assertStringContainsString( 'aria-label="Posts published on January 31, 2025">31</a>', $output );
+			$this->assertStringContainsString( '<a href="' . get_month_link( 2024, 12 ) . '">&laquo; Dec</a>', $output );
+			$this->assertStringContainsString( '<a href="' . get_month_link( 2025, 2 ) . '">Feb &raquo;</a>', $output );
+		} finally {
+			// phpcs:ignore WordPress.DateTime.RestrictedFunctions.timezone_change_date_default_timezone_set -- Restore the original PHP timezone.
+			date_default_timezone_set( $original_timezone );
+		}
 	}
 
 
@@ -160,6 +276,7 @@ class GetCalendarTest extends WP_UnitTestCase {
 		$monthnum = 11;
 
 		$original_timezone = date_default_timezone_get();
+		// phpcs:ignore WordPress.DateTime.RestrictedFunctions.timezone_change_date_default_timezone_set -- Test behavior when the PHP timezone has been changed.
 		date_default_timezone_set( 'Europe/Paris' );
 
 		try {
@@ -174,6 +291,7 @@ class GetCalendarTest extends WP_UnitTestCase {
 			// Verify the calendar contains November
 			$this->assertStringContainsString( '<caption>November 2024</caption>', $output );
 		} finally {
+			// phpcs:ignore WordPress.DateTime.RestrictedFunctions.timezone_change_date_default_timezone_set -- Restore the original PHP timezone.
 			date_default_timezone_set( $original_timezone );
 		}
 	}
