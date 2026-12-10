@@ -14,7 +14,7 @@ class Comment_GetLastCommentModified_Test extends WP_UnitTestCase {
 	 * @return string Cached date.
 	 */
 	private function get_cached_server_date(): string {
-		$cached = wp_cache_get_salted( 'lastcommentmodified:server', 'timeinfo', 'note,reaction' );
+		$cached = wp_cache_get_salted( 'lastcommentmodified:server', 'timeinfo', md5( serialize( array( 'note', 'reaction' ) ) ) );
 
 		$this->assertIsString( $cached, 'The last comment modified date should be cached.' );
 
@@ -341,6 +341,51 @@ class Comment_GetLastCommentModified_Test extends WP_UnitTestCase {
 			strtotime( '2020-01-01 10:00:00' ),
 			strtotime( (string) get_lastcommentmodified( 'gmt' ) ),
 			'The review should set the date again once its type is no longer excluded.'
+		);
+	}
+
+	/**
+	 * Tests that excluded sets which join to the same string do not share a cached date.
+	 *
+	 * @ticket 65537
+	 */
+	public function test_cached_date_is_not_shared_by_excluded_sets_that_join_to_the_same_string(): void {
+		self::factory()->comment->create(
+			array(
+				'comment_date'     => '2000-01-01 11:00:00',
+				'comment_date_gmt' => '2000-01-01 10:00:00',
+			)
+		);
+		self::factory()->comment->create(
+			array(
+				'comment_type'     => 'a',
+				'comment_date'     => '2020-01-01 11:00:00',
+				'comment_date_gmt' => '2020-01-01 10:00:00',
+			)
+		);
+
+		$separate = static function (): array {
+			return array( 'a', 'b' );
+		};
+		$joined   = static function (): array {
+			return array( 'a,b' );
+		};
+
+		add_filter( 'default_excluded_comment_types', $separate );
+
+		$this->assertSame(
+			strtotime( '2000-01-01 10:00:00' ),
+			strtotime( (string) get_lastcommentmodified( 'gmt' ) ),
+			'The comment of type "a" should be excluded.'
+		);
+
+		remove_filter( 'default_excluded_comment_types', $separate );
+		add_filter( 'default_excluded_comment_types', $joined );
+
+		$this->assertSame(
+			strtotime( '2020-01-01 10:00:00' ),
+			strtotime( (string) get_lastcommentmodified( 'gmt' ) ),
+			'The type "a,b" should not reuse the date cached for the types "a" and "b".'
 		);
 	}
 }

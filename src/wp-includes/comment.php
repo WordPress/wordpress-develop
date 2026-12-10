@@ -417,7 +417,7 @@ function get_lastcommentmodified( $timezone = 'server' ) {
 	$key      = "lastcommentmodified:$timezone";
 
 	// Salted with the excluded set, which changes the date without clearing the cache.
-	$salt = implode( ',', wp_get_default_excluded_comment_types() );
+	$salt = md5( serialize( wp_get_default_excluded_comment_types() ) );
 
 	$comment_modified_date = wp_cache_get_salted( $key, 'timeinfo', $salt );
 	if ( is_string( $comment_modified_date ) ) {
