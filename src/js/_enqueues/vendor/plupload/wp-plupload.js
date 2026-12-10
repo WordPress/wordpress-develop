@@ -68,10 +68,10 @@ window.wp = window.wp || {};
 		 */
 		$.extend( true, this, options );
 
-		// Proxy all methods so this always refers to the current instance.
+		// Bind all methods so this always refers to the current instance.
 		for ( key in this ) {
 			if ( typeof this[ key ] === 'function' ) {
-				this[ key ] = $.proxy( this[ key ], this );
+				this[ key ] = this[ key ].bind( this );
 			}
 		}
 
