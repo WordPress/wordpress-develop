@@ -899,4 +899,40 @@ class Ai_Client_WpAiClientAbilityFunctionResolver_Test extends WP_UnitTestCase {
 		$response2 = $resolver->execute_ability( $call2 );
 		$this->assertArrayHasKey( 'success', $response2->getResponse() );
 	}
+
+	/**
+	 * Test that a call without arguments reaches an ability whose input schema is an object with only optional properties.
+	 *
+	 * @ticket 67010
+	 */
+	public function test_execute_ability_without_arguments_for_object_schema() {
+		$resolver = new WP_AI_Client_Ability_Function_Resolver( 'wpaiclienttests/optional-params' );
+		$response = $resolver->execute_ability( new FunctionCall( 'test-id', 'wpab__wpaiclienttests__optional-params', array() ) );
+
+		$this->assertSame(
+			array(
+				'success' => true,
+				'input'   => array(),
+			),
+			$response->getResponse()
+		);
+	}
+
+	/**
+	 * Test that a call without arguments uses the default of the input schema.
+	 *
+	 * @ticket 67010
+	 */
+	public function test_execute_ability_without_arguments_uses_schema_default() {
+		$resolver = new WP_AI_Client_Ability_Function_Resolver( 'wpaiclienttests/default-params' );
+		$response = $resolver->execute_ability( new FunctionCall( 'test-id', 'wpab__wpaiclienttests__default-params', array() ) );
+
+		$this->assertSame(
+			array(
+				'success' => true,
+				'input'   => array( 'limit' => 5 ),
+			),
+			$response->getResponse()
+		);
+	}
 }

@@ -1,61 +1,24 @@
 #!/bin/bash
 #
-# Smoke checks an installed WordPress single site or the main site of a network over HTTP.
+# Checks an installed WordPress single site or the main site of a network over HTTP with curl.
 #
-# Runs from the root of the installation, with WP-CLI available. The site must be installed at
-# http://localhost/. curl connects to the local server but sends Host: localhost, so a network finds its
-# main site and no URL in the database changes. php -S does no rewrites, so subsites are not checked.
+# Runs from the root of the installation, with WP-CLI available. See serve.sh for how the site is served.
 
 set -euo pipefail
 
 : "${RUNNER_TEMP:?}" "${WP_ADMIN_USER:?}" "${WP_ADMIN_PASSWORD:?}"
 
-site_port=8889
-site_url='http://localhost'
-connect_to="localhost:80:127.0.0.1:${site_port}"
-server_log="${RUNNER_TEMP}/server.log"
+# shellcheck source=SCRIPTDIR/serve.sh
+source "$( dirname "${BASH_SOURCE[0]}" )/serve.sh"
+
 jar="${RUNNER_TEMP}/cookies.txt"
 : > "${jar}"
 response="${RUNNER_TEMP}/response.txt"
 code="${RUNNER_TEMP}/http-code.txt"
 http_code=''
 
-version="$(wp core version)"
-
-# Every request sends Host: localhost, so another install URL would fail later with a vague error.
-installed_url="$(wp option get siteurl)"
-[ "${installed_url%/}" = "${site_url}" ] \
-  || { echo "::error::the site must be installed at ${site_url}/, not ${installed_url}"; exit 1; }
-
-# Nothing undoes these, so cron stays off and external requests stay blocked afterwards.
-# A fresh install shows posts here already, but the front page check below needs it.
-wp option update show_on_front posts
-# Both make requests no check asked for, and the update checks call api.wordpress.org.
-wp config set DISABLE_WP_CRON true --raw
-wp config set WP_HTTP_BLOCK_EXTERNAL true --raw
-
-# opcache counts php -S as a web SAPI, so the runner's JIT runs here and segfaults.
-php -d opcache.jit=disable -S "127.0.0.1:${site_port}" -t . > "${server_log}" 2>&1 &
-server_pid=$!
-
-stop_server() {
-  local status=$?
-  kill "${server_pid}" 2> /dev/null || true
-  wait "${server_pid}" 2> /dev/null || true
-  [ "${status}" -eq 0 ] || cat "${server_log}" || true
-  exit "${status}"
-}
-trap stop_server EXIT
-
-# No connection prints 000 and exits 7, which set -e would take as fatal.
-deadline=$(( SECONDS + 30 ))
-while :; do
-  ready_code="$(curl --silent --max-time 5 --output /dev/null --write-out '%{http_code}' \
-    --connect-to "${connect_to}" "${site_url}/" || true)"
-  [ "${ready_code}" = '000' ] || break
-  [ "${SECONDS}" -lt "${deadline}" ] || { echo '::error::the server never answered'; exit 1; }
-  sleep 1
-done
+prepare_site
+start_server
 
 fail() {
   echo "::error::${1}"
@@ -114,16 +77,10 @@ echo 'ok  login'
 # The admin bar renders only for a logged-in user.
 check '/wp-admin/' 'id="wpadminbar"' '</html>'
 
-if wp core is-installed --network; then
+if [ -n "${network}" ]; then
   check '/wp-admin/network/' 'id="wpadminbar"' ' network-admin' '</html>'
 else
   echo 'skip /wp-admin/network/ (not a network)'
 fi
 
-# Catches a fatal during shutdown. An empty log would let the grep pass silently.
-[ -s "${server_log}" ] || { echo '::error::the server wrote no log'; exit 1; }
-if grep -qE 'Fatal error|Uncaught|Segmentation fault' "${server_log}"; then
-  echo '::error::the server logged a fatal error'
-  exit 1
-fi
-echo 'ok  server log'
+check_server_log
