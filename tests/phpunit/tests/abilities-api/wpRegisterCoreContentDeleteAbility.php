@@ -30,12 +30,13 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	/**
 	 * The annotations of the ability under test.
 	 *
-	 * @var array<string, bool>
+	 * @var array<string, bool|null>
 	 */
 	protected const ANNOTATIONS = array(
 		'readonly'    => false,
 		'destructive' => true,
 		'idempotent'  => true,
+		'open_world'  => null,
 	);
 
 	/**
