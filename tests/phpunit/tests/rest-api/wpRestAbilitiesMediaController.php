@@ -281,6 +281,40 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An upload runs with POST and the input in a form body.
+	 *
+	 * @ticket 66719
+	 */
+	public function test_upload_runs_with_post_and_a_form_body(): void {
+		wp_set_current_user( self::$user_ids['author'] );
+
+		$request = new WP_REST_Request( 'POST', self::route( 'upload' ) );
+		$request->set_header( 'Content-Type', 'application/x-www-form-urlencoded' );
+		$request->set_body_params(
+			array(
+				'input' => array(
+					'data'   => array(
+						'file'  => array(
+							'base64'   => base64_encode( file_get_contents( DIR_TESTDATA . '/images/codeispoetry.png' ) ),
+							'filename' => 'mdt-route-form-upload.png',
+						),
+						'title' => 'MDT route form upload',
+					),
+					'fields' => array( 'title.raw', 'mime_type' ),
+				),
+			)
+		);
+
+		$response = $this->server->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'An upload should succeed.' );
+		$this->assertSame( 'attachment', get_post_type( $data['id'] ), 'The upload should create an attachment.' );
+		$this->assertSame( 'MDT route form upload', $data['title']['raw'], 'The title should be the one sent.' );
+		$this->assertSame( 'image/png', $data['mime_type'], 'The MIME type should be the stored one.' );
+	}
+
+	/**
 	 * An update runs with POST and the input in a JSON body.
 	 *
 	 * @ticket 66719
