@@ -2178,7 +2178,23 @@ function move_dir( $from, $to, $overwrite = false ) {
 		return new WP_Error( 'source_destination_same_move_dir', __( 'The source and destination are the same.' ) );
 	}
 
-	if ( str_starts_with( $to_path, $from_path ) ) {
+	$is_destination_inside = str_starts_with( $to_path, $from_path );
+
+	if ( ! $is_destination_inside && str_starts_with( strtolower( $to_path ), strtolower( $from_path ) ) ) {
+		$is_destination_inside = true;
+
+		if ( 'direct' === $wp_filesystem->method ) {
+			$from_realpath      = realpath( untrailingslashit( $from_path ) );
+			$to_source_path     = substr( $to_path, 0, strlen( $from_path ) );
+			$to_source_realpath = realpath( untrailingslashit( $to_source_path ) );
+
+			$is_destination_inside = false !== $from_realpath
+				&& false !== $to_source_realpath
+				&& wp_normalize_path( $from_realpath ) === wp_normalize_path( $to_source_realpath );
+		}
+	}
+
+	if ( $is_destination_inside ) {
 		return new WP_Error( 'destination_inside_source_move_dir', __( 'The destination directory is inside the source directory.' ) );
 	}
 

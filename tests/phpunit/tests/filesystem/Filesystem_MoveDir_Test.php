@@ -358,6 +358,26 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the descendant check respects case-insensitive filesystems.
+	 *
+	 * @ticket 67020
+	 */
+	public function test_should_not_move_to_case_variant_descendant_on_case_insensitive_filesystem() {
+		global $wp_filesystem;
+
+		$case_variant_source = self::$test_dir . 'EXISTING_FROM';
+
+		if ( ! $wp_filesystem->exists( $case_variant_source ) ) {
+			$this->markTestSkipped( 'The filesystem is case-sensitive.' );
+		}
+
+		$actual = move_dir( self::$existing_from, $case_variant_source . '/child' );
+
+		$this->assertWPError( $actual );
+		$this->assertSame( 'destination_inside_source_move_dir', $actual->get_error_code() );
+	}
+
+	/**
 	 * Tests that the recursive copy fallback moves an item with the same name as
 	 * the destination directory.
 	 *
