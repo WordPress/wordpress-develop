@@ -719,10 +719,13 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 		$this->assertSame( 'user', $ability->get_category(), 'The ability should use the user category.' );
 		$this->assertTrue( $ability->get_meta_item( 'show_in_rest', false ), 'The ability should be shown in the run route.' );
 
-		$annotations = $ability->get_meta_item( 'annotations', array() );
-		$this->assertFalse( $annotations['readonly'] ?? null, 'The ability should not be marked read-only.' );
-		$this->assertSame( $destructive, $annotations['destructive'] ?? null, 'The destructive annotation should be set.' );
-		$this->assertSame( $idempotent, $annotations['idempotent'] ?? null, 'The idempotent annotation should be set.' );
+		$annotations = array(
+			'readonly'    => false,
+			'destructive' => $destructive,
+			'idempotent'  => $idempotent,
+			'open_world'  => null,
+		);
+		$this->assertSameSetsWithIndex( $annotations, $ability->get_meta_item( 'annotations', array() ), 'The ability should have its annotations.' );
 	}
 
 	/**
