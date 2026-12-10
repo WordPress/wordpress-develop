@@ -252,6 +252,85 @@ class Tests_Admin_wpPostsListTable extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that searching ignores the page hierarchy and pages through the results as given.
+	 *
+	 * When `$_REQUEST['s']` is set, `_display_rows_hierarchical()` treats every page as
+	 * top level, keeps the order of the search results and applies paging to that flat list.
+	 *
+	 * @ticket 66757
+	 *
+	 * @covers WP_Posts_List_Table::display_rows
+	 *
+	 * @dataProvider data_search_hierarchical_display_is_flat
+	 *
+	 * @param string[] $posts    Keys of the pages passed to the list table, in result order.
+	 * @param int      $paged    Page number.
+	 * @param string[] $expected Keys of the rows expected, in display order.
+	 */
+	public function test_search_hierarchical_display_is_flat( array $posts, $paged, array $expected ) {
+		$pages = array(
+			'top_1'     => self::$top[1],
+			'top_2'     => self::$top[2],
+			'child_1_1' => self::$children[1][1],
+			'child_1_2' => self::$children[1][2],
+		);
+
+		$_REQUEST['s']       = 'Search term';
+		$_REQUEST['paged']   = $paged;
+		$GLOBALS['per_page'] = 2;
+
+		ob_start();
+		$this->table->set_hierarchical_display( true );
+		$this->table->display_rows(
+			array_map(
+				static function ( $key ) use ( $pages ) {
+					return $pages[ $key ];
+				},
+				$posts
+			)
+		);
+		$output = ob_get_clean();
+
+		unset( $_REQUEST['s'], $_REQUEST['paged'], $GLOBALS['per_page'] );
+
+		preg_match_all( '|<tr id="post-(\d+)"|', $output, $matches );
+
+		$expected_ids = array_map(
+			static function ( $key ) use ( $pages ) {
+				return (string) $pages[ $key ]->ID;
+			},
+			$expected
+		);
+
+		$this->assertSame( $expected_ids, $matches[1] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_search_hierarchical_display_is_flat() {
+		return array(
+			'children keep their result order before their parent' => array(
+				'posts'    => array( 'child_1_1', 'top_1', 'child_1_2' ),
+				'paged'    => 1,
+				'expected' => array( 'child_1_1', 'top_1' ),
+			),
+			'first page of children without their parent'  => array(
+				'posts'    => array( 'child_1_1', 'child_1_2', 'top_2' ),
+				'paged'    => 1,
+				'expected' => array( 'child_1_1', 'child_1_2' ),
+			),
+			'second page of children without their parent' => array(
+				'posts'    => array( 'child_1_1', 'child_1_2', 'top_2' ),
+				'paged'    => 2,
+				'expected' => array( 'top_2' ),
+			),
+		);
+	}
+
+	/**
 	 * Helper function to test the output of a page which uses `WP_Posts_List_Table`.
 	 *
 	 * @param array $args         Query args for the list of pages.
