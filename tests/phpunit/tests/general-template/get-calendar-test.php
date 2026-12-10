@@ -9,6 +9,76 @@
  */
 
 class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
+	private $original_globals = array();
+
+	private $had_week_query = false;
+
+	private $original_week_query;
+
+	public function set_up() {
+		parent::set_up();
+		$this->original_globals = array();
+		$this->had_week_query   = false;
+
+		foreach ( array( 'm', 'monthnum', 'year', 'posts' ) as $global_name ) {
+			if ( array_key_exists( $global_name, $GLOBALS ) ) {
+				$this->original_globals[ $global_name ] = $GLOBALS[ $global_name ];
+			}
+		}
+
+		$this->had_week_query = array_key_exists( 'w', $_GET );
+		if ( $this->had_week_query ) {
+			$this->original_week_query = $_GET['w'];
+		}
+
+		$GLOBALS['m']        = null;
+		$GLOBALS['monthnum'] = null;
+		$GLOBALS['year']     = null;
+		$GLOBALS['posts']    = array();
+		unset( $_GET['w'] );
+
+		wp_cache_delete( 'get_calendar', 'calendar' );
+	}
+
+	public function tear_down() {
+		foreach ( array( 'm', 'monthnum', 'year', 'posts' ) as $global_name ) {
+			if ( array_key_exists( $global_name, $this->original_globals ) ) {
+				$GLOBALS[ $global_name ] = $this->original_globals[ $global_name ];
+			} else {
+				unset( $GLOBALS[ $global_name ] );
+			}
+		}
+
+		if ( $this->had_week_query ) {
+			$_GET['w'] = $this->original_week_query;
+		} else {
+			unset( $_GET['w'] );
+		}
+
+		wp_cache_delete( 'get_calendar', 'calendar' );
+
+		parent::tear_down();
+	}
+
+	private function get_calendar_cache_key() {
+		global $m, $monthnum, $year;
+
+		$cache_args = array(
+			'initial'   => true,
+			'post_type' => 'post',
+			'globals'   => array(
+				'm'        => $m,
+				'monthnum' => $monthnum,
+				'year'     => $year,
+				'week'     => isset( $_GET['w'] ) ? (int) $_GET['w'] : 0,
+			),
+		);
+
+		wp_recursive_ksort( $cache_args );
+
+		return md5( serialize( $cache_args ) );
+	}
+
 	/**
 	 * Tests if get_calendar() returns the cached calendar when available.
 	 *
@@ -25,7 +95,7 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 		$monthnum = '06';
 		$year     = '2023';
 
-		$key             = md5( $m . $monthnum . $year );
+		$key             = $this->get_calendar_cache_key();
 		$cached_calendar = '<div class="cached-calendar">Cached Calendar Content</div>';
 
 		wp_cache_set( 'get_calendar', array( $key => $cached_calendar ), 'calendar' );
@@ -61,7 +131,7 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 
 		// Verify that the cache was set with an empty string
 		$cache = wp_cache_get( 'get_calendar', 'calendar' );
-		$key   = md5( $m . $monthnum . $year );
+		$key   = $this->get_calendar_cache_key();
 		$this->assertArrayHasKey( $key, $cache );
 		$this->assertEmpty( $cache[ $key ] );
 	}
@@ -78,15 +148,16 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 	public function test_get_calendar_current_month() {
 		global $wp_locale, $m, $monthnum, $year;
 
-		$m        = gmdate( 'Ym' );
-		$monthnum = gmdate( 'm' );
-		$year     = gmdate( 'Y' );
+		$current_date = current_datetime();
+		$m            = $current_date->format( 'Ym' );
+		$monthnum     = $current_date->format( 'm' );
+		$year         = $current_date->format( 'Y' );
 
 		// Set up the current date
-		$current_year  = gmdate( 'Y' );
-		$current_month = gmdate( 'm' );
-		$current_day   = gmdate( 'j' );
-		$post_date     = gmdate( 'Y-m-d', strtotime( $current_year . '-' . $current_month . '-' . $current_day - 1 ) );
+		$current_year  = $current_date->format( 'Y' );
+		$current_month = $current_date->format( 'm' );
+		$current_day   = $current_date->format( 'j' );
+		$post_date     = $current_date->modify( '-1 day' )->format( 'Y-m-d' ) . ' 00:00:00';
 
 		$post_id = self::factory()->post->create(
 			array(
@@ -103,7 +174,7 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 		$this->assertStringContainsString( $current_year, $calendar_output );
 
 		// Assert that the calendar contains the correct number of days for the current month
-		$days_in_month = gmdate( 't' );
+		$days_in_month = $current_date->format( 't' );
 		for ( $day = 1; $day <= $days_in_month; $day++ ) {
 			$this->assertStringContainsString( ">$day<", $calendar_output );
 		}
@@ -144,7 +215,7 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 		$monthnum = '06';
 		$year     = '2023';
 
-		$post_date = gmdate( 'Y-m-d', strtotime( $year . '-' . $monthnum . '-06' ) );
+		$post_date = '2023-06-06 00:00:00';
 
 		$post_id = self::factory()->post->create(
 			array(
@@ -155,21 +226,21 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 
 		$expected_caption  = 'June 2023';
 		$expected_weekdays = array(
-			'S' => 'Sunday',
-			'M' => 'Monday',
-			'T' => 'Tuesday',
-			'W' => 'Wednesday',
-			'T' => 'Thursday',
-			'F' => 'Friday',
-			'S' => 'Saturday',
+			'Sunday'    => 'S',
+			'Monday'    => 'M',
+			'Tuesday'   => 'T',
+			'Wednesday' => 'W',
+			'Thursday'  => 'T',
+			'Friday'    => 'F',
+			'Saturday'  => 'S',
 		);
 
 		$calendar = get_calendar( true, false );
 
 		$this->assertStringContainsString( $expected_caption, $calendar );
 
-		foreach ( $expected_weekdays as $letter => $weekday ) {
-			$this->assertStringContainsString( '<th scope="col" title="' . $weekday . '">' . $letter . '</th>', $calendar );
+		foreach ( $expected_weekdays as $weekday => $letter ) {
+			$this->assertStringContainsString( '<th scope="col" aria-label="' . $weekday . '">' . $letter . '</th>', $calendar );
 		}
 
 		$this->assertStringContainsString( '<td>1</td>', $calendar );
@@ -185,47 +256,22 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 	/**
 	 * Tests if the function get_calendar correctly handles input based on a specified week of the year.
 	 *
-	 * This method sets up a mock environment with database and localization functionality to emulate
-	 * the retrieval and rendering of a calendar for a given week number. It verifies that the calendar
+	 * This method creates a published post in the month selected by a given week number. It verifies that the calendar
 	 * correctly displays the appropriate month, year, and links for posts on specific days within that week.
 	 *
 	 * @ticket 41011
 	 */
 	public function test_get_calendar_handles_week_based_input() {
-		global $wpdb, $wp_locale, $m;
+		global $m;
 		$_GET['w'] = '23'; // Set week number
 		$m         = '2023'; // Set year
 
-		// Calculate the date of the first day of the week
-		$first_day_of_week = gmdate( 'Y-m-d', strtotime( $m . 'W' . str_pad( $_GET['w'], 2, '0', STR_PAD_LEFT ) ) );
-
-		// Get the month from this date
-		$monthnum = gmdate( 'm', strtotime( $first_day_of_week ) );
-
-		$post_date = gmdate( 'Y-m-d', strtotime( $m . '-' . $monthnum . '-06' ) );
-		$post_id   = self::factory()->post->create(
+		$post_id = self::factory()->post->create(
 			array(
-				'post_date'   => $post_date,
+				'post_date'   => '2023-06-15 00:00:00',
 				'post_status' => 'publish',
 			)
 		);
-
-		// Mock database queries
-		$wpdb = $this->createMock( wpdb::class );
-		$wpdb->method( 'get_var' )
-		->willReturn( '06' ); // Assume the week falls in June
-
-		$wpdb->method( 'get_results' )
-		->willReturn( array( array( 15 ) ) ); // Assume there's a post on the 15th
-
-		// Mock wp_locale
-		$wp_locale = $this->createMock( WP_Locale::class );
-		$wp_locale->method( 'get_month' )
-				->willReturn( 'June' );
-		$wp_locale->method( 'get_weekday' )
-				->willReturn( 'Monday' );
-		$wp_locale->method( 'get_weekday_initial' )
-				->willReturn( 'M' );
 
 		// Call get_calendar
 		$calendar = get_calendar( true, false );
@@ -237,14 +283,57 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="' . get_day_link( 2023, 6, 15 ) . '"', $calendar );
 
 		// Clean up
-		unset( $_GET['w'] );
 		wp_delete_post( $post_id, true );
+	}
+
+	/**
+	 * Tests if the function get_calendar accepts weeks 52 and 53.
+	 *
+	 * @ticket 41011
+	 */
+	public function test_get_calendar_accepts_weeks_52_and_53() {
+		global $m;
+
+		$m = '202306';
+
+		$post_ids = array(
+			self::factory()->post->create(
+				array(
+					'post_date'   => '2023-12-15 00:00:00',
+					'post_status' => 'publish',
+				)
+			),
+			self::factory()->post->create(
+				array(
+					'post_date'   => '2023-01-15 00:00:00',
+					'post_status' => 'publish',
+				)
+			),
+		);
+
+		foreach (
+			array(
+				52 => 'December',
+				53 => 'January',
+			) as $week => $month
+		) {
+			$_GET['w'] = $week;
+			wp_cache_delete( 'get_calendar', 'calendar' );
+
+			$calendar = get_calendar( true, false );
+
+			$this->assertStringContainsString( $month . ' 2023', $calendar );
+		}
+
+		foreach ( $post_ids as $post_id ) {
+			wp_delete_post( $post_id, true );
+		}
 	}
 
 	/**
 	 * Tests whether the function get_calendar correctly generates weekday headers in the calendar table.
 	 *
-	 * This method creates a mock environment to render a calendar for a specific month and verifies
+	 * This method renders a calendar for a specific month and verifies
 	 * that the generated output includes the appropriate HTML structure and weekday headers. It ensures
 	 * that each day of the week is correctly displayed with its corresponding abbreviation and title.
 	 *
@@ -268,7 +357,7 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 		$weekdays = array( 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday' );
 		foreach ( $weekdays as $weekday ) {
 			$abbrev = $wp_locale->get_weekday_abbrev( $weekday );
-			$this->assertStringContainsString( "<th scope=\"col\" title=\"$weekday\">$abbrev</th>", $calendar );
+			$this->assertStringContainsString( "<th scope=\"col\" aria-label=\"$weekday\">$abbrev</th>", $calendar );
 		}
 
 		$this->assertStringContainsString( '</tr>', $calendar );
@@ -289,10 +378,11 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 	 * @ticket 41011
 	 */
 	public function test_get_calendar_highlights_current_day() {
-		$current_year  = current_time( 'Y' );
-		$current_month = current_time( 'm' );
-		$current_day   = current_time( 'j' );
-		$post_date     = gmdate( 'Y-m-d', strtotime( $current_year . '-' . $current_month . '-' . $current_day ) );
+		$current_date  = current_datetime();
+		$current_year  = $current_date->format( 'Y' );
+		$current_month = $current_date->format( 'm' );
+		$current_day   = $current_date->format( 'j' );
+		$post_date     = $current_date->format( 'Y-m-d' ) . ' 00:00:00';
 
 		$post_id = self::factory()->post->create(
 			array(
@@ -336,10 +426,10 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 	 */
 	public function test_get_calendar_includes_links_to_days_with_posts() {
 		// Create a post for today
-		$today   = current_time( 'Y-m-d' );
+		$today   = current_datetime();
 		$post_id = self::factory()->post->create(
 			array(
-				'post_date'   => $today . ' 12:00:00',
+				'post_date'   => $today->format( 'Y-m-d' ) . ' 00:00:00',
 				'post_status' => 'publish',
 			)
 		);
@@ -349,7 +439,7 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 
 		// Check if the calendar contains a link to today's post
 		$this->assertStringContainsString(
-			'<a href="' . get_day_link( current_time( 'Y' ), current_time( 'm' ), current_time( 'j' ) ) . '"',
+			'<a href="' . get_day_link( $today->format( 'Y' ), $today->format( 'm' ), $today->format( 'j' ) ) . '"',
 			$calendar,
 			'Calendar should contain a link to the day with a published post'
 		);
@@ -455,7 +545,7 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 			)
 		);
 
-		$m        = gmdate( 'Ym' );
+		$m        = current_time( 'Ym' );
 		$monthnum = null;
 		$year     = null;
 
@@ -472,10 +562,27 @@ class Tests_General_Template_GetCalendar extends WP_UnitTestCase {
 
 		$this->assertSame( $today_calendar, $calendar );
 
+		$_GET['w'] = -1; // Invalid negative week number.
+		wp_cache_delete( 'get_calendar', 'calendar' );
+		$calendar = get_calendar( true, false );
+
+		$this->assertSame( $today_calendar, $calendar );
+
 		// Set up an invalid date
 		$m        = '202313'; // Invalid month (13)
 		$monthnum = '13';
-		$year     = gmdate( 'Y' );
+		$year     = current_time( 'Y' );
+
+		wp_cache_delete( 'get_calendar', 'calendar' );
+		$calendar = get_calendar( true, false );
+
+		$this->assertSame( $today_calendar, $calendar );
+
+		// An invalid month in $m must also fall back to the current month.
+		unset( $_GET['w'] );
+		$m        = current_time( 'Y' ) . '13';
+		$monthnum = null;
+		$year     = null;
 
 		wp_cache_delete( 'get_calendar', 'calendar' );
 		$calendar = get_calendar( true, false );
