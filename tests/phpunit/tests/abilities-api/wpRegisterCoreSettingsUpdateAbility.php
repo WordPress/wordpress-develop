@@ -371,8 +371,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	}
 
 	/**
-	 * The ability is flagged as a destructive write that is not idempotent, with the other meta
-	 * of core/settings-get.
+	 * The ability is flagged as a destructive and idempotent write, with the other meta of
+	 * core/settings-get.
 	 *
 	 * @ticket 64616
 	 *
@@ -386,7 +386,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 
 		$this->assertFalse( $annotations['readonly'], 'The ability should not be marked read-only.' );
 		$this->assertTrue( $annotations['destructive'], 'The ability should be marked destructive, since a null value deletes the stored value of a setting without a default.' );
-		$this->assertFalse( $annotations['idempotent'], 'The ability should not be marked idempotent, since a destructive and idempotent ability runs with the DELETE method.' );
+		$this->assertTrue( $annotations['idempotent'], 'The ability should be marked idempotent, since repeating a call has no further effect.' );
 		$this->assertSame( $get_meta, $meta, 'The other meta should match core/settings-get.' );
 	}
 

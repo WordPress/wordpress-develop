@@ -165,11 +165,6 @@ final class WP_Abilities_Settings {
 	 *
 	 * Registers nothing when no exposed setting is writable.
 	 *
-	 * The ability is marked destructive because a null value deletes the stored value of a
-	 * setting without a default, see execute_settings_update(). It is not marked idempotent,
-	 * although repeating a call has no further effect: an ability that is both destructive and
-	 * idempotent runs with the DELETE method, and this ability updates settings.
-	 *
 	 * @since 7.3.0
 	 */
 	private function register_settings_update(): void {
@@ -193,10 +188,11 @@ final class WP_Abilities_Settings {
 				},
 				'required_capabilities' => array( 'manage_options' ),
 				'meta'                  => array(
+					// Overwrites or deletes stored values, and repeating a call has no further effect.
 					'annotations' => array(
 						'readonly'    => false,
 						'destructive' => true,
-						'idempotent'  => false,
+						'idempotent'  => true,
 					),
 					'public'      => true,
 				),

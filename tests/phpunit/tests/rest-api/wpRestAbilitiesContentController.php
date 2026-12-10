@@ -414,7 +414,7 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	/**
 	 * Builds a run request for a content write ability.
 	 *
-	 * A POST request carries the input in a JSON body, any other request in the query string.
+	 * A POST or PUT request carries the input in a JSON body, any other request in the query string.
 	 *
 	 * @param string               $method  The HTTP method.
 	 * @param string               $ability The ability name.
@@ -424,7 +424,7 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	private function write_request( string $method, string $ability, array $input ): WP_REST_Request {
 		$request = new WP_REST_Request( $method, "/wp-abilities/v1/abilities/{$ability}/run" );
 
-		if ( 'POST' === $method ) {
+		if ( in_array( $method, array( 'POST', 'PUT' ), true ) ) {
 			$request->set_header( 'Content-Type', 'application/json' );
 			$request->set_body( wp_json_encode( array( 'input' => $input ) ) );
 		} else {
@@ -485,16 +485,16 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Update runs with POST and the input in a JSON body.
+	 * Update runs with PUT and the input in a JSON body.
 	 *
 	 * @ticket 66706
 	 */
-	public function test_update_runs_with_post_and_a_json_body(): void {
+	public function test_update_runs_with_put_and_a_json_body(): void {
 		$post_id = self::factory()->post->create( array( 'post_status' => 'draft' ) );
 
 		$response = $this->server->dispatch(
 			$this->write_request(
-				'POST',
+				'PUT',
 				'core/content-update',
 				array(
 					'where'  => array(
@@ -577,7 +577,7 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 			'GET to create'    => array( 'core/content-create', 'GET' ),
 			'DELETE to create' => array( 'core/content-create', 'DELETE' ),
 			'GET to update'    => array( 'core/content-update', 'GET' ),
-			'DELETE to update' => array( 'core/content-update', 'DELETE' ),
+			'POST to update'   => array( 'core/content-update', 'POST' ),
 			'GET to delete'    => array( 'core/content-delete', 'GET' ),
 			'POST to delete'   => array( 'core/content-delete', 'POST' ),
 		);
@@ -645,7 +645,7 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 			),
 			'update of a missing post'              => array(
 				'ability' => 'core/content-update',
-				'method'  => 'POST',
+				'method'  => 'PUT',
 				'input'   => array( 'data' => array( 'title' => 'Missing' ) ),
 				'post'    => 'missing',
 				'user'    => 'administrator',
@@ -672,7 +672,7 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 			),
 			'update of a post the user cannot edit' => array(
 				'ability' => 'core/content-update',
-				'method'  => 'POST',
+				'method'  => 'PUT',
 				'input'   => array( 'data' => array( 'title' => 'Not mine' ) ),
 				'post'    => 'published',
 				'user'    => 'subscriber',
