@@ -374,8 +374,7 @@ function wpFileExtensionError( up, file, message ) {
  * @return {void}
  */
 function copyAttachmentUploadURLClipboard() {
-	var clipboard = new ClipboardJS( '.copy-attachment-url' ),
-		successTimeout;
+	var clipboard = new ClipboardJS( '.copy-attachment-url' );
 
 	clipboard.on( 'success', function( event ) {
 		var triggerElement = jQuery( event.trigger ),
@@ -383,13 +382,8 @@ function copyAttachmentUploadURLClipboard() {
 
 		// Clear the selection and move focus back to the trigger.
 		event.clearSelection();
-		// Show success visual feedback.
-		clearTimeout( successTimeout );
-		successElement.removeClass( 'hidden' );
-		// Hide success visual feedback after 3 seconds since last success.
-		successTimeout = setTimeout( function() {
-			successElement.addClass( 'hidden' );
-		}, 3000 );
+		// Show success visual feedback until the user moves on.
+		wp.showCopiedNotice( successElement, event.trigger );
 		// Handle success audible feedback.
 		wp.a11y.speak( pluploadL10n.file_url_copied );
 	} );

@@ -8,8 +8,7 @@
  * @param {jQueryStatic} $ The jQuery object.
  */
 jQuery( function( $ ) {
-	var __ = wp.i18n.__,
-		copiedNoticeTimeout;
+	var __ = wp.i18n.__;
 
 	/**
 	 * Sets the state of the action.
@@ -375,8 +374,6 @@ jQuery( function( $ ) {
 			$target = $( event.target ),
 			copiedNotice = $target.siblings( '.success' );
 
-		clearTimeout( copiedNoticeTimeout );
-
 		if ( $target.is( 'button.privacy-text-copy' ) ) {
 			$parent = $target.closest( '.privacy-settings-accordion-panel' );
 
@@ -411,13 +408,8 @@ jQuery( function( $ ) {
 					}
 
 					// Display and speak notice to indicate action complete.
-					copiedNotice.addClass( 'visible' );
+					wp.showCopiedNotice( copiedNotice, event.target );
 					wp.a11y.speak( __( 'The suggested policy text has been copied to your clipboard.' ) );
-
-					// Delay notice dismissal.
-					copiedNoticeTimeout = setTimeout( function() {
-						copiedNotice.removeClass( 'visible' );
-					}, 3000 );
 				} catch ( er ) {}
 			}
 		}

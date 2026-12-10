@@ -1,4 +1,4 @@
-<?php
+c<?php
 
 declare( strict_types=1 );
 
