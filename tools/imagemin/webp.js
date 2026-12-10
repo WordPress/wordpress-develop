@@ -34,7 +34,7 @@ module.exports = ( contents ) => {
 			return false;
 		}
 
-		if ( 'VP8X' === type && ( size < 10 || contents[ dataStart ] & unsupportedFlags ) ) {
+		if ( 'VP8X' === type && ( 10 !== size || contents[ dataStart ] & unsupportedFlags || 0 !== contents.readUIntLE( dataStart + 1, 3 ) ) ) {
 			return false;
 		}
 

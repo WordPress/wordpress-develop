@@ -81,7 +81,7 @@ module.exports = ( grunt ) => function() {
 				return contents;
 			}
 
-			return new Transformer( contents ).webpLosslessSync();
+			return new Transformer( contents ).webpLossless();
 		}
 
 		const binary = await resolveGifsicle();
