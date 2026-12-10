@@ -65,6 +65,13 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 					'callback'            => array( $this, 'execute_ability' ),
 					'permission_callback' => array( $this, 'check_ability_permissions' ),
 					'args'                => $this->get_run_args(),
+
+					/*
+					 * Serve the ability result as returned, so it follows the ability's output
+					 * schema whether it is an object, an array, or a scalar value: `_fields`,
+					 * `_embed` and response links leave it unchanged.
+					 */
+					'data_processing'     => false,
 				),
 				'schema' => array( $this, 'get_run_schema' ),
 			)
@@ -95,35 +102,50 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 			return $result;
 		}
 
+		/*
+		 * Preserve empty objects when encoding the result as JSON. Preparation can
+		 * convert empty PHP arrays to stdClass, also within object results.
+		 */
+		$result = wp_prepare_json_value_for_client( $result, $ability->get_output_schema() );
+
 		return rest_ensure_response( $result );
 	}
 
 	/**
 	 * Validates if the HTTP method matches the expected method for the ability based on its annotations.
 	 *
+	 * Read-only abilities require GET. Destructive and idempotent abilities require PUT for
+	 * updates or DELETE for deletes. All other abilities require POST.
+	 *
 	 * @since 6.9.0
+	 * @since 7.3.0 Destructive and idempotent abilities accept PUT for updates, in addition to DELETE for deletes.
 	 *
 	 * @param string                     $request_method The HTTP method of the request.
 	 * @param array<string, (null|bool)> $annotations    The ability annotations.
 	 * @return true|WP_Error True on success, or WP_Error object on failure.
 	 */
 	public function validate_request_method( string $request_method, array $annotations ) {
-		$expected_method = 'POST';
+		$allowed_methods = array( 'POST' );
 		if ( ! empty( $annotations['readonly'] ) ) {
-			$expected_method = 'GET';
+			$allowed_methods = array( 'GET' );
 		} elseif ( ! empty( $annotations['destructive'] ) && ! empty( $annotations['idempotent'] ) ) {
-			$expected_method = 'DELETE';
+			/*
+			 * Updates and deletes share these annotations. PUT is for updates and carries
+			 * the input in a JSON body. DELETE is for deletes and carries the input in the
+			 * query string.
+			 */
+			$allowed_methods = array( 'PUT', 'DELETE' );
 		}
 
-		if ( $expected_method === $request_method ) {
+		if ( in_array( $request_method, $allowed_methods, true ) ) {
 			return true;
 		}
 
 		$error_message = __( 'Abilities that perform updates require POST method.' );
-		if ( 'GET' === $expected_method ) {
+		if ( in_array( 'GET', $allowed_methods, true ) ) {
 			$error_message = __( 'Read-only abilities require GET method.' );
-		} elseif ( 'DELETE' === $expected_method ) {
-			$error_message = __( 'Abilities that perform destructive actions require DELETE method.' );
+		} elseif ( in_array( 'PUT', $allowed_methods, true ) ) {
+			$error_message = __( 'Idempotent destructive abilities require PUT method for updates or DELETE method for deletes.' );
 		}
 		return new WP_Error(
 			'rest_ability_invalid_method',
@@ -136,6 +158,8 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 	 * Checks if a given request has permission to execute a specific ability.
 	 *
 	 * @since 6.9.0
+	 * @since 7.2.0 Prepares the input read from the raw request.
+	 * @since 7.3.0 Rejects PUT input outside the JSON body and DELETE input outside the query string.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return true|WP_Error True if the request has execution permission, WP_Error object otherwise.
@@ -158,15 +182,36 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 			return $is_valid;
 		}
 
-		$input = $this->get_input_from_request( $request );
-		$input = $ability->normalize_input( $input );
-		if ( is_wp_error( $input ) ) {
-			return $this->ensure_error_status( $input, 400 );
+		/*
+		 * PUT reads the input only from the JSON body, and DELETE only from the query string.
+		 * Reject input sent anywhere else, so that a destructive ability does not silently run
+		 * with its default input.
+		 */
+		$method = $request->get_method();
+		if (
+			'PUT' === $method &&
+			( isset( $request->get_query_params()['input'] ) || isset( $request->get_body_params()['input'] ) )
+		) {
+			return new WP_Error(
+				'rest_ability_invalid_input_location',
+				__( 'PUT requests must send the input in the JSON body.' ),
+				array( 'status' => 400 )
+			);
+		}
+		if (
+			'DELETE' === $method &&
+			( isset( $request->get_json_params()['input'] ) || isset( $request->get_body_params()['input'] ) )
+		) {
+			return new WP_Error(
+				'rest_ability_invalid_input_location',
+				__( 'DELETE requests must send the input in the query string.' ),
+				array( 'status' => 400 )
+			);
 		}
 
-		$is_valid = $ability->validate_input( $input );
-		if ( is_wp_error( $is_valid ) ) {
-			return $this->ensure_error_status( $is_valid, 400 );
+		$input = $ability->prepare_input( $this->get_input_from_request( $request ) );
+		if ( is_wp_error( $input ) ) {
+			return $this->ensure_error_status( $input, 400 );
 		}
 
 		$result = $ability->check_permissions( $input );
@@ -218,115 +263,27 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 			return $query_params['input'] ?? null;
 		}
 
-		// For POST requests, look for 'input' in JSON body.
+		// For POST and PUT requests, look for 'input' in JSON body.
 		$json_params = $request->get_json_params();
 		return $json_params['input'] ?? null;
 	}
 
 	/**
-	 * Sanitizes the run input by coercing it to the ability's input schema.
+	 * Returns run input unchanged for backward compatibility.
 	 *
-	 * Registered as the `input` argument `sanitize_callback` so that both
-	 * `check_ability_permissions()` and `execute_ability()` receive natively typed input
-	 * regardless of transport.
+	 * This method is no longer registered as the input argument sanitizer.
 	 *
 	 * @since 7.1.0
-	 *
-	 * @see WP_REST_Abilities_V1_Run_Controller::coerce_input_to_schema()
+	 * @deprecated 7.2.0 Input is prepared by `check_ability_permissions()` and `WP_Ability::execute()`.
 	 *
 	 * @param mixed           $input   Raw input extracted from the request.
-	 * @param WP_REST_Request $request The request object.
-	 * @return mixed Coerced input, or the raw input when it cannot be safely coerced.
+	 * @param WP_REST_Request $request Unused. The request object.
+	 * @return mixed The unchanged input.
 	 */
 	public function sanitize_input_for_ability( $input, $request ) {
-		$ability = wp_has_ability( $request['name'] ) ? wp_get_ability( $request['name'] ) : null;
-		if ( ! $ability instanceof WP_Ability ) {
-			return $input;
-		}
+		_deprecated_function( __METHOD__, '7.2.0' );
 
-		return $this->coerce_input_to_schema( $input, $ability );
-	}
-
-	/**
-	 * Coerces raw request input to the types declared in the ability input schema.
-	 *
-	 * GET and DELETE deliver every scalar as a string ("10", "true") and a list as a single
-	 * comma-separated string, so without coercion an ability receives raw strings where its
-	 * schema declares integers, booleans, or arrays.
-	 *
-	 * Coercion never changes what validation accepts. Input is coerced only when
-	 * {@see WP_Ability::validate_input()} already accepts it, and any error surfaced while
-	 * sanitizing falls back to the raw input, so `validate_input()` stays the single authority
-	 * on what is rejected.
-	 *
-	 * @since 7.1.0
-	 *
-	 * @param mixed      $input   Raw input extracted from the request.
-	 * @param WP_Ability $ability The ability being executed.
-	 * @return mixed Coerced input, or the raw input when it cannot be safely coerced.
-	 */
-	private function coerce_input_to_schema( $input, WP_Ability $ability ) {
-		if ( null === $input ) {
-			return $input;
-		}
-
-		$schema = $ability->get_input_schema();
-		if ( empty( $schema ) ) {
-			return $input;
-		}
-
-		/*
-		 * Only coerce input that already validates. Sanitizing invalid input can silently
-		 * change which values are accepted -- `additionalProperties: false` strips unknown
-		 * keys, and a non-numeric string casts to 0 -- so leaving invalid input untouched
-		 * lets validate_input() reject it exactly as it does without coercion.
-		 *
-		 * validate_input() is asked rather than rest_validate_value_from_schema() so that the
-		 * `wp_ability_validate_input` filter decides what counts as valid here as well. A filter
-		 * that overrides a schema failure accepts the input, so the input is coerced; a filter
-		 * that rejects otherwise valid input leaves it untouched for validate_input() to report.
-		 */
-		if ( is_wp_error( $ability->validate_input( $input ) ) ) {
-			return $input;
-		}
-
-		$sanitized = rest_sanitize_value_from_schema( $input, $schema, 'input' );
-
-		/*
-		 * Sanitizing can still surface an error the lenient validation above did not, such as
-		 * items that are unique as strings but collide once cast to integers (`uniqueItems`).
-		 * The error may be returned at the top level or nested inside the returned array, so
-		 * scan recursively and fall back to the raw input on any error.
-		 */
-		if ( $this->input_contains_error( $sanitized ) ) {
-			return $input;
-		}
-
-		return $sanitized;
-	}
-
-	/**
-	 * Determines whether a sanitized value is, or contains, a WP_Error.
-	 *
-	 * @since 7.1.0
-	 *
-	 * @param mixed $value The value to inspect.
-	 * @return bool True if the value is, or contains, a WP_Error.
-	 */
-	private function input_contains_error( $value ): bool {
-		if ( is_wp_error( $value ) ) {
-			return true;
-		}
-
-		if ( is_array( $value ) ) {
-			foreach ( $value as $item ) {
-				if ( $this->input_contains_error( $item ) ) {
-					return true;
-				}
-			}
-		}
-
-		return false;
+		return $input;
 	}
 
 	/**
@@ -342,7 +299,8 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 				'description'       => __( 'Input parameters for the ability execution.' ),
 				'type'              => array( 'integer', 'number', 'boolean', 'string', 'array', 'object', 'null' ),
 				'default'           => null,
-				'sanitize_callback' => array( $this, 'sanitize_input_for_ability' ),
+				// Keep the raw input for the permission check and execution. This disables default REST coercion.
+				'sanitize_callback' => null,
 			),
 		);
 	}
