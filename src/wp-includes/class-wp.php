@@ -296,6 +296,14 @@ class WP {
 			}
 		}
 
+		/*
+		 * The `random` query variable has no meaning when random content redirects are
+		 * disabled. Removing it ensures the request is handled as if it was not included.
+		 */
+		if ( ! wp_is_random_content_redirect_enabled() ) {
+			$this->remove_query_var( 'random' );
+		}
+
 		/**
 		 * Filters the query variables allowed before processing.
 		 *
