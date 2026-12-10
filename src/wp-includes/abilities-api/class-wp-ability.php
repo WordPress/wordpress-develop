@@ -57,9 +57,9 @@ class WP_Ability {
 		 */
 		'idempotent'  => null,
 		/*
-		 * If true, at least one supported execution path may interact with systems outside of the site,
-		 * such as remote HTTP services or email recipients.
-		 * If false, all supported execution paths only interact with the site itself.
+		 * If true, the ability may interact with systems outside of the site, such as remote HTTP services
+		 * or email recipients.
+		 * If false, the ability only interacts with the site itself.
 		 */
 		'open_world'  => null,
 	);
