@@ -3369,6 +3369,10 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			$metadata = array();
 		}
 
+		// The server may have converted the upload before the client sideloaded a replacement.
+		$previous_file     = $metadata['file'] ?? '';
+		$previous_original = $metadata['original_image'] ?? '';
+
 		// Apply all sub-size metadata collected from sideload responses.
 		foreach ( $sub_sizes as $sub_size ) {
 			$image_size = $sub_size['image_size'];
@@ -3425,7 +3429,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 				 * 'original' image is rotated; both have any EXIF orientation
 				 * already applied by the client.
 				 */
-				if ( ! empty( $sub_size['original_image'] ) ) {
+				if ( empty( $metadata['original_image'] ) && ! empty( $sub_size['original_image'] ) ) {
 					$metadata['original_image'] = $sub_size['original_image'];
 				}
 				$metadata['width']    = $sub_size['width'] ?? 0;
@@ -3497,7 +3501,31 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		/** This filter is documented in wp-admin/includes/image.php */
 		$metadata = apply_filters( 'wp_generate_attachment_metadata', $metadata, $attachment_id, 'update' );
 
-		wp_update_attachment_metadata( $attachment_id, $metadata );
+		$metadata_updated = wp_update_attachment_metadata( $attachment_id, $metadata );
+
+		/*
+		 * Keep the superseded full-size conversion in the existing backup sizes
+		 * so any URLs already returned for it still work and attachment deletion
+		 * can remove it alongside the original and the client-generated image.
+		 */
+		if ( $previous_original && $previous_file && $metadata_updated ) {
+			$stored_metadata = wp_get_attachment_metadata( $attachment_id, true );
+			$stored_file     = $stored_metadata['file'] ?? '';
+			$previous_name   = wp_basename( $previous_file );
+
+			if (
+				$stored_file && $stored_file !== $previous_file &&
+				dirname( $stored_file ) === dirname( $previous_file ) &&
+				( $stored_metadata['original_image'] ?? '' ) === $previous_original &&
+				$previous_name !== $previous_original
+			) {
+				$backup_sizes = get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true );
+				$backup_sizes = is_array( $backup_sizes ) ? $backup_sizes : array();
+
+				$backup_sizes[ 'full-sideload-' . $previous_name ] = array( 'file' => $previous_name );
+				update_post_meta( $attachment_id, '_wp_attachment_backup_sizes', $backup_sizes );
+			}
+		}
 
 		/*
 		 * Drop only the provenance rows this request consumed, now that the

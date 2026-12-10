@@ -4491,6 +4491,73 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * Tests that replacing a converted upload preserves the actual original.
+	 *
+	 * @ticket 67017
+	 * @covers WP_REST_Attachments_Controller::create_item
+	 * @covers WP_REST_Attachments_Controller::sideload_item
+	 * @covers WP_REST_Attachments_Controller::finalize_item
+	 * @requires function imagewebp
+	 */
+	public function test_finalize_scaled_image_preserves_original_after_server_conversion(): void {
+		$this->enable_client_side_media_processing();
+
+		wp_set_current_user( self::$author_id );
+
+		$convert_to_webp = static function ( $formats ) {
+			$formats['image/jpeg'] = 'image/webp';
+			return $formats;
+		};
+		add_filter( 'image_editor_output_format', $convert_to_webp );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_header( 'Content-Type', 'image/jpeg' );
+		$request->set_header( 'Content-Disposition', 'attachment; filename=conversion-original.jpg' );
+		$request->set_param( 'generate_sub_sizes', false );
+		$request->set_body( file_get_contents( DIR_TESTDATA . '/images/33772.jpg' ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		remove_filter( 'image_editor_output_format', $convert_to_webp );
+
+		$this->assertSame( 201, $response->get_status() );
+
+		$attachment_id = $response->get_data()['id'];
+		$converted     = get_attached_file( $attachment_id );
+		$original      = wp_get_original_image_path( $attachment_id );
+
+		$this->assertStringEndsWith( '.webp', $converted );
+		$this->assertStringEndsWith( '.jpg', $original );
+		$this->assertFileExists( $original );
+
+		$request = new WP_REST_Request( 'POST', "/wp/v2/media/{$attachment_id}/sideload" );
+		$request->set_header( 'Content-Type', 'image/webp' );
+		$request->set_header( 'Content-Disposition', 'attachment; filename=conversion-original-scaled.webp' );
+		$request->set_param( 'image_size', 'scaled' );
+		$request->set_param( 'convert_format', false );
+		$request->set_body( file_get_contents( DIR_TESTDATA . '/images/test-image.webp' ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+
+		$request = new WP_REST_Request( 'POST', "/wp/v2/media/{$attachment_id}/finalize" );
+		$request->set_param( 'sub_sizes', array( $response->get_data() ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $original, wp_get_original_image_path( $attachment_id ) );
+
+		$scaled = get_attached_file( $attachment_id );
+		$this->assertNotSame( $converted, $scaled );
+		$this->assertFileExists( $scaled );
+
+		wp_delete_attachment( $attachment_id, true );
+
+		$this->assertFileDoesNotExist( $original );
+		$this->assertFileDoesNotExist( $converted );
+		$this->assertFileDoesNotExist( $scaled );
+	}
+
+	/**
 	 * Tests that sideloading scaled image requires authentication.
 	 *
 	 * @ticket 64737
