@@ -1716,8 +1716,21 @@ class WP_List_Table {
 	 * @phpstan-param 'top'|'bottom' $which
 	 */
 	protected function display_tablenav( $which ) {
+		$extra_tablenav = null;
 		if ( 'bottom' === $which && ! $this->has_items() ) {
-			return;
+			ob_start();
+			$this->extra_tablenav( $which );
+			$extra_tablenav = ob_get_clean();
+			/*
+			 * Skip the bottom tablenav of an empty list table only when the extra controls
+			 * print nothing beyond an empty actions wrapper (see #63369). Anything else
+			 * counts as content: a stray bar is only cosmetic, as it was before 6.9, while
+			 * suppressing output from a plugin would be a regression.
+			 */
+			$extra_content = preg_replace( '#<div class="alignleft actions">\s*</div>#', '', $extra_tablenav );
+			if ( '' === trim( $extra_content ) ) {
+				return;
+			}
 		}
 		if ( 'top' === $which ) {
 			wp_nonce_field( 'bulk-' . $this->_args['plural'] );
@@ -1735,7 +1748,11 @@ class WP_List_Table {
 			<?php $this->bulk_actions( $which ); ?>
 		</div>
 		<?php
-		$this->extra_tablenav( $which );
+		if ( null === $extra_tablenav ) {
+			$this->extra_tablenav( $which );
+		} else {
+			echo $extra_tablenav;
+		}
 		$this->pagination( $which );
 		?>
 
