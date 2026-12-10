@@ -12,6 +12,7 @@ class WP_REST_Plugins_Controller_Test extends WP_Test_REST_Controller_Testcase {
 	const BASE        = '/wp/v2/plugins';
 	const PLUGIN      = 'test-plugin/test-plugin';
 	const PLUGIN_FILE = self::PLUGIN . '.php';
+	const UPGRADE_DIR = WP_CONTENT_DIR . '/upgrade';
 
 	/**
 	 * Subscriber user ID.
@@ -48,6 +49,13 @@ class WP_REST_Plugins_Controller_Test extends WP_Test_REST_Controller_Testcase {
 	private static $plugin_api_decoded_response;
 
 	/**
+	 * Whether the `wp-content/upgrade` directory existed before the test class ran.
+	 *
+	 * @var bool
+	 */
+	private static $upgrade_dir_existed;
+
+	/**
 	 * Set up class test fixtures.
 	 *
 	 * @since 5.5.0
@@ -76,6 +84,8 @@ class WP_REST_Plugins_Controller_Test extends WP_Test_REST_Controller_Testcase {
 		}
 
 		self::$plugin_api_decoded_response = json_decode( file_get_contents( DIR_TESTDATA . '/plugins/link-manager.json' ) );
+
+		self::$upgrade_dir_existed = is_dir( self::UPGRADE_DIR );
 	}
 
 	/**
@@ -106,6 +116,12 @@ class WP_REST_Plugins_Controller_Test extends WP_Test_REST_Controller_Testcase {
 			$this->rmdir( WP_PLUGIN_DIR . '/link-manager' );
 			// Delete empty directory.
 			rmdir( WP_PLUGIN_DIR . '/link-manager' );
+		}
+
+		// Plugin installs create the upgrade directory: remove it unless it existed before.
+		if ( ! self::$upgrade_dir_existed && is_dir( self::UPGRADE_DIR ) ) {
+			$this->rmdir( self::UPGRADE_DIR );
+			$this->delete_folders( self::UPGRADE_DIR );
 		}
 
 		parent::tear_down();
@@ -1167,7 +1183,7 @@ PHP;
 		add_filter(
 			'pre_http_request',
 			static function ( $response, $parsed_args, $url ) use ( $blocked_host ) {
-				if ( @parse_url( $url, PHP_URL_HOST ) === $blocked_host ) {
+				if ( wp_parse_url( $url, PHP_URL_HOST ) === $blocked_host ) {
 					return new WP_Error( 'plugins_api_failed', "An expected error occurred connecting to $blocked_host because of a unit test", "cURL error 7: Failed to connect to $blocked_host port 80: Connection refused" );
 
 				}
