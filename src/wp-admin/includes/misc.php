@@ -880,7 +880,8 @@ function iis7_delete_rewrite_rule( $filename ) {
 		$parent = $child->parentNode;
 		$parent->removeChild( $child );
 		$doc->formatOutput = true;
-		saveDomDocument( $doc, $filename );
+
+		return saveDomDocument( $doc, $filename );
 	}
 
 	return true;
@@ -969,26 +970,34 @@ function iis7_add_rewrite_rule( $filename, $rewrite_rule ) {
 
 	$doc->encoding     = 'UTF-8';
 	$doc->formatOutput = true;
-	saveDomDocument( $doc, $filename );
 
-	return true;
+	return saveDomDocument( $doc, $filename );
 }
 
 /**
  * Saves the XML document into a file.
  *
  * @since 2.8.0
+ * @since 7.3.0 Returns whether the document was saved.
  *
  * @param DOMDocument $doc      The DOMDocument object to save.
  * @param string      $filename The file path to save the XML document to.
+ * @return bool True if the whole document was written, false otherwise.
  */
 function saveDomDocument( $doc, $filename ) { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.FunctionNameInvalid
 	$config = $doc->saveXML();
 	$config = preg_replace( "/([^\r])\n/", "$1\r\n", $config );
 
 	$fp = fopen( $filename, 'w' );
-	fwrite( $fp, $config );
-	fclose( $fp );
+
+	if ( false === $fp ) {
+		return false;
+	}
+
+	$written = strlen( $config ) === fwrite( $fp, $config );
+
+	// As of PHP 8.6, fclose() returns false when the data could not be flushed.
+	return fclose( $fp ) && $written;
 }
 
 /**
