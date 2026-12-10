@@ -786,63 +786,108 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that PUT rejects input sent in the query string.
+	 * Data provider for the methods that read the input from the request body.
 	 *
-	 * @ticket 66801
+	 * @return array<string, array{0: string, 1: array<string, bool>}> HTTP method and ability annotations.
 	 */
-	public function test_put_rejects_input_in_query_string(): void {
-		$this->register_reflecting_ability(
-			'test/update-title',
-			array(
-				'type'       => array( 'object', 'null' ),
-				'properties' => array(
-					'id' => array( 'type' => 'integer' ),
+	public static function data_body_methods(): array {
+		return array(
+			'POST' => array( 'POST', array() ),
+			'PUT'  => array(
+				'PUT',
+				array(
+					'destructive' => true,
+					'idempotent'  => true,
 				),
 			),
-			array(
-				'destructive' => true,
-				'idempotent'  => true,
-			)
 		);
-
-		$request = new WP_REST_Request( 'PUT', '/wp-abilities/v1/abilities/test/update-title/run' );
-		$request->set_query_params( array( 'input' => array( 'id' => 5 ) ) );
-
-		$response = $this->server->dispatch( $request );
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'rest_ability_invalid_input_location', $response->get_data()['code'] );
 	}
 
 	/**
-	 * Tests that PUT rejects input sent in a form-encoded body.
+	 * Registers an ability for the body method tests that reflects its input.
 	 *
-	 * @ticket 66801
+	 * @param array<string, bool> $annotations Ability annotations.
 	 */
-	public function test_put_rejects_input_in_form_body(): void {
+	private function register_body_method_ability( array $annotations ): void {
 		$this->register_reflecting_ability(
-			'test/update-title',
+			'test/body-input',
 			array(
 				'type'       => array( 'object', 'null' ),
 				'properties' => array(
 					'id' => array( 'type' => 'integer' ),
 				),
+				'default'    => array( 'id' => 1 ),
 			),
-			array(
-				'destructive' => true,
-				'idempotent'  => true,
-			)
+			$annotations
 		);
+	}
 
-		$request = new WP_REST_Request( 'PUT', '/wp-abilities/v1/abilities/test/update-title/run' );
-		$request->set_body_params( array( 'input' => array( 'id' => 5 ) ) );
+	/**
+	 * Tests that POST and PUT reject input sent in the query string.
+	 *
+	 * @ticket 66801
+	 *
+	 * @dataProvider data_body_methods
+	 *
+	 * @param string              $method      HTTP method.
+	 * @param array<string, bool> $annotations Ability annotations.
+	 */
+	public function test_body_methods_reject_input_in_query_string( string $method, array $annotations ): void {
+		$this->register_body_method_ability( $annotations );
+
+		$request = new WP_REST_Request( $method, '/wp-abilities/v1/abilities/test/body-input/run' );
+		$request->set_query_params( array( 'input' => array( 'id' => 5 ) ) );
 
 		$response = $this->server->dispatch( $request );
 
 		$this->assertSame( 400, $response->get_status() );
 		$data = $response->get_data();
 		$this->assertSame( 'rest_ability_invalid_input_location', $data['code'] );
-		$this->assertSame( 'PUT requests must send the input in the JSON body.', $data['message'] );
+		$this->assertSame( 'POST and PUT requests must send the input in the request body.', $data['message'] );
+	}
+
+	/**
+	 * Tests that POST and PUT read the input from a form-encoded body, and coerce its values.
+	 *
+	 * @ticket 66801
+	 *
+	 * @dataProvider data_body_methods
+	 *
+	 * @param string              $method      HTTP method.
+	 * @param array<string, bool> $annotations Ability annotations.
+	 */
+	public function test_body_methods_read_input_from_form_body( string $method, array $annotations ): void {
+		$this->register_body_method_ability( $annotations );
+
+		$request = new WP_REST_Request( $method, '/wp-abilities/v1/abilities/test/body-input/run' );
+		$request->set_body_params( array( 'input' => array( 'id' => '5' ) ) );
+
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'value' => array( 'id' => 5 ) ), $response->get_data() );
+	}
+
+	/**
+	 * Tests that POST and PUT use the schema default when the form-encoded body has no input.
+	 *
+	 * @ticket 66801
+	 *
+	 * @dataProvider data_body_methods
+	 *
+	 * @param string              $method      HTTP method.
+	 * @param array<string, bool> $annotations Ability annotations.
+	 */
+	public function test_body_methods_use_default_without_input_in_form_body( string $method, array $annotations ): void {
+		$this->register_body_method_ability( $annotations );
+
+		$request = new WP_REST_Request( $method, '/wp-abilities/v1/abilities/test/body-input/run' );
+		$request->set_body_params( array( 'other' => 'value' ) );
+
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'value' => array( 'id' => 1 ) ), $response->get_data() );
 	}
 
 	/**
