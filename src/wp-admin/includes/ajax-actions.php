@@ -678,7 +678,29 @@ function wp_ajax_delete_comment() {
 		wp_die( time() );
 	}
 
-	if ( ! current_user_can( 'edit_comment', $comment->comment_ID ) ) {
+	$action = '';
+
+	foreach ( array( 'trash', 'untrash', 'spam', 'unspam', 'delete' ) as $requested_action ) {
+		if ( isset( $_POST[ $requested_action ] ) && '1' === $_POST[ $requested_action ] ) {
+			$action = $requested_action;
+			break;
+		}
+	}
+
+	switch ( $action ) {
+		case 'spam':
+			$cap = 'spam_comment';
+			break;
+		case 'unspam':
+			$cap = 'unspam_comment';
+			break;
+		default:
+			// Trashing and restoring from the Trash require the same capability as deleting.
+			$cap = 'delete_comment';
+			break;
+	}
+
+	if ( ! current_user_can( $cap, $comment->comment_ID ) ) {
 		wp_die( -1 );
 	}
 
@@ -686,13 +708,13 @@ function wp_ajax_delete_comment() {
 	$status = wp_get_comment_status( $comment );
 	$delta  = -1;
 
-	if ( isset( $_POST['trash'] ) && '1' === $_POST['trash'] ) {
+	if ( 'trash' === $action ) {
 		if ( 'trash' === $status ) {
 			wp_die( time() );
 		}
 
 		$result = wp_trash_comment( $comment );
-	} elseif ( isset( $_POST['untrash'] ) && '1' === $_POST['untrash'] ) {
+	} elseif ( 'untrash' === $action ) {
 		if ( 'trash' !== $status ) {
 			wp_die( time() );
 		}
@@ -703,13 +725,13 @@ function wp_ajax_delete_comment() {
 		if ( ! isset( $_POST['comment_status'] ) || 'trash' !== $_POST['comment_status'] ) {
 			$delta = 1;
 		}
-	} elseif ( isset( $_POST['spam'] ) && '1' === $_POST['spam'] ) {
+	} elseif ( 'spam' === $action ) {
 		if ( 'spam' === $status ) {
 			wp_die( time() );
 		}
 
 		$result = wp_spam_comment( $comment );
-	} elseif ( isset( $_POST['unspam'] ) && '1' === $_POST['unspam'] ) {
+	} elseif ( 'unspam' === $action ) {
 		if ( 'spam' !== $status ) {
 			wp_die( time() );
 		}
@@ -720,7 +742,7 @@ function wp_ajax_delete_comment() {
 		if ( ! isset( $_POST['comment_status'] ) || 'spam' !== $_POST['comment_status'] ) {
 			$delta = 1;
 		}
-	} elseif ( isset( $_POST['delete'] ) && '1' === $_POST['delete'] ) {
+	} elseif ( 'delete' === $action ) {
 		$result = wp_delete_comment( $comment );
 	} else {
 		wp_die( -1 );
@@ -947,11 +969,12 @@ function wp_ajax_dim_comment() {
 		$response->send();
 	}
 
-	if ( ! current_user_can( 'edit_comment', $comment->comment_ID ) && ! current_user_can( 'moderate_comments' ) ) {
+	$current = wp_get_comment_status( $comment );
+	$cap     = in_array( $current, array( 'unapproved', 'spam' ), true ) ? 'approve_comment' : 'unapprove_comment';
+
+	if ( ! current_user_can( $cap, $comment->comment_ID ) && ! current_user_can( 'moderate_comments' ) ) {
 		wp_die( -1 );
 	}
-
-	$current = wp_get_comment_status( $comment );
 
 	if ( isset( $_POST['new'] ) && $_POST['new'] === $current ) {
 		wp_die( time() );
@@ -1360,7 +1383,7 @@ function wp_ajax_replyto_comment( $action ) {
 		$parent = get_comment( $comment_parent );
 
 		if ( $parent && '0' === $parent->comment_approved && (int) $parent->comment_post_ID === $comment_post_id ) {
-			if ( ! current_user_can( 'edit_comment', $parent->comment_ID ) ) {
+			if ( ! current_user_can( 'approve_comment', $parent->comment_ID ) ) {
 				wp_die( -1 );
 			}
 

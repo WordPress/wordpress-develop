@@ -279,4 +279,140 @@ OPTIONS;
 			'all type requested'                 => array( 'all' ),
 		);
 	}
+
+	/**
+	 * Renders a row and returns the action links passed to the 'comment_row_actions' filter.
+	 *
+	 * @param int $comment_id Comment ID.
+	 * @return string[] Action names.
+	 */
+	protected function get_row_action_names( $comment_id ) {
+		$actions = array();
+
+		add_filter(
+			'comment_row_actions',
+			static function ( $row_actions ) use ( &$actions ) {
+				$actions = $row_actions;
+				return $row_actions;
+			}
+		);
+
+		ob_start();
+		$this->table->single_row( get_comment( $comment_id ) );
+		ob_end_clean();
+
+		return array_keys( $actions );
+	}
+
+	/**
+	 * Denies the given meta capabilities via the 'map_meta_cap' filter.
+	 *
+	 * @param string[] $denied_caps Capabilities to deny.
+	 */
+	protected function deny_caps( array $denied_caps ) {
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap ) use ( $denied_caps ) {
+				return in_array( $cap, $denied_caps, true ) ? array( 'do_not_allow' ) : $caps;
+			},
+			10,
+			2
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[] {
+	 *     @type string[] $denied_caps     Capabilities to deny.
+	 *     @type string[] $missing_actions Row actions that should not be shown.
+	 * }
+	 */
+	public static function data_row_actions_respect_moderation_caps() {
+		return array(
+			'approve_comment'   => array( array( 'approve_comment' ), array( 'approve' ) ),
+			'unapprove_comment' => array( array( 'unapprove_comment' ), array( 'unapprove' ) ),
+			'spam_comment'      => array( array( 'spam_comment' ), array( 'spam' ) ),
+			'delete_comment'    => array( array( 'delete_comment' ), array( 'trash' ) ),
+		);
+	}
+
+	/**
+	 * @ticket 39084
+	 *
+	 * @covers WP_Comments_List_Table::handle_row_actions
+	 *
+	 * @dataProvider data_row_actions_respect_moderation_caps
+	 *
+	 * @param string[] $denied_caps     Capabilities to deny.
+	 * @param string[] $missing_actions Row actions that should not be shown.
+	 */
+	public function test_row_actions_respect_moderation_caps( $denied_caps, $missing_actions ) {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => self::factory()->post->create() ) );
+
+		$all_actions = $this->get_row_action_names( $comment_id );
+
+		$this->deny_caps( $denied_caps );
+		$actions = $this->get_row_action_names( $comment_id );
+
+		$this->assertSame( array_values( array_diff( $all_actions, $missing_actions ) ), $actions );
+		foreach ( $missing_actions as $missing_action ) {
+			$this->assertContains( $missing_action, $all_actions, "The {$missing_action} action should be shown by default." );
+		}
+	}
+
+	/**
+	 * @ticket 39084
+	 *
+	 * @covers WP_Comments_List_Table::handle_row_actions
+	 */
+	public function test_unspam_and_delete_row_actions_respect_moderation_caps() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::factory()->post->create(),
+				'comment_approved' => 'spam',
+			)
+		);
+
+		$this->assertContains( 'unspam', $this->get_row_action_names( $comment_id ) );
+		$this->assertContains( 'delete', $this->get_row_action_names( $comment_id ) );
+
+		$this->deny_caps( array( 'unspam_comment', 'delete_comment' ) );
+		$actions = $this->get_row_action_names( $comment_id );
+
+		$this->assertNotContains( 'unspam', $actions );
+		$this->assertNotContains( 'delete', $actions );
+	}
+
+	/**
+	 * A user granted a single moderation capability sees only that action.
+	 *
+	 * @ticket 39084
+	 *
+	 * @covers WP_Comments_List_Table::handle_row_actions
+	 */
+	public function test_row_actions_for_user_with_only_spam_capability() {
+		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$author_id = self::factory()->user->create( array( 'role' => 'author' ) );
+		$post_id   = self::factory()->post->create( array( 'post_author' => $editor_id ) );
+
+		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+
+		wp_set_current_user( $author_id );
+
+		$this->assertSame( array(), $this->get_row_action_names( $comment_id ), 'An author should not see actions on a comment on another user\'s post.' );
+
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap ) {
+				return ( 'spam_comment' === $cap ) ? array( 'read' ) : $caps;
+			},
+			10,
+			2
+		);
+
+		$this->assertSame( array( 'spam' ), $this->get_row_action_names( $comment_id ) );
+	}
 }

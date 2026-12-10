@@ -6976,4 +6976,193 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 		$this->assertSame( 201, $response->get_status() );
 		$this->assertArrayHasKey( self::HEART_REACTION_KEY, $this->get_reaction_summary( $note_id ) );
 	}
+
+	/**
+	 * Creates a comment on a post written by the author user.
+	 *
+	 * Authors can edit comments on their own posts but do not have the
+	 * moderate_comments capability, so the singular capabilities decide.
+	 *
+	 * @param string $status Value of the comment_approved field.
+	 * @return int Comment ID.
+	 */
+	protected function create_comment_on_authors_post( $status ) {
+		$post_id = self::factory()->post->create( array( 'post_author' => self::$author_id ) );
+
+		return self::factory()->comment->create(
+			array(
+				'comment_approved' => $status,
+				'comment_post_ID'  => $post_id,
+			)
+		);
+	}
+
+	/**
+	 * Denies a single meta capability via the 'map_meta_cap' filter.
+	 *
+	 * @param string $denied_cap Capability to deny.
+	 */
+	protected function deny_cap( $denied_cap ) {
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap ) use ( $denied_cap ) {
+				return ( $denied_cap === $cap ) ? array( 'do_not_allow' ) : $caps;
+			},
+			10,
+			2
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[] {
+	 *     @type string $initial_status  Value of the comment_approved field.
+	 *     @type string $new_status      Status sent in the request.
+	 *     @type string $required_cap    Capability the change requires.
+	 *     @type string $expected_status Status after the change succeeds.
+	 * }
+	 */
+	public static function data_status_change_caps() {
+		return array(
+			'approve' => array( '0', 'approved', 'approve_comment', 'approved' ),
+			'hold'    => array( '1', 'hold', 'unapprove_comment', 'unapproved' ),
+			'spam'    => array( '1', 'spam', 'spam_comment', 'spam' ),
+			'unspam'  => array( 'spam', 'unspam', 'unspam_comment', 'unapproved' ),
+			'trash'   => array( '1', 'trash', 'delete_comment', 'trash' ),
+			'untrash' => array( 'trash', 'untrash', 'delete_comment', 'unapproved' ),
+		);
+	}
+
+	/**
+	 * @ticket 39084
+	 *
+	 * @dataProvider data_status_change_caps
+	 *
+	 * @param string $initial_status  Value of the comment_approved field.
+	 * @param string $new_status      Status sent in the request.
+	 * @param string $required_cap    Capability the change requires.
+	 * @param string $expected_status Status after the change succeeds.
+	 */
+	public function test_update_comment_status_as_post_author( $initial_status, $new_status, $required_cap, $expected_status ) {
+		wp_set_current_user( self::$author_id );
+		$comment_id = $this->create_comment_on_authors_post( $initial_status );
+
+		$request = new WP_REST_Request( 'PUT', sprintf( '/wp/v2/comments/%d', $comment_id ) );
+		$request->set_param( 'status', $new_status );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $expected_status, wp_get_comment_status( $comment_id ) );
+	}
+
+	/**
+	 * @ticket 39084
+	 *
+	 * @dataProvider data_status_change_caps
+	 *
+	 * @param string $initial_status  Value of the comment_approved field.
+	 * @param string $new_status      Status sent in the request.
+	 * @param string $required_cap    Capability the change requires.
+	 * @param string $expected_status Status after the change succeeds.
+	 */
+	public function test_update_comment_status_requires_singular_capability( $initial_status, $new_status, $required_cap, $expected_status ) {
+		wp_set_current_user( self::$author_id );
+		$comment_id    = $this->create_comment_on_authors_post( $initial_status );
+		$status_before = wp_get_comment_status( $comment_id );
+
+		$this->deny_cap( $required_cap );
+
+		$request = new WP_REST_Request( 'PUT', sprintf( '/wp/v2/comments/%d', $comment_id ) );
+		$request->set_param( 'status', $new_status );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_comment_invalid_status', $response, 403 );
+		$this->assertSame( $status_before, wp_get_comment_status( $comment_id ) );
+	}
+
+	/**
+	 * Users with moderate_comments keep moderating as before.
+	 *
+	 * @ticket 39084
+	 */
+	public function test_update_comment_status_as_moderator_is_unchanged() {
+		wp_set_current_user( self::$moderator_id );
+		$comment_id = $this->create_comment_on_authors_post( '0' );
+
+		$this->deny_cap( 'approve_comment' );
+
+		$request = new WP_REST_Request( 'PUT', sprintf( '/wp/v2/comments/%d', $comment_id ) );
+		$request->set_param( 'status', 'approved' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'approved', wp_get_comment_status( $comment_id ) );
+	}
+
+	/**
+	 * Updating a comment without changing its status does not require the moderation capabilities.
+	 *
+	 * @ticket 39084
+	 */
+	public function test_update_comment_same_status_does_not_require_moderation_capability() {
+		wp_set_current_user( self::$author_id );
+		$comment_id = $this->create_comment_on_authors_post( '1' );
+
+		$this->deny_cap( 'approve_comment' );
+
+		$request = new WP_REST_Request( 'PUT', sprintf( '/wp/v2/comments/%d', $comment_id ) );
+		$request->set_param( 'status', 'approved' );
+		$request->set_param( 'content', 'Updated content' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Updated content', get_comment( $comment_id )->comment_content );
+	}
+
+	/**
+	 * @ticket 39084
+	 *
+	 * @testWith [ false ]
+	 *           [ true ]
+	 *
+	 * @param bool $force Whether to bypass the Trash.
+	 */
+	public function test_delete_item_as_post_author_requires_delete_comment_capability( $force ) {
+		wp_set_current_user( self::$author_id );
+		$comment_id = $this->create_comment_on_authors_post( '1' );
+
+		$this->deny_cap( 'delete_comment' );
+
+		$request = new WP_REST_Request( 'DELETE', sprintf( '/wp/v2/comments/%d', $comment_id ) );
+		$request->set_param( 'force', $force );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_cannot_delete', $response, 403 );
+		$this->assertSame( 'approved', wp_get_comment_status( $comment_id ) );
+	}
+
+	/**
+	 * @ticket 39084
+	 */
+	public function test_delete_item_as_post_author_does_not_require_edit_comment_capability() {
+		wp_set_current_user( self::$author_id );
+		$comment_id = $this->create_comment_on_authors_post( '1' );
+
+		$this->deny_cap( 'edit_comment' );
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap ) {
+				return ( 'delete_comment' === $cap ) ? array( 'read' ) : $caps;
+			},
+			20,
+			2
+		);
+
+		$request  = new WP_REST_Request( 'DELETE', sprintf( '/wp/v2/comments/%d', $comment_id ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'trash', wp_get_comment_status( $comment_id ) );
+	}
 }
