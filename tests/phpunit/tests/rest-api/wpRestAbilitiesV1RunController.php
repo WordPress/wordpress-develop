@@ -815,6 +815,37 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that PUT rejects input sent in a form-encoded body.
+	 *
+	 * @ticket 66801
+	 */
+	public function test_put_rejects_input_in_form_body(): void {
+		$this->register_reflecting_ability(
+			'test/update-title',
+			array(
+				'type'       => array( 'object', 'null' ),
+				'properties' => array(
+					'id' => array( 'type' => 'integer' ),
+				),
+			),
+			array(
+				'destructive' => true,
+				'idempotent'  => true,
+			)
+		);
+
+		$request = new WP_REST_Request( 'PUT', '/wp-abilities/v1/abilities/test/update-title/run' );
+		$request->set_body_params( array( 'input' => array( 'id' => 5 ) ) );
+
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 400, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertSame( 'rest_ability_invalid_input_location', $data['code'] );
+		$this->assertSame( 'PUT requests must send the input in the JSON body.', $data['message'] );
+	}
+
+	/**
 	 * Tests that DELETE rejects input sent in the body.
 	 *
 	 * @ticket 66801
