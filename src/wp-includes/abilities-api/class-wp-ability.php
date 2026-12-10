@@ -522,14 +522,16 @@ class WP_Ability {
 	 * Normalizes the input for the ability, applying the default value from the input schema when needed.
 	 *
 	 * When no input is provided and the input schema is defined with a top-level `default` key, this method returns
-	 * the value of that key. If the input schema does not define a `default`, or if the input schema is empty,
-	 * this method returns null. If input is provided, it is returned as-is.
+	 * the value of that key. If the input schema does not define a `default`, and its type is `object` or `array`
+	 * without allowing `null`, this method returns an empty array. Otherwise, including when the input schema is empty,
+	 * it returns null. If input is provided, it is returned as-is.
 	 *
 	 * The {@see 'wp_ability_normalize_input'} filter fires after the built-in default-value handling,
 	 * allowing plugins to transform the result.
 	 *
 	 * @since 6.9.0
 	 * @since 7.1.0 Added the `wp_ability_normalize_input` filter.
+	 * @since 7.2.0 Returns an empty array when no input is provided for an `object` or `array` schema without a default.
 	 *
 	 * @param mixed $input Optional. The raw input provided for the ability. Default `null`.
 	 * @return mixed The normalized input, or a `WP_Error` if a filter returned one.
@@ -539,6 +541,12 @@ class WP_Ability {
 			$input_schema = $this->get_input_schema();
 			if ( array_key_exists( 'default', $input_schema ) ) {
 				$input = $input_schema['default'];
+			} else {
+				// No input is an empty object or array, unless the schema allows `null`.
+				$types = (array) ( $input_schema['type'] ?? array() );
+				if ( ! in_array( 'null', $types, true ) && array_intersect( array( 'object', 'array' ), $types ) ) {
+					$input = array();
+				}
 			}
 		}
 
