@@ -30,7 +30,7 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	/**
 	 * The annotations of the ability under test, set by each test class.
 	 *
-	 * @var array<string, bool>
+	 * @var array<string, bool|null>
 	 */
 	protected const ANNOTATIONS = array();
 

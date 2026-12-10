@@ -33,12 +33,13 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	/**
 	 * The annotations of the ability under test.
 	 *
-	 * @var array<string, bool>
+	 * @var array<string, bool|null>
 	 */
 	protected const ANNOTATIONS = array(
 		'readonly'    => false,
 		'destructive' => false,
 		'idempotent'  => false,
+		'open_world'  => null,
 	);
 
 	/**
