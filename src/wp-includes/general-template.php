@@ -2680,11 +2680,8 @@ function get_calendar( $args = array() ) {
 
 	// Let's figure out when we are.
 	if ( ! empty( $monthnum ) && ! empty( $year ) ) {
-		$thismonth = zeroise( (int) $monthnum, 2 );
-		if ( $thismonth < 1 || $thismonth > 12 ) {
-			$thismonth = current_time( 'm' );
-		}
-		$thisyear = (int) $year;
+		$thismonth = (int) $monthnum;
+		$thisyear  = (int) $year;
 
 	} elseif ( ! empty( $w ) ) {
 		// We need to get the month from MySQL.
