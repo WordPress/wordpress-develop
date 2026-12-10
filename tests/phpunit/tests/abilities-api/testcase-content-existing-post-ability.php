@@ -1,0 +1,462 @@
+<?php
+
+declare( strict_types=1 );
+
+require_once __DIR__ . '/testcase-content-write-ability.php';
+
+/**
+ * Base test case for the abilities that write an existing post named by `where`:
+ * core/content-update and core/content-delete.
+ *
+ * @package WordPress
+ * @subpackage Abilities API
+ */
+abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilities_Content_Write_UnitTestCase {
+
+	/**
+	 * The input that each test class sends next to `where`.
+	 *
+	 * @var array<string, mixed>
+	 */
+	protected const OTHER_INPUT = array();
+
+	/**
+	 * The statuses of the matrix posts. `trash_<status>` is a post trashed from `<status>`.
+	 *
+	 * @var list<string>
+	 */
+	protected const MATRIX_STATUSES = array( 'draft', 'pending', 'publish', 'future', 'private', 'trash_draft', 'trash_publish' );
+
+	/**
+	 * Creates the users and posts shared by the tests that write an existing post: a user per
+	 * role and an `other` editor, one post per owner and matrix status, the posts that
+	 * data_posts_that_are_not_posts() names, and the pages that data_special_pages() names.
+	 *
+	 * @param WP_UnitTest_Factory $factory The unit test factory.
+	 */
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
+		foreach ( self::ROLES as $role ) {
+			self::$user_ids[ $role ] = $factory->user->create( array( 'role' => $role ) );
+		}
+		self::$user_ids['other'] = $factory->user->create( array( 'role' => 'editor' ) );
+
+		// One post per owner and status, for the matrix tests.
+		foreach ( array_merge( self::ROLES, array( 'other' ) ) as $owner ) {
+			foreach ( self::MATRIX_STATUSES as $status ) {
+				$stored_status = str_replace( 'trash_', '', $status );
+				$post_id       = $factory->post->create(
+					array(
+						'post_author'   => self::$user_ids[ $owner ],
+						'post_status'   => $stored_status,
+						'post_title'    => "Matrix {$owner} {$status}",
+						'post_date_gmt' => 'future' === $stored_status ? str_replace( 'T', ' ', self::FUTURE_GMT ) : '',
+					)
+				);
+				if ( $stored_status !== $status ) {
+					wp_trash_post( $post_id );
+				}
+				self::$post_ids[ "{$owner}:{$status}" ] = $post_id;
+			}
+		}
+
+		self::$post_ids['admin_post'] = $factory->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_status' => 'publish',
+				'post_title'  => 'Launch notes',
+				'post_name'   => 'shared-slug',
+			)
+		);
+
+		// A plain page, and the pages that set_special_pages() makes special.
+		foreach ( array( 'admin_page', 'front_page', 'posts_page', 'privacy_page' ) as $page ) {
+			self::$post_ids[ $page ] = $factory->post->create(
+				array(
+					'post_author' => self::$user_ids['administrator'],
+					'post_type'   => 'page',
+					'post_status' => 'publish',
+				)
+			);
+		}
+
+		self::$post_ids['attachment'] = $factory->attachment->create_object(
+			'image.jpg',
+			self::$post_ids['admin_post'],
+			array(
+				'post_mime_type' => 'image/jpeg',
+				'post_author'    => self::$user_ids['administrator'],
+			)
+		);
+
+		self::$post_ids['autosave'] = (int) _wp_put_post_revision( get_post( self::create_revision_fixture( $factory ) ), true );
+
+		// Posts of core types that are not exposed.
+		foreach ( array(
+			'reusable_block' => 'wp_block',
+			'template'       => 'wp_template',
+			'menu_item'      => 'nav_menu_item',
+		) as $fixture => $post_type ) {
+			self::$post_ids[ $fixture ] = $factory->post->create(
+				array(
+					'post_author' => self::$user_ids['administrator'],
+					'post_type'   => $post_type,
+					'post_status' => 'publish',
+				)
+			);
+		}
+	}
+
+	/**
+	 * Builds the input that names a post with the given `where`.
+	 *
+	 * @param mixed $where The `where`.
+	 * @return array<string, mixed> The input.
+	 */
+	protected function build_input( $where ): array {
+		return array_merge( array( 'where' => $where ), static::OTHER_INPUT );
+	}
+
+	/**
+	 * Builds the `where` that names a post by its type and ID.
+	 *
+	 * @param int         $post_id The post ID.
+	 * @param string|null $type    Optional. The post type, or null for the type of the post. Default null.
+	 * @return array{type: string|false, id: int} The `where`.
+	 */
+	protected function build_where( int $post_id, ?string $type = null ): array {
+		return array(
+			'type' => $type ?? get_post_type( $post_id ),
+			'id'   => $post_id,
+		);
+	}
+
+	/**
+	 * Builds the input that names a post by its type and ID.
+	 *
+	 * @param int         $post_id The post ID.
+	 * @param string|null $type    Optional. The post type, or null for the type of the post. Default null.
+	 * @return array<string, mixed> The input.
+	 */
+	protected function build_post_input( int $post_id, ?string $type = null ): array {
+		return $this->build_input( $this->build_where( $post_id, $type ) );
+	}
+
+	/**
+	 * Builds the input of a call on a post of type `post`: on a draft of the author, or on a
+	 * post of the administrator, which a contributor may not write.
+	 *
+	 * @param string $role The role: `author` or `contributor`.
+	 * @return array<string, mixed> The input.
+	 */
+	protected function build_call_input( string $role ): array {
+		return $this->build_post_input( self::$post_ids[ 'author' === $role ? 'author:draft' : 'admin_post' ] );
+	}
+
+	/**
+	 * Returns whether each role may edit and delete each matrix post.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string, 3: bool}> The cases.
+	 */
+	public static function data_capability_matrix(): array {
+		$denied = array(
+			'author:other'      => true,
+			'contributor:other' => true,
+			'subscriber:own'    => true,
+			'subscriber:other'  => true,
+		);
+
+		// A contributor may only write their own posts that were never published.
+		$denied_to_own_contributor = array( 'publish', 'future', 'trash_publish' );
+
+		$cases = array();
+		foreach ( self::ROLES as $role ) {
+			foreach ( array( 'own', 'other' ) as $owner ) {
+				foreach ( self::MATRIX_STATUSES as $status ) {
+					$allowed = ! isset( $denied[ "{$role}:{$owner}" ] )
+						&& ! ( 'contributor' === $role && 'own' === $owner && in_array( $status, $denied_to_own_contributor, true ) );
+
+					$cases[ "{$role}, {$owner}, {$status}" ] = array( $role, 'own' === $owner ? $role : 'other', $status, $allowed );
+				}
+			}
+		}
+
+		return $cases;
+	}
+
+	/**
+	 * Returns inputs for which the permission callback returns false, even for an administrator.
+	 *
+	 * Each input but the missing one holds the OTHER_INPUT of the test class.
+	 *
+	 * @return array<string, array{0: mixed}> The inputs.
+	 */
+	public static function data_inputs_refused_by_the_permission_callback(): array {
+		$cases = array(
+			'no input' => array( null ),
+			'no where' => array( static::OTHER_INPUT ),
+		);
+
+		$wheres = array(
+			'where that is a string' => 'post',
+			'type that is a list'    => array(
+				'type' => array( 'post' ),
+				'id'   => 1,
+			),
+			'unexposed type'         => array(
+				'type' => 'attachment',
+				'id'   => 1,
+			),
+		);
+		foreach ( $wheres as $label => $where ) {
+			$cases[ $label ] = array( array_merge( array( 'where' => $where ), static::OTHER_INPUT ) );
+		}
+
+		return $cases;
+	}
+
+	/**
+	 * Returns the special pages of the site.
+	 *
+	 * @return array<string, array{0: string}> The pages, as fixture names.
+	 */
+	public static function data_special_pages(): array {
+		return array(
+			'front page'          => array( 'front_page' ),
+			'posts page'          => array( 'posts_page' ),
+			'privacy policy page' => array( 'privacy_page' ),
+		);
+	}
+
+	/**
+	 * Makes the shared pages the front page, the posts page, and the privacy policy page of the site.
+	 */
+	protected function set_special_pages(): void {
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', self::$post_ids['front_page'] );
+		update_option( 'page_for_posts', self::$post_ids['posts_page'] );
+		update_option( 'wp_page_for_privacy_policy', self::$post_ids['privacy_page'] );
+	}
+
+	/**
+	 * Returns the forms a `where` can take in input that was not prepared.
+	 *
+	 * @return array<string, array{0: string, 1: bool}> The type of the ID, and whether `where` is
+	 *                                                  an object.
+	 */
+	public static function data_unprepared_where_forms(): array {
+		return array(
+			'integer ID'              => array( 'integer', false ),
+			'integer string ID'       => array( 'string', false ),
+			'float ID'                => array( 'float', false ),
+			'where that is an object' => array( 'integer', true ),
+		);
+	}
+
+	/**
+	 * Builds a `where` for a post in one of the forms of unprepared input.
+	 *
+	 * @param int    $post_id   The post ID.
+	 * @param string $id_type   The type to send the ID as.
+	 * @param bool   $as_object Whether to send `where` as an object.
+	 * @return array<string, mixed>|stdClass The `where`.
+	 */
+	protected function build_unprepared_where( int $post_id, string $id_type, bool $as_object ) {
+		$id = $post_id;
+		settype( $id, $id_type );
+
+		$where = array(
+			'type' => get_post_type( $post_id ),
+			'id'   => $id,
+		);
+
+		return $as_object ? (object) $where : $where;
+	}
+
+	/**
+	 * Returns posts that cannot be reached as a `post`.
+	 *
+	 * @return array<string, array{0: string}> The posts, as fixture names.
+	 */
+	public static function data_posts_that_are_not_posts(): array {
+		return array(
+			'revision'       => array( 'revision' ),
+			'attachment'     => array( 'attachment' ),
+			'page'           => array( 'admin_page' ),
+			'missing'        => array( 'missing' ),
+			'reusable block' => array( 'reusable_block' ),
+			'template'       => array( 'template' ),
+			'menu item'      => array( 'menu_item' ),
+			'autosave'       => array( 'autosave' ),
+		);
+	}
+
+	/**
+	 * Returns ID values that are not a whole number of at least 1.
+	 *
+	 * @return array<string, array{0: mixed}> The IDs.
+	 */
+	public static function data_ids_that_are_not_whole_numbers_of_at_least_1(): array {
+		return array(
+			'digits and letters' => array( '123abc' ),
+			'fraction'           => array( 1.5 ),
+			'zero'               => array( 0 ),
+			'negative'           => array( -1 ),
+			'true'               => array( true ),
+			'null'               => array( null ),
+			'list'               => array( array( 1 ) ),
+			'empty string'       => array( '' ),
+		);
+	}
+
+	/**
+	 * The permission callback returns false for a post the user cannot write, in every form the
+	 * post can be named in input that was not prepared.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_unprepared_where_forms
+	 *
+	 * @param string $id_type   The type to send the ID as.
+	 * @param bool   $as_object Whether to send `where` as an object.
+	 */
+	public function test_permission_callback_returns_false_for_a_post_the_user_cannot_write( string $id_type, bool $as_object ): void {
+		$this->login_as( 'contributor' );
+
+		$permission = $this->get_ability_callbacks()['permission_callback'];
+		$where      = $this->build_unprepared_where( self::$post_ids['admin_post'], $id_type, $as_object );
+
+		$this->assertFalse( $permission( $this->build_input( $where ) ), 'The permission callback should return false.' );
+	}
+
+	/**
+	 * The permission callback lets a post that does not exist through, so that the call returns
+	 * the not-found error, also for a user who may write nothing.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_permission_callback_lets_a_missing_post_through(): void {
+		$this->login_as( 'subscriber' );
+
+		$permission = $this->get_ability_callbacks()['permission_callback'];
+		$input      = $this->build_post_input( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, 'post' );
+
+		$this->assertTrue( $permission( $input ), 'The permission callback should return true.' );
+		$this->assert_not_found( $this->run_ability( $input ), 'A missing post' );
+	}
+
+	/**
+	 * An ID that is not a whole number of at least 1 fails input validation, and called directly,
+	 * it is the not-found error.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_ids_that_are_not_whole_numbers_of_at_least_1
+	 *
+	 * @param mixed $id The ID.
+	 */
+	public function test_id_that_is_not_a_whole_number_of_at_least_1_fails_input_validation( $id ): void {
+		$post_id = self::$post_ids['admin_post'];
+		$input   = $this->build_input(
+			array(
+				'type' => 'post',
+				'id'   => $id,
+			)
+		);
+
+		$this->login_as( 'administrator' );
+		$this->assert_not_found( $this->execute_callback_that_writes_nothing( $input, $post_id ), 'A direct call with an ID that is not a whole number of at least 1' );
+
+		$this->assert_invalid_input( $input, $post_id, 'An ID that is not a whole number of at least 1' );
+	}
+
+	/**
+	 * Returns keys that are not part of the input, and where they are sent.
+	 *
+	 * @return array<string, array{0: string|null, 1: string, 2: mixed}> Where the key is sent, or
+	 *                                                                  null for the top level, the
+	 *                                                                  key, and the value.
+	 */
+	abstract public static function data_keys_outside_the_allow_list(): array;
+
+	/**
+	 * A key outside the allow-list fails input validation.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_keys_outside_the_allow_list
+	 *
+	 * @param string|null $location Where the key is sent, or null for the top level.
+	 * @param string      $key      The key.
+	 * @param mixed       $value    The value.
+	 */
+	public function test_key_outside_the_allow_list_fails_input_validation( ?string $location, string $key, $value ): void {
+		$post_id = self::$post_ids['admin_post'];
+
+		$input = $this->build_post_input( $post_id );
+		if ( null === $location ) {
+			$input[ $key ] = $value;
+		} else {
+			$input[ $location ][ $key ] = $value;
+		}
+
+		$this->assert_invalid_input( $input, $post_id, 'A key outside the allow-list' );
+	}
+
+	/**
+	 * A revision, an autosave, an attachment, a post of another exposed or non-exposed type, and a
+	 * missing post are not found as a `post`, even by an administrator.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_posts_that_are_not_posts
+	 *
+	 * @param string $post The post, as a fixture name.
+	 */
+	public function test_post_of_another_type_is_not_found( string $post ): void {
+		$post_id = self::$post_ids[ $post ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER;
+
+		$this->login_as( 'administrator' );
+
+		$this->assert_not_found( $this->run_ability_that_writes_nothing( $this->build_post_input( $post_id, 'post' ), $post_id ), 'A post that is not a post' );
+	}
+
+	/**
+	 * Called directly, a post of a type that is not exposed is not found.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_direct_call_for_a_type_that_is_not_exposed_is_not_found(): void {
+		register_post_type( 'cw_unexposed', array( 'public' => true ) );
+		$post_id = self::factory()->post->create( array( 'post_type' => 'cw_unexposed' ) );
+
+		$this->login_as( 'administrator' );
+		$this->assert_not_found( $this->execute_callback_that_writes_nothing( $this->build_post_input( $post_id ), $post_id ), 'A direct call for a type that is not exposed' );
+	}
+
+	/**
+	 * Returns malformed `where` values for a direct call, or null to send none.
+	 *
+	 * @return array<string, array{0: array<string, mixed>|null}> The values.
+	 */
+	public static function data_malformed_where_values(): array {
+		return array(
+			'no where' => array( null ),
+			'no type'  => array( array( 'id' => 1 ) ),
+			'no ID'    => array( array( 'type' => 'post' ) ),
+		);
+	}
+
+	/**
+	 * Called directly, a malformed `where` is the not-found error.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_malformed_where_values
+	 *
+	 * @param array<string, mixed>|null $where The `where`, or null to send none.
+	 */
+	public function test_direct_call_with_a_malformed_where_is_not_found( ?array $where ): void {
+		$input = $this->build_input( $where );
+		if ( null === $where ) {
+			unset( $input['where'] );
+		}
+
+		$this->login_as( 'administrator' );
+		$this->assert_not_found( $this->execute_callback_that_writes_nothing( $input, self::$post_ids['admin_post'] ), 'A direct call with a malformed where' );
+	}
+}
