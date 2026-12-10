@@ -135,7 +135,7 @@ class GetCalendarTest extends WP_UnitTestCase {
 	 * @ticket 61732
 	 */
 	public function test_Get_calendar_returns_post_day_31_in_october_in_non_UTC_timezone() {
-		$day_31_in_calendar_html = '<td><a href="http://example.org/?m=20241031" aria-label="Posts published on October 31, 2024">31</a>';
+		$day_31_in_calendar_html = '<td><a href="' . get_day_link( 2024, 10, 31 ) . '" aria-label="Posts published on October 31, 2024">31</a>';
 		self::factory()->post->create( array( 'post_date' => '2024-10-31 10:00:00' ) );
 		self::factory()->post->create( array( 'post_date' => '2024-10-30 10:00:00' ) );
 		global $year, $monthnum;
