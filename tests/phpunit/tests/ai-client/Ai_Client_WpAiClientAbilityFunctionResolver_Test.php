@@ -899,4 +899,40 @@ class Ai_Client_WpAiClientAbilityFunctionResolver_Test extends WP_UnitTestCase {
 		$response2 = $resolver->execute_ability( $call2 );
 		$this->assertArrayHasKey( 'success', $response2->getResponse() );
 	}
+
+	/**
+	 * Test that a call without arguments reaches an ability whose input schema is an object with only optional properties.
+	 */
+	public function test_execute_ability_without_arguments_for_object_schema() {
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init';
+
+		wp_register_ability(
+			'wpaiclienttests/optional-params',
+			array(
+				'label'               => 'Optional Params Ability',
+				'description'         => 'An ability whose input properties are all optional.',
+				'category'            => 'wpaiclienttests',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'limit' => array( 'type' => 'integer' ),
+					),
+				),
+				'execute_callback'    => static function () {
+					return array( 'success' => true );
+				},
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		array_pop( $wp_current_filter );
+
+		$resolver = new WP_AI_Client_Ability_Function_Resolver( 'wpaiclienttests/optional-params' );
+		$response = $resolver->execute_ability( new FunctionCall( 'test-id', 'wpab__wpaiclienttests__optional-params', array() ) );
+
+		wp_unregister_ability( 'wpaiclienttests/optional-params' );
+
+		$this->assertSame( array( 'success' => true ), $response->getResponse() );
+	}
 }

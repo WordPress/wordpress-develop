@@ -133,8 +133,16 @@ class WP_AI_Client_Ability_Function_Resolver {
 			);
 		}
 
-		$args   = $call->getArgs();
-		$result = $ability->execute( ! empty( $args ) ? $args : null );
+		$args  = $call->getArgs();
+		$input = ! empty( $args ) ? $args : null;
+
+		// A call without arguments is an empty object for an object schema, unless the schema declares a default.
+		$schema = $ability->get_input_schema();
+		if ( null === $input && 'object' === ( $schema['type'] ?? null ) && ! array_key_exists( 'default', $schema ) ) {
+			$input = array();
+		}
+
+		$result = $ability->execute( $input );
 
 		if ( is_wp_error( $result ) ) {
 			return new FunctionResponse(
