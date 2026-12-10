@@ -360,13 +360,13 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 
 		// DEL and C1 controls.
 		for ( $i = 0x7F; $i <= 0x9F; $i++ ) {
-			$h                                     = strtoupper( dechex( $i ) );
-			$c                                     = mb_chr( $i );
+			$h                                    = strtoupper( dechex( $i ) );
+			$c                                    = mb_chr( $i );
 			$invalid_names[ "Control: U+00{$h}" ] = array( "shut{$c}down" );
 		}
 
 		foreach ( array( 0x7F, 0x80, 0x85, 0x9F ) as $i ) {
-			$h                                           = strtoupper( dechex( $i ) );
+			$h = strtoupper( dechex( $i ) );
 			$invalid_names[ "Control alone: U+00{$h}" ] = array( mb_chr( $i ) );
 		}
 
@@ -422,13 +422,13 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 	 */
 	public static function data_valid_attribute_names_near_controls() {
 		return array(
-			'U+007E before DEL'         => array( 'a~b' ),
-			'U+00A0 after C1 controls'  => array( "a\u{00A0}b" ),
-			'U+00A0 alone'              => array( "\u{00A0}" ),
-			'U+00BF'                    => array( "a\u{00BF}b" ),
-			'U+0100 with an 0x80 byte'  => array( "a\u{0100}b" ),
-			'U+2080 with an 0x80 byte'  => array( "a\u{2080}b" ),
-			'Multibyte letters'         => array( 'données' ),
+			'U+007E before DEL'        => array( 'a~b' ),
+			'U+00A0 after C1 controls' => array( "a\u{00A0}b" ),
+			'U+00A0 alone'             => array( "\u{00A0}" ),
+			'U+00BF'                   => array( "a\u{00BF}b" ),
+			'U+0100 with an 0x80 byte' => array( "a\u{0100}b" ),
+			'U+2080 with an 0x80 byte' => array( "a\u{2080}b" ),
+			'Multibyte letters'        => array( 'données' ),
 		);
 	}
 
