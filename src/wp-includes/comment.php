@@ -1223,7 +1223,8 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 */
 		$comment_args = apply_filters( 'get_page_of_comment_query_args', $comment_args );
 
-		$comment_query       = new WP_Comment_Query();
+		$comment_query = new WP_Comment_Query();
+		/** @var int $older_comment_count Count of older comments; 'count' is true in $comment_args. */
 		$older_comment_count = $comment_query->query( $comment_args );
 
 		// No older comments? Then it's page #1.
