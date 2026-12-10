@@ -2371,7 +2371,7 @@ function _add_post_type_submenus() {
  * @since 3.0.0
  * @since 5.3.0 Formalized the existing and already documented `...$args` parameter
  *              by adding it to the function signature.
- * @since 7.2.0 Multiple calls to add support for the same feature with an array
+ * @since 7.3.0 Multiple calls to add support for the same feature with an array
  *              as the first argument now merge it instead of overwriting it.
  *
  * @global array $_wp_post_type_features
