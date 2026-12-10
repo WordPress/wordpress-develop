@@ -854,10 +854,10 @@ function get_attached_file( $attachment_id, $unfiltered = false ) {
 	$file = get_post_meta( $attachment_id, '_wp_attached_file', true );
 
 	// If the file is relative, prepend upload dir.
-	if ( $file && ! str_starts_with( $file, '/' ) && ! preg_match( '|^.:\\\|', $file ) ) {
+	if ( $file && ! str_starts_with( $file, '/' ) && ! preg_match( '|^.:[/\\\\]|', $file ) ) {
 		$uploads = wp_get_upload_dir();
 		if ( false === $uploads['error'] ) {
-			$file = $uploads['basedir'] . "/$file";
+			$file = path_join( $uploads['basedir'], $file );
 		}
 	}
 
@@ -905,7 +905,7 @@ function update_attached_file( $attachment_id, $file ) {
 	 */
 	$file = apply_filters( 'update_attached_file', $file, $attachment_id );
 
-	$file = _wp_relative_upload_path( $file );
+	$file = wp_normalize_path( _wp_relative_upload_path( $file ) );
 	if ( $file ) {
 		return update_post_meta( $attachment_id, '_wp_attached_file', $file );
 	} else {
@@ -927,10 +927,14 @@ function update_attached_file( $attachment_id, $file ) {
 function _wp_relative_upload_path( $path ) {
 	$new_path = $path;
 
-	$uploads = wp_get_upload_dir();
-	if ( str_starts_with( $new_path, $uploads['basedir'] ) ) {
-			$new_path = str_replace( $uploads['basedir'], '', $new_path );
-			$new_path = ltrim( $new_path, '/' );
+	$uploads         = wp_get_upload_dir();
+	$normalized_path = wp_normalize_path( $new_path );
+	$basedir         = wp_normalize_path( $uploads['basedir'] ?? '' );
+	$basedir         = '/' === $basedir ? $basedir : untrailingslashit( $basedir );
+
+	if ( $basedir && ( $normalized_path === $basedir || str_starts_with( $normalized_path, trailingslashit( $basedir ) ) ) ) {
+		$new_path = substr( $normalized_path, strlen( $basedir ) );
+		$new_path = ltrim( $new_path, '/' );
 	}
 
 	/**
