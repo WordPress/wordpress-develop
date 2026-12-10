@@ -4673,7 +4673,7 @@ function _wp_check_for_scheduled_update_comment_type() {
  * Register initial note meta.
  *
  * @since 6.9.0
- * @since 7.2.0 Registers the `_wp_note_anchor` meta.
+ * @since 7.3.0 Registers the `_wp_note_style_book_anchor` meta.
  */
 function wp_create_initial_comment_meta() {
 	register_meta(
@@ -4698,16 +4698,16 @@ function wp_create_initial_comment_meta() {
 	/*
 	 * Notes anchor to a block through the block's own `metadata.noteId`
 	 * attribute, which only works where there is persisted block content to
-	 * write to. Surfaces without it - the Style Book, whose examples are
-	 * generated fresh on every render - record what the note is about here
-	 * instead, as an opaque identifier the surface defines and resolves.
+	 * write to. The Style Book has none - its examples are generated fresh on
+	 * every render - so a note there records the name of the example it is
+	 * about here instead.
 	 */
 	register_meta(
 		'comment',
-		'_wp_note_anchor',
+		'_wp_note_style_book_anchor',
 		array(
 			'type'              => 'string',
-			'description'       => __( 'What the note is anchored to, for notes not anchored to a block.' ),
+			'description'       => __( 'Style Book section the note is anchored to.' ),
 			'single'            => true,
 			'sanitize_callback' => 'sanitize_text_field',
 			'show_in_rest'      => array(

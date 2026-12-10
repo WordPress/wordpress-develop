@@ -19,38 +19,53 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	const ROUTE = '/wp/v2/comments';
 
 	/**
-	 * The note anchor meta key.
+	 * The Style Book note anchor meta key.
 	 */
-	const ANCHOR_META = '_wp_note_anchor';
+	const ANCHOR_META = '_wp_note_style_book_anchor';
 
 	/**
 	 * Administrator user ID; has `edit_theme_options`.
 	 *
 	 * @var int
 	 */
-	protected static $admin_id;
+	protected static int $admin_id;
 
 	/**
 	 * Author user ID; has `edit_posts` but not `edit_theme_options`.
 	 *
 	 * @var int
 	 */
-	protected static $author_id;
+	protected static int $author_id;
 
 	/**
 	 * Creates shared users.
 	 *
 	 * @param WP_UnitTest_Factory $factory Factory instance.
 	 */
-	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
-		self::$admin_id  = $factory->user->create( array( 'role' => 'administrator' ) );
-		self::$author_id = $factory->user->create( array( 'role' => 'author' ) );
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
+		self::$admin_id  = self::create_user( $factory, 'administrator' );
+		self::$author_id = self::create_user( $factory, 'author' );
+	}
+
+	/**
+	 * Creates a user with the given role.
+	 *
+	 * @param WP_UnitTest_Factory $factory Factory instance.
+	 * @param string              $role    Role to assign.
+	 * @return int The created user's ID.
+	 */
+	private static function create_user( WP_UnitTest_Factory $factory, string $role ): int {
+		$user_id = $factory->user->create( array( 'role' => $role ) );
+		if ( ! is_int( $user_id ) ) {
+			throw new Exception( 'Expected a user ID' );
+		}
+		return $user_id;
 	}
 
 	/**
 	 * Deletes shared users.
 	 */
-	public static function wpTearDownAfterClass() {
+	public static function wpTearDownAfterClass(): void {
 		self::delete_user( self::$admin_id );
 		self::delete_user( self::$author_id );
 	}
@@ -59,7 +74,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 * Re-registers the note meta, which the test case unregisters after each
 	 * test and which is otherwise only registered on `init`.
 	 */
-	public function set_up() {
+	public function set_up(): void {
 		parent::set_up();
 
 		wp_create_initial_comment_meta();
@@ -74,22 +89,22 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @return int Post ID.
 	 */
-	private function get_global_styles_post_id() {
+	private function get_global_styles_post_id(): int {
 		WP_Theme_JSON_Resolver::clean_cached_data();
 
 		$post = WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles( wp_get_theme(), true );
 
-		return isset( $post['ID'] ) ? (int) $post['ID'] : 0;
+		return isset( $post['ID'] ) && is_int( $post['ID'] ) ? $post['ID'] : 0;
 	}
 
 	/**
 	 * Builds a note creation request.
 	 *
 	 * @param int    $post_id Post to attach the note to.
-	 * @param string $anchor  Anchor identifier.
+	 * @param string $anchor  Style Book example name.
 	 * @return WP_REST_Request Prepared request.
 	 */
-	private function note_request( $post_id, $anchor = 'core/button' ) {
+	private function note_request( int $post_id, string $anchor = 'core/button' ): WP_REST_Request {
 		$request = new WP_REST_Request( 'POST', self::ROUTE );
 		$request->set_param( 'post', $post_id );
 		$request->set_param( 'type', 'note' );
@@ -98,6 +113,33 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 		$request->set_param( 'meta', array( self::ANCHOR_META => $anchor ) );
 
 		return $request;
+	}
+
+	/**
+	 * Returns a response's data, which the comments controller builds as an
+	 * array for both a note and an error.
+	 *
+	 * @param WP_REST_Response $response Response to read.
+	 * @return array<mixed> Response data.
+	 */
+	private function get_response_data( WP_REST_Response $response ): array {
+		$data = $response->get_data();
+		if ( ! is_array( $data ) ) {
+			throw new Exception( 'Expected the response data to be an array' );
+		}
+		return $data;
+	}
+
+	/**
+	 * Returns the anchor a note response carries.
+	 *
+	 * @param array<mixed> $note Note response data.
+	 * @return mixed The anchor, or null when the note has none.
+	 */
+	private function get_note_anchor( array $note ) {
+		$meta = $note['meta'] ?? null;
+
+		return is_array( $meta ) ? $meta[ self::ANCHOR_META ] ?? null : null;
 	}
 
 	/**
@@ -110,13 +152,13 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @ticket 65872
 	 */
-	public function test_global_styles_supports_notes() {
+	public function test_global_styles_supports_notes(): void {
 		$supports = get_all_post_type_supports( 'wp_global_styles' );
 
 		$this->assertArrayHasKey( 'editor', $supports, 'wp_global_styles should still declare editor support.' );
 		$this->assertIsArray( $supports['editor'], 'Editor support should carry arguments.' );
 		$this->assertTrue(
-			array_any( $supports['editor'], static fn( $item ) => ! empty( $item['notes'] ) ),
+			array_any( $supports['editor'], static fn( $item ): bool => is_array( $item ) && ! empty( $item['notes'] ) ),
 			'wp_global_styles should declare notes support.'
 		);
 	}
@@ -127,7 +169,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @ticket 65872
 	 */
-	public function test_global_styles_still_supports_editor() {
+	public function test_global_styles_still_supports_editor(): void {
 		$this->assertTrue( post_type_supports( 'wp_global_styles', 'editor' ) );
 	}
 
@@ -136,7 +178,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @ticket 65872
 	 */
-	public function test_anchor_meta_is_registered() {
+	public function test_anchor_meta_is_registered(): void {
 		$this->assertTrue( registered_meta_key_exists( 'comment', self::ANCHOR_META ) );
 
 		$registered = get_registered_meta_keys( 'comment' );
@@ -152,7 +194,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @ticket 65872
 	 */
-	public function test_administrator_can_create_note_with_anchor() {
+	public function test_administrator_can_create_note_with_anchor(): void {
 		wp_set_current_user( self::$admin_id );
 
 		$post_id  = $this->get_global_styles_post_id();
@@ -160,25 +202,26 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 
 		$this->assertSame( 201, $response->get_status() );
 
-		$data = $response->get_data();
+		$data = $this->get_response_data( $response );
 
 		$this->assertSame( $post_id, $data['post'] );
 		$this->assertSame( 'note', $data['type'] );
-		$this->assertSame( 'core/button', $data['meta'][ self::ANCHOR_META ] );
+		$this->assertSame( 'core/button', $this->get_note_anchor( $data ) );
+		$this->assertIsInt( $data['id'] );
 		$this->assertSame( 'core/button', get_comment_meta( $data['id'], self::ANCHOR_META, true ) );
 	}
 
 	/**
-	 * The anchor is an opaque string the anchoring surface defines, so block
-	 * names from any source and synthetic section names are all valid.
+	 * The anchor is an opaque string, so block names from any source - not just
+	 * core - and the synthetic Style Book section names are all valid.
 	 *
 	 * @ticket 65872
 	 *
 	 * @dataProvider data_valid_anchors
 	 *
-	 * @param string $anchor Anchor identifier.
+	 * @param string $anchor Style Book example name.
 	 */
-	public function test_anchor_accepts_arbitrary_identifiers( $anchor ) {
+	public function test_anchor_accepts_style_book_example_names( string $anchor ): void {
 		wp_set_current_user( self::$admin_id );
 
 		$response = rest_get_server()->dispatch(
@@ -186,7 +229,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 		);
 
 		$this->assertSame( 201, $response->get_status() );
-		$this->assertSame( $anchor, $response->get_data()['meta'][ self::ANCHOR_META ] );
+		$this->assertSame( $anchor, $this->get_note_anchor( $this->get_response_data( $response ) ) );
 	}
 
 	/**
@@ -194,7 +237,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @return array<string, string[]> Test parameters.
 	 */
-	public function data_valid_anchors() {
+	public function data_valid_anchors(): array {
 		return array(
 			'core block'    => array( 'core/button' ),
 			'third-party'   => array( 'my-plugin/testimonial' ),
@@ -211,7 +254,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @ticket 65872
 	 */
-	public function test_author_cannot_create_note() {
+	public function test_author_cannot_create_note(): void {
 		wp_set_current_user( self::$author_id );
 
 		$response = rest_get_server()->dispatch(
@@ -219,7 +262,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 		);
 
 		$this->assertSame( 403, $response->get_status() );
-		$this->assertSame( 'rest_cannot_create_note', $response->get_data()['code'] );
+		$this->assertSame( 'rest_cannot_create_note', $this->get_response_data( $response )['code'] );
 	}
 
 	/**
@@ -227,7 +270,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @ticket 65872
 	 */
-	public function test_anonymous_cannot_create_note() {
+	public function test_anonymous_cannot_create_note(): void {
 		$post_id = $this->get_global_styles_post_id();
 
 		wp_set_current_user( 0 );
@@ -242,7 +285,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @ticket 65872
 	 */
-	public function test_administrator_can_list_notes() {
+	public function test_administrator_can_list_notes(): void {
 		wp_set_current_user( self::$admin_id );
 
 		$post_id = $this->get_global_styles_post_id();
@@ -258,7 +301,11 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 
-		$anchors = wp_list_pluck( wp_list_pluck( $response->get_data(), 'meta' ), self::ANCHOR_META );
+		$anchors = array();
+		foreach ( $this->get_response_data( $response ) as $note ) {
+			$this->assertIsArray( $note );
+			$anchors[] = $this->get_note_anchor( $note );
+		}
 
 		$this->assertContains( 'typography', $anchors );
 	}
@@ -269,7 +316,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @ticket 65872
 	 */
-	public function test_author_cannot_list_notes() {
+	public function test_author_cannot_list_notes(): void {
 		$post_id = $this->get_global_styles_post_id();
 
 		wp_set_current_user( self::$author_id );
@@ -290,7 +337,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @ticket 65872
 	 */
-	public function test_anonymous_cannot_list_notes() {
+	public function test_anonymous_cannot_list_notes(): void {
 		$post_id = $this->get_global_styles_post_id();
 
 		wp_set_current_user( 0 );
@@ -311,7 +358,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @ticket 65872
 	 */
-	public function test_anchor_is_sanitized() {
+	public function test_anchor_is_sanitized(): void {
 		wp_set_current_user( self::$admin_id );
 
 		$response = rest_get_server()->dispatch(
@@ -319,7 +366,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 		);
 
 		$this->assertSame( 201, $response->get_status() );
-		$this->assertSame( 'core/button', $response->get_data()['meta'][ self::ANCHOR_META ] );
+		$this->assertSame( 'core/button', $this->get_note_anchor( $this->get_response_data( $response ) ) );
 	}
 
 	/**
@@ -328,7 +375,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @ticket 65872
 	 */
-	public function test_overlong_anchor_is_rejected() {
+	public function test_overlong_anchor_is_rejected(): void {
 		wp_set_current_user( self::$admin_id );
 
 		$response = rest_get_server()->dispatch(
@@ -336,7 +383,7 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 		);
 
 		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'rest_too_long', $response->get_data()['code'] );
+		$this->assertSame( 'rest_too_long', $this->get_response_data( $response )['code'] );
 	}
 
 	/**
@@ -345,10 +392,11 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 	 *
 	 * @ticket 65872
 	 */
-	public function test_unsupported_post_type_still_rejects_notes() {
+	public function test_unsupported_post_type_still_rejects_notes(): void {
 		wp_set_current_user( self::$admin_id );
 
 		$page_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->assertIsInt( $page_id );
 		remove_post_type_support( 'page', 'editor' );
 
 		$response = rest_get_server()->dispatch( $this->note_request( $page_id ) );
@@ -356,6 +404,6 @@ class Tests_REST_Global_Styles_Notes extends WP_Test_REST_TestCase {
 		add_post_type_support( 'page', 'editor' );
 
 		$this->assertSame( 403, $response->get_status() );
-		$this->assertSame( 'rest_comment_not_supported_post_type', $response->get_data()['code'] );
+		$this->assertSame( 'rest_comment_not_supported_post_type', $this->get_response_data( $response )['code'] );
 	}
 }
