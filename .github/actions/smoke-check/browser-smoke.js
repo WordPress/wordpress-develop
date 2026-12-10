@@ -22,9 +22,10 @@ const fs = require( 'node:fs' );
 
 const UNLOAD_POLICY_ERROR = 'Permissions policy violation: unload is not allowed in this document.';
 const NOT_FOUND_ERROR = 'Failed to load resource: the server responded with a status of 404 (Not Found)';
-const SYNC_XHR_ERROR = "Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'http://localhost/wp-admin/admin-ajax.php': Synchronous XHR in page dismissal. See https://www.chromestatus.com/feature/4664843055398912 for more details.";
+// The URL has the site's host and port, which differ between the smoke-check action and package-smoke.
+const SYNC_XHR_ERROR = /^Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'https?:\/\/[^/']+\/wp-admin\/admin-ajax\.php': Synchronous XHR in page dismissal\. See https:\/\/www\.chromestatus\.com\/feature\/4664843055398912 for more details\.$/;
 
-// Each entry matches the exact text and URL path, because Chrome's "Failed to load resource" text
+// Each entry matches the text (exact, or a pattern) and the URL path, because Chrome's "Failed to load resource" text
 // has no URL, and a text-only match would hide every missing file. The query is not compared:
 // load-scripts.php lists a different set of scripts on each page. An entry without a flag always applies.
 const IGNORED_CONSOLE_ERRORS = [
@@ -48,7 +49,7 @@ const urlPathOf = ( url ) => {
 };
 
 const isIgnored = ( text, urlPath, env ) =>
-	IGNORED_CONSOLE_ERRORS.some( ( entry ) => ( ! entry.flag || env[ entry.flag ] === '1' ) && entry.text === text && entry.urlPath === urlPath );
+	IGNORED_CONSOLE_ERRORS.some( ( entry ) => ( ! entry.flag || env[ entry.flag ] === '1' ) && ( entry.text instanceof RegExp ? entry.text.test( text ) : entry.text === text ) && entry.urlPath === urlPath );
 
 const connectArgs = ( connectTo ) => {
 	if ( ! connectTo ) {
