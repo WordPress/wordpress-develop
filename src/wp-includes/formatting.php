@@ -4520,9 +4520,18 @@ function _wp_encode_plaintext_for_xml_textnode( $text ) {
 	return mb_encode_numericentity(
 		$text,
 		array(
-			0x26, 0x26, 0, 0xFFFF, // &
-			0x3C, 0x3C, 0, 0xFFFF, // <
-			0x3E, 0x3E, 0, 0xFFFF, // >
+			0x26,
+			0x26,
+			0,
+			0xFFFF,
+			0x3C,
+			0x3C,
+			0,
+			0xFFFF,
+			0x3E,
+			0x3E,
+			0,
+			0xFFFF,
 		),
 		'UTF-8'
 	);
