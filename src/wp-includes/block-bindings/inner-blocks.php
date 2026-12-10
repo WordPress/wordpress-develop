@@ -39,8 +39,8 @@ function _block_bindings_is_inner_blocks_value( $value ) {
 }
 
 /**
- * Stops tracking a bound block, and the ones rendering inside it, once it has
- * rendered.
+ * Stops tracking a bound block, and the ones rendering inside it, once its
+ * render filters have run.
  *
  * A block that throws stays tracked. If something catches the exception, later
  * bound blocks count as nested for the rest of the page load.
@@ -65,7 +65,6 @@ function _block_bindings_forget_rendered_inner_blocks( $block_content, $parsed_b
 	}
 	return $block_content;
 }
-add_filter( 'render_block', '_block_bindings_forget_rendered_inner_blocks', 10, 3 );
 
 /**
  * Parses the inner blocks a source supplies.
@@ -84,11 +83,13 @@ add_filter( 'render_block', '_block_bindings_forget_rendered_inner_blocks', 10, 
 function _block_bindings_parse_bound_inner_blocks( $markup ) {
 	global $wp_embed;
 
-	$markup = wp_kses_post( $markup );
-	if ( $wp_embed instanceof WP_Embed ) {
-		$markup = $wp_embed->run_shortcode( $markup );
-		$markup = $wp_embed->autoembed( $markup );
+	if ( '' === $markup ) {
+		return array();
 	}
+
+	$markup = wp_kses_post( $markup );
+	$markup = $wp_embed->run_shortcode( $markup );
+	$markup = $wp_embed->autoembed( $markup );
 
 	return _block_bindings_strip_custom_css( parse_blocks( $markup ) );
 }
@@ -171,12 +172,17 @@ function _block_bindings_get_inner_content_with_slots( $inner_content, $count ) 
  * Replaces the inner blocks of a bound block with the ones its source supplies.
  *
  * Runs last on the `innerBlocks` value and returns null, so it never becomes an
- * attribute. Only the block's own binding counts, not the one `__default`
- * expands to.
+ * attribute.
  *
- * A binding whose source call (source, arguments, used context, block name and
- * attributes) is already rendering renders its fallback inner blocks, so sources
- * can't loop forever. Other nested bindings stop at 100 per outermost block.
+ * The block keeps its fallback inner blocks when:
+ *
+ * - The binding comes from `__default`, not from the block itself.
+ * - The value supplies no inner blocks.
+ * - The same source call is already rendering, so sources can't loop forever.
+ *   A source call is the source, its arguments, the context it uses, and the
+ *   block name and attributes.
+ * - 100 bound blocks already got inner blocks inside the outermost one.
+ * - The block has no element to put them in.
  *
  * @since 7.3.0
  * @access private
@@ -203,13 +209,7 @@ function _block_bindings_replace_inner_blocks( $value, $source_name, $source_arg
 		return null;
 	}
 
-	$source  = get_block_bindings_source( $source_name );
-	$context = array();
-	foreach ( $source ? (array) $source->uses_context : array() as $context_name ) {
-		if ( array_key_exists( $context_name, $block_instance->context ) ) {
-			$context[ $context_name ] = $block_instance->context[ $context_name ];
-		}
-	}
+	$context     = array_intersect_key( $block_instance->context, array_flip( (array) get_block_bindings_source( $source_name )->uses_context ) );
 	$source_call = array( $source_name, $source_args, $context, $block_instance->name, $block_instance->attributes );
 	wp_recursive_ksort( $source_call );
 	foreach ( (array) $wp_block_bindings_rendering_inner_blocks as $rendering ) {
@@ -234,7 +234,6 @@ function _block_bindings_replace_inner_blocks( $value, $source_name, $source_arg
 	$block_instance->parsed_block['innerHTML']    = implode( '', array_filter( $inner_content, 'is_string' ) );
 	$block_instance->inner_blocks                 = new WP_Block_List( array() );
 	$block_instance->inner_content                = $inner_content;
-	$block_instance->inner_html                   = $block_instance->parsed_block['innerHTML'];
 	$block_instance->refresh_parsed_block_dependents();
 
 	$wp_block_bindings_inner_blocks_budget_spent = $is_nested ? (int) $wp_block_bindings_inner_blocks_budget_spent + 1 : 0;
@@ -242,6 +241,7 @@ function _block_bindings_replace_inner_blocks( $value, $source_name, $source_arg
 		'bound_block' => $block_instance,
 		'source_call' => $source_call,
 	);
+	add_filter( 'render_block_' . $block_instance->name, '_block_bindings_forget_rendered_inner_blocks', PHP_INT_MAX, 3 );
 
 	return null;
 }
