@@ -116,6 +116,7 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 	 * Tests that move_dir() returns a WP_Error object.
 	 *
 	 * @ticket 57375
+	 * @ticket 67020
 	 *
 	 * @dataProvider data_should_return_wp_error
 	 *
@@ -147,6 +148,13 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 				$wp_filesystem->exists( $from ),
 				'The $from directory does not exist anymore.'
 			);
+
+			if ( 'destination_inside_source_move_dir' === $expected ) {
+				$this->assertTrue(
+					$wp_filesystem->is_file( self::$existing_from_subdir_file ),
+					'The destination contents were deleted.'
+				);
+			}
 
 			if ( false === $overwrite && 'existing_to' === untrailingslashit( $to ) ) {
 				$this->assertTrue(
@@ -200,6 +208,12 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 				'overwrite' => false,
 				'expected'  => 'source_destination_same_move_dir',
 			),
+			'destination is inside source'       => array(
+				'from'      => 'existing_from',
+				'to'        => 'existing_from/existing_from_subdir',
+				'overwrite' => true,
+				'expected'  => 'destination_inside_source_move_dir',
+			),
 		);
 	}
 
@@ -207,6 +221,7 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 	 * Tests that move_dir() successfully moves a directory.
 	 *
 	 * @ticket 57375
+	 * @ticket 67020
 	 *
 	 * @dataProvider data_should_move_directory
 	 *
@@ -274,6 +289,84 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 				'to'        => 'existing_to',
 				'overwrite' => true,
 			),
+			'destination name begins with source name'   => array(
+				'from'      => 'existing_from',
+				'to'        => 'existing_from_2',
+				'overwrite' => false,
+			),
+		);
+	}
+
+	/**
+	 * Tests that the recursive copy fallback moves an item with the same name as
+	 * the destination directory.
+	 *
+	 * @ticket 67020
+	 *
+	 * @dataProvider data_should_move_same_named_item_when_recursive_copy_fallback_is_used
+	 *
+	 * @param string $type The item type. Either 'file' or 'directory'.
+	 */
+	public function test_should_move_same_named_item_when_recursive_copy_fallback_is_used( $type ) {
+		global $wp_filesystem;
+
+		$wpfilesystem_backup = $wp_filesystem;
+		$to                  = self::$test_dir . 'non_existing_to';
+		$same_named_item     = self::$existing_from . basename( $to );
+		$expected_path       = $to . '/' . basename( $same_named_item );
+
+		if ( 'directory' === $type ) {
+			$wp_filesystem->mkdir( $same_named_item );
+			$wp_filesystem->touch( $same_named_item . '/same_named_file.txt' );
+			$expected_path .= '/same_named_file.txt';
+		} else {
+			$wp_filesystem->touch( $same_named_item );
+		}
+
+		$filesystem_mock = $this->getMockBuilder( 'WP_Filesystem_Direct' )
+			->setConstructorArgs( array( null ) )
+			->onlyMethods( array( 'move' ) )
+			->getMock();
+		$filesystem_mock->expects( $this->once() )->method( 'move' )->willReturn( false );
+		$wp_filesystem = $filesystem_mock;
+
+		try {
+			$actual = move_dir( self::$existing_from, $to );
+		} finally {
+			$wp_filesystem = $wpfilesystem_backup;
+		}
+
+		$this->assertTrue(
+			$actual,
+			'The directory was not moved.'
+		);
+		$this->assertFalse(
+			$wp_filesystem->exists( self::$existing_from ),
+			'The source directory still exists.'
+		);
+		$this->assertTrue(
+			$wp_filesystem->is_file( $to . '/existing_from_file.txt' ),
+			'The source file was not moved.'
+		);
+		$this->assertTrue(
+			$wp_filesystem->is_file( $to . '/existing_from_subdir/existing_from_subdir_file.txt' ),
+			'The source subdirectory file was not moved.'
+		);
+		$this->assertTrue(
+			$wp_filesystem->is_file( $expected_path ),
+			'The same-named item was not moved.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_move_same_named_item_when_recursive_copy_fallback_is_used() {
+		return array(
+			'same-named file'      => array( 'file' ),
+			'same-named directory' => array( 'directory' ),
 		);
 	}
 
@@ -293,7 +386,7 @@ class Filesystem_MoveDir_Test extends WP_UnitTestCase {
 		$filesystem_mock->expects( $this->once() )->method( 'delete' )->willReturn( false );
 		$wp_filesystem = $filesystem_mock;
 
-		$actual = move_dir( self::$existing_from, self::$existing_from_subdir, true );
+		$actual = move_dir( self::$existing_from, self::$existing_to, true );
 
 		// Restore the filesystem.
 		$wp_filesystem = $wpfilesystem_backup;
