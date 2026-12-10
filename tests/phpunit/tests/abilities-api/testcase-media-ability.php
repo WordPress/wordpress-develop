@@ -431,7 +431,7 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Asserts the registration of the ability under test: label, category, `public` meta and
-	 * annotations.
+	 * annotations. The `open_world` annotation is not set, so it stays null.
 	 *
 	 * @param string $label       The expected label.
 	 * @param bool   $read_only   The expected `readonly` annotation.
@@ -448,9 +448,15 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 		$this->assertSame( 'content', $ability->get_category(), 'The ability should be in the content category.' );
 		$this->assertTrue( $ability->get_meta_item( 'public', false ), 'The ability should be marked public.' );
 
-		$annotations = $ability->get_meta_item( 'annotations', array() );
-		$this->assertSame( $read_only, $annotations['readonly'] ?? null, 'The readonly annotation should match.' );
-		$this->assertSame( $destructive, $annotations['destructive'] ?? null, 'The destructive annotation should match.' );
-		$this->assertSame( $idempotent, $annotations['idempotent'] ?? null, 'The idempotent annotation should match.' );
+		$this->assertSameSetsWithIndex(
+			array(
+				'readonly'    => $read_only,
+				'destructive' => $destructive,
+				'idempotent'  => $idempotent,
+				'open_world'  => null,
+			),
+			$ability->get_meta_item( 'annotations', array() ),
+			'The ability should have its annotations.'
+		);
 	}
 }
