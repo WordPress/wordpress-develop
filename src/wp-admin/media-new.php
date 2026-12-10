@@ -78,9 +78,14 @@ if ( get_user_setting( 'uploader' ) || isset( $_GET['browser-uploader'] ) ) {
 
 	<?php media_upload_form(); ?>
 
-	<script>
-	var post_id = <?php echo absint( $post_id ); ?>, shortform = 3;
-	</script>
+	<?php
+	wp_print_inline_script_tag(
+		sprintf(
+			'var post_id = %s, shortform = 3;',
+			wp_json_encode( absint( $post_id ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
+		)
+	);
+	?>
 	<input type="hidden" name="post_id" id="post_id" value="<?php echo absint( $post_id ); ?>" />
 	<?php wp_nonce_field( 'media-form' ); ?>
 	<div id="media-items" class="hide-if-no-js"></div>
