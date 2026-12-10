@@ -181,6 +181,22 @@ trait WP_AI_Client_Test_Abilities_Trait {
 			)
 		);
 
+		wp_register_ability(
+			'wpaiclienttests/scalar-input',
+			array(
+				'label'               => 'Test Ability With Scalar Input',
+				'description'         => 'A test ability that takes an integer.',
+				'category'            => 'wpaiclienttests',
+				'input_schema'        => array( 'type' => 'integer' ),
+				'execute_callback'    => static function ( int $input ) {
+					return array( 'received' => $input );
+				},
+				'permission_callback' => static function () {
+					return true;
+				},
+			)
+		);
+
 		array_pop( $wp_current_filter );
 	}
 
@@ -199,6 +215,7 @@ trait WP_AI_Client_Test_Abilities_Trait {
 		wp_unregister_ability( 'wpaiclienttests/hyphen-test' );
 		wp_unregister_ability( 'wpaiclienttests/optional-params' );
 		wp_unregister_ability( 'wpaiclienttests/default-params' );
+		wp_unregister_ability( 'wpaiclienttests/scalar-input' );
 
 		// Unregister test ability category.
 		wp_unregister_ability_category( 'wpaiclienttests' );
