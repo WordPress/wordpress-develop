@@ -1340,11 +1340,11 @@ themes.view.Themes = wp.Backbone.View.extend({
 		});
 	},
 
-	/*
+	/**
 	 * This method renders the next theme on the overlay modal
 	 * based on the current position in the collection.
 	 *
-	 * @params [model cid]
+	 * @param {string[]} args Array containing the current theme model CID.
 	 */
 	next: function( args ) {
 		var self = this,
@@ -1370,11 +1370,11 @@ themes.view.Themes = wp.Backbone.View.extend({
 		}
 	},
 
-	/*
+	/**
 	 * This method renders the previous theme on the overlay modal
 	 * based on the current position in the collection.
 	 *
-	 * @params [model cid]
+	 * @param {string[]} args Array containing the current theme model CID.
 	 */
 	previous: function( args ) {
 		var self = this,
