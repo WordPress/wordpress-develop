@@ -2733,11 +2733,21 @@ function wp_new_comment_notify_postauthor( $comment_id ) {
 /**
  * Send a notification to the post author when a new note is added via the REST API.
  *
- * @since 6.9.0
+ * Only fires when a note is created, not when an existing one is edited.
  *
- * @param WP_Comment $comment The comment object.
+ * @since 6.9.0
+ * @since 7.3.0 Added the `$request` and `$creating` parameters.
+ *
+ * @param WP_Comment           $comment  The comment object.
+ * @param WP_REST_Request|null $request  Optional. The REST request. Unused. Default null.
+ * @param bool                 $creating Optional. Whether this is a create (true) or update (false).
+ *                                       Default true.
  */
-function wp_new_comment_via_rest_notify_postauthor( $comment ) {
+function wp_new_comment_via_rest_notify_postauthor( $comment, $request = null, bool $creating = true ): void {
+	if ( ! $creating ) {
+		return;
+	}
+
 	if ( $comment instanceof WP_Comment && 'note' === $comment->comment_type ) {
 		wp_new_comment_notify_postauthor( (int) $comment->comment_ID );
 	}
