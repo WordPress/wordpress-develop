@@ -2495,7 +2495,7 @@ class WP_HTML_Tag_Processor {
 		 * attribute, skipping removed classes on the way, and then appending
 		 * added classes at the end. Only when finished processing will the
 		 * value contain the final new value.
-
+		 *
 		 * @var string $class
 		 */
 		$class = '';

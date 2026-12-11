@@ -815,7 +815,7 @@ function wp_load_core_site_options( $network_id = null ) {
  * Remember, resources cannot be serialized or added as an option.
  *
  * If the option does not exist, it will be created.
-
+ *
  * This function is designed to work with or without a logged-in user. In terms of security,
  * plugin developers should check the current user's capabilities before updating any options.
  *

@@ -575,7 +575,7 @@ function get_post_class( $css_class = '', $post = null ) {
 	 * @param int      $post_id    The post ID.
 	 * @param string[] $classes    An array of post class names.
 	 * @param string[] $css_class  An array of additional class names added to the post.
-	*/
+	 */
 	$taxonomies = apply_filters( 'post_class_taxonomies', $taxonomies, $post->ID, $classes, $css_class );
 
 	foreach ( (array) $taxonomies as $taxonomy ) {
