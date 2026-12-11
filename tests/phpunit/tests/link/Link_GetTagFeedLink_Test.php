@@ -9,7 +9,7 @@
  * @covers ::get_tag_feed_link
  * @covers ::get_term_feed_link
  */
-class Tests_Link_GetTagFeedLink extends WP_UnitTestCase {
+class Link_GetTagFeedLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tag ID for tests.

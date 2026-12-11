@@ -8,7 +8,7 @@
  * @covers ::get_the_post_navigation
  * @covers ::the_post_navigation
  */
-class Tests_Link_GetThePostNavigation extends WP_UnitTestCase {
+class Link_GetThePostNavigation_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post IDs for navigation tests.
