@@ -108,6 +108,93 @@ class Tests_General_GetTheGenerator extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that get_the_generator() returns null for an unsupported type.
+	 *
+	 * @ticket 66739
+	 */
+	public function test_get_the_generator_returns_null_for_unsupported_type() {
+		$this->assertNull( get_the_generator( 'custom' ) );
+	}
+
+	/**
+	 * Tests that the get_the_generator_$type filter can supply markup for an unsupported type.
+	 *
+	 * @ticket 66739
+	 */
+	public function test_get_the_generator_filter_for_unsupported_type() {
+		add_filter(
+			'get_the_generator_custom',
+			function ( $generator, $type ) {
+				$this->assertNull( $generator );
+				$this->assertSame( 'custom', $type );
+
+				return '<generator>Custom generator</generator>';
+			},
+			10,
+			2
+		);
+
+		$this->assertSame( '<generator>Custom generator</generator>', get_the_generator( 'custom' ) );
+	}
+
+	/**
+	 * Tests that get_the_generator() returns null when $type is empty on an unrecognized hook.
+	 *
+	 * @ticket 66739
+	 */
+	public function test_get_the_generator_returns_null_on_unrecognized_hook() {
+		add_filter(
+			'custom_generator_hook',
+			static function () {
+				return get_the_generator();
+			}
+		);
+
+		$this->assertNull( apply_filters( 'custom_generator_hook', '' ) );
+	}
+
+	/**
+	 * Tests that get_the_generator() infers the type from the current feed hook when $type is empty.
+	 *
+	 * @ticket 66739
+	 *
+	 * @dataProvider data_feed_hooks
+	 *
+	 * @param string $hook Feed hook.
+	 * @param string $type Expected generator type.
+	 */
+	public function test_get_the_generator_infers_type_from_feed_hook( $hook, $type ) {
+		remove_action( $hook, 'the_generator' );
+
+		add_filter(
+			$hook,
+			static function () {
+				return get_the_generator();
+			}
+		);
+
+		$this->assertSame( get_the_generator( $type ), apply_filters( $hook, '' ) );
+	}
+
+	/**
+	 * Data provider for test_get_the_generator_infers_type_from_feed_hook().
+	 *
+	 * @return array[]
+	 */
+	public static function data_feed_hooks() {
+		return array(
+			'rss2_head'          => array( 'rss2_head', 'rss2' ),
+			'commentsrss2_head'  => array( 'commentsrss2_head', 'rss2' ),
+			'rss_head'           => array( 'rss_head', 'comment' ),
+			'opml_head'          => array( 'opml_head', 'comment' ),
+			'rdf_header'         => array( 'rdf_header', 'rdf' ),
+			'atom_head'          => array( 'atom_head', 'atom' ),
+			'comments_atom_head' => array( 'comments_atom_head', 'atom' ),
+			'app_head'           => array( 'app_head', 'atom' ),
+		);
+	}
+
+	/**
 	 * Tests that the_generator() echoes generator markup with a newline.
 	 *
 	 * @ticket 65819
