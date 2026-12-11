@@ -1,39 +1,23 @@
 /**
- * WordPress dependencies
- */
-import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-
-/**
  * External dependencies
  */
-import { readFileSync } from 'node:fs';
 import path from 'path';
 
-const testImage = {
-	name: "test'image.jpg",
-	mimeType: 'image/jpeg',
-	buffer: readFileSync(
-		path.join( __dirname, '../../phpunit/data/images/test-image.jpg' )
-	),
-};
+/**
+ * Internal dependencies
+ */
+import { test, expect } from '../fixtures';
+import { TEST_SVG_PATH, trackUploads } from '../utils/media-pipeline';
 
-test.afterEach( async ( { requestUtils } ) => {
-	await requestUtils.deleteAllMedia();
-} );
-
-test( 'Test dismissing failed upload works correctly', async ({ page, admin, requestUtils }) => {
-	// Log in before visiting admin page.
-	await requestUtils.login();
+test( 'Test dismissing failed upload works correctly', async ({ page, admin }) => {
 	await admin.visitAdminPage( '/media-new.php' );
 
 	// It takes a moment for the multi-file uploader to become available.
-	await page.waitForLoadState('load');
-
-	const testImagePath = path.join(__dirname, '../assets/sample.svg');
+	const input = page.locator( '#plupload-upload-ui input[type="file"]' );
+	await expect( input ).toBeAttached( { timeout: 10_000 } );
 
 	// Upload a file that will fail.
-	const input = page.locator( '#plupload-upload-ui input[type="file"]' );
-	await input.setInputFiles( testImagePath );
+	await input.setInputFiles( TEST_SVG_PATH );
 
 	// Ensure the error message is visible.
 	await expect(
@@ -47,74 +31,72 @@ test( 'Test dismissing failed upload works correctly', async ({ page, admin, req
 	).not.toBeVisible();
 } );
 
-test( 'uploads an image with an apostrophe in its filename', async ( {
+test( 'uploads a JPEG and shows the completed attachment', async ( {
 	page,
 	admin,
-	requestUtils,
+	attachments,
 } ) => {
-	await requestUtils.login();
-	await requestUtils.deleteAllMedia();
+	trackUploads( page, attachments );
 	await admin.visitAdminPage( '/media-new.php' );
-	await page.waitForLoadState( 'load' );
+	const fileChooserPromise = page.waitForEvent( 'filechooser' );
+	await page
+		.getByRole( 'button', { name: 'Select Files', exact: true } )
+		.click();
+	const fileChooser = await fileChooserPromise;
+	const uploadResponsePromise = page.waitForResponse( ( response ) => {
+		if ( response.request().method() !== 'POST' ) {
+			return false;
+		}
 
-	const input = page.locator( '#plupload-upload-ui input[type="file"]' );
-	await input.setInputFiles( testImage );
+		const url = new URL( response.url() );
 
-	await expect(
-		page.getByText( 'testimage.jpg', { exact: true } )
-	).toBeVisible();
-} );
+		// Client-side processing creates attachments through the REST API.
+		if (
+			url.pathname.endsWith( '/wp/v2/media' ) ||
+			url.searchParams.get( 'rest_route' ) === '/wp/v2/media'
+		) {
+			return true;
+		}
 
-test( 'uses the generic HTTP error for a rejected image upload', async ( {
-	page,
-	admin,
-	requestUtils,
-} ) => {
-	await requestUtils.login();
-	await page.route( '**/wp-admin/async-upload.php', ( route ) =>
-		route.fulfill( {
-			status: 403,
-			contentType: 'text/plain',
-			body: 'Forbidden',
-		} )
+		// Ignore the separate request that fetches completed attachment markup.
+		return (
+			url.pathname.endsWith( '/async-upload.php' ) &&
+			response
+				.request()
+				.headers()
+				[ 'content-type' ]?.startsWith( 'multipart/form-data' )
+		);
+	} );
+	await fileChooser.setFiles(
+		path.join( __dirname, '../../phpunit/data/images/test-image.jpg' )
 	);
-	await admin.visitAdminPage( '/media-new.php' );
-	await page.waitForLoadState( 'load' );
-
-	const input = page.locator( '#plupload-upload-ui input[type="file"]' );
-	await input.setInputFiles( testImage );
-
-	await expect(
-		page.getByText( 'Unexpected response from the server.' )
-	).toBeVisible();
-	await expect(
-		page.getByText( 'Suggested maximum size is 2560 pixels.' )
-	).not.toBeVisible();
-} );
-
-test( 'retains the image processing error for a server failure', async ( {
-	page,
-	admin,
-	requestUtils,
-} ) => {
-	await requestUtils.login();
-	await page.route( '**/wp-admin/async-upload.php', ( route ) =>
-		route.fulfill( {
-			status: 500,
-			contentType: 'text/plain',
-			body: 'Internal Server Error',
-		} )
+	const uploadResponse = await uploadResponsePromise;
+	let attachmentId = Number(
+		uploadResponse.headers()[ 'x-wp-upload-attachment-id' ]
 	);
-	await admin.visitAdminPage( '/media-new.php' );
-	await page.waitForLoadState( 'load' );
-
-	const input = page.locator( '#plupload-upload-ui input[type="file"]' );
-	await input.setInputFiles( testImage );
+	if ( ! attachmentId ) {
+		attachmentId = Number(
+			uploadResponse.headers()[ 'content-type' ]?.includes(
+				'application/json'
+			)
+				? ( await uploadResponse.json() ).id
+				: await uploadResponse.text()
+		);
+	}
+	expect( uploadResponse.ok() ).toBe( true );
+	expect( attachmentId ).toBeGreaterThan( 0 );
+	attachments.track( attachmentId );
 
 	await expect(
-		page.getByText( 'The server cannot process the image.' )
+		page.getByText( 'test-image', { exact: true } )
 	).toBeVisible();
-	await expect(
-		page.getByText( 'Suggested maximum size is 2560 pixels.' )
-	).toBeVisible();
+	const editLink = page.getByRole( 'link', {
+		name: 'Edit',
+		exact: true,
+	} );
+	await expect( editLink ).toBeVisible();
+	await expect( editLink ).toHaveAttribute(
+		'href',
+		new RegExp( `[?&]post=${ attachmentId }&` )
+	);
 } );

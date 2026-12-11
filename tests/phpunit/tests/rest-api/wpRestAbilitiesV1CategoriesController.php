@@ -145,7 +145,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 		$request  = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories' );
 		$response = $this->server->dispatch( $request );
 
-		$this->assertEquals( 200, $response->get_status() );
+		$this->assertSame( 200, $response->get_status() );
 
 		$data = $response->get_data();
 		$this->assertIsArray( $data );
@@ -168,7 +168,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 		$request  = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories/test-data-retrieval' );
 		$response = $this->server->dispatch( $request );
 
-		$this->assertEquals( 200, $response->get_status() );
+		$this->assertSame( 200, $response->get_status() );
 
 		$data = $response->get_data();
 		$this->assertSame( 'test-data-retrieval', $data['slug'] );
@@ -186,7 +186,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 		$request  = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories/test-communication' );
 		$response = $this->server->dispatch( $request );
 
-		$this->assertEquals( 200, $response->get_status() );
+		$this->assertSame( 200, $response->get_status() );
 
 		$data = $response->get_data();
 		$this->assertSame( 'test-communication', $data['slug'] );
@@ -207,7 +207,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 		add_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10, 3 );
 		$response = apply_filters( 'rest_post_dispatch', $response, $this->server, $request );
 
-		$this->assertEquals( 200, $response->get_status() );
+		$this->assertSame( 200, $response->get_status() );
 
 		$data = $response->get_data();
 		$this->assertCount( 2, $data, 'Response should only contain the requested fields.' );
@@ -224,7 +224,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 		$request  = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories/non-existent' );
 		$response = $this->server->dispatch( $request );
 
-		$this->assertEquals( 404, $response->get_status() );
+		$this->assertSame( 404, $response->get_status() );
 
 		$data = $response->get_data();
 		$this->assertSame( 'rest_ability_category_not_found', $data['code'] );
@@ -241,7 +241,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 		$request  = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories' );
 		$response = $this->server->dispatch( $request );
 
-		$this->assertEquals( 401, $response->get_status() );
+		$this->assertSame( 401, $response->get_status() );
 	}
 
 	/**
@@ -255,7 +255,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 		$request  = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories/test-data-retrieval' );
 		$response = $this->server->dispatch( $request );
 
-		$this->assertEquals( 401, $response->get_status() );
+		$this->assertSame( 401, $response->get_status() );
 	}
 
 	/**
@@ -268,15 +268,15 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 		$request->set_param( 'per_page', 10 );
 		$response = $this->server->dispatch( $request );
 
-		$this->assertEquals( 200, $response->get_status() );
+		$this->assertSame( 200, $response->get_status() );
 
 		$headers = $response->get_headers();
 		$this->assertArrayHasKey( 'X-WP-Total', $headers );
 		$this->assertArrayHasKey( 'X-WP-TotalPages', $headers );
 
 		$total_categories = count( wp_get_ability_categories() );
-		$this->assertEquals( $total_categories, (int) $headers['X-WP-Total'] );
-		$this->assertEquals( ceil( $total_categories / 10 ), (int) $headers['X-WP-TotalPages'] );
+		$this->assertSame( (string) $total_categories, $headers['X-WP-Total'] );
+		$this->assertSame( (string) ceil( $total_categories / 10 ), $headers['X-WP-TotalPages'] );
 	}
 
 	/**
@@ -335,6 +335,50 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 	}
 
 	/**
+	 * Test that a page beyond the last one returns an empty collection, however large the page number is.
+	 *
+	 * @ticket 66988
+	 *
+	 * @dataProvider data_pages_beyond_the_last_page
+	 *
+	 * @param int|string $page Page number to request.
+	 */
+	public function test_page_beyond_the_last_page_returns_empty_collection( $page ): void {
+		wp_set_current_user( self::$subscriber_user_id );
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories' );
+		$request->set_query_params( array( 'page' => 1 ) );
+		$first_page = $this->server->dispatch( $request );
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories' );
+		$request->set_query_params( array( 'page' => $page ) );
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data() );
+
+		$headers = $response->get_headers();
+		$this->assertSame( $first_page->get_headers()['X-WP-Total'], $headers['X-WP-Total'] );
+		$this->assertSame( $first_page->get_headers()['X-WP-TotalPages'], $headers['X-WP-TotalPages'] );
+		$this->assertStringContainsString( 'page=' . $headers['X-WP-TotalPages'] . '>; rel="prev"', $headers['Link'] );
+		$this->assertStringNotContainsString( 'rel="next"', $headers['Link'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ int|string }>
+	 */
+	public static function data_pages_beyond_the_last_page(): array {
+		return array(
+			'page just out of range'                => array( 999 ),
+			'smallest page with an offset overflow' => array( intdiv( PHP_INT_MAX, 50 ) + 2 ),
+			'largest integer'                       => array( PHP_INT_MAX ),
+			'numeric string above largest integer'  => array( '99999999999999999999999' ),
+		);
+	}
+
+	/**
 	 * Test collection parameters.
 	 *
 	 * @ticket 64098
@@ -349,7 +393,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 		$request->set_param( 'page', 2 );
 		$response = $this->server->dispatch( $request );
 
-		$this->assertEquals( 200, $response->get_status() );
+		$this->assertSame( 200, $response->get_status() );
 		$data = $response->get_data();
 		$this->assertCount( 5, $data );
 
@@ -360,7 +404,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 		$page1_slugs    = wp_list_pluck( $page1_response->get_data(), 'slug' );
 		$page2_slugs    = wp_list_pluck( $data, 'slug' );
 
-		$this->assertNotEquals( $page1_slugs, $page2_slugs );
+		$this->assertNotSame( $page1_slugs, $page2_slugs );
 	}
 
 	/**
@@ -447,7 +491,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 	public function test_ability_category_slug_with_valid_format(): void {
 		$request  = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories/test-data-retrieval' );
 		$response = $this->server->dispatch( $request );
-		$this->assertEquals( 200, $response->get_status() );
+		$this->assertSame( 200, $response->get_status() );
 	}
 
 	/**
@@ -455,7 +499,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 	 *
 	 * @return array<string, array{0: string}>
 	 */
-	public function data_invalid_ability_category_slugs_provider(): array {
+	public static function data_invalid_ability_category_slugs_provider(): array {
 		return array(
 			'Uppercase'         => array( 'Data-Retrieval' ),
 			'@ symbol'          => array( 'data@retrieval' ),
@@ -487,7 +531,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 	 *
 	 * @return array<string, array{0: array<string, mixed>}>
 	 */
-	public function data_invalid_pagination_params_provider(): array {
+	public static function data_invalid_pagination_params_provider(): array {
 		return array(
 			'Zero page'            => array( array( 'page' => 0 ) ),
 			'Negative page'        => array( array( 'page' => -1 ) ),
