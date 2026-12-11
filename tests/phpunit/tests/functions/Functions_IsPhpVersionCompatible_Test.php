@@ -7,7 +7,7 @@
  *
  * @covers ::is_php_version_compatible
  */
-class Tests_Functions_IsPhpVersionCompatible extends WP_UnitTestCase {
+class Functions_IsPhpVersionCompatible_Test extends WP_UnitTestCase {
 	/**
 	 * Tests is_php_version_compatible().
 	 *

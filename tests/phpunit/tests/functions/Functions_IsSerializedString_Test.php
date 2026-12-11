@@ -9,7 +9,7 @@
  *
  * @covers ::is_serialized_string
  */
-class Tests_Functions_IsSerializedString extends WP_UnitTestCase {
+class Functions_IsSerializedString_Test extends WP_UnitTestCase {
 
 	/**
 	 * @dataProvider data_is_serialized_string

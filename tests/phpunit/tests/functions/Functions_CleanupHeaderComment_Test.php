@@ -9,7 +9,7 @@
  *
  * @covers ::_cleanup_header_comment
  */
-class Tests_Functions_CleanupHeaderComment extends WP_UnitTestCase {
+class Functions_CleanupHeaderComment_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests _cleanup_header_comment().

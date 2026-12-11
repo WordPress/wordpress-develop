@@ -9,7 +9,7 @@
  *
  * @covers ::get_file_data
  */
-class Tests_Functions_GetFileData extends WP_UnitTestCase {
+class Functions_GetFileData_Test extends WP_UnitTestCase {
 
 
 	/**

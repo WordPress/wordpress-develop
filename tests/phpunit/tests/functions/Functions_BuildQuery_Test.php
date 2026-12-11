@@ -7,7 +7,7 @@
  *
  * @covers ::build_query
  */
-class Tests_Functions_BuildQuery extends WP_UnitTestCase {
+class Functions_BuildQuery_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

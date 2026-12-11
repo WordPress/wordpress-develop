@@ -6,7 +6,7 @@
  *
  * @covers ::add_magic_quotes
  */
-class Tests_Functions_AddMagicQuotes extends WP_UnitTestCase {
+class Functions_AddMagicQuotes_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 48605

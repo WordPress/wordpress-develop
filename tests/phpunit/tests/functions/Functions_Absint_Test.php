@@ -7,7 +7,7 @@
  *
  * @covers ::absint
  */
-class Tests_Functions_Absint extends WP_UnitTestCase {
+class Functions_Absint_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 60101

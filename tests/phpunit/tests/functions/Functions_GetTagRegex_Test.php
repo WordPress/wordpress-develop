@@ -9,7 +9,7 @@
  * @group functions
  * @covers ::get_tag_regex
  */
-class Tests_Functions_GetTagRegex extends WP_UnitTestCase {
+class Functions_GetTagRegex_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that get_tag_regex() properly generates regex patterns for various HTML tags.

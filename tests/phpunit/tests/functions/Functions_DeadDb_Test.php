@@ -7,7 +7,7 @@
  *
  * @covers ::dead_db
  */
-class Tests_Functions_DeadDb extends WP_UnitTestCase {
+class Functions_DeadDb_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original database error message.

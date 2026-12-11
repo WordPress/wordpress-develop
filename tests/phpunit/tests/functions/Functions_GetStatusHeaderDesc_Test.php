@@ -9,7 +9,7 @@
  *
  * @covers ::get_status_header_desc
  */
-class Tests_Functions_GetStatusHeaderDesc extends WP_UnitTestCase {
+class Functions_GetStatusHeaderDesc_Test extends WP_UnitTestCase {
 
 	/**
 	 * @dataProvider data_get_status_header_desc

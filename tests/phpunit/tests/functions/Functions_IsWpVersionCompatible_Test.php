@@ -7,7 +7,7 @@
  *
  * @covers ::is_wp_version_compatible
  */
-class Tests_Functions_IsWpVersionCompatible extends WP_UnitTestCase {
+class Functions_IsWpVersionCompatible_Test extends WP_UnitTestCase {
 	/**
 	 * The current WordPress version.
 	 *
