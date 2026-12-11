@@ -26,6 +26,7 @@
 			"media-uploads",
 			"browser-globals",
 			"wp-emoji",
+			"wp-teletype",
 			"codemirror/addon/lint/lint",
 			"codemirror/addon/hint/show-hint"
 		]
@@ -37,6 +38,8 @@
 		"src/js/_enqueues/admin/media-upload-pipeline.js",
 		"src/js/_enqueues/admin/password-toggle.js",
 		"src/js/_enqueues/admin/set-post-thumbnail.js",
+		"src/js/_enqueues/admin/teletype-loader.js",
+		"src/js/_enqueues/admin/teletype.js",
 		"src/js/_enqueues/admin/xfn.js",
 		"src/js/_enqueues/lib/accordion.js",
 		"src/js/_enqueues/lib/codemirror/htmlhint-kses.js",
