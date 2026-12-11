@@ -566,4 +566,27 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$this->assertInstanceOf( WP_Post::class, $latest, 'A revision should be saved.' );
 		$this->assertSame( $updated, $latest->post_content, 'The unchanged blocks should be kept.' );
 	}
+
+	/**
+	 * A revision is compared with the post it belongs to, so it must not keep
+	 * that markup once it becomes another kind of post.
+	 */
+	public function test_should_filter_markup_of_revision_turned_into_post() {
+		$post_id     = $this->create_trusted_post( self::HTML_BLOCK, array( 'post_author' => self::$users['administrator'] ) );
+		$revision_id = _wp_put_post_revision( get_post( $post_id ) );
+
+		$saved = $this->update_as(
+			'author',
+			$revision_id,
+			array(
+				'post_type'    => 'post',
+				'post_parent'  => 0,
+				'post_author'  => self::$users['author'],
+				'post_content' => self::HTML_BLOCK,
+			)
+		);
+
+		$this->assertSame( 'post', get_post_type( $revision_id ), 'The revision should be a post now.' );
+		$this->assertStringNotContainsString( '<script>', $saved, 'The markup should be filtered.' );
+	}
 }

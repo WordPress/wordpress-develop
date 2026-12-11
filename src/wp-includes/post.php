@@ -4943,8 +4943,11 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 	if ( is_array( $unsanitized_postarr ) && isset( $unsanitized_postarr['post_content'] ) ) {
 		$trusted_post = $post_before;
 
-		if ( 'revision' === $post_type && ! empty( $postarr['post_parent'] ) ) {
-			$trusted_post = get_post( $postarr['post_parent'] );
+		if ( 'revision' === $post_type ) {
+			$trusted_post = empty( $postarr['post_parent'] ) ? null : get_post( $postarr['post_parent'] );
+		} elseif ( $post_before && 'revision' === $post_before->post_type ) {
+			// A revision that becomes another kind of post can't keep markup from the post it belonged to.
+			$trusted_post = null;
 		}
 
 		if ( $trusted_post ) {
