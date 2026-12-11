@@ -126,7 +126,7 @@ class WP_User {
 	 * `add_role()`, `remove_role()`, and `set_role()`. They can be loaded explicitly
 	 * with `load_capabilities()`.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 * @var bool
 	 */
 	private $short_init = false;
@@ -190,7 +190,7 @@ class WP_User {
 	 * Sets up object properties, including capabilities.
 	 *
 	 * @since 3.3.0
-	 * @since 7.2.0 Added the `$short_init` parameter.
+	 * @since 7.3.0 Added the `$short_init` parameter.
 	 *
 	 * @param object $data       User DB row object.
 	 * @param int    $site_id    Optional. The site ID to initialize for.
@@ -899,7 +899,7 @@ class WP_User {
 	 * Sets the site to operate on. Defaults to the current site.
 	 *
 	 * @since 4.9.0
-	 * @since 7.2.0 Capability and role data is no longer loaded here if this instance was
+	 * @since 7.3.0 Capability and role data is no longer loaded here if this instance was
 	 *              constructed with `$short_init`; it is loaded on demand instead.
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
@@ -959,7 +959,7 @@ class WP_User {
 	 * Loads capability and role data if this instance was constructed with `$short_init`
 	 * and the data has not been loaded yet.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 */
 	private function load_capability_data() {
 		if ( ! $this->short_init ) {
@@ -975,7 +975,7 @@ class WP_User {
 	 * Capability data is loaded on demand for instances constructed with `$short_init`.
 	 * This method forces it to load immediately, and can also be used to reload it.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 */
 	public function load_capabilities() {
 		// Must be set before get_role_caps(), which calls load_capability_data().
