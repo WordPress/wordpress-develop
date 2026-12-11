@@ -134,43 +134,6 @@ class Tests_Multisite_wpmuActivateSignup extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 38474
-	 */
-	public function test_activate_signup_rejects_expired_key() {
-		$data = $this->signup_user( 'tuser38474e', 'tuser38474e@example.com' );
-
-		add_filter(
-			'activate_signup_expiration',
-			static function () {
-				return -1;
-			}
-		);
-		$result = wpmu_activate_signup( $data['key'] );
-		remove_all_filters( 'activate_signup_expiration' );
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'expired_key', $result->get_error_code() );
-	}
-
-	/**
-	 * @ticket 38474
-	 */
-	public function test_activate_signup_expiration_filter_is_applied() {
-		$data          = $this->signup_user( 'tuser38474f', 'tuser38474f@example.com' );
-		$filter_called = false;
-		$filter        = static function ( $duration ) use ( &$filter_called ) {
-			$filter_called = true;
-			return $duration;
-		};
-
-		add_filter( 'activate_signup_expiration', $filter );
-		wpmu_activate_signup( $data['key'] );
-		remove_filter( 'activate_signup_expiration', $filter );
-
-		$this->assertTrue( $filter_called );
-	}
-
-	/**
-	 * @ticket 38474
 	 *
 	 * @covers ::wpmu_signup_user_notification
 	 */
@@ -188,35 +151,6 @@ class Tests_Multisite_wpmuActivateSignup extends WP_UnitTestCase {
 		remove_filter( 'wp_mail', $capture );
 
 		$this->assertStringContainsString( 'wp-activate.php?key=', $captured );
-	}
-
-	/**
-	 * A legacy plain-text key registered before the expiration window must be rejected.
-	 *
-	 * @ticket 38474
-	 */
-	public function test_activate_signup_rejects_expired_legacy_key() {
-		global $wpdb;
-
-		$plain_key = 'aaaabbbbccccdddd';
-		$wpdb->insert(
-			$wpdb->signups,
-			array(
-				'domain'         => '',
-				'path'           => '',
-				'title'          => '',
-				'user_login'     => 'legacyuser38474c',
-				'user_email'     => 'legacy38474c@example.com',
-				'registered'     => gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS - 1 ),
-				'activation_key' => $plain_key,
-				'meta'           => serialize( array() ),
-			)
-		);
-
-		$result = wpmu_activate_signup( $plain_key );
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'expired_key', $result->get_error_code() );
 	}
 
 	/**

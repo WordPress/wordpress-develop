@@ -1346,28 +1346,6 @@ function wpmu_activate_signup(
 		return new WP_Error( 'invalid_key', __( 'Invalid activation key.' ) );
 	}
 
-	/**
-	 * Filters the expiration time of signup activation keys.
-	 *
-	 * @since 7.1.0
-	 *
-	 * @param int $expiration_duration The expiration time in seconds.
-	 */
-	$expiration_duration = apply_filters( 'activate_signup_expiration', DAY_IN_SECONDS );
-
-	/*
-	 * For hmac_sha256 keys, use the timestamp from the cryptographically bound payload —
-	 * it cannot be extended by modifying the database. md5 keys have no embedded timestamp,
-	 * so fall back to the `registered` column.
-	 */
-	$issued_at = 'hmac_sha256' === $resolved['format']
-		? $resolved['timestamp']
-		: (int) mysql2date( 'U', $signup->registered );
-
-	if ( time() > ( $issued_at + $expiration_duration ) ) {
-		return new WP_Error( 'expired_key', __( 'Invalid key' ) );
-	}
-
 	if ( $signup->active ) {
 		if ( empty( $signup->domain ) ) {
 			return new WP_Error( 'already_active', __( 'The user is already active.' ), $signup );
