@@ -57,6 +57,15 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Removes the cached Site Health results, which an object cache keeps between tests.
+	 */
+	public function tear_down(): void {
+		delete_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT );
+
+		parent::tear_down();
+	}
+
+	/**
 	 * Tests that core does not register an uncategorized fallback category.
 	 *
 	 * @ticket 65569
@@ -311,6 +320,7 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'php_version', $ability_data );
 		$this->assertArrayHasKey( 'db_server_info', $ability_data );
 		$this->assertArrayHasKey( 'wp_version', $ability_data );
+		$this->assertArrayHasKey( 'site_health', $ability_data );
 		$this->assertSame( $environment, $ability_data['environment'] );
 	}
 
@@ -391,7 +401,7 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'fields', $input_schema['properties'] );
 		$this->assertSame( 'array', $input_schema['properties']['fields']['type'] );
 
-		$expected_fields = array( 'environment', 'php_version', 'db_server_info', 'wp_version' );
+		$expected_fields = array( 'environment', 'php_version', 'db_server_info', 'wp_version', 'site_health' );
 
 		$this->assertSame( $expected_fields, $input_schema['properties']['fields']['items']['enum'] );
 		$this->assertSame( $expected_fields, array_keys( $output_schema['properties'] ) );
@@ -448,6 +458,299 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
+	}
+
+	/**
+	 * Tests that the Site Health summary is unknown when no test results are cached.
+	 *
+	 * @ticket 65232
+	 */
+	public function test_core_get_environment_info_site_health_is_unknown_without_cache(): void {
+		$this->assertSame(
+			array(
+				'status'       => 'unknown',
+				'counts'       => array(
+					'good'        => 0,
+					'recommended' => 0,
+					'critical'    => 0,
+				),
+				'issues'       => array(),
+				'truncated'    => false,
+				'last_checked' => null,
+			),
+			$this->get_site_health_summary()
+		);
+	}
+
+	/**
+	 * Tests that the Site Health summary is good when all cached tests passed.
+	 *
+	 * @ticket 65232
+	 */
+	public function test_core_get_environment_info_site_health_is_good_when_all_tests_pass(): void {
+		$now = time();
+		$this->set_site_status_cache(
+			array(
+				'wordpress_version' => array(
+					'status'    => 'good',
+					'timestamp' => $now,
+				),
+				'php_version'       => array(
+					'status'    => 'good',
+					'timestamp' => $now,
+				),
+			),
+			$now
+		);
+
+		$summary = $this->get_site_health_summary();
+
+		$this->assertSame( 'good', $summary['status'] );
+		$this->assertSame(
+			array(
+				'good'        => 2,
+				'recommended' => 0,
+				'critical'    => 0,
+			),
+			$summary['counts']
+		);
+		$this->assertSame( array(), $summary['issues'] );
+		$this->assertFalse( $summary['truncated'] );
+		$this->assertSame( gmdate( 'c', $now ), $summary['last_checked'] );
+	}
+
+	/**
+	 * Tests that the Site Health summary lists the cached issues with the labels of the registered tests.
+	 *
+	 * @ticket 65232
+	 */
+	public function test_core_get_environment_info_site_health_lists_cached_issues(): void {
+		$now = time();
+		$this->set_site_status_cache(
+			array(
+				'php_version'       => array(
+					'status'    => 'recommended',
+					'timestamp' => $now - 300,
+				),
+				'https_status'      => array(
+					'status'    => 'critical',
+					'timestamp' => $now - 200,
+				),
+				'is_in_debug_mode'  => array(
+					'status'    => 'recommended',
+					'timestamp' => $now - 100,
+				),
+				'wordpress_version' => array(
+					'status'    => 'good',
+					'timestamp' => $now,
+				),
+			),
+			$now
+		);
+
+		$this->assertSame(
+			array(
+				'status'       => 'critical',
+				'counts'       => array(
+					'good'        => 1,
+					'recommended' => 2,
+					'critical'    => 1,
+				),
+				'issues'       => array(
+					array(
+						'test'         => 'https_status',
+						'label'        => 'HTTPS status',
+						'severity'     => 'critical',
+						'last_checked' => gmdate( 'c', $now - 200 ),
+					),
+					// The cached identifier of this direct test is its method name, not its key (`debug_enabled`).
+					array(
+						'test'         => 'is_in_debug_mode',
+						'label'        => 'Debugging enabled',
+						'severity'     => 'recommended',
+						'last_checked' => gmdate( 'c', $now - 100 ),
+					),
+					array(
+						'test'         => 'php_version',
+						'label'        => 'PHP Version',
+						'severity'     => 'recommended',
+						'last_checked' => gmdate( 'c', $now - 300 ),
+					),
+				),
+				'truncated'    => false,
+				'last_checked' => gmdate( 'c', $now ),
+			),
+			$this->get_site_health_summary()
+		);
+	}
+
+	/**
+	 * Tests that the Site Health summary reports the counts of a cache that has no test results yet.
+	 *
+	 * @ticket 65232
+	 */
+	public function test_core_get_environment_info_site_health_reports_counts_only_cache(): void {
+		set_transient(
+			WP_Site_Health::STATUS_RESULT_TRANSIENT,
+			wp_json_encode(
+				array(
+					'good'        => 5,
+					'recommended' => 1,
+					'critical'    => 1,
+				)
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'status'       => 'critical',
+				'counts'       => array(
+					'good'        => 5,
+					'recommended' => 1,
+					'critical'    => 1,
+				),
+				'issues'       => array(),
+				'truncated'    => false,
+				'last_checked' => null,
+			),
+			$this->get_site_health_summary()
+		);
+	}
+
+	/**
+	 * Tests that the Site Health summary lists at most ten issues, while the counts cover all of them.
+	 *
+	 * @ticket 65232
+	 */
+	public function test_core_get_environment_info_site_health_limits_issues(): void {
+		$now     = time();
+		$results = array();
+		for ( $i = 1; $i <= 12; $i++ ) {
+			$results[ "plugin_test_{$i}" ] = array(
+				'status'    => 'recommended',
+				'timestamp' => $now - $i,
+			);
+		}
+		$this->set_site_status_cache( $results, $now );
+
+		$summary = $this->get_site_health_summary();
+
+		$this->assertSame( 12, $summary['counts']['recommended'] );
+		$this->assertCount( 10, $summary['issues'] );
+		$this->assertTrue( $summary['truncated'] );
+		$this->assertSame( 'plugin_test_1', $summary['issues'][0]['test'] );
+		$this->assertSame( 'plugin_test_10', $summary['issues'][9]['test'] );
+		// A test that is not registered keeps its identifier as the label.
+		$this->assertSame( 'plugin_test_1', $summary['issues'][0]['label'] );
+	}
+
+	/**
+	 * Tests that the Site Health summary reads the registered tests without running them.
+	 *
+	 * @ticket 65232
+	 */
+	public function test_core_get_environment_info_site_health_does_not_run_tests(): void {
+		$now = time();
+		$this->set_site_status_cache(
+			array(
+				'plugin_probe' => array(
+					'status'    => 'critical',
+					'timestamp' => $now,
+				),
+			),
+			$now
+		);
+
+		$test_runs = 0;
+		add_filter(
+			'site_status_tests',
+			static function ( array $tests ) use ( &$test_runs ): array {
+				$tests['direct']['plugin_probe'] = array(
+					'label' => 'Plugin probe',
+					'test'  => static function () use ( &$test_runs ): array {
+						++$test_runs;
+						return array();
+					},
+				);
+				return $tests;
+			}
+		);
+		$result_filter = new MockAction();
+		add_filter( 'site_status_test_result', array( $result_filter, 'filter' ) );
+
+		$summary = $this->get_site_health_summary();
+
+		$this->assertSame( 'Plugin probe', $summary['issues'][0]['label'], 'The label should come from the registered test.' );
+		$this->assertSame( 0, $test_runs, 'No test should run.' );
+		$this->assertSame( 0, $result_filter->get_call_count(), 'No test result should be filtered.' );
+	}
+
+	/**
+	 * Tests that the registered tests are not read when the Site Health summary is not requested.
+	 *
+	 * @ticket 65232
+	 */
+	public function test_core_get_environment_info_skips_site_health_when_not_requested(): void {
+		$now = time();
+		$this->set_site_status_cache(
+			array(
+				'php_version' => array(
+					'status'    => 'recommended',
+					'timestamp' => $now,
+				),
+			),
+			$now
+		);
+		$tests_filter = new MockAction();
+		add_filter( 'site_status_tests', array( $tests_filter, 'filter' ) );
+
+		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$user     = wp_set_current_user( $admin_id );
+		$user->add_cap( 'view_site_health_checks' );
+
+		$result = wp_get_ability( 'core/get-environment-info' )->execute( array( 'fields' => array( 'php_version' ) ) );
+
+		$this->assertSame( array( 'php_version' ), array_keys( $result ) );
+		$this->assertSame( 0, $tests_filter->get_call_count() );
+	}
+
+	/**
+	 * Executes the `core/get-environment-info` ability for its Site Health summary.
+	 *
+	 * @return array The Site Health summary.
+	 */
+	private function get_site_health_summary(): array {
+		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$user     = wp_set_current_user( $admin_id );
+		$user->add_cap( 'view_site_health_checks' );
+
+		$result = wp_get_ability( 'core/get-environment-info' )->execute( array( 'fields' => array( 'site_health' ) ) );
+
+		$this->assertIsArray( $result );
+		$this->assertSame( array( 'site_health' ), array_keys( $result ) );
+
+		return $result['site_health'];
+	}
+
+	/**
+	 * Stores Site Health test results in the cache, with the given check times.
+	 *
+	 * @param array<string, array{status: string, timestamp: int}> $results   Cached results keyed by test identifier.
+	 * @param int                                                  $timestamp Time of the last cache update.
+	 */
+	private function set_site_status_cache( array $results, int $timestamp ): void {
+		set_transient(
+			WP_Site_Health::STATUS_RESULT_TRANSIENT,
+			wp_json_encode(
+				array(
+					'good'        => 0,
+					'recommended' => 0,
+					'critical'    => 0,
+					'results'     => $results,
+					'timestamp'   => $timestamp,
+				)
+			)
+		);
 	}
 
 	/**
