@@ -1115,7 +1115,7 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{int}>
+	 * @return array<string, array{0: int}>
 	 */
 	public static function data_page_too_large_for_an_integer_offset(): array {
 		return array(
