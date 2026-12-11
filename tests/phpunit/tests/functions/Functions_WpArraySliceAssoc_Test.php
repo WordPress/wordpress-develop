@@ -9,7 +9,7 @@
  *
  * @covers ::wp_array_slice_assoc
  */
-class Tests_Functions_wpArraySliceAssoc extends WP_UnitTestCase {
+class Functions_WpArraySliceAssoc_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests wp_array_slice_assoc().

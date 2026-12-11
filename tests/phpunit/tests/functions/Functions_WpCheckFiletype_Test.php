@@ -8,7 +8,7 @@
  *
  * @covers ::wp_check_filetype
  */
-class Tests_Functions_WpCheckFiletype extends WP_UnitTestCase {
+class Functions_WpCheckFiletype_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that wp_check_filetype() returns the correct extension and MIME type.

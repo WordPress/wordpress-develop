@@ -8,7 +8,7 @@
  *
  * @covers ::register_uninstall_hook
  */
-class Tests_Functions_RegisterUninstallHook extends WP_UnitTestCase {
+class Functions_RegisterUninstallHook_Test extends WP_UnitTestCase {
 
 	/**
 	 * Number of times the uninstall_plugins option was saved.

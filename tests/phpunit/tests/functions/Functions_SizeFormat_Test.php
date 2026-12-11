@@ -11,7 +11,7 @@
  *
  * @covers ::size_format
  */
-class Tests_Functions_SizeFormat extends WP_UnitTestCase {
+class Functions_SizeFormat_Test extends WP_UnitTestCase {
 
 	/**
 	 * Data provider.

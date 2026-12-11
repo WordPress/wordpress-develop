@@ -5,7 +5,7 @@
  *
  * @covers ::_wp_check_alternate_file_names
  */
-class Tests_Functions_WpCheckAlternateFileNames extends WP_UnitTestCase {
+class Functions_WpCheckAlternateFileNames_Test extends WP_UnitTestCase {
 
 	/**
 	 * @dataProvider data_wp_check_alternate_file_names

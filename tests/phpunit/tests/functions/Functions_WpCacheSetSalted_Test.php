@@ -5,7 +5,7 @@
  *
  * @covers ::wp_cache_set_salted
  */
-class Tests_Functions_wpCacheSetSalted extends WP_UnitTestCase {
+class Functions_WpCacheSetSalted_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test that wp_cache_set_salted sets the data correctly.

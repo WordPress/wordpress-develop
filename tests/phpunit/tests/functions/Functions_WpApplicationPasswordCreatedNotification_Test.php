@@ -8,7 +8,7 @@
  *
  * @covers ::wp_application_password_created_notification
  */
-class Tests_Functions_wpApplicationPasswordCreatedNotification extends WP_UnitTestCase {
+class Functions_WpApplicationPasswordCreatedNotification_Test extends WP_UnitTestCase {
 
 	/**
 	 * Test user.

@@ -7,7 +7,7 @@
  *
  * @covers ::wp_check_jsonp_callback
  */
-class Tests_Functions_WpCheckJsonpCallback extends WP_UnitTestCase {
+class Functions_WpCheckJsonpCallback_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests valid JSONP callback names.

@@ -9,7 +9,7 @@
  *
  * @covers ::_wp_array_set
  */
-class Tests_Functions_wpArraySet extends WP_UnitTestCase {
+class Functions_WpArraySet_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests _wp_array_set() with invalid parameters.

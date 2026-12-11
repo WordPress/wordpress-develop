@@ -8,7 +8,7 @@
  *
  * @covers ::wp_cache_set_salted
  */
-class Tests_Functions_wpCacheSetMultipleSalted extends WP_UnitTestCase {
+class Functions_WpCacheSetMultipleSalted_Test extends WP_UnitTestCase {
 	/**
 	 * Test that wp_cache_set_multiple_salted sets multiple query data correctly.
 	 *
