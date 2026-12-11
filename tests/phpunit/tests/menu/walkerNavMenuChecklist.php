@@ -462,4 +462,83 @@ class Tests_Menu_Walker_Nav_Menu_Checklist extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Meta Label Should Be Ignored', $output, 'Postmeta named label should not override the menu item title.' );
 		$this->assertStringNotContainsString( 'add-to-top', $output, 'Postmeta named front_or_home should not add the add-to-top class.' );
 	}
+
+	/**
+	 * Tests that start_el() does not trigger postmeta queries for page items or a
+	 * front page WP_Post with front_or_home set, while still outputting add-to-top
+	 * and page post states.
+	 *
+	 * @ticket 66834
+	 *
+	 * @covers ::start_el
+	 */
+	public function test_start_el_does_not_query_postmeta_for_page_and_front_page_items() {
+		$front_page_id   = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'post_title'  => 'Home Page',
+			)
+		);
+		$regular_page_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'post_title'  => 'About Page',
+			)
+		);
+
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $front_page_id );
+
+		wp_cache_delete( $front_page_id, 'post_meta' );
+		wp_cache_delete( $regular_page_id, 'post_meta' );
+
+		$query = new WP_Query(
+			array(
+				'post__in'               => array( $front_page_id, $regular_page_id ),
+				'post_type'              => 'page',
+				'update_post_term_cache' => false,
+				'update_post_meta_cache' => false,
+			)
+		);
+
+		$menu_items = array_map( 'wp_setup_nav_menu_item', $query->posts );
+		foreach ( $menu_items as $menu_item ) {
+			if ( (int) $menu_item->ID === $front_page_id ) {
+				$menu_item->front_or_home = true;
+			}
+		}
+
+		$walker         = new Walker_Nav_Menu_Checklist();
+		$queries_before = get_num_queries();
+		$output         = '';
+
+		foreach ( $menu_items as $menu_item ) {
+			$walker->start_el( $output, $menu_item );
+		}
+
+		$queries_after = get_num_queries();
+
+		$this->assertSame(
+			$queries_before,
+			$queries_after,
+			'Walker_Nav_Menu_Checklist::start_el() should not run postmeta queries for page or front page WP_Post items.'
+		);
+		$this->assertStringContainsString(
+			'menu-item-checkbox add-to-top',
+			$output,
+			'Front page WP_Post with front_or_home = true should still receive the add-to-top class.'
+		);
+		$this->assertStringContainsString(
+			'Home Page &mdash; <span class=\'post-state\'>Front Page</span>',
+			$output,
+			'Page post state should still be appended for the front page item.'
+		);
+		$this->assertStringContainsString(
+			'About Page</label>',
+			$output,
+			'Regular page item title should be rendered.'
+		);
+	}
 }
