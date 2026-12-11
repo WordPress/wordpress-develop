@@ -603,8 +603,8 @@ final class WP_Abilities_Users {
 		}
 
 		// check_attributes() refuses a username or an email address that is not a string.
-		$username = is_string( $data['username'] ) ? $data['username'] : '';
-		$email    = is_string( $data['email'] ) ? $data['email'] : '';
+		$username = is_string( $data['username'] ?? null ) ? $data['username'] : '';
+		$email    = is_string( $data['email'] ?? null ) ? $data['email'] : '';
 		$password = wp_generate_password( 24 );
 		$profile  = $this->get_profile_userdata( $data );
 
@@ -694,18 +694,6 @@ final class WP_Abilities_Users {
 		$keys       = array_keys( $data );
 		$attributes = array_merge( array( 'email', 'roles' ), array_keys( self::PROFILE_ATTRIBUTES ) );
 		$sent       = array_values( array_intersect( $keys, $attributes ) );
-
-		$error = empty( $sent ) ? $this->get_validation_error(
-			'data',
-			array(),
-			array(
-				'type'          => 'object',
-				'minProperties' => 1,
-			)
-		) : null;
-		if ( $error ) {
-			return $error;
-		}
 
 		$roles = null;
 		if ( array_key_exists( 'roles', $data ) ) {
@@ -865,18 +853,6 @@ final class WP_Abilities_Users {
 	 * @return string[]|WP_Error The roles, or a WP_Error for the first role that does not exist.
 	 */
 	private function check_roles( $roles, ?WP_User $target ) {
-		$error = $this->get_validation_error(
-			'data[roles]',
-			$roles,
-			array(
-				'type'     => 'array',
-				'minItems' => $target ? 0 : 1,
-			)
-		);
-		if ( $error ) {
-			return $error;
-		}
-
 		/*
 		 * Intentionally strict: nobody removes all of their own roles, network administrators
 		 * included, as on the Users screen.
@@ -927,20 +903,7 @@ final class WP_Abilities_Users {
 		$properties = $this->get_user_data_properties( null === $target );
 
 		if ( ! $target ) {
-			$error = $this->get_validation_error(
-				'data[username]',
-				$data,
-				array(
-					'type'     => 'object',
-					'required' => array( 'username' ),
-				),
-				'data'
-			);
-			if ( $error ) {
-				return $error;
-			}
-
-			$username = $data['username'];
+			$username = $data['username'] ?? null;
 
 			/*
 			 * Intentionally strict: a username that strict sanitizing would change is refused,
@@ -959,42 +922,19 @@ final class WP_Abilities_Users {
 				return $this->invalid_attribute_error( 'data[username]', __( 'Sorry, that username is not allowed.' ) );
 			}
 
-			if ( mb_strlen( $username ) > 60 ) {
-				return $this->invalid_attribute_error( 'data[username]', __( 'Username may not be longer than 60 characters.' ) );
-			}
-
 			if ( username_exists( $username ) ) {
 				return $this->invalid_attribute_error( 'data[username]', __( 'Sorry, that username already exists!' ), 'user_exists' );
-			}
-
-			$error = $this->get_validation_error(
-				'data[email]',
-				$data,
-				array(
-					'type'     => 'object',
-					'required' => array( 'email' ),
-				),
-				'data'
-			);
-			if ( $error ) {
-				return $error;
 			}
 		}
 
 		if ( array_key_exists( 'email', $data ) ) {
-			// Intentionally strict: the address is refused past the column size rather than cut short.
-			$error = $this->get_validation_error( 'data[email]', $data['email'], $properties['email'] );
-			if ( $error ) {
-				return $error;
-			}
-
 			/*
-			 * Intentionally strict: an address that the save would store differently from the
-			 * address sent is refused, rather than stored changed. The `pre_user_email` filter
-			 * runs here and again in the save.
+			 * Intentionally strict: an address that wp_insert_user() would store differently from
+			 * the address sent is refused, rather than stored changed. The `pre_user_email` filter
+			 * runs here and again in wp_insert_user().
 			 */
 			/** This filter is documented in wp-includes/user.php */
-			if ( wp_unslash( apply_filters( 'pre_user_email', wp_slash( $data['email'] ) ) ) !== $data['email'] ) {
+			if ( ! is_string( $data['email'] ) || wp_unslash( apply_filters( 'pre_user_email', wp_slash( $data['email'] ) ) ) !== $data['email'] ) {
 				return $this->invalid_attribute_error( 'data[email]', __( 'Invalid email address.' ) );
 			}
 
@@ -1064,6 +1004,7 @@ final class WP_Abilities_Users {
 		}
 
 		if ( array_key_exists( 'locale', $data ) ) {
+			// The locales are read again here, since a language can be removed after the schema was built.
 			$error = $this->get_validation_error( 'data[locale]', $data['locale'], $properties['locale'] );
 			if ( $error ) {
 				return $error;
@@ -1917,20 +1858,18 @@ final class WP_Abilities_Users {
 	/**
 	 * Validates a value against a schema, and builds the error for it when it fails.
 	 *
-	 * Used for the checks the input schema also makes, since a filter can skip schema
-	 * validation, and for checks on a computed value, such as its length after sanitizing,
-	 * so the error has a schema validation message.
+	 * Used for the checks that the input schema cannot make, such as the length of a value
+	 * after sanitizing, so that the error has a schema validation message.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param string               $param  The input path the error is reported for.
 	 * @param mixed                $value  The value to validate.
 	 * @param array<string, mixed> $schema The schema to validate the value against.
-	 * @param string               $path   Optional. The path the message names. Default the input path.
 	 * @return WP_Error|null The error, or null when the value is valid.
 	 */
-	private function get_validation_error( string $param, $value, array $schema, string $path = '' ): ?WP_Error {
-		$result = rest_validate_value_from_schema( $value, $schema, '' === $path ? $param : $path );
+	private function get_validation_error( string $param, $value, array $schema ): ?WP_Error {
+		$result = rest_validate_value_from_schema( $value, $schema, $param );
 
 		return is_wp_error( $result ) ? $this->invalid_attribute_error( $param, $result->get_error_message() ) : null;
 	}
