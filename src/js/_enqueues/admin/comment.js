@@ -136,6 +136,40 @@ jQuery( function($) {
 	});
 
 	/**
+	 * Disables the pending comments in the parent dropdown while the Approved status is selected.
+	 *
+	 * An approved comment cannot be a reply to a pending comment. If a pending comment was
+	 * already chosen as the new parent, the previous parent is restored.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return {void}
+	 */
+	function updatePendingParentOptions() {
+		var $parent = $( '#comment_parent' ),
+			isApproved = '1' === $( 'input[name="comment_status"]:checked' ).val(),
+			originalParent = $( '#hidden_comment_parent' ).val(),
+			$pendingOptions = $parent.find( 'option[data-pending]' );
+
+		if ( ! $pendingOptions.length ) {
+			return;
+		}
+
+		$pendingOptions.each( function() {
+			// The current parent stays available, since it is only validated when it changes.
+			$( this ).prop( 'disabled', isApproved && $( this ).val() !== originalParent );
+		} );
+
+		if ( isApproved && $parent.find( 'option:selected' ).prop( 'disabled' ) ) {
+			$parent.val( originalParent );
+			$commentparentdisplay.html( originalcommentparentdisplay );
+		}
+	}
+
+	$( 'input[name="comment_status"]' ).on( 'change', updatePendingParentOptions );
+	updatePendingParentOptions();
+
+	/**
 	 * Updates the parent comment display when the ok button is clicked.
 	 *
 	 * @since 7.1.0
