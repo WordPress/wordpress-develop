@@ -96,9 +96,9 @@ final class WP_Abilities_Users {
 	);
 
 	/**
-	 * The user data key each profile attribute of the write abilities is saved as.
+	 * The user data key that wp_insert_user() and wp_update_user() take for each profile attribute.
 	 *
-	 * The username and the email are not listed: they are passed to the saves separately.
+	 * The username and the email are not listed, since they are passed separately.
 	 *
 	 * @since 7.3.0
 	 * @var array<string, string>
@@ -306,8 +306,8 @@ final class WP_Abilities_Users {
 	/**
 	 * Permission callback for the `core/user-create` ability.
 	 *
-	 * Runs after the `create_users` check of `required_capabilities`, and checks that the
-	 * caller may give the new user the sent roles, see {@see self::can_assign_roles()}.
+	 * Runs after the `create_users` check of `required_capabilities`. The caller must also be
+	 * able to assign every role, see {@see self::can_assign_roles()}.
 	 *
 	 * @since 7.3.0
 	 *
@@ -388,18 +388,17 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Checks whether the current user may give the roles to a user.
+	 * Checks whether the current user can assign the roles to a user.
 	 *
-	 * Every role must be one the caller may edit, see get_editable_roles(). Users who change
-	 * their own roles must keep the right to edit users, unless they manage the network. A
-	 * role that is not registered is let through, so that the execute callback reports it as
-	 * invalid.
+	 * Every role must be in get_editable_roles(). A user who changes their own roles must
+	 * keep a role that can edit users, unless they manage the network. A role that is not
+	 * registered passes, so that the execute callback reports it as invalid.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed        $roles  The raw `roles` input.
+	 * @param mixed        $roles  The `roles` input, which is not prepared yet.
 	 * @param WP_User|null $target The user to update, or null on create.
-	 * @return bool True if the caller may give every role, false otherwise.
+	 * @return bool True if the caller can assign every role, false otherwise.
 	 */
 	private function can_assign_roles( $roles, ?WP_User $target ): bool {
 		if ( ! is_array( $roles ) ) {
@@ -652,7 +651,7 @@ final class WP_Abilities_Users {
 				'user_pass'  => $password,
 			) + $profile;
 
-			// The roles are set after the save, so the user never holds the default role.
+			// The roles are assigned after wp_insert_user(), so the user never holds the default role.
 			if ( null !== $roles ) {
 				$userdata['role'] = '';
 			}
@@ -708,7 +707,7 @@ final class WP_Abilities_Users {
 			return $error;
 		}
 
-		// The save never receives a role or a username.
+		// wp_update_user() never receives a role or a username.
 		$userdata = $this->get_profile_userdata( $data );
 		if ( array_key_exists( 'email', $data ) ) {
 			$userdata['user_email'] = wp_slash( $data['email'] );
@@ -774,7 +773,7 @@ final class WP_Abilities_Users {
 			);
 		}
 
-		// Only a `reassign` sent as null reassigns nothing. Every other value must name a user.
+		// Only a `reassign` of null reassigns no content. Every other value must be a valid user ID.
 		$reassign = $input['reassign'] ?? null;
 		if ( null !== $reassign || ! array_key_exists( 'reassign', $input ) ) {
 			$reassign_user = is_int( $reassign ) && $reassign >= 1 ? get_userdata( $reassign ) : false;
@@ -790,7 +789,7 @@ final class WP_Abilities_Users {
 			$reassign = $reassign_user->ID;
 		}
 
-		// The stored state decides the outcome, not the return value of the deletion.
+		// The outcome is read from the database, not from the return value of the deletion.
 		if ( is_multisite() ) {
 			remove_user_from_blog( $target->ID, get_current_blog_id(), $reassign ?? 0 );
 
@@ -819,7 +818,7 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Looks up the user that `where.id` names.
+	 * Looks up the user to update or delete.
 	 *
 	 * The ID is parsed as the integer schema reads it. On multisite, a user who is not a
 	 * member of the current site is not returned, for every caller, so it cannot be told
@@ -828,7 +827,7 @@ final class WP_Abilities_Users {
 	 * @since 7.3.0
 	 *
 	 * @param mixed $id The `where.id` input, which is not prepared in the permission callbacks.
-	 * @return WP_User|null The user, or null when the ID is invalid or names no member of the current site.
+	 * @return WP_User|null The user, or null when the ID is invalid or the user is not a member of the current site.
 	 */
 	private function get_target_user( $id ): ?WP_User {
 		$id   = $this->parse_filter_int( $id, 1 );
@@ -840,11 +839,11 @@ final class WP_Abilities_Users {
 	/**
 	 * Checks the roles to assign.
 	 *
-	 * Runs for each role in list order, whatever the input schema allowed, since a role
-	 * can be unregistered after the schema was built. Whether the caller may give the roles
-	 * is checked by the permission callbacks, see {@see self::can_assign_roles()}.
+	 * Checks each role in list order, since a role can be unregistered after the input
+	 * schema was built. Whether the caller can assign the roles is checked by the permission
+	 * callbacks, see {@see self::can_assign_roles()}.
 	 *
-	 * An empty list is taken on update only, where it removes every role of the user.
+	 * On update, an empty list removes every role of the user.
 	 *
 	 * @since 7.3.0
 	 *
@@ -884,14 +883,13 @@ final class WP_Abilities_Users {
 	/**
 	 * Checks the attributes to save, in a fixed order.
 	 *
-	 * The checks that depend on the save's sanitizing compute the value as the save
-	 * does. A value that ends empty, too long or taken is refused here; everything else
-	 * is stored as the save sanitizes it.
+	 * Some checks need the value as wp_insert_user() or wp_update_user() would store it,
+	 * so they sanitize the value the same way first. A value that becomes empty, is too
+	 * long, or is already in use returns an error. Every other value is saved as sanitized.
 	 *
-	 * To compute that value, the checks apply the `pre_user_email`,
-	 * `pre_user_display_name`, `pre_user_nicename` and `pre_user_url` filters, and the save
-	 * applies them again: a filter applied here runs once in the check and once more in
-	 * the save.
+	 * To get that value, the checks apply the `pre_user_email`, `pre_user_display_name`,
+	 * `pre_user_nicename` and `pre_user_url` filters. wp_insert_user() applies them again,
+	 * so each of these filters runs twice.
 	 *
 	 * @since 7.3.0
 	 *
@@ -947,8 +945,8 @@ final class WP_Abilities_Users {
 
 		if ( array_key_exists( 'name', $data ) ) {
 			/*
-			 * Intentionally strict: the name is counted as the save would store it, and refused
-			 * when that is empty or past the column size, rather than saved empty or cut short.
+			 * Intentionally strict: the name is counted as wp_insert_user() would store it, and
+			 * refused when that is empty or past the column size, rather than saved empty or cut short.
 			 */
 			/** This filter is documented in wp-includes/user.php */
 			$name  = wp_unslash( apply_filters( 'pre_user_display_name', wp_slash( $data['name'] ) ) );
@@ -968,9 +966,9 @@ final class WP_Abilities_Users {
 
 		if ( array_key_exists( 'slug', $data ) ) {
 			/*
-			 * The slug is cleaned with sanitize_title() first, and the save receives that cleaned
-			 * value, so a character such as a slash is saved as a hyphen rather than removed.
-			 * The checks run on what the save stores from the cleaned value.
+			 * The slug is cleaned with sanitize_title() first, and wp_insert_user() receives that
+			 * cleaned value, so a character such as a slash is saved as a hyphen rather than removed.
+			 * The checks run on what wp_insert_user() stores from the cleaned value.
 			 */
 			/** This filter is documented in wp-includes/user.php */
 			$slug = (string) apply_filters( 'pre_user_nicename', sanitize_title( sanitize_user( wp_slash( sanitize_title( is_string( $data['slug'] ) ? $data['slug'] : '' ) ), true ) ) );
@@ -1015,15 +1013,15 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Builds the user data for a save from the profile attributes, key by key.
+	 * Builds the user data for wp_insert_user() or wp_update_user() from the profile attributes.
 	 *
-	 * Values are slashed, since the saves expect slashed data. The slug is cleaned with
+	 * Values are slashed, since both functions expect slashed data. The slug is cleaned with
 	 * sanitize_title() first, the same cleaned value its checks start from.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param array<mixed> $data The `data` input.
-	 * @return array<string, mixed> The user data, keyed as the saves expect.
+	 * @return array<string, mixed> The user data, keyed as wp_insert_user() expects.
 	 */
 	private function get_profile_userdata( array $data ): array {
 		$userdata = array();
@@ -1041,7 +1039,7 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Gives a user exactly the given roles, in the given order.
+	 * Assigns exactly the given roles to a user, in the given order.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1078,7 +1076,7 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Builds the error for an error that a save returned.
+	 * Builds the error to return for an error from wp_insert_user() or wp_update_user().
 	 *
 	 * An error about an attribute that was sent is reported for that attribute. Every
 	 * other error keeps its code, message and data, carries no `params`, and gets status
@@ -1086,7 +1084,7 @@ final class WP_Abilities_Users {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param WP_Error $error The error the save returned.
+	 * @param WP_Error $error The error that wp_insert_user() or wp_update_user() returned.
 	 * @param string[] $sent  The names of the attributes that were sent.
 	 * @return WP_Error The error to return.
 	 */
@@ -1105,7 +1103,7 @@ final class WP_Abilities_Users {
 		$code      = (string) $error->get_error_code();
 		$attribute = $attributes[ $code ] ?? '';
 
-		// Without a slug, the save builds the slug from the username.
+		// Without a slug, wp_insert_user() builds the slug from the username.
 		if ( 'empty_user_nicename' === $code && ! in_array( 'slug', $sent, true ) ) {
 			$attribute = 'username';
 		}
@@ -1125,7 +1123,7 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Returns the locales a user can be given: the site default, `en_US`, and the installed languages.
+	 * Returns the locales that can be assigned to a user: the site default, `en_US`, and the installed languages.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1875,7 +1873,7 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Builds the error for a `where.id` that names no member of the current site.
+	 * Builds the error for a user who does not exist or is not a member of the current site.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1886,7 +1884,7 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Builds the error for a create save that returned no user.
+	 * Builds the error for when wp_insert_user() did not create the user.
 	 *
 	 * @since 7.3.0
 	 *
