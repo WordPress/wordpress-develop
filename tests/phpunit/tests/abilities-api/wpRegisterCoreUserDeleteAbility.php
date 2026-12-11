@@ -135,7 +135,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * @ticket 66720
 	 */
 	public function test_registers_the_ability(): void {
-		$this->assert_registration( 'Delete User', true, false );
+		$this->assert_registration( 'Delete User', true, true );
 	}
 
 	/**
@@ -155,7 +155,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 			'properties'           => array(
 				'where'     => $this->get_where_schema(),
 				'reassign'  => array(
-					'type'    => array( 'integer', 'null' ),
+					'type'    => array( 'integer', 'boolean', 'null' ),
 					'minimum' => 1,
 				),
 				'permanent' => array( 'type' => 'boolean' ),
@@ -214,14 +214,18 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * are deleted; on multisite, where the user is only removed, they keep their author.
 	 *
 	 * @ticket 66720
+	 *
+	 * @dataProvider data_values_that_reassign_nothing
+	 *
+	 * @param false|string|null $reassign The reassign value.
 	 */
-	public function test_deletes_without_reassigning(): void {
+	public function test_deletes_without_reassigning( $reassign ): void {
 		$target = $this->create_target_with_content( 'uwtnoreassign' );
 
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
-		$this->assertSame( $this->get_success_output(), $this->run_ability( $this->delete_input( $target['user'] ) ), 'The user should be deleted.' );
+		$this->assertSame( $this->get_success_output(), $this->run_ability( $this->delete_input( $target['user'], $reassign ) ), 'The user should be deleted.' );
 		$this->assert_user_gone( $target['user'], 'Deleting without reassigning' );
 
 		if ( is_multisite() ) {
@@ -238,6 +242,19 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 			$this->assertSame( 'trash', $this->get_stored_post( $target['post'] )['status'] ?? null, 'The post should go to the trash.' );
 			$this->assertNull( $this->get_stored_link_owner( $target['link'] ), 'The link should be deleted.' );
 		}
+	}
+
+	/**
+	 * Returns the reassign values that reassign nothing.
+	 *
+	 * @return array<string, array{reassign: false|string|null}> The values.
+	 */
+	public static function data_values_that_reassign_nothing(): array {
+		return array(
+			'null'          => array( null ),
+			'false'         => array( false ),
+			'false as text' => array( 'false' ),
+		);
 	}
 
 	/**
@@ -421,6 +438,8 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$rows = array(
 			'ID of no user'                => array( 'missing', false ),
 			'the user being deleted'       => array( 'target', false ),
+			'true'                         => array( true, false ),
+			'true as text'                 => array( 'true', false ),
 			'zero, validation skipped'     => array( 0, true ),
 			'negative, validation skipped' => array( -1, true ),
 			'absent, validation skipped'   => array( 'absent', true ),
@@ -614,18 +633,14 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		);
 
 		$values = array(
-			'zero'          => 0,
-			'zero as text'  => '0',
-			'empty text'    => '',
-			'negative'      => -1,
-			'fraction'      => 7.5,
-			'text'          => 'abc',
-			'false'         => false,
-			'false as text' => 'false',
-			'true'          => true,
-			'true as text'  => 'true',
-			'null as text'  => 'null',
-			'list'          => array( 1 ),
+			'zero'         => 0,
+			'zero as text' => '0',
+			'empty text'   => '',
+			'negative'     => -1,
+			'fraction'     => 7.5,
+			'text'         => 'abc',
+			'null as text' => 'null',
+			'list'         => array( 1 ),
 		);
 		foreach ( $values as $label => $value ) {
 			$rows[ "reassign {$label}" ] = array(

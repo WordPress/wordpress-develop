@@ -508,8 +508,8 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Builds a run request: a POST request carries the input in a JSON body, and other
-	 * requests carry it in the query string.
+	 * Builds a run request: a POST or PUT request carries the input in a JSON body, and
+	 * other requests carry it in the query string.
 	 *
 	 * @param string       $method The HTTP method.
 	 * @param string       $route  The run route.
@@ -520,7 +520,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 		$request = new WP_REST_Request( $method, $route );
 		$params  = array( 'input' => $input );
 
-		if ( 'POST' === $method ) {
+		if ( in_array( $method, array( 'POST', 'PUT' ), true ) ) {
 			$request->set_header( 'Content-Type', 'application/json' );
 			$request->set_body( wp_json_encode( $params ) );
 		} else {
@@ -584,23 +584,23 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A user is deleted through the run route with a POST request that carries the input
-	 * in its body.
+	 * A user is deleted through the run route with a DELETE request that carries the input
+	 * in the query string.
 	 *
 	 * @ticket 66720
 	 */
-	public function test_deletes_a_user_with_a_post_request(): void {
+	public function test_deletes_a_user_with_a_delete_request(): void {
 		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
 		wp_set_current_user( self::$manager_id );
 
 		$response = $this->server->dispatch(
 			$this->write_request(
-				'POST',
+				'DELETE',
 				self::DELETE_ROUTE,
 				array(
-					'where'     => array( 'id' => $user_id ),
-					'reassign'  => null,
-					'permanent' => ! is_multisite(),
+					'where'     => array( 'id' => (string) $user_id ),
+					'reassign'  => 'false',
+					'permanent' => is_multisite() ? 'false' : 'true',
 				)
 			)
 		);
@@ -611,8 +611,8 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each user write ability takes POST requests only: a GET request and a DELETE
-	 * request, with the input in the query string, are refused.
+	 * The create and update abilities take POST requests only, and the delete ability takes
+	 * DELETE and PUT requests only. A request with another method is refused.
 	 *
 	 * @ticket 66720
 	 *
@@ -664,7 +664,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 			'update with GET'    => array( 'GET', self::UPDATE_ROUTE ),
 			'update with DELETE' => array( 'DELETE', self::UPDATE_ROUTE ),
 			'delete with GET'    => array( 'GET', self::DELETE_ROUTE ),
-			'delete with DELETE' => array( 'DELETE', self::DELETE_ROUTE ),
+			'delete with POST'   => array( 'POST', self::DELETE_ROUTE ),
 		);
 	}
 
@@ -719,7 +719,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 			),
 			'delete author'  => array(
 				'where'     => array( 'id' => $user_id ),
-				'reassign'  => null,
+				'reassign'  => false,
 				'permanent' => ! is_multisite(),
 			),
 			'reassign self'  => array(
@@ -729,19 +729,20 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 			),
 			'not permanent'  => array(
 				'where'     => array( 'id' => $user_id ),
-				'reassign'  => null,
+				'reassign'  => false,
 				'permanent' => is_multisite(),
 			),
 			'delete caller'  => array(
 				'where'     => array( 'id' => self::$manager_id ),
-				'reassign'  => null,
+				'reassign'  => false,
 				'permanent' => ! is_multisite(),
 			),
 		);
 
 		wp_set_current_user( $callers[ $caller ] );
 
-		$response = $this->server->dispatch( $this->write_request( 'POST', $route, $inputs[ $input_name ] ) );
+		$method   = self::DELETE_ROUTE === $route ? 'DELETE' : 'POST';
+		$response = $this->server->dispatch( $this->write_request( $method, $route, $inputs[ $input_name ] ) );
 
 		$this->assertSame( $status, $response->get_status(), "The call should be refused with status {$status}." );
 		$this->assertSame( $code, $response->get_data()['code'] ?? null, "The error code should be {$code}." );
@@ -772,20 +773,23 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A POST request carries `reassign` in its JSON body with its type: null and a user
-	 * ID as a string are taken, and `false` as a string is refused without deleting
-	 * anything. The other values are covered by the ability tests.
+	 * A DELETE request carries `reassign` in the query string, where false and a user ID
+	 * are sent as text, and a PUT request carries it in a JSON body, where null can be sent.
+	 * An empty string and true are refused without deleting anything. The other values are
+	 * covered by the ability tests.
 	 *
 	 * @ticket 66720
 	 *
-	 * @dataProvider data_reassign_values_in_the_body
+	 * @dataProvider data_reassign_values_by_method
 	 *
+	 * @param string      $method   The HTTP method.
 	 * @param string|null $reassign The reassign value; `heir as text` stands for the
 	 *                              editor's ID as a string.
 	 * @param string|null $owner    Who owns the post afterwards: `heir`, `nobody` when no
 	 *                              one is reassigned, or null when refused.
+	 * @param string      $code     The expected error code when refused.
 	 */
-	public function test_delete_takes_reassign_from_the_json_body( ?string $reassign, ?string $owner ): void {
+	public function test_delete_takes_reassign_from_the_request( string $method, ?string $reassign, ?string $owner, string $code ): void {
 		$user_id = self::factory()->user->create(
 			array(
 				'role'       => 'author',
@@ -804,15 +808,19 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 			'reassign'  => 'heir as text' === $reassign ? (string) self::$editor_id : $reassign,
 			'permanent' => ! is_multisite(),
 		);
+		if ( 'DELETE' === $method ) {
+			$input['where']['id'] = (string) $user_id;
+			$input['permanent']   = is_multisite() ? 'false' : 'true';
+		}
 
 		wp_set_current_user( self::$manager_id );
 
-		$response = $this->server->dispatch( $this->write_request( 'POST', self::DELETE_ROUTE, $input ) );
+		$response = $this->server->dispatch( $this->write_request( $method, self::DELETE_ROUTE, $input ) );
 		$post     = get_post( $post_id );
 
 		if ( null === $owner ) {
 			$this->assertSame( 400, $response->get_status(), 'The reassign value should be refused.' );
-			$this->assertSame( 'ability_invalid_input', $response->get_data()['code'] ?? null, 'The error code should be ability_invalid_input.' );
+			$this->assertSame( $code, $response->get_data()['code'] ?? null, "The error code should be {$code}." );
 			$this->assertTrue( is_user_member_of_blog( $user_id, get_current_blog_id() ), 'The user should stay.' );
 			$this->assertSame( $user_id, (int) $post->post_author, 'The post should keep its author.' );
 			$this->assertSame( 'publish', $post->post_status, 'The post should stay published.' );
@@ -830,16 +838,18 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns reassign values as a JSON body carries them.
+	 * Returns reassign values as each HTTP method carries them.
 	 *
-	 * @return array<string, array{reassign: string|null, owner: string|null}>
-	 *         The value, and who owns the post afterwards.
+	 * @return array<string, array{method: string, reassign: string|null, owner: string|null, code: string}>
+	 *         The method, the value, who owns the post afterwards, and the error code when refused.
 	 */
-	public static function data_reassign_values_in_the_body(): array {
+	public static function data_reassign_values_by_method(): array {
 		return array(
-			'null'          => array( null, 'nobody' ),
-			'ID as text'    => array( 'heir as text', 'heir' ),
-			'false as text' => array( 'false', null ),
+			'DELETE, false as text' => array( 'DELETE', 'false', 'nobody', '' ),
+			'DELETE, ID as text'    => array( 'DELETE', 'heir as text', 'heir', '' ),
+			'DELETE, empty text'    => array( 'DELETE', '', null, 'ability_invalid_input' ),
+			'DELETE, true as text'  => array( 'DELETE', 'true', null, 'user_invalid_reassign' ),
+			'PUT, null'             => array( 'PUT', null, 'nobody', '' ),
 		);
 	}
 }
