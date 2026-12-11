@@ -8,21 +8,21 @@
  */
 
 /**
- * Class that sanitizes theme.json structures against the schema derived from
- * `WP_Theme_JSON` constants and the registered blocks, elements and style variations.
+ * Removes from a theme.json structure every key and value that the schema does not allow.
  *
- * This class is for internal core usage and is not supposed to be used by extenders (plugins and/or themes).
- * This is a low-level API that may need to do breaking changes.
+ * The schema comes from the `WP_Theme_JSON` constants and the registered blocks,
+ * elements and block style variations.
+ *
+ * This class is for internal core usage. It may change without notice.
  *
  * @since 7.3.0
  * @access private
  */
 class WP_Theme_JSON_Sanitizer {
 	/**
-	 * Diagnostics collected during the current `collect()` call, or null when not collecting.
+	 * Diagnostics recorded during the current `collect()` call. Null when nothing is collecting.
 	 *
-	 * Null is the normal state. Sanitization only records what it drops while a `collect()`
-	 * callback runs, so the ordinary paths do no extra work.
+	 * Null is the normal state. While null, every reporting branch returns at once.
 	 *
 	 * @since 7.3.0
 	 * @var array[]|null
@@ -58,12 +58,12 @@ class WP_Theme_JSON_Sanitizer {
 
 		if ( null !== self::$diagnostics ) {
 			foreach ( array_keys( array_diff_key( $input, $output ) ) as $key ) {
-				// `$schema` only points editors at the published JSON Schema, so dropping it is expected.
+				// `$schema` is an editor hint, not a setting. Dropping it is expected.
 				if ( '$schema' !== $key ) {
 					static::add_diagnostic( 'theme_json_unknown_key', array( $key ) );
 				}
 			}
-			// The schema below only covers registered names, so report these before they vanish as unknown keys.
+			// The schema built below only contains registered names. Report unregistered names first, or they are reported as unknown keys.
 			$input = self::report_unregistered_names( $input, $valid_block_names, $valid_variations );
 		}
 
@@ -278,7 +278,7 @@ class WP_Theme_JSON_Sanitizer {
 			if ( 'settings' === $subtree && array_key_exists( 'viewport', $input[ $subtree ] ) ) {
 				$result['viewport'] = self::sanitize_viewport_settings( $input[ $subtree ]['viewport'] );
 
-				// A non-object and unknown breakpoint keys are already reported by the schema walk above.
+				// remove_keys_not_in_schema() already reported a non-object viewport and any unknown breakpoint key.
 				if ( null !== self::$diagnostics && is_array( $input[ $subtree ]['viewport'] ) ) {
 					$given = array_intersect_key( $input[ $subtree ]['viewport'], WP_Theme_JSON::DEFAULT_VIEWPORT_BREAKPOINTS );
 					$kept  = $result['viewport'];
@@ -291,7 +291,7 @@ class WP_Theme_JSON_Sanitizer {
 			}
 
 			if ( 'settings' === $subtree ) {
-				// Presets live at the root of `settings` and under each `settings.blocks.<name>`.
+				// Presets sit at the root of `settings` and under each `settings.blocks.<name>`.
 				$preset_node_paths = array( array() );
 				if ( isset( $result['blocks'] ) && is_array( $result['blocks'] ) ) {
 					foreach ( array_keys( $result['blocks'] ) as $block_name ) {
@@ -330,16 +330,16 @@ class WP_Theme_JSON_Sanitizer {
 	}
 
 	/**
-	 * Removes preset items that are not objects, or whose slug is not scalar, and reports them.
+	 * Removes and reports preset items that are not objects, and preset items whose slug is not a string or number.
 	 *
-	 * Preset leaves are untyped in VALID_SETTINGS, but consumers read `$preset['slug']` as a string.
+	 * VALID_SETTINGS does not type preset items, but the code that reads them expects `$preset['slug']` to be a string.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param array       $items  Preset items.
 	 * @param array       $path   Path of the preset list within `settings`, used in diagnostics.
 	 * @param string|null $origin Optional. Origin key the items sit under, when the list is keyed by origin. Default null.
-	 * @return array The valid items, re-indexed.
+	 * @return array The valid items, renumbered from 0.
 	 */
 	private static function remove_invalid_preset_items( $items, $path, $origin = null ) {
 		$valid = array();
@@ -474,19 +474,18 @@ class WP_Theme_JSON_Sanitizer {
 	}
 
 	/**
-	 * Runs a callback while recording what sanitization drops or coerces, and returns the diagnostics.
+	 * Runs a callback and returns every diagnostic that sanitization recorded while the callback ran.
 	 *
-	 * Collection is scoped to the callback. Nothing is recorded outside it, so the ordinary
-	 * construction paths pay no cost. Calls can nest; the outer collection resumes afterwards.
+	 * Nothing is recorded outside the callback. Calls can nest. When an inner call ends, the outer call resumes recording.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param callable $callback Code to run, typically a `sanitize()` call.
-	 * @return array[] Diagnostics recorded while the callback ran, in no particular order. Each has:
-	 *                 - `code`    string  Stable identifier, one of the codes `get_diagnostic_message()` knows.
+	 * @param callable $callback Code to run, typically the construction of a `WP_Theme_JSON` object.
+	 * @return array[] Diagnostics in no particular order. Each has:
+	 *                 - `code`    string  Stable identifier. One of the codes in `get_diagnostic_message()`.
 	 *                 - `path`    array   Keys from the root of the structure to the value.
-	 *                 - `message` string  Translated text for display. Not part of the contract; never branch on it.
-	 *                 Keys and names from the structure appear verbatim in `path` and `message`. Escape them before output.
+	 *                 - `message` string  Translated display text. Never branch on this text.
+	 *                 `path` and `message` contain keys from the structure unchanged. Escape them before output.
 	 */
 	public static function collect( callable $callback ) {
 		$previous          = self::$diagnostics;
@@ -505,7 +504,7 @@ class WP_Theme_JSON_Sanitizer {
 	/**
 	 * Whether a `collect()` callback is running.
 	 *
-	 * Lets a caller skip work that only exists to build a diagnostic, such as a list to check a name against.
+	 * Callers use this to skip work whose only purpose is to build a diagnostic.
 	 *
 	 * @since 7.3.0
 	 *
@@ -516,10 +515,9 @@ class WP_Theme_JSON_Sanitizer {
 	}
 
 	/**
-	 * Records a diagnostic, when a `collect()` callback is running.
+	 * Records a diagnostic while a `collect()` callback is running. Otherwise returns at once.
 	 *
-	 * Outside `collect()` this returns immediately. The message is built here rather than at the
-	 * call site, so translation only runs when something is collecting.
+	 * The message is built here, not at the call site, so translation only runs while collecting.
 	 *
 	 * @since 7.3.0
 	 *
@@ -539,7 +537,7 @@ class WP_Theme_JSON_Sanitizer {
 	}
 
 	/**
-	 * Builds the human readable message for a diagnostic.
+	 * Builds the translated display text for a diagnostic.
 	 *
 	 * @since 7.3.0
 	 *
@@ -599,12 +597,12 @@ class WP_Theme_JSON_Sanitizer {
 	}
 
 	/**
-	 * Reports block names and block style variation names that are not registered, and removes them.
+	 * Reports and removes block names and block style variation names that are not registered.
 	 *
-	 * The sanitization schema is only built for registered names, so without this step they would be
-	 * reported as unknown keys. Removing them here, and the containers that become empty, matches what
-	 * `remove_keys_not_in_schema()` would do, so the sanitized output does not change. Numeric lists are
-	 * left alone because the walk keeps them as they are.
+	 * The schema only contains registered names. Without this step, `remove_keys_not_in_schema()`
+	 * would report an unregistered name as an unknown key. This method removes the same keys, and
+	 * the same objects left empty, as `remove_keys_not_in_schema()` would, so the sanitized output
+	 * does not change. Numeric lists are skipped because `remove_keys_not_in_schema()` keeps them as they are.
 	 *
 	 * @since 7.3.0
 	 *

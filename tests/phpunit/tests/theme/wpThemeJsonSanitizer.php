@@ -29,22 +29,20 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Structures with exactly one value that sanitization drops or coerces, paired with the diagnostic it should produce.
-	 *
-	 * Each case keeps everything else valid, so the diagnostic list has a single, order-independent entry.
+	 * Structures with exactly one invalid value, each paired with the diagnostic that value produces.
 	 *
 	 * @return array[]
 	 */
 	public function data_dropped_values_are_reported() {
 		return array(
-			'unknown top-level key'                    => array(
+			'unknown top-level key'                      => array(
 				array(
 					'version' => WP_Theme_JSON::LATEST_SCHEMA,
 					'stylez'  => array(),
 				),
 				array( 'theme_json_unknown_key', array( 'stylez' ) ),
 			),
-			'unknown setting key'                      => array(
+			'unknown setting key'                        => array(
 				array(
 					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
 					'settings' => array(
@@ -56,7 +54,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 				),
 				array( 'theme_json_unknown_key', array( 'settings', 'color', 'invention' ) ),
 			),
-			'unknown style key'                        => array(
+			'unknown style key'                          => array(
 				array(
 					'version' => WP_Theme_JSON::LATEST_SCHEMA,
 					'styles'  => array(
@@ -68,7 +66,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 				),
 				array( 'theme_json_unknown_key', array( 'styles', 'typography', 'fontSizes' ) ),
 			),
-			'unregistered block in settings'           => array(
+			'unregistered block in settings'             => array(
 				array(
 					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
 					'settings' => array(
@@ -79,7 +77,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 				),
 				array( 'theme_json_unregistered_block', array( 'settings', 'blocks', 'core/not-a-block' ) ),
 			),
-			'unregistered block in styles'             => array(
+			'unregistered block in styles'               => array(
 				array(
 					'version' => WP_Theme_JSON::LATEST_SCHEMA,
 					'styles'  => array(
@@ -90,7 +88,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 				),
 				array( 'theme_json_unregistered_block', array( 'styles', 'blocks', 'core/not-a-block' ) ),
 			),
-			'unregistered block style variation'       => array(
+			'unregistered block style variation'         => array(
 				array(
 					'version' => WP_Theme_JSON::LATEST_SCHEMA,
 					'styles'  => array(
@@ -105,7 +103,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 				),
 				array( 'theme_json_unregistered_variation', array( 'styles', 'blocks', 'core/button', 'variations', 'not-a-variation' ) ),
 			),
-			'unregistered shared style variation'      => array(
+			'unregistered shared style variation'        => array(
 				array(
 					'version' => WP_Theme_JSON::LATEST_SCHEMA,
 					'styles'  => array(
@@ -142,7 +140,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 				),
 				array( 'theme_json_expected_object', array( 'styles', 'blocks', 'core/button', 'variations', 'outline', 'color' ) ),
 			),
-			'block style variation value that is null' => array(
+			'block style variation value that is null'   => array(
 				array(
 					'version' => WP_Theme_JSON::LATEST_SCHEMA,
 					'styles'  => array(
@@ -154,35 +152,35 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 				),
 				array( 'theme_json_expected_object', array( 'styles', 'blocks', 'core/button', 'variations', 'outline', 'color' ) ),
 			),
-			'scalar where an object is expected'       => array(
+			'string where an object is expected'         => array(
 				array(
 					'version' => WP_Theme_JSON::LATEST_SCHEMA,
 					'styles'  => array( 'color' => 'red' ),
 				),
 				array( 'theme_json_expected_object', array( 'styles', 'color' ) ),
 			),
-			'non-boolean for a boolean setting'        => array(
+			'non-boolean for a boolean setting'          => array(
 				array(
 					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
 					'settings' => array( 'lightbox' => array( 'enabled' => 'yes' ) ),
 				),
 				array( 'theme_json_expected_boolean', array( 'settings', 'lightbox', 'enabled' ) ),
 			),
-			'styles subtree that is not an object'     => array(
+			'styles that is not an object'               => array(
 				array(
 					'version' => WP_Theme_JSON::LATEST_SCHEMA,
 					'styles'  => 'none',
 				),
 				array( 'theme_json_expected_object', array( 'styles' ) ),
 			),
-			'preset item that is not an object'        => array(
+			'preset item that is not an object'          => array(
 				array(
 					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
 					'settings' => array( 'color' => array( 'palette' => array( 'red' ) ) ),
 				),
 				array( 'theme_json_expected_object', array( 'settings', 'color', 'palette', 0 ) ),
 			),
-			'preset slug that is not scalar'           => array(
+			'preset slug that is not a string or number' => array(
 				array(
 					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
 					'settings' => array(
@@ -210,21 +208,21 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 				),
 				array( 'theme_json_expected_object', array( 'settings', 'blocks', 'core/paragraph', 'color', 'palette', 'custom', 0 ) ),
 			),
-			'viewport breakpoint replaced by defaults' => array(
+			'viewport breakpoint replaced by defaults'   => array(
 				array(
 					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
 					'settings' => array( 'viewport' => array( 'mobile' => '50%' ) ),
 				),
 				array( 'theme_json_invalid_viewport', array( 'settings', 'viewport' ) ),
 			),
-			'viewport that is not an object'           => array(
+			'viewport that is not an object'             => array(
 				array(
 					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
 					'settings' => array( 'viewport' => '480px' ),
 				),
 				array( 'theme_json_expected_object', array( 'settings', 'viewport' ) ),
 			),
-			'viewport with an unknown breakpoint'      => array(
+			'viewport with an unknown breakpoint'        => array(
 				array(
 					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
 					'settings' => array(
@@ -397,8 +395,8 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The test theme fixtures. Some reference blocks and block style variations that only
-	 * specific tests register, so those two diagnostics are expected here.
+	 * The block theme fixtures. Some fixtures use blocks and block style variations that only
+	 * specific tests register, so those two diagnostic codes are allowed.
 	 *
 	 * @return array[]
 	 */
@@ -426,5 +424,139 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 		$codes = array_column( self::collect_diagnostics( $theme_json ), 'code' );
 
 		$this->assertSame( array(), array_diff( $codes, array( 'theme_json_unregistered_block', 'theme_json_unregistered_variation' ) ) );
+	}
+
+	/**
+	 * Sanitizes a structure with the core/image block registered and returns its `settings`.
+	 *
+	 * @param array $theme_json Structure to sanitize.
+	 * @return array The sanitized `settings`, or an empty array.
+	 */
+	private function sanitize_settings( $theme_json ) {
+		$sanitized = WP_Theme_JSON_Sanitizer::sanitize( $theme_json, array( 'core/image' ), array_keys( WP_Theme_JSON::ELEMENTS ), array() );
+
+		return $sanitized['settings'] ?? array();
+	}
+
+	/**
+	 * @ticket 64280
+	 * @ticket 66837
+	 *
+	 * @covers WP_Theme_JSON_Sanitizer::remove_keys_not_in_schema
+	 */
+	public function test_sanitize_preserves_boolean_values_when_schema_expects_boolean() {
+		$settings = $this->sanitize_settings(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'lightbox' => array(
+						'enabled'      => true,
+						'allowEditing' => false,
+					),
+				),
+			)
+		);
+
+		$this->assertTrue( $settings['lightbox']['enabled'], 'Enabled should be true' );
+		$this->assertFalse( $settings['lightbox']['allowEditing'], 'Allow editing should be false' );
+	}
+
+	/**
+	 * @ticket 64280
+	 * @ticket 66837
+	 *
+	 * @covers WP_Theme_JSON_Sanitizer::remove_keys_not_in_schema
+	 */
+	public function test_sanitize_removes_non_boolean_values_when_schema_expects_boolean() {
+		$settings = $this->sanitize_settings(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'lightbox' => array(
+						'enabled'      => 'not-a-boolean',
+						'allowEditing' => 123,
+					),
+				),
+			)
+		);
+
+		$this->assertArrayNotHasKey( 'enabled', $settings['lightbox'] ?? array(), 'Enabled should be removed' );
+		$this->assertArrayNotHasKey( 'allowEditing', $settings['lightbox'] ?? array(), 'Allow editing should be removed' );
+	}
+
+	/**
+	 * @ticket 64280
+	 * @ticket 66837
+	 *
+	 * @covers WP_Theme_JSON_Sanitizer::remove_keys_not_in_schema
+	 */
+	public function test_sanitize_preserves_boolean_values_in_block_settings() {
+		$settings = $this->sanitize_settings(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'blocks' => array(
+						'core/image' => array(
+							'lightbox' => array(
+								'enabled'      => true,
+								'allowEditing' => false,
+							),
+						),
+					),
+				),
+			)
+		);
+
+		$this->assertTrue( $settings['blocks']['core/image']['lightbox']['enabled'], 'Enabled should be true' );
+		$this->assertFalse( $settings['blocks']['core/image']['lightbox']['allowEditing'], 'Allow editing should be false' );
+	}
+
+	/**
+	 * @ticket 64280
+	 * @ticket 66837
+	 *
+	 * @covers WP_Theme_JSON_Sanitizer::remove_keys_not_in_schema
+	 */
+	public function test_sanitize_removes_non_boolean_values_in_block_settings() {
+		$settings = $this->sanitize_settings(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'blocks' => array(
+						'core/image' => array(
+							'lightbox' => array(
+								'enabled'      => 'string-value',
+								'allowEditing' => array( 'not', 'a', 'boolean' ),
+							),
+						),
+					),
+				),
+			)
+		);
+
+		$lightbox = $settings['blocks']['core/image']['lightbox'] ?? array();
+		$this->assertArrayNotHasKey( 'enabled', $lightbox, 'Enabled should be removed' );
+		$this->assertArrayNotHasKey( 'allowEditing', $lightbox, 'Allow editing should be removed' );
+	}
+
+	/**
+	 * @ticket 64280
+	 * @ticket 66837
+	 *
+	 * @covers WP_Theme_JSON_Sanitizer::remove_keys_not_in_schema
+	 */
+	public function test_sanitize_keeps_any_type_where_the_schema_has_no_type_marker() {
+		$settings = $this->sanitize_settings(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'appearanceTools' => 'string-value',
+					'custom'          => array( 'nested' => 'value' ),
+				),
+			)
+		);
+
+		$this->assertSame( 'string-value', $settings['appearanceTools'], 'Appearance tools should be string value' );
+		$this->assertSame( array( 'nested' => 'value' ), $settings['custom'], 'Custom should be array value' );
 	}
 }
