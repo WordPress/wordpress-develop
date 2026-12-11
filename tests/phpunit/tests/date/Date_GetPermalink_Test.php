@@ -7,7 +7,7 @@
  *
  * @covers ::get_permalink
  */
-class Tests_Date_GetPermalink extends WP_UnitTestCase {
+class Date_GetPermalink_Test extends WP_UnitTestCase {
 
 	public function tear_down() {
 		update_option( 'timezone_string', '' );

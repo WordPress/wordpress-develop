@@ -6,7 +6,7 @@
  *
  * @covers ::date_i18n
  */
-class Tests_Date_DateI18n extends WP_UnitTestCase {
+class Date_DateI18n_Test extends WP_UnitTestCase {
 
 	/**
 	 * Cleans up.
