@@ -5,7 +5,7 @@
  *
  * @group media
  */
-class Tests_Media_WpGetAudioVideoExtensions extends WP_UnitTestCase {
+class Media_AudioVideoExtensions_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

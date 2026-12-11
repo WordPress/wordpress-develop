@@ -8,7 +8,7 @@
  * @covers ::wp_get_media_library_upload_settings
  * @covers ::wp_is_cross_origin_isolated_request
  */
-class Tests_Media_wpEnqueueMediaFrameUpload extends WP_UnitTestCase {
+class Media_MediaFrameUpload_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original HTTP_HOST value.
