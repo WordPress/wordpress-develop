@@ -19,9 +19,10 @@
 #
 #     tools/plugin-compatibility/test-plugins.sh --wp-version=nightly woocommerce classic-editor
 #
+# The workflow runs them the same way, in the same containers.
+#
 # Pass `--no-docker` to run the checks in the current environment instead, against a database that is already
-# running. That is the path the workflow takes, where the runner already has PHP, WP-CLI and a database
-# service.
+# running. The plugins then run as the current user, so that is best kept to a throwaway environment.
 #
 # Usage: test-plugins.sh [options] [slug...]
 #
@@ -52,6 +53,7 @@ DB_PASS="password"
 SERVER_PORT="8889"
 KEEP_INSTALL="no"
 FIXTURES_DIR=""
+FIXTURES_URL=""
 EXPECT_FILE=""
 
 # How many levels of `Requires Plugins` to follow. Chains in the directory are one level deep in practice, so
@@ -82,7 +84,11 @@ Options:
   --port=<port>        Port the PHP built-in server listens on. Default: 8889.
   --keep               Leave the WordPress install in place on exit rather than removing it. Only used with
                        --no-docker.
-  --fixtures=<dir>     Install a plugin from <dir>/<slug> instead of WordPress.org when that directory exists.
+  --plugin-dir=<dir>   Install a plugin from <dir>/<slug> instead of WordPress.org when that directory exists,
+                       to test a checkout of a plugin rather than its release.
+  --fixtures=<dir>     Alias of --plugin-dir, for the plugins that are built to break.
+  --fixtures-url=<url> Link each fixture in the GitHub Actions job summary to <url>/<slug>, such as its
+                       source on GitHub. Fixtures are not linked without it.
   --expect=<file>      Check each plugin's result against the one listed in <file>, and exit 0 only when they
                        all match. Plugins are taken from the file when none are named.
   -h, --help           Print this message.
@@ -96,6 +102,9 @@ Examples:
 
   # Run the checks here, against a database that is already running.
   test-plugins.sh --no-docker --db-host=127.0.0.1:3306 --db-pass=root hello-dolly
+
+  # Check a checkout of a plugin, in /path/to/plugins/my-plugin, rather than its WordPress.org release.
+  test-plugins.sh --plugin-dir=/path/to/plugins my-plugin
 
   # Check that plugins built to break are still caught.
   test-plugins.sh --fixtures=tools/plugin-compatibility/fixtures \
@@ -138,7 +147,8 @@ while [ "$#" -gt 0 ]; do
 		--db-pass=* ) DB_PASS="${1#*=}" ;;
 		--port=* ) SERVER_PORT="${1#*=}" ;;
 		--keep ) KEEP_INSTALL="yes" ;;
-		--fixtures=* ) FIXTURES_DIR="${1#*=}" ;;
+		--plugin-dir=* | --fixtures=* ) FIXTURES_DIR="${1#*=}" ;;
+		--fixtures-url=* ) FIXTURES_URL="${1#*=}" ;;
 		--expect=* ) EXPECT_FILE="${1#*=}" ;;
 		-h | --help ) usage; exit 0 ;;
 		-* ) usage >&2; error "Unknown option ${1}." ;;
@@ -149,7 +159,7 @@ done
 
 # Both are resolved now, while relative paths still mean what they meant to whoever passed them.
 if [ -n "${FIXTURES_DIR}" ]; then
-	FIXTURES_DIR="$( cd "${FIXTURES_DIR}" > /dev/null 2>&1 && pwd )" || error "The fixtures directory does not exist."
+	FIXTURES_DIR="$( cd "${FIXTURES_DIR}" > /dev/null 2>&1 && pwd )" || error "The directory given with --plugin-dir or --fixtures does not exist."
 fi
 
 if [ -n "${EXPECT_FILE}" ]; then
@@ -237,11 +247,31 @@ run_in_docker() {
 	if [ -n "${FIXTURES_DIR}" ]; then
 		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --volume "${FIXTURES_DIR}:/fixtures:ro" )
 		EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"}" --fixtures=/fixtures )
+
+		if [ -n "${FIXTURES_URL}" ]; then
+			EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]}" --fixtures-url="${FIXTURES_URL}" )
+		fi
 	fi
 
 	if [ -n "${EXPECT_FILE}" ]; then
 		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --volume "${EXPECT_FILE}:/expected.txt:ro" )
 		EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"}" --expect=/expected.txt )
+	fi
+
+	# In Actions the checks still collapse each plugin's output and write the workflow summary, so the container
+	# is told it is running there and is handed the summary file. It runs as the user who owns that file,
+	# without which it could not append to it.
+	if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --env GITHUB_ACTIONS=true )
+
+		if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "${GITHUB_STEP_SUMMARY}" ]; then
+			EXTRA_DOCKER_ARGS=(
+				"${EXTRA_DOCKER_ARGS[@]}"
+				--user "$( id -u ):$( id -g )"
+				--volume "${GITHUB_STEP_SUMMARY}:/step-summary.md"
+				--env GITHUB_STEP_SUMMARY=/step-summary.md
+			)
+		fi
 	fi
 
 	# WordPress is installed inside the container rather than in a mounted directory, so a plugin cannot
@@ -991,18 +1021,51 @@ report_results() {
 		{
 			printf '### WordPress %s / PHP %s\n\n' "${WP_VERSION}" "${PHP_VERSION}"
 			printf '%s passed, %s failed, %s skipped.\n\n' "${PASS_COUNT}" "${FAIL_COUNT}" "${SKIP_COUNT}"
-			printf '| Plugin | Version | Result | Also active | Details |\n'
-			printf '| --- | --- | --- | --- | --- |\n'
+
+			# With expected results, a fixture built to fail is working when it fails, so the icon shows
+			# whether each result matched rather than whether the plugin passed.
+			if [ -n "${EXPECT_FILE}" ]; then
+				printf '| Plugin | Version | Expected | Result | Also active | Details |\n'
+				printf '| --- | --- | --- | --- | --- | --- |\n'
+			else
+				printf '| Plugin | Version | Result | Also active | Details |\n'
+				printf '| --- | --- | --- | --- | --- |\n'
+			fi
 
 			while IFS=$'\t' read -r ROW_SLUG ROW_VERSION ROW_STATUS ROW_DEPENDENCIES ROW_REASON; do
+				if [ -n "${FIXTURES_DIR}" ] && [ -d "${FIXTURES_DIR}/${ROW_SLUG}" ]; then
+					if [ -n "${FIXTURES_URL}" ]; then
+						PLUGIN_CELL="[${ROW_SLUG}](${FIXTURES_URL%/}/${ROW_SLUG})"
+					else
+						PLUGIN_CELL="${ROW_SLUG}"
+					fi
+				else
+					PLUGIN_CELL="[${ROW_SLUG}](https://wordpress.org/plugins/${ROW_SLUG}/)"
+				fi
+
+				if [ -n "${EXPECT_FILE}" ]; then
+					EXPECTATION="$( expected_result "${ROW_SLUG}" )"
+					EXPECTED_STATUS="$( printf '%s' "${EXPECTATION}" | cut -f 1 )"
+
+					if [ -n "${EXPECTATION}" ] && result_matches "${EXPECTED_STATUS}" "$( printf '%s' "${EXPECTATION}" | cut -f 2- )" "${ROW_STATUS}" "${ROW_DEPENDENCIES} ${ROW_REASON}"; then
+						ICON=':white_check_mark:'
+					else
+						ICON=':x:'
+					fi
+
+					printf '| %s | %s | %s | %s %s | %s | %s |\n' \
+						"${PLUGIN_CELL}" "${ROW_VERSION}" "${EXPECTED_STATUS:-none listed}" "${ICON}" "${ROW_STATUS}" "${ROW_DEPENDENCIES}" "${ROW_REASON}"
+					continue
+				fi
+
 				case "${ROW_STATUS}" in
 					PASS ) ICON=':white_check_mark:' ;;
 					FAIL ) ICON=':x:' ;;
 					* ) ICON=':warning:' ;;
 				esac
 
-				printf '| [%s](https://wordpress.org/plugins/%s/) | %s | %s %s | %s | %s |\n' \
-					"${ROW_SLUG}" "${ROW_SLUG}" "${ROW_VERSION}" "${ICON}" "${ROW_STATUS}" "${ROW_DEPENDENCIES}" "${ROW_REASON}"
+				printf '| %s | %s | %s %s | %s | %s |\n' \
+					"${PLUGIN_CELL}" "${ROW_VERSION}" "${ICON}" "${ROW_STATUS}" "${ROW_DEPENDENCIES}" "${ROW_REASON}"
 			done < "${RESULTS}"
 
 			printf '\n'
@@ -1017,6 +1080,34 @@ report_results() {
 	fi
 
 	printf '\nNo plugins fataled against WordPress %s.\n' "${WP_VERSION}"
+}
+
+# expected_result <slug>
+#
+# Prints the result the expected results file lists for a plugin, and the text that must accompany it,
+# separated by a tab. Prints nothing when the plugin is not listed. Lines are read the same way as in
+# check_expectations, so both trim the same whitespace.
+expected_result() {
+	while read -r EXPECTED_SLUG EXPECTED_STATUS EXPECTED_TEXT || [ -n "${EXPECTED_SLUG}" ]; do
+		if [ "${EXPECTED_SLUG}" = "${1}" ]; then
+			printf '%s\t%s\n' "${EXPECTED_STATUS}" "${EXPECTED_TEXT}"
+			return
+		fi
+	done < "${EXPECT_FILE}"
+}
+
+# result_matches <expected status> <expected text> <actual status> <actual text>
+#
+# Succeeds when a result has the expected status and its "Also active" and "Details" columns contain the
+# expected text.
+result_matches() {
+	[ "${3}" = "${1}" ] || return 1
+
+	case "${4}" in
+		*"${2}"* ) return 0 ;;
+	esac
+
+	return 1
 }
 
 ##
@@ -1042,18 +1133,8 @@ check_expectations() {
 		ROW="$( awk -F '\t' -v slug="${EXPECTED_SLUG}" '$1 == slug { print; exit }' "${RESULTS}" )"
 		ACTUAL_STATUS="$( printf '%s' "${ROW}" | cut -f 3 )"
 		ACTUAL_TEXT="$( printf '%s' "${ROW}" | cut -f 4- | tr '\t' ' ' )"
-		MATCHED="yes"
 
-		if [ -z "${ROW}" ] || [ "${ACTUAL_STATUS}" != "${EXPECTED_STATUS}" ]; then
-			MATCHED="no"
-		elif [ -n "${EXPECTED_TEXT}" ]; then
-			case "${ACTUAL_TEXT}" in
-				*"${EXPECTED_TEXT}"* ) ;;
-				* ) MATCHED="no" ;;
-			esac
-		fi
-
-		if [ "${MATCHED}" = "yes" ]; then
+		if [ -n "${ROW}" ] && result_matches "${EXPECTED_STATUS}" "${EXPECTED_TEXT}" "${ACTUAL_STATUS}" "${ACTUAL_TEXT}"; then
 			MATCH_COUNT=$(( MATCH_COUNT + 1 ))
 			printf 'ok        %s: %s\n' "${EXPECTED_SLUG}" "${EXPECTED_STATUS}"
 		else
