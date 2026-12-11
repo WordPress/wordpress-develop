@@ -123,7 +123,8 @@ final class WP_Abilities_Terms {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed $input Optional. The ability input. Default empty array.
+	 * @param mixed $input Optional. The ability input, which is not prepared when
+	 *                     WP_Ability::check_permissions() is called directly. Default empty array.
 	 * @return bool True if the request may proceed, false otherwise.
 	 */
 	private function check_query_permission( $input = array() ): bool {
@@ -132,7 +133,7 @@ final class WP_Abilities_Terms {
 			return false;
 		}
 
-		// The input is read defensively: WP_Ability::check_permissions() does not prepare it.
+		// The input is read defensively: a direct call to WP_Ability::check_permissions() does not prepare it.
 		$where = $this->get_raw_member( $input, 'where' );
 
 		return null !== $where && null !== $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
@@ -160,8 +161,8 @@ final class WP_Abilities_Terms {
 	 *
 	 * Accepts the whole numbers that the integer schema accepts: native integers, floats such
 	 * as the 2.0 that JSON encoders produce, and integer strings such as "2", "2.0", or "+2".
-	 * WP_Ability::execute() converts input to the schema types, but
-	 * WP_Ability::check_permissions() does not, so a permission callback can receive any of them.
+	 * WP_Ability::prepare_input() converts input to the schema types before the permission
+	 * check, but a direct call to WP_Ability::check_permissions() that skips it can pass any of them.
 	 * Anything else, such as a fraction, is rejected rather than coerced: a malformed ID would
 	 * otherwise resolve to another term.
 	 *
