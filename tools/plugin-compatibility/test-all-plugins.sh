@@ -123,7 +123,7 @@ if [ -s "${LIST_FILE}" ]; then
 elif [ -n "${PLUGINS_FILE}" ]; then
 	# Split and deduplicated the way test-plugins.sh does it, so that every slug here matches the one a
 	# result is recorded under. A carriage return left on a slug would leave it untested for good.
-	grep -v '^[[:space:]]*#' "${PLUGINS_FILE}" | tr ',[:space:]' '\n' | grep . | awk '!seen[$0]++' > "${LIST_FILE}.partial"
+	sed 's/#.*//' "${PLUGINS_FILE}" | tr ',[:space:]' '\n' | grep . | awk '!seen[$0]++' > "${LIST_FILE}.partial"
 	[ -s "${LIST_FILE}.partial" ] || error "No plugins were listed in ${PLUGINS_FILE}."
 	mv "${LIST_FILE}.partial" "${LIST_FILE}"
 elif [ "${#LIST_ARGS[@]}" -gt 0 ]; then
@@ -132,6 +132,18 @@ elif [ "${#LIST_ARGS[@]}" -gt 0 ]; then
 else
 	usage >&2
 	error "Pass --count, --all, --updated-since or --plugins-file."
+fi
+
+# test-plugins.sh refuses its whole list over a single value that is not a slug, so one typo would leave a
+# part untested on every attempt. Anything that is not a slug is dropped from the list here instead, once,
+# which also covers a list kept from an earlier run.
+INVALID_SLUGS="$( grep -Ev '^[a-z0-9-]+$' "${LIST_FILE}" )"
+
+if [ -n "${INVALID_SLUGS}" ]; then
+	printf 'Warning: leaving out these values, which are not WordPress.org plugin slugs:\n%s\n' "${INVALID_SLUGS}" >&2
+	grep -E '^[a-z0-9-]+$' "${LIST_FILE}" > "${LIST_FILE}.partial"
+	mv "${LIST_FILE}.partial" "${LIST_FILE}"
+	[ -s "${LIST_FILE}" ] || error "No plugin slugs are left in ${LIST_FILE}."
 fi
 
 # resolve_version <version>

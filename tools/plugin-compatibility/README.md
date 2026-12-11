@@ -41,6 +41,10 @@ tools/plugin-compatibility/test-all-plugins.sh --all --wp-version=7.2-RC1 --jobs
 
 Everything is written to `plugin-compatibility-results/`: the plugin list, a results file and log per copy, the download cache, and `report.md`. If the run is interrupted, run the same command again to carry on where it stopped. Pass an exact version rather than `nightly` for a run that may be resumed on another day, because nightly moves. The release `latest` stands for is looked up once and saved as `latest-version.txt`, so a resumed run keeps testing against it after a new release. `--php-image`, `--db-image` and `--timeout` are saved as `run-options.txt`, and a run that passes different ones stops instead of reusing results from another environment. Use a different `--out` for those.
 
+The download cache keeps a zip of every plugin tested, and is never pruned. For `--all` that adds up to many gigabytes, so check the free space before starting, and remove `cache/` once the run is done if nothing else will reuse it.
+
+A line in `--plugins-file` that is not a WordPress.org slug is left out with a warning, and anything after a `#` is ignored.
+
 The script exits 1 when a plugin regressed, 2 when some plugins were left without a result and the comparison is incomplete, and 0 otherwise.
 
 Rough sizes, at the roughly 7 seconds per plugin measured on the most popular plugins. Smaller plugins are likely quicker.
@@ -58,14 +62,18 @@ Each job runs its own database and PHP containers, so memory is usually what lim
 A plugin under test runs whatever its author wrote, so the checks run in a container and are handed as little as possible:
 
 ```
-fetch container  ── writes ──► cache/ ── read only ──► checks container ── appends ──► part-N.tsv
-(downloads only, never                                 (installs and activates
- unpacks or loads a plugin)                             the plugins)
+fetch container  ── writes ──► cache/ ── read only ──► checks container ── stdout ──► part-N.tsv
+(downloads only, never                                 (installs and activates     (appended by
+ unpacks or loads a plugin)                             the plugins)                test-plugins.sh)
 ```
 
 The download cache is shared by every plugin, every job and both versions, and WP-CLI installs a cached archive without checking it. So it is filled ahead of the checks by a container that only downloads, and the checks get it read only. A plugin cannot swap the archive another plugin, or WordPress itself, is installed from.
 
-The checks container still has the network, and can append to its own results file. Run a large list on a machine that holds nothing you would mind a stranger's code reaching.
+Inside the checks container the checks run as root, and WP-CLI and the web server, which are what run a plugin's code, run as `www-data`. The results file is not mounted there at all: each result is sent back on the checks' own stdout, which `www-data` cannot write to, and appended to the file on the host. So a plugin cannot add, change or remove a result, its own or another plugin's.
+
+With `--no-docker` there is no such separation. The plugins run as the user running the script, and can rewrite the whole results file, earlier rows included.
+
+The checks container still has the network. Run a large list on a machine that holds nothing you would mind a stranger's code reaching.
 
 ## Testing a few plugins
 

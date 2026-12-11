@@ -22,7 +22,8 @@
 # The workflow runs them the same way, in the same containers.
 #
 # Pass `--no-docker` to run the checks in the current environment instead, against a database that is already
-# running. The plugins then run as the current user, so that is best kept to a throwaway environment.
+# running. The plugins then run as the current user, and can rewrite the results file along with anything
+# else that user can write to, so that is best kept to a throwaway environment.
 #
 # Usage: test-plugins.sh [options] [slug...]
 #
@@ -58,6 +59,10 @@ EXPECT_FILE=""
 RESULTS_FILE=""
 CACHE_DIR=""
 FETCH_ONLY="no"
+# Set only inside the container. See run_in_docker.
+PLUGIN_USER=""
+PREVIOUS_RESULTS=""
+STREAM_RESULTS="no"
 # Long enough for the slowest download or activation seen in the directory, short enough that a plugin which
 # hangs does not stall a run that is meant to finish overnight.
 PLUGIN_TIMEOUT=300
@@ -76,7 +81,7 @@ Options:
   --plugins=<list>     Plugin slugs to test, separated by commas or spaces. Slugs can also be passed as
                        positional arguments.
   --plugins-file=<f>   Read plugin slugs from a file, one per line, such as the output of list-plugins.sh.
-                       Lines starting with # are ignored.
+                       Anything after a # is ignored.
   --wp-version=<ver>   Version of WordPress to test against. Accepts "latest", "nightly", or a version
                        number such as a beta or RC. Default: nightly.
   --php-image=<image>  Container image the checks run in. Default: wordpress:cli-php8.5.
@@ -107,8 +112,7 @@ Options:
                        made ahead of the checks, which are only given the cache to read, so no plugin can
                        change what another one is installed from.
   --fetch-only         Download WordPress and the plugins into --cache-dir and stop, without installing or
-                       running any of them. Only used with --no-docker. This is the step a run with
-                       --cache-dir starts with.
+                       running any of them. This is the step a run with --cache-dir starts with.
   --timeout=<seconds>  Give up on a plugin's download, activation or WP-CLI check after this long. A plugin
                        whose activation does not finish in time fails. 0 turns this off. Default: 300.
   -h, --help           Print this message.
@@ -177,12 +181,16 @@ while [ "$#" -gt 0 ]; do
 			PLUGINS_FILE="${1#*=}"
 			[ -f "${PLUGINS_FILE}" ] || error "The plugins file ${PLUGINS_FILE} does not exist."
 			PLUGIN_LIST="${PLUGIN_LIST}
-$( grep -v '^[[:space:]]*#' "${PLUGINS_FILE}" )"
+$( sed 's/#.*//' "${PLUGINS_FILE}" )"
 			;;
 		--results=* ) RESULTS_FILE="${1#*=}" ;;
 		--cache-dir=* ) CACHE_DIR="${1#*=}" ;;
 		--fetch-only ) FETCH_ONLY="yes" ;;
 		--timeout=* ) PLUGIN_TIMEOUT="${1#*=}" ;;
+		# Passed by run_in_docker to the copy it runs in the container, and not meant to be used directly.
+		--plugin-user=* ) PLUGIN_USER="${1#*=}" ;;
+		--previous-results=* ) PREVIOUS_RESULTS="${1#*=}" ;;
+		--stream-results ) STREAM_RESULTS="yes" ;;
 		-h | --help ) usage; exit 0 ;;
 		-* ) usage >&2; error "Unknown option ${1}." ;;
 		* ) PLUGIN_LIST="${PLUGIN_LIST} ${1}" ;;
@@ -209,6 +217,10 @@ if [ -n "${CACHE_DIR}" ]; then
 fi
 
 printf '%s' "${PLUGIN_TIMEOUT}" | grep -Eq '^[0-9]+$' || error "--timeout must be a number of seconds, got \"${PLUGIN_TIMEOUT}\"."
+
+if [ "${FETCH_ONLY}" = "yes" ] && [ -z "${CACHE_DIR}" ]; then
+	error "--fetch-only needs --cache-dir."
+fi
 
 if [ -n "${EXPECT_FILE}" ]; then
 	[ -f "${EXPECT_FILE}" ] || error "The expected results file does not exist."
@@ -313,8 +325,15 @@ run_in_docker() {
 			${FETCH_SCRIPT_ARGS[@]+"${FETCH_SCRIPT_ARGS[@]}"} \
 			--plugins-file=/plugins.txt &
 
+		FETCH_EXIT_CODE=0
+		wait "$!" || FETCH_EXIT_CODE=$?
+
+		if [ "${FETCH_ONLY}" = "yes" ]; then
+			return "${FETCH_EXIT_CODE}"
+		fi
+
 		# Anything that could not be downloaded here is downloaded by the checks instead, and not kept.
-		wait "$!" || printf 'Warning: the downloads could not all be made ahead of the checks.\n' >&2
+		[ "${FETCH_EXIT_CODE}" -eq 0 ] || printf 'Warning: the downloads could not all be made ahead of the checks.\n' >&2
 	fi
 
 	printf 'Starting %s.\n' "${DB_IMAGE}"
@@ -367,18 +386,13 @@ run_in_docker() {
 		EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"}" --expect=/expected.txt )
 	fi
 
-	# The results file and the workflow summary are written to, and the cache is read from, inside the
-	# container, so it runs as the user who owns them. Without that a Linux host would refuse the image's own
-	# user.
-	if [ -n "${RESULTS_FILE}" ] || [ -n "${CACHE_DIR}" ] || { [ "${GITHUB_ACTIONS:-}" = "true" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "${GITHUB_STEP_SUMMARY}" ]; }; then
-		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --user "$( id -u ):$( id -g )" )
-	fi
-
+	# The results file is never mounted where a plugin could write to it: a bind mount does not stop another
+	# user in the container from writing on every host, Docker Desktop for one. Its earlier rows are handed
+	# over read only for the report, and each new row is sent back on stdout, which only the checks write to,
+	# and appended here.
 	if [ -n "${RESULTS_FILE}" ]; then
-		# Only the file is mounted, so plugin code cannot touch anything else in its directory, such as the
-		# other parts of a test-all-plugins.sh run.
-		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --volume "${RESULTS_FILE}:/results.tsv" )
-		EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"}" --results=/results.tsv )
+		EXTRA_DOCKER_ARGS=( "${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}" --volume "${RESULTS_FILE}:/previous-results.tsv:ro" )
+		EXTRA_SCRIPT_ARGS=( "${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"}" --previous-results=/previous-results.tsv --stream-results )
 	fi
 
 	if [ -n "${CACHE_DIR}" ]; then
@@ -401,32 +415,61 @@ run_in_docker() {
 	fi
 
 	# WordPress is installed inside the container rather than in a mounted directory, so a plugin cannot
-	# leave anything behind on the host and file ownership never comes into it. `HOME` is pointed at a
-	# writable directory because WP-CLI caches its downloads there.
+	# leave anything behind on the host. `HOME` is pointed at a writable directory because WP-CLI caches its
+	# downloads there.
 	#
+	# The checks run as root and run the plugins' code - WP-CLI and the web server - as an unprivileged user,
+	# so that a plugin cannot reach the checks' own files, memory or output, the results above all.
+	CHECKS_COMMAND=(
+		docker run --rm --name "${CHECKS_CONTAINER}" --network "${DOCKER_NETWORK}"
+		--user 0:0
+		--volume "${SCRIPT_PATH}:/usr/local/bin/test-plugins.sh:ro"
+		--volume "${PLUGINS_LIST_FILE}:/plugins.txt:ro"
+		${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"}
+		--env HOME=/tmp
+		--entrypoint bash
+		"${PHP_IMAGE}" /usr/local/bin/test-plugins.sh
+		--no-docker
+		--plugin-user=auto
+		--dir=/tmp/wordpress
+		--wp-version="${WP_VERSION}"
+		--db-host="${DB_CONTAINER}"
+		--db-name="${DB_NAME}"
+		--db-user=root
+		--db-pass="${DB_PASS}"
+		--port="${SERVER_PORT}"
+		--timeout="${PLUGIN_TIMEOUT}"
+		${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"}
+		--plugins-file=/plugins.txt
+	)
+
 	# It runs in the background and is waited on, because Bash holds a signal until a foreground command
 	# finishes. Waited on, an interrupt or a TERM from test-all-plugins.sh stops it at once, and the EXIT trap
 	# removes the container.
-	docker run --rm --name "${CHECKS_CONTAINER}" --network "${DOCKER_NETWORK}" \
-		--volume "${SCRIPT_PATH}:/usr/local/bin/test-plugins.sh:ro" \
-		--volume "${PLUGINS_LIST_FILE}:/plugins.txt:ro" \
-		${EXTRA_DOCKER_ARGS[@]+"${EXTRA_DOCKER_ARGS[@]}"} \
-		--env HOME=/tmp \
-		--entrypoint bash \
-		"${PHP_IMAGE}" /usr/local/bin/test-plugins.sh \
-		--no-docker \
-		--dir=/tmp/wordpress \
-		--wp-version="${WP_VERSION}" \
-		--db-host="${DB_CONTAINER}" \
-		--db-name="${DB_NAME}" \
-		--db-user=root \
-		--db-pass="${DB_PASS}" \
-		--port="${SERVER_PORT}" \
-		--timeout="${PLUGIN_TIMEOUT}" \
-		${EXTRA_SCRIPT_ARGS[@]+"${EXTRA_SCRIPT_ARGS[@]}"} \
-		--plugins-file=/plugins.txt &
+	if [ -n "${RESULTS_FILE}" ]; then
+		"${CHECKS_COMMAND[@]}" | save_streamed_results &
+	else
+		"${CHECKS_COMMAND[@]}" &
+	fi
 
 	wait "$!"
+}
+
+# save_streamed_results
+#
+# Appends the rows the checks send back on stdout to the results file. Only a whole row for a plugin in this
+# run's list is kept, so a row cut off by an interrupt is left for the next run to test again.
+save_streamed_results() {
+	local ROW ROW_SLUG
+
+	while IFS= read -r ROW; do
+		ROW_SLUG="${ROW%%$'\t'*}"
+
+		[ "$( printf '%s' "${ROW}" | tr -cd '\t' | wc -c | tr -d ' ' )" -eq 4 ] || continue
+		printf '%s\n' "${PLUGIN_SLUGS}" | grep -qxF -- "${ROW_SLUG}" || continue
+
+		printf '%s\n' "${ROW}" >> "${RESULTS_FILE}"
+	done
 }
 
 ##
@@ -462,14 +505,46 @@ find_wp_cli() {
 
 	# `-k` follows up with a KILL when the command is still running 10 seconds after it was asked to stop, for
 	# a plugin that ignores TERM.
+	#
+	# GNU `timeout` otherwise moves the command into a process group of its own, where an interrupt from the
+	# terminal never reaches it, so Ctrl-C would wait out the whole limit. `--foreground` keeps it in this
+	# one. BusyBox, which the WP-CLI image carries, has no such option and does not need it.
 	if [ "${PLUGIN_TIMEOUT}" -gt 0 ]; then
-		if command -v timeout > /dev/null 2>&1; then
-			TIMEOUT_COMMAND=( timeout -k 10 "${PLUGIN_TIMEOUT}" )
-		elif command -v gtimeout > /dev/null 2>&1; then
-			TIMEOUT_COMMAND=( gtimeout -k 10 "${PLUGIN_TIMEOUT}" )
-		else
+		for TIMEOUT_BIN in timeout gtimeout; do
+			command -v "${TIMEOUT_BIN}" > /dev/null 2>&1 || continue
+
+			if "${TIMEOUT_BIN}" --foreground 1 true > /dev/null 2>&1; then
+				TIMEOUT_COMMAND=( "${TIMEOUT_BIN}" --foreground -k 10 "${PLUGIN_TIMEOUT}" )
+			else
+				TIMEOUT_COMMAND=( "${TIMEOUT_BIN}" -k 10 "${PLUGIN_TIMEOUT}" )
+			fi
+			break
+		done
+
+		if [ "${#TIMEOUT_COMMAND[@]}" -eq 0 ]; then
 			printf 'Warning: timeout is not installed, so a plugin that hangs will stall the run.\n' >&2
 		fi
+	fi
+
+	# WP-CLI and the web server are what run a plugin's code, so they are what runs as the plugin user. Its
+	# environment is kept, because the checks hand values to WP-CLI through it.
+	AS_PLUGIN_USER=()
+
+	if [ -n "${PLUGIN_USER}" ]; then
+		[ "$( id -u )" -eq 0 ] || error "--plugin-user needs the checks to run as root."
+
+		if [ "${PLUGIN_USER}" = "auto" ]; then
+			PLUGIN_USER="www-data"
+			id "${PLUGIN_USER}" > /dev/null 2>&1 || PLUGIN_USER="nobody"
+		fi
+
+		id "${PLUGIN_USER}" > /dev/null 2>&1 || error "The user ${PLUGIN_USER} does not exist."
+		[ "$( id -u "${PLUGIN_USER}" )" -ne 0 ] || error "--plugin-user must not be root."
+
+		# The `--` stops BusyBox's `su` from reading the command's own options, such as PHP's `-d`, as its own.
+		#
+		# shellcheck disable=SC2016
+		AS_PLUGIN_USER=( su -m -s /bin/sh -c 'exec "$@"' -- "${PLUGIN_USER}" plugin-user )
 	fi
 }
 
@@ -482,14 +557,17 @@ find_wp_cli() {
 # be downloaded is left for the checks to download themselves.
 ##
 fetch_downloads() {
-	[ -n "${CACHE_DIR}" ] || error "--fetch-only needs --cache-dir."
-
 	find_wp_cli
 
 	mkdir -p "${CACHE_DIR}/core" "${CACHE_DIR}/plugin" || error "The cache directory could not be written to."
 
 	FETCH_DIR="$( mktemp -d )"
-	trap 'rm -rf "${FETCH_DIR}"; rm -f "${CACHE_DIR}"/.partial.*' EXIT
+
+	# Every copy of this script running under test-all-plugins.sh writes to the same cache, so each names its
+	# partial files after its own temporary directory and only ever removes those. A PID would not do: each
+	# copy runs in a container of its own, where they are all likely to have the same one.
+	PARTIAL_PREFIX=".partial.$( basename "${FETCH_DIR}" )."
+	trap 'rm -rf "${FETCH_DIR}"; rm -f "${CACHE_DIR}/${PARTIAL_PREFIX}"*' EXIT
 	exit_on_signal
 
 	# WP-CLI downloads WordPress itself, so that the archive is checked against the release's hash and saved
@@ -529,7 +607,7 @@ fetch_downloads() {
 add_to_cache() {
 	local PARTIAL
 
-	PARTIAL="$( mktemp "${CACHE_DIR}/.partial.XXXXXX" )" || return 1
+	PARTIAL="$( mktemp "${CACHE_DIR}/${PARTIAL_PREFIX}XXXXXX" )" || return 1
 
 	if cp "${1}" "${PARTIAL}" && chmod 644 "${PARTIAL}" && mv "${PARTIAL}" "${CACHE_DIR}/${2}"; then
 		return 0
@@ -638,7 +716,25 @@ run_checks() {
 	SERVER_PID=""
 
 	# A results file that was handed over holds an earlier run's rows, which are carried on from.
-	[ -n "${RESULTS_FILE}" ] || : > "${RESULTS}"
+	if [ -z "${RESULTS_FILE}" ]; then
+		: > "${RESULTS}"
+
+		if [ -n "${PREVIOUS_RESULTS}" ]; then
+			cat "${PREVIOUS_RESULTS}" >> "${RESULTS}" || error "The earlier results could not be read."
+		fi
+	fi
+
+	# Each row goes to stdout as it is recorded, for run_in_docker to save, and everything else goes to
+	# stderr. The plugin user never gets stdout: see wp().
+	if [ "${STREAM_RESULTS}" = "yes" ]; then
+		exec 3>&1 1>&2
+	fi
+
+	# The plugin user can reach the install and nothing else here: the results stay in a directory it cannot
+	# write to.
+	if [ -n "${PLUGIN_USER}" ]; then
+		chmod 711 "${WORK_DIR}" || error "The working directory could not be set up."
+	fi
 
 	if [ -n "${CACHE_DIR}" ]; then
 		export WP_CLI_CACHE_DIR="${CACHE_DIR}"
@@ -649,6 +745,10 @@ run_checks() {
 	fi
 
 	mkdir -p "${WP_DIR}" || error "The WordPress directory could not be created."
+
+	if [ -n "${PLUGIN_USER}" ]; then
+		chown "${PLUGIN_USER}:" "${WP_DIR}" || error "The WordPress directory could not be handed to ${PLUGIN_USER}."
+	fi
 
 	# The server is stopped and the temporary files are removed however this exits. The WordPress install is
 	# only removed when this script created it, so that `--dir` never deletes a directory it was handed.
@@ -731,7 +831,7 @@ run_checks() {
 	# Job control is switched on just long enough to start the server, because that is what gives a
 	# background job a process group of its own, whose ID is the PID of the server.
 	set -m
-	PHP_CLI_SERVER_WORKERS=4 php -S "127.0.0.1:${SERVER_PORT}" -t "${WP_DIR}" > "${SERVER_LOG}" 2>&1 &
+	PHP_CLI_SERVER_WORKERS=4 ${AS_PLUGIN_USER[@]+"${AS_PLUGIN_USER[@]}"} php -S "127.0.0.1:${SERVER_PORT}" -t "${WP_DIR}" > "${SERVER_LOG}" 2>&1 3>&- &
 	SERVER_PID=$!
 	set +m
 
@@ -787,8 +887,10 @@ run_checks() {
 # `--context=cli` keeps WP-CLI 3.0 and later from loading the admin for plugin commands, as 2.x did. In the
 # admin, a redirect on `admin_init`, such as the one WooCommerce makes after activation, ends the command
 # early with exit code 0.
+#
+# It runs as the plugin user when there is one, and never gets the stdout the results are sent back on.
 wp() {
-	"${WP_CLI_COMMAND[@]}" "$@"
+	${AS_PLUGIN_USER[@]+"${AS_PLUGIN_USER[@]}"} "${WP_CLI_COMMAND[@]}" "$@" 3>&-
 }
 
 # wp_limited <arguments>
@@ -796,15 +898,19 @@ wp() {
 # Runs WP-CLI like `wp`, but gives up after --timeout seconds. Used for the steps that run a plugin's code or
 # download it, where a hang would otherwise stall every plugin after it.
 wp_limited() {
-	${TIMEOUT_COMMAND[@]+"${TIMEOUT_COMMAND[@]}"} "${WP_CLI_COMMAND[@]}" "$@"
+	${TIMEOUT_COMMAND[@]+"${TIMEOUT_COMMAND[@]}"} ${AS_PLUGIN_USER[@]+"${AS_PLUGIN_USER[@]}"} "${WP_CLI_COMMAND[@]}" "$@" 3>&-
 }
 
-# timed_out <exit code>
+# timed_out <exit code> <seconds taken>
 #
-# Returns zero when the exit code is one `timeout` uses for a command it stopped: 124 from GNU coreutils,
-# 143 from BusyBox, which the WP-CLI image carries, and 137 from either when it had to follow up with a KILL.
+# Returns zero when the command was stopped by `timeout`. The exit code alone cannot say: 124 comes from GNU
+# coreutils, 143 from BusyBox, which the WP-CLI image carries, and 137 from either when it had to follow up
+# with a KILL, but 137 is also what a process killed for running out of memory exits with. So the time the
+# command took has to have reached the limit as well.
 timed_out() {
-	[ "${#TIMEOUT_COMMAND[@]}" -gt 0 ] && { [ "${1}" -eq 124 ] || [ "${1}" -eq 143 ] || [ "${1}" -eq 137 ]; }
+	[ "${#TIMEOUT_COMMAND[@]}" -gt 0 ] \
+		&& [ "${2}" -ge "${PLUGIN_TIMEOUT}" ] \
+		&& { [ "${1}" -eq 124 ] || [ "${1}" -eq 143 ] || [ "${1}" -eq 137 ]; }
 }
 
 # flatten <text>
@@ -827,7 +933,12 @@ record() {
 	SAFE_VERSION="$( flatten "${2:-unknown}" | cut -c 1-64 )"
 	SAFE_DEPENDENCIES="$( flatten "${4:--}" )"
 	SAFE_REASON="$( flatten "${5:--}" )"
-	printf '%s\t%s\t%s\t%s\t%s\n' "${1}" "${SAFE_VERSION:-unknown}" "${3}" "${SAFE_DEPENDENCIES:--}" "${SAFE_REASON:--}" >> "${RESULTS}"
+	ROW="$( printf '%s\t%s\t%s\t%s\t%s' "${1}" "${SAFE_VERSION:-unknown}" "${3}" "${SAFE_DEPENDENCIES:--}" "${SAFE_REASON:--}" )"
+	printf '%s\n' "${ROW}" >> "${RESULTS}"
+
+	if [ "${STREAM_RESULTS}" = "yes" ]; then
+		printf '%s\n' "${ROW}" >&3
+	fi
 }
 
 # check_url <path>
@@ -899,7 +1010,12 @@ logged_fatals() {
 install_plugin() {
 	if [ -n "${FIXTURES_DIR}" ] && [ -d "${FIXTURES_DIR}/${1}" ]; then
 		printf 'Installing %s from %s.\n' "${1}" "${FIXTURES_DIR}"
-		cp -R "${FIXTURES_DIR}/${1}" "${WP_DIR}/wp-content/plugins/"
+		cp -R "${FIXTURES_DIR}/${1}" "${WP_DIR}/wp-content/plugins/" || return 1
+
+		# Owned like a plugin WP-CLI installed, so a fixture can change its own files the way a real one can.
+		if [ -n "${PLUGIN_USER}" ]; then
+			chown -R "${PLUGIN_USER}:" "${WP_DIR}/wp-content/plugins/${1}" || return 1
+		fi
 		return
 	fi
 
@@ -1227,13 +1343,19 @@ test_plugins() {
 		# Step 5: activation. Activation runs the plugin's activation hooks and loads its main file.
 		if [ "${STATUS}" = "PASS" ]; then
 			ACTIVATE_EXIT_CODE=0
+			ACTIVATE_STARTED="${SECONDS}"
 			ACTIVATE_OUTPUT="$( wp_limited plugin activate "${SLUG}" 2>&1 )" || ACTIVATE_EXIT_CODE=$?
 			printf '%s\n' "${ACTIVATE_OUTPUT}"
 
 			# A visitor whose request runs into the same hang gets nothing back either.
-			if timed_out "${ACTIVATE_EXIT_CODE}"; then
+			if timed_out "${ACTIVATE_EXIT_CODE}" "$(( SECONDS - ACTIVATE_STARTED ))"; then
 				STATUS="FAIL"
 				REASON="Activation did not finish within ${PLUGIN_TIMEOUT} seconds"
+			elif [ "${ACTIVATE_EXIT_CODE}" -eq 137 ]; then
+				# Killed by something other than the time limit, which on a busy machine is almost always the
+				# kernel reclaiming memory. Several jobs at once with no PHP memory limit make that likely.
+				STATUS="FAIL"
+				REASON="WP-CLI was killed while activating the plugin, most likely for running out of memory"
 			elif [ "${ACTIVATE_EXIT_CODE}" -ne 0 ]; then
 				case "${ACTIVATE_OUTPUT}" in
 					# Core refuses to activate a plugin whose declared requirements are not met.
