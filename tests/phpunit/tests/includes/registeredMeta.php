@@ -199,6 +199,24 @@ class Tests_Includes_RegisteredMeta extends PHPUnit_Adapter_TestCase {
 	}
 
 	/**
+	 * The snapshot can hold closures, so keeping it would make the test case
+	 * unserializable when PHPUnit reports a failure from an isolated process.
+	 *
+	 * @ticket 67006
+	 */
+	public function test_tear_down_releases_the_metadata_snapshot() {
+		$case = $this->create_test_case();
+		$case->set_up();
+		$case->tear_down();
+
+		$property = new ReflectionProperty( 'WP_UnitTestCase_Base', 'original_meta_state' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$property->setAccessible( true );
+		}
+		$this->assertNull( $property->getValue( $case ) );
+	}
+
+	/**
 	 * Creates a test case with valid method names for the real setup routines.
 	 *
 	 * @return WP_UnitTestCase
