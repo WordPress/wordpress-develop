@@ -110,10 +110,6 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 			)
 		);
 
-		add_role( 'private_reader', 'Private Reader' );
-		$role = get_role( 'private_reader' );
-		$role->add_cap( 'read_private_posts' );
-
 		add_filter( 'rest_pre_dispatch', array( $this, 'wpSetUpBeforeRequest' ), 10, 3 );
 		add_filter( 'posts_clauses', array( $this, 'save_posts_clauses' ), 10, 2 );
 	}
@@ -125,6 +121,15 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 		}
 
 		parent::tear_down();
+	}
+
+	/**
+	 * Sets up the role for tests that require access to private posts.
+	 */
+	private function set_up_private_reader_role() {
+		add_role( 'private_reader', 'Private Reader' );
+		$role = get_role( 'private_reader' );
+		$role->add_cap( 'read_private_posts' );
 	}
 
 	public function wpSetUpBeforeRequest( $result, $server, $request ) {
@@ -195,6 +200,7 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 				'categories',
 				'categories_exclude',
 				'context',
+				'excerpt_length',
 				'exclude',
 				'format',
 				'ignore_sticky',
@@ -841,6 +847,8 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 	 * @ticket 43701
 	 */
 	public function test_get_items_multiple_statuses_custom_role_one_invalid_query() {
+		$this->set_up_private_reader_role();
+
 		$private_post_id = self::factory()->post->create( array( 'post_status' => 'private' ) );
 
 		wp_set_current_user( self::$private_reader_id );
@@ -922,7 +930,7 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 	 *
 	 * @return array[]
 	 */
-	public function data_get_items_exact_search() {
+	public static function data_get_items_exact_search() {
 		return array(
 			'general search, one exact match and one partial match' => array(
 				'search_term'  => 'Rye',
@@ -2023,6 +2031,8 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 	}
 
 	public function test_get_items_status_draft_permissions() {
+		$this->set_up_private_reader_role();
+
 		$draft_id = self::factory()->post->create( array( 'post_status' => 'draft' ) );
 
 		// Drafts status query var inaccessible to unauthorized users.
@@ -2053,6 +2063,8 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 	 * @ticket 43701
 	 */
 	public function test_get_items_status_private_permissions() {
+		$this->set_up_private_reader_role();
+
 		$private_post_id = self::factory()->post->create( array( 'post_status' => 'private' ) );
 
 		wp_set_current_user( 0 );
@@ -2079,6 +2091,32 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 		$request->set_query_params( array( 'per_page' => -1 ) );
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+	}
+
+	/**
+	 * @ticket 66995
+	 *
+	 * @dataProvider data_get_items_non_finite_integer_parameter
+	 *
+	 * @param string $param The request parameter.
+	 */
+	public function test_get_items_non_finite_integer_parameter( $param ) {
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts' );
+		$request->set_query_params( array( $param => '1e400' ) );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_get_items_non_finite_integer_parameter() {
+		return array(
+			'page'   => array( 'page' ),
+			'offset' => array( 'offset' ),
+		);
 	}
 
 	/**
@@ -2741,6 +2779,49 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 	}
 
 	/**
+	 * @ticket 66940
+	 *
+	 * @covers WP_REST_Posts_Controller::get_items
+	 */
+	public function test_get_items_override_excerpt_length() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_excerpt' => '',
+				'post_content' => implode( ' ', array_fill( 0, 60, 'word' ) ),
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts' );
+		$request->set_param( 'include', array( $post_id ) );
+		$request->set_param( 'excerpt_length', 10 );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertCount( 1, $data, 'Exactly one post should be returned.' );
+
+		// 10 words plus the ellipsis added via the 'excerpt_more' filter.
+		$this->assertCount(
+			11,
+			explode( ' ', trim( wp_strip_all_tags( $data[0]['excerpt']['rendered'] ) ) ),
+			'Expected the excerpt to contain 11 words (10 words plus an ellipsis).'
+		);
+	}
+
+	/**
+	 * @ticket 66940
+	 *
+	 * @covers WP_REST_Posts_Controller::get_items
+	 */
+	public function test_get_items_invalid_excerpt_length() {
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts' );
+		$request->set_param( 'excerpt_length', 'abc' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+	}
+
+	/**
 	 * @ticket 59043
 	 *
 	 * @covers WP_REST_Posts_Controller::prepare_item_for_response
@@ -2818,7 +2899,7 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 		$this->check_create_post_response( $response );
 	}
 
-	public function data_post_dates() {
+	public static function data_post_dates() {
 		$all_statuses = array(
 			'draft',
 			'publish',
@@ -3336,7 +3417,7 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 	 *
 	 * @return array
 	 */
-	public function data_featured_media_link_permissions() {
+	public static function data_featured_media_link_permissions() {
 		return array(
 			'unauthenticated user with draft parent attachment' => array(
 				'attachment_parent_status' => 'draft',
@@ -4380,6 +4461,8 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 	}
 
 	public function test_update_post_with_categories() {
+		$this->set_permalink_structure( '' );
+
 		wp_set_current_user( self::$editor_id );
 
 		$category = wp_insert_term( 'Test Category', 'category' );
@@ -4867,7 +4950,6 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 		create_initial_rest_routes();
 		$routes = rest_get_server()->get_routes();
 		$this->assertArrayNotHasKey( '/wp/v2/invalid-controller', $routes );
-		_unregister_post_type( 'invalid-controller' );
 	}
 
 	public function test_get_item_schema() {

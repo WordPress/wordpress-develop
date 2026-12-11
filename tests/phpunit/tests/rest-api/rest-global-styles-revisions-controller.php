@@ -225,6 +225,17 @@ class WP_REST_Global_Styles_Revisions_Controller_Test extends WP_Test_REST_Contr
 	}
 
 	/**
+	 * Sets the current user to the admin, granting super admin on multisite
+	 * so global styles JSON is not stripped by KSES on save.
+	 */
+	private function set_admin_user_with_unfiltered_html() {
+		if ( is_multisite() ) {
+			grant_super_admin( self::$admin_id );
+		}
+		wp_set_current_user( self::$admin_id );
+	}
+
+	/**
 	 * @ticket 58524
 	 * @ticket 59810
 	 *
@@ -991,7 +1002,7 @@ class WP_REST_Global_Styles_Revisions_Controller_Test extends WP_Test_REST_Contr
 	 * @covers WP_REST_Global_Styles_Revisions_Controller::prepare_item_for_response
 	 */
 	public function test_get_item_preserves_block_style_variations() {
-		wp_set_current_user( self::$admin_id );
+		$this->set_admin_user_with_unfiltered_html();
 		switch_theme( 'block-theme-child-with-block-style-variations' );
 
 		// Create a global styles post for the theme.
@@ -1077,7 +1088,7 @@ class WP_REST_Global_Styles_Revisions_Controller_Test extends WP_Test_REST_Contr
 	 * @covers WP_REST_Global_Styles_Revisions_Controller::prepare_item_for_response
 	 */
 	public function test_multiple_block_variations_are_preserved() {
-		wp_set_current_user( self::$admin_id );
+		$this->set_admin_user_with_unfiltered_html();
 		switch_theme( 'block-theme-child-with-block-style-variations' );
 
 		// Create a global styles post for the theme.
@@ -1181,7 +1192,7 @@ class WP_REST_Global_Styles_Revisions_Controller_Test extends WP_Test_REST_Contr
 	 * @covers WP_REST_Global_Styles_Revisions_Controller::prepare_item_for_response
 	 */
 	public function test_theme_variations_are_registered_for_revisions() {
-		wp_set_current_user( self::$admin_id );
+		$this->set_admin_user_with_unfiltered_html();
 		switch_theme( 'block-theme-child-with-block-style-variations' );
 
 		// Verify the theme has a block style variation defined.
@@ -1264,7 +1275,7 @@ class WP_REST_Global_Styles_Revisions_Controller_Test extends WP_Test_REST_Contr
 	 * @covers WP_REST_Global_Styles_Revisions_Controller::prepare_item_for_response
 	 */
 	public function test_get_items_preserves_block_style_variations() {
-		wp_set_current_user( self::$admin_id );
+		$this->set_admin_user_with_unfiltered_html();
 		switch_theme( 'block-theme-child-with-block-style-variations' );
 
 		// Create a global styles post for the theme.
@@ -1453,9 +1464,52 @@ class WP_REST_Global_Styles_Revisions_Controller_Test extends WP_Test_REST_Contr
 	}
 
 	/**
-	 * @doesNotPerformAssertions
+	 * @ticket 40538
+	 *
+	 * @covers WP_REST_Global_Styles_Revisions_Controller::prepare_item_for_response
 	 */
 	public function test_prepare_item() {
-		// Controller does not implement prepare_item().
+		wp_set_current_user( self::$admin_id );
+
+		$post       = get_post( $this->revision_1_id );
+		$controller = new WP_REST_Global_Styles_Revisions_Controller();
+		$request    = new WP_REST_Request( 'GET', '/wp/v2/global-styles/' . self::$global_styles_id . '/revisions/' . $this->revision_1_id );
+		$request->set_url_params(
+			array(
+				'parent' => self::$global_styles_id,
+				'id'     => $this->revision_1_id,
+			)
+		);
+
+		$response = $controller->prepare_item_for_response( $post, $request );
+
+		$this->assertInstanceOf( WP_REST_Response::class, $response );
+		$this->assertSame( 200, $response->get_status() );
+		$this->check_get_revision_response( $response->get_data(), $this->revision_1 );
+	}
+
+	/**
+	 * @ticket 40538
+	 *
+	 * @covers WP_REST_Global_Styles_Revisions_Controller::prepare_item_for_response
+	 */
+	public function test_prepare_item_limit_fields() {
+		wp_set_current_user( self::$admin_id );
+
+		$post       = get_post( $this->revision_1_id );
+		$controller = new WP_REST_Global_Styles_Revisions_Controller();
+		$request    = new WP_REST_Request( 'GET', '/wp/v2/global-styles/' . self::$global_styles_id . '/revisions/' . $this->revision_1_id );
+		$request->set_url_params(
+			array(
+				'parent' => self::$global_styles_id,
+				'id'     => $this->revision_1_id,
+			)
+		);
+		$request->set_param( '_fields', 'id' );
+
+		$response = $controller->prepare_item_for_response( $post, $request );
+
+		$this->assertSame( array( 'id' => $this->revision_1_id ), $response->get_data() );
+		$this->assertEmpty( $response->get_links() );
 	}
 }

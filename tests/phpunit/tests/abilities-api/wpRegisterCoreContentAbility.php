@@ -2,6 +2,8 @@
 
 declare( strict_types=1 );
 
+require_once __DIR__ . '/testcase-content-ability.php';
+
 /**
  * Tests for the core/content-query ability shipped with the Abilities API.
  *
@@ -9,7 +11,7 @@ declare( strict_types=1 );
  *
  * @group abilities-api
  */
-class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
+class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Content_UnitTestCase {
 
 	/**
 	 * Globals that rendering a post changes: the global post and the globals that
@@ -43,8 +45,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	private const IMPORTED_POST_ID = 1234567;
 
 	/**
-	 * A post ID that tests create a post with through `import_id`, so that an ID beyond the
-	 * integer range can alias it.
+	 * A post ID that an ID beyond the integer range aliases.
 	 *
 	 * Floats near 2^64 are 4096 apart, so 2^64 + N is exact for a multiple of 4096 and casts
 	 * to N.
@@ -71,22 +72,11 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	);
 
 	/**
-	 * Shared user IDs keyed by role or fixture name.
+	 * The name of the ability under test.
 	 *
-	 * @since 7.2.0
-	 *
-	 * @var array<string, int>
+	 * @var string
 	 */
-	private static $user_ids = array();
-
-	/**
-	 * Shared post IDs keyed by fixture name.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @var array<string, int>
-	 */
-	private static $post_ids = array();
+	protected const ABILITY = 'core/content-query';
 
 	/**
 	 * Creates shared users and posts for the content ability tests.
@@ -135,118 +125,11 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Sets up the content ability category for each test.
-	 *
-	 * @since 7.2.0
-	 */
-	public function set_up(): void {
-		parent::set_up();
-
-		if ( wp_has_ability( 'core/content-query' ) ) {
-			wp_unregister_ability( 'core/content-query' );
-		}
-
-		if ( ! wp_has_ability_category( 'content' ) ) {
-			global $wp_current_filter;
-			$wp_current_filter[] = 'wp_abilities_api_categories_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Faking the action context to register within it.
-			wp_register_ability_category(
-				'content',
-				array(
-					'label'       => 'Content',
-					'description' => 'Content.',
-				)
-			);
-		}
-	}
-
-	/**
-	 * Removes the ability and its category, and resets the post types, after each test.
-	 *
-	 * @since 7.2.0
-	 */
-	public function tear_down(): void {
-		if ( wp_has_ability( 'core/content-query' ) ) {
-			wp_unregister_ability( 'core/content-query' );
-		}
-
-		if ( wp_has_ability_category( 'content' ) ) {
-			wp_unregister_ability_category( 'content' );
-		}
-
-		/*
-		 * Keep this reset even though the parent set_up() also resets the post types. A test
-		 * may turn off `show_in_abilities` on `post` and `page`, and the next class's
-		 * wpSetUpBeforeClass() runs before the next set_up(). A class that registers the core
-		 * abilities there, such as Tests_REST_API_WpRestAbilitiesContentController, would then
-		 * register no content ability, and all of its tests would fail.
-		 */
-		$this->reset_post_types();
-
-		parent::tear_down();
-	}
-
-	/**
-	 * Registers the core/content-query ability inside a faked init action.
-	 *
-	 * @since 7.2.0
-	 */
-	private function register_ability(): void {
-		global $wp_current_filter;
-		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Faking the action context to register within it.
-		( new WP_Abilities_Content() )->register();
-	}
-
-	/**
-	 * Registers the core/content-query ability and returns the callbacks it was registered with.
-	 *
-	 * The callbacks call private methods, so tests that skip input validation or the
-	 * permission check capture them from the registration arguments.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @return array<string, callable> The permission and execute callbacks, keyed by argument name.
-	 */
-	private function get_ability_callbacks(): array {
-		$callbacks = array();
-
-		add_filter(
-			'wp_register_ability_args',
-			static function ( array $args, string $name ) use ( &$callbacks ): array {
-				if ( 'core/content-query' === $name ) {
-					$callbacks = array(
-						'permission_callback' => $args['permission_callback'],
-						'execute_callback'    => $args['execute_callback'],
-					);
-				}
-
-				return $args;
-			},
-			10,
-			2
-		);
-
-		$this->register_ability();
-
-		return $callbacks;
-	}
-
-	/**
-	 * Logs in as the shared user with the given role.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @param string $role The role to log in as.
-	 */
-	private function login_as( string $role ): void {
-		wp_set_current_user( self::$user_ids[ $role ] );
-	}
-
-	/**
 	 * Returns roles that can read public posts but cannot edit another user's post.
 	 *
 	 * @return array<string, array{role: string}> Role test cases.
 	 */
-	public function data_roles_without_edit_access_to_other_users_posts(): array {
+	public static function data_roles_without_edit_access_to_other_users_posts(): array {
 		return array(
 			'subscriber'  => array(
 				'role' => 'subscriber',
@@ -267,7 +150,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 * @since 7.2.0
 	 */
 	public function test_registers_core_content_query_ability(): void {
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability = wp_get_ability( 'core/content-query' );
 
@@ -296,7 +179,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 			$object->show_in_abilities = false;
 		}
 
-		$this->register_ability();
+		$this->register_abilities();
 
 		$this->assertFalse( wp_has_ability( 'core/content-query' ), 'The content ability should not register without any exposed post types.' );
 	}
@@ -312,7 +195,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 * @since 7.2.0
 	 */
 	public function test_input_schema_models_a_flat_where(): void {
-		$this->register_ability();
+		$this->register_abilities();
 
 		$schema = wp_get_ability( 'core/content-query' )->get_input_schema();
 
@@ -356,7 +239,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertTrue( $status['uniqueItems'], 'The status filter should reject duplicate statuses.' );
 		$this->assertSame( 1, $status['minItems'], 'The status filter should require at least one status.' );
 		$this->assertSame( 'string', $status['items']['type'], 'The status filter should contain status names.' );
-		$this->assertSameSets( array_values( get_post_stati( array( 'internal' => false ) ) ), $status['items']['enum'], 'The status filter should expose the statuses that are not internal.' );
+		$this->assertSame( array_merge( array_values( get_post_stati( array( 'internal' => false ) ) ), array( 'trash' ) ), $status['items']['enum'], 'The status filter should expose the statuses that are not internal, then trash.' );
 
 		$author = $where['properties']['author'];
 
@@ -384,10 +267,10 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 				'type',
 				'status',
 				'date',
-				'date.local',
+				'date.site',
 				'date.gmt',
 				'modified',
-				'modified.local',
+				'modified.site',
 				'modified.gmt',
 				'slug',
 				'link',
@@ -445,7 +328,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 * @since 7.2.0
 	 */
 	public function test_input_schema_omits_defaults(): void {
-		$this->register_ability();
+		$this->register_abilities();
 
 		$schema = wp_get_ability( 'core/content-query' )->get_input_schema();
 
@@ -463,7 +346,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$draft_id = self::factory()->post->create( array( 'post_status' => 'draft' ) );
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -487,7 +370,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{input: array<string, mixed>}> Input test cases.
 	 */
-	public function data_inputs_without_a_post_type(): array {
+	public static function data_inputs_without_a_post_type(): array {
 		return array(
 			'missing where'              => array(
 				'input' => array( 'fields' => array( 'id' ) ),
@@ -519,7 +402,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{input: mixed}> Input test cases.
 	 */
-	public function data_invalid_inputs(): array {
+	public static function data_invalid_inputs(): array {
 		return array(
 			'no input'               => array(
 				'input' => null,
@@ -634,7 +517,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_invalid_input_fails_schema_validation( $input ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute( $input );
 
@@ -651,7 +534,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_empty_fields_and_pagination_select_the_defaults(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		// More posts than the default page size of 10, each with its own date.
 		for ( $day = 1; $day <= 11; $day++ ) {
@@ -678,7 +561,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertSame( (int) ceil( $result['pagination']['total'] / 10 ), $result['pagination']['total_pages'], 'The page count should follow the default page size.' );
 		$this->assertSameSets( array( 'id', 'type', 'status', 'date', 'slug', 'title' ), array_keys( $result['items'][0] ), 'An empty fields list should select the default fields.' );
 		$this->assertSame( array( 'rendered' ), array_keys( $result['items'][0]['title'] ), 'The default fields should hold only the rendered title.' );
-		$this->assertSameSets( array( 'local', 'gmt' ), array_keys( $result['items'][0]['date'] ), 'The default fields should hold both dates.' );
+		$this->assertSame( array( 'site', 'gmt' ), array_keys( $result['items'][0]['date'] ), 'The default fields should hold both the site and the GMT date, in that order.' );
 
 		$explicit = $ability->execute(
 			array(
@@ -702,7 +585,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 * @since 7.2.0
 	 */
 	public function test_output_schema_describes_query_responses(): void {
-		$this->register_ability();
+		$this->register_abilities();
 
 		$schema      = wp_get_ability( 'core/content-query' )->get_output_schema();
 		$post_schema = $schema['properties']['items']['items'];
@@ -740,12 +623,12 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$nullable_string = array( 'string', 'null' );
 		$object_types    = array(
 			'date'     => array(
-				'local' => $nullable_string,
-				'gmt'   => $nullable_string,
+				'site' => $nullable_string,
+				'gmt'  => $nullable_string,
 			),
 			'modified' => array(
-				'local' => $nullable_string,
-				'gmt'   => $nullable_string,
+				'site' => $nullable_string,
+				'gmt'  => $nullable_string,
 			),
 			'title'    => array(
 				'raw'      => 'string',
@@ -775,10 +658,12 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 			$this->assertSame( $types, wp_list_pluck( $object['properties'], 'type' ), sprintf( 'The %s object should describe each key with its type, in order.', $name ) );
 		}
 		foreach ( array( 'date', 'modified' ) as $name ) {
-			foreach ( array( 'local', 'gmt' ) as $key ) {
+			foreach ( array( 'site', 'gmt' ) as $key ) {
 				$this->assertSame( 'date-time', $post_schema['properties'][ $name ]['properties'][ $key ]['format'], sprintf( 'The %s.%s value should use the date-time format.', $name, $key ) );
 			}
+			$this->assertStringContainsString( "in ISO 8601 format using the site's timezone.", $post_schema['properties'][ $name ]['properties']['site']['description'], sprintf( 'The %s.site description should say the date uses the site timezone.', $name ) );
 		}
+		$this->assertSame( 'uri', $post_schema['properties']['link']['format'], 'The link should use the uri format.' );
 
 		$this->assertSame( 'object', $pagination['type'], 'The pagination should describe an object.' );
 		$this->assertFalse( $pagination['additionalProperties'], 'The pagination should not allow keys besides the totals.' );
@@ -822,6 +707,83 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Returns posts whose permalinks take different forms.
+	 *
+	 * With pretty permalinks, a draft still links to its plain `?p=ID` form, while a
+	 * published post and a private page the current user can read link to their pretty
+	 * permalinks.
+	 *
+	 * @return array<string, array{post_type: string, post_status: string, plain_permalink: bool}> Post test cases.
+	 */
+	public static function data_posts_with_different_permalink_forms(): array {
+		return array(
+			'published post' => array(
+				'post_type'       => 'post',
+				'post_status'     => 'publish',
+				'plain_permalink' => false,
+			),
+			'draft post'     => array(
+				'post_type'       => 'post',
+				'post_status'     => 'draft',
+				'plain_permalink' => true,
+			),
+			'private page'   => array(
+				'post_type'       => 'page',
+				'post_status'     => 'private',
+				'plain_permalink' => false,
+			),
+		);
+	}
+
+	/**
+	 * Results validate against the output schema, which declares the `uri` format for the
+	 * link, whatever form the permalink takes.
+	 *
+	 * @ticket 66268
+	 * @since 7.2.0
+	 *
+	 * @dataProvider data_posts_with_different_permalink_forms
+	 *
+	 * @param string $post_type       The post type to create.
+	 * @param string $post_status     The post status to create.
+	 * @param bool   $plain_permalink Whether the post links to its plain `?p=ID` permalink.
+	 */
+	public function test_results_validate_against_the_output_schema_for_each_permalink_form( string $post_type, string $post_status, bool $plain_permalink ): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type'   => $post_type,
+				'post_status' => $post_status,
+			)
+		);
+
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$ability = wp_get_ability( 'core/content-query' );
+		$result  = $ability->execute(
+			array(
+				'where'  => array(
+					'type' => $post_type,
+					'ids'  => array( $post_id ),
+				),
+				'fields' => array( 'id', 'type', 'status', 'date', 'modified', 'slug', 'link', 'title', 'excerpt', 'content', 'author', 'parent' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+		$this->assertCount( 1, $result['items'], 'The query should return the post.' );
+
+		$link = $result['items'][0]['link'];
+		if ( $plain_permalink ) {
+			$this->assertSame( home_url( '?p=' . $post_id ), $link, 'Precondition: the post should link to its plain permalink.' );
+		} else {
+			$this->assertStringNotContainsString( '?', $link, 'Precondition: the post should link to its pretty permalink.' );
+		}
+		$this->assertSame( get_permalink( $post_id ), $link, 'The link should be the permalink.' );
+		$this->assertTrue( rest_validate_value_from_schema( $result, $ability->get_output_schema(), 'result' ), 'The result should validate against the output schema.' );
+	}
+
+	/**
 	 * A post type registered by another active plugin and flagged `show_in_abilities`
 	 * is exposed by the ability, both in the input enum and in query results.
 	 *
@@ -839,7 +801,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		// The `type` enum of `where` lists the exposed post types.
 		$enum = wp_get_ability( 'core/content-query' )->get_input_schema()['properties']['where']['properties']['type']['enum'];
@@ -863,7 +825,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{value: mixed}> Non-boolean `show_in_abilities` test cases.
 	 */
-	public function data_show_in_abilities_values_other_than_true(): array {
+	public static function data_show_in_abilities_values_other_than_true(): array {
 		return array(
 			'false'               => array(
 				'value' => false,
@@ -909,7 +871,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		// The `type` enum of `where` lists the exposed post types.
 		$enum = wp_get_ability( 'core/content-query' )->get_input_schema()['properties']['where']['properties']['type']['enum'];
@@ -947,7 +909,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 			return $args;
 		};
 		add_filter( 'wp_register_ability_args', $amend_schema, 10, 2 );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$enum = wp_get_ability( 'core/content-query' )->get_input_schema()['properties']['where']['properties']['type']['enum'];
 		$this->assertContains( 'late_cpt', $enum, 'The ability args filter should amend the frozen schema enum.' );
@@ -986,7 +948,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_by_id_returns_the_published_post(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$post_id = self::$post_ids['published_content'];
 
@@ -1023,7 +985,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_accepts_object_input(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$post_id = self::$post_ids['published_content'];
 		$ability = wp_get_ability( 'core/content-query' );
@@ -1055,7 +1017,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_object_where_and_pagination_behave_like_arrays(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability = wp_get_ability( 'core/content-query' );
 
@@ -1107,7 +1069,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_by_id_can_return_content_fields(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$post_id = self::$post_ids['published_content'];
 
@@ -1143,7 +1105,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{where: array<string, mixed>}> The `where` values.
 	 */
-	public function data_where_values_that_match_no_post(): array {
+	public static function data_where_values_that_match_no_post(): array {
 		return array(
 			'missing ID'            => array(
 				'where' => array(
@@ -1172,7 +1134,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_ids_or_slugs_that_match_no_post_return_the_empty_result( array $where ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute( array( 'where' => $where ) );
 
@@ -1212,7 +1174,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( $role );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -1236,7 +1198,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{where: array<string, mixed>}> Filter test cases.
 	 */
-	public function data_filters_naming_a_post_in_a_viewable_custom_status(): array {
+	public static function data_filters_naming_a_post_in_a_viewable_custom_status(): array {
 		return array(
 			'ids'    => array(
 				'where' => array(
@@ -1288,7 +1250,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -1372,7 +1334,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -1409,7 +1371,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -1433,7 +1395,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_returns_only_published_by_default(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$published = self::factory()->post->create( array( 'post_status' => 'publish' ) );
 		$draft     = self::factory()->post->create( array( 'post_status' => 'draft' ) );
@@ -1458,7 +1420,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_orders_posts_newest_first_regardless_of_ids_order(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$newest = self::factory()->post->create(
 			array(
@@ -1505,7 +1467,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_ids_respect_requested_post_type(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$page_id = self::factory()->post->create(
 			array(
@@ -1536,7 +1498,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_ids_accept_a_single_post_id(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$post_id = self::$post_ids['published'];
 
@@ -1577,7 +1539,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		wp_set_current_user( $author_b );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -1601,7 +1563,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_draft_ids_can_return_content_fields(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$draft = self::factory()->post->create(
 			array(
@@ -1679,7 +1641,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$requested = array_merge( array_slice( $slugs, 6 ), array_reverse( array_slice( $slugs, 0, 6 ) ) );
 
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -1738,7 +1700,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertSame( array( 'shared-slug', 'shared-slug' ), wp_list_pluck( array_map( 'get_post', $page_ids ), 'post_name' ), 'Precondition: a top-level page and a child page should share the slug.' );
 
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability = wp_get_ability( 'core/content-query' );
 		$where   = array(
@@ -1822,7 +1784,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		self::factory()->post->create( array( 'post_status' => 'draft' ) );
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -1857,7 +1819,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		}
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -1891,7 +1853,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{role: string, expected: list<string>}> Role test cases.
 	 */
-	public function data_roles_with_and_without_access_to_others_drafts(): array {
+	public static function data_roles_with_and_without_access_to_others_drafts(): array {
 		return array(
 			'subscriber' => array(
 				'role'     => 'subscriber',
@@ -1938,7 +1900,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 
 		$this->assertSame( 'shadowed-slug', get_post( $draft_id )->post_name, 'Precondition: the draft should share the published slug.' );
 
-		$this->register_ability();
+		$this->register_abilities();
 		$this->login_as( $role );
 
 		$posts        = array(
@@ -1977,7 +1939,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_unknown_requested_field_fails_schema_validation(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -1998,7 +1960,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{field: string}> Field path test cases.
 	 */
-	public function data_sub_field_paths(): array {
+	public static function data_sub_field_paths(): array {
 		return array(
 			'title.rendered'    => array(
 				'field' => 'title.rendered',
@@ -2009,11 +1971,14 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 			'content.rendered'  => array(
 				'field' => 'content.rendered',
 			),
+			'date.site'         => array(
+				'field' => 'date.site',
+			),
 			'date.gmt'          => array(
 				'field' => 'date.gmt',
 			),
-			'modified.local'    => array(
-				'field' => 'modified.local',
+			'modified.site'     => array(
+				'field' => 'modified.site',
 			),
 			'author.name'       => array(
 				'field' => 'author.name',
@@ -2035,7 +2000,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_sub_field_path_returns_only_that_sub_field( string $field ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		list( $object, $key ) = explode( '.', $field );
 
@@ -2059,7 +2024,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{field: string, keys: list<string>}> Object field test cases.
 	 */
-	public function data_object_fields(): array {
+	public static function data_object_fields(): array {
 		return array(
 			'title'    => array(
 				'field' => 'title',
@@ -2075,11 +2040,11 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 			),
 			'date'     => array(
 				'field' => 'date',
-				'keys'  => array( 'local', 'gmt' ),
+				'keys'  => array( 'site', 'gmt' ),
 			),
 			'modified' => array(
 				'field' => 'modified',
-				'keys'  => array( 'local', 'gmt' ),
+				'keys'  => array( 'site', 'gmt' ),
 			),
 			'author'   => array(
 				'field' => 'author',
@@ -2100,7 +2065,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_whole_object_returns_every_key_to_a_user_who_can_edit_the_post( string $field, array $keys ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -2129,7 +2094,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_whole_objects_omit_raw_values_for_roles_without_edit_access_to_other_users_posts( string $role ): void {
 		$this->login_as( $role );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -2172,7 +2137,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'author' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -2221,7 +2186,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'author' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -2260,7 +2225,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 * @since 7.2.0
 	 */
 	public function test_whole_object_with_one_of_its_paths_follows_the_path_rules(): void {
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability = wp_get_ability( 'core/content-query' );
 		$post_id = self::$post_ids['limited_role_content'];
@@ -2349,7 +2314,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertFalse( get_userdata( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ), 'Precondition: no user should have the stored author ID.' );
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability = wp_get_ability( 'core/content-query' );
 
@@ -2428,7 +2393,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		} else {
 			$this->login_as( $role );
 		}
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -2480,7 +2445,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{role: string, post_status: string, expected_visible: bool}>
 	 */
-	public function data_author_visibility(): array {
+	public static function data_author_visibility(): array {
 		return array(
 			'editor, pending post'         => array(
 				'role'             => 'editor',
@@ -2529,7 +2494,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		}
 
 		$this->login_as( 'editor' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$looked_up = array();
 		add_filter(
@@ -2579,7 +2544,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An author is visible once they have a published post in a post type exposed to
+	 * An author is visible once they have a published post in a viewable post type exposed to
 	 * abilities, whether or not that post type is exposed to the REST API, and not for a
 	 * published post in a post type exposed to the REST API only.
 	 *
@@ -2599,10 +2564,11 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		register_post_type(
 			'abilities_cpt',
 			array(
-				'public'            => false,
-				'show_in_rest'      => false,
-				'show_in_abilities' => true,
-				'supports'          => array( 'title', 'author' ),
+				'public'             => false,
+				'publicly_queryable' => true,
+				'show_in_rest'       => false,
+				'show_in_abilities'  => true,
+				'supports'           => array( 'title', 'author' ),
 			)
 		);
 
@@ -2631,7 +2597,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		}
 
 		$this->login_as( 'editor' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability = wp_get_ability( 'core/content-query' );
 		$result  = $ability->execute(
@@ -2654,7 +2620,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 				$post_ids['abilities_cpt'] => 'abilities_cpt-author',
 			),
 			$slugs,
-			'Only the author with a published post in a post type exposed to abilities should be named.'
+			'Only the author with a published post in a viewable post type exposed to abilities should be named.'
 		);
 
 		$filter = static function ( string $slug ) use ( $ability, $post_ids ) {
@@ -2672,6 +2638,47 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		};
 		$this->assertSame( self::EMPTY_RESULT, $filter( 'rest_only_cpt-author' ), 'The slug of an author published only in a post type exposed to the REST API should match no post.' );
 		$this->assertSame( array( $post_ids['abilities_cpt'] ), wp_list_pluck( $filter( 'abilities_cpt-author' )['items'], 'id' ), 'The slug of an author published in a post type exposed to abilities should match their post.' );
+	}
+
+	/**
+	 * Published posts in a non-viewable post type must not make an author's slug visible.
+	 *
+	 * @since 7.2.0
+	 */
+	public function test_author_slug_is_not_exposed_by_posts_in_a_non_viewable_post_type(): void {
+		register_post_type(
+			'hidden_author_cpt',
+			array(
+				'public'             => true,
+				'publicly_queryable' => false,
+				'show_in_abilities'  => true,
+				'supports'           => array( 'title', 'author' ),
+			)
+		);
+		$author = self::factory()->user->create_and_get( array( 'role' => 'author' ) );
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'hidden_author_cpt',
+				'post_author' => $author->ID,
+				'post_status' => 'publish',
+			)
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+		$ability = wp_get_ability( 'core/content-query' );
+
+		foreach ( array( $author->user_nicename, 'no-such-user' ) as $slug ) {
+			$result = $ability->execute(
+				array(
+					'where' => array(
+						'type'   => 'hidden_author_cpt',
+						'author' => array( 'slug' => $slug ),
+					),
+				)
+			);
+			$this->assertSame( self::EMPTY_RESULT, $result, 'A hidden author slug should return zero totals, just like an unknown slug.' );
+		}
 	}
 
 	/**
@@ -2702,7 +2709,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -2748,7 +2755,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -2789,7 +2796,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_logged_out_user_is_denied(): void {
 		wp_set_current_user( 0 );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute( array( 'where' => array( 'type' => 'post' ) ) );
 
@@ -2807,7 +2814,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$post_id = self::$post_ids['published_content'];
 
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -2838,7 +2845,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$post_id = self::$post_ids['limited_role_content'];
 
 		$this->login_as( $role );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -2866,16 +2873,19 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns statuses that are neither publicly viewable nor `private`: a draft, a public status
-	 * that is not viewable, and a custom status flagged private, which WP_Query does not narrow
-	 * to the current user's own posts as it does `private`.
+	 * Returns statuses that are neither publicly viewable nor `private`: a draft, the Trash, a
+	 * public status that is not viewable, and a custom status flagged private, which WP_Query does
+	 * not narrow to the current user's own posts as it does `private`.
 	 *
 	 * @return array<string, array{status: string}> Status test cases.
 	 */
-	public function data_statuses_that_require_edit_access(): array {
+	public static function data_statuses_that_require_edit_access(): array {
 		return array(
 			'draft'                         => array(
 				'status' => 'draft',
+			),
+			'trash'                         => array(
+				'status' => 'trash',
 			),
 			'public status, not viewable'   => array(
 				'status' => 'public_hidden',
@@ -2890,6 +2900,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 * Subscribers cannot request posts in a status that requires edit access.
 	 *
 	 * @ticket 66268
+	 * @ticket 66706
 	 * @dataProvider data_statuses_that_require_edit_access
 	 * @since 7.2.0
 	 *
@@ -2913,7 +2924,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -2952,7 +2963,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability  = wp_get_ability( 'core/content-query' );
 		$expected = array(
@@ -3047,7 +3058,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 			)
 		);
 
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability = wp_get_ability( 'core/content-query' );
 		$input   = array(
@@ -3099,7 +3110,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 			)
 		);
 
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability = wp_get_ability( 'core/content-query' );
 		$input   = array(
@@ -3154,7 +3165,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		wp_set_current_user( $this->create_subscriber_with_capabilities( array( 'read_private_posts' ) ) );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability  = wp_get_ability( 'core/content-query' );
 		$expected = array(
@@ -3233,7 +3244,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		wp_set_current_user( $author_b );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -3263,7 +3274,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{role: string, expected: list<string>, total: int}> Role test cases.
 	 */
-	public function data_default_statuses_with_ids_by_role(): array {
+	public static function data_default_statuses_with_ids_by_role(): array {
 		return array(
 			'subscriber' => array(
 				'role'     => 'subscriber',
@@ -3332,7 +3343,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertSame( 'future', get_post_status( $posts['own_future'] ), 'Precondition: the scheduled post should keep its status.' );
 
 		$this->login_as( $role );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -3371,7 +3382,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'author' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability = wp_get_ability( 'core/content-query' );
 
@@ -3428,7 +3439,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{role: string}> Role test cases.
 	 */
-	public function data_roles_with_edit_access_to_other_users_posts(): array {
+	public static function data_roles_with_edit_access_to_other_users_posts(): array {
 		return array(
 			'administrator' => array(
 				'role' => 'administrator',
@@ -3440,46 +3451,70 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A query by ID without a status does not cover the internal `trash` status, even for a
-	 * role that can edit the trashed post.
+	 * Returns how a query without a status names a trashed post, by ID or by slug, and a role
+	 * that can edit that post.
 	 *
-	 * The default statuses with IDs are the statuses that are not internal, so the query
-	 * neither returns nor counts the trashed post. The post is named by ID, since trashing a
-	 * post renames its slug.
+	 * @return array<string, array{filter: string, role: string}> Query test cases.
+	 */
+	public static function data_queries_without_a_status(): array {
+		return array(
+			'IDs, administrator'   => array(
+				'filter' => 'ids',
+				'role'   => 'administrator',
+			),
+			'IDs, editor'          => array(
+				'filter' => 'ids',
+				'role'   => 'editor',
+			),
+			'slugs, administrator' => array(
+				'filter' => 'slugs',
+				'role'   => 'administrator',
+			),
+			'slugs, editor'        => array(
+				'filter' => 'slugs',
+				'role'   => 'editor',
+			),
+		);
+	}
+
+	/**
+	 * A query without a status that lists IDs or slugs does not cover the internal `trash`
+	 * status, even for a role that can edit the trashed post.
+	 *
+	 * The default statuses with IDs or slugs are the statuses that are not internal, so the query
+	 * neither returns nor counts the trashed post.
 	 *
 	 * @ticket 66268
-	 * @dataProvider data_roles_with_edit_access_to_other_users_posts
+	 * @ticket 66706
+	 * @dataProvider data_queries_without_a_status
 	 * @since 7.2.0
 	 *
-	 * @param string $role The role to query as.
+	 * @param string $filter The filter that names the trashed post, `ids` or `slugs`.
+	 * @param string $role   The role to query as.
 	 */
-	public function test_ids_without_a_status_do_not_cover_trashed_posts( string $role ): void {
-		$post_id = self::factory()->post->create(
-			array(
-				'post_author' => self::$user_ids['author'],
-				'post_status' => 'publish',
-			)
-		);
-		wp_trash_post( $post_id );
-
-		$this->assertSame( 'trash', get_post_status( $post_id ), 'Precondition: the post should be in the trash.' );
+	public function test_query_without_a_status_does_not_cover_trashed_posts( string $filter, string $role ): void {
+		$post_id = $this->create_trashed_post();
 
 		$this->login_as( $role );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$this->assertTrue( current_user_can( 'edit_post', $post_id ), 'Precondition: the role should be able to edit the trashed post.' );
 
+		$where = array( 'type' => 'post' );
+		if ( 'ids' === $filter ) {
+			$where['ids'] = array( $post_id );
+		} else {
+			$where['slugs'] = array( get_post( $post_id )->post_name );
+		}
+
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
-				'where'  => array(
-					'type' => 'post',
-					'ids'  => array( $post_id ),
-				),
+				'where'  => $where,
 				'fields' => array( 'id' ),
 			)
 		);
 
-		$this->assertSame( self::EMPTY_RESULT, $result, 'A query by ID without a status should neither return nor count a trashed post.' );
+		$this->assertSame( self::EMPTY_RESULT, $result, "A query by {$filter} without a status should neither return nor count a trashed post." );
 	}
 
 	/**
@@ -3490,7 +3525,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_rejects_parent_filter_for_non_hierarchical_post_type(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -3518,7 +3553,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_filters_pages_by_parent(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$parent_id = self::factory()->post->create(
 			array(
@@ -3564,7 +3599,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -3633,7 +3668,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_filters_posts_by_author(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$author_slug = get_userdata( self::$user_ids['author'] )->user_nicename;
 		$mine_id     = self::factory()->post->create(
@@ -3678,7 +3713,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_filters_posts_by_author_id(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$mine_id  = self::factory()->post->create(
 			array(
@@ -3724,7 +3759,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_author_filter_given_as_an_object_behaves_like_an_array(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$post_id = self::factory()->post->create(
 			array(
@@ -3769,7 +3804,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_author_filter_with_an_id_and_a_slug_matches_posts_only_when_both_name_the_author(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$post_id     = self::factory()->post->create(
 			array(
@@ -3874,7 +3909,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -3933,7 +3968,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( $role );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability  = wp_get_ability( 'core/content-query' );
 		$expected = array(
@@ -3981,7 +4016,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$post_id = self::$post_ids['password_protected'];
 
 		$this->login_as( 'editor' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -4019,7 +4054,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$post_id = self::$post_ids['password_protected'];
 
 		$this->login_as( $role );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -4048,7 +4083,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_password_protected_excerpt_visible_to_editor(): void {
 		$this->login_as( 'editor' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$post_id = self::factory()->post->create(
 			array(
@@ -4085,7 +4120,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_excerpt_rendered_applies_the_excerpt_filters(): void {
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -4113,7 +4148,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_rendered_title_is_empty_when_a_title_filter_returns_a_non_string(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		// Runs after core's own title filters, which expect a string.
 		add_filter( 'the_title', '__return_null', 20 );
@@ -4141,7 +4176,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_rendered_fields_use_and_restore_requested_post_context(): void {
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$target_id   = self::$post_ids['limited_role_content'];
 		$surrounding = get_post( self::$post_ids['published'] );
@@ -4204,7 +4239,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_rendered_fields_unset_loop_globals_that_were_not_set(): void {
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		foreach ( self::LOOP_GLOBALS as $name ) {
 			unset( $GLOBALS[ $name ] );
@@ -4233,7 +4268,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_rendered_fields_restore_surrounding_loop_globals(): void {
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$surrounding = get_post( self::$post_ids['published'] );
 
@@ -4275,7 +4310,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_rendered_fields_restore_loop_globals_bound_by_the_caller(): void {
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$surrounding = get_post( self::$post_ids['published'] );
 
@@ -4322,7 +4357,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_rendered_fields_set_up_a_global_post_that_was_not_set_up(): void {
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		foreach ( self::LOOP_GLOBALS as $name ) {
 			unset( $GLOBALS[ $name ] );
@@ -4362,7 +4397,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_rendered_fields_without_a_global_post_do_not_start_the_loop(): void {
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		foreach ( self::LOOP_GLOBALS as $name ) {
 			unset( $GLOBALS[ $name ] );
@@ -4401,7 +4436,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_rendered_fields_without_a_global_post_keep_an_earlier_the_post_count(): void {
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		// Another loop has already set up a post, and the global post was cleared afterwards.
 		setup_postdata( get_post( self::$post_ids['published'] ) );
@@ -4431,7 +4466,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{throwing_post: string}> Throwing post test cases.
 	 */
-	public function data_posts_whose_the_post_callbacks_throw(): array {
+	public static function data_posts_whose_the_post_callbacks_throw(): array {
 		return array(
 			'requested post'   => array(
 				'throwing_post' => 'limited_role_content',
@@ -4454,7 +4489,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_post_context_is_restored_when_a_the_post_callback_throws( string $throwing_post ): void {
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$surrounding = get_post( self::$post_ids['published'] );
 
@@ -4547,7 +4582,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 			}
 		);
 
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -4576,7 +4611,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_last_page_reports_totals(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ids = self::factory()->post->create_many( 3, array( 'post_status' => 'publish' ) );
 
@@ -4612,7 +4647,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_out_of_range_page_is_rejected_rather_than_reported_as_empty(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ids = self::factory()->post->create_many( 3, array( 'post_status' => 'publish' ) );
 
@@ -4641,7 +4676,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{0: float|string, 1: float|string, 2: float|string}> The values to send.
 	 */
-	public function data_whole_numbers_that_are_not_integers(): array {
+	public static function data_whole_numbers_that_are_not_integers(): array {
 		return array(
 			'floats'               => array( 2.0, 2.0, 99.0 ),
 			'decimal strings'      => array( '2.0', '2.0', '99.0' ),
@@ -4669,7 +4704,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_honors_a_page_and_per_page_that_are_not_integers( $page, $per_page, $past_page ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$query = array(
 			'where'      => array(
@@ -4698,7 +4733,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{id: float|string}> The values to send for the post ID.
 	 */
-	public function data_post_ids_that_are_not_integers(): array {
+	public static function data_post_ids_that_are_not_integers(): array {
 		return array(
 			'float'               => array(
 				'id' => (float) self::IMPORTED_POST_ID,
@@ -4737,7 +4772,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertSame( self::IMPORTED_POST_ID, $post_id, 'Precondition: the post should have the requested ID.' );
 
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -4784,7 +4819,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -4810,7 +4845,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_empty_result_beyond_first_page_reports_zero_totals(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -4834,7 +4869,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{posts_per_page: int, total_pages: int, last_page_count: int}> Page size test cases.
 	 */
-	public function data_page_sizes_set_by_a_query_filter(): array {
+	public static function data_page_sizes_set_by_a_query_filter(): array {
 		return array(
 			'smaller page size' => array(
 				'posts_per_page'  => 2,
@@ -4867,7 +4902,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_counts_pages_with_the_page_size_the_query_ran_with( int $posts_per_page, int $total_pages, int $last_page_count ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ids = self::factory()->post->create_many( 5, array( 'post_status' => 'publish' ) );
 
@@ -4917,7 +4952,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_ids_return_every_requested_post_without_per_page(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		// More than DEFAULT_PER_PAGE (10) so truncation would be visible.
 		$ids = self::factory()->post->create_many( 15, array( 'post_status' => 'publish' ) );
@@ -4947,7 +4982,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{field: string}> Post meta priming test cases.
 	 */
-	public function data_fields_that_prime_post_meta(): array {
+	public static function data_fields_that_prime_post_meta(): array {
 		return array(
 			'content.rendered' => array(
 				'field' => 'content.rendered',
@@ -4979,7 +5014,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_rendered_fields_prime_the_post_meta_cache( string $field ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ids = self::factory()->post->create_many( 3, array( 'post_status' => 'publish' ) );
 
@@ -5020,7 +5055,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_primes_the_authors_of_the_page(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ids = array();
 		foreach ( array( 'author', 'author_secondary', 'editor' ) as $role ) {
@@ -5067,7 +5102,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_lean_projection_does_not_request_post_meta_priming(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ids = self::factory()->post->create_many( 3, array( 'post_status' => 'publish' ) );
 
@@ -5108,7 +5143,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_link_primes_the_terms_category_permalinks_read(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 		$this->set_permalink_structure( '/%category%/%postname%/' );
 
 		$ids = self::factory()->post->create_many(
@@ -5147,8 +5182,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_link_primes_the_parents_page_permalinks_read(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
-		$this->set_permalink_structure( '/%postname%/' );
+		$this->register_abilities();
 
 		$ids = array();
 		for ( $i = 0; $i < 3; $i++ ) {
@@ -5231,7 +5265,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_query_keeps_posts_whose_requested_fields_do_not_apply(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		// `parent` never applies to the non-hierarchical `post` type.
 		$result = wp_get_ability( 'core/content-query' )->execute(
@@ -5252,14 +5286,14 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Local and GMT date fields report the correct instant and offset on non-UTC sites.
+	 * Site and GMT date fields report the correct instant and offset on non-UTC sites.
 	 *
 	 * @ticket 66268
 	 * @since 7.2.0
 	 */
 	public function test_gmt_dates_are_utc_on_non_utc_sites(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		update_option( 'timezone_string', 'America/New_York' );
 
@@ -5289,13 +5323,13 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 					'type' => 'post',
 					'ids'  => array( $post_id ),
 				),
-				'fields' => array( 'id', 'date.local', 'date.gmt', 'modified.local', 'modified.gmt' ),
+				'fields' => array( 'id', 'date.site', 'date.gmt', 'modified.site', 'modified.gmt' ),
 			)
 		);
 
-		$this->assertSame( '2026-01-15T10:00:00-05:00', $result['items'][0]['date']['local'], 'The local date should carry the site timezone offset.' );
+		$this->assertSame( '2026-01-15T10:00:00-05:00', $result['items'][0]['date']['site'], 'The site date should carry the site timezone offset.' );
 		$this->assertSame( '2026-01-15T15:00:00+00:00', $result['items'][0]['date']['gmt'], 'The GMT date should be the UTC instant with a UTC offset.' );
-		$this->assertSame( '2026-01-16T11:00:00-05:00', $result['items'][0]['modified']['local'], 'The local modified date should carry the site timezone offset.' );
+		$this->assertSame( '2026-01-16T11:00:00-05:00', $result['items'][0]['modified']['site'], 'The site modified date should carry the site timezone offset.' );
 		$this->assertSame( '2026-01-16T16:00:00+00:00', $result['items'][0]['modified']['gmt'], 'The GMT modified date should be the UTC instant with a UTC offset.' );
 	}
 
@@ -5307,7 +5341,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_gmt_date_is_derived_from_local_date_for_drafts(): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		update_option( 'timezone_string', 'America/New_York' );
 
@@ -5378,7 +5412,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{field: string, gmt_column: string, local_column: string, local_date: string, expected: string}>
 	 */
-	public function data_gmt_date_fields(): array {
+	public static function data_gmt_date_fields(): array {
 		return array(
 			'date.gmt'     => array(
 				'field'        => 'date.gmt',
@@ -5416,7 +5450,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_gmt_date_recovers_from_a_null_stored_gmt_date( string $field, string $gmt_column, string $local_column, string $local_date, string $expected ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		update_option( 'timezone_string', 'America/New_York' );
 
@@ -5470,7 +5504,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 */
 	public function test_gmt_date_is_null_when_no_usable_date_exists( string $field, string $gmt_column, string $local_column, string $local_date, string $expected ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
 
@@ -5506,21 +5540,21 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{field: string, column: string}>
 	 */
-	public function data_date_fields(): array {
+	public static function data_date_fields(): array {
 		return array(
-			'date.local'     => array(
-				'field'  => 'date.local',
+			'date.site'     => array(
+				'field'  => 'date.site',
 				'column' => 'post_date',
 			),
-			'date.gmt'       => array(
+			'date.gmt'      => array(
 				'field'  => 'date.gmt',
 				'column' => 'post_date_gmt',
 			),
-			'modified.local' => array(
-				'field'  => 'modified.local',
+			'modified.site' => array(
+				'field'  => 'modified.site',
 				'column' => 'post_modified',
 			),
-			'modified.gmt'   => array(
+			'modified.gmt'  => array(
 				'field'  => 'modified.gmt',
 				'column' => 'post_modified_gmt',
 			),
@@ -5538,12 +5572,12 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_date_fields
 	 *
-	 * @param string $field  The field path to request, such as `date.local`.
+	 * @param string $field  The field path to request, such as `date.site`.
 	 * @param string $column The cached post column to corrupt.
 	 */
 	public function test_malformed_date_is_null( string $field, string $column ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
 
@@ -5567,6 +5601,42 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A stored date at the Unix epoch is returned: a timestamp of zero is a date, not a
+	 * date that could not be parsed.
+	 *
+	 * @ticket 66812
+	 * @since 7.2.0
+	 *
+	 * @dataProvider data_date_fields
+	 *
+	 * @param string $field  The field path to request, such as `date.site`.
+	 * @param string $column The cached post column to set to the Unix epoch.
+	 */
+	public function test_date_at_the_unix_epoch_is_returned( string $field, string $column ): void {
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+
+		$this->replace_cached_post_date_columns( $post_id, array( $column => '1970-01-01 00:00:00' ) );
+
+		list( $object, $key ) = explode( '.', $field );
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'ids'  => array( $post_id ),
+				),
+				'fields' => array( 'id', $field ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'A date at the Unix epoch should pass output validation.' );
+		$this->assertSame( '1970-01-01T00:00:00+00:00', $result['items'][0][ $object ][ $key ] ?? null, 'A date at the Unix epoch should be returned.' );
+	}
+
+	/**
 	 * Returns `where.author` values that are not an object holding an ID or a slug: values
 	 * that are not objects, empty values, and objects with an unknown property.
 	 *
@@ -5574,7 +5644,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{author: mixed}> The `where.author` values.
 	 */
-	public function data_author_filters_without_an_id_or_a_slug(): array {
+	public static function data_author_filters_without_an_id_or_a_slug(): array {
 		return array(
 			'string'                          => array(
 				'author' => 'author-slug',
@@ -5652,7 +5722,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{id: mixed}> The `where.author.id` values.
 	 */
-	public function data_author_ids_that_are_not_positive_integers(): array {
+	public static function data_author_ids_that_are_not_positive_integers(): array {
 		return array(
 			'zero'             => array(
 				'id' => 0,
@@ -5716,7 +5786,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{type: string}> The type names, as `settype()` takes them.
 	 */
-	public function data_author_id_whole_number_types(): array {
+	public static function data_author_id_whole_number_types(): array {
 		return array(
 			'string of digits' => array(
 				'type' => 'string',
@@ -5777,7 +5847,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{author: array<string, mixed>, param: string}> The filters and parameters.
 	 */
-	public function data_author_filters_with_several_problems(): array {
+	public static function data_author_filters_with_several_problems(): array {
 		return array(
 			'unknown property next to a bad id' => array(
 				'author' => array(
@@ -5850,7 +5920,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{slug: mixed}> The `where.author.slug` values.
 	 */
-	public function data_author_slugs_that_are_not_non_empty_strings(): array {
+	public static function data_author_slugs_that_are_not_non_empty_strings(): array {
 		return array(
 			'integer'      => array(
 				'slug' => 5,
@@ -5922,7 +5992,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -5961,7 +6031,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertFalse( get_userdata( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ), 'Precondition: no user should have the stored author ID.' );
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -6008,7 +6078,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -6065,7 +6135,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{ids: mixed}> The `where.ids` values.
 	 */
-	public function data_ids_with_no_valid_ids(): array {
+	public static function data_ids_with_no_valid_ids(): array {
 		return array(
 			'zero'                     => array(
 				'ids' => array( 0 ),
@@ -6092,7 +6162,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 * WP_Query ignores an empty `post__in`, so an ids list with no valid IDs would otherwise
 	 * return every post of the type — the opposite of the caller's intent. The filter must
 	 * fail closed instead, and an ID beyond the integer range must not wrap around onto the
-	 * published post whose ID it aliases.
+	 * post ID it aliases.
 	 *
 	 * @ticket 66268
 	 * @dataProvider data_ids_with_no_valid_ids
@@ -6103,12 +6173,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	public function test_execute_callback_rejects_ids_with_no_valid_ids( $ids ): void {
 		$this->login_as( 'administrator' );
 
-		self::factory()->post->create(
-			array(
-				'import_id'   => self::ALIASED_POST_ID,
-				'post_status' => 'publish',
-			)
-		);
 		$execute = $this->get_ability_callbacks()['execute_callback'];
 
 		$result = $execute(
@@ -6186,7 +6250,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{slugs: mixed}> The `where.slugs` values.
 	 */
-	public function data_slugs_with_no_slug_left(): array {
+	public static function data_slugs_with_no_slug_left(): array {
 		return array(
 			'empty slug'         => array(
 				'slugs' => array( '' ),
@@ -6235,13 +6299,13 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns `where` filters with a status that is not registered, or is internal, which reach
-	 * the execute callback when it is called directly, or when the input schema lists a status
-	 * that is not registered when the query runs.
+	 * Returns `where` filters with a status that is not registered, or is internal and not
+	 * `trash`, which reach the execute callback when it is called directly, or when the input
+	 * schema lists a status that is not registered when the query runs.
 	 *
 	 * @return array<string, array{where: array<string, mixed>}> The `where` filters.
 	 */
-	public function data_where_filters_with_statuses_that_cannot_be_queried(): array {
+	public static function data_where_filters_with_statuses_that_cannot_be_queried(): array {
 		return array(
 			'empty status list'                   => array(
 				'where' => array(
@@ -6274,12 +6338,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 					'status' => array( 'unregistered_status' ),
 				),
 			),
-			'trash'                               => array(
-				'where' => array(
-					'type'   => 'post',
-					'status' => array( 'trash' ),
-				),
-			),
 			'inherit'                             => array(
 				'where' => array(
 					'type'   => 'post',
@@ -6290,8 +6348,8 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Called directly, a status filter with a status that is not registered, or is internal, or
-	 * with no status left in it, is rejected rather than queried.
+	 * Called directly, a status filter with a status that is not registered, or is internal and
+	 * not `trash`, or with no status left in it, is rejected rather than queried.
 	 *
 	 * WP_Query ignores a status that is not registered, and with no status left it covers every
 	 * status, including `trash`. A list that is given but empty would fall through to the default
@@ -6339,7 +6397,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'editor' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		_unregister_post_status( 'temporary' );
 
@@ -6391,7 +6449,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		);
 
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$ability = wp_get_ability( 'core/content-query' );
 		$query   = static function ( array $filter ) use ( $ability ) {
@@ -6444,7 +6502,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{value: mixed}> The values to send.
 	 */
-	public function data_values_that_are_not_objects(): array {
+	public static function data_values_that_are_not_objects(): array {
 		return array(
 			'query string' => array(
 				'value' => 'id=5&page=2',
@@ -6704,5 +6762,140 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_UnitTestCase {
 		$this->assertSame( array( $post_id ), wp_list_pluck( $by_slug['items'], 'id' ), 'The slug should return the author\'s posts on the site.' );
 		$this->assertIsArray( $by_id, 'An author with published posts on the site should be filterable by ID without being a member.' );
 		$this->assertSame( array( $post_id ), wp_list_pluck( $by_id['items'], 'id' ), 'The ID should return the author\'s posts on the site.' );
+	}
+
+	/**
+	 * Creates a post of the shared author in the Trash.
+	 *
+	 * @return int The post ID.
+	 */
+	private function create_trashed_post(): int {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['author'],
+				'post_status' => 'publish',
+			)
+		);
+		wp_trash_post( $post_id );
+
+		$this->assertSame( 'trash', get_post_status( $post_id ), 'Precondition: the post should be in the Trash.' );
+
+		return $post_id;
+	}
+
+	/**
+	 * Runs a query and returns the IDs of the items.
+	 *
+	 * @param array<string, mixed> $where The `where` filters.
+	 * @return list<int> The IDs of the returned items.
+	 */
+	private function query_ids( array $where ): array {
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => $where,
+				'fields' => array( 'id' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+
+		return wp_list_pluck( $result['items'], 'id' );
+	}
+
+	/**
+	 * `trash` requested by name returns the trashed posts to roles that may edit them.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_roles_with_edit_access_to_other_users_posts
+	 *
+	 * @param string $role The role to query as.
+	 */
+	public function test_trash_requested_by_name_returns_trashed_posts( string $role ): void {
+		$post_id = $this->create_trashed_post();
+
+		$this->login_as( $role );
+		$this->register_abilities();
+
+		$this->assertSame(
+			array( $post_id ),
+			$this->query_ids(
+				array(
+					'type'   => 'post',
+					'status' => array( 'trash' ),
+				)
+			),
+			'The trashed post should be returned.'
+		);
+	}
+
+	/**
+	 * `trash` can be requested next to another status.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_trash_can_be_requested_next_to_another_status(): void {
+		$post_id = $this->create_trashed_post();
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$this->assertSameSets(
+			array( $post_id, self::$post_ids['published'] ),
+			$this->query_ids(
+				array(
+					'type'   => 'post',
+					'ids'    => array( $post_id, self::$post_ids['published'] ),
+					'status' => array( 'publish', 'trash' ),
+				)
+			),
+			'The trashed and the published post should be returned.'
+		);
+	}
+
+	/**
+	 * Returns roles that may query the Trash but only edit their own posts.
+	 *
+	 * @return array<string, array{role: string}> The roles.
+	 */
+	public static function data_roles_that_edit_only_their_own_trashed_posts(): array {
+		return array(
+			'secondary author' => array( 'role' => 'author_secondary' ),
+			'contributor'      => array( 'role' => 'contributor' ),
+		);
+	}
+
+	/**
+	 * Trashed rows pass the per-post read check: a role that edits only its own posts gets its
+	 * own trashed post and not the trashed post of another user.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_roles_that_edit_only_their_own_trashed_posts
+	 *
+	 * @param string $role The role to query as.
+	 */
+	public function test_trash_returns_only_the_trashed_posts_the_user_may_read( string $role ): void {
+		$own_id   = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids[ $role ],
+				'post_status' => 'draft',
+			)
+		);
+		$other_id = $this->create_trashed_post();
+		wp_trash_post( $own_id );
+
+		$this->login_as( $role );
+		$this->register_abilities();
+
+		$this->assertSame(
+			array( $own_id ),
+			$this->query_ids(
+				array(
+					'type'   => 'post',
+					'ids'    => array( $own_id, $other_id ),
+					'status' => array( 'trash' ),
+				)
+			),
+			'Only the own trashed post should be returned.'
+		);
 	}
 }

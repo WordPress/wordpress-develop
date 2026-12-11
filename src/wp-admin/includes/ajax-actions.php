@@ -79,6 +79,8 @@ function wp_ajax_nopriv_heartbeat() {
  * Handles fetching a list table via AJAX.
  *
  * @since 3.1.0
+ *
+ * @return never
  */
 function wp_ajax_fetch_list() {
 	$list_class = $_GET['list_args']['class'];
@@ -95,7 +97,7 @@ function wp_ajax_fetch_list() {
 
 	$wp_list_table->ajax_response();
 
-	wp_die( 0 );
+	wp_die( 0 ); // @phpstan-ignore deadCode.unreachable (The wp_list_table_class_name filter can supply a class whose ajax_response() returns.)
 }
 
 /**
@@ -1310,10 +1312,31 @@ function wp_ajax_replyto_comment( $action ) {
 
 	$comment_type = isset( $_POST['comment_type'] ) ? trim( $_POST['comment_type'] ) : 'comment';
 
+	/*
+	 * Notes and reactions are only created through the REST API. The lowercase
+	 * ASCII limit also catches spellings the case- and accent-insensitive
+	 * collation would match.
+	 */
+	if (
+		! preg_match( '/^[a-z0-9_-]+\z/', $comment_type ) ||
+		in_array( $comment_type, array( 'note', 'reaction' ), true )
+	) {
+		wp_die( -1 );
+	}
+
 	$comment_parent = 0;
 
 	if ( isset( $_POST['comment_ID'] ) ) {
 		$comment_parent = absint( $_POST['comment_ID'] );
+	}
+
+	// A comment on another post cannot be the parent.
+	if ( $comment_parent ) {
+		$parent = get_comment( $comment_parent );
+
+		if ( $parent && (int) $parent->comment_post_ID !== $comment_post_id ) {
+			$comment_parent = 0;
+		}
 	}
 
 	$comment_auto_approved = false;
@@ -1734,7 +1757,7 @@ function wp_ajax_add_user( $action ) {
 				'show-link' => sprintf(
 					/* translators: %s: The new user. */
 					__( 'User %s added' ),
-					'<a href="#user-' . $user_id . '">' . $user_object->user_login . '</a>'
+					'<a href="#user-' . $user_id . '">' . esc_html( $user_object->user_login ) . '</a>'
 				),
 				'role'      => $role,
 			),
@@ -2468,19 +2491,8 @@ function wp_ajax_delete_inactive_widgets() {
 	/** This action is documented in wp-admin/widgets-form.php */
 	do_action( 'sidebar_admin_setup' );
 
-	$sidebars_widgets = wp_get_sidebars_widgets();
-
-	foreach ( $sidebars_widgets['wp_inactive_widgets'] as $key => $widget_id ) {
-		$pieces       = explode( '-', $widget_id );
-		$multi_number = array_pop( $pieces );
-		$id_base      = implode( '-', $pieces );
-		$widget       = get_option( 'widget_' . $id_base );
-		unset( $widget[ $multi_number ] );
-		update_option( 'widget_' . $id_base, $widget );
-		unset( $sidebars_widgets['wp_inactive_widgets'][ $key ] );
-	}
-
-	wp_set_sidebars_widgets( $sidebars_widgets );
+	require_once ABSPATH . 'wp-admin/includes/widgets.php';
+	wp_delete_inactive_widgets();
 
 	wp_die();
 }
@@ -2663,6 +2675,8 @@ function wp_ajax_upload_attachment() {
  * Handles image editing via AJAX.
  *
  * @since 3.1.0
+ *
+ * @return never
  */
 function wp_ajax_image_editor() {
 	$attachment_id = (int) $_POST['postid'];
@@ -2684,7 +2698,7 @@ function wp_ajax_image_editor() {
 			}
 
 			wp_send_json_success( $message );
-			break;
+			break; // @phpstan-ignore deadCode.unreachable (Ends the case so that it does not read as falling through, which PHPCS reports.)
 		case 'scale':
 			$message = wp_save_image( $attachment_id );
 			break;
@@ -2783,6 +2797,8 @@ function wp_ajax_get_post_thumbnail_html() {
  * @since 4.0.0
  *
  * @see set_post_thumbnail()
+ *
+ * @return never
  */
 function wp_ajax_set_attachment_thumbnail() {
 	if ( empty( $_POST['urls'] ) || ! is_array( $_POST['urls'] ) ) {
@@ -2828,8 +2844,6 @@ function wp_ajax_set_attachment_thumbnail() {
 	} else {
 		wp_send_json_success();
 	}
-
-	wp_send_json_error();
 }
 
 /**
@@ -5448,7 +5462,14 @@ function wp_ajax_health_check_loopback_requests() {
 /**
  * Handles site health check to update the result status via AJAX.
  *
+ * Counts and compact per-test results are saved together. Counts-only requests
+ * remain supported for compatibility, and results-only requests preserve stored counts.
+ * Core readers calculate counts from valid, unexpired per-test results when available;
+ * the stored counts remain for consumers that read the transient directly.
+ *
  * @since 5.2.0
+ * @since 7.3.0 The submitted counts are validated, and optional per-test statuses
+ *              and timestamps extend the existing transient.
  */
 function wp_ajax_health_check_site_status_result() {
 	check_ajax_referer( 'health-check-site-status-result' );
@@ -5457,7 +5478,41 @@ function wp_ajax_health_check_site_status_result() {
 		wp_send_json_error();
 	}
 
-	set_transient( 'health-check-site-status-result', wp_json_encode( $_POST['counts'] ) );
+	if ( ! class_exists( 'WP_Site_Health' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-site-health.php';
+	}
+
+	$counts  = null;
+	$results = null;
+
+	if ( isset( $_POST['counts'] ) ) {
+		if ( ! is_array( $_POST['counts'] ) ) {
+			wp_send_json_error();
+		}
+		$counts = wp_unslash( $_POST['counts'] );
+	}
+
+	if ( isset( $_POST['results'] ) ) {
+		if ( ! is_string( $_POST['results'] ) ) {
+			wp_send_json_error();
+		}
+		$results = json_decode( wp_unslash( $_POST['results'] ), true );
+		if ( ! is_array( $results ) ) {
+			wp_send_json_error();
+		}
+	}
+
+	if ( null !== $results ) {
+		$saved = WP_Site_Health::update_site_status_detail( $results, $counts );
+	} elseif ( null !== $counts ) {
+		$saved = WP_Site_Health::set_site_status_counts( $counts );
+	} else {
+		wp_send_json_error();
+	}
+
+	if ( is_wp_error( $saved ) ) {
+		wp_send_json_error( $saved );
+	}
 
 	wp_send_json_success();
 }
