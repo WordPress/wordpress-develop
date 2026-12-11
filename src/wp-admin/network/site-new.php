@@ -65,8 +65,10 @@ if ( isset( $_REQUEST['action'] ) && 'add-site' === $_REQUEST['action'] ) {
 
 	$title = $blog['title'];
 
+	$public = isset( $_POST['blog_public'] ) ? (int) $_POST['blog_public'] : 1;
+
 	$meta = array(
-		'public' => 1,
+		'public' => $public,
 	);
 
 	// Handle translation installation for the new site.
@@ -291,6 +293,34 @@ if ( ! empty( $messages ) ) {
 		</tr>
 		<tr class="form-field">
 			<td colspan="2" class="td-full"><p id="site-admin-email"><?php _e( 'A new user will be created if the above email address is not in the database.' ); ?><br /><?php _e( 'The username and a link to set the password will be mailed to this email address.' ); ?></p></td>
+		</tr>
+		<?php
+		$has_action_blog_privacy_selector = has_action( 'blog_privacy_selector' );
+		$blog_privacy_selector_title      = $has_action_blog_privacy_selector ? __( 'Site visibility' ) : __( 'Search engine visibility' );
+		$fieldset_aria_describedby        = $has_action_blog_privacy_selector ? ' aria-describedby="options-site-visibility-description"' : '';
+		?>
+		<tr class="form-field">
+			<th scope="row"><?php echo esc_html( $blog_privacy_selector_title ); ?></th>
+			<td>
+				<fieldset<?php echo $fieldset_aria_describedby; ?>>
+					<legend class="screen-reader-text"><?php echo esc_html( $blog_privacy_selector_title ); ?></legend>
+					<?php if ( $has_action_blog_privacy_selector ) : ?>
+						<input id="blog-public" type="radio" name="blog_public" value="1" checked="checked" />
+						<label for="blog-public"><?php _e( 'Allow search engines to index this site' ); ?></label><br />
+						<input id="blog-norobots" type="radio" name="blog_public" value="0" />
+						<label for="blog-norobots"><?php _e( 'Discourage search engines from indexing this site' ); ?></label>
+						<p id="options-site-visibility-description" class="description"><?php _e( 'Note: Discouraging search engines does not block access to your site &mdash; it is up to search engines to honor your request.' ); ?></p>
+						<?php
+						/** This action is documented in wp-admin/options-reading.php */
+						do_action( 'blog_privacy_selector' );
+						?>
+					<?php else : ?>
+						<input name="blog_public" type="checkbox" id="blog_public" aria-describedby="options-site-visibility-description" value="0" />
+						<label for="blog_public"><?php _e( 'Discourage search engines from indexing this site' ); ?></label>
+						<p id="options-site-visibility-description" class="description"><?php _e( 'It is up to search engines to honor this request.' ); ?></p>
+					<?php endif; ?>
+				</fieldset>
+			</td>
 		</tr>
 	</table>
 
