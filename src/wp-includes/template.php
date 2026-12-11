@@ -1033,6 +1033,7 @@ function wp_finalize_template_enhancement_output_buffer( string $output, int $ph
 
 	$filtered_output = $output;
 
+	/** @var bool $did_just_catch Whether an exception was just caught, set in the catch block below. */
 	$did_just_catch = false;
 
 	$error_log = array();
