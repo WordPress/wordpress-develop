@@ -267,7 +267,7 @@ final class WP_Abilities_Users {
 					'annotations' => array(
 						'readonly'    => false,
 						'destructive' => true,
-						'idempotent'  => false,
+						'idempotent'  => true,
 					),
 					'public'      => true,
 				),
@@ -773,9 +773,11 @@ final class WP_Abilities_Users {
 			);
 		}
 
-		// Only a `reassign` of null reassigns no content. Every other value must be a valid user ID.
+		// A `reassign` of false or null reassigns no content. Every other value must be a valid user ID.
 		$reassign = $input['reassign'] ?? null;
-		if ( null !== $reassign || ! array_key_exists( 'reassign', $input ) ) {
+		if ( false === $reassign ) {
+			$reassign = null;
+		} elseif ( null !== $reassign || ! array_key_exists( 'reassign', $input ) ) {
 			$reassign_user = is_int( $reassign ) && $reassign >= 1 ? get_userdata( $reassign ) : false;
 
 			/*
@@ -2128,14 +2130,15 @@ final class WP_Abilities_Users {
 				'where'     => $this->get_where_id_schema(),
 				'reassign'  => array(
 					/*
-					 * Intentionally strict: 0, an empty string and false are refused rather than read
-					 * as reassigning nothing, so the content is only left unassigned when null is sent.
+					 * Intentionally strict: 0, an empty string and true are refused rather than read
+					 * as reassigning nothing, so the content is only left unassigned when false or null
+					 * is sent. False can be sent in a query string, where null cannot.
 					 */
-					'type'        => array( 'integer', 'null' ),
+					'type'        => array( 'integer', 'boolean', 'null' ),
 					'minimum'     => 1,
 					'description' => is_multisite()
-						? __( 'The ID of the user who takes over the content of the removed user on the current site, or null to leave the content where it is.' )
-						: __( 'The ID of the user who takes over the content of the deleted user, or null when no user takes it over. With null, the content is deleted with the account: posts and pages go to the Trash where the site has one, and other content is deleted permanently (media too, unless the site keeps a Trash for media). Posts of a type that is not deleted with its author, such as patterns, stay as they are.' ),
+						? __( 'The ID of the user who takes over the content of the removed user on the current site, or false to leave the content where it is.' )
+						: __( 'The ID of the user who takes over the content of the deleted user, or false when no user takes it over. With false, the content is deleted with the account: posts and pages go to the Trash where the site has one, and other content is deleted permanently (media too, unless the site keeps a Trash for media). Posts of a type that is not deleted with its author, such as patterns, stay as they are.' ),
 				),
 				'permanent' => array(
 					'type'        => 'boolean',
