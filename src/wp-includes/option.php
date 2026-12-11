@@ -3063,6 +3063,62 @@ function _wp_register_initial_settings_for_abilities(): void {
 }
 
 /**
+ * Checks a value of a core setting against the posts, terms and post formats it can refer to.
+ *
+ * Shared by the REST API settings route and the `core/settings-update` ability, so both refuse
+ * the values that Settings screens never offer.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $option The option name. Compared case-insensitively, as the options table does.
+ * @param mixed  $value  The value to save, already sanitized to the setting's schema. Not null.
+ * @return string|null The error message when the option cannot use the value, null otherwise.
+ */
+function _wp_get_invalid_setting_value_message( string $option, $value ): ?string {
+	switch ( strtolower( $option ) ) {
+		case 'default_post_format':
+			// An empty value is the standard format, as `0` is.
+			if ( '0' !== $value && '' !== $value && ! in_array( $value, get_post_format_slugs(), true ) ) {
+				return __( 'Invalid post format.' );
+			}
+			break;
+
+		case 'page_on_front':
+		case 'page_for_posts':
+		case 'wp_page_for_privacy_policy':
+			/*
+			 * The Settings screens never offer a page that is in the trash or an auto-draft.
+			 *
+			 * Known gap: a page in any other status is accepted, such as a draft, pending, private
+			 * or scheduled page, which logged-out visitors cannot see. Settings > Reading offers only
+			 * published pages for the front page and the page for posts, but only in its form: the
+			 * Settings API has no rule for the status of these pages yet.
+			 */
+			if (
+				0 !== $value
+				&& (
+					! is_int( $value )
+					|| 'page' !== get_post_type( $value )
+					|| in_array( get_post_status( $value ), array( 'trash', 'auto-draft' ), true )
+				)
+			) {
+				return __( 'Invalid post ID.' );
+			}
+			break;
+
+		case 'default_category':
+			// A negative ID would be looked up as its absolute value.
+			if ( ! is_int( $value ) || $value <= 0 || ! term_exists( $value, 'category' ) ) {
+				return __( 'Invalid term ID.' );
+			}
+			break;
+	}
+
+	return null;
+}
+
+/**
  * Registers a setting and its data.
  *
  * @since 2.7.0

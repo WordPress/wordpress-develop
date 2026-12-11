@@ -307,6 +307,9 @@ class WP_REST_Settings_Controller extends WP_REST_Controller {
 	 * provide a wrapper sanitizer to allow the use of `null`.
 	 *
 	 * @since 4.7.0
+	 * @since 7.3.0 Refuses a page, term or post format that the setting cannot use,
+	 *              unless it is the value already stored. Refuses to turn on a static
+	 *              front page when a stored page it would show cannot be used.
 	 *
 	 * @param mixed           $value   The value for the setting.
 	 * @param WP_REST_Request $request The request object.
@@ -318,7 +321,73 @@ class WP_REST_Settings_Controller extends WP_REST_Controller {
 			return $value;
 		}
 
-		return rest_parse_request_arg( $value, $request, $param );
+		$value = rest_parse_request_arg( $value, $request, $param );
+		if ( is_wp_error( $value ) ) {
+			return $value;
+		}
+
+		$options = $this->get_registered_options();
+		if ( isset( $options[ $param ] ) ) {
+			$option_name = $options[ $param ]['option_name'];
+			$message     = _wp_get_invalid_setting_value_message( $option_name, $value );
+
+			if ( null !== $message ) {
+				/*
+				 * A stored value can become unusable later, such as a privacy policy page that is
+				 * moved to the trash. Sending it back unchanged, as clients that save every setting
+				 * do, is not refused, so it does not block updates to other settings. It is still
+				 * refused when the same request turns on a static front page, which would show it.
+				 */
+				$stored     = get_option( $option_name );
+				$unchanged  = is_scalar( $value ) && is_scalar( $stored ) && (string) $value === (string) $stored;
+				$shows_page = in_array( strtolower( $option_name ), array( 'page_on_front', 'page_for_posts' ), true )
+					&& $this->turns_on_static_front_page( $request );
+
+				if ( $unchanged && ! $shows_page ) {
+					return $value;
+				}
+
+				return new WP_Error( 'rest_invalid_param', $message, array( 'status' => 400 ) );
+			}
+
+			/*
+			 * Turning on a static front page also shows the stored front page and page for posts.
+			 * Those not sent with the request are checked as they are stored, so a page that has
+			 * since become unusable, such as one in the trash, is not shown on the front end.
+			 */
+			if ( 'show_on_front' === strtolower( $option_name ) && $this->turns_on_static_front_page( $request ) ) {
+				$messages = array(
+					'page_on_front'  => __( 'The stored front page cannot be shown. Send a page_on_front value with this request.' ),
+					'page_for_posts' => __( 'The stored posts page cannot be shown. Send a page_for_posts value with this request.' ),
+				);
+
+				foreach ( $messages as $page_option => $page_message ) {
+					if ( $request->has_param( $page_option ) ) {
+						continue;
+					}
+
+					// No page is a valid choice: the front page then shows the latest posts.
+					$stored_page = (int) get_option( $page_option );
+					if ( 0 !== $stored_page && null !== _wp_get_invalid_setting_value_message( $page_option, $stored_page ) ) {
+						return new WP_Error( 'rest_invalid_param', $page_message, array( 'status' => 400 ) );
+					}
+				}
+			}
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Determines whether a request turns on a static front page.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_REST_Request $request The request object.
+	 * @return bool Whether the request sets the front page to show a page while it shows posts.
+	 */
+	private function turns_on_static_front_page( $request ): bool {
+		return 'page' === $request['show_on_front'] && 'page' !== get_option( 'show_on_front' );
 	}
 
 	/**
