@@ -2131,7 +2131,7 @@ function traverse_and_serialize_blocks( $blocks, $pre_callback = null, $post_cal
  *
  * The block editor and the REST API serialize every block again on save, so
  * the same block can be stored with other bytes, for example `&` in place of
- * `&` in its attributes. Comparing normalized delimiters lets such blocks
+ * `\u0026` in its attributes. Comparing normalized delimiters lets such blocks
  * still count as unchanged.
  *
  * @since 7.3.0
@@ -2225,7 +2225,10 @@ function wp_get_comparable_blocks( $document ) {
 
 				$closed[] = $block;
 				if ( ! empty( $open ) ) {
-					$open[ count( $open ) - 1 ]['inner'][] = $block;
+					// Only the byte range of an inner block is needed later.
+					$parent            = array_pop( $open );
+					$parent['inner'][] = array( $block['opener']['start'], $block['closer']['end'] );
+					$open[]            = $parent;
 				}
 				break;
 		}
@@ -2252,7 +2255,7 @@ function wp_get_comparable_blocks( $document ) {
 			// The HTML before, between, and after the inner blocks.
 			$from = $opener['end'];
 			foreach ( array_merge( $block['inner'], array( null ) ) as $inner ) {
-				$to = null === $inner ? $closer['start'] : $inner['opener']['start'];
+				$to = null === $inner ? $closer['start'] : $inner[0];
 
 				$html = substr( $document, $from, $to - $from );
 				if ( '' !== trim( $html, " \t\n\r\f" ) ) {
@@ -2261,7 +2264,7 @@ function wp_get_comparable_blocks( $document ) {
 				}
 
 				if ( null !== $inner ) {
-					$from = $inner['closer']['end'];
+					$from = $inner[1];
 				}
 			}
 
@@ -2375,7 +2378,7 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	$used_whole = array();
 	$used_parts = array();
 
-	$can_use_whole = static function ( $block ) use ( &$used_whole, &$used_parts ) {
+	$can_use_whole = static function ( $block, $used_whole, $used_parts ) {
 		foreach ( $used_whole as $used ) {
 			if ( $block['start'] < $used['end'] && $used['start'] < $block['end'] ) {
 				return false;
@@ -2389,7 +2392,7 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		return true;
 	};
 
-	$can_use_parts = static function ( $block ) use ( &$used_whole, &$used_parts ) {
+	$can_use_parts = static function ( $block, $used_whole, $used_parts ) {
 		foreach ( $used_whole as $used ) {
 			if ( $used['start'] <= $block['start'] && $block['end'] <= $used['end'] ) {
 				return false;
@@ -2416,7 +2419,7 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		foreach ( $whole_matches[ $block['key'] ] ?? array() as $index ) {
 			$match  = $trusted[ $index ];
 			$markup = substr( $trusted_content, $match['start'], $match['end'] - $match['start'] );
-			if ( ! $can_use_whole( $match ) || wp_block_markup_ends_inside_token( $markup ) ) {
+			if ( ! $can_use_whole( $match, $used_whole, $used_parts ) || wp_block_markup_ends_inside_token( $markup ) ) {
 				continue;
 			}
 
@@ -2432,7 +2435,7 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 
 		foreach ( $parts_matches[ $block['parts_key'] ] ?? array() as $index ) {
 			$match = $trusted[ $index ];
-			if ( ! $can_use_parts( $match ) ) {
+			if ( ! $can_use_parts( $match, $used_whole, $used_parts ) ) {
 				continue;
 			}
 
