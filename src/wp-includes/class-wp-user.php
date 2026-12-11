@@ -13,7 +13,7 @@
  * @since 2.0.0
  * @since 6.8.0 The `user_pass` property is now hashed using bcrypt by default instead of phpass.
  *              Existing passwords may still be hashed using phpass.
- * @since 7.2.0 The `caps`, `roles`, and `allcaps` properties can be lazy-loaded on first access,
+ * @since 7.3.0 The `caps`, `roles`, and `allcaps` properties can be lazy-loaded on first access,
  *              see WP_User::init() and get_authordata(). Implements the JsonSerializable interface.
  *
  * @property string     $nickname
@@ -120,7 +120,7 @@ class WP_User implements JsonSerializable {
 	 * the first access to any of them is routed through the magic methods, which
 	 * load the data on demand.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 * @var bool
 	 */
 	private $capability_data_pending = false;
@@ -131,7 +131,7 @@ class WP_User implements JsonSerializable {
 	 * When true, WP_User::for_site() defers loading the `caps`, `roles`, and `allcaps`
 	 * properties until they are first accessed.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 * @var bool
 	 */
 	private $short_init = false;
@@ -201,7 +201,7 @@ class WP_User implements JsonSerializable {
 	 * Sets up object properties, including capabilities.
 	 *
 	 * @since 3.3.0
-	 * @since 7.2.0 Added the `$short_init` parameter.
+	 * @since 7.3.0 Added the `$short_init` parameter.
 	 *
 	 * @param object $data       User DB row object.
 	 * @param int    $site_id    Optional. The site ID to initialize for.
@@ -343,7 +343,7 @@ class WP_User implements JsonSerializable {
 	 * Magic method for accessing custom fields.
 	 *
 	 * @since 3.3.0
-	 * @since 7.2.0 Returns by reference, so that the lazily loaded `caps`, `roles`, and `allcaps`
+	 * @since 7.3.0 Returns by reference, so that the lazily loaded `caps`, `roles`, and `allcaps`
 	 *              properties can be modified in place, e.g. `$user->roles[] = 'editor'`.
 	 *
 	 * @param string $key User meta key to retrieve.
@@ -934,7 +934,7 @@ class WP_User implements JsonSerializable {
 	 * Sets the site to operate on. Defaults to the current site.
 	 *
 	 * @since 4.9.0
-	 * @since 7.2.0 For instances initialized with `$short_init`, the capability data is loaded
+	 * @since 7.3.0 For instances initialized with `$short_init`, the capability data is loaded
 	 *              on first access of the `caps`, `roles`, or `allcaps` properties.
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
@@ -1003,7 +1003,7 @@ class WP_User implements JsonSerializable {
 	 *
 	 * Populates the `caps`, `roles`, and `allcaps` properties.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 */
 	private function load_capability_data() {
 		if ( ! $this->capability_data_pending ) {
@@ -1021,7 +1021,7 @@ class WP_User implements JsonSerializable {
 	/**
 	 * Determines whether a property name is one of the lazily loaded capability properties.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param string $key Property name.
 	 * @return bool Whether the property is `caps`, `roles`, or `allcaps`.
@@ -1035,7 +1035,7 @@ class WP_User implements JsonSerializable {
 	 *
 	 * Ensures the lazily loaded capability data is included.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @return array<string, mixed> Data to be serialized to JSON.
 	 */
@@ -1059,7 +1059,7 @@ class WP_User implements JsonSerializable {
 	 *
 	 * Ensures the lazily loaded capability data is included.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @return array<string, mixed> Object properties to serialize, keyed in the same
 	 *                              format as native object serialization.

@@ -162,7 +162,7 @@ function the_modified_author() {
  *
  * @since 2.8.0
  * @since 6.9.0 Removed `aim`, `jabber`, and `yim` as valid values for the `$field` parameter.
- * @since 7.2.0 The user is retrieved with get_authordata(), so its capability data is only
+ * @since 7.3.0 The user is retrieved with get_authordata(), so its capability data is only
  *              loaded when the `caps`, `roles`, or `allcaps` fields are requested.
  *
  * @global WP_User|false|null $authordata The current author's data.
