@@ -27,6 +27,8 @@ class Tests_Post_WpPreserveUnchangedBlocks extends WP_UnitTestCase {
 
 	const CSS_PARAGRAPH = '<!-- wp:paragraph {"style":{"css":"color: red;"}} --><p>Styled</p><!-- /wp:paragraph -->';
 
+	const CSS_GROUP = '<!-- wp:group {"style":{"css":"color: blue; \u0026 p { color: red; }"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+
 	/**
 	 * Author user ID.
 	 *
@@ -60,10 +62,13 @@ class Tests_Post_WpPreserveUnchangedBlocks extends WP_UnitTestCase {
 		kses_remove_filters();
 		wp_custom_css_remove_filters();
 
+		// wp_insert_post() expects slashed data, like the editor sends.
 		return self::factory()->post->create(
-			array(
-				'post_author'  => self::$author_id,
-				'post_content' => $content,
+			wp_slash(
+				array(
+					'post_author'  => self::$author_id,
+					'post_content' => $content,
+				)
 			)
 		);
 	}
@@ -140,6 +145,136 @@ class Tests_Post_WpPreserveUnchangedBlocks extends WP_UnitTestCase {
 		$this->assertStringContainsString( self::HTML_BLOCK, $saved, 'The unchanged inner block should be kept.' );
 		$this->assertStringContainsString( self::PARAGRAPH_EDITED, $saved, 'The edited inner block should be saved.' );
 		$this->assertStringNotContainsString( 'onclick', $saved, 'The changed parent block should be filtered.' );
+	}
+
+	public function test_keeps_own_markup_of_parent_when_inner_block_changes() {
+		$post_id = $this->create_trusted_post( self::CSS_GROUP );
+
+		$updated = str_replace( self::PARAGRAPH, self::PARAGRAPH_EDITED, self::CSS_GROUP );
+		$saved   = $this->update_as_author( $post_id, array( 'post_content' => $updated ) );
+
+		$this->assertSame( $updated, $saved );
+	}
+
+	public function test_filters_new_inner_block_of_kept_parent() {
+		$post_id = $this->create_trusted_post( self::CSS_GROUP );
+
+		$new_html = '<!-- wp:html --><script>console.log("new");</script><!-- /wp:html -->';
+		$updated  = str_replace( self::PARAGRAPH, $new_html, self::CSS_GROUP );
+		$saved    = $this->update_as_author( $post_id, array( 'post_content' => $updated ) );
+
+		$this->assertStringContainsString( '"css"', $saved, 'The unchanged parent markup should be kept.' );
+		$this->assertStringNotContainsString( '<script>', $saved, 'The new inner block should be filtered.' );
+	}
+
+	public function test_filters_parent_when_its_own_html_changes() {
+		$post_id = $this->create_trusted_post( self::CSS_GROUP );
+
+		$updated = str_replace( array( 'class="wp-block-group"', '<p>Hello</p>' ), array( 'class="wp-block-group is-new"', '<p>Hello there</p>' ), self::CSS_GROUP );
+		$saved   = $this->update_as_author( $post_id, array( 'post_content' => $updated ) );
+
+		$this->assertStringNotContainsString( '"css"', $saved );
+		$this->assertStringContainsString( 'Hello there', $saved );
+	}
+
+	public function test_filters_parent_when_its_attributes_change() {
+		$post_id = $this->create_trusted_post( self::CSS_GROUP );
+
+		$updated = str_replace( array( 'color: blue;', '<p>Hello</p>' ), array( 'color: green;', '<p>Hello there</p>' ), self::CSS_GROUP );
+		$saved   = $this->update_as_author( $post_id, array( 'post_content' => $updated ) );
+
+		$this->assertStringNotContainsString( '"css"', $saved );
+	}
+
+	public function test_keeps_own_markup_of_only_one_copy_of_a_duplicated_parent() {
+		$post_id = $this->create_trusted_post( self::CSS_GROUP );
+
+		$first  = str_replace( '<p>Hello</p>', '<p>First</p>', self::CSS_GROUP );
+		$second = str_replace( '<p>Hello</p>', '<p>Second</p>', self::CSS_GROUP );
+		$saved  = $this->update_as_author( $post_id, array( 'post_content' => $first . "\n\n" . $second ) );
+
+		$this->assertSame( 1, substr_count( $saved, '"css"' ) );
+	}
+
+	/**
+	 * A stored parent can't be kept whole for one copy and in parts for another.
+	 *
+	 * @dataProvider data_edited_first
+	 *
+	 * @param bool $edited_first Whether the edited copy comes first.
+	 */
+	public function test_keeps_parent_markup_once_when_one_copy_is_unchanged( $edited_first ) {
+		$post_id = $this->create_trusted_post( self::CSS_GROUP );
+
+		$edited = str_replace( '<p>Hello</p>', '<p>Edited</p>', self::CSS_GROUP );
+		$copies = $edited_first ? array( $edited, self::CSS_GROUP ) : array( self::CSS_GROUP, $edited );
+		$saved  = $this->update_as_author( $post_id, array( 'post_content' => implode( "\n\n", $copies ) ) );
+
+		$this->assertSame( 1, substr_count( $saved, '"css"' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_edited_first() {
+		return array(
+			'edited copy first'    => array( true ),
+			'unchanged copy first' => array( false ),
+		);
+	}
+
+	/**
+	 * Own markup that ends inside a SCRIPT element would turn the inner blocks
+	 * into script, so it is filtered.
+	 */
+	public function test_filters_own_markup_of_parent_that_ends_inside_script() {
+		$parent  = '<!-- wp:acme/wrapper --><div><script>var template = "' . self::PARAGRAPH . '";</script></div><!-- /wp:acme/wrapper -->';
+		$post_id = $this->create_trusted_post( $parent );
+
+		$updated = str_replace( self::PARAGRAPH, '<!-- wp:paragraph --><p>"; alert(1); "</p><!-- /wp:paragraph -->', $parent );
+		$saved   = $this->update_as_author( $post_id, array( 'post_content' => $updated ) );
+
+		$this->assertStringNotContainsString( '<script>', $saved );
+	}
+
+	/**
+	 * When an edited inner block ends inside an attribute value, the parent's
+	 * closing markup would land in that attribute. Nothing is kept then.
+	 */
+	public function test_filters_parent_when_inner_block_ends_inside_attribute() {
+		$post_id = $this->create_trusted_post( self::CSS_GROUP );
+
+		$updated = str_replace( '<p>Hello</p>', '<p>Hello <a href="https://example.com" title="</p>', self::CSS_GROUP );
+		$saved   = $this->update_as_author( $post_id, array( 'post_content' => $updated ) );
+
+		$this->assertStringNotContainsString( '"css"', $saved );
+	}
+
+	/**
+	 * The editor and the REST API serialize blocks again on save. A block
+	 * stored with other bytes still counts as unchanged, and the stored
+	 * bytes are put back, not the submitted ones.
+	 */
+	public function test_keeps_stored_bytes_of_block_serialized_differently() {
+		$stored  = '<!-- wp:paragraph {"style":{"css":"color: red; & a { color: blue; }"}} --><p>Styled</p><!-- /wp:paragraph -->';
+		$post_id = $this->create_trusted_post( $stored . "\n\n" . self::PARAGRAPH );
+
+		$submitted = '<!-- wp:core/paragraph {"style":{"css":"color: red; \u0026 a { color: blue; }"}}   --><p>Styled</p><!-- /wp:core/paragraph -->';
+		$saved     = $this->update_as_author( $post_id, array( 'post_content' => $submitted . "\n\n" . self::PARAGRAPH_EDITED ) );
+
+		$this->assertSame( $stored . "\n\n" . self::PARAGRAPH_EDITED, $saved );
+	}
+
+	public function test_strips_custom_css_with_another_value_in_another_encoding() {
+		$stored  = '<!-- wp:paragraph {"style":{"css":"color: red;"}} --><p>Styled</p><!-- /wp:paragraph -->';
+		$post_id = $this->create_trusted_post( $stored );
+
+		$submitted = '<!-- wp:paragraph {"style":{"css":"color: red; \u0026 a { color: blue; }"}} --><p>Styled</p><!-- /wp:paragraph -->';
+		$saved     = $this->update_as_author( $post_id, array( 'post_content' => $submitted ) );
+
+		$this->assertStringNotContainsString( '"css"', $saved );
 	}
 
 	public function test_keeps_custom_css_of_unchanged_block() {

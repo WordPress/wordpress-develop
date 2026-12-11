@@ -2127,52 +2127,182 @@ function traverse_and_serialize_blocks( $blocks, $pre_callback = null, $post_cal
 }
 
 /**
- * Returns the byte ranges of all complete blocks in a document.
+ * Returns a block delimiter the way the block serializer writes it.
  *
- * Ranges start at the opening delimiter and end after the closing delimiter,
- * or cover the delimiter itself for void blocks. They are sorted by their
- * start, so a block always comes before its inner blocks. Blocks without a
- * closing delimiter are left out.
+ * The block editor and the REST API serialize every block again on save, so
+ * the same block can be stored with other bytes, for example `&` in place of
+ * `&` in its attributes. Comparing normalized delimiters lets such blocks
+ * still count as unchanged.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Block_Processor $processor Processor paused on a delimiter.
+ * @param string             $delimiter The delimiter as it appears in the document.
+ * @return string Normalized delimiter, or the given one if its attributes can't be parsed.
+ */
+function wp_normalize_block_delimiter( $processor, $delimiter ) {
+	$name = strip_core_block_namespace( $processor->get_block_type() );
+
+	if ( WP_Block_Processor::CLOSER === $processor->get_delimiter_type() ) {
+		return "<!-- /wp:{$name} -->";
+	}
+
+	$attributes = $processor->allocate_and_return_parsed_attributes();
+	if ( JSON_ERROR_NONE !== $processor->get_last_json_error() ) {
+		return $delimiter;
+	}
+
+	$attributes = empty( $attributes ) ? '' : serialize_block_attributes( $attributes ) . ' ';
+	$void       = WP_Block_Processor::VOID === $processor->get_delimiter_type() ? '/' : '';
+
+	return "<!-- wp:{$name} {$attributes}{$void}-->";
+}
+
+/**
+ * Returns the complete blocks of a document with what is needed to compare them.
+ *
+ * Blocks are sorted by their start, so a block always comes before its inner
+ * blocks. Blocks without a closing delimiter are left out. Each block has:
+ *
+ * - `start`, `end`: Byte offsets of the whole block.
+ * - `key`: The whole block with normalized delimiters.
+ * - `parts`: For blocks with inner blocks only. The byte ranges of the block's
+ *   own markup: its delimiters and the HTML around its inner blocks that is
+ *   not only whitespace.
+ * - `parts_key`: For blocks with inner blocks only. The block's own markup
+ *   with normalized delimiters.
  *
  * @since 7.3.0
  * @access private
  *
  * @param string $document Block document.
- * @return array[] List of `array( $start, $end )` byte offsets.
+ * @return array[] List of blocks.
  */
-function wp_get_block_spans( $document ) {
-	$processor = new WP_Block_Processor( $document );
-	$open      = array();
-	$spans     = array();
+function wp_get_comparable_blocks( $document ) {
+	$processor  = new WP_Block_Processor( $document );
+	$normalized = '';
+	$was_at     = 0;
+	$open       = array();
+	$closed     = array();
 
 	while ( $processor->next_delimiter() ) {
 		$span = $processor->get_span();
 
+		$normalized .= substr( $document, $was_at, $span->start - $was_at );
+		$text        = wp_normalize_block_delimiter( $processor, substr( $document, $span->start, $span->length ) );
+		$delimiter   = array(
+			'start'      => $span->start,
+			'end'        => $span->start + $span->length,
+			'text'       => $text,
+			'normalized' => strlen( $normalized ),
+		);
+		$normalized .= $text;
+		$was_at      = $delimiter['end'];
+
 		switch ( $processor->get_delimiter_type() ) {
 			case WP_Block_Processor::OPENER:
-				$open[] = $span->start;
+				$open[] = array(
+					'opener' => $delimiter,
+					'inner'  => array(),
+				);
 				break;
 
 			case WP_Block_Processor::VOID:
-				$spans[] = array( $span->start, $span->start + $span->length );
-				break;
-
 			case WP_Block_Processor::CLOSER:
+				if ( WP_Block_Processor::VOID === $processor->get_delimiter_type() ) {
+					$block = array(
+						'opener' => $delimiter,
+						'closer' => $delimiter,
+						'inner'  => array(),
+					);
+				} elseif ( empty( $open ) ) {
+					break;
+				} else {
+					$block           = array_pop( $open );
+					$block['closer'] = $delimiter;
+				}
+
+				$closed[] = $block;
 				if ( ! empty( $open ) ) {
-					$spans[] = array( array_pop( $open ), $span->start + $span->length );
+					$open[ count( $open ) - 1 ]['inner'][] = $block;
 				}
 				break;
 		}
 	}
 
+	$normalized .= substr( $document, $was_at );
+
+	$blocks = array();
+	foreach ( $closed as $block ) {
+		$opener = $block['opener'];
+		$closer = $block['closer'];
+		$end    = $closer['normalized'] + strlen( $closer['text'] );
+
+		$item = array(
+			'start' => $opener['start'],
+			'end'   => $closer['end'],
+			'key'   => substr( $normalized, $opener['normalized'], $end - $opener['normalized'] ),
+		);
+
+		if ( ! empty( $block['inner'] ) ) {
+			$parts = array( array( $opener['start'], $opener['end'] ) );
+			$texts = array( $opener['text'] );
+
+			// The HTML before, between, and after the inner blocks.
+			$from = $opener['end'];
+			foreach ( array_merge( $block['inner'], array( null ) ) as $inner ) {
+				$to = null === $inner ? $closer['start'] : $inner['opener']['start'];
+
+				$html = substr( $document, $from, $to - $from );
+				if ( '' !== trim( $html, " \t\n\r\f" ) ) {
+					$parts[] = array( $from, $to );
+					$texts[] = $html;
+				}
+
+				if ( null !== $inner ) {
+					$from = $inner['closer']['end'];
+				}
+			}
+
+			$parts[] = array( $closer['start'], $closer['end'] );
+			$texts[] = $closer['text'];
+
+			$item['parts']     = $parts;
+			$item['parts_key'] = wp_json_encode( $texts );
+		}
+
+		$blocks[] = $item;
+	}
+
 	usort(
-		$spans,
+		$blocks,
 		static function ( $a, $b ) {
-			return $a[0] <=> $b[0];
+			return $a['start'] <=> $b['start'];
 		}
 	);
 
-	return $spans;
+	return $blocks;
+}
+
+/**
+ * Checks whether markup ends inside a tag, a comment, or an element like SCRIPT.
+ *
+ * Markup like that would change how the content after it is read.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $markup HTML markup.
+ * @return bool Whether the markup ends inside a token.
+ */
+function wp_block_markup_ends_inside_token( $markup ) {
+	$html = new WP_HTML_Tag_Processor( $markup );
+	while ( $html->next_token() ) {
+		continue;
+	}
+
+	return $html->paused_at_incomplete_token();
 }
 
 /**
@@ -2184,11 +2314,17 @@ function wp_get_block_spans( $document ) {
  * even when the user saving never touched them.
  *
  * This compares the submitted content with content that was already accepted,
- * usually the stored post. Every block whose markup matches a stored block byte for
- * byte is set aside, and the content filters run again on everything else. Then
- * the blocks that were set aside are put back. Each stored block is used only
- * once, so a block cannot be copied to new places. Freeform HTML outside of
- * blocks is always filtered.
+ * usually the stored post. Every block that matches a stored block is set aside,
+ * and the content filters run again on everything else. Then the stored blocks
+ * are put back. Blocks match when they are the same byte for byte, apart from
+ * how their delimiters are serialized.
+ *
+ * When a block changed only inside its inner blocks, its own markup is kept
+ * too: its delimiters and the HTML around its inner blocks. The inner blocks
+ * are then checked one by one.
+ *
+ * Each stored block is used only once, so a block cannot be copied to new
+ * places. Freeform HTML outside of blocks is always filtered.
  *
  * When anything does not go as expected, the content filtered the usual way
  * is returned.
@@ -2220,13 +2356,114 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		return $filtered_content;
 	}
 
-	// Index the complete blocks of the trusted content by their exact markup.
-	$candidates = array();
-	foreach ( wp_get_block_spans( $trusted_content ) as $span ) {
-		list( $start, $end ) = $span;
-
-		$candidates[ substr( $trusted_content, $start, $end - $start ) ][] = $span;
+	// Index the complete blocks of the trusted content, and their own markup.
+	$trusted       = wp_get_comparable_blocks( $trusted_content );
+	$whole_matches = array();
+	$parts_matches = array();
+	foreach ( $trusted as $index => $block ) {
+		$whole_matches[ $block['key'] ][] = $index;
+		if ( isset( $block['parts_key'] ) ) {
+			$parts_matches[ $block['parts_key'] ][] = $index;
+		}
 	}
+
+	/*
+	 * Use each stored block once. A whole block can't be used again, nor can
+	 * anything inside it or around it. The own markup of a block can be used
+	 * once, as long as no block around it was used whole.
+	 */
+	$used_whole = array();
+	$used_parts = array();
+
+	$can_use_whole = static function ( $block ) use ( &$used_whole, &$used_parts ) {
+		foreach ( $used_whole as $used ) {
+			if ( $block['start'] < $used['end'] && $used['start'] < $block['end'] ) {
+				return false;
+			}
+		}
+		foreach ( $used_parts as $used ) {
+			if ( $block['start'] <= $used['start'] && $used['end'] <= $block['end'] ) {
+				return false;
+			}
+		}
+		return true;
+	};
+
+	$can_use_parts = static function ( $block ) use ( &$used_whole, &$used_parts ) {
+		foreach ( $used_whole as $used ) {
+			if ( $used['start'] <= $block['start'] && $block['end'] <= $used['end'] ) {
+				return false;
+			}
+		}
+		foreach ( $used_parts as $used ) {
+			if ( $used['start'] === $block['start'] ) {
+				return false;
+			}
+		}
+		return true;
+	};
+
+	// Byte ranges in the submitted content, and the trusted markup to put there.
+	$replacements = array();
+	$skip_until   = -1;
+
+	// Blocks come before their inner blocks, so the largest unchanged block wins.
+	foreach ( wp_get_comparable_blocks( $raw ) as $block ) {
+		if ( $block['start'] < $skip_until ) {
+			continue;
+		}
+
+		foreach ( $whole_matches[ $block['key'] ] ?? array() as $index ) {
+			$match  = $trusted[ $index ];
+			$markup = substr( $trusted_content, $match['start'], $match['end'] - $match['start'] );
+			if ( ! $can_use_whole( $match ) || wp_block_markup_ends_inside_token( $markup ) ) {
+				continue;
+			}
+
+			$used_whole[]   = $match;
+			$replacements[] = array( $block['start'], $block['end'], $markup );
+			$skip_until     = $block['end'];
+			continue 2;
+		}
+
+		if ( ! isset( $block['parts_key'] ) ) {
+			continue;
+		}
+
+		foreach ( $parts_matches[ $block['parts_key'] ] ?? array() as $index ) {
+			$match = $trusted[ $index ];
+			if ( ! $can_use_parts( $match ) ) {
+				continue;
+			}
+
+			$pieces = array();
+			foreach ( $match['parts'] as $i => list( $start, $end ) ) {
+				$markup = substr( $trusted_content, $start, $end - $start );
+				if ( wp_block_markup_ends_inside_token( $markup ) ) {
+					continue 2;
+				}
+
+				list( $raw_start, $raw_end ) = $block['parts'][ $i ];
+
+				$pieces[] = array( $raw_start, $raw_end, $markup );
+			}
+
+			$used_parts[] = $match;
+			array_push( $replacements, ...$pieces );
+			break;
+		}
+	}
+
+	if ( empty( $replacements ) ) {
+		return $filtered_content;
+	}
+
+	usort(
+		$replacements,
+		static function ( $a, $b ) {
+			return $a[0] <=> $b[0];
+		}
+	);
 
 	$nonce = bin2hex( random_bytes( 8 ) );
 	if ( str_contains( $raw, $nonce ) ) {
@@ -2234,82 +2471,25 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	}
 	$namespace = "wp-unchanged-{$nonce}";
 
-	$used       = array();
-	$kept       = array();
-	$template   = '';
-	$was_at     = 0;
-	$skip_until = -1;
-
-	// Blocks come before their inner blocks, so the largest unchanged block wins.
-	foreach ( wp_get_block_spans( $raw ) as list( $start, $end ) ) {
-		if ( $start < $skip_until ) {
-			continue;
-		}
-
-		$markup = substr( $raw, $start, $end - $start );
-		if ( ! isset( $candidates[ $markup ] ) ) {
-			continue;
-		}
-
-		/*
-		 * A block that ends inside a tag, a comment, or an element like SCRIPT
-		 * would change how the content after it is read, so it is filtered.
-		 */
-		$html = new WP_HTML_Tag_Processor( $markup );
-		while ( $html->next_token() ) {
-			continue;
-		}
-		if ( $html->paused_at_incomplete_token() ) {
-			continue;
-		}
-
-		// Use each stored block once. Its inner blocks and its parents are used with it.
-		$match = null;
-		foreach ( $candidates[ $markup ] as $candidate ) {
-			list( $candidate_start, $candidate_end ) = $candidate;
-
-			$overlaps = false;
-			foreach ( $used as list( $used_start, $used_end ) ) {
-				if ( $candidate_start < $used_end && $used_start < $candidate_end ) {
-					$overlaps = true;
-					break;
-				}
-			}
-
-			if ( ! $overlaps ) {
-				$match = $candidate;
-				break;
-			}
-		}
-
-		if ( null === $match ) {
-			continue;
-		}
-
-		$used[] = $match;
-
-		$key                  = 'b' . count( $kept );
-		$placeholder          = "<!-- wp:{$namespace}/{$key} /-->";
+	$kept     = array();
+	$template = '';
+	$was_at   = 0;
+	foreach ( $replacements as list( $start, $end, $markup ) ) {
+		$placeholder          = "<!-- wp:{$namespace}/b" . count( $kept ) . ' /-->';
 		$kept[ $placeholder ] = $markup;
 
-		$template  .= substr( $raw, $was_at, $start - $was_at ) . $placeholder;
-		$was_at     = $end;
-		$skip_until = $end;
+		$template .= substr( $raw, $was_at, $start - $was_at ) . $placeholder;
+		$was_at    = $end;
 	}
-
-	if ( empty( $kept ) ) {
-		return $filtered_content;
-	}
-
 	$template .= substr( $raw, $was_at );
 
-	// Run the same save filters on everything except the unchanged blocks.
+	// Run the same save filters on everything except the kept markup.
 	$filtered_template = wp_unslash( sanitize_post_field( 'post_content', wp_slash( $template ), $post_id, 'db' ) );
 
 	/*
 	 * Each placeholder must come through exactly once, as an HTML comment of its own.
 	 * Inside an attribute value or an element like TEXTAREA it would be read as text,
-	 * and putting the block back there could change what the markup means.
+	 * and putting the markup back there could change what it means.
 	 */
 	$found = array();
 	$html  = new WP_HTML_Tag_Processor( $filtered_template );

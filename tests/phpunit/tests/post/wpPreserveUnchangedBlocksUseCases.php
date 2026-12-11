@@ -243,6 +243,40 @@ class Tests_Post_WpPreserveUnchangedBlocksUseCases extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Editing text inside the layout block changes the parent block too.
+	 * Its own STYLE element did not change, so it is kept.
+	 *
+	 * @link https://github.com/WordPress/gutenberg/issues/15137
+	 */
+	public function test_gutenberg_15137_keeps_parent_markup_when_inner_block_is_edited() {
+		$before  = '<!-- wp:acme/row {"uniqueID":"_1a2b3c"} --><div class="acme-row acme-row-_1a2b3c"><style>.acme-row-_1a2b3c { transition: all 0.3s; }</style><!-- wp:acme/column --><div class="acme-column">Column</div><!-- /wp:acme/column --></div><!-- /wp:acme/row -->';
+		$post_id = $this->create_trusted_post( $before );
+
+		$updated = str_replace( '>Column<', '>Column, edited<', $before );
+		$saved   = $this->update_as( 'author', $post_id, array( 'post_content' => $updated ) );
+
+		$this->assertStringContainsString( '<style>.acme-row-_1a2b3c', $saved, 'The unchanged STYLE element of the parent block should be kept.' );
+		$this->assertStringContainsString( 'Column, edited', $saved );
+	}
+
+	/**
+	 * The steps from the report: a Group with nested CSS in Additional CSS,
+	 * and an Author edits the Paragraph inside it.
+	 *
+	 * @ticket 64771
+	 * @link https://github.com/WordPress/gutenberg/issues/76472
+	 */
+	public function test_64771_keeps_group_css_when_inner_paragraph_is_edited() {
+		$group   = '<!-- wp:group {"style":{"css":"color: blue; \u0026 p { color: red; }"},"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$post_id = $this->create_trusted_post( $group );
+
+		$updated = str_replace( '<p>Hello</p>', '<p>Hello <em>world</em></p>', $group );
+		$saved   = $this->update_as( 'author', $post_id, array( 'post_content' => $updated ) );
+
+		$this->assertSame( $updated, $saved );
+	}
+
+	/**
 	 * Nested CSS on a block that the Author didn't touch at all.
 	 *
 	 * @ticket 64771
@@ -457,5 +491,23 @@ class Tests_Post_WpPreserveUnchangedBlocksUseCases extends WP_UnitTestCase {
 		$saved   = $this->rest_update_as( 'author', $post_id, array( 'content' => $updated ) );
 
 		$this->assertSame( $updated, $saved );
+	}
+
+	/**
+	 * Content saved by PHP code, WP-CLI, or an import can encode block
+	 * attributes differently than the editor does. The REST API serializes
+	 * the blocks again for Block Hooks, so the bytes differ even when the
+	 * Author sends the stored block back unchanged.
+	 *
+	 * @ticket 64771
+	 * @group restapi
+	 */
+	public function test_rest_api_keeps_css_stored_with_another_json_encoding() {
+		$group   = '<!-- wp:group {"style":{"css":"color: blue; & p { color: red; }"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Styled</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$post_id = $this->create_trusted_post( $group . "\n\n" . self::PARAGRAPH );
+
+		$saved = $this->rest_update_as( 'author', $post_id, array( 'content' => $group . "\n\n" . self::PARAGRAPH_EDITED ) );
+
+		$this->assertStringContainsString( 'color: blue;', $saved );
 	}
 }
