@@ -2127,6 +2127,213 @@ function traverse_and_serialize_blocks( $blocks, $pre_callback = null, $post_cal
 }
 
 /**
+ * Returns the byte ranges of all complete blocks in a document.
+ *
+ * Ranges start at the opening delimiter and end after the closing delimiter,
+ * or cover the delimiter itself for void blocks. They are sorted by their
+ * start, so a block always comes before its inner blocks. Blocks without a
+ * closing delimiter are left out.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $document Block document.
+ * @return array[] List of `array( $start, $end )` byte offsets.
+ */
+function wp_get_block_spans( $document ) {
+	$processor = new WP_Block_Processor( $document );
+	$open      = array();
+	$spans     = array();
+
+	while ( $processor->next_delimiter() ) {
+		$span = $processor->get_span();
+
+		switch ( $processor->get_delimiter_type() ) {
+			case WP_Block_Processor::OPENER:
+				$open[] = $span->start;
+				break;
+
+			case WP_Block_Processor::VOID:
+				$spans[] = array( $span->start, $span->start + $span->length );
+				break;
+
+			case WP_Block_Processor::CLOSER:
+				if ( ! empty( $open ) ) {
+					$spans[] = array( array_pop( $open ), $span->start + $span->length );
+				}
+				break;
+		}
+	}
+
+	usort(
+		$spans,
+		static function ( $a, $b ) {
+			return $a[0] <=> $b[0];
+		}
+	);
+
+	return $spans;
+}
+
+/**
+ * Keeps blocks that a save did not change.
+ *
+ * Content filters such as KSES run on the whole post content. Without this,
+ * when a user without the `unfiltered_html` capability updates a post, the
+ * filters also remove markup from blocks that a more trusted user added,
+ * even when the user saving never touched them.
+ *
+ * This compares the submitted content with content that was already accepted,
+ * usually the stored post. Every block whose markup matches a stored block byte for
+ * byte is set aside, and the content filters run again on everything else. Then
+ * the blocks that were set aside are put back. Each stored block is used only
+ * once, so a block cannot be copied to new places. Freeform HTML outside of
+ * blocks is always filtered.
+ *
+ * When anything does not go as expected, the content filtered the usual way
+ * is returned.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string   $filtered_content Post content after the save filters ran. Slashed.
+ * @param string   $raw_content      Post content as submitted, before the save filters ran. Slashed.
+ * @param string   $trusted_content  Post content that was already accepted, usually the stored post. Unslashed.
+ * @param int      $post_id          Post ID, passed to the save filters.
+ * @return string Post content with unchanged blocks kept. Slashed.
+ */
+function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted_content, $post_id ) {
+	// Only content filters that remove markup for less trusted users need this.
+	if (
+		! has_filter( 'content_save_pre', 'wp_filter_post_kses' ) &&
+		! has_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks' )
+	) {
+		return $filtered_content;
+	}
+
+	if ( ! is_string( $raw_content ) || ! is_string( $filtered_content ) || ! is_string( $trusted_content ) ) {
+		return $filtered_content;
+	}
+
+	$raw = wp_unslash( $raw_content );
+	if ( ! has_blocks( $raw ) || ! has_blocks( $trusted_content ) || wp_unslash( $filtered_content ) === $raw ) {
+		return $filtered_content;
+	}
+
+	// Index the complete blocks of the trusted content by their exact markup.
+	$candidates = array();
+	foreach ( wp_get_block_spans( $trusted_content ) as $span ) {
+		list( $start, $end ) = $span;
+
+		$candidates[ substr( $trusted_content, $start, $end - $start ) ][] = $span;
+	}
+
+	$nonce = bin2hex( random_bytes( 8 ) );
+	if ( str_contains( $raw, $nonce ) ) {
+		return $filtered_content;
+	}
+	$namespace = "wp-unchanged-{$nonce}";
+
+	$used       = array();
+	$kept       = array();
+	$template   = '';
+	$was_at     = 0;
+	$skip_until = -1;
+
+	// Blocks come before their inner blocks, so the largest unchanged block wins.
+	foreach ( wp_get_block_spans( $raw ) as list( $start, $end ) ) {
+		if ( $start < $skip_until ) {
+			continue;
+		}
+
+		$markup = substr( $raw, $start, $end - $start );
+		if ( ! isset( $candidates[ $markup ] ) ) {
+			continue;
+		}
+
+		/*
+		 * A block that ends inside a tag, a comment, or an element like SCRIPT
+		 * would change how the content after it is read, so it is filtered.
+		 */
+		$html = new WP_HTML_Tag_Processor( $markup );
+		while ( $html->next_token() ) {
+			continue;
+		}
+		if ( $html->paused_at_incomplete_token() ) {
+			continue;
+		}
+
+		// Use each stored block once. Its inner blocks and its parents are used with it.
+		$match = null;
+		foreach ( $candidates[ $markup ] as $candidate ) {
+			list( $candidate_start, $candidate_end ) = $candidate;
+
+			$overlaps = false;
+			foreach ( $used as list( $used_start, $used_end ) ) {
+				if ( $candidate_start < $used_end && $used_start < $candidate_end ) {
+					$overlaps = true;
+					break;
+				}
+			}
+
+			if ( ! $overlaps ) {
+				$match = $candidate;
+				break;
+			}
+		}
+
+		if ( null === $match ) {
+			continue;
+		}
+
+		$used[] = $match;
+
+		$key                  = 'b' . count( $kept );
+		$placeholder          = "<!-- wp:{$namespace}/{$key} /-->";
+		$kept[ $placeholder ] = $markup;
+
+		$template  .= substr( $raw, $was_at, $start - $was_at ) . $placeholder;
+		$was_at     = $end;
+		$skip_until = $end;
+	}
+
+	if ( empty( $kept ) ) {
+		return $filtered_content;
+	}
+
+	$template .= substr( $raw, $was_at );
+
+	// Run the same save filters on everything except the unchanged blocks.
+	$filtered_template = wp_unslash( sanitize_post_field( 'post_content', wp_slash( $template ), $post_id, 'db' ) );
+
+	/*
+	 * Each placeholder must come through exactly once, as an HTML comment of its own.
+	 * Inside an attribute value or an element like TEXTAREA it would be read as text,
+	 * and putting the block back there could change what the markup means.
+	 */
+	$found = array();
+	$html  = new WP_HTML_Tag_Processor( $filtered_template );
+	while ( $html->next_token() ) {
+		if ( '#comment' !== $html->get_token_type() ) {
+			continue;
+		}
+
+		$placeholder = '<!--' . $html->get_modifiable_text() . '-->';
+		if ( isset( $kept[ $placeholder ] ) ) {
+			$found[ $placeholder ] = ( $found[ $placeholder ] ?? 0 ) + 1;
+		}
+	}
+
+	foreach ( $kept as $placeholder => $markup ) {
+		if ( 1 !== ( $found[ $placeholder ] ?? 0 ) || 1 !== substr_count( $filtered_template, $placeholder ) ) {
+			return $filtered_content;
+		}
+	}
+
+	return wp_slash( strtr( $filtered_template, $kept ) );
+}
+
+/**
  * Filters and sanitizes block content to remove non-allowable HTML
  * from parsed block attribute values.
  *
