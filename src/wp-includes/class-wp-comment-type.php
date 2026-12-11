@@ -86,8 +86,7 @@ final class WP_Comment_Type {
 	/**
 	 * Whether the comment type is for internal use only.
 	 *
-	 * Internal types are meant to be excluded from comment queries and counts by
-	 * default. Core does not currently act on this property.
+	 * Internal types are added to the {@see 'default_excluded_comment_types'} list.
 	 *
 	 * Default false.
 	 *
@@ -216,11 +215,11 @@ final class WP_Comment_Type {
 	/**
 	 * Returns the default labels for comment types.
 	 *
-	 * @since 7.3.0
-	 *
 	 * Each label is a pair of non-hierarchical and hierarchical values, matching the
 	 * post type and taxonomy shape. Comment types are never hierarchical, so only the
 	 * first value is used.
+	 *
+	 * @since 7.3.0
 	 *
 	 * @return array<string, array<string|null>> The default labels for comment types.
 	 *

@@ -437,9 +437,8 @@ function create_initial_comment_types(): void {
  *                                   the admin interface or by front-end users. Core does not
  *                                   currently act on this argument. Default true.
  *     @type bool       $internal    Whether the comment type is for internal use only. Internal
- *                                   types are meant to be excluded from comment queries and counts
- *                                   by default. Core does not currently act on this argument.
- *                                   Default false.
+ *                                   types are added to the {@see 'default_excluded_comment_types'}
+ *                                   list. Default false.
  *     @type bool       $_builtin    For internal core use only. Marks the type as native to
  *                                   WordPress, which blocks it from being re-registered or
  *                                   unregistered. Cannot be changed by the
