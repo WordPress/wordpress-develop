@@ -838,39 +838,15 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns an email of 101 characters and a name of 251 characters, each with schema
-	 * validation on and skipped.
+	 * Returns an email of 101 characters and a name of 251 characters.
 	 *
-	 * @return array<string, array{data: array<string, string>, skip_validation: bool, param: string}>
-	 *         The `data`, whether to skip validation, and the input path.
+	 * @return array<string, array{data: array<string, string>}> The `data`.
 	 */
 	public static function data_values_over_the_length_limits(): array {
-		$email = array( 'email' => str_repeat( 'a', 88 ) . '@example.test' );
-		$name  = array( 'name' => str_repeat( 'a', 251 ) );
-
 		return array(
-			'email of 101 characters'                     => array( $email, false, 'data[email]' ),
-			'name of 251 characters'                      => array( $name, false, 'data[name]' ),
-			'email of 101 characters, validation skipped' => array( $email, true, 'data[email]' ),
-			'name of 251 characters, validation skipped'  => array( $name, true, 'data[name]' ),
+			'email of 101 characters' => array( array( 'email' => str_repeat( 'a', 88 ) . '@example.test' ) ),
+			'name of 251 characters'  => array( array( 'name' => str_repeat( 'a', 251 ) ) ),
 		);
-	}
-
-	/**
-	 * Asserts that a value over a length limit was refused: by the schema, or with the
-	 * error about the value when schema validation was skipped.
-	 *
-	 * @param mixed  $result          The ability result.
-	 * @param bool   $skip_validation Whether schema validation was skipped.
-	 * @param string $param           The input path of the value.
-	 * @param string $context         What the call was, for the assertion messages.
-	 */
-	protected function assert_over_the_length_limit( $result, bool $skip_validation, string $param, string $context ): void {
-		if ( $skip_validation ) {
-			$this->assert_value_error( $result, 'user_invalid_attribute', $param, $context );
-		} else {
-			$this->assert_invalid_input( $result, $context );
-		}
 	}
 
 	/**

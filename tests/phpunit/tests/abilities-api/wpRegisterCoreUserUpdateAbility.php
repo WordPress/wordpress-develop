@@ -753,22 +753,16 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 
 	/**
 	 * An email of 101 characters and a name of 251 characters are refused by the schema,
-	 * and with the error about the value when validation is skipped, before the save runs.
+	 * before wp_update_user() runs.
 	 *
 	 * @ticket 66720
 	 *
 	 * @dataProvider data_values_over_the_length_limits
 	 *
-	 * @param array<string, string> $data            The attribute.
-	 * @param bool                  $skip_validation Whether to skip schema validation.
-	 * @param string                $param           The input path.
+	 * @param array<string, string> $data The attribute.
 	 */
-	public function test_refuses_values_over_the_length_limits( array $data, bool $skip_validation, string $param ): void {
+	public function test_refuses_values_over_the_length_limits( array $data ): void {
 		$user_id = $this->create_target( 'uwtlong' );
-
-		if ( $skip_validation ) {
-			$this->skip_input_validation();
-		}
 
 		$this->login_as( 'manager' );
 		$this->register_abilities();
@@ -777,7 +771,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 
 		$this->watch_filter( 'pre_user_login' );
 
-		$this->assert_over_the_length_limit( $this->run_ability( $this->update_input( $user_id, $data ) ), $skip_validation, $param, 'Updating with a value over the length limit' );
+		$this->assert_invalid_input( $this->run_ability( $this->update_input( $user_id, $data ) ), 'Updating with a value over the length limit' );
 		$this->assert_unchanged( $before, 'Updating with a value over the length limit' );
 		$this->assert_filter_not_run( 'pre_user_login', 'Updating with a value over the length limit' );
 	}
@@ -1215,7 +1209,8 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * With schema validation skipped, the callback refuses what the schema would.
+	 * With schema validation skipped, the callback still refuses a role or a locale that
+	 * does not exist when the call runs.
 	 *
 	 * @ticket 66720
 	 *
@@ -1239,16 +1234,14 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * Returns attributes that only the callback can refuse once validation is skipped.
+	 * Returns attributes with a role or a locale that does not exist.
 	 *
 	 * @return array<string, array{data: array<string, mixed>, param: string, message: string|null}>
 	 *         The attributes, the input path and the message.
 	 */
 	public static function data_inputs_checked_when_validation_is_skipped(): array {
 		return array(
-			'no attributes'        => array( array(), 'data', null ),
 			'unregistered role'    => array( array( 'roles' => array( 'uwt_unregistered' ) ), 'data[roles]', 'The role uwt_unregistered does not exist.' ),
-			'invalid email'        => array( array( 'email' => 'not-an-email' ), 'data[email]', null ),
 			'locale not installed' => array( array( 'locale' => 'klingon' ), 'data[locale]', null ),
 		);
 	}

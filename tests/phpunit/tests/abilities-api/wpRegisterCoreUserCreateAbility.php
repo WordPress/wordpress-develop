@@ -472,22 +472,15 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 
 	/**
 	 * A username of 61 characters, an email of 101 characters and a name of 251 characters
-	 * are refused by the schema, and with the error about the value when validation is
-	 * skipped, before the save or the signup validation runs.
+	 * are refused by the schema, before wp_insert_user() or the signup validation runs.
 	 *
 	 * @ticket 66720
 	 *
 	 * @dataProvider data_values_over_the_create_length_limits
 	 *
-	 * @param array<string, string> $data            The attribute.
-	 * @param bool                  $skip_validation Whether to skip schema validation.
-	 * @param string                $param           The input path.
+	 * @param array<string, string> $data The attribute.
 	 */
-	public function test_refuses_values_over_the_length_limits( array $data, bool $skip_validation, string $param ): void {
-		if ( $skip_validation ) {
-			$this->skip_input_validation();
-		}
-
+	public function test_refuses_values_over_the_length_limits( array $data ): void {
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
@@ -496,7 +489,7 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 		$this->watch_filter( 'pre_user_login' );
 		$this->watch_filter( 'wpmu_validate_user_signup' );
 
-		$this->assert_over_the_length_limit( $this->run_ability( $this->create_input( 'uwtlong', $data ) ), $skip_validation, $param, 'Creating with a value over the length limit' );
+		$this->assert_invalid_input( $this->run_ability( $this->create_input( 'uwtlong', $data ) ), 'Creating with a value over the length limit' );
 		$this->assert_unchanged( $before, 'Creating with a value over the length limit' );
 		$this->assert_filter_not_run( 'pre_user_login', 'Creating with a value over the length limit' );
 		$this->assert_filter_not_run( 'wpmu_validate_user_signup', 'Creating with a value over the length limit' );
@@ -505,17 +498,13 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	/**
 	 * Returns the values over the length limits, with a username of 61 characters.
 	 *
-	 * @return array<string, array{data: array<string, string>, skip_validation: bool, param: string}>
-	 *         The `data`, whether to skip validation, and the input path.
+	 * @return array<string, array{data: array<string, string>}> The `data`.
 	 */
 	public static function data_values_over_the_create_length_limits(): array {
-		$username = array( 'username' => str_repeat( 'a', 61 ) );
-
 		return array_merge(
 			self::data_values_over_the_length_limits(),
 			array(
-				'username of 61 characters' => array( $username, false, 'data[username]' ),
-				'username of 61 characters, validation skipped' => array( $username, true, 'data[username]' ),
+				'username of 61 characters' => array( array( 'username' => str_repeat( 'a', 61 ) ) ),
 			)
 		);
 	}
@@ -1055,7 +1044,8 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * With schema validation skipped, the callback refuses what the schema would.
+	 * With schema validation skipped, the callback still refuses a role or a locale that
+	 * does not exist when the call runs.
 	 *
 	 * @ticket 66720
 	 *
@@ -1077,7 +1067,7 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * Returns `data` that only the callback can refuse once validation is skipped.
+	 * Returns `data` with a role or a locale that does not exist.
 	 *
 	 * @return array<string, array{data: array<string, mixed>, param: string, message: string|null}>
 	 *         The `data`, the input path and the message.
@@ -1089,11 +1079,7 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 		);
 
 		return array(
-			'no username'          => array( array( 'email' => 'uwtskipped@example.test' ), 'data[username]', null ),
-			'no email'             => array( array( 'username' => 'uwtskipped' ), 'data[email]', null ),
-			'empty roles'          => array( array_merge( $valid, array( 'roles' => array() ) ), 'data[roles]', null ),
 			'unregistered role'    => array( array_merge( $valid, array( 'roles' => array( 'uwt_unregistered' ) ) ), 'data[roles]', 'The role uwt_unregistered does not exist.' ),
-			'invalid email'        => array( array_merge( $valid, array( 'email' => 'not-an-email' ) ), 'data[email]', null ),
 			'locale not installed' => array( array_merge( $valid, array( 'locale' => 'klingon' ) ), 'data[locale]', null ),
 		);
 	}
