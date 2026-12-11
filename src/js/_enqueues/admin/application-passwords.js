@@ -207,7 +207,6 @@
 					.append( $( '<span></span>' ).addClass( 'screen-reader-text' ).text( wp.i18n.__( 'Dismiss this notice.' ) ) )
 			);
 
-		// Success notices receive focus, so only errors need to be announced.
 		if ( 'error' === type ) {
 			$notice.attr( 'role', 'alert' );
 		}
