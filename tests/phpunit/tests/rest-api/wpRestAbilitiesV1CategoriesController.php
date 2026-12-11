@@ -335,6 +335,50 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 	}
 
 	/**
+	 * Test that a page beyond the last one returns an empty collection, however large the page number is.
+	 *
+	 * @ticket 66988
+	 *
+	 * @dataProvider data_pages_beyond_the_last_page
+	 *
+	 * @param int|string $page Page number to request.
+	 */
+	public function test_page_beyond_the_last_page_returns_empty_collection( $page ): void {
+		wp_set_current_user( self::$subscriber_user_id );
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories' );
+		$request->set_query_params( array( 'page' => 1 ) );
+		$first_page = $this->server->dispatch( $request );
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories' );
+		$request->set_query_params( array( 'page' => $page ) );
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data() );
+
+		$headers = $response->get_headers();
+		$this->assertSame( $first_page->get_headers()['X-WP-Total'], $headers['X-WP-Total'] );
+		$this->assertSame( $first_page->get_headers()['X-WP-TotalPages'], $headers['X-WP-TotalPages'] );
+		$this->assertStringContainsString( 'page=' . $headers['X-WP-TotalPages'] . '>; rel="prev"', $headers['Link'] );
+		$this->assertStringNotContainsString( 'rel="next"', $headers['Link'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ int|string }>
+	 */
+	public static function data_pages_beyond_the_last_page(): array {
+		return array(
+			'page just out of range'                => array( 999 ),
+			'smallest page with an offset overflow' => array( intdiv( PHP_INT_MAX, 50 ) + 2 ),
+			'largest integer'                       => array( PHP_INT_MAX ),
+			'numeric string above largest integer'  => array( '99999999999999999999999' ),
+		);
+	}
+
+	/**
 	 * Test collection parameters.
 	 *
 	 * @ticket 64098
