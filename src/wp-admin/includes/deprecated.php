@@ -1633,3 +1633,25 @@ function wp_ajax_wp_compression_test() {
 	_deprecated_function( __FUNCTION__, '7.2.0' );
 	wp_die( 0 );
 }
+
+/**
+ * Outputs a notice when editing the page for posts in the block editor (internal use only).
+ *
+ * The editor now shows this notice itself, in the post editor and the site editor.
+ *
+ * @ignore
+ * @since 5.8.0
+ * @deprecated 7.3.0
+ */
+function _wp_block_editor_posts_page_notice() {
+	_deprecated_function( __FUNCTION__, '7.3.0' );
+
+	wp_add_inline_script(
+		'wp-notices',
+		sprintf(
+			'wp.data.dispatch( "core/notices" ).createWarningNotice( "%s", { isDismissible: false } )',
+			__( 'You are currently editing the page that shows your latest posts.' )
+		),
+		'after'
+	);
+}
