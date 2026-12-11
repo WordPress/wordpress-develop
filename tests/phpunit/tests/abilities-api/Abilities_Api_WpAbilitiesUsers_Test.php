@@ -1086,6 +1086,45 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A page whose offset does not fit in an integer is rejected like any other page past the last one.
+	 *
+	 * @ticket 66994
+	 *
+	 * @dataProvider data_page_too_large_for_an_integer_offset
+	 *
+	 * @param int $page Page number.
+	 */
+	public function test_page_too_large_for_an_integer_offset_is_rejected( int $page ): void {
+		wp_set_current_user( self::$fixture_ids['administrator'] );
+		$this->register_ability();
+
+		$result = wp_get_ability( 'core/users-query' )->execute(
+			array(
+				'fields'     => array( 'id' ),
+				'pagination' => array(
+					'page'     => $page,
+					'per_page' => 2,
+				),
+			)
+		);
+
+		$this->assertWPError( $result, 'A page that large should fail rather than return users or an empty list.' );
+		$this->assertSame( 'users_invalid_page_number', $result->get_error_code(), 'A page that large should report the page error.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: int}>
+	 */
+	public static function data_page_too_large_for_an_integer_offset(): array {
+		return array(
+			'a page whose offset is just too large' => array( intdiv( PHP_INT_MAX, 2 ) + 2 ),
+			'the largest page number'               => array( PHP_INT_MAX ),
+		);
+	}
+
+	/**
 	 * A genuinely empty result set beyond the first page reports zero totals, not an error.
 	 *
 	 * @ticket 64657

@@ -141,6 +141,44 @@ for ( const { taxonomy, endpoint, label } of [
 			await expect( link ).toBeVisible();
 		} );
 
+		test( 'explains that a term was not updated because its slug is already in use', async ( {
+			admin,
+			page,
+			requestUtils,
+		} ) => {
+			const existing = await createTerm( requestUtils, 'existing' );
+			const term = await createTerm( requestUtils, 'edited' );
+			await admin.visitAdminPage(
+				'/term.php',
+				`taxonomy=${ taxonomy }&tag_ID=${ term.id }`
+			);
+			const slug = page.getByRole( 'textbox', {
+				name: 'Slug',
+				exact: true,
+			} );
+			const update = page.getByRole( 'button', {
+				name: 'Update',
+				exact: true,
+			} );
+			const notice = page.locator( '#message' );
+
+			await slug.fill( existing.slug );
+			await update.click();
+
+			await expect( notice ).toHaveClass( /notice-error/ );
+			await expect( notice ).toContainText(
+				`${ label } not updated. The slug is already in use by another term.`
+			);
+			await expect( slug ).toHaveValue( term.slug );
+
+			// A successful update afterwards does not repeat the reason.
+			await update.click();
+
+			await expect( notice ).toHaveClass( /notice-success/ );
+			await expect( notice ).toContainText( `${ label } updated.` );
+			await expect( notice ).not.toContainText( 'already in use' );
+		} );
+
 		test( 'deletes a term', async ( { admin, page, requestUtils } ) => {
 			const term = await createTerm( requestUtils, 'delete' );
 			await admin.visitAdminPage(
