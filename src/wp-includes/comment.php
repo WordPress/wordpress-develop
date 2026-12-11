@@ -693,7 +693,8 @@ function get_comment_type_labels( $comment_type_object ): stdClass {
 
 	$defaults['menu_name'] = $defaults['name'];
 
-	$labels = (array) $comment_type_object->labels;
+	// Drop non-string values, so a null or array label falls back to its default.
+	$labels = array_filter( (array) $comment_type_object->labels, 'is_string' );
 
 	if ( ! empty( $comment_type_object->label ) && empty( $labels['name'] ) ) {
 		$labels['name'] = $comment_type_object->label;
@@ -735,7 +736,7 @@ function get_comment_type_labels( $comment_type_object ): stdClass {
 	$labels = apply_filters( "comment_type_labels_{$comment_type}", $labels );
 
 	// Ensure that the filtered labels contain all required default values.
-	$labels = (object) array_merge( (array) $default_labels, (array) $labels );
+	$labels = (object) array_merge( (array) $default_labels, array_filter( (array) $labels, 'is_string' ) );
 
 	return $labels;
 }
