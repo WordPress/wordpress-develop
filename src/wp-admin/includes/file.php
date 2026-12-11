@@ -1566,6 +1566,8 @@ function wp_trusted_keys() {
  * are not valid ZIPs, so those will also return false.
  *
  * @since 6.4.4
+ * @since 7.3.0 Returns false, instead of allowing a fatal error, when ZipArchive is
+ *              unavailable and the zlib extension is also unavailable for the PclZip fallback.
  *
  * @param string $file Full path to the ZIP file.
  * @return bool Whether the file is a valid ZIP file.
@@ -1582,6 +1584,12 @@ function wp_zip_file_is_valid( $file ) {
 	}
 
 	// Fall through to PclZip if ZipArchive is not available, or encountered an error opening the file.
+
+	/** This filter is documented in wp-admin/includes/file.php */
+	if ( ! apply_filters( 'unzip_file_pclzip_zlib_available', function_exists( 'gzopen' ) ) ) {
+		return false;
+	}
+
 	require_once ABSPATH . 'wp-admin/includes/class-pclzip.php';
 
 	$archive          = new PclZip( $file );
@@ -1882,7 +1890,7 @@ function _unzip_file_pclzip( $file, $to, $needed_dirs = array() ) {
 	 * PclZip requires `gzopen()`, provided by the zlib extension. Without it, extraction
 	 * cannot proceed.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param bool $zlib_available Whether the zlib extension is available. Default is the result of `function_exists( 'gzopen' )`.
 	 */
