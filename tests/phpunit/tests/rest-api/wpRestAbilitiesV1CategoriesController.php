@@ -432,6 +432,24 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 	}
 
 	/**
+	 * Tests that the abilities link of an ability category works with plain permalinks.
+	 *
+	 * @ticket 67038
+	 */
+	public function test_ability_category_abilities_link_with_plain_permalinks(): void {
+		$this->set_permalink_structure( '' );
+
+		$request  = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories/test-data-retrieval' );
+		$response = $this->server->dispatch( $request );
+
+		$abilities_link = $response->get_links()['abilities'][0]['href'];
+		wp_parse_str( (string) wp_parse_url( $abilities_link, PHP_URL_QUERY ), $query );
+
+		$this->assertSame( '/wp-abilities/v1/abilities', $query['rest_route'] ?? null, 'The link should point to the abilities route.' );
+		$this->assertSame( 'test-data-retrieval', $query['category'] ?? null, 'The link should filter by the ability category.' );
+	}
+
+	/**
 	 * Test context parameter.
 	 *
 	 * @ticket 64098
