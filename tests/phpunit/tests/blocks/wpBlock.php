@@ -182,6 +182,48 @@ class Tests_Blocks_wpBlock extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the constructor applies the `get_block_type_uses_context` filter only once.
+	 *
+	 * @ticket 66739
+	 *
+	 * @covers WP_Block::__construct
+	 */
+	public function test_constructor_applies_uses_context_filter_once() {
+		$this->registry->register(
+			'core/example',
+			array(
+				'uses_context' => array( 'requested' ),
+			)
+		);
+
+		$filter = new MockAction();
+		add_filter( 'get_block_type_uses_context', array( $filter, 'filter' ) );
+
+		$parsed_block = array( 'blockName' => 'core/example' );
+		$context      = array( 'requested' => 'included' );
+		$block        = new WP_Block( $parsed_block, $context, $this->registry );
+
+		$this->assertSame( 1, $filter->get_call_count(), 'The get_block_type_uses_context filter should be applied once.' );
+		$this->assertSame( array( 'requested' => 'included' ), $block->context, 'The requested context should be assigned.' );
+	}
+
+	/**
+	 * Tests that the constructor does not assign context for an unregistered block type.
+	 *
+	 * @ticket 66739
+	 *
+	 * @covers WP_Block::__construct
+	 */
+	public function test_constructor_assigns_no_context_for_unregistered_block_type() {
+		$parsed_block = array( 'blockName' => 'core/unregistered' );
+		$context      = array( 'requested' => 'included' );
+		$block        = new WP_Block( $parsed_block, $context, $this->registry );
+
+		$this->assertNull( $block->block_type, 'The block type should not be registered.' );
+		$this->assertSame( array(), $block->context, 'No context should be assigned.' );
+	}
+
+	/**
 	 * @ticket 49927
 	 */
 	public function test_constructor_maps_inner_blocks() {
