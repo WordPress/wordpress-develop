@@ -2665,6 +2665,11 @@ function get_calendar( $args = array() ) {
 		}
 	}
 
+	$w = '';
+	if ( isset( $_GET['w'] ) ) {
+		$w = (int) $_GET['w'];
+	}
+
 	// week_begins = 0 stands for Sunday.
 	$week_begins = absint( get_option( 'start_of_week' ) ) % 7;
 
@@ -2693,14 +2698,17 @@ function get_calendar( $args = array() ) {
 			$thismonth = 1;
 		} else {
 			$thismonth = (int) substr( $m, 4, 2 );
+			if ( ! in_array( $thismonth, range( 1, 12 ), true ) ) {
+				$thismonth = 1;
+			}
 		}
 	} else {
 		$thisyear  = $current_year;
 		$thismonth = $current_month;
 	}
 
-	$unixmonth = mktime( 0, 0, 0, $thismonth, 1, $thisyear );
-	$last_day  = gmdate( 't', $unixmonth );
+	$unixmonth = gmmktime( 0, 0, 0, $thismonth, 1, $thisyear );
+	$last_day  = (int) gmdate( 't', $unixmonth );
 
 	// Get the next and previous month and year with at least one post.
 	$previous = $wpdb->get_row(
@@ -2792,10 +2800,9 @@ function get_calendar( $args = array() ) {
 		$calendar_output .= "\n\t\t" . '<td colspan="' . esc_attr( $pad ) . '" class="pad">&nbsp;</td>';
 	}
 
-	$newrow      = false;
-	$daysinmonth = (int) gmdate( 't', $unixmonth );
+	$newrow = false;
 
-	for ( $day = 1; $day <= $daysinmonth; ++$day ) {
+	for ( $day = 1; $day <= $last_day; ++$day ) {
 		if ( $newrow ) {
 			$calendar_output .= "\n\t</tr>\n\t<tr>\n\t\t";
 		}
@@ -2813,7 +2820,7 @@ function get_calendar( $args = array() ) {
 
 		if ( in_array( $day, $daywithpost, true ) ) {
 			// Any posts today?
-			$date_format = gmdate( _x( 'F j, Y', 'daily archives date format' ), strtotime( "{$thisyear}-{$thismonth}-{$day}" ) );
+			$date_format = gmdate( _x( 'F j, Y', 'daily archives date format' ), gmmktime( 0, 0, 0, $thismonth, $day, $thisyear ) );
 			/* translators: Post calendar label. %s: Date. */
 			$label            = sprintf( __( 'Posts published on %s' ), $date_format );
 			$calendar_output .= sprintf(
@@ -2828,12 +2835,12 @@ function get_calendar( $args = array() ) {
 
 		$calendar_output .= '</td>';
 
-		if ( 6 === (int) calendar_week_mod( (int) gmdate( 'w', mktime( 0, 0, 0, $thismonth, $day, $thisyear ) ) - $week_begins ) ) {
+		if ( 6 === (int) calendar_week_mod( (int) gmdate( 'w', gmmktime( 0, 0, 0, $thismonth, $day, $thisyear ) ) - $week_begins ) ) {
 			$newrow = true;
 		}
 	}
 
-	$pad = 7 - calendar_week_mod( (int) gmdate( 'w', mktime( 0, 0, 0, $thismonth, $day, $thisyear ) ) - $week_begins );
+	$pad = 7 - calendar_week_mod( (int) gmdate( 'w', gmmktime( 0, 0, 0, $thismonth, $day, $thisyear ) ) - $week_begins );
 	if ( 0 < $pad && $pad < 7 ) {
 		$calendar_output .= "\n\t\t" . '<td class="pad" colspan="' . esc_attr( $pad ) . '">&nbsp;</td>';
 	}
