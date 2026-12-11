@@ -63,7 +63,7 @@ class Tests_Functions_CanonicalCharset extends WP_UnitTestCase {
 	/**
 	 * @ticket 23688
 	 *
-	 * @covers ::get_option
+	 * @covers ::_canonical_charset
 	 */
 	public function test_update_option_blog_charset() {
 		$orig_blog_charset = get_option( 'blog_charset' );
