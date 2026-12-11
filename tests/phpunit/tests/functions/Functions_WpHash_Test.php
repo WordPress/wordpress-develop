@@ -7,7 +7,7 @@
  *
  * @covers ::wp_hash
  */
-class Tests_Functions_wpHash extends WP_UnitTestCase {
+class Functions_WpHash_Test extends WP_UnitTestCase {
 
 	/**
 	 * @dataProvider data_wp_hash_uses_specified_algorithm
