@@ -11,7 +11,7 @@ require_once __DIR__ . '/testcase-terms-ability.php';
  *
  * @group abilities-api
  */
-class Tests_Abilities_API_WpRegisterCoreTermsAbility extends WP_Abilities_Terms_UnitTestCase {
+class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_Terms_UnitTestCase {
 
 	/**
 	 * The name of the ability under test.
