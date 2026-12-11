@@ -758,7 +758,7 @@ function sanitize_comment_cookies() {
 		$_COOKIE[ 'comment_author_' . COOKIEHASH ] = $comment_author;
 	}
 
-	if ( isset( $_COOKIE[ 'comment_author_email_' . COOKIEHASH ] ) ) {
+	if ( isset( $_COOKIE[ 'comment_author_email_' . COOKIEHASH ] ) && is_string( $_COOKIE[ 'comment_author_email_' . COOKIEHASH ] ) ) {
 		/**
 		 * Filters the comment author's email cookie before it is set.
 		 *
@@ -2214,12 +2214,12 @@ function wp_get_current_commenter() {
 	}
 
 	$comment_author_email = '';
-	if ( isset( $_COOKIE[ 'comment_author_email_' . COOKIEHASH ] ) ) {
+	if ( isset( $_COOKIE[ 'comment_author_email_' . COOKIEHASH ] ) && is_string( $_COOKIE[ 'comment_author_email_' . COOKIEHASH ] ) ) {
 		$comment_author_email = $_COOKIE[ 'comment_author_email_' . COOKIEHASH ];
 	}
 
 	$comment_author_url = '';
-	if ( isset( $_COOKIE[ 'comment_author_url_' . COOKIEHASH ] ) ) {
+	if ( isset( $_COOKIE[ 'comment_author_url_' . COOKIEHASH ] ) && is_string( $_COOKIE[ 'comment_author_url_' . COOKIEHASH ] ) ) {
 		$comment_author_url = $_COOKIE[ 'comment_author_url_' . COOKIEHASH ];
 	}
 
@@ -2257,7 +2257,7 @@ function wp_get_unapproved_comment_author_email() {
 		$comment_id = (int) $_GET['unapproved'];
 		$comment    = get_comment( $comment_id );
 
-		if ( $comment && hash_equals( $_GET['moderation-hash'], wp_hash( $comment->comment_date_gmt ) ) ) {
+		if ( $comment && is_string( $_GET['moderation-hash'] ) && hash_equals( $_GET['moderation-hash'], wp_hash( $comment->comment_date_gmt ) ) ) {
 			// The comment will only be viewable by the comment author for 10 minutes.
 			$comment_preview_expires = strtotime( $comment->comment_date_gmt . '+10 minutes' );
 

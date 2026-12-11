@@ -162,4 +162,31 @@ class Comment_WpGetUnapprovedCommentAuthorEmail_Test extends WP_UnitTestCase {
 			'comment older than ten minutes' => array( 'expired' ),
 		);
 	}
+
+	/**
+	 * Tests that a moderation hash sent as an array is ignored.
+	 *
+	 * @ticket 66983
+	 */
+	public function test_ignores_non_string_moderation_hash() {
+		$_COOKIE[ 'comment_author_email_' . COOKIEHASH ] = 'cookie@example.com';
+
+		$comment = $this->create_unapproved_comment( 1 );
+		$this->set_moderation_query_args( $comment->comment_ID, array( wp_hash( $comment->comment_date_gmt ) ) );
+
+		$this->assertSame( 'cookie@example.com', wp_get_unapproved_comment_author_email() );
+	}
+
+	/**
+	 * Tests that a commenter email cookie sent as an array is ignored.
+	 *
+	 * @ticket 66983
+	 *
+	 * @covers ::wp_get_current_commenter
+	 */
+	public function test_ignores_non_string_commenter_cookie_email() {
+		$_COOKIE[ 'comment_author_email_' . COOKIEHASH ] = array( 'cookie@example.com' );
+
+		$this->assertSame( '', wp_get_unapproved_comment_author_email() );
+	}
 }

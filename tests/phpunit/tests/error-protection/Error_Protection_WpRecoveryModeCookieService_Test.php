@@ -433,4 +433,26 @@ class Error_Protection_WpRecoveryModeCookieService_Test extends WP_UnitTestCase 
 		$this->assertSame( $key, get_site_option( 'recovery_mode_auth_key' ), 'The stored key should be reused.' );
 		$this->assertSame( $salt, get_site_option( 'recovery_mode_auth_salt' ), 'The stored salt should be reused.' );
 	}
+
+	/**
+	 * Tests that a recovery mode cookie sent as an array is treated as malformed.
+	 *
+	 * @ticket 66983
+	 *
+	 * @covers WP_Recovery_Mode_Cookie_Service::validate_cookie
+	 * @covers WP_Recovery_Mode_Cookie_Service::get_session_id_from_cookie
+	 */
+	public function test_non_string_cookie_is_invalid_format() {
+		$_COOKIE[ RECOVERY_MODE_COOKIE ] = array( $this->build_cookie( time(), 'abcdefghij0123456789' ) );
+
+		$service = new WP_Recovery_Mode_Cookie_Service();
+
+		$error = $service->validate_cookie();
+		$this->assertWPError( $error );
+		$this->assertSame( 'invalid_format', $error->get_error_code() );
+
+		$error = $service->get_session_id_from_cookie();
+		$this->assertWPError( $error );
+		$this->assertSame( 'invalid_format', $error->get_error_code() );
+	}
 }
