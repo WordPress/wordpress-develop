@@ -18,7 +18,7 @@ class Functions_WpDebugBacktraceSummary_Test extends WP_UnitTestCase {
 
 		$backtrace = wp_debug_backtrace_summary();
 
-		$this->assertStringContainsString( 'Tests_functions_wpDebugBacktraceSummary', $backtrace );
+		$this->assertStringContainsString( 'Functions_WpDebugBacktraceSummary_Test', $backtrace );
 	}
 
 	/**
@@ -40,9 +40,9 @@ class Functions_WpDebugBacktraceSummary_Test extends WP_UnitTestCase {
 	 */
 	public function test_wp_debug_backtrace_summary_skips_class() {
 
-		$backtrace = wp_debug_backtrace_summary( 'Tests_functions_wpDebugBacktraceSummary' );
+		$backtrace = wp_debug_backtrace_summary( 'Functions_WpDebugBacktraceSummary_Test' );
 
-		$this->assertStringNotContainsString( 'Tests_functions_wpDebugBacktraceSummary', $backtrace );
+		$this->assertStringNotContainsString( 'Functions_WpDebugBacktraceSummary_Test', $backtrace );
 	}
 
 	/**
