@@ -13,16 +13,6 @@
  * @since 4.7.0
  *
  * @see WP_REST_Posts_Controller
- *
- * @phpstan-type Image_Sub_Size array{
- *     image_size: non-empty-string|non-empty-list<non-empty-string>,
- *     width?: positive-int,
- *     height?: positive-int,
- *     file?: non-empty-string,
- *     mime_type?: non-empty-string,
- *     filesize?: positive-int,
- *     original_image?: non-empty-string,
- * }
  */
 class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 
@@ -2945,7 +2935,6 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		$type = $file['type'];
 		$path = $file['file'];
 
-		/** @var non-empty-string|non-empty-list<non-empty-string> $image_size */
 		$image_size = $request['image_size'];
 
 		/*
@@ -3176,11 +3165,11 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	 *
 	 * @since 7.1.0
 	 *
-	 * @param int   $attachment_id The attachment being finalized.
-	 * @param array $sub_sizes     Sub-size metadata collected from sideloads.
+	 * @param int     $attachment_id The attachment being finalized.
+	 * @param array[] $sub_sizes     Sub-size metadata collected from sideloads.
 	 * @return true|WP_Error True if every file name was produced here, WP_Error otherwise.
 	 *
-	 * @phpstan-param list<Image_Sub_Size> $sub_sizes
+	 * @phpstan-param list<array<mixed>> $sub_sizes
 	 */
 	protected function validate_sub_size_provenance( int $attachment_id, array $sub_sizes ) {
 		$allowed = $this->get_sideloaded_file_names( $attachment_id );
@@ -3350,13 +3339,11 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			return $post;
 		}
 
-		/**
+		/*
 		 * Sub-size metadata collected from sideload responses. Confirm every
 		 * file name was produced by a prior sideload for this attachment before
 		 * storing it, so a client cannot make finalize record (and later read or
 		 * delete) another attachment's files.
-		 *
-		 * @var list<Image_Sub_Size> $sub_sizes
 		 */
 		$sub_sizes  = $request['sub_sizes'] ?? array();
 		$provenance = $this->validate_sub_size_provenance( $attachment_id, $sub_sizes );
