@@ -2791,8 +2791,13 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$request->set_param( 'title', 'My title is very cool' );
 		$request->set_param( 'caption', 'This is a better caption.' );
 
+		$temp_files_before = (array) glob( get_temp_dir() . 'canola-*.tmp' );
+
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertErrorResponse( 'rest_upload_file_too_big', $response, 400 );
+
+		$remaining = array_diff( (array) glob( get_temp_dir() . 'canola-*.tmp' ), $temp_files_before );
+		$this->assertSame( array(), array_values( $remaining ), 'The rejected upload should leave no temporary file behind.' );
 	}
 
 	/**
@@ -2842,8 +2847,13 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$request->set_param( 'title', 'My title is very cool' );
 		$request->set_param( 'caption', 'This is a better caption.' );
 
+		$temp_files_before = (array) glob( get_temp_dir() . 'canola-*.tmp' );
+
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertErrorResponse( 'rest_upload_limited_space', $response, 400 );
+
+		$remaining = array_diff( (array) glob( get_temp_dir() . 'canola-*.tmp' ), $temp_files_before );
+		$this->assertSame( array(), array_values( $remaining ), 'The rejected upload should leave no temporary file behind.' );
 	}
 
 	/**
