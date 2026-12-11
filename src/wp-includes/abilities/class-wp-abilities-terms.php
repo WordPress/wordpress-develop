@@ -93,7 +93,11 @@ final class WP_Abilities_Terms {
 			'core/terms-query',
 			array(
 				'label'               => __( 'Query Terms' ),
-				'description'         => __( 'Retrieves a paginated list of the terms of a taxonomy exposed to abilities, filtered by any of term IDs, slugs, parent, post, and whether the term is assigned to any post. Requires an authenticated user. Filters are exact-match only; the ability does not perform full-text search.' ),
+				'description'         => sprintf(
+					/* translators: %s: Comma-separated list of taxonomies. */
+					__( 'Retrieves a paginated list of the terms of one of these taxonomies: %s. The terms can be filtered by any of term IDs, slugs, parent, post, and whether the term is assigned to any post. Requires an authenticated user. Filters are exact-match only; the ability does not perform full-text search.' ),
+					'`' . implode( '`, `', $taxonomies ) . '`'
+				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_terms_query_input_schema( $taxonomies ),
 				'output_schema'       => $this->get_terms_query_output_schema(),
