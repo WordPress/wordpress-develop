@@ -54,13 +54,13 @@ trait WP_Abilities_Media_Attribute_Tests {
 		$this->skip_input_validation();
 
 		$data = array(
-			'author' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER,
-			'post'   => self::$post_ids['revision'],
-			'date'   => array(),
-			'slug'   => '!!!',
+			'author'  => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER,
+			'content' => self::$post_ids['revision'],
+			'date'    => array(),
+			'slug'    => '!!!',
 		);
 
-		foreach ( array( 'author', 'post', 'date', 'slug' ) as $attribute ) {
+		foreach ( array( 'author', 'content', 'date', 'slug' ) as $attribute ) {
 			$this->assert_error_with_params( $this->write( $data ), 'media_invalid_attribute', "data[{$attribute}]", "An invalid {$attribute} first" );
 			unset( $data[ $attribute ] );
 		}
@@ -128,7 +128,7 @@ trait WP_Abilities_Media_Attribute_Tests {
 		$before = $this->snapshot_write();
 
 		foreach ( array( self::$post_ids['post'], REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, self::$post_ids['revision'], self::$post_ids['editor_image'] ) as $post ) {
-			$this->assert_refused( $this->write( array( 'post' => $post ) ), "A write to the forbidden parent {$post}" );
+			$this->assert_refused( $this->write( array( 'content' => $post ) ), "A write to the forbidden parent {$post}" );
 		}
 
 		$this->assert_unchanged( $before, 'A write to a forbidden parent' );
@@ -146,9 +146,9 @@ trait WP_Abilities_Media_Attribute_Tests {
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$result = $this->write( array( 'post' => self::$post_ids[ $post ] ) );
+		$result = $this->write( array( 'content' => self::$post_ids[ $post ] ) );
 
-		$this->assert_error_with_params( $result, 'media_invalid_attribute', 'data[post]', 'A parent of an invalid type' );
+		$this->assert_error_with_params( $result, 'media_invalid_attribute', 'data[content]', 'A parent of an invalid type' );
 		$this->assert_error_message( $result, 'Invalid parent type.', 'A parent of an invalid type' );
 	}
 

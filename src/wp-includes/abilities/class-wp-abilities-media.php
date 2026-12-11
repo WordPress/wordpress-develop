@@ -345,7 +345,7 @@ final class WP_Abilities_Media {
 	}
 
 	/**
-	 * Checks the capabilities that the sent `author` and `post` need.
+	 * Checks the capabilities that the sent `author` and `content` need.
 	 *
 	 * - Another author than the current user needs the capability to edit the posts of others.
 	 * - A content item to attach to needs the capability to edit that item.
@@ -367,8 +367,8 @@ final class WP_Abilities_Media {
 		$data       = rest_sanitize_object( rest_sanitize_object( $input )['data'] ?? null );
 		$properties = $this->get_attribute_properties();
 		$stored     = array(
-			'author' => $attachment ? (int) $attachment->post_author : null,
-			'post'   => $attachment ? (int) $attachment->post_parent : null,
+			'author'  => $attachment ? (int) $attachment->post_author : null,
+			'content' => $attachment ? (int) $attachment->post_parent : null,
 		);
 
 		foreach ( $stored as $attribute => $stored_id ) {
@@ -945,8 +945,8 @@ final class WP_Abilities_Media {
 	 * reach the save, each mapped by name. The alt text is saved apart from the attachment
 	 * and is left out.
 	 *
-	 * The checks run in the order `author`, `post`, `date`, `slug`, and the first failure is
-	 * returned. The capabilities that `author` and `post` need are checked by the permission
+	 * The checks run in the order `author`, `content`, `date`, `slug`, and the first failure is
+	 * returned. The capabilities that `author` and `content` need are checked by the permission
 	 * callbacks, see {@see self::can_set_attributes()}.
 	 *
 	 * @since 7.3.0
@@ -972,12 +972,12 @@ final class WP_Abilities_Media {
 			}
 		}
 
-		if ( array_key_exists( 'post', $data ) ) {
-			$parent_id = $data['post'];
+		if ( array_key_exists( 'content', $data ) ) {
+			$parent_id = $data['content'];
 
 			// 0 leaves the attachment unattached, or detaches it.
 			if ( ! is_int( $parent_id ) || ( 0 !== $parent_id && in_array( get_post_type( $parent_id ), array( 'revision', 'attachment' ), true ) ) ) {
-				return $this->invalid_param_error( 'media_invalid_attribute', 'data[post]', __( 'Invalid parent type.' ) );
+				return $this->invalid_param_error( 'media_invalid_attribute', 'data[content]', __( 'Invalid parent type.' ) );
 			}
 
 			// The stored parent sent again changes nothing, also when that post no longer exists.
@@ -2120,7 +2120,7 @@ final class WP_Abilities_Media {
 				'minimum'     => 1,
 				'description' => __( 'The user ID of the author. Another user than the current one requires the capability to edit the posts of others.' ),
 			),
-			'post'        => array(
+			'content'     => array(
 				'type'        => 'integer',
 				'minimum'     => 0,
 				'description' => __( 'The ID of the content item to attach the attachment to, or 0 to leave it unattached or detach it. Requires the capability to edit that item.' ),

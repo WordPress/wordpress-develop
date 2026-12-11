@@ -602,11 +602,11 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	 * @param list<string> $before The property names in front of the attributes.
 	 */
 	protected function assert_attributes_schema( $schema, array $before ): void {
-		$names = array_merge( $before, array( 'title', 'caption', 'description', 'alt_text', 'slug', 'date', 'author', 'post' ) );
+		$names = array_merge( $before, array( 'title', 'caption', 'description', 'alt_text', 'slug', 'date', 'author', 'content' ) );
 
 		$this->assert_object_schema( $schema, $before, $names, 'The data schema' );
 		$this->assertSame( 1, $schema['properties']['author']['minimum'] ?? null, 'The author should be at least 1.' );
-		$this->assertSame( 0, $schema['properties']['post']['minimum'] ?? null, 'The post should be at least 0.' );
+		$this->assertSame( 0, $schema['properties']['content']['minimum'] ?? null, 'The content should be at least 0.' );
 		$this->assertSame( 1, $schema['properties']['date']['minProperties'] ?? null, 'The date should need site or gmt.' );
 	}
 
@@ -751,7 +751,7 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 		return array(
 			'author of zero'     => array( array( 'author' => 0 ) ),
 			'negative author'    => array( array( 'author' => -1 ) ),
-			'negative post'      => array( array( 'post' => -1 ) ),
+			'negative content'   => array( array( 'content' => -1 ) ),
 			'empty date'         => array( array( 'date' => array() ) ),
 			'ID key'             => array( array( 'ID' => 1 ) ),
 			'status key'         => array( array( 'status' => 'private' ) ),
