@@ -560,6 +560,24 @@ class Tests_Block_Bindings_InnerBlocks extends WP_UnitTestCase {
 	/**
 	 * @ticket 66415
 	 */
+	public function test_other_changes_to_the_parsed_block_during_the_render_are_kept() {
+		$this->value = '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->';
+		$block       = new WP_Block( parse_blocks( $this->bound_group_markup( array(), 'Default' ) )[0] );
+		$mark        = static function ( $block_content, $parsed_block, $instance ) {
+			$instance->parsed_block['attrs']['marked'] = true;
+			return $block_content;
+		};
+		add_filter( 'render_block', $mark, 10, 3 );
+		$block->render();
+		remove_filter( 'render_block', $mark );
+
+		$this->assertTrue( $block->parsed_block['attrs']['marked'] );
+		$this->assertStringContainsString( '>Default</p>', $block->parsed_block['innerBlocks'][0]['innerHTML'] );
+	}
+
+	/**
+	 * @ticket 66415
+	 */
 	public function test_blocks_that_stop_rendering_inside_a_bound_block_are_forgotten_with_it() {
 		register_block_type(
 			'test/throws',
