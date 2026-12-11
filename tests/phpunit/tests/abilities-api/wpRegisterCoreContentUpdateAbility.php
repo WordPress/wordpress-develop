@@ -347,38 +347,49 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Each role may update the posts it may edit, in any status, and is refused for the others,
-	 * whatever their status.
+	 * Each role may update the posts it may edit, in any status, and the status stays as it was.
 	 *
 	 * @ticket 66706
-	 * @dataProvider data_capability_matrix
+	 * @dataProvider data_posts_a_role_may_write
 	 *
-	 * @param string $role    The role to update as.
-	 * @param string $owner   The role of the author of the post, or `other`.
-	 * @param string $status  The matrix status of the post.
-	 * @param bool   $allowed Whether the update is allowed.
+	 * @param string $role   The role to update as.
+	 * @param string $owner  The role of the author of the post, or `other`.
+	 * @param string $status The matrix status of the post.
 	 */
-	public function test_update_matrix( string $role, string $owner, string $status, bool $allowed ): void {
+	public function test_role_may_update_a_post_it_may_edit( string $role, string $owner, string $status ): void {
 		$post_id       = self::$post_ids[ "{$owner}:{$status}" ];
 		$stored_status = get_post_status( $post_id );
 
 		$this->login_as( $role );
 
-		$before = self::snapshot( $post_id );
 		$result = $this->update_post( $post_id, array( 'title' => 'Matrix update' ), array( 'status', 'title.rendered' ) );
-
-		if ( ! $allowed ) {
-			$this->assert_refused( $result, 'Updating a post the role may not edit' );
-			$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
-			return;
-		}
-
-		$post = $this->assert_data_written( $result, $post_id );
+		$post   = $this->assert_data_written( $result, $post_id );
 
 		$this->assertSame( 'Matrix update', $post->post_title, 'The title should be stored.' );
 		$this->assertSame( $stored_status, $post->post_status, 'The status should not change.' );
 		$this->assertSame( $stored_status, $result['status'], 'The stored status should be returned.' );
 		$this->assertSame( array( 'rendered' => 'Matrix update' ), $result['title'], 'The new title should be returned.' );
+	}
+
+	/**
+	 * Each role is refused for the posts it may not edit, whatever their status, and nothing is
+	 * written.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_posts_a_role_may_not_write
+	 *
+	 * @param string $role   The role to update as.
+	 * @param string $owner  The role of the author of the post, or `other`.
+	 * @param string $status The matrix status of the post.
+	 */
+	public function test_role_is_refused_for_a_post_it_may_not_edit( string $role, string $owner, string $status ): void {
+		$post_id = self::$post_ids[ "{$owner}:{$status}" ];
+
+		$this->login_as( $role );
+
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'title' => 'Matrix update' ) ), $post_id );
+
+		$this->assert_refused( $result, 'Updating a post the role may not edit' );
 	}
 
 	/**
@@ -1480,30 +1491,38 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * An editor may update the title of the front page and of the posts page, but not the
-	 * privacy policy page.
+	 * An editor may update the title of the front page and of the posts page.
 	 *
 	 * @ticket 66706
-	 * @dataProvider data_special_pages
+	 * @dataProvider data_special_pages_other_than_the_privacy_policy_page
 	 *
 	 * @param string $page The page, as a fixture name.
 	 */
-	public function test_editor_may_update_a_special_page_other_than_the_privacy_policy_page( string $page ): void {
+	public function test_editor_may_update_the_front_page_and_the_posts_page( string $page ): void {
 		$this->set_special_pages();
 		$post_id = self::$post_ids[ $page ];
 
 		$this->login_as( 'editor' );
 
-		$before = self::snapshot( $post_id );
 		$result = $this->update_post( $post_id, array( 'title' => 'Special page' ) );
 
-		if ( 'privacy_page' === $page ) {
-			$this->assert_refused( $result, 'An editor updating the privacy policy page' );
-			$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
-			return;
-		}
-
 		$this->assertSame( 'Special page', $this->assert_data_written( $result, $post_id )->post_title, 'The title of the special page should be stored.' );
+	}
+
+	/**
+	 * An editor may not update the privacy policy page, which needs `manage_privacy_options`.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_editor_cannot_update_the_privacy_policy_page(): void {
+		$this->set_special_pages();
+		$post_id = self::$post_ids['privacy_page'];
+
+		$this->login_as( 'editor' );
+
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( $post_id, array( 'title' => 'Special page' ) ), $post_id );
+
+		$this->assert_refused( $result, 'An editor updating the privacy policy page' );
 	}
 
 	/**

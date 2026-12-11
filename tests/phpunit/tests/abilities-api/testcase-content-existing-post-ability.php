@@ -184,6 +184,43 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
+	 * Returns the cases of the capability matrix that a role may write.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}> The role, the owner of the
+	 *                                                               post, and its matrix status.
+	 */
+	public static function data_posts_a_role_may_write(): array {
+		return self::filter_capability_matrix( true );
+	}
+
+	/**
+	 * Returns the cases of the capability matrix that a role may not write.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}> The role, the owner of the
+	 *                                                               post, and its matrix status.
+	 */
+	public static function data_posts_a_role_may_not_write(): array {
+		return self::filter_capability_matrix( false );
+	}
+
+	/**
+	 * Returns the cases of the capability matrix with the given outcome, without the outcome.
+	 *
+	 * @param bool $allowed Whether to return the cases a role may write, or the others.
+	 * @return array<string, array{0: string, 1: string, 2: string}> The cases.
+	 */
+	protected static function filter_capability_matrix( bool $allowed ): array {
+		$cases = array();
+		foreach ( self::data_capability_matrix() as $label => $case ) {
+			if ( $allowed === $case[3] ) {
+				$cases[ $label ] = array( $case[0], $case[1], $case[2] );
+			}
+		}
+
+		return $cases;
+	}
+
+	/**
 	 * Returns inputs for which the permission callback returns false, even for an administrator.
 	 *
 	 * Each input but the missing one holds the OTHER_INPUT of the test class.
@@ -224,6 +261,19 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 			'front page'          => array( 'front_page' ),
 			'posts page'          => array( 'posts_page' ),
 			'privacy policy page' => array( 'privacy_page' ),
+		);
+	}
+
+	/**
+	 * Returns the special pages of the site other than the privacy policy page, which takes
+	 * a different path in the capability checks.
+	 *
+	 * @return array<string, array{0: string}> The pages, as fixture names.
+	 */
+	public static function data_special_pages_other_than_the_privacy_policy_page(): array {
+		return array(
+			'front page' => array( 'front_page' ),
+			'posts page' => array( 'posts_page' ),
 		);
 	}
 

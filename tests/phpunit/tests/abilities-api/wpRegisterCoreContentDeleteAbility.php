@@ -135,68 +135,123 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Returns the cases of the capability matrix, plus one that sends `permanent` set to false.
+	 * Returns the cases of the capability matrix that a role may delete and that are not in the
+	 * Trash.
 	 *
-	 * A case the role may delete runs as a trash and as a permanent delete. A refused case runs
-	 * once, as a trash, since the permission callback does not read `permanent`.
-	 *
-	 * @return array<string, array{0: string, 1: string, 2: string, 3: bool, 4: bool|null}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: string}> The cases.
 	 */
-	public static function data_delete_matrix(): array {
-		$cases = array(
-			'administrator, own, publish, permanent false' => array( 'administrator', 'administrator', 'publish', true, false ),
-		);
-		foreach ( self::data_capability_matrix() as $label => $case ) {
-			if ( ! $case[3] ) {
-				$cases[ $label ] = array_merge( $case, array( null ) );
-				continue;
+	public static function data_posts_outside_the_trash_a_role_may_delete(): array {
+		return array_filter(
+			self::data_posts_a_role_may_write(),
+			static function ( array $test_case ): bool {
+				return ! str_starts_with( $test_case[2], 'trash_' );
 			}
-			$cases[ "{$label}, trash" ]     = array_merge( $case, array( null ) );
-			$cases[ "{$label}, permanent" ] = array_merge( $case, array( true ) );
-		}
-
-		return $cases;
+		);
 	}
 
 	/**
-	 * Each role may trash or delete permanently the posts it may delete, and is refused for the
-	 * others, whatever their status. A post already in the Trash can be deleted permanently, and
-	 * trashing it again is the 410 error. `permanent` set to false also moves the post to the
-	 * Trash.
+	 * Returns the cases of the capability matrix that a role may delete and that are in the Trash.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}> The cases.
+	 */
+	public static function data_posts_in_the_trash_a_role_may_delete(): array {
+		return array_filter(
+			self::data_posts_a_role_may_write(),
+			static function ( array $test_case ): bool {
+				return str_starts_with( $test_case[2], 'trash_' );
+			}
+		);
+	}
+
+	/**
+	 * Each role may delete permanently the posts it may delete, in any status, the Trash included.
 	 *
 	 * @ticket 66706
-	 * @dataProvider data_delete_matrix
+	 * @dataProvider data_posts_a_role_may_write
 	 *
-	 * @param string    $role       The role to delete as.
-	 * @param string    $owner      The role of the author of the post, or `other`.
-	 * @param string    $status     The matrix status of the post.
-	 * @param bool      $may_delete Whether the role may delete the post.
-	 * @param bool|null $permanent  The `permanent` value, or null to send none.
+	 * @param string $role   The role to delete as.
+	 * @param string $owner  The role of the author of the post, or `other`.
+	 * @param string $status The matrix status of the post.
 	 */
-	public function test_delete_matrix( string $role, string $owner, string $status, bool $may_delete, ?bool $permanent ): void {
+	public function test_role_may_delete_permanently_a_post_it_may_delete( string $role, string $owner, string $status ): void {
 		$post_id = self::$post_ids[ "{$owner}:{$status}" ];
-		$input   = $this->delete_input( $post_id, $permanent );
 
 		$this->login_as( $role );
 
-		if ( $may_delete && $permanent ) {
-			$this->assert_deleted( $this->run_ability( $input ), $post_id, 'Deleting a post the role may delete' );
-			return;
-		}
+		$this->assert_deleted( $this->run_ability( $this->delete_input( $post_id, true ) ), $post_id, 'Deleting a post the role may delete' );
+	}
 
-		if ( $may_delete && ! str_starts_with( $status, 'trash_' ) ) {
-			$this->assert_trashed( $this->run_ability( $input ), $post_id, 'Trashing a post the role may delete' );
-			return;
-		}
+	/**
+	 * Each role may move to the Trash the posts it may delete.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_posts_outside_the_trash_a_role_may_delete
+	 *
+	 * @param string $role   The role to delete as.
+	 * @param string $owner  The role of the author of the post, or `other`.
+	 * @param string $status The matrix status of the post.
+	 */
+	public function test_role_may_trash_a_post_it_may_delete( string $role, string $owner, string $status ): void {
+		$post_id = self::$post_ids[ "{$owner}:{$status}" ];
 
-		$result = $this->run_ability_that_writes_nothing( $input, $post_id );
+		$this->login_as( $role );
 
-		if ( $may_delete ) {
-			$this->assert_error( $result, 'content_already_trashed', 410, 'Trashing a trashed post the role may delete' );
-			$this->assertSame( 'The item is already in the Trash. Set `permanent` to true to delete it.', $result->get_error_message(), 'The message should be the already-trashed message.' );
-		} else {
-			$this->assert_refused( $result, 'Trashing a post the role may not delete' );
-		}
+		$this->assert_trashed( $this->run_ability( $this->delete_input( $post_id ) ), $post_id, 'Trashing a post the role may delete' );
+	}
+
+	/**
+	 * `permanent` set to false also moves a post to the Trash.
+	 *
+	 * @ticket 66706
+	 */
+	public function test_permanent_set_to_false_trashes_a_post(): void {
+		$post_id = self::$post_ids['administrator:publish'];
+
+		$this->login_as( 'administrator' );
+
+		$this->assert_trashed( $this->run_ability( $this->delete_input( $post_id, false ) ), $post_id, 'Deleting a post with permanent set to false' );
+	}
+
+	/**
+	 * Trashing a post that is already in the Trash is the 410 error, and asks for `permanent`.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_posts_in_the_trash_a_role_may_delete
+	 *
+	 * @param string $role   The role to delete as.
+	 * @param string $owner  The role of the author of the post, or `other`.
+	 * @param string $status The matrix status of the post.
+	 */
+	public function test_trashing_a_post_in_the_trash_fails( string $role, string $owner, string $status ): void {
+		$post_id = self::$post_ids[ "{$owner}:{$status}" ];
+
+		$this->login_as( $role );
+
+		$result = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id ), $post_id );
+
+		$this->assert_error( $result, 'content_already_trashed', 410, 'Trashing a trashed post the role may delete' );
+		$this->assertSame( 'The item is already in the Trash. Set `permanent` to true to delete it.', $result->get_error_message(), 'The message should be the already-trashed message.' );
+	}
+
+	/**
+	 * Each role is refused for the posts it may not delete, whatever their status, and nothing is
+	 * written. The permission callback does not read `permanent`, so a trash covers both.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_posts_a_role_may_not_write
+	 *
+	 * @param string $role   The role to delete as.
+	 * @param string $owner  The role of the author of the post, or `other`.
+	 * @param string $status The matrix status of the post.
+	 */
+	public function test_role_is_refused_for_a_post_it_may_not_delete( string $role, string $owner, string $status ): void {
+		$post_id = self::$post_ids[ "{$owner}:{$status}" ];
+
+		$this->login_as( $role );
+
+		$result = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id ), $post_id );
+
+		$this->assert_refused( $result, 'Trashing a post the role may not delete' );
 	}
 
 	/**
@@ -265,38 +320,11 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Returns the special pages of the site, each with a trash and a permanent delete.
+	 * Logs in as the administrator and, on multisite, makes them a super admin.
 	 *
-	 * @return array<string, array{0: string, 1: bool}> The cases.
+	 * @return string Who the user is, for the assertion messages.
 	 */
-	public static function data_special_page_deletes(): array {
-		return array(
-			'front page, trash'              => array( 'front_page', false ),
-			'front page, permanent'          => array( 'front_page', true ),
-			'posts page, trash'              => array( 'posts_page', false ),
-			'posts page, permanent'          => array( 'posts_page', true ),
-			'privacy policy page, trash'     => array( 'privacy_page', false ),
-			'privacy policy page, permanent' => array( 'privacy_page', true ),
-		);
-	}
-
-	/**
-	 * On a single site an administrator, and on multisite a super admin, may trash the special
-	 * pages and delete them permanently.
-	 *
-	 * The page is not trashed before the permanent delete: trashing the front page or the posts
-	 * page clears the option that makes it special.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_special_page_deletes
-	 *
-	 * @param string $page      The page, as a fixture name.
-	 * @param bool   $permanent Whether the delete is permanent.
-	 */
-	public function test_administrator_or_super_admin_can_delete_a_special_page( string $page, bool $permanent ): void {
-		$this->set_special_pages();
-		$post_id = self::$post_ids[ $page ];
-
+	private function login_as_administrator_or_super_admin(): string {
 		$user = 'An administrator';
 		if ( is_multisite() ) {
 			grant_super_admin( self::$user_ids['administrator'] );
@@ -305,42 +333,84 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 
 		$this->login_as( 'administrator' );
 
-		$result = $this->run_ability( $this->delete_input( $post_id, $permanent ) );
-
-		if ( $permanent ) {
-			$this->assert_deleted( $result, $post_id, "{$user} deleting a special page" );
-		} else {
-			$this->assert_trashed( $result, $post_id, "{$user} trashing a special page" );
-		}
+		return $user;
 	}
 
 	/**
-	 * On multisite, a site administrator may trash the front page and the posts page, but not
-	 * the privacy policy page.
-	 *
-	 * @group ms-required
+	 * On a single site an administrator, and on multisite a super admin, may move the special
+	 * pages to the Trash.
 	 *
 	 * @ticket 66706
 	 * @dataProvider data_special_pages
 	 *
 	 * @param string $page The page, as a fixture name.
 	 */
-	public function test_site_administrator_can_trash_special_pages_except_the_privacy_policy_page_on_multisite( string $page ): void {
+	public function test_administrator_or_super_admin_can_trash_a_special_page( string $page ): void {
+		$this->set_special_pages();
+		$post_id = self::$post_ids[ $page ];
+
+		$user = $this->login_as_administrator_or_super_admin();
+
+		$this->assert_trashed( $this->run_ability( $this->delete_input( $post_id ) ), $post_id, "{$user} trashing a special page" );
+	}
+
+	/**
+	 * On a single site an administrator, and on multisite a super admin, may delete the special
+	 * pages permanently.
+	 *
+	 * The page is not trashed before the permanent delete: trashing the front page or the posts
+	 * page clears the option that makes it special.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_special_pages
+	 *
+	 * @param string $page The page, as a fixture name.
+	 */
+	public function test_administrator_or_super_admin_can_delete_a_special_page_permanently( string $page ): void {
+		$this->set_special_pages();
+		$post_id = self::$post_ids[ $page ];
+
+		$user = $this->login_as_administrator_or_super_admin();
+
+		$this->assert_deleted( $this->run_ability( $this->delete_input( $post_id, true ) ), $post_id, "{$user} deleting a special page" );
+	}
+
+	/**
+	 * On multisite, a site administrator may move the front page and the posts page to the Trash.
+	 *
+	 * @group ms-required
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_special_pages_other_than_the_privacy_policy_page
+	 *
+	 * @param string $page The page, as a fixture name.
+	 */
+	public function test_site_administrator_can_trash_the_front_page_and_the_posts_page_on_multisite( string $page ): void {
 		$this->set_special_pages();
 		$post_id = self::$post_ids[ $page ];
 
 		$this->login_as( 'administrator' );
 
-		$before = self::snapshot( $post_id );
-		$result = $this->run_ability( $this->delete_input( $post_id ) );
+		$this->assert_trashed( $this->run_ability( $this->delete_input( $post_id ) ), $post_id, 'A site administrator trashing a special page' );
+	}
 
-		if ( 'privacy_page' !== $page ) {
-			$this->assert_trashed( $result, $post_id, 'A site administrator trashing a special page' );
-			return;
-		}
+	/**
+	 * On multisite, a site administrator may not move the privacy policy page to the Trash, which
+	 * needs `manage_privacy_options`.
+	 *
+	 * @group ms-required
+	 *
+	 * @ticket 66706
+	 */
+	public function test_site_administrator_cannot_trash_the_privacy_policy_page_on_multisite(): void {
+		$this->set_special_pages();
+		$post_id = self::$post_ids['privacy_page'];
+
+		$this->login_as( 'administrator' );
+
+		$result = $this->run_ability_that_writes_nothing( $this->delete_input( $post_id ), $post_id );
 
 		$this->assert_refused( $result, 'A site administrator trashing the privacy policy page' );
-		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
 	/**
