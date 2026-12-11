@@ -11,7 +11,7 @@ require_once __DIR__ . '/testcase-content-ability.php';
  *
  * @group abilities-api
  */
-class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Content_UnitTestCase {
+class Abilities_Api_WpAbilitiesContentQuery_Test extends WP_Abilities_Content_UnitTestCase {
 
 	/**
 	 * Globals that rendering a post changes: the global post and the globals that
