@@ -129,11 +129,11 @@
 					.append(
 						$( '<p></p>' )
 							.addClass( 'application-password-display' )
-							.append( '<input id="new-application-password-value" type="text" class="code" readonly="readonly" value="" />' )
+							.append( '<input id="new-application-password-value" type="text" class="code" readonly="readonly" aria-describedby="new-application-password-description" value="" />' )
 							.append( ' <button type="button" class="button copy-button">' + wp.i18n.__( 'Copy' ) + '</button>' )
 							.append( '<span class="success hidden" aria-hidden="true"> ' + wp.i18n.__( 'Copied!' ) + '</span>' )
 					)
-					.append( '<p>' + wp.i18n.__( 'Be sure to save this in a safe location. You will not be able to retrieve it.' ) + '</p>' );
+					.append( '<p id="new-application-password-description">' + wp.i18n.__( 'Be sure to save this in a safe location. You will not be able to retrieve it.' ) + '</p>' );
 
 				// We're using .text() to write the variables to avoid any chance of XSS.
 				$( 'strong', $notice ).text( response.name );
