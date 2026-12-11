@@ -266,6 +266,9 @@ msgstr[2] "бабаяга"',
 		$temp_fn2 = $this->temp_filename();
 		$po->export_to_file( $temp_fn2 );
 		$this->assertSame( $po->export(), file_get_contents( $temp_fn2 ) );
+
+		unlink( $temp_fn );
+		unlink( $temp_fn2 );
 	}
 
 	public function test_import_from_file() {

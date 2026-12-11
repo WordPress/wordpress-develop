@@ -14,6 +14,13 @@
 class Tests_Widgets_wpWidgetMediaGallery extends WP_UnitTestCase {
 
 	/**
+	 * Directory a test copies images to, deleted after it.
+	 *
+	 * @var string
+	 */
+	private $temp_dir = '';
+
+	/**
 	 * Clean up global scope.
 	 *
 	 * @global WP_Scripts $wp_scripts
@@ -24,6 +31,15 @@ class Tests_Widgets_wpWidgetMediaGallery extends WP_UnitTestCase {
 		parent::clean_up_global_scope();
 		$wp_scripts = null;
 		$wp_styles  = null;
+	}
+
+	public function tear_down() {
+		if ( $this->temp_dir ) {
+			$this->rmdir( $this->temp_dir );
+			$this->delete_folders( $this->temp_dir );
+		}
+
+		parent::tear_down();
 	}
 
 	/**
@@ -57,9 +73,12 @@ class Tests_Widgets_wpWidgetMediaGallery extends WP_UnitTestCase {
 	public function test_render_media() {
 		$widget = new WP_Widget_Media_Gallery();
 
+		$this->temp_dir = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'tests-widget-media-gallery' );
+		$this->assertTrue( mkdir( $this->temp_dir ), 'Could not create the temporary directory.' );
+
 		$attachments = array();
 		foreach ( array( 'canola.jpg', 'waffles.jpg' ) as $filename ) {
-			$test_image = get_temp_dir() . $filename;
+			$test_image = $this->temp_dir . '/' . $filename;
 			copy( DIR_TESTDATA . '/images/canola.jpg', $test_image );
 			$attachment_id = self::factory()->attachment->create_object(
 				array(

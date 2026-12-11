@@ -63,7 +63,15 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	 */
 	protected array $posts_clauses;
 
+	/**
+	 * @var string The directory the test files are copied to, deleted after the class.
+	 */
+	private static string $temp_dir;
+
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+		self::$temp_dir = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'tests-rest-attachments' ) . '/';
+		self::assertTrue( mkdir( self::$temp_dir ), 'Could not create the temporary directory.' );
+
 		self::$superadmin_id  = $factory->user->create(
 			array(
 				'role'       => 'administrator',
@@ -97,27 +105,11 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	public static function wpTearDownAfterClass() {
-		if ( file_exists( self::$test_file ) ) {
-			unlink( self::$test_file );
+		$files = glob( self::$temp_dir . '*' );
+		if ( $files ) {
+			array_map( 'unlink', $files );
 		}
-		if ( file_exists( self::$test_file2 ) ) {
-			unlink( self::$test_file2 );
-		}
-		if ( file_exists( self::$test_avif_file ) ) {
-			unlink( self::$test_avif_file );
-		}
-		if ( file_exists( self::$test_tga_file ) ) {
-			unlink( self::$test_tga_file );
-		}
-		if ( file_exists( self::$test_video_file ) ) {
-			unlink( self::$test_video_file );
-		}
-		if ( file_exists( self::$test_audio_file ) ) {
-			unlink( self::$test_audio_file );
-		}
-		if ( file_exists( self::$test_rtf_file ) ) {
-			unlink( self::$test_rtf_file );
-		}
+		rmdir( self::$temp_dir );
 
 		self::delete_user( self::$editor_id );
 		self::delete_user( self::$author_id );
@@ -144,49 +136,49 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$role->add_cap( 'level_0' );
 
 		$orig_file       = DIR_TESTDATA . '/images/canola.jpg';
-		self::$test_file = get_temp_dir() . 'canola.jpg';
+		self::$test_file = self::$temp_dir . 'canola.jpg';
 		if ( ! file_exists( self::$test_file ) ) {
 			copy( $orig_file, self::$test_file );
 		}
 
 		$orig_file2       = DIR_TESTDATA . '/images/codeispoetry.png';
-		self::$test_file2 = get_temp_dir() . 'codeispoetry.png';
+		self::$test_file2 = self::$temp_dir . 'codeispoetry.png';
 		if ( ! file_exists( self::$test_file2 ) ) {
 			copy( $orig_file2, self::$test_file2 );
 		}
 
 		$orig_avif_file       = DIR_TESTDATA . '/images/avif-lossy.avif';
-		self::$test_avif_file = get_temp_dir() . 'avif-lossy.avif';
+		self::$test_avif_file = self::$temp_dir . 'avif-lossy.avif';
 		if ( ! file_exists( self::$test_avif_file ) ) {
 			copy( $orig_avif_file, self::$test_avif_file );
 		}
 
 		$orig_tga_file       = DIR_TESTDATA . '/images/test-image.tga';
-		self::$test_tga_file = get_temp_dir() . 'test-image.tga';
+		self::$test_tga_file = self::$temp_dir . 'test-image.tga';
 		if ( ! file_exists( self::$test_tga_file ) ) {
 			copy( $orig_tga_file, self::$test_tga_file );
 		}
 
 		$test_svg_file       = DIR_TESTDATA . '/uploads/video-play.svg';
-		self::$test_svg_file = get_temp_dir() . 'video-play.svg';
+		self::$test_svg_file = self::$temp_dir . 'video-play.svg';
 		if ( ! file_exists( self::$test_svg_file ) ) {
 			copy( $test_svg_file, self::$test_svg_file );
 		}
 
 		$test_video_file       = DIR_TESTDATA . '/uploads/small-video.mp4';
-		self::$test_video_file = get_temp_dir() . 'small-video.mp4';
+		self::$test_video_file = self::$temp_dir . 'small-video.mp4';
 		if ( ! file_exists( self::$test_video_file ) ) {
 			copy( $test_video_file, self::$test_video_file );
 		}
 
 		$test_audio_file       = DIR_TESTDATA . '/uploads/small-audio.mp3';
-		self::$test_audio_file = get_temp_dir() . 'small-audio.mp3';
+		self::$test_audio_file = self::$temp_dir . 'small-audio.mp3';
 		if ( ! file_exists( self::$test_audio_file ) ) {
 			copy( $test_audio_file, self::$test_audio_file );
 		}
 
 		$test_rtf_file       = DIR_TESTDATA . '/uploads/test.rtf';
-		self::$test_rtf_file = get_temp_dir() . 'test.rtf';
+		self::$test_rtf_file = self::$temp_dir . 'test.rtf';
 		if ( ! file_exists( self::$test_rtf_file ) ) {
 			copy( $test_rtf_file, self::$test_rtf_file );
 		}
@@ -2799,8 +2791,13 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$request->set_param( 'title', 'My title is very cool' );
 		$request->set_param( 'caption', 'This is a better caption.' );
 
+		$temp_files_before = (array) glob( get_temp_dir() . 'canola-*.tmp' );
+
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertErrorResponse( 'rest_upload_file_too_big', $response, 400 );
+
+		$remaining = array_diff( (array) glob( get_temp_dir() . 'canola-*.tmp' ), $temp_files_before );
+		$this->assertSame( array(), array_values( $remaining ), 'The rejected upload should leave no temporary file behind.' );
 	}
 
 	/**
@@ -2850,8 +2847,13 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$request->set_param( 'title', 'My title is very cool' );
 		$request->set_param( 'caption', 'This is a better caption.' );
 
+		$temp_files_before = (array) glob( get_temp_dir() . 'canola-*.tmp' );
+
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertErrorResponse( 'rest_upload_limited_space', $response, 400 );
+
+		$remaining = array_diff( (array) glob( get_temp_dir() . 'canola-*.tmp' ), $temp_files_before );
+		$this->assertSame( array(), array_values( $remaining ), 'The rejected upload should leave no temporary file behind.' );
 	}
 
 	/**
@@ -5254,7 +5256,8 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$editor = wp_get_image_editor( self::$test_file );
 		$this->assertNotWPError( $editor );
 		$editor->rotate( 90 );
-		$saved = $editor->save( wp_tempnam( 'rotated.jpg' ), 'image/jpeg' );
+		$temp_file = wp_tempnam( 'rotated.jpg' );
+		$saved     = $editor->save( $temp_file, 'image/jpeg' );
 		$this->assertNotWPError( $saved );
 		$rotated_path = $saved['path'];
 
@@ -5268,6 +5271,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$original_data = $response->get_data();
 
 		unlink( $rotated_path );
+		unlink( $temp_file );
 
 		// The transposed dimensions must be accepted, not rejected with a 400.
 		$this->assertSame( 200, $response->get_status(), 'Transposed original sideload should succeed.' );
@@ -5353,7 +5357,8 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$editor = wp_get_image_editor( $fixture );
 		$this->assertNotWPError( $editor );
 		$editor->maybe_exif_rotate();
-		$saved = $editor->save( wp_tempnam( 'client-rotated.jpg' ), 'image/jpeg' );
+		$temp_file = wp_tempnam( 'client-rotated.jpg' );
+		$saved     = $editor->save( $temp_file, 'image/jpeg' );
 		$this->assertNotWPError( $saved );
 
 		// Sideload the rotated file as the original, then finalize.
@@ -5366,6 +5371,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$original_data = $response->get_data();
 
 		unlink( $saved['path'] );
+		unlink( $temp_file );
 
 		$this->assertSame( 200, $response->get_status(), 'Sideloading the rotated original should succeed.' );
 
