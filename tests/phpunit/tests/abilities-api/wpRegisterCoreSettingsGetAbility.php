@@ -111,6 +111,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 		$annotations = $ability->get_meta_item( 'annotations', array() );
 		$this->assertTrue( $annotations['readonly'], 'The settings ability should be marked read-only.' );
 		$this->assertFalse( $annotations['destructive'], 'The settings ability should not be marked destructive.' );
+		$this->assertFalse( $annotations['open_world'], 'The settings ability should not be marked open world.' );
 	}
 
 	/**
