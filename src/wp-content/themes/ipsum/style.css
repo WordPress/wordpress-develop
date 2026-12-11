@@ -63,16 +63,17 @@ p {
 /*
  * Link styles
  * https://github.com/WordPress/gutenberg/issues/42319
- * Dotted editorial underlines; !important also keeps the style from being reset
- * by the text-decoration shorthand emitted in generated global styles.
+ * Dotted editorial underlines. These declarations are not marked !important, so the
+ * text-decoration shorthand emitted in generated global styles, and a child theme's
+ * own rules, can override them.
  * The span selector catches the editor's inline underline format.
  */
 a,
 u,
 ins,
 span[style*="text-decoration"] {
-	text-decoration-thickness: 1px !important;
-	text-decoration-style: dotted !important;
+	text-decoration-thickness: 1px;
+	text-decoration-style: dotted;
 	text-underline-offset: 0.1em;
 }
 
