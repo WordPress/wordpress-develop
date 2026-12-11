@@ -14,6 +14,25 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 	 */
 	private $original_https;
 
+	/**
+	 * Attachment used by the wp_get_attachment_url() tests.
+	 *
+	 * The URL is built from the attached file path and the upload directory,
+	 * so no file needs to exist on disk.
+	 *
+	 * @var int
+	 */
+	private static $url_attachment_id;
+
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+		self::$url_attachment_id = $factory->attachment->create_object(
+			array(
+				'file'           => 'test-image.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+	}
+
 	public function set_up() {
 		parent::set_up();
 
@@ -294,12 +313,9 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 		$siteurl = get_option( 'siteurl' );
 		update_option( 'siteurl', set_url_scheme( $siteurl, 'http' ) );
 
-		// Set attachment ID.
-		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/test-image.jpg' );
-
 		$_SERVER['HTTPS'] = 'off';
 
-		$url = wp_get_attachment_url( $attachment_id );
+		$url = wp_get_attachment_url( self::$url_attachment_id );
 
 		$this->assertSame( 'http', parse_url( $url, PHP_URL_SCHEME ) );
 	}
@@ -313,12 +329,9 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 		$siteurl = get_option( 'siteurl' );
 		update_option( 'siteurl', set_url_scheme( $siteurl, 'https' ) );
 
-		// Set attachment ID.
-		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/test-image.jpg' );
-
 		$_SERVER['HTTPS'] = 'off';
 
-		$url = wp_get_attachment_url( $attachment_id );
+		$url = wp_get_attachment_url( self::$url_attachment_id );
 
 		$this->assertSame( 'http', parse_url( $url, PHP_URL_SCHEME ) );
 	}
@@ -332,9 +345,6 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 		$siteurl = get_option( 'siteurl' );
 		update_option( 'siteurl', set_url_scheme( $siteurl, 'http' ) );
 
-		// Set attachment ID.
-		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/test-image.jpg' );
-
 		$_SERVER['HTTPS'] = 'on';
 
 		// Ensure that server host matches the host of wp_upload_dir().
@@ -342,7 +352,7 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 		$_SERVER['HTTP_HOST'] = parse_url( $upload_dir['baseurl'], PHP_URL_HOST );
 
 		// Test that wp_get_attachemt_url returns with https scheme.
-		$url = wp_get_attachment_url( $attachment_id );
+		$url = wp_get_attachment_url( self::$url_attachment_id );
 
 		$this->assertSame( 'https', parse_url( $url, PHP_URL_SCHEME ) );
 	}
@@ -354,9 +364,6 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 		$siteurl = get_option( 'siteurl' );
 		update_option( 'siteurl', set_url_scheme( $siteurl, 'https' ) );
 
-		// Set attachment ID.
-		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/test-image.jpg' );
-
 		$_SERVER['HTTPS'] = 'on';
 
 		// Ensure that server host matches the host of wp_upload_dir().
@@ -364,7 +371,7 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 		$_SERVER['HTTP_HOST'] = parse_url( $upload_dir['baseurl'], PHP_URL_HOST );
 
 		// Test that wp_get_attachemt_url returns with https scheme.
-		$url = wp_get_attachment_url( $attachment_id );
+		$url = wp_get_attachment_url( self::$url_attachment_id );
 
 		$this->assertSame( 'https', parse_url( $url, PHP_URL_SCHEME ) );
 	}
@@ -376,13 +383,10 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 		$siteurl = get_option( 'siteurl' );
 		update_option( 'siteurl', set_url_scheme( $siteurl, 'http' ) );
 
-		// Set attachment ID.
-		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/test-image.jpg' );
-
 		$_SERVER['HTTPS'] = 'on';
 		set_current_screen( 'dashboard' );
 
-		$url = wp_get_attachment_url( $attachment_id );
+		$url = wp_get_attachment_url( self::$url_attachment_id );
 
 		$this->assertSame( set_url_scheme( $url, 'http' ), $url );
 	}
@@ -394,13 +398,10 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 		// Set https upload URL.
 		add_filter( 'upload_dir', '_upload_dir_https' );
 
-		// Set attachment ID.
-		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/test-image.jpg' );
-
 		$_SERVER['HTTPS'] = 'on';
 		set_current_screen( 'dashboard' );
 
-		$url = wp_get_attachment_url( $attachment_id );
+		$url = wp_get_attachment_url( self::$url_attachment_id );
 
 		// Cleanup.
 		remove_filter( 'upload_dir', '_upload_dir_https' );
