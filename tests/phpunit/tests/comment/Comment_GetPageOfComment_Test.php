@@ -543,4 +543,126 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 
 		wp_set_current_user( $current_user );
 	}
+
+	/**
+	 * Creates a post with comments in this order, oldest first:
+	 *
+	 *   top_1   (top-level)
+	 *   reply_1 (child of top_1)
+	 *   reply_2 (child of top_1)
+	 *   top_2   (top-level)
+	 *
+	 * @return array Comment IDs keyed by name.
+	 */
+	private function create_comments_with_replies_for_34475() {
+		$post_id = self::factory()->post->create();
+		$now     = time();
+
+		$top_1 = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_date_gmt' => gmdate( 'Y-m-d H:i:s', $now - 400 ),
+			)
+		);
+
+		$reply_1 = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_parent'   => $top_1,
+				'comment_date_gmt' => gmdate( 'Y-m-d H:i:s', $now - 300 ),
+			)
+		);
+
+		$reply_2 = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_parent'   => $top_1,
+				'comment_date_gmt' => gmdate( 'Y-m-d H:i:s', $now - 200 ),
+			)
+		);
+
+		$top_2 = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_date_gmt' => gmdate( 'Y-m-d H:i:s', $now - 100 ),
+			)
+		);
+
+		return compact( 'post_id', 'top_1', 'reply_1', 'reply_2', 'top_2' );
+	}
+
+	/**
+	 * With threading disabled, comments are listed flat, so replies must be
+	 * counted as older comments when calculating the page of a top-level comment.
+	 *
+	 * Flat order: top_1, reply_1, reply_2, top_2. With 2 per page, top_2 is on page 2.
+	 *
+	 * @ticket 34475
+	 *
+	 * @covers ::get_page_of_comment
+	 */
+	public function test_top_level_comment_should_count_older_replies_when_threading_is_disabled() {
+		update_option( 'thread_comments', 0 );
+
+		$c = $this->create_comments_with_replies_for_34475();
+
+		$this->assertSame( 1, get_page_of_comment( $c['top_1'], array( 'per_page' => 2 ) ), 'First comment should be on page 1.' );
+		$this->assertSame( 2, get_page_of_comment( $c['top_2'], array( 'per_page' => 2 ) ), 'Older replies should push the last top-level comment to page 2.' );
+	}
+
+	/**
+	 * With threading disabled, a comment that has a parent is shown in date
+	 * order like any other comment, so its page is based on all older comments.
+	 *
+	 * @ticket 34475
+	 *
+	 * @covers ::get_page_of_comment
+	 */
+	public function test_reply_should_be_paged_by_all_older_comments_when_threading_is_disabled() {
+		update_option( 'thread_comments', 0 );
+
+		$c = $this->create_comments_with_replies_for_34475();
+
+		$this->assertSame( 1, get_page_of_comment( $c['reply_1'], array( 'per_page' => 2 ) ), 'Second comment in flat order should be on page 1.' );
+		$this->assertSame( 2, get_page_of_comment( $c['reply_2'], array( 'per_page' => 2 ) ), 'Third comment in flat order should be on page 2.' );
+	}
+
+	/**
+	 * With threading disabled and one comment per page, every comment gets its
+	 * own page in date order, regardless of comment_parent.
+	 *
+	 * @ticket 34475
+	 *
+	 * @covers ::get_page_of_comment
+	 */
+	public function test_each_comment_should_have_its_own_page_when_threading_is_disabled_and_per_page_is_one() {
+		update_option( 'thread_comments', 0 );
+
+		$c = $this->create_comments_with_replies_for_34475();
+
+		$this->assertSame( 1, get_page_of_comment( $c['top_1'], array( 'per_page' => 1 ) ) );
+		$this->assertSame( 2, get_page_of_comment( $c['reply_1'], array( 'per_page' => 1 ) ) );
+		$this->assertSame( 3, get_page_of_comment( $c['reply_2'], array( 'per_page' => 1 ) ) );
+		$this->assertSame( 4, get_page_of_comment( $c['top_2'], array( 'per_page' => 1 ) ) );
+	}
+
+	/**
+	 * Regression guard: with threading enabled, only top-level comments are
+	 * counted, and replies resolve to the page of their top-level parent.
+	 *
+	 * @ticket 34475
+	 *
+	 * @covers ::get_page_of_comment
+	 */
+	public function test_only_top_level_comments_should_be_counted_when_threading_is_enabled() {
+		update_option( 'thread_comments', 1 );
+		update_option( 'thread_comments_depth', 5 );
+
+		$c = $this->create_comments_with_replies_for_34475();
+
+		$this->assertSame( 1, get_page_of_comment( $c['top_1'], array( 'per_page' => 1 ) ), 'First top-level comment should be on page 1.' );
+		$this->assertSame( 2, get_page_of_comment( $c['top_2'], array( 'per_page' => 1 ) ), 'Replies should not be counted for the second top-level comment.' );
+		$this->assertSame( 1, get_page_of_comment( $c['reply_1'], array( 'per_page' => 1 ) ), 'Reply should be on the page of its top-level parent.' );
+		$this->assertSame( 1, get_page_of_comment( $c['reply_2'], array( 'per_page' => 1 ) ), 'Reply should be on the page of its top-level parent.' );
+	}
 }
