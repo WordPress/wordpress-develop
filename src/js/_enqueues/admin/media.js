@@ -192,7 +192,22 @@
 
 				if ( 'attach' === optionValue ) {
 					event.preventDefault();
-					findPosts.open();
+
+					// Only open the dialog when at least one media item is selected.
+					if ( $( 'input[name="media[]"]:checked' ).length ) {
+						$( '.media-attach-error' ).remove();
+						findPosts.open();
+					} else {
+						var message = wp.i18n.__( 'Please select at least one media item to attach.' );
+
+						$( '.media-attach-error' ).remove();
+						$( '.wp-header-end' ).after(
+							$( '<div class="notice notice-error is-dismissible media-attach-error"></div>' )
+								.append( $( '<p></p>' ).text( message ) )
+						);
+						$( document ).trigger( 'wp-updates-notice-added' );
+						wp.a11y.speak( message, 'assertive' );
+					}
 				} else if ( 'delete' === optionValue ) {
 					if ( ! showNotice.warn() ) {
 						event.preventDefault();
