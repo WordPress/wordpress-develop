@@ -2947,4 +2947,301 @@ class Tests_User extends WP_UnitTestCase {
 		$this->assertSame( $updated_password, $args[0][0], 'Invalid password in wp_set_password action.' );
 		$this->assertSame( $user_id, $args[0][1], 'Invalid user ID in wp_set_password action.' );
 	}
+
+	/**
+	 * @ticket 36405
+	 */
+	public function test_wp_insert_user_should_reject_display_name_over_250_characters() {
+		$action = new MockAction();
+		add_action( 'user_register', array( $action, 'action' ) );
+
+		$u = wp_insert_user(
+			array(
+				'user_login'   => 'test36405',
+				'user_email'   => 'test36405@example.com',
+				'user_pass'    => 'password',
+				'display_name' => str_repeat( 'a', 251 ),
+			)
+		);
+
+		$this->assertWPError( $u );
+		$this->assertSame( 'user_display_name_too_long', $u->get_error_code() );
+		$this->assertFalse( username_exists( 'test36405' ), 'No user should have been created.' );
+		$this->assertSame( 0, $action->get_call_count(), 'user_register should not fire.' );
+	}
+
+	/**
+	 * @ticket 36405
+	 *
+	 * @dataProvider data_wp_insert_user_generated_display_name_over_250_characters
+	 *
+	 * @param string $first_name First name.
+	 * @param string $last_name  Last name.
+	 */
+	public function test_wp_insert_user_should_reject_generated_display_name_over_250_characters( $first_name, $last_name ) {
+		$u = wp_insert_user(
+			array(
+				'user_login' => 'test36405',
+				'user_email' => 'test36405@example.com',
+				'user_pass'  => 'password',
+				'first_name' => $first_name,
+				'last_name'  => $last_name,
+			)
+		);
+
+		$this->assertWPError( $u );
+		$this->assertSame( 'user_display_name_too_long', $u->get_error_code() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_wp_insert_user_generated_display_name_over_250_characters() {
+		return array(
+			'251 character first name'            => array( str_repeat( 'a', 251 ), '' ),
+			'251 character last name'             => array( '', str_repeat( 'a', 251 ) ),
+			'130 + space + 130 characters'        => array( str_repeat( 'a', 130 ), str_repeat( 'b', 130 ) ),
+			'251 Devanagari characters'           => array( str_repeat( 'क', 251 ), '' ),
+			'251 emoji (4-byte UTF-8) characters' => array( str_repeat( '😀', 251 ), '' ),
+		);
+	}
+
+	/**
+	 * @ticket 36405
+	 *
+	 * @dataProvider data_wp_insert_user_display_name_of_250_characters
+	 *
+	 * @param string $display_name Display name.
+	 */
+	public function test_wp_insert_user_should_accept_display_name_of_250_characters( $display_name ) {
+		$u = wp_insert_user(
+			array(
+				'user_login'   => 'test36405',
+				'user_email'   => 'test36405@example.com',
+				'user_pass'    => 'password',
+				'display_name' => $display_name,
+			)
+		);
+
+		$this->assertIsInt( $u );
+		$this->assertGreaterThan( 0, $u );
+		$this->assertSame( $display_name, get_userdata( $u )->display_name );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_wp_insert_user_display_name_of_250_characters() {
+		return array(
+			'250 ASCII characters'      => array( str_repeat( 'a', 250 ) ),
+			'250 Devanagari characters' => array( str_repeat( 'क', 250 ) ),
+			'250 emoji characters'      => array( str_repeat( '😀', 250 ) ),
+		);
+	}
+
+	/**
+	 * @ticket 36405
+	 */
+	public function test_wp_update_user_should_reject_display_name_over_250_characters() {
+		$user_id = self::factory()->user->create( array( 'first_name' => 'Original' ) );
+		$before  = get_userdata( $user_id )->display_name;
+
+		$u = wp_update_user(
+			array(
+				'ID'           => $user_id,
+				'first_name'   => str_repeat( 'a', 251 ),
+				'display_name' => str_repeat( 'a', 251 ),
+			)
+		);
+
+		clean_user_cache( $user_id );
+		$this->assertWPError( $u );
+		$this->assertSame( 'user_display_name_too_long', $u->get_error_code() );
+		$this->assertSame( $before, get_userdata( $user_id )->display_name, 'Display name should be unchanged.' );
+		$this->assertSame( 'Original', get_user_meta( $user_id, 'first_name', true ), 'User meta should not be partially updated.' );
+	}
+
+	/**
+	 * A value rejected by wpdb::process_fields() that wp_insert_user() does not
+	 * validate itself (user_email is varchar(100)) must not produce user ID 0.
+	 *
+	 * @ticket 36405
+	 */
+	public function test_wp_insert_user_should_return_wp_error_when_users_row_is_rejected_by_wpdb() {
+		$action = new MockAction();
+		add_action( 'user_register', array( $action, 'action' ) );
+
+		$u = wp_insert_user(
+			array(
+				'user_login' => 'test36405',
+				'user_email' => str_repeat( 'e', 89 ) . '@example.com',
+				'user_pass'  => 'password',
+			)
+		);
+
+		$this->assertWPError( $u, 'wp_insert_user() should not return ' . var_export( $u, true ) . ' when the users row is not inserted.' );
+		$this->assertFalse( username_exists( 'test36405' ) );
+		$this->assertSame( 0, $action->get_call_count(), 'user_register should not fire.' );
+	}
+
+	/**
+	 * @ticket 36405
+	 */
+	public function test_wp_insert_user_should_return_db_insert_error_when_insert_query_fails() {
+		global $wpdb;
+
+		$action = new MockAction();
+		add_action( 'user_register', array( $action, 'action' ) );
+		add_filter( 'query', array( $this, 'break_users_table_writes' ) );
+		$suppress = $wpdb->suppress_errors( true );
+
+		$u = wp_insert_user(
+			array(
+				'user_login' => 'test36405',
+				'user_email' => 'test36405@example.com',
+				'user_pass'  => 'password',
+			)
+		);
+
+		$wpdb->suppress_errors( $suppress );
+		remove_filter( 'query', array( $this, 'break_users_table_writes' ) );
+
+		$this->assertWPError( $u );
+		$this->assertSame( 'db_insert_error', $u->get_error_code() );
+		$this->assertNotEmpty( $u->get_error_data(), 'The database error should be passed as error data.' );
+		$this->assertSame( 0, $action->get_call_count(), 'user_register should not fire.' );
+	}
+
+	/**
+	 * @ticket 36405
+	 */
+	public function test_wp_update_user_should_return_wp_error_and_not_notify_when_users_row_update_is_rejected_by_wpdb() {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'before36405@example.com' ) );
+		reset_phpmailer_instance();
+
+		$u = wp_update_user(
+			array(
+				'ID'         => $user_id,
+				'user_email' => str_repeat( 'e', 89 ) . '@example.com',
+			)
+		);
+
+		clean_user_cache( $user_id );
+		$this->assertWPError( $u, 'wp_update_user() should not report success when the users row was not updated.' );
+		$this->assertSame( 'before36405@example.com', get_userdata( $user_id )->user_email );
+		$this->assertFalse( tests_retrieve_phpmailer_instance()->get_sent(), 'No "Email Changed" notification should be sent.' );
+	}
+
+	/**
+	 * @ticket 36405
+	 */
+	public function test_wp_update_user_should_return_db_update_error_when_update_query_fails() {
+		global $wpdb;
+
+		$user_id = self::factory()->user->create( array( 'first_name' => 'Original' ) );
+
+		add_filter( 'query', array( $this, 'break_users_table_writes' ) );
+		$suppress = $wpdb->suppress_errors( true );
+
+		$u = wp_update_user(
+			array(
+				'ID'         => $user_id,
+				'first_name' => 'Changed',
+				'user_url'   => 'https://example.com/',
+			)
+		);
+
+		$wpdb->suppress_errors( $suppress );
+		remove_filter( 'query', array( $this, 'break_users_table_writes' ) );
+
+		$this->assertWPError( $u );
+		$this->assertSame( 'db_update_error', $u->get_error_code() );
+		$this->assertSame( 'Original', get_user_meta( $user_id, 'first_name', true ), 'User meta should not be updated when the users row update fails.' );
+	}
+
+	/**
+	 * Adding a user from Users > Add New that cannot be saved must not send
+	 * notifications, while edit_user_created_user still receives the WP_Error.
+	 *
+	 * @ticket 36405
+	 *
+	 * @covers ::edit_user
+	 * @covers ::wp_send_new_user_notifications
+	 */
+	public function test_edit_user_should_not_send_notifications_when_user_cannot_be_created() {
+		wp_set_current_user( self::$admin_id );
+
+		$action = new MockAction();
+		add_action( 'edit_user_created_user', array( $action, 'action' ), 10, 2 );
+
+		$_POST                           = array();
+		$_GET                            = array();
+		$_REQUEST                        = array();
+		$_POST['role']                   = 'subscriber';
+		$_POST['user_login']             = 'test36405';
+		$_POST['email']                  = str_repeat( 'e', 89 ) . '@example.com';
+		$_POST['pass1']                  = 'password';
+		$_POST['pass2']                  = 'password';
+		$_POST['send_user_notification'] = '1';
+
+		reset_phpmailer_instance();
+
+		$result = edit_user();
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'db_insert_error', $result->get_error_code() );
+		$this->assertFalse( username_exists( 'test36405' ), 'No user should have been created.' );
+		$this->assertFalse( tests_retrieve_phpmailer_instance()->get_sent(), 'No notification email should be sent.' );
+
+		$this->assertSame( 1, $action->get_call_count(), 'edit_user_created_user should still fire.' );
+		$args = $action->get_args();
+		$this->assertWPError( $args[0][0], 'edit_user_created_user should receive the WP_Error.' );
+		$this->assertSame( 'db_insert_error', $args[0][0]->get_error_code() );
+		$this->assertSame( 'both', $args[0][1] );
+	}
+
+	/**
+	 * A database error while registering must produce only the generic
+	 * registration failure message, never the database error text.
+	 *
+	 * @ticket 36405
+	 *
+	 * @covers ::register_new_user
+	 */
+	public function test_register_new_user_should_not_expose_database_error_when_user_cannot_be_created() {
+		$action = new MockAction();
+		add_action( 'register_new_user', array( $action, 'action' ) );
+
+		reset_phpmailer_instance();
+
+		$result = register_new_user( 'test36405', str_repeat( 'e', 89 ) . '@example.com' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( array( 'registerfail' ), $result->get_error_codes() );
+		$this->assertStringNotContainsString( 'database', $result->get_error_message() );
+		$this->assertStringNotContainsString( 'user_email', $result->get_error_message() );
+		$this->assertFalse( username_exists( 'test36405' ), 'No user should have been created.' );
+		$this->assertSame( 0, $action->get_call_count(), 'register_new_user should not fire.' );
+		$this->assertFalse( tests_retrieve_phpmailer_instance()->get_sent(), 'No notification email should be sent.' );
+	}
+
+	/**
+	 * Points INSERT/UPDATE queries on the users table at a table that does not exist.
+	 *
+	 * @param string $query SQL query.
+	 * @return string
+	 */
+	public function break_users_table_writes( $query ) {
+		global $wpdb;
+
+		if ( preg_match( "/^\s*(INSERT INTO|UPDATE) `{$wpdb->users}`/", $query ) ) {
+			$query = str_replace( "`{$wpdb->users}`", "`{$wpdb->users}_36405_missing`", $query );
+		}
+
+		return $query;
+	}
 }
