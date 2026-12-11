@@ -1224,7 +1224,7 @@ function comment_type( $comment_text = false, $trackback_text = false, $pingback
 			break;
 		default:
 			// Other registered types fall back to their singular label.
-			$comment_type_object = ( $comment_text_overridden || 'comment' === $type ) ? null : get_comment_type_object( $type );
+			$comment_type_object = ( $comment_text_overridden || 'comment' === $type || ! is_string( $type ) ) ? null : get_comment_type_object( $type );
 
 			if ( $comment_type_object && is_string( $comment_type_object->labels->singular_name ?? null ) ) {
 				echo esc_html( $comment_type_object->labels->singular_name );

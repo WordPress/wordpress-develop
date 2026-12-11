@@ -159,6 +159,19 @@ class Tests_Comment_Types extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Non-string values are not registered types and must not throw.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::comment_type_exists
+	 */
+	public function test_comment_type_exists_returns_false_for_non_string(): void {
+		$this->assertFalse( comment_type_exists( null ) );
+		$this->assertFalse( comment_type_exists( array( 'comment' ) ) );
+		$this->assertFalse( comment_type_exists( 1 ) );
+	}
+
+	/**
 	 * @ticket 35214
 	 *
 	 * @covers ::get_comment_types

@@ -90,6 +90,17 @@ class Tests_Comment_CommentType extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A `get_comment_type` filter that returns a non-string falls back to the default label.
+	 *
+	 * @ticket 35214
+	 */
+	public function test_non_string_filtered_type_outputs_comment(): void {
+		add_filter( 'get_comment_type', '__return_null' );
+
+		$this->assertSame( _x( 'Comment', 'noun' ), $this->get_comment_type_output( 'comment' ) );
+	}
+
+	/**
 	 * A comment stored with the legacy empty string type is treated as 'comment'.
 	 *
 	 * @ticket 35214
