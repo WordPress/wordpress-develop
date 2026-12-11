@@ -95,7 +95,7 @@ final class WP_Abilities_Terms {
 				'label'               => __( 'Query Terms' ),
 				'description'         => sprintf(
 					/* translators: %s: Comma-separated list of taxonomies. */
-					__( 'Retrieves a paginated list of the terms of one of these taxonomies: %s. The terms can be filtered by any of term IDs, slugs, parent, post, and whether the term is assigned to any post. Requires an authenticated user. Filters are exact-match only; the ability does not perform full-text search.' ),
+					__( 'Retrieves a paginated list of the terms of one of these taxonomies: %s. The terms can be filtered by any of term IDs, slugs, parent, post, and whether the term is assigned to any content item. Requires an authenticated user. Filters are exact-match only; the ability does not perform full-text search.' ),
 					'`' . implode( '`, `', $taxonomies ) . '`'
 				),
 				'category'            => self::CATEGORY,
@@ -550,7 +550,7 @@ final class WP_Abilities_Terms {
 			),
 			'count'       => array(
 				'type'        => 'integer',
-				'description' => __( 'The number of published posts the term is assigned to, or of other objects for a taxonomy that counts its terms another way.' ),
+				'description' => __( 'The number of published content items the term is assigned to, or of other objects for a taxonomy that counts its terms another way.' ),
 			),
 			'link'        => array(
 				'type'        => 'string',
@@ -650,11 +650,11 @@ final class WP_Abilities_Terms {
 						'post'       => array(
 							'type'        => 'integer',
 							'minimum'     => 1,
-							'description' => __( 'Limit the query to the terms assigned to this post. The post must be readable, and its post type must be exposed to abilities and use the taxonomy.' ),
+							'description' => __( 'Limit the query to the terms assigned to the content item with this ID. The item must be readable, and its type must be one that `core/content-query` supports and that uses the taxonomy.' ),
 						),
 						'hide_empty' => array(
 							'type'        => 'boolean',
-							'description' => __( 'Whether to leave out terms that are not assigned to any post. Defaults to false. Cannot be combined with `post`.' ),
+							'description' => __( 'Whether to leave out terms that are not assigned to any content item. Defaults to false. Cannot be combined with `post`.' ),
 						),
 					),
 					'description'          => __( 'Selects the terms to return: the terms of a `taxonomy`, filtered by any of `ids`, `slugs`, `parent`, `post`, and `hide_empty`. A term must match every given filter.' ),
