@@ -1,0 +1,569 @@
+<?php
+/**
+ * Tests for wp_preserve_unchanged_blocks().
+ *
+ * A user without the `unfiltered_html` capability updates a post that a more
+ * trusted user wrote. The save filters still run on everything the user
+ * changed, but markup the user did not change is kept. Many cases rebuild
+ * reports linked from #67035.
+ *
+ * @package WordPress
+ * @subpackage Blocks
+ *
+ * @group blocks
+ * @group post
+ * @group kses
+ *
+ * @ticket 67035
+ *
+ * @covers ::wp_preserve_unchanged_blocks
+ * @covers ::wp_get_comparable_blocks
+ * @covers ::wp_normalize_block_delimiter
+ * @covers ::wp_block_markup_ends_inside_token
+ */
+class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
+
+	const PARAGRAPH = '<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->';
+
+	const PARAGRAPH_EDITED = '<!-- wp:paragraph --><p>Hello there</p><!-- /wp:paragraph -->';
+
+	const HTML_BLOCK = '<!-- wp:html --><script>console.log("approved");</script><!-- /wp:html -->';
+
+	const CSS_PARAGRAPH = '<!-- wp:paragraph {"style":{"css":"color: red;"}} --><p>Styled</p><!-- /wp:paragraph -->';
+
+	const CSS_GROUP = '<!-- wp:group {"style":{"css":"color: blue; \u0026 p { color: red; }"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+
+	const LAYOUT_BLOCK = '<!-- wp:acme/row {"uniqueID":"_1a2b3c"} --><div class="acme-row acme-row-_1a2b3c"><style>.acme-row-_1a2b3c { transition: all 0.3s; }</style><!-- wp:acme/column --><div class="acme-column">Column</div><!-- /wp:acme/column --></div><!-- /wp:acme/row -->';
+
+	/**
+	 * User IDs by role.
+	 *
+	 * @var int[]
+	 */
+	private static $users = array();
+
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+		foreach ( array( 'administrator', 'author', 'contributor' ) as $role ) {
+			self::$users[ $role ] = $factory->user->create( array( 'role' => $role ) );
+		}
+	}
+
+	/**
+	 * Creates a post as a user whose content is not filtered.
+	 *
+	 * @param string $content Post content.
+	 * @param array  $args    Optional. Other post fields.
+	 * @return int Post ID.
+	 */
+	private function create_trusted_post( $content, $args = array() ) {
+		kses_remove_filters();
+		wp_custom_css_remove_filters();
+
+		// wp_insert_post() expects slashed data, like the editor sends.
+		return self::factory()->post->create(
+			wp_slash(
+				array_merge(
+					array(
+						'post_author'  => self::$users['author'],
+						'post_content' => $content,
+					),
+					$args
+				)
+			)
+		);
+	}
+
+	/**
+	 * Switches to a user without `unfiltered_html`.
+	 *
+	 * @param string $role Role name.
+	 */
+	private function act_as( $role ) {
+		wp_set_current_user( self::$users[ $role ] );
+		$this->assertFalse( current_user_can( 'unfiltered_html' ), "The {$role} should not have unfiltered_html." );
+	}
+
+	/**
+	 * Updates the post as a user without `unfiltered_html`.
+	 *
+	 * @param string $role    Role name.
+	 * @param int    $post_id Post ID.
+	 * @param array  $data    Fields to update, unslashed.
+	 * @return string Saved post content.
+	 */
+	private function update_as( $role, $post_id, $data ) {
+		$this->act_as( $role );
+
+		wp_update_post( wp_slash( array_merge( array( 'ID' => $post_id ), $data ) ) );
+
+		return get_post( $post_id )->post_content;
+	}
+
+	/**
+	 * Saves new content over a post that a trusted user wrote.
+	 *
+	 * @param string $stored  Content saved by the trusted user.
+	 * @param string $updated Content saved by the user without `unfiltered_html`.
+	 * @param string $role    Optional. Role of the user who saves. Default 'author'.
+	 * @return string Saved post content.
+	 */
+	private function save_over( $stored, $updated, $role = 'author' ) {
+		$post_id = $this->create_trusted_post( $stored );
+
+		return $this->update_as( $role, $post_id, array( 'post_content' => $updated ) );
+	}
+
+	/**
+	 * Sends a REST API request as an Author.
+	 *
+	 * @param string $method HTTP method.
+	 * @param string $route  REST API route.
+	 * @param array  $params Request body.
+	 * @return WP_REST_Response Response.
+	 */
+	private function rest_request_as_author( $method, $route, $params ) {
+		$this->act_as( 'author' );
+
+		$request = new WP_REST_Request( $method, $route );
+		$request->set_body_params( $params );
+
+		return rest_get_server()->dispatch( $request );
+	}
+
+	/**
+	 * @dataProvider data_should_keep_unchanged_block_when_another_block_is_edited
+	 *
+	 * @ticket 29378
+	 * @ticket 43338
+	 * @ticket 48865
+	 * @ticket 64771
+	 * @ticket 66674
+	 * @link https://github.com/WordPress/gutenberg/issues/15137
+	 *
+	 * @param string $block Block markup that the save filters would change.
+	 */
+	public function test_should_keep_unchanged_block_when_another_block_is_edited( $block ) {
+		$updated = $block . "\n\n" . self::PARAGRAPH_EDITED;
+
+		$this->assertSame( $updated, $this->save_over( $block . "\n\n" . self::PARAGRAPH, $updated ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_keep_unchanged_block_when_another_block_is_edited() {
+		return array(
+			'script in a Custom HTML block'            => array( self::HTML_BLOCK ),
+			'custom CSS'                               => array( self::CSS_PARAGRAPH ),
+			'nested custom CSS on a Group'             => array( self::CSS_GROUP ),
+			'form fields in a custom block (#48865)'   => array( '<!-- wp:acme/signup --><form action="https://example.com/subscribe" method="post"><label>Email <input type="email" name="email"></label><select name="list"><option value="news">News</option></select><button type="submit">Join</button></form><!-- /wp:acme/signup -->' ),
+			'map iframe (#43338)'                      => array( '<!-- wp:html --><iframe src="https://www.google.com/maps/embed?pb=example" width="600" height="450" style="border:0;" allowfullscreen="" loading="lazy"></iframe><!-- /wp:html -->' ),
+			'inline styles and a script (#29378)'      => array( '<!-- wp:html --><div class="promo" style="mix-blend-mode: multiply; transition: opacity 0.3s;">Sale</div><script>document.querySelector( ".promo" ).classList.add( "is-ready" );</script><!-- /wp:html -->' ),
+			'layout block with its own STYLE'          => array( self::LAYOUT_BLOCK ),
+			'form embed with a SCRIPT'                 => array( '<!-- wp:acme/form-embed --><div data-tf-widget="abc123"></div><script src="https://embed.example.com/embed.js"></script><!-- /wp:acme/form-embed -->' ),
+			'tracking snippet with NOSCRIPT (#66674)'  => array( '<!-- wp:html --><script>window.trackPageView && window.trackPageView();</script><noscript><img height="1" width="1" style="display:none" src="https://tracker.example.com/pixel?id=123&amp;noscript=1"></noscript><!-- /wp:html -->' ),
+			'CSS and JS tabs of the Custom HTML block' => array( "<!-- wp:html -->\n<style data-wp-block-html=\"css\">\n.promo > a { color: red; }\n</style>\n\n<script data-wp-block-html=\"js\">\ndocument.querySelector( '.promo' ).hidden = false;\n</script>\n\n<div class=\"promo\" hidden><a href=\"/sale\">Sale</a></div>\n<!-- /wp:html -->" ),
+		);
+	}
+
+	/**
+	 * @dataProvider data_should_keep_unchanged_markup
+	 *
+	 * @ticket 13894
+	 * @ticket 64771
+	 * @link https://github.com/WordPress/gutenberg/issues/76472
+	 * @link https://github.com/WordPress/gutenberg/pull/76650#issuecomment-4114389108
+	 *
+	 * @param string $stored  Content saved by the trusted user.
+	 * @param string $updated Content saved by the Author.
+	 */
+	public function test_should_keep_unchanged_markup( $stored, $updated ) {
+		$this->assertSame( $updated, $this->save_over( $stored, $updated ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_keep_unchanged_markup() {
+		$first  = '<!-- wp:paragraph {"style":{"css":"color: red;"}} --><p>First</p><!-- /wp:paragraph -->';
+		$second = '<!-- wp:paragraph {"style":{"css":"color: blue;"}} --><p>Second</p><!-- /wp:paragraph -->';
+		$embed  = self::PARAGRAPH . "\n\n" . '<!-- wp:html --><object width="640" height="385"><param name="movie" value="https://www.youtube.com/v/example"></param><param name="allowFullScreen" value="true"></param><embed src="https://www.youtube.com/v/example" type="application/x-shockwave-flash" allowfullscreen="true" width="640" height="385"></embed></object><!-- /wp:html -->';
+		$group  = '<!-- wp:group {"style":{"css":"color: blue; \u0026 p { color: red; }"},"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+
+		return array(
+			'moved block'                                  => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::PARAGRAPH_EDITED . "\n\n" . self::HTML_BLOCK ),
+			'reordered blocks with custom CSS'             => array( $first . "\n\n" . $second, $second . "\n\n" . $first ),
+			'block with custom CSS after another is deleted' => array( $first . "\n\n" . $second, $second ),
+			'content saved again without changes (#13894)' => array( $embed, $embed ),
+			'Group CSS when its inner block is edited'     => array( $group, str_replace( '<p>Hello</p>', '<p>Hello <em>world</em></p>', $group ) ),
+			'own STYLE of a layout block when its inner block is edited' => array( self::LAYOUT_BLOCK, str_replace( '>Column<', '>Column, edited<', self::LAYOUT_BLOCK ) ),
+		);
+	}
+
+	/**
+	 * @dataProvider data_should_filter_changed_markup
+	 *
+	 * @ticket 48865
+	 * @link https://github.com/WordPress/gutenberg/pull/76650#issuecomment-4114715912
+	 *
+	 * @param string $stored  Content saved by the trusted user.
+	 * @param string $updated Content saved by the Author.
+	 * @param string $removed Markup that the save filters should remove.
+	 */
+	public function test_should_filter_changed_markup( $stored, $updated, $removed ) {
+		$this->assertStringNotContainsString( $removed, $this->save_over( $stored, $updated ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_filter_changed_markup() {
+		$text_block = '<!-- wp:paragraph --><p>x" onmouseover="alert(1)</p><!-- /wp:paragraph -->';
+		$unclosed   = '<!-- wp:html --><script>console.log("unclosed");<!-- /wp:html -->';
+		$wrapper    = '<!-- wp:acme/wrapper --><div><script>var template = "' . self::PARAGRAPH . '";</script></div><!-- /wp:acme/wrapper -->';
+
+		return array(
+			'changed block'                           => array(
+				self::HTML_BLOCK . "\n\n" . self::PARAGRAPH,
+				'<!-- wp:html --><script>console.log("changed");</script><!-- /wp:html -->' . "\n\n" . self::PARAGRAPH,
+				'<script>',
+			),
+			'new block'                               => array( self::PARAGRAPH, self::PARAGRAPH . "\n\n" . self::HTML_BLOCK, '<script>' ),
+			'freeform HTML between blocks'            => array(
+				'<script>console.log("freeform");</script>' . "\n\n" . self::PARAGRAPH,
+				'<script>console.log("freeform");</script>' . "\n\n" . self::PARAGRAPH_EDITED,
+				'<script>',
+			),
+			'content without blocks'                  => array(
+				'<p>Hello</p><script>console.log("classic");</script>',
+				'<p>Hello there</p><script>console.log("classic");</script>',
+				'<script>',
+			),
+			'form fields in a Classic block (#48865)' => array(
+				'<form action="https://example.com/subscribe" method="post"><input type="email" name="email"></form>' . "\n\n" . self::PARAGRAPH,
+				'<form action="https://example.com/subscribe" method="post"><input type="email" name="email"></form>' . "\n\n" . self::PARAGRAPH_EDITED,
+				'<input',
+			),
+			'custom CSS on a changed block'           => array( self::CSS_PARAGRAPH, str_replace( 'Styled', 'Restyled', self::CSS_PARAGRAPH ), '"css"' ),
+			'custom CSS pasted from another post'     => array( self::PARAGRAPH, self::PARAGRAPH . "\n\n" . self::CSS_PARAGRAPH, '"css"' ),
+			'custom CSS moved to another block'       => array(
+				self::CSS_PARAGRAPH . "\n\n" . self::PARAGRAPH,
+				'<!-- wp:paragraph --><p>Styled</p><!-- /wp:paragraph -->' . "\n\n" . '<!-- wp:paragraph {"style":{"css":"color: red;"}} --><p>Hello</p><!-- /wp:paragraph -->',
+				'"css"',
+			),
+			'custom CSS with another value in another encoding' => array(
+				self::CSS_PARAGRAPH,
+				'<!-- wp:paragraph {"style":{"css":"color: red; \u0026 a { color: blue; }"}} --><p>Styled</p><!-- /wp:paragraph -->',
+				'"css"',
+			),
+			'Group whose own HTML changed'            => array(
+				self::CSS_GROUP,
+				str_replace( array( 'class="wp-block-group"', '<p>Hello</p>' ), array( 'class="wp-block-group is-new"', '<p>Hello there</p>' ), self::CSS_GROUP ),
+				'"css"',
+			),
+			'Group whose attributes changed'          => array(
+				self::CSS_GROUP,
+				str_replace( array( 'color: blue;', '<p>Hello</p>' ), array( 'color: green;', '<p>Hello there</p>' ), self::CSS_GROUP ),
+				'"css"',
+			),
+			'unchanged block with an unclosed SCRIPT' => array(
+				$unclosed . "\n\n" . self::PARAGRAPH,
+				$unclosed . "\n\n" . '<!-- wp:paragraph --><p>alert(1)</p><!-- /wp:paragraph -->',
+				'<script>',
+			),
+			'own markup of a parent that ends inside a SCRIPT' => array(
+				$wrapper,
+				str_replace( self::PARAGRAPH, '<!-- wp:paragraph --><p>"; alert(1); "</p><!-- /wp:paragraph -->', $wrapper ),
+				'<script>',
+			),
+			'unchanged block moved into an attribute value' => array(
+				$text_block,
+				'<!-- wp:paragraph --><p><a href="https://example.com" title="' . $text_block . '">link</a></p><!-- /wp:paragraph -->',
+				'onmouseover',
+			),
+			'unchanged block moved into a TEXTAREA'   => array(
+				self::HTML_BLOCK,
+				'<!-- wp:paragraph --><p><textarea>' . self::HTML_BLOCK . '</textarea></p><!-- /wp:paragraph -->',
+				'<script>',
+			),
+			'Group whose inner block ends inside an attribute value' => array(
+				self::CSS_GROUP,
+				str_replace( '<p>Hello</p>', '<p>Hello <a href="https://example.com" title="</p>', self::CSS_GROUP ),
+				'"css"',
+			),
+		);
+	}
+
+	/**
+	 * Each stored block is used once, so a block can't be copied to new places.
+	 *
+	 * @dataProvider data_should_keep_stored_markup_only_once
+	 *
+	 * @link https://github.com/WordPress/gutenberg/pull/76650#issuecomment-4114389108
+	 *
+	 * @param string $stored  Content saved by the trusted user.
+	 * @param string $updated Content saved by the Author.
+	 * @param string $needle  Markup that should be kept once.
+	 */
+	public function test_should_keep_stored_markup_only_once( $stored, $updated, $needle ) {
+		$this->assertSame( 1, substr_count( $this->save_over( $stored, $updated ), $needle ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_keep_stored_markup_only_once() {
+		$first  = str_replace( '<p>Hello</p>', '<p>First</p>', self::CSS_GROUP );
+		$second = str_replace( '<p>Hello</p>', '<p>Second</p>', self::CSS_GROUP );
+
+		return array(
+			'Custom HTML block'                     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<script>' ),
+			'block with custom CSS'                 => array( self::CSS_PARAGRAPH, self::CSS_PARAGRAPH . "\n\n" . self::CSS_PARAGRAPH, '"css"' ),
+			'parent with edited inner blocks'       => array( self::CSS_GROUP, $first . "\n\n" . $second, '"css"' ),
+			'parent kept in parts, then kept whole' => array( self::CSS_GROUP, $first . "\n\n" . self::CSS_GROUP, '"css"' ),
+			'parent kept whole, then kept in parts' => array( self::CSS_GROUP, self::CSS_GROUP . "\n\n" . $first, '"css"' ),
+		);
+	}
+
+	/**
+	 * A site administrator on multisite has neither `unfiltered_html` nor `edit_css`.
+	 *
+	 * @dataProvider data_should_keep_unchanged_block_when_site_administrator_edits
+	 *
+	 * @ticket 43338
+	 * @ticket 65603
+	 * @group ms-required
+	 *
+	 * @param string $block Block markup that the save filters would change.
+	 */
+	public function test_should_keep_unchanged_block_when_site_administrator_edits( $block ) {
+		$updated = $block . "\n\n" . self::PARAGRAPH_EDITED;
+
+		$this->assertSame( $updated, $this->save_over( $block . "\n\n" . self::PARAGRAPH, $updated, 'administrator' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_keep_unchanged_block_when_site_administrator_edits() {
+		return array(
+			'iframe (#43338)'     => array( '<!-- wp:html --><iframe src="https://www.meetup.com/example/events/embed" width="600" height="400"></iframe><!-- /wp:html -->' ),
+			'custom CSS (#65603)' => array( '<!-- wp:paragraph {"style":{"css":"letter-spacing: 0.1em;"}} --><p>Styled</p><!-- /wp:paragraph -->' ),
+		);
+	}
+
+	public function test_should_keep_unchanged_inner_block_when_parent_changes() {
+		$saved = $this->save_over(
+			'<!-- wp:group --><div class="wp-block-group">' . self::HTML_BLOCK . self::PARAGRAPH . '</div><!-- /wp:group -->',
+			'<!-- wp:group --><div class="wp-block-group" onclick="alert(1)">' . self::HTML_BLOCK . self::PARAGRAPH_EDITED . '</div><!-- /wp:group -->'
+		);
+
+		$this->assertStringContainsString( self::HTML_BLOCK, $saved, 'The unchanged inner block should be kept.' );
+		$this->assertStringContainsString( self::PARAGRAPH_EDITED, $saved, 'The edited inner block should be saved.' );
+		$this->assertStringNotContainsString( 'onclick', $saved, 'The changed parent block should be filtered.' );
+	}
+
+	public function test_should_filter_new_inner_block_of_kept_parent() {
+		$new_html = '<!-- wp:html --><script>console.log("new");</script><!-- /wp:html -->';
+		$saved    = $this->save_over( self::CSS_GROUP, str_replace( self::PARAGRAPH, $new_html, self::CSS_GROUP ) );
+
+		$this->assertStringContainsString( '"css"', $saved, 'The unchanged parent markup should be kept.' );
+		$this->assertStringNotContainsString( '<script>', $saved, 'The new inner block should be filtered.' );
+	}
+
+	/**
+	 * The editor and the REST API serialize blocks again on save. A block
+	 * stored with other bytes still counts as unchanged, and the stored
+	 * bytes are put back, not the submitted ones.
+	 */
+	public function test_should_put_back_stored_bytes_of_block_serialized_differently() {
+		$stored    = '<!-- wp:paragraph {"style":{"css":"color: red; & a { color: blue; }"}} --><p>Styled</p><!-- /wp:paragraph -->';
+		$submitted = '<!-- wp:core/paragraph {"style":{"css":"color: red; \u0026 a { color: blue; }"}}   --><p>Styled</p><!-- /wp:core/paragraph -->';
+
+		$saved = $this->save_over( $stored . "\n\n" . self::PARAGRAPH, $submitted . "\n\n" . self::PARAGRAPH_EDITED );
+
+		$this->assertSame( $stored . "\n\n" . self::PARAGRAPH_EDITED, $saved );
+	}
+
+	/**
+	 * Real-time collaboration: an Admin's HTML block stays untouched while a
+	 * Contributor adds their own. The Contributor saves.
+	 *
+	 * @link https://github.com/WordPress/gutenberg/issues/75726#issuecomment-4012250774
+	 */
+	public function test_should_keep_untouched_blocks_and_filter_new_ones_in_one_save() {
+		$admin       = '<!-- wp:html --><script>console.log( "from the admin" );</script><!-- /wp:html -->';
+		$contributor = '<!-- wp:html --><script>console.log( "from the contributor" );</script><!-- /wp:html -->';
+		$post_id     = $this->create_trusted_post( $admin . "\n\n" . self::PARAGRAPH, array( 'post_status' => 'draft' ) );
+
+		$saved = $this->update_as( 'contributor', $post_id, array( 'post_content' => $admin . "\n\n" . self::PARAGRAPH_EDITED . "\n\n" . $contributor ) );
+
+		$this->assertStringContainsString( $admin, $saved, 'The untouched block should be kept.' );
+		$this->assertStringNotContainsString( 'from the contributor" );</script>', $saved, 'The new block should be filtered.' );
+	}
+
+	public function test_should_filter_new_post() {
+		$this->act_as( 'author' );
+
+		$post_id = self::factory()->post->create( array( 'post_content' => self::HTML_BLOCK ) );
+
+		$this->assertStringNotContainsString( '<script>', get_post( $post_id )->post_content );
+	}
+
+	public function test_should_keep_blocks_when_only_other_fields_change() {
+		$stored  = self::HTML_BLOCK . "\n\n" . self::PARAGRAPH;
+		$post_id = $this->create_trusted_post( $stored );
+
+		$this->assertSame( $stored, $this->update_as( 'author', $post_id, array( 'post_title' => 'New title' ) ) );
+	}
+
+	/**
+	 * Scheduled posts lost iframes when KSES ran without a logged in user.
+	 * Updates that run without a user, like cron jobs, should keep blocks too.
+	 *
+	 * @ticket 22944
+	 */
+	public function test_should_keep_blocks_when_status_changes_without_a_user() {
+		$iframe  = '<!-- wp:html --><iframe src="https://www.youtube.com/embed/example" width="560" height="315"></iframe><!-- /wp:html -->';
+		$post_id = $this->create_trusted_post( $iframe, array( 'post_status' => 'draft' ) );
+
+		wp_set_current_user( 0 );
+		kses_init();
+		$this->assertTrue( (bool) has_filter( 'content_save_pre', 'wp_filter_post_kses' ), 'KSES should run without a user.' );
+
+		wp_update_post(
+			array(
+				'ID'          => $post_id,
+				'post_status' => 'publish',
+			)
+		);
+
+		$this->assertSame( $iframe, get_post( $post_id )->post_content, 'The iframe should be kept.' );
+	}
+
+	/**
+	 * KSES escapes the placeholder inside attribute values, but another filter
+	 * could leave it there. The block must not be put back in that case.
+	 */
+	public function test_should_filter_unchanged_block_when_placeholder_is_not_a_comment() {
+		$text_block = '<!-- wp:paragraph --><p>x" onmouseover="alert(1)</p><!-- /wp:paragraph -->';
+
+		add_filter(
+			'content_save_pre',
+			static function ( $content ) {
+				return str_replace( array( '&lt;!--', '--&gt;' ), array( '<!--', '-->' ), $content );
+			},
+			11
+		);
+
+		$saved = $this->save_over(
+			$text_block,
+			'<!-- wp:paragraph --><p><a href="https://example.com" title="' . $text_block . '">link</a></p><!-- /wp:paragraph -->'
+		);
+
+		$this->assertStringNotContainsString( 'x" onmouseover', $saved );
+	}
+
+	/**
+	 * @dataProvider data_should_keep_unchanged_blocks_in_rest_api_update
+	 *
+	 * @ticket 64771
+	 * @group restapi
+	 *
+	 * @param string $stored  Content saved by the trusted user.
+	 * @param string $updated Content sent by the Author.
+	 */
+	public function test_should_keep_unchanged_blocks_in_rest_api_update( $stored, $updated ) {
+		$post_id  = $this->create_trusted_post( $stored );
+		$response = $this->rest_request_as_author( 'PUT', "/wp/v2/posts/{$post_id}", array( 'content' => $updated ) );
+
+		$this->assertSame( 200, $response->get_status(), 'The update should succeed.' );
+		$this->assertSame( $updated, get_post( $post_id )->post_content, 'The unchanged blocks should be kept.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_keep_unchanged_blocks_in_rest_api_update() {
+		$hero  = '<!-- wp:group {"style":{"css":"background: linear-gradient(90deg, #fff, #eee); \u0026 h2 { letter-spacing: 0.05em; }"}} --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">Welcome</h2><!-- /wp:heading --></div><!-- /wp:group -->';
+		$embed = '<!-- wp:html --><iframe src="https://calendar.example.com/embed" width="800" height="600"></iframe><!-- /wp:html -->';
+
+		return array(
+			'Custom HTML block' => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ),
+			'page designed by an admin, edited by an agent' => array( $hero . "\n\n" . self::PARAGRAPH . "\n\n" . $embed, $hero . "\n\n" . self::PARAGRAPH_EDITED . "\n\n" . $embed ),
+		);
+	}
+
+	/**
+	 * Content saved by PHP code, WP-CLI, or an import can encode block
+	 * attributes differently than the editor does. The REST API serializes
+	 * the blocks again for Block Hooks, so the bytes differ even when the
+	 * Author sends the stored block back unchanged.
+	 *
+	 * @ticket 64771
+	 * @group restapi
+	 */
+	public function test_should_keep_block_stored_with_another_json_encoding_in_rest_api_update() {
+		$group    = '<!-- wp:group {"style":{"css":"color: blue; & p { color: red; }"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Styled</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$post_id  = $this->create_trusted_post( $group . "\n\n" . self::PARAGRAPH );
+		$response = $this->rest_request_as_author( 'PUT', "/wp/v2/posts/{$post_id}", array( 'content' => $group . "\n\n" . self::PARAGRAPH_EDITED ) );
+
+		$this->assertSame( 200, $response->get_status(), 'The update should succeed.' );
+		$this->assertStringContainsString( 'color: blue;', get_post( $post_id )->post_content, 'The custom CSS should be kept.' );
+	}
+
+	/**
+	 * Like unchanged meta in #57745, content that isn't sent should not change.
+	 *
+	 * @ticket 57745
+	 * @group restapi
+	 */
+	public function test_should_keep_blocks_in_rest_api_update_without_content() {
+		$html     = '<!-- wp:html --><iframe src="https://www.youtube.com/embed/example"></iframe><!-- /wp:html -->';
+		$post_id  = $this->create_trusted_post( $html );
+		$response = $this->rest_request_as_author( 'PUT', "/wp/v2/posts/{$post_id}", array( 'title' => 'New title' ) );
+
+		$this->assertSame( 200, $response->get_status(), 'The update should succeed.' );
+		$this->assertSame( $html, get_post( $post_id )->post_content, 'The content should not change.' );
+	}
+
+	/**
+	 * @group restapi
+	 */
+	public function test_should_keep_unchanged_blocks_in_rest_api_autosave() {
+		$post_id  = $this->create_trusted_post( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH );
+		$updated  = self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED;
+		$response = $this->rest_request_as_author( 'POST', "/wp/v2/posts/{$post_id}/autosaves", array( 'content' => $updated ) );
+
+		$this->assertSame( 200, $response->get_status(), 'The autosave should succeed.' );
+
+		$autosave = wp_get_post_autosave( $post_id, self::$users['author'] );
+		$this->assertInstanceOf( WP_Post::class, $autosave, 'An autosave should be saved.' );
+		$this->assertSame( $updated, $autosave->post_content, 'The unchanged blocks should be kept.' );
+	}
+
+	public function test_should_keep_unchanged_blocks_in_revision() {
+		$post_id = $this->create_trusted_post( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH );
+		$updated = self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED;
+
+		$this->update_as( 'author', $post_id, array( 'post_content' => $updated ) );
+
+		$revisions = wp_get_post_revisions( $post_id );
+		$latest    = reset( $revisions );
+
+		$this->assertInstanceOf( WP_Post::class, $latest, 'A revision should be saved.' );
+		$this->assertSame( $updated, $latest->post_content, 'The unchanged blocks should be kept.' );
+	}
+}
