@@ -3,7 +3,7 @@
 declare( strict_types=1 );
 
 /**
- * Tests dispatching the core/users-query ability through the Abilities REST run endpoint.
+ * Tests dispatching the user abilities through the Abilities REST run endpoint.
  *
  * @covers WP_Abilities_Users
  *
@@ -34,11 +34,46 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	protected static $subscriber_id;
 
 	/**
+	 * Administrator user ID, a super admin on multisite.
+	 *
+	 * @var int
+	 */
+	protected static $manager_id;
+
+	/**
+	 * Editor user ID.
+	 *
+	 * @var int
+	 */
+	protected static $editor_id;
+
+	/**
 	 * The run route for the core/users-query ability.
 	 *
 	 * @var string
 	 */
 	const RUN_ROUTE = '/wp-abilities/v1/abilities/core/users-query/run';
+
+	/**
+	 * The run route for the core/user-create ability.
+	 *
+	 * @var string
+	 */
+	const CREATE_ROUTE = '/wp-abilities/v1/abilities/core/user-create/run';
+
+	/**
+	 * The run route for the core/user-update ability.
+	 *
+	 * @var string
+	 */
+	const UPDATE_ROUTE = '/wp-abilities/v1/abilities/core/user-update/run';
+
+	/**
+	 * The run route for the core/user-delete ability.
+	 *
+	 * @var string
+	 */
+	const DELETE_ROUTE = '/wp-abilities/v1/abilities/core/user-delete/run';
 
 	/**
 	 * Sets up users and registers the core abilities.
@@ -50,6 +85,12 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	public static function wpSetUpBeforeClass( $factory ): void {
 		self::$admin_id      = $factory->user->create( array( 'role' => 'administrator' ) );
 		self::$subscriber_id = $factory->user->create( array( 'role' => 'subscriber' ) );
+		self::$manager_id    = $factory->user->create( array( 'role' => 'administrator' ) );
+		self::$editor_id     = $factory->user->create( array( 'role' => 'editor' ) );
+
+		if ( is_multisite() ) {
+			grant_super_admin( self::$manager_id );
+		}
 
 		remove_action( 'wp_abilities_api_categories_init', '_unhook_core_ability_categories_registration', 1 );
 		remove_action( 'wp_abilities_api_init', '_unhook_core_abilities_registration', 1 );
@@ -83,6 +124,10 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 * @since 7.2.0
 	 */
 	public static function wpTearDownAfterClass(): void {
+		if ( is_multisite() ) {
+			revoke_super_admin( self::$manager_id );
+		}
+
 		foreach ( wp_get_abilities() as $ability ) {
 			wp_unregister_ability( $ability->get_name() );
 		}
@@ -460,5 +505,351 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $response->get_status(), 'The string "true" should be accepted for has_published_posts.' );
 		$this->assertSame( array( $author_id ), wp_list_pluck( $data['items'], 'id' ), 'Only the included user with a published post should be returned.' );
+	}
+
+	/**
+	 * Builds a run request: a POST or PUT request carries the input in a JSON body, and
+	 * other requests carry it in the query string.
+	 *
+	 * @param string       $method The HTTP method.
+	 * @param string       $route  The run route.
+	 * @param array<mixed> $input  The ability input.
+	 * @return WP_REST_Request The request.
+	 */
+	private function write_request( string $method, string $route, array $input ): WP_REST_Request {
+		$request = new WP_REST_Request( $method, $route );
+		$params  = array( 'input' => $input );
+
+		if ( in_array( $method, array( 'POST', 'PUT' ), true ) ) {
+			$request->set_header( 'Content-Type', 'application/json' );
+			$request->set_body( wp_json_encode( $params ) );
+		} else {
+			$request->set_query_params( $params );
+		}
+
+		return $request;
+	}
+
+	/**
+	 * A user is created through the run route with a POST request.
+	 *
+	 * @ticket 66720
+	 */
+	public function test_creates_a_user_with_a_post_request(): void {
+		wp_set_current_user( self::$manager_id );
+
+		$response = $this->server->dispatch(
+			$this->write_request(
+				'POST',
+				self::CREATE_ROUTE,
+				array(
+					'data'   => array(
+						'username' => 'uwtruncreated',
+						'email'    => 'uwt-run-created@example.test',
+					),
+					'fields' => array( 'id', 'username' ),
+				)
+			)
+		);
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'Creating a user should succeed.' );
+		$this->assertSame( 'uwtruncreated', $data['username'] ?? null, 'The output should hold the new username.' );
+		$this->assertSame( $data['id'] ?? null, get_user_by( 'login', 'uwtruncreated' )->ID ?? 0, 'The output ID should be the new user.' );
+	}
+
+	/**
+	 * A user is updated through the run route with a POST request.
+	 *
+	 * @ticket 66720
+	 */
+	public function test_updates_a_user_with_a_post_request(): void {
+		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
+		wp_set_current_user( self::$manager_id );
+
+		$response = $this->server->dispatch(
+			$this->write_request(
+				'POST',
+				self::UPDATE_ROUTE,
+				array(
+					'where' => array( 'id' => $user_id ),
+					'data'  => array( 'name' => 'Updated By Run' ),
+				)
+			)
+		);
+
+		$this->assertSame( 200, $response->get_status(), 'Updating a user should succeed.' );
+		$this->assertSame( $user_id, $response->get_data()['id'] ?? null, 'The output should hold the user ID.' );
+		$this->assertSame( 'Updated By Run', get_userdata( $user_id )->display_name, 'The name should be stored.' );
+	}
+
+	/**
+	 * A user is deleted through the run route with a DELETE request that carries the input
+	 * in the query string.
+	 *
+	 * @ticket 66720
+	 */
+	public function test_deletes_a_user_with_a_delete_request(): void {
+		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
+		wp_set_current_user( self::$manager_id );
+
+		$response = $this->server->dispatch(
+			$this->write_request(
+				'DELETE',
+				self::DELETE_ROUTE,
+				array(
+					'where'     => array( 'id' => (string) $user_id ),
+					'reassign'  => 'false',
+					'permanent' => is_multisite() ? 'false' : 'true',
+				)
+			)
+		);
+
+		$this->assertSame( 200, $response->get_status(), 'Deleting a user should succeed.' );
+		$this->assertSame( array( 'outcome' => is_multisite() ? 'removed' : 'deleted' ), $response->get_data(), 'The output should give the outcome.' );
+		$this->assertFalse( is_user_member_of_blog( $user_id, get_current_blog_id() ), 'The user should be gone from the site.' );
+	}
+
+	/**
+	 * The create and update abilities take POST requests only, and the delete ability takes
+	 * DELETE and PUT requests only. A request with another method is refused.
+	 *
+	 * @ticket 66720
+	 *
+	 * @dataProvider data_wrong_methods
+	 *
+	 * @param string $method The HTTP method.
+	 * @param string $route  The run route.
+	 */
+	public function test_write_abilities_wrong_http_method_returns_405( string $method, string $route ): void {
+		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
+		wp_set_current_user( self::$manager_id );
+
+		$inputs = array(
+			self::CREATE_ROUTE => array(
+				'data' => array(
+					'username' => 'uwtrunmethod',
+					'email'    => 'uwt-run-method@example.test',
+				),
+			),
+			self::UPDATE_ROUTE => array(
+				'where' => array( 'id' => $user_id ),
+				'data'  => array( 'name' => 'Wrong Method' ),
+			),
+			self::DELETE_ROUTE => array(
+				'where'     => array( 'id' => (string) $user_id ),
+				'reassign'  => (string) self::$editor_id,
+				'permanent' => is_multisite() ? 'false' : 'true',
+			),
+		);
+
+		$response = $this->server->dispatch( $this->write_request( $method, $route, $inputs[ $route ] ) );
+
+		$this->assertSame( 405, $response->get_status(), 'The method should be refused.' );
+		$this->assertSame( 'rest_ability_invalid_method', $response->get_data()['code'] ?? null, 'The error should identify the invalid HTTP method.' );
+		$this->assertFalse( get_user_by( 'login', 'uwtrunmethod' ), 'No user should be created.' );
+		$this->assertSame( 'author', get_userdata( $user_id )->roles[0] ?? null, 'The user should stay.' );
+		$this->assertNotSame( 'Wrong Method', get_userdata( $user_id )->display_name, 'The user should not be updated.' );
+	}
+
+	/**
+	 * Returns HTTP methods the user write abilities do not take.
+	 *
+	 * @return array<string, array{method: string, route: string}> The method and the route.
+	 */
+	public static function data_wrong_methods(): array {
+		return array(
+			'create with GET'    => array( 'GET', self::CREATE_ROUTE ),
+			'create with DELETE' => array( 'DELETE', self::CREATE_ROUTE ),
+			'update with GET'    => array( 'GET', self::UPDATE_ROUTE ),
+			'update with DELETE' => array( 'DELETE', self::UPDATE_ROUTE ),
+			'delete with GET'    => array( 'GET', self::DELETE_ROUTE ),
+			'delete with POST'   => array( 'POST', self::DELETE_ROUTE ),
+		);
+	}
+
+	/**
+	 * Refused calls of the user write abilities carry their status.
+	 *
+	 * @ticket 66720
+	 *
+	 * @dataProvider data_refused_calls
+	 *
+	 * @param string $route      The run route.
+	 * @param string $caller     The caller: `manager`, `editor`, `subscriber`, or an empty string to log out.
+	 * @param string $input_name The input to send.
+	 * @param int    $status     The expected status.
+	 * @param string $code       The expected error code.
+	 */
+	public function test_refused_calls_carry_their_status( string $route, string $caller, string $input_name, int $status, string $code ): void {
+		$user_id = self::factory()->user->create(
+			array(
+				'role'       => 'author',
+				'user_login' => 'uwtruntaken',
+				'user_email' => 'uwt-run-taken@example.test',
+			)
+		);
+		$callers = array(
+			''           => 0,
+			'manager'    => self::$manager_id,
+			'editor'     => self::$editor_id,
+			'subscriber' => self::$subscriber_id,
+		);
+		$inputs  = array(
+			'new user'       => array(
+				'data' => array(
+					'username' => 'uwtrunrefused',
+					'email'    => 'uwt-run-refused@example.test',
+				),
+			),
+			'no email'       => array( 'data' => array( 'username' => 'uwtrunrefused' ) ),
+			'taken username' => array(
+				'data' => array(
+					'username' => 'uwtruntaken',
+					'email'    => 'uwt-run-other@example.test',
+				),
+			),
+			'missing user'   => array(
+				'where' => array( 'id' => 987654321 ),
+				'data'  => array( 'name' => 'Refused' ),
+			),
+			'update author'  => array(
+				'where' => array( 'id' => $user_id ),
+				'data'  => array( 'name' => 'Refused' ),
+			),
+			'delete author'  => array(
+				'where'     => array( 'id' => $user_id ),
+				'reassign'  => false,
+				'permanent' => ! is_multisite(),
+			),
+			'reassign self'  => array(
+				'where'     => array( 'id' => $user_id ),
+				'reassign'  => $user_id,
+				'permanent' => ! is_multisite(),
+			),
+			'not permanent'  => array(
+				'where'     => array( 'id' => $user_id ),
+				'reassign'  => false,
+				'permanent' => is_multisite(),
+			),
+			'delete caller'  => array(
+				'where'     => array( 'id' => self::$manager_id ),
+				'reassign'  => false,
+				'permanent' => ! is_multisite(),
+			),
+		);
+
+		wp_set_current_user( $callers[ $caller ] );
+
+		$method   = self::DELETE_ROUTE === $route ? 'DELETE' : 'POST';
+		$response = $this->server->dispatch( $this->write_request( $method, $route, $inputs[ $input_name ] ) );
+
+		$this->assertSame( $status, $response->get_status(), "The call should be refused with status {$status}." );
+		$this->assertSame( $code, $response->get_data()['code'] ?? null, "The error code should be {$code}." );
+		$this->assertFalse( get_user_by( 'login', 'uwtrunrefused' ), 'No user should be created.' );
+		$this->assertTrue( is_user_member_of_blog( $user_id, get_current_blog_id() ), 'The author should stay.' );
+		$this->assertNotSame( 'Refused', get_userdata( $user_id )->display_name, 'The author should not be updated.' );
+	}
+
+	/**
+	 * Returns calls of the user write abilities that are refused.
+	 *
+	 * @return array<string, array{route: string, caller: string, input_name: string, status: int, code: string}>
+	 *         The route, the caller, the input, the status and the error code.
+	 */
+	public static function data_refused_calls(): array {
+		return array(
+			'create while logged out'        => array( self::CREATE_ROUTE, '', 'new user', 401, 'rest_ability_cannot_execute' ),
+			'create by a subscriber'         => array( self::CREATE_ROUTE, 'subscriber', 'new user', 403, 'rest_ability_cannot_execute' ),
+			'create with invalid input'      => array( self::CREATE_ROUTE, 'manager', 'no email', 400, 'ability_invalid_input' ),
+			'create with a taken username'   => array( self::CREATE_ROUTE, 'manager', 'taken username', 400, 'user_exists' ),
+			'update of a missing user'       => array( self::UPDATE_ROUTE, 'manager', 'missing user', 404, 'user_not_found' ),
+			'update of another user'         => array( self::UPDATE_ROUTE, 'editor', 'update author', 403, 'rest_ability_cannot_execute' ),
+			'delete by a subscriber'         => array( self::DELETE_ROUTE, 'subscriber', 'delete author', 403, 'rest_ability_cannot_execute' ),
+			'delete reassigning to the user' => array( self::DELETE_ROUTE, 'manager', 'reassign self', 400, 'user_invalid_reassign' ),
+			'delete the site cannot do'      => array( self::DELETE_ROUTE, 'manager', 'not permanent', 501, is_multisite() ? 'user_delete_not_supported' : 'user_trash_not_supported' ),
+			'delete of the caller'           => array( self::DELETE_ROUTE, 'manager', 'delete caller', 403, 'user_cannot_delete' ),
+		);
+	}
+
+	/**
+	 * A DELETE request carries `reassign` in the query string, where false and a user ID
+	 * are sent as text, and a PUT request carries it in a JSON body, where null can be sent.
+	 * An empty string and true are refused without deleting anything. The other values are
+	 * covered by the ability tests.
+	 *
+	 * @ticket 66720
+	 *
+	 * @dataProvider data_reassign_values_by_method
+	 *
+	 * @param string      $method   The HTTP method.
+	 * @param string|null $reassign The reassign value; `heir as text` stands for the
+	 *                              editor's ID as a string.
+	 * @param string|null $owner    Who owns the post afterwards: `heir`, `nobody` when no
+	 *                              one is reassigned, or null when refused.
+	 * @param string      $code     The expected error code when refused.
+	 */
+	public function test_delete_takes_reassign_from_the_request( string $method, ?string $reassign, ?string $owner, string $code ): void {
+		$user_id = self::factory()->user->create(
+			array(
+				'role'       => 'author',
+				'user_login' => 'uwtrunreassign',
+				'user_email' => 'uwt-run-reassign@example.test',
+			)
+		);
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $user_id,
+				'post_status' => 'publish',
+			)
+		);
+		$input   = array(
+			'where'     => array( 'id' => $user_id ),
+			'reassign'  => 'heir as text' === $reassign ? (string) self::$editor_id : $reassign,
+			'permanent' => ! is_multisite(),
+		);
+		if ( 'DELETE' === $method ) {
+			$input['where']['id'] = (string) $user_id;
+			$input['permanent']   = is_multisite() ? 'false' : 'true';
+		}
+
+		wp_set_current_user( self::$manager_id );
+
+		$response = $this->server->dispatch( $this->write_request( $method, self::DELETE_ROUTE, $input ) );
+		$post     = get_post( $post_id );
+
+		if ( null === $owner ) {
+			$this->assertSame( 400, $response->get_status(), 'The reassign value should be refused.' );
+			$this->assertSame( $code, $response->get_data()['code'] ?? null, "The error code should be {$code}." );
+			$this->assertTrue( is_user_member_of_blog( $user_id, get_current_blog_id() ), 'The user should stay.' );
+			$this->assertSame( $user_id, (int) $post->post_author, 'The post should keep its author.' );
+			$this->assertSame( 'publish', $post->post_status, 'The post should stay published.' );
+			return;
+		}
+
+		$this->assertSame( 200, $response->get_status(), 'The user should be deleted.' );
+
+		if ( 'nobody' === $owner && ! is_multisite() ) {
+			$this->assertSame( 'trash', $post->post_status, 'The post should go to the trash.' );
+		} else {
+			$this->assertSame( 'heir' === $owner ? self::$editor_id : $user_id, (int) $post->post_author, 'The post should belong to the expected user.' );
+			$this->assertSame( 'publish', $post->post_status, 'The post should stay published.' );
+		}
+	}
+
+	/**
+	 * Returns reassign values as each HTTP method carries them.
+	 *
+	 * @return array<string, array{method: string, reassign: string|null, owner: string|null, code: string}>
+	 *         The method, the value, who owns the post afterwards, and the error code when refused.
+	 */
+	public static function data_reassign_values_by_method(): array {
+		return array(
+			'DELETE, false as text' => array( 'DELETE', 'false', 'nobody', '' ),
+			'DELETE, ID as text'    => array( 'DELETE', 'heir as text', 'heir', '' ),
+			'DELETE, empty text'    => array( 'DELETE', '', null, 'ability_invalid_input' ),
+			'DELETE, true as text'  => array( 'DELETE', 'true', null, 'user_invalid_reassign' ),
+			'PUT, null'             => array( 'PUT', null, 'nobody', '' ),
+		);
 	}
 }
