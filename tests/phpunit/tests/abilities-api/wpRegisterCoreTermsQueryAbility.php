@@ -16,16 +16,12 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * The name of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const ABILITY = 'core/terms-query';
 
 	/**
 	 * Returns the IDs of the items of a query result.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $context What the call was, for the assertion messages.
@@ -45,8 +41,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 	/**
 	 * Creates tags and returns their IDs and slugs.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int $count The number of tags.
 	 * @return array{ids: list<int>, slugs: list<string>} The IDs and slugs.
@@ -74,7 +68,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The ability is registered in the content category with its label and annotations.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_registers_the_ability(): void {
 		$this->register_abilities();
@@ -97,7 +90,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * None of the term abilities is registered when no taxonomy is exposed to abilities.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_no_term_ability_is_registered_without_an_exposed_taxonomy(): void {
 		foreach ( get_taxonomies( array(), 'objects' ) as $taxonomy ) {
@@ -115,7 +107,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The taxonomy enum of the query ability lists the exposed taxonomies and no other.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_taxonomy_enums_list_only_the_exposed_taxonomies(): void {
 		$this->register_taxonomy_with_own_capabilities();
@@ -158,7 +149,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The input schema is the filter object, the field list and the pagination.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_input_schema(): void {
 		$this->register_abilities();
@@ -235,7 +225,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The output schema is the list of items and the pagination totals.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_output_schema(): void {
 		$this->register_abilities();
@@ -269,8 +258,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns raw input that the permission callback refuses even for an administrator.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{input: mixed}> The inputs.
 	 */
 	public static function data_inputs_refused_by_the_permission_callback(): array {
@@ -294,7 +281,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_inputs_refused_by_the_permission_callback
-	 * @since 7.3.0
 	 *
 	 * @param mixed $input The input.
 	 */
@@ -308,8 +294,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 	/**
 	 * Returns input forms that count as objects.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{input: mixed}> The inputs.
 	 */
@@ -329,7 +313,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_object_input_forms
-	 * @since 7.3.0
 	 *
 	 * @param mixed $input The input.
 	 */
@@ -345,7 +328,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * A logged-out visitor cannot query, also for a public taxonomy.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_logged_out_visitor_is_refused(): void {
 		$this->login_as( 'logged_out' );
@@ -361,8 +343,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 	/**
 	 * Returns every logged-in role, a user with no role on the site included.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{role: string}> The roles.
 	 */
@@ -382,7 +362,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_logged_in_roles
-	 * @since 7.3.0
 	 *
 	 * @param string $role The role.
 	 */
@@ -400,7 +379,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @group ms-required
-	 * @since 7.3.0
 	 */
 	public function test_super_admin_can_query(): void {
 		$this->login_as( 'super_admin' );
@@ -413,8 +391,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 	/**
 	 * Returns taxonomies that the execute callback does not find.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{taxonomy: string}> The taxonomies.
 	 */
@@ -431,7 +407,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_taxonomies_that_are_not_found
-	 * @since 7.3.0
 	 *
 	 * @param string $taxonomy The taxonomy.
 	 */
@@ -449,8 +424,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 	/**
 	 * Returns parent filters on a flat taxonomy.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{where: array<string, mixed>}> The filters.
 	 */
@@ -473,7 +446,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_parent_filters_on_a_flat_taxonomy
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $where The filters next to the taxonomy.
 	 */
@@ -491,7 +463,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * Hiding empty terms cannot be combined with the post filter, and that is checked before the post.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_hide_empty_with_the_post_filter_is_an_error(): void {
 		$this->login_as( 'subscriber' );
@@ -532,8 +503,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns posts that the post filter refuses, with the user who asks.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{post: string, role: string}> The cases.
 	 */
 	public static function data_posts_refused_by_the_post_filter(): array {
@@ -550,7 +519,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_posts_refused_by_the_post_filter
-	 * @since 7.3.0
 	 *
 	 * @param string $post The post fixture name, or `missing`.
 	 * @param string $role The role.
@@ -578,7 +546,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * with the same error, and listed for a user who can.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_post_filter_refuses_a_published_post_that_is_not_publicly_viewable(): void {
 		register_post_type(
@@ -629,7 +596,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The terms of a published post are listed with the default fields.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_lists_the_tags_of_a_post(): void {
 		$this->login_as( 'subscriber' );
@@ -661,7 +627,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The terms of a private post are listed for a user who can read it.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_lists_the_tags_of_a_private_post_the_user_can_read(): void {
 		$this->login_as( 'editor' );
@@ -683,7 +648,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The post filter works for a post type that is registered as exposed to abilities.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_post_filter_accepts_a_post_type_that_is_exposed(): void {
 		register_post_type(
@@ -723,7 +687,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_logged_in_roles
-	 * @since 7.3.0
 	 *
 	 * @param string $role The role.
 	 */
@@ -765,7 +728,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The terms of a post are paged by the ability.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_pages_the_terms_of_a_post(): void {
 		$tags = $this->create_tags( 2 );
@@ -810,7 +772,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The top-level categories are listed by name with the chosen fields, two per page.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_lists_top_level_categories_with_chosen_fields(): void {
 		$this->login_as( 'subscriber' );
@@ -855,8 +816,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The last three cases put a post in a category first. With empty categories hidden, an
 	 * empty category is still listed when one of its descendants is in use.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{where: array<string, mixed>, expected: list<string>, used?: string}> The cases.
 	 */
 	public static function data_category_filters(): array {
@@ -900,7 +859,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_category_filters
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $where    The filters, with fixture names for IDs.
 	 * @param list<string>         $expected The fixture names of the expected categories.
@@ -954,7 +912,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The registered query arguments of a taxonomy apply, but the paging stays the ability's own.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_taxonomy_query_arguments_apply_with_the_ability_paging(): void {
 		register_taxonomy(
@@ -1014,7 +971,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The terms of a hierarchical taxonomy are read with a LIMIT when no PHP pass needs them all.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_terms_of_a_hierarchical_taxonomy_are_read_with_a_limit(): void {
 		$limits = array();
@@ -1050,8 +1006,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Registers a hierarchical taxonomy whose query arguments turn the hierarchical pass off,
 	 * with a parent term and four children.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array{parent: int, children: list<int>} The IDs of the parent and of the children, by name.
 	 */
@@ -1094,7 +1048,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * hierarchical pass off.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_parent_filter_is_paged_when_the_taxonomy_turns_the_hierarchical_pass_off(): void {
 		$terms = $this->create_taxonomy_without_hierarchical_queries();
@@ -1131,7 +1084,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * arguments of the taxonomy turn the hierarchical pass off.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_hide_empty_leaves_out_empty_parents_when_the_taxonomy_turns_the_hierarchical_pass_off(): void {
 		$terms = $this->create_taxonomy_without_hierarchical_queries();
@@ -1165,7 +1117,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * in use when the query arguments of the taxonomy turn the hierarchical pass off.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_parent_filter_with_hide_empty_leaves_out_empty_children_when_the_taxonomy_turns_the_hierarchical_pass_off(): void {
 		$terms      = $this->create_taxonomy_without_hierarchical_queries();
@@ -1205,8 +1156,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns kinds of result a taxonomy can be registered to query.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{fields: string}> The cases.
 	 */
 	public static function data_registered_kinds_of_result(): array {
@@ -1223,7 +1172,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_registered_kinds_of_result
-	 * @since 7.3.0
 	 *
 	 * @param string $fields The kind of result the taxonomy is registered to query.
 	 */
@@ -1265,7 +1213,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * stays the ability's own.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_taxonomy_query_arguments_apply_to_the_terms_of_a_post_with_the_ability_paging(): void {
 		register_taxonomy(
@@ -1325,7 +1272,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * to the totals, with or without the post filter.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_taxonomy_query_argument_that_leaves_terms_out_applies_to_the_totals(): void {
 		register_taxonomy( 'tt_excluding', 'post', array( 'show_in_abilities' => true ) );
@@ -1377,7 +1323,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * same key.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_taxonomy_query_argument_replaces_the_ability_argument(): void {
 		register_taxonomy(
@@ -1426,8 +1371,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns how many terms are listed per page by default.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{filter: string|null, per_page: int}> The cases.
 	 */
 	public static function data_default_page_sizes(): array {
@@ -1443,7 +1386,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_default_page_sizes
-	 * @since 7.3.0
 	 *
 	 * @param string|null $filter   The list filter, if any.
 	 * @param int         $per_page The expected page size.
@@ -1477,7 +1419,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * A page beyond the last one is an error, also with an explicit page size.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_page_beyond_the_last_is_an_error(): void {
 		$this->login_as( 'subscriber' );
@@ -1514,7 +1455,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * and counted, so the pages reach every listed category.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_pages_count_an_empty_category_with_a_used_descendant(): void {
 		self::factory()->post->create(
@@ -1614,7 +1554,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * Filters that match nothing give an empty list and zero totals, on any page.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_no_match_gives_an_empty_list(): void {
 		$this->login_as( 'subscriber' );
@@ -1647,7 +1586,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * A total that is not a number counts as zero, and the page of terms is still returned.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_total_that_is_not_a_number_counts_as_zero(): void {
 		add_filter(
@@ -1678,8 +1616,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns the terms Core lists for the tags, or for the tags of the published post.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param bool $with_post Whether to list the tags of the published post.
 	 * @return array<int, mixed> The result of Core's call.
 	 */
@@ -1699,8 +1635,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns the filters through which a result that is not a term can reach the ability.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{filter: string, with_post: bool}> The cases.
 	 */
 	public static function data_result_filters(): array {
@@ -1715,7 +1649,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_result_filters
-	 * @since 7.3.0
 	 *
 	 * @param string $filter    The filter that adds the results.
 	 * @param bool   $with_post Whether to filter by the post.
@@ -1760,7 +1693,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_result_filters
-	 * @since 7.3.0
 	 *
 	 * @param string $filter    The filter that adds the term.
 	 * @param bool   $with_post Whether to filter by the post.
@@ -1808,7 +1740,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * error and not an empty page.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_slugs_that_sanitize_to_nothing_are_an_error(): void {
 		$this->login_as( 'subscriber' );
@@ -1830,8 +1761,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 	/**
 	 * Returns each field with the taxonomy it is asked for.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{fields: list<string>, taxonomy: string, keys: list<string>}> The cases.
 	 */
@@ -1856,7 +1785,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_field_lists
-	 * @since 7.3.0
 	 *
 	 * @param list<string> $fields   The requested fields.
 	 * @param string       $taxonomy The taxonomy.
@@ -1887,7 +1815,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * Every value of an item has its type, and the name and description are the stored values.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_item_holds_the_stored_values(): void {
 		$term_id = self::factory()->term->create(
@@ -1937,7 +1864,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The link is empty when the term link is not a string.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_link_is_empty_when_the_term_link_is_an_error(): void {
 		add_filter(
@@ -1976,7 +1902,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * An exposed taxonomy that is not public can be queried.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_exposed_taxonomy_that_is_not_public_can_be_queried(): void {
 		register_taxonomy(

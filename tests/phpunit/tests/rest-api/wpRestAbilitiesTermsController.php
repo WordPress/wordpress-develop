@@ -17,16 +17,12 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	/**
 	 * The server instance for the current test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var WP_REST_Server
 	 */
 	protected $server;
 
 	/**
 	 * Sets up the server and registers the term abilities.
-	 *
-	 * @since 7.3.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -41,8 +37,6 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 
 	/**
 	 * Removes the server.
-	 *
-	 * @since 7.3.0
 	 */
 	public function tear_down(): void {
 		global $wp_rest_server;
@@ -55,8 +49,6 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	 * Builds a run request for a term ability.
 	 *
 	 * A POST request carries the input in a JSON body, any other request in the query string.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string               $method  The HTTP method.
 	 * @param string               $ability The ability name.
@@ -80,8 +72,6 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	 * Dispatches a request that must be rejected, and asserts its status and code and that
 	 * nothing stored changed.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param WP_REST_Request $request The request.
 	 * @param int             $status  The expected status.
 	 * @param string          $code    The expected error code.
@@ -103,7 +93,6 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	 * Query runs with GET and the input in the query string, where numbers are strings.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_query_runs_with_get_and_the_input_in_the_query_string(): void {
 		$this->login_as( 'subscriber' );
@@ -150,7 +139,6 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	 * A logged-out visitor cannot query.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_logged_out_query_returns_401(): void {
 		$this->login_as( 'logged_out' );
@@ -160,8 +148,6 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 
 	/**
 	 * Returns errors of the abilities with the response they give.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{method: string, ability: string, input: array<string, mixed>, status: int, code: string, data: array<string, mixed>}> The cases.
 	 */
@@ -190,7 +176,6 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_ability_errors
-	 * @since 7.3.0
 	 *
 	 * @param string               $method  The HTTP method.
 	 * @param string               $ability The ability name.
@@ -210,8 +195,6 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	/**
 	 * Returns requests with a method the ability does not take.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{method: string, ability: string}> The cases.
 	 */
 	public static function data_wrong_methods(): array {
@@ -225,7 +208,6 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_wrong_methods
-	 * @since 7.3.0
 	 *
 	 * @param string $method  The HTTP method.
 	 * @param string $ability The ability name.
