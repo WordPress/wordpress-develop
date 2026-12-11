@@ -2671,10 +2671,18 @@ function get_calendar( $args = array() ) {
 	// Read the current date.
 	list( $current_year, $current_month, $current_day ) = array_map( 'intval', explode( '-', current_time( 'Y-m-j' ) ) );
 
+	if ( isset( $_GET['w'] ) ) {
+		$w = (int) $_GET['w'];
+		if ( $w < 0 || $w > 53 ) {
+			$w = null;
+		}
+	}
+
 	// Let's figure out when we are.
 	if ( ! empty( $monthnum ) && ! empty( $year ) ) {
 		$thismonth = (int) $monthnum;
 		$thisyear  = (int) $year;
+
 	} elseif ( ! empty( $w ) ) {
 		// We need to get the month from MySQL.
 		$thisyear = (int) substr( $m, 0, 4 );
@@ -2697,6 +2705,10 @@ function get_calendar( $args = array() ) {
 	} else {
 		$thisyear  = $current_year;
 		$thismonth = $current_month;
+	}
+
+	if ( $thismonth < 1 || $thismonth > 12 ) {
+		$thismonth = (int) current_time( 'm' );
 	}
 
 	$unixmonth = mktime( 0, 0, 0, $thismonth, 1, $thisyear );
