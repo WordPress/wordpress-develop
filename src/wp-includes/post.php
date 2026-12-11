@@ -1706,6 +1706,8 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  * @since 5.3.0 The `supports` argument will now accept an array of arguments for a feature.
  * @since 5.9.0 The `rest_namespace` argument was added.
  * @since 7.2.0 The `show_in_abilities` argument was added.
+ * @since 7.3.0 Posts of post types exposed with the `show_in_abilities` argument can be created,
+ *              updated, and deleted through the Abilities API.
  *
  * @global array $wp_post_types List of post types.
  *
@@ -1755,8 +1757,8 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  *     @type bool         $show_in_rest                    Whether to include the post type in the REST API. Set this to true
  *                                                         for the post type to be available in the block editor.
  *     @type bool         $show_in_abilities               Whether to expose this post type through the Abilities API, so the
- *                                                         core content abilities can access its posts, subject to the current
- *                                                         user's capabilities. Default false.
+ *                                                         core content abilities can query, create, update, and delete its
+ *                                                         posts, subject to the current user's capabilities. Default false.
  *     @type string       $rest_base                       To change the base URL of REST API route. Default is $post_type.
  *     @type string       $rest_namespace                  To change the namespace URL of REST API route. Default is wp/v2.
  *     @type string       $rest_controller_class           REST API controller class name. Default is 'WP_REST_Posts_Controller'.
@@ -2220,8 +2222,9 @@ function _post_type_meta_capabilities( $capabilities = array() ): void {
  *                                                 Default is 'Post Link' / 'Page Link'.
  *     @type string      $item_link_description    Description for a navigation link block variation.
  *                                                 Default is 'A link to a post.' / 'A link to a page.'
- *     @type string      $template_name            Label for the single item template. Only set when the post type is
- *                                                 given a `singular_name` label.
+ *     @type string      $template_name            Optional. Label for the single item template. Only set when the
+ *                                                 post type is given a `label` argument, or a `name` or
+ *                                                 `singular_name` label.
  *                                                 Default is 'Single item: ' followed by the singular name.
  * }
  */
@@ -2782,6 +2785,14 @@ function delete_post_meta( $post_id, $meta_key, $meta_value = '' ) {
 
 /**
  * Retrieves a post meta field for the given post ID.
+ *
+ * When given a revision ID, this reads the meta stored on the revision itself,
+ * unlike add_post_meta(), update_post_meta() and delete_post_meta(), which act
+ * on the revision's parent post. Revisions only store meta for the keys returned
+ * by wp_post_revision_meta_keys(), such as those registered with `revisions_enabled`.
+ *
+ * To read the parent post's meta, pass the ID returned by wp_is_post_revision().
+ * To write meta to a revision, use add_metadata() or update_metadata() directly.
  *
  * @since 1.5.0
  *

@@ -110,6 +110,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 				self::$test_ability_properties['meta']['annotations'],
 				array(
 					'idempotent' => null,
+					'open_world' => null,
 				)
 			),
 			$ability->get_meta_item( 'annotations' )
@@ -132,6 +133,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 				'readonly'    => null,
 				'destructive' => null,
 				'idempotent'  => null,
+				'open_world'  => null,
 			),
 			$ability->get_meta_item( 'annotations' )
 		);
@@ -147,6 +149,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 			'readonly'    => true,
 			'destructive' => false,
 			'idempotent'  => false,
+			'open_world'  => true,
 		);
 		$args        = array_merge(
 			self::$test_ability_properties,
@@ -160,6 +163,40 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		$ability = new WP_Ability( self::$test_ability_name, $args );
 
 		$this->assertSame( $annotations, $ability->get_meta_item( 'annotations' ) );
+	}
+
+	/**
+	 * Tests that the `open_world` annotation preserves explicit values and stays unspecified otherwise.
+	 *
+	 * @ticket 66799
+	 *
+	 * @dataProvider data_open_world_annotation
+	 *
+	 * @param array     $annotations Annotations passed at registration.
+	 * @param bool|null $expected    Expected `open_world` value.
+	 */
+	public function test_open_world_annotation( array $annotations, $expected ) {
+		$args                 = self::$test_ability_properties;
+		$args['meta']         = array( 'annotations' => $annotations );
+		$ability              = new WP_Ability( self::$test_ability_name, $args );
+		$resolved_annotations = $ability->get_meta_item( 'annotations' );
+
+		$this->assertArrayHasKey( 'open_world', $resolved_annotations, 'The annotation should always be present.' );
+		$this->assertSame( $expected, $resolved_annotations['open_world'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: array, 1: bool|null}>
+	 */
+	public function data_open_world_annotation(): array {
+		return array(
+			'explicit true'  => array( array( 'open_world' => true ), true ),
+			'explicit false' => array( array( 'open_world' => false ), false ),
+			'explicit null'  => array( array( 'open_world' => null ), null ),
+			'omitted'        => array( array( 'readonly' => true ), null ),
+		);
 	}
 
 	/**
@@ -1829,12 +1866,13 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests wp_ability_validate_output filter receives WP_Error on validation failure.
+	 * Tests wp_ability_validate_output filter receives execution context on validation failure.
 	 *
 	 * @ticket 64311
 	 */
 	public function test_validate_output_filter_receives_error_on_invalid_output() {
-		$error_code = null;
+		$received_error   = null;
+		$received_message = null;
 
 		$args = array_merge(
 			self::$test_ability_properties,
@@ -1851,45 +1889,10 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 
 		add_filter(
 			'wp_ability_validate_output',
-			static function ( $is_valid ) use ( &$error_code ) {
-				if ( is_wp_error( $is_valid ) ) {
-					$error_code = $is_valid->get_error_code();
-				}
+			static function ( $is_valid ) use ( &$received_error, &$received_message ) {
+				$received_error   = $is_valid;
+				$received_message = $is_valid->get_error_message();
 				return $is_valid;
-			},
-			10,
-			1
-		);
-
-		$ability = new WP_Ability( self::$test_ability_name, $args );
-		$ability->execute();
-
-		$this->assertSame( 'ability_invalid_output', $error_code );
-	}
-
-	/**
-	 * Tests wp_ability_validate_output filter can replace error with custom error.
-	 *
-	 * @ticket 64311
-	 */
-	public function test_validate_output_filter_replaces_error_with_custom() {
-		$args = array_merge(
-			self::$test_ability_properties,
-			array(
-				'output_schema'    => array(
-					'type'        => 'string',
-					'description' => 'The result string.',
-				),
-				'execute_callback' => static function (): int {
-					return 42;
-				},
-			)
-		);
-
-		add_filter(
-			'wp_ability_validate_output',
-			static function () {
-				return new WP_Error( 'custom_output_error', 'Custom output message.' );
 			},
 			10,
 			1
@@ -1898,8 +1901,32 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		$ability = new WP_Ability( self::$test_ability_name, $args );
 		$result  = $ability->execute();
 
-		$this->assertWPError( $result );
-		$this->assertSame( 'custom_output_error', $result->get_error_code() );
+		$this->assertWPError( $received_error );
+		$this->assertSame( 'ability_output_schema_mismatch', $received_error->get_error_code() );
+		$this->assertSame( 'Ability "test/calculator" returned a result that failed validation. Reason: output is not of type string.', $received_message );
+		$this->assertSame( $received_error, $result );
+	}
+
+	/**
+	 * Custom output errors are returned unchanged.
+	 *
+	 * @ticket 64311
+	 */
+	public function test_validate_output_filter_replaces_error_with_custom() {
+		$original = new WP_Error( 'custom_output_error', 'Rejected.', array( 'status' => 422 ) );
+		add_filter(
+			'wp_ability_validate_output',
+			static function () use ( $original ) {
+				return $original;
+			}
+		);
+
+		$args                          = self::$test_ability_properties;
+		$args['output_schema']['type'] = 'string';
+		$ability                       = new WP_Ability( self::$test_ability_name, $args );
+		$result                        = $ability->execute();
+
+		$this->assertSame( $original, $result );
 	}
 
 	/**
@@ -2363,6 +2390,54 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		return array_intersect_key(
 			self::data_input_is_coerced(),
 			array_flip( array( 'integer number', 'stdClass object input', 'default', 'text-field format', 'top-level string unchanged' ) )
+		);
+	}
+
+	/**
+	 * Tests that normalize_input() turns missing input into an empty array for object and array schemas.
+	 *
+	 * @ticket 67010
+	 * @dataProvider data_normalize_input_without_input
+	 *
+	 * @param array $schema   Input schema.
+	 * @param mixed $expected Expected normalized input.
+	 */
+	public function test_normalize_input_without_input( array $schema, $expected ): void {
+		$args                 = self::$test_ability_properties;
+		$args['input_schema'] = $schema;
+		$ability              = new WP_Ability( self::$test_ability_name, $args );
+
+		$this->assertSame( $expected, $ability->normalize_input( null ) );
+	}
+
+	/**
+	 * Data provider for test_normalize_input_without_input().
+	 *
+	 * @return array<string, array{0: array, 1: mixed}>
+	 */
+	public function data_normalize_input_without_input(): array {
+		return array(
+			'object'           => array( array( 'type' => 'object' ), array() ),
+			'array'            => array( array( 'type' => 'array' ), array() ),
+			'object or string' => array( array( 'type' => array( 'object', 'string' ) ), array() ),
+			'nullable object'  => array( array( 'type' => array( 'object', 'null' ) ), null ),
+			'default'          => array(
+				array(
+					'type'    => 'object',
+					'default' => array( 'limit' => 5 ),
+				),
+				array( 'limit' => 5 ),
+			),
+			'null default'     => array(
+				array(
+					'type'    => 'object',
+					'default' => null,
+				),
+				null,
+			),
+			'scalar'           => array( array( 'type' => 'string' ), null ),
+			'no type'          => array( array( 'description' => 'Any input.' ), null ),
+			'empty schema'     => array( array(), null ),
 		);
 	}
 
@@ -2917,5 +2992,41 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		$ability = $this->create_custom_class_ability( $this->get_properties_with_required_capabilities( array( 'manage_options' ) ) );
 
 		$this->assertTrue( $ability->check_permissions() );
+	}
+
+	/**
+	 * A filter rejection includes retry guidance unless the ability is explicitly read-only.
+	 *
+	 * @ticket 66433
+	 * @dataProvider data_output_retry_guidance
+	 *
+	 * @param bool|null $is_readonly The normalized read-only annotation.
+	 * @param string    $expected    Expected error message.
+	 */
+	public function test_output_retry_guidance( $is_readonly, $expected ) {
+		add_filter( 'wp_ability_validate_output', '__return_false' );
+		$args                                    = self::$test_ability_properties;
+		$args['meta']['annotations']['readonly'] = $is_readonly;
+		$ability                                 = new WP_Ability( self::$test_ability_name, $args );
+
+		$result = $ability->execute();
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'ability_output_rejected', $result->get_error_code() );
+		$this->assertSame( $expected, $result->get_error_message() );
+	}
+
+	/**
+	 * @return array[] Read-only annotations and their expected messages.
+	 */
+	public static function data_output_retry_guidance() {
+		$readonly_message = 'Ability "test/calculator" returned a result that failed validation. Reason: Not specified.';
+		$write_message    = 'Ability "test/calculator" ran, but its result failed validation. The requested action may already have taken effect. Check the outcome before retrying. Reason: Not specified.';
+
+		return array(
+			'read-only'     => array( true, $readonly_message ),
+			'not read-only' => array( false, $write_message ),
+			'default'       => array( null, $write_message ),
+		);
 	}
 }

@@ -1737,8 +1737,28 @@ function wp_user_settings() {
 
 	// The cookie is not set in the current browser or the saved value is newer.
 	$secure = ( 'https' === parse_url( admin_url(), PHP_URL_SCHEME ) );
-	setcookie( 'wp-settings-' . $user_id, $settings, time() + YEAR_IN_SECONDS, SITECOOKIEPATH, '', $secure );
-	setcookie( 'wp-settings-time-' . $user_id, time(), time() + YEAR_IN_SECONDS, SITECOOKIEPATH, '', $secure );
+	wp_set_cookie(
+		'wp-settings-' . $user_id,
+		$settings,
+		array(
+			'expires'  => time() + YEAR_IN_SECONDS,
+			'path'     => SITECOOKIEPATH,
+			'domain'   => '',
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
+	wp_set_cookie(
+		'wp-settings-time-' . $user_id,
+		(string) time(),
+		array(
+			'expires'  => time() + YEAR_IN_SECONDS,
+			'path'     => SITECOOKIEPATH,
+			'domain'   => '',
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
 	$_COOKIE[ 'wp-settings-' . $user_id ] = $settings;
 }
 
@@ -1914,7 +1934,12 @@ function delete_all_user_settings() {
 	}
 
 	update_user_option( $user_id, 'user-settings', '', false );
-	setcookie( 'wp-settings-' . $user_id, ' ', time() - YEAR_IN_SECONDS, SITECOOKIEPATH );
+	wp_remove_cookie(
+		'wp-settings-' . $user_id,
+		array(
+			'path' => SITECOOKIEPATH,
+		)
+	);
 }
 
 /**
@@ -3048,6 +3073,8 @@ function _wp_register_initial_settings_for_abilities(): void {
  *              Please consider writing more inclusive code.
  * @since 6.6.0 Added the `label` argument.
  * @since 7.2.0 Added the `show_in_abilities` argument.
+ * @since 7.3.0 Settings exposed with the `show_in_abilities` argument can be updated through the Abilities API,
+ *              unless their schema sets 'readonly' to true.
  *
  * @global array $new_allowed_options
  * @global array $wp_registered_settings
@@ -3070,10 +3097,18 @@ function _wp_register_initial_settings_for_abilities(): void {
  *     @type bool|array    $show_in_rest      Whether data associated with this setting should be included in the
  *                                            REST API. When registering complex settings, this argument may
  *                                            optionally be an array with a 'schema' key.
- *     @type bool|array    $show_in_abilities Whether this setting should be exposed through the Abilities API.
+ *     @type bool|array    $show_in_abilities Whether this setting should be exposed through the Abilities API,
+ *                                            where users who can manage options can read and update it.
+ *                                            The WordPress address, the site address and the administration
+ *                                            email address cannot be updated. The date format, the time format,
+ *                                            the default category, what to show on the front page, and the
+ *                                            default comment and ping statuses cannot be reset with a null value.
  *                                            When true, it uses the same name and schema as `$show_in_rest`.
  *                                            It may also be an array with 'name' and 'schema' keys, used instead of
  *                                            `$show_in_rest` rather than merged with it.
+ *                                            A setting whose schema sets 'readonly' to true can be read but
+ *                                            not updated. Only 'readonly' at the top level of the schema
+ *                                            counts, not inside the properties of an object setting.
  *                                            Settings registered after abilities initialize are not exposed.
  *     @type mixed         $default           Default value when calling `get_option()`.
  * }
