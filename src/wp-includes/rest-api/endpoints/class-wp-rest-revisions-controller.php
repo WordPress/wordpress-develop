@@ -138,6 +138,28 @@ class WP_REST_Revisions_Controller extends WP_REST_Controller {
 				'schema' => array( $this, 'get_public_item_schema' ),
 			)
 		);
+
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->parent_base . '/(?P<parent>[\d]+)/' . $this->rest_base . '/(?P<id>[\d]+)/restore',
+			array(
+				'args' => array(
+					'parent' => array(
+						'description' => __( 'The ID for the parent of the revision.' ),
+						'type'        => 'integer',
+					),
+					'id'     => array(
+						'description' => __( 'Unique identifier for the revision.' ),
+						'type'        => 'integer',
+					),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'restore_item' ),
+					'permission_callback' => array( $this, 'restore_item_permissions_check' ),
+				),
+			)
+		);
 	}
 
 	/**
@@ -551,6 +573,120 @@ class WP_REST_Revisions_Controller extends WP_REST_Controller {
 			)
 		);
 		return $response;
+	}
+
+	/**
+	 * Checks if a given request has access to restore a revision.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return true|WP_Error True if the request has access to restore the revision, WP_Error object otherwise.
+	 */
+	public function restore_item_permissions_check( $request ) {
+		$parent = $this->get_parent_for_restore( $request );
+		if ( is_wp_error( $parent ) ) {
+			return $parent;
+		}
+
+		if ( ! current_user_can( 'edit_post', $parent->ID ) ) {
+			return new WP_Error(
+				'rest_cannot_restore_revision',
+				__( 'Sorry, you are not allowed to restore revisions of this post.' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
+		}
+
+		return true;
+	}
+
+	/**
+	 * Restores a revision and returns the updated parent.
+	 *
+	 * The restore runs through wp_restore_post_revision(), as it does on the
+	 * revisions screen, so the `wp_restore_post_revision` action fires and all
+	 * revisioned meta is restored, including meta that is not shown in REST.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return WP_REST_Response|WP_Error The parent as its own endpoint returns it for editing, or WP_Error object on failure.
+	 */
+	public function restore_item( $request ) {
+		$parent = $this->get_parent_for_restore( $request );
+		if ( is_wp_error( $parent ) ) {
+			return $parent;
+		}
+
+		$revision_id = $request['id'];
+		$revision    = $this->get_revision( is_numeric( $revision_id ) ? (int) $revision_id : 0 );
+		if ( is_wp_error( $revision ) ) {
+			return $revision;
+		}
+
+		if ( (int) $parent->ID !== (int) $revision->post_parent ) {
+			return new WP_Error(
+				'rest_revision_parent_id_mismatch',
+				/* translators: %d: A post id. */
+				sprintf( __( 'The revision does not belong to the specified parent with id of "%d"' ), $parent->ID ),
+				array( 'status' => 404 )
+			);
+		}
+
+		// The revisions screen only restores autosaves while revisions are disabled.
+		if ( ! wp_revisions_enabled( $parent ) && ! wp_is_post_autosave( $revision ) ) {
+			return new WP_Error(
+				'rest_revisions_disabled',
+				__( 'Revisions are disabled for this post.' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		if ( ! wp_restore_post_revision( $revision->ID ) ) {
+			return new WP_Error(
+				'rest_cannot_restore_revision',
+				__( 'The revision could not be restored.' ),
+				array( 'status' => 500 )
+			);
+		}
+
+		$parent_request = new WP_REST_Request( WP_REST_Server::READABLE );
+		$parent_request->set_param( 'context', 'edit' );
+
+		return $this->prepare_restored_parent_for_response( $parent->ID, $request, $parent_request );
+	}
+
+	/**
+	 * Gets the parent post of the revision that a request restores.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return WP_Post|WP_Error Post object if the parent ID is valid, WP_Error otherwise.
+	 */
+	protected function get_parent_for_restore( $request ) {
+		$parent_id = $request['parent'];
+
+		return $this->get_parent( is_numeric( $parent_id ) ? (int) $parent_id : 0 );
+	}
+
+	/**
+	 * Prepares the parent of a restored revision as its own endpoint returns it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int             $parent_id      ID of the restored post.
+	 * @param WP_REST_Request $request        The restore request.
+	 * @param WP_REST_Request $parent_request Request to prepare the parent with.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
+	 */
+	protected function prepare_restored_parent_for_response( $parent_id, $request, $parent_request ) {
+		$parent = $this->get_parent( $parent_id );
+		if ( is_wp_error( $parent ) ) {
+			return $parent;
+		}
+
+		return rest_ensure_response( $this->parent_controller->prepare_item_for_response( $parent, $parent_request ) );
 	}
 
 	/**
