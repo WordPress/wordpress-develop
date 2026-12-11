@@ -160,4 +160,81 @@ class Tests_User_GetAuthordata extends WP_UnitTestCase {
 
 		unset( $authordata );
 	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers ::get_the_author_meta
+	 *
+	 * @dataProvider data_capability_fields
+	 *
+	 * @param string $field Capability field name.
+	 */
+	public function test_get_the_author_meta_capability_fields_load_short_init_authordata( $field ) {
+		global $authordata;
+
+		$id         = self::$users['contributor']->ID;
+		$authordata = get_authordata( $id );
+
+		$this->assertSame( array(), $authordata->$field, "{$field} should start empty for a short-init authordata." );
+		$this->assertSame( get_userdata( $id )->$field, get_the_author_meta( $field ), "get_the_author_meta( '{$field}' ) should load the data." );
+
+		unset( $authordata );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_capability_fields() {
+		return array(
+			'caps'    => array( 'caps' ),
+			'roles'   => array( 'roles' ),
+			'allcaps' => array( 'allcaps' ),
+		);
+	}
+
+	/**
+	 * @ticket 58001
+	 */
+	public function test_get_authordata_matches_get_userdata_once_loaded() {
+		$id         = self::$users['administrator']->ID;
+		$eager_vars = get_object_vars( get_userdata( $id ) );
+		$user       = get_authordata( $id );
+		$lazy_vars  = get_object_vars( $user );
+
+		$capability_fields = array( 'caps', 'roles', 'allcaps' );
+		foreach ( $capability_fields as $field ) {
+			$this->assertSame( array(), $lazy_vars[ $field ], "{$field} should be empty before loading." );
+		}
+
+		$this->assertEquals(
+			array_diff_key( $eager_vars, array_flip( $capability_fields ) ),
+			array_diff_key( $lazy_vars, array_flip( $capability_fields ) ),
+			'All other properties should match get_userdata() before loading.'
+		);
+
+		$user->has_cap( 'read' );
+
+		$this->assertEquals( $eager_vars, get_object_vars( $user ), 'All properties should match get_userdata() once loaded.' );
+	}
+
+	/**
+	 * Reading the capability properties directly does not trigger a load; only the
+	 * WP_User capability methods do.
+	 *
+	 * @ticket 58001
+	 */
+	public function test_get_authordata_direct_property_read_does_not_load() {
+		$user = get_authordata( self::$users['contributor']->ID );
+
+		$this->assertSame( self::$users['contributor']->display_name, $user->display_name );
+		$this->assertSame( self::$users['contributor']->user_login, $user->user_login );
+		$this->assertSame( self::$users['contributor']->first_name, $user->first_name );
+
+		$this->assertSame( array(), $user->caps, 'Reading data fields should not load caps.' );
+		$this->assertSame( array(), $user->roles, 'Reading data fields should not load roles.' );
+		$this->assertSame( array(), $user->allcaps, 'Reading data fields should not load allcaps.' );
+	}
 }

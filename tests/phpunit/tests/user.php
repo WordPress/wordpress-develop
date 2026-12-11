@@ -2947,4 +2947,100 @@ class Tests_User extends WP_UnitTestCase {
 		$this->assertSame( $updated_password, $args[0][0], 'Invalid password in wp_set_password action.' );
 		$this->assertSame( $user_id, $args[0][1], 'Invalid user ID in wp_set_password action.' );
 	}
+
+	/**
+	 * Data provider for tests that run with and without `$short_init`.
+	 *
+	 * @return array[]
+	 */
+	public function data_short_init() {
+		return array(
+			'short_init true'  => array( true ),
+			'short_init false' => array( false ),
+		);
+	}
+
+	/**
+	 * Creates a WP_User instance initialized with the given `$short_init` value.
+	 *
+	 * @param int  $user_id    User ID.
+	 * @param bool $short_init Whether to defer loading capability data.
+	 * @return WP_User
+	 */
+	private function get_user_with_short_init( $user_id, $short_init ) {
+		$user = new WP_User();
+		$user->init( WP_User::get_data_by( 'id', $user_id ), 0, $short_init );
+
+		return $user;
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::init
+	 * @covers WP_User::__get
+	 * @covers WP_User::has_prop
+	 * @covers WP_User::to_array
+	 * @covers WP_User::exists
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_short_init_does_not_affect_user_data_fields( $short_init ) {
+		$user  = $this->get_user_with_short_init( self::$contrib_id, $short_init );
+		$eager = get_userdata( self::$contrib_id );
+
+		$this->assertSame( self::$contrib_id, $user->ID, 'ID should be set.' );
+		$this->assertTrue( $user->exists(), 'The user should exist.' );
+		$this->assertSame( 'user1', $user->user_login, 'user_login should be readable.' );
+		$this->assertSame( 'John Doe', $user->display_name, 'display_name should be readable.' );
+		$this->assertSame( 'John', $user->first_name, 'User meta should be readable.' );
+		$this->assertSame( 'Johnny', $user->get( 'nickname' ), 'User meta should be readable via get().' );
+		$this->assertSame( 'John', $user->user_firstname, 'Back compat keys should be readable.' );
+		$this->assertTrue( $user->has_prop( 'description' ), 'has_prop() should find user meta.' );
+		$this->assertSame( $eager->to_array(), $user->to_array(), 'to_array() should match get_userdata().' );
+		$this->assertSame( $eager->cap_key, $user->cap_key, 'cap_key should match get_userdata().' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::_init_caps
+	 *
+	 * @expectedDeprecated WP_User::_init_caps
+	 */
+	public function test_init_caps_loads_short_init_user() {
+		$user = $this->get_user_with_short_init( self::$contrib_id, true );
+
+		$this->assertSame( array(), $user->roles, 'roles should not be loaded before _init_caps().' );
+
+		$user->_init_caps();
+
+		$this->assertSame( array( 'contributor' ), $user->roles, '_init_caps() should load roles.' );
+		$this->assertTrue( $user->allcaps['edit_posts'], '_init_caps() should load allcaps.' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::has_cap
+	 */
+	public function test_short_init_user_survives_clone_and_serialize() {
+		$user = $this->get_user_with_short_init( self::$contrib_id, true );
+
+		$copies = array(
+			'clone'       => clone $user,
+			'unserialize' => unserialize( serialize( $user ) ),
+		);
+
+		foreach ( $copies as $label => $copy ) {
+			$this->assertSame( array(), $copy->roles, "roles should not be loaded on the {$label} copy." );
+			$this->assertSame( 'John Doe', $copy->display_name, "display_name should be readable on the {$label} copy." );
+			$this->assertTrue( $copy->has_cap( 'edit_posts' ), "has_cap() should load capabilities on the {$label} copy." );
+			$this->assertSame( array( 'contributor' ), $copy->roles, "roles should be loaded on the {$label} copy." );
+		}
+
+		$this->assertSame( array(), $user->roles, 'Loading a copy should not load the original.' );
+	}
 }
