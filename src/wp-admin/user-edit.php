@@ -1021,7 +1021,7 @@ switch ( $action ) {
 
 <?php if ( isset( $application_passwords_list_table ) ) : ?>
 	<script type="text/html" id="tmpl-new-application-password">
-		<div class="notice notice-success is-dismissible new-application-password-notice" role="alert">
+		<div class="notice notice-success is-dismissible new-application-password-notice">
 			<p class="application-password-display">
 				<label for="new-application-password-value">
 					<?php

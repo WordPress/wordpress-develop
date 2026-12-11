@@ -197,7 +197,6 @@
 	 */
 	function addNotice( message, type ) {
 		var $notice = $( '<div></div>' )
-			.attr( 'role', 'alert' )
 			.attr( 'tabindex', '-1' )
 			.addClass( 'is-dismissible notice notice-' + type )
 			.append( $( '<p></p>' ).text( message ) )
@@ -207,6 +206,11 @@
 					.addClass( 'notice-dismiss' )
 					.append( $( '<span></span>' ).addClass( 'screen-reader-text' ).text( wp.i18n.__( 'Dismiss this notice.' ) ) )
 			);
+
+		// Success notices receive focus, so only errors need to be announced.
+		if ( 'error' === type ) {
+			$notice.attr( 'role', 'alert' );
+		}
 
 		$newAppPassForm.after( $notice );
 
