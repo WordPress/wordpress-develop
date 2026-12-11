@@ -935,4 +935,16 @@ class Ai_Client_WpAiClientAbilityFunctionResolver_Test extends WP_UnitTestCase {
 			$response->getResponse()
 		);
 	}
+
+	/**
+	 * Test that falsy scalar arguments are passed to the ability instead of being treated as missing.
+	 *
+	 * @ticket 67015
+	 */
+	public function test_execute_ability_passes_falsy_scalar_arguments() {
+		$resolver = new WP_AI_Client_Ability_Function_Resolver( 'wpaiclienttests/scalar-input' );
+		$response = $resolver->execute_ability( new FunctionCall( 'test-id', 'wpab__wpaiclienttests__scalar-input', 0 ) );
+
+		$this->assertSame( array( 'received' => 0 ), $response->getResponse() );
+	}
 }
