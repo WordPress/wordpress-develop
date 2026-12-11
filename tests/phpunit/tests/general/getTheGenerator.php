@@ -108,20 +108,20 @@ class Tests_General_GetTheGenerator extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that an unsupported generator type returns null.
+	 * Tests that get_the_generator() returns null for an unsupported type.
 	 *
-	 * @ticket 65817
+	 * @ticket 66739
 	 */
-	public function test_should_return_null_for_unsupported_type() {
+	public function test_get_the_generator_returns_null_for_unsupported_type() {
 		$this->assertNull( get_the_generator( 'custom' ) );
 	}
 
 	/**
-	 * Tests that a custom generator can still be supplied by a filter.
+	 * Tests that the get_the_generator_$type filter can supply markup for an unsupported type.
 	 *
-	 * @ticket 65817
+	 * @ticket 66739
 	 */
-	public function test_should_filter_unsupported_type() {
+	public function test_get_the_generator_filter_for_unsupported_type() {
 		add_filter(
 			'get_the_generator_custom',
 			function ( $generator, $type ) {
@@ -138,11 +138,11 @@ class Tests_General_GetTheGenerator extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that an empty type on an unrecognized hook returns null.
+	 * Tests that get_the_generator() returns null when $type is empty on an unrecognized hook.
 	 *
-	 * @ticket 65817
+	 * @ticket 66739
 	 */
-	public function test_should_return_null_on_unrecognized_hook() {
+	public function test_get_the_generator_returns_null_on_unrecognized_hook() {
 		add_filter(
 			'custom_generator_hook',
 			static function () {
@@ -154,15 +154,16 @@ class Tests_General_GetTheGenerator extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the generator type is inferred from the current feed hook.
+	 * Tests that get_the_generator() infers the type from the current feed hook when $type is empty.
 	 *
-	 * @ticket 65817
+	 * @ticket 66739
+	 *
 	 * @dataProvider data_feed_hooks
 	 *
 	 * @param string $hook Feed hook.
 	 * @param string $type Expected generator type.
 	 */
-	public function test_should_infer_type_from_feed_hook( $hook, $type ) {
+	public function test_get_the_generator_infers_type_from_feed_hook( $hook, $type ) {
 		remove_action( $hook, 'the_generator' );
 
 		add_filter(
@@ -176,7 +177,7 @@ class Tests_General_GetTheGenerator extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Data provider for feed hooks and their generator types.
+	 * Data provider for test_get_the_generator_infers_type_from_feed_hook().
 	 *
 	 * @return array[]
 	 */
