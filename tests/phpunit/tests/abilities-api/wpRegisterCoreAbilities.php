@@ -209,6 +209,63 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the current user info ability returns the email and registration date.
+	 *
+	 * @ticket 67033
+	 */
+	public function test_core_get_user_info_returns_email_and_registration_date(): void {
+		update_option( 'timezone_string', 'America/New_York' );
+
+		$user_id = self::factory()->user->create(
+			array(
+				'role'            => 'subscriber',
+				'user_email'      => 'jane@example.com',
+				'user_registered' => '2024-01-15 12:00:00',
+			)
+		);
+		wp_set_current_user( $user_id );
+
+		$result = wp_get_ability( 'core/get-user-info' )->execute(
+			array( 'fields' => array( 'user_email', 'user_registered' ) )
+		);
+
+		$this->assertSame(
+			array(
+				'user_email'      => 'jane@example.com',
+				'user_registered' => array(
+					'site' => '2024-01-15T07:00:00-05:00',
+					'gmt'  => '2024-01-15T12:00:00+00:00',
+				),
+			),
+			$result
+		);
+	}
+
+	/**
+	 * Tests that an invalid stored registration date is returned as null.
+	 *
+	 * @ticket 67033
+	 */
+	public function test_core_get_user_info_returns_null_for_invalid_registration_date(): void {
+		global $wpdb;
+
+		$user_id = self::factory()->user->create();
+		$wpdb->update( $wpdb->users, array( 'user_registered' => '0000-00-00 00:00:00' ), array( 'ID' => $user_id ) );
+		clean_user_cache( $user_id );
+		wp_set_current_user( $user_id );
+
+		$result = wp_get_ability( 'core/get-user-info' )->execute( array( 'fields' => array( 'user_registered' ) ) );
+
+		$this->assertSame(
+			array(
+				'site' => null,
+				'gmt'  => null,
+			),
+			$result['user_registered']
+		);
+	}
+
+	/**
 	 * Tests that the `core/get-user-info` ability is registered with the expected schema.
 	 * @ticket 65234
 	 */
@@ -228,7 +285,7 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'fields', $input_schema['properties'] );
 		$this->assertSame( 'array', $input_schema['properties']['fields']['type'] );
 
-		$expected_fields = array( 'id', 'display_name', 'user_nicename', 'user_login', 'roles', 'locale', 'first_name', 'last_name', 'nickname', 'description', 'user_url' );
+		$expected_fields = array( 'id', 'display_name', 'user_nicename', 'user_login', 'roles', 'locale', 'first_name', 'last_name', 'nickname', 'description', 'user_url', 'user_email', 'user_registered' );
 
 		$this->assertSame( $expected_fields, $input_schema['properties']['fields']['items']['enum'] );
 		$this->assertSame( $expected_fields, array_keys( $output_schema['properties'] ) );
