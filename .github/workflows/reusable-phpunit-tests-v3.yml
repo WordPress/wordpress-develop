@@ -404,6 +404,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           repository: 'WordPress/phpunit-test-runner'
+          ref: '8293fcb2a2bc4147ae373cb3841ad6c2ca29d1ae' # master as of 2026-12-09
           path: 'test-runner'
           show-progress: ${{ runner.debug == '1' && 'true' || 'false' }}
           persist-credentials: false

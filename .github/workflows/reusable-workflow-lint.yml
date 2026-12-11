@@ -38,6 +38,31 @@ jobs:
       - name: Run shellcheck on composite action scripts
         run: find .github -path '.github/actions/*' -name '*.sh' -print0 | xargs -0 -r shellcheck
 
+  # Runs the workflow-autofix GitHub Actions workflow checker.
+  #
+  # See https://github.com/fitzyracing1/workflow-autofix.
+  #
+  # This reports unpinned actions, script injection, persisted checkout credentials, pwn requests,
+  # and code checked out or referenced at a moving branch. It only reads files and never changes them.
+  workflow-autofix:
+    name: Run workflow-autofix
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          show-progress: ${{ runner.debug == '1' && 'true' || 'false' }}
+
+      - name: Run workflow-autofix
+        uses: fitzyracing1/workflow-autofix@5a04e8eebfcc2ae16ad1fd67cab14c6acdea0856 # main (v0.2.1 + floating-ref check)
+        with:
+          # Report as warnings; the remaining findings are same-organization `trunk` refs.
+          fail-on: never
+
   # Runs the Zizmor GitHub Action workflow file linter.
   #
   # See https://github.com/zizmorcore/zizmor
