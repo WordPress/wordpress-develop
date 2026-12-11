@@ -20,6 +20,7 @@
  * @covers ::wp_get_comparable_blocks
  * @covers ::wp_normalize_block_delimiter
  * @covers ::wp_block_markup_ends_inside_token
+ * @covers ::wp_get_offsets_in_plain_html
  */
 class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 
@@ -471,6 +472,63 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( $iframe, get_post( $post_id )->post_content, 'The iframe should be kept.' );
+	}
+
+	/**
+	 * The block parser reads everything after a closer without an opener as HTML,
+	 * so the custom CSS of the last block was never used.
+	 */
+	public function test_should_filter_block_that_block_parser_reads_as_html() {
+		$stored = self::PARAGRAPH . "\n\n<!-- /wp:group -->\n\n" . self::CSS_PARAGRAPH;
+		$saved  = $this->save_over( $stored, self::PARAGRAPH_EDITED . "\n\n" . self::CSS_PARAGRAPH );
+
+		$this->assertStringNotContainsString( 'color: red', $saved );
+	}
+
+	/**
+	 * Markup that browsers did not run in the stored post should not run after the save.
+	 *
+	 * @dataProvider data_should_filter_block_that_browsers_did_not_run
+	 *
+	 * @param string $before HTML that the trusted user put before the block.
+	 * @param string $after  HTML that the trusted user put after the block.
+	 */
+	public function test_should_filter_block_that_browsers_did_not_run( $before, $after ) {
+		$stored = "<!-- wp:html -->{$before}<!-- /wp:html -->\n\n" . self::HTML_BLOCK . "\n\n<!-- wp:html -->{$after}<!-- /wp:html -->";
+
+		$this->assertStringNotContainsString( '<script>', $this->save_over( $stored, self::HTML_BLOCK ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_filter_block_that_browsers_did_not_run() {
+		return array(
+			'inside TEXTAREA'     => array( '<textarea>', '</textarea>' ),
+			'inside an attribute' => array( "<div title='", "'></div>" ),
+			'inside TEMPLATE'     => array( '<template>', '</template>' ),
+			'inside NOSCRIPT'     => array( '<noscript>', '</noscript>' ),
+		);
+	}
+
+	/**
+	 * Inside SVG, a STYLE element holds markup instead of CSS. So a kept block
+	 * must not leave SVG open for the blocks after it.
+	 */
+	public function test_should_filter_block_that_leaves_svg_open() {
+		$style = '<!-- wp:html --><style>p::after { content: "<img src=x onerror=alert(1)>"; }</style><!-- /wp:html -->';
+		$svg   = '<!-- wp:html --><svg><!-- /wp:html -->';
+		$saved = $this->save_over( $style . "\n\n" . $svg, $svg . "\n\n" . $style );
+
+		$processor = WP_HTML_Processor::create_fragment( $saved );
+		$tags      = array();
+		while ( $processor->next_tag() ) {
+			$tags[] = $processor->get_tag();
+		}
+
+		$this->assertNotContains( 'IMG', $tags );
 	}
 
 	/**

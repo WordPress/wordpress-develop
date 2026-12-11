@@ -2217,7 +2217,8 @@ function wp_get_comparable_blocks( $document ) {
 						'inner'  => array(),
 					);
 				} elseif ( empty( $open ) ) {
-					break;
+					// Like the block parser, read everything after a closer without an opener as HTML.
+					break 2;
 				} else {
 					$block           = array_pop( $open );
 					$block['closer'] = $delimiter;
@@ -2286,6 +2287,63 @@ function wp_get_comparable_blocks( $document ) {
 	);
 
 	return $blocks;
+}
+
+/**
+ * Finds which places in a document are in plain HTML.
+ *
+ * Plain HTML is not inside TEMPLATE or NOSCRIPT, where browsers run nothing,
+ * not inside SVG or MathML, where the same markup means something else, and
+ * not inside SELECT, which drops most markup.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $document Block markup.
+ * @param int[]  $offsets  Byte offsets between two HTML tokens.
+ * @return true[]|null Offsets in plain HTML as keys, or null when the HTML can't be parsed.
+ */
+function wp_get_offsets_in_plain_html( $document, $offsets ) {
+	$offsets = array_values( array_unique( $offsets ) );
+	sort( $offsets );
+
+	$nonce  = bin2hex( random_bytes( 8 ) );
+	$marked = '';
+	$was_at = 0;
+	foreach ( $offsets as $index => $offset ) {
+		$marked .= substr( $document, $was_at, $offset - $was_at ) . "<!--{$nonce}:{$index}-->";
+		$was_at  = $offset;
+	}
+	$marked .= substr( $document, $was_at );
+
+	$processor = WP_HTML_Processor::create_fragment( $marked );
+	if ( ! $processor ) {
+		return null;
+	}
+
+	$plain  = array();
+	$prefix = "{$nonce}:";
+	while ( $processor->next_token() ) {
+		if ( '#comment' !== $processor->get_token_type() || ! str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
+			continue;
+		}
+
+		$crumbs = array_map( 'strtoupper', $processor->get_breadcrumbs() );
+		if ( array_intersect( array( 'TEMPLATE', 'NOSCRIPT', 'SVG', 'MATH', 'SELECT' ), $crumbs ) ) {
+			continue;
+		}
+
+		$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
+		if ( isset( $offsets[ $index ] ) ) {
+			$plain[ $offsets[ $index ] ] = true;
+		}
+	}
+
+	if ( null !== $processor->get_last_error() ) {
+		return null;
+	}
+
+	return $plain;
 }
 
 /**
@@ -2376,12 +2434,41 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	}
 
 	// Index the complete blocks of the trusted content, and their own markup.
-	$trusted       = wp_get_comparable_blocks( $trusted_content );
+	$trusted = wp_get_comparable_blocks( $trusted_content );
+
+	/*
+	 * Only markup that starts and ends in plain HTML in the stored post can be kept.
+	 * Markup inside an element like TEMPLATE or TEXTAREA never ran, and markup that
+	 * leaves an element like SVG open changes what the content after it means.
+	 */
+	$offsets = array();
+	foreach ( $trusted as $block ) {
+		$offsets[] = $block['start'];
+		$offsets[] = $block['end'];
+		foreach ( $block['parts'] ?? array() as list( $start, $end ) ) {
+			$offsets[] = $start;
+			$offsets[] = $end;
+		}
+	}
+
+	$plain = wp_get_offsets_in_plain_html( $trusted_content, $offsets );
+	if ( null === $plain ) {
+		return $filtered_content;
+	}
+
 	$whole_matches = array();
 	$parts_matches = array();
 	foreach ( $trusted as $index => $block ) {
-		$whole_matches[ $block['key'] ][] = $index;
+		if ( isset( $plain[ $block['start'] ], $plain[ $block['end'] ] ) ) {
+			$whole_matches[ $block['key'] ][] = $index;
+		}
+
 		if ( isset( $block['parts_key'] ) ) {
+			foreach ( $block['parts'] as list( $start, $end ) ) {
+				if ( ! isset( $plain[ $start ], $plain[ $end ] ) ) {
+					continue 2;
+				}
+			}
 			$parts_matches[ $block['parts_key'] ][] = $index;
 		}
 	}
