@@ -1472,6 +1472,12 @@ function wp_ajax_edit_comment() {
 		wp_die( -1 );
 	}
 
+	global $comment_status;
+
+	if ( isset( $_POST['comments_listing'] ) && in_array( $_POST['comments_listing'], array( 'all', 'mine', 'moderated', 'approved', 'spam', 'trash' ), true ) ) {
+		$comment_status = $_POST['comments_listing'];
+	}
+
 	ob_start();
 	$wp_list_table->single_row( $comment );
 	$comment_list_item = ob_get_clean();
