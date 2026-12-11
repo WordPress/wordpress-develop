@@ -67,7 +67,7 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 		'media_details.height',
 		'media_details.length',
 		'media_details.sizes',
-		'post',
+		'content',
 		'author',
 		'author.id',
 		'author.name',

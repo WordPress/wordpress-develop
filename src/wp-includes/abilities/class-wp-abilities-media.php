@@ -279,8 +279,8 @@ final class WP_Abilities_Media {
 		}
 
 		// The parent content item is never looked up.
-		if ( array_key_exists( 'post', $where ) ) {
-			$query_args['post_parent'] = $where['post'];
+		if ( array_key_exists( 'content', $where ) ) {
+			$query_args['post_parent'] = $where['content'];
 		}
 
 		/*
@@ -778,8 +778,8 @@ final class WP_Abilities_Media {
 				}
 			}
 
-			if ( rest_is_field_included( 'post', $fields ) ) {
-				$data['post'] = (int) $post->post_parent;
+			if ( rest_is_field_included( 'content', $fields ) ) {
+				$data['content'] = (int) $post->post_parent;
 			}
 
 			if ( rest_is_field_included( 'author', $fields ) ) {
@@ -1173,7 +1173,7 @@ final class WP_Abilities_Media {
 					),
 					'description'          => __( 'Details of the file from its stored metadata. Empty when there is no metadata.' ),
 				),
-				'post'          => array(
+				'content'       => array(
 					'type'        => 'integer',
 					'description' => __( 'The ID of the content item the attachment is attached to, 0 when it is unattached.' ),
 				),
@@ -1294,7 +1294,7 @@ final class WP_Abilities_Media {
 							),
 							'description' => __( 'Filter by one or more exact MIME types, such as `image/jpeg`. Wildcards are not supported. With `media_type`, a MIME type of another media type matches nothing.' ),
 						),
-						'post'       => array(
+						'content'    => array(
 							'type'        => 'integer',
 							'minimum'     => 0,
 							'description' => __( 'Filter by the ID of the content item the attachments are attached to, as stored. The item itself is not checked, so the attachments of an item the current user cannot read count in `pagination.total` but are not listed. Use 0 for unattached attachments.' ),

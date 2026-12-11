@@ -151,7 +151,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 
 		$this->assert_object_schema( $input, array(), array( 'where', 'fields', 'pagination' ), 'The input schema' );
 		$this->assertSame( array(), $input['default'] ?? null, 'The input should default to no filters.' );
-		$this->assert_object_schema( $where, array(), array( 'ids', 'slugs', 'status', 'media_type', 'mime_type', 'post', 'author' ), 'The where schema' );
+		$this->assert_object_schema( $where, array(), array( 'ids', 'slugs', 'status', 'media_type', 'mime_type', 'content', 'author' ), 'The where schema' );
 		$this->assertSame( 100, $where['properties']['ids']['maxItems'] ?? null, 'At most 100 IDs should be taken.' );
 		$this->assertSame( 100, $where['properties']['slugs']['maxItems'] ?? null, 'At most 100 slugs should be taken.' );
 		$this->assertSame( array( 'inherit', 'private', 'trash' ), $where['properties']['status']['items']['enum'] ?? null, 'The statuses should be the attachment ones.' );
@@ -648,33 +648,33 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 	}
 
 	/**
-	 * A post filter selects the attachments of that post, and 0 selects unattached ones.
+	 * A content filter selects the attachments of that content item, and 0 selects unattached ones.
 	 *
 	 * @ticket 66719
 	 */
-	public function test_post_filter_selects_the_attachments_of_a_post(): void {
+	public function test_content_filter_selects_the_attachments_of_a_content_item(): void {
 		$this->login_as( 'subscriber' );
 		$this->register_abilities();
 
-		$this->assertSame( array( self::$post_ids['attached'] ), $this->query_ids( array( 'where' => array( 'post' => self::$post_ids['post'] ) ) ), 'The post filter should select the attachment of the post.' );
+		$this->assertSame( array( self::$post_ids['attached'] ), $this->query_ids( array( 'where' => array( 'content' => self::$post_ids['post'] ) ) ), 'The content filter should select the attachment of the post.' );
 
 		$unattached = $this->query_ids(
 			array(
 				'where' => array(
-					'post' => 0,
-					'ids'  => array( self::$post_ids['unattached'], self::$post_ids['attached'] ),
+					'content' => 0,
+					'ids'     => array( self::$post_ids['unattached'], self::$post_ids['attached'] ),
 				),
 			)
 		);
-		$this->assertSame( array( self::$post_ids['unattached'] ), $unattached, 'A post filter of 0 should select the unattached attachment.' );
+		$this->assertSame( array( self::$post_ids['unattached'] ), $unattached, 'A content filter of 0 should select the unattached attachment.' );
 	}
 
 	/**
-	 * Returns post filters that list nothing, with the total they give.
+	 * Returns content filters that list nothing, with the total they give.
 	 *
 	 * @return array<string, array{post: string, total: int}> The posts, as fixture names, and the totals.
 	 */
-	public static function data_post_filters_that_select_nothing(): array {
+	public static function data_content_filters_that_select_nothing(): array {
 		return array(
 			'missing post'             => array( 'missing', 0 ),
 			'post without attachments' => array( 'page', 0 ),
@@ -684,22 +684,22 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 	}
 
 	/**
-	 * A post that does not exist, has no attachments or whose attachments the caller cannot
-	 * read lists no attachment and no error, with the given totals.
+	 * A content item that does not exist, has no attachments or whose attachments the caller
+	 * cannot read lists no attachment and no error, with the given totals.
 	 *
 	 * @ticket 66719
-	 * @dataProvider data_post_filters_that_select_nothing
+	 * @dataProvider data_content_filters_that_select_nothing
 	 *
 	 * @param string $post  The post, as a fixture name.
 	 * @param int    $total The expected total, which is also the expected number of pages.
 	 */
-	public function test_post_filter_that_selects_nothing( string $post, int $total ): void {
+	public function test_content_filter_that_selects_nothing( string $post, int $total ): void {
 		$this->login_as( 'subscriber' );
 		$this->register_abilities();
 
 		$result = $this->run_ability(
 			array(
-				'where'  => array( 'post' => self::$post_ids[ $post ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ),
+				'where'  => array( 'content' => self::$post_ids[ $post ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ),
 				'fields' => array( 'id' ),
 			)
 		);
@@ -838,7 +838,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 		$this->register_abilities();
 
 		$expected = array( self::$post_ids['order_c'], self::$post_ids['order_b'], self::$post_ids['order_a'], self::$post_ids['order_d'] );
-		$where    = array( 'post' => self::$post_ids['order_parent'] );
+		$where    = array( 'content' => self::$post_ids['order_parent'] );
 
 		$this->assertSame( $expected, $this->query_ids( array( 'where' => $where ) ), 'The items should be ordered by date, then ID.' );
 
@@ -884,7 +884,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$ids = $this->query_ids( array( 'where' => array( 'post' => self::$post_ids['order_parent'] ) ) );
+		$ids = $this->query_ids( array( 'where' => array( 'content' => self::$post_ids['order_parent'] ) ) );
 
 		$this->assertNotContains( self::$post_ids['page'], $ids, 'The added page should not be listed.' );
 		$this->assertSame( array( 'attachment' ), array_values( array_unique( array_map( 'get_post_type', $ids ) ) ), 'Only attachments should be listed.' );
@@ -906,7 +906,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 
 		$result = $this->run_ability(
 			array(
-				'where'  => array( 'post' => self::$post_ids['paging_parent'] ),
+				'where'  => array( 'content' => self::$post_ids['paging_parent'] ),
 				'fields' => array( 'id' ),
 			)
 		);
@@ -1267,7 +1267,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 			'MIME type group'          => array( array( 'mime_type' => array( 'image' ) ) ),
 			'MIME type wildcard'       => array( array( 'mime_type' => array( 'image/*' ) ) ),
 			'MIME types in one string' => array( array( 'mime_type' => array( 'image/jpeg,image/png' ) ) ),
-			'post below zero'          => array( array( 'post' => -1 ) ),
+			'content below zero'       => array( array( 'content' => -1 ) ),
 			'empty author'             => array( array( 'author' => array() ) ),
 		);
 	}
@@ -1343,7 +1343,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 		$this->register_abilities();
 		$this->skip_input_validation();
 
-		$where    = array( 'post' => self::$post_ids['order_parent'] );
+		$where    = array( 'content' => self::$post_ids['order_parent'] );
 		$expected = $this->run_ability(
 			array(
 				'where'      => $where,
@@ -1409,8 +1409,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 	 */
 	public static function data_field_selections(): array {
 		return array(
-			'ID only'              => array( array( 'id' ), array( 'id' => null ) ),
-			'dates'                => array(
+			'ID only'                 => array( array( 'id' ), array( 'id' => null ) ),
+			'dates'                   => array(
 				array( 'date.gmt', 'modified' ),
 				array(
 					'id'       => null,
@@ -1418,15 +1418,15 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 					'modified' => array( 'site', 'gmt' ),
 				),
 			),
-			'author slug and post' => array(
-				array( 'author.slug', 'post' ),
+			'author slug and content' => array(
+				array( 'author.slug', 'content' ),
 				array(
-					'id'     => null,
-					'author' => array( 'slug' ),
-					'post'   => null,
+					'id'      => null,
+					'author'  => array( 'slug' ),
+					'content' => null,
 				),
 			),
-			'whole top-level keys' => array(
+			'whole top-level keys'    => array(
 				array( 'link', 'caption', 'description', 'alt_text', 'filename', 'author' ),
 				array(
 					'id'          => null,
@@ -1552,7 +1552,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$fields   = array( 'status', 'slug', 'mime_type', 'link', 'alt_text', 'post', 'media_type' );
+		$fields   = array( 'status', 'slug', 'mime_type', 'link', 'alt_text', 'content', 'media_type' );
 		$attached = $this->query_item( self::$post_ids['attached'], $fields );
 		$pdf      = $this->query_item( self::$post_ids['pdf'], $fields );
 
@@ -1560,11 +1560,11 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 		$this->assertSame( get_post_field( 'post_name', self::$post_ids['attached'] ), $attached['slug'], 'The slug should be the stored one.' );
 		$this->assertSame( get_permalink( self::$post_ids['attached'] ), $attached['link'], 'The link should be the permalink.' );
 		$this->assertSame( 'Stored alt', $attached['alt_text'], 'The alt text should be the stored one.' );
-		$this->assertSame( self::$post_ids['post'], $attached['post'], 'The post should be the parent ID.' );
+		$this->assertSame( self::$post_ids['post'], $attached['content'], 'The content should be the parent ID.' );
 		$this->assertSame( 'image', $attached['media_type'], 'An image should have the media type image.' );
 		$this->assertSame( 'application/pdf', $pdf['mime_type'], 'The MIME type should be the stored one.' );
 		$this->assertSame( '', $pdf['alt_text'], 'A missing alt text should be an empty string.' );
-		$this->assertSame( 0, $pdf['post'], 'An unattached attachment should have the post 0.' );
+		$this->assertSame( 0, $pdf['content'], 'An unattached attachment should have the content 0.' );
 		$this->assertSame( 'application', $pdf['media_type'], 'A PDF should have the media type application.' );
 	}
 
