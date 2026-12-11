@@ -1579,6 +1579,9 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 			$input_special_newline_at  = PHP_INT_MIN;
 			$special_newline_at        = PHP_INT_MIN;
 			$foreign_content_starts_at = PHP_INT_MAX;
+			$noscript_starts_at        = PHP_INT_MAX;
+			$noscript_must_end_at      = PHP_INT_MAX;
+			$noscript_open_blocks      = array();
 			$open_blocks               = array();
 			$open_blocks_at            = array();
 			$foreign_closed_blocks     = array();
@@ -1607,6 +1610,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 				$namespace  = $this->get_namespace();
 				$is_closer  = $this->is_tag_closer();
 				$here       = $this->get_span();
+				$after_here = $here->start + $here->length;
 
 				if ( ! $is_closer && 'html' === $namespace && ( 'PRE' === $token_name || 'LISTING' === $token_name ) ) {
 					$input_special_newline_at = $here->start + $here->length;
@@ -1617,9 +1621,155 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 				 * based on whether the scripting flag is enabled in a browser.
 				 * Rely on trusted inputs for producing the appropriate NOSCRIPT
 				 * content, and prevent untrusted inputs from generating it.
+				 *
+				 * Remove the element and its contents when both parsing modes
+				 * agree on where it ends, so that the content after it is kept.
+				 * Otherwise, stop, as the rest of the document is ambiguous.
 				 */
-				if ( 'NOSCRIPT' === $token_name && ! $is_closer ) {
-					break;
+				$in_noscript = $noscript_starts_at < PHP_INT_MAX;
+
+				if ( 'NOSCRIPT' === $token_name && ! $is_closer && 'html' === $namespace && ! $in_noscript ) {
+					/*
+					 * Find the place where an appropriate NOSCRIPT closing tag must appear in order to
+					 * correspond to the parsing in the RAWTEXT mode when the scripting-disabled flag is false.
+					 *
+					 * This is a conservative match: since the closing tag must be complete, this could match
+					 * on text that is part of the inner contents. However, it is safe to reject some inputs
+					 * which might be unambiguous, but which might still be risky for downstream parsers trying
+					 * to identify the end of the NOSCRIPT region.
+					 */
+					if ( 1 !== preg_match( '~</noscript[ \t\f\r\n/>]~i', $this->html, $closer_match, PREG_OFFSET_CAPTURE, $after_here ) ) {
+						break;
+					}
+
+					$this->set_bookmark( 'noscript opener' );
+					$noscript_starts_at   = strlen( $output );
+					$noscript_must_end_at = $closer_match[0][1];
+				}
+
+				// Process special rules inside an open NOSCRIPT element.
+				if ( $in_noscript ) {
+					$noscript_opener = $this->bookmarks['noscript opener'];
+
+					// Process the NOSCRIPT when it terminates unambiguously.
+					if ( 'NOSCRIPT' === $token_name && $is_closer && $here->start === $noscript_must_end_at ) {
+						$after_noscript    = $noscript_opener->start + $noscript_opener->length;
+						$noscript_contents = substr( $this->html, $after_noscript, $noscript_must_end_at - $after_noscript );
+						$contains_block    = self::contains_a_block_delimiter( $noscript_contents );
+
+						/*
+						 * Truncate before NOSCRIPT elements containing block markup, which might be
+						 * a situation without a clear resolution. It was probably mistaken input.
+						 */
+						if ( $contains_block ) {
+							break;
+						}
+
+						$this->release_bookmark( 'noscript opener' );
+						$noscript_starts_at   = PHP_INT_MAX;
+						$noscript_must_end_at = PHP_INT_MAX;
+					}
+
+					/*
+					 * Reject any inputs where the end of the NOSCRIPT is ambiguous.
+					 * The equality case matters here in addition to the inequality because
+					 * only the closing NOSCRIPT tag is allowable at the RAWTEXT boundary,
+					 * which would have been caught in the preceding case above.
+					 */
+					if ( $after_here >= $noscript_must_end_at ) {
+						break;
+					}
+
+					/*
+					 * Reject potentially ambiguous or otherwise complicated parsing rules
+					 * inside NOSCRIPT elements: this includes tokens which could affect
+					 * meaningful properties of the rest of the page; tokens which generate
+					 * implied end tags; and tokens which change the parsing insertion mode
+					 * out of “in body” insertion mode.
+					 *
+					 * Additionally, this list is allowed to be over-conservative to avoid
+					 * any kind of malformed content likely to cause issue from downstream
+					 * parsers.
+					 */
+					switch ( $token_name ) {
+						case '#html':
+						case 'ADDRESS':
+						case 'APPLET':
+						case 'ARTICLE':
+						case 'ASIDE':
+						case 'BLOCKQUOTE':
+						case 'BODY':
+						case 'BUTTON':
+						case 'CENTER':
+						case 'COL':
+						case 'DD':
+						case 'DETAILS':
+						case 'DIALOG':
+						case 'DIR':
+						case 'DIV':
+						case 'DL':
+						case 'DT':
+						case 'FIELDSET':
+						case 'FIGCAPTION':
+						case 'FIGURE':
+						case 'FOOTER':
+						case 'FORM':
+						case 'FRAMESET':
+						case 'H1':
+						case 'H2':
+						case 'H3':
+						case 'H4':
+						case 'H5':
+						case 'H6':
+						case 'HEADER':
+						case 'HGROUP':
+						case 'HR':
+						case 'HTML':
+						case 'LI':
+						case 'LISTING':
+						case 'MAIN':
+						case 'MARQUEE':
+						case 'MATH':
+						case 'MENU':
+						case 'NAV':
+						case 'NOSCRIPT':
+						case 'OBJECT':
+						case 'OL':
+						case 'OPTION':
+						case 'OPTGROUP':
+						case 'P':
+						case 'PLAINTEXT':
+						case 'PRE':
+						case 'RB':
+						case 'RP':
+						case 'RT':
+						case 'RTC':
+						case 'SEARCH':
+						case 'SECTION':
+						case 'SELECT':
+						case 'SUMMARY':
+						case 'SVG':
+						case 'TABLE':
+						case 'TEMPLATE':
+						case 'UL':
+						case 'XMP':
+							break 2;
+					}
+
+					/*
+					 * Finally, ensure well-formed content within NOSCRIPT to avoid calls
+					 * to the “generate implied end tags” routine. Since certain elements,
+					 * like H1–H6 and P, are rejected already, there should be nothing that
+					 * breaks the over-simplified model of “balanced tags are sufficient.”
+					 */
+					if ( $is_closer ) {
+						$last_element = array_pop( $noscript_open_blocks );
+						if ( null === $last_element || $token_name !== $last_element ) {
+							break;
+						}
+					} elseif ( ! WP_HTML_Processor::is_void( $token_name ) ) {
+						$noscript_open_blocks[] = $token_name;
+					}
 				}
 
 				/*
@@ -1749,6 +1899,10 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 					(
 						! empty( $this->foreign_content_stack ) &&
 						! isset( $this->allowed_html[ strtolower( $this->foreign_content_stack[0] ) ] )
+					) ||
+					(
+						$in_noscript &&
+						! isset( $this->allowed_html['noscript'] )
 					)
 				);
 
@@ -2335,7 +2489,11 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 			 * of the page’s HTML structure.
 			 */
 
-			$sanitized = substr( $output, 0, $foreign_content_starts_at );
+			$truncation_point = min( $foreign_content_starts_at, $noscript_starts_at );
+
+			$sanitized = $truncation_point < PHP_INT_MAX
+				? substr( $output, 0, $truncation_point )
+				: $output;
 
 			// Templates should be contained within blocks, so close them first.
 			if ( $template_depth > 0 && isset( $this->allowed_html['template'] ) ) {
@@ -2348,7 +2506,11 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 			}
 
 			for ( $i = count( $open_blocks ) - 1; $i >= 0; $i-- ) {
-				// Skip blocks that were opened when inside truncated foreign content.
+				/*
+				 * Skip blocks that were opened when inside truncated foreign content.
+				 * Since block content is not allowed within NOSCRIPT elements, there
+				 * is no needs to additionally check for blocks closed inside of them.
+				 */
 				if ( $open_blocks_at[ $i ] >= $foreign_content_starts_at ) {
 					continue;
 				}
