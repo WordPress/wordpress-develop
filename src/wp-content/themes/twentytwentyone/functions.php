@@ -433,6 +433,13 @@ function twenty_twenty_one_scripts() {
 				'strategy'  => 'defer',
 			)
 		);
+		wp_enqueue_script(
+			'twenty-twenty-one-submenu-compatibility',
+			get_template_directory_uri() . '/assets/js/submenu-compatibility.js',
+			array(),
+			wp_get_theme()->get( 'Version' ),
+			array( 'strategy' => 'defer' )
+		);
 	}
 
 	// Responsive embeds script.
