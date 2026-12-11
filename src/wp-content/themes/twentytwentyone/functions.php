@@ -387,18 +387,22 @@ add_action( 'after_setup_theme', 'twenty_twenty_one_content_width', 0 );
  *
  * @since Twenty Twenty-One 1.0
  * @since Twenty Twenty-One 2.8 Removed Internet Explorer support.
+ * @since Twenty Twenty-One 3.0 Loads minified stylesheets unless `SCRIPT_DEBUG` is enabled.
  *
  * @return void
  */
 function twenty_twenty_one_scripts() {
+	$suffix = SCRIPT_DEBUG ? '' : '.min';
+
 	// The standard stylesheet.
-	wp_enqueue_style( 'twenty-twenty-one-style', get_template_directory_uri() . '/style.css', array(), wp_get_theme()->get( 'Version' ) );
+	wp_enqueue_style( 'twenty-twenty-one-style', get_template_directory_uri() . '/style' . $suffix . '.css', array(), wp_get_theme()->get( 'Version' ) );
 
 	// RTL styles.
 	wp_style_add_data( 'twenty-twenty-one-style', 'rtl', 'replace' );
+	wp_style_add_data( 'twenty-twenty-one-style', 'suffix', $suffix );
 
 	// Print styles.
-	wp_enqueue_style( 'twenty-twenty-one-print-style', get_template_directory_uri() . '/assets/css/print.css', array(), wp_get_theme()->get( 'Version' ), 'print' );
+	wp_enqueue_style( 'twenty-twenty-one-print-style', get_template_directory_uri() . '/assets/css/print' . $suffix . '.css', array(), wp_get_theme()->get( 'Version' ), 'print' );
 
 	// Threaded comment reply styles.
 	if ( is_singular() && comments_open() && get_option( 'thread_comments' ) ) {
