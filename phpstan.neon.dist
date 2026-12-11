@@ -102,6 +102,15 @@ parameters:
 			path: src/wp-includes/compat.php
 			reportUnmatched: false
 
+		# ReflectionProperty::isReadOnly() is PHP 8.1+. map_deep() only calls it behind a `PHP_VERSION_ID >= 80100`
+		# check, but because `phpVersion.min` is 70400, PHPStan reports the method as undefined.
+		# `reportUnmatched: false` so this entry lapses quietly if PHPStan starts to narrow the version check.
+		-
+			message: '#^Call to an undefined method ReflectionProperty\:\:isReadOnly\(\)\.$#'
+			identifier: method.notFound
+			path: src/wp-includes/formatting.php
+			reportUnmatched: false
+
 		# Level 4:
 		# wp_imagecreatetruecolor() returns whatever imagecreatetruecolor() returns: a resource on PHP 7.4 and a
 		# GdImage instance on PHP 8.0+. Its docblock lists both, which is correct for WP's 7.4+ range. Because
