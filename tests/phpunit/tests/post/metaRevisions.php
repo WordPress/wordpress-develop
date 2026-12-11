@@ -718,4 +718,143 @@ class Tests_Post_MetaRevisions extends WP_UnitTestCase {
 			),
 		);
 	}
+
+	/**
+	 * Tests that the revision stored by a restore holds the restored meta.
+	 *
+	 * @ticket 66859
+	 *
+	 * @covers ::wp_restore_post_revision
+	 */
+	public function test_restoring_a_revision_stores_the_restored_meta_in_the_new_revision(): void {
+		add_filter( 'wp_post_revision_meta_keys', array( $this, 'add_revisioned_keys' ) );
+
+		$post_id = self::factory()->post->create();
+
+		update_post_meta( $post_id, 'meta_revision_test', 'first meta' );
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'first content',
+			)
+		);
+
+		$first_revision = current( wp_get_post_revisions( $post_id ) );
+		$this->assertInstanceOf( WP_Post::class, $first_revision );
+
+		update_post_meta( $post_id, 'meta_revision_test', 'second meta' );
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'second content',
+			)
+		);
+
+		$revisions_before = wp_get_post_revisions( $post_id );
+
+		wp_restore_post_revision( $first_revision->ID );
+
+		$revisions       = wp_get_post_revisions( $post_id );
+		$latest_revision = current( $revisions );
+		$this->assertInstanceOf( WP_Post::class, $latest_revision );
+
+		$this->assertCount( count( $revisions_before ) + 1, $revisions, 'The restore should store one revision.' );
+		$this->assertSame( 'first content', $latest_revision->post_content, 'The new revision should hold the restored content.' );
+		$this->assertSame( 'first meta', get_post_meta( $latest_revision->ID, 'meta_revision_test', true ), 'The new revision should hold the restored meta.' );
+	}
+
+	/**
+	 * Tests that restoring a revision that only differs from the post in its meta stores a revision.
+	 *
+	 * @ticket 66859
+	 *
+	 * @covers ::wp_restore_post_revision
+	 */
+	public function test_restoring_a_revision_that_only_differs_in_meta_stores_a_revision(): void {
+		add_filter( 'wp_post_revision_meta_keys', array( $this, 'add_revisioned_keys' ) );
+
+		$post_id = self::factory()->post->create();
+
+		update_post_meta( $post_id, 'meta_revision_test', 'first meta' );
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'the content',
+			)
+		);
+
+		$first_revision = current( wp_get_post_revisions( $post_id ) );
+		$this->assertInstanceOf( WP_Post::class, $first_revision );
+
+		update_post_meta( $post_id, 'meta_revision_test', 'second meta' );
+		wp_update_post( array( 'ID' => $post_id ) );
+
+		$revisions_before = wp_get_post_revisions( $post_id );
+		$this->assertSame( 'second meta', get_post_meta( current( $revisions_before )->ID, 'meta_revision_test', true ) );
+
+		wp_restore_post_revision( $first_revision->ID );
+
+		$revisions       = wp_get_post_revisions( $post_id );
+		$latest_revision = current( $revisions );
+		$this->assertInstanceOf( WP_Post::class, $latest_revision );
+
+		$this->assertSame( 'first meta', get_post_meta( $post_id, 'meta_revision_test', true ), 'The meta should be restored.' );
+		$this->assertCount( count( $revisions_before ) + 1, $revisions, 'The restore should store one revision.' );
+		$this->assertSame( 'first meta', get_post_meta( $latest_revision->ID, 'meta_revision_test', true ), 'The new revision should hold the restored meta.' );
+	}
+
+	/**
+	 * Tests that the `wp_after_insert_post` action fires once, after the meta is restored.
+	 *
+	 * @ticket 66859
+	 *
+	 * @covers ::wp_restore_post_revision
+	 */
+	public function test_restoring_a_revision_fires_wp_after_insert_post_after_the_meta_is_restored(): void {
+		add_filter( 'wp_post_revision_meta_keys', array( $this, 'add_revisioned_keys' ) );
+
+		$post_id = self::factory()->post->create();
+
+		update_post_meta( $post_id, 'meta_revision_test', 'first meta' );
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'first content',
+			)
+		);
+
+		$first_revision = current( wp_get_post_revisions( $post_id ) );
+		$this->assertInstanceOf( WP_Post::class, $first_revision );
+
+		update_post_meta( $post_id, 'meta_revision_test', 'second meta' );
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'second content',
+			)
+		);
+
+		$meta_seen   = array();
+		$post_before = null;
+		add_action(
+			'wp_after_insert_post',
+			static function ( $inserted_post_id, $post, $update, $before ) use ( $post_id, &$meta_seen, &$post_before ) {
+				// The action also fires for the revision that the restore stores.
+				if ( $inserted_post_id !== $post_id ) {
+					return;
+				}
+
+				$meta_seen[] = get_post_meta( $inserted_post_id, 'meta_revision_test', true );
+				$post_before = $before;
+			},
+			10,
+			4
+		);
+
+		wp_restore_post_revision( $first_revision->ID );
+
+		$this->assertSame( array( 'first meta' ), $meta_seen, 'The action should fire once, with the meta restored.' );
+		$this->assertInstanceOf( WP_Post::class, $post_before );
+		$this->assertSame( 'second content', $post_before->post_content, 'The action should receive the post from before the restore.' );
+	}
 }
