@@ -244,6 +244,7 @@ Query = Attachments.extend(/** @lends wp.media.model.Query.prototype */{
 			var args     = {},
 				orderby  = Query.orderby,
 				defaults = Query.defaultProps,
+				hasExplicitPerPage,
 				query;
 
 			// Remove the `query` property. This isn't linked to a query,
@@ -275,10 +276,13 @@ Query = Attachments.extend(/** @lends wp.media.model.Query.prototype */{
 			});
 
 			// Fill any other default query args.
+			hasExplicitPerPage = _.has( args, 'posts_per_page' );
 			_.defaults( args, Query.defaultArgs );
 
-			// When 'Load more' is enabled, increase the posts pr page to 80.
-			if ( wp.media && wp.media.view && wp.media.view.settings && wp.media.view.settings.infiniteScrolling === 0 ) {
+			// When 'Load more' is enabled and the caller did not request a specific
+			// number of items (e.g. -1 for 'all', used by the Gallery widget and the
+			// gallery shortcode editor), increase the posts per page to 80.
+			if ( ! hasExplicitPerPage && wp.media && wp.media.view && wp.media.view.settings && wp.media.view.settings.infiniteScrolling === 0 ) {
 				args.posts_per_page = 80;
 			}
 
