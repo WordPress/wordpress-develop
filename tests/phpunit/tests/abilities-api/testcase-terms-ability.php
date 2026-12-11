@@ -409,32 +409,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Asserts that the schema refuses input, then runs the ability under test with the same
-	 * input let past validation by the `wp_ability_validate_input` filter, and asserts that
-	 * nothing stored changed.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param mixed  $input   The ability input, which the schema refuses.
-	 * @param string $context What the call was, for the assertion messages.
-	 * @return mixed The ability result.
-	 */
-	protected function run_past_validation( $input, string $context ) {
-		$this->assert_invalid_input( $this->run_rejected( $input, "{$context} (validated)" ), "{$context} (validated)" );
-
-		$ability = static::ABILITY;
-		$skip    = static function ( $is_valid, $input, string $name ) use ( $ability ) {
-			return $ability === $name ? true : $is_valid;
-		};
-
-		add_filter( 'wp_ability_validate_input', $skip, 10, 3 );
-		$result = $this->run_rejected( $input, $context );
-		remove_filter( 'wp_ability_validate_input', $skip, 10 );
-
-		return $result;
-	}
-
-	/**
 	 * Takes a snapshot of the stored terms: the rows of the term tables, the default-term
 	 * options of every taxonomy and the `terms` last-changed value.
 	 *
@@ -590,19 +564,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	protected function assert_refused( $result, string $context ): void {
 		$this->assertWPError( $result, "{$context}: the call should fail." );
 		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code(), "{$context}: the permission callback should refuse the call." );
-	}
-
-	/**
-	 * Asserts that a result is the error of input that fails the schema.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param mixed  $result  The ability result.
-	 * @param string $context What the call was, for the assertion messages.
-	 */
-	protected function assert_invalid_input( $result, string $context ): void {
-		$this->assertWPError( $result, "{$context}: the call should fail." );
-		$this->assertSame( 'ability_invalid_input', $result->get_error_code(), "{$context}: the input should fail the schema." );
 	}
 
 	/**

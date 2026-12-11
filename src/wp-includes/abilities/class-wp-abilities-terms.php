@@ -161,47 +161,6 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
-	 * Parses a raw input value into an integer of at least a minimum, or null when invalid.
-	 *
-	 * Accepts the whole numbers that the integer schema accepts: native integers, floats such
-	 * as the 2.0 that JSON encoders produce, and integer strings such as "2", "2.0", or "+2".
-	 * WP_Ability::prepare_input() converts input to the schema types before the permission
-	 * check, but a direct call to WP_Ability::check_permissions() that skips it can pass any of them.
-	 * Anything else, such as a fraction, is rejected rather than coerced: a malformed ID would
-	 * otherwise resolve to another term.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param mixed $value The raw input value.
-	 * @param int   $min   The smallest acceptable value.
-	 * @return int|null The parsed integer, or null when the value is not an integer >= $min.
-	 */
-	private function parse_filter_int( $value, int $min ): ?int {
-		if ( is_int( $value ) ) {
-			return $value >= $min ? $value : null;
-		}
-
-		if ( is_string( $value ) && '' !== $value && ctype_digit( $value ) ) {
-			$int = (int) $value;
-
-			return $int >= $min ? $int : null;
-		}
-
-		if ( ! rest_is_integer( $value ) ) {
-			return null;
-		}
-
-		/*
-		 * Other whole numbers are read as floats, which hold every integer only up to 2 ** 53.
-		 * Past that, the value may not be the one that was sent, and casting a float beyond the
-		 * integer range wraps it to an arbitrary integer, such as the ID of another term.
-		 */
-		$number = (float) $value;
-
-		return $number >= $min && $number <= 2 ** 53 ? (int) $number : null;
-	}
-
-	/**
 	 * Returns a taxonomy exposed through the Abilities API.
 	 *
 	 * Deliberately resolved on every call rather than cached: taxonomies can be
@@ -291,9 +250,7 @@ final class WP_Abilities_Terms {
 		 */
 		$post = null;
 		if ( isset( $where['post'] ) ) {
-			// An ID that is not valid is never handed to get_post(), which reads 0 as the global post.
-			$post_id = $this->parse_filter_int( $where['post'], 1 );
-			$post    = null !== $post_id ? get_post( $post_id ) : null;
+			$post = is_int( $where['post'] ) ? get_post( $where['post'] ) : null;
 
 			// Intentionally strict: a post of a post type that is not exposed to abilities gives that error too.
 			$exposed = $post instanceof WP_Post && ! empty( get_post_type_object( $post->post_type )->show_in_abilities );
@@ -307,14 +264,10 @@ final class WP_Abilities_Terms {
 			}
 		}
 
-		/*
-		 * The schema bounds the page and the page size. Both are bounded here as well, as a
-		 * filter can let input past the schema.
-		 */
 		$pagination = $this->get_raw_member( $input, 'pagination' ) ?? array();
-		$page       = $this->parse_filter_int( $pagination['page'] ?? 1, 1 ) ?? 1;
+		$page       = is_int( $pagination['page'] ?? null ) ? $pagination['page'] : 1;
 		$lists      = isset( $where['ids'] ) || isset( $where['slugs'] );
-		$per_page   = min( self::MAX_PER_PAGE, $this->parse_filter_int( $pagination['per_page'] ?? null, 1 ) ?? ( $lists ? self::MAX_PER_PAGE : self::DEFAULT_PER_PAGE ) );
+		$per_page   = is_int( $pagination['per_page'] ?? null ) ? $pagination['per_page'] : ( $lists ? self::MAX_PER_PAGE : self::DEFAULT_PER_PAGE );
 
 		/*
 		 * No order is set, so terms are ordered by name, ascending, unless the taxonomy is
@@ -325,16 +278,7 @@ final class WP_Abilities_Terms {
 			'hide_empty' => $hide_empty,
 		);
 		if ( isset( $where['ids'] ) ) {
-			// Entries that are not valid term IDs are left out; the list must keep at least one.
-			$ids = array_values( array_filter( array_map( fn( $id ) => $this->parse_filter_int( $id, 1 ), is_array( $where['ids'] ) ? $where['ids'] : array() ) ) );
-			if ( empty( $ids ) ) {
-				return $this->invalid_filter_error(
-					'where[ids]',
-					/* translators: %s: Parameter. */
-					sprintf( __( 'The %s filter must list one or more valid term IDs.' ), 'ids' )
-				);
-			}
-			$args['include'] = $ids;
+			$args['include'] = $where['ids'];
 		}
 		if ( isset( $where['slugs'] ) ) {
 			/*
@@ -359,11 +303,7 @@ final class WP_Abilities_Terms {
 			$args['slug'] = array_values( array_unique( $slugs ) );
 		}
 		if ( isset( $where['parent'] ) ) {
-			$parent = $this->parse_filter_int( $where['parent'], 0 );
-			if ( null === $parent ) {
-				return $this->invalid_filter_error( 'where[parent]', __( 'The parent filter must be a non-negative integer.' ) );
-			}
-			$args['parent'] = $parent;
+			$args['parent'] = $where['parent'];
 		}
 
 		if ( $post ) {
