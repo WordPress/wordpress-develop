@@ -1,13 +1,18 @@
 /**
  * External dependencies
  */
+import fs from 'fs';
 import path from 'path';
 
 /**
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
-import { TEST_SVG_PATH, trackUploads } from '../utils/media-pipeline';
+import {
+	TEST_IMAGE_PATH,
+	TEST_SVG_PATH,
+	trackUploads,
+} from '../utils/media-pipeline';
 
 test( 'Test dismissing failed upload works correctly', async ({ page, admin }) => {
 	await admin.visitAdminPage( '/media-new.php' );
@@ -99,4 +104,99 @@ test( 'uploads a JPEG and shows the completed attachment', async ( {
 		'href',
 		new RegExp( `[?&]post=${ attachmentId }&` )
 	);
+} );
+
+// A file name with an apostrophe, as in the report: some hosts' firewalls
+// reject an upload with such a name with an HTTP 403.
+const APOSTROPHE_IMAGE = {
+	name: "test'image.jpg",
+	mimeType: 'image/jpeg',
+	buffer: fs.readFileSync( TEST_IMAGE_PATH ),
+};
+
+/**
+ * Answers every classic upload with an HTTP error instead of running it.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {number}                          status The HTTP status to answer with.
+ */
+async function failClassicUploads( page, status ) {
+	await page.route( '**/wp-admin/async-upload.php', ( route ) =>
+		route.fulfill( {
+			status,
+			contentType: 'text/plain',
+			body: `Simulated HTTP ${ status } for testing`,
+		} )
+	);
+}
+
+/**
+ * Uploads a file from the Media Library grid and finds the message of the
+ * error the grid shows for it.
+ *
+ * @param {import('@playwright/test').Page}                    page
+ * @param {{ name: string, mimeType: string, buffer: Buffer }} file The file to upload.
+ * @return {Promise<import('@playwright/test').Locator>} The error message.
+ */
+async function uploadFromGrid( page, file ) {
+	// The plupload HTML5 runtime creates this hidden file input over the
+	// "Add Media File" browse button; setting files on it triggers FilesAdded.
+	const fileInput = page
+		.locator( '.moxie-shim-html5 input[type="file"]' )
+		.first();
+	await expect( fileInput ).toBeAttached( { timeout: 30_000 } );
+	await fileInput.setInputFiles( file );
+
+	return page
+		.locator( '.upload-error' )
+		.filter( { hasText: file.name } )
+		.locator( '.upload-error-message' );
+}
+
+test.describe( 'Media Library grid upload errors', () => {
+	test.beforeEach( async ( { page } ) => {
+		// Without the Document-Isolation-Policy header the page is not
+		// cross-origin isolated, so the grid uploads through classic plupload
+		// and words its errors with wp.Uploader.errorMap.
+		await page.route(
+			( url ) => url.pathname.endsWith( '/wp-admin/upload.php' ),
+			async ( route ) => {
+				const response = await route.fetch();
+				const headers = { ...response.headers() };
+				delete headers[ 'document-isolation-policy' ];
+				await route.fulfill( { response, headers } );
+			}
+		);
+	} );
+
+	test( 'shows the generic HTTP error when the server rejects an image', async ( {
+		page,
+		admin,
+	} ) => {
+		await failClassicUploads( page, 403 );
+		await admin.visitAdminPage( 'upload.php', 'mode=grid' );
+
+		const message = await uploadFromGrid( page, APOSTROPHE_IMAGE );
+
+		await expect( message ).toContainText(
+			'Unexpected response from the server.'
+		);
+		await expect( message ).not.toContainText(
+			'The server cannot process the image.'
+		);
+	} );
+
+	test( 'keeps the image processing error when the server fails', async ( {
+		page,
+		admin,
+	} ) => {
+		await failClassicUploads( page, 500 );
+		await admin.visitAdminPage( 'upload.php', 'mode=grid' );
+
+		const message = await uploadFromGrid( page, APOSTROPHE_IMAGE );
+
+		await expect( message ).toContainText(
+			'The server cannot process the image.'
+		);
+	} );
 } );
