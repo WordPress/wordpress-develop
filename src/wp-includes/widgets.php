@@ -1354,6 +1354,8 @@ function retrieve_widgets( $theme_changed = false ) {
 		}
 	}
 
+	$unregistered_widgets = array_diff( array_merge( ...array_values( array_filter( $sidebars_widgets, 'is_array' ) ) ), $registered_widgets_ids );
+
 	// Discard invalid, theme-specific widgets from sidebars.
 	$sidebars_widgets = _wp_remove_unregistered_widgets( $sidebars_widgets, $registered_widgets_ids );
 	$sidebars_widgets = wp_map_sidebars_widgets( $sidebars_widgets );
@@ -1377,7 +1379,7 @@ function retrieve_widgets( $theme_changed = false ) {
 			unset( $lost_widgets[ $key ] );
 		}
 	}
-	$sidebars_widgets['wp_inactive_widgets'] = array_merge( $lost_widgets, (array) $sidebars_widgets['wp_inactive_widgets'] );
+	$sidebars_widgets['wp_inactive_widgets'] = array_merge( $lost_widgets, (array) $sidebars_widgets['wp_inactive_widgets'], array_unique( $unregistered_widgets ) );
 
 	if ( 'customize' !== $theme_changed ) {
 		// Update the widgets settings in the database.
