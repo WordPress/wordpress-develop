@@ -2359,6 +2359,22 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		return $filtered_content;
 	}
 
+	/**
+	 * Filters whether to keep blocks that a save did not change.
+	 *
+	 * Return false to filter the whole post content again on every save. For
+	 * example, a site that defines `DISALLOW_UNFILTERED_HTML` can use this, so
+	 * that markup added before that is removed the next time a post is saved.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $preserve Whether to keep blocks that the save did not change. Default true.
+	 * @param int  $post_id  ID of the post being saved, or 0 for a new revision.
+	 */
+	if ( ! apply_filters( 'wp_should_preserve_unchanged_blocks', true, $post_id ) ) {
+		return $filtered_content;
+	}
+
 	// Index the complete blocks of the trusted content, and their own markup.
 	$trusted       = wp_get_comparable_blocks( $trusted_content );
 	$whole_matches = array();

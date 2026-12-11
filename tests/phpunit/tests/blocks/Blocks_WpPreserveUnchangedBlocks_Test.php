@@ -412,6 +412,28 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'from the contributor" );</script>', $saved, 'The new block should be filtered.' );
 	}
 
+	/**
+	 * A site can turn this off, for example after defining `DISALLOW_UNFILTERED_HTML`.
+	 */
+	public function test_should_filter_stored_markup_when_turned_off() {
+		$post_id = $this->create_trusted_post( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH );
+		$calls   = array();
+		add_filter(
+			'wp_should_preserve_unchanged_blocks',
+			static function ( $preserve, $id ) use ( &$calls ) {
+				$calls[] = array( $preserve, $id );
+				return false;
+			},
+			10,
+			2
+		);
+
+		$saved = $this->update_as( 'author', $post_id, array( 'post_content' => self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ) );
+
+		$this->assertSame( array( true, $post_id ), $calls[0] ?? null, 'The filter should get the default value and the post ID.' );
+		$this->assertStringNotContainsString( '<script>', $saved, 'The stored markup should be filtered.' );
+	}
+
 	public function test_should_filter_new_post() {
 		$this->act_as( 'author' );
 
