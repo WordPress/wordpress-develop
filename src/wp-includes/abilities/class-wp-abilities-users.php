@@ -324,11 +324,13 @@ final class WP_Abilities_Users {
 	/**
 	 * Permission callback for the `core/user-update` ability.
 	 *
-	 * Requires a logged-in user and, on the user that `where.id` names, `promote_user` to
-	 * change roles and `edit_user` to change any other attribute. The sent roles must be ones
-	 * the caller may give, see {@see self::can_assign_roles()}. A `where.id` that names no
-	 * member of the current site is let through, so that the execute callback reports it as
-	 * not found.
+	 * Requires a logged-in user. Changing roles requires `promote_user` on the user to update,
+	 * and changing any other attribute requires `edit_user`. The caller must also be able to
+	 * assign every role, see {@see self::can_assign_roles()}.
+	 *
+	 * When the user to update does not exist, only callers who can list or edit users pass,
+	 * so that the execute callback reports the user as not found. Every other caller gets
+	 * the permission error.
 	 *
 	 * @since 7.3.0
 	 *
@@ -345,7 +347,7 @@ final class WP_Abilities_Users {
 		$where  = $this->get_input_object( $input, 'where' ) ?? array();
 		$target = $this->get_target_user( $where['id'] ?? null );
 		if ( ! $target ) {
-			return true;
+			return current_user_can( 'list_users' ) || current_user_can( 'edit_users' );
 		}
 
 		// Only the keys of `data` choose the capability.
@@ -365,9 +367,12 @@ final class WP_Abilities_Users {
 	 * Permission callback for the `core/user-delete` ability.
 	 *
 	 * Runs after the `delete_users` check of `required_capabilities`, or `remove_users` on
-	 * multisite, and checks `delete_user`, or `remove_user` on multisite, on the user that
-	 * `where.id` names. A `where.id` that names no member of the current site is let through,
-	 * so that the execute callback reports it as not found.
+	 * multisite, so a caller without that capability gets the permission error, also when
+	 * the user to delete does not exist.
+	 *
+	 * Requires `delete_user` on the user to delete, or `remove_user` on multisite. When the
+	 * user to delete does not exist, the call passes, so that the execute callback reports
+	 * the user as not found.
 	 *
 	 * @since 7.3.0
 	 *
