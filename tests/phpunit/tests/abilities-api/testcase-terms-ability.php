@@ -7,14 +7,11 @@ declare( strict_types=1 );
  *
  * @package WordPress
  * @subpackage Abilities API
- * @since 7.3.0
  */
 abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * The name of the ability under test, set by each test class.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var string
 	 */
@@ -23,16 +20,12 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * The term abilities, which every test unregisters before and after it runs.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var list<string>
 	 */
 	protected const TERM_ABILITIES = array( 'core/terms-query' );
 
 	/**
 	 * An ID that no term or post has.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var int
 	 */
@@ -41,8 +34,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * The keys of an item, in their order.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var list<string>
 	 */
 	protected const ITEM_KEYS = array( 'id', 'taxonomy', 'name', 'slug', 'description', 'parent', 'count', 'link' );
@@ -50,16 +41,12 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * The keys of an item when no fields are requested.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var list<string>
 	 */
 	protected const DEFAULT_KEYS = array( 'id', 'taxonomy', 'name', 'slug', 'link' );
 
 	/**
 	 * The schema of the `fields` input.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, mixed>
 	 */
@@ -74,8 +61,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * The schema of an output item.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, mixed>
 	 */
@@ -101,8 +86,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role or fixture name.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var array<string, int>
 	 */
 	protected static $user_ids = array();
@@ -110,16 +93,12 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Shared term IDs keyed by fixture name.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var array<string, int>
 	 */
 	protected static $term_ids = array();
 
 	/**
 	 * Shared post IDs keyed by fixture name.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -130,8 +109,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	 *
 	 * Categories: News > Product updates > Roadmap, Empty and the default category.
 	 * Tags: alpha and beta. The published post has News and beta, the private post alpha.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -224,8 +201,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Revokes the super admin and forgets the shared fixtures, so a test class never reads
 	 * the ones of another.
-	 *
-	 * @since 7.3.0
 	 */
 	public static function wpTearDownAfterClass(): void {
 		if ( isset( self::$user_ids['super_admin'] ) ) {
@@ -241,8 +216,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	 * Creates a user who is logged in but has no role on the site.
 	 *
 	 * On multisite the user is not a member of the site at all.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 * @return int The user ID.
@@ -261,8 +234,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Unregisters the term abilities and registers the content category.
-	 *
-	 * @since 7.3.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -288,8 +259,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Unregisters the term abilities and the category, and resets the taxonomies.
-	 *
-	 * @since 7.3.0
 	 */
 	public function tear_down(): void {
 		foreach ( self::TERM_ABILITIES as $ability_name ) {
@@ -313,8 +282,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Registers the term abilities inside a faked init action.
-	 *
-	 * @since 7.3.0
 	 */
 	protected function register_abilities(): void {
 		global $wp_current_filter;
@@ -327,8 +294,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	 *
 	 * The callbacks call private methods, so tests that skip input validation or the
 	 * permission check capture them from the registration arguments.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, callable> The permission and execute callbacks, keyed by argument name.
 	 */
@@ -362,8 +327,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Runs the registered ability under test with the given input.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed $input The ability input.
 	 * @return mixed The ability result.
 	 */
@@ -378,8 +341,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Logs in as the shared user with the given role or fixture name, or logs out.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param string $role The role or fixture name, or `logged_out`.
 	 */
 	protected function login_as( string $role ): void {
@@ -388,8 +349,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Registers a hierarchical taxonomy with its own capabilities, exposed to abilities.
-	 *
-	 * @since 7.3.0
 	 */
 	protected function register_taxonomy_with_own_capabilities(): void {
 		register_taxonomy(
@@ -411,8 +370,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Takes a snapshot of the stored terms: the rows of the term tables, the default-term
 	 * options of every taxonomy and the `terms` last-changed value.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, mixed> The snapshot.
 	 */
@@ -439,8 +396,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	 * Runs the ability under test with input that must be rejected, and asserts that nothing
 	 * stored changed.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $input   The ability input.
 	 * @param string $context What the call was, for the assertion messages.
 	 * @return mixed The ability result.
@@ -456,8 +411,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Calls a callback that must reject the call, and asserts that nothing stored changed.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param callable $callback The callback, such as an execute callback.
 	 * @param mixed    $input    The input passed to the callback.
@@ -476,8 +429,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Returns a schema without its descriptions, with the keys of every object sorted and
 	 * the values of `enum` and `required` sorted, so that two schemas compare by content.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param array<mixed> $schema The schema.
 	 * @return array<mixed> The normalized schema.
@@ -509,8 +460,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a schema is exactly the expected one, apart from descriptions and order.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param array<string, mixed> $expected The expected schema.
 	 * @param array<string, mixed> $actual   The schema of the ability.
 	 * @param string               $message  The assertion message.
@@ -521,8 +470,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Returns the schema of `where.taxonomy` with the default exposed taxonomies.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, mixed> The schema.
 	 */
@@ -535,8 +482,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Asserts that a result is an error with exactly the given code, message and data.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param mixed                $result  The ability result.
 	 * @param string               $code    The expected error code.
@@ -556,8 +501,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a result is the error of a call that the permission callback refused.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $context What the call was, for the assertion messages.
 	 */
@@ -569,8 +512,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Asserts that a result is the not-found error of a taxonomy.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param string $code    The expected error code.
 	 * @param string $context What the call was, for the assertion messages.
@@ -581,8 +522,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Builds the item that the abilities should return for a stored term.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int          $term_id The term ID.
 	 * @param list<string> $keys    The requested keys. `id` is always included.

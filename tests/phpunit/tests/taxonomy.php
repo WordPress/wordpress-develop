@@ -277,7 +277,6 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_register_taxonomy_show_in_abilities_defaults_to_false() {
 		register_taxonomy( 'wptests_tax', 'post', array( 'public' => true ) );
@@ -287,7 +286,6 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_register_taxonomy_show_in_abilities_true() {
 		register_taxonomy( 'wptests_tax', 'post', array( 'show_in_abilities' => true ) );
@@ -297,7 +295,6 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 66743
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_register_taxonomy_show_in_abilities_values_other_than_true
 	 *
@@ -311,8 +308,6 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 
 	/**
 	 * Data provider.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array[]
 	 */
@@ -328,7 +323,6 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_category_and_post_tag_show_in_abilities() {
 		$this->assertTrue( get_taxonomy( 'category' )->show_in_abilities, 'Categories should be exposed to abilities.' );
