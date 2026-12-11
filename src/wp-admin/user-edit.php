@@ -179,8 +179,19 @@ switch ( $action ) {
 			}
 		}
 
+		// Keep errors added by `personal_options_update` callbacks, such as an invalid new email address.
+		$hook_errors = isset( $errors ) && is_wp_error( $errors ) ? $errors : null;
+
 		// Update the user.
 		$errors = edit_user( $user_id );
+
+		if ( $hook_errors && $hook_errors->has_errors() ) {
+			if ( is_wp_error( $errors ) ) {
+				$errors->merge_from( $hook_errors );
+			} else {
+				$errors = $hook_errors;
+			}
+		}
 
 		// Grant or revoke super admin status if requested.
 		if ( is_multisite() && is_network_admin()
