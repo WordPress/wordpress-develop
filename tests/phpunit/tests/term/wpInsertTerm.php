@@ -97,8 +97,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 		$found = wp_insert_term( 'Let\\\'s all say \\"Hooray\\" for WordPress taxonomy', 'wptests_tax' );
 
 		$term = get_term( $found['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
-
 		$this->assertSame( 'Let\'s all say "Hooray" for WordPress taxonomy', $term->name );
 	}
 
@@ -113,8 +111,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 		);
 
 		$term = get_term( $found['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
-
 		$this->assertSame( 'Let\'s all say "Hooray" for WordPress taxonomy', $term->description );
 	}
 
@@ -129,8 +125,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 		);
 
 		$term = get_term( $found['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
-
 		// 'foo1' is cast to 0 in sanitize_term().
 		$this->assertSame( 0, $term->parent );
 	}
@@ -146,8 +140,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 		);
 
 		$term = get_term( $found['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
-
 		$this->assertSame( 'quality', $term->slug );
 	}
 
@@ -162,8 +154,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 		);
 
 		$term = get_term( $found['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
-
 		$this->assertSame( 'quality', $term->slug );
 	}
 
@@ -178,8 +168,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 		);
 
 		$term = get_term( $found['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
-
 		$this->assertSame( 'quality', $term->slug );
 	}
 
@@ -602,8 +590,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 
 		$created_term = get_term( $created['term_id'], 'wptests_tax' );
 		$this->assertSame( 'foo-2', $created_term->slug );
-
-		_unregister_taxonomy( 'wptests_tax', 'post' );
 	}
 
 	/**
@@ -635,8 +621,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 		$new_term = get_term( $created['term_id'], 'wptests_tax_2' );
 
 		$this->assertSame( 'foo', $new_term->slug );
-
-		_unregister_taxonomy( 'wptests_tax', 'post' );
 	}
 
 	/**
@@ -676,8 +660,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 		 */
 		$this->assertSame( 'foo-2', $new_term->slug );
 		$this->assertNotSame( $new_term->term_id, $term->term_id );
-
-		_unregister_taxonomy( 'wptests_tax', 'post' );
 	}
 
 	public function test_wp_insert_term_alias_of_no_term_group() {
@@ -701,8 +683,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 		$updated_term_1 = get_term( $term_1->term_id, 'wptests_tax' );
 
 		$term = get_term( $created_term_ids['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
-
 		$this->assertSame( 0, $term_1->term_group );
 		$this->assertNotEmpty( $created_term->term_group );
 		$this->assertSame( $created_term->term_group, $updated_term_1->term_group );
@@ -733,8 +713,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 			)
 		);
 		$created_term     = get_term( $created_term_ids['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
-
 		$this->assertNotEmpty( $created_term->term_group );
 		$this->assertSame( $created_term->term_group, $term_2->term_group );
 	}
@@ -749,8 +727,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 			)
 		);
 		$created_term     = get_term( $created_term_ids['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
-
 		$this->assertSame( 0, $created_term->term_group );
 	}
 
@@ -774,8 +750,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 		$term_by_id   = get_term( $found['term_id'], 'wptests_tax' );
 		$term_by_slug = get_term_by( 'slug', 'foo', 'wptests_tax' );
 		$term_by_ttid = get_term_by( 'term_taxonomy_id', $found['term_taxonomy_id'], 'wptests_tax' );
-
-		_unregister_taxonomy( 'wptests_tax' );
 
 		$this->assertIsArray( $found );
 		$this->assertNotEmpty( $found['term_id'] );
@@ -818,8 +792,6 @@ class Tests_Term_WpInsertTerm extends WP_UnitTestCase {
 				'parent' => $t,
 			)
 		);
-		_unregister_taxonomy( 'wptests_tax' );
-
 		$this->assertFalse( wp_cache_get( 'all_ids', 'wptests_tax' ) );
 		$this->assertFalse( wp_cache_get( 'get', 'wptests_tax' ) );
 

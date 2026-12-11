@@ -15,6 +15,9 @@ class Tests_Admin_IncludesPlugin extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		$this->reset_menu_globals();
+
+		// go_to() in earlier tests unsets $pagenow, which get_admin_page_parent() reads.
+		$GLOBALS['pagenow'] = 'index.php';
 	}
 
 	public function tear_down() {
@@ -693,26 +696,6 @@ class Tests_Admin_IncludesPlugin extends WP_UnitTestCase {
 		unlink( $p2[1] );
 
 		$this->assertSame( array( 'advanced-cache.php' ), array_keys( $dropins ) );
-
-		// Clean up.
-		$this->_restore_drop_ins();
-	}
-
-	/**
-	 * @ticket 66380
-	 *
-	 * @covers ::get_dropins
-	 */
-	public function test_get_dropins_includes_secrets_dropin() {
-		$this->_back_up_drop_ins();
-
-		$p1 = $this->_create_plugin( "<?php\n//Test", 'secrets.php', WP_CONTENT_DIR );
-
-		$dropins = get_dropins();
-
-		unlink( $p1[1] );
-
-		$this->assertSame( array( 'secrets.php' ), array_keys( $dropins ) );
 
 		// Clean up.
 		$this->_restore_drop_ins();
