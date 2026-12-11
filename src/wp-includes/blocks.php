@@ -2296,12 +2296,16 @@ function wp_get_comparable_blocks( $document ) {
  * not inside SVG or MathML, where the same markup means something else, and
  * not inside SELECT, which drops most markup.
  *
+ * Each place also gets the number of SVG and MATH tags before it. Markup
+ * between two places with the same number has none of these tags.
+ *
  * @since 7.3.0
  * @access private
  *
  * @param string $document Block markup.
  * @param int[]  $offsets  Byte offsets between two HTML tokens.
- * @return true[]|null Offsets in plain HTML as keys, or null when the HTML can't be parsed.
+ * @return int[]|null Offsets in plain HTML as keys, with the number of SVG and MATH tags
+ *                    before them as values. Null when the HTML can't be parsed.
  */
 function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	$offsets = array_values( array_unique( $offsets ) );
@@ -2316,13 +2320,69 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	}
 	$marked .= substr( $document, $was_at );
 
+	$prefix       = "{$nonce}:";
+	$plain        = array();
+	$context_tags = 0;
+	$needs_tree   = false;
+	$in_noscript  = false;
+	$noscripts    = 0;
+	$closers      = 0;
+
+	/*
+	 * Without SVG, MATH, SELECT, TEMPLATE, or PLAINTEXT, the Tag Processor reads markup
+	 * like a browser does, and it is much faster than building the tree. Browsers run
+	 * scripts, so they read NOSCRIPT as text up to its first closer. The Tag Processor
+	 * reads markup inside NOSCRIPT instead, so leave out everything until its closer.
+	 */
+	$processor = new WP_HTML_Tag_Processor( $marked );
+	while ( $processor->next_token() ) {
+		$type = $processor->get_token_type();
+		if ( '#tag' === $type ) {
+			switch ( $processor->get_tag() ) {
+				case 'SVG':
+				case 'MATH':
+					++$context_tags;
+					$needs_tree = true;
+					break;
+
+				case 'SELECT':
+				case 'TEMPLATE':
+				case 'PLAINTEXT':
+					$needs_tree = true;
+					break;
+
+				case 'NOSCRIPT':
+					$in_noscript = ! $processor->is_tag_closer();
+					if ( $in_noscript ) {
+						++$noscripts;
+					} else {
+						++$closers;
+					}
+					break;
+			}
+		} elseif ( '#comment' === $type && ! $in_noscript && str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
+			$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
+			if ( isset( $offsets[ $index ] ) ) {
+				$plain[ $offsets[ $index ] ] = $context_tags;
+			}
+		}
+	}
+
+	// A NOSCRIPT closer hidden in an attribute or a comment ends NOSCRIPT earlier in browsers.
+	if ( $noscripts > 0 && preg_match_all( '#</noscript[\t\n\f\r />]#i', $marked ) !== $closers ) {
+		return null;
+	}
+
+	if ( ! $needs_tree ) {
+		return $plain;
+	}
+
 	$processor = WP_HTML_Processor::create_fragment( $marked );
 	if ( ! $processor ) {
 		return null;
 	}
 
-	$plain  = array();
-	$prefix = "{$nonce}:";
+	$in_tree = array();
 	while ( $processor->next_token() ) {
 		if ( '#comment' !== $processor->get_token_type() || ! str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
 			continue;
@@ -2335,7 +2395,7 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 
 		$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
 		if ( isset( $offsets[ $index ] ) ) {
-			$plain[ $offsets[ $index ] ] = true;
+			$in_tree[ $offsets[ $index ] ] = true;
 		}
 	}
 
@@ -2343,27 +2403,7 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 		return null;
 	}
 
-	return $plain;
-}
-
-/**
- * Checks whether markup ends inside a tag, a comment, or an element like SCRIPT.
- *
- * Markup like that would change how the content after it is read.
- *
- * @since 7.3.0
- * @access private
- *
- * @param string $markup HTML markup.
- * @return bool Whether the markup ends inside a token.
- */
-function wp_block_markup_ends_inside_token( $markup ) {
-	$html = new WP_HTML_Tag_Processor( $markup );
-	while ( $html->next_token() ) {
-		continue;
-	}
-
-	return $html->paused_at_incomplete_token();
+	return array_intersect_key( $plain, $in_tree );
 }
 
 /**
@@ -2385,7 +2425,9 @@ function wp_block_markup_ends_inside_token( $markup ) {
  * are then checked one by one.
  *
  * Each stored block is used only once, so a block cannot be copied to new
- * places. Freeform HTML outside of blocks is always filtered.
+ * places. Freeform HTML outside of blocks is always filtered, and so are blocks
+ * with SVG or MathML, because the markup around them can change what they mean.
+ * Kept markup must be in plain HTML both in the stored post and where it ends up.
  *
  * When anything does not go as expected, the content filtered the usual way
  * is returned.
@@ -2439,8 +2481,14 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	/*
 	 * Only markup that starts and ends in plain HTML in the stored post can be kept.
 	 * Markup inside an element like TEMPLATE or TEXTAREA never ran, and markup that
-	 * leaves an element like SVG open changes what the content after it means.
+	 * leaves an element like SVG open changes what the content after it means. Markup
+	 * with SVG or MathML is not kept either, because the markup around it can change
+	 * where these elements end.
 	 */
+	$is_portable = static function ( $plain, $start, $end ) {
+		return isset( $plain[ $start ], $plain[ $end ] ) && $plain[ $start ] === $plain[ $end ];
+	};
+
 	$offsets = array();
 	foreach ( $trusted as $block ) {
 		$offsets[] = $block['start'];
@@ -2459,13 +2507,13 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	$whole_matches = array();
 	$parts_matches = array();
 	foreach ( $trusted as $index => $block ) {
-		if ( isset( $plain[ $block['start'] ], $plain[ $block['end'] ] ) ) {
+		if ( $is_portable( $plain, $block['start'], $block['end'] ) ) {
 			$whole_matches[ $block['key'] ][] = $index;
 		}
 
 		if ( isset( $block['parts_key'] ) ) {
 			foreach ( $block['parts'] as list( $start, $end ) ) {
-				if ( ! isset( $plain[ $start ], $plain[ $end ] ) ) {
+				if ( ! $is_portable( $plain, $start, $end ) ) {
 					continue 2;
 				}
 			}
@@ -2520,14 +2568,13 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		}
 
 		foreach ( $whole_matches[ $block['key'] ] ?? array() as $index ) {
-			$match  = $trusted[ $index ];
-			$markup = substr( $trusted_content, $match['start'], $match['end'] - $match['start'] );
-			if ( ! $can_use_whole( $match, $used_whole, $used_parts ) || wp_block_markup_ends_inside_token( $markup ) ) {
+			$match = $trusted[ $index ];
+			if ( ! $can_use_whole( $match, $used_whole, $used_parts ) ) {
 				continue;
 			}
 
 			$used_whole[]   = $match;
-			$replacements[] = array( $block['start'], $block['end'], $markup );
+			$replacements[] = array( $block['start'], $block['end'], substr( $trusted_content, $match['start'], $match['end'] - $match['start'] ) );
 			$skip_until     = $block['end'];
 			continue 2;
 		}
@@ -2542,20 +2589,13 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 				continue;
 			}
 
-			$pieces = array();
 			foreach ( $match['parts'] as $i => list( $start, $end ) ) {
-				$markup = substr( $trusted_content, $start, $end - $start );
-				if ( wp_block_markup_ends_inside_token( $markup ) ) {
-					continue 2;
-				}
-
 				list( $raw_start, $raw_end ) = $block['parts'][ $i ];
 
-				$pieces[] = array( $raw_start, $raw_end, $markup );
+				$replacements[] = array( $raw_start, $raw_end, substr( $trusted_content, $start, $end - $start ) );
 			}
 
 			$used_parts[] = $match;
-			array_push( $replacements, ...$pieces );
 			break;
 		}
 	}
@@ -2592,31 +2632,45 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	// Run the same save filters on everything except the kept markup.
 	$filtered_template = wp_unslash( sanitize_post_field( 'post_content', wp_slash( $template ), $post_id, 'db' ) );
 
-	/*
-	 * Each placeholder must come through exactly once, as an HTML comment of its own.
-	 * Inside an attribute value or an element like TEXTAREA it would be read as text,
-	 * and putting the markup back there could change what it means.
-	 */
-	$found = array();
-	$html  = new WP_HTML_Tag_Processor( $filtered_template );
-	while ( $html->next_token() ) {
-		if ( '#comment' !== $html->get_token_type() ) {
-			continue;
+	// Put the kept markup back. Each placeholder must come through exactly once.
+	$positions = array();
+	foreach ( $kept as $placeholder => $markup ) {
+		$at = strpos( $filtered_template, $placeholder );
+		if ( false === $at || false !== strpos( $filtered_template, $placeholder, $at + 1 ) ) {
+			return $filtered_content;
 		}
+		$positions[ $at ] = $placeholder;
+	}
+	ksort( $positions );
 
-		$placeholder = '<!--' . $html->get_modifiable_text() . '-->';
-		if ( isset( $kept[ $placeholder ] ) ) {
-			$found[ $placeholder ] = ( $found[ $placeholder ] ?? 0 ) + 1;
-		}
+	$content = '';
+	$ranges  = array();
+	$was_at  = 0;
+	foreach ( $positions as $at => $placeholder ) {
+		$content .= substr( $filtered_template, $was_at, $at - $was_at );
+		$ranges[] = array( strlen( $content ), strlen( $content ) + strlen( $kept[ $placeholder ] ) );
+		$content .= $kept[ $placeholder ];
+		$was_at   = $at + strlen( $placeholder );
+	}
+	$content .= substr( $filtered_template, $was_at );
+
+	/*
+	 * The kept markup must also be in plain HTML where it ended up. Inside an attribute
+	 * value or an element like TEXTAREA it would be read as text, and inside an element
+	 * like MATH it would be read as other markup.
+	 */
+	$plain = wp_get_offsets_in_plain_html( $content, array_merge( ...$ranges ) );
+	if ( null === $plain ) {
+		return $filtered_content;
 	}
 
-	foreach ( $kept as $placeholder => $markup ) {
-		if ( 1 !== ( $found[ $placeholder ] ?? 0 ) || 1 !== substr_count( $filtered_template, $placeholder ) ) {
+	foreach ( $ranges as list( $start, $end ) ) {
+		if ( ! $is_portable( $plain, $start, $end ) ) {
 			return $filtered_content;
 		}
 	}
 
-	return wp_slash( strtr( $filtered_template, $kept ) );
+	return wp_slash( $content );
 }
 
 /**

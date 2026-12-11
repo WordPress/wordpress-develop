@@ -19,7 +19,6 @@
  * @covers ::wp_preserve_unchanged_blocks
  * @covers ::wp_get_comparable_blocks
  * @covers ::wp_normalize_block_delimiter
- * @covers ::wp_block_markup_ends_inside_token
  * @covers ::wp_get_offsets_in_plain_html
  */
 class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
@@ -112,6 +111,24 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$post_id = $this->create_trusted_post( $stored );
 
 		return $this->update_as( $role, $post_id, array( 'post_content' => $updated ) );
+	}
+
+	/**
+	 * Lists the tags that browsers create from the content.
+	 *
+	 * @param string $content Post content.
+	 * @return string[] Tag names.
+	 */
+	private function get_tags( $content ) {
+		$processor = WP_HTML_Processor::create_fragment( $content );
+		$tags      = array();
+		while ( $processor->next_tag() ) {
+			$tags[] = $processor->get_tag();
+		}
+
+		$this->assertNull( $processor->get_last_error(), 'The HTML Processor should read the content.' );
+
+		return $tags;
 	}
 
 	/**
@@ -506,10 +523,16 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	 */
 	public static function data_should_filter_block_that_browsers_did_not_run() {
 		return array(
-			'inside TEXTAREA'     => array( '<textarea>', '</textarea>' ),
-			'inside an attribute' => array( "<div title='", "'></div>" ),
-			'inside TEMPLATE'     => array( '<template>', '</template>' ),
-			'inside NOSCRIPT'     => array( '<noscript>', '</noscript>' ),
+			'inside TEXTAREA'                         => array( '<textarea>', '</textarea>' ),
+			'inside an attribute'                     => array( "<div title='", "'></div>" ),
+			'inside TEMPLATE'                         => array( '<template>', '</template>' ),
+			'inside NOSCRIPT'                         => array( '<noscript>', '</noscript>' ),
+			'inside MathML'                           => array( '<math>', '</math>' ),
+			'after PLAINTEXT'                         => array( '<plaintext>', '' ),
+			// Browsers read NOSCRIPT as text up to its closer, even past the DIV closer.
+			'inside NOSCRIPT that ends late'          => array( '<div><noscript></div>', '</noscript>' ),
+			// Browsers end NOSCRIPT inside the attribute, so the TEXTAREA is real.
+			'after a NOSCRIPT closer in an attribute' => array( '<noscript><p title="</noscript><textarea>"></noscript>', '</textarea>' ),
 		);
 	}
 
@@ -522,13 +545,27 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$svg   = '<!-- wp:html --><svg><!-- /wp:html -->';
 		$saved = $this->save_over( $style . "\n\n" . $svg, $svg . "\n\n" . $style );
 
-		$processor = WP_HTML_Processor::create_fragment( $saved );
-		$tags      = array();
-		while ( $processor->next_tag() ) {
-			$tags[] = $processor->get_tag();
-		}
+		$this->assertNotContains( 'IMG', $this->get_tags( $saved ) );
+	}
 
-		$this->assertNotContains( 'IMG', $tags );
+	/**
+	 * Inside MathML, a STYLE element holds markup instead of CSS. So a block
+	 * must not be kept where the user saving put it inside MathML.
+	 */
+	public function test_should_filter_unchanged_block_moved_into_mathml() {
+		$style = '<!-- wp:html --><style>p::after { content: "<img src=x onerror=alert(1)>"; }</style><!-- /wp:html -->';
+
+		$this->assertNotContains( 'IMG', $this->get_tags( $this->save_over( $style, "<math>{$style}</math>" ) ) );
+	}
+
+	/**
+	 * A closer like DD can end MathML early when the user saving puts the block
+	 * inside a DD element. Then the CDATA section is not text anymore.
+	 */
+	public function test_should_filter_unchanged_block_with_mathml() {
+		$math = '<!-- wp:html --><math></dd><![CDATA[><img src=x onerror=alert(1)>]]></math><!-- /wp:html -->';
+
+		$this->assertNotContains( 'IMG', $this->get_tags( $this->save_over( $math, "<dl><dd>{$math}</dd></dl>" ) ) );
 	}
 
 	/**
