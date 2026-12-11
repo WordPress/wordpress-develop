@@ -832,7 +832,7 @@ class WP_Media_List_Table extends WP_List_Table {
 			}
 
 			if ( $this->is_trash || ! EMPTY_TRASH_DAYS || ! MEDIA_TRASH ) {
-				$show_confirmation = ( ! $this->is_trash && ! MEDIA_TRASH ) ? " onclick='return showNotice.warn();'" : '';
+				$show_confirmation = ( ! $this->is_trash && ! MEDIA_TRASH ) ? ' data-confirm-delete=""' : '';
 
 				$actions['delete'] = sprintf(
 					'<a href="%s" class="submitdelete aria-button-if-js"%s aria-label="%s">%s</a>',

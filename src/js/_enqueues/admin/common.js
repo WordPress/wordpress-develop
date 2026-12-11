@@ -561,6 +561,26 @@ window.showNotice = {
 	}
 };
 
+// Confirm during capture so a parent stopping propagation cannot skip the prompt.
+document.addEventListener( 'click', function( event ) {
+	if ( ! ( event.target instanceof Element ) ) {
+		return;
+	}
+
+	var link = event.target.closest( 'a.submitdelete[data-confirm-delete]' );
+	if ( ! link ) {
+		return;
+	}
+
+	// An empty attribute opts in to the standard permanent deletion warning.
+	var message = link.getAttribute( 'data-confirm-delete' ),
+		confirmed = message ? window.confirm( message ) : window.showNotice.warn();
+
+	if ( ! confirmed ) {
+		event.preventDefault();
+	}
+}, true );
+
 /**
  * Represents the functions for the meta screen options panel.
  *

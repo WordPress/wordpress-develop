@@ -473,7 +473,7 @@ function attachment_submit_meta_box( $post ) {
 				__( 'Move to Trash' )
 			);
 		} else {
-			$show_confirmation = ! MEDIA_TRASH ? " onclick='return showNotice.warn();'" : '';
+			$show_confirmation = ! MEDIA_TRASH ? ' data-confirm-delete=""' : '';
 
 			printf(
 				'<a class="submitdelete deletion"%1$s href="%2$s">%3$s</a>',
@@ -1132,10 +1132,15 @@ function link_submit_meta_box( $link ) {
 	<?php
 	if ( ! empty( $_GET['action'] ) && 'edit' === $_GET['action'] && current_user_can( 'manage_links' ) ) {
 		printf(
-			'<a class="submitdelete deletion" href="%s" onclick="return confirm( \'%s\' );">%s</a>',
+			'<a class="submitdelete deletion" href="%s" data-confirm-delete="%s">%s</a>',
 			wp_nonce_url( "link.php?action=delete&amp;link_id=$link->link_id", 'delete-bookmark_' . $link->link_id ),
-			/* translators: %s: Link name. */
-			esc_js( sprintf( __( "You are about to delete this link '%s'\n  'Cancel' to stop, 'OK' to delete." ), $link->link_name ) ),
+			esc_attr(
+				sprintf(
+					/* translators: %s: Link name. */
+					__( "You are about to delete this link '%s'\n  'Cancel' to stop, 'OK' to delete." ),
+					$link->link_name
+				)
+			),
 			__( 'Delete' )
 		);
 	}
