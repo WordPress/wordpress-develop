@@ -9,7 +9,7 @@
 class Tests_Multisite_wpmuActivateSignup extends WP_UnitTestCase {
 
 	/**
-	 * Signs up a user and captures the URL payload from the after_signup_user action.
+	 * Signs up a user and captures the plain activation key from the after_signup_user action.
 	 *
 	 * @param string $login
 	 * @param string $email
@@ -17,8 +17,8 @@ class Tests_Multisite_wpmuActivateSignup extends WP_UnitTestCase {
 	 */
 	private function signup_user( $login, $email ) {
 		$data     = array( 'key' => null );
-		$listener = static function ( $u, $e, $payload ) use ( &$data ) {
-			$data['key'] = $payload;
+		$listener = static function ( $user, $user_email, $key ) use ( &$data ) {
+			$data['key'] = $key;
 		};
 		add_filter( 'wpmu_signup_user_notification', '__return_false' );
 		add_action( 'after_signup_user', $listener, 10, 3 );
@@ -31,20 +31,20 @@ class Tests_Multisite_wpmuActivateSignup extends WP_UnitTestCase {
 	/**
 	 * @ticket 38474
 	 */
-	public function test_signup_user_stores_hmac_hash() {
+	public function test_signup_user_stores_hashed_key() {
 		global $wpdb;
 
-		$this->signup_user( 'tuser38474a', 'tuser38474a@example.com' );
+		$data = $this->signup_user( 'tuser38474a', 'tuser38474a@example.com' );
 
 		$stored = $wpdb->get_var( "SELECT activation_key FROM $wpdb->signups WHERE user_login = 'tuser38474a'" );
 
-		$this->assertMatchesRegularExpression( '/^[A-Za-z0-9+\/]{43}=$/', $stored, 'Stored activation key must be a 44-char base64-encoded SHA-256 HMAC.' );
+		$this->assertSame( wp_fast_hash( $data['key'] ), $stored );
 	}
 
 	/**
 	 * @ticket 38474
 	 */
-	public function test_activate_signup_succeeds_with_valid_payload() {
+	public function test_activate_signup_succeeds_with_valid_key() {
 		add_filter( 'wpmu_welcome_user_notification', '__return_false' );
 
 		$data   = $this->signup_user( 'tuser38474b', 'tuser38474b@example.com' );
@@ -134,10 +134,70 @@ class Tests_Multisite_wpmuActivateSignup extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 38474
+	 */
+	public function test_activate_signup_rejects_stored_hash_as_key() {
+		global $wpdb;
+
+		add_filter( 'wpmu_welcome_user_notification', '__return_false' );
+
+		$data   = $this->signup_user( 'tuser38474e', 'tuser38474e@example.com' );
+		$stored = $wpdb->get_var( "SELECT activation_key FROM $wpdb->signups WHERE user_login = 'tuser38474e'" );
+
+		$this->assertSame( wp_fast_hash( $data['key'] ), $stored, 'The stored value should be the hash of the key.' );
+
+		$candidates = array(
+			'stored hash'         => $stored,
+			'hash without prefix' => substr( $stored, strlen( '$generic$' ) ),
+		);
+
+		foreach ( $candidates as $label => $candidate ) {
+			$result = wpmu_activate_signup( $candidate );
+
+			$this->assertWPError( $result, "Activation should fail with the {$label}." );
+			$this->assertSame( 'invalid_key', $result->get_error_code(), "Activation with the {$label} should return invalid_key." );
+		}
+
+		$active = $wpdb->get_var( "SELECT active FROM $wpdb->signups WHERE user_login = 'tuser38474e'" );
+		$this->assertSame( '0', $active, 'The signup should not be activated by its hash.' );
+
+		$result = wpmu_activate_signup( $data['key'] );
+
+		remove_filter( 'wpmu_welcome_user_notification', '__return_false' );
+
+		$this->assertIsArray( $result, 'The plain key should still activate the signup.' );
+		$this->assertArrayHasKey( 'user_id', $result );
+	}
+
+	/**
+	 * @ticket 38474
+	 */
+	public function test_activate_signup_succeeds_for_old_signup() {
+		global $wpdb;
+
+		add_filter( 'wpmu_welcome_user_notification', '__return_false' );
+
+		$data = $this->signup_user( 'tuser38474f', 'tuser38474f@example.com' );
+
+		$wpdb->update(
+			$wpdb->signups,
+			array( 'registered' => gmdate( 'Y-m-d H:i:s', time() - YEAR_IN_SECONDS ) ),
+			array( 'user_login' => 'tuser38474f' )
+		);
+
+		$result = wpmu_activate_signup( $data['key'] );
+
+		remove_filter( 'wpmu_welcome_user_notification', '__return_false' );
+
+		$this->assertIsArray( $result );
+		$this->assertArrayHasKey( 'user_id', $result );
+	}
+
+	/**
+	 * @ticket 38474
 	 *
 	 * @covers ::wpmu_signup_user_notification
 	 */
-	public function test_signup_user_notification_url_contains_key_payload() {
+	public function test_signup_user_notification_url_contains_key() {
 		$data = $this->signup_user( 'tuser38474g', 'tuser38474g@example.com' );
 
 		$captured = '';
@@ -154,12 +214,11 @@ class Tests_Multisite_wpmuActivateSignup extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Ensure the stored activation key fits within 60 characters to account for sites
-	 * that have not updated their table schema (e.g. those using DO_NOT_UPGRADE_GLOBAL_TABLES).
+	 * The `activation_key` column is `varchar(50)`.
 	 *
 	 * @ticket 38474
 	 */
-	public function test_activation_key_fits_legacy_column_length() {
+	public function test_activation_key_fits_column_length() {
 		global $wpdb;
 
 		$this->signup_user( 'tuser38474h', 'tuser38474h@example.com' );
@@ -167,6 +226,6 @@ class Tests_Multisite_wpmuActivateSignup extends WP_UnitTestCase {
 		$stored = $wpdb->get_var( "SELECT activation_key FROM $wpdb->signups WHERE user_login = 'tuser38474h'" );
 
 		$this->assertNotNull( $stored );
-		$this->assertLessThanOrEqual( 60, strlen( $stored ), 'Stored activation key must be no longer than 60 characters for legacy schema compatibility.' );
+		$this->assertLessThanOrEqual( 50, strlen( $stored ) );
 	}
 }

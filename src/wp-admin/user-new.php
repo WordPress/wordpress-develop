@@ -236,12 +236,12 @@ Please click the following link to confirm the invite:
 
 			wp_ensure_editable_role( $_REQUEST['role'] );
 
-			// Capture the activation payload from the action so we can activate immediately if noconfirmation is set.
-			$activation_payload = null;
-			$capture_payload    = static function ( $u, $e, $payload ) use ( &$activation_payload ) {
-				$activation_payload = $payload;
+			// Only a hash of the key is stored, so capture the plain key in case it's needed for immediate activation.
+			$activation_key = null;
+			$capture_key    = static function ( $user, $user_email, $key ) use ( &$activation_key ) {
+				$activation_key = $key;
 			};
-			add_action( 'after_signup_user', $capture_payload, 10, 3 );
+			add_action( 'after_signup_user', $capture_key, 10, 3 );
 
 			wpmu_signup_user(
 				$new_user_login,
@@ -252,10 +252,10 @@ Please click the following link to confirm the invite:
 				)
 			);
 
-			remove_action( 'after_signup_user', $capture_payload, 10 );
+			remove_action( 'after_signup_user', $capture_key, 10 );
 
 			if ( isset( $_POST['noconfirmation'] ) && current_user_can( 'manage_network_users' ) ) {
-				$new_user = wpmu_activate_signup( $activation_payload );
+				$new_user = wpmu_activate_signup( $activation_key );
 				if ( is_wp_error( $new_user ) ) {
 					$redirect = add_query_arg( array( 'update' => 'addnoconfirmation' ), 'user-new.php' );
 				} elseif ( ! is_user_member_of_blog( $new_user['user_id'] ) ) {

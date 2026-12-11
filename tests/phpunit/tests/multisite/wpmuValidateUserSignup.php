@@ -140,17 +140,17 @@ class Tests_Multisite_wpmuValidateUserSignup extends WP_UnitTestCase {
 		add_filter( 'wpmu_signup_user_notification', '__return_false' );
 		add_filter( 'wpmu_welcome_user_notification', '__return_false' );
 
-		// Capture the activation payload from the action.
-		$payload  = null;
-		$listener = static function ( $u, $e, $key ) use ( &$payload ) {
-			$payload = $key;
+		// Only a hash of the key is stored, so capture the plain key from the action.
+		$activation_key = null;
+		$listener       = static function ( $user, $user_email, $key ) use ( &$activation_key ) {
+			$activation_key = $key;
 		};
 		add_action( 'after_signup_user', $listener, 10, 3 );
 
 		// Signup, activate and delete new user.
 		wpmu_signup_user( 'foo123', 'foo@example.com' );
 		remove_action( 'after_signup_user', $listener, 10 );
-		$user = wpmu_activate_signup( $payload );
+		$user = wpmu_activate_signup( $activation_key );
 		wpmu_delete_user( $user['user_id'] );
 
 		$valid = wpmu_validate_user_signup( 'foo123', 'foo2@example.com' );
