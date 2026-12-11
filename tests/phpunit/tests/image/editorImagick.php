@@ -746,18 +746,19 @@ class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 		$imagick->setImageDepth( 10 );
 		$test_file = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'test10.avif' );
 		$imagick->writeImage( $test_file );
-		$im = new Imagick( $test_file );
-
-		if ( $im->getImageDepth() !== 10 ) {
-			$this->markTestSkipped( 'Imagick is unable to save a 10 bit image.' );
-		}
+		$im          = new Imagick( $test_file );
+		$saved_depth = $im->getImageDepth();
 		$im->destroy();
 		unlink( $test_file );
+
+		if ( 10 !== $saved_depth ) {
+			$this->markTestSkipped( 'Imagick is unable to save a 10 bit image.' );
+		}
 
 		// Test default behavior preserves 10-bit depth.
 		$imagick_image_editor->load();
 		$imagick_image_editor->resize( 100, 50 );
-		$test_file = tempnam( get_temp_dir(), '' ) . 'test1.avif';
+		$test_file = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'test1.avif' );
 		$imagick_image_editor->save( $test_file );
 		$im = new Imagick( $test_file );
 		$this->assertSame( 10, $im->getImageDepth() );
@@ -769,7 +770,7 @@ class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 		$imagick_image_editor = new WP_Image_Editor_Imagick( $file );
 		$imagick_image_editor->load();
 		$imagick_image_editor->resize( 100, 50 );
-		$test_file = tempnam( get_temp_dir(), '' ) . 'test2.avif';
+		$test_file = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'test2.avif' );
 		$imagick_image_editor->save( $test_file );
 		$im = new Imagick( $test_file );
 		$this->assertSame( 8, $im->getImageDepth() );
