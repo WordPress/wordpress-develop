@@ -2127,6 +2127,553 @@ function traverse_and_serialize_blocks( $blocks, $pre_callback = null, $post_cal
 }
 
 /**
+ * Returns a block delimiter the way the block serializer writes it.
+ *
+ * The block editor and the REST API serialize every block again on save, so
+ * the same block can be stored with other bytes, for example `&` in place of
+ * `\u0026` in its attributes. Comparing normalized delimiters lets such blocks
+ * still count as unchanged.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Block_Processor $processor Processor paused on a delimiter.
+ * @param string             $delimiter The delimiter as it appears in the document.
+ * @return string Normalized delimiter, or the given one if its attributes can't be parsed.
+ */
+function wp_normalize_block_delimiter( $processor, $delimiter ) {
+	$name = strip_core_block_namespace( $processor->get_block_type() );
+
+	if ( WP_Block_Processor::CLOSER === $processor->get_delimiter_type() ) {
+		return "<!-- /wp:{$name} -->";
+	}
+
+	$attributes = $processor->allocate_and_return_parsed_attributes();
+	if ( JSON_ERROR_NONE !== $processor->get_last_json_error() ) {
+		return $delimiter;
+	}
+
+	$attributes = empty( $attributes ) ? '' : serialize_block_attributes( $attributes ) . ' ';
+	$void       = WP_Block_Processor::VOID === $processor->get_delimiter_type() ? '/' : '';
+
+	return "<!-- wp:{$name} {$attributes}{$void}-->";
+}
+
+/**
+ * Returns the complete blocks of a document with what is needed to compare them.
+ *
+ * Blocks are sorted by their start, so a block always comes before its inner
+ * blocks. Blocks without a closing delimiter are left out. Each block has:
+ *
+ * - `start`, `end`: Byte offsets of the whole block.
+ * - `key`: The whole block with normalized delimiters.
+ * - `parts`: For blocks with inner blocks only. The byte ranges of the block's
+ *   own markup: its delimiters and the HTML around its inner blocks that is
+ *   not only whitespace.
+ * - `parts_key`: For blocks with inner blocks only. The block's own markup
+ *   with normalized delimiters.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $document Block document.
+ * @return array[] List of blocks.
+ */
+function wp_get_comparable_blocks( $document ) {
+	$processor  = new WP_Block_Processor( $document );
+	$normalized = '';
+	$was_at     = 0;
+	$open       = array();
+	$closed     = array();
+
+	while ( $processor->next_delimiter() ) {
+		$span = $processor->get_span();
+
+		$normalized .= substr( $document, $was_at, $span->start - $was_at );
+		$text        = wp_normalize_block_delimiter( $processor, substr( $document, $span->start, $span->length ) );
+		$delimiter   = array(
+			'start'      => $span->start,
+			'end'        => $span->start + $span->length,
+			'text'       => $text,
+			'normalized' => strlen( $normalized ),
+		);
+		$normalized .= $text;
+		$was_at      = $delimiter['end'];
+
+		switch ( $processor->get_delimiter_type() ) {
+			case WP_Block_Processor::OPENER:
+				$open[] = array(
+					'opener' => $delimiter,
+					'inner'  => array(),
+				);
+				break;
+
+			case WP_Block_Processor::VOID:
+			case WP_Block_Processor::CLOSER:
+				if ( WP_Block_Processor::VOID === $processor->get_delimiter_type() ) {
+					$block = array(
+						'opener' => $delimiter,
+						'closer' => $delimiter,
+						'inner'  => array(),
+					);
+				} elseif ( empty( $open ) ) {
+					// Like the block parser, read everything after a closer without an opener as HTML.
+					break 2;
+				} else {
+					$block           = array_pop( $open );
+					$block['closer'] = $delimiter;
+				}
+
+				$closed[] = $block;
+				if ( ! empty( $open ) ) {
+					// Only the byte range of an inner block is needed later.
+					$parent            = array_pop( $open );
+					$parent['inner'][] = array( $block['opener']['start'], $block['closer']['end'] );
+					$open[]            = $parent;
+				}
+				break;
+		}
+	}
+
+	$normalized .= substr( $document, $was_at );
+
+	$blocks = array();
+	foreach ( $closed as $block ) {
+		$opener = $block['opener'];
+		$closer = $block['closer'];
+		$end    = $closer['normalized'] + strlen( $closer['text'] );
+
+		$item = array(
+			'start' => $opener['start'],
+			'end'   => $closer['end'],
+			'key'   => substr( $normalized, $opener['normalized'], $end - $opener['normalized'] ),
+		);
+
+		if ( ! empty( $block['inner'] ) ) {
+			$parts = array( array( $opener['start'], $opener['end'] ) );
+			$texts = array( $opener['text'] );
+
+			// The HTML before, between, and after the inner blocks.
+			$from = $opener['end'];
+			foreach ( array_merge( $block['inner'], array( null ) ) as $inner ) {
+				$to = null === $inner ? $closer['start'] : $inner[0];
+
+				$html = substr( $document, $from, $to - $from );
+				if ( '' !== trim( $html, " \t\n\r\f" ) ) {
+					$parts[] = array( $from, $to );
+					$texts[] = $html;
+				}
+
+				if ( null !== $inner ) {
+					$from = $inner[1];
+				}
+			}
+
+			$parts[] = array( $closer['start'], $closer['end'] );
+			$texts[] = $closer['text'];
+
+			$item['parts']     = $parts;
+			$item['parts_key'] = wp_json_encode( $texts );
+		}
+
+		$blocks[] = $item;
+	}
+
+	usort(
+		$blocks,
+		static function ( $a, $b ) {
+			return $a['start'] <=> $b['start'];
+		}
+	);
+
+	return $blocks;
+}
+
+/**
+ * Finds which places in a document are in plain HTML.
+ *
+ * Plain HTML is not inside TEMPLATE or NOSCRIPT, where browsers run nothing,
+ * not inside SVG or MathML, where the same markup means something else, and
+ * not inside SELECT, which drops most markup.
+ *
+ * Each place also gets the number of SVG and MATH tags before it. Markup
+ * between two places with the same number has none of these tags.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $document Block markup.
+ * @param int[]  $offsets  Byte offsets between two HTML tokens.
+ * @return int[]|null Offsets in plain HTML as keys, with the number of SVG and MATH tags
+ *                    before them as values. Null when the HTML can't be parsed.
+ */
+function wp_get_offsets_in_plain_html( $document, $offsets ) {
+	$offsets = array_values( array_unique( $offsets ) );
+	sort( $offsets );
+
+	$nonce  = bin2hex( random_bytes( 8 ) );
+	$marked = '';
+	$was_at = 0;
+	foreach ( $offsets as $index => $offset ) {
+		$marked .= substr( $document, $was_at, $offset - $was_at ) . "<!--{$nonce}:{$index}-->";
+		$was_at  = $offset;
+	}
+	$marked .= substr( $document, $was_at );
+
+	$prefix       = "{$nonce}:";
+	$plain        = array();
+	$context_tags = 0;
+	$needs_tree   = false;
+	$in_noscript  = false;
+	$noscripts    = 0;
+	$closers      = 0;
+
+	/*
+	 * Without SVG, MATH, SELECT, TEMPLATE, or PLAINTEXT, the Tag Processor reads markup
+	 * like a browser does, and it is much faster than building the tree. Browsers run
+	 * scripts, so they read NOSCRIPT as text up to its first closer. The Tag Processor
+	 * reads markup inside NOSCRIPT instead, so leave out everything until its closer.
+	 */
+	$processor = new WP_HTML_Tag_Processor( $marked );
+	while ( $processor->next_token() ) {
+		$type = $processor->get_token_type();
+		if ( '#tag' === $type ) {
+			switch ( $processor->get_tag() ) {
+				case 'SVG':
+				case 'MATH':
+					++$context_tags;
+					$needs_tree = true;
+					break;
+
+				case 'SELECT':
+				case 'TEMPLATE':
+				case 'PLAINTEXT':
+					$needs_tree = true;
+					break;
+
+				case 'NOSCRIPT':
+					$in_noscript = ! $processor->is_tag_closer();
+					if ( $in_noscript ) {
+						++$noscripts;
+					} else {
+						++$closers;
+					}
+					break;
+			}
+		} elseif ( '#comment' === $type && ! $in_noscript && str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
+			$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
+			if ( isset( $offsets[ $index ] ) ) {
+				$plain[ $offsets[ $index ] ] = $context_tags;
+			}
+		}
+	}
+
+	// A NOSCRIPT closer hidden in an attribute or a comment ends NOSCRIPT earlier in browsers.
+	if ( $noscripts > 0 && preg_match_all( '#</noscript[\t\n\f\r />]#i', $marked ) !== $closers ) {
+		return null;
+	}
+
+	if ( ! $needs_tree ) {
+		return $plain;
+	}
+
+	$processor = WP_HTML_Processor::create_fragment( $marked );
+	if ( ! $processor ) {
+		return null;
+	}
+
+	$in_tree = array();
+	while ( $processor->next_token() ) {
+		if ( '#comment' !== $processor->get_token_type() || ! str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
+			continue;
+		}
+
+		$crumbs = array_map( 'strtoupper', $processor->get_breadcrumbs() );
+		if ( array_intersect( array( 'TEMPLATE', 'NOSCRIPT', 'SVG', 'MATH', 'SELECT' ), $crumbs ) ) {
+			continue;
+		}
+
+		$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
+		if ( isset( $offsets[ $index ] ) ) {
+			$in_tree[ $offsets[ $index ] ] = true;
+		}
+	}
+
+	if ( null !== $processor->get_last_error() ) {
+		return null;
+	}
+
+	return array_intersect_key( $plain, $in_tree );
+}
+
+/**
+ * Keeps blocks that a save did not change.
+ *
+ * Content filters such as KSES run on the whole post content. Without this,
+ * when a user without the `unfiltered_html` capability updates a post, the
+ * filters also remove markup from blocks that a more trusted user added,
+ * even when the user saving never touched them.
+ *
+ * This compares the submitted content with content that was already accepted,
+ * usually the stored post. Every block that matches a stored block is set aside,
+ * and the content filters run again on everything else. Then the stored blocks
+ * are put back. Blocks match when they are the same byte for byte, apart from
+ * how their delimiters are serialized.
+ *
+ * When a block changed only inside its inner blocks, its own markup is kept
+ * too: its delimiters and the HTML around its inner blocks. The inner blocks
+ * are then checked one by one.
+ *
+ * Each stored block is used only once, so a block cannot be copied to new
+ * places. Freeform HTML outside of blocks is always filtered, and so are blocks
+ * with SVG or MathML, because the markup around them can change what they mean.
+ * Kept markup must be in plain HTML both in the stored post and where it ends up.
+ *
+ * When anything does not go as expected, the content filtered the usual way
+ * is returned.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string   $filtered_content Post content after the save filters ran. Slashed.
+ * @param string   $raw_content      Post content as submitted, before the save filters ran. Slashed.
+ * @param string   $trusted_content  Post content that was already accepted, usually the stored post. Unslashed.
+ * @param int      $post_id          Post ID, passed to the save filters.
+ * @return string Post content with unchanged blocks kept. Slashed.
+ */
+function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted_content, $post_id ) {
+	// Only content filters that remove markup for less trusted users need this.
+	if (
+		! has_filter( 'content_save_pre', 'wp_filter_post_kses' ) &&
+		! has_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks' )
+	) {
+		return $filtered_content;
+	}
+
+	if ( ! is_string( $raw_content ) || ! is_string( $filtered_content ) || ! is_string( $trusted_content ) ) {
+		return $filtered_content;
+	}
+
+	$raw = wp_unslash( $raw_content );
+	if ( ! has_blocks( $raw ) || ! has_blocks( $trusted_content ) || wp_unslash( $filtered_content ) === $raw ) {
+		return $filtered_content;
+	}
+
+	/**
+	 * Filters whether to keep blocks that a save did not change.
+	 *
+	 * Return false to filter the whole post content again on every save. For
+	 * example, a site that defines `DISALLOW_UNFILTERED_HTML` can use this, so
+	 * that markup added before that is removed the next time a post is saved.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $preserve Whether to keep blocks that the save did not change. Default true.
+	 * @param int  $post_id  ID of the post being saved, or 0 for a new revision.
+	 */
+	if ( ! apply_filters( 'wp_should_preserve_unchanged_blocks', true, $post_id ) ) {
+		return $filtered_content;
+	}
+
+	// Index the complete blocks of the trusted content, and their own markup.
+	$trusted = wp_get_comparable_blocks( $trusted_content );
+
+	/*
+	 * Only markup that starts and ends in plain HTML in the stored post can be kept.
+	 * Markup inside an element like TEMPLATE or TEXTAREA never ran, and markup that
+	 * leaves an element like SVG open changes what the content after it means. Markup
+	 * with SVG or MathML is not kept either, because the markup around it can change
+	 * where these elements end.
+	 */
+	$is_portable = static function ( $plain, $start, $end ) {
+		return isset( $plain[ $start ], $plain[ $end ] ) && $plain[ $start ] === $plain[ $end ];
+	};
+
+	$offsets = array();
+	foreach ( $trusted as $block ) {
+		$offsets[] = $block['start'];
+		$offsets[] = $block['end'];
+		foreach ( $block['parts'] ?? array() as list( $start, $end ) ) {
+			$offsets[] = $start;
+			$offsets[] = $end;
+		}
+	}
+
+	$plain = wp_get_offsets_in_plain_html( $trusted_content, $offsets );
+	if ( null === $plain ) {
+		return $filtered_content;
+	}
+
+	$whole_matches = array();
+	$parts_matches = array();
+	foreach ( $trusted as $index => $block ) {
+		if ( $is_portable( $plain, $block['start'], $block['end'] ) ) {
+			$whole_matches[ $block['key'] ][] = $index;
+		}
+
+		if ( isset( $block['parts_key'] ) ) {
+			foreach ( $block['parts'] as list( $start, $end ) ) {
+				if ( ! $is_portable( $plain, $start, $end ) ) {
+					continue 2;
+				}
+			}
+			$parts_matches[ $block['parts_key'] ][] = $index;
+		}
+	}
+
+	/*
+	 * Use each stored block once. A whole block can't be used again, nor can
+	 * anything inside it or around it. The own markup of a block can be used
+	 * once, as long as no block around it was used whole.
+	 */
+	$used_whole = array();
+	$used_parts = array();
+
+	$can_use_whole = static function ( $block, $used_whole, $used_parts ) {
+		foreach ( $used_whole as $used ) {
+			if ( $block['start'] < $used['end'] && $used['start'] < $block['end'] ) {
+				return false;
+			}
+		}
+		foreach ( $used_parts as $used ) {
+			if ( $block['start'] <= $used['start'] && $used['end'] <= $block['end'] ) {
+				return false;
+			}
+		}
+		return true;
+	};
+
+	$can_use_parts = static function ( $block, $used_whole, $used_parts ) {
+		foreach ( $used_whole as $used ) {
+			if ( $used['start'] <= $block['start'] && $block['end'] <= $used['end'] ) {
+				return false;
+			}
+		}
+		foreach ( $used_parts as $used ) {
+			if ( $used['start'] === $block['start'] ) {
+				return false;
+			}
+		}
+		return true;
+	};
+
+	// Byte ranges in the submitted content, and the trusted markup to put there.
+	$replacements = array();
+	$skip_until   = -1;
+
+	// Blocks come before their inner blocks, so the largest unchanged block wins.
+	foreach ( wp_get_comparable_blocks( $raw ) as $block ) {
+		if ( $block['start'] < $skip_until ) {
+			continue;
+		}
+
+		foreach ( $whole_matches[ $block['key'] ] ?? array() as $index ) {
+			$match = $trusted[ $index ];
+			if ( ! $can_use_whole( $match, $used_whole, $used_parts ) ) {
+				continue;
+			}
+
+			$used_whole[]   = $match;
+			$replacements[] = array( $block['start'], $block['end'], substr( $trusted_content, $match['start'], $match['end'] - $match['start'] ) );
+			$skip_until     = $block['end'];
+			continue 2;
+		}
+
+		if ( ! isset( $block['parts_key'] ) ) {
+			continue;
+		}
+
+		foreach ( $parts_matches[ $block['parts_key'] ] ?? array() as $index ) {
+			$match = $trusted[ $index ];
+			if ( ! $can_use_parts( $match, $used_whole, $used_parts ) ) {
+				continue;
+			}
+
+			foreach ( $match['parts'] as $i => list( $start, $end ) ) {
+				list( $raw_start, $raw_end ) = $block['parts'][ $i ];
+
+				$replacements[] = array( $raw_start, $raw_end, substr( $trusted_content, $start, $end - $start ) );
+			}
+
+			$used_parts[] = $match;
+			break;
+		}
+	}
+
+	if ( empty( $replacements ) ) {
+		return $filtered_content;
+	}
+
+	usort(
+		$replacements,
+		static function ( $a, $b ) {
+			return $a[0] <=> $b[0];
+		}
+	);
+
+	$nonce = bin2hex( random_bytes( 8 ) );
+	if ( str_contains( $raw, $nonce ) ) {
+		return $filtered_content;
+	}
+	$namespace = "wp-unchanged-{$nonce}";
+
+	$kept     = array();
+	$template = '';
+	$was_at   = 0;
+	foreach ( $replacements as list( $start, $end, $markup ) ) {
+		$placeholder          = "<!-- wp:{$namespace}/b" . count( $kept ) . ' /-->';
+		$kept[ $placeholder ] = $markup;
+
+		$template .= substr( $raw, $was_at, $start - $was_at ) . $placeholder;
+		$was_at    = $end;
+	}
+	$template .= substr( $raw, $was_at );
+
+	// Run the same save filters on everything except the kept markup.
+	$filtered_template = wp_unslash( sanitize_post_field( 'post_content', wp_slash( $template ), $post_id, 'db' ) );
+
+	// Put the kept markup back. Each placeholder must come through exactly once.
+	$positions = array();
+	foreach ( $kept as $placeholder => $markup ) {
+		$at = strpos( $filtered_template, $placeholder );
+		if ( false === $at || false !== strpos( $filtered_template, $placeholder, $at + 1 ) ) {
+			return $filtered_content;
+		}
+		$positions[ $at ] = $placeholder;
+	}
+	ksort( $positions );
+
+	$content = '';
+	$ranges  = array();
+	$was_at  = 0;
+	foreach ( $positions as $at => $placeholder ) {
+		$content .= substr( $filtered_template, $was_at, $at - $was_at );
+		$ranges[] = array( strlen( $content ), strlen( $content ) + strlen( $kept[ $placeholder ] ) );
+		$content .= $kept[ $placeholder ];
+		$was_at   = $at + strlen( $placeholder );
+	}
+	$content .= substr( $filtered_template, $was_at );
+
+	/*
+	 * The kept markup must also be in plain HTML where it ended up. Inside an attribute
+	 * value or an element like TEXTAREA it would be read as text, and inside an element
+	 * like MATH it would be read as other markup.
+	 */
+	$plain = wp_get_offsets_in_plain_html( $content, array_merge( ...$ranges ) );
+	if ( null === $plain ) {
+		return $filtered_content;
+	}
+
+	foreach ( $ranges as list( $start, $end ) ) {
+		if ( ! $is_portable( $plain, $start, $end ) ) {
+			return $filtered_content;
+		}
+	}
+
+	return wp_slash( $content );
+}
+
+/**
  * Filters and sanitizes block content to remove non-allowable HTML
  * from parsed block attribute values.
  *
