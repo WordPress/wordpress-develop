@@ -381,11 +381,9 @@ final class WP_Abilities_Terms {
 		$args['offset'] = ( $page - 1 ) * $per_page;
 
 		/*
-		 * Core reads every matching term without a LIMIT for a hierarchical query, and pages it
-		 * afterwards. With empty terms of a hierarchical taxonomy hidden, the list is read without
-		 * paging below anyway, and the query arguments of the taxonomy decide whether an empty term
-		 * with a descendant in use is listed. Any other query only needs it to page a parent query,
-		 * which never gets a LIMIT, so it is limited otherwise.
+		 * The full list is read only when hiding the empty terms of a hierarchical taxonomy, to
+		 * keep an empty term with a used descendant. A parent query is never limited in SQL, so it
+		 * is marked hierarchical to be paged after the read. Every other query is limited in SQL.
 		 */
 		$hierarchical_pass    = ! $post && $taxonomy_object->hierarchical && ! empty( $args['hide_empty'] );
 		$args['hierarchical'] = $hierarchical_pass ? ( $args['hierarchical'] ?? true ) : isset( $args['parent'] );
