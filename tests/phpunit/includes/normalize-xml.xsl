@@ -37,7 +37,7 @@
 	<xsl:strip-space elements='*' />
 
 	<!--
-		Noramlize elements by not relying on the prefix used in the input document
+		Normalize elements by not relying on the prefix used in the input document
 		and ordering attributes first by namespace-uri and then by local-name.
 	  -->
 	<xsl:template match='*' priority='10'>
@@ -52,7 +52,7 @@
 	</xsl:template>
 
 	<!--
-		Noramlize attributes by not relying on the prefix used in the input document.
+		Normalize attributes by not relying on the prefix used in the input document.
 	  -->
 	<xsl:template match='@*'>
 		<xsl:attribute name='{local-name()}' namespace='{namespace-uri()}'>

@@ -142,10 +142,10 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 			self::delete_user( $author );
 		}
 
-		_unregister_post_type( 'r_true_p_true' );
-		_unregister_post_type( 'r_true_p_false' );
-		_unregister_post_type( 'r_false_p_true' );
-		_unregister_post_type( 'r_false_p_false' );
+		unregister_post_type( 'r_true_p_true' );
+		unregister_post_type( 'r_true_p_false' );
+		unregister_post_type( 'r_false_p_true' );
+		unregister_post_type( 'r_false_p_false' );
 
 		if ( is_multisite() ) {
 			wp_delete_site( self::$site );
@@ -481,6 +481,55 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertStringContainsString( '<' . $prev_link . '>; rel="prev"', $headers['Link'] );
 	}
 
+	/**
+	 * @ticket 66994
+	 *
+	 * @dataProvider data_get_items_page_too_large_for_an_integer_offset
+	 *
+	 * @param int|string $page Page number.
+	 */
+	public function test_get_items_page_too_large_for_an_integer_offset( $page ) {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', 1 );
+		$first_page = rest_get_server()->dispatch( $request )->get_headers();
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', $page );
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data(), 'A page beyond the last one should have no users.' );
+		$this->assertSame( $first_page['X-WP-Total'], $headers['X-WP-Total'] );
+		$this->assertSame( $first_page['X-WP-TotalPages'], $headers['X-WP-TotalPages'] );
+
+		$prev_link = add_query_arg(
+			array(
+				'per_page' => 2,
+				'page'     => $headers['X-WP-TotalPages'],
+			),
+			rest_url( 'wp/v2/users' )
+		);
+		$this->assertSame( '<' . $prev_link . '>; rel="prev"', $headers['Link'], 'The only link should be to the last page.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_get_items_page_too_large_for_an_integer_offset() {
+		return array(
+			'a page whose offset is just too large' => array( intdiv( PHP_INT_MAX, 2 ) + 2 ),
+			'the largest page number'               => array( PHP_INT_MAX ),
+			'a longer numeric string'               => array( '99999999999999999999999' ),
+		);
+	}
+
 	public function test_get_items_orderby_name() {
 		wp_set_current_user( self::$user );
 
@@ -656,8 +705,8 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	public function test_get_items_include_query() {
 		wp_set_current_user( self::$user );
 
-		$id1 = self::factory()->user->create();
-		$id2 = self::factory()->user->create();
+		$id1 = self::$author;
+		$id2 = self::$subscriber;
 
 		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
 
@@ -691,8 +740,8 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	public function test_get_items_exclude_query() {
 		wp_set_current_user( self::$user );
 
-		$id1 = self::factory()->user->create();
-		$id2 = self::factory()->user->create();
+		$id1 = self::$subscriber;
+		$id2 = self::$author;
 
 		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
 		$request->set_param( 'per_page', self::$per_page ); // There are >10 users at this point.
@@ -1089,7 +1138,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_get_item() {
-		$user_id = self::factory()->user->create();
+		$user_id = self::$subscriber;
 
 		wp_set_current_user( self::$user );
 
@@ -1242,11 +1291,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_get_item_published_author_post() {
-		$author_id = self::factory()->user->create(
-			array(
-				'role' => 'author',
-			)
-		);
+		$author_id = self::$author;
 
 		$post_id = self::factory()->post->create(
 			array(
@@ -1262,11 +1307,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_get_item_published_author_pages() {
-		$author_id = self::factory()->user->create(
-			array(
-				'role' => 'author',
-			)
-		);
+		$author_id = self::$author;
 
 		wp_set_current_user( 0 );
 
@@ -1286,7 +1327,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_get_user_with_edit_context() {
-		$user_id = self::factory()->user->create();
+		$user_id = self::$subscriber;
 
 		$this->allow_user_to_manage_multisite();
 
@@ -1297,11 +1338,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_get_item_published_author_wrong_context() {
-		$author_id = self::factory()->user->create(
-			array(
-				'role' => 'author',
-			)
-		);
+		$author_id = self::$author;
 
 		$post_id = self::factory()->post->create(
 			array(
@@ -1777,7 +1814,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/users/' . $user2 );
 		$request->set_param( 'email', 'testjson@example.com' );
 		$response = rest_get_server()->dispatch( $request );
-		$this->assertInstanceOf( 'WP_Error', $response->as_error() );
+		$this->assertWPError( $response->as_error() );
 		$this->assertSame( 'rest_user_invalid_email', $response->as_error()->get_error_code() );
 	}
 
@@ -1835,7 +1872,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/users/' . $user1 );
 		$request->set_param( 'locale', 'klingon' );
 		$response = rest_get_server()->dispatch( $request );
-		$this->assertInstanceOf( 'WP_Error', $response->as_error() );
+		$this->assertWPError( $response->as_error() );
 		$this->assertSame( 'rest_invalid_param', $response->as_error()->get_error_code() );
 	}
 
@@ -1908,7 +1945,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/users/' . $user2 );
 		$request->set_param( 'username', 'test_json_user' );
 		$response = rest_get_server()->dispatch( $request );
-		$this->assertInstanceOf( 'WP_Error', $response->as_error() );
+		$this->assertWPError( $response->as_error() );
 		$this->assertSame( 'rest_user_invalid_argument', $response->as_error()->get_error_code() );
 	}
 
@@ -1933,7 +1970,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/users/' . $user2 );
 		$request->set_param( 'slug', 'test_json_user' );
 		$response = rest_get_server()->dispatch( $request );
-		$this->assertInstanceOf( 'WP_Error', $response->as_error() );
+		$this->assertWPError( $response->as_error() );
 		$this->assertSame( 'rest_user_invalid_slug', $response->as_error()->get_error_code() );
 	}
 
@@ -2183,11 +2220,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	 * @ticket 40263
 	 */
 	public function test_update_item_only_roles_as_editor() {
-		$user_id = self::factory()->user->create(
-			array(
-				'role' => 'author',
-			)
-		);
+		$user_id = self::$author;
 
 		wp_set_current_user( self::$editor );
 
@@ -2388,7 +2421,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 					'first_name'  => 'div strong',
 					'last_name'   => 'div strong',
 					'url'         => 'http://divdiv/div%20strongstrong/strong%20scriptoh%20noes/script',
-					'description' => 'div <strong>strong</strong> oh noes',
+					'description' => 'div <strong>strong</strong> ',
 					'nickname'    => 'div strong',
 					'password'    => '<div>div</div> <strong>strong</strong> <script>oh noes</script>',
 				)
@@ -2411,7 +2444,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 					'first_name'  => 'div strong',
 					'last_name'   => 'div strong',
 					'url'         => 'http://divdiv/div%20strongstrong/strong%20scriptoh%20noes/script',
-					'description' => 'div <strong>strong</strong> oh noes',
+					'description' => 'div <strong>strong</strong> ',
 					'nickname'    => 'div strong',
 					'password'    => '<div>div</div> <strong>strong</strong> <script>oh noes</script>',
 				)
@@ -2470,7 +2503,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 				'first_name'  => 'div strong',
 				'last_name'   => 'div strong',
 				'url'         => 'http://divdiv/div%20strongstrong/strong%20scriptoh%20noes/script',
-				'description' => 'div <strong>strong</strong> oh noes',
+				'description' => 'div <strong>strong</strong> ',
 				'nickname'    => 'div strong',
 				'password'    => '<div>div</div> <strong>strong</strong> <script>oh noes</script>',
 			)
@@ -2595,7 +2628,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_delete_user_without_permission() {
-		$user_id = self::factory()->user->create();
+		$user_id = self::$subscriber;
 
 		$this->allow_user_to_manage_multisite();
 
@@ -3129,7 +3162,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertSame( $expected, $meta[ $meta_key ] );
 	}
 
-	public function data_get_default_data() {
+	public static function data_get_default_data() {
 		return array(
 			array(
 				array(
@@ -3316,7 +3349,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	 * @param string $path The path to test.
 	 */
 	public function test_head_request_with_specified_fields_returns_success_response( $path ) {
-		$user_id = self::factory()->user->create();
+		$user_id = self::$subscriber;
 		wp_set_current_user( self::$user );
 
 		$request = new WP_REST_Request( 'HEAD', sprintf( $path, $user_id ) );

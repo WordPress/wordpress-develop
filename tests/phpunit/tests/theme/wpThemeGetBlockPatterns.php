@@ -74,7 +74,7 @@ class Tests_Theme_WPThemeGetBlockPatterns extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test helper to access the private cache_hash propery of a theme.
+	 * Test helper to access the private cache_hash property of a theme.
 	 *
 	 * @param WP_Theme $wp_theme A WP_Theme object.
 	 * @return array|false Returns an array of patterns if cache is found, otherwise false.
@@ -182,7 +182,7 @@ class Tests_Theme_WPThemeGetBlockPatterns extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public function data_get_block_patterns() {
+	public static function data_get_block_patterns() {
 		return array(
 			array(
 				'theme'    => 'block-theme',

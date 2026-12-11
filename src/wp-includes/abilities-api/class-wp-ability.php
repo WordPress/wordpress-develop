@@ -56,6 +56,12 @@ class WP_Ability {
 		 * on its environment.
 		 */
 		'idempotent'  => null,
+		/*
+		 * If true, the ability may interact with systems outside of the site, such as remote HTTP services
+		 * or email recipients.
+		 * If false, the ability only interacts with the site itself.
+		 */
+		'open_world'  => null,
 	);
 
 	/**
@@ -124,6 +130,14 @@ class WP_Ability {
 	protected $permission_callback;
 
 	/**
+	 * The optional capabilities the current user must have to run the ability.
+	 *
+	 * @since 7.2.0
+	 * @var list<string>
+	 */
+	protected $required_capabilities = array();
+
+	/**
 	 * The optional ability metadata.
 	 *
 	 * @since 6.9.0
@@ -140,6 +154,8 @@ class WP_Ability {
 	 *
 	 * @since 6.9.0
 	 * @since 7.1.0 Added the `public` meta argument.
+	 * @since 7.2.0 Added the `required_capabilities` argument.
+	 * @since 7.3.0 Added the `open_world` annotation.
 	 *
 	 * @see wp_register_ability()
 	 *
@@ -154,6 +170,10 @@ class WP_Ability {
 	 *                                                       Receives optional mixed input and returns mixed result or WP_Error.
 	 *     @type callable             $permission_callback   A callback function to check permissions before execution.
 	 *                                                       Receives optional mixed input and returns bool or WP_Error.
+	 *                                                       Required unless `$required_capabilities` lists at least one capability.
+	 *     @type list<string>         $required_capabilities Optional. Minimum capabilities required for every execution of the
+	 *                                                       ability, regardless of input. They are checked before
+	 *                                                       `$permission_callback`, which handles input-dependent requirements.
 	 *     @type array<string, mixed> $input_schema          Optional. JSON Schema definition for the ability's input.
 	 *     @type array<string, mixed> $output_schema         Optional. JSON Schema definition for the ability's output.
 	 *     @type array<string, mixed> $meta                  {
@@ -168,6 +188,9 @@ class WP_Ability {
 	 *                                          If false, the ability performs only additive updates.
 	 *             @type bool|null $idempotent  Optional. If true, calling the ability repeatedly with the same arguments
 	 *                                          will have no additional effect on its environment.
+	 *             @type bool|null $open_world  Optional. If true, the ability may interact with systems outside of the site,
+	 *                                          such as remote HTTP services or email recipients. If false, the ability
+	 *                                          only interacts with the site itself.
 	 *         }
 	 *         @type bool                     $public       Optional. Whether the ability is meant to be available
 	 *                                                      to clients such as the REST API, MCP, or AI agents.
@@ -211,6 +234,8 @@ class WP_Ability {
 	 *
 	 * @since 6.9.0
 	 * @since 7.1.0 Added the `public` meta argument.
+	 * @since 7.2.0 Added the `required_capabilities` argument.
+	 * @since 7.3.0 Added the `open_world` annotation.
 	 *
 	 * @see WP_Abilities_Registry::register()
 	 *
@@ -224,6 +249,10 @@ class WP_Ability {
 	 *                                                       Receives optional mixed input and returns mixed result or WP_Error.
 	 *     @type callable             $permission_callback   A callback function to check permissions before execution.
 	 *                                                       Receives optional mixed input and returns bool or WP_Error.
+	 *                                                       Required unless `$required_capabilities` lists at least one capability.
+	 *     @type list<string>         $required_capabilities Optional. Minimum capabilities required for every execution of the
+	 *                                                       ability, regardless of input. They are checked before
+	 *                                                       `$permission_callback`, which handles input-dependent requirements.
 	 *     @type array<string, mixed> $input_schema          Optional. JSON Schema definition for the ability's input. Required if ability accepts an input.
 	 *     @type array<string, mixed> $output_schema         Optional. JSON Schema definition for the ability's output.
 	 *     @type array<string, mixed> $meta                  {
@@ -238,6 +267,9 @@ class WP_Ability {
 	 *                                          If false, the ability performs only additive updates.
 	 *             @type bool|null $idempotent  Optional. If true, calling the ability repeatedly with the same arguments
 	 *                                          will have no additional effect on its environment.
+	 *             @type bool|null $open_world  Optional. If true, the ability may interact with systems outside of the site,
+	 *                                          such as remote HTTP services or email recipients. If false, the ability
+	 *                                          only interacts with the site itself.
 	 *         }
 	 *         @type bool                     $public       Optional. Whether the ability is meant to be available
 	 *                                                      to clients such as the REST API, MCP, or AI agents.
@@ -257,6 +289,10 @@ class WP_Ability {
 	 *                                                       Receives optional mixed input and returns mixed result or WP_Error.
 	 *     @type callable             $permission_callback   A callback function to check permissions before execution.
 	 *                                                       Receives optional mixed input and returns bool or WP_Error.
+	 *                                                       Required unless `$required_capabilities` lists at least one capability.
+	 *     @type list<string>         $required_capabilities Optional. Minimum capabilities required for every execution of the
+	 *                                                       ability, regardless of input. They are checked before
+	 *                                                       `$permission_callback`, which handles input-dependent requirements.
 	 *     @type array<string, mixed> $input_schema          Optional. JSON Schema definition for the ability's input.
 	 *     @type array<string, mixed> $output_schema         Optional. JSON Schema definition for the ability's output.
 	 *     @type array<string, mixed> $meta                  {
@@ -271,6 +307,9 @@ class WP_Ability {
 	 *                                          If false, the ability performs only additive updates.
 	 *             @type bool|null $idempotent  If true, calling the ability repeatedly with the same arguments
 	 *                                          will have no additional effect on its environment.
+	 *             @type bool|null $open_world  If true, the ability may interact with systems outside of the site,
+	 *                                          such as remote HTTP services or email recipients. If false, the ability
+	 *                                          only interacts with the site itself.
 	 *         }
 	 *         @type bool                     $public       Whether the ability is meant to be available to clients
 	 *                                                      such as the REST API, MCP, or AI agents. Defaults to
@@ -307,11 +346,28 @@ class WP_Ability {
 			);
 		}
 
-		// If we are not overriding `ability_class` parameter during instantiation, then we need to validate the permission_callback.
-		if ( get_class( $this ) === self::class && ( empty( $args['permission_callback'] ) || ! is_callable( $args['permission_callback'] ) ) ) {
+		if ( isset( $args['required_capabilities'] ) && ! self::is_valid_capability_list( $args['required_capabilities'] ) ) {
 			throw new InvalidArgumentException(
-				__( 'The ability properties must provide a valid `permission_callback` function.' )
+				__( 'The ability properties should provide a valid `required_capabilities` list of non-empty strings.' )
 			);
+		}
+
+		/*
+		 * Validate the permission_callback, unless a custom `ability_class` is used.
+		 * It can be left out when the ability declares required capabilities.
+		 */
+		if ( get_class( $this ) === self::class ) {
+			if ( isset( $args['permission_callback'] ) ) {
+				if ( ! is_callable( $args['permission_callback'] ) ) {
+					throw new InvalidArgumentException(
+						__( 'The ability properties must provide a valid `permission_callback` function.' )
+					);
+				}
+			} elseif ( empty( $args['required_capabilities'] ) ) {
+				throw new InvalidArgumentException(
+					__( 'The ability properties must provide a valid `permission_callback` function or a non-empty `required_capabilities` list.' )
+				);
+			}
 		}
 
 		// Optional args only need to be of the correct type if they are present.
@@ -350,6 +406,8 @@ class WP_Ability {
 				__( 'The ability meta should provide a valid `public` boolean.' )
 			);
 		}
+
+		$args['required_capabilities'] ??= array();
 
 		// Set defaults for optional meta.
 		$args['meta'] = wp_parse_args(
@@ -454,6 +512,17 @@ class WP_Ability {
 	}
 
 	/**
+	 * Retrieves the capabilities the current user must have to run the ability.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @return list<string> The required capabilities. Empty when the ability declares none.
+	 */
+	public function get_required_capabilities(): array {
+		return $this->required_capabilities;
+	}
+
+	/**
 	 * Retrieves a specific metadata item for the ability.
 	 *
 	 * @since 6.9.0
@@ -470,14 +539,16 @@ class WP_Ability {
 	 * Normalizes the input for the ability, applying the default value from the input schema when needed.
 	 *
 	 * When no input is provided and the input schema is defined with a top-level `default` key, this method returns
-	 * the value of that key. If the input schema does not define a `default`, or if the input schema is empty,
-	 * this method returns null. If input is provided, it is returned as-is.
+	 * the value of that key. If the input schema does not define a `default`, and its type is `object` or `array`
+	 * without allowing `null`, this method returns an empty array. Otherwise, including when the input schema is empty,
+	 * it returns null. If input is provided, it is returned as-is.
 	 *
 	 * The {@see 'wp_ability_normalize_input'} filter fires after the built-in default-value handling,
 	 * allowing plugins to transform the result.
 	 *
 	 * @since 6.9.0
 	 * @since 7.1.0 Added the `wp_ability_normalize_input` filter.
+	 * @since 7.3.0 Returns an empty array when no input is provided for an `object` or `array` schema without a default.
 	 *
 	 * @param mixed $input Optional. The raw input provided for the ability. Default `null`.
 	 * @return mixed The normalized input, or a `WP_Error` if a filter returned one.
@@ -487,6 +558,15 @@ class WP_Ability {
 			$input_schema = $this->get_input_schema();
 			if ( array_key_exists( 'default', $input_schema ) ) {
 				$input = $input_schema['default'];
+			} else {
+				/*
+				 * Missing input is valid for an object with only optional properties, or for a list that may be empty.
+				 * Use an empty array for both, unless the schema allows `null`.
+				 */
+				$types = (array) ( $input_schema['type'] ?? array() );
+				if ( ! in_array( 'null', $types, true ) && ( in_array( 'object', $types, true ) || in_array( 'array', $types, true ) ) ) {
+					$input = array();
+				}
 			}
 		}
 
@@ -508,6 +588,76 @@ class WP_Ability {
 		 * @param WP_Ability $ability      The ability instance.
 		 */
 		return apply_filters( 'wp_ability_normalize_input', $input, $this->name, $this );
+	}
+
+	/**
+	 * Sanitizes validated input against the input schema.
+	 *
+	 * Converts values to the types declared in the input schema, and applies schema
+	 * format sanitization, such as stripping tags for `text-field` and sanitizing
+	 * URLs for `uri`, using `rest_sanitize_value_from_schema()`.
+	 *
+	 * The input must be validated first. Sanitizing unvalidated input can remove
+	 * unknown properties or cast invalid values, hiding validation errors.
+	 *
+	 * If sanitization produces an error, including in a nested value, an invalid
+	 * input error is returned to prevent execution with unsanitized values.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @see WP_Ability::prepare_input()
+	 *
+	 * @param mixed $input Validated ability input.
+	 * @return mixed|WP_Error Sanitized input, or `WP_Error` when it cannot be safely sanitized.
+	 */
+	protected function sanitize_input( $input ) {
+		$schema = $this->get_input_schema();
+		if ( null === $input || empty( $schema ) ) {
+			return $input;
+		}
+
+		$sanitized = rest_sanitize_value_from_schema( $input, $schema, 'input' );
+
+		// Values unique before sanitization can collide after casting, even in nested arrays.
+		$error = self::get_input_error( $sanitized );
+		if ( is_wp_error( $error ) ) {
+			return new WP_Error(
+				'ability_invalid_input',
+				sprintf(
+					/* translators: %1$s ability name, %2$s error message. */
+					__( 'Ability "%1$s" has invalid input. Reason: %2$s' ),
+					$this->name,
+					$error->get_error_message()
+				)
+			);
+		}
+
+		return $sanitized;
+	}
+
+	/**
+	 * Retrieves the first WP_Error in a sanitized value.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param mixed $value The value to inspect.
+	 * @return WP_Error|null The first error found, or null if the value contains no errors.
+	 */
+	private static function get_input_error( $value ): ?WP_Error {
+		if ( is_wp_error( $value ) ) {
+			return $value;
+		}
+
+		if ( is_array( $value ) ) {
+			foreach ( $value as $item ) {
+				$error = self::get_input_error( $item );
+				if ( is_wp_error( $error ) ) {
+					return $error;
+				}
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -560,7 +710,11 @@ class WP_Ability {
 		 * override it. If default validation passed, the filter can add additional
 		 * validation checks and return a WP_Error if those checks fail.
 		 *
+		 * During input preparation, this filter runs again with sanitized input if
+		 * sanitization changes the value and completes without an error.
+		 *
 		 * @since 7.1.0
+		 * @since 7.2.0 Also runs with sanitized input when sanitization changes the value.
 		 *
 		 * @param true|WP_Error $is_valid     The validation result from default validation.
 		 * @param mixed         $input        The input data being validated.
@@ -574,6 +728,75 @@ class WP_Ability {
 			return $validity;
 		}
 		return true;
+	}
+
+	/**
+	 * Prepares input for the ability.
+	 *
+	 * Normalizes the input, validates it against the input schema, and then sanitizes
+	 * it. `execute()` passes the result to the permission and execute callbacks.
+	 * Validation runs before sanitization, so sanitization cannot make invalid input
+	 * valid. Changed input is validated again after sanitization, including the
+	 * `wp_ability_validate_input` filter, before it reaches the callbacks.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @see WP_Ability::normalize_input()
+	 * @see WP_Ability::validate_input()
+	 * @see WP_Ability::sanitize_input()
+	 *
+	 * @param mixed $input Optional. The raw input provided for the ability. Default `null`.
+	 * @return mixed|WP_Error The prepared input, or `WP_Error` when any step fails.
+	 */
+	public function prepare_input( $input = null ) {
+		$input = $this->normalize_input( $input );
+		if ( is_wp_error( $input ) ) {
+			return $input;
+		}
+
+		$is_valid = $this->validate_input( $input );
+		if ( is_wp_error( $is_valid ) ) {
+			return $is_valid;
+		}
+
+		$sanitized = $this->sanitize_input( $input );
+		if ( is_wp_error( $sanitized ) ) {
+			return $sanitized;
+		}
+
+		/*
+		 * Sanitization can make valid input invalid, for example by trimming a string
+		 * below its `minLength` or casting an out-of-range number to a different integer.
+		 * Validate changed input again so validation filters also evaluate the value
+		 * callbacks will receive.
+		 */
+		if ( $sanitized !== $input ) {
+			$is_valid = $this->validate_input( $sanitized );
+			if ( is_wp_error( $is_valid ) ) {
+				return $is_valid;
+			}
+		}
+
+		return $sanitized;
+	}
+
+	/**
+	 * Checks whether a value is a list of non-empty capability strings.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param mixed $capabilities The value to check.
+	 * @return bool Whether the value is a valid list of capabilities.
+	 */
+	private static function is_valid_capability_list( $capabilities ): bool {
+		if ( ! is_array( $capabilities ) || ! array_is_list( $capabilities ) ) {
+			return false;
+		}
+
+		return array_all(
+			$capabilities,
+			fn( $capability ) => is_string( $capability ) && '' !== trim( $capability )
+		);
 	}
 
 	/**
@@ -610,45 +833,80 @@ class WP_Ability {
 	/**
 	 * Checks whether the ability has the necessary permissions.
 	 *
-	 * Please note that input is not automatically validated against the input schema.
-	 * Use `validate_input()` method to validate input before calling this method if needed.
+	 * This method does not prepare the input. Use `execute()` to run the full ability
+	 * lifecycle, which prepares the input before calling this method.
 	 *
-	 * The {@see 'wp_ability_permission_result'} filter fires after the registered
-	 * `permission_callback` returns, allowing plugins to override the result.
+	 * When calling this method directly, pass the input returned by `prepare_input()`,
+	 * and stop if it returns a `WP_Error`. Skipping this step means the permission
+	 * callback may receive different input than it does during `execute()`, such as
+	 * a missing schema default or a string instead of an integer.
+	 *
+	 * The checks run in this order:
+	 *
+	 *  1. When the ability declares `required_capabilities`, each one is checked with
+	 *     `current_user_can()`. The check fails right away if one is missing.
+	 *  2. When all capabilities pass and the ability has a `permission_callback`, it runs
+	 *     with the given input.
+	 *
+	 * The {@see 'wp_ability_permission_result'} filter fires on the final result, allowing
+	 * plugins to override it.
 	 *
 	 * @since 6.9.0
 	 * @since 7.1.0 Added the `wp_ability_permission_result` filter.
+	 * @since 7.2.0 Added the `required_capabilities` check.
 	 *
-	 * @see validate_input()
+	 * @see WP_Ability::prepare_input()
+	 * @see WP_Ability::execute()
 	 *
-	 * @param mixed $input Optional. The valid input data for permission checking. Default `null`.
+	 * @param mixed $input Optional. The input prepared by `prepare_input()` for permission checking.
+	 *                     Default `null`.
 	 * @return bool|WP_Error Whether the ability has the necessary permission.
 	 */
 	public function check_permissions( $input = null ) {
-		if ( ! is_callable( $this->permission_callback ) ) {
+		// A permission callback that is set must be callable.
+		$is_invalid_callback = null !== $this->permission_callback && ! is_callable( $this->permission_callback );
+
+		// Without a permission callback, the ability must declare required capabilities.
+		$is_missing_check = null === $this->permission_callback && empty( $this->required_capabilities );
+
+		if ( $is_invalid_callback || $is_missing_check ) {
 			return new WP_Error(
 				'ability_invalid_permission_callback',
 				/* translators: %s ability name. */
-				sprintf( __( 'Ability "%s" does not have a valid permission callback.' ), $this->name )
+				sprintf( __( 'Ability "%s" must provide a valid permission callback, or omit it and declare required capabilities.' ), $this->name )
 			);
 		}
 
-		$permission = $this->invoke_callback( $this->permission_callback, $input );
+		// Both checks must pass. A check that isn't set is skipped.
+		$permission = true;
+		foreach ( $this->required_capabilities as $capability ) {
+			if ( ! current_user_can( $capability ) ) {
+				$permission = false;
+				break;
+			}
+		}
+
+		if ( $permission && null !== $this->permission_callback ) {
+			$permission = $this->invoke_callback( $this->permission_callback, $input );
+		}
 
 		/**
 		 * Filters the result of an ability's permission check.
 		 *
-		 * Fires after the registered `permission_callback` returns. Plugins can use this to layer
-		 * additional authorization rules on top of the ability's own permission logic — for example,
+		 * Fires after the required capabilities check and the `permission_callback`. Plugins can use this
+		 * to layer additional authorization rules on top of the ability's own permission logic — for example,
 		 * multi-factor authorization gates or temporary permission elevation for trusted contexts.
 		 *
-		 * Filters can return `true` to grant, `false` to deny, or a `WP_Error` to deny with a specific
-		 * error code and message. The filter receives whatever the `permission_callback` produced.
-		 * Any other return value is coerced to `false`.
+		 * The filter receives `false` when a required capability is missing. Otherwise, it receives the
+		 * result of `permission_callback`, or `true` when there is none. Filters can return `true` to grant,
+		 * `false` to deny, or a `WP_Error` to deny with a specific error code and message. Any other return
+		 * value is coerced to `false`.
 		 *
 		 * @since 7.1.0
+		 * @since 7.2.0 Also fires with `false` when a required capability is missing.
 		 *
-		 * @param bool|WP_Error $permission   The permission result returned by `permission_callback`.
+		 * @param bool|WP_Error $permission   The result of the required capabilities check and the
+		 *                                    `permission_callback`.
 		 * @param string        $ability_name The name of the ability.
 		 * @param mixed         $input        The input data for the permission check.
 		 * @param WP_Ability    $ability      The ability instance.
@@ -699,22 +957,30 @@ class WP_Ability {
 		 * @param mixed      $result       The result returned by the registered `execute_callback`,
 		 *                                 or a `WP_Error` if execution failed.
 		 * @param string     $ability_name The name of the ability.
-		 * @param mixed      $input        The normalized input data.
+		 * @param mixed      $input        The prepared input data.
 		 * @param WP_Ability $ability      The ability instance.
 		 */
 		return apply_filters( 'wp_ability_execute_result', $result, $this->name, $input, $this );
 	}
 
 	/**
-	 * Validates output data against the output schema.
+	 * Validates output data against the output schema after execution.
 	 *
 	 * @since 6.9.0
 	 * @since 7.1.0 Added the `wp_ability_validate_output` filter.
+	 * @since 7.3.0 Clarifies that execution completed when output validation fails.
 	 *
 	 * @param mixed $output The output data to validate.
 	 * @return true|WP_Error Returns true if valid, or a WP_Error object if validation fails.
 	 */
 	protected function validate_output( $output ) {
+		$annotations = $this->get_meta_item( 'annotations' );
+		$message     = is_array( $annotations ) && true === ( $annotations['readonly'] ?? null )
+			/* translators: 1: Ability name, 2: Output validation error. */
+			? __( 'Ability "%1$s" returned a result that failed validation. Reason: %2$s' )
+			/* translators: 1: Ability name, 2: Output validation error. */
+			: __( 'Ability "%1$s" ran, but its result failed validation. The requested action may already have taken effect. Check the outcome before retrying. Reason: %2$s' );
+
 		$output_schema = $this->get_output_schema();
 		if ( empty( $output_schema ) ) {
 			$is_valid = true;
@@ -722,10 +988,9 @@ class WP_Ability {
 			$valid_output = rest_validate_value_from_schema( $output, $output_schema, 'output' );
 			if ( is_wp_error( $valid_output ) ) {
 				$is_valid = new WP_Error(
-					'ability_invalid_output',
+					'ability_output_schema_mismatch',
 					sprintf(
-						/* translators: %1$s ability name, %2$s error message. */
-						__( 'Ability "%1$s" has invalid output. Reason: %2$s' ),
+						$message,
 						$this->name,
 						$valid_output->get_error_message()
 					)
@@ -744,6 +1009,10 @@ class WP_Ability {
 		 * override it. If default validation passed, the filter can add additional
 		 * validation checks and return a WP_Error if those checks fail.
 		 *
+		 * Schema errors use the `ability_output_schema_mismatch` code and include execution context.
+		 * A filter returning false uses `ability_output_rejected`. For abilities that are not read-only,
+		 * both errors include retry guidance. Custom errors returned by the filter are passed through unchanged.
+		 *
 		 * @since 7.1.0
 		 *
 		 * @param true|WP_Error $is_valid     The validation result from default validation.
@@ -752,7 +1021,10 @@ class WP_Ability {
 		 */
 		$validity = apply_filters( 'wp_ability_validate_output', $is_valid, $output, $this->name );
 		if ( false === $validity ) {
-			return new WP_Error( 'ability_invalid_output', __( 'Invalid output.' ) );
+			return new WP_Error(
+				'ability_output_rejected',
+				sprintf( $message, $this->name, __( 'Not specified.' ) )
+			);
 		}
 		if ( is_wp_error( $validity ) && $validity->has_errors() ) {
 			return $validity;
@@ -761,12 +1033,13 @@ class WP_Ability {
 	}
 
 	/**
-	 * Executes the ability after input validation and running a permission check.
+	 * Executes the ability after preparing the input and checking permissions.
 	 * Before returning the return value, it also validates the output.
 	 *
 	 * @since 6.9.0
 	 * @since 7.1.0 Added the `wp_ability_invoked` action.
 	 * @since 7.1.0 Added the `wp_pre_execute_ability` filter.
+	 * @since 7.2.0 Prepares the input with `prepare_input()`, which also sanitizes it.
 	 *
 	 * @param mixed $input Optional. The input data for the ability. Default `null`.
 	 * @return mixed|WP_Error The result of the ability execution, or WP_Error on failure.
@@ -793,7 +1066,7 @@ class WP_Ability {
 		 * Filters whether to short-circuit ability execution.
 		 *
 		 * Returning a value other than the received default bypasses the rest of `execute()` —
-		 * input normalization, input validation, permission checks, the registered execute callback,
+		 * input preparation, permission checks, the registered execute callback,
 		 * output validation, and the surrounding actions — and the value is returned to the caller
 		 * as-is. Useful for cached responses, rate limiting, maintenance mode, and test mocking.
 		 *
@@ -816,14 +1089,9 @@ class WP_Ability {
 			return $pre;
 		}
 
-		$input = $this->normalize_input( $input );
+		$input = $this->prepare_input( $input );
 		if ( is_wp_error( $input ) ) {
 			return $input;
-		}
-
-		$is_valid = $this->validate_input( $input );
-		if ( is_wp_error( $is_valid ) ) {
-			return $is_valid;
 		}
 
 		$has_permissions = $this->check_permissions( $input );
@@ -845,13 +1113,13 @@ class WP_Ability {
 		}
 
 		/**
-		 * Fires before an ability gets executed, after input validation and permissions check.
+		 * Fires before an ability gets executed, after input preparation and permissions check.
 		 *
 		 * @since 6.9.0
 		 * @since 7.1.0 Added the `$ability` parameter.
 		 *
 		 * @param string     $ability_name The name of the ability.
-		 * @param mixed      $input        The input data for the ability.
+		 * @param mixed      $input        The prepared input data for the ability.
 		 * @param WP_Ability $ability      The ability instance.
 		 */
 		do_action( 'wp_before_execute_ability', $this->name, $input, $this );
@@ -873,7 +1141,7 @@ class WP_Ability {
 		 * @since 7.1.0 Added the `$ability` parameter.
 		 *
 		 * @param string     $ability_name The name of the ability.
-		 * @param mixed      $input        The input data for the ability.
+		 * @param mixed      $input        The prepared input data for the ability.
 		 * @param mixed      $result       The result of the ability execution.
 		 * @param WP_Ability $ability      The ability instance.
 		 */
