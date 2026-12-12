@@ -126,7 +126,10 @@ class WP_Http {
 	 *                                             Some transports technically allow others, but should not be
 	 *                                             assumed. Default 'GET'.
 	 *     @type float        $timeout             How long the connection should stay open in seconds. Default 5.
-	 *     @type int          $redirection         Number of allowed redirects. Not supported by all transports.
+	 *     @type float        $connect_timeout     How long to wait while establishing the connection to the
+	 *                                             remote host, in seconds. This is separate from `$timeout`,
+	 *                                             which limits the total duration of the request. Default 10.
+	 *     @type int          $redirection        Number of allowed redirects. Not supported by all transports.
 	 *                                             Default 5.
 	 *     @type string       $httpversion         Version of the HTTP protocol to use. Accepts '1.0' and '1.1'.
 	 *                                             Default '1.0'.
@@ -191,6 +194,20 @@ class WP_Http {
 			 * @param string $url           The request URL.
 			 */
 			'timeout'             => apply_filters( 'http_request_timeout', 5, $url ),
+			/**
+			 * Filters the connection timeout value for an HTTP request.
+			 *
+			 * This limits only the time spent establishing the connection to the remote
+			 * host (DNS lookup, TCP connect, and TLS handshake), allowing requests to
+			 * unreachable hosts to fail fast while still permitting a longer overall
+			 * `timeout` for the transfer itself.
+			 *
+			 * @since 7.3.0
+			 *
+			 * @param float  $connect_timeout_value Time in seconds to wait while trying to connect. Default 10.
+			 * @param string $url                   The request URL.
+			 */
+			'connect_timeout'     => apply_filters( 'http_request_connect_timeout', 10, $url ),
 			/**
 			 * Filters the number of redirects allowed during an HTTP request.
 			 *
@@ -351,10 +368,11 @@ class WP_Http {
 		$data    = $parsed_args['body'];
 		$type    = $parsed_args['method'];
 		$options = array(
-			'timeout'   => $parsed_args['timeout'],
-			'useragent' => $parsed_args['user-agent'],
-			'blocking'  => $parsed_args['blocking'],
-			'hooks'     => new WP_HTTP_Requests_Hooks( $url, $parsed_args ),
+			'timeout'         => $parsed_args['timeout'],
+			'connect_timeout' => $parsed_args['connect_timeout'],
+			'useragent'       => $parsed_args['user-agent'],
+			'blocking'        => $parsed_args['blocking'],
+			'hooks'           => new WP_HTTP_Requests_Hooks( $url, $parsed_args ),
 		);
 
 		// Ensure redirects follow browser behavior.
