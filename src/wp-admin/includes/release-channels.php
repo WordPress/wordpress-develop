@@ -38,7 +38,7 @@ function wp_install_release_channel_plugins( array $skip = array() ) {
 	$installed = array();
 
 	foreach ( array_keys( get_plugins() ) as $plugin_file ) {
-		$installed[ dirname( $plugin_file ) ] = true;
+		$installed[ _wp_get_release_channel_plugin_slug( $plugin_file ) ] = true;
 	}
 
 	$results = array();
@@ -114,6 +114,29 @@ function _wp_install_release_channel_plugin( string $slug ) {
 		);
 	}
 
+	// activate_plugin() would turn a network-only plugin on for the whole network.
+	if ( is_multisite() && is_network_only_plugin( $plugin_file ) ) {
+		return new WP_Error(
+			'release_channel_plugin_network_only',
+			/* translators: %s: Plugin slug. */
+			sprintf( __( 'The %s plugin can only be activated for the whole network.' ), $slug )
+		);
+	}
+
+	$unmet_dependencies = _wp_get_release_channel_plugin_unmet_dependencies( $plugin_file );
+
+	if ( $unmet_dependencies ) {
+		return new WP_Error(
+			'release_channel_plugin_unmet_dependencies',
+			sprintf(
+				/* translators: 1: Plugin slug, 2: Comma-separated list of plugin slugs. */
+				__( 'The %1$s plugin requires these plugins to be installed and activated first: %2$s.' ),
+				$slug,
+				implode( ', ', $unmet_dependencies )
+			)
+		);
+	}
+
 	$activated = activate_plugin( $plugin_file );
 
 	if ( is_wp_error( $activated ) ) {
@@ -130,4 +153,65 @@ function _wp_install_release_channel_plugin( string $slug ) {
 	}
 
 	return $plugin_file;
+}
+
+/**
+ * Gets the WordPress.org slug for an installed plugin file.
+ *
+ * Matches how plugin dependencies identify plugins, including single-file
+ * plugins such as Hello Dolly.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $plugin_file Plugin file, relative to the plugins directory.
+ * @return string Plugin slug.
+ */
+function _wp_get_release_channel_plugin_slug( string $plugin_file ): string {
+	if ( 'hello.php' === $plugin_file ) {
+		return 'hello-dolly';
+	}
+
+	return str_contains( $plugin_file, '/' ) ? dirname( $plugin_file ) : basename( $plugin_file, '.php' );
+}
+
+/**
+ * Lists the plugins a newly installed plugin requires that aren't active.
+ *
+ * WP_Plugin_Dependencies reads plugin headers once per request, so it doesn't
+ * know about plugins installed after that. This reads the new plugin's
+ * Requires Plugins header directly instead.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $plugin_file Plugin file, relative to the plugins directory.
+ * @return string[] Slugs of required plugins that aren't installed and active.
+ */
+function _wp_get_release_channel_plugin_unmet_dependencies( string $plugin_file ): array {
+	$plugin_data = get_plugin_data( WP_PLUGIN_DIR . '/' . $plugin_file, false, false );
+
+	if ( empty( $plugin_data['RequiresPlugins'] ) ) {
+		return array();
+	}
+
+	$active = array();
+
+	foreach ( array_keys( get_plugins() ) as $installed_file ) {
+		if ( is_plugin_active( $installed_file ) ) {
+			$active[ _wp_get_release_channel_plugin_slug( $installed_file ) ] = true;
+		}
+	}
+
+	$unmet = array();
+
+	foreach ( explode( ',', $plugin_data['RequiresPlugins'] ) as $dependency ) {
+		$dependency = strtolower( trim( $dependency ) );
+
+		if ( '' !== $dependency && ! isset( $active[ $dependency ] ) ) {
+			$unmet[] = $dependency;
+		}
+	}
+
+	return $unmet;
 }

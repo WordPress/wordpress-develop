@@ -174,6 +174,80 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 	 * @covers ::_wp_install_release_channel_plugin
 	 */
 	public function test_install_activates_and_enables_auto_updates(): void {
+		add_filter( 'plugins_auto_update_enabled', '__return_true' );
+
+		$results = $this->install_test_plugin();
+
+		$plugin_file = 'rc-test-preview/rc-test-preview.php';
+		$this->assertSame( array( 'rc-test-preview' => $plugin_file ), $results );
+		$this->assertTrue( is_plugin_active( $plugin_file ), 'The plugin should be active.' );
+		$this->assertContains( $plugin_file, (array) get_site_option( 'auto_update_plugins', array() ), 'Auto-updates should be on.' );
+
+		deactivate_plugins( $plugin_file, true );
+	}
+
+	/**
+	 * @ticket 67048
+	 *
+	 * @covers ::_wp_install_release_channel_plugin
+	 * @covers ::_wp_get_release_channel_plugin_unmet_dependencies
+	 */
+	public function test_install_does_not_activate_plugins_with_unmet_dependencies(): void {
+		$results = $this->install_test_plugin( " * Requires Plugins: rc-test-missing\n" );
+
+		$this->assertArrayHasKey( 'rc-test-preview', $results );
+		$this->assertWPError( $results['rc-test-preview'] );
+		$this->assertSame( 'release_channel_plugin_unmet_dependencies', $results['rc-test-preview']->get_error_code() );
+		$this->assertFalse( is_plugin_active( 'rc-test-preview/rc-test-preview.php' ), 'The plugin should not be active.' );
+	}
+
+	/**
+	 * @ticket 67048
+	 *
+	 * @group ms-required
+	 *
+	 * @covers ::_wp_install_release_channel_plugin
+	 */
+	public function test_install_does_not_network_activate_network_only_plugins(): void {
+		$results = $this->install_test_plugin( " * Network: true\n" );
+
+		$this->assertArrayHasKey( 'rc-test-preview', $results );
+		$this->assertWPError( $results['rc-test-preview'] );
+		$this->assertSame( 'release_channel_plugin_network_only', $results['rc-test-preview']->get_error_code() );
+		$this->assertFalse( is_plugin_active_for_network( 'rc-test-preview/rc-test-preview.php' ), 'The plugin should not be network active.' );
+	}
+
+	/**
+	 * @ticket 67048
+	 *
+	 * @covers ::wp_install_release_channel_plugins
+	 * @covers ::_wp_get_release_channel_plugin_slug
+	 */
+	public function test_install_recognizes_installed_single_file_plugins(): void {
+		add_filter(
+			'wp_release_channel_plugins',
+			static function ( array $plugins ): array {
+				$plugins['hello-dolly'] = 'preview';
+				return $plugins;
+			},
+			20
+		);
+		add_filter( 'plugins_api', array( $this, 'fail_plugins_api' ), 10, 3 );
+		wp_set_release_channel( 'preview' );
+
+		wp_install_release_channel_plugins();
+
+		$this->assertArrayHasKey( 'hello.php', get_plugins(), 'The Hello Dolly test fixture should be installed.' );
+		$this->assertNotContains( 'hello-dolly', $this->requested_slugs );
+	}
+
+	/**
+	 * Installs a generated rc-test-preview plugin on the Preview channel.
+	 *
+	 * @param string $headers Optional. Extra plugin header lines. Default empty.
+	 * @return array<string, string|WP_Error> Installer results.
+	 */
+	private function install_test_plugin( string $headers = '' ): array {
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			$this->markTestSkipped( 'ZipArchive is required.' );
 		}
@@ -181,7 +255,7 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 		$zip_file = wp_tempnam( 'rc-test-preview.zip' );
 		$zip      = new ZipArchive();
 		$zip->open( $zip_file, ZipArchive::OVERWRITE );
-		$zip->addFromString( 'rc-test-preview/rc-test-preview.php', "<?php\n/**\n * Plugin Name: Release Channel Test\n */\n" );
+		$zip->addFromString( 'rc-test-preview/rc-test-preview.php', "<?php\n/**\n * Plugin Name: Release Channel Test\n{$headers} */\n" );
 		$zip->close();
 
 		add_filter(
@@ -196,7 +270,6 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 				return $zip_file;
 			}
 		);
-		add_filter( 'plugins_auto_update_enabled', '__return_true' );
 		// The upgrader runs update checks when it finishes.
 		add_filter(
 			'pre_http_request',
@@ -217,13 +290,9 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 		wp_set_release_channel( 'preview' );
 		$results = wp_install_release_channel_plugins();
 
-		$plugin_file = 'rc-test-preview/rc-test-preview.php';
 		$this->assertIsArray( $results );
-		$this->assertSame( array( 'rc-test-preview' => $plugin_file ), $results );
-		$this->assertTrue( is_plugin_active( $plugin_file ), 'The plugin should be active.' );
-		$this->assertContains( $plugin_file, (array) get_site_option( 'auto_update_plugins', array() ), 'Auto-updates should be on.' );
 
-		deactivate_plugins( $plugin_file, true );
+		return $results;
 	}
 
 	/**
