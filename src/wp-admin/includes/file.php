@@ -2093,20 +2093,19 @@ function copy_dir( $from, $to, $skip_list = array() ) {
  */
 function _wp_normalize_path_segments( $path ) {
 	$path             = wp_normalize_path( $path );
-	$prefix           = '';
 	$minimum_segments = 0;
 	$is_relative      = false;
 
 	if ( str_starts_with( $path, '//' ) ) {
-		$prefix          .= '//';
+		$prefix           = '//';
 		$path             = substr( $path, 2 );
 		$minimum_segments = 2;
 	} elseif ( str_starts_with( $path, '/' ) ) {
-		$prefix .= '/';
-		$path    = ltrim( $path, '/' );
+		$prefix = '/';
+		$path   = ltrim( $path, '/' );
 	} elseif ( preg_match( '#^[A-Z]:/#', $path, $matches ) ) {
-		$prefix .= $matches[0];
-		$path    = substr( $path, strlen( $matches[0] ) );
+		$prefix = $matches[0];
+		$path   = substr( $path, strlen( $matches[0] ) );
 	} else {
 		$prefix      = './';
 		$is_relative = true;
