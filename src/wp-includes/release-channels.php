@@ -154,9 +154,13 @@ function wp_set_release_channel( string $channel ): bool {
  */
 function wp_get_release_channel_plugins(): array {
 	$plugins = array(
-		'gutenberg'       => 'preview',
-		'ai'              => 'canary',
-		'performance-lab' => 'canary',
+		'gutenberg'           => 'preview',
+		'ai'                  => 'canary',
+		'mcp-adapter'         => 'canary',
+		'performance-lab'     => 'canary',
+		'preferred-languages' => 'canary',
+		'presence-api'        => 'canary',
+		'two-factor'          => 'canary',
 	);
 
 	/**
