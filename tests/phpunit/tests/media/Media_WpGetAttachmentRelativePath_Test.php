@@ -10,7 +10,7 @@ class Media_WpGetAttachmentRelativePath_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 67047
-	 * 
+	 *
 	 * @dataProvider data_paths
 	 *
 	 * @param string $file     Attachment file path.
