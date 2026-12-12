@@ -4456,11 +4456,13 @@ function wp_register_comment_personal_data_eraser( $erasers ) {
  * Erases personal data associated with an email address from the comments table.
  *
  * @since 4.9.6
+ * @since 7.3.0 Each page reads the comments that still match, so no comments are skipped.
+ *              The `$page` parameter is no longer used.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
  * @param string $email_address The comment author email address.
- * @param int    $page          Comment page number.
+ * @param int    $page          Optional. Comment page number. Unused since 7.3.0. Default 1.
  * @return array {
  *     Data removal results.
  *
@@ -4484,15 +4486,14 @@ function wp_comments_personal_data_eraser( $email_address, $page = 1 ) {
 
 	// Limit us to 500 comments at a time to avoid timing out.
 	$number         = 500;
-	$page           = (int) $page;
 	$items_removed  = false;
 	$items_retained = false;
 
+	// Erased comments no longer match the email address, so each page reads from the start.
 	$comments = get_comments(
 		array(
 			'author_email'       => $email_address,
 			'number'             => $number,
-			'paged'              => $page,
 			'orderby'            => 'comment_ID',
 			'order'              => 'ASC',
 			'include_unapproved' => true,
@@ -4553,7 +4554,8 @@ function wp_comments_personal_data_eraser( $email_address, $page = 1 ) {
 		}
 	}
 
-	$done = count( $comments ) < $number;
+	// A page that erases nothing would read the same retained comments again on the next page.
+	$done = count( $comments ) < $number || ! $items_removed;
 
 	return array(
 		'items_removed'  => $items_removed,
