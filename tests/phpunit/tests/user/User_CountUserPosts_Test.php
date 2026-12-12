@@ -156,12 +156,8 @@ class User_CountUserPosts_Test extends WP_UnitTestCase {
 	 */
 	public function test_count_user_posts_for_user_created_after_being_assigned_posts() {
 		global $wpdb;
-		$next_user_id = (int) $wpdb->get_var(
-			$wpdb->prepare(
-				'SELECT AUTO_INCREMENT FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s',
-				$wpdb->users
-			)
-		);
+		// Choose an unused ID for the author created below.
+		$next_user_id = (int) $wpdb->get_var( "SELECT MAX(ID) FROM {$wpdb->users}" ) + 1;
 
 		// Assign post to next user.
 		self::factory()->post->create(
@@ -174,15 +170,22 @@ class User_CountUserPosts_Test extends WP_UnitTestCase {
 		// Cache the user count.
 		count_user_posts( $next_user_id );
 
+		$set_user_id = static function ( $data ) use ( $next_user_id ) {
+			$data['ID'] = $next_user_id;
+			return $data;
+		};
+		add_filter( 'wp_pre_insert_user_data', $set_user_id );
+
 		// Create user.
 		$real_next_user_id = self::factory()->user->create(
 			array(
 				'role' => 'author',
 			)
 		);
+		remove_filter( 'wp_pre_insert_user_data', $set_user_id );
 
-		$this->assertSame( $next_user_id, $real_next_user_id, 'User ID should match calculated value' );
-		$this->assertSame( '1', count_user_posts( $next_user_id ), 'User is expected to have count of one post.' );
+		$this->assertSame( $next_user_id, $real_next_user_id, 'User ID should match the fixture author ID.' );
+		$this->assertSame( '1', count_user_posts( $real_next_user_id ), 'User is expected to have count of one post.' );
 	}
 
 	/**
