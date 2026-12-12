@@ -167,7 +167,7 @@ window.inlineEditTax = {
 	 * @return {boolean} Always returns false.
 	 */
 	save : function(id) {
-		var params, fields, tax = $('input[name="taxonomy"]').val() || '';
+		var params, fields, wasChecked, tax = $('input[name="taxonomy"]').val() || '';
 
 		// Makes sure we can pass an HTMLElement as the ID.
 		if( typeof(id) === 'object' ) {
@@ -185,6 +185,9 @@ window.inlineEditTax = {
 
 		fields = $('#edit-'+id).find(':input').serialize();
 		params = fields + '&' + $.param(params);
+
+		// Remember whether the row was selected, as the row is replaced after saving.
+		wasChecked = $( inlineEditTax.what + id ).find( '.check-column input[type="checkbox"]' ).prop( 'checked' );
 
 		// Do the Ajax request to save the data to the server.
 		$.post( ajaxurl, params,
@@ -217,6 +220,9 @@ window.inlineEditTax = {
 							option_value = id;
 							row = $( inlineEditTax.what + id );
 						}
+
+						// Restore the selected state of the row checkbox.
+						row.find( '.check-column input[type="checkbox"]' ).prop( 'checked', wasChecked );
 
 						// Update the value in the Parent dropdown.
 						$( '#parent' ).find( 'option[value=' + option_value + ']' ).text( row.find( '.row-title' ).text() );
