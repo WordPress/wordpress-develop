@@ -278,6 +278,8 @@ OPTIONS;
 			'reaction type explicitly requested' => array( 'reaction' ),
 			'note type in another case'          => array( 'Note' ),
 			'note type with a trailing space'    => array( 'note ' ),
+			'note type with an accent'           => array( 'nóte' ),
+			'reaction type with an accent'       => array( 'réaction' ),
 			'all type requested'                 => array( 'all' ),
 		);
 	}
@@ -411,8 +413,8 @@ OPTIONS;
 			'An empty excluded set should surface notes in the untyped view.'
 		);
 
-		// The database matches the type in any case and ignores trailing spaces.
-		foreach ( array( 'note', 'Note', 'note ' ) as $requested_type ) {
+		// The database matches the type in any case and accent, and ignores trailing spaces.
+		foreach ( array( 'note', 'Note', 'note ', 'nóte', 'NÓTE' ) as $requested_type ) {
 			$_REQUEST['comment_type'] = $requested_type;
 			$this->table->prepare_items();
 

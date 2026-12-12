@@ -112,6 +112,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 		return array(
 			'note'     => array( 'note' ),
 			'Note'     => array( ' Note ' ),
+			'nóte'     => array( 'nóte' ),
 			'reaction' => array( 'reaction' ),
 		);
 	}
