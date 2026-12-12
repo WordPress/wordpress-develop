@@ -519,14 +519,22 @@ window.wp = window.wp || {};
 		$.post( ajaxurl, params,
 			function(r) {
 				var $errorNotice = $( '#edit-' + id + ' .inline-edit-save .notice-error' ),
-					$error = $errorNotice.find( '.error' );
+					$error = $errorNotice.find( '.error' ),
+					wasChecked;
 
 				$( 'table.widefat .spinner' ).removeClass( 'is-active' );
 
 				if (r) {
 					if ( -1 !== r.indexOf( '<tr' ) ) {
+						// The row is replaced with freshly rendered markup, so remember whether it was selected.
+						wasChecked = $( inlineEditPost.what + id ).find( '.check-column input[type="checkbox"]' ).prop( 'checked' );
+
 						$(inlineEditPost.what+id).siblings('tr.hidden').addBack().remove();
 						$('#edit-'+id).before(r).remove();
+
+						// Keep the row selected, so it matches the "Select all" checkboxes.
+						$( inlineEditPost.what + id ).find( '.check-column input[type="checkbox"]' ).prop( 'checked', wasChecked );
+
 						$( inlineEditPost.what + id ).hide().fadeIn( 400, function() {
 							// Move focus back to the Quick Edit button. $( this ) is the row being animated.
 							$( this ).find( '.editinline' )
