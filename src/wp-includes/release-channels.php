@@ -140,3 +140,21 @@ function wp_set_release_channel( string $channel ): bool {
 
 	return $updated;
 }
+
+/**
+ * Loads bug reporting for sites on a non-stable release channel.
+ *
+ * Stable sites never load it.
+ *
+ * @since 7.3.0
+ */
+function wp_maybe_load_release_channel_feedback(): void {
+	if ( 'stable' === wp_get_release_channel() ) {
+		return;
+	}
+
+	require_once ABSPATH . WPINC . '/release-channel-feedback.php';
+
+	add_action( 'admin_bar_menu', 'wp_release_channel_feedback_admin_bar_menu', 100 );
+	add_filter( 'debug_information', 'wp_release_channel_feedback_debug_information' );
+}
