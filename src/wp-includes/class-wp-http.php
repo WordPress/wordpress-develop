@@ -491,7 +491,7 @@ class WP_Http {
 	 * @return WpOrg\Requests\Cookie\Jar Cookie holder object.
 	 */
 	public static function normalize_cookies( $cookies ) {
-		$cookie_jar = new WpOrg\Requests\Cookie\Jar();
+		$cookie_array = array();
 
 		foreach ( $cookies as $name => $value ) {
 			if ( $value instanceof WP_Http_Cookie ) {
@@ -516,10 +516,10 @@ class WP_Http {
 				continue;
 			}
 
-			$cookie_jar[ $cookie_name ] = new WpOrg\Requests\Cookie( $cookie_name, (string) $cookie_value, $attributes, $flags );
+			$cookie_array[ $cookie_name ] = new WpOrg\Requests\Cookie( $cookie_name, (string) $cookie_value, $attributes, $flags );
 		}
 
-		return $cookie_jar;
+		return new WpOrg\Requests\Cookie\Jar( $cookie_array );
 	}
 
 	/**
