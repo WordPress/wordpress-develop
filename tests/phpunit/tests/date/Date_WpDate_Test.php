@@ -6,7 +6,7 @@
  *
  * @covers ::wp_date
  */
-class Tests_Date_wpDate extends WP_UnitTestCase {
+class Date_WpDate_Test extends WP_UnitTestCase {
 
 	/** @var WP_Locale */
 	private $wp_locale_original;

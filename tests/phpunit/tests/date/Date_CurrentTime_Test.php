@@ -6,7 +6,7 @@
  *
  * @covers ::current_time
  */
-class Tests_Date_CurrentTime extends WP_UnitTestCase {
+class Date_CurrentTime_Test extends WP_UnitTestCase {
 
 	/**
 	 * Cleans up.
