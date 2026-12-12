@@ -11,7 +11,7 @@
  *
  * @coversDefaultClass WP_HTML_Decoder
  */
-class Tests_HtmlApi_WpHtmlDecoder extends WP_UnitTestCase {
+class Html_Api_WpHtmlDecoder_Test extends WP_UnitTestCase {
 	/**
 	 * Original LC_CTYPE locale.
 	 *
