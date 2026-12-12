@@ -978,6 +978,106 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Tests that the `rest_additional_properties_forbidden` error message names the parent object parameter.
+	 *
+	 * @ticket 66884
+	 *
+	 * @dataProvider data_type_object_additional_properties_false_error_message
+	 *
+	 * @param array  $schema           The schema to validate against.
+	 * @param array  $value            The value to validate.
+	 * @param string $param            The parameter name.
+	 * @param string $expected_message The expected error message.
+	 */
+	public function test_type_object_additional_properties_false_error_message( $schema, $value, $param, $expected_message ) {
+		$result = rest_validate_value_from_schema( $value, $schema, $param );
+
+		$this->assertWPError(
+			$result,
+			'Validation should return a WP_Error when an additional property is forbidden.'
+		);
+		$this->assertSame(
+			'rest_additional_properties_forbidden',
+			$result->get_error_code(),
+			'Error code should be rest_additional_properties_forbidden.'
+		);
+		$this->assertSame(
+			$expected_message,
+			$result->get_error_message(),
+			'Error message should identify the forbidden property and its parent parameter.'
+		);
+	}
+
+	/**
+	 * Data provider for test_type_object_additional_properties_false_error_message().
+	 *
+	 * @return array[]
+	 */
+	public static function data_type_object_additional_properties_false_error_message() {
+		$flat_schema = array(
+			'type'                 => 'object',
+			'properties'           => array(
+				'a' => array( 'type' => 'integer' ),
+			),
+			'additionalProperties' => false,
+		);
+
+		$nested_schema = array(
+			'type'       => 'object',
+			'properties' => array(
+				'metal' => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'silver' => array( 'type' => 'integer' ),
+					),
+					'additionalProperties' => false,
+				),
+			),
+		);
+
+		return array(
+			'top-level object with parameter name'    => array(
+				$flat_schema,
+				array(
+					'a' => 1,
+					'b' => 2,
+				),
+				'input',
+				'b is not a valid property of input.',
+			),
+			'nested object with parameter name'       => array(
+				$nested_schema,
+				array(
+					'metal' => array(
+						'gold' => 1,
+					),
+				),
+				'dims',
+				'gold is not a valid property of dims[metal].',
+			),
+			'top-level object with empty parameter'   => array(
+				$flat_schema,
+				array(
+					'a' => 1,
+					'b' => 2,
+				),
+				'',
+				'b is not a valid property of Object.',
+			),
+			'nested object with empty root parameter' => array(
+				$nested_schema,
+				array(
+					'metal' => array(
+						'gold' => 1,
+					),
+				),
+				'',
+				'gold is not a valid property of [metal].',
+			),
+		);
+	}
+
 	public function test_type_object_nested() {
 		$schema = array(
 			'type'       => 'object',
