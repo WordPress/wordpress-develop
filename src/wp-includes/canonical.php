@@ -696,7 +696,7 @@ function redirect_canonical( $requested_url = null, $do_redirect = true ) {
 	// Trailing slashes.
 	if ( is_object( $wp_rewrite ) && $wp_rewrite->using_permalinks()
 		&& ! $is_attachment_redirect
-		&& ! is_404() && ( ! is_front_page() || is_front_page() && get_query_var( 'paged' ) > 1 )
+		&& ! is_404() && ( ! is_front_page() || get_query_var( 'paged' ) > 1 )
 	) {
 		$user_ts_type = '';
 
