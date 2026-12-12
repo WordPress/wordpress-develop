@@ -2978,3 +2978,132 @@ All at ###SITENAME###
 		$email_change_email['headers']
 	);
 }
+
+/**
+ * Determines whether a multisite front-end screen should use the block theme's template parts.
+ *
+ * The Sign-up and Activation screens are PHP files rather than block templates, so they load the
+ * theme's `header.php` and `footer.php`. Block themes do not have those files, which makes
+ * WordPress fall back to the legacy markup in `wp-includes/theme-compat`, and block themes have
+ * no styles for that markup.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $name Name of the specific header file, such as 'wp-signup'.
+ * @return bool True if the screen should render the block theme's header and footer template
+ *              parts, false if it should load `header.php` and `footer.php`.
+ */
+function _wpmu_use_block_theme_template_parts( $name ) {
+	if ( ! wp_is_block_theme() ) {
+		return false;
+	}
+
+	$located = locate_template( array( "header-{$name}.php", 'header.php' ) );
+
+	// A classic header file in the theme always takes precedence.
+	if ( '' !== $located && ! str_starts_with( wp_normalize_path( $located ), wp_normalize_path( ABSPATH . WPINC . '/theme-compat/' ) ) ) {
+		return false;
+	}
+
+	return true;
+}
+
+/**
+ * Renders the header of a multisite front-end screen, such as Sign-up or Activation.
+ *
+ * Loads the theme's header file. A block theme without one gets its `header` template
+ * part instead of the legacy theme compatibility header.
+ *
+ * @since 7.3.0
+ *
+ * @global string|null $wpmu_block_theme_footer_html Footer template part HTML, or null when
+ *                                                    the theme's footer file is used.
+ *
+ * @param string $name Name of the specific header file, such as 'wp-signup'.
+ */
+function wpmu_get_header( $name ) {
+	global $wpmu_block_theme_footer_html;
+
+	$wpmu_block_theme_footer_html = null;
+
+	if ( ! _wpmu_use_block_theme_template_parts( $name ) ) {
+		get_header( $name );
+		return;
+	}
+
+	/** This action is documented in wp-includes/general-template.php */
+	do_action( 'get_header', $name, array() );
+
+	/*
+	 * The template parts are rendered before <head> so that blocks can add
+	 * scripts and styles in wp_head(), as in the block template canvas.
+	 */
+	$render_part = static function ( $slug ) {
+		$html = do_blocks(
+			'<!-- wp:template-part ' . wp_json_encode(
+				array(
+					'slug'    => $slug,
+					'tagName' => $slug,
+				)
+			) . ' /-->'
+		);
+		return wp_filter_content_tags( wptexturize( $html ), 'template' );
+	};
+
+	// Add the same viewport meta tag and title tag as the block template canvas.
+	add_action( 'wp_head', '_block_template_viewport_meta_tag', 0 );
+	remove_action( 'wp_head', '_wp_render_title_tag', 1 );
+	add_action( 'wp_head', '_block_template_render_title_tag', 1 );
+
+	$header_html                  = $render_part( 'header' );
+	$wpmu_block_theme_footer_html = $render_part( 'footer' );
+	?>
+<!DOCTYPE html>
+<html <?php language_attributes(); ?>>
+<head>
+	<meta charset="<?php bloginfo( 'charset' ); ?>" />
+	<?php wp_head(); ?>
+</head>
+
+<body <?php body_class(); ?>>
+	<?php wp_body_open(); ?>
+	<div class="wp-site-blocks">
+	<?php echo $header_html; ?>
+	<div class="wp-block-group has-global-padding is-layout-constrained">
+	<?php
+}
+
+/**
+ * Renders the footer of a multisite front-end screen, such as Sign-up or Activation.
+ *
+ * Counterpart of wpmu_get_header(). Loads the theme's footer file, or the `footer`
+ * template part if wpmu_get_header() rendered the block theme's template parts.
+ *
+ * @since 7.3.0
+ *
+ * @global string|null $wpmu_block_theme_footer_html Footer template part HTML, or null when
+ *                                                    the theme's footer file is used.
+ *
+ * @param string $name Name of the specific footer file, such as 'wp-signup'.
+ */
+function wpmu_get_footer( $name ) {
+	global $wpmu_block_theme_footer_html;
+
+	if ( null === $wpmu_block_theme_footer_html ) {
+		get_footer( $name );
+		return;
+	}
+
+	/** This action is documented in wp-includes/general-template.php */
+	do_action( 'get_footer', $name, array() );
+	?>
+	</div>
+	<?php echo $wpmu_block_theme_footer_html; ?>
+	</div>
+	<?php wp_footer(); ?>
+</body>
+</html>
+	<?php
+	$wpmu_block_theme_footer_html = null;
+}
