@@ -1149,6 +1149,46 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * Ensures `filesize` describes the same file as `filename` for a scaled image.
+	 *
+	 * The stored `filesize` belongs to the `-scaled` copy, while `filename`
+	 * names the original file.
+	 *
+	 * @ticket 66892
+	 *
+	 * @requires function imagejpeg
+	 */
+	public function test_get_item_returns_original_filesize_for_scaled_image() {
+		add_filter(
+			'big_image_size_threshold',
+			static function () {
+				return 1000;
+			}
+		);
+
+		// test-image-large.jpg is 3000x2250, so it exceeds the threshold above.
+		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/test-image-large.jpg' );
+		$this->assertIsInt( $attachment_id, 'Uploading the image should succeed.' );
+
+		$original_file = wp_get_original_image_path( $attachment_id );
+		$attached_file = get_attached_file( $attachment_id );
+		$this->assertIsString( $original_file, 'The original image path should be known.' );
+		$this->assertStringContainsString( '-scaled', wp_basename( $attached_file ), 'The attached file should be a scaled copy.' );
+
+		$meta = wp_get_attachment_metadata( $attachment_id );
+		$this->assertIsArray( $meta, 'The attachment metadata should be stored.' );
+		$this->assertNotSame( wp_filesize( $original_file ), $meta['filesize'], 'The stored file size should belong to the scaled copy.' );
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'Getting the attachment should succeed.' );
+		$this->assertSame( wp_basename( $original_file ), $data['filename'], 'The file name should be the original file name.' );
+		$this->assertSame( wp_filesize( $original_file ), $data['filesize'], 'The file size should be the original file size.' );
+	}
+
+	/**
 	 * @requires function imagejpeg
 	 */
 	public function test_get_item_sizes() {
