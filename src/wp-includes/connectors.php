@@ -619,6 +619,30 @@ function _wp_connectors_is_ai_api_key_valid( string $key, string $provider_id ):
 }
 
 /**
+ * Sanitizes a submitted connector API key.
+ *
+ * A value matching the masked form of the currently stored key keeps the stored
+ * key, so a masked REST response can be submitted back unchanged.
+ *
+ * @since 7.1.0
+ * @access private
+ *
+ * @param mixed  $value        The submitted API key.
+ * @param string $setting_name The option name of the API key.
+ * @return string The sanitized API key.
+ */
+function _wp_connectors_sanitize_api_key( $value, string $setting_name ): string {
+	$value  = sanitize_text_field( is_scalar( $value ) ? (string) $value : '' );
+	$stored = get_option( $setting_name, '' );
+
+	if ( is_string( $stored ) && '' !== $stored && _wp_connectors_mask_api_key( $stored ) === $value ) {
+		return $stored;
+	}
+
+	return $value;
+}
+
+/**
  * Sanitizes stored application-password credentials for a connector.
  *
  * Credential fields that are missing or not strings keep their currently
@@ -683,7 +707,7 @@ function wp_connectors_sanitize_application_password_credentials( $value, string
  * On every `/wp/v2/settings` response, masks connector API key values and the
  * password field of default application-password credential objects.
  *
- * On POST or PUT requests, validates each updated AI provider API key before
+ * On POST, PUT, or PATCH requests, validates each updated AI provider API key before
  * masking. If validation fails, the key is reverted to an empty string.
  * Application password values are masked but not validated.
  *
@@ -706,7 +730,7 @@ function _wp_connectors_rest_settings_dispatch( WP_REST_Response $response, WP_R
 		return $response;
 	}
 
-	$is_update = 'POST' === $request->get_method() || 'PUT' === $request->get_method();
+	$is_update = in_array( $request->get_method(), array( 'POST', 'PUT', 'PATCH' ), true );
 
 	foreach ( wp_get_connectors() as $connector_id => $connector_data ) {
 		$auth = $connector_data['authentication'];
@@ -804,7 +828,9 @@ function _wp_register_default_connector_settings(): void {
 					),
 					'default'           => '',
 					'show_in_rest'      => true,
-					'sanitize_callback' => 'sanitize_text_field',
+					'sanitize_callback' => static function ( $value ) use ( $setting_name ) {
+						return _wp_connectors_sanitize_api_key( $value, $setting_name );
+					},
 				)
 			);
 		} elseif ( 'application_password' === $auth['method'] ) {
