@@ -247,6 +247,7 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 		$annotations = $ability->get_meta_item( 'annotations', array() );
 		$this->assertTrue( $annotations['readonly'], 'The users ability should be marked read-only.' );
 		$this->assertFalse( $annotations['destructive'], 'The users ability should not be marked destructive.' );
+		$this->assertFalse( $annotations['open_world'], 'The users ability should not be marked open world.' );
 	}
 
 	/**

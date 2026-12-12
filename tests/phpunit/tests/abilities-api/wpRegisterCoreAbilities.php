@@ -612,6 +612,35 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the core information abilities declare whether they reach outside of the site.
+	 *
+	 * @ticket 66799
+	 *
+	 * @dataProvider data_core_information_abilities_open_world
+	 *
+	 * @param string $ability_name Ability name.
+	 * @param bool   $expected     Expected `open_world` annotation.
+	 */
+	public function test_core_information_abilities_declare_open_world( string $ability_name, bool $expected ): void {
+		$annotations = wp_get_ability( $ability_name )->get_meta_item( 'annotations' );
+
+		$this->assertSame( $expected, $annotations['open_world'], 'The open_world annotation should match.' );
+	}
+
+	/**
+	 * Data provider for the open world annotation of the core information abilities.
+	 *
+	 * @return array[]
+	 */
+	public static function data_core_information_abilities_open_world(): array {
+		return array(
+			'core/get-site-info'        => array( 'core/get-site-info', false ),
+			'core/get-user-info'        => array( 'core/get-user-info', false ),
+			'core/get-environment-info' => array( 'core/get-environment-info', true ),
+		);
+	}
+
+	/**
 	 * Data provider for the core information abilities.
 	 *
 	 * @return array[]

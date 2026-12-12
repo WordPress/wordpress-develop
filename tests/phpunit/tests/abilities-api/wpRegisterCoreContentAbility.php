@@ -163,6 +163,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 		$this->assertTrue( $annotations['readonly'], 'The ability should be marked read-only.' );
 		$this->assertFalse( $annotations['destructive'], 'The ability should be marked non-destructive.' );
 		$this->assertTrue( $annotations['idempotent'], 'The ability should be marked idempotent.' );
+		$this->assertTrue( $annotations['open_world'], 'The ability should be marked open world, since rendering content can fetch embeds.' );
 	}
 
 	/**

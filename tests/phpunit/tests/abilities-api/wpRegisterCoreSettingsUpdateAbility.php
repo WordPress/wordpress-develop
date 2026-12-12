@@ -387,6 +387,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 		$this->assertFalse( $annotations['readonly'], 'The ability should not be marked read-only.' );
 		$this->assertTrue( $annotations['destructive'], 'The ability should be marked destructive, since a null value deletes the stored value of a setting without a default.' );
 		$this->assertFalse( $annotations['idempotent'], 'The ability should not be marked idempotent, since a destructive and idempotent ability runs with the DELETE method.' );
+		$this->assertFalse( $annotations['open_world'], 'The ability should not be marked open world.' );
 		$this->assertSame( $get_meta, $meta, 'The other meta should match core/settings-get.' );
 	}
 
