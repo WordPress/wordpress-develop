@@ -37,7 +37,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 */
 	protected const ANNOTATIONS = array(
 		'readonly'    => false,
-		'destructive' => false,
+		'destructive' => true,
 		'idempotent'  => true,
 		'open_world'  => null,
 	);

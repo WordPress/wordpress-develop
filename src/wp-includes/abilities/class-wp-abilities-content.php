@@ -259,9 +259,10 @@ final class WP_Abilities_Content {
 					return $this->check_post_permission( $input, 'edit_post' );
 				},
 				'meta'                => array(
+					// Overwrites stored values, and repeating a call has no further effect.
 					'annotations' => array(
 						'readonly'    => false,
-						'destructive' => false,
+						'destructive' => true,
 						'idempotent'  => true,
 					),
 					'public'      => true,
