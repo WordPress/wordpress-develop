@@ -58,6 +58,23 @@ class Feed_GetTheCategoryRss_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 66993
+	 */
+	public function test_splits_cdata_end_marker_in_rss2_term_names() {
+		$post_id = self::factory()->post->create();
+		wp_set_post_tags( $post_id, array( 'news ]]> x' ) );
+		wp_set_post_categories( $post_id, array( self::$category->term_id ) );
+
+		$GLOBALS['post'] = get_post( $post_id );
+		setup_postdata( $GLOBALS['post'] );
+
+		$expected  = "\t\t<category><![CDATA[News]]></category>\n";
+		$expected .= "\t\t<category><![CDATA[news ]]]]><![CDATA[> x]]></category>\n";
+
+		$this->assertSame( $expected, get_the_category_rss( 'rss2' ) );
+	}
+
+	/**
 	 * @ticket 65819
 	 */
 	public function test_includes_tags_and_deduplicates_shared_names() {

@@ -105,7 +105,11 @@ do_action( 'rss_tag_pre', 'rss2-comments' );
 			<content:encoded><![CDATA[<?php echo get_the_password_form(); ?>]]></content:encoded>
 		<?php else : ?>
 			<description><![CDATA[<?php comment_text_rss(); ?>]]></description>
-			<content:encoded><![CDATA[<?php comment_text(); ?>]]></content:encoded>
+			<?php
+			/** This filter is documented in wp-includes/comment-template.php */
+			$comment_text = apply_filters( 'comment_text', get_comment_text( $comment ), $comment, array() );
+			?>
+			<content:encoded><![CDATA[<?php echo str_replace( ']]>', ']]&gt;', $comment_text ); ?>]]></content:encoded>
 		<?php endif; // End if post_password_required(). ?>
 
 		<?php
