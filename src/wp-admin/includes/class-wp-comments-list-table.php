@@ -125,16 +125,7 @@ class WP_Comments_List_Table extends WP_List_Table {
 			$comment_status = 'all';
 		}
 
-		/*
-		 * Notes and reactions cannot be requested as a type here, unlike other
-		 * default-excluded types. The request is normalized the way the database
-		 * compares it. A non-string request is ignored.
-		 */
-		$comment_type = '';
-
-		if ( ! empty( $_REQUEST['comment_type'] ) && is_string( $_REQUEST['comment_type'] ) && ! in_array( strtolower( trim( $_REQUEST['comment_type'] ) ), array( 'note', 'reaction' ), true ) ) {
-			$comment_type = $_REQUEST['comment_type'];
-		}
+		$comment_type = _wp_get_comments_list_table_type( $_REQUEST['comment_type'] ?? '' );
 
 		/*
 		 * WP_Comment_Query drops its default exclusions for an 'all' request, so they are

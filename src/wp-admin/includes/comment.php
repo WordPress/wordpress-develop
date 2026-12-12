@@ -410,6 +410,80 @@ function get_pending_comments_num( $post_id ) {
 }
 
 /**
+ * Normalizes the comment type requested for the Comments list table.
+ *
+ * Notes and reactions cannot be requested as a type there, unlike other
+ * default-excluded types. The request is compared the way the database
+ * compares it, and a non-string request is ignored.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $comment_type Requested comment type.
+ * @return string The comment type to list, or an empty string for the default view.
+ */
+function _wp_get_comments_list_table_type( $comment_type ) {
+	if ( empty( $comment_type ) || ! is_string( $comment_type ) ) {
+		return '';
+	}
+
+	if ( in_array( strtolower( trim( $comment_type ) ), array( 'note', 'reaction' ), true ) ) {
+		return '';
+	}
+
+	return $comment_type;
+}
+
+/**
+ * Retrieves the IDs of the comments that Empty Trash or Empty Spam deletes.
+ *
+ * Matches the comments the Comments list table shows for the same status and
+ * type, so default-excluded types are only deleted when they are the listed type.
+ * Scheduled trash cleanup in wp_scheduled_delete() does not use this.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $comment_status Comment status being emptied: 'trash' or 'spam'.
+ * @param mixed $delete_time    GMT date the list was generated. Newer comments are kept.
+ * @param mixed $comment_type   Optional. Requested comment type. Default empty.
+ * @return int[] Comment IDs.
+ */
+function _wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_type = '' ) {
+	if ( ! in_array( $comment_status, array( 'trash', 'spam' ), true ) || ! is_string( $delete_time ) || '' === $delete_time ) {
+		return array();
+	}
+
+	$comment_type = _wp_get_comments_list_table_type( $comment_type );
+
+	$query = new WP_Comment_Query();
+
+	$comment_ids = $query->query(
+		array(
+			'fields'                    => 'ids',
+			'status'                    => $comment_status,
+			'type'                      => $comment_type,
+			'type__not_in'              => 'all' === $comment_type ? wp_get_default_excluded_comment_types() : array(),
+			'date_query'                => array(
+				array(
+					'column'    => 'comment_date_gmt',
+					'before'    => $delete_time,
+					'inclusive' => false,
+				),
+			),
+			'number'                    => '',
+			'orderby'                   => 'comment_ID',
+			'order'                     => 'ASC',
+			'no_found_rows'             => true,
+			'update_comment_meta_cache' => false,
+			'update_comment_post_cache' => false,
+		)
+	);
+
+	return array_map( 'intval', $comment_ids );
+}
+
+/**
  * Adds avatars to relevant places in admin.
  *
  * @since 2.5.0
