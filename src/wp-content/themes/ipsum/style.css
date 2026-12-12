@@ -140,14 +140,15 @@ footer.wp-block-template-part {
 }
 
 /*
- * Header row: the Surface color as ground, a single hairline underneath
- * (!important beats core's `thead { border-bottom: 3px solid }`, whose color
- * would otherwise resolve to currentColor), and the theme's meta voice —
- * Manrope, small, bold — for the labels.
+ * Header row: the Surface color as ground, a single hairline underneath, and
+ * the theme's meta voice — Manrope, small, bold — for the labels. The extra
+ * `table` in the selector puts it above the block library's
+ * `.wp-block-table thead { border-bottom: 3px solid }`, so the hairline wins
+ * whatever order the two stylesheets load in, and no !important is needed.
  */
-.wp-block-table thead {
+.wp-block-table table thead {
 	background-color: var(--wp--preset--color--accent-5);
-	border-bottom-width: 1px !important;
+	border-bottom-width: 1px;
 	border-bottom-color: var(--wp--preset--color--accent-6);
 }
 
