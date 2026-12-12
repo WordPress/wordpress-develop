@@ -59,11 +59,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/cron.php
 		-
-			message: '#^Method WP_Customize_Nav_Menu_Setting\:\:filter_wp_get_nav_menu_object\(\) should return object\|null but returns false\.$#'
-			identifier: return.type
-			count: 1
-			path: ../../../src/wp-includes/customize/class-wp-customize-nav-menu-setting.php
-		-
 			message: '#^Function _wp_filter_font_directory\(\) should return string but returns array\<mixed\>\.$#'
 			identifier: return.type
 			count: 1

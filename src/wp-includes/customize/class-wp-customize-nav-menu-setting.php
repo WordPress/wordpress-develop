@@ -332,9 +332,9 @@ class WP_Customize_Nav_Menu_Setting extends WP_Customize_Setting {
 	 *
 	 * @see wp_get_nav_menu_object()
 	 *
-	 * @param object|null $menu_obj Object returned by wp_get_nav_menu_object().
-	 * @param string      $menu_id  ID of the nav_menu term. Requests by slug or name will be ignored.
-	 * @return object|null
+	 * @param object|false|null  $menu_obj The current menu object, or false or null when unavailable.
+	 * @param int|string|WP_Term $menu_id  The menu identifier. Only integer term IDs are previewed.
+	 * @return object|false|null The previewed menu object, false if deleted, or the original value.
 	 */
 	public function filter_wp_get_nav_menu_object( $menu_obj, $menu_id ) {
 		$ok = (
