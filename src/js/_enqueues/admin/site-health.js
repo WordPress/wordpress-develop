@@ -20,6 +20,7 @@ jQuery( function( $ ) {
 		pathsSizesSection = $( '#health-check-accordion-block-wp-paths-sizes' ),
 		menuCounterWrapper = $( '#adminmenu .site-health-counter' ),
 		menuCounter = $( '#adminmenu .site-health-counter .count' ),
+		failedAsyncTestCount = 0,
 		successTimeout;
 
 	// Debug information copy section.
@@ -357,7 +358,10 @@ jQuery( function( $ ) {
 	function addFailedSiteHealthCheckNotice( url, description ) {
 		var issue;
 
+		failedAsyncTestCount++;
+
 		issue = {
+			'test': 'unavailable-test-' + failedAsyncTestCount,
 			'status': 'recommended',
 			'label': __( 'A test is unavailable' ),
 			'badge': {
