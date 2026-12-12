@@ -270,3 +270,128 @@ function _wp_get_release_channel_plugin_unmet_dependencies( string $plugin_file 
 
 	return $unmet;
 }
+
+/**
+ * Returns the name and description of each release channel, for the admin.
+ *
+ * @since 7.3.0
+ *
+ * @return array<string, array{name: string, description: string}> Channel details, keyed by channel slug,
+ *                                                                  from most to least stable.
+ */
+function wp_get_release_channel_details(): array {
+	return array(
+		'stable'  => array(
+			'name'        => __( 'Stable' ),
+			'description' => __( 'Released versions of WordPress only. Recommended for most sites.' ),
+		),
+		'preview' => array(
+			'name'        => __( 'Preview' ),
+			'description' => __( 'Release candidates as soon as they are out, plus the Gutenberg plugin with experiments that are nearly ready.' ),
+		),
+		'dev'     => array(
+			'name'        => __( 'Dev' ),
+			'description' => __( 'Betas and release candidates, plus the Gutenberg plugin with more experiments turned on.' ),
+		),
+		'canary'  => array(
+			'name'        => __( 'Canary' ),
+			'description' => __( 'Nightly builds from trunk, Gutenberg with every experiment ready for testing, and feature plugins. Expect things to break.' ),
+		),
+	);
+}
+
+/**
+ * Describes what switching to a release channel would do.
+ *
+ * @since 7.3.0
+ *
+ * @param string $channel Release channel slug to switch to.
+ * @return array{direction: string, install: string[], installed: string[]} {
+ *     What the switch would do.
+ *
+ *     @type string   $direction 'same', 'less-stable' or 'more-stable'.
+ *     @type string[] $install   Slugs of plugins the switch would install.
+ *     @type string[] $installed Slugs of plugins the channel calls for that are already installed.
+ * }
+ */
+function wp_get_release_channel_switch_plan( string $channel ): array {
+	$channels = wp_get_release_channels();
+	$from     = array_search( wp_get_release_channel(), $channels, true );
+	$to       = array_search( $channel, $channels, true );
+	$plan     = array(
+		'direction' => 'same',
+		'install'   => array(),
+		'installed' => array(),
+	);
+
+	if ( false === $to || $from === $to ) {
+		return $plan;
+	}
+
+	$plan['direction'] = $to > $from ? 'less-stable' : 'more-stable';
+
+	// Leaving a channel removes nothing, so only a less stable channel installs plugins.
+	if ( 'more-stable' === $plan['direction'] ) {
+		return $plan;
+	}
+
+	require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+	$installed = array();
+	foreach ( array_keys( get_plugins() ) as $plugin_file ) {
+		$installed[ _wp_get_release_channel_plugin_slug( $plugin_file ) ] = true;
+	}
+
+	foreach ( wp_get_plugins_for_release_channel( $channel ) as $slug ) {
+		if ( isset( $installed[ $slug ] ) ) {
+			$plan['installed'][] = $slug;
+		} else {
+			$plan['install'][] = $slug;
+		}
+	}
+
+	return $plan;
+}
+
+/**
+ * Switches the site to a release channel and installs the plugins it calls for.
+ *
+ * Callers are responsible for capability checks. Plugins are only installed
+ * when moving to a less stable channel and the current user can install and
+ * activate plugins.
+ *
+ * @since 7.3.0
+ *
+ * @param string   $channel Release channel slug.
+ * @param string[] $skip    Optional. WordPress.org slugs of plugins not to install. Default empty array.
+ * @return array<string, string|WP_Error>|WP_Error Plugin install results keyed by slug, as returned by
+ *                                                 wp_install_release_channel_plugins(), or WP_Error when
+ *                                                 the channel can't be changed.
+ */
+function wp_switch_release_channel( string $channel, array $skip = array() ) {
+	if ( ! wp_is_valid_release_channel( $channel ) ) {
+		return new WP_Error( 'release_channel_invalid', __( 'That is not a release channel.' ) );
+	}
+
+	if ( wp_is_release_channel_locked() ) {
+		return new WP_Error( 'release_channel_locked', __( 'The release channel is set in the site configuration and cannot be changed here.' ) );
+	}
+
+	$plan = wp_get_release_channel_switch_plan( $channel );
+
+	if ( 'same' === $plan['direction'] ) {
+		return array();
+	}
+
+	if ( ! wp_set_release_channel( $channel ) ) {
+		return new WP_Error( 'release_channel_not_changed', __( 'The release channel could not be changed.' ) );
+	}
+
+	if ( 'less-stable' !== $plan['direction'] || ! $plan['install']
+		|| ! current_user_can( 'install_plugins' ) || ! current_user_can( 'activate_plugins' )
+	) {
+		return array();
+	}
+
+	return wp_install_release_channel_plugins( $skip );
+}
