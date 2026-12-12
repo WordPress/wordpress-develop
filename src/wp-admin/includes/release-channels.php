@@ -13,8 +13,9 @@
  * Only plugins that aren't installed yet are installed. Plugins already
  * installed are left as they are, so a plugin the user deactivated stays
  * off. Newly installed plugins are activated on the current site and, when
- * plugin auto-updates are enabled, set to update automatically. Leaving a
- * channel removes nothing.
+ * plugin auto-updates are enabled, set to update automatically. A plugin
+ * whose dependencies aren't active, or a network-only plugin on multisite,
+ * is left installed but inactive. Leaving a channel removes nothing.
  *
  * Callers are responsible for capability checks.
  *
@@ -41,21 +42,68 @@ function wp_install_release_channel_plugins( array $skip = array() ) {
 		$installed[ _wp_get_release_channel_plugin_slug( $plugin_file ) ] = true;
 	}
 
-	$results = array();
+	$slugs = array();
 
 	foreach ( wp_get_plugins_for_release_channel() as $slug ) {
-		if ( isset( $installed[ $slug ] ) || in_array( $slug, $skip, true ) ) {
-			continue;
+		if ( ! isset( $installed[ $slug ] ) && ! in_array( $slug, $skip, true ) ) {
+			$slugs[] = $slug;
 		}
-
-		$results[ $slug ] = _wp_install_release_channel_plugin( $slug );
 	}
 
-	return $results;
+	$results = array();
+	$pending = array();
+
+	foreach ( $slugs as $slug ) {
+		$plugin_file = _wp_install_release_channel_plugin( $slug );
+
+		if ( is_wp_error( $plugin_file ) ) {
+			$results[ $slug ] = $plugin_file;
+		} else {
+			$pending[ $slug ] = $plugin_file;
+		}
+	}
+
+	/*
+	 * Activate plugins once their dependencies are active, so a plugin that
+	 * requires another one from the same list doesn't depend on list order.
+	 */
+	do {
+		$activated = false;
+
+		foreach ( $pending as $slug => $plugin_file ) {
+			if ( _wp_get_release_channel_plugin_unmet_dependencies( $plugin_file ) ) {
+				continue;
+			}
+
+			$results[ $slug ] = _wp_activate_release_channel_plugin( $slug, $plugin_file );
+			unset( $pending[ $slug ] );
+			$activated = true;
+		}
+	} while ( $activated && $pending );
+
+	foreach ( $pending as $slug => $plugin_file ) {
+		$results[ $slug ] = new WP_Error(
+			'release_channel_plugin_unmet_dependencies',
+			sprintf(
+				/* translators: 1: Plugin slug, 2: Comma-separated list of plugin slugs. */
+				__( 'The %1$s plugin requires these plugins to be installed and activated first: %2$s.' ),
+				$slug,
+				implode( ', ', _wp_get_release_channel_plugin_unmet_dependencies( $plugin_file ) )
+			)
+		);
+	}
+
+	$ordered = array();
+
+	foreach ( $slugs as $slug ) {
+		$ordered[ $slug ] = $results[ $slug ];
+	}
+
+	return $ordered;
 }
 
 /**
- * Installs, activates and turns on auto-updates for one release channel plugin.
+ * Installs one release channel plugin.
  *
  * @since 7.3.0
  * @access private
@@ -114,26 +162,26 @@ function _wp_install_release_channel_plugin( string $slug ) {
 		);
 	}
 
+	return $plugin_file;
+}
+
+/**
+ * Activates one newly installed release channel plugin and turns on its auto-updates.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $slug        WordPress.org plugin slug.
+ * @param string $plugin_file Plugin file, relative to the plugins directory.
+ * @return string|WP_Error Plugin file on success, WP_Error on failure.
+ */
+function _wp_activate_release_channel_plugin( string $slug, string $plugin_file ) {
 	// activate_plugin() would turn a network-only plugin on for the whole network.
 	if ( is_multisite() && is_network_only_plugin( $plugin_file ) ) {
 		return new WP_Error(
 			'release_channel_plugin_network_only',
 			/* translators: %s: Plugin slug. */
 			sprintf( __( 'The %s plugin can only be activated for the whole network.' ), $slug )
-		);
-	}
-
-	$unmet_dependencies = _wp_get_release_channel_plugin_unmet_dependencies( $plugin_file );
-
-	if ( $unmet_dependencies ) {
-		return new WP_Error(
-			'release_channel_plugin_unmet_dependencies',
-			sprintf(
-				/* translators: 1: Plugin slug, 2: Comma-separated list of plugin slugs. */
-				__( 'The %1$s plugin requires these plugins to be installed and activated first: %2$s.' ),
-				$slug,
-				implode( ', ', $unmet_dependencies )
-			)
 		);
 	}
 
@@ -206,9 +254,15 @@ function _wp_get_release_channel_plugin_unmet_dependencies( string $plugin_file 
 	$unmet = array();
 
 	foreach ( explode( ',', $plugin_data['RequiresPlugins'] ) as $dependency ) {
-		$dependency = strtolower( trim( $dependency ) );
+		/** This filter is documented in wp-includes/class-wp-plugin-dependencies.php */
+		$dependency = apply_filters( 'wp_plugin_dependencies_slug', trim( $dependency ) );
 
-		if ( '' !== $dependency && ! isset( $active[ $dependency ] ) ) {
+		// Skip slugs that plugin dependencies would ignore too.
+		if ( ! is_string( $dependency ) || ! preg_match( '/^[a-z0-9]+(-[a-z0-9]+)*$/mu', $dependency ) ) {
+			continue;
+		}
+
+		if ( ! isset( $active[ $dependency ] ) && ! in_array( $dependency, $unmet, true ) ) {
 			$unmet[] = $dependency;
 		}
 	}

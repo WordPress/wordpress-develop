@@ -30,10 +30,12 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
-		$test_plugin_dir = WP_PLUGIN_DIR . '/rc-test-preview';
-		if ( is_dir( $test_plugin_dir ) ) {
-			$this->rmdir( $test_plugin_dir );
-			rmdir( $test_plugin_dir );
+		foreach ( array( 'rc-test-preview', 'rc-test-canary' ) as $slug ) {
+			$test_plugin_dir = WP_PLUGIN_DIR . '/' . $slug;
+			if ( is_dir( $test_plugin_dir ) ) {
+				$this->rmdir( $test_plugin_dir );
+				rmdir( $test_plugin_dir );
+			}
 		}
 
 		delete_site_option( 'release_channel' );
@@ -176,7 +178,7 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 	public function test_install_activates_and_enables_auto_updates(): void {
 		add_filter( 'plugins_auto_update_enabled', '__return_true' );
 
-		$results = $this->install_test_plugin();
+		$results = $this->install_test_plugins();
 
 		$plugin_file = 'rc-test-preview/rc-test-preview.php';
 		$this->assertSame( array( 'rc-test-preview' => $plugin_file ), $results );
@@ -193,7 +195,7 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 	 * @covers ::_wp_get_release_channel_plugin_unmet_dependencies
 	 */
 	public function test_install_does_not_activate_plugins_with_unmet_dependencies(): void {
-		$results = $this->install_test_plugin( " * Requires Plugins: rc-test-missing\n" );
+		$results = $this->install_test_plugins( array( 'rc-test-preview' => " * Requires Plugins: rc-test-missing\n" ) );
 
 		$this->assertArrayHasKey( 'rc-test-preview', $results );
 		$this->assertWPError( $results['rc-test-preview'] );
@@ -209,12 +211,64 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 	 * @covers ::_wp_install_release_channel_plugin
 	 */
 	public function test_install_does_not_network_activate_network_only_plugins(): void {
-		$results = $this->install_test_plugin( " * Network: true\n" );
+		$results = $this->install_test_plugins( array( 'rc-test-preview' => " * Network: true\n" ) );
 
 		$this->assertArrayHasKey( 'rc-test-preview', $results );
 		$this->assertWPError( $results['rc-test-preview'] );
 		$this->assertSame( 'release_channel_plugin_network_only', $results['rc-test-preview']->get_error_code() );
 		$this->assertFalse( is_plugin_active_for_network( 'rc-test-preview/rc-test-preview.php' ), 'The plugin should not be network active.' );
+	}
+
+	/**
+	 * @ticket 67048
+	 *
+	 * @covers ::wp_install_release_channel_plugins
+	 */
+	public function test_install_activates_dependencies_from_the_same_list_first(): void {
+		$results = $this->install_test_plugins(
+			array(
+				'rc-test-preview' => " * Requires Plugins: rc-test-canary\n",
+				'rc-test-canary'  => '',
+			),
+			'canary'
+		);
+
+		$this->assertSame(
+			array(
+				'rc-test-preview' => 'rc-test-preview/rc-test-preview.php',
+				'rc-test-canary'  => 'rc-test-canary/rc-test-canary.php',
+			),
+			$results
+		);
+		$this->assertTrue( is_plugin_active( 'rc-test-preview/rc-test-preview.php' ), 'The dependent plugin should be active.' );
+
+		deactivate_plugins( array( 'rc-test-preview/rc-test-preview.php', 'rc-test-canary/rc-test-canary.php' ), true );
+	}
+
+	/**
+	 * @ticket 67048
+	 *
+	 * @covers ::_wp_get_release_channel_plugin_unmet_dependencies
+	 */
+	public function test_install_applies_the_dependency_slug_filter(): void {
+		add_filter(
+			'wp_plugin_dependencies_slug',
+			static function ( string $slug ): string {
+				return 'rc-test-free' === $slug ? 'rc-test-canary' : $slug;
+			}
+		);
+
+		$results = $this->install_test_plugins(
+			array(
+				'rc-test-canary'  => '',
+				'rc-test-preview' => " * Requires Plugins: rc-test-free\n",
+			),
+			'canary'
+		);
+
+		$this->assertSame( 'rc-test-preview/rc-test-preview.php', $results['rc-test-preview'] );
+
+		deactivate_plugins( array( 'rc-test-preview/rc-test-preview.php', 'rc-test-canary/rc-test-canary.php' ), true );
 	}
 
 	/**
@@ -242,33 +296,45 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Installs a generated rc-test-preview plugin on the Preview channel.
+	 * Installs generated test plugins.
 	 *
-	 * @param string $headers Optional. Extra plugin header lines. Default empty.
+	 * @param array<string, string> $plugins Optional. Extra plugin header lines, keyed by slug.
+	 *                                       Default only rc-test-preview with no extra headers.
+	 * @param string                $channel Optional. Release channel to install for. Default 'preview'.
 	 * @return array<string, string|WP_Error> Installer results.
 	 */
-	private function install_test_plugin( string $headers = '' ): array {
+	private function install_test_plugins( array $plugins = array( 'rc-test-preview' => '' ), string $channel = 'preview' ): array {
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			$this->markTestSkipped( 'ZipArchive is required.' );
 		}
 
-		$zip_file = wp_tempnam( 'rc-test-preview.zip' );
-		$zip      = new ZipArchive();
-		$zip->open( $zip_file, ZipArchive::OVERWRITE );
-		$zip->addFromString( 'rc-test-preview/rc-test-preview.php', "<?php\n/**\n * Plugin Name: Release Channel Test\n{$headers} */\n" );
-		$zip->close();
+		$zip_files = array();
+
+		foreach ( $plugins as $slug => $headers ) {
+			$zip_files[ $slug ] = wp_tempnam( "{$slug}.zip" );
+			$zip                = new ZipArchive();
+			$zip->open( $zip_files[ $slug ], ZipArchive::OVERWRITE );
+			$zip->addFromString( "{$slug}/{$slug}.php", "<?php\n/**\n * Plugin Name: Release Channel Test {$slug}\n{$headers} */\n" );
+			$zip->close();
+		}
 
 		add_filter(
 			'plugins_api',
-			static function (): object {
-				return (object) array( 'download_link' => 'https://example.org/rc-test-preview.zip' );
-			}
+			static function ( $result, string $action, object $args ): object {
+				$slug = isset( $args->slug ) && is_string( $args->slug ) ? $args->slug : '';
+				return (object) array( 'download_link' => "https://example.org/{$slug}.zip" );
+			},
+			10,
+			3
 		);
 		add_filter(
 			'upgrader_pre_download',
-			static function () use ( $zip_file ): string {
-				return $zip_file;
-			}
+			static function ( $reply, string $package ) use ( $zip_files ) {
+				$slug = basename( $package, '.zip' );
+				return $zip_files[ $slug ] ?? $reply;
+			},
+			10,
+			2
 		);
 		// The upgrader runs update checks when it finishes.
 		add_filter(
@@ -287,7 +353,7 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 			}
 		);
 
-		wp_set_release_channel( 'preview' );
+		wp_set_release_channel( $channel );
 		$results = wp_install_release_channel_plugins();
 
 		$this->assertIsArray( $results );
