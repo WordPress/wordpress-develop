@@ -678,6 +678,37 @@ function wp_connectors_sanitize_application_password_credentials( $value, string
 }
 
 /**
+ * Sanitizes a stored API key for a connector.
+ *
+ * If the submitted value matches the masked representation of the currently
+ * stored key, the existing stored key is preserved so a masked REST settings
+ * response can be resubmitted unchanged without wiping or invalidating the key.
+ *
+ * @since 7.1.0
+ * @access private
+ *
+ * @param mixed  $value  The submitted setting value.
+ * @param string $option The option name being sanitized.
+ * @return string Sanitized API key.
+ */
+function _wp_connectors_sanitize_api_key( $value, string $option = '' ): string {
+	if ( ! is_string( $value ) ) {
+		return '';
+	}
+
+	$sanitized = sanitize_text_field( $value );
+
+	if ( '' !== $option && '' !== $sanitized ) {
+		$stored = get_option( $option, '' );
+		if ( is_string( $stored ) && '' !== $stored && _wp_connectors_mask_api_key( $stored ) === $sanitized ) {
+			return $stored;
+		}
+	}
+
+	return $sanitized;
+}
+
+/**
  * Masks and validates connector credentials in REST responses.
  *
  * On every `/wp/v2/settings` response, masks connector API key values and the
@@ -706,7 +737,7 @@ function _wp_connectors_rest_settings_dispatch( WP_REST_Response $response, WP_R
 		return $response;
 	}
 
-	$is_update = 'POST' === $request->get_method() || 'PUT' === $request->get_method();
+	$is_update = in_array( $request->get_method(), array( 'POST', 'PUT', 'PATCH' ), true );
 
 	foreach ( wp_get_connectors() as $connector_id => $connector_data ) {
 		$auth = $connector_data['authentication'];
@@ -804,7 +835,9 @@ function _wp_register_default_connector_settings(): void {
 					),
 					'default'           => '',
 					'show_in_rest'      => true,
-					'sanitize_callback' => 'sanitize_text_field',
+					'sanitize_callback' => static function ( $value ) use ( $setting_name ): string {
+						return _wp_connectors_sanitize_api_key( $value, $setting_name );
+					},
 				)
 			);
 		} elseif ( 'application_password' === $auth['method'] ) {
