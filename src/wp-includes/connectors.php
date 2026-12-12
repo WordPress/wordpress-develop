@@ -619,6 +619,45 @@ function _wp_connectors_is_ai_api_key_valid( string $key, string $provider_id ):
 }
 
 /**
+ * Sanitizes a stored connector API key.
+ *
+ * A value matching the mask that `_wp_connectors_rest_settings_dispatch()`
+ * places in REST responses keeps the stored key, so a masked settings response
+ * can be submitted back to the endpoint unchanged. The match must be exact; all
+ * other values are sanitized as text, as before. Pass an empty string to clear
+ * the key.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed  $value  The submitted setting value.
+ * @param string $option The option name being sanitized. Passed explicitly by the
+ *                       registered sanitize callback; when omitted, it is read from
+ *                       the current filter, but only if that is a
+ *                       `sanitize_option_{$option}` filter.
+ * @return string The sanitized API key.
+ */
+function wp_connectors_sanitize_api_key( $value, string $option = '' ): string {
+	if ( is_string( $value ) && '' !== $value ) {
+		if ( '' === $option ) {
+			$filter = (string) current_filter();
+			if ( str_starts_with( $filter, 'sanitize_option_' ) ) {
+				$option = substr( $filter, strlen( 'sanitize_option_' ) );
+			}
+		}
+
+		$stored = '' !== $option ? get_option( $option ) : false;
+
+		// A masked key means a client resubmitted a masked REST response.
+		if ( is_string( $stored ) && '' !== $stored && _wp_connectors_mask_api_key( $stored ) === $value ) {
+			return $stored;
+		}
+	}
+
+	return sanitize_text_field( $value );
+}
+
+/**
  * Sanitizes stored application-password credentials for a connector.
  *
  * Credential fields that are missing or not strings keep their currently
@@ -733,11 +772,16 @@ function _wp_connectors_rest_settings_dispatch( WP_REST_Response $response, WP_R
 
 		$value = $data[ $setting_name ];
 
-		// On update, validate AI provider keys submitted in the request before masking.
-		// Non-AI connectors accept keys as-is; the service plugin handles its own validation.
+		/*
+		 * On update, validate AI provider keys submitted in the request before masking.
+		 * A request carrying the mask of the stored key submitted no new key, since
+		 * wp_connectors_sanitize_api_key() kept the stored one, so there is nothing to validate.
+		 * Non-AI connectors accept keys as-is; the service plugin handles its own validation.
+		 */
 		if ( $is_update
 			&& $request->has_param( $setting_name )
 			&& is_string( $value ) && '' !== $value
+			&& _wp_connectors_mask_api_key( $value ) !== $request->get_param( $setting_name )
 			&& 'ai_provider' === $connector_data['type']
 		) {
 			if ( true !== _wp_connectors_is_ai_api_key_valid( $value, $connector_id ) ) {
@@ -804,7 +848,9 @@ function _wp_register_default_connector_settings(): void {
 					),
 					'default'           => '',
 					'show_in_rest'      => true,
-					'sanitize_callback' => 'sanitize_text_field',
+					'sanitize_callback' => static function ( $value ) use ( $setting_name ) {
+						return wp_connectors_sanitize_api_key( $value, $setting_name );
+					},
 				)
 			);
 		} elseif ( 'application_password' === $auth['method'] ) {
