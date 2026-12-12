@@ -389,22 +389,24 @@ class WP_Ability {
 			);
 		}
 
-		if ( isset( $args['meta']['annotations'] ) && ! is_array( $args['meta']['annotations'] ) ) {
-			throw new InvalidArgumentException(
-				__( 'The ability meta should provide a valid `annotations` array.' )
-			);
-		}
+		if ( isset( $args['meta'] ) ) {
+			if ( isset( $args['meta']['annotations'] ) && ! is_array( $args['meta']['annotations'] ) ) {
+				throw new InvalidArgumentException(
+					__( 'The ability meta should provide a valid `annotations` array.' )
+				);
+			}
 
-		if ( isset( $args['meta']['show_in_rest'] ) && ! is_bool( $args['meta']['show_in_rest'] ) ) {
-			throw new InvalidArgumentException(
-				__( 'The ability meta should provide a valid `show_in_rest` boolean.' )
-			);
-		}
+			if ( isset( $args['meta']['show_in_rest'] ) && ! is_bool( $args['meta']['show_in_rest'] ) ) {
+				throw new InvalidArgumentException(
+					__( 'The ability meta should provide a valid `show_in_rest` boolean.' )
+				);
+			}
 
-		if ( isset( $args['meta']['public'] ) && ! is_bool( $args['meta']['public'] ) ) {
-			throw new InvalidArgumentException(
-				__( 'The ability meta should provide a valid `public` boolean.' )
-			);
+			if ( isset( $args['meta']['public'] ) && ! is_bool( $args['meta']['public'] ) ) {
+				throw new InvalidArgumentException(
+					__( 'The ability meta should provide a valid `public` boolean.' )
+				);
+			}
 		}
 
 		$args['required_capabilities'] ??= array();
