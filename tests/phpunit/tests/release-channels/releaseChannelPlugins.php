@@ -18,6 +18,8 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 
+		self::reset_plugin_dependencies();
+
 		add_filter(
 			'wp_release_channel_plugins',
 			static function (): array {
@@ -30,7 +32,7 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
-		foreach ( array( 'rc-test-preview', 'rc-test-canary' ) as $slug ) {
+		foreach ( array( 'rc-test-preview', 'rc-test-canary', 'rc-test-noisy' ) as $slug ) {
 			$test_plugin_dir = WP_PLUGIN_DIR . '/' . $slug;
 			if ( is_dir( $test_plugin_dir ) ) {
 				$this->rmdir( $test_plugin_dir );
@@ -40,7 +42,37 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 
 		delete_site_option( 'release_channel' );
 		delete_site_option( 'auto_update_plugins' );
+		self::reset_plugin_dependencies();
 		parent::tear_down();
+	}
+
+	/**
+	 * Clears the plugin dependency data cached for the request.
+	 *
+	 * Test plugins with the same file but different headers would otherwise
+	 * see each other's Requires Plugins header.
+	 */
+	private static function reset_plugin_dependencies(): void {
+		$defaults = array(
+			'plugins'                     => null,
+			'plugin_dirnames'             => null,
+			'dependencies'                => null,
+			'dependency_slugs'            => null,
+			'dependent_slugs'             => null,
+			'dependency_api_data'         => null,
+			'dependency_filepaths'        => null,
+			'circular_dependencies_pairs' => null,
+			'circular_dependencies_slugs' => null,
+			'initialized'                 => false,
+		);
+
+		foreach ( $defaults as $property => $value ) {
+			$reflection = new ReflectionProperty( 'WP_Plugin_Dependencies', $property );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$reflection->setAccessible( true );
+			}
+			$reflection->setValue( null, $value );
+		}
 	}
 
 	/**
@@ -222,6 +254,33 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 	/**
 	 * @ticket 67048
 	 *
+	 * @covers ::_wp_activate_release_channel_plugin
+	 */
+	public function test_install_enables_auto_updates_when_activation_prints_output(): void {
+		add_filter( 'plugins_auto_update_enabled', '__return_true' );
+		// A slug of its own, since PHP only includes each plugin file once per run.
+		add_filter(
+			'wp_release_channel_plugins',
+			static function (): array {
+				return array( 'rc-test-noisy' => 'preview' );
+			},
+			20
+		);
+
+		$results = $this->install_test_plugins( array( 'rc-test-noisy' => '' ), 'preview', array( 'rc-test-noisy' => "echo 'Activated.';\n" ) );
+
+		$plugin_file = 'rc-test-noisy/rc-test-noisy.php';
+		$this->assertWPError( $results['rc-test-noisy'] );
+		$this->assertSame( 'unexpected_output', $results['rc-test-noisy']->get_error_code() );
+		$this->assertTrue( is_plugin_active( $plugin_file ), 'The plugin should be active.' );
+		$this->assertContains( $plugin_file, (array) get_site_option( 'auto_update_plugins', array() ), 'Auto-updates should be on.' );
+
+		deactivate_plugins( $plugin_file, true );
+	}
+
+	/**
+	 * @ticket 67048
+	 *
 	 * @covers ::wp_install_release_channel_plugins
 	 */
 	public function test_install_activates_dependencies_from_the_same_list_first(): void {
@@ -301,9 +360,11 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 	 * @param array<string, string> $plugins Optional. Extra plugin header lines, keyed by slug.
 	 *                                       Default only rc-test-preview with no extra headers.
 	 * @param string                $channel Optional. Release channel to install for. Default 'preview'.
+	 * @param array<string, string> $code    Optional. PHP to add after the plugin header, keyed by slug.
+	 *                                       Default empty array.
 	 * @return array<string, string|WP_Error> Installer results.
 	 */
-	private function install_test_plugins( array $plugins = array( 'rc-test-preview' => '' ), string $channel = 'preview' ): array {
+	private function install_test_plugins( array $plugins = array( 'rc-test-preview' => '' ), string $channel = 'preview', array $code = array() ): array {
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			$this->markTestSkipped( 'ZipArchive is required.' );
 		}
@@ -314,7 +375,7 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 			$zip_files[ $slug ] = wp_tempnam( "{$slug}.zip" );
 			$zip                = new ZipArchive();
 			$zip->open( $zip_files[ $slug ], ZipArchive::OVERWRITE );
-			$zip->addFromString( "{$slug}/{$slug}.php", "<?php\n/**\n * Plugin Name: Release Channel Test {$slug}\n{$headers} */\n" );
+			$zip->addFromString( "{$slug}/{$slug}.php", "<?php\n/**\n * Plugin Name: Release Channel Test {$slug}\n{$headers} */\n" . ( $code[ $slug ] ?? '' ) );
 			$zip->close();
 		}
 

@@ -187,7 +187,8 @@ function _wp_activate_release_channel_plugin( string $slug, string $plugin_file 
 
 	$activated = activate_plugin( $plugin_file );
 
-	if ( is_wp_error( $activated ) ) {
+	// A plugin that printed output while activating is still active.
+	if ( is_wp_error( $activated ) && ! is_plugin_active( $plugin_file ) ) {
 		return $activated;
 	}
 
@@ -200,7 +201,7 @@ function _wp_activate_release_channel_plugin( string $slug, string $plugin_file 
 		}
 	}
 
-	return $plugin_file;
+	return is_wp_error( $activated ) ? $activated : $plugin_file;
 }
 
 /**
