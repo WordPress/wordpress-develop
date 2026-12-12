@@ -22,6 +22,7 @@ html {
 	transition: none;
 	-webkit-font-smoothing: subpixel-antialiased; /* Prevent Safari from switching to standard antialiasing on hover */
 	-moz-osx-font-smoothing: auto; /* Prevent Firefox from inheriting from themes that use other values */
+	text-rendering: auto; /* Prevent inheriting geometricPrecision or optimizeLegibility from themes, which changes glyph weight */
 }
 
 /*
