@@ -4455,7 +4455,11 @@ function wp_register_comment_personal_data_exporter( $exporters ) {
 /**
  * Finds and exports personal data associated with an email address from the comments table.
  *
+ * Comments of every type are exported, including types excluded from queries
+ * by default such as notes and reactions.
+ *
  * @since 4.9.6
+ * @since 7.3.0 Comments of default-excluded types are included.
  *
  * @param string $email_address The comment author email address.
  * @param int    $page          Comment page number.
@@ -4476,6 +4480,7 @@ function wp_comments_personal_data_exporter( $email_address, $page = 1 ) {
 	$comments = get_comments(
 		array(
 			'author_email'              => $email_address,
+			'type'                      => 'all',
 			'number'                    => $number,
 			'paged'                     => $page,
 			'orderby'                   => 'comment_ID',
@@ -4570,7 +4575,11 @@ function wp_register_comment_personal_data_eraser( $erasers ) {
 /**
  * Erases personal data associated with an email address from the comments table.
  *
+ * Comments of every type are anonymized, including types excluded from queries
+ * by default such as notes and reactions.
+ *
  * @since 4.9.6
+ * @since 7.3.0 Comments of default-excluded types are included.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -4606,6 +4615,7 @@ function wp_comments_personal_data_eraser( $email_address, $page = 1 ) {
 	$comments = get_comments(
 		array(
 			'author_email'       => $email_address,
+			'type'               => 'all',
 			'number'             => $number,
 			'paged'              => $page,
 			'orderby'            => 'comment_ID',
