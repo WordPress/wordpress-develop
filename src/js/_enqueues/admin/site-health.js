@@ -19,8 +19,7 @@ jQuery( function( $ ) {
 		isDebugTab = $( '.health-check-body.health-check-debug-tab' ).length,
 		pathsSizesSection = $( '#health-check-accordion-block-wp-paths-sizes' ),
 		menuCounterWrapper = $( '#adminmenu .site-health-counter' ),
-		menuCounter = $( '#adminmenu .site-health-counter .count' ),
-		successTimeout;
+		menuCounter = $( '#adminmenu .site-health-counter .count' );
 
 	// Debug information copy section.
 	clipboard.on( 'success', function( e ) {
@@ -30,14 +29,8 @@ jQuery( function( $ ) {
 		// Clear the selection and move focus back to the trigger.
 		e.clearSelection();
 
-		// Show success visual feedback.
-		clearTimeout( successTimeout );
-		successElement.removeClass( 'hidden' );
-
-		// Hide success visual feedback after 3 seconds since last success.
-		successTimeout = setTimeout( function() {
-			successElement.addClass( 'hidden' );
-		}, 3000 );
+		// Show success visual feedback until the user moves on.
+		wp.showCopiedNotice( successElement, e.trigger );
 
 		// Handle success audible feedback.
 		wp.a11y.speak( __( 'Site information has been copied to your clipboard.' ) );
@@ -60,7 +53,6 @@ jQuery( function( $ ) {
 		}
 	} );
 
-	/* global setTimeout */
 	wp.domReady( function() {
 		// Get hash from query string and open the related accordion.
 		var hash = window.location.hash;
