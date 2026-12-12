@@ -115,7 +115,7 @@ while ( have_comments() ) :
 		<?php else : ?>
 			<?php
 			/** This filter is documented in wp-includes/comment-template.php */
-			$comment_text = apply_filters( 'comment_text', get_comment_text( $comment ), $comment, array() );
+			$comment_text = apply_filters( 'comment_text', get_comment_text(), get_comment(), array() );
 			?>
 			<content type="html" xml:base="<?php comment_link(); ?>"><![CDATA[<?php echo str_replace( ']]>', ']]&gt;', $comment_text ); ?>]]></content>
 		<?php endif; // End if post_password_required(). ?>
