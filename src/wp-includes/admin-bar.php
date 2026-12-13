@@ -1163,8 +1163,7 @@ function wp_admin_bar_comments_menu( $wp_admin_bar ) {
 		return;
 	}
 
-	$awaiting_mod  = wp_count_comments();
-	$awaiting_mod  = $awaiting_mod->moderated;
+	$awaiting_mod  = _wp_count_comments_awaiting_moderation();
 	$awaiting_text = sprintf(
 		/* translators: Hidden accessibility text. %s: Number of comments. */
 		_n( '%s Comment in moderation', '%s Comments in moderation', $awaiting_mod ),
