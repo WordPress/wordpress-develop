@@ -2630,3 +2630,115 @@ div.action-links,
 		padding-top: 0.5em;
 	}
 }
+
+/*------------------------------------------------------------------------------
+  Plugins list table: grid view.
+  Rows are restyled as cards, so all existing markup, hooks and bulk actions
+  keep working in both view modes. Update and compatibility notices are
+  rendered inside the card.
+------------------------------------------------------------------------------*/
+
+.wp-list-table.plugins.is-grid-view {
+	display: block;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.wp-list-table.plugins.is-grid-view thead,
+.wp-list-table.plugins.is-grid-view tfoot {
+	display: none;
+}
+
+.wp-list-table.plugins.is-grid-view #the-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+	gap: 16px;
+	margin-top: 12px;
+}
+
+.wp-list-table.plugins.is-grid-view #the-list tr[data-plugin] {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	flex-wrap: nowrap;
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	border-left-width: 4px;
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+.wp-list-table.plugins.is-grid-view #the-list tr.active {
+	border-left-color: #2271b1;
+}
+
+.wp-list-table.plugins.is-grid-view #the-list tr.inactive {
+	border-left-color: #c3c4c7;
+}
+
+.wp-list-table.plugins.is-grid-view #the-list tr.update {
+	border-left-color: #dba617;
+}
+
+.wp-list-table.plugins.is-grid-view #the-list tr.paused {
+	border-left-color: #d63638;
+}
+
+.wp-list-table.plugins.is-grid-view #the-list tr th,
+.wp-list-table.plugins.is-grid-view #the-list tr td {
+	display: block;
+	flex: 0 0 auto;
+	width: auto;
+	border: 0;
+	box-shadow: none;
+	background: transparent;
+}
+
+.wp-list-table.plugins.is-grid-view #the-list tr .check-column {
+	position: absolute;
+	top: 8px;
+	right: 4px;
+	padding: 0;
+}
+
+.wp-list-table.plugins.is-grid-view #the-list tr .plugin-title {
+	padding: 12px 40px 0 12px;
+}
+
+.wp-list-table.plugins.is-grid-view #the-list tr .column-description {
+	flex: 1 1 auto;
+	padding: 6px 12px 0;
+}
+
+.wp-list-table.plugins.is-grid-view #the-list tr .column-auto-updates {
+	padding: 4px 12px 12px;
+}
+
+.wp-list-table.plugins.is-grid-view #the-list tr .plugin-card-notices {
+	padding: 0 12px 12px;
+}
+
+.wp-list-table.plugins.is-grid-view #the-list .plugin-card-notice .notice {
+	margin: 8px 0 0;
+}
+
+/* Rows added by other plugins can't be folded into a card; span the grid instead. */
+.wp-list-table.plugins.is-grid-view #the-list tr:not([data-plugin]),
+.wp-list-table.plugins.is-grid-view #the-list tr.plugin-update-tr,
+.wp-list-table.plugins.is-grid-view #the-list tr.plugin-dependencies-tr {
+	grid-column: 1 / -1;
+	display: table-row;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+/* The list table scroll wrapper would otherwise draw a box around the cards. */
+@media screen and (min-width: 783px) {
+
+	.wp-list-table-scroll:has(> .wp-list-table.plugins.is-grid-view) {
+		overflow: visible;
+		border: 0;
+		box-shadow: none;
+	}
+}
