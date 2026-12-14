@@ -563,6 +563,13 @@ div#widgets-right .closed .widgets-sortables {
 	outline: 2px solid transparent;
 }
 
+/* Keeps the focus style when the link is also hovered. */
+#widgets-left .widget-title-action .widget-control-edit.screen-reader-text:focus:hover,
+#widgets-right .widget-title-action .widget-control-edit.screen-reader-text:focus:hover {
+	border-left: 1px solid #dcdcde;
+	outline: 2px solid transparent;
+}
+
 .widget-title-action .widget-control-edit.screen-reader-text:focus .edit,
 .widget-title-action .widget-control-edit.screen-reader-text:focus .add {
 	position: static;
