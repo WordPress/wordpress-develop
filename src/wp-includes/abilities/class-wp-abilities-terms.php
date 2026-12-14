@@ -287,13 +287,8 @@ final class WP_Abilities_Terms {
 			 * saved, and one that sanitizes to an empty string, such as `!!!`, names no term
 			 * and is left out. A list that keeps no slug is an error, not an empty page.
 			 */
-			$slugs = array();
-			foreach ( is_array( $where['slugs'] ) ? $where['slugs'] : array() as $slug ) {
-				$slug = is_string( $slug ) ? sanitize_title( $slug ) : '';
-				if ( '' !== $slug ) {
-					$slugs[] = $slug;
-				}
-			}
+			$slugs = is_array( $where['slugs'] ) ? array_filter( $where['slugs'], 'is_string' ) : array();
+			$slugs = array_diff( array_map( 'sanitize_title', $slugs ), array( '' ) );
 			if ( empty( $slugs ) ) {
 				return $this->invalid_filter_error(
 					'where[slugs]',
