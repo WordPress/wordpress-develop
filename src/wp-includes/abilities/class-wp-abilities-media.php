@@ -411,8 +411,7 @@ final class WP_Abilities_Media {
 	 *
 	 * The parent chain must already be known to be free of loops. A post is readable when:
 	 *
-	 * - It is published, or the current user can read it.
-	 * - Its status is public.
+	 * - Its status is public, such as `publish`, or the current user can read it.
 	 * - It inherits its status and has no parent, or its parent no longer exists.
 	 * - It inherits its status, its parent's post type has `show_in_abilities` on, and
 	 *   the parent is readable by this same check.
@@ -425,12 +424,8 @@ final class WP_Abilities_Media {
 	 * @return bool Whether the post can be read.
 	 */
 	private function can_read_post( WP_Post $post ): bool {
-		if ( 'publish' === $post->post_status || current_user_can( 'read_post', $post->ID ) ) {
-			return true;
-		}
-
 		$status_object = get_post_status_object( $post->post_status );
-		if ( $status_object && $status_object->public ) {
+		if ( ( $status_object && $status_object->public ) || current_user_can( 'read_post', $post->ID ) ) {
 			return true;
 		}
 
