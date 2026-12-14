@@ -164,7 +164,7 @@ class WP_Block {
 		$this->available_context = array_merge( $this->available_context, $this->context );
 
 		// Read once, since get_uses_context() applies a filter.
-		$uses_context = $this->block_type ? $this->block_type->get_uses_context() : array();
+		$uses_context = null !== $this->block_type ? $this->block_type->get_uses_context() : array();
 		if ( ! empty( $uses_context ) ) {
 			foreach ( $uses_context as $context_name ) {
 				if ( array_key_exists( $context_name, $this->available_context ) ) {
