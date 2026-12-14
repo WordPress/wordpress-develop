@@ -86,7 +86,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 					'minProperties'        => 1,
 					'properties'           => $properties,
 				),
-				'fields' => wp_get_ability( 'core/users-query' )->get_input_schema()['properties']['fields'],
+				'fields' => $this->get_fields_schema(),
 			),
 		);
 

@@ -89,7 +89,7 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 						$this->get_profile_property_schemas()
 					),
 				),
-				'fields' => wp_get_ability( 'core/users-query' )->get_input_schema()['properties']['fields'],
+				'fields' => $this->get_fields_schema(),
 			),
 		);
 

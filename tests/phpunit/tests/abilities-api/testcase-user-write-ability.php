@@ -687,6 +687,19 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Returns the schema of `fields` of create and update: the `fields` of core/users-query
+	 * without the default it declares.
+	 *
+	 * @return array<string, mixed> The schema.
+	 */
+	protected function get_fields_schema(): array {
+		$schema = wp_get_ability( 'core/users-query' )->get_input_schema()['properties']['fields'];
+		unset( $schema['default'] );
+
+		return $schema;
+	}
+
+	/**
 	 * Asserts that the output schema of the ability under test is the core/users-query item.
 	 */
 	protected function assert_output_schema_is_the_query_item(): void {
