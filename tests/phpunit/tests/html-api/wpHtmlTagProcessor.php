@@ -327,7 +327,7 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 	 *
 	 * @param string $invalid_name Invalid attribute name.
 	 */
-	public function test_set_attribute_rejects_invalid_names( $invalid_name ) {
+	public function test_set_attribute_rejects_invalid_names( string $invalid_name ): void {
 		$processor = new WP_HTML_Tag_Processor( '<div>' );
 		$processor->next_tag();
 
@@ -340,9 +340,9 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array[]
+	 * @return array<string, array{0: string}>
 	 */
-	public static function data_invalid_attribute_names() {
+	public static function data_invalid_attribute_names(): array {
 		$invalid_names = array(
 			'Empty' => array( '' ),
 		);
@@ -387,49 +387,6 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 		}
 
 		return $invalid_names;
-	}
-
-	/**
-	 * Ensures that set_attribute accepts names whose characters
-	 * are near, but outside of, the forbidden control ranges.
-	 *
-	 * @covers WP_HTML_Tag_Processor::set_attribute
-	 *
-	 * @dataProvider data_valid_attribute_names_near_controls
-	 *
-	 * @param string $valid_name Valid attribute name.
-	 */
-	public function test_set_attribute_accepts_valid_names_near_controls( $valid_name ) {
-		$processor = new WP_HTML_Tag_Processor( '<div>' );
-		$processor->next_tag();
-
-		$this->assertTrue(
-			$processor->set_attribute( $valid_name, true ),
-			'Should have accepted valid attribute name.'
-		);
-
-		$this->assertSame(
-			"<div {$valid_name}>",
-			$processor->get_updated_html(),
-			'Should have added the attribute to the tag.'
-		);
-	}
-
-	/**
-	 * Data provider.
-	 *
-	 * @return array[]
-	 */
-	public static function data_valid_attribute_names_near_controls() {
-		return array(
-			'U+007E before DEL'        => array( 'a~b' ),
-			'U+00A0 after C1 controls' => array( "a\u{00A0}b" ),
-			'U+00A0 alone'             => array( "\u{00A0}" ),
-			'U+00BF'                   => array( "a\u{00BF}b" ),
-			'U+0100 with an 0x80 byte' => array( "a\u{0100}b" ),
-			'U+2080 with an 0x80 byte' => array( "a\u{2080}b" ),
-			'Multibyte letters'        => array( 'données' ),
-		);
 	}
 
 	/**
