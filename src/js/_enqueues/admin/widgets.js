@@ -590,6 +590,10 @@ window.wpWidgets = {
 			if ( order ) {
 				wpWidgets.saveOrder();
 			}
+		}).fail( function() {
+			$( '.spinner', widget ).removeClass( 'is-active' );
+			$( '.widget-content .notice-error', widget ).remove();
+			$( '.widget-content', widget ).prepend( '<div class="notice notice-error inline"><p>' + wp.i18n.__( 'An error has occurred. Please reload the page and try again.' ) + '</p></div>' );
 		});
 	},
 
