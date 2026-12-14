@@ -10,7 +10,7 @@
  * @covers ::get_previous_posts_link
  * @covers ::previous_posts_link
  */
-class Tests_Link_GetPreviousPostsLink extends WP_UnitTestCase {
+class Link_GetPreviousPostsLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Whether the pagination global was set before the test.

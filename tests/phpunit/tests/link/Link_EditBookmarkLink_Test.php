@@ -6,7 +6,7 @@
  * @group link
  * @group bookmark
  */
-class Tests_Link_EditBookmarkLink extends WP_UnitTestCase {
+class Link_EditBookmarkLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Bookmark ID.

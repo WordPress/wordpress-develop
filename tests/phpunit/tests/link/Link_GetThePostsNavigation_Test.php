@@ -10,7 +10,7 @@
  * @covers ::get_the_posts_navigation
  * @covers ::the_posts_navigation
  */
-class Tests_Link_GetThePostsNavigation extends WP_UnitTestCase {
+class Link_GetThePostsNavigation_Test extends WP_UnitTestCase {
 
 	/**
 	 * Creates posts before any tests run.

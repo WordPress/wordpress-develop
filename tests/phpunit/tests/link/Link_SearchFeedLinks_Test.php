@@ -6,7 +6,7 @@
  * @group link
  * @group feed
  */
-class Tests_Link_GetSearchFeedLink extends WP_UnitTestCase {
+class Link_SearchFeedLinks_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that get_search_feed_link() returns the expected URL.

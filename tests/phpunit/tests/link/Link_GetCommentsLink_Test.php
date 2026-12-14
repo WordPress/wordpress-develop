@@ -6,7 +6,7 @@
  * @group link
  * @group comment
  */
-class Tests_Link_GetCommentsLink extends WP_UnitTestCase {
+class Link_GetCommentsLink_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID without comments.

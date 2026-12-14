@@ -11,7 +11,7 @@
  * @covers ::next_post_rel_link
  * @covers ::prev_post_rel_link
  */
-class Tests_Link_GetAdjacentPostRelLink extends WP_UnitTestCase {
+class Link_AdjacentPostRelLinks_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post IDs for testing.
