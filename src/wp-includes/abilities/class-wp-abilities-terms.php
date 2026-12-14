@@ -460,7 +460,7 @@ final class WP_Abilities_Terms {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @return array<string, mixed> Term field definitions.
+	 * @return array<string, array<string, mixed>> Term field definitions.
 	 */
 	private function get_term_properties(): array {
 		return array(
@@ -513,7 +513,7 @@ final class WP_Abilities_Terms {
 			'uniqueItems' => true,
 			'items'       => array(
 				'type' => 'string',
-				'enum' => array_keys( $this->get_term_properties() ),
+				'enum' => WP_Abilities_Utils::get_field_paths( $this->get_term_properties() ),
 			),
 			'description' => sprintf(
 				/* translators: %s: Comma-separated list of field names. */
