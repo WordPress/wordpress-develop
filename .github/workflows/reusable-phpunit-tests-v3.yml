@@ -149,6 +149,7 @@ jobs:
   # - Run the PHPUnit tests.
   # - Flags slow PHPUnit tests with GitHub Actions annotations and a run summary.
   # - Publish PHPUnit timing metrics to CodeVitals.
+  # - Uploads the JUnit reports as an artifact, when the calling repository and pull request opt in.
   # - Upload the code coverage report to Codecov.io.
   # - Ensures version-controlled files are not modified or deleted.
   # - Checks out the WordPress Test reporter repository.
@@ -299,10 +300,11 @@ jobs:
       - name: Install WordPress
         run: npm run env:install
 
+      # Writes its own JUnit report so junit.xml keeps the main suite's results.
       - name: Run external HTTP tests
         if: ${{ ! inputs.multisite && ! inputs.phpunit-test-groups && ! inputs.coverage-report }}
         continue-on-error: ${{ inputs.allow-errors }}
-        run: node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit --verbose -c "${PHPUNIT_CONFIG}" --group external-http
+        run: node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit --verbose -c "${PHPUNIT_CONFIG}" --group external-http --log-junit tests/phpunit/build/logs/junit-external-http.xml
 
       # PHPUnit versions used below PHP 7.3 do not support --fail-on-empty-test-suite.
       - name: Run PHPUnit tests${{ inputs.phpunit-test-groups && format( ' ({0} groups)', inputs.phpunit-test-groups ) || '' }}${{ inputs.coverage-report && ' with coverage report' || '' }}
@@ -312,6 +314,7 @@ jobs:
             php ./vendor/bin/phpunit \
             --verbose \
             -c "${PHPUNIT_CONFIG}" \
+            --log-junit tests/phpunit/build/logs/junit.xml \
             ${{ inputs.phpunit-test-groups && '--group "${TEST_GROUPS}"' || '' }} \
             ${{ inputs.phpunit-test-groups && inputs.php >= '7.3' && '--fail-on-empty-test-suite' || '' }} \
             ${{ inputs.coverage-report && '--coverage-clover "wp-code-coverage-${MULTISITE_FLAG}-${GITHUB_SHA}.xml"' || '' }}
@@ -392,6 +395,30 @@ jobs:
         if: ${{ ! inputs.phpunit-test-groups && ! inputs.coverage-report }}
         continue-on-error: ${{ inputs.allow-errors }}
         run: LOCAL_PHP_XDEBUG=true node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit -v --group xdebug --exclude-group __fakegroup__ --log-junit tests/phpunit/build/logs/junit-xdebug.xml
+
+      # Keeps the JUnit reports when the calling repository sets the `UPLOAD_PHPUNIT_JUNIT` variable to `true`
+      # and the pull request has the `Upload PHPUnit Reports` label, e.g. to compare test outcomes across branches.
+      # The artifact name is keyed on a hash of this job's inputs, so each job of a matrix uploads its own artifact.
+      - name: Prepare JUnit reports for upload
+        id: junit-reports
+        if: ${{ always() && vars.UPLOAD_PHPUNIT_JUNIT == 'true' && contains( github.event.pull_request.labels.*.name, 'Upload PHPUnit Reports' ) }}
+        env:
+          INPUTS_JSON: ${{ toJSON( inputs ) }}
+        run: |
+          mkdir -p tests/phpunit/build/logs
+          printf '%s' "$INPUTS_JSON" > tests/phpunit/build/logs/inputs.json
+          echo "cell=$(sha256sum tests/phpunit/build/logs/inputs.json | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload JUnit reports
+        if: ${{ always() && steps.junit-reports.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: phpunit-junit-${{ steps.junit-reports.outputs.cell }}-${{ github.run_attempt }}
+          path: |
+            tests/phpunit/build/logs/junit*.xml
+            tests/phpunit/build/logs/inputs.json
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload test coverage report to Codecov
         if: ${{ inputs.coverage-report }}
