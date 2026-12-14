@@ -1883,7 +1883,13 @@ final class WP_Abilities_Users {
 	 * @return array<string, mixed> The `fields` JSON Schema.
 	 */
 	private function get_user_fields_input_schema(): array {
-		return $this->get_fields_input_schema( __( 'Limit the returned user to these fields. A field such as `registered` returns all of its sub-fields, while a path such as `registered.gmt` returns only that sub-field. If omitted or empty, a lean set of common read fields is returned. The `id` field is always included, and fields the current user cannot view are omitted rather than causing an error.' ) );
+		return $this->get_fields_input_schema(
+			sprintf(
+				/* translators: %s: The names of the default fields. */
+				__( 'Limit the returned user to these fields. A field such as `registered` returns all of its sub-fields, while a path such as `registered.gmt` returns only that sub-field. If omitted or empty, the default fields are returned: %s. The `id` field is always included, and fields the current user cannot view are omitted rather than causing an error.' ),
+				'`' . implode( '`, `', self::DEFAULT_FIELDS ) . '`'
+			)
+		);
 	}
 
 	/**
