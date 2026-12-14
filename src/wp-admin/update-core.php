@@ -477,6 +477,16 @@ function core_release_channel_settings(): void {
 		);
 	}
 
+	if ( isset( $_GET['release-channel-usage-consent-saved'] ) ) {
+		wp_admin_notice(
+			__( 'Usage data setting saved.' ),
+			array(
+				'type'        => 'success',
+				'dismissible' => true,
+			)
+		);
+	}
+
 	echo '<h2 class="release-channel-title">' . __( 'Release channel' ) . '</h2>';
 
 	if ( wp_is_release_channel_locked() ) {
@@ -488,6 +498,7 @@ function core_release_channel_settings(): void {
 			'<code>WP_RELEASE_CHANNEL</code>'
 		);
 		echo '</p>';
+		core_release_channel_usage_consent_form();
 		return;
 	}
 
@@ -509,6 +520,47 @@ function core_release_channel_settings(): void {
 			<?php endforeach; ?>
 		</fieldset>
 		<?php submit_button( __( 'Change channel' ), 'secondary', 'submit', false ); ?>
+	</form>
+	<?php
+	core_release_channel_usage_consent_form();
+}
+
+/**
+ * Displays the usage data consent checkbox for a release channel form.
+ *
+ * @since 7.3.0
+ */
+function core_release_channel_usage_consent_field(): void {
+	?>
+	<p>
+		<label>
+			<input type="checkbox" name="release_channel_usage_consent" value="1" aria-describedby="release-channel-usage-consent-description" <?php checked( wp_has_release_channel_usage_consent() ); ?> />
+			<?php _e( 'Share basic usage data and crash reports to help improve this channel' ); ?>
+		</label>
+	</p>
+	<p class="description" id="release-channel-usage-consent-description">
+		<?php _e( 'Nothing is collected or sent yet. What would be shared, and how long it would be kept, will be published before anything is collected. You can change this at any time on the Updates screen.' ); ?>
+	</p>
+	<?php
+}
+
+/**
+ * Displays the form to give or withdraw usage data consent on the Updates screen.
+ *
+ * Only shown on non-stable channels.
+ *
+ * @since 7.3.0
+ */
+function core_release_channel_usage_consent_form(): void {
+	if ( 'stable' === wp_get_release_channel() || wp_is_release_channel_usage_consent_disabled() ) {
+		return;
+	}
+	?>
+	<form method="post" action="<?php echo esc_url( self_admin_url( 'update-core.php?action=release-channel-usage-consent' ) ); ?>" class="release-channel-usage-consent-form">
+		<?php wp_nonce_field( 'release-channel-usage-consent' ); ?>
+		<h3><?php _e( 'Usage data' ); ?></h3>
+		<?php core_release_channel_usage_consent_field(); ?>
+		<?php submit_button( __( 'Save' ), 'secondary', 'submit', false ); ?>
 	</form>
 	<?php
 }
@@ -580,6 +632,11 @@ function core_release_channel_confirm( string $channel ): void {
 						?>
 					</p>
 				<?php endif; ?>
+			<?php endif; ?>
+
+			<?php if ( 'stable' !== $channel && ! wp_is_release_channel_usage_consent_disabled() ) : ?>
+				<h2><?php _e( 'Help improve this channel' ); ?></h2>
+				<?php core_release_channel_usage_consent_field(); ?>
 			<?php endif; ?>
 
 			<?php if ( $plan['installed'] ) : ?>
@@ -1619,6 +1676,19 @@ if ( 'upgrade-core' === $action ) {
 	core_release_channel_confirm( $channel );
 	require_once ABSPATH . 'wp-admin/admin-footer.php';
 
+} elseif ( 'release-channel-usage-consent' === $action ) {
+
+	if ( ! current_user_can( 'update_core' ) ) {
+		wp_die( __( 'Sorry, you are not allowed to update this site.' ) );
+	}
+
+	check_admin_referer( 'release-channel-usage-consent' );
+
+	wp_save_release_channel_usage_consent_from_request( $_POST );
+
+	wp_redirect( add_query_arg( 'release-channel-usage-consent-saved', '1', self_admin_url( 'update-core.php' ) ) );
+	exit;
+
 } elseif ( 'release-channel' === $action ) {
 
 	if ( ! current_user_can( 'update_core' ) ) {
@@ -1640,6 +1710,11 @@ if ( 'upgrade-core' === $action ) {
 
 	if ( is_wp_error( $results ) ) {
 		wp_die( $results, '', array( 'back_link' => true ) );
+	}
+
+	// Moving to Stable already withdrew consent.
+	if ( 'stable' !== $channel ) {
+		wp_save_release_channel_usage_consent_from_request( $_POST );
 	}
 
 	$failed = array_filter( $results, 'is_wp_error' );
