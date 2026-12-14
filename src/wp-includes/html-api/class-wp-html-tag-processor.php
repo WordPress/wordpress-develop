@@ -4656,31 +4656,39 @@ class WP_HTML_Tag_Processor {
 		$name_length = strlen( $name );
 
 		/**
-		 * WordPress rejects more characters than are strictly forbidden
-		 * in HTML5. This is to prevent additional security risks deeper
-		 * in the WordPress and plugin stack. Specifically the following
-		 * are not allowed to be set as part of an HTML attribute name:
+		 * HTML forbids controls, U+0020 SPACE, quotation mark “"”,
+		 * apostrophe “'”, greater-than “>”, solidus “/”, equals “=”,
+		 * and noncharacters in attribute names. WordPress also rejects
+		 * the following to prevent additional security risks deeper
+		 * in the WordPress and plugin stack:
 		 *
-		 *  - greater-than “>”
 		 *  - ampersand “&”
+		 *  - less-than “<”
+		 *
+		 * The pattern matches the UTF-8 encoding of each rejected character.
 		 *
 		 * @link https://html.spec.whatwg.org/#attributes-2
+		 * @link https://infra.spec.whatwg.org/#control
+		 * @link https://infra.spec.whatwg.org/#noncharacter
 		 */
 		if (
 			0 === $name_length ||
-			// Syntax-like characters.
-			strcspn( $name, '"\'>&</ =' ) !== $name_length ||
-			// C0 controls (U+0000 to U+001F) and DEL (U+007F).
-			strcspn(
-				$name,
-				"\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F" .
-				"\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F" .
-				"\x7F"
-			) !== $name_length ||
-			// C1 controls (U+0080 to U+009F), encoded in UTF-8 as C2 80 to C2 9F.
-			1 === preg_match( '~\xC2[\x80-\x9F]~', $name ) ||
-			// Unicode noncharacters.
-			wp_has_noncharacters( $name )
+			1 === preg_match(
+				'~
+					# C0 controls, space, and the syntax characters " & \' / < = >.
+					[\x00-\x20"\'&/<=>]
+					|
+					# DEL and the C1 controls, U+007F to U+009F.
+					\x7F | \xC2[\x80-\x9F]
+					|
+					# Noncharacters U+FDD0 to U+FDEF, U+FFFE and U+FFFF.
+					\xEF (?: \xB7[\x90-\xAF] | \xBF[\xBE\xBF] )
+					|
+					# Noncharacters U+1FFFE, U+1FFFF, through U+10FFFE, U+10FFFF.
+					(?: \xF0[\x9F\xAF\xBF] | [\xF1-\xF3][\x8F\x9F\xAF\xBF] | \xF4\x8F ) \xBF[\xBE\xBF]
+				~x',
+				$name
+			)
 		) {
 			_doing_it_wrong(
 				__METHOD__,
