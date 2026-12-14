@@ -276,6 +276,7 @@ final class WP_Abilities_Terms {
 		$args = array(
 			'taxonomy'   => $taxonomy,
 			'hide_empty' => $hide_empty,
+			'object_ids' => $post ? $post->ID : null,
 		);
 		if ( isset( $where['ids'] ) ) {
 			$args['include'] = $where['ids'];
@@ -304,10 +305,6 @@ final class WP_Abilities_Terms {
 		}
 		if ( isset( $where['parent'] ) ) {
 			$args['parent'] = $where['parent'];
-		}
-
-		if ( $post ) {
-			$args['object_ids'] = $post->ID;
 		}
 
 		/*
