@@ -4653,8 +4653,6 @@ class WP_HTML_Tag_Processor {
 			return false;
 		}
 
-		$name_length = strlen( $name );
-
 		/**
 		 * HTML forbids controls, U+0020 SPACE, quotation mark “"”,
 		 * apostrophe “'”, greater-than “>”, solidus “/”, equals “=”,
@@ -4672,7 +4670,7 @@ class WP_HTML_Tag_Processor {
 		 * @link https://infra.spec.whatwg.org/#noncharacter
 		 */
 		if (
-			0 === $name_length ||
+			'' === $name ||
 			1 === preg_match(
 				'~
 					# C0 controls, space, and the syntax characters " & \' / < = >.
