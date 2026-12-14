@@ -837,6 +837,10 @@ final class WP_Abilities_Media {
 		try {
 			$title = get_the_title( $post );
 
+			/*
+			 * A title filter that returns a non-string would fail the return type, so guard
+			 * it as the excerpt and content are.
+			 */
 			return is_string( $title ) ? $title : '';
 		} finally {
 			remove_filter( 'protected_title_format', $strip );
@@ -953,8 +957,9 @@ final class WP_Abilities_Media {
 		 * A global post that was never set up, such as the main post before the loop
 		 * starts, keeps what setup_postdata() gives it below. Do not put back the values
 		 * saved before: `the_post` has fired then, so get_the_content() called without a
-		 * post reads the loop globals instead of the post, and an unset `$pages` makes it
-		 * throw a TypeError that breaks the page being rendered.
+		 * post, as the Post Content block and the_content() outside the loop do, reads the
+		 * loop globals instead of the post, and an unset `$pages` makes it throw a
+		 * TypeError that breaks the page being rendered.
 		 */
 		$restore_saved_values = ! $previous_post instanceof WP_Post || is_array( $previous_context['pages'] ?? null );
 
@@ -977,8 +982,12 @@ final class WP_Abilities_Media {
 
 			/*
 			 * Only reset the `the_post` count when the ability was the first thing to fire it
-			 * and no global post was set. Once it has fired, get_the_content() called without
-			 * a post reads the loop globals unset above instead of the post.
+			 * and no global post was set. Setting up the rendered post counted the action, and
+			 * once it has fired, get_the_content() called without a post reads the loop globals
+			 * unset above instead of the post. A global post set later without being set up,
+			 * as WP::register_globals() sets the main post after the ability runs on `init`,
+			 * would then make it throw a TypeError. When a loop had already fired the action,
+			 * or a post was set, the count is left alone.
 			 */
 			if ( ! $previous_post instanceof WP_Post && ! $the_post_fired ) {
 				unset( $wp_actions['the_post'] );
