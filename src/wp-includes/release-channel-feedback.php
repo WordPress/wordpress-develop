@@ -206,28 +206,48 @@ function wp_release_channel_feedback_admin_bar_menu( WP_Admin_Bar $wp_admin_bar 
 		)
 	);
 
-	wp_add_inline_script( 'admin-bar', wp_get_release_channel_feedback_prompt_script() );
+	wp_add_inline_script( 'admin-bar', wp_get_release_channel_feedback_script() );
 }
 
 /**
- * Returns the script that copies the AI assistant prompt to the clipboard.
+ * Returns the script behind the "Report a problem" menu.
+ *
+ * It copies the AI assistant prompt to the clipboard, and opens the full
+ * report URLs: esc_url() strips encoded line breaks from admin bar links.
  *
  * @since 7.3.0
  *
  * @return string JavaScript.
  */
-function wp_get_release_channel_feedback_prompt_script(): string {
+function wp_get_release_channel_feedback_script(): string {
+	$reports = array(
+		'release-channel-feedback' => wp_get_release_channel_feedback_url( wp_get_release_channel_feedback_tracker() ),
+	);
+	foreach ( array_keys( wp_get_release_channel_feedback_trackers() ) as $tracker ) {
+		$reports[ 'release-channel-feedback-' . $tracker ] = wp_get_release_channel_feedback_url( $tracker );
+	}
+
 	$data = wp_json_encode(
 		array(
-			'prompt' => wp_get_release_channel_feedback_prompt(),
-			'copied' => __( 'Copied. Paste it into your AI assistant.' ),
-			'manual' => __( 'Copy this prompt and paste it into your AI assistant:' ),
+			'reports' => $reports,
+			'prompt'  => wp_get_release_channel_feedback_prompt(),
+			'copied'  => __( 'Copied. Paste it into your AI assistant.' ),
+			'manual'  => __( 'Copy this prompt and paste it into your AI assistant:' ),
 		),
 		JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES
 	);
 
 	return <<<JS
 ( function ( data ) {
+	var openReport = function ( event ) {
+		var link = event.target.closest && event.target.closest( '#wpadminbar a' );
+		var id   = link && link.parentNode.id.replace( 'wp-admin-bar-', '' );
+		if ( id && data.reports.hasOwnProperty( id ) ) {
+			link.href = data.reports[ id ];
+		}
+	};
+	document.addEventListener( 'click', openReport );
+	document.addEventListener( 'auxclick', openReport );
 	document.addEventListener( 'click', function ( event ) {
 		var link = event.target.closest && event.target.closest( '#wp-admin-bar-release-channel-feedback-prompt a' );
 		if ( ! link ) {

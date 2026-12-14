@@ -235,10 +235,28 @@ class Tests_Release_Channels_Release_Channel_Feedback extends WP_UnitTestCase {
 	public function test_ai_prompt_script_carries_the_prompt(): void {
 		$this->load_for_channel( 'dev' );
 
-		$script = wp_get_release_channel_feedback_prompt_script();
+		$script = wp_get_release_channel_feedback_script();
 
 		$this->assertStringContainsString( '#wp-admin-bar-release-channel-feedback-prompt a', $script );
 		$this->assertStringContainsString( 'release channel and ran into a problem', $script );
 		$this->assertStringNotContainsString( '</script', $script );
+	}
+
+	/**
+	 * Escaping an admin bar link strips encoded line breaks, so the script
+	 * swaps in the full report URL when the link is opened.
+	 *
+	 * @ticket 67048
+	 */
+	public function test_report_script_keeps_line_breaks(): void {
+		$this->load_for_channel( 'canary' );
+
+		$script = wp_get_release_channel_feedback_script();
+
+		$this->assertStringContainsString( 'newticket?description=%3D%3D%20Steps%20to%20reproduce%20%3D%3D%0A1.', $script );
+		$this->assertStringContainsString( 'issues/new?labels=', $script );
+		$this->assertStringContainsString( '"release-channel-feedback-core"', $script );
+		$this->assertStringContainsString( '"release-channel-feedback-gutenberg"', $script );
+		$this->assertStringContainsString( '"release-channel-feedback"', $script );
 	}
 }
