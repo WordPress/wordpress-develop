@@ -464,7 +464,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 */
-	public function test_hide_empty_with_the_post_filter_is_an_error(): void {
+	public function test_hide_empty_with_the_content_filter_is_an_error(): void {
 		$this->login_as( 'subscriber' );
 		$this->register_abilities();
 
@@ -505,7 +505,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @return array<string, array{0: string, 1: string}> The cases.
 	 */
-	public static function data_posts_refused_by_the_post_filter(): array {
+	public static function data_posts_refused_by_the_content_filter(): array {
 		return array(
 			'post that does not exist'             => array( 'missing', 'administrator' ),
 			'post type without the taxonomy'       => array( 'page', 'administrator' ),
@@ -518,12 +518,12 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * A post that is missing, of a type without the taxonomy or not readable gives one identical error.
 	 *
 	 * @ticket 66743
-	 * @dataProvider data_posts_refused_by_the_post_filter
+	 * @dataProvider data_posts_refused_by_the_content_filter
 	 *
 	 * @param string $post The post fixture name, or `missing`.
 	 * @param string $role The role.
 	 */
-	public function test_post_filter_refuses_a_post_that_cannot_be_used( string $post, string $role ): void {
+	public function test_content_filter_refuses_a_post_that_cannot_be_used( string $post, string $role ): void {
 		$this->login_as( $role );
 		$this->register_abilities();
 
@@ -547,7 +547,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 */
-	public function test_post_filter_refuses_a_published_post_that_is_not_publicly_viewable(): void {
+	public function test_content_filter_refuses_a_published_post_that_is_not_publicly_viewable(): void {
 		register_post_type(
 			'tt_internal',
 			array(
@@ -649,7 +649,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 */
-	public function test_post_filter_accepts_a_post_type_that_is_exposed(): void {
+	public function test_content_filter_accepts_a_post_type_that_is_exposed(): void {
 		register_post_type(
 			'tt_book',
 			array(
@@ -690,7 +690,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 *
 	 * @param string $role The role.
 	 */
-	public function test_post_filter_refuses_a_post_type_that_is_not_exposed( string $role ): void {
+	public function test_content_filter_refuses_a_post_type_that_is_not_exposed( string $role ): void {
 		register_post_type(
 			'tt_book',
 			array(
@@ -1616,11 +1616,11 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns the terms Core lists for the tags, or for the tags of the published post.
 	 *
-	 * @param bool $with_post Whether to list the tags of the published post.
+	 * @param bool $with_content Whether to list the tags of the published post.
 	 * @return array<int, mixed> The result of Core's call.
 	 */
-	private function core_tag_result( bool $with_post ): array {
-		if ( $with_post ) {
+	private function core_tag_result( bool $with_content ): array {
+		if ( $with_content ) {
 			return wp_get_object_terms( self::$post_ids['published'], 'post_tag' );
 		}
 
@@ -1635,7 +1635,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns the queries whose result a `get_terms` filter can add other entries to.
 	 *
-	 * @return array<string, array{0: bool}> Whether the query filters by a post.
+	 * @return array<string, array{0: bool}> Whether the query uses the content filter.
 	 */
 	public static function data_result_filters(): array {
 		return array(
@@ -1650,9 +1650,9 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * @ticket 66743
 	 * @dataProvider data_result_filters
 	 *
-	 * @param bool $with_post Whether to filter by the post.
+	 * @param bool $with_content Whether to use the content filter.
 	 */
-	public function test_results_that_are_not_terms_are_skipped( bool $with_post ): void {
+	public function test_results_that_are_not_terms_are_skipped( bool $with_content ): void {
 		add_filter(
 			'get_terms',
 			static function ( $terms ) {
@@ -1668,12 +1668,12 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 			}
 		);
 
-		$core = $this->core_tag_result( $with_post );
+		$core = $this->core_tag_result( $with_content );
 
 		$this->assertContains( 'not a term', $core, 'Precondition: the filter should add the entries on this path.' );
 
 		$where = array( 'taxonomy' => 'post_tag' );
-		if ( $with_post ) {
+		if ( $with_content ) {
 			$where['content'] = self::$post_ids['published'];
 		}
 
@@ -1682,7 +1682,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 		$result = $this->run_ability( array( 'where' => $where ) );
 
-		$expected = $with_post ? array( self::$term_ids['beta'] ) : array( self::$term_ids['alpha'], self::$term_ids['beta'] );
+		$expected = $with_content ? array( self::$term_ids['beta'] ) : array( self::$term_ids['alpha'], self::$term_ids['beta'] );
 
 		$this->assertSame( $expected, $this->item_ids( $result, 'Results that are not terms' ), 'Only the terms should be listed.' );
 	}
@@ -1693,9 +1693,9 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * @ticket 66743
 	 * @dataProvider data_result_filters
 	 *
-	 * @param bool $with_post Whether to filter by the post.
+	 * @param bool $with_content Whether to use the content filter.
 	 */
-	public function test_terms_of_another_taxonomy_are_skipped( bool $with_post ): void {
+	public function test_terms_of_another_taxonomy_are_skipped( bool $with_content ): void {
 		add_filter(
 			'get_terms',
 			static function ( $terms ) {
@@ -1710,7 +1710,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 		);
 
 		$foreign = array_filter(
-			$this->core_tag_result( $with_post ),
+			$this->core_tag_result( $with_content ),
 			static function ( $term ): bool {
 				return $term instanceof WP_Term && 'category' === $term->taxonomy;
 			}
@@ -1719,7 +1719,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 		$this->assertCount( 1, $foreign, 'Precondition: the filter should add the category on this path.' );
 
 		$where = array( 'taxonomy' => 'post_tag' );
-		if ( $with_post ) {
+		if ( $with_content ) {
 			$where['content'] = self::$post_ids['published'];
 		}
 
@@ -1728,7 +1728,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 		$result = $this->run_ability( array( 'where' => $where ) );
 
-		$expected = $with_post ? array( self::$term_ids['beta'] ) : array( self::$term_ids['alpha'], self::$term_ids['beta'] );
+		$expected = $with_content ? array( self::$term_ids['beta'] ) : array( self::$term_ids['alpha'], self::$term_ids['beta'] );
 
 		$this->assertSame( $expected, $this->item_ids( $result, 'Term of another taxonomy' ), 'Only the tags should be listed.' );
 	}
