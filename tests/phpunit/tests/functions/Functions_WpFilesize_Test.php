@@ -7,7 +7,7 @@
  *
  * @covers ::wp_filesize
  */
-class Tests_Functions_wpFilesize extends WP_UnitTestCase {
+class Functions_WpFilesize_Test extends WP_UnitTestCase {
 
 	const TEST_FILE = DIR_TESTDATA . '/images/test-image-upside-down.jpg';
 

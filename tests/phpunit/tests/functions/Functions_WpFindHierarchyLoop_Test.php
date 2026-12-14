@@ -7,7 +7,7 @@
  *
  * @covers ::wp_find_hierarchy_loop
  */
-class Tests_Functions_wpFindHierarchyLoop extends WP_UnitTestCase {
+class Functions_WpFindHierarchyLoop_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 59901

@@ -6,7 +6,7 @@
  * @group functions
  * @covers ::wp_filter_object_list
  */
-class Tests_Functions_wpFilterObjectList extends WP_UnitTestCase {
+class Functions_WpFilterObjectList_Test extends WP_UnitTestCase {
 	public $object_list = array();
 	public $array_list  = array();
 

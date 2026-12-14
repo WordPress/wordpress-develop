@@ -6,7 +6,7 @@
  *
  * @covers ::current_datetime
  */
-class Tests_Date_CurrentDatetime extends WP_UnitTestCase {
+class Date_CurrentDatetime_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 53484

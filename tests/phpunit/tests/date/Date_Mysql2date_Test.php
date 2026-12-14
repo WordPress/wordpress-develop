@@ -7,7 +7,7 @@
  *
  * @covers ::mysql2date
  */
-class Tests_Date_mysql2date extends WP_UnitTestCase {
+class Date_Mysql2date_Test extends WP_UnitTestCase {
 
 	public function tear_down() {
 		// phpcs:ignore WordPress.DateTime.RestrictedFunctions.timezone_change_date_default_timezone_set

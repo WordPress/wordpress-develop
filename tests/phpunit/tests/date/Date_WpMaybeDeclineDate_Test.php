@@ -8,7 +8,7 @@
  *
  * @covers ::wp_maybe_decline_date
  */
-class Tests_Date_MaybeDeclineDate extends WP_UnitTestCase {
+class Date_WpMaybeDeclineDate_Test extends WP_UnitTestCase {
 
 	/**
 	 * @var string

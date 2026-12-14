@@ -7,7 +7,7 @@
  *
  * @covers ::wp_get_default_update_php_url
  */
-class Tests_Functions_WpGetDefaultUpdatePhpUrl extends WP_UnitTestCase {
+class Functions_WpGetDefaultUpdatePhpUrl_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

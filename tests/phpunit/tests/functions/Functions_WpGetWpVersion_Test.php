@@ -7,7 +7,7 @@
  *
  * @covers ::wp_get_wp_version
  */
-class Tests_Functions_WpGetWpVersion extends WP_UnitTestCase {
+class Functions_WpGetWpVersion_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that the WordPress version is returned.

@@ -5,7 +5,7 @@
  *
  * @covers ::wp_is_numeric_array
  */
-class Tests_Functions_wpIsNumericArray extends WP_UnitTestCase {
+class Functions_WpIsNumericArray_Test extends WP_UnitTestCase {
 
 	/**
 	 * @dataProvider data_wp_is_numeric_array

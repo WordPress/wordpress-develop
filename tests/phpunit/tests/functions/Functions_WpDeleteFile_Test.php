@@ -7,7 +7,7 @@
  *
  * @covers ::wp_delete_file
  */
-class Tests_Functions_WpDeleteFile extends WP_UnitTestCase {
+class Functions_WpDeleteFile_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 61590
