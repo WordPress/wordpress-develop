@@ -136,9 +136,86 @@ function wp_set_release_channel( string $channel ): bool {
 	if ( $updated ) {
 		// Fetch offers for the new channel on the next version check.
 		delete_site_transient( 'update_core' );
+
+		// Consent covers non-stable channels only, so going back to Stable withdraws it.
+		if ( 'stable' === $channel ) {
+			delete_site_option( 'release_channel_usage_consent' );
+		}
 	}
 
 	return $updated;
+}
+
+/**
+ * Checks whether usage data consent is turned off for the site.
+ *
+ * Defining `WP_DISABLE_RELEASE_CHANNEL_USAGE_DATA` as true turns consent off
+ * and hides the consent prompt.
+ *
+ * @since 7.3.0
+ *
+ * @return bool Whether usage data consent is turned off.
+ */
+function wp_is_release_channel_usage_consent_disabled(): bool {
+	return defined( 'WP_DISABLE_RELEASE_CHANNEL_USAGE_DATA' ) && WP_DISABLE_RELEASE_CHANNEL_USAGE_DATA;
+}
+
+/**
+ * Checks whether the site agreed to share usage data and crash reports.
+ *
+ * Consent is only recorded for now. Nothing is collected or sent yet.
+ * Always false on the Stable channel.
+ *
+ * @since 7.3.0
+ *
+ * @return bool Whether the site consented to usage data and crash reports.
+ */
+function wp_has_release_channel_usage_consent(): bool {
+	if ( 'stable' === wp_get_release_channel() || wp_is_release_channel_usage_consent_disabled() ) {
+		return false;
+	}
+
+	if ( ! get_site_option( 'release_channel_usage_consent' ) ) {
+		return false;
+	}
+
+	/**
+	 * Filters whether the site consented to usage data and crash reports.
+	 *
+	 * Only applied when the site opted in, so it can turn consent off but not on.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $consent Whether the site consented. Always true when the filter runs.
+	 */
+	return (bool) apply_filters( 'release_channel_usage_consent', true );
+}
+
+/**
+ * Records or withdraws consent to usage data and crash reports.
+ *
+ * Consent is stored as the time it was given. It can only be given on a
+ * non-stable channel.
+ *
+ * @since 7.3.0
+ *
+ * @param bool $consent Whether the site consents.
+ * @return bool True if consent was stored or withdrawn, false otherwise.
+ */
+function wp_set_release_channel_usage_consent( bool $consent ): bool {
+	if ( ! $consent ) {
+		return delete_site_option( 'release_channel_usage_consent' );
+	}
+
+	if ( 'stable' === wp_get_release_channel() || wp_is_release_channel_usage_consent_disabled() ) {
+		return false;
+	}
+
+	if ( get_site_option( 'release_channel_usage_consent' ) ) {
+		return true;
+	}
+
+	return update_site_option( 'release_channel_usage_consent', time() );
 }
 
 /**

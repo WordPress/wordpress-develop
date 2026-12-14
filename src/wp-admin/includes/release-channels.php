@@ -395,3 +395,19 @@ function wp_switch_release_channel( string $channel, array $skip = array() ) {
 
 	return wp_install_release_channel_plugins( $skip );
 }
+
+/**
+ * Saves the usage data consent choice from a release channel form.
+ *
+ * Callers are responsible for nonce and capability checks.
+ *
+ * @since 7.3.0
+ *
+ * @param array<mixed> $request Submitted form data, such as `$_POST`.
+ * @return bool Whether the site now consents to usage data and crash reports.
+ */
+function wp_save_release_channel_usage_consent_from_request( array $request ): bool {
+	wp_set_release_channel_usage_consent( ! empty( $request['release_channel_usage_consent'] ) );
+
+	return wp_has_release_channel_usage_consent();
+}
