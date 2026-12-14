@@ -95,7 +95,7 @@ final class WP_Abilities_Terms {
 				'label'               => __( 'Query Terms' ),
 				'description'         => sprintf(
 					/* translators: %s: Comma-separated list of taxonomies. */
-					__( 'Retrieves a paginated list of the terms of one of these taxonomies: %s. The terms can be filtered by any of term IDs, slugs, parent, content item, and whether the term is assigned to any content item. Requires an authenticated user. Filters are exact-match only; the ability does not perform full-text search.' ),
+					__( 'Retrieves a paginated list of the terms of one of these taxonomies: %s. The terms can be filtered by any of term IDs, slugs, parent, content item, and whether the term is assigned to any published content item. Requires an authenticated user. Filters are exact-match only; the ability does not perform full-text search.' ),
 					'`' . implode( '`, `', $taxonomies ) . '`'
 				),
 				'category'            => self::CATEGORY,
@@ -594,7 +594,7 @@ final class WP_Abilities_Terms {
 						),
 						'hide_empty' => array(
 							'type'        => 'boolean',
-							'description' => __( 'Whether to leave out terms that are not assigned to any content item. Defaults to false. Cannot be combined with `content`.' ),
+							'description' => __( 'Whether to leave out terms whose `count` is 0, that is, terms not assigned to any published content item. On a hierarchical taxonomy, an empty term with a descendant in use is still listed. Defaults to false. Cannot be combined with `content`.' ),
 						),
 					),
 					'description'          => __( 'Selects the terms to return: the terms of a `taxonomy`, filtered by any of `ids`, `slugs`, `parent`, `content`, and `hide_empty`. A term must match every given filter.' ),
