@@ -7,7 +7,7 @@
  * @covers ::wp_get_media_library_mode
  * @covers ::wp_set_up_cross_origin_isolation
  */
-class Tests_Media_wpMediaLibraryCrossOriginIsolation extends WP_UnitTestCase {
+class Media_MediaLibraryCrossOriginIsolation_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original HTTP_USER_AGENT value.
