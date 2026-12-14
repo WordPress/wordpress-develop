@@ -419,26 +419,20 @@ final class WP_Abilities_Terms {
 	 * @return array<string, mixed> The formatted term.
 	 */
 	private function format_term( WP_Term $term, array $fields ): array {
-		$data = array( 'id' => (int) $term->term_id );
+		$values = array(
+			'id'          => (int) $term->term_id,
+			'taxonomy'    => $term->taxonomy,
+			'name'        => $term->name,
+			'slug'        => $term->slug,
+			'description' => $term->description,
+			'parent'      => (int) $term->parent,
+			'count'       => (int) $term->count,
+		);
+		if ( ! is_taxonomy_hierarchical( $term->taxonomy ) ) {
+			unset( $values['parent'] );
+		}
 
-		if ( in_array( 'taxonomy', $fields, true ) ) {
-			$data['taxonomy'] = $term->taxonomy;
-		}
-		if ( in_array( 'name', $fields, true ) ) {
-			$data['name'] = $term->name;
-		}
-		if ( in_array( 'slug', $fields, true ) ) {
-			$data['slug'] = $term->slug;
-		}
-		if ( in_array( 'description', $fields, true ) ) {
-			$data['description'] = $term->description;
-		}
-		if ( in_array( 'parent', $fields, true ) && is_taxonomy_hierarchical( $term->taxonomy ) ) {
-			$data['parent'] = (int) $term->parent;
-		}
-		if ( in_array( 'count', $fields, true ) ) {
-			$data['count'] = (int) $term->count;
-		}
+		$data = array_intersect_key( $values, array_flip( array_merge( array( 'id' ), $fields ) ) );
 		if ( in_array( 'link', $fields, true ) ) {
 			$link         = get_term_link( $term );
 			$data['link'] = is_string( $link ) ? $link : '';
