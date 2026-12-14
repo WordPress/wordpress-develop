@@ -4675,7 +4675,7 @@ class WP_HTML_Tag_Processor {
 			1 === preg_match(
 				<<<'REGEX'
 					~
-					# C0 controls, space, DEL, and the syntax characters " & ' / < = >.
+					# C0 controls, space, DEL, and the syntax characters " ' & / < = >.
 					[\x00-\x20\x7F"'&/<=>]
 					|
 					# C1 controls, U+0080 to U+009F.
