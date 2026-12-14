@@ -4681,14 +4681,12 @@ class WP_HTML_Tag_Processor {
 					| [\x00-\x1F]                # C0 controls, U+0000 to U+001F.
 					| \x7F | \xC2[\x80-\x9F]     # DEL and C1 controls, U+007F to U+009F.
 
-					# Noncharacters.
-					| \xEF\xB7[\x90-\xAF]        # U+FDD0 to U+FDEF.
-					| (?:                        # The last two code points of each plane.
-					      \xEF                           # Plane 0.
-					    | \xF0[\x9F\xAF\xBF]             # Planes 1 to 3.
-					    | [\xF1-\xF3][\x8F\x9F\xAF\xBF]  # Planes 4 to 15.
-					    | \xF4\x8F                       # Plane 16.
-					  ) \xBF[\xBE\xBF]
+					|                            # Noncharacters, as in wp_has_noncharacters().
+					# U+FDD0-U+FDEF, U+FFFE-U+FFFF
+					\xEF(?:\xB7[\x90-\xAF]|\xBF[\xBE\xBF])
+					|
+					# U+nFFFE/U+nFFFF
+					(?:\xF0[\x9F\xAF\xBF]|[\xF1-\xF3][\x8F\x9F\xAF\xBF]|\xF4\x8F)\xBF[\xBE\xBF]
 					~x
 					REGEX,
 				$name
