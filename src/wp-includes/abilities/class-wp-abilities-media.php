@@ -100,6 +100,14 @@ final class WP_Abilities_Media {
 	 * @since 7.3.0
 	 */
 	public function register(): void {
+		/*
+		 * The attachment post type must have `show_in_abilities` on before the abilities are
+		 * registered. Without it, no media ability is registered.
+		 */
+		if ( empty( get_post_type_object( 'attachment' )->show_in_abilities ) ) {
+			return;
+		}
+
 		$item_schema   = $this->get_item_schema();
 		$fields_schema = $this->get_fields_input_schema( $item_schema['properties'] );
 
