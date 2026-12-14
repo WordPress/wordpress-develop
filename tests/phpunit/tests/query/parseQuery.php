@@ -246,8 +246,6 @@ class Tests_Query_ParseQuery extends WP_UnitTestCase {
 	/**
 	 * Data provider of string-only query vars and a representative valid value.
 	 *
-	 * @ticket 64507
-	 *
 	 * @return array[]
 	 */
 	public static function data_string_query_vars() {
