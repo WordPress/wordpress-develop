@@ -4669,7 +4669,6 @@ class WP_HTML_Tag_Processor {
 		 * @link https://html.spec.whatwg.org/#attributes-2
 		 * @link https://infra.spec.whatwg.org/#control
 		 * @link https://infra.spec.whatwg.org/#noncharacter
-		 * @see wp_has_noncharacters()
 		 */
 		if (
 			'' === $name ||
@@ -4681,17 +4680,11 @@ class WP_HTML_Tag_Processor {
 
 					| [\x00-\x1F]                # C0 controls, U+0000 to U+001F.
 					| \x7F | \xC2[\x80-\x9F]     # DEL and C1 controls, U+007F to U+009F.
-
-					|                            # Noncharacters, as in wp_has_noncharacters().
-					# U+FDD0-U+FDEF, U+FFFE-U+FFFF
-					\xEF(?:\xB7[\x90-\xAF]|\xBF[\xBE\xBF])
-					|
-					# U+nFFFE/U+nFFFF
-					(?:\xF0[\x9F\xAF\xBF]|[\xF1-\xF3][\x8F\x9F\xAF\xBF]|\xF4\x8F)\xBF[\xBE\xBF]
 					~x
 					REGEX,
 				$name
-			)
+			) ||
+			wp_has_noncharacters( $name )
 		) {
 			_doing_it_wrong(
 				__METHOD__,
