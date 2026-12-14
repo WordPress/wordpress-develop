@@ -907,3 +907,132 @@ function wp_get_ability_categories(): array {
 
 	return $registry->get_all_registered();
 }
+
+/**
+ * Returns the names of the post types that an ability can use.
+ *
+ * An ability can use a post type registered with `show_in_abilities` set to true, unless the
+ * post type's `allowed_abilities` list leaves the ability out. Abilities use this to list the
+ * post types in their input schema and description when they register.
+ *
+ * Use this instead of calling get_post_types() with `show_in_abilities`, which also returns the
+ * post types that are limited to other abilities.
+ *
+ * Example:
+ *
+ *     $post_types = wp_get_post_types_for_ability( 'my-plugin/export-posts' );
+ *     if ( empty( $post_types ) ) {
+ *         return; // No post type to export, so the ability is not registered.
+ *     }
+ *
+ * @since 7.3.0
+ *
+ * @see wp_is_post_type_exposed_to_abilities()
+ *
+ * @param string $ability_name The ability name, such as `core/content-query`.
+ * @return string[] The names of the post types the ability can use.
+ */
+function wp_get_post_types_for_ability( string $ability_name ): array {
+	$post_types = array_filter(
+		get_post_types( array(), 'objects' ),
+		static function ( WP_Post_Type $post_type ) use ( $ability_name ): bool {
+			return WP_Abilities_Utils::is_exposed_to_abilities( $post_type->show_in_abilities, $post_type->allowed_abilities, $ability_name );
+		}
+	);
+
+	return array_values( wp_list_pluck( $post_types, 'name' ) );
+}
+
+/**
+ * Determines whether a post type is exposed to abilities, or to a given ability.
+ *
+ * With an ability name, checks that the post type is registered with `show_in_abilities` set
+ * to true and that its `allowed_abilities` list, when set, includes the ability. Abilities use
+ * this at run time, for example before they read or write a post by ID, because post types can
+ * change after the ability registered.
+ *
+ * Without an ability name, checks `show_in_abilities` only. Use that for a post that is related
+ * to the one the ability works on, such as the parent of an attachment, so that limiting a post
+ * type to some abilities does not hide it from the others where it is only referenced.
+ *
+ * @since 7.3.0
+ *
+ * @see wp_get_post_types_for_ability()
+ *
+ * @param string|WP_Post_Type $post_type    The post type name or object. Any other value is not exposed.
+ * @param string|null         $ability_name Optional. The ability name, such as `core/content-update`.
+ *                                          Default null, which checks `show_in_abilities` only.
+ * @return bool Whether the post type is exposed.
+ */
+function wp_is_post_type_exposed_to_abilities( $post_type, ?string $ability_name = null ): bool {
+	if ( is_string( $post_type ) ) {
+		$post_type = get_post_type_object( $post_type );
+	}
+
+	if ( ! $post_type instanceof WP_Post_Type ) {
+		return false;
+	}
+
+	return WP_Abilities_Utils::is_exposed_to_abilities( $post_type->show_in_abilities, $post_type->allowed_abilities, $ability_name );
+}
+
+/**
+ * Returns the names of the taxonomies that an ability can use.
+ *
+ * An ability can use a taxonomy registered with `show_in_abilities` set to true, unless the
+ * taxonomy's `allowed_abilities` list leaves the ability out. Abilities use this to list the
+ * taxonomies in their input schema and description when they register.
+ *
+ * Use this instead of calling get_taxonomies() with `show_in_abilities`, which also returns the
+ * taxonomies that are limited to other abilities.
+ *
+ * @since 7.3.0
+ *
+ * @see wp_is_taxonomy_exposed_to_abilities()
+ *
+ * @param string $ability_name The ability name, such as `core/terms-query`.
+ * @return string[] The names of the taxonomies the ability can use.
+ */
+function wp_get_taxonomies_for_ability( string $ability_name ): array {
+	$taxonomies = array_filter(
+		get_taxonomies( array(), 'objects' ),
+		static function ( WP_Taxonomy $taxonomy ) use ( $ability_name ): bool {
+			return WP_Abilities_Utils::is_exposed_to_abilities( $taxonomy->show_in_abilities, $taxonomy->allowed_abilities, $ability_name );
+		}
+	);
+
+	return array_values( wp_list_pluck( $taxonomies, 'name' ) );
+}
+
+/**
+ * Determines whether a taxonomy is exposed to abilities, or to a given ability.
+ *
+ * With an ability name, checks that the taxonomy is registered with `show_in_abilities` set
+ * to true and that its `allowed_abilities` list, when set, includes the ability. Abilities use
+ * this at run time, for example before they read or write a term by ID, because taxonomies can
+ * change after the ability registered.
+ *
+ * Without an ability name, checks `show_in_abilities` only. Use that for a term that is related
+ * to the object the ability works on, so that limiting a taxonomy to some abilities does not
+ * hide it from the others where it is only referenced.
+ *
+ * @since 7.3.0
+ *
+ * @see wp_get_taxonomies_for_ability()
+ *
+ * @param string|WP_Taxonomy $taxonomy     The taxonomy name or object. Any other value is not exposed.
+ * @param string|null        $ability_name Optional. The ability name, such as `core/term-update`.
+ *                                         Default null, which checks `show_in_abilities` only.
+ * @return bool Whether the taxonomy is exposed.
+ */
+function wp_is_taxonomy_exposed_to_abilities( $taxonomy, ?string $ability_name = null ): bool {
+	if ( is_string( $taxonomy ) ) {
+		$taxonomy = get_taxonomy( $taxonomy );
+	}
+
+	if ( ! $taxonomy instanceof WP_Taxonomy ) {
+		return false;
+	}
+
+	return WP_Abilities_Utils::is_exposed_to_abilities( $taxonomy->show_in_abilities, $taxonomy->allowed_abilities, $ability_name );
+}

@@ -453,6 +453,18 @@ final class WP_Post_Type {
 	public $show_in_abilities;
 
 	/**
+	 * The names of the abilities that can use this post type.
+	 *
+	 * Only applies when `$show_in_abilities` is true. Default null, which lets every ability
+	 * use the post type. An empty array lets no ability use it. Ability names are matched
+	 * exactly.
+	 *
+	 * @since 7.3.0
+	 * @var string[]|null $allowed_abilities
+	 */
+	public $allowed_abilities;
+
+	/**
 	 * The base path for this post type's REST API endpoints.
 	 *
 	 * @since 4.7.4
@@ -634,6 +646,7 @@ final class WP_Post_Type {
 			'delete_with_user'                => null,
 			'show_in_rest'                    => false,
 			'show_in_abilities'               => false,
+			'allowed_abilities'               => null,
 			'rest_base'                       => false,
 			'rest_namespace'                  => false,
 			'rest_controller_class'           => false,
@@ -669,6 +682,7 @@ final class WP_Post_Type {
 
 		// Only `true` exposes the post type, so other values, such as arrays, can be given a meaning later.
 		$args['show_in_abilities'] = true === $args['show_in_abilities'];
+		$args['allowed_abilities'] = WP_Abilities_Utils::normalize_allowed_abilities( $args['allowed_abilities'], 'register_post_type' );
 
 		// If not set, default to the setting for 'show_ui'.
 		if ( null === $args['show_in_menu'] || ! $args['show_ui'] ) {

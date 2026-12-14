@@ -1708,6 +1708,7 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  * @since 7.2.0 The `show_in_abilities` argument was added.
  * @since 7.3.0 Posts of post types exposed with the `show_in_abilities` argument can be created,
  *              updated, and deleted through the Abilities API.
+ * @since 7.3.0 The `allowed_abilities` argument was added.
  *
  * @global array $wp_post_types List of post types.
  *
@@ -1759,6 +1760,10 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  *     @type bool         $show_in_abilities               Whether to expose this post type through the Abilities API, so the
  *                                                         core content abilities can query, create, update, and delete its
  *                                                         posts, subject to the current user's capabilities. Default false.
+ *     @type string[]|null $allowed_abilities              The names of the abilities that can use this post type when
+ *                                                         `$show_in_abilities` is true. Default null, which lets every ability
+ *                                                         use it. Abilities read it through wp_get_post_types_for_ability()
+ *                                                         and wp_is_post_type_exposed_to_abilities().
  *     @type string       $rest_base                       To change the base URL of REST API route. Default is $post_type.
  *     @type string       $rest_namespace                  To change the namespace URL of REST API route. Default is wp/v2.
  *     @type string       $rest_controller_class           REST API controller class name. Default is 'WP_REST_Posts_Controller'.

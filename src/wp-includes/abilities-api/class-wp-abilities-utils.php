@@ -74,6 +74,73 @@ final class WP_Abilities_Utils {
 	}
 
 	/**
+	 * Normalizes the `allowed_abilities` argument of a post type or taxonomy.
+	 *
+	 * Null is kept, so every ability can use the object. An array keeps its unique string entries.
+	 * Any other value lets no ability use the object, rather than all of them, and is reported as
+	 * incorrect usage.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed  $allowed_abilities The `allowed_abilities` argument.
+	 * @param string $function_name     The function to report incorrect usage for, such as `register_post_type`.
+	 * @return list<string>|null The normalized list of ability names, or null for no limit.
+	 */
+	public static function normalize_allowed_abilities( $allowed_abilities, string $function_name ): ?array {
+		if ( null === $allowed_abilities ) {
+			return null;
+		}
+
+		if ( ! is_array( $allowed_abilities ) ) {
+			_doing_it_wrong(
+				$function_name,
+				sprintf(
+					/* translators: %s: allowed_abilities */
+					__( 'The %s argument must be an array of ability names. No ability can use the object.' ),
+					'<code>allowed_abilities</code>'
+				),
+				'7.3.0'
+			);
+
+			return array();
+		}
+
+		return array_values( array_unique( array_filter( $allowed_abilities, 'is_string' ) ) );
+	}
+
+	/**
+	 * Determines whether the `show_in_abilities` and `allowed_abilities` values of a post type or
+	 * taxonomy expose it to abilities, or to a given ability.
+	 *
+	 * `$show_in_abilities` must be exactly true. The values come from public properties that can
+	 * change after registration, so other values, such as an array, never expose the object.
+	 * Without an ability name, that is all that is checked. With one, a null `$allowed_abilities`
+	 * lets every ability use the object, a list must include the ability name exactly, and any
+	 * other value lets no ability use it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see wp_is_post_type_exposed_to_abilities()
+	 * @see wp_is_taxonomy_exposed_to_abilities()
+	 *
+	 * @param mixed       $show_in_abilities The `show_in_abilities` value.
+	 * @param mixed       $allowed_abilities The `allowed_abilities` value.
+	 * @param string|null $ability_name      The ability name, or null to check `$show_in_abilities` only.
+	 * @return bool Whether the values expose the object.
+	 */
+	public static function is_exposed_to_abilities( $show_in_abilities, $allowed_abilities, ?string $ability_name ): bool {
+		if ( true !== $show_in_abilities ) {
+			return false;
+		}
+
+		if ( null === $ability_name || null === $allowed_abilities ) {
+			return true;
+		}
+
+		return is_array( $allowed_abilities ) && in_array( $ability_name, $allowed_abilities, true );
+	}
+
+	/**
 	 * Formats a date as an ISO 8601 string that the `date-time` format accepts.
 	 *
 	 * @since 7.3.0

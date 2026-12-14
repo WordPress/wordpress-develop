@@ -139,21 +139,34 @@ final class WP_Abilities_Content {
 	 * @since 7.3.0 Added the `core/content-create`, `core/content-update`, and `core/content-delete` abilities.
 	 */
 	public function register(): void {
-		/*
-		 * Post types must be registered with `show_in_abilities` before the abilities are
-		 * registered so they are included in the input schemas. Without one, no content
-		 * ability is registered.
-		 */
-		$post_types = array_values( get_post_types( array( 'show_in_abilities' => true ) ) );
-		if ( empty( $post_types ) ) {
-			return;
-		}
-
 		// The statuses that can be set: the ones that are not internal.
 		$statuses = array_values( get_post_stati( array( 'internal' => false ) ) );
 
-		$this->register_content_query( $post_types, $statuses );
-		$this->register_content_write_abilities( $post_types, $statuses );
+		/*
+		 * Post types must be registered with `show_in_abilities` before the abilities are
+		 * registered so they are included in the input schemas. Each ability lists only the
+		 * post types it can use, see wp_get_post_types_for_ability(), and an ability that can
+		 * use none is not registered.
+		 */
+		$post_types = wp_get_post_types_for_ability( 'core/content-query' );
+		if ( ! empty( $post_types ) ) {
+			$this->register_content_query( $post_types, $statuses );
+		}
+
+		$post_types = wp_get_post_types_for_ability( 'core/content-create' );
+		if ( ! empty( $post_types ) ) {
+			$this->register_content_create( $post_types, $statuses );
+		}
+
+		$post_types = wp_get_post_types_for_ability( 'core/content-update' );
+		if ( ! empty( $post_types ) ) {
+			$this->register_content_update( $post_types, $statuses );
+		}
+
+		$post_types = wp_get_post_types_for_ability( 'core/content-delete' );
+		if ( ! empty( $post_types ) ) {
+			$this->register_content_delete( $post_types );
+		}
 	}
 
 	/**
@@ -161,7 +174,7 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.2.0
 	 *
-	 * @param list<string> $post_types Exposed post type names.
+	 * @param list<string> $post_types The names of the post types the ability can use.
 	 * @param list<string> $statuses   Post status slugs that are not internal.
 	 */
 	private function register_content_query( array $post_types, array $statuses ): void {
@@ -201,14 +214,14 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Registers the `core/content-create`, `core/content-update`, and `core/content-delete` abilities.
+	 * Registers the `core/content-create` ability.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param list<string> $post_types Exposed post type names.
+	 * @param list<string> $post_types The names of the post types the ability can use.
 	 * @param list<string> $statuses   Post status slugs that can be set.
 	 */
-	private function register_content_write_abilities( array $post_types, array $statuses ): void {
+	private function register_content_create( array $post_types, array $statuses ): void {
 		$type_list = '`' . implode( '`, `', $post_types ) . '`';
 
 		wp_register_ability(
@@ -239,6 +252,18 @@ final class WP_Abilities_Content {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Registers the `core/content-update` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $post_types The names of the post types the ability can use.
+	 * @param list<string> $statuses   Post status slugs that can be set.
+	 */
+	private function register_content_update( array $post_types, array $statuses ): void {
+		$type_list = '`' . implode( '`, `', $post_types ) . '`';
 
 		wp_register_ability(
 			'core/content-update',
@@ -256,7 +281,7 @@ final class WP_Abilities_Content {
 					return $this->execute_content_update( $input );
 				},
 				'permission_callback' => function ( $input ): bool {
-					return $this->check_post_permission( $input, 'edit_post' );
+					return $this->check_post_permission( $input, 'core/content-update', 'edit_post' );
 				},
 				'meta'                => array(
 					'annotations' => array(
@@ -268,6 +293,17 @@ final class WP_Abilities_Content {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Registers the `core/content-delete` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $post_types The names of the post types the ability can use.
+	 */
+	private function register_content_delete( array $post_types ): void {
+		$type_list = '`' . implode( '`, `', $post_types ) . '`';
 
 		wp_register_ability(
 			'core/content-delete',
@@ -285,7 +321,7 @@ final class WP_Abilities_Content {
 					return $this->execute_content_delete( $input );
 				},
 				'permission_callback' => function ( $input ): bool {
-					return $this->check_post_permission( $input, 'delete_post' );
+					return $this->check_post_permission( $input, 'core/content-delete', 'delete_post' );
 				},
 				'meta'                => array(
 					'annotations' => array(
@@ -328,8 +364,8 @@ final class WP_Abilities_Content {
 			return true;
 		}
 
-		// A query requires an exposed post type.
-		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null );
+		// A query requires a post type exposed to the ability.
+		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null, 'core/content-query' );
 		if ( ! $post_type_object ) {
 			return false;
 		}
@@ -356,7 +392,7 @@ final class WP_Abilities_Content {
 		}
 
 		$data             = $this->get_input_object( rest_sanitize_object( $input ), 'data' ) ?? array();
-		$post_type_object = $this->get_exposed_post_type( $data['type'] ?? null );
+		$post_type_object = $this->get_exposed_post_type( $data['type'] ?? null, 'core/content-create' );
 
 		return null !== $post_type_object
 			&& $this->current_user_can_for_post_type( $post_type_object, 'create_posts' )
@@ -513,26 +549,27 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed  $input      The ability input, which is not prepared when
-	 *                           WP_Ability::check_permissions() is called directly.
-	 * @param string $capability The capability required on the post: `edit_post` for an
-	 *                           update, or `delete_post` for a delete.
+	 * @param mixed  $input        The ability input, which is not prepared when
+	 *                             WP_Ability::check_permissions() is called directly.
+	 * @param string $ability_name The name of the ability being checked.
+	 * @param string $capability   The capability required on the post: `edit_post` for an
+	 *                             update, or `delete_post` for a delete.
 	 * @return bool True if the request may proceed, false otherwise.
 	 */
-	private function check_post_permission( $input, string $capability ): bool {
+	private function check_post_permission( $input, string $ability_name, string $capability ): bool {
 		if ( ! is_user_logged_in() ) {
 			return false;
 		}
 
 		$input            = rest_sanitize_object( $input );
 		$where            = $this->get_input_object( $input, 'where' ) ?? array();
-		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null );
+		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null, $ability_name );
 		if ( ! $post_type_object ) {
 			return false;
 		}
 
 		// get_requested_post() only returns a post of the type that `where` names.
-		$post = $this->get_requested_post( $where );
+		$post = $this->get_requested_post( $where, $ability_name );
 		if ( ! $post ) {
 			return true;
 		}
@@ -675,20 +712,29 @@ final class WP_Abilities_Content {
 	 * Mirrors the REST posts controller's read permission, while keeping this ability
 	 * authenticated-only via {@see self::check_query_permission()}.
 	 *
+	 * Reading means reading through `core/content-query`, also when a write ability checks
+	 * the post it returns, so a post type that only the write abilities can use returns only
+	 * the ID of the written post. A parent that a post inherits from only needs a post type
+	 * exposed to abilities, as the parent of an attachment in the media abilities.
+	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 Added the `$ability_name` parameter.
 	 *
 	 * @param WP_Post          $post             Post object.
+	 * @param string|null      $ability_name     Optional. The ability whose post types the post must have,
+	 *                                           or null to only require a post type exposed to abilities.
+	 *                                           Default `core/content-query`.
 	 * @param array<int, true> $checked_post_ids Post IDs already checked while walking inherited parents.
 	 * @return bool Whether the post can be read.
 	 */
-	private function check_read_permission( WP_Post $post, array $checked_post_ids = array() ): bool {
+	private function check_read_permission( WP_Post $post, ?string $ability_name = 'core/content-query', array $checked_post_ids = array() ): bool {
 		if ( isset( $checked_post_ids[ $post->ID ] ) ) {
 			return false;
 		}
 
 		$checked_post_ids[ $post->ID ] = true;
 
-		if ( ! $this->get_exposed_post_type( $post->post_type ) ) {
+		if ( ! $this->get_exposed_post_type( $post->post_type, $ability_name ) ) {
 			return false;
 		}
 
@@ -743,7 +789,7 @@ final class WP_Abilities_Content {
 		if ( 'inherit' === $post->post_status && $post->post_parent > 0 ) {
 			$parent = get_post( $post->post_parent );
 			if ( $parent instanceof WP_Post ) {
-				return $this->check_read_permission( $parent, $checked_post_ids );
+				return $this->check_read_permission( $parent, null, $checked_post_ids );
 			}
 		}
 
@@ -789,7 +835,7 @@ final class WP_Abilities_Content {
 		 * whole that the permission callback performed, such as the status capabilities, so
 		 * only invoke the callback through WP_Ability::execute().
 		 */
-		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null );
+		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null, 'core/content-query' );
 		if ( ! $post_type_object ) {
 			return $this->get_not_found_error();
 		}
@@ -1082,7 +1128,7 @@ final class WP_Abilities_Content {
 	private function execute_content_create( $input ) {
 		/** @var array{ data?: Content_Write_Data } $input */
 		$data             = $input['data'] ?? array();
-		$post_type_object = $this->get_exposed_post_type( $data['type'] ?? null );
+		$post_type_object = $this->get_exposed_post_type( $data['type'] ?? null, 'core/content-create' );
 		if ( ! $post_type_object ) {
 			return $this->get_not_found_error();
 		}
@@ -1117,7 +1163,7 @@ final class WP_Abilities_Content {
 	 */
 	private function execute_content_update( $input ) {
 		/** @var array{ where?: array<mixed>, data?: Content_Write_Data } $input */
-		$post = $this->get_requested_post( $input['where'] ?? array() );
+		$post = $this->get_requested_post( $input['where'] ?? array(), 'core/content-update' );
 		if ( ! $post ) {
 			return $this->get_not_found_error();
 		}
@@ -1144,7 +1190,7 @@ final class WP_Abilities_Content {
 	 */
 	private function execute_content_delete( $input ) {
 		/** @var array{ where?: array<mixed>, permanent?: bool } $input */
-		$post = $this->get_requested_post( $input['where'] ?? array() );
+		$post = $this->get_requested_post( $input['where'] ?? array(), 'core/content-delete' );
 		if ( ! $post ) {
 			return $this->get_not_found_error();
 		}
@@ -1194,11 +1240,12 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<mixed> $where The `where` input.
-	 * @return WP_Post|null The post, or null when `where` names no post of an exposed type.
+	 * @param array<mixed> $where        The `where` input.
+	 * @param string       $ability_name The name of the ability that reads the post.
+	 * @return WP_Post|null The post, or null when `where` names no post of a type exposed to the ability.
 	 */
-	private function get_requested_post( array $where ): ?WP_Post {
-		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null );
+	private function get_requested_post( array $where, string $ability_name ): ?WP_Post {
+		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null, $ability_name );
 		$post_id          = $this->parse_filter_int( $where['id'] ?? null, 1 );
 		if ( ! $post_type_object || null === $post_id ) {
 			return null;
@@ -1673,21 +1720,24 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Returns a post type exposed through the Abilities API.
+	 * Returns a post type exposed through the Abilities API to an ability.
 	 *
 	 * Deliberately resolved on every call rather than cached: post types can be
 	 * unregistered or re-registered with different arguments between the ability
 	 * being registered and the ability being used.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 Added the `$ability_name` parameter.
 	 *
-	 * @param mixed $post_type The post type name.
+	 * @param mixed       $post_type    The post type name.
+	 * @param string|null $ability_name The name of the ability that uses the post type, or null
+	 *                                  to only require a post type exposed to abilities.
 	 * @return WP_Post_Type|null The post type object, or null when the post type is not exposed.
 	 */
-	private function get_exposed_post_type( $post_type ): ?WP_Post_Type {
+	private function get_exposed_post_type( $post_type, ?string $ability_name ): ?WP_Post_Type {
 		$post_type_object = is_string( $post_type ) ? get_post_type_object( $post_type ) : null;
 
-		return empty( $post_type_object->show_in_abilities ) ? null : $post_type_object;
+		return $post_type_object && wp_is_post_type_exposed_to_abilities( $post_type_object, $ability_name ) ? $post_type_object : null;
 	}
 
 	/**
@@ -2417,7 +2467,7 @@ final class WP_Abilities_Content {
 		}
 
 		if ( ! isset( $this->visible_authors[ $user_id ] ) ) {
-			$post_types                        = array_values( array_filter( get_post_types( array( 'show_in_abilities' => true ), 'names' ), 'is_post_type_viewable' ) );
+			$post_types                        = array_values( array_filter( wp_get_post_types_for_ability( 'core/content-query' ), 'is_post_type_viewable' ) );
 			$this->visible_authors[ $user_id ] = (int) count_user_posts( $user_id, $post_types ) > 0;
 		}
 
