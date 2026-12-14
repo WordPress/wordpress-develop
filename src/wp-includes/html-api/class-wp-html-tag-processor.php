@@ -4672,9 +4672,10 @@ class WP_HTML_Tag_Processor {
 		if (
 			'' === $name ||
 			1 === preg_match(
-				'~
-					# C0 controls, space, and the syntax characters " & \' / < = >.
-					[\x00-\x20"\'&/<=>]
+				<<<'REGEX'
+					~
+					# C0 controls, space, and the syntax characters " & ' / < = >.
+					[\x00-\x20"'&/<=>]
 					|
 					# DEL and the C1 controls, U+007F to U+009F.
 					\x7F | \xC2[\x80-\x9F]
@@ -4684,7 +4685,8 @@ class WP_HTML_Tag_Processor {
 					|
 					# Noncharacters U+1FFFE, U+1FFFF, through U+10FFFE, U+10FFFF.
 					(?: \xF0[\x9F\xAF\xBF] | [\xF1-\xF3][\x8F\x9F\xAF\xBF] | \xF4\x8F ) \xBF[\xBE\xBF]
-				~x',
+					~x
+					REGEX,
 				$name
 			)
 		) {
