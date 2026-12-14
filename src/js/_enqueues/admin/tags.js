@@ -111,23 +111,28 @@ jQuery( function($) {
 	 */
 	function refreshDescendantRows( termId ) {
 		var $list = $( '#the-list' ),
+			rows = [],
 			ids = [],
 			queue = [ termId ],
-			current;
+			current, i;
+
+		// Map each row to its parent term ID.
+		$list.find( 'tr[id^="tag-"]' ).each( function() {
+			rows.push( {
+				id: this.id,
+				parent: $( this ).find( 'div.hidden[id^="inline_"] .parent' ).text()
+			} );
+		} );
 
 		// Collect all descendants currently in the table (children, grandchildren, ...).
 		while ( queue.length ) {
-			current = queue.shift();
-			$list.find( 'tr' ).each( function() {
-				var $row = $( this ),
-					rowId = $row.attr( 'id' ),
-					parentId = $row.find( 'div.hidden[id^="inline_"] .parent' ).text();
-
-				if ( rowId && parentId === String( current ) && -1 === ids.indexOf( rowId ) ) {
-					ids.push( rowId );
-					queue.push( rowId.replace( /^tag-/, '' ) );
+			current = String( queue.shift() );
+			for ( i = 0; i < rows.length; i++ ) {
+				if ( rows[ i ].parent === current && -1 === ids.indexOf( rows[ i ].id ) ) {
+					ids.push( rows[ i ].id );
+					queue.push( rows[ i ].id.replace( /^tag-/, '' ) );
 				}
-			} );
+			}
 		}
 
 		if ( ! ids.length ) {
