@@ -152,7 +152,7 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	 * @return array<string, array{0: string, 1: string, 2: array<string, mixed>, 3: int, 4: string, 5: array<string, mixed>}> The cases.
 	 */
 	public static function data_ability_errors(): array {
-		$flat = 'The "post_tag" taxonomy is not hierarchical.';
+		$flat = 'The "post_tag" taxonomy is not hierarchical. Leave out `parent`.';
 
 		return array(
 			'parent filter on tags' => array(

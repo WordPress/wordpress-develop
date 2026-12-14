@@ -454,7 +454,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 		$this->register_abilities();
 
 		$result  = $this->run_rejected( array( 'where' => array( 'taxonomy' => 'post_tag' ) + $where ), 'Parent on tags' );
-		$message = 'The "post_tag" taxonomy is not hierarchical.';
+		$message = 'The "post_tag" taxonomy is not hierarchical. Leave out `parent`.';
 
 		$this->assert_error( $result, 'terms_invalid_filter', 400, $message, 'Parent on tags', array( 'params' => array( 'where[parent]' => $message ) ) );
 	}

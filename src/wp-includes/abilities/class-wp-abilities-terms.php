@@ -227,7 +227,7 @@ final class WP_Abilities_Terms {
 			return $this->invalid_filter_error(
 				'where[parent]',
 				/* translators: %s: Taxonomy name. */
-				sprintf( __( 'The "%s" taxonomy is not hierarchical.' ), $taxonomy )
+				sprintf( __( 'The "%s" taxonomy is not hierarchical. Leave out `parent`.' ), $taxonomy )
 			);
 		}
 
@@ -607,7 +607,7 @@ final class WP_Abilities_Terms {
 						'page'     => array(
 							'type'        => 'integer',
 							'minimum'     => 1,
-							'description' => __( 'Page of results to return. Defaults to 1. Requesting a page beyond the last one is an error, unless no term matches the query: then any page returns empty `items` and zero totals.' ),
+							'description' => __( 'Page of results to return. Defaults to 1. Requesting a page beyond the last one is an error, unless no term matches the query: then any page returns empty `items` and zero totals. Check `pagination.total_pages` in the result before requesting later pages.' ),
 						),
 						'per_page' => array(
 							'type'        => 'integer',
