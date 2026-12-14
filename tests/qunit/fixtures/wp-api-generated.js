@@ -657,6 +657,11 @@ mockedApiResponse.Schema = {
                                 "type": "string"
                             },
                             "required": false
+                        },
+                        "excerpt_length": {
+                            "description": "Override the default excerpt length.",
+                            "type": "integer",
+                            "required": false
                         }
                     }
                 },
@@ -1862,6 +1867,11 @@ mockedApiResponse.Schema = {
                                 ],
                                 "type": "string"
                             },
+                            "required": false
+                        },
+                        "excerpt_length": {
+                            "description": "Override the default excerpt length.",
+                            "type": "integer",
                             "required": false
                         }
                     }
@@ -4888,6 +4898,11 @@ mockedApiResponse.Schema = {
                                     "additionalProperties": false
                                 }
                             ],
+                            "required": false
+                        },
+                        "excerpt_length": {
+                            "description": "Override the default excerpt length.",
+                            "type": "integer",
                             "required": false
                         }
                     }
@@ -12789,6 +12804,13 @@ mockedApiResponse.Schema = {
                                         },
                                         "idempotent": {
                                             "description": "Whether repeated calls with the same arguments have no additional effect.",
+                                            "type": [
+                                                "boolean",
+                                                "null"
+                                            ]
+                                        },
+                                        "open_world": {
+                                            "description": "Whether the ability may interact with systems outside of the site, such as remote HTTP services or email recipients.",
                                             "type": [
                                                 "boolean",
                                                 "null"

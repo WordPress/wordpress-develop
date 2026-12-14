@@ -70,7 +70,12 @@ class Icons_WpIconCollectionsRegistry_Test extends WP_UnitTestCase {
 		$result = $this->collections->register( $slug, array( 'label' => 'My Collection' ) );
 
 		$this->assertTrue( $result );
-		$this->assertTrue( $this->collections->is_registered( $slug ) );
+
+		try {
+			$this->assertTrue( $this->collections->is_registered( $slug ) );
+		} finally {
+			$this->collections->unregister( $slug );
+		}
 	}
 
 	/**
