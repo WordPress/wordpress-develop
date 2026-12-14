@@ -931,16 +931,18 @@ function wp_get_ability_categories(): array {
  *
  * @param string $ability_name The ability name, such as `core/content-query`.
  * @return string[] The names of the post types the ability can use.
+ *
+ * @phpstan-return list<string>
  */
 function wp_get_post_types_for_ability( string $ability_name ): array {
-	$post_types = array_filter(
-		get_post_types( array(), 'objects' ),
-		static function ( WP_Post_Type $post_type ) use ( $ability_name ): bool {
-			return WP_Abilities_Utils::is_exposed_to_abilities( $post_type->show_in_abilities, $post_type->allowed_abilities, $ability_name );
+	$post_types = array();
+	foreach ( get_post_types( array(), 'objects' ) as $post_type ) {
+		if ( WP_Abilities_Utils::is_exposed_to_abilities( $post_type->show_in_abilities, $post_type->allowed_abilities, $ability_name ) ) {
+			$post_types[] = $post_type->name;
 		}
-	);
+	}
 
-	return array_values( wp_list_pluck( $post_types, 'name' ) );
+	return $post_types;
 }
 
 /**
@@ -992,16 +994,18 @@ function wp_is_post_type_exposed_to_abilities( $post_type, ?string $ability_name
  *
  * @param string $ability_name The ability name, such as `core/terms-query`.
  * @return string[] The names of the taxonomies the ability can use.
+ *
+ * @phpstan-return list<string>
  */
 function wp_get_taxonomies_for_ability( string $ability_name ): array {
-	$taxonomies = array_filter(
-		get_taxonomies( array(), 'objects' ),
-		static function ( WP_Taxonomy $taxonomy ) use ( $ability_name ): bool {
-			return WP_Abilities_Utils::is_exposed_to_abilities( $taxonomy->show_in_abilities, $taxonomy->allowed_abilities, $ability_name );
+	$taxonomies = array();
+	foreach ( get_taxonomies( array(), 'objects' ) as $taxonomy ) {
+		if ( WP_Abilities_Utils::is_exposed_to_abilities( $taxonomy->show_in_abilities, $taxonomy->allowed_abilities, $ability_name ) ) {
+			$taxonomies[] = $taxonomy->name;
 		}
-	);
+	}
 
-	return array_values( wp_list_pluck( $taxonomies, 'name' ) );
+	return $taxonomies;
 }
 
 /**
