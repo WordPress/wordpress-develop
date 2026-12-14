@@ -333,13 +333,10 @@ final class WP_Abilities_Terms {
 		$args['hierarchical'] = $hierarchical_pass ? ( $args['hierarchical'] ?? true ) : isset( $args['parent'] );
 
 		// The total counts every matching term, so no paging reaches the count, even from the taxonomy.
-		$unpaged = array_merge(
-			$args,
-			array(
-				'number' => 0,
-				'offset' => 0,
-			)
-		);
+		$unpaged = array(
+			'number' => 0,
+			'offset' => 0,
+		) + $args;
 
 		/*
 		 * With empty terms hidden, a hierarchical taxonomy still lists an empty term that has a
