@@ -277,33 +277,16 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 66743
-	 */
-	public function test_register_taxonomy_show_in_abilities_defaults_to_false() {
-		register_taxonomy( 'wptests_tax', 'post', array( 'public' => true ) );
-
-		$this->assertFalse( get_taxonomy( 'wptests_tax' )->show_in_abilities );
-	}
-
-	/**
-	 * @ticket 66743
-	 */
-	public function test_register_taxonomy_show_in_abilities_true() {
-		register_taxonomy( 'wptests_tax', 'post', array( 'show_in_abilities' => true ) );
-
-		$this->assertTrue( get_taxonomy( 'wptests_tax' )->show_in_abilities );
-	}
-
-	/**
-	 * @ticket 66743
 	 *
-	 * @dataProvider data_register_taxonomy_show_in_abilities_values_other_than_true
+	 * @dataProvider data_register_taxonomy_show_in_abilities
 	 *
-	 * @param mixed $value The value passed as `show_in_abilities`.
+	 * @param array $args     The arguments passed to register_taxonomy().
+	 * @param bool  $expected The expected `show_in_abilities` value.
 	 */
-	public function test_register_taxonomy_show_in_abilities_is_false_for_values_other_than_true( $value ) {
-		register_taxonomy( 'wptests_tax', 'post', array( 'show_in_abilities' => $value ) );
+	public function test_register_taxonomy_show_in_abilities( $args, $expected ) {
+		register_taxonomy( 'wptests_tax', 'post', $args );
 
-		$this->assertFalse( get_taxonomy( 'wptests_tax' )->show_in_abilities );
+		$this->assertSame( $expected, get_taxonomy( 'wptests_tax' )->show_in_abilities );
 	}
 
 	/**
@@ -311,13 +294,15 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public static function data_register_taxonomy_show_in_abilities_values_other_than_true() {
+	public static function data_register_taxonomy_show_in_abilities() {
 		return array(
-			'false'        => array( false ),
-			'array'        => array( array( 'create' ) ),
-			'string false' => array( 'false' ),
-			'string true'  => array( 'true' ),
-			'integer 1'    => array( 1 ),
+			'not set'      => array( array( 'public' => true ), false ),
+			'true'         => array( array( 'show_in_abilities' => true ), true ),
+			'false'        => array( array( 'show_in_abilities' => false ), false ),
+			'array'        => array( array( 'show_in_abilities' => array( 'create' ) ), false ),
+			'string false' => array( array( 'show_in_abilities' => 'false' ), false ),
+			'string true'  => array( array( 'show_in_abilities' => 'true' ), false ),
+			'integer 1'    => array( array( 'show_in_abilities' => 1 ), false ),
 		);
 	}
 
