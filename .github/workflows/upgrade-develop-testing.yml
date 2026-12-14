@@ -145,7 +145,7 @@ jobs:
   # This runs wherever the build job runs, so it needs no condition of its own.
   background-update:
     name: Background update from 7.1
-    uses: ./.github/workflows/reusable-upgrade-testing.yml
+    uses: $/.github/workflows/reusable-upgrade-testing.yml
     needs: [ build ]
     permissions:
       contents: read
