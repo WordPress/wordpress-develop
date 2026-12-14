@@ -76,4 +76,23 @@ class Tests_Option_UserSettings extends WP_UnitTestCase {
 
 		return wp_set_all_user_settings( $all_user_settings );
 	}
+
+	/**
+	 * Tests that a settings cookie sent as an array is ignored.
+	 *
+	 * @ticket 66983
+	 *
+	 * @covers ::get_all_user_settings
+	 */
+	public function test_get_all_user_settings_ignores_non_string_cookie() {
+		update_user_option( $this->user_id, 'user-settings', 'foo=bar' );
+
+		$_COOKIE[ 'wp-settings-' . $this->user_id ] = array( 'foo=baz' );
+
+		$settings = get_all_user_settings();
+
+		unset( $_COOKIE[ 'wp-settings-' . $this->user_id ] );
+
+		$this->assertSame( array( 'foo' => 'bar' ), $settings );
+	}
 }

@@ -1044,6 +1044,10 @@ if ( ! function_exists( 'wp_parse_auth_cookie' ) ) :
 			$cookie = $_COOKIE[ $cookie_name ];
 		}
 
+		if ( ! is_string( $cookie ) ) {
+			return false;
+		}
+
 		$cookie_elements = explode( '|', $cookie );
 		if ( count( $cookie_elements ) !== 4 ) {
 			return false;

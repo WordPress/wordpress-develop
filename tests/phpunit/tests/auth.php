@@ -2108,4 +2108,71 @@ class Tests_Auth extends WP_UnitTestCase {
 	private static function get_default_bcrypt_cost(): int {
 		return 5;
 	}
+
+	/**
+	 * Tests that an auth cookie sent as an array is treated as invalid.
+	 *
+	 * @ticket 66983
+	 *
+	 * @dataProvider data_auth_cookie_schemes
+	 *
+	 * @covers ::wp_parse_auth_cookie
+	 * @covers ::wp_validate_auth_cookie
+	 *
+	 * @param string $scheme      Authentication scheme.
+	 * @param string $cookie_name Name of the cookie for the scheme.
+	 */
+	public function test_wp_parse_auth_cookie_ignores_non_string_cookie( $scheme, $cookie_name ) {
+		$_COOKIE[ $cookie_name ] = array( 'admin|1|token|hmac' );
+
+		$parsed    = wp_parse_auth_cookie( '', $scheme );
+		$validated = wp_validate_auth_cookie( '', $scheme );
+
+		unset( $_COOKIE[ $cookie_name ] );
+
+		$this->assertFalse( $parsed, 'An array cookie should not be parsed.' );
+		$this->assertFalse( $validated, 'An array cookie should not validate.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, string[]>
+	 */
+	public static function data_auth_cookie_schemes() {
+		return array(
+			'auth'        => array( 'auth', AUTH_COOKIE ),
+			'secure_auth' => array( 'secure_auth', SECURE_AUTH_COOKIE ),
+			'logged_in'   => array( 'logged_in', LOGGED_IN_COOKIE ),
+		);
+	}
+
+	/**
+	 * Tests that a non-string value passed directly is treated as invalid, and a string is still parsed.
+	 *
+	 * @ticket 66983
+	 *
+	 * @covers ::wp_parse_auth_cookie
+	 * @covers ::wp_validate_logged_in_cookie
+	 */
+	public function test_wp_parse_auth_cookie_with_non_string_argument() {
+		$this->assertFalse( wp_parse_auth_cookie( array( 'admin|1|token|hmac' ), 'logged_in' ) );
+
+		$_COOKIE[ LOGGED_IN_COOKIE ] = array( 'admin|1|token|hmac' );
+		$user_id                     = wp_validate_logged_in_cookie( false );
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+
+		$this->assertFalse( $user_id );
+
+		$this->assertSame(
+			array(
+				'username'   => 'admin',
+				'expiration' => '1',
+				'token'      => 'token',
+				'hmac'       => 'hmac',
+				'scheme'     => 'logged_in',
+			),
+			wp_parse_auth_cookie( 'admin|1|token|hmac', 'logged_in' )
+		);
+	}
 }
