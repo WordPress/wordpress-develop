@@ -264,25 +264,33 @@ jobs:
       # Keeps the JUnit reports when the calling repository sets the `UPLOAD_PHPUNIT_JUNIT` variable to `true`
       # and the pull request has the `Upload PHPUnit Reports` label, e.g. to compare test outcomes across branches.
       # The artifact name is keyed on a hash of this job's inputs, so each job of a matrix uploads its own artifact.
+      # The reports are copied to a directory the runner owns: a container running PHPUnit as root
+      # can own tests/phpunit/build/logs, so the runner cannot write inputs.json next to them.
+      # Neither step fails the job, because the reports are diagnostic only.
       - name: Prepare JUnit reports for upload
         id: junit-reports
         if: ${{ always() && vars.UPLOAD_PHPUNIT_JUNIT == 'true' && contains( github.event.pull_request.labels.*.name, 'Upload PHPUnit Reports' ) }}
+        continue-on-error: true
         env:
           INPUTS_JSON: ${{ toJSON( inputs ) }}
+          REPORTS_DIR: ${{ runner.temp }}/phpunit-junit
         run: |
-          mkdir -p tests/phpunit/build/logs
-          printf '%s' "$INPUTS_JSON" > tests/phpunit/build/logs/inputs.json
-          echo "cell=$(sha256sum tests/phpunit/build/logs/inputs.json | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          mkdir -p "$REPORTS_DIR"
+          shopt -s nullglob
+          reports=( tests/phpunit/build/logs/junit*.xml )
+          if [ "${#reports[@]}" -gt 0 ]; then
+            cp "${reports[@]}" "$REPORTS_DIR"
+          fi
+          printf '%s' "$INPUTS_JSON" > "$REPORTS_DIR/inputs.json"
+          echo "cell=$(sha256sum "$REPORTS_DIR/inputs.json" | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
       - name: Upload JUnit reports
         if: ${{ always() && steps.junit-reports.outcome == 'success' }}
+        continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: phpunit-junit-${{ steps.junit-reports.outputs.cell }}-${{ github.run_attempt }}
-          path: |
-            tests/phpunit/build/logs/junit*.xml
-            tests/phpunit/build/logs/inputs.json
-          if-no-files-found: ignore
+          path: ${{ runner.temp }}/phpunit-junit
           retention-days: 7
 
       - name: Ensure version-controlled files are not modified or deleted
