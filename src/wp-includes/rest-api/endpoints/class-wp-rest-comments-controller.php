@@ -1181,7 +1181,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			);
 		}
 
-		if ( ! $this->check_edit_permission( $comment ) ) {
+		if ( ! $this->check_edit_permission( $comment ) && ! $this->check_note_status_permission( $comment, $request ) ) {
 			return new WP_Error(
 				'rest_cannot_edit',
 				__( 'Sorry, you are not allowed to edit this comment.' ),
@@ -2564,6 +2564,41 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		}
 
 		return current_user_can( 'edit_comment', $comment->comment_ID );
+	}
+
+	/**
+	 * Checks if the current user can resolve or reopen a note thread.
+	 *
+	 * Resolving or reopening a thread only changes the status of its root note,
+	 * which leaves what the note's author wrote intact. Anyone who can edit the
+	 * note's post may do so, even if they cannot edit the note itself.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Comment      $comment Comment object.
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return bool Whether the request only resolves or reopens a thread the user can access.
+	 */
+	private function check_note_status_permission( WP_Comment $comment, WP_REST_Request $request ): bool {
+		if (
+			'note' !== strtolower( $comment->comment_type ) ||
+			0 !== (int) $comment->comment_parent ||
+			empty( $comment->comment_post_ID ) ||
+			! isset( $request['status'] ) ||
+			! in_array( $request['status'], array( 'approved', 'approve', '1', 'hold', '0' ), true )
+		) {
+			return false;
+		}
+
+		// Any other change, including meta and additional fields, needs full edit access.
+		$schema = $this->get_item_schema();
+		foreach ( array_keys( $schema['properties'] ) as $property ) {
+			if ( 'id' !== $property && 'status' !== $property && isset( $request[ $property ] ) ) {
+				return false;
+			}
+		}
+
+		return current_user_can( 'edit_post', $comment->comment_post_ID );
 	}
 
 	/**

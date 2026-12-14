@@ -4588,6 +4588,156 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
+	 * Creates a draft post by the contributor with a pending root note by the admin.
+	 *
+	 * @return int[] The post ID and the note ID.
+	 */
+	private function create_admin_note_on_contributor_draft(): array {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$contributor_id,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_type'     => 'note',
+				'comment_approved' => '0',
+				'user_id'          => self::$admin_id,
+				'comment_content'  => 'Please change this',
+			)
+		);
+
+		return array( $post_id, $note_id );
+	}
+
+	/**
+	 * Tests that a user who can edit the post can resolve and reopen another user's note thread.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_contributor_can_resolve_and_reopen_others_note_on_own_post(): void {
+		list( , $note_id ) = $this->create_admin_note_on_contributor_draft();
+
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'status', 'approved' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'Resolving the thread should succeed.' );
+		$this->assertSame( 'approved', wp_get_comment_status( $note_id ), 'The root note should be approved once resolved.' );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'status', 'hold' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'Reopening the thread should succeed.' );
+		$this->assertSame( 'unapproved', wp_get_comment_status( $note_id ), 'The root note should be held once reopened.' );
+		$this->assertSame( 'Please change this', get_comment( $note_id )->comment_content, 'The note content should be unchanged.' );
+	}
+
+	/**
+	 * Tests that changing a note's status does not allow other changes to another user's note.
+	 *
+	 * @ticket 64779
+	 *
+	 * @dataProvider data_disallowed_note_status_updates
+	 *
+	 * @param array<string, mixed> $params Request parameters.
+	 */
+	public function test_contributor_cannot_change_others_note_beyond_resolving( array $params ): void {
+		list( , $note_id ) = $this->create_admin_note_on_contributor_draft();
+
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->set_body_params( $params );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_cannot_edit', $response, 403 );
+
+		$note = get_comment( $note_id );
+		$this->assertSame( 'unapproved', wp_get_comment_status( $note ), 'The note status should be unchanged.' );
+		$this->assertSame( 'Please change this', $note->comment_content, 'The note content should be unchanged.' );
+		$this->assertSame( '', get_comment_meta( $note_id, '_wp_note_status', true ), 'The note meta should be unchanged.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: array<string, mixed> }>
+	 */
+	public function data_disallowed_note_status_updates(): array {
+		return array(
+			'trash'                  => array( array( 'status' => 'trash' ) ),
+			'spam'                   => array( array( 'status' => 'spam' ) ),
+			'status with content'    => array(
+				array(
+					'status'  => 'approved',
+					'content' => 'Looks good to me',
+				),
+			),
+			'status with meta'       => array(
+				array(
+					'status' => 'approved',
+					'meta'   => array( '_wp_note_status' => 'resolved' ),
+				),
+			),
+			'content without status' => array( array( 'content' => 'Looks good to me' ) ),
+		);
+	}
+
+	/**
+	 * Tests that only a thread's root note can be resolved by a user who cannot edit the note.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_contributor_cannot_change_status_of_others_reply_note(): void {
+		list( $post_id, $note_id ) = $this->create_admin_note_on_contributor_draft();
+
+		$reply_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_parent'   => $note_id,
+				'comment_type'     => 'note',
+				'comment_approved' => '0',
+				'user_id'          => self::$admin_id,
+				'comment_content'  => 'Admin reply',
+			)
+		);
+
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $reply_id );
+		$request->set_param( 'status', 'approved' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_cannot_edit', $response, 403 );
+		$this->assertSame( 'unapproved', wp_get_comment_status( $reply_id ) );
+	}
+
+	/**
+	 * Tests that a user who cannot edit the post cannot resolve a note thread on it.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_user_without_edit_post_access_cannot_resolve_note(): void {
+		list( , $note_id ) = $this->create_admin_note_on_contributor_draft();
+
+		$other_contributor = self::factory()->user->create( array( 'role' => 'contributor' ) );
+		wp_set_current_user( $other_contributor );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'status', 'approved' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_cannot_edit', $response, 403 );
+		$this->assertSame( 'unapproved', wp_get_comment_status( $note_id ) );
+	}
+
+	/**
 	 * Test retrieving comments by type as authenticated user.
 	 *
 	 * @dataProvider data_comment_type_provider
