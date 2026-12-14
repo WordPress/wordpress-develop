@@ -51,13 +51,6 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	);
 
 	/**
-	 * The fields only a caller who may edit the user can read.
-	 *
-	 * @var list<string>
-	 */
-	protected const PRIVATE_FIELDS = array( 'username', 'email', 'first_name', 'last_name', 'nickname', 'locale', 'registered', 'roles' );
-
-	/**
 	 * Every top-level output field.
 	 *
 	 * @var list<string>
