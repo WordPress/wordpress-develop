@@ -81,27 +81,17 @@ const local_env_utils = {
 	},
 
 	/**
-	 * Gets the Docker services required for an ordinary or E2E environment startup.
+	 * Gets the Docker services directly managed by the selected startup mode.
 	 *
 	 * @param {boolean} isE2EStartup       Whether the environment is starting for E2E tests.
 	 * @param {boolean} isMemcachedEnabled Whether Memcached is enabled.
 	 * @return {string[]} Docker services.
 	 */
 	get_startup_containers: function( isE2EStartup, isMemcachedEnabled ) {
-		const containers = [ 'wordpress-develop' ];
-
-		if ( isE2EStartup ) {
-			containers.push( 'wordpress-develop-e2e' );
-		}
-
-		containers.push( 'cli' );
+		const containers = isE2EStartup ? [ 'wordpress-develop-e2e' ] : [ 'wordpress-develop', 'cli' ];
 
 		if ( isMemcachedEnabled ) {
-			containers.push( 'memcached' );
-
-			if ( isE2EStartup ) {
-				containers.push( 'memcached-e2e' );
-			}
+			containers.push( isE2EStartup ? 'memcached-e2e' : 'memcached' );
 		}
 
 		return containers;
@@ -117,14 +107,7 @@ const local_env_utils = {
 	 * @return {string[]} Docker Compose arguments.
 	 */
 	get_startup_compose_args: function( isE2EStartup, containers ) {
-		const args = [ 'up', '--quiet-pull' ];
-
-		if ( ! isE2EStartup ) {
-			args.push( '-d' );
-		}
-
-		args.push( ...containers );
-		return args;
+		return [ 'up', '--quiet-pull', isE2EStartup ? '--no-deps' : '-d', ...containers ];
 	},
 
 	/**
@@ -136,13 +119,7 @@ const local_env_utils = {
 	 * @return {string[]} Ports to forward.
 	 */
 	get_forwarded_ports: function( isE2EStartup, localPort, e2ePort ) {
-		const ports = [ localPort ];
-
-		if ( isE2EStartup ) {
-			ports.push( e2ePort );
-		}
-
-		return ports;
+		return [ isE2EStartup ? e2ePort : localPort ];
 	},
 
 	/**

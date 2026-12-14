@@ -38,18 +38,11 @@ const startupArgs = local_env_utils.get_startup_compose_args(
 	containers
 );
 
-// `up` pulls any image that is missing, so it is re-attempted for the same reasons as `env:pull`.
-const up = local_env_utils.compose_with_retry( startupArgs, 3 );
-
-// No signal is exempt here, unlike in `docker.js`: `env:start` runs `composer update -W` next, and
-// that must not run against containers that never came up.
-if ( up.status !== 0 ) {
-	const reason = up.signal ? `It was terminated by ${ up.signal }.` : up.error?.message ?? '';
-
-	console.error( `Could not start the Docker containers. ${ reason }`.trim() );
-
-	// `status` is null when Docker could not be spawned at all, or was killed by a signal.
-	process.exit( up.status ?? 1 );
+if ( isE2EStartup ) {
+	// Start shared dependencies detached without replacing containers used by development.
+	startContainers( [ 'up', '--quiet-pull', '-d', '--no-recreate', 'cli' ] );
+} else {
+	startContainers( startupArgs );
 }
 
 // If Docker Toolbox is being used, forward the ports required by this startup mode.
@@ -111,6 +104,11 @@ if ( process.env.DOCKER_TOOLBOX_INSTALL_PATH ) {
 	}
 }
 
+if ( isE2EStartup ) {
+	// A signal to attached Compose only stops the E2E services in this command.
+	startContainers( startupArgs );
+}
+
 if ( ! isE2EStartup ) {
 	// `composer update` reaches repo.packagist.org, so it is re-attempted for the same reasons as `up`.
 	const composer = local_env_utils.compose_with_retry( [ 'run', '-T', '--rm', 'php', 'composer', 'update', '-W', ...process.argv.slice( 2 ) ], 3 );
@@ -121,5 +119,20 @@ if ( ! isE2EStartup ) {
 		console.error( 'Please check your internet connection and try again.' );
 
 		process.exit( composer.status ?? 1 );
+	}
+}
+
+/**
+ * Start containers, retrying transient image pulls and reporting startup failures.
+ *
+ * @param {string[]} args Docker Compose startup arguments.
+ */
+function startContainers( args ) {
+	const up = local_env_utils.compose_with_retry( args, 3 );
+
+	if ( up.status !== 0 ) {
+		const reason = up.signal ? `It was terminated by ${ up.signal }.` : up.error?.message ?? '';
+		console.error( `Could not start the Docker containers. ${ reason }`.trim() );
+		process.exit( up.status ?? 1 );
 	}
 }

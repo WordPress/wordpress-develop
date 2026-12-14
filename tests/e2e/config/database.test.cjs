@@ -56,6 +56,10 @@ test( 'starts E2E with a non-mutating local environment command', async () => {
 	assert.match( startScript, /process\.argv\.includes\( '--e2e' \)/ );
 	assert.match( startScript, /get_startup_containers\(\s*isE2EStartup/ );
 	assert.match( startScript, /get_forwarded_ports\(\s*isE2EStartup/ );
+	assert.match(
+		startScript,
+		/startContainers\( \[ 'up', '--quiet-pull', '-d', '--no-recreate', 'cli' \] \)/
+	);
 	assert.ok(
 		startScript.indexOf( 'if ( ! isE2EStartup ) {' ) <
 			startScript.indexOf( "'composer', 'update'" )
@@ -66,7 +70,7 @@ test( 'starts E2E with a non-mutating local environment command', async () => {
 	);
 } );
 
-test( 'starts E2E services and forwards the E2E port only for E2E startup', () => {
+test( 'attaches only E2E services and forwards only the selected port', () => {
 	assert.deepEqual(
 		localEnvUtils.get_startup_containers( false, false ),
 		[ 'wordpress-develop', 'cli' ]
@@ -77,17 +81,11 @@ test( 'starts E2E services and forwards the E2E port only for E2E startup', () =
 	);
 	assert.deepEqual(
 		localEnvUtils.get_startup_containers( true, false ),
-		[ 'wordpress-develop', 'wordpress-develop-e2e', 'cli' ]
+		[ 'wordpress-develop-e2e' ]
 	);
 	assert.deepEqual(
 		localEnvUtils.get_startup_containers( true, true ),
-		[
-			'wordpress-develop',
-			'wordpress-develop-e2e',
-			'cli',
-			'memcached',
-			'memcached-e2e',
-		]
+		[ 'wordpress-develop-e2e', 'memcached-e2e' ]
 	);
 	assert.deepEqual(
 		localEnvUtils.get_startup_compose_args(
@@ -101,15 +99,7 @@ test( 'starts E2E services and forwards the E2E port only for E2E startup', () =
 			true,
 			localEnvUtils.get_startup_containers( true, true )
 		),
-		[
-			'up',
-			'--quiet-pull',
-			'wordpress-develop',
-			'wordpress-develop-e2e',
-			'cli',
-			'memcached',
-			'memcached-e2e',
-		]
+		[ 'up', '--quiet-pull', '--no-deps', 'wordpress-develop-e2e', 'memcached-e2e' ]
 	);
 	assert.deepEqual(
 		localEnvUtils.get_forwarded_ports( false, '8889', '8890' ),
@@ -117,7 +107,7 @@ test( 'starts E2E services and forwards the E2E port only for E2E startup', () =
 	);
 	assert.deepEqual(
 		localEnvUtils.get_forwarded_ports( true, '8889', '8890' ),
-		[ '8889', '8890' ]
+		[ '8890' ]
 	);
 } );
 
