@@ -246,6 +246,16 @@ if ( 'grid' === $mode ) {
 		?>
 	</div>
 	<?php
+	if ( current_user_can( 'upload_files' ) ) {
+		?>
+		<form id="media-grid-attach-form" method="post" action="upload.php">
+			<input type="hidden" name="action" value="attach" />
+			<?php wp_nonce_field( 'bulk-media' ); ?>
+			<?php find_posts_div(); ?>
+		</form>
+		<?php
+	}
+
 	require_once ABSPATH . 'wp-admin/admin-footer.php';
 	exit;
 }
