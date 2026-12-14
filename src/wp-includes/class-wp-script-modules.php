@@ -1195,32 +1195,26 @@ class WP_Script_Modules {
 	 * Filters resource hints to add DNS prefetch for external script module hosts.
 	 *
 	 * Hooks into the {@see 'wp_resource_hints'} filter to include DNS prefetch hints
-	 * for all external hosts used by enqueued script modules and their dependencies,
-	 * including dynamic dependencies which do not receive modulepreload hints.
+	 * for all external hosts used by enqueued script modules, their static and dynamic
+	 * dependencies, and the script module dependencies of scripts.
 	 *
-	 * @since 7.1.0
+	 * @since 7.3.0
 	 *
 	 * @param array  $urls          Array of resources and their attributes, or URLs to print
 	 *                              for resource hints.
 	 * @param string $relation_type The relation type the URLs are printed for.
 	 * @return array Filtered array of resource URLs.
+	 *
+	 * @phpstan-param array<string|array<string, string>> $urls
+	 * @phpstan-return array<string|array<string, string>>
 	 */
 	public function filter_resource_hints( array $urls, string $relation_type ): array {
 		if ( 'dns-prefetch' !== $relation_type ) {
 			return $urls;
 		}
 
-		// Collect all queued module IDs and all their dependencies (static and dynamic).
-		$all_ids = array_unique(
-			array_merge( $this->queue, array_keys( $this->get_dependencies( $this->queue ) ) )
-		);
-
-		foreach ( $all_ids as $id ) {
-			if ( ! isset( $this->registered[ $id ] ) ) {
-				continue;
-			}
-
-			$src    = $this->registered[ $id ]['src'];
+		foreach ( $this->get_loadable_script_module_ids() as $id ) {
+			$src    = $this->get_src( $id );
 			$parsed = wp_parse_url( $src );
 
 			if (
