@@ -95,7 +95,7 @@ final class WP_Abilities_Terms {
 				'label'               => __( 'Query Terms' ),
 				'description'         => sprintf(
 					/* translators: %s: Comma-separated list of taxonomies. */
-					__( 'Retrieves a paginated list of the terms of one of these taxonomies: %s. The terms can be filtered by any of term IDs, slugs, parent, post, and whether the term is assigned to any content item. Requires an authenticated user. Filters are exact-match only; the ability does not perform full-text search.' ),
+					__( 'Retrieves a paginated list of the terms of one of these taxonomies: %s. The terms can be filtered by any of term IDs, slugs, parent, content item, and whether the term is assigned to any content item. Requires an authenticated user. Filters are exact-match only; the ability does not perform full-text search.' ),
 					'`' . implode( '`, `', $taxonomies ) . '`'
 				),
 				'category'            => self::CATEGORY,
@@ -232,27 +232,27 @@ final class WP_Abilities_Terms {
 		}
 
 		/*
-		 * Intentionally strict: the terms of a post are listed whether or not they are used,
-		 * so hiding empty terms cannot be combined with the post filter.
+		 * Intentionally strict: the terms of a content item are listed whether or not they are
+		 * used, so hiding empty terms cannot be combined with the content filter.
 		 */
 		$hide_empty = true === ( $where['hide_empty'] ?? false );
-		if ( $hide_empty && isset( $where['post'] ) ) {
+		if ( $hide_empty && isset( $where['content'] ) ) {
 			return $this->invalid_filter_error(
 				'where[hide_empty]',
 				/* translators: 1: Parameter, 2: Parameter. */
-				sprintf( __( 'The %1$s filter cannot be combined with the %2$s filter.' ), 'hide_empty', 'post' )
+				sprintf( __( 'The %1$s filter cannot be combined with the %2$s filter.' ), 'hide_empty', 'content' )
 			);
 		}
 
 		/*
-		 * A post that is missing, does not use the taxonomy, or cannot be read gives the same
-		 * error, so the filter never tells whether a post ID exists.
+		 * A content item that is missing, does not use the taxonomy, or cannot be read gives the
+		 * same error, so the filter never tells whether a content item ID exists.
 		 */
 		$post = null;
-		if ( isset( $where['post'] ) ) {
-			$post = is_int( $where['post'] ) ? get_post( $where['post'] ) : null;
+		if ( isset( $where['content'] ) ) {
+			$post = is_int( $where['content'] ) ? get_post( $where['content'] ) : null;
 
-			// Intentionally strict: a post of a post type that is not exposed to abilities gives that error too.
+			// Intentionally strict: a content item of a type that is not exposed to abilities gives that error too.
 			$exposed = $post instanceof WP_Post && ! empty( get_post_type_object( $post->post_type )->show_in_abilities );
 			if (
 				! $post instanceof WP_Post
@@ -260,7 +260,7 @@ final class WP_Abilities_Terms {
 				|| ! is_object_in_taxonomy( $post->post_type, $taxonomy )
 				|| ! $this->can_read_post( $post )
 			) {
-				return $this->invalid_filter_error( 'where[post]', __( 'Invalid post ID.' ) );
+				return $this->invalid_filter_error( 'where[content]', __( 'Invalid content item ID.' ) );
 			}
 		}
 
@@ -312,7 +312,7 @@ final class WP_Abilities_Terms {
 
 		/*
 		 * The query arguments a taxonomy is registered with apply to its terms, with or
-		 * without the post filter, and to the count as well as the list. Paging and the kind
+		 * without the content filter, and to the count as well as the list. Paging and the kind
 		 * of result are set afterwards, so the page is always the one requested and the query
 		 * always returns the terms the items are built from.
 		 */
@@ -587,17 +587,17 @@ final class WP_Abilities_Terms {
 							'minimum'     => 0,
 							'description' => __( 'Filter by parent term ID. Only supported for hierarchical taxonomies. Use 0 for top-level terms.' ),
 						),
-						'post'       => array(
+						'content'    => array(
 							'type'        => 'integer',
 							'minimum'     => 1,
 							'description' => __( 'Limit the query to the terms assigned to the content item with this ID. The item must be readable, and its type must be one that `core/content-query` supports and that uses the taxonomy.' ),
 						),
 						'hide_empty' => array(
 							'type'        => 'boolean',
-							'description' => __( 'Whether to leave out terms that are not assigned to any content item. Defaults to false. Cannot be combined with `post`.' ),
+							'description' => __( 'Whether to leave out terms that are not assigned to any content item. Defaults to false. Cannot be combined with `content`.' ),
 						),
 					),
-					'description'          => __( 'Selects the terms to return: the terms of a `taxonomy`, filtered by any of `ids`, `slugs`, `parent`, `post`, and `hide_empty`. A term must match every given filter.' ),
+					'description'          => __( 'Selects the terms to return: the terms of a `taxonomy`, filtered by any of `ids`, `slugs`, `parent`, `content`, and `hide_empty`. A term must match every given filter.' ),
 				),
 				'fields'     => $this->get_fields_input_schema(),
 				'pagination' => array(

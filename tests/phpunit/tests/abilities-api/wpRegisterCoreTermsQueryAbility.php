@@ -192,7 +192,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 							'type'    => 'integer',
 							'minimum' => 0,
 						),
-						'post'       => array(
+						'content'    => array(
 							'type'    => 'integer',
 							'minimum' => 1,
 						),
@@ -435,7 +435,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 				array(
 					'parent'     => 0,
 					'hide_empty' => true,
-					'post'       => self::MISSING_ID,
+					'content'    => self::MISSING_ID,
 				),
 			),
 		);
@@ -460,7 +460,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * Hiding empty terms cannot be combined with the post filter, and that is checked before the post.
+	 * Hiding empty terms cannot be combined with the content filter, and that is checked before the content item.
 	 *
 	 * @ticket 66743
 	 */
@@ -468,16 +468,16 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 		$this->login_as( 'subscriber' );
 		$this->register_abilities();
 
-		$message = 'The hide_empty filter cannot be combined with the post filter.';
+		$message = 'The hide_empty filter cannot be combined with the content filter.';
 		$extra   = array( 'params' => array( 'where[hide_empty]' => $message ) );
 
 		foreach ( array( self::$post_ids['published'], self::MISSING_ID ) as $post_id ) {
-			$context = "Hide empty with post {$post_id}";
+			$context = "Hide empty with content {$post_id}";
 			$result  = $this->run_rejected(
 				array(
 					'where' => array(
 						'taxonomy'   => 'post_tag',
-						'post'       => $post_id,
+						'content'    => $post_id,
 						'hide_empty' => true,
 					),
 				),
@@ -491,17 +491,17 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 			array(
 				'where' => array(
 					'taxonomy'   => 'post_tag',
-					'post'       => self::$post_ids['published'],
+					'content'    => self::$post_ids['published'],
 					'hide_empty' => false,
 				),
 			)
 		);
 
-		$this->assertSame( array( self::$term_ids['beta'] ), $this->item_ids( $result, 'Hide empty false' ), 'Hiding no terms should be allowed with the post filter.' );
+		$this->assertSame( array( self::$term_ids['beta'] ), $this->item_ids( $result, 'Hide empty false' ), 'Hiding no terms should be allowed with the content filter.' );
 	}
 
 	/**
-	 * Returns posts that the post filter refuses, with the user who asks.
+	 * Returns posts that the content filter refuses, with the user who asks.
 	 *
 	 * @return array<string, array{0: string, 1: string}> The cases.
 	 */
@@ -532,13 +532,13 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 			array(
 				'where' => array(
 					'taxonomy' => 'category',
-					'post'     => $post_id,
+					'content'  => $post_id,
 				),
 			),
 			$post
 		);
 
-		$this->assert_error( $result, 'terms_invalid_filter', 400, 'Invalid post ID.', $post, array( 'params' => array( 'where[post]' => 'Invalid post ID.' ) ) );
+		$this->assert_error( $result, 'terms_invalid_filter', 400, 'Invalid content item ID.', $post, array( 'params' => array( 'where[content]' => 'Invalid content item ID.' ) ) );
 	}
 
 	/**
@@ -571,7 +571,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 		$input = array(
 			'where' => array(
 				'taxonomy' => 'post_tag',
-				'post'     => $post_id,
+				'content'  => $post_id,
 			),
 		);
 
@@ -584,7 +584,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 			$result = $this->run_rejected( $input, $role );
 
-			$this->assert_error( $result, 'terms_invalid_filter', 400, 'Invalid post ID.', $role, array( 'params' => array( 'where[post]' => 'Invalid post ID.' ) ) );
+			$this->assert_error( $result, 'terms_invalid_filter', 400, 'Invalid content item ID.', $role, array( 'params' => array( 'where[content]' => 'Invalid content item ID.' ) ) );
 		}
 
 		$this->login_as( 'editor' );
@@ -605,7 +605,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 			array(
 				'where' => array(
 					'taxonomy' => 'post_tag',
-					'post'     => self::$post_ids['published'],
+					'content'  => self::$post_ids['published'],
 				),
 			)
 		);
@@ -636,7 +636,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 			array(
 				'where' => array(
 					'taxonomy' => 'post_tag',
-					'post'     => self::$post_ids['private'],
+					'content'  => self::$post_ids['private'],
 				),
 			)
 		);
@@ -645,7 +645,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * The post filter works for a post type that is registered as exposed to abilities.
+	 * The content filter works for a post type that is registered as exposed to abilities.
 	 *
 	 * @ticket 66743
 	 */
@@ -673,7 +673,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 			array(
 				'where' => array(
 					'taxonomy' => 'post_tag',
-					'post'     => $post_id,
+					'content'  => $post_id,
 				),
 			)
 		);
@@ -715,13 +715,13 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 			array(
 				'where' => array(
 					'taxonomy' => 'post_tag',
-					'post'     => $post_id,
+					'content'  => $post_id,
 				),
 			),
 			$role
 		);
 
-		$this->assert_error( $result, 'terms_invalid_filter', 400, 'Invalid post ID.', $role, array( 'params' => array( 'where[post]' => 'Invalid post ID.' ) ) );
+		$this->assert_error( $result, 'terms_invalid_filter', 400, 'Invalid content item ID.', $role, array( 'params' => array( 'where[content]' => 'Invalid content item ID.' ) ) );
 	}
 
 	/**
@@ -740,7 +740,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 			array(
 				'where'      => array(
 					'taxonomy' => 'post_tag',
-					'post'     => self::$post_ids['published'],
+					'content'  => self::$post_ids['published'],
 				),
 				'fields'     => array( 'name' ),
 				'pagination' => array(
@@ -1246,7 +1246,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 		$input = array(
 			'where'      => array(
 				'taxonomy' => 'tt_limited',
-				'post'     => $post_id,
+				'content'  => $post_id,
 			),
 			'pagination' => array( 'per_page' => 2 ),
 		);
@@ -1269,7 +1269,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 	/**
 	 * A registered query argument of a taxonomy that leaves terms out applies to the list and
-	 * to the totals, with or without the post filter.
+	 * to the totals, with or without the content filter.
 	 *
 	 * @ticket 66743
 	 */
@@ -1301,8 +1301,8 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 		$this->register_abilities();
 
 		foreach ( array(
-			'without the post filter' => array(),
-			'with the post filter'    => array( 'post' => $post_id ),
+			'without the content filter' => array(),
+			'with the content filter'    => array( 'content' => $post_id ),
 		) as $case => $where ) {
 			$result = $this->run_ability( array( 'where' => array( 'taxonomy' => 'tt_excluding' ) + $where ) );
 
@@ -1674,7 +1674,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 		$where = array( 'taxonomy' => 'post_tag' );
 		if ( $with_post ) {
-			$where['post'] = self::$post_ids['published'];
+			$where['content'] = self::$post_ids['published'];
 		}
 
 		$this->login_as( 'subscriber' );
@@ -1720,7 +1720,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 		$where = array( 'taxonomy' => 'post_tag' );
 		if ( $with_post ) {
-			$where['post'] = self::$post_ids['published'];
+			$where['content'] = self::$post_ids['published'];
 		}
 
 		$this->login_as( 'subscriber' );
