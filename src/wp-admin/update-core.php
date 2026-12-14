@@ -477,7 +477,7 @@ function core_release_channel_settings(): void {
 		);
 	}
 
-	echo '<h2 class="release-channel-title">' . __( 'Release channel' ) . '</h2>';
+	echo '<h2 id="release-channel" class="release-channel-title">' . __( 'Release channel' ) . '</h2>';
 
 	if ( wp_is_release_channel_locked() ) {
 		echo '<p>';
