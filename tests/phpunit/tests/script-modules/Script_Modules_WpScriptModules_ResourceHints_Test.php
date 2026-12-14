@@ -15,6 +15,7 @@ class Script_Modules_WpScriptModules_ResourceHints_Test extends WP_UnitTestCase 
 
 	protected WP_Script_Modules $original_script_modules;
 	protected ?WP_Scripts $original_wp_scripts;
+	protected string $original_server_name;
 	protected WP_Script_Modules $script_modules;
 
 	public function set_up() {
@@ -22,6 +23,7 @@ class Script_Modules_WpScriptModules_ResourceHints_Test extends WP_UnitTestCase 
 		parent::set_up();
 		$this->original_script_modules = $wp_script_modules;
 		$this->original_wp_scripts     = $wp_scripts ?? null;
+		$this->original_server_name    = $_SERVER['SERVER_NAME'] ?? '';
 		$wp_script_modules             = null;
 		$wp_scripts                    = new WP_Scripts();
 		$this->script_modules          = wp_script_modules();
@@ -29,8 +31,9 @@ class Script_Modules_WpScriptModules_ResourceHints_Test extends WP_UnitTestCase 
 
 	public function tear_down() {
 		global $wp_script_modules, $wp_scripts;
-		$wp_script_modules = $this->original_script_modules;
-		$wp_scripts        = $this->original_wp_scripts;
+		$wp_script_modules      = $this->original_script_modules;
+		$wp_scripts             = $this->original_wp_scripts;
+		$_SERVER['SERVER_NAME'] = $this->original_server_name;
 		parent::tear_down();
 	}
 
@@ -134,8 +137,8 @@ class Script_Modules_WpScriptModules_ResourceHints_Test extends WP_UnitTestCase 
 	 * Tests that modules hosted on the same site are excluded from DNS prefetch hints.
 	 */
 	public function test_dns_prefetch_excludes_same_site_modules() {
-		$server_name = $_SERVER['SERVER_NAME'];
-		$this->script_modules->enqueue( 'local-module', "https://{$server_name}/module.js" );
+		$_SERVER['SERVER_NAME'] = 'local.example.org';
+		$this->script_modules->enqueue( 'local-module', 'https://local.example.org/module.js' );
 
 		$hints = $this->script_modules->filter_resource_hints( array(), 'dns-prefetch' );
 
