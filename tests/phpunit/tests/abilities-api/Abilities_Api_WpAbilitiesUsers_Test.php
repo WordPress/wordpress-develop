@@ -343,6 +343,8 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 		$this->assertSame( 'array', $fields['type'], 'The fields option should take a list.' );
 		$this->assertTrue( $fields['uniqueItems'], 'The fields option should reject duplicate field names.' );
 		$this->assertArrayNotHasKey( 'minItems', $fields, 'The fields option should accept an empty list, which selects the default fields.' );
+		$this->assertSame( array( 'id', 'name', 'link', 'slug', 'avatar_urls' ), $fields['default'], 'The fields option should declare the default fields.' );
+		$this->assertStringContainsString( '`id`, `name`, `link`, `slug`, `avatar_urls`', $fields['description'], 'The fields description should name the default fields.' );
 		$this->assertSame( 'string', $fields['items']['type'], 'The fields option should contain field names.' );
 		$this->assertSame(
 			array(

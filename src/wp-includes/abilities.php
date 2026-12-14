@@ -262,7 +262,12 @@ function wp_register_core_abilities(): void {
 							'type' => 'string',
 							'enum' => $user_info_fields,
 						),
-						'description' => __( 'Optional: The fields to return. If omitted or empty, only `id`, `display_name`, and `user_nicename` are returned.' ),
+						'default'     => $user_info_default_fields,
+						'description' => sprintf(
+							/* translators: %s: The names of the default fields. */
+							__( 'Optional: The fields to return. If omitted or empty, the default fields are returned: %s.' ),
+							'`' . implode( '`, `', $user_info_default_fields ) . '`'
+						),
 					),
 				),
 				'additionalProperties' => false,

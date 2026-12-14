@@ -350,6 +350,8 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 		$expected_fields = array( 'id', 'display_name', 'user_nicename', 'user_login', 'roles', 'locale', 'first_name', 'last_name', 'nickname', 'description', 'user_url', 'user_email', 'user_registered' );
 
 		$this->assertSame( $expected_fields, $input_schema['properties']['fields']['items']['enum'] );
+		$this->assertSame( array( 'id', 'display_name', 'user_nicename' ), $input_schema['properties']['fields']['default'] );
+		$this->assertStringContainsString( '`id`, `display_name`, `user_nicename`', $input_schema['properties']['fields']['description'] );
 		$this->assertSame( $expected_fields, array_keys( $output_schema['properties'] ) );
 
 		foreach ( $expected_fields as $field ) {
