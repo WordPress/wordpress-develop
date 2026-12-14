@@ -601,9 +601,8 @@ final class WP_Abilities_Users {
 			return $error;
 		}
 
-		// check_attributes() refuses a username or an email address that is not a string.
-		$username = is_string( $data['username'] ?? null ) ? $data['username'] : '';
-		$email    = is_string( $data['email'] ?? null ) ? $data['email'] : '';
+		$username = $data['username'] ?? '';
+		$email    = $data['email'] ?? '';
 		$password = wp_generate_password( 24 );
 		$profile  = $this->get_profile_userdata( $data );
 
@@ -849,11 +848,11 @@ final class WP_Abilities_Users {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed        $roles  The `roles` input.
+	 * @param string[]     $roles  The `roles` input.
 	 * @param WP_User|null $target The user to update, or null on create.
 	 * @return string[]|WP_Error The roles, or a WP_Error for the first role that does not exist.
 	 */
-	private function check_roles( $roles, ?WP_User $target ) {
+	private function check_roles( array $roles, ?WP_User $target ) {
 		/*
 		 * Intentionally strict: nobody removes all of their own roles, network administrators
 		 * included, as on the Users screen.
@@ -867,12 +866,12 @@ final class WP_Abilities_Users {
 		}
 
 		$checked = array();
-		foreach ( (array) $roles as $role ) {
-			if ( ! is_string( $role ) || ! get_role( $role ) ) {
+		foreach ( $roles as $role ) {
+			if ( ! get_role( $role ) ) {
 				return $this->invalid_attribute_error(
 					'data[roles]',
 					/* translators: %s: Role key. */
-					sprintf( __( 'The role %s does not exist.' ), is_scalar( $role ) ? (string) $role : '' )
+					sprintf( __( 'The role %s does not exist.' ), $role )
 				);
 			}
 
@@ -934,7 +933,7 @@ final class WP_Abilities_Users {
 			 * runs here and again in wp_insert_user().
 			 */
 			/** This filter is documented in wp-includes/user.php */
-			if ( ! is_string( $data['email'] ) || wp_unslash( apply_filters( 'pre_user_email', wp_slash( $data['email'] ) ) ) !== $data['email'] ) {
+			if ( wp_unslash( apply_filters( 'pre_user_email', wp_slash( $data['email'] ) ) ) !== $data['email'] ) {
 				return $this->invalid_attribute_error( 'data[email]', __( 'Invalid email address.' ) );
 			}
 
@@ -960,7 +959,7 @@ final class WP_Abilities_Users {
 
 		if ( array_key_exists( 'nickname', $data ) ) {
 			// Intentionally strict: a nickname with nothing left after sanitizing is refused rather than saved empty.
-			$error = $this->get_validation_error( 'data[nickname]', is_string( $data['nickname'] ) ? sanitize_text_field( $data['nickname'] ) : $data['nickname'], $properties['nickname'] );
+			$error = $this->get_validation_error( 'data[nickname]', sanitize_text_field( $data['nickname'] ), $properties['nickname'] );
 			if ( $error ) {
 				return $error;
 			}
@@ -973,7 +972,7 @@ final class WP_Abilities_Users {
 			 * The checks run on what wp_insert_user() stores from the cleaned value.
 			 */
 			/** This filter is documented in wp-includes/user.php */
-			$slug = (string) apply_filters( 'pre_user_nicename', sanitize_title( sanitize_user( wp_slash( sanitize_title( is_string( $data['slug'] ) ? $data['slug'] : '' ) ), true ) ) );
+			$slug = (string) apply_filters( 'pre_user_nicename', sanitize_title( sanitize_user( wp_slash( sanitize_title( $data['slug'] ) ), true ) ) );
 			if ( '' === $slug ) {
 				return $this->invalid_attribute_error( 'data[slug]', __( 'Invalid slug.' ) );
 			}
@@ -1034,7 +1033,7 @@ final class WP_Abilities_Users {
 		}
 
 		if ( array_key_exists( 'slug', $data ) ) {
-			$userdata['user_nicename'] = wp_slash( sanitize_title( is_string( $data['slug'] ) ? $data['slug'] : '' ) );
+			$userdata['user_nicename'] = wp_slash( sanitize_title( $data['slug'] ) );
 		}
 
 		return $userdata;
