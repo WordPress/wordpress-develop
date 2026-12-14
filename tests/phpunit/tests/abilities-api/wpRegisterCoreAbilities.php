@@ -194,18 +194,80 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 
 		$this->assertTrue( $ability->check_permissions() );
 
-		$result = $ability->execute();
+		$result = $ability->execute(
+			array(
+				'fields' => array( 'id', 'display_name', 'roles', 'locale', 'first_name', 'last_name', 'nickname', 'description', 'user_url' ),
+			)
+		);
 		$this->assertSame( $user_id, $result['id'] );
 		$this->assertSame( 'fr_FR', $result['locale'] );
 		$this->assertSame( 'subscriber', $result['roles'][0] );
 		$this->assertSame( get_userdata( $user_id )->display_name, $result['display_name'] );
-
-		// New profile fields should be present by default.
 		$this->assertSame( 'Jane', $result['first_name'] );
 		$this->assertSame( 'Doe', $result['last_name'] );
 		$this->assertSame( 'janed', $result['nickname'] );
 		$this->assertSame( 'Site contributor.', $result['description'] );
 		$this->assertSame( 'https://example.com', $result['user_url'] );
+	}
+
+	/**
+	 * Tests that the current user info ability returns only the basic fields by default.
+	 *
+	 * @ticket 67033
+	 *
+	 * @dataProvider data_core_get_user_info_input_without_fields
+	 *
+	 * @param array<string, mixed>|null $input The ability input.
+	 */
+	public function test_core_get_user_info_returns_basic_fields_by_default( ?array $input ): void {
+		$user_id = self::factory()->user->create(
+			array(
+				'role'          => 'subscriber',
+				'display_name'  => 'Jane Doe',
+				'user_nicename' => 'jane-doe',
+			)
+		);
+		wp_set_current_user( $user_id );
+
+		$result = wp_get_ability( 'core/get-user-info' )->execute( $input );
+
+		$this->assertSame(
+			array(
+				'id'            => $user_id,
+				'display_name'  => 'Jane Doe',
+				'user_nicename' => 'jane-doe',
+			),
+			$result
+		);
+	}
+
+	/**
+	 * Data provider for the input of the current user info ability that does not name any field.
+	 *
+	 * @return array<string, array{array<string, mixed>|null}>
+	 */
+	public static function data_core_get_user_info_input_without_fields(): array {
+		return array(
+			'no input'    => array( null ),
+			'empty input' => array( array() ),
+			'no fields'   => array( array( 'fields' => array() ) ),
+		);
+	}
+
+	/**
+	 * Tests that the current user info ability returns every field that its schema lists when all are requested.
+	 *
+	 * @ticket 67033
+	 */
+	public function test_core_get_user_info_returns_all_requested_fields(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$ability = wp_get_ability( 'core/get-user-info' );
+		$fields  = $ability->get_input_schema()['properties']['fields']['items']['enum'];
+		$result  = $ability->execute( array( 'fields' => $fields ) );
+
+		$this->assertIsArray( $result );
+		$this->assertSame( $fields, array_keys( $result ) );
 	}
 
 	/**

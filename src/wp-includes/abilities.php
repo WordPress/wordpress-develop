@@ -51,6 +51,7 @@ function wp_register_core_ability_categories(): void {
  * @since 6.9.0
  * @since 7.2.0 Added the `core/content-query`, `core/settings-get`, and `core/users-query` abilities.
  * @since 7.3.0 Added the `core/content-create`, `core/content-update`, `core/content-delete`, and `core/settings-update` abilities.
+ *              The `core/get-user-info` ability returns only the `id`, `display_name`, and `user_nicename` fields by default.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  */
@@ -243,11 +244,14 @@ function wp_register_core_abilities(): void {
 	);
 	$user_info_fields     = array_keys( $user_info_properties );
 
+	// The same data that `core/users-query` returns by default, for the fields that both abilities have.
+	$user_info_default_fields = array( 'id', 'display_name', 'user_nicename' );
+
 	wp_register_ability(
 		'core/get-user-info',
 		array(
 			'label'               => __( 'Get User Information' ),
-			'description'         => __( 'Returns profile details for the current authenticated user to support personalization, auditing, and access-aware behavior. By default returns all fields, or optionally a filtered subset.' ),
+			'description'         => __( 'Returns profile details for the current authenticated user to support personalization, auditing, and access-aware behavior. By default returns only the basic fields. Use `fields` to request others, such as the roles or the email address.' ),
 			'category'            => $category_user,
 			'input_schema'        => array(
 				'type'                 => 'object',
@@ -258,7 +262,7 @@ function wp_register_core_abilities(): void {
 							'type' => 'string',
 							'enum' => $user_info_fields,
 						),
-						'description' => __( 'Optional: Limit response to specific fields. If omitted, all fields are returned.' ),
+						'description' => __( 'Optional: The fields to return. If omitted or empty, only `id`, `display_name`, and `user_nicename` are returned.' ),
 					),
 				),
 				'additionalProperties' => false,
@@ -269,11 +273,11 @@ function wp_register_core_abilities(): void {
 				'properties'           => $user_info_properties,
 				'additionalProperties' => false,
 			),
-			'execute_callback'    => static function ( $input = array() ) use ( $user_info_fields ): array {
+			'execute_callback'    => static function ( $input = array() ) use ( $user_info_default_fields ): array {
 				$input            = rest_sanitize_object( $input );
 				$requested_fields = rest_sanitize_array( $input['fields'] ?? array() );
 				if ( empty( $requested_fields ) ) {
-					$requested_fields = $user_info_fields;
+					$requested_fields = $user_info_default_fields;
 				}
 				$current_user = wp_get_current_user();
 
