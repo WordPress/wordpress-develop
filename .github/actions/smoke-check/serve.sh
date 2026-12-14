@@ -2,7 +2,8 @@
 # The scripts that source this file use its variables.
 # shellcheck disable=SC2034
 #
-# Shared by http-checks.sh and browser-checks.sh: prepares the site and serves it with php -S.
+# Shared by http-checks.sh, browser-checks.sh, and ../background-update/background-update.sh: prepares the
+# site and serves it with php -S.
 #
 # Source it from the root of the installation, with WP-CLI available. The site must be installed at
 # http://localhost/. Requests connect to the local server but send Host: localhost, so a network finds its
