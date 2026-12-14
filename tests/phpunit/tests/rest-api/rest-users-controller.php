@@ -1417,6 +1417,8 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	/**
 	 * Tests the display name of a new user created with or without a name.
 	 *
+	 * @ticket 67064
+	 *
 	 * @dataProvider data_create_item_display_name
 	 *
 	 * @param array  $params                Name parameters to send.
