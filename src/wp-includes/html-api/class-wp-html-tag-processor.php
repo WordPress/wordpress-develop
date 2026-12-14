@@ -4675,11 +4675,11 @@ class WP_HTML_Tag_Processor {
 			1 === preg_match(
 				<<<'REGEX'
 					~
-					# C0 controls, space, DEL, and the syntax characters " ' & / < = >.
-					[\x00-\x20\x7F"'&/<=>]
+					# C0 controls, space, and the syntax characters " ' & / < = >.
+					[\x00-\x20"'&/<=>]
 					|
-					# C1 controls, U+0080 to U+009F.
-					\xC2[\x80-\x9F]
+					# DEL and the C1 controls, U+007F to U+009F.
+					\x7F | \xC2[\x80-\x9F]
 					|
 					# Noncharacters U+FDD0 to U+FDEF, U+FFFE and U+FFFF.
 					\xEF (?: \xB7[\x90-\xAF] | \xBF[\xBE\xBF] )
