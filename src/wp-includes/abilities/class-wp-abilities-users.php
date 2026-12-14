@@ -36,6 +36,20 @@ declare( strict_types = 1 );
  * @since 7.3.0 Added the `core/user-create`, `core/user-update`, and `core/user-delete` abilities.
  *
  * @access private
+ *
+ * @phpstan-type User_Write_Data array{
+ *     username?: string,
+ *     email?: string,
+ *     name?: string,
+ *     first_name?: string,
+ *     last_name?: string,
+ *     nickname?: string,
+ *     slug?: string,
+ *     description?: string,
+ *     url?: string,
+ *     locale?: string,
+ *     roles?: list<string>
+ * }
  */
 final class WP_Abilities_Users {
 
@@ -587,6 +601,7 @@ final class WP_Abilities_Users {
 	 * @return array<string, mixed>|WP_Error The new user, or a WP_Error on failure.
 	 */
 	private function execute_user_create( array $input = array() ) {
+		/** @var User_Write_Data $data */
 		$data  = $this->get_input_object( $input, 'data' ) ?? array();
 		$roles = null;
 		if ( array_key_exists( 'roles', $data ) ) {
@@ -688,6 +703,7 @@ final class WP_Abilities_Users {
 			return $this->not_found_error();
 		}
 
+		/** @var User_Write_Data $data */
 		$data = $this->get_input_object( $input, 'data' ) ?? array();
 
 		$roles = null;
@@ -894,6 +910,8 @@ final class WP_Abilities_Users {
 	 * @param array<mixed> $data   The `data` input.
 	 * @param WP_User|null $target The user to update, or null on create.
 	 * @return WP_Error|null A WP_Error for the first attribute that cannot be saved, or null.
+	 *
+	 * @phpstan-param User_Write_Data $data
 	 */
 	private function check_attributes( array $data, ?WP_User $target ): ?WP_Error {
 		$properties = $this->get_user_data_properties( null === $target );
@@ -1020,6 +1038,8 @@ final class WP_Abilities_Users {
 	 *
 	 * @param array<mixed> $data The `data` input.
 	 * @return array<string, mixed> The user data, keyed as wp_insert_user() expects.
+	 *
+	 * @phpstan-param User_Write_Data $data
 	 */
 	private function get_profile_userdata( array $data ): array {
 		$userdata = array();
