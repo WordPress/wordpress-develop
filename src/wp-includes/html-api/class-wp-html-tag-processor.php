@@ -4654,11 +4654,12 @@ class WP_HTML_Tag_Processor {
 		}
 
 		/**
-		 * HTML forbids controls, U+0020 SPACE, quotation mark “"”,
-		 * apostrophe “'”, greater-than “>”, solidus “/”, equals “=”,
-		 * and noncharacters in attribute names. WordPress also rejects
-		 * the following to prevent additional security risks deeper
-		 * in the WordPress and plugin stack:
+		 * > Attribute names must consist of one or more characters other than
+		 * > controls, U+0020 SPACE, U+0022 ("), U+0027 ('), U+003E (>),
+		 * > U+002F (/), U+003D (=), and noncharacters.
+		 *
+		 * WordPress also rejects the following to prevent additional security
+		 * risks deeper in the WordPress and plugin stack:
 		 *
 		 *  - ampersand “&”
 		 *  - less-than “<”
