@@ -263,11 +263,66 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 
 		$ability = wp_get_ability( 'core/get-user-info' );
-		$fields  = $ability->get_input_schema()['properties']['fields']['items']['enum'];
+		$fields  = array_keys( $ability->get_output_schema()['properties'] );
 		$result  = $ability->execute( array( 'fields' => $fields ) );
 
 		$this->assertIsArray( $result );
 		$this->assertSame( $fields, array_keys( $result ) );
+	}
+
+	/**
+	 * Tests that a sub-field of the registration date can be requested on its own.
+	 *
+	 * @ticket 67033
+	 *
+	 * @dataProvider data_core_get_user_info_registered_paths
+	 *
+	 * @param string[] $fields   The requested fields.
+	 * @param string[] $expected The expected keys of the registration date.
+	 */
+	public function test_core_get_user_info_returns_requested_sub_fields( array $fields, array $expected ): void {
+		update_option( 'timezone_string', 'America/New_York' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'user_registered' => '2024-01-15 12:00:00' ) ) );
+
+		$dates = array(
+			'site' => '2024-01-15T07:00:00-05:00',
+			'gmt'  => '2024-01-15T12:00:00+00:00',
+		);
+
+		$this->assertSame(
+			array( 'user_registered' => array_intersect_key( $dates, array_flip( $expected ) ) ),
+			wp_get_ability( 'core/get-user-info' )->execute( array( 'fields' => $fields ) )
+		);
+	}
+
+	/**
+	 * Data provider for the paths of the registration date.
+	 *
+	 * @return array<string, array{string[], string[]}>
+	 */
+	public static function data_core_get_user_info_registered_paths(): array {
+		return array(
+			'site only'          => array( array( 'user_registered.site' ), array( 'site' ) ),
+			'gmt only'           => array( array( 'user_registered.gmt' ), array( 'gmt' ) ),
+			'both paths'         => array( array( 'user_registered.gmt', 'user_registered.site' ), array( 'site', 'gmt' ) ),
+			'the field'          => array( array( 'user_registered' ), array( 'site', 'gmt' ) ),
+			'a path and a field' => array( array( 'user_registered.gmt', 'user_registered' ), array( 'site', 'gmt' ) ),
+		);
+	}
+
+	/**
+	 * Tests that a path that is not a sub-field of the registration date is rejected.
+	 *
+	 * @ticket 67033
+	 */
+	public function test_core_get_user_info_rejects_unknown_sub_field(): void {
+		wp_set_current_user( self::factory()->user->create() );
+
+		$result = wp_get_ability( 'core/get-user-info' )->execute( array( 'fields' => array( 'user_registered.local' ) ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
 	}
 
 	/**
@@ -349,7 +404,10 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 
 		$expected_fields = array( 'id', 'display_name', 'user_nicename', 'user_login', 'roles', 'locale', 'first_name', 'last_name', 'nickname', 'description', 'user_url', 'user_email', 'user_registered' );
 
-		$this->assertSame( $expected_fields, $input_schema['properties']['fields']['items']['enum'] );
+		$this->assertSame(
+			array_merge( $expected_fields, array( 'user_registered.site', 'user_registered.gmt' ) ),
+			$input_schema['properties']['fields']['items']['enum']
+		);
 		$this->assertSame( array( 'id', 'display_name', 'user_nicename' ), $input_schema['properties']['fields']['default'] );
 		$this->assertStringContainsString( '`id`, `display_name`, `user_nicename`', $input_schema['properties']['fields']['description'] );
 		$this->assertSame( $expected_fields, array_keys( $output_schema['properties'] ) );

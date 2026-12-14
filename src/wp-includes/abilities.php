@@ -242,7 +242,16 @@ function wp_register_core_abilities(): void {
 			),
 		),
 	);
-	$user_info_fields     = array_keys( $user_info_properties );
+
+	// Each field is followed by the paths of its sub-fields, such as `user_registered.gmt`.
+	$user_info_fields = array();
+	foreach ( $user_info_properties as $field => $schema ) {
+		$user_info_fields[] = $field;
+
+		foreach ( array_keys( $schema['properties'] ?? array() ) as $sub_field ) {
+			$user_info_fields[] = "{$field}.{$sub_field}";
+		}
+	}
 
 	// The same data that `core/users-query` returns by default, for the fields that both abilities have.
 	$user_info_default_fields = array( 'id', 'display_name', 'user_nicename' );
@@ -265,7 +274,7 @@ function wp_register_core_abilities(): void {
 						'default'     => $user_info_default_fields,
 						'description' => sprintf(
 							/* translators: %s: The names of the default fields. */
-							__( 'Optional: The fields to return. If omitted or empty, the default fields are returned: %s.' ),
+							__( 'Optional: The fields to return. A field such as `user_registered` returns all of its sub-fields, while a path such as `user_registered.gmt` returns only that sub-field. If omitted or empty, the default fields are returned: %s.' ),
 							'`' . implode( '`, `', $user_info_default_fields ) . '`'
 						),
 					),
@@ -317,7 +326,22 @@ function wp_register_core_abilities(): void {
 					),
 				);
 
-				return array_intersect_key( $all, array_flip( $requested_fields ) );
+				// A path such as `user_registered.gmt` returns only that sub-field.
+				$all['user_registered'] = array_filter(
+					$all['user_registered'],
+					static function ( string $key ) use ( $requested_fields ): bool {
+						return rest_is_field_included( "user_registered.{$key}", $requested_fields );
+					},
+					ARRAY_FILTER_USE_KEY
+				);
+
+				return array_filter(
+					$all,
+					static function ( string $field ) use ( $requested_fields ): bool {
+						return rest_is_field_included( $field, $requested_fields );
+					},
+					ARRAY_FILTER_USE_KEY
+				);
 			},
 			'permission_callback' => static function (): bool {
 				return is_user_logged_in();
