@@ -149,7 +149,7 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	/**
 	 * Returns errors of the abilities with the response they give.
 	 *
-	 * @return array<string, array{method: string, ability: string, input: array<string, mixed>, status: int, code: string, data: array<string, mixed>}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: array<string, mixed>, 3: int, 4: string, 5: array<string, mixed>}> The cases.
 	 */
 	public static function data_ability_errors(): array {
 		$flat = 'The "post_tag" taxonomy is not hierarchical.';
@@ -195,7 +195,7 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	/**
 	 * Returns requests with a method the ability does not take.
 	 *
-	 * @return array<string, array{method: string, ability: string}> The cases.
+	 * @return array<string, array{0: string, 1: string}> The cases.
 	 */
 	public static function data_wrong_methods(): array {
 		return array(

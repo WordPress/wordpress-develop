@@ -258,7 +258,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns raw input that the permission callback refuses even for an administrator.
 	 *
-	 * @return array<string, array{input: mixed}> The inputs.
+	 * @return array<string, array{0: mixed}> The inputs.
 	 */
 	public static function data_inputs_refused_by_the_permission_callback(): array {
 		return array(
@@ -295,7 +295,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns input forms that count as objects.
 	 *
-	 * @return array<string, array{input: mixed}> The inputs.
+	 * @return array<string, array{0: mixed}> The inputs.
 	 */
 	public static function data_object_input_forms(): array {
 		$where = array( 'taxonomy' => 'post_tag' );
@@ -344,7 +344,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns every logged-in role, a user with no role on the site included.
 	 *
-	 * @return array<string, array{role: string}> The roles.
+	 * @return array<string, array{0: string}> The roles.
 	 */
 	public static function data_logged_in_roles(): array {
 		return array(
@@ -392,7 +392,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns taxonomies that the execute callback does not find.
 	 *
-	 * @return array<string, array{taxonomy: string}> The taxonomies.
+	 * @return array<string, array{0: string}> The taxonomies.
 	 */
 	public static function data_taxonomies_that_are_not_found(): array {
 		return array(
@@ -425,7 +425,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns parent filters on a flat taxonomy.
 	 *
-	 * @return array<string, array{where: array<string, mixed>}> The filters.
+	 * @return array<string, array{0: array<string, mixed>}> The filters.
 	 */
 	public static function data_parent_filters_on_a_flat_taxonomy(): array {
 		return array(
@@ -503,7 +503,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns posts that the post filter refuses, with the user who asks.
 	 *
-	 * @return array<string, array{post: string, role: string}> The cases.
+	 * @return array<string, array{0: string, 1: string}> The cases.
 	 */
 	public static function data_posts_refused_by_the_post_filter(): array {
 		return array(
@@ -816,7 +816,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The last three cases put a post in a category first. With empty categories hidden, an
 	 * empty category is still listed when one of its descendants is in use.
 	 *
-	 * @return array<string, array{where: array<string, mixed>, expected: list<string>, used?: string}> The cases.
+	 * @return array<string, array{0: array<string, mixed>, 1: list<string>, 2?: string}> The cases.
 	 */
 	public static function data_category_filters(): array {
 		return array(
@@ -1156,7 +1156,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns kinds of result a taxonomy can be registered to query.
 	 *
-	 * @return array<string, array{fields: string}> The cases.
+	 * @return array<string, array{0: string}> The cases.
 	 */
 	public static function data_registered_kinds_of_result(): array {
 		return array(
@@ -1371,7 +1371,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns how many terms are listed per page by default.
 	 *
-	 * @return array<string, array{filter: string|null, per_page: int}> The cases.
+	 * @return array<string, array{0: string|null, 1: int}> The cases.
 	 */
 	public static function data_default_page_sizes(): array {
 		return array(
@@ -1499,7 +1499,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns queries with a page number whose offset is too large for an integer.
 	 *
-	 * @return array<string, array{where: array<string, mixed>, page: int, per_page: int}> The cases.
+	 * @return array<string, array{0: array<string, mixed>, 1: int, 2: int}> The cases.
 	 */
 	public static function data_pages_with_an_offset_too_large_for_an_integer(): array {
 		$used_categories = array(
@@ -1635,7 +1635,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns the filters through which a result that is not a term can reach the ability.
 	 *
-	 * @return array<string, array{filter: string, with_post: bool}> The cases.
+	 * @return array<string, array{0: string, 1: bool}> The cases.
 	 */
 	public static function data_result_filters(): array {
 		return array(
@@ -1762,7 +1762,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	/**
 	 * Returns each field with the taxonomy it is asked for.
 	 *
-	 * @return array<string, array{fields: list<string>, taxonomy: string, keys: list<string>}> The cases.
+	 * @return array<string, array{0: list<string>, 1: string, 2: list<string>}> The cases.
 	 */
 	public static function data_field_lists(): array {
 		$cases = array();
