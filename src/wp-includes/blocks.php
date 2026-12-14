@@ -2579,11 +2579,17 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  * are then checked one by one.
  *
  * Each stored block is used only once, so a block cannot be copied to new
- * places. Freeform HTML outside of blocks is always filtered, and so are blocks
- * with SVG or MathML, because the markup around them can change what they mean.
- * Kept markup must be in plain HTML both in the stored post and where it ends up.
- * It must also start inside the same elements, with the same attributes, and with
- * the same FORM open, or none.
+ * places. Blocks with SVG or MathML are always filtered, because the markup
+ * around them can change what they mean.
+ *
+ * Blocks are kept only in posts made entirely of blocks, where the HTML follows
+ * the blocks. The stored and the submitted content must have nothing but
+ * whitespace outside of blocks, like HTML from the Classic block, and each block
+ * in the stored post must close the elements that it opens, and nothing else.
+ * Then the elements around a block come only from the blocks around it. Kept
+ * markup must be in plain HTML where it ends up, and start inside the same
+ * elements, with the same attributes, and with the same FORM open, or none, as
+ * in the stored post. So browsers read it the same way as in the stored post.
  *
  * When anything does not go as expected, the content filtered the usual way
  * is returned.
@@ -2631,8 +2637,35 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		return $filtered_content;
 	}
 
-	// Index the complete blocks of the trusted content, and their own markup.
-	$trusted = wp_get_comparable_blocks( $trusted_content );
+	// Index the complete blocks of the trusted and the submitted content, and their own markup.
+	$trusted   = wp_get_comparable_blocks( $trusted_content );
+	$submitted = wp_get_comparable_blocks( $raw );
+
+	/*
+	 * Keep nothing when there is more than whitespace outside of blocks, for example
+	 * HTML from the Classic block, a block delimiter the block parser reads as HTML,
+	 * or a block without a closer. Blocks are sorted by their start, so a block that
+	 * starts before the end of the last block at the top level is inside it.
+	 */
+	$has_only_blocks = static function ( $document, $blocks ) {
+		$at = 0;
+		foreach ( $blocks as $block ) {
+			if ( $block['start'] < $at ) {
+				continue;
+			}
+
+			if ( '' !== trim( substr( $document, $at, $block['start'] - $at ), " \t\n\r\f" ) ) {
+				return false;
+			}
+			$at = $block['end'];
+		}
+
+		return '' === trim( substr( $document, $at ), " \t\n\r\f" );
+	};
+
+	if ( ! $has_only_blocks( $trusted_content, $trusted ) || ! $has_only_blocks( $raw, $submitted ) ) {
+		return $filtered_content;
+	}
 
 	/*
 	 * Only markup that starts and ends in plain HTML in the stored post can be kept.
@@ -2658,6 +2691,21 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	$plain = wp_get_offsets_in_plain_html( $trusted_content, $offsets );
 	if ( null === $plain ) {
 		return $filtered_content;
+	}
+
+	/*
+	 * Keep nothing when the HTML of the stored post doesn't follow its blocks. Each block
+	 * must start and end in plain HTML, inside the same elements and with the same FORM
+	 * open. Otherwise one block could open an element around blocks after it, like a FORM
+	 * opened in one block and closed in another. With only whitespace between them, the
+	 * blocks at the top level are then inside no element and no FORM.
+	 */
+	foreach ( $trusted as $block ) {
+		$start = $plain[ $block['start'] ] ?? null;
+		$end   = $plain[ $block['end'] ] ?? null;
+		if ( null === $start || null === $end || $start[1] !== $end[1] || $start[2] !== $end[2] ) {
+			return $filtered_content;
+		}
 	}
 
 	$whole_matches = array();
@@ -2704,7 +2752,7 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	$skip_until   = -1;
 
 	// Blocks come before their inner blocks, so the largest unchanged block wins.
-	foreach ( wp_get_comparable_blocks( $raw ) as $block ) {
+	foreach ( $submitted as $block ) {
 		if ( $block['start'] < $skip_until ) {
 			continue;
 		}
