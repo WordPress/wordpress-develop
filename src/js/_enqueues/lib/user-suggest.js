@@ -33,18 +33,20 @@
 		 *
 		 * Optional data-attributes:
 		 * - data-autocomplete-type (add, search, site_search)
-		 *   The action to perform: search the network to add a user, search a
-		 *   site's members, or search the current site's users. Default: add
+		 * The action to perform: search the network to add a user, search a
+		 * site's members, or search the current site's users. Default: add
 		 * - data-autocomplete-field (user_login, user_email, user_id)
-		 *   The field returned as the value for the suggestion.
-		 *   When set to 'user_id', the input is expected to have an adjacent
-		 *   '.wp-suggest-user-helper' hidden input that stores the numeric ID
-		 *   while the visible input shows the display label.
-		 *   Default: user_login
+		 * The field returned as the value for the suggestion.
+		 * When set to 'user_id', the input is expected to have an adjacent
+		 * '.wp-suggest-user-helper' hidden input that stores the numeric ID
+		 * while the visible input shows the display label.
+		 * Default: user_login
 		 * - data-autocomplete-label
-		 *   A template string with {{tokens}} to build each result's display label.
-		 *   Supported tokens: {{user_login}}, {{user_email}}, {{display_name}}, {{user_id}}.
-		 *   Default: empty (server returns the display name).
+		 * A template string with {{tokens}} to build each result's display label.
+		 * Supported tokens: {{user_login}}, {{user_email}}, {{display_name}}, {{user_id}}.
+		 * Default: empty (server returns the display name).
+		 * - data-autocomplete-query
+		 * JSON object of query arguments that narrow the site_search results.
 		 *
 		 * @see wp-admin/includes/ajax-actions.php:wp_ajax_autocomplete_user()
 		 */
@@ -53,11 +55,17 @@
 				autocompleteType  = ( typeof $this.data( 'autocompleteType' )  !== 'undefined' ) ? $this.data( 'autocompleteType' )  : 'add',
 				autocompleteField = ( typeof $this.data( 'autocompleteField' ) !== 'undefined' ) ? $this.data( 'autocompleteField' ) : 'user_login',
 				autocompleteLabel = ( typeof $this.data( 'autocompleteLabel' ) !== 'undefined' ) ? $this.data( 'autocompleteLabel' ) : '',
+				autocompleteQuery = $this.attr( 'data-autocomplete-query' ) || '',
+				$helper           = $this.next( '.wp-suggest-user-helper' ),
 				// True when using the user_id field with a sibling helper input.
-				hasHelper = ( 'user_id' === autocompleteField && $this.next( '.wp-suggest-user-helper' ).length > 0 );
+				hasHelper         = ( 'user_id' === autocompleteField && $helper.length > 0 ),
+				emptyValue        = $helper.attr( 'data-empty-value' ) || '',
+				// The label and ID of the user currently held by the helper.
+				pickedLabel       = $this.val(),
+				pickedValue       = $helper.val();
 
 			$this.autocomplete({
-				source:    ajaxurl + '?action=autocomplete-user&autocomplete_type=' + autocompleteType + '&autocomplete_field=' + autocompleteField + '&autocomplete_label=' + encodeURIComponent( autocompleteLabel ) + id,
+				source:    ajaxurl + '?action=autocomplete-user&autocomplete_type=' + autocompleteType + '&autocomplete_field=' + autocompleteField + '&autocomplete_label=' + encodeURIComponent( autocompleteLabel ) + '&autocomplete_query=' + encodeURIComponent( autocompleteQuery ) + id,
 				delay:     500,
 				minLength: 2,
 				position:  position,
@@ -77,12 +85,28 @@
 				select: function( event, ui ) {
 					if ( hasHelper ) {
 						// Store the user ID in the hidden helper; show the label in the text input.
-						$( this ).next( '.wp-suggest-user-helper' ).val( ui.item.value );
-						$( this ).val( ui.item.label );
+						pickedLabel = ui.item.label;
+						pickedValue = ui.item.value;
+						$helper.val( pickedValue );
+						$( this ).val( pickedLabel );
 						return false;
+					}
+				},
+				change: function( event, ui ) {
+					// Text left without picking a suggestion is cleared, so it matches the empty helper.
+					if ( hasHelper && ! ui.item && $( this ).val() !== pickedLabel ) {
+						$( this ).val( '' );
+						$helper.val( emptyValue );
 					}
 				}
 			});
+
+			// The helper holds a user ID only while the text shows that user's label.
+			if ( hasHelper ) {
+				$this.on( 'input', function() {
+					$helper.val( $this.val() === pickedLabel ? pickedValue : emptyValue );
+				});
+			}
 		});
 	});
 })( jQuery );

@@ -21,7 +21,7 @@ require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
  *
  * @covers ::wp_ajax_autocomplete_user
  */
-class Tests_Ajax_wpAjaxAutocompleteUserSiteSearch extends WP_Ajax_UnitTestCase {
+class Ajax_WpAjaxAutocompleteUserSiteSearch_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * An administrator (has both list_users and edit_users).
@@ -314,6 +314,76 @@ class Tests_Ajax_wpAjaxAutocompleteUserSiteSearch extends WP_Ajax_UnitTestCase {
 		$response = json_decode( $this->handle_site_search(), true );
 
 		$this->assertIsArray( $response );
-		$this->assertLessThanOrEqual( 20, count( $response ) );
+		$this->assertCount( 20, $response );
+	}
+
+	/**
+	 * Runs a site_search for 'target' with the given query constraints.
+	 *
+	 * @param string $query JSON query constraints.
+	 * @return string[] Logins of the returned users.
+	 */
+	protected function search_target_with_query( string $query ): array {
+		self::factory()->user->create(
+			array(
+				'role'       => 'subscriber',
+				'user_login' => 'targetsub',
+			)
+		);
+
+		wp_set_current_user( self::$admin_id );
+		$this->set_request(
+			array(
+				'term'               => 'target',
+				'autocomplete_query' => $query,
+			)
+		);
+
+		return wp_list_pluck( json_decode( $this->handle_site_search(), true ), 'value' );
+	}
+
+	/**
+	 * A capability constraint narrows the results.
+	 *
+	 * @ticket 19867
+	 */
+	public function test_capability_constraint_is_applied() {
+		$this->assertSame( array( 'targetuser' ), $this->search_target_with_query( '{"capability":["edit_posts"]}' ) );
+	}
+
+	/**
+	 * A role__in constraint narrows the results.
+	 *
+	 * @ticket 19867
+	 */
+	public function test_role_in_constraint_is_applied() {
+		$this->assertSame( array( 'targetsub' ), $this->search_target_with_query( '{"role__in":["subscriber"]}' ) );
+	}
+
+	/**
+	 * An exclude constraint removes the listed users.
+	 *
+	 * @ticket 19867
+	 */
+	public function test_exclude_constraint_is_applied() {
+		$this->assertSame( array( 'targetsub' ), $this->search_target_with_query( '{"exclude":[' . self::$target_id . ']}' ) );
+	}
+
+	/**
+	 * An include constraint limits the results to the listed users.
+	 *
+	 * @ticket 19867
+	 */
+	public function test_include_constraint_is_applied() {
+		$this->assertSame( array( 'targetuser' ), $this->search_target_with_query( '{"include":[' . self::$target_id . ']}' ) );
+	}
+
+	/**
+	 * A malformed query is ignored.
+	 *
+	 * @ticket 19867
+	 */
+	public function test_malformed_query_is_ignored() {
+		$this->assertEqualSets( array( 'targetuser', 'targetsub' ), $this->search_target_with_query( '{not json' ) );
 	}
 }

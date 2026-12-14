@@ -229,8 +229,8 @@ function wp_ajax_oembed_cache() {
  * @since 3.4.0
  * @since 7.1.0 The search term is now sanitized, and a missing, non-string,
  *              or empty term results in a `0` response instead of an empty array.
- * @since 7.2.0 Added the `site_search` type, the `user_id` value field, and the
- *              `autocomplete_label` template parameter.
+ * @since 7.3.0 Added the `site_search` type, the `user_id` value field, and the
+ *              `autocomplete_label` and `autocomplete_query` parameters.
  *
  * @return never
  */
@@ -304,14 +304,39 @@ function wp_ajax_autocomplete_user() {
 		 * blog_id restriction with a capabilities meta query, so there is no need
 		 * to prefetch every member ID — which would not scale on a large site.
 		 */
-		$users = get_users(
-			array(
-				'blog_id'        => get_current_blog_id(),
-				'search'         => '*' . $term . '*',
-				'search_columns' => $search_columns,
-				'number'         => 20,
-			)
+		$query_args = array(
+			'blog_id'        => get_current_blog_id(),
+			'search'         => '*' . $term . '*',
+			'search_columns' => $search_columns,
+			'number'         => 20,
 		);
+
+		// Constraints from wp_dropdown_users(); each one can only narrow the results.
+		$requested_query = isset( $_REQUEST['autocomplete_query'] ) && is_string( $_REQUEST['autocomplete_query'] )
+			? json_decode( wp_unslash( $_REQUEST['autocomplete_query'] ), true )
+			: null;
+
+		if ( is_array( $requested_query ) ) {
+			if ( isset( $requested_query['include'] ) ) {
+				$query_args['include'] = wp_parse_id_list( $requested_query['include'] );
+			}
+
+			if ( isset( $requested_query['exclude'] ) ) {
+				$query_args['exclude'] = wp_parse_id_list( $requested_query['exclude'] );
+			}
+
+			if ( isset( $requested_query['who'] ) && 'authors' === $requested_query['who'] ) {
+				$query_args['who'] = 'authors';
+			}
+
+			foreach ( array( 'role', 'role__in', 'role__not_in', 'capability', 'capability__in', 'capability__not_in' ) as $key ) {
+				if ( isset( $requested_query[ $key ] ) && ( is_string( $requested_query[ $key ] ) || is_array( $requested_query[ $key ] ) ) ) {
+					$query_args[ $key ] = array_filter( array_map( 'sanitize_text_field', wp_parse_list( $requested_query[ $key ] ) ) );
+				}
+			}
+		}
+
+		$users = get_users( $query_args );
 
 		// Resolve the optional label template.
 		$label_template = ( isset( $_REQUEST['autocomplete_label'] ) && '' !== $_REQUEST['autocomplete_label'] )
@@ -329,7 +354,7 @@ function wp_ajax_autocomplete_user() {
 				foreach ( array( 'user_login', 'user_email', 'display_name' ) as $token ) {
 					$label = str_replace( '{{' . $token . '}}', $user->$token, $label );
 				}
-				$label = trim( str_replace( '{{user_id}}', $user->ID, $label ) );
+				$label = trim( str_replace( '{{user_id}}', (string) $user->ID, $label ) );
 			} else {
 				$label = $user->display_name;
 			}

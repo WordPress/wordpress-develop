@@ -7,6 +7,21 @@
  */
 class User_WpDropdownUsers_Test extends WP_UnitTestCase {
 
+	protected ?WP_Scripts $original_wp_scripts;
+
+	public function set_up() {
+		global $wp_scripts;
+		parent::set_up();
+		$this->original_wp_scripts = $wp_scripts ?? null;
+		$wp_scripts                = new WP_Scripts();
+	}
+
+	public function tear_down() {
+		global $wp_scripts;
+		$wp_scripts = $this->original_wp_scripts;
+		parent::tear_down();
+	}
+
 	/**
 	 * @ticket 31251
 	 */
@@ -345,11 +360,11 @@ class User_WpDropdownUsers_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * On a large site, the admin auto-enables autocomplete.
+	 * Autocomplete is opt-in: a large site still gets a <select> in the admin.
 	 *
 	 * @ticket 19867
 	 */
-	public function test_autocomplete_auto_enabled_on_large_admin_site() {
+	public function test_autocomplete_not_auto_enabled_on_large_admin_site() {
 		self::factory()->user->create();
 		set_current_screen( 'users' );
 		add_filter( 'wp_is_large_user_count', '__return_true' );
@@ -359,73 +374,131 @@ class User_WpDropdownUsers_Test extends WP_UnitTestCase {
 		remove_filter( 'wp_is_large_user_count', '__return_true' );
 		set_current_screen( 'front' );
 
-		$this->assertStringContainsString( 'wp-suggest-user', $found );
-		$this->assertStringNotContainsString( '<select', $found );
-	}
-
-	/**
-	 * Auto-enable does not fire outside the admin, even on a large site.
-	 *
-	 * @ticket 19867
-	 */
-	public function test_autocomplete_not_auto_enabled_outside_admin() {
-		self::factory()->user->create();
-		set_current_screen( 'front' );
-		add_filter( 'wp_is_large_user_count', '__return_true' );
-
-		$found = wp_dropdown_users( array( 'echo' => false ) );
-
-		remove_filter( 'wp_is_large_user_count', '__return_true' );
-
 		$this->assertStringContainsString( '<select', $found );
+		$this->assertStringNotContainsString( 'wp-suggest-user', $found );
 	}
 
 	/**
-	 * Auto-enable is skipped when an explicit 'include' list bounds the results.
+	 * The query constraints are passed to the search endpoint.
 	 *
 	 * @ticket 19867
 	 */
-	public function test_autocomplete_not_auto_enabled_when_include_is_set() {
-		$user = self::factory()->user->create();
-		set_current_screen( 'users' );
-		add_filter( 'wp_is_large_user_count', '__return_true' );
-
+	public function test_autocomplete_passes_query_constraints() {
 		$found = wp_dropdown_users(
 			array(
-				'echo'    => false,
-				'include' => array( $user ),
+				'echo'         => false,
+				'autocomplete' => true,
+				'include'      => array( 3, 5, 7, 9 ),
+				'exclude'      => array( 5, 7 ),
+				'capability'   => array( 'edit_posts' ),
+				'role__in'     => array( 'author', 'editor' ),
 			)
 		);
 
-		remove_filter( 'wp_is_large_user_count', '__return_true' );
-		set_current_screen( 'front' );
-
-		$this->assertStringContainsString( '<select', $found );
+		$this->assertMatchesRegularExpression( '/data-autocomplete-query="([^"]*)"/', $found );
+		preg_match( '/data-autocomplete-query="([^"]*)"/', $found, $matches );
+		$this->assertSame(
+			array(
+				'include'    => array( 3, 5, 7, 9 ),
+				'exclude'    => array( 5, 7 ),
+				'role__in'   => array( 'author', 'editor' ),
+				'capability' => array( 'edit_posts' ),
+			),
+			json_decode( html_entity_decode( $matches[1] ), true )
+		);
 	}
 
 	/**
-	 * Auto-enable is skipped when 'show_option_all' is requested, since that
-	 * placeholder has no autocomplete equivalent.
+	 * The ajaxurl fallback is still added when another 'before' inline script exists.
 	 *
 	 * @ticket 19867
 	 */
-	public function test_autocomplete_not_auto_enabled_when_show_option_all_is_set() {
-		self::factory()->user->create();
-		set_current_screen( 'users' );
-		add_filter( 'wp_is_large_user_count', '__return_true' );
+	public function test_autocomplete_adds_ajaxurl_fallback_beside_other_inline_scripts() {
+		wp_enqueue_script( 'user-suggest' );
+		wp_add_inline_script( 'user-suggest', 'var foo = 1;', 'before' );
 
-		$found = wp_dropdown_users(
+		wp_dropdown_users(
 			array(
-				'echo'            => false,
-				'show_option_all' => 'All Users',
+				'echo'         => false,
+				'autocomplete' => true,
 			)
 		);
 
-		remove_filter( 'wp_is_large_user_count', '__return_true' );
-		set_current_screen( 'front' );
+		$this->assertStringContainsString( 'window.ajaxurl =', wp_scripts()->get_inline_script_data( 'user-suggest', 'before' ) );
+	}
 
-		$this->assertStringContainsString( '<select', $found );
-		$this->assertStringContainsString( 'All Users', $found );
+	/**
+	 * Without constraints, no query attribute is printed.
+	 *
+	 * @ticket 19867
+	 */
+	public function test_autocomplete_omits_empty_query_constraints() {
+		$found = wp_dropdown_users(
+			array(
+				'echo'         => false,
+				'autocomplete' => true,
+			)
+		);
+
+		$this->assertStringNotContainsString( 'data-autocomplete-query', $found );
+	}
+
+	/**
+	 * With 'show_option_none', the hidden input falls back to 'option_none_value'.
+	 *
+	 * @ticket 19867
+	 */
+	public function test_autocomplete_uses_option_none_value_when_nothing_selected() {
+		$found = wp_dropdown_users(
+			array(
+				'echo'              => false,
+				'autocomplete'      => true,
+				'show_option_none'  => 'Select a user',
+				'option_none_value' => -1,
+			)
+		);
+
+		$this->assertStringContainsString( 'placeholder="Select a user"', $found );
+		$this->assertMatchesRegularExpression( '/<input type="hidden"[^>]*data-empty-value="-1" value="-1"/', $found );
+	}
+
+	/**
+	 * Without 'show_option_none', the hidden input is empty when nothing is selected.
+	 *
+	 * @ticket 19867
+	 */
+	public function test_autocomplete_hidden_input_empty_when_nothing_selected() {
+		$found = wp_dropdown_users(
+			array(
+				'echo'         => false,
+				'autocomplete' => true,
+			)
+		);
+
+		$this->assertMatchesRegularExpression( '/<input type="hidden"[^>]*data-empty-value="" value=""/', $found );
+	}
+
+	/**
+	 * The ajaxurl fallback is added once, however many dropdowns are rendered.
+	 *
+	 * @ticket 19867
+	 */
+	public function test_autocomplete_adds_ajaxurl_fallback_once() {
+		wp_dropdown_users(
+			array(
+				'echo'         => false,
+				'autocomplete' => true,
+			)
+		);
+		wp_dropdown_users(
+			array(
+				'echo'         => false,
+				'autocomplete' => true,
+				'name'         => 'second',
+			)
+		);
+
+		$this->assertSame( 1, substr_count( wp_scripts()->get_inline_script_data( 'user-suggest', 'before' ), 'window.ajaxurl =' ) );
 	}
 
 	/**
