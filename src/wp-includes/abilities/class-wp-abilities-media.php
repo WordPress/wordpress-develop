@@ -167,7 +167,7 @@ final class WP_Abilities_Media {
 	private function can_use_media(): bool {
 		$post_type_object = get_post_type_object( 'attachment' );
 
-		// Intentionally strict: the query requires a logged-in user.
+		// Intentionally strict: every media ability requires a logged-in user.
 		return is_user_logged_in() && $post_type_object instanceof WP_Post_Type && $post_type_object->show_in_abilities;
 	}
 
