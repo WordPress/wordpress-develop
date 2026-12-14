@@ -4449,7 +4449,13 @@ function rel_feed_for_posts() {
 	}
 
 	$page_for_posts = (int) get_option( 'page_for_posts' );
-	$permalink      = $page_for_posts ? get_permalink( $page_for_posts ) : false;
+	$posts_page     = $page_for_posts ? get_post( $page_for_posts ) : null;
+
+	if ( ! $posts_page ) {
+		return;
+	}
+
+	$permalink = get_permalink( $posts_page );
 
 	if ( ! $permalink ) {
 		return;
@@ -4461,7 +4467,7 @@ function rel_feed_for_posts() {
 		the_title_attribute(
 			array(
 				'echo' => false,
-				'post' => $page_for_posts,
+				'post' => $posts_page,
 			)
 		)
 	);
