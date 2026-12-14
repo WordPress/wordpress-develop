@@ -138,6 +138,14 @@ if ( isset( $_GET['mode'] ) && in_array( $_GET['mode'], $modes, true ) ) {
 }
 
 if ( 'grid' === $mode ) {
+	// Handle the bulk "Attach" action submitted from the grid view, which exits before the list table handler below.
+	if ( isset( $_REQUEST['action'], $_REQUEST['found_post_id'], $_REQUEST['media'] ) && 'attach' === $_REQUEST['action'] ) {
+		check_admin_referer( 'bulk-media' );
+
+		// Redirects back to the Media Library with an "attached" count on success.
+		wp_media_attach_action( absint( $_REQUEST['found_post_id'] ) );
+	}
+
 	wp_enqueue_media();
 	wp_enqueue_script( 'media-grid' );
 	wp_enqueue_script( 'media' );
