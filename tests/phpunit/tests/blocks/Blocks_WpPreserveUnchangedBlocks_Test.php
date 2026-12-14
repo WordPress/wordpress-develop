@@ -211,6 +211,7 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$second = '<!-- wp:paragraph {"style":{"css":"color: blue;"}} --><p>Second</p><!-- /wp:paragraph -->';
 		$embed  = self::PARAGRAPH . "\n\n" . '<!-- wp:html --><object width="640" height="385"><param name="movie" value="https://www.youtube.com/v/example"></param><param name="allowFullScreen" value="true"></param><embed src="https://www.youtube.com/v/example" type="application/x-shockwave-flash" allowfullscreen="true" width="640" height="385"></embed></object><!-- /wp:html -->';
 		$group  = '<!-- wp:group {"style":{"css":"color: blue; \u0026 p { color: red; }"},"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$form   = '<!-- wp:html --><form action="https://example.com/subscribe"><!-- /wp:html -->' . "\n\n" . '<!-- wp:html --><input type="email" name="email"><!-- /wp:html -->' . "\n\n" . '<!-- wp:html --></form><!-- /wp:html -->';
 
 		return array(
 			'moved block'                                  => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::PARAGRAPH_EDITED . "\n\n" . self::HTML_BLOCK ),
@@ -219,6 +220,7 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'content saved again without changes (#13894)' => array( $embed, $embed ),
 			'Group CSS when its inner block is edited'     => array( $group, str_replace( '<p>Hello</p>', '<p>Hello <em>world</em></p>', $group ) ),
 			'own STYLE of a layout block when its inner block is edited' => array( self::LAYOUT_BLOCK, str_replace( '>Column<', '>Column, edited<', self::LAYOUT_BLOCK ) ),
+			'field in a form that another block opens'     => array( $form . "\n\n" . self::PARAGRAPH, $form . "\n\n" . self::PARAGRAPH_EDITED ),
 		);
 	}
 
@@ -341,6 +343,7 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	public static function data_should_keep_stored_markup_only_once() {
 		$first  = str_replace( '<p>Hello</p>', '<p>First</p>', self::CSS_GROUP );
 		$second = str_replace( '<p>Hello</p>', '<p>Second</p>', self::CSS_GROUP );
+		$group  = '<!-- wp:group --><div class="wp-block-group">' . self::CSS_PARAGRAPH . '</div><!-- /wp:group -->';
 
 		return array(
 			'Custom HTML block'                     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<script>' ),
@@ -348,6 +351,8 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'parent with edited inner blocks'       => array( self::CSS_GROUP, $first . "\n\n" . $second, '"css"' ),
 			'parent kept in parts, then kept whole' => array( self::CSS_GROUP, $first . "\n\n" . self::CSS_GROUP, '"css"' ),
 			'parent kept whole, then kept in parts' => array( self::CSS_GROUP, self::CSS_GROUP . "\n\n" . $first, '"css"' ),
+			'inner block of a parent kept whole'    => array( $group, $group . "\n\n" . self::CSS_PARAGRAPH, '"css"' ),
+			'parent of an inner block kept whole'   => array( $group, self::CSS_PARAGRAPH . "\n\n" . $group, '"css"' ),
 		);
 	}
 
@@ -566,6 +571,43 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$math = '<!-- wp:html --><math></dd><![CDATA[><img src=x onerror=alert(1)>]]></math><!-- /wp:html -->';
 
 		$this->assertNotContains( 'IMG', $this->get_tags( $this->save_over( $math, "<dl><dd>{$math}</dd></dl>" ) ) );
+	}
+
+	/**
+	 * Browsers ignore a FORM inside another FORM, and a button outside of a FORM
+	 * submits nothing. So a block must not be kept where it starts with another
+	 * FORM open, or none, than in the stored post.
+	 *
+	 * @dataProvider data_should_filter_unchanged_block_with_another_form_open
+	 *
+	 * @param string $stored  Content saved by the trusted user.
+	 * @param string $updated Content saved by the Author.
+	 * @param string $removed Markup that the save filters should remove.
+	 */
+	public function test_should_filter_unchanged_block_with_another_form_open( $stored, $updated, $removed ) {
+		$this->assertStringNotContainsString( $removed, $this->save_over( $stored, $updated ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_filter_unchanged_block_with_another_form_open() {
+		$open   = '<!-- wp:html --><form action="https://example.com/a"><!-- /wp:html -->';
+		$close  = '<!-- wp:html --></form><!-- /wp:html -->';
+		$nested = '<!-- wp:html --><form onsubmit="alert(1)"><button>Go</button></form><!-- /wp:html -->';
+		$button = '<!-- wp:html --><p><button formaction="javascript:alert(1)">Go</button></p><!-- /wp:html -->';
+
+		// A FORM closer inside TEMPLATE doesn't close the open FORM.
+		$template = '<!-- wp:html --><form action="https://example.com/a"><template></form></template><!-- /wp:html -->';
+
+		return array(
+			'FORM that was inside another FORM'        => array( $open . $nested . $close, $nested . $close, 'onsubmit' ),
+			'button moved into a FORM'                 => array( $open . $close . $button, $open . $button . $close, 'formaction' ),
+			'FORM after a FORM closer inside TEMPLATE' => array( $template . $nested, $nested, 'onsubmit' ),
+			'FORM where it is not known which FORM is open' => array( $template . $nested . self::PARAGRAPH, $template . $nested . self::PARAGRAPH_EDITED, 'onsubmit' ),
+		);
 	}
 
 	/**

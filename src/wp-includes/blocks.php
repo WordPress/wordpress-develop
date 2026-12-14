@@ -2299,13 +2299,19 @@ function wp_get_comparable_blocks( $document ) {
  * Each place also gets the number of SVG and MATH tags before it. Markup
  * between two places with the same number has none of these tags.
  *
+ * Each place also gets whether a FORM is open there, which decides if a FORM
+ * tag after it is ignored and which form a button or a field belongs to. This
+ * is null when it is not known, because a FORM tag was inside an element like
+ * TEMPLATE or SVG, where it doesn't open or close a form the usual way.
+ *
  * @since 7.3.0
  * @access private
  *
  * @param string $document Block markup.
  * @param int[]  $offsets  Byte offsets between two HTML tokens.
- * @return int[]|null Offsets in plain HTML as keys, with the number of SVG and MATH tags
- *                    before them as values. Null when the HTML can't be parsed.
+ * @return array[]|null Offsets in plain HTML as keys. Each value has the number of SVG and
+ *                      MATH tags before the offset, and whether a FORM is open there (true,
+ *                      false, or null when not known). Null when the HTML can't be parsed.
  */
 function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	$offsets = array_values( array_unique( $offsets ) );
@@ -2327,6 +2333,13 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	$in_noscript  = false;
 	$noscripts    = 0;
 	$closers      = 0;
+	$in_form      = false;
+
+	/*
+	 * Open TEMPLATE, SVG, and MATH elements. This can count too many, because these
+	 * elements can also end without a closer, but never too few.
+	 */
+	$not_html = 0;
 
 	/*
 	 * Without SVG, MATH, SELECT, TEMPLATE, or PLAINTEXT, the Tag Processor reads markup
@@ -2338,21 +2351,42 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	while ( $processor->next_token() ) {
 		$type = $processor->get_token_type();
 		if ( '#tag' === $type ) {
-			switch ( $processor->get_tag() ) {
+			$tag       = $processor->get_tag();
+			$is_closer = $processor->is_tag_closer();
+			switch ( $tag ) {
 				case 'SVG':
 				case 'MATH':
-					++$context_tags;
+				case 'TEMPLATE':
 					$needs_tree = true;
+					if ( 'TEMPLATE' !== $tag ) {
+						++$context_tags;
+					}
+
+					if ( ! $is_closer ) {
+						++$not_html;
+					} elseif ( ! $in_noscript && $not_html > 0 ) {
+						// Inside NOSCRIPT, a closer is text for browsers.
+						--$not_html;
+					}
 					break;
 
 				case 'SELECT':
-				case 'TEMPLATE':
 				case 'PLAINTEXT':
 					$needs_tree = true;
 					break;
 
+				/*
+				 * Like browsers, a FORM opener sets the open form, or is ignored when one is
+				 * already open, and a FORM closer clears it. Inside NOSCRIPT, it is text.
+				 */
+				case 'FORM':
+					if ( ! $in_noscript ) {
+						$in_form = $not_html > 0 ? null : ! $is_closer;
+					}
+					break;
+
 				case 'NOSCRIPT':
-					$in_noscript = ! $processor->is_tag_closer();
+					$in_noscript = ! $is_closer;
 					if ( $in_noscript ) {
 						++$noscripts;
 					} else {
@@ -2363,7 +2397,7 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 		} elseif ( '#comment' === $type && ! $in_noscript && str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
 			$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
 			if ( isset( $offsets[ $index ] ) ) {
-				$plain[ $offsets[ $index ] ] = $context_tags;
+				$plain[ $offsets[ $index ] ] = array( $context_tags, $in_form );
 			}
 		}
 	}
@@ -2427,7 +2461,8 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  * Each stored block is used only once, so a block cannot be copied to new
  * places. Freeform HTML outside of blocks is always filtered, and so are blocks
  * with SVG or MathML, because the markup around them can change what they mean.
- * Kept markup must be in plain HTML both in the stored post and where it ends up.
+ * Kept markup must be in plain HTML both in the stored post and where it ends up,
+ * and it must start with the same FORM open, or none.
  *
  * When anything does not go as expected, the content filtered the usual way
  * is returned.
@@ -2486,7 +2521,7 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	 * where these elements end.
 	 */
 	$is_portable = static function ( $plain, $start, $end ) {
-		return isset( $plain[ $start ], $plain[ $end ] ) && $plain[ $start ] === $plain[ $end ];
+		return isset( $plain[ $start ], $plain[ $end ] ) && $plain[ $start ][0] === $plain[ $end ][0];
 	};
 
 	$offsets = array();
@@ -2526,36 +2561,19 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	 * anything inside it or around it. The own markup of a block can be used
 	 * once, as long as no block around it was used whole.
 	 */
-	$used_whole = array();
-	$used_parts = array();
+	$parents = array();
+	$open    = array();
+	foreach ( $trusted as $index => $block ) {
+		while ( ! empty( $open ) && $trusted[ $open[ count( $open ) - 1 ] ]['end'] <= $block['start'] ) {
+			array_pop( $open );
+		}
+		$parents[ $index ] = empty( $open ) ? null : $open[ count( $open ) - 1 ];
+		$open[]            = $index;
+	}
 
-	$can_use_whole = static function ( $block, $used_whole, $used_parts ) {
-		foreach ( $used_whole as $used ) {
-			if ( $block['start'] < $used['end'] && $used['start'] < $block['end'] ) {
-				return false;
-			}
-		}
-		foreach ( $used_parts as $used ) {
-			if ( $block['start'] <= $used['start'] && $used['end'] <= $block['end'] ) {
-				return false;
-			}
-		}
-		return true;
-	};
-
-	$can_use_parts = static function ( $block, $used_whole, $used_parts ) {
-		foreach ( $used_whole as $used ) {
-			if ( $used['start'] <= $block['start'] && $block['end'] <= $used['end'] ) {
-				return false;
-			}
-		}
-		foreach ( $used_parts as $used ) {
-			if ( $used['start'] === $block['start'] ) {
-				return false;
-			}
-		}
-		return true;
-	};
+	// Stored blocks that can't be used whole anymore, and those whose own markup can't be used anymore.
+	$no_whole = array();
+	$no_parts = array();
 
 	// Byte ranges in the submitted content, and the trusted markup to put there.
 	$replacements = array();
@@ -2567,36 +2585,54 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 			continue;
 		}
 
-		foreach ( $whole_matches[ $block['key'] ] ?? array() as $index ) {
-			$match = $trusted[ $index ];
-			if ( ! $can_use_whole( $match, $used_whole, $used_parts ) ) {
+		$index = null;
+
+		// A stored block that can't be used now can't be used later either, so drop it.
+		foreach ( $whole_matches[ $block['key'] ] ?? array() as $position => $candidate ) {
+			unset( $whole_matches[ $block['key'] ][ $position ] );
+			if ( ! isset( $no_whole[ $candidate ] ) ) {
+				$index = $candidate;
+				break;
+			}
+		}
+
+		if ( null !== $index ) {
+			$match          = $trusted[ $index ];
+			$replacements[] = array( $block['start'], $block['end'], substr( $trusted_content, $match['start'], $match['end'] - $match['start'] ), $match['start'] );
+			$skip_until     = $block['end'];
+
+			// Stored blocks come before their inner blocks, so the inner blocks follow it.
+			for ( $inner = $index; isset( $trusted[ $inner ] ) && $trusted[ $inner ]['start'] < $match['end']; $inner++ ) {
+				$no_whole[ $inner ] = true;
+				$no_parts[ $inner ] = true;
+			}
+		} elseif ( isset( $block['parts_key'] ) ) {
+			foreach ( $parts_matches[ $block['parts_key'] ] ?? array() as $position => $candidate ) {
+				unset( $parts_matches[ $block['parts_key'] ][ $position ] );
+				if ( ! isset( $no_parts[ $candidate ] ) ) {
+					$index = $candidate;
+					break;
+				}
+			}
+
+			if ( null === $index ) {
 				continue;
 			}
 
-			$used_whole[]   = $match;
-			$replacements[] = array( $block['start'], $block['end'], substr( $trusted_content, $match['start'], $match['end'] - $match['start'] ) );
-			$skip_until     = $block['end'];
-			continue 2;
-		}
+			foreach ( $trusted[ $index ]['parts'] as $i => list( $start, $end ) ) {
+				list( $raw_start, $raw_end ) = $block['parts'][ $i ];
 
-		if ( ! isset( $block['parts_key'] ) ) {
+				$replacements[] = array( $raw_start, $raw_end, substr( $trusted_content, $start, $end - $start ), $start );
+			}
+
+			$no_whole[ $index ] = true;
+		} else {
 			continue;
 		}
 
-		foreach ( $parts_matches[ $block['parts_key'] ] ?? array() as $index ) {
-			$match = $trusted[ $index ];
-			if ( ! $can_use_parts( $match, $used_whole, $used_parts ) ) {
-				continue;
-			}
-
-			foreach ( $match['parts'] as $i => list( $start, $end ) ) {
-				list( $raw_start, $raw_end ) = $block['parts'][ $i ];
-
-				$replacements[] = array( $raw_start, $raw_end, substr( $trusted_content, $start, $end - $start ) );
-			}
-
-			$used_parts[] = $match;
-			break;
+		// No block around a used block can be used whole. Once one is marked, so are all around it.
+		for ( $parent = $parents[ $index ]; null !== $parent && ! isset( $no_whole[ $parent ] ); $parent = $parents[ $parent ] ) {
+			$no_whole[ $parent ] = true;
 		}
 	}
 
@@ -2617,12 +2653,14 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	}
 	$namespace = "wp-unchanged-{$nonce}";
 
-	$kept     = array();
-	$template = '';
-	$was_at   = 0;
-	foreach ( $replacements as list( $start, $end, $markup ) ) {
-		$placeholder          = "<!-- wp:{$namespace}/b" . count( $kept ) . ' /-->';
-		$kept[ $placeholder ] = $markup;
+	$kept      = array();
+	$kept_from = array();
+	$template  = '';
+	$was_at    = 0;
+	foreach ( $replacements as list( $start, $end, $markup, $from ) ) {
+		$placeholder               = "<!-- wp:{$namespace}/b" . count( $kept ) . ' /-->';
+		$kept[ $placeholder ]      = $markup;
+		$kept_from[ $placeholder ] = $from;
 
 		$template .= substr( $raw, $was_at, $start - $was_at ) . $placeholder;
 		$was_at    = $end;
@@ -2648,7 +2686,7 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	$was_at  = 0;
 	foreach ( $positions as $at => $placeholder ) {
 		$content .= substr( $filtered_template, $was_at, $at - $was_at );
-		$ranges[] = array( strlen( $content ), strlen( $content ) + strlen( $kept[ $placeholder ] ) );
+		$ranges[] = array( strlen( $content ), strlen( $content ) + strlen( $kept[ $placeholder ] ), $kept_from[ $placeholder ] );
 		$content .= $kept[ $placeholder ];
 		$was_at   = $at + strlen( $placeholder );
 	}
@@ -2657,15 +2695,27 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	/*
 	 * The kept markup must also be in plain HTML where it ended up. Inside an attribute
 	 * value or an element like TEXTAREA it would be read as text, and inside an element
-	 * like MATH it would be read as other markup.
+	 * like MATH it would be read as other markup. It must also start with the same FORM
+	 * open, or none. Otherwise a FORM that browsers ignored could open, or a button could
+	 * submit a different form.
 	 */
-	$plain = wp_get_offsets_in_plain_html( $content, array_merge( ...$ranges ) );
-	if ( null === $plain ) {
+	$offsets = array();
+	foreach ( $ranges as list( $start, $end ) ) {
+		$offsets[] = $start;
+		$offsets[] = $end;
+	}
+
+	$plain_saved = wp_get_offsets_in_plain_html( $content, $offsets );
+	if ( null === $plain_saved ) {
 		return $filtered_content;
 	}
 
-	foreach ( $ranges as list( $start, $end ) ) {
-		if ( ! $is_portable( $plain, $start, $end ) ) {
+	foreach ( $ranges as list( $start, $end, $from ) ) {
+		if (
+			! $is_portable( $plain_saved, $start, $end ) ||
+			null === $plain[ $from ][1] ||
+			$plain[ $from ][1] !== $plain_saved[ $start ][1]
+		) {
 			return $filtered_content;
 		}
 	}
