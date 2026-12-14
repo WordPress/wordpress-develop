@@ -792,10 +792,7 @@ final class WP_Abilities_Media {
 
 			if ( rest_is_field_included( 'author', $fields ) ) {
 				$author_id = (int) $post->post_author;
-				$user      = null;
-				if ( rest_is_field_included( 'author.name', $fields ) || rest_is_field_included( 'author.slug', $fields ) ) {
-					$user = $this->get_visible_author( $author_id );
-				}
+				$user      = rest_is_field_included( 'author.name', $fields ) || rest_is_field_included( 'author.slug', $fields ) ? $this->get_visible_author( $author_id ) : null;
 
 				$author = array();
 				if ( rest_is_field_included( 'author.id', $fields ) ) {
