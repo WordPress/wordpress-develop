@@ -204,7 +204,9 @@ function wp_get_plugins_for_release_channel( string $channel = '' ): array {
 	$slugs = array();
 
 	foreach ( wp_get_release_channel_plugins() as $slug => $plugin_channel ) {
-		if ( array_search( $plugin_channel, $channels, true ) <= $position ) {
+		$plugin_position = array_search( $plugin_channel, $channels, true );
+
+		if ( false !== $plugin_position && $plugin_position <= $position ) {
 			$slugs[] = $slug;
 		}
 	}
