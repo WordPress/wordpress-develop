@@ -660,6 +660,64 @@ class Tests_REST_WpRestMenuItemsController extends WP_Test_REST_Post_Type_Contro
 	}
 
 	/**
+	 * @ticket 66987
+	 * @covers ::get_item_schema
+	 *
+	 * @dataProvider data_user_roles
+	 *
+	 * @param string $role User role to make the request as, or an empty string for a logged-out user.
+	 */
+	public function test_create_item_non_string_url( $role ) {
+		wp_set_current_user( 'administrator' === $role ? self::$admin_id : 0 );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/menu-items' );
+		$request->add_header( 'Content-Type', 'application/x-www-form-urlencoded' );
+		$params = $this->set_menu_item_data(
+			array(
+				'type' => 'custom',
+				'url'  => array( 'x' ),
+			)
+		);
+		$request->set_body_params( $params );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertArrayHasKey( 'url', $response->get_data()['data']['details'] );
+		$this->assertSame( 'rest_invalid_type', $response->get_data()['data']['details']['url']['code'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ string }>
+	 */
+	public static function data_user_roles() {
+		return array(
+			'logged-out user' => array( '' ),
+			'administrator'   => array( 'administrator' ),
+		);
+	}
+
+	/**
+	 * @ticket 66987
+	 * @covers ::get_item_schema
+	 */
+	public function test_update_item_non_string_url() {
+		wp_set_current_user( self::$admin_id );
+
+		$request = new WP_REST_Request( 'PUT', sprintf( '/wp/v2/menu-items/%d', $this->menu_item_id ) );
+		$request->add_header( 'Content-Type', 'application/x-www-form-urlencoded' );
+		$request->set_body_params(
+			array(
+				'url' => array( 'x' ),
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertArrayHasKey( 'url', $response->get_data()['data']['details'] );
+		$this->assertSame( 'rest_invalid_type', $response->get_data()['data']['details']['url']['code'] );
+	}
+
+	/**
 	 * @ticket 40878
 	 * @covers ::update_item
 	 */
