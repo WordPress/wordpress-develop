@@ -232,6 +232,9 @@ final class WP_Abilities_Media {
 		/*
 		 * Intentionally strict: the count leaves out the private attachments of other users
 		 * unless the current user can read private posts, so the totals never count them.
+		 * The totals can still count attachments that the row check below leaves out, such
+		 * as the trashed attachments of other users, or attachments of a parent the current
+		 * user cannot read.
 		 */
 		$query_args = array(
 			'post_type'           => 'attachment',
