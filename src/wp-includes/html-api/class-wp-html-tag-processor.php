@@ -4669,6 +4669,7 @@ class WP_HTML_Tag_Processor {
 		 * @link https://html.spec.whatwg.org/#attributes-2
 		 * @link https://infra.spec.whatwg.org/#control
 		 * @link https://infra.spec.whatwg.org/#noncharacter
+		 * @see wp_has_noncharacters()
 		 */
 		if (
 			'' === $name ||
