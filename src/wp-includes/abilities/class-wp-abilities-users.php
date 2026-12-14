@@ -1232,9 +1232,9 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Returns the requested field paths, or a lean default set when none are given.
+	 * Returns the requested field paths, or the default fields when none are given.
 	 *
-	 * An empty or absent `fields` value selects a lean set of common read fields.
+	 * An empty or absent `fields` value selects the fields in {@see self::DEFAULT_FIELDS}.
 	 * Otherwise the requested paths are returned. The input schema has already
 	 * validated them against the paths from {@see WP_Abilities_Utils::get_field_paths()} before the
 	 * ability executes, and {@see self::format_user()} ignores any other path.
