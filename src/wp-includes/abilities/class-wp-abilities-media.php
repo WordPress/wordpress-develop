@@ -607,10 +607,15 @@ final class WP_Abilities_Media {
 			foreach ( array( 'date', 'modified' ) as $field ) {
 				$dates = array();
 				if ( rest_is_field_included( "{$field}.site", $fields ) ) {
-					$dates['site'] = $this->format_date( $post, $field, false );
+					$dates['site'] = WP_Abilities_Utils::format_site_date( get_post_datetime( $post, $field ) );
 				}
 				if ( rest_is_field_included( "{$field}.gmt", $fields ) ) {
-					$dates['gmt'] = $this->format_date( $post, $field, true );
+					// The GMT date can be missing. The local date is then used instead.
+					$datetime = get_post_datetime( $post, $field, 'gmt' );
+					if ( ! $datetime ) {
+						$datetime = get_post_datetime( $post, $field );
+					}
+					$dates['gmt'] = WP_Abilities_Utils::format_gmt_date( $datetime );
 				}
 				if ( ! empty( $dates ) ) {
 					$data[ $field ] = $dates;
@@ -977,38 +982,6 @@ final class WP_Abilities_Media {
 	}
 
 	/**
-	 * Formats a post date field as an ISO 8601 string, in the site's timezone or in GMT.
-	 *
-	 * In GMT, it reads the stored GMT date, deriving it from the local date when it is missing.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param WP_Post $post  The attachment.
-	 * @param string  $field Either 'date' or 'modified'.
-	 * @param bool    $gmt   Whether to format the date in GMT instead of the site's timezone.
-	 * @return string|null The ISO 8601 date, or null if unavailable.
-	 */
-	private function format_date( WP_Post $post, string $field, bool $gmt ): ?string {
-		$datetime = $gmt ? get_post_datetime( $post, $field, 'gmt' ) : false;
-		if ( ! $datetime ) {
-			$datetime = get_post_datetime( $post, $field );
-		}
-
-		if ( ! $datetime ) {
-			return null;
-		}
-
-		/*
-		 * A malformed stored date can still parse: a zero month formats with a negative
-		 * year. The `date-time` format rejects it, which would fail output validation for
-		 * the whole call, so it is reported as null too.
-		 */
-		$date = ( $gmt ? $datetime->setTimezone( new DateTimeZone( 'UTC' ) ) : $datetime )->format( 'c' );
-
-		return false !== rest_parse_date( $date ) ? $date : null;
-	}
-
-	/**
 	 * Builds the query output for a page of formatted attachments.
 	 *
 	 * @since 7.3.0
@@ -1236,20 +1209,12 @@ final class WP_Abilities_Media {
 	 * @return array<string, mixed> The `fields` JSON Schema.
 	 */
 	private function get_fields_input_schema( array $properties ): array {
-		$paths = array();
-		foreach ( $properties as $name => $schema ) {
-			$paths[] = $name;
-			foreach ( array_keys( (array) ( $schema['properties'] ?? array() ) ) as $sub_field ) {
-				$paths[] = "{$name}.{$sub_field}";
-			}
-		}
-
 		return array(
 			'type'        => 'array',
 			'uniqueItems' => true,
 			'items'       => array(
 				'type' => 'string',
-				'enum' => $paths,
+				'enum' => WP_Abilities_Utils::get_field_paths( $properties ),
 			),
 			'description' => sprintf(
 				/* translators: %s: Comma-separated list of field paths. */
