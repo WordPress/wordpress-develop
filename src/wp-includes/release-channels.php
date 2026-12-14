@@ -146,7 +146,7 @@ function wp_set_release_channel( string $channel ): bool {
  *
  * Keys are WordPress.org plugin slugs. Each value is the most stable channel
  * that installs the plugin, so a plugin listed for 'dev' is also installed
- * on Canary.
+ * on Canary and a plugin listed for 'preview' is also installed on 'dev'.
  *
  * @since 7.3.0
  *
