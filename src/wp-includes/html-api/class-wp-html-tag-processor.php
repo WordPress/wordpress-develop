@@ -4675,17 +4675,20 @@ class WP_HTML_Tag_Processor {
 			1 === preg_match(
 				<<<'REGEX'
 					~
-					# C0 controls, space, and the syntax characters " ' & / < = >.
-					[\x00-\x20"'&/<=>]
-					|
-					# DEL and the C1 controls, U+007F to U+009F.
-					\x7F | \xC2[\x80-\x9F]
-					|
-					# Noncharacters U+FDD0 to U+FDEF, U+FFFE and U+FFFF.
-					\xEF (?: \xB7[\x90-\xAF] | \xBF[\xBE\xBF] )
-					|
-					# Noncharacters U+1FFFE, U+1FFFF, through U+10FFFE, U+10FFFF.
-					(?: \xF0[\x9F\xAF\xBF] | [\xF1-\xF3][\x8F\x9F\xAF\xBF] | \xF4\x8F ) \xBF[\xBE\xBF]
+					  [\x20"'>/=]                # Characters listed explicitly by HTML.
+					| [&<]                       # WordPress additions.
+
+					| [\x00-\x1F]                # C0 controls, U+0000 to U+001F.
+					| \x7F | \xC2[\x80-\x9F]     # DEL and C1 controls, U+007F to U+009F.
+
+					# Noncharacters.
+					| \xEF\xB7[\x90-\xAF]        # U+FDD0 to U+FDEF.
+					| (?:                        # The last two code points of each plane.
+					      \xEF                           # Plane 0.
+					    | \xF0[\x9F\xAF\xBF]             # Planes 1 to 3.
+					    | [\xF1-\xF3][\x8F\x9F\xAF\xBF]  # Planes 4 to 15.
+					    | \xF4\x8F                       # Plane 16.
+					  ) \xBF[\xBE\xBF]
 					~x
 					REGEX,
 				$name
