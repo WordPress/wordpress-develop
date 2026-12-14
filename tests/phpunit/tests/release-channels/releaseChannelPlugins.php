@@ -130,6 +130,45 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a plugin listed for a channel is also installed on less stable channels.
+	 *
+	 * @ticket 67048
+	 *
+	 * @covers ::wp_get_plugins_for_release_channel
+	 *
+	 * @dataProvider data_plugins_for_release_channel_include_less_stable_channels
+	 *
+	 * @param string   $channel  Release channel slug.
+	 * @param string[] $expected Expected plugin slugs.
+	 */
+	public function test_plugins_for_release_channel_include_less_stable_channels( string $channel, array $expected ): void {
+		add_filter(
+			'wp_release_channel_plugins',
+			static function ( array $plugins ): array {
+				$plugins['rc-test-dev'] = 'dev';
+				return $plugins;
+			},
+			20
+		);
+
+		$this->assertSame( $expected, wp_get_plugins_for_release_channel( $channel ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string[]}>
+	 */
+	public function data_plugins_for_release_channel_include_less_stable_channels(): array {
+		return array(
+			'stable'  => array( 'stable', array() ),
+			'preview' => array( 'preview', array( 'rc-test-preview' ) ),
+			'dev'     => array( 'dev', array( 'rc-test-preview', 'rc-test-dev' ) ),
+			'canary'  => array( 'canary', array( 'rc-test-preview', 'rc-test-canary', 'rc-test-dev' ) ),
+		);
+	}
+
+	/**
 	 * @ticket 67048
 	 *
 	 * @covers ::wp_get_plugins_for_release_channel
