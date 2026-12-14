@@ -133,8 +133,14 @@ class WP_AI_Client_Ability_Function_Resolver {
 			);
 		}
 
-		$args   = $call->getArgs();
-		$result = $ability->execute( ! empty( $args ) ? $args : null );
+		$args = $call->getArgs();
+
+		/*
+		 * Models send `{}` when they call a tool without arguments. Treat it as no input, so that
+		 * the schema default applies and abilities without an input schema keep working. Any other
+		 * value, including `0` and `false`, is real input and reaches the ability unchanged.
+		 */
+		$result = $ability->execute( array() === $args ? null : $args );
 
 		if ( is_wp_error( $result ) ) {
 			return new FunctionResponse(
@@ -147,6 +153,8 @@ class WP_AI_Client_Ability_Function_Resolver {
 				)
 			);
 		}
+
+		$result = wp_prepare_json_value_for_client( $result, $ability->get_output_schema() );
 
 		return new FunctionResponse(
 			$function_id,
@@ -190,7 +198,7 @@ class WP_AI_Client_Ability_Function_Resolver {
 		foreach ( $message->getParts() as $part ) {
 			if ( $part->getType()->isFunctionCall() ) {
 				$function_call = $part->getFunctionCall();
-				if ( $function_call instanceof FunctionCall ) {
+				if ( $function_call instanceof FunctionCall && $this->is_ability_call( $function_call ) ) {
 					$function_response = $this->execute_ability( $function_call );
 					$response_parts[]  = new MessagePart( $function_response );
 				}
