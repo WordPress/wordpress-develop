@@ -573,27 +573,6 @@ function map_meta_cap( $cap, $user_id, ...$args ) {
 				break;
 			}
 
-			/*
-			 * Notes can only be edited or deleted by their author
-			 * or by users who can moderate comments.
-			 */
-			if ( 'note' === $comment->comment_type ) {
-				if ( (int) $user_id === (int) $comment->user_id ) {
-					$post = get_post( $comment->comment_post_ID );
-					if ( $post ) {
-						$post_type = get_post_type_object( $post->post_type );
-						if ( $post_type ) {
-							$caps[] = $post_type->cap->edit_posts;
-							break;
-						}
-					}
-					$caps[] = 'edit_posts';
-				} else {
-					$caps[] = 'moderate_comments';
-				}
-				break;
-			}
-
 			$post = get_post( $comment->comment_post_ID );
 
 			/*
@@ -604,6 +583,15 @@ function map_meta_cap( $cap, $user_id, ...$args ) {
 				$caps = map_meta_cap( 'edit_post', $user_id, $post->ID );
 			} else {
 				$caps = map_meta_cap( 'edit_posts', $user_id );
+			}
+
+			/*
+			 * Notes have no revision history, so a changed or deleted note would
+			 * misrepresent what its author wrote. Only the note's author, or a user
+			 * who can also moderate comments, may edit or delete it.
+			 */
+			if ( 'note' === strtolower( $comment->comment_type ) && (int) $user_id !== (int) $comment->user_id ) {
+				$caps[] = 'moderate_comments';
 			}
 			break;
 		case 'unfiltered_upload':

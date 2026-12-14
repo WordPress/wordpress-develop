@@ -2596,7 +2596,12 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	 */
 	public function test_note_author_can_edit_own_note(): void {
 		$contributor = self::$users['contributor'];
-		$post_id     = self::factory()->post->create( array( 'post_author' => $contributor->ID ) );
+		$post_id     = self::factory()->post->create(
+			array(
+				'post_author' => $contributor->ID,
+				'post_status' => 'draft',
+			)
+		);
 		$note_id     = self::factory()->comment->create(
 			array(
 				'comment_post_ID' => $post_id,
@@ -2616,7 +2621,12 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	 */
 	public function test_note_author_can_delete_own_note(): void {
 		$contributor = self::$users['contributor'];
-		$post_id     = self::factory()->post->create( array( 'post_author' => $contributor->ID ) );
+		$post_id     = self::factory()->post->create(
+			array(
+				'post_author' => $contributor->ID,
+				'post_status' => 'draft',
+			)
+		);
 		$note_id     = self::factory()->comment->create(
 			array(
 				'comment_post_ID' => $post_id,
@@ -2776,8 +2786,8 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	/**
 	 * Tests that a note author can edit their own note on a custom post type.
 	 *
-	 * Ensures the post type's specific edit_posts capability is used,
-	 * not the generic 'edit_posts'.
+	 * Ensures the capability check goes through the post type's own
+	 * capabilities, not the generic 'edit_posts'.
 	 *
 	 * @ticket 64779
 	 * @covers ::map_meta_cap
@@ -2800,6 +2810,7 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 			array(
 				'post_type'   => 'custom_cpt',
 				'post_author' => $user->ID,
+				'post_status' => 'draft',
 			)
 		);
 		$note_id = self::factory()->comment->create(
@@ -2817,6 +2828,74 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 
 		$user->remove_cap( 'edit_custom_items' );
 		_unregister_post_type( 'custom_cpt' );
+	}
+
+	/**
+	 * Tests that a note author cannot edit or delete their own note once they can no longer edit the post.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 */
+	public function test_note_author_cannot_manage_own_note_without_edit_post_access(): void {
+		$contributor = self::$users['contributor'];
+		$post_id     = self::factory()->post->create(
+			array(
+				'post_author' => $contributor->ID,
+				'post_status' => 'publish',
+			)
+		);
+		$note_id     = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => $contributor->ID,
+			)
+		);
+
+		$this->assertFalse(
+			user_can( $contributor->ID, 'edit_comment', $note_id ),
+			'A contributor should not be able to edit their own note on a post they can no longer edit.'
+		);
+		$this->assertFalse(
+			user_can( $contributor->ID, 'delete_comment', $note_id ),
+			'A contributor should not be able to delete their own note on a post they can no longer edit.'
+		);
+	}
+
+	/**
+	 * Tests that moderate_comments alone does not allow managing another user's note.
+	 *
+	 * Notes are editorial content, so edit access to the note's post is required as well.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 */
+	public function test_moderator_without_edit_post_access_cannot_manage_others_note(): void {
+		$moderator = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+		$moderator->add_cap( 'moderate_comments' );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$users['administrator']->ID,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => self::$users['administrator']->ID,
+			)
+		);
+
+		$this->assertFalse(
+			user_can( $moderator->ID, 'edit_comment', $note_id ),
+			'A user who can only moderate comments should not be able to edit a note on a post they cannot edit.'
+		);
+		$this->assertFalse(
+			user_can( $moderator->ID, 'delete_comment', $note_id ),
+			'A user who can only moderate comments should not be able to delete a note on a post they cannot edit.'
+		);
 	}
 
 	/**
