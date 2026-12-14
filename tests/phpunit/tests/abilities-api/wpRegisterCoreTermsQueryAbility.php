@@ -1633,14 +1633,14 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * Returns the filters through which a result that is not a term can reach the ability.
+	 * Returns the queries whose result a `get_terms` filter can add other entries to.
 	 *
-	 * @return array<string, array{0: string, 1: bool}> The cases.
+	 * @return array<string, array{0: bool}> Whether the query filters by a post.
 	 */
 	public static function data_result_filters(): array {
 		return array(
-			'terms of the taxonomy' => array( 'get_terms', false ),
-			'terms of a post'       => array( 'get_terms', true ),
+			'terms of the taxonomy' => array( false ),
+			'terms of a post'       => array( true ),
 		);
 	}
 
@@ -1650,12 +1650,11 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * @ticket 66743
 	 * @dataProvider data_result_filters
 	 *
-	 * @param string $filter    The filter that adds the results.
-	 * @param bool   $with_post Whether to filter by the post.
+	 * @param bool $with_post Whether to filter by the post.
 	 */
-	public function test_results_that_are_not_terms_are_skipped( string $filter, bool $with_post ): void {
+	public function test_results_that_are_not_terms_are_skipped( bool $with_post ): void {
 		add_filter(
-			$filter,
+			'get_terms',
 			static function ( $terms ) {
 				if ( ! is_array( $terms ) ) {
 					return $terms;
@@ -1685,7 +1684,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 		$expected = $with_post ? array( self::$term_ids['beta'] ) : array( self::$term_ids['alpha'], self::$term_ids['beta'] );
 
-		$this->assertSame( $expected, $this->item_ids( $result, $filter ), 'Only the terms should be listed.' );
+		$this->assertSame( $expected, $this->item_ids( $result, 'Results that are not terms' ), 'Only the terms should be listed.' );
 	}
 
 	/**
@@ -1694,12 +1693,11 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * @ticket 66743
 	 * @dataProvider data_result_filters
 	 *
-	 * @param string $filter    The filter that adds the term.
-	 * @param bool   $with_post Whether to filter by the post.
+	 * @param bool $with_post Whether to filter by the post.
 	 */
-	public function test_terms_of_another_taxonomy_are_skipped( string $filter, bool $with_post ): void {
+	public function test_terms_of_another_taxonomy_are_skipped( bool $with_post ): void {
 		add_filter(
-			$filter,
+			'get_terms',
 			static function ( $terms ) {
 				if ( ! is_array( $terms ) ) {
 					return $terms;
@@ -1732,7 +1730,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 
 		$expected = $with_post ? array( self::$term_ids['beta'] ) : array( self::$term_ids['alpha'], self::$term_ids['beta'] );
 
-		$this->assertSame( $expected, $this->item_ids( $result, $filter ), 'Only the tags should be listed.' );
+		$this->assertSame( $expected, $this->item_ids( $result, 'Term of another taxonomy' ), 'Only the tags should be listed.' );
 	}
 
 	/**
