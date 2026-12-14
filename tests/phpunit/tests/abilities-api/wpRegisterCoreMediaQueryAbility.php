@@ -1366,6 +1366,50 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 	}
 
 	/**
+	 * Returns page sizes outside the allowed range, with the page size the query runs with.
+	 *
+	 * @return array<string, array{per_page: int, expected: int}> The page sizes.
+	 */
+	public static function data_page_sizes_out_of_range(): array {
+		return array(
+			'zero'              => array( 0, 10 ),
+			'negative'          => array( -1, 10 ),
+			'smallest integer'  => array( PHP_INT_MIN, 10 ),
+			'above the maximum' => array( 101, 100 ),
+			'largest integer'   => array( PHP_INT_MAX, 100 ),
+		);
+	}
+
+	/**
+	 * With validation skipped, a page size below 1 reads the default page size, and one above
+	 * the maximum reads the maximum.
+	 *
+	 * @ticket 66719
+	 * @dataProvider data_page_sizes_out_of_range
+	 *
+	 * @param int $per_page The page size.
+	 * @param int $expected The page size the query should run with.
+	 */
+	public function test_page_size_out_of_range_is_clamped( int $per_page, int $expected ): void {
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+		$this->skip_input_validation();
+
+		$query_page_sizes = array();
+		add_action(
+			'pre_get_posts',
+			static function ( WP_Query $query ) use ( &$query_page_sizes ): void {
+				$query_page_sizes[] = $query->get( 'posts_per_page' );
+			}
+		);
+
+		$result = $this->run_ability( array( 'pagination' => array( 'per_page' => $per_page ) ) );
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+		$this->assertSame( $expected, $query_page_sizes[0] ?? null, 'The query should run with the clamped page size.' );
+	}
+
+	/**
 	 * Returns `fields` values that select the default fields.
 	 *
 	 * @return array<string, array{fields: list<string>|null}> The values.

@@ -317,9 +317,11 @@ final class WP_Abilities_Media {
 		$default_per_page = $lists_items ? self::MAX_PER_PAGE : self::DEFAULT_PER_PAGE;
 		$page             = $pagination['page'] ?? 1;
 		$page             = is_int( $page ) && $page > 0 ? $page : 1;
+		$per_page         = $pagination['per_page'] ?? null;
+		$per_page         = is_int( $per_page ) && $per_page > 0 ? min( self::MAX_PER_PAGE, $per_page ) : $default_per_page;
 
 		$query_args['paged']          = $page;
-		$query_args['posts_per_page'] = $pagination['per_page'] ?? $default_per_page;
+		$query_args['posts_per_page'] = $per_page;
 
 		$query = new WP_Query( $query_args );
 		$total = $this->get_query_total( $query, $query_args, $page );
