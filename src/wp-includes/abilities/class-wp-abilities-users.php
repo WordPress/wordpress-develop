@@ -688,10 +688,7 @@ final class WP_Abilities_Users {
 			return $this->not_found_error();
 		}
 
-		$data       = $this->get_input_object( $input, 'data' ) ?? array();
-		$keys       = array_keys( $data );
-		$attributes = array_merge( array( 'email', 'roles' ), array_keys( self::PROFILE_ATTRIBUTES ) );
-		$sent       = array_values( array_intersect( $keys, $attributes ) );
+		$data = $this->get_input_object( $input, 'data' ) ?? array();
 
 		$roles = null;
 		if ( array_key_exists( 'roles', $data ) ) {
@@ -715,7 +712,7 @@ final class WP_Abilities_Users {
 		if ( ! empty( $userdata ) ) {
 			$result = wp_update_user( array( 'ID' => $target->ID ) + $userdata );
 			if ( is_wp_error( $result ) ) {
-				return $this->save_error( $result, $sent );
+				return $this->save_error( $result, array_keys( $data ) );
 			}
 		}
 
