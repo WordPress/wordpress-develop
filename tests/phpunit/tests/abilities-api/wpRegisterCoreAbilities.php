@@ -223,8 +223,10 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 		$user_id = self::factory()->user->create(
 			array(
 				'role'          => 'subscriber',
+				'user_login'    => 'jane',
 				'display_name'  => 'Jane Doe',
 				'user_nicename' => 'jane-doe',
+				'locale'        => 'fr_FR',
 			)
 		);
 		wp_set_current_user( $user_id );
@@ -236,6 +238,9 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 				'id'            => $user_id,
 				'display_name'  => 'Jane Doe',
 				'user_nicename' => 'jane-doe',
+				'user_login'    => 'jane',
+				'roles'         => array( 'subscriber' ),
+				'locale'        => 'fr_FR',
 			),
 			$result
 		);
@@ -408,8 +413,8 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 			array_merge( $expected_fields, array( 'user_registered.site', 'user_registered.gmt' ) ),
 			$input_schema['properties']['fields']['items']['enum']
 		);
-		$this->assertSame( array( 'id', 'display_name', 'user_nicename' ), $input_schema['properties']['fields']['default'] );
-		$this->assertStringContainsString( '`id`, `display_name`, `user_nicename`', $input_schema['properties']['fields']['description'] );
+		$this->assertSame( array( 'id', 'display_name', 'user_nicename', 'user_login', 'roles', 'locale' ), $input_schema['properties']['fields']['default'] );
+		$this->assertStringContainsString( '`id`, `display_name`, `user_nicename`, `user_login`, `roles`, `locale`', $input_schema['properties']['fields']['description'] );
 		$this->assertSame( $expected_fields, array_keys( $output_schema['properties'] ) );
 
 		foreach ( $expected_fields as $field ) {
