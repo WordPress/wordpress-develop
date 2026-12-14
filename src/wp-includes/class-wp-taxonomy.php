@@ -257,7 +257,7 @@ final class WP_Taxonomy {
 	 * @since 7.3.0
 	 * @var bool $show_in_abilities
 	 */
-	public $show_in_abilities = false;
+	public $show_in_abilities;
 
 	/**
 	 * The base path for this taxonomy's REST API endpoints.
