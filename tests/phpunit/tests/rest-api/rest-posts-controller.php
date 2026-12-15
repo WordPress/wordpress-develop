@@ -2094,6 +2094,32 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 	}
 
 	/**
+	 * @ticket 66995
+	 *
+	 * @dataProvider data_get_items_non_finite_integer_parameter
+	 *
+	 * @param string $param The request parameter.
+	 */
+	public function test_get_items_non_finite_integer_parameter( $param ) {
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts' );
+		$request->set_query_params( array( $param => '1e400' ) );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_get_items_non_finite_integer_parameter() {
+		return array(
+			'page'   => array( 'page' ),
+			'offset' => array( 'offset' ),
+		);
+	}
+
+	/**
 	 * @ticket 39061
 	 */
 	public function test_get_items_invalid_max_pages() {
