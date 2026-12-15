@@ -2160,156 +2160,87 @@ function wp_normalize_block_delimiter( $processor, $delimiter ) {
 }
 
 /**
- * Returns the complete blocks of a document with what is needed to compare them.
+ * Returns the top-level blocks of a document, and the document as browsers get it.
  *
- * Blocks are sorted by their start, so a block always comes before its inner
- * blocks. Blocks without a closing delimiter are left out. Each block has:
+ * Block delimiters are HTML comments, but they are not in the page that
+ * browsers get. So the document is also returned without them, to check
+ * how browsers read it. Each block has:
  *
- * - `start`, `end`: Byte offsets of the whole block.
+ * - `start`, `end`: Byte offsets of the whole block in the document.
+ * - `html_start`, `html_end`: Byte offsets of the block in the document without delimiters.
  * - `key`: A hash of the whole block with normalized delimiters.
- * - `parts`: For blocks with inner blocks only. The byte ranges of the block's
- *   own markup: its delimiters and the HTML around its inner blocks that is
- *   not only whitespace.
- * - `parts_key`: For blocks with inner blocks only. The block's own markup
- *   with normalized delimiters.
  *
  * @since 7.3.0
  * @access private
  *
  * @param string $document Block document.
- * @return array[] List of blocks.
+ * @return array|null The document without delimiters as `html`, and the list of
+ *                    top-level blocks as `blocks`. Null when the document has more
+ *                    than whitespace outside of blocks, like HTML from the Classic
+ *                    block, or a block without a closer.
  */
-function wp_get_comparable_blocks( $document ) {
+function wp_get_top_level_blocks( $document ) {
 	$processor = new WP_Block_Processor( $document );
-	$open      = array();
-	$closed    = array();
-
-	while ( $processor->next_delimiter() ) {
-		$span      = $processor->get_span();
-		$delimiter = array(
-			'start' => $span->start,
-			'end'   => $span->start + $span->length,
-			'text'  => wp_normalize_block_delimiter( $processor, substr( $document, $span->start, $span->length ) ),
-		);
-
-		switch ( $processor->get_delimiter_type() ) {
-			case WP_Block_Processor::OPENER:
-				$open[] = array(
-					'opener' => $delimiter,
-					'inner'  => array(),
-				);
-				break;
-
-			case WP_Block_Processor::VOID:
-			case WP_Block_Processor::CLOSER:
-				if ( WP_Block_Processor::VOID === $processor->get_delimiter_type() ) {
-					$block = array(
-						'opener' => $delimiter,
-						'closer' => $delimiter,
-						'inner'  => array(),
-					);
-				} elseif ( empty( $open ) ) {
-					// Like the block parser, read everything after a closer without an opener as HTML.
-					break 2;
-				} else {
-					$block           = array_pop( $open );
-					$block['closer'] = $delimiter;
-				}
-
-				$closed[] = $block;
-				if ( ! empty( $open ) ) {
-					// Only the byte range of an inner block is needed later.
-					$parent            = array_pop( $open );
-					$parent['inner'][] = array( $block['opener']['start'], $block['closer']['end'] );
-					$open[]            = $parent;
-				}
-				break;
-		}
-	}
+	$html      = '';
+	$blocks    = array();
+	$block     = null;
+	$depth     = 0;
+	$was_at    = 0;
 
 	// Each text gets its length in front, so that different lists never join into the same string.
 	$field = static function ( $text ) {
 		return strlen( $text ) . ':' . $text;
 	};
 
-	/*
-	 * The key of a block is a hash of its own markup and the keys of its inner blocks.
-	 * This way, the time and memory it takes don't grow with how deeply blocks are
-	 * nested. Inner blocks close first, so their keys are ready before their parent's.
-	 *
-	 * Two different blocks with the same key could only put a stored block in place
-	 * of a submitted one. The user who saves could also submit the stored one as is.
-	 */
-	$keys   = array();
-	$blocks = array();
-	foreach ( $closed as $block ) {
-		$opener = $block['opener'];
-		$closer = $block['closer'];
+	while ( $processor->next_delimiter() ) {
+		$span = $processor->get_span();
+		$type = $processor->get_delimiter_type();
+		$text = substr( $document, $was_at, $span->start - $was_at );
 
-		$key = $field( $opener['text'] );
-		if ( $opener['start'] !== $closer['start'] ) {
-			$from = $opener['end'];
-			foreach ( array_merge( $block['inner'], array( null ) ) as $inner ) {
-				$to   = null === $inner ? $closer['start'] : $inner[0];
-				$key .= $field( substr( $document, $from, $to - $from ) );
-
-				if ( null !== $inner ) {
-					$key .= $field( $keys[ $inner[0] ] );
-					$from = $inner[1];
-				}
-			}
-			$key .= $field( $closer['text'] );
-		}
-		$keys[ $opener['start'] ] = md5( $key );
-
-		$item = array(
-			'start' => $opener['start'],
-			'end'   => $closer['end'],
-			'key'   => $keys[ $opener['start'] ],
-		);
-
-		if ( ! empty( $block['inner'] ) ) {
-			$parts = array( array( $opener['start'], $opener['end'] ) );
-			$texts = array( $opener['text'] );
-
-			// The HTML before, between, and after the inner blocks.
-			$from = $opener['end'];
-			foreach ( array_merge( $block['inner'], array( null ) ) as $inner ) {
-				$to = null === $inner ? $closer['start'] : $inner[0];
-
-				$html = substr( $document, $from, $to - $from );
-				if ( '' !== trim( $html, " \t\n\r\f" ) ) {
-					$parts[] = array( $from, $to );
-					$texts[] = $html;
-				}
-
-				if ( null !== $inner ) {
-					$from = $inner[1];
-				}
-			}
-
-			$parts[] = array( $closer['start'], $closer['end'] );
-			$texts[] = $closer['text'];
-
-			$item['parts']     = $parts;
-			$item['parts_key'] = wp_json_encode( $texts );
+		$html .= $text;
+		if ( $depth > 0 ) {
+			$block['key'] .= $field( $text );
+		} elseif ( '' !== trim( $text, " \t\n\r\f" ) || WP_Block_Processor::CLOSER === $type ) {
+			// The block parser reads everything after a closer without an opener as HTML.
+			return null;
+		} else {
+			$block = array(
+				'start'      => $span->start,
+				'html_start' => strlen( $html ),
+				'key'        => '',
+			);
 		}
 
-		$blocks[] = $item;
+		$block['key'] .= $field( wp_normalize_block_delimiter( $processor, substr( $document, $span->start, $span->length ) ) );
+		$was_at        = $span->start + $span->length;
+
+		if ( WP_Block_Processor::OPENER === $type ) {
+			++$depth;
+		} elseif ( WP_Block_Processor::CLOSER === $type ) {
+			--$depth;
+		}
+
+		if ( 0 === $depth ) {
+			$block['end']      = $was_at;
+			$block['html_end'] = strlen( $html );
+			$block['key']      = md5( $block['key'] );
+			$blocks[]          = $block;
+		}
 	}
 
-	usort(
-		$blocks,
-		static function ( $a, $b ) {
-			return $a['start'] <=> $b['start'];
-		}
-	);
+	$text = substr( $document, $was_at );
+	if ( $depth > 0 || '' !== trim( $text, " \t\n\r\f" ) ) {
+		return null;
+	}
 
-	return $blocks;
+	return array(
+		'html'   => $html . $text,
+		'blocks' => $blocks,
+	);
 }
 
 /**
- * Finds which places in a document are in plain HTML.
+ * Finds which places in a document are in plain HTML, outside of any element.
  *
  * Plain HTML is not inside TEMPLATE or NOSCRIPT, where browsers run nothing,
  * not inside SVG or MathML, where the same markup means something else, and
@@ -2318,24 +2249,22 @@ function wp_get_comparable_blocks( $document ) {
  * Each place also gets the number of SVG and MATH tags before it. Markup
  * between two places with the same number has none of these tags.
  *
- * Each place also gets the FORM that is open there, which decides if a FORM
- * tag after it is ignored and which form a button or a field belongs to. This
- * is null when it is not known, because a FORM tag was inside an element like
- * TEMPLATE or SVG, where it doesn't open or close a form the usual way.
- *
- * Each place also gets a hash of the elements that are open there, with their
- * attributes. These elements can change what the markup after them does. For
- * example, a disabled FIELDSET disables the fields inside it.
+ * A place is outside of any element when no element is open there and no
+ * FORM is open either. A FORM can stay open after its element is closed, and
+ * then buttons and fields after it still belong to it. It is not known which
+ * FORM is open after a FORM tag inside an element like TEMPLATE or SVG, where
+ * it doesn't open or close a form the usual way. A place right after a `<` is
+ * not outside of any element either, because the markup after it could turn
+ * it into a tag.
  *
  * @since 7.3.0
  * @access private
  *
- * @param string $document Block markup.
+ * @param string $document HTML.
  * @param int[]  $offsets  Byte offsets between two HTML tokens.
- * @return array[]|null Offsets in plain HTML as keys. Each value has the number of SVG and
- *                      MATH tags before the offset, the attributes of the open FORM (false
- *                      when none is open, null when not known), and a hash of the open
- *                      elements. Null when the HTML can't be parsed.
+ * @return array[]|null Offsets in plain HTML as keys. Each value has the number of SVG
+ *                      and MATH tags before the offset, and whether the offset is outside
+ *                      of any element. Null when the HTML can't be parsed.
  */
 function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	$offsets = array_values( array_unique( $offsets ) );
@@ -2359,23 +2288,11 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	$closers      = 0;
 	$in_form      = false;
 
-	// Describes a tag and its attributes, the same way for both processors.
-	$describe = static function ( $processor ) {
-		$text = $processor->get_tag();
-		foreach ( $processor->get_attribute_names_with_prefix( '' ) ?? array() as $name ) {
-			$value = $processor->get_attribute( $name );
-			$text .= ' ' . $name . ( is_string( $value ) ? '=' . strlen( $value ) . ':' . $value : '' );
-		}
-
-		return $text;
-	};
-
 	/*
-	 * The open elements, each with a hash of itself and the elements around it, and how
-	 * many of each tag are open. This follows the markup only while each closer closes
-	 * the element opened last, and no tag closes an element on its own or is ignored.
-	 * The lists below have the tags that can do that. Then the open elements are the
-	 * same as in browsers. Otherwise the tree is built.
+	 * The open elements, and how many of each tag are open. This follows the markup
+	 * only while each closer closes the element opened last, and no tag closes an
+	 * element on its own or is ignored. The lists below have the tags that can do that.
+	 * Then the open elements are the same as in browsers. Otherwise the tree is built.
 	 */
 	$stack       = array();
 	$open_tags   = array();
@@ -2433,7 +2350,6 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 				/*
 				 * Like browsers, a FORM opener sets the open form, or is ignored when one is
 				 * already open, and a FORM closer clears it. Inside NOSCRIPT, it is text.
-				 * Forms with the same attributes count as the same form.
 				 */
 				case 'FORM':
 					if ( $in_noscript ) {
@@ -2445,7 +2361,7 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 					} elseif ( $is_closer ) {
 						$in_form = false;
 					} elseif ( false === $in_form ) {
-						$in_form = $describe( $processor );
+						$in_form = true;
 					}
 					break;
 
@@ -2476,7 +2392,7 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 
 			$top = end( $stack );
 			if ( $is_closer ) {
-				if ( false === $top || $top[0] !== $tag ) {
+				if ( $top !== $tag ) {
 					$needs_tree = true;
 				} else {
 					array_pop( $stack );
@@ -2485,22 +2401,23 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 			} elseif (
 				isset( $builds_tree[ $tag ] ) ||
 				( isset( $closes_p[ $tag ] ) && ! empty( $open_tags['P'] ) ) ||
-				( isset( $headings[ $tag ] ) && false !== $top && isset( $headings[ $top[0] ] ) ) ||
-				( 'LI' === $tag && ( false === $top || ! isset( $lists[ $top[0] ] ) ) ) ||
-				( ( 'DD' === $tag || 'DT' === $tag ) && ( false === $top || 'DL' !== $top[0] ) ) ||
+				( isset( $headings[ $tag ] ) && false !== $top && isset( $headings[ $top ] ) ) ||
+				( 'LI' === $tag && ( false === $top || ! isset( $lists[ $top ] ) ) ) ||
+				( ( 'DD' === $tag || 'DT' === $tag ) && ( false === $top || 'DL' !== $top ) ) ||
 				( ( 'A' === $tag || 'BUTTON' === $tag ) && ! empty( $open_tags[ $tag ] ) ) ||
 				( 'FORM' === $tag && false !== $form_before )
 			) {
 				$needs_tree = true;
 			} elseif ( ! WP_HTML_Processor::is_void( $tag ) && ! isset( $atomic[ $tag ] ) ) {
-				$stack[]           = array( $tag, md5( ( false === $top ? '' : $top[1] ) . $describe( $processor ) ) );
+				$stack[]           = $tag;
 				$open_tags[ $tag ] = ( $open_tags[ $tag ] ?? 0 ) + 1;
 			}
 		} elseif ( '#comment' === $type && ! $in_noscript && str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
 			$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
 			if ( isset( $offsets[ $index ] ) ) {
-				$top                         = end( $stack );
-				$plain[ $offsets[ $index ] ] = array( $context_tags, $in_form, false === $top ? '' : $top[1] );
+				// The open FORM and the byte before the place are the same in the tree, so it uses them too.
+				$offset           = $offsets[ $index ];
+				$plain[ $offset ] = array( $context_tags, false === $in_form && ( 0 === $offset || '<' !== $document[ $offset - 1 ] ), count( $stack ) );
 			}
 		}
 	}
@@ -2511,7 +2428,12 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	}
 
 	if ( ! $needs_tree ) {
-		return $plain;
+		$outside = array();
+		foreach ( $plain as $offset => list( $count, $clear, $open ) ) {
+			$outside[ $offset ] = array( $count, $clear && 0 === $open );
+		}
+
+		return $outside;
 	}
 
 	// The tree would have other elements open after the NOSCRIPT than browsers do.
@@ -2524,32 +2446,21 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 		return null;
 	}
 
-	// Hashes of the open elements by depth. Each hash also covers the elements around it.
-	$open    = array();
 	$in_tree = array();
 	while ( $processor->next_token() ) {
-		$type  = $processor->get_token_type();
-		$depth = $processor->get_current_depth();
-
-		if ( '#tag' === $type && ! $processor->is_tag_closer() ) {
-			$open[ $depth ] = md5( ( $open[ $depth - 1 ] ?? '' ) . $describe( $processor ) );
+		if ( '#comment' !== $processor->get_token_type() || ! str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
 			continue;
 		}
 
-		if ( '#comment' !== $type || ! str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
-			continue;
-		}
-
-		$crumbs = array_map( 'strtoupper', $processor->get_breadcrumbs() );
-		if ( array_intersect( array( 'TEMPLATE', 'NOSCRIPT', 'SVG', 'MATH', 'SELECT' ), $crumbs ) ) {
-			continue;
-		}
-
-		// The comment itself is the deepest node here, so the elements around it end one level up.
+		/*
+		 * In a fragment, HTML and BODY are around everything, and the comment itself is
+		 * the last crumb. With no other crumbs, the comment is outside of any element,
+		 * so also not inside an element like TEMPLATE, SVG, or SELECT.
+		 */
 		$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
 		if ( isset( $offsets[ $index ], $plain[ $offsets[ $index ] ] ) ) {
-			$in_tree[ $offsets[ $index ] ]    = $plain[ $offsets[ $index ] ];
-			$in_tree[ $offsets[ $index ] ][2] = $open[ $depth - 1 ] ?? '';
+			list( $count, $clear )         = $plain[ $offsets[ $index ] ];
+			$in_tree[ $offsets[ $index ] ] = array( $count, $clear && 3 === count( $processor->get_breadcrumbs() ) );
 		}
 	}
 
@@ -2569,27 +2480,27 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  * even when the user saving never touched them.
  *
  * This compares the submitted content with content that was already accepted,
- * usually the stored post. Every block that matches a stored block is set aside,
- * and the content filters run again on everything else. Then the stored blocks
- * are put back. Blocks match when they are the same byte for byte, apart from
- * how their delimiters are serialized.
+ * usually the stored post. Every top-level block that matches a top-level block
+ * of the stored post is set aside, and the content filters run again on
+ * everything else. Then the stored blocks are put back. Blocks match when they
+ * are the same byte for byte, apart from how their delimiters are serialized.
+ * Each stored block is used only once, so a block cannot be copied to new places.
  *
- * When a block changed only inside its inner blocks, its own markup is kept
- * too: its delimiters and the HTML around its inner blocks. The inner blocks
- * are then checked one by one.
+ * The rules are strict on purpose, so that a kept block means the same to
+ * browsers as in the stored post:
  *
- * Each stored block is used only once, so a block cannot be copied to new
- * places. Blocks with SVG or MathML are always filtered, because the markup
- * around them can change what they mean.
- *
- * Blocks are kept only in posts made entirely of blocks, where the HTML follows
- * the blocks. The stored and the submitted content must have nothing but
- * whitespace outside of blocks, like HTML from the Classic block, and each block
- * in the stored post must close the elements that it opens, and nothing else.
- * Then the elements around a block come only from the blocks around it. Kept
- * markup must be in plain HTML where it ends up, and start inside the same
- * elements, with the same attributes, and with the same FORM open, or none, as
- * in the stored post. So browsers read it the same way as in the stored post.
+ * - The stored, the submitted, and the saved content must be made entirely of
+ *   blocks, with only whitespace outside of blocks. Otherwise nothing is kept.
+ * - Only whole top-level blocks are kept, never inner blocks, because a parent
+ *   block can change how its inner blocks render.
+ * - In both posts, the block must start and end outside of any element and
+ *   with no FORM open, the way browsers get the page, without block delimiters.
+ *   So no markup around it can change what it does.
+ * - Blocks with SVG or MathML are not kept, nor blocks with attributes that
+ *   point to another element by its ID, like `for` or `form`.
+ * - Blocks with square brackets in their text are not kept, and nothing is kept
+ *   when the saved content has shortcodes, the More tag, or page breaks. Those
+ *   change the content as text when it renders, also across blocks.
  *
  * When anything does not go as expected, the content filtered the usual way
  * is returned.
@@ -2604,6 +2515,8 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  * @return string Post content with unchanged blocks kept. Slashed.
  */
 function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted_content, $post_id ) {
+	global $shortcode_tags;
+
 	// Only content filters that remove markup for less trusted users need this.
 	if (
 		! has_filter( 'content_save_pre', 'wp_filter_post_kses' ) &&
@@ -2637,174 +2550,74 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		return $filtered_content;
 	}
 
-	// Index the complete blocks of the trusted and the submitted content, and their own markup.
-	$trusted   = wp_get_comparable_blocks( $trusted_content );
-	$submitted = wp_get_comparable_blocks( $raw );
-
-	/*
-	 * Keep nothing when there is more than whitespace outside of blocks, for example
-	 * HTML from the Classic block, a block delimiter the block parser reads as HTML,
-	 * or a block without a closer. Blocks are sorted by their start, so a block that
-	 * starts before the end of the last block at the top level is inside it.
-	 */
-	$has_only_blocks = static function ( $document, $blocks ) {
-		$at = 0;
-		foreach ( $blocks as $block ) {
-			if ( $block['start'] < $at ) {
-				continue;
-			}
-
-			if ( '' !== trim( substr( $document, $at, $block['start'] - $at ), " \t\n\r\f" ) ) {
-				return false;
-			}
-			$at = $block['end'];
-		}
-
-		return '' === trim( substr( $document, $at ), " \t\n\r\f" );
-	};
-
-	if ( ! $has_only_blocks( $trusted_content, $trusted ) || ! $has_only_blocks( $raw, $submitted ) ) {
+	$trusted   = wp_get_top_level_blocks( $trusted_content );
+	$submitted = wp_get_top_level_blocks( $raw );
+	if ( null === $trusted || null === $submitted ) {
 		return $filtered_content;
 	}
 
 	/*
-	 * Only markup that starts and ends in plain HTML in the stored post can be kept.
-	 * Markup inside an element like TEMPLATE or TEXTAREA never ran, and markup that
-	 * leaves an element like SVG open changes what the content after it means. Markup
-	 * with SVG or MathML is not kept either, because the markup around it can change
-	 * where these elements end.
+	 * Checks that a block starts and ends outside of any element, in plain HTML, and
+	 * that it has no SVG or MathML. Markup inside an element like TEMPLATE or TEXTAREA
+	 * never runs, and inside an element like MATH, the same markup means something else.
 	 */
-	$is_portable = static function ( $plain, $start, $end ) {
-		return isset( $plain[ $start ], $plain[ $end ] ) && $plain[ $start ][0] === $plain[ $end ][0];
+	$is_outside_of_elements = static function ( $plain, $block ) {
+		$start = $plain[ $block['html_start'] ] ?? null;
+		$end   = $plain[ $block['html_end'] ] ?? null;
+
+		return null !== $start && null !== $end && $start[1] && $end[1] && $start[0] === $end[0];
 	};
 
 	$offsets = array();
-	foreach ( $trusted as $block ) {
-		$offsets[] = $block['start'];
-		$offsets[] = $block['end'];
-		foreach ( $block['parts'] ?? array() as list( $start, $end ) ) {
-			$offsets[] = $start;
-			$offsets[] = $end;
-		}
+	foreach ( $trusted['blocks'] as $block ) {
+		$offsets[] = $block['html_start'];
+		$offsets[] = $block['html_end'];
 	}
 
-	$plain = wp_get_offsets_in_plain_html( $trusted_content, $offsets );
+	$plain = wp_get_offsets_in_plain_html( $trusted['html'], $offsets );
 	if ( null === $plain ) {
 		return $filtered_content;
 	}
 
 	/*
-	 * Keep nothing when the HTML of the stored post doesn't follow its blocks. Each block
-	 * must start and end in plain HTML, inside the same elements and with the same FORM
-	 * open. Otherwise one block could open an element around blocks after it, like a FORM
-	 * opened in one block and closed in another. With only whitespace between them, the
-	 * blocks at the top level are then inside no element and no FORM.
+	 * Attributes that point to another element by its ID. The user saving could add
+	 * an element with the same ID before it, and browsers use the first one.
 	 */
-	foreach ( $trusted as $block ) {
-		$start = $plain[ $block['start'] ] ?? null;
-		$end   = $plain[ $block['end'] ] ?? null;
-		if ( null === $start || null === $end || $start[1] !== $end[1] || $start[2] !== $end[2] ) {
-			return $filtered_content;
-		}
-	}
+	$id_references = array( 'commandfor', 'for', 'form', 'headers', 'interestfor', 'itemref', 'list', 'popovertarget', 'usemap' );
 
-	$whole_matches = array();
-	$parts_matches = array();
-	foreach ( $trusted as $index => $block ) {
-		if ( $is_portable( $plain, $block['start'], $block['end'] ) ) {
-			$whole_matches[ $block['key'] ][] = $index;
+	// Stored blocks that can be kept, by their key.
+	$candidates = array();
+	foreach ( $trusted['blocks'] as $index => $block ) {
+		if ( ! $is_outside_of_elements( $plain, $block ) ) {
+			continue;
 		}
 
-		if ( isset( $block['parts_key'] ) ) {
-			foreach ( $block['parts'] as list( $start, $end ) ) {
-				if ( ! $is_portable( $plain, $start, $end ) ) {
-					continue 2;
+		$html = substr( $trusted['html'], $block['html_start'], $block['html_end'] - $block['html_start'] );
+
+		// A shortcode could start or end at a square bracket in the text, but not inside tags or comments.
+		foreach ( wp_html_split( $html ) as $text ) {
+			if ( '<' !== substr( $text, 0, 1 ) && false !== strpbrk( $text, '[]' ) ) {
+				continue 2;
+			}
+		}
+
+		$processor = new WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag() ) {
+			foreach ( $id_references as $name ) {
+				if ( null !== $processor->get_attribute( $name ) ) {
+					continue 3;
 				}
 			}
-			$parts_matches[ $block['parts_key'] ][] = $index;
 		}
+
+		$candidates[ $block['key'] ][] = $index;
 	}
 
-	/*
-	 * Use each stored block once. A whole block can't be used again, nor can
-	 * anything inside it or around it. The own markup of a block can be used
-	 * once, as long as no block around it was used whole.
-	 */
-	$parents = array();
-	$open    = array();
-	foreach ( $trusted as $index => $block ) {
-		while ( ! empty( $open ) && $trusted[ $open[ count( $open ) - 1 ] ]['end'] <= $block['start'] ) {
-			array_pop( $open );
-		}
-		$parents[ $index ] = empty( $open ) ? null : $open[ count( $open ) - 1 ];
-		$open[]            = $index;
-	}
-
-	// Stored blocks that can't be used whole anymore, and those whose own markup can't be used anymore.
-	$no_whole = array();
-	$no_parts = array();
-
-	/*
-	 * Byte ranges in the submitted content, the trusted markup to put there, where
-	 * that markup starts in the trusted content, and the index of its stored block.
-	 */
+	// Byte ranges of blocks in the submitted content, and the stored block to put there.
 	$replacements = array();
-	$skip_until   = -1;
-
-	// Blocks come before their inner blocks, so the largest unchanged block wins.
-	foreach ( $submitted as $block ) {
-		if ( $block['start'] < $skip_until ) {
-			continue;
-		}
-
-		$index = null;
-
-		// A stored block that can't be used now can't be used later either, so drop it.
-		foreach ( $whole_matches[ $block['key'] ] ?? array() as $position => $candidate ) {
-			unset( $whole_matches[ $block['key'] ][ $position ] );
-			if ( ! isset( $no_whole[ $candidate ] ) ) {
-				$index = $candidate;
-				break;
-			}
-		}
-
-		if ( null !== $index ) {
-			$match          = $trusted[ $index ];
-			$replacements[] = array( $block['start'], $block['end'], substr( $trusted_content, $match['start'], $match['end'] - $match['start'] ), $match['start'], $index );
-			$skip_until     = $block['end'];
-
-			// Stored blocks come before their inner blocks, so the inner blocks follow it.
-			for ( $inner = $index; isset( $trusted[ $inner ] ) && $trusted[ $inner ]['start'] < $match['end']; $inner++ ) {
-				$no_whole[ $inner ] = true;
-				$no_parts[ $inner ] = true;
-			}
-		} elseif ( isset( $block['parts_key'] ) ) {
-			foreach ( $parts_matches[ $block['parts_key'] ] ?? array() as $position => $candidate ) {
-				unset( $parts_matches[ $block['parts_key'] ][ $position ] );
-				if ( ! isset( $no_parts[ $candidate ] ) ) {
-					$index = $candidate;
-					break;
-				}
-			}
-
-			if ( null === $index ) {
-				continue;
-			}
-
-			foreach ( $trusted[ $index ]['parts'] as $i => list( $start, $end ) ) {
-				list( $raw_start, $raw_end ) = $block['parts'][ $i ];
-
-				$replacements[] = array( $raw_start, $raw_end, substr( $trusted_content, $start, $end - $start ), $start, $index );
-			}
-
-			$no_whole[ $index ] = true;
-		} else {
-			continue;
-		}
-
-		// No block around a used block can be used whole. Once one is marked, so are all around it.
-		for ( $parent = $parents[ $index ]; null !== $parent && ! isset( $no_whole[ $parent ] ); $parent = $parents[ $parent ] ) {
-			$no_whole[ $parent ] = true;
+	foreach ( $submitted['blocks'] as $block ) {
+		if ( ! empty( $candidates[ $block['key'] ] ) ) {
+			$replacements[] = array( $block['start'], $block['end'], $trusted['blocks'][ array_shift( $candidates[ $block['key'] ] ) ] );
 		}
 	}
 
@@ -2812,110 +2625,97 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		return $filtered_content;
 	}
 
-	usort(
-		$replacements,
-		static function ( $a, $b ) {
-			return $a[0] <=> $b[0];
-		}
-	);
-
 	$nonce = bin2hex( random_bytes( 8 ) );
 	if ( str_contains( $raw, $nonce ) ) {
 		return $filtered_content;
 	}
-	$namespace = "wp-unchanged-{$nonce}";
 
-	/*
-	 * Markup that fails a check below is filtered like new markup instead, together
-	 * with the rest of its block's own markup, and the checks run once more. This is
-	 * for blocks that moved, for example out of a Group. When a check fails again,
-	 * the whole content is filtered.
-	 */
-	for ( $round = 1; $round <= 2 && ! empty( $replacements ); $round++ ) {
-		$kept     = array();
-		$template = '';
-		$was_at   = 0;
-		foreach ( $replacements as list( $start, $end, $markup, $from, $block_index ) ) {
-			$placeholder          = "<!-- wp:{$namespace}/b" . count( $kept ) . ' /-->';
-			$kept[ $placeholder ] = array( $markup, $from, $block_index );
+	$kept     = array();
+	$template = '';
+	$was_at   = 0;
+	foreach ( $replacements as list( $start, $end, $match ) ) {
+		$placeholder          = "<!-- wp:wp-unchanged-{$nonce}/b" . count( $kept ) . ' /-->';
+		$kept[ $placeholder ] = substr( $trusted_content, $match['start'], $match['end'] - $match['start'] );
 
-			$template .= substr( $raw, $was_at, $start - $was_at ) . $placeholder;
-			$was_at    = $end;
-		}
-		$template .= substr( $raw, $was_at );
+		$template .= substr( $raw, $was_at, $start - $was_at ) . $placeholder;
+		$was_at    = $end;
+	}
+	$template .= substr( $raw, $was_at );
 
-		// Run the same save filters on everything except the kept markup.
-		$filtered_template = wp_unslash( sanitize_post_field( 'post_content', wp_slash( $template ), $post_id, 'db' ) );
+	// Run the same save filters on everything except the kept blocks.
+	$filtered_template = wp_unslash( sanitize_post_field( 'post_content', wp_slash( $template ), $post_id, 'db' ) );
 
-		// Put the kept markup back. Each placeholder must come through exactly once.
-		$positions = array();
-		foreach ( $kept as $placeholder => $piece ) {
-			$at = strpos( $filtered_template, $placeholder );
-			if ( false === $at || false !== strpos( $filtered_template, $placeholder, $at + 1 ) ) {
-				return $filtered_content;
-			}
-			$positions[ $at ] = $placeholder;
-		}
-		ksort( $positions );
-
-		$content = '';
-		$ranges  = array();
-		$was_at  = 0;
-		foreach ( $positions as $at => $placeholder ) {
-			list( $markup, $from, $block_index ) = $kept[ $placeholder ];
-
-			$content .= substr( $filtered_template, $was_at, $at - $was_at );
-			$ranges[] = array( strlen( $content ), strlen( $content ) + strlen( $markup ), $from, $block_index );
-			$content .= $markup;
-			$was_at   = $at + strlen( $placeholder );
-		}
-		$content .= substr( $filtered_template, $was_at );
-
-		/*
-		 * The kept markup must also be in plain HTML where it ended up. Inside an attribute
-		 * value or an element like TEXTAREA it would be read as text, and inside an element
-		 * like MATH it would be read as other markup. It must also start with the same FORM
-		 * open, or none. Otherwise a FORM that browsers ignored could open, or a button could
-		 * submit a different form. And it must start inside the same elements, with the same
-		 * attributes. Otherwise a FIELDSET that is no longer disabled could enable a field.
-		 */
-		$offsets = array();
-		foreach ( $ranges as list( $start, $end ) ) {
-			$offsets[] = $start;
-			$offsets[] = $end;
-		}
-
-		$plain_saved = wp_get_offsets_in_plain_html( $content, $offsets );
-		if ( null === $plain_saved ) {
+	// Put the kept blocks back. Each placeholder must come through exactly once.
+	$positions = array();
+	foreach ( $kept as $placeholder => $markup ) {
+		$at = strpos( $filtered_template, $placeholder );
+		if ( false === $at || false !== strpos( $filtered_template, $placeholder, $at + 1 ) ) {
 			return $filtered_content;
 		}
+		$positions[ $at ] = $placeholder;
+	}
+	ksort( $positions );
 
-		$failed = array();
-		foreach ( $ranges as list( $start, $end, $from, $block_index ) ) {
-			if (
-				! $is_portable( $plain_saved, $start, $end ) ||
-				null === $plain[ $from ][1] ||
-				$plain[ $from ][1] !== $plain_saved[ $start ][1] ||
-				$plain[ $from ][2] !== $plain_saved[ $start ][2]
-			) {
-				$failed[ $block_index ] = true;
-			}
-		}
+	$content = '';
+	$ranges  = array();
+	$was_at  = 0;
+	foreach ( $positions as $at => $placeholder ) {
+		$content .= substr( $filtered_template, $was_at, $at - $was_at );
+		$ranges[] = array( strlen( $content ), strlen( $content ) + strlen( $kept[ $placeholder ] ) );
+		$content .= $kept[ $placeholder ];
+		$was_at   = $at + strlen( $placeholder );
+	}
+	$content .= substr( $filtered_template, $was_at );
 
-		if ( empty( $failed ) ) {
-			return wp_slash( $content );
-		}
-
-		$left = array();
-		foreach ( $replacements as $replacement ) {
-			if ( ! isset( $failed[ $replacement[4] ] ) ) {
-				$left[] = $replacement;
-			}
-		}
-		$replacements = $left;
+	/*
+	 * Shortcodes, the More tag, and page breaks change the content as text when it
+	 * renders, without regard to blocks and HTML. So they could change a kept block.
+	 */
+	if ( str_contains( $content, '<!--more' ) || str_contains( $content, '<!--nextpage-->' ) ) {
+		return $filtered_content;
 	}
 
-	return $filtered_content;
+	// The same check that do_shortcode() makes before it looks for shortcodes.
+	if ( str_contains( $content, '[' ) && ! empty( $shortcode_tags ) && is_array( $shortcode_tags ) ) {
+		preg_match_all( '@\[([^<>&/\[\]\x00-\x20=]++)@', $content, $names );
+		if ( array_intersect( array_keys( $shortcode_tags ), $names[1] ) ) {
+			return $filtered_content;
+		}
+	}
+
+	// The saved content must be made of blocks too, and each kept block must be a top-level block there.
+	$saved = wp_get_top_level_blocks( $content );
+	if ( null === $saved ) {
+		return $filtered_content;
+	}
+
+	$saved_blocks = array();
+	foreach ( $saved['blocks'] as $block ) {
+		$saved_blocks[ $block['start'] ] = $block;
+	}
+
+	$offsets = array();
+	foreach ( $ranges as list( $start, $end ) ) {
+		if ( ! isset( $saved_blocks[ $start ] ) || $saved_blocks[ $start ]['end'] !== $end ) {
+			return $filtered_content;
+		}
+		$offsets[] = $saved_blocks[ $start ]['html_start'];
+		$offsets[] = $saved_blocks[ $start ]['html_end'];
+	}
+
+	// The kept blocks must also start and end outside of any element where they ended up.
+	$plain_saved = wp_get_offsets_in_plain_html( $saved['html'], $offsets );
+	if ( null === $plain_saved ) {
+		return $filtered_content;
+	}
+
+	foreach ( $ranges as list( $start ) ) {
+		if ( ! $is_outside_of_elements( $plain_saved, $saved_blocks[ $start ] ) ) {
+			return $filtered_content;
+		}
+	}
+
+	return wp_slash( $content );
 }
 
 /**

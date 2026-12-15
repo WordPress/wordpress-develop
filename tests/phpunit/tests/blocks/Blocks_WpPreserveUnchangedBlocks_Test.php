@@ -17,7 +17,7 @@
  * @ticket 67035
  *
  * @covers ::wp_preserve_unchanged_blocks
- * @covers ::wp_get_comparable_blocks
+ * @covers ::wp_get_top_level_blocks
  * @covers ::wp_normalize_block_delimiter
  * @covers ::wp_get_offsets_in_plain_html
  */
@@ -210,19 +210,22 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$first  = '<!-- wp:paragraph {"style":{"css":"color: red;"}} --><p>First</p><!-- /wp:paragraph -->';
 		$second = '<!-- wp:paragraph {"style":{"css":"color: blue;"}} --><p>Second</p><!-- /wp:paragraph -->';
 		$embed  = self::PARAGRAPH . "\n\n" . '<!-- wp:html --><object width="640" height="385"><param name="movie" value="https://www.youtube.com/v/example"></param><param name="allowFullScreen" value="true"></param><embed src="https://www.youtube.com/v/example" type="application/x-shockwave-flash" allowfullscreen="true" width="640" height="385"></embed></object><!-- /wp:html -->';
-		$group  = '<!-- wp:group {"style":{"css":"color: blue; \u0026 p { color: red; }"},"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
 		$form   = '<!-- wp:acme/form --><form action="https://example.com/subscribe"><!-- wp:html --><input type="email" name="email"><!-- /wp:html -->' . self::PARAGRAPH . '</form><!-- /wp:acme/form -->';
-		$note   = '<!-- wp:acme/box --><div class="note">' . self::HTML_BLOCK . self::PARAGRAPH . '</div><!-- /wp:acme/box -->';
+		$group  = '<!-- wp:group --><div class="wp-block-group">' . self::HTML_BLOCK . '</div><!-- /wp:group -->';
+		$table  = '<!-- wp:html --><table><tr><td>Cell</td></tr></table><!-- /wp:html -->';
+		$links  = '<!-- wp:html --><div data-config="[1, 2]"></div><!--[if IE]><p>Old browser</p><![endif]--><script>console.log("approved");</script><!-- /wp:html -->';
 
 		return array(
 			'moved block'                                  => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::PARAGRAPH_EDITED . "\n\n" . self::HTML_BLOCK ),
 			'reordered blocks with custom CSS'             => array( $first . "\n\n" . $second, $second . "\n\n" . $first ),
 			'block with custom CSS after another is deleted' => array( $first . "\n\n" . $second, $second ),
 			'content saved again without changes (#13894)' => array( $embed, $embed ),
-			'Group CSS when its inner block is edited'     => array( $group, str_replace( '<p>Hello</p>', '<p>Hello <em>world</em></p>', $group ) ),
-			'own STYLE of a layout block when its inner block is edited' => array( self::LAYOUT_BLOCK, str_replace( '>Column<', '>Column, edited<', self::LAYOUT_BLOCK ) ),
-			'field in a form around its block'             => array( $form, str_replace( self::PARAGRAPH, self::PARAGRAPH_EDITED, $form ) ),
-			'block inside HTML of its parent block'        => array( $note, str_replace( self::PARAGRAPH, self::PARAGRAPH_EDITED, $note ) ),
+			'whole block with a FORM around its inner blocks' => array( $form . "\n\n" . self::PARAGRAPH, $form . "\n\n" . self::PARAGRAPH_EDITED ),
+			'block at the top level when a Group with the same block is deleted' => array( $group . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ),
+			'block before a block that leaves a TEXTAREA open' => array( self::HTML_BLOCK . "\n\n<!-- wp:html --><textarea><!-- /wp:html -->", self::HTML_BLOCK ),
+			'block with square brackets only in tags and comments' => array( $links . "\n\n" . self::PARAGRAPH, $links . "\n\n" . self::PARAGRAPH_EDITED ),
+			'block in a post with a TABLE'                 => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH . "\n\n" . $table, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED . "\n\n" . $table ),
+			'square brackets that are not a shortcode'     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . '<!-- wp:paragraph --><p>See [1]</p><!-- /wp:paragraph -->' ),
 		);
 	}
 
@@ -248,33 +251,33 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	public static function data_should_filter_changed_markup() {
 		$text_block = '<!-- wp:paragraph --><p>x" onmouseover="alert(1)</p><!-- /wp:paragraph -->';
 		$unclosed   = '<!-- wp:html --><script>console.log("unclosed");<!-- /wp:html -->';
-		$wrapper    = '<!-- wp:acme/wrapper --><div><script>var template = "' . self::PARAGRAPH . '";</script></div><!-- /wp:acme/wrapper -->';
+		$group      = '<!-- wp:group --><div class="wp-block-group">' . self::HTML_BLOCK . self::PARAGRAPH . '</div><!-- /wp:group -->';
 
 		return array(
-			'changed block'                           => array(
+			'changed block'                            => array(
 				self::HTML_BLOCK . "\n\n" . self::PARAGRAPH,
 				'<!-- wp:html --><script>console.log("changed");</script><!-- /wp:html -->' . "\n\n" . self::PARAGRAPH,
 				'<script>',
 			),
-			'new block'                               => array( self::PARAGRAPH, self::PARAGRAPH . "\n\n" . self::HTML_BLOCK, '<script>' ),
-			'freeform HTML between blocks'            => array(
+			'new block'                                => array( self::PARAGRAPH, self::PARAGRAPH . "\n\n" . self::HTML_BLOCK, '<script>' ),
+			'freeform HTML between blocks'             => array(
 				'<script>console.log("freeform");</script>' . "\n\n" . self::PARAGRAPH,
 				'<script>console.log("freeform");</script>' . "\n\n" . self::PARAGRAPH_EDITED,
 				'<script>',
 			),
-			'content without blocks'                  => array(
+			'content without blocks'                   => array(
 				'<p>Hello</p><script>console.log("classic");</script>',
 				'<p>Hello there</p><script>console.log("classic");</script>',
 				'<script>',
 			),
-			'form fields in a Classic block (#48865)' => array(
+			'form fields in a Classic block (#48865)'  => array(
 				'<form action="https://example.com/subscribe" method="post"><input type="email" name="email"></form>' . "\n\n" . self::PARAGRAPH,
 				'<form action="https://example.com/subscribe" method="post"><input type="email" name="email"></form>' . "\n\n" . self::PARAGRAPH_EDITED,
 				'<input',
 			),
-			'custom CSS on a changed block'           => array( self::CSS_PARAGRAPH, str_replace( 'Styled', 'Restyled', self::CSS_PARAGRAPH ), '"css"' ),
-			'custom CSS pasted from another post'     => array( self::PARAGRAPH, self::PARAGRAPH . "\n\n" . self::CSS_PARAGRAPH, '"css"' ),
-			'custom CSS moved to another block'       => array(
+			'custom CSS on a changed block'            => array( self::CSS_PARAGRAPH, str_replace( 'Styled', 'Restyled', self::CSS_PARAGRAPH ), '"css"' ),
+			'custom CSS pasted from another post'      => array( self::PARAGRAPH, self::PARAGRAPH . "\n\n" . self::CSS_PARAGRAPH, '"css"' ),
+			'custom CSS moved to another block'        => array(
 				self::CSS_PARAGRAPH . "\n\n" . self::PARAGRAPH,
 				'<!-- wp:paragraph --><p>Styled</p><!-- /wp:paragraph -->' . "\n\n" . '<!-- wp:paragraph {"style":{"css":"color: red;"}} --><p>Hello</p><!-- /wp:paragraph -->',
 				'"css"',
@@ -284,40 +287,41 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 				'<!-- wp:paragraph {"style":{"css":"color: red; \u0026 a { color: blue; }"}} --><p>Styled</p><!-- /wp:paragraph -->',
 				'"css"',
 			),
-			'Group whose own HTML changed'            => array(
+			'Group whose own HTML changed'             => array(
 				self::CSS_GROUP,
 				str_replace( array( 'class="wp-block-group"', '<p>Hello</p>' ), array( 'class="wp-block-group is-new"', '<p>Hello there</p>' ), self::CSS_GROUP ),
 				'"css"',
 			),
-			'Group whose attributes changed'          => array(
+			'Group whose attributes changed'           => array(
 				self::CSS_GROUP,
 				str_replace( array( 'color: blue;', '<p>Hello</p>' ), array( 'color: green;', '<p>Hello there</p>' ), self::CSS_GROUP ),
 				'"css"',
 			),
-			'unchanged block with an unclosed SCRIPT' => array(
+			'unchanged block with an unclosed SCRIPT'  => array(
 				$unclosed . "\n\n" . self::PARAGRAPH,
 				$unclosed . "\n\n" . '<!-- wp:paragraph --><p>alert(1)</p><!-- /wp:paragraph -->',
 				'<script>',
 			),
-			'own markup of a parent that ends inside a SCRIPT' => array(
-				$wrapper,
-				str_replace( self::PARAGRAPH, '<!-- wp:paragraph --><p>"; alert(1); "</p><!-- /wp:paragraph -->', $wrapper ),
-				'<script>',
+			'Group whose inner block is edited'        => array(
+				self::CSS_GROUP,
+				str_replace( '<p>Hello</p>', '<p>Hello <em>world</em></p>', self::CSS_GROUP ),
+				'"css"',
 			),
+			'own STYLE of a layout block whose inner block is edited' => array(
+				self::LAYOUT_BLOCK,
+				str_replace( '>Column<', '>Column, edited<', self::LAYOUT_BLOCK ),
+				'<style>',
+			),
+			'unchanged inner block of an edited Group' => array( $group, str_replace( self::PARAGRAPH, self::PARAGRAPH_EDITED, $group ), '<script>' ),
 			'unchanged block moved into an attribute value' => array(
 				$text_block,
 				'<!-- wp:paragraph --><p><a href="https://example.com" title="' . $text_block . '">link</a></p><!-- /wp:paragraph -->',
 				'onmouseover',
 			),
-			'unchanged block moved into a TEXTAREA'   => array(
+			'unchanged block moved into a TEXTAREA'    => array(
 				self::HTML_BLOCK,
 				'<!-- wp:paragraph --><p><textarea>' . self::HTML_BLOCK . '</textarea></p><!-- /wp:paragraph -->',
 				'<script>',
-			),
-			'Group whose inner block ends inside an attribute value' => array(
-				self::CSS_GROUP,
-				str_replace( '<p>Hello</p>', '<p>Hello <a href="https://example.com" title="</p>', self::CSS_GROUP ),
-				'"css"',
 			),
 		);
 	}
@@ -343,21 +347,17 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	 * @return array[]
 	 */
 	public static function data_should_keep_stored_markup_only_once() {
-		$first  = str_replace( '<p>Hello</p>', '<p>First</p>', self::CSS_GROUP );
-		$second = str_replace( '<p>Hello</p>', '<p>Second</p>', self::CSS_GROUP );
-		$group  = '<!-- wp:group --><div class="wp-block-group">' . self::CSS_PARAGRAPH . '</div><!-- /wp:group -->';
+		$group = '<!-- wp:group --><div class="wp-block-group">' . self::CSS_PARAGRAPH . '</div><!-- /wp:group -->';
 
 		// Another block with the same element around the inner block.
 		$box = '<!-- wp:acme/box --><div class="wp-block-group">' . self::CSS_PARAGRAPH . '</div><!-- /wp:acme/box -->';
 
 		return array(
-			'Custom HTML block'                     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<script>' ),
-			'block with custom CSS'                 => array( self::CSS_PARAGRAPH, self::CSS_PARAGRAPH . "\n\n" . self::CSS_PARAGRAPH, '"css"' ),
-			'parent with edited inner blocks'       => array( self::CSS_GROUP, $first . "\n\n" . $second, '"css"' ),
-			'parent kept in parts, then kept whole' => array( self::CSS_GROUP, $first . "\n\n" . self::CSS_GROUP, '"css"' ),
-			'parent kept whole, then kept in parts' => array( self::CSS_GROUP, self::CSS_GROUP . "\n\n" . $first, '"css"' ),
-			'inner block of a parent kept whole'    => array( $group, $group . "\n\n" . $box, '"css"' ),
-			'parent of an inner block kept whole'   => array( $group, $box . "\n\n" . $group, '"css"' ),
+			'Custom HTML block'                   => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<script>' ),
+			'block with custom CSS'               => array( self::CSS_PARAGRAPH, self::CSS_PARAGRAPH . "\n\n" . self::CSS_PARAGRAPH, '"css"' ),
+			'Group'                               => array( self::CSS_GROUP, self::CSS_GROUP . "\n\n" . self::CSS_GROUP, '"css"' ),
+			'inner block of a parent kept whole'  => array( $group, $group . "\n\n" . $box, '"css"' ),
+			'parent of an inner block kept whole' => array( $group, $box . "\n\n" . $group, '"css"' ),
 		);
 	}
 
@@ -388,25 +388,6 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'iframe (#43338)'     => array( '<!-- wp:html --><iframe src="https://www.meetup.com/example/events/embed" width="600" height="400"></iframe><!-- /wp:html -->' ),
 			'custom CSS (#65603)' => array( '<!-- wp:paragraph {"style":{"css":"letter-spacing: 0.1em;"}} --><p>Styled</p><!-- /wp:paragraph -->' ),
 		);
-	}
-
-	public function test_should_keep_unchanged_inner_block_when_parent_changes() {
-		$saved = $this->save_over(
-			'<!-- wp:group --><div class="wp-block-group">' . self::HTML_BLOCK . self::PARAGRAPH . '</div><!-- /wp:group -->',
-			'<!-- wp:group --><div class="wp-block-group" onclick="alert(1)">' . self::HTML_BLOCK . self::PARAGRAPH_EDITED . '</div><!-- /wp:group -->'
-		);
-
-		$this->assertStringContainsString( self::HTML_BLOCK, $saved, 'The unchanged inner block should be kept.' );
-		$this->assertStringContainsString( self::PARAGRAPH_EDITED, $saved, 'The edited inner block should be saved.' );
-		$this->assertStringNotContainsString( 'onclick', $saved, 'The changed parent block should be filtered.' );
-	}
-
-	public function test_should_filter_new_inner_block_of_kept_parent() {
-		$new_html = '<!-- wp:html --><script>console.log("new");</script><!-- /wp:html -->';
-		$saved    = $this->save_over( self::CSS_GROUP, str_replace( self::PARAGRAPH, $new_html, self::CSS_GROUP ) );
-
-		$this->assertStringContainsString( '"css"', $saved, 'The unchanged parent markup should be kept.' );
-		$this->assertStringNotContainsString( '<script>', $saved, 'The new inner block should be filtered.' );
 	}
 
 	/**
@@ -543,6 +524,7 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'inside NOSCRIPT that ends late'          => array( '<div><noscript></div>', '</noscript>' ),
 			// Browsers end NOSCRIPT inside the attribute, so the TEXTAREA is real.
 			'after a NOSCRIPT closer in an attribute' => array( '<noscript><p title="</noscript><textarea>"></noscript>', '</textarea>' ),
+			'after a NOSCRIPT closer in an attribute, with the TEXTAREA left open' => array( '<noscript><p title="</noscript><textarea>"></noscript>', '' ),
 		);
 	}
 
@@ -559,38 +541,17 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Inside MathML, a STYLE element holds markup instead of CSS. So a block
-	 * must not be kept where the user saving put it inside MathML.
-	 */
-	public function test_should_filter_unchanged_block_moved_into_mathml() {
-		$style = '<!-- wp:html --><style>p::after { content: "<img src=x onerror=alert(1)>"; }</style><!-- /wp:html -->';
-
-		$this->assertNotContains( 'IMG', $this->get_tags( $this->save_over( $style, "<!-- wp:acme/box --><math>{$style}</math><!-- /wp:acme/box -->" ) ) );
-	}
-
-	/**
-	 * A closer like DD can end MathML early when the user saving puts the block
-	 * inside a DD element. Then the CDATA section is not text anymore.
-	 */
-	public function test_should_filter_unchanged_block_with_mathml() {
-		$math = '<!-- wp:html --><math></dd><![CDATA[><img src=x onerror=alert(1)>]]></math><!-- /wp:html -->';
-
-		$this->assertNotContains( 'IMG', $this->get_tags( $this->save_over( $math, "<!-- wp:acme/box --><dl><dd>{$math}</dd></dl><!-- /wp:acme/box -->" ) ) );
-	}
-
-	/**
-	 * Browsers ignore a FORM inside another FORM, and a button outside of a FORM
-	 * submits nothing. So a block must not be kept where it starts with another
-	 * FORM open, or none, than in the stored post.
+	 * Markup around SVG and MathML can change where these elements end, and then
+	 * what the markup inside them means. So blocks with SVG or MathML are not kept.
 	 *
-	 * @dataProvider data_should_filter_unchanged_block_with_another_form_open
+	 * @dataProvider data_should_filter_block_with_svg_or_mathml
 	 *
-	 * @param string $stored  Content saved by the trusted user.
-	 * @param string $updated Content saved by the Author.
-	 * @param string $removed Markup that the save filters should remove.
+	 * @param string $markup SVG or MathML markup.
 	 */
-	public function test_should_filter_unchanged_block_with_another_form_open( $stored, $updated, $removed ) {
-		$this->assertStringNotContainsString( $removed, $this->save_over( $stored, $updated ) );
+	public function test_should_filter_block_with_svg_or_mathml( $markup ) {
+		$block = "<!-- wp:html -->{$markup}<script>console.log(\"approved\");</script><!-- /wp:html -->";
+
+		$this->assertStringNotContainsString( '<script>', $this->save_over( $block . "\n\n" . self::PARAGRAPH, $block . "\n\n" . self::PARAGRAPH_EDITED ) );
 	}
 
 	/**
@@ -598,51 +559,27 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public static function data_should_filter_unchanged_block_with_another_form_open() {
-		$field  = '<!-- wp:html --><input type="password" name="pwd"><!-- /wp:html -->';
-		$nested = '<!-- wp:html --><form onsubmit="alert(1)"><button>Go</button><!-- /wp:html -->';
-		$button = '<!-- wp:html --><p><button formaction="javascript:alert(1)">Go</button></p><!-- /wp:html -->';
-
-		// A block with a FORM around its inner blocks.
-		$form = static function ( $inner, $action = 'a' ) {
-			return '<!-- wp:acme/form --><form action="https://example.com/' . $action . '">' . $inner . '</form><!-- /wp:acme/form -->';
-		};
-
-		// A field after the DIV belongs to the form, even though the form is closed with the DIV.
-		$form_in_div = static function ( $inner, $action = 'a' ) {
-			return '<!-- wp:acme/form --><div><form action="https://example.com/' . $action . '"></div>' . $inner . '</form><!-- /wp:acme/form -->';
-		};
-
-		// Browsers ignore the second FORM, because the first one is still open.
-		$ignored = '<!-- wp:acme/form --><div><form action="https://example.com/a"></div><div><form action="https://example.com/b"></div>' . $field . self::PARAGRAPH . '</form><!-- /wp:acme/form -->';
-
-		// A FORM closer inside TEMPLATE doesn't close the open FORM, so browsers also ignore a FORM after it.
-		$in_template = '<!-- wp:acme/form --><div><form action="https://example.com/a"><template></form></template></div>%s</form><!-- /wp:acme/form -->';
-		$after       = '<!-- wp:acme/form --><div><form action="https://example.com/a"><template></form></template></div><div><form action="https://example.com/b"></div>%s</form><!-- /wp:acme/form -->';
-
+	public static function data_should_filter_block_with_svg_or_mathml() {
 		return array(
-			'FORM that was inside another FORM' => array( $form( $nested . self::PARAGRAPH ), $nested . "\n\n" . $form( self::PARAGRAPH ), 'onsubmit' ),
-			'button moved into a FORM'          => array( $form( self::PARAGRAPH ) . $button, $form( $button . self::PARAGRAPH ), 'formaction' ),
-			'field moved to another FORM'       => array( $form( $field . self::PARAGRAPH ) . $form( self::PARAGRAPH, 'b' ), $form( self::PARAGRAPH ) . $form( $field . self::PARAGRAPH, 'b' ), '<input' ),
-			'field moved to another FORM that is not around it' => array( $form_in_div( $field . self::PARAGRAPH ) . $form_in_div( self::PARAGRAPH, 'b' ), $form_in_div( self::PARAGRAPH ) . $form_in_div( $field . self::PARAGRAPH, 'b' ), '<input' ),
-			'field moved to a FORM like one that browsers ignored' => array( $ignored . $form_in_div( self::PARAGRAPH, 'b' ), str_replace( $field, '', $ignored ) . $form_in_div( $field . self::PARAGRAPH, 'b' ), '<input' ),
-			'field where it is not known which FORM is open' => array( sprintf( $in_template, $field . self::PARAGRAPH ), sprintf( $in_template, $field . self::PARAGRAPH_EDITED ), '<input' ),
-			'FORM where it is not known which FORM is open' => array( sprintf( $in_template, $nested . self::PARAGRAPH ), sprintf( $in_template, $nested . self::PARAGRAPH_EDITED ), 'onsubmit' ),
-			'field moved to a FORM like one that browsers ignored after TEMPLATE' => array( sprintf( $after, $field . self::PARAGRAPH ) . $form_in_div( self::PARAGRAPH, 'b' ), sprintf( $after, self::PARAGRAPH ) . $form_in_div( $field . self::PARAGRAPH, 'b' ), '<input' ),
+			'SVG'    => array( '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"></circle></svg>' ),
+			'MathML' => array( '<math><mi>x</mi></math>' ),
 		);
 	}
 
 	/**
-	 * Elements around a block can change what it does. A field inside a disabled
-	 * FIELDSET, a closed DETAILS, or a hidden element can't take the focus.
+	 * A block is kept only where it starts and ends outside of any element in the
+	 * stored post. Then the markup around it can't change what it does, like a
+	 * disabled FIELDSET that disables its fields, or a FORM that its fields belong to.
 	 *
-	 * @dataProvider data_should_filter_unchanged_block_inside_changed_elements
+	 * @dataProvider data_should_filter_block_that_starts_inside_an_element_in_stored_post
 	 *
-	 * @param string $stored  Content saved by the trusted user.
-	 * @param string $updated Content saved by the Author.
+	 * @param string $stored Content saved by the trusted user.
 	 */
-	public function test_should_filter_unchanged_block_inside_changed_elements( $stored, $updated ) {
-		$this->assertStringNotContainsString( 'onfocus', $this->save_over( $stored, $updated ) );
+	public function test_should_filter_block_that_starts_inside_an_element_in_stored_post( $stored ) {
+		$stored .= "\n\n" . self::PARAGRAPH;
+		$saved   = $this->save_over( $stored, str_replace( self::PARAGRAPH, self::PARAGRAPH_EDITED, $stored ) );
+
+		$this->assertStringNotContainsString( '<script>', $saved );
 	}
 
 	/**
@@ -650,46 +587,63 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public static function data_should_filter_unchanged_block_inside_changed_elements() {
-		$field = '<!-- wp:html --><input autofocus onfocus="alert(1)"><!-- /wp:html -->';
-		$group = '<!-- wp:group --><div class="wp-block-group" style="display:none">' . $field . '</div><!-- /wp:group -->';
-
-		// The Author changes the block, so the save filters remove what the Author can't add.
-		$named = static function ( $content ) {
-			return str_replace( '<!-- wp:acme/box -->', '<!-- wp:acme/box {"metadata":{"name":"Box"}} -->', $content );
+	public static function data_should_filter_block_that_starts_inside_an_element_in_stored_post() {
+		$around = static function ( $before, $after ) {
+			return "<!-- wp:html -->{$before}<!-- /wp:html -->\n\n" . self::HTML_BLOCK . "\n\n<!-- wp:html -->{$after}<!-- /wp:html -->";
 		};
 
-		$fieldset   = '<!-- wp:acme/box --><fieldset disabled>' . $field . self::PARAGRAPH . '</fieldset><!-- /wp:acme/box -->';
-		$details    = '<!-- wp:acme/box --><details><summary>More</summary>' . $field . '</details><!-- /wp:acme/box -->';
-		$two_levels = '<!-- wp:acme/box --><fieldset disabled><!-- wp:group --><div class="wp-block-group">' . $field . self::PARAGRAPH . '</div><!-- /wp:group --></fieldset><!-- /wp:acme/box -->';
-
 		$data = array(
-			'FIELDSET that is no longer disabled' => array( $fieldset, $named( $fieldset ) ),
-			'DETAILS that the Author opened'      => array( $details, str_replace( '<details>', '<details open>', $details ) ),
-			'Group that the Author showed'        => array( $group, str_replace( 'display:none', 'display:block', $group ) ),
-			'FIELDSET two blocks up that is no longer disabled' => array( $two_levels, $named( str_replace( self::PARAGRAPH, self::PARAGRAPH_EDITED, $two_levels ) ) ),
+			'block inside HTML outside of blocks'          => array( '<div class="note">' . "\n\n" . self::HTML_BLOCK . "\n\n" . '</div>' ),
+			'block inside an element another block opens'  => array( $around( '<div class="note">', '</div>' ) ),
+			'block inside a FORM another block opens'      => array( $around( '<form action="https://example.com/a">', '</form>' ) ),
+			// A FORM stays open after the DIV closes it, so the fields after it still belong to the form.
+			'block after a FORM that stays open'           => array( $around( '<div><form action="https://example.com/a"></div>', '</form>' ) ),
+			'block inside a disabled FIELDSET'             => array( $around( '<fieldset disabled>', '</fieldset>' ) ),
+			// A FORM closer inside TEMPLATE doesn't close the open FORM.
+			'block after a FORM closer inside TEMPLATE'    => array( $around( '<div><form action="https://example.com/a"><template></form></template></div>', '</form>' ) ),
+			// Browsers read the DIV as text, but the HTML Processor reads it as markup that closes the paragraph.
+			'paragraph that only seems closed in NOSCRIPT' => array( $around( '<p hidden><noscript><div></div></noscript>', '</p>' ) ),
+			'block right after a lone <'                   => array( '<!-- wp:html -->1 <<!-- /wp:html -->' . self::HTML_BLOCK ),
+			'block that ends with a lone <'                => array( '<!-- wp:html --><script>console.log("approved");</script><<!-- /wp:html -->' ),
 		);
 
 		// A TABLE needs the HTML tree, which finds the open elements another way.
-		$table = "\n\n" . '<!-- wp:html --><table><tr><td>Cell</td></tr></table><!-- /wp:html -->';
-		foreach ( $data as $name => list( $stored, $updated ) ) {
-			$data[ "{$name}, in a post with a TABLE" ] = array( $stored . $table, $updated . $table );
+		$table = '<!-- wp:html --><table><tr><td>Cell</td></tr></table><!-- /wp:html -->';
+		foreach ( $data as $name => list( $stored ) ) {
+			$data[ "{$name}, in a post with a TABLE" ] = array( $table . "\n\n" . $stored );
 		}
 
 		return $data;
 	}
 
 	/**
-	 * Some tags close elements on their own, so new markup can close an element
-	 * that was around an unchanged block in the stored post.
+	 * A block is kept only where it starts and ends outside of any element after
+	 * the save too. Otherwise markup that never ran in the stored post could run.
 	 *
-	 * @dataProvider data_should_filter_unchanged_block_when_element_around_it_closes
+	 * @dataProvider data_should_filter_block_that_ends_up_inside_an_element
 	 *
-	 * @param string $stored  Content saved by the trusted user.
-	 * @param string $updated Content saved by the Author.
+	 * @param string $before HTML that the Author puts in a block before the unchanged block.
+	 * @param string $after  HTML that the Author puts in a block after the unchanged block.
+	 * @param string $last   Block that the Author edits or adds at the end.
 	 */
-	public function test_should_filter_unchanged_block_when_element_around_it_closes( $stored, $updated ) {
-		$this->assertStringNotContainsString( 'onfocus', $this->save_over( $stored, $updated ) );
+	public function test_should_filter_block_that_ends_up_inside_an_element( $before, $after, $last ) {
+		// Authors can't add a FORM by default, but a site can allow it.
+		add_filter(
+			'wp_kses_allowed_html',
+			static function ( $tags, $context ) {
+				if ( 'post' === $context ) {
+					$tags['form'] = array( 'action' => true );
+				}
+				return $tags;
+			},
+			10,
+			2
+		);
+
+		$stored  = self::HTML_BLOCK . "\n\n" . self::PARAGRAPH;
+		$updated = "<!-- wp:html -->{$before}<!-- /wp:html -->\n\n" . self::HTML_BLOCK . "\n\n<!-- wp:html -->{$after}<!-- /wp:html -->\n\n" . $last;
+
+		$this->assertStringNotContainsString( '<script>', $this->save_over( $stored, $updated ) );
 	}
 
 	/**
@@ -697,29 +651,129 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public static function data_should_filter_unchanged_block_when_element_around_it_closes() {
-		$field  = '<!-- wp:html --><input autofocus onfocus="alert(1)"><!-- /wp:html -->';
-		$closed = static function ( $around, $after, $closer ) use ( $field ) {
-			return array(
-				"<!-- wp:acme/box -->{$around}{$field}{$after}<!-- /wp:acme/box -->",
-				"<!-- wp:acme/box -->{$around}<!-- wp:html -->{$closer}<!-- /wp:html -->{$field}{$after}<!-- /wp:acme/box -->",
-			);
+	public static function data_should_filter_block_that_ends_up_inside_an_element() {
+		$data = array(
+			'element'                   => array( '<div class="note">', '</div>', self::PARAGRAPH_EDITED ),
+			'MathML'                    => array( '<math>', '</math>', self::PARAGRAPH_EDITED ),
+			'FORM that stays open'      => array( '<div><form action="https://example.com/b"></div>', '</form>', self::PARAGRAPH_EDITED ),
+			'FORM with its own element' => array( '<form action="https://example.com/b">', '</form>', self::PARAGRAPH_EDITED ),
+		);
+
+		// A TABLE needs the HTML tree, which finds the open elements another way.
+		foreach ( $data as $name => list( $before, $after ) ) {
+			$data[ "{$name}, in a post with a TABLE" ] = array( $before, $after, '<!-- wp:html --><table><tr><td>Cell</td></tr></table><!-- /wp:html -->' );
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Block delimiters are not in the page that browsers get. So a block must not
+	 * come right after a lone `<`, which could turn the start of the block into a tag.
+	 * The save filters escape a lone `<`, but another filter could leave it.
+	 */
+	public function test_should_filter_block_right_after_a_lone_less_than_sign() {
+		$block = '<!-- wp:html -->script>console.log("approved")</script><!-- /wp:html -->';
+
+		add_filter(
+			'content_save_pre',
+			static function ( $content ) {
+				return str_replace( '&lt;<!-- /wp:html -->', '<<!-- /wp:html -->', $content );
+			},
+			11
+		);
+
+		$saved = $this->save_over( $block . "\n\n" . self::PARAGRAPH, '<!-- wp:html -->1 &lt;<!-- /wp:html -->' . $block . "\n\n" . self::PARAGRAPH_EDITED );
+
+		$this->assertNotContains( 'SCRIPT', $this->get_tags( do_blocks( $saved ) ) );
+	}
+
+	/**
+	 * Filters could change the blocks around a kept block, so that it ends up
+	 * inside another block. The other block could then change how it renders.
+	 */
+	public function test_should_filter_block_that_ends_up_inside_another_block() {
+		add_filter(
+			'content_save_pre',
+			static function ( $content ) {
+				return preg_replace( '#<!-- /wp:acme/box -->(<!-- wp:wp-unchanged-[^>]+-->)<!-- wp:acme/box -->#', '$1', $content );
+			},
+			11
+		);
+
+		$box   = '<!-- wp:acme/box --> <!-- /wp:acme/box -->';
+		$saved = $this->save_over( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, $box . self::HTML_BLOCK . $box . "\n\n" . self::PARAGRAPH_EDITED );
+
+		$this->assertStringContainsString( '<!-- wp:acme/box --> ', $saved, 'The filter should have joined the boxes.' );
+		$this->assertStringNotContainsString( '<script>', $saved );
+	}
+
+	/**
+	 * Browsers find an element by its ID in the whole page, and use the first one.
+	 * The Author could add an element with the same ID before the block.
+	 *
+	 * @dataProvider data_should_filter_block_with_attribute_pointing_to_another_element
+	 *
+	 * @param string $markup Markup with an attribute that points to an element by its ID.
+	 */
+	public function test_should_filter_block_with_attribute_pointing_to_another_element( $markup ) {
+		$block = "<!-- wp:html -->{$markup}<script>console.log(\"approved\");</script><!-- /wp:html -->";
+
+		$this->assertStringNotContainsString( '<script>', $this->save_over( $block . "\n\n" . self::PARAGRAPH, $block . "\n\n" . self::PARAGRAPH_EDITED ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_filter_block_with_attribute_pointing_to_another_element() {
+		return array(
+			'commandfor'    => array( '<button commandfor="dialog" command="show-modal">Open</button>' ),
+			'for'           => array( '<label for="email">Email</label>' ),
+			'form'          => array( '<button form="signup">Join</button>' ),
+			'headers'       => array( '<table><tr><td headers="name">Ann</td></tr></table>' ),
+			'interestfor'   => array( '<a href="/help" interestfor="tip">Help</a>' ),
+			'itemref'       => array( '<div itemscope itemref="author"></div>' ),
+			'list'          => array( '<input list="sizes">' ),
+			'popovertarget' => array( '<button popovertarget="menu">Menu</button>' ),
+			'usemap'        => array( '<img src="map.png" usemap="#areas" alt="Map">' ),
+		);
+	}
+
+	/**
+	 * Shortcodes, the More tag, and page breaks change the content as text when it
+	 * renders, without regard to blocks and HTML. A square bracket in a kept block
+	 * could be part of a shortcode.
+	 *
+	 * @dataProvider data_should_filter_blocks_that_text_changes_could_cut
+	 *
+	 * @param string $stored  Content saved by the trusted user.
+	 * @param string $updated Content saved by the Author.
+	 */
+	public function test_should_filter_blocks_that_text_changes_could_cut( $stored, $updated ) {
+		$this->assertStringNotContainsString( '<script>', $this->save_over( $stored, $updated ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_filter_blocks_that_text_changes_could_cut() {
+		$script = static function ( $code ) {
+			return "<!-- wp:html --><script>{$code}</script><!-- /wp:html -->";
+		};
+		$edited = static function ( $block ) {
+			return array( $block . "\n\n" . self::PARAGRAPH, $block . "\n\n" . self::PARAGRAPH_EDITED );
 		};
 
-		// Browsers read the DIV as text, but the HTML Processor reads it as markup that closes the paragraph.
-		$noscript = '<!-- wp:html --><p hidden><noscript><div></div></noscript><!-- /wp:html -->';
-		$table    = '<!-- wp:html --><table><tr><td>Cell</td></tr></table><!-- /wp:html -->';
-
 		return array(
-			'paragraph closed by a DIV'                    => $closed( '<p hidden>', '</p>', '<div></div>' ),
-			'heading closed by another heading'            => $closed( '<h2 hidden>', '</h2>', '<h3>Title</h3>' ),
-			'list item closed by another'                  => $closed( '<ul><li hidden>', '</li></ul>', '<li>Item</li>' ),
-			'description closed by a term'                 => $closed( '<dl><dd hidden>', '</dd></dl>', '<dt>Term</dt>' ),
-			'link closed by another link'                  => $closed( '<a href="/a" hidden>', '</a>', '<a href="/b">Link</a>' ),
-			'button closed by another button'              => $closed( '<button hidden>', '</button>', '<button>Go</button>' ),
-			'paragraph closed by a TABLE'                  => $closed( '<p hidden>', '</p>', '<table><tr><td>Cell</td></tr></table>' ),
-			'element closed by the closer of an element around it' => $closed( '<div hidden><span>', '</span></div>', '</div>' ),
-			'paragraph that only seems closed in NOSCRIPT' => array( $noscript . $field . $table, $field . $noscript . $table ),
+			'block with an opening square bracket' => $edited( $script( 'var a = "[";' ) ),
+			'block with a closing square bracket'  => $edited( $script( 'var a = "]";' ) ),
+			'shortcode that the Author added'      => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:paragraph --><p>[gallery ids="</p><!-- /wp:paragraph -->' . "\n\n" . self::HTML_BLOCK ),
+			'More tag that the Author added'       => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:more --><!--more--><!-- /wp:more -->' . "\n\n" . self::HTML_BLOCK ),
+			'page break that the Author added'     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:nextpage --><!--nextpage--><!-- /wp:nextpage -->' . "\n\n" . self::HTML_BLOCK ),
 		);
 	}
 
@@ -754,22 +808,28 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'Classic HTML that the Author removed'     => array( "{$classic}\n\n{$blocks}", $edited ),
 			'block name that the parser reads as HTML' => array( "<!-- wp:core/4-invalid /-->\n\n{$blocks}", "<!-- wp:core/4-invalid /-->\n\n{$edited}" ),
 			'block without a closer'                   => array( "{$blocks}\n\n<!-- wp:paragraph --><p>Open</p>", "{$edited}\n\n<!-- wp:paragraph --><p>Open</p>" ),
+			'block opener at the end'                  => array( "{$blocks}\n\n<!-- wp:group -->", "{$edited}\n\n<!-- wp:group -->" ),
 		);
 	}
 
 	/**
-	 * Blocks are kept only when the HTML of the stored post follows its blocks.
-	 * Otherwise HTML in one block, or outside of blocks, can be around other blocks.
+	 * Only top-level blocks are kept, and only when they were top-level blocks in the
+	 * stored post. A parent block can change how its inner blocks render, or not
+	 * render them at all.
 	 *
-	 * @dataProvider data_should_filter_blocks_when_stored_html_does_not_follow_blocks
+	 * @dataProvider data_should_filter_only_block_moved_out_of_its_parent
 	 *
-	 * @param string $stored Content saved by the trusted user.
+	 * @param string $opener Opening delimiter of the parent block, with its own HTML.
+	 * @param string $closer Own HTML and closing delimiter of the parent block.
 	 */
-	public function test_should_filter_blocks_when_stored_html_does_not_follow_blocks( $stored ) {
-		$stored .= "\n\n" . self::PARAGRAPH;
-		$saved   = $this->save_over( $stored, str_replace( self::PARAGRAPH, self::PARAGRAPH_EDITED, $stored ) );
+	public function test_should_filter_only_block_moved_out_of_its_parent( $opener, $closer ) {
+		$saved = $this->save_over(
+			$opener . self::HTML_BLOCK . $closer . "\n\n" . self::CSS_PARAGRAPH,
+			self::HTML_BLOCK . "\n\n" . $opener . $closer . "\n\n" . self::CSS_PARAGRAPH
+		);
 
-		$this->assertStringNotContainsString( '<script>', $saved );
+		$this->assertStringNotContainsString( '<script>', $saved, 'The moved block should be filtered.' );
+		$this->assertStringContainsString( '"css"', $saved, 'The other unchanged block should be kept.' );
 	}
 
 	/**
@@ -777,34 +837,71 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public static function data_should_filter_blocks_when_stored_html_does_not_follow_blocks() {
-		$data = array(
-			'block inside HTML outside of blocks'         => array( '<div class="note">' . "\n\n" . self::HTML_BLOCK . "\n\n" . '</div>' ),
-			'block inside an element another block opens' => array( '<!-- wp:html --><div class="note"><!-- /wp:html -->' . self::HTML_BLOCK . '<!-- wp:html --></div><!-- /wp:html -->' ),
-			'block inside a FORM another block opens'     => array( '<!-- wp:html --><form action="https://example.com/a"><!-- /wp:html -->' . self::HTML_BLOCK . '<!-- wp:html --></form><!-- /wp:html -->' ),
-			'inner block that leaves a FORM open'         => array( '<!-- wp:acme/box --><!-- wp:html --><div><form action="https://example.com/a"></div><!-- /wp:html -->' . self::HTML_BLOCK . '</form><!-- /wp:acme/box -->' ),
-			'inner block that closes an element of its parent' => array( '<!-- wp:acme/box --><div class="note"><!-- wp:html --></div><!-- /wp:html -->' . self::HTML_BLOCK . '<!-- /wp:acme/box -->' ),
-			'block before blocks inside a TEXTAREA'       => array( self::HTML_BLOCK . "\n\n" . '<!-- wp:html --><textarea><!-- /wp:html -->' ),
+	public static function data_should_filter_only_block_moved_out_of_its_parent() {
+		return array(
+			'Group'        => array( '<!-- wp:group --><div class="wp-block-group">', '</div><!-- /wp:group -->' ),
+			'hidden Group' => array( '<!-- wp:group {"metadata":{"blockVisibility":false}} --><div class="wp-block-group">', '</div><!-- /wp:group -->' ),
+			'synced pattern without a reference, which renders nothing' => array( '<!-- wp:block -->', '<!-- /wp:block -->' ),
 		);
-
-		// A TABLE needs the HTML tree, which finds the open elements another way.
-		$table = "\n\n" . '<!-- wp:html --><table><tr><td>Cell</td></tr></table><!-- /wp:html -->';
-		foreach ( $data as $name => list( $stored ) ) {
-			$data[ "{$name}, in a post with a TABLE" ] = array( $table . "\n\n" . $stored );
-		}
-
-		return $data;
 	}
 
-	public function test_should_filter_only_block_moved_out_of_its_parent() {
-		$group = '<!-- wp:group --><div class="wp-block-group">' . self::HTML_BLOCK . '</div><!-- /wp:group -->';
-		$saved = $this->save_over(
-			$group . "\n\n" . self::CSS_PARAGRAPH,
-			self::HTML_BLOCK . "\n\n" . '<!-- wp:group --><div class="wp-block-group"></div><!-- /wp:group -->' . "\n\n" . self::CSS_PARAGRAPH
+	/**
+	 * Another filter could copy the placeholder. The block must not be put back then.
+	 */
+	public function test_should_filter_unchanged_block_when_placeholder_comes_through_twice() {
+		add_filter(
+			'content_save_pre',
+			static function ( $content ) {
+				return preg_replace( '#<!-- wp:wp-unchanged-[^>]+-->#', '$0$0', $content );
+			},
+			11
 		);
 
-		$this->assertStringNotContainsString( '<script>', $saved, 'The moved block should be filtered.' );
-		$this->assertStringContainsString( '"css"', $saved, 'The other unchanged block should be kept.' );
+		$this->assertStringNotContainsString( '<script>', $this->save_over( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ) );
+	}
+
+	/**
+	 * The open elements are found from tags alone where that gives the same result
+	 * as browsers, and from the HTML tree otherwise.
+	 *
+	 * @dataProvider data_should_find_places_outside_of_elements
+	 *
+	 * @covers ::wp_get_offsets_in_plain_html
+	 *
+	 * @param string $html     HTML with `|` at the place to check.
+	 * @param bool   $expected Whether the place is outside of any element.
+	 */
+	public function test_should_find_places_outside_of_elements( $html, $expected ) {
+		$offset = strpos( $html, '|' );
+		$plain  = wp_get_offsets_in_plain_html( str_replace( '|', '', $html ), array( $offset ) );
+
+		$this->assertSame( $expected, $plain[ $offset ][1] ?? null );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_find_places_outside_of_elements() {
+		return array(
+			'after closed elements'             => array( '<div><p>Text</p></div>|', true ),
+			'inside an element'                 => array( '<div>|</div>', false ),
+			'right after a lone <'              => array( 'a <|b', false ),
+			'paragraph closed by a DIV'         => array( '<p hidden><div></div>|', true ),
+			'heading closed by another heading' => array( '<h2>A<h3>B</h3>|', true ),
+			'list item closed by another'       => array( '<li>A<li>B</li>|', true ),
+			'description closed by a term'      => array( '<dd>A<dt>B</dt>|', true ),
+			'link closed by another link'       => array( '<a href="/a">A<a href="/b">B</a>|', true ),
+			'button closed by another button'   => array( '<button>A<button>B</button>|', true ),
+			'option closed by another option'   => array( '<option>A<option>B</option>|', true ),
+			'element closed by the closer of an element around it' => array( '<div><span></div>|', true ),
+			'FORM that browsers ignore'         => array( '<form action="/a"><form action="/b"></form>|', true ),
+			'FORM that stays open'              => array( '<div><form action="/a"></div>|', false ),
+			'markup inside NOSCRIPT'            => array( '<noscript><p></noscript>|', true ),
+			'TABLE'                             => array( '<table><tr><td>Cell</td></tr></table>|', true ),
+			'inside a TABLE'                    => array( '<table><tr><td>|</td></tr></table>', false ),
+		);
 	}
 
 	/**
