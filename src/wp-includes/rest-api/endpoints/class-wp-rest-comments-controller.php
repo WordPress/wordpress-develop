@@ -487,10 +487,12 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		 * Re-map edit context capabilities when requesting `note` or `reaction` type.
 		 * Notes can be viewed by anyone who can edit the associated post, which is
 		 * separate from the edit_comment capability that limits who can modify them.
+		 * A note whose post does not exist falls back to edit_comment, which
+		 * map_meta_cap() maps to edit_posts for orphaned comments.
 		 */
-		if ( 'note' === $comment->comment_type && ! empty( $comment->comment_post_ID ) ) {
+		if ( $this->is_note_with_post( $comment ) ) {
 			$edit_cap = array( 'edit_post', $comment->comment_post_ID );
-		} elseif ( 'reaction' === $comment->comment_type ) {
+		} elseif ( in_array( $comment->comment_type, array( 'note', 'reaction' ), true ) ) {
 			$edit_cap = array( 'edit_comment', $comment->comment_ID );
 		} else {
 			$edit_cap = array( 'moderate_comments' );
@@ -2517,9 +2519,11 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		/*
 		 * Notes can be read by any user who can edit the associated post.
 		 * This is separate from the edit_comment capability, which controls
-		 * whether a user can modify or delete the note.
+		 * whether a user can modify or delete the note. A note whose post does
+		 * not exist goes through the checks below, like any other comment
+		 * without a post.
 		 */
-		if ( 'note' === $comment->comment_type && ! empty( $comment->comment_post_ID ) ) {
+		if ( $this->is_note_with_post( $comment ) ) {
 			return current_user_can( 'edit_post', $comment->comment_post_ID );
 		}
 
@@ -2564,6 +2568,23 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		}
 
 		return current_user_can( 'edit_comment', $comment->comment_ID );
+	}
+
+	/**
+	 * Checks whether a comment is a note attached to an existing post.
+	 *
+	 * Access to such a note follows edit access to its post. A note without
+	 * an existing post is handled like any other comment without a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Comment $comment Comment object.
+	 * @return bool Whether the comment is a note on an existing post.
+	 */
+	private function is_note_with_post( WP_Comment $comment ): bool {
+		return 'note' === $comment->comment_type
+			&& ! empty( $comment->comment_post_ID )
+			&& get_post( $comment->comment_post_ID ) instanceof WP_Post;
 	}
 
 	/**
