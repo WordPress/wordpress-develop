@@ -2170,14 +2170,18 @@ function wp_normalize_block_delimiter( $processor, $delimiter ) {
  * - `html_start`, `html_end`: Byte offsets of the block in the document without delimiters.
  * - `key`: A hash of the whole block with normalized delimiters.
  *
+ * It also returns where every block, at any level, starts and ends in the
+ * document without delimiters.
+ *
  * @since 7.3.0
  * @access private
  *
  * @param string $document Block document.
- * @return array|null The document without delimiters as `html`, and the list of
- *                    top-level blocks as `blocks`. Null when the document has more
- *                    than whitespace outside of blocks, like HTML from the Classic
- *                    block, or a block without a closer.
+ * @return array|null The document without delimiters as `html`, the list of top-level
+ *                    blocks as `blocks`, and the start and end offsets in `html` of every
+ *                    block with HTML as `spans`. Null when the document has more than
+ *                    whitespace outside of blocks, like HTML from the Classic block,
+ *                    or a block without a closer.
  */
 function wp_get_top_level_blocks( $document ) {
 	$processor = new WP_Block_Processor( $document );
@@ -2186,6 +2190,8 @@ function wp_get_top_level_blocks( $document ) {
 	$block     = null;
 	$depth     = 0;
 	$was_at    = 0;
+	$spans     = array();
+	$opened    = array();
 
 	// Each text gets its length in front, so that different lists never join into the same string.
 	$field = static function ( $text ) {
@@ -2216,8 +2222,10 @@ function wp_get_top_level_blocks( $document ) {
 
 		if ( WP_Block_Processor::OPENER === $type ) {
 			++$depth;
+			$opened[] = strlen( $html );
 		} elseif ( WP_Block_Processor::CLOSER === $type ) {
 			--$depth;
+			$spans[] = array( array_pop( $opened ), strlen( $html ) );
 		}
 
 		if ( 0 === $depth ) {
@@ -2236,6 +2244,7 @@ function wp_get_top_level_blocks( $document ) {
 	return array(
 		'html'   => $html . $text,
 		'blocks' => $blocks,
+		'spans'  => $spans,
 	);
 }
 
@@ -2252,10 +2261,13 @@ function wp_get_top_level_blocks( $document ) {
  * A place is outside of any element when no element is open there and no
  * FORM is open either. A FORM can stay open after its element is closed, and
  * then buttons and fields after it still belong to it. It is not known which
- * FORM is open after a FORM tag inside an element like TEMPLATE or SVG, where
- * it doesn't open or close a form the usual way. A place right after a `<` is
- * not outside of any element either, because the markup after it could turn
- * it into a tag.
+ * FORM is open after a FORM tag that comes after a TEMPLATE, SVG, or MATH tag,
+ * because inside these elements it doesn't open or close a form the usual way.
+ * A place right after a `<` is not outside of any element either, because the
+ * markup after it could turn it into a tag.
+ *
+ * Each place also gets the elements open there and whether a FORM is open, to
+ * compare places. This is null when it is not known which FORM is open.
  *
  * @since 7.3.0
  * @access private
@@ -2263,8 +2275,9 @@ function wp_get_top_level_blocks( $document ) {
  * @param string $document HTML.
  * @param int[]  $offsets  Byte offsets between two HTML tokens.
  * @return array[]|null Offsets in plain HTML as keys. Each value has the number of SVG
- *                      and MATH tags before the offset, and whether the offset is outside
- *                      of any element. Null when the HTML can't be parsed.
+ *                      and MATH tags before the offset, whether the offset is outside of
+ *                      any element, and the open elements and FORM. Null when the HTML
+ *                      can't be parsed.
  */
 function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	$offsets = array_values( array_unique( $offsets ) );
@@ -2311,11 +2324,8 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	$noscript_tags   = array_flip( array( 'IFRAME', 'IMG' ) );
 	$noscript_markup = false;
 
-	/*
-	 * Open TEMPLATE, SVG, and MATH elements. This can count too many, because these
-	 * elements can also end without a closer, but never too few.
-	 */
-	$not_html = 0;
+	// Whether there was a TEMPLATE, SVG, or MATH tag. A closer could also close another of them.
+	$seen_not_html = false;
 
 	/*
 	 * Browsers run scripts, so they read NOSCRIPT as text up to its first closer. The
@@ -2334,16 +2344,10 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 				case 'SVG':
 				case 'MATH':
 				case 'TEMPLATE':
-					$needs_tree = true;
+					$needs_tree    = true;
+					$seen_not_html = true;
 					if ( 'TEMPLATE' !== $tag ) {
 						++$context_tags;
-					}
-
-					if ( ! $is_closer ) {
-						++$not_html;
-					} elseif ( ! $in_noscript && $not_html > 0 ) {
-						// Inside NOSCRIPT, a closer is text for browsers.
-						--$not_html;
 					}
 					break;
 
@@ -2356,7 +2360,7 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 						break;
 					}
 
-					if ( $not_html > 0 ) {
+					if ( $seen_not_html ) {
 						$in_form = null;
 					} elseif ( $is_closer ) {
 						$in_form = false;
@@ -2417,7 +2421,7 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 			if ( isset( $offsets[ $index ] ) ) {
 				// The open FORM and the byte before the place are the same in the tree, so it uses them too.
 				$offset           = $offsets[ $index ];
-				$plain[ $offset ] = array( $context_tags, false === $in_form && ( 0 === $offset || '<' !== $document[ $offset - 1 ] ), count( $stack ) );
+				$plain[ $offset ] = array( $context_tags, false === $in_form && ( 0 === $offset || '<' !== $document[ $offset - 1 ] ), $stack, $in_form );
 			}
 		}
 	}
@@ -2427,10 +2431,15 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 		return null;
 	}
 
+	// Describes the open elements and FORM, or returns null when it is not known which FORM is open.
+	$describe = static function ( $elements, $in_form ) {
+		return null === $in_form ? null : implode( ' ', $elements ) . ( $in_form ? ' +FORM' : '' );
+	};
+
 	if ( ! $needs_tree ) {
 		$outside = array();
-		foreach ( $plain as $offset => list( $count, $clear, $open ) ) {
-			$outside[ $offset ] = array( $count, $clear && 0 === $open );
+		foreach ( $plain as $offset => list( $count, $clear, $stack, $in_form ) ) {
+			$outside[ $offset ] = array( $count, $clear && empty( $stack ), $describe( $stack, $in_form ) );
 		}
 
 		return $outside;
@@ -2459,8 +2468,10 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 		 */
 		$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
 		if ( isset( $offsets[ $index ], $plain[ $offsets[ $index ] ] ) ) {
-			list( $count, $clear )         = $plain[ $offsets[ $index ] ];
-			$in_tree[ $offsets[ $index ] ] = array( $count, $clear && 3 === count( $processor->get_breadcrumbs() ) );
+			list( $count, $clear, , $in_form ) = $plain[ $offsets[ $index ] ];
+
+			$crumbs                        = array_slice( $processor->get_breadcrumbs(), 2, -1 );
+			$in_tree[ $offsets[ $index ] ] = array( $count, $clear && empty( $crumbs ), $describe( $crumbs, $in_form ) );
 		}
 	}
 
@@ -2491,16 +2502,21 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  *
  * - The stored, the submitted, and the saved content must be made entirely of
  *   blocks, with only whitespace outside of blocks. Otherwise nothing is kept.
+ * - In the stored and the saved content, every block, at any level, must close
+ *   what it opens, the way browsers get the page, without block delimiters. A
+ *   block can render other HTML than it has, or nothing when it is hidden. Then
+ *   the blocks around it still mean the same. Otherwise nothing is kept.
+ * - Nothing is kept when either post has a block that renders another post,
+ *   like a synced pattern. Its HTML can't be checked.
  * - Only whole top-level blocks are kept, never inner blocks, because a parent
  *   block can change how its inner blocks render.
  * - In both posts, the block must start and end outside of any element and
- *   with no FORM open, the way browsers get the page, without block delimiters.
- *   So no markup around it can change what it does.
+ *   with no FORM open. So no markup around it can change what it does.
  * - Blocks with SVG or MathML are not kept, nor blocks with attributes that
  *   point to another element by its ID, like `for` or `form`.
  * - Blocks with square brackets in their text are not kept, and nothing is kept
- *   when the saved content has shortcodes, the More tag, or page breaks. Those
- *   change the content as text when it renders, also across blocks.
+ *   when either post has shortcodes, the More tag, or page breaks. Those change
+ *   the content as text when it renders, also across blocks.
  *
  * When anything does not go as expected, the content filtered the usual way
  * is returned.
@@ -2550,6 +2566,41 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		return $filtered_content;
 	}
 
+	/*
+	 * Shortcodes, the More tag, and page breaks change the content as text when it
+	 * renders, without regard to blocks and HTML. So they could change a kept block,
+	 * or hide it in the stored post.
+	 */
+	$changes_as_text = static function ( $text ) use ( $shortcode_tags ) {
+		if ( str_contains( $text, '<!--more' ) || str_contains( $text, '<!--nextpage-->' ) ) {
+			return true;
+		}
+
+		// The same check that do_shortcode() makes before it looks for shortcodes.
+		if ( str_contains( $text, '[' ) && ! empty( $shortcode_tags ) && is_array( $shortcode_tags ) ) {
+			preg_match_all( '@\[([^<>&/\[\]\x00-\x20=]++)@', $text, $names );
+			return (bool) array_intersect( array_keys( $shortcode_tags ), $names[1] );
+		}
+
+		return false;
+	};
+
+	// Blocks that render another post, whose HTML is not in this post.
+	$renders_another_post = static function ( $text ) {
+		$processor = new WP_Block_Processor( $text );
+		while ( $processor->next_delimiter() ) {
+			if ( $processor->opens_block( 'core/block', 'core/latest-posts', 'core/navigation', 'core/post-content', 'core/template-part' ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	};
+
+	if ( $changes_as_text( $trusted_content ) || $renders_another_post( $trusted_content ) ) {
+		return $filtered_content;
+	}
+
 	$trusted   = wp_get_top_level_blocks( $trusted_content );
 	$submitted = wp_get_top_level_blocks( $raw );
 	if ( null === $trusted || null === $submitted ) {
@@ -2568,14 +2619,35 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		return null !== $start && null !== $end && $start[1] && $end[1] && $start[0] === $end[0];
 	};
 
+	/*
+	 * Checks that every block closes what it opens: the same elements and FORM are
+	 * open where it starts and where it ends. A block can render other HTML than it
+	 * has, like a dynamic block, or nothing, like a hidden block. Then the blocks
+	 * around it would mean something else if it opened or closed an element for them.
+	 */
+	$closes_what_it_opens = static function ( $plain, $spans ) {
+		foreach ( $spans as list( $start, $end ) ) {
+			$open = $plain[ $start ][2] ?? null;
+			if ( null === $open || ( $plain[ $end ][2] ?? null ) !== $open ) {
+				return false;
+			}
+		}
+
+		return true;
+	};
+
 	$offsets = array();
 	foreach ( $trusted['blocks'] as $block ) {
 		$offsets[] = $block['html_start'];
 		$offsets[] = $block['html_end'];
 	}
+	foreach ( $trusted['spans'] as list( $start, $end ) ) {
+		$offsets[] = $start;
+		$offsets[] = $end;
+	}
 
 	$plain = wp_get_offsets_in_plain_html( $trusted['html'], $offsets );
-	if ( null === $plain ) {
+	if ( null === $plain || ! $closes_what_it_opens( $plain, $trusted['spans'] ) ) {
 		return $filtered_content;
 	}
 
@@ -2667,20 +2739,8 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	}
 	$content .= substr( $filtered_template, $was_at );
 
-	/*
-	 * Shortcodes, the More tag, and page breaks change the content as text when it
-	 * renders, without regard to blocks and HTML. So they could change a kept block.
-	 */
-	if ( str_contains( $content, '<!--more' ) || str_contains( $content, '<!--nextpage-->' ) ) {
+	if ( $changes_as_text( $content ) || $renders_another_post( $content ) ) {
 		return $filtered_content;
-	}
-
-	// The same check that do_shortcode() makes before it looks for shortcodes.
-	if ( str_contains( $content, '[' ) && ! empty( $shortcode_tags ) && is_array( $shortcode_tags ) ) {
-		preg_match_all( '@\[([^<>&/\[\]\x00-\x20=]++)@', $content, $names );
-		if ( array_intersect( array_keys( $shortcode_tags ), $names[1] ) ) {
-			return $filtered_content;
-		}
 	}
 
 	// The saved content must be made of blocks too, and each kept block must be a top-level block there.
@@ -2703,9 +2763,14 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		$offsets[] = $saved_blocks[ $start ]['html_end'];
 	}
 
-	// The kept blocks must also start and end outside of any element where they ended up.
+	foreach ( $saved['spans'] as list( $start, $end ) ) {
+		$offsets[] = $start;
+		$offsets[] = $end;
+	}
+
+	// Every block must close what it opens in the saved content too, and the kept blocks must be outside of any element.
 	$plain_saved = wp_get_offsets_in_plain_html( $saved['html'], $offsets );
-	if ( null === $plain_saved ) {
+	if ( null === $plain_saved || ! $closes_what_it_opens( $plain_saved, $saved['spans'] ) ) {
 		return $filtered_content;
 	}
 

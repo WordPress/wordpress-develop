@@ -222,9 +222,9 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'content saved again without changes (#13894)' => array( $embed, $embed ),
 			'whole block with a FORM around its inner blocks' => array( $form . "\n\n" . self::PARAGRAPH, $form . "\n\n" . self::PARAGRAPH_EDITED ),
 			'block at the top level when a Group with the same block is deleted' => array( $group . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ),
-			'block before a block that leaves a TEXTAREA open' => array( self::HTML_BLOCK . "\n\n<!-- wp:html --><textarea><!-- /wp:html -->", self::HTML_BLOCK ),
 			'block with square brackets only in tags and comments' => array( $links . "\n\n" . self::PARAGRAPH, $links . "\n\n" . self::PARAGRAPH_EDITED ),
 			'block in a post with a TABLE'                 => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH . "\n\n" . $table, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED . "\n\n" . $table ),
+			'block without HTML'                           => array( '<!-- wp:archives {"style":{"css":"color: red;"}} /-->' . "\n\n" . self::PARAGRAPH, '<!-- wp:archives {"style":{"css":"color: red;"}} /-->' . "\n\n" . self::PARAGRAPH_EDITED ),
 			'square brackets that are not a shortcode'     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . '<!-- wp:paragraph --><p>See [1]</p><!-- /wp:paragraph -->' ),
 		);
 	}
@@ -774,6 +774,10 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'shortcode that the Author added'      => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:paragraph --><p>[gallery ids="</p><!-- /wp:paragraph -->' . "\n\n" . self::HTML_BLOCK ),
 			'More tag that the Author added'       => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:more --><!--more--><!-- /wp:more -->' . "\n\n" . self::HTML_BLOCK ),
 			'page break that the Author added'     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:nextpage --><!--nextpage--><!-- /wp:nextpage -->' . "\n\n" . self::HTML_BLOCK ),
+			// The gallery shortcode doesn't render what it encloses.
+			'shortcode that the Author removed'    => array( '<!-- wp:html -->[gallery]<!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK . "\n\n" . '<!-- wp:html -->[/gallery]<!-- /wp:html -->', self::HTML_BLOCK ),
+			'More tag that the Author removed'     => array( '<!-- wp:more --><!--more--><!-- /wp:more -->' . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
+			'page break that the Author removed'   => array( '<!-- wp:nextpage --><!--nextpage--><!-- /wp:nextpage -->' . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
 		);
 	}
 
@@ -841,8 +845,99 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		return array(
 			'Group'        => array( '<!-- wp:group --><div class="wp-block-group">', '</div><!-- /wp:group -->' ),
 			'hidden Group' => array( '<!-- wp:group {"metadata":{"blockVisibility":false}} --><div class="wp-block-group">', '</div><!-- /wp:group -->' ),
-			'synced pattern without a reference, which renders nothing' => array( '<!-- wp:block -->', '<!-- /wp:block -->' ),
 		);
+	}
+
+	/**
+	 * A block can render other HTML than it has, like a dynamic block, or nothing, like
+	 * a hidden block. So every block in both posts must close what it opens. Otherwise
+	 * a block that browsers didn't run in the stored post could run after a save.
+	 *
+	 * @dataProvider data_should_filter_blocks_in_post_with_block_that_does_not_close_what_it_opens
+	 *
+	 * @param string $stored  Content saved by the trusted user.
+	 * @param string $updated Content saved by the Author.
+	 */
+	public function test_should_filter_blocks_in_post_with_block_that_does_not_close_what_it_opens( $stored, $updated ) {
+		$this->assertStringNotContainsString( '<script>', $this->save_over( $stored, $updated ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_filter_blocks_in_post_with_block_that_does_not_close_what_it_opens() {
+		$json   = '<!-- wp:html --><script type="application/json"><!-- /wp:html -->';
+		$closer = '</script><!-- /wp:html -->';
+		$hidden = '<!-- wp:html {"metadata":{"blockVisibility":false}} -->';
+
+		$data = array(
+			'block after a block that renders nothing' => array( $json . "\n\n<!-- wp:block -->{$closer}\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
+			'block after a hidden block'               => array( $json . "\n\n{$hidden}{$closer}\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
+			'block after a Group with a hidden block'  => array( '<!-- wp:group --><div class="wp-block-group">' . $json . $hidden . $closer . '</div><!-- /wp:group -->' . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
+			'block before a block that leaves an element open' => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . '<!-- wp:html --><div class="note"><!-- /wp:html -->' ),
+			'block after an element that a hidden block closes' => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:html --><div class="note"><!-- /wp:html -->' . "\n\n{$hidden}</div><!-- /wp:html -->\n\n" . self::HTML_BLOCK ),
+			'block after a FORM that a hidden block closes' => array( '<!-- wp:html --><div><form action="https://example.com/a"></div><!-- /wp:html -->' . "\n\n{$hidden}</form><!-- /wp:html -->\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
+			'block before a block that leaves a FORM open after SVG' => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH . "\n\n" . '<!-- wp:html --><svg></svg><div><form action="https://example.com/a"></div><!-- /wp:html -->', self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED . "\n\n" . '<!-- wp:html --><svg></svg><div><form action="https://example.com/a"></div><!-- /wp:html -->' ),
+		);
+
+		// A TABLE needs the HTML tree, which finds the open elements another way.
+		$table = '<!-- wp:html --><table><tr><td>Cell</td></tr></table><!-- /wp:html -->' . "\n\n";
+		foreach ( $data as $name => list( $stored, $updated ) ) {
+			$data[ "{$name}, in a post with a TABLE" ] = array( $table . $stored, $table . $updated );
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Before a FORM tag, a TEMPLATE, SVG, or MathML closer could close another of these
+	 * elements, so it is not known which FORM is open after it.
+	 */
+	public function test_should_filter_block_after_form_closer_inside_template_with_other_closers() {
+		$form  = '<!-- wp:html --><form onsubmit="alert(1)"><button>Go</button></form><!-- /wp:html -->';
+		$saved = $this->save_over( '<!-- wp:html --><div><form><template></svg></form></template></div><!-- /wp:html -->' . "\n\n" . $form, $form );
+
+		$this->assertStringNotContainsString( 'onsubmit', $saved );
+	}
+
+	/**
+	 * Nothing is kept in a post with a block that renders another post, like a synced
+	 * pattern. Its HTML is not in the post, so it can't be checked.
+	 *
+	 * @dataProvider data_should_filter_blocks_in_post_with_block_that_renders_another_post
+	 *
+	 * @param string $stored  Content saved by the trusted user.
+	 * @param string $updated Content saved by the Author.
+	 */
+	public function test_should_filter_blocks_in_post_with_block_that_renders_another_post( $stored, $updated ) {
+		$this->assertStringNotContainsString( '<script>', $this->save_over( $stored, $updated ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_filter_blocks_in_post_with_block_that_renders_another_post() {
+		$blocks = array(
+			'synced pattern' => '<!-- wp:block {"ref":123} /-->',
+			'Latest Posts'   => '<!-- wp:latest-posts {"displayPostContent":true,"displayPostContentRadio":"full_post"} /-->',
+			'Navigation'     => '<!-- wp:navigation {"ref":123} /-->',
+			'Post Content'   => '<!-- wp:query --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-content /--><!-- /wp:post-template --></div><!-- /wp:query -->',
+			'template part'  => '<!-- wp:template-part {"slug":"header"} /-->',
+		);
+
+		$data = array();
+		foreach ( $blocks as $name => $block ) {
+			$stored = $block . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH;
+
+			$data[ "{$name} in the stored post" ] = array( $stored, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED );
+			$data[ "{$name} in the saved post" ]  = array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . $block );
+		}
+
+		return $data;
 	}
 
 	/**
@@ -885,22 +980,23 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	 */
 	public static function data_should_find_places_outside_of_elements() {
 		return array(
-			'after closed elements'             => array( '<div><p>Text</p></div>|', true ),
-			'inside an element'                 => array( '<div>|</div>', false ),
-			'right after a lone <'              => array( 'a <|b', false ),
-			'paragraph closed by a DIV'         => array( '<p hidden><div></div>|', true ),
-			'heading closed by another heading' => array( '<h2>A<h3>B</h3>|', true ),
-			'list item closed by another'       => array( '<li>A<li>B</li>|', true ),
-			'description closed by a term'      => array( '<dd>A<dt>B</dt>|', true ),
-			'link closed by another link'       => array( '<a href="/a">A<a href="/b">B</a>|', true ),
-			'button closed by another button'   => array( '<button>A<button>B</button>|', true ),
-			'option closed by another option'   => array( '<option>A<option>B</option>|', true ),
+			'after closed elements'                      => array( '<div><p>Text</p></div>|', true ),
+			'inside an element'                          => array( '<div>|</div>', false ),
+			'right after a lone <'                       => array( 'a <|b', false ),
+			'paragraph closed by a DIV'                  => array( '<p hidden><div></div>|', true ),
+			'heading closed by another heading'          => array( '<h2>A<h3>B</h3>|', true ),
+			'list item closed by another'                => array( '<li>A<li>B</li>|', true ),
+			'description closed by a term'               => array( '<dd>A<dt>B</dt>|', true ),
+			'link closed by another link'                => array( '<a href="/a">A<a href="/b">B</a>|', true ),
+			'button closed by another button'            => array( '<button>A<button>B</button>|', true ),
+			'option closed by another option'            => array( '<option>A<option>B</option>|', true ),
 			'element closed by the closer of an element around it' => array( '<div><span></div>|', true ),
-			'FORM that browsers ignore'         => array( '<form action="/a"><form action="/b"></form>|', true ),
-			'FORM that stays open'              => array( '<div><form action="/a"></div>|', false ),
-			'markup inside NOSCRIPT'            => array( '<noscript><p></noscript>|', true ),
-			'TABLE'                             => array( '<table><tr><td>Cell</td></tr></table>|', true ),
-			'inside a TABLE'                    => array( '<table><tr><td>|</td></tr></table>', false ),
+			'FORM that browsers ignore'                  => array( '<form action="/a"><form action="/b"></form>|', true ),
+			'FORM that stays open'                       => array( '<div><form action="/a"></div>|', false ),
+			'FORM closer after TEMPLATE and SVG closers' => array( '<div><form action="/a"><template></svg></form></template></div>|', false ),
+			'markup inside NOSCRIPT'                     => array( '<noscript><p></noscript>|', true ),
+			'TABLE'                                      => array( '<table><tr><td>Cell</td></tr></table>|', true ),
+			'inside a TABLE'                             => array( '<table><tr><td>|</td></tr></table>', false ),
 		);
 	}
 
