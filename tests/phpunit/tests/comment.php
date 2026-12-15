@@ -2942,6 +2942,388 @@ class Tests_Comment extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_insert_comment
+	 * @covers ::_wp_encode_4byte_chars_in_fields
+	 */
+	public function test_wp_insert_comment_encodes_emoji_for_utf8mb3_columns(): void {
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_utf8mb3_for_comment_fields' ), 10, 3 );
+
+		$comment_id = wp_insert_comment(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'comment_author'  => 'foo😈bar',
+				'comment_content' => 'foo😎baz',
+			)
+		);
+
+		$this->assertIsInt( $comment_id, 'Expected wp_insert_comment() to return the new comment ID.' );
+
+		$comment = get_comment( $comment_id );
+
+		$this->assertSame( 'foo&#x1f608;bar', $comment->comment_author );
+		$this->assertSame( 'foo&#x1f60e;baz', $comment->comment_content );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_handle_comment_submission
+	 * @covers ::wp_check_comment_data_max_lengths
+	 *
+	 * @dataProvider data_comment_encoded_length
+	 *
+	 * @param string $input         Submission field name.
+	 * @param string $column        Comment table column name.
+	 * @param string $prefix        ASCII prefix before the four-byte characters.
+	 * @param int    $count         Number of four-byte characters.
+	 * @param bool   $should_insert Whether the encoded value fits the comment field limit.
+	 */
+	public function test_wp_handle_comment_submission_checks_encoded_length( $input, $column, $prefix, $count, $should_insert ): void {
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_utf8mb3_for_comment_fields' ), 10, 3 );
+
+		$submission = array(
+			'comment_post_ID' => self::$post_id,
+			'author'          => 'Comment author',
+			'email'           => 'author@example.org',
+			'comment'         => 'Comment content.',
+		);
+
+		$submission[ $input ] = $prefix . str_repeat( '😀', $count );
+		$before               = get_comments( array( 'count' => true ) );
+		$result               = wp_handle_comment_submission( $submission );
+
+		if ( $should_insert ) {
+			$this->assertInstanceOf( WP_Comment::class, $result );
+			$this->assertSame( $prefix . str_repeat( '&#x1f600;', $count ), $result->$column );
+		} else {
+			$this->assertSame( $before, get_comments( array( 'count' => true ) ), 'The overlong comment should not be inserted.' );
+			$this->assertWPError( $result );
+			$this->assertSame( $column . '_column_length', $result->get_error_code() );
+		}
+	}
+
+	/**
+	 * Submissions at or one byte over the form limit after encoding.
+	 *
+	 * @return array<non-falsy-string, array{ string, string, string, int, bool }>
+	 */
+	public static function data_comment_encoded_length(): array {
+		return array(
+			'245-byte author'     => array( 'author', 'comment_author', 'ab', 27, true ),
+			'246-byte author'     => array( 'author', 'comment_author', 'abc', 27, false ),
+			'65,525-byte content' => array( 'comment', 'comment_content', 'abcde', 7280, true ),
+			'65,526-byte content' => array( 'comment', 'comment_content', 'abcdef', 7280, false ),
+		);
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_new_comment
+	 */
+	public function test_wp_new_comment_rejects_overlong_encoded_author_on_retry(): void {
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_utf8mb3_for_comment_fields' ), 10, 3 );
+		add_filter(
+			'pre_comment_author_name',
+			static function ( $author ) {
+				return 'Comment author ' . $author;
+			}
+		);
+
+		$before = get_comments( array( 'count' => true ) );
+		$result = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'author'          => 'ab' . str_repeat( '😀', 27 ),
+				'email'           => 'author@example.org',
+				'comment'         => 'Comment with an overlong filtered author name.',
+			)
+		);
+
+		$this->assertSame( $before, get_comments( array( 'count' => true ) ), 'The overlong comment should not be inserted.' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'comment_author_column_length', $result->get_error_code() );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_insert_comment
+	 */
+	public function test_wp_insert_comment_does_not_encode_emoji_for_utf8mb4_columns(): void {
+		global $wpdb;
+
+		if ( 'utf8mb4' !== $wpdb->get_col_charset( $wpdb->comments, 'comment_author' )
+			|| 'utf8mb4' !== $wpdb->get_col_charset( $wpdb->comments, 'comment_content' )
+		) {
+			$this->markTestSkipped( 'This test requires utf8mb4 comment author and content columns.' );
+		}
+
+		$comment_id = wp_insert_comment(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'comment_author'  => 'foo😈bar',
+				'comment_content' => 'foo😎baz',
+			)
+		);
+
+		$this->assertIsInt( $comment_id, 'Expected wp_insert_comment() to return the new comment ID.' );
+
+		$comment = get_comment( $comment_id );
+
+		$this->assertSame( 'foo😈bar', $comment->comment_author );
+		$this->assertSame( 'foo😎baz', $comment->comment_content );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_update_comment
+	 * @covers ::_wp_encode_4byte_chars_in_fields
+	 */
+	public function test_wp_update_comment_encodes_emoji_for_utf8mb3_columns(): void {
+		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => self::$post_id ) );
+
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_utf8mb3_for_comment_fields' ), 10, 3 );
+
+		$result = wp_update_comment(
+			array(
+				'comment_ID'      => $comment_id,
+				'comment_author'  => 'foo😈bar',
+				'comment_content' => 'foo😎baz',
+			)
+		);
+
+		$this->assertSame( 1, $result );
+
+		$comment = get_comment( $comment_id );
+
+		$this->assertSame( 'foo&#x1f608;bar', $comment->comment_author );
+		$this->assertSame( 'foo&#x1f60e;baz', $comment->comment_content );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_allow_comment
+	 */
+	public function test_duplicate_comment_with_emoji_is_rejected_on_utf8mb3(): void {
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_utf8mb3_for_comment_fields' ), 10, 3 );
+
+		$submission = array(
+			'comment_post_ID' => self::$post_id,
+			'author'          => 'Bob 😀',
+			'email'           => 'bob@example.org',
+			'comment'         => 'Hello 😀',
+		);
+		$this->assertInstanceOf( WP_Comment::class, wp_handle_comment_submission( $submission ) );
+
+		$result = wp_handle_comment_submission( $submission );
+		$this->assertWPError( $result );
+		$this->assertSame( 'comment_duplicate', $result->get_error_code() );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::check_comment
+	 */
+	public function test_previously_approved_author_with_emoji_is_recognized_on_utf8mb3(): void {
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_utf8mb3_for_comment_fields' ), 10, 3 );
+		update_option( 'comment_previously_approved', '1' );
+
+		$author = 'Bob 😀';
+		$email  = 'bob@example.org';
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => self::$post_id,
+				'comment_author'       => $author,
+				'comment_author_email' => $email,
+				'comment_approved'     => 1,
+			)
+		);
+
+		$this->assertTrue( check_comment( $author, $email, '', 'Another comment.', '', '', 'comment' ) );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::comment_exists
+	 */
+	public function test_comment_exists_finds_author_with_emoji_on_utf8mb3(): void {
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_utf8mb3_for_comment_fields' ), 10, 3 );
+
+		$author = "O'Brien 😀";
+		$date   = '2014-05-06 12:00:00';
+		wp_insert_comment(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'comment_author'  => wp_slash( $author ),
+				'comment_date'    => $date,
+			)
+		);
+
+		$this->assertSame( (string) self::$post_id, comment_exists( wp_slash( $author ), $date ) );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_new_comment
+	 */
+	public function test_wp_new_comment_preserves_author_over_form_limit_when_truncating_url(): void {
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_utf8mb3_for_comment_fields' ), 10, 3 );
+
+		// The encoded author is 250 bytes. The column holds 255 and the form allows 245.
+		$commentdata = array(
+			'comment_post_ID'      => self::$post_id,
+			'comment_author'       => 'aaaaaaa' . str_repeat( '😀', 27 ),
+			'comment_author_email' => 'ann@example.org',
+			'comment_author_url'   => 'https://example.org/' . str_repeat( 'a', 181 ),
+			'comment_content'      => 'Hello 😎',
+		);
+
+		$approved_data = null;
+		add_filter(
+			'pre_comment_approved',
+			static function ( $approved, $data ) use ( &$approved_data ) {
+				$approved_data = $data;
+				return $approved;
+			},
+			10,
+			2
+		);
+
+		$comment_id = wp_new_comment( $commentdata, true );
+		$this->assertIsInt( $comment_id );
+		$comment = get_comment( $comment_id );
+
+		$this->assertSame( substr( $commentdata['comment_author_url'], 0, 200 ), $comment->comment_author_url );
+		$this->assertSame( 'aaaaaaa' . str_repeat( '&#x1f600;', 27 ), $comment->comment_author );
+		$this->assertSame( 'Hello &#x1f60e;', $comment->comment_content );
+		$this->assertSame( $commentdata['comment_author'], $approved_data['comment_author'] );
+		$this->assertSame( $commentdata['comment_content'], $approved_data['comment_content'] );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_insert_comment
+	 * @covers ::wp_update_comment
+	 */
+	public function test_comment_on_latin1_columns_is_stored_unchanged(): void {
+		global $wpdb;
+
+		if ( 'utf8mb4' !== $wpdb->get_col_charset( $wpdb->comments, 'comment_author' )
+			|| 'utf8mb4' !== $wpdb->get_col_charset( $wpdb->comments, 'comment_content' )
+		) {
+			$this->markTestSkipped( 'This test requires utf8mb4 comment author and content columns.' );
+		}
+
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_latin1_for_comment_fields' ), 10, 3 );
+
+		$comment_id = wp_insert_comment(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'comment_author'  => 'José 😀',
+				'comment_content' => 'Café 😀',
+			)
+		);
+
+		$this->assertIsInt( $comment_id, 'Expected wp_insert_comment() to return the new comment ID.' );
+
+		$comment = get_comment( $comment_id );
+
+		$this->assertSame( 'José 😀', $comment->comment_author );
+		$this->assertSame( 'Café 😀', $comment->comment_content );
+
+		$result = wp_update_comment(
+			array(
+				'comment_ID'    => $comment_id,
+				'comment_karma' => 1,
+			)
+		);
+
+		$this->assertSame( 1, $result );
+		$this->assertSame( 'José 😀', get_comment( $comment_id )->comment_author, 'Expected wp_update_comment() to leave the author unchanged.' );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::check_comment
+	 * @covers ::comment_exists
+	 * @covers ::wp_allow_comment
+	 */
+	public function test_lookups_on_latin1_columns_find_existing_comment(): void {
+		update_option( 'comment_previously_approved', '1' );
+
+		$author  = 'José';
+		$email   = 'jose@example.org';
+		$content = 'Hello.';
+		$date    = '2014-05-06 12:00:00';
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => self::$post_id,
+				'comment_author'       => $author,
+				'comment_author_email' => $email,
+				'comment_content'      => $content,
+				'comment_date'         => $date,
+				'comment_approved'     => 1,
+			)
+		);
+
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_latin1_for_comment_fields' ), 10, 3 );
+
+		$this->assertTrue(
+			check_comment( $author, $email, '', 'Another comment.', '', '', 'comment' ),
+			'Expected check_comment() to recognize the previously approved author.'
+		);
+		$this->assertSame(
+			(string) self::$post_id,
+			comment_exists( $author, $date ),
+			'Expected comment_exists() to find the existing comment.'
+		);
+
+		$result = wp_allow_comment(
+			array(
+				'comment_post_ID'      => self::$post_id,
+				'comment_parent'       => 0,
+				'comment_author'       => $author,
+				'comment_author_email' => $email,
+				'comment_content'      => $content,
+			),
+			true
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'comment_duplicate', $result->get_error_code() );
+	}
+
+	public function filter_pre_get_col_charset_utf8mb3_for_comment_fields( $charset, $table, $column ) {
+		global $wpdb;
+
+		if ( $wpdb->comments === $table && in_array( $column, array( 'comment_author', 'comment_content' ), true ) ) {
+			return 'utf8mb3';
+		}
+
+		return $charset;
+	}
+
+	public function filter_pre_get_col_charset_latin1_for_comment_fields( $charset, $table, $column ) {
+		global $wpdb;
+
+		if ( $wpdb->comments === $table && in_array( $column, array( 'comment_author', 'comment_content' ), true ) ) {
+			return 'latin1';
+		}
+
+		return $charset;
+	}
+
+	/**
 	 * Queries made by metadata observers must see the newly added metadata.
 	 *
 	 * @ticket 65485

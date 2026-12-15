@@ -376,4 +376,73 @@ class Tests_Formatting_Emoji extends WP_UnitTestCase {
 	public function test_wp_staticize_emoji( $emoji, $expected ) {
 		$this->assertSame( $expected, wp_staticize_emoji( $emoji ) );
 	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::_wp_encode_4byte_chars_in_fields
+	 */
+	public function test_wp_encode_4byte_chars_in_fields_only_encodes_requested_utf8mb3_fields(): void {
+		add_filter(
+			'pre_get_col_charset',
+			static function ( $charset, $table, $column ) {
+				return 'modern' === $column ? 'utf8mb4' : 'utf8mb3';
+			},
+			10,
+			3
+		);
+
+		$data = array(
+			'legacy'  => '™🙂𠮷',
+			'modern'  => '™🙂𠮷',
+			'ignored' => '™🙂𠮷',
+		);
+
+		$result = _wp_encode_4byte_chars_in_fields( $data, 'some_table', array( 'legacy', 'modern', 'absent' ) );
+
+		$this->assertSame( '™&#x1f642;&#x20bb7;', $result['legacy'] );
+		$this->assertSame( $data['modern'], $result['modern'] );
+		$this->assertSame( $data['ignored'], $result['ignored'] );
+		$this->assertArrayNotHasKey( 'absent', $result );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::_wp_encode_4byte_chars_in_fields
+	 *
+	 * @dataProvider data_encode_4byte_chars_in_fields
+	 *
+	 * @param string|false $charset  Column character set.
+	 * @param string       $input    Input bytes.
+	 * @param string       $expected Expected output.
+	 */
+	public function test_wp_encode_4byte_chars_in_fields( $charset, $input, $expected ): void {
+		add_filter(
+			'pre_get_col_charset',
+			static function () use ( $charset ) {
+				return $charset;
+			}
+		);
+
+		$result = _wp_encode_4byte_chars_in_fields( array( 'field' => $input ), 'some_table', array( 'field' ) );
+
+		$this->assertSame( $expected, $result['field'] );
+	}
+
+	/**
+	 * @return array<string, array{ string|false, string, string }>
+	 */
+	public static function data_encode_4byte_chars_in_fields(): array {
+		return array(
+			'utf8 alias'                => array( 'utf8', '🙂', '&#x1f642;' ),
+			'utf8mb3, malformed input'  => array( 'utf8mb3', "\xC0😀", "\u{FFFD}&#x1f600;" ),
+			'utf8mb3, ZWJ sequence'     => array( 'utf8mb3', "👨\u{200D}👩\u{200D}👧", "&#x1f468;\u{200D}&#x1f469;\u{200D}&#x1f467;" ),
+			'utf8mb3, range boundaries' => array( 'utf8mb3', "\u{FFFF}\u{10000}\u{10FFFF}", "\u{FFFF}&#x10000;&#x10ffff;" ),
+			'utf8mb4, malformed input'  => array( 'utf8mb4', "\xC0😀", "\xC0😀" ),
+			'latin1, invalid UTF-8'     => array( 'latin1', "\xC0", "\xC0" ),
+			'latin1, valid UTF-8'       => array( 'latin1', 'À😀', 'À😀' ),
+			'no charset'                => array( false, '😀', '😀' ),
+		);
+	}
 }
