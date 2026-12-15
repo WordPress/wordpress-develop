@@ -2647,7 +2647,12 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	public function test_non_author_cannot_edit_others_note(): void {
 		$contributor = self::$users['contributor'];
 		$admin       = self::$users['administrator'];
-		$post_id     = self::factory()->post->create( array( 'post_author' => $contributor->ID ) );
+		$post_id     = self::factory()->post->create(
+			array(
+				'post_author' => $contributor->ID,
+				'post_status' => 'draft',
+			)
+		);
 		$note_id     = self::factory()->comment->create(
 			array(
 				'comment_post_ID' => $post_id,
@@ -2671,7 +2676,12 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	public function test_non_author_cannot_delete_others_note(): void {
 		$contributor = self::$users['contributor'];
 		$admin       = self::$users['administrator'];
-		$post_id     = self::factory()->post->create( array( 'post_author' => $contributor->ID ) );
+		$post_id     = self::factory()->post->create(
+			array(
+				'post_author' => $contributor->ID,
+				'post_status' => 'draft',
+			)
+		);
 		$note_id     = self::factory()->comment->create(
 			array(
 				'comment_post_ID' => $post_id,
@@ -2695,7 +2705,12 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	public function test_moderator_can_edit_others_note(): void {
 		$editor      = self::$users['editor'];
 		$contributor = self::$users['contributor'];
-		$post_id     = self::factory()->post->create( array( 'post_author' => $contributor->ID ) );
+		$post_id     = self::factory()->post->create(
+			array(
+				'post_author' => $contributor->ID,
+				'post_status' => 'draft',
+			)
+		);
 		$note_id     = self::factory()->comment->create(
 			array(
 				'comment_post_ID' => $post_id,
@@ -2719,7 +2734,12 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	public function test_moderator_can_delete_others_note(): void {
 		$editor      = self::$users['editor'];
 		$contributor = self::$users['contributor'];
-		$post_id     = self::factory()->post->create( array( 'post_author' => $contributor->ID ) );
+		$post_id     = self::factory()->post->create(
+			array(
+				'post_author' => $contributor->ID,
+				'post_status' => 'draft',
+			)
+		);
 		$note_id     = self::factory()->comment->create(
 			array(
 				'comment_post_ID' => $post_id,
@@ -2743,7 +2763,12 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	public function test_author_cannot_edit_others_note(): void {
 		$author  = self::$users['author'];
 		$editor  = self::$users['editor'];
-		$post_id = self::factory()->post->create( array( 'post_author' => $author->ID ) );
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $author->ID,
+				'post_status' => 'draft',
+			)
+		);
 		$note_id = self::factory()->comment->create(
 			array(
 				'comment_post_ID' => $post_id,
