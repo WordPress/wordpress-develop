@@ -186,8 +186,10 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 	 * @since 7.2.0
 	 */
 	private function register_ability(): void {
-		if ( wp_has_ability( 'core/users-query' ) ) {
-			wp_unregister_ability( 'core/users-query' );
+		foreach ( array( 'core/users-query', 'core/user-create', 'core/user-update', 'core/user-delete' ) as $ability_name ) {
+			if ( wp_has_ability( $ability_name ) ) {
+				wp_unregister_ability( $ability_name );
+			}
 		}
 
 		global $wp_current_filter;
@@ -343,6 +345,8 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 		$this->assertSame( 'array', $fields['type'], 'The fields option should take a list.' );
 		$this->assertTrue( $fields['uniqueItems'], 'The fields option should reject duplicate field names.' );
 		$this->assertArrayNotHasKey( 'minItems', $fields, 'The fields option should accept an empty list, which selects the default fields.' );
+		$this->assertSame( array( 'id', 'name', 'link', 'slug', 'avatar_urls' ), $fields['default'], 'The fields option should declare the default fields.' );
+		$this->assertStringContainsString( '`id`, `name`, `link`, `slug`, `avatar_urls`', $fields['description'], 'The fields description should name the default fields.' );
 		$this->assertSame( 'string', $fields['items']['type'], 'The fields option should contain field names.' );
 		$this->assertSame(
 			array(
@@ -1083,6 +1087,45 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 		$this->assertWPError( $result, 'A page past the last one should fail rather than return an empty list.' );
 		$this->assertSame( 'users_invalid_page_number', $result->get_error_code(), 'A page past the last one should report a dedicated error code.' );
 		$this->assertSame( 404, $result->get_error_data()['status'], 'A page past the last one should be reported as not found.' );
+	}
+
+	/**
+	 * A page whose offset does not fit in an integer is rejected like any other page past the last one.
+	 *
+	 * @ticket 66994
+	 *
+	 * @dataProvider data_page_too_large_for_an_integer_offset
+	 *
+	 * @param int $page Page number.
+	 */
+	public function test_page_too_large_for_an_integer_offset_is_rejected( int $page ): void {
+		wp_set_current_user( self::$fixture_ids['administrator'] );
+		$this->register_ability();
+
+		$result = wp_get_ability( 'core/users-query' )->execute(
+			array(
+				'fields'     => array( 'id' ),
+				'pagination' => array(
+					'page'     => $page,
+					'per_page' => 2,
+				),
+			)
+		);
+
+		$this->assertWPError( $result, 'A page that large should fail rather than return users or an empty list.' );
+		$this->assertSame( 'users_invalid_page_number', $result->get_error_code(), 'A page that large should report the page error.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: int}>
+	 */
+	public static function data_page_too_large_for_an_integer_offset(): array {
+		return array(
+			'a page whose offset is just too large' => array( intdiv( PHP_INT_MAX, 2 ) + 2 ),
+			'the largest page number'               => array( PHP_INT_MAX ),
+		);
 	}
 
 	/**
