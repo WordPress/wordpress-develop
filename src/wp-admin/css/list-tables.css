@@ -496,6 +496,7 @@ table.media .column-title .filename {
 	-moz-osx-font-smoothing: grayscale;
 	text-decoration: none !important;
 	color: #a7aaad;
+	overflow: hidden;
 }
 
 .sorting-indicator.asc::before {
@@ -531,9 +532,7 @@ th.sorted.desc:hover .sorting-indicator.asc::before {
 }
 
 @media all and (forced-colors: active) {
-	/* Keep the overlapping arrows visible. */
 	.sorting-indicator::before {
-		forced-color-adjust: none;
 		color: GrayText;
 	}
 
