@@ -507,23 +507,6 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
-	 * Builds the `taxonomy` schema.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param list<string> $taxonomies  Exposed taxonomy names.
-	 * @param string       $description The description of the property.
-	 * @return array<string, mixed> The `taxonomy` JSON Schema.
-	 */
-	private function get_taxonomy_schema( array $taxonomies, string $description ): array {
-		return array(
-			'type'        => 'string',
-			'enum'        => $taxonomies,
-			'description' => $description,
-		);
-	}
-
-	/**
 	 * Builds the input schema for the `core/terms-query` ability.
 	 *
 	 * @since 7.3.0
@@ -542,7 +525,11 @@ final class WP_Abilities_Terms {
 					'additionalProperties' => false,
 					'required'             => array( 'taxonomy' ),
 					'properties'           => array(
-						'taxonomy'   => $this->get_taxonomy_schema( $taxonomies, __( 'Taxonomy to query for terms.' ) ),
+						'taxonomy'   => array(
+							'type'        => 'string',
+							'enum'        => $taxonomies,
+							'description' => __( 'Taxonomy to query for terms.' ),
+						),
 						'ids'        => array(
 							'type'        => 'array',
 							'uniqueItems' => true,
