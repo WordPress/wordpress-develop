@@ -959,7 +959,7 @@ window.wp = window.wp || {};
 	 * @return {Promise<PipelineAttachment>} Updated attachment.
 	 */
 	function saveImageEdit( id, file, source, target ) {
-		const edit = { image_edit: crypto.randomUUID(), edit_source: source, edit_target: target };
+		const edit = { image_edit: window.crypto.randomUUID(), edit_source: source, edit_target: target };
 		const sizes = settings.allImageSizes;
 		// As in wp_save_image(), fit the user's selection without a second crop.
 		const allImageSizes = target === 'thumbnail' ?

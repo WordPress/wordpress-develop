@@ -3121,7 +3121,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			$sub_size_data['filesize']  = wp_filesize( $path );
 		}
 
-		if ( isset( $request['image_edit'] ) ) {
+		if ( isset( $edit ) ) {
 			return $this->stage_image_edit( $attachment_id, $edit, $sub_size_data, $path, $request['edit_target'] ?? 'all' );
 		}
 
