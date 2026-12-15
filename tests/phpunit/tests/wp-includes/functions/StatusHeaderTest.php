@@ -13,6 +13,37 @@ use WP_UnitTestCase;
  * @covers ::status_header
  */
 class StatusHeaderTest extends WP_UnitTestCase {
+	/**
+	 * Whether SERVER_PROTOCOL was originally set.
+	 *
+	 * @var bool
+	 */
+	private $had_server_protocol;
+
+	/**
+	 * Original SERVER_PROTOCOL value.
+	 *
+	 * @var string|null
+	 */
+	private $original_server_protocol;
+
+	public function set_up() {
+		parent::set_up();
+
+		$this->had_server_protocol      = array_key_exists( 'SERVER_PROTOCOL', $_SERVER );
+		$this->original_server_protocol = $this->had_server_protocol ? $_SERVER['SERVER_PROTOCOL'] : null;
+		$_SERVER['SERVER_PROTOCOL']     = 'HTTP/1.1';
+	}
+
+	public function tear_down() {
+		if ( $this->had_server_protocol ) {
+			$_SERVER['SERVER_PROTOCOL'] = $this->original_server_protocol;
+		} else {
+			unset( $_SERVER['SERVER_PROTOCOL'] );
+		}
+
+		parent::tear_down();
+	}
 
 	/**
 	 * Tests that status_header() correctly filters the header.
@@ -26,9 +57,9 @@ class StatusHeaderTest extends WP_UnitTestCase {
 	 *
 	 * @param int    $code           HTTP status code.
 	 * @param string $description    Custom description.
-	 * @param string $expected_regex Regex to match the generated status header.
+	 * @param string $expected_header Expected generated status header.
 	 */
-	public function test_status_header_filter( $code, $description, $expected_regex ) {
+	public function test_status_header_filter( $code, $description, $expected_header ) {
 		$filter = new MockAction();
 		add_filter( 'status_header', array( $filter, 'filter' ), 10, 4 );
 
@@ -38,7 +69,7 @@ class StatusHeaderTest extends WP_UnitTestCase {
 		$this->assertNotEmpty( $args, 'The status_header filter was not called.' );
 
 		$actual_header = $args[0][0];
-		$this->assertMatchesRegularExpression( $expected_regex, $actual_header );
+		$this->assertSame( $expected_header, $actual_header );
 		$this->assertSame( (int) $code, $args[0][1], 'The status code passed to the filter does not match.' );
 
 		if ( $description ) {
@@ -62,22 +93,22 @@ class StatusHeaderTest extends WP_UnitTestCase {
 			'200 OK'                => array(
 				200,
 				'',
-				'/^HTTP\/1\.[012] 200 OK$/',
+				'HTTP/1.1 200 OK',
 			),
 			'404 Not Found'         => array(
 				404,
 				'',
-				'/^HTTP\/1\.[012] 404 Not Found$/',
+				'HTTP/1.1 404 Not Found',
 			),
 			'Custom description'    => array(
 				200,
 				'Everything is Fine',
-				'/^HTTP\/1\.[012] 200 Everything is Fine$/',
+				'HTTP/1.1 200 Everything is Fine',
 			),
 			'301 Moved Permanently' => array(
 				301,
 				'',
-				'/^HTTP\/1\.[012] 301 Moved Permanently$/',
+				'HTTP/1.1 301 Moved Permanently',
 			),
 		);
 	}
@@ -109,7 +140,7 @@ class StatusHeaderTest extends WP_UnitTestCase {
 
 		$args = $filter->get_args();
 		$this->assertNotEmpty( $args, 'The status_header filter should have been called when a description is provided.' );
-		$this->assertMatchesRegularExpression( '/^HTTP\/1\.[012] 999 Custom Status$/', $args[0][0] );
+		$this->assertSame( 'HTTP/1.1 999 Custom Status', $args[0][0] );
 	}
 
 	/**
@@ -118,7 +149,6 @@ class StatusHeaderTest extends WP_UnitTestCase {
 	 * @ticket 65650
 	 */
 	public function test_status_header_respects_protocol() {
-		$old_protocol               = $_SERVER['SERVER_PROTOCOL'] ?? null;
 		$_SERVER['SERVER_PROTOCOL'] = 'HTTP/2';
 
 		$filter = new MockAction();
@@ -129,12 +159,5 @@ class StatusHeaderTest extends WP_UnitTestCase {
 		$args = $filter->get_args();
 		$this->assertSame( 'HTTP/2 200 OK', $args[0][0] );
 		$this->assertSame( 'HTTP/2', $args[0][3] );
-
-		// Reset protocol.
-		if ( null === $old_protocol ) {
-			unset( $_SERVER['SERVER_PROTOCOL'] );
-		} else {
-			$_SERVER['SERVER_PROTOCOL'] = $old_protocol;
-		}
 	}
 }
