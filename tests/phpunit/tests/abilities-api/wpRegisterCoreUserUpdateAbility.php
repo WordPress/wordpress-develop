@@ -56,7 +56,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * @ticket 66720
 	 */
 	public function test_registers_the_ability(): void {
-		$this->assert_registration( 'Update User', false, true );
+		$this->assert_registration( 'Update User', true, true );
 	}
 
 	/**
