@@ -6199,9 +6199,12 @@ function wp_encode_emoji( $content ) {
 }
 
 /**
- * Encodes four-byte UTF-8 characters as HTML character references for utf8 and utf8mb3 columns.
+ * Prepares UTF-8 text for storage in MySQL utf8mb3 columns.
  *
- * For these columns, treats the input as UTF-8 and replaces malformed sequences with U+FFFD.
+ * For columns reported as utf8mb3 or utf8, replaces malformed UTF-8 sequences with U+FFFD
+ * and encodes four-byte characters as numeric HTML character references.
+ * Leaves values for other column character sets unchanged.
+ *
  * Use only for fields whose consumers interpret HTML character references.
  *
  * @since 7.2.1
@@ -6215,7 +6218,7 @@ function wp_encode_emoji( $content ) {
  * @param string[] $fields Names of the fields to check.
  * @return array Field values prepared for storage.
  */
-function _wp_encode_4byte_chars_in_fields( $data, $table, $fields ) {
+function _wp_encode_utf8_for_utf8mb3_columns( $data, $table, $fields ) {
 	global $wpdb;
 
 	foreach ( $fields as $field ) {
