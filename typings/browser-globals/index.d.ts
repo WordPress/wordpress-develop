@@ -12,3 +12,36 @@
  * two conflict. Code which may run in either context therefore has to declare it.
  */
 declare var WorkerGlobalScope: Function | undefined;
+
+/**
+ * Localized onto `zxcvbn-async` by `WP_Scripts::localize()`.
+ * Present only when that script is enqueued.
+ */
+declare var _zxcvbnSettings: { src: string } | undefined;
+
+/**
+ * Localized onto `wp-api-request` by `WP_Scripts::localize()`.
+ * Present only when that script is enqueued.
+ */
+declare var wpApiSettings: {
+	root: string;
+	nonce: string;
+	versionString: string;
+} | undefined;
+
+/**
+ * WordPress admin AJAX endpoint URL, printed in admin headers.
+ */
+declare var ajaxurl: string | undefined;
+
+/**
+ * Current post ID printed on legacy media-upload screens.
+ */
+declare var post_id: number | undefined;
+
+interface Window {
+	dialogArguments?: Window;
+	WPSetAsThumbnail?: ( id: string | number, nonce: string ) => void;
+	WPSetThumbnailID?: ( id: string | number ) => void;
+	WPSetThumbnailHTML?: ( html: string ) => void;
+}

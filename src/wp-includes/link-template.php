@@ -2209,9 +2209,13 @@ function prev_post_rel_link( $title = '%title', $in_same_term = false, $excluded
  * @return array|null Array containing the boundary post object if successful, null otherwise.
  */
 function get_boundary_post( $in_same_term = false, $excluded_terms = '', $start = true, $taxonomy = 'category' ) {
+	if ( ! taxonomy_exists( $taxonomy ) ) {
+		return null;
+	}
+
 	$post = get_post();
 
-	if ( ! $post || ! is_single() || is_attachment() || ! taxonomy_exists( $taxonomy ) ) {
+	if ( $in_same_term && ! $post ) {
 		return null;
 	}
 
@@ -4201,8 +4205,11 @@ function wp_get_shortlink( $id = 0, $context = 'post', $allow_slugs = true ) {
 
 	$post_id = 0;
 	if ( 'query' === $context && is_singular() ) {
-		$post_id = get_queried_object_id();
-		$post    = get_post( $post_id );
+		$queried_object = get_queried_object();
+		if ( $queried_object instanceof WP_Post ) {
+			$post    = $queried_object;
+			$post_id = $queried_object->ID;
+		}
 	} elseif ( 'post' === $context ) {
 		$post = get_post( $id );
 		if ( ! empty( $post->ID ) ) {

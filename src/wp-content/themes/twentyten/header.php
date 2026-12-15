@@ -48,11 +48,11 @@ if ( function_exists( 'wp_print_style_link_tag' ) ) {
 		array(
 			'rel'   => 'stylesheet',
 			'media' => 'all',
-			'href'  => get_stylesheet_uri() . '?ver=20260819',
+			'href'  => get_stylesheet_uri() . '?ver=20261208',
 		)
 	);
 } else {
-	echo '<link rel="stylesheet" media="all" href="' . esc_url( get_stylesheet_uri() ) . '?ver=20260819" />' . "\n";
+	echo '<link rel="stylesheet" media="all" href="' . esc_url( get_stylesheet_uri() ) . '?ver=20261208" />' . "\n";
 }
 ?>
 <link rel="pingback" href="<?php echo esc_url( get_bloginfo( 'pingback_url' ) ); ?>">

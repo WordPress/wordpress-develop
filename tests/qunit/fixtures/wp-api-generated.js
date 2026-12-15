@@ -657,6 +657,11 @@ mockedApiResponse.Schema = {
                                 "type": "string"
                             },
                             "required": false
+                        },
+                        "excerpt_length": {
+                            "description": "Override the default excerpt length.",
+                            "type": "integer",
+                            "required": false
                         }
                     }
                 },
@@ -1862,6 +1867,11 @@ mockedApiResponse.Schema = {
                                 ],
                                 "type": "string"
                             },
+                            "required": false
+                        },
+                        "excerpt_length": {
+                            "description": "Override the default excerpt length.",
+                            "type": "integer",
                             "required": false
                         }
                     }
@@ -4888,6 +4898,11 @@ mockedApiResponse.Schema = {
                                     "additionalProperties": false
                                 }
                             ],
+                            "required": false
+                        },
+                        "excerpt_length": {
+                            "description": "Override the default excerpt length.",
+                            "type": "integer",
                             "required": false
                         }
                     }
@@ -10598,7 +10613,8 @@ mockedApiResponse.Schema = {
                             "description": "Limit result set to comments of specific parent IDs.",
                             "type": "array",
                             "items": {
-                                "type": "integer"
+                                "type": "integer",
+                                "minimum": 0
                             },
                             "required": false
                         },
@@ -10722,12 +10738,14 @@ mockedApiResponse.Schema = {
                             "default": 0,
                             "description": "The ID for the parent of the comment.",
                             "type": "integer",
+                            "minimum": 0,
                             "required": false
                         },
                         "post": {
                             "default": 0,
                             "description": "The ID of the associated post object.",
                             "type": "integer",
+                            "minimum": 0,
                             "required": false
                         },
                         "status": {
@@ -10870,11 +10888,13 @@ mockedApiResponse.Schema = {
                         "parent": {
                             "description": "The ID for the parent of the comment.",
                             "type": "integer",
+                            "minimum": 0,
                             "required": false
                         },
                         "post": {
                             "description": "The ID of the associated post object.",
                             "type": "integer",
+                            "minimum": 0,
                             "required": false
                         },
                         "status": {
@@ -11225,6 +11245,8 @@ mockedApiResponse.Schema = {
                             "title": "",
                             "description": "A day number of the week that the week should start on.",
                             "type": "integer",
+                            "minimum": 0,
+                            "maximum": 6,
                             "required": false
                         },
                         "language": {
@@ -11261,6 +11283,10 @@ mockedApiResponse.Schema = {
                             "title": "Show on front",
                             "description": "What to show on the front page",
                             "type": "string",
+                            "enum": [
+                                "posts",
+                                "page"
+                            ],
                             "required": false
                         },
                         "page_on_front": {
@@ -12782,6 +12808,13 @@ mockedApiResponse.Schema = {
                                                 "boolean",
                                                 "null"
                                             ]
+                                        },
+                                        "open_world": {
+                                            "description": "Whether the ability may interact with systems outside of the site, such as remote HTTP services or email recipients.",
+                                            "type": [
+                                                "boolean",
+                                                "null"
+                                            ]
                                         }
                                     },
                                     "additionalProperties": true
@@ -13134,11 +13167,13 @@ mockedApiResponse.Schema = {
                         "kind": {
                             "description": "Entity kind.",
                             "type": "string",
+                            "minLength": 1,
                             "required": true
                         },
                         "name": {
                             "description": "Entity name.",
                             "type": "string",
+                            "minLength": 1,
                             "required": true
                         }
                     }
@@ -13527,9 +13562,7 @@ mockedApiResponse.postRevisions = [
         "excerpt": {
             "rendered": ""
         },
-        "meta": {
-            "meta_key": ""
-        },
+        "meta": [],
         "_links": {
             "parent": [
                 {
@@ -13559,9 +13592,7 @@ mockedApiResponse.postRevisions = [
         "excerpt": {
             "rendered": "<p>REST API Client Fixture: Post</p>\n"
         },
-        "meta": {
-            "meta_key": ""
-        },
+        "meta": [],
         "_links": {
             "parent": [
                 {
@@ -13593,9 +13624,7 @@ mockedApiResponse.revision = {
     "excerpt": {
         "rendered": "<p>REST API Client Fixture: Post</p>\n"
     },
-    "meta": {
-        "meta_key": ""
-    }
+    "meta": []
 };
 
 mockedApiResponse.postAutosaves = [
@@ -13620,9 +13649,7 @@ mockedApiResponse.postAutosaves = [
         "excerpt": {
             "rendered": ""
         },
-        "meta": {
-            "meta_key": ""
-        },
+        "meta": [],
         "_links": {
             "parent": [
                 {
@@ -13654,9 +13681,7 @@ mockedApiResponse.autosave = {
     "excerpt": {
         "rendered": ""
     },
-    "meta": {
-        "meta_key": ""
-    }
+    "meta": []
 };
 
 mockedApiResponse.PagesCollection = [
@@ -13825,9 +13850,7 @@ mockedApiResponse.pageRevisions = [
         "excerpt": {
             "rendered": ""
         },
-        "meta": {
-            "meta_key": ""
-        },
+        "meta": [],
         "_links": {
             "parent": [
                 {
@@ -13857,9 +13880,7 @@ mockedApiResponse.pageRevisions = [
         "excerpt": {
             "rendered": "<p>REST API Client Fixture: Page</p>\n"
         },
-        "meta": {
-            "meta_key": ""
-        },
+        "meta": [],
         "_links": {
             "parent": [
                 {
@@ -13891,9 +13912,7 @@ mockedApiResponse.pageRevision = {
     "excerpt": {
         "rendered": "<p>REST API Client Fixture: Page</p>\n"
     },
-    "meta": {
-        "meta_key": ""
-    }
+    "meta": []
 };
 
 mockedApiResponse.pageAutosaves = [
@@ -13918,9 +13937,7 @@ mockedApiResponse.pageAutosaves = [
         "excerpt": {
             "rendered": ""
         },
-        "meta": {
-            "meta_key": ""
-        },
+        "meta": [],
         "_links": {
             "parent": [
                 {
@@ -13952,9 +13969,7 @@ mockedApiResponse.pageAutosave = {
     "excerpt": {
         "rendered": ""
     },
-    "meta": {
-        "meta_key": ""
-    }
+    "meta": []
 };
 
 mockedApiResponse.MediaCollection = [

@@ -239,6 +239,10 @@ body.modal-open {
 	overflow: hidden;
 }
 
+body.modal-open .editor-post-excerpt__dropdown__content {
+	z-index: 99999;
+}
+
 body.mobile.modal-open #wpwrap {
 	overflow: hidden;
 	position: fixed;
@@ -998,15 +1002,32 @@ a#remove-post-thumbnail:hover,
 
 #minor-publishing-actions {
 	padding: 10px 10px 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+/* Prevent any legacy clearfix elements added by plugins from becoming active flex items. */
+#minor-publishing-actions .clear {
+	display: none;
+}
+
+#save-action {
+	display: flex;
+	align-items: center;
+}
+
+#save-action .spinner {
+	float: none;
+	margin-top: 0;
+	margin-bottom: 0;
+}
+
+#preview-action {
 	text-align: right;
-}
-
-#save-post {
-	float: left;
-}
-
-.preview {
-	float: right;
+	margin-left: auto;
 }
 
 #sticky-span {
@@ -2947,7 +2968,8 @@ div.action-links {
 
 #plugin-information-tabs a:active,
 #plugin-information-tabs a:focus {
-	outline: none;
+	/* Only visible in Windows High Contrast mode */
+	outline: 2px solid transparent;
 }
 
 #plugin-information-content {
@@ -4151,8 +4173,15 @@ img {
 		margin-top: -2px;
 	}
 
-	.wp-responsive-open #wpbody {
+	/* Disable horizontal scroll when responsive menu is open since we push the main content and footer off to the right. */
+	#wpwrap.wp-responsive-open {
+		overflow-x: hidden;
+	}
+
+	.wp-responsive-open #wpcontent,
+	.wp-responsive-open #wpfooter {
 		right: -16em;
+		left: auto;
 	}
 
 	code {
@@ -4265,7 +4294,7 @@ img {
 
 	.wrap #templateside span.notice {
 		margin-left: -5px;
-		width: 100%;
+		margin-right: -5px;
 	}
 
 	.fileedit-sub .alignright {
@@ -4381,12 +4410,6 @@ img {
 
 /* Smartphone */
 @media screen and (max-width: 600px) {
-	/* Disable horizontal scroll when responsive menu is open
-	   since we push the main content off to the right. */
-	#wpwrap.wp-responsive-open {
-		overflow-x: hidden;
-	}
-
 	html.wp-toolbar {
 		padding-top: 0;
 	}
