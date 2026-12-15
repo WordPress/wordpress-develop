@@ -1357,11 +1357,11 @@ class Tests_Term_getTerms extends WP_UnitTestCase {
 	private function create_location_tree() {
 		register_taxonomy( 'wptests_tax', 'post', array( 'hierarchical' => true ) );
 
-		$create = static function ( $name, $parent = 0 ) {
+		$create = static function ( $name, $parent_id = 0 ) {
 			return self::factory()->term->create(
 				array(
 					'name'     => $name,
-					'parent'   => $parent,
+					'parent'   => $parent_id,
 					'taxonomy' => 'wptests_tax',
 				)
 			);
