@@ -596,7 +596,7 @@ HTML;
 	 *
 	 * @return array<string, string[]>
 	 */
-	public function data_awkward_handles_are_supported_consistently() {
+	public static function data_awkward_handles_are_supported_consistently() {
 		return array(
 			'some spaces'       => array( 'with some spaces' ),
 			'snowman'           => array( 'with-☃-snowman' ),
@@ -770,7 +770,7 @@ HTML;
 	 *
 	 * @return array
 	 */
-	public function data_normalize_relative_css_links() {
+	public static function data_normalize_relative_css_links() {
 		return array(
 			'Double quotes, same path'                     => array(
 				'css'      => 'p {background:url( "image0.svg" );}',
@@ -936,7 +936,7 @@ HTML;
 		$this->assertStringContainsString( $expected, get_echo( 'wp_print_styles' ) );
 	}
 
-	public function data_styles_with_media() {
+	public static function data_styles_with_media() {
 		return array(
 			array(
 				"media='all'",
@@ -973,7 +973,9 @@ HTML;
 	 * @covers ::wp_enqueue_style
 	 */
 	public function test_block_styles_for_editing_without_theme_support() {
-		// Confirm we are without theme support by default.
+		remove_theme_support( 'wp-block-styles' );
+
+		// Confirm we are without theme support.
 		$this->assertFalse( current_theme_supports( 'wp-block-styles' ) );
 
 		wp_default_styles( $GLOBALS['wp_styles'] );
@@ -1012,7 +1014,9 @@ HTML;
 	 * @covers ::wp_enqueue_style
 	 */
 	public function test_no_block_styles_for_viewing_without_theme_support() {
-		// Confirm we are without theme support by default.
+		remove_theme_support( 'wp-block-styles' );
+
+		// Confirm we are without theme support.
 		$this->assertFalse( current_theme_supports( 'wp-block-styles' ) );
 
 		wp_default_styles( $GLOBALS['wp_styles'] );
@@ -1123,6 +1127,23 @@ HTML;
 
 		$this->assertContains( 'wp-theme', $deps );
 		$this->assertSame( 0, array_search( 'wp-theme', $deps, true ) );
+	}
+
+	/**
+	 * Tests that wp-edit-post does not load the content styles outside the editor canvas.
+	 *
+	 * @ticket 66420
+	 *
+	 * @covers ::wp_default_styles
+	 */
+	public function test_wp_edit_post_does_not_depend_on_content_styles() {
+		wp_default_styles( $GLOBALS['wp_styles'] );
+
+		$deps = $GLOBALS['wp_styles']->registered['wp-edit-post']->deps;
+
+		$this->assertContains( 'wp-block-library-editor', $deps );
+		$this->assertNotContains( 'wp-edit-blocks', $deps );
+		$this->assertSame( array(), $GLOBALS['wp_styles']->registered['wp-block-library-editor']->deps );
 	}
 
 	/**
@@ -1527,7 +1548,7 @@ HTML;
 	 *
 	 * @return array<string, array{src: string, ver: string|bool|null, expected_url: string, handle?: string}> Data provider.
 	 */
-	public function data_duplicate_query_vars_and_fragments_preserved_in_styles(): array {
+	public static function data_duplicate_query_vars_and_fragments_preserved_in_styles(): array {
 		$ver = get_bloginfo( 'version' );
 
 		return array(
@@ -1573,7 +1594,7 @@ HTML;
 	 *
 	 * @return array[] Data provider.
 	 */
-	public function data_varying_versions_handle_args() {
+	public static function data_varying_versions_handle_args() {
 		$default_version = get_bloginfo( 'version' );
 
 		return array(
