@@ -488,7 +488,7 @@ function runWpCli(
 			`WP_CONFIG_PATH=/var/www/${ configFile.replace( /\\/g, '/' ) }`,
 			'--user',
 			'wp_php',
-			'cli',
+			'cli-e2e',
 			'wp',
 			...args,
 			`--path=/var/www/${ getLocalDir( localDir ) }`,

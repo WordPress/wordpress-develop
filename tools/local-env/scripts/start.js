@@ -10,7 +10,6 @@ local_env_utils.ensure_env_file();
 dotenvExpand.expand( dotenv.config() );
 process.env.LOCAL_E2E_PORT ||= String( Number( process.env.LOCAL_PORT || 8889 ) + 1 );
 const isE2EStartup = process.argv.includes( '--e2e' );
-process.env.LOCAL_ENV_E2E_STARTUP = String( isE2EStartup );
 
 // Check if the Docker service is running.
 try {
@@ -39,8 +38,8 @@ const startupArgs = local_env_utils.get_startup_compose_args(
 );
 
 if ( isE2EStartup ) {
-	// Start shared dependencies detached without replacing containers used by development.
-	startContainers( [ 'up', '--quiet-pull', '-d', '--no-recreate', 'cli' ] );
+	// Start the E2E CLI and shared database detached, without starting development PHP.
+	startContainers( [ 'up', '--quiet-pull', '-d', '--no-recreate', 'cli-e2e' ] );
 } else {
 	startContainers( startupArgs );
 }
