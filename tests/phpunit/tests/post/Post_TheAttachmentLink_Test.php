@@ -35,40 +35,106 @@ class Post_TheAttachmentLink_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that `the_attachment_link()` outputs the thumbnail attachment link by default.
+	 * Tests that `the_attachment_link()` forwards `thumbnail` size and `false` permalink by default.
 	 *
 	 * @ticket 66757
 	 */
-	public function test_should_output_thumbnail_link_by_default() {
-		$expected = wp_get_attachment_link( self::$attachment_id, 'thumbnail', false );
-		$actual   = get_echo( 'the_attachment_link', array( self::$attachment_id ) );
+	public function test_should_forward_default_thumbnail_size_and_permalink_false() {
+		$captured = null;
 
-		$this->assertSame( $expected, $actual );
+		add_filter(
+			'wp_get_attachment_link',
+			static function ( $link_html, $post, $size, $permalink ) use ( &$captured ) {
+				$captured = array(
+					'post'      => $post,
+					'size'      => $size,
+					'permalink' => $permalink,
+				);
+				return $link_html;
+			},
+			10,
+			4
+		);
+
+		$output = get_echo( 'the_attachment_link', array( self::$attachment_id ) );
+
+		$this->assertNotEmpty( $output );
+		$this->assertSame(
+			array(
+				'post'      => self::$attachment_id,
+				'size'      => 'thumbnail',
+				'permalink' => false,
+			),
+			$captured
+		);
 	}
 
 	/**
-	 * Tests that `the_attachment_link()` outputs the full-size attachment link when `$fullsize` is true.
+	 * Tests that `the_attachment_link()` forwards `full` size when `$fullsize` is true.
 	 *
 	 * @ticket 66757
 	 */
-	public function test_should_output_fullsize_link_when_fullsize_is_true() {
-		$expected = wp_get_attachment_link( self::$attachment_id, 'full', false );
-		$actual   = get_echo( 'the_attachment_link', array( self::$attachment_id, true ) );
+	public function test_should_forward_full_size_when_fullsize_is_true() {
+		$captured = null;
 
-		$this->assertSame( $expected, $actual );
+		add_filter(
+			'wp_get_attachment_link',
+			static function ( $link_html, $post, $size, $permalink ) use ( &$captured ) {
+				$captured = array(
+					'post'      => $post,
+					'size'      => $size,
+					'permalink' => $permalink,
+				);
+				return $link_html;
+			},
+			10,
+			4
+		);
+
+		get_echo( 'the_attachment_link', array( self::$attachment_id, true ) );
+
+		$this->assertSame(
+			array(
+				'post'      => self::$attachment_id,
+				'size'      => 'full',
+				'permalink' => false,
+			),
+			$captured
+		);
 	}
 
 	/**
-	 * Tests that `the_attachment_link()` uses the permalink when `$permalink` is true.
+	 * Tests that `the_attachment_link()` forwards `true` permalink when `$permalink` is true.
 	 *
 	 * @ticket 66757
 	 */
-	public function test_should_include_permalink_when_permalink_is_true() {
-		$expected = wp_get_attachment_link( self::$attachment_id, 'thumbnail', true );
-		$actual   = get_echo( 'the_attachment_link', array( self::$attachment_id, false, false, true ) );
+	public function test_should_forward_permalink_true_when_permalink_is_true() {
+		$captured = null;
 
-		$this->assertSame( $expected, $actual );
-		$this->assertStringContainsString( get_permalink( self::$attachment_id ), $actual );
+		add_filter(
+			'wp_get_attachment_link',
+			static function ( $link_html, $post, $size, $permalink ) use ( &$captured ) {
+				$captured = array(
+					'post'      => $post,
+					'size'      => $size,
+					'permalink' => $permalink,
+				);
+				return $link_html;
+			},
+			10,
+			4
+		);
+
+		get_echo( 'the_attachment_link', array( self::$attachment_id, false, false, true ) );
+
+		$this->assertSame(
+			array(
+				'post'      => self::$attachment_id,
+				'size'      => 'thumbnail',
+				'permalink' => true,
+			),
+			$captured
+		);
 	}
 
 	/**
