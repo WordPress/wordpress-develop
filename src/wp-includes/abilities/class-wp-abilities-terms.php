@@ -317,9 +317,8 @@ final class WP_Abilities_Terms {
 		$args['offset'] = ( $page - 1 ) * $per_page;
 
 		/*
-		 * The full list is read only when hiding the empty terms of a hierarchical taxonomy, to
-		 * keep an empty term with a used descendant. A parent query is never limited in SQL, so it
-		 * is marked hierarchical to be paged after the read. Every other query is limited in SQL.
+		 * A parent query is never limited in SQL, so it is marked hierarchical to be paged after
+		 * the read. Every other query is limited in SQL, except the full list read below.
 		 */
 		$hierarchical_pass    = ! $post && $taxonomy_object->hierarchical && ! empty( $args['hide_empty'] );
 		$args['hierarchical'] = $hierarchical_pass ? ( $args['hierarchical'] ?? true ) : isset( $args['parent'] );
@@ -331,10 +330,11 @@ final class WP_Abilities_Terms {
 		) + $args;
 
 		/*
-		 * With empty terms hidden, a hierarchical taxonomy still lists an empty term that has a
-		 * descendant in use, and the count of terms leaves it out. Core already reads every
-		 * matching term to build such a list and pages it afterwards, so here the list is read
-		 * once without paging, counted, and paged, and every listed term is on a counted page.
+		 * The full list is read only when hiding the empty terms of a hierarchical taxonomy. Such a
+		 * list keeps an empty term that has a descendant in use, and the count of terms leaves it
+		 * out. Core already reads every matching term to build such a list and pages it afterwards,
+		 * so here the list is read once without paging, counted, and paged, and every listed term
+		 * is on a counted page.
 		 */
 		if ( $hierarchical_pass ) {
 			$listed = get_terms( $unpaged );
