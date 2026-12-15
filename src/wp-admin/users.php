@@ -871,6 +871,7 @@ switch ( $wp_list_table->current_action() ) {
 		}
 		?>
 
+		<?php do_action( 'wp_after_admin_page_title' ); ?>
 		<hr class="wp-header-end">
 
 		<?php $wp_list_table->views(); ?>

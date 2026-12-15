@@ -400,6 +400,7 @@ if ( current_user_can( 'create_users' ) ) {
 }
 ?>
 </h1>
+<?php do_action( 'wp_after_admin_page_title' ); ?>
 
 <?php
 if ( isset( $errors ) && is_wp_error( $errors ) ) :

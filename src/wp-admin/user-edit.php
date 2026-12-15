@@ -290,6 +290,7 @@ switch ( $action ) {
 				<?php endif; ?>
 			<?php endif; ?>
 
+			<?php do_action( 'wp_after_admin_page_title' ); ?>
 			<hr class="wp-header-end">
 
 			<form id="your-profile" action="<?php echo esc_url( self_admin_url( IS_PROFILE_PAGE ? 'profile.php' : 'user-edit.php' ) ); ?>" method="post" novalidate="novalidate"

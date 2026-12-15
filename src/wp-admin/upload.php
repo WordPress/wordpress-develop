@@ -218,6 +218,7 @@ if ( 'grid' === $mode ) {
 		}
 		?>
 
+		<?php do_action( 'wp_after_admin_page_title' ); ?>
 		<hr class="wp-header-end">
 
 		<?php
@@ -440,6 +441,7 @@ if ( isset( $_REQUEST['s'] ) && strlen( $_REQUEST['s'] ) ) {
 }
 ?>
 
+<?php do_action( 'wp_after_admin_page_title' ); ?>
 <hr class="wp-header-end">
 
 <?php
