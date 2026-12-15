@@ -13,7 +13,7 @@
  *
  * @covers WP_Widget_Archives
  */
-class Tests_Widgets_wpWidgetArchives extends WP_UnitTestCase {
+class Widgets_WpWidgetArchives_Test extends WP_UnitTestCase {
 
 	/**
 	 * Default widget arguments.
