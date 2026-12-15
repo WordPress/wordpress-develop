@@ -39,6 +39,7 @@
 		"src/js/_enqueues/admin/set-post-thumbnail.js",
 		"src/js/_enqueues/admin/xfn.js",
 		"src/js/_enqueues/lib/accordion.js",
+		"src/js/_enqueues/lib/auth-check.js",
 		"src/js/_enqueues/lib/codemirror/htmlhint-kses.js",
 		"src/js/_enqueues/lib/codemirror/javascript-lint.js",
 		"src/js/_enqueues/lib/emoji-loader.js",

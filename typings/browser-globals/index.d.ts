@@ -35,6 +35,11 @@ declare var wpApiSettings: {
 declare var ajaxurl: string | undefined;
 
 /**
+ * Admin page hook suffix, such as `post-php`, printed in admin headers.
+ */
+declare var adminpage: string | undefined;
+
+/**
  * Current post ID printed on legacy media-upload screens.
  */
 declare var post_id: number | undefined;
