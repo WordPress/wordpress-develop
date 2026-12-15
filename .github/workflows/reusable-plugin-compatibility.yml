@@ -40,6 +40,11 @@ on:
         required: false
         type: 'boolean'
         default: false
+      label:
+        description: 'Optional. Appended to the job name to tell this run apart from others with the same PHP and database, eg. "Fixtures" or "Shard 2".'
+        required: false
+        type: 'string'
+        default: ''
       db-type:
         description: 'Database type. Valid types are mysql and mariadb.'
         required: false
@@ -60,32 +65,15 @@ jobs:
   #
   # Performs the following steps:
   # - Checks out the repository, for the script that runs the checks.
-  # - Sets up PHP and WP-CLI.
-  # - Runs the checks against every plugin in the shard.
+  # - Runs the checks against every plugin in the shard, in containers the script provisions.
   plugin-compatibility-tests:
-    name: PHP ${{ inputs.php-version }} with ${{ 'mariadb' == inputs.db-type && 'MariaDB' || 'MySQL' }} ${{ inputs.db-version }}
+    name: PHP ${{ inputs.php-version }} with ${{ 'mariadb' == inputs.db-type && 'MariaDB' || 'MySQL' }} ${{ inputs.db-version }}${{ inputs.label && format( ' - {0}', inputs.label ) || '' }}
     permissions:
       contents: read
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Installing a plugin's dependencies before testing it adds a download and an activation for each
     # one, and a dependency the size of WooCommerce is not quick to activate.
     timeout-minutes: 45
-
-    services:
-      database:
-        # The database type and version are inputs so that this workflow can be pointed at any supported
-        # combination, which means the image cannot be pinned to a digest. This matches how the database
-        # service is declared in install-testing.yml and reusable-upgrade-testing.yml.
-        image: ${{ inputs.db-type }}:${{ inputs.db-version }} # zizmor: ignore[unpinned-images]
-        ports:
-          - 3306
-        options: >-
-          --health-cmd="mysqladmin ping"
-          --health-interval="30s"
-          --health-timeout="10s"
-          --health-retries="5"
-          -e MYSQL_ROOT_PASSWORD="root"
-          -e MYSQL_DATABASE="test_db"
 
     steps:
       - name: Checkout repository
@@ -96,30 +84,30 @@ jobs:
           sparse-checkout: tools/plugin-compatibility
           sparse-checkout-cone-mode: false
 
-      - name: Set up PHP ${{ inputs.php-version }}
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
-        with:
-          php-version: '${{ inputs.php-version }}'
-          coverage: none
-          tools: wp-cli
-
-      # The runner already provides PHP, WP-CLI and a database, so the checks run here rather than in the
-      # containers the script provisions when it is run from a terminal.
+      # The script provisions a database and a PHP with WP-CLI in containers and runs the checks inside them,
+      # which is what it does when it is run from a terminal. A run here and a run there are then the same
+      # thing, and the plugins being tested stay inside the containers.
       #
-      # WordPress is installed outside the workspace so that the checkout above is not part of the site under
-      # test.
+      # The images are named by inputs so that this workflow can be pointed at any supported combination, which
+      # means they cannot be pinned to a digest.
       - name: Test each plugin in isolation
         env:
           PLUGIN_SLUGS: ${{ inputs.plugin-slugs }}
           FIXTURES: ${{ inputs.fixtures }}
           WP_VERSION: ${{ inputs.wp-version }}
-          DB_PORT: ${{ job.services.database.ports['3306'] }}
+          PHP_VERSION: ${{ inputs.php-version }}
+          DB_IMAGE: ${{ inputs.db-type }}:${{ inputs.db-version }}
+          # Fixtures are not in the plugin directory, so the summary links each one to its source at the
+          # commit being tested. A pull request links to its head commit, because the merge commit Actions
+          # checks out is not kept.
+          FIXTURES_URL: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.event.pull_request.head.sha || github.sha }}/tools/plugin-compatibility/fixtures
         run: |
           set -uo pipefail
 
           if [ "${FIXTURES}" = "true" ]; then
             SELECTION=(
               --fixtures=./tools/plugin-compatibility/fixtures
+              --fixtures-url="${FIXTURES_URL}"
               --expect=./tools/plugin-compatibility/fixtures/expected.txt
             )
           else
@@ -127,11 +115,7 @@ jobs:
           fi
 
           ./tools/plugin-compatibility/test-plugins.sh \
-            --no-docker \
             --wp-version="${WP_VERSION}" \
-            --dir="${RUNNER_TEMP}/wordpress" \
-            --db-host="127.0.0.1:${DB_PORT}" \
-            --db-name=test_db \
-            --db-user=root \
-            --db-pass=root \
+            --php-image="wordpress:cli-php${PHP_VERSION}" \
+            --db-image="${DB_IMAGE}" \
             "${SELECTION[@]}"

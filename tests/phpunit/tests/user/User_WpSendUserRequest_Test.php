@@ -132,13 +132,14 @@ class User_WpSendUserRequest_Test extends WP_UnitTestCase {
 	 * @ticket 43985
 	 */
 	public function test_should_send_user_request_export_email_when_user_not_registered() {
-		$request_id = wp_create_user_request( self::$test_user->user_email, 'export_personal_data' );
+		$email      = 'unregistered.user@example.com';
+		$request_id = wp_create_user_request( $email, 'export_personal_data' );
 
 		$result = wp_send_user_request( $request_id );
 		$mailer = tests_retrieve_phpmailer_instance();
 
 		$this->assertTrue( $result );
-		$this->assertSame( self::$test_user->user_email, $mailer->get_recipient( 'to' )->address );
+		$this->assertSame( $email, $mailer->get_recipient( 'to' )->address );
 		$this->assertStringContainsString( 'Confirm Action: Export Personal Data', $mailer->get_sent()->subject );
 		$this->assertStringContainsString( 'action=confirmaction&request_id=', $mailer->get_sent()->body );
 		$this->assertStringContainsString( 'Export Personal Data', $mailer->get_sent()->body );
@@ -150,13 +151,14 @@ class User_WpSendUserRequest_Test extends WP_UnitTestCase {
 	 * @ticket 43985
 	 */
 	public function test_should_send_user_request_erase_email_when_user_not_registered() {
-		$request_id = wp_create_user_request( self::$test_user->user_email, 'remove_personal_data' );
+		$email      = 'unregistered.user@example.com';
+		$request_id = wp_create_user_request( $email, 'remove_personal_data' );
 
 		$result = wp_send_user_request( $request_id );
 		$mailer = tests_retrieve_phpmailer_instance();
 
 		$this->assertTrue( $result );
-		$this->assertSame( self::$test_user->user_email, $mailer->get_recipient( 'to' )->address );
+		$this->assertSame( $email, $mailer->get_recipient( 'to' )->address );
 		$this->assertStringContainsString( 'Confirm Action: Erase Personal Data', $mailer->get_sent()->subject );
 		$this->assertStringContainsString( 'action=confirmaction&request_id=', $mailer->get_sent()->body );
 		$this->assertStringContainsString( 'Erase Personal Data', $mailer->get_sent()->body );
