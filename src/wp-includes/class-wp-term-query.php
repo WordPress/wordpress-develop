@@ -526,7 +526,11 @@ class WP_Term_Query {
 
 		// 'childless' terms are those without an entry in the flattened term hierarchy.
 		$childless = (bool) $args['childless'];
-		if ( $childless ) {
+
+		// The 'child_of' walk reaches descendants only through their parents, so parents are removed after it.
+		$exclude_parents_after_walk = $childless && $child_of && 'count' !== $args['fields'];
+
+		if ( $childless && ! $exclude_parents_after_walk ) {
 			foreach ( $taxonomies as $_tax ) {
 				$term_hierarchy = _get_term_hierarchy( $_tax );
 				$exclusions     = array_merge( array_keys( $term_hierarchy ), $exclusions );
@@ -852,6 +856,18 @@ class WP_Term_Query {
 				$children = _get_term_hierarchy( $_tax );
 				if ( ! empty( $children ) ) {
 					$term_objects = _get_term_children( $child_of, $term_objects, $_tax );
+				}
+			}
+		}
+
+		if ( $exclude_parents_after_walk ) {
+			foreach ( $taxonomies as $_tax ) {
+				$term_hierarchy = _get_term_hierarchy( $_tax );
+
+				foreach ( $term_objects as $key => $term ) {
+					if ( isset( $term_hierarchy[ $term->term_id ] ) ) {
+						unset( $term_objects[ $key ] );
+					}
 				}
 			}
 		}
