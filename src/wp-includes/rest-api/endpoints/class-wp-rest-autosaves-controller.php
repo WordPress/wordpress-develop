@@ -256,7 +256,7 @@ class WP_REST_Autosaves_Controller extends WP_REST_Revisions_Controller {
 				return $autosave_id;
 			}
 
-			// Save revisioned meta, as an autosave revision would have stored it.
+			// Save revisioned meta.
 			$meta = array_intersect_key(
 				(array) $request->get_param( 'meta' ),
 				array_flip( array_filter( wp_post_revision_meta_keys( $post->post_type ), 'is_string' ) )
