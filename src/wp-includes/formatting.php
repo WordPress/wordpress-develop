@@ -6199,51 +6199,6 @@ function wp_encode_emoji( $content ) {
 }
 
 /**
- * Encodes four-byte UTF-8 characters as numeric HTML character references for MySQL utf8mb3 columns.
- *
- * For columns reported as utf8mb3 or its alias utf8, also replaces malformed UTF-8
- * sequences with U+FFFD. Leaves values for other character sets unchanged.
- *
- * Use only for fields whose consumers interpret HTML character references.
- *
- * @since 7.2.1
- * @access private
- * @ignore
- *
- * @global wpdb $wpdb WordPress database abstraction object.
- *
- * @param array    $data   Field values keyed by column name.
- * @param string   $table  Database table name.
- * @param string[] $fields Names of the fields to check.
- * @return array Field values prepared for storage.
- */
-function _wp_html_encode_utf8_for_utf8mb3_columns( $data, $table, $fields ) {
-	global $wpdb;
-
-	foreach ( $fields as $field ) {
-		if ( ! isset( $data[ $field ] ) || ! is_string( $data[ $field ] ) ) {
-			continue;
-		}
-
-		$charset = $wpdb->get_col_charset( $table, $field );
-		if ( 'utf8' !== $charset && 'utf8mb3' !== $charset ) {
-			continue;
-		}
-
-		$value          = wp_scrub_utf8( $data[ $field ] );
-		$data[ $field ] = preg_replace_callback(
-			'/[\x{10000}-\x{10FFFF}]/u',
-			static function ( $matches ) {
-				return sprintf( '&#x%X;', mb_ord( $matches[0], 'UTF-8' ) );
-			},
-			$value
-		) ?? $value;
-	}
-
-	return $data;
-}
-
-/**
  * Converts emoji to a static img element.
  *
  * @since 4.2.0

@@ -145,7 +145,7 @@ function check_comment( $author, $email, $url, $comment, $user_ip, $user_agent, 
 					)
 				);
 			} else {
-				$html_encoded_for_storage = _wp_html_encode_utf8_for_utf8mb3_columns( array( 'comment_author' => $author ), $wpdb->comments, array( 'comment_author' ) );
+				$html_encoded_for_storage = _wp_prepare_comment_utf8_for_utf8mb3( array( 'comment_author' => $author ) );
 
 				// expected_slashed ($author, $email)
 				$ok_to_comment = $wpdb->get_var(
@@ -817,7 +817,7 @@ function sanitize_comment_cookies() {
 function wp_allow_comment( $commentdata, $wp_error = false ) {
 	global $wpdb;
 
-	$html_encoded_for_storage = _wp_html_encode_utf8_for_utf8mb3_columns( $commentdata, $wpdb->comments, array( 'comment_author', 'comment_content' ) );
+	$html_encoded_for_storage = _wp_prepare_comment_utf8_for_utf8mb3( $commentdata );
 
 	/*
 	 * Simple duplicate check.
@@ -1373,30 +1373,60 @@ function wp_get_comment_fields_max_lengths() {
 }
 
 /**
- * Checks comment field lengths after preparing the author and content for storage.
+ * Prepares UTF-8 comment fields for MySQL utf8mb3 columns.
  *
- * @since 4.7.0
+ * @since 7.2.1
+ * @access private
+ * @ignore
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
- * @param array $comment_data Array of unslashed arguments for inserting a comment.
+ * @param array $comment_data Comment fields.
+ * @param bool  $html_encode  Optional. Encode four-byte characters as HTML character references.
+ *                            Pass false to repair malformed UTF-8 only. Default true.
+ * @return array Prepared comment fields.
+ */
+function _wp_prepare_comment_utf8_for_utf8mb3( $comment_data, $html_encode = true ) {
+	global $wpdb;
+
+	foreach ( array( 'comment_author', 'comment_content' ) as $field ) {
+		if ( ! is_string( $comment_data[ $field ] ?? null ) ) {
+			continue;
+		}
+
+		$charset = $wpdb->get_col_charset( $wpdb->comments, $field );
+		if ( 'utf8' !== $charset && 'utf8mb3' !== $charset ) {
+			continue;
+		}
+
+		$value = wp_scrub_utf8( $comment_data[ $field ] );
+		if ( $html_encode ) {
+			$value = preg_replace_callback(
+				'/[\x{10000}-\x{10FFFF}]/u',
+				static function ( $matches ) {
+					return sprintf( '&#x%X;', mb_ord( $matches[0], 'UTF-8' ) );
+				},
+				$value
+			) ?? $value;
+		}
+		$comment_data[ $field ] = $value;
+	}
+
+	return $comment_data;
+}
+
+/**
+ * Compares the lengths of comment data against the maximum character limits.
+ *
+ * @since 4.7.0
+ *
+ * @param array $comment_data Array of arguments for inserting a comment.
  * @return WP_Error|true WP_Error when a comment field exceeds the limit,
  *                       otherwise true.
  */
 function wp_check_comment_data_max_lengths( $comment_data ) {
-	global $wpdb;
-
-	$max_lengths = wp_get_comment_fields_max_lengths();
-
-	// Skip expanding a field that already exceeds its byte limit.
-	$fields = array();
-	foreach ( array( 'comment_author', 'comment_content' ) as $field ) {
-		if ( isset( $comment_data[ $field ] ) && mb_strlen( $comment_data[ $field ], '8bit' ) <= $max_lengths[ $field ] ) {
-			$fields[] = $field;
-		}
-	}
-
-	$comment_data = _wp_html_encode_utf8_for_utf8mb3_columns( $comment_data, $wpdb->comments, $fields );
+	$max_lengths  = wp_get_comment_fields_max_lengths();
+	$comment_data = _wp_prepare_comment_utf8_for_utf8mb3( $comment_data );
 
 	if ( isset( $comment_data['comment_author'] ) && mb_strlen( $comment_data['comment_author'], '8bit' ) > $max_lengths['comment_author'] ) {
 		return new WP_Error( 'comment_author_column_length', __( '<strong>Error:</strong> Your name is too long.' ), 200 );
@@ -1431,17 +1461,8 @@ function wp_check_comment_data_max_lengths( $comment_data ) {
 function wp_check_comment_data( $comment_data ) {
 	global $wpdb;
 
-	// Match keywords against valid UTF-8 before encoding four-byte characters for storage.
-	foreach ( array( 'comment_author', 'comment_content' ) as $field ) {
-		if ( ! is_string( $comment_data[ $field ] ?? null ) ) {
-			continue;
-		}
-
-		$charset = $wpdb->get_col_charset( $wpdb->comments, $field );
-		if ( 'utf8' === $charset || 'utf8mb3' === $charset ) {
-			$comment_data[ $field ] = wp_scrub_utf8( $comment_data[ $field ] );
-		}
-	}
+	// Match moderation keywords against the characters submitted, before HTML encoding.
+	$comment_data = _wp_prepare_comment_utf8_for_utf8mb3( $comment_data, false );
 
 	if ( ! empty( $comment_data['user_id'] ) ) {
 		$user        = get_userdata( $comment_data['user_id'] );
@@ -2384,7 +2405,7 @@ function wp_insert_comment( $commentdata ) {
 		'user_id'
 	);
 
-	$compacted = _wp_html_encode_utf8_for_utf8mb3_columns( $compacted, $wpdb->comments, array( 'comment_author', 'comment_content' ) );
+	$compacted = _wp_prepare_comment_utf8_for_utf8mb3( $compacted );
 
 	if ( ! $wpdb->insert( $wpdb->comments, $compacted ) ) {
 		return false;
@@ -2644,21 +2665,17 @@ function wp_new_comment( $commentdata, $wp_error = false ) {
 	if ( ! $comment_id ) {
 		$fields                   = array( 'comment_author', 'comment_author_email', 'comment_author_url', 'comment_content' );
 		$unslashed                = wp_unslash( wp_array_slice_assoc( $commentdata, $fields ) );
-		$html_encoded_for_storage = _wp_html_encode_utf8_for_utf8mb3_columns( $unslashed, $wpdb->comments, array( 'comment_author', 'comment_content' ) );
+		$html_encoded_for_storage = _wp_prepare_comment_utf8_for_utf8mb3( $unslashed );
 
-		foreach ( $fields as $field ) {
-			if ( ! isset( $commentdata[ $field ] ) ) {
-				continue;
-			}
-
-			if ( $html_encoded_for_storage[ $field ] === $unslashed[ $field ] ) {
+		foreach ( $html_encoded_for_storage as $field => $value ) {
+			if ( $value === $unslashed[ $field ] ) {
 				$commentdata[ $field ] = $wpdb->strip_invalid_text_for_column( $wpdb->comments, $field, $commentdata[ $field ] );
 				continue;
 			}
 
 			// Keep the raw characters for filters when their encoded form fits the column.
-			$stripped = $wpdb->strip_invalid_text_for_column( $wpdb->comments, $field, $html_encoded_for_storage[ $field ] );
-			if ( is_wp_error( $stripped ) || $stripped === $html_encoded_for_storage[ $field ] ) {
+			$stripped = $wpdb->strip_invalid_text_for_column( $wpdb->comments, $field, $value );
+			if ( is_wp_error( $stripped ) || $stripped === $value ) {
 				continue;
 			}
 
@@ -3197,7 +3214,7 @@ function wp_update_comment( $commentarr, $wp_error = false ) {
 
 	$data = wp_array_slice_assoc( $data, $keys );
 
-	$data = _wp_html_encode_utf8_for_utf8mb3_columns( $data, $wpdb->comments, array( 'comment_author', 'comment_content' ) );
+	$data = _wp_prepare_comment_utf8_for_utf8mb3( $data );
 
 	$result = $wpdb->update( $wpdb->comments, $data, array( 'comment_ID' => $comment_id ) );
 

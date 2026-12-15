@@ -31,7 +31,7 @@ function comment_exists( $comment_author, $comment_date, $timezone = 'blog' ) {
 		$date_field = 'comment_date_gmt';
 	}
 
-	$html_encoded_for_storage = _wp_html_encode_utf8_for_utf8mb3_columns( array( 'comment_author' => stripslashes( $comment_author ) ), $wpdb->comments, array( 'comment_author' ) );
+	$html_encoded_for_storage = _wp_prepare_comment_utf8_for_utf8mb3( array( 'comment_author' => stripslashes( $comment_author ) ) );
 
 	return $wpdb->get_var(
 		$wpdb->prepare(
