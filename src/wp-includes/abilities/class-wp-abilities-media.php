@@ -289,9 +289,10 @@ final class WP_Abilities_Media {
 			$query_args['post_mime_type'] = array_values( array_unique( $mime_types ) );
 		}
 
-		// The parent content item is never looked up.
-		if ( array_key_exists( 'content', $where ) ) {
-			$query_args['post_parent'] = $where['content'];
+		// The content item the attachments are attached to is never looked up.
+		$attached_to = rest_sanitize_object( $where['attached_to'] ?? null );
+		if ( isset( $attached_to['id'] ) ) {
+			$query_args['post_parent'] = $attached_to['id'];
 		}
 
 		/*
@@ -787,8 +788,8 @@ final class WP_Abilities_Media {
 				}
 			}
 
-			if ( rest_is_field_included( 'content', $fields ) ) {
-				$data['content'] = (int) $post->post_parent;
+			if ( rest_is_field_included( 'attached_to.id', $fields ) ) {
+				$data['attached_to'] = array( 'id' => (int) $post->post_parent );
 			}
 
 			if ( rest_is_field_included( 'author', $fields ) ) {
@@ -1188,9 +1189,16 @@ final class WP_Abilities_Media {
 					),
 					'description'          => __( 'Details of the file from its stored metadata. Empty when there is no metadata.' ),
 				),
-				'content'       => array(
-					'type'        => 'integer',
-					'description' => __( 'The ID of the content item the attachment is attached to, 0 when it is unattached.' ),
+				'attached_to'   => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'properties'           => array(
+						'id' => array(
+							'type'        => 'integer',
+							'description' => __( 'The ID of the content item, as the `attached_to.id` filter takes it. 0 when the attachment is unattached.' ),
+						),
+					),
+					'description'          => __( 'The content item the attachment is attached to.' ),
 				),
 				'author'        => array(
 					'type'                 => 'object',
@@ -1257,7 +1265,7 @@ final class WP_Abilities_Media {
 					'type'                 => 'object',
 					'additionalProperties' => false,
 					'properties'           => array(
-						'ids'        => array(
+						'ids'         => array(
 							'type'        => 'array',
 							'uniqueItems' => true,
 							'minItems'    => 1,
@@ -1268,7 +1276,7 @@ final class WP_Abilities_Media {
 							),
 							'description' => __( 'Limit the query to these attachment IDs. If `pagination.per_page` is omitted, every matching attachment is returned on the first page.' ),
 						),
-						'slugs'      => array(
+						'slugs'       => array(
 							'type'        => 'array',
 							'uniqueItems' => true,
 							'minItems'    => 1,
@@ -1279,7 +1287,7 @@ final class WP_Abilities_Media {
 							),
 							'description' => __( 'Limit the query to attachments with these slugs. Each slug is sanitized as a post slug is, so `Team-Photo` matches `team-photo`.' ),
 						),
-						'status'     => array(
+						'status'      => array(
 							'type'        => 'array',
 							'uniqueItems' => true,
 							'minItems'    => 1,
@@ -1289,7 +1297,7 @@ final class WP_Abilities_Media {
 							),
 							'description' => __( 'Filter by one or more statuses. Defaults to `inherit`, the status of every attachment that is neither private nor trashed, or, when `ids` or `slugs` is given, to `inherit` and the private attachments the current user can read, such as their own. Asking for `private` requires the capability to read private posts or to edit posts, and `trash` the capability to edit posts.' ),
 						),
-						'media_type' => array(
+						'media_type'  => array(
 							'type'        => 'array',
 							'uniqueItems' => true,
 							'minItems'    => 1,
@@ -1299,7 +1307,7 @@ final class WP_Abilities_Media {
 							),
 							'description' => __( 'Filter by one or more media types, the part of the MIME type before the slash, as the `media_type` field returns it.' ),
 						),
-						'mime_type'  => array(
+						'mime_type'   => array(
 							'type'        => 'array',
 							'uniqueItems' => true,
 							'minItems'    => 1,
@@ -1309,12 +1317,20 @@ final class WP_Abilities_Media {
 							),
 							'description' => __( 'Filter by one or more exact MIME types, such as `image/jpeg`. Wildcards are not supported. With `media_type`, a MIME type of another media type matches nothing.' ),
 						),
-						'content'    => array(
-							'type'        => 'integer',
-							'minimum'     => 0,
-							'description' => __( 'Filter by the ID of the content item the attachments are attached to, as stored. The item itself is not checked, so the attachments of an item the current user cannot read count in `pagination.total` but are not listed. Use 0 for unattached attachments.' ),
+						'attached_to' => array(
+							'type'                 => 'object',
+							'additionalProperties' => false,
+							'required'             => array( 'id' ),
+							'properties'           => array(
+								'id' => array(
+									'type'        => 'integer',
+									'minimum'     => 0,
+									'description' => __( 'The ID of the content item, as `attached_to.id` is returned. Use 0 for unattached attachments.' ),
+								),
+							),
+							'description'          => __( 'Filter by the content item the attachments are attached to, given as the `id` the `attached_to` field returns. The ID is matched as stored and the item itself is not checked, so the attachments of an item the current user cannot read count in `pagination.total` but are not listed.' ),
 						),
-						'author'     => array(
+						'author'      => array(
 							'type'                 => 'object',
 							'additionalProperties' => false,
 							'minProperties'        => 1,
