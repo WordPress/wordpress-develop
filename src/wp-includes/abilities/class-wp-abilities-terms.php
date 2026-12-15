@@ -61,7 +61,7 @@ final class WP_Abilities_Terms {
 	private const DEFAULT_FIELDS = array( 'id', 'taxonomy', 'name', 'slug', 'link' );
 
 	/**
-	 * Registers all term abilities.
+	 * Registers the term abilities.
 	 *
 	 * Must run on the `wp_abilities_api_init` hook.
 	 *
