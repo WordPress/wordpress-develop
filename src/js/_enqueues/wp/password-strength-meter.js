@@ -2,8 +2,6 @@
  * @output wp-admin/js/password-strength-meter.js
  */
 
-/* global zxcvbn */
-
 /** @namespace wp */
 window.wp = window.wp || {};
 
@@ -26,10 +24,10 @@ window.wp = window.wp || {};
 		 *
 		 * @since 3.7.0
 		 *
-		 * @param {string} password1      The subject password.
-		 * @param {Array}  disallowedList An array of words that will lower the entropy of
-		 *                                the password.
-		 * @param {string} password2      The password confirmation.
+		 * @param {string}          password1      The subject password.
+		 * @param {string[]|string} disallowedList An array of words that will lower the entropy of
+		 *                                         the password, or a single word.
+		 * @param {string}          [password2]    The password confirmation.
 		 *
 		 * @return {number} The password strength score.
 		 */
@@ -45,7 +43,7 @@ window.wp = window.wp || {};
 				return -1;
 			}
 
-			var result = zxcvbn( password1, disallowedList );
+			var result = window.zxcvbn( password1, disallowedList );
 			return result.score;
 		},
 
@@ -88,7 +86,9 @@ window.wp = window.wp || {};
 		 */
 		userInputDisallowedList : function() {
 			var i, userInputFieldsLength, rawValuesLength, currentField,
+				/** @type {string[]} */
 				rawValues       = [],
+				/** @type {string[]} */
 				disallowedList  = [],
 				userInputFields = [ 'user_login', 'first_name', 'last_name', 'nickname', 'display_name', 'email', 'url', 'description', 'weblog_title', 'admin_email' ];
 
@@ -104,8 +104,8 @@ window.wp = window.wp || {};
 					continue;
 				}
 
-				rawValues.push( currentField[0].defaultValue );
-				rawValues.push( currentField.val() );
+				rawValues.push( /** @type {HTMLInputElement|HTMLTextAreaElement} */ ( currentField[0] ).defaultValue );
+				rawValues.push( /** @type {string} */ ( currentField.val() ) );
 			}
 
 			/*
@@ -145,7 +145,7 @@ window.wp = window.wp || {};
 	 *
 	 * @global
 	 *
-	 * @type {wp.passwordStrength.meter}
+	 * @type {typeof wp.passwordStrength.meter}
 	 */
 	window.passwordStrength = wp.passwordStrength.meter;
 } )( jQuery, window.wp );
