@@ -129,9 +129,13 @@ function _block_bindings_strip_custom_css( $blocks ) {
  * Returns the inner content of a block with slots for the given number of inner
  * blocks.
  *
- * The slots replace the fallback inner blocks and the HTML between them. A block
- * without any gets them before the closing tag of its wrapper, the last
- * top-level element of its markup.
+ * Each inner block takes the place of one fallback inner block, and the HTML
+ * between them stays. Extra inner blocks go after the last fallback inner
+ * block, and leftover fallback inner blocks are removed. With no inner blocks,
+ * everything from the first to the last fallback inner block is removed.
+ *
+ * A block without fallback inner blocks gets the slots before the closing tag
+ * of its wrapper, the last top-level element of its markup.
  *
  * @since 7.3.0
  * @access private
@@ -149,7 +153,20 @@ function _block_bindings_get_inner_content_with_slots( $inner_content, $count ) 
 	$slots     = array_fill( 0, $count, null );
 	$own_slots = array_keys( $inner_content, null, true );
 	if ( $own_slots ) {
-		return array_merge( array_slice( $inner_content, 0, $own_slots[0] ), $slots, array_slice( $inner_content, end( $own_slots ) + 1 ) );
+		if ( 0 === $count ) {
+			return array_merge( array_slice( $inner_content, 0, $own_slots[0] ), array_slice( $inner_content, end( $own_slots ) + 1 ) );
+		}
+
+		$own_slot_count = count( $own_slots );
+		if ( $count < $own_slot_count ) {
+			foreach ( array_reverse( array_slice( $own_slots, $count ) ) as $slot ) {
+				array_splice( $inner_content, $slot, 1 );
+			}
+		} elseif ( $count > $own_slot_count ) {
+			array_splice( $inner_content, end( $own_slots ) + 1, 0, array_fill( 0, $count - $own_slot_count, null ) );
+		}
+
+		return $inner_content;
 	}
 
 	$processor     = WP_HTML_Processor::create_fragment( implode( '', $inner_content ) );
