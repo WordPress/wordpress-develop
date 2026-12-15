@@ -328,19 +328,87 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
-	 * The permission callback lets a post that does not exist through, so that the call returns
-	 * the not-found error, also for a user who may write nothing.
+	 * The permission callback returns the not-found error for a post that does not exist, also
+	 * for a user who may write nothing, and the call is refused.
 	 *
 	 * @ticket 66706
+	 * @ticket 67066
 	 */
-	public function test_permission_callback_lets_a_missing_post_through(): void {
+	public function test_permission_callback_returns_the_not_found_error_for_a_missing_post(): void {
 		$this->login_as( 'subscriber' );
+		$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
 
 		$permission = $this->get_ability_callbacks()['permission_callback'];
 		$input      = $this->build_post_input( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, 'post' );
 
-		$this->assertTrue( $permission( $input ), 'The permission callback should return true.' );
-		$this->assert_not_found( $this->run_ability( $input ), 'A missing post' );
+		$this->assert_not_found( $permission( $input ), 'The permission callback for a missing post' );
+		$this->assert_refused( $this->run_ability_that_writes_nothing( $input ), 'A missing post' );
+	}
+
+	/**
+	 * Returns calls that the permission callback refuses before it looks up the post.
+	 *
+	 * @return array<string, array{0: string|null, 1: string}> The role, or null to stay logged out,
+	 *                                                         and the post type.
+	 */
+	public static function data_calls_refused_before_the_post_lookup(): array {
+		return array(
+			'logged out'     => array( null, 'post' ),
+			'unexposed type' => array( 'administrator', 'attachment' ),
+		);
+	}
+
+	/**
+	 * The permission callback returns false, not the not-found error, for a logged-out user and
+	 * for a type that is not exposed, also when the post does not exist.
+	 *
+	 * @ticket 67066
+	 * @dataProvider data_calls_refused_before_the_post_lookup
+	 *
+	 * @param string|null $role The role to log in as, or null to stay logged out.
+	 * @param string      $type The post type.
+	 */
+	public function test_permission_callback_returns_false_before_the_post_lookup( ?string $role, string $type ): void {
+		if ( null !== $role ) {
+			$this->login_as( $role );
+		}
+
+		$permission = $this->get_ability_callbacks()['permission_callback'];
+
+		$this->assertFalse( $permission( $this->build_post_input( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, $type ) ), 'The permission callback should return false.' );
+	}
+
+	/**
+	 * A post that does not exist when the permission callback runs is not written, also when it
+	 * exists by the time the ability would run: the call is refused before that.
+	 *
+	 * @ticket 67066
+	 */
+	public function test_post_created_after_the_permission_check_is_not_written(): void {
+		// The ID is free once the shared post is deleted, which is rolled back after the test.
+		$post_id = self::$post_ids['other:pending'];
+		wp_delete_post( $post_id, true );
+
+		add_action(
+			'wp_before_execute_ability',
+			static function () use ( $post_id ): void {
+				self::factory()->post->create(
+					array(
+						'import_id'   => $post_id,
+						'post_author' => self::$user_ids['other'],
+					)
+				);
+			}
+		);
+
+		$this->login_as( 'contributor' );
+		$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
+
+		$fired  = did_action( 'wp_before_execute_ability' );
+		$result = $this->run_ability_that_writes_nothing( $this->build_post_input( $post_id, 'post' ), $post_id );
+
+		$this->assert_refused( $result, 'A post that does not exist at the permission check' );
+		$this->assertSame( $fired, did_action( 'wp_before_execute_ability' ), 'The action that fires before the ability runs should not fire.' );
 	}
 
 	/**
@@ -401,19 +469,26 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 
 	/**
 	 * A revision, an autosave, an attachment, a post of another exposed or non-exposed type, and a
-	 * missing post are not found as a `post`, even by an administrator.
+	 * missing post are not found as a `post`, even by an administrator: the permission callback
+	 * returns the not-found error and the call is refused.
 	 *
 	 * @ticket 66706
+	 * @ticket 67066
 	 * @dataProvider data_posts_that_are_not_posts
 	 *
 	 * @param string $post The post, as a fixture name.
 	 */
 	public function test_post_of_another_type_is_not_found( string $post ): void {
 		$post_id = self::$post_ids[ $post ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER;
+		$input   = $this->build_post_input( $post_id, 'post' );
 
 		$this->login_as( 'administrator' );
+		$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
 
-		$this->assert_not_found( $this->run_ability_that_writes_nothing( $this->build_post_input( $post_id, 'post' ), $post_id ), 'A post that is not a post' );
+		$permission = $this->get_ability_callbacks()['permission_callback'];
+
+		$this->assert_not_found( $permission( $input ), 'The permission callback for a post that is not a post' );
+		$this->assert_refused( $this->run_ability_that_writes_nothing( $input, $post_id ), 'A post that is not a post' );
 	}
 
 	/**

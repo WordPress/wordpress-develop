@@ -255,7 +255,7 @@ final class WP_Abilities_Content {
 				'execute_callback'    => function ( $input ) {
 					return $this->execute_content_update( $input );
 				},
-				'permission_callback' => function ( $input ): bool {
+				'permission_callback' => function ( $input ) {
 					return $this->check_post_permission( $input, 'edit_post' );
 				},
 				'meta'                => array(
@@ -284,7 +284,7 @@ final class WP_Abilities_Content {
 				'execute_callback'    => function ( $input ) {
 					return $this->execute_content_delete( $input );
 				},
-				'permission_callback' => function ( $input ): bool {
+				'permission_callback' => function ( $input ) {
 					return $this->check_post_permission( $input, 'delete_post' );
 				},
 				'meta'                => array(
@@ -508,8 +508,8 @@ final class WP_Abilities_Content {
 	 *
 	 * Requires a logged-in user, a `where.type` that is exposed to abilities, the given
 	 * capability on the post that `where` names and, on update, the capabilities that the sent
-	 * attributes need. A `where` that names no post of that type is let through, so that the
-	 * execute callback reports it as not found.
+	 * attributes need. A `where` that names no post of that type is refused with the not found
+	 * error, as there is no post to check the capability on.
 	 *
 	 * @since 7.3.0
 	 *
@@ -517,9 +517,9 @@ final class WP_Abilities_Content {
 	 *                           WP_Ability::check_permissions() is called directly.
 	 * @param string $capability The capability required on the post: `edit_post` for an
 	 *                           update, or `delete_post` for a delete.
-	 * @return bool True if the request may proceed, false otherwise.
+	 * @return bool|WP_Error True if the request may proceed, false or the not found error otherwise.
 	 */
-	private function check_post_permission( $input, string $capability ): bool {
+	private function check_post_permission( $input, string $capability ) {
 		if ( ! is_user_logged_in() ) {
 			return false;
 		}
@@ -534,7 +534,7 @@ final class WP_Abilities_Content {
 		// get_requested_post() only returns a post of the type that `where` names.
 		$post = $this->get_requested_post( $where );
 		if ( ! $post ) {
-			return true;
+			return $this->get_not_found_error();
 		}
 
 		if ( ! current_user_can( $capability, $post->ID ) ) {
