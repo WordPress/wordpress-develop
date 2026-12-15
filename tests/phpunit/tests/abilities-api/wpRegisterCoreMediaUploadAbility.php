@@ -398,6 +398,19 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 	}
 
 	/**
+	 * The ability is not registered when the attachment type has `show_in_abilities` off.
+	 *
+	 * @ticket 66719
+	 */
+	public function test_does_not_register_the_upload_ability_when_attachments_are_hidden(): void {
+		get_post_type_object( 'attachment' )->show_in_abilities = false;
+
+		$this->register_abilities();
+
+		$this->assertFalse( wp_has_ability( self::ABILITY ), 'The ability should not register when the attachment type has show_in_abilities off.' );
+	}
+
+	/**
 	 * The permission callback refuses an administrator when the attachment type has
 	 * `show_in_abilities` off, and the call is refused with the generic error.
 	 *
