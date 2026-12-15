@@ -605,6 +605,178 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 		$this->assertSame( 'kept value', $data['meta']['not_revisioned'] );
 	}
 
+	/**
+	 * Autosaving your own draft saves the revisioned meta sent with it.
+	 *
+	 * @covers WP_REST_Autosaves_Controller::create_item
+	 */
+	public function test_create_item_for_own_draft_saves_revisioned_meta(): void {
+		register_post_meta(
+			'post',
+			'foo',
+			array(
+				'show_in_rest'      => true,
+				'revisions_enabled' => true,
+				'single'            => true,
+				'type'              => 'string',
+			)
+		);
+
+		$draft_id = self::factory()->post->create(
+			array(
+				'post_status' => 'draft',
+				'post_author' => self::$editor_id,
+			)
+		);
+
+		wp_set_current_user( self::$editor_id );
+		$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $draft_id . '/autosaves' );
+		$request->add_header( 'Content-Type', 'application/x-www-form-urlencoded' );
+		$request->set_body_params(
+			array(
+				'content' => 'Autosaved content.',
+				'meta'    => array( 'foo' => 'autosaved value' ),
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertIsArray( $data );
+		$this->assertIsArray( $data['meta'] );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $draft_id, $data['id'], 'Autosaving your own draft should update the post itself.' );
+		$this->assertSame( 'autosaved value', get_post_meta( $draft_id, 'foo', true ), 'The meta should be saved on the draft.' );
+		$this->assertSame( 'autosaved value', $data['meta']['foo'], 'The response should include the saved meta.' );
+		$this->assertFalse( wp_get_post_autosave( $draft_id, self::$editor_id ), 'No autosave revision should be created.' );
+	}
+
+	/**
+	 * Autosaving your own draft does not save meta that is not revisioned, as an
+	 * autosave revision would not store it either.
+	 *
+	 * @covers WP_REST_Autosaves_Controller::create_item
+	 */
+	public function test_create_item_for_own_draft_does_not_save_meta_that_is_not_revisioned(): void {
+		register_post_meta(
+			'post',
+			'not_revisioned',
+			array(
+				'show_in_rest' => true,
+				'single'       => true,
+				'type'         => 'string',
+			)
+		);
+
+		$draft_id = self::factory()->post->create(
+			array(
+				'post_status' => 'draft',
+				'post_author' => self::$editor_id,
+			)
+		);
+		update_post_meta( $draft_id, 'not_revisioned', 'kept value' );
+
+		wp_set_current_user( self::$editor_id );
+		$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $draft_id . '/autosaves' );
+		$request->add_header( 'Content-Type', 'application/x-www-form-urlencoded' );
+		$request->set_body_params(
+			array(
+				'content' => 'Autosaved content.',
+				'meta'    => array( 'not_revisioned' => 'autosaved value' ),
+			)
+		);
+		rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 'kept value', get_post_meta( $draft_id, 'not_revisioned', true ) );
+	}
+
+	/**
+	 * Autosaving your own draft keeps the footnotes that match the footnote
+	 * markers in its content.
+	 *
+	 * @covers WP_REST_Autosaves_Controller::create_item
+	 */
+	public function test_create_item_for_own_draft_saves_footnotes(): void {
+		$draft_id = self::factory()->post->create(
+			array(
+				'post_status' => 'draft',
+				'post_author' => self::$editor_id,
+			)
+		);
+
+		$footnotes = wp_json_encode(
+			array(
+				array(
+					'id'      => 'fa97a10d-7401-42b9-ac54-df8f4510749a',
+					'content' => 'Autosaved footnote.',
+				),
+			)
+		);
+
+		wp_set_current_user( self::$editor_id );
+		$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $draft_id . '/autosaves' );
+		$request->add_header( 'Content-Type', 'application/x-www-form-urlencoded' );
+		$request->set_body_params(
+			array(
+				'content' => '<!-- wp:paragraph --><p>Text<sup data-fn="fa97a10d-7401-42b9-ac54-df8f4510749a" class="fn"><a href="#fa97a10d-7401-42b9-ac54-df8f4510749a" id="fa97a10d-7401-42b9-ac54-df8f4510749a-link">1</a></sup></p><!-- /wp:paragraph -->',
+				'meta'    => array( 'footnotes' => $footnotes ),
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $footnotes, get_post_meta( $draft_id, 'footnotes', true ) );
+	}
+
+	/**
+	 * Autosaving your own draft fires `wp_after_insert_post` once, after the
+	 * meta is saved.
+	 *
+	 * @covers WP_REST_Autosaves_Controller::create_item
+	 */
+	public function test_create_item_for_own_draft_fires_after_insert_hook_after_meta_is_saved(): void {
+		register_post_meta(
+			'post',
+			'foo',
+			array(
+				'show_in_rest'      => true,
+				'revisions_enabled' => true,
+				'single'            => true,
+				'type'              => 'string',
+			)
+		);
+
+		$draft_id = self::factory()->post->create(
+			array(
+				'post_status' => 'draft',
+				'post_author' => self::$editor_id,
+			)
+		);
+
+		$meta_in_hook = array();
+		add_action(
+			'wp_after_insert_post',
+			static function ( int $post_id ) use ( $draft_id, &$meta_in_hook ): void {
+				if ( $draft_id === $post_id ) {
+					$meta_in_hook[] = get_post_meta( $post_id, 'foo', true );
+				}
+			}
+		);
+
+		wp_set_current_user( self::$editor_id );
+		$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $draft_id . '/autosaves' );
+		$request->add_header( 'Content-Type', 'application/x-www-form-urlencoded' );
+		$request->set_body_params(
+			array(
+				'content' => 'Autosaved content.',
+				'meta'    => array( 'foo' => 'autosaved value' ),
+			)
+		);
+		rest_get_server()->dispatch( $request );
+
+		$this->assertSame( array( 'autosaved value' ), $meta_in_hook );
+	}
+
 	public function test_update_item_with_json_meta() {
 		$meta = '[{\"content\":\"foot 1\",\"id\":\"fa97a10d-7401-42b9-ac54-df8f4510749a\"},{\"content\":\"fdddddoot 2\\\"\",\"id\":\"2216d0aa-34b8-42b4-b441-84dedc0406e0\"}]';
 		wp_set_current_user( self::$editor_id );

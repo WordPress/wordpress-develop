@@ -250,7 +250,28 @@ class WP_REST_Autosaves_Controller extends WP_REST_Revisions_Controller {
 			 * Draft posts for the same author: autosaving updates the post and does not create a revision.
 			 * Convert the post object to an array and add slashes, wp_update_post() expects escaped array.
 			 */
-			$autosave_id = wp_update_post( wp_slash( (array) $prepared_post ), true );
+			$autosave_id = wp_update_post( wp_slash( (array) $prepared_post ), true, false );
+
+			if ( is_wp_error( $autosave_id ) ) {
+				return $autosave_id;
+			}
+
+			// Save revisioned meta, as an autosave revision would have stored it.
+			$meta = array_intersect_key(
+				(array) $request->get_param( 'meta' ),
+				array_flip( array_filter( wp_post_revision_meta_keys( $post->post_type ), 'is_string' ) )
+			);
+
+			if ( ! empty( $meta ) ) {
+				$meta_fields = new WP_REST_Post_Meta_Fields( $post->post_type );
+				$meta_update = $meta_fields->update_value( $meta, $autosave_id );
+
+				if ( is_wp_error( $meta_update ) ) {
+					return $meta_update;
+				}
+			}
+
+			wp_after_insert_post( $autosave_id, true, $post );
 		} else {
 			$autosave_id = $this->create_post_autosave( (array) $prepared_post, (array) $request->get_param( 'meta' ) );
 		}
