@@ -719,6 +719,8 @@ add_action( 'load-site-editor.php', 'wp_set_up_cross_origin_isolation' );
 add_action( 'load-widgets.php', 'wp_set_up_cross_origin_isolation' );
 add_action( 'load-upload.php', 'wp_set_up_cross_origin_isolation' );
 add_action( 'load-media-new.php', 'wp_set_up_cross_origin_isolation' );
+add_action( 'delete_attachment', '_wp_cleanup_image_edit' );
+add_action( 'wp_cleanup_image_edit', '_wp_cleanup_image_edit', 10, 2 );
 // Nav menu.
 add_filter( 'nav_menu_item_id', '_nav_menu_item_id_use_once', 10, 2 );
 add_filter( 'nav_menu_css_class', 'wp_nav_menu_remove_menu_item_has_children_class', 10, 4 );
