@@ -1221,6 +1221,7 @@ class Tests_Term_getTerms extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 29839
+	 * @ticket 44279
 	 */
 	public function test_childless_hierarchical_taxonomy_used_with_child_of() {
 		$tax = 'location';
@@ -1285,7 +1286,103 @@ class Tests_Term_getTerms extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSameSets( array( $laval ), $terms );
+		$this->assertSameSets( array( $laval, $dorval ), $terms );
+	}
+
+	/**
+	 * @ticket 44279
+	 */
+	public function test_childless_with_child_of_should_return_childless_descendants_at_every_depth() {
+		$tree = $this->create_location_tree();
+
+		$terms = get_terms(
+			'wptests_tax',
+			array(
+				'child_of'   => $tree['location'],
+				'childless'  => true,
+				'hide_empty' => false,
+				'fields'     => 'ids',
+			)
+		);
+
+		$this->assertSameSets( $tree['leaves'], $terms );
+	}
+
+	/**
+	 * @ticket 44279
+	 */
+	public function test_childless_with_child_of_should_apply_number_after_excluding_parents() {
+		$tree = $this->create_location_tree();
+
+		$terms = get_terms(
+			'wptests_tax',
+			array(
+				'child_of'   => $tree['location'],
+				'childless'  => true,
+				'hide_empty' => false,
+				'fields'     => 'ids',
+				'number'     => 2,
+			)
+		);
+
+		$this->assertCount( 2, $terms );
+		$this->assertSame( array(), array_diff( $terms, $tree['leaves'] ) );
+	}
+
+	/**
+	 * @ticket 44279
+	 */
+	public function test_childless_with_child_of_count_should_be_unchanged() {
+		$tree = $this->create_location_tree();
+
+		$count = get_terms(
+			'wptests_tax',
+			array(
+				'child_of'   => $tree['location'],
+				'childless'  => true,
+				'hide_empty' => false,
+				'fields'     => 'count',
+			)
+		);
+
+		// The 'count' field ignores 'child_of', so the unrelated Rap term is counted too.
+		$this->assertSame( 5, (int) $count );
+	}
+
+	/**
+	 * Creates Location → Europe → {Germany, Sweden}, Location → Asia → {China, Japan}, and a separate root Genre → Rap.
+	 *
+	 * @return array{location: int, leaves: int[]} The root term ID and the IDs of the terms below it that have no children.
+	 */
+	private function create_location_tree() {
+		register_taxonomy( 'wptests_tax', 'post', array( 'hierarchical' => true ) );
+
+		$create = static function ( $name, $parent = 0 ) {
+			return self::factory()->term->create(
+				array(
+					'name'     => $name,
+					'parent'   => $parent,
+					'taxonomy' => 'wptests_tax',
+				)
+			);
+		};
+
+		$location = $create( 'Location' );
+		$europe   = $create( 'Europe', $location );
+		$asia     = $create( 'Asia', $location );
+		$leaves   = array(
+			$create( 'Germany', $europe ),
+			$create( 'Sweden', $europe ),
+			$create( 'China', $asia ),
+			$create( 'Japan', $asia ),
+		);
+
+		$create( 'Rap', $create( 'Genre' ) );
+
+		return array(
+			'location' => $location,
+			'leaves'   => $leaves,
+		);
 	}
 
 	/**
