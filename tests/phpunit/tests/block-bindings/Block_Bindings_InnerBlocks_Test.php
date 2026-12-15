@@ -11,7 +11,7 @@
  *
  * @covers ::_block_bindings_replace_inner_blocks
  */
-class Tests_Block_Bindings_InnerBlocks extends WP_UnitTestCase {
+class Block_Bindings_InnerBlocks_Test extends WP_UnitTestCase {
 
 	const SOURCE = 'test/inner-blocks';
 
