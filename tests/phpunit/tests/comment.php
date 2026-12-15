@@ -2962,8 +2962,8 @@ class Tests_Comment extends WP_UnitTestCase {
 
 		$comment = get_comment( $comment_id );
 
-		$this->assertSame( 'foo&#x1f608;bar', $comment->comment_author );
-		$this->assertSame( 'foo&#x1f60e;baz', $comment->comment_content );
+		$this->assertSame( 'foo&#x1F608;bar', $comment->comment_author );
+		$this->assertSame( 'foo&#x1F60E;baz', $comment->comment_content );
 	}
 
 	/**
@@ -2996,7 +2996,7 @@ class Tests_Comment extends WP_UnitTestCase {
 
 		if ( $should_insert ) {
 			$this->assertInstanceOf( WP_Comment::class, $result );
-			$this->assertSame( $prefix . str_repeat( '&#x1f600;', $count ), $result->$column );
+			$this->assertSame( $prefix . str_repeat( '&#x1F600;', $count ), $result->$column );
 		} else {
 			$this->assertSame( $before, get_comments( array( 'count' => true ) ), 'The overlong comment should not be inserted.' );
 			$this->assertWPError( $result );
@@ -3100,8 +3100,8 @@ class Tests_Comment extends WP_UnitTestCase {
 
 		$comment = get_comment( $comment_id );
 
-		$this->assertSame( 'foo&#x1f608;bar', $comment->comment_author );
-		$this->assertSame( 'foo&#x1f60e;baz', $comment->comment_content );
+		$this->assertSame( 'foo&#x1F608;bar', $comment->comment_author );
+		$this->assertSame( 'foo&#x1F60E;baz', $comment->comment_content );
 	}
 
 	/**
@@ -3109,14 +3109,14 @@ class Tests_Comment extends WP_UnitTestCase {
 	 *
 	 * @covers ::wp_update_comment
 	 */
-	public function test_wp_update_comment_preserves_reference_case_on_utf8mb3(): void {
+	public function test_wp_update_comment_preserves_encoded_emoji_on_karma_change(): void {
 		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_utf8mb3_for_comment_fields' ), 10, 3 );
 
 		$comment_id = wp_insert_comment(
 			array(
 				'comment_post_ID' => self::$post_id,
-				'comment_author'  => 'Bob 😀 &#x1F600;',
-				'comment_content' => "Hello 😎 &#x1F60E; \u{10ABCD}",
+				'comment_author'  => 'Bob 😀',
+				'comment_content' => 'Hello 😎',
 			)
 		);
 		$before     = get_comment( $comment_id );
@@ -3168,7 +3168,7 @@ class Tests_Comment extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Comment::class, $comment );
 		$this->assertSame( $expected, $comment->comment_approved );
-		$this->assertSame( "Hello \u{FFFD} &#x1f600;", $comment->comment_content );
+		$this->assertSame( "Hello \u{FFFD} &#x1F600;", $comment->comment_content );
 	}
 
 	/**
@@ -3280,8 +3280,8 @@ class Tests_Comment extends WP_UnitTestCase {
 		$comment = get_comment( $comment_id );
 
 		$this->assertSame( substr( $commentdata['comment_author_url'], 0, 200 ), $comment->comment_author_url );
-		$this->assertSame( 'aaaaaaa' . str_repeat( '&#x1f600;', 27 ), $comment->comment_author );
-		$this->assertSame( 'Hello &#x1f60e;', $comment->comment_content );
+		$this->assertSame( 'aaaaaaa' . str_repeat( '&#x1F600;', 27 ), $comment->comment_author );
+		$this->assertSame( 'Hello &#x1F60E;', $comment->comment_content );
 		$this->assertSame( $commentdata['comment_author'], $approved_data['comment_author'] );
 		$this->assertSame( $commentdata['comment_content'], $approved_data['comment_content'] );
 	}

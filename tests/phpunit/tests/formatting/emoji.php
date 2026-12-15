@@ -400,7 +400,7 @@ class Tests_Formatting_Emoji extends WP_UnitTestCase {
 
 		$result = _wp_html_encode_utf8_for_utf8mb3_columns( $data, 'some_table', array( 'legacy', 'modern', 'absent' ) );
 
-		$this->assertSame( '™&#x1f642;&#x20bb7;', $result['legacy'] );
+		$this->assertSame( '™&#x1F642;&#x20BB7;', $result['legacy'] );
 		$this->assertSame( $data['modern'], $result['modern'] );
 		$this->assertSame( $data['ignored'], $result['ignored'] );
 		$this->assertArrayNotHasKey( 'absent', $result );
@@ -435,10 +435,11 @@ class Tests_Formatting_Emoji extends WP_UnitTestCase {
 	 */
 	public static function data_html_encode_utf8_for_utf8mb3_columns(): array {
 		return array(
-			'utf8 alias'                => array( 'utf8', '🙂', '&#x1f642;' ),
-			'utf8mb3, malformed input'  => array( 'utf8mb3', "\xC0😀", "\u{FFFD}&#x1f600;" ),
-			'utf8mb3, ZWJ sequence'     => array( 'utf8mb3', "👨\u{200D}👩\u{200D}👧", "&#x1f468;\u{200D}&#x1f469;\u{200D}&#x1f467;" ),
-			'utf8mb3, range boundaries' => array( 'utf8mb3', "\u{FFFF}\u{10000}\u{10FFFF}", "\u{FFFF}&#x10000;&#x10ffff;" ),
+			'utf8 alias'                => array( 'utf8', '🙂', '&#x1F642;' ),
+			'utf8mb3, typed reference'  => array( 'utf8mb3', '😀 &#x1f600;', '&#x1F600; &#x1f600;' ),
+			'utf8mb3, malformed input'  => array( 'utf8mb3', "\xC0😀", "\u{FFFD}&#x1F600;" ),
+			'utf8mb3, ZWJ sequence'     => array( 'utf8mb3', "👨\u{200D}👩\u{200D}👧", "&#x1F468;\u{200D}&#x1F469;\u{200D}&#x1F467;" ),
+			'utf8mb3, range boundaries' => array( 'utf8mb3', "\u{FFFF}\u{10000}\u{10FFFF}", "\u{FFFF}&#x10000;&#x10FFFF;" ),
 			'utf8mb4, malformed input'  => array( 'utf8mb4', "\xC0😀", "\xC0😀" ),
 			'latin1, invalid UTF-8'     => array( 'latin1', "\xC0", "\xC0" ),
 			'latin1, valid UTF-8'       => array( 'latin1', 'À😀', 'À😀' ),

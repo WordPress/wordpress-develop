@@ -6234,7 +6234,7 @@ function _wp_html_encode_utf8_for_utf8mb3_columns( $data, $table, $fields ) {
 		$data[ $field ] = preg_replace_callback(
 			'/[\x{10000}-\x{10FFFF}]/u',
 			static function ( $matches ) {
-				return sprintf( '&#x%x;', mb_ord( $matches[0], 'UTF-8' ) );
+				return sprintf( '&#x%X;', mb_ord( $matches[0], 'UTF-8' ) );
 			},
 			$value
 		) ?? $value;
