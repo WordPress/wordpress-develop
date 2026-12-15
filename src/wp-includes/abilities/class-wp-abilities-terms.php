@@ -239,7 +239,7 @@ final class WP_Abilities_Terms {
 		if ( $hide_empty && isset( $where['content'] ) ) {
 			return $this->invalid_filter_error(
 				'where[hide_empty]',
-				/* translators: 1: Parameter, 2: Parameter. */
+				/* translators: 1: Parameter name, 2: Parameter name. */
 				sprintf( __( 'The %1$s filter cannot be combined with the %2$s filter.' ), 'hide_empty', 'content' )
 			);
 		}
@@ -292,7 +292,7 @@ final class WP_Abilities_Terms {
 			if ( empty( $slugs ) ) {
 				return $this->invalid_filter_error(
 					'where[slugs]',
-					/* translators: %s: Parameter. */
+					/* translators: %s: Parameter name. */
 					sprintf( __( 'The %s filter must list one or more valid term slugs.' ), 'slugs' )
 				);
 			}
