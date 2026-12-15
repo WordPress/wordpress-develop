@@ -132,7 +132,7 @@ final class WP_Abilities_Terms {
 	 * @return bool True if the request may proceed, false otherwise.
 	 */
 	private function check_query_permission( $input = array() ): bool {
-		// Intentionally strict: terms can only be queried by a logged-in user.
+		// Abilities require a logged-in user, even to list the terms of a public taxonomy.
 		if ( ! is_user_logged_in() ) {
 			return false;
 		}
@@ -192,9 +192,9 @@ final class WP_Abilities_Terms {
 		}
 
 		/*
-		 * Intentionally strict: a post with a public status that is not publicly viewable, such
-		 * as a published post of a post type that is not public, can be read by the users who
-		 * can edit it. The capability to read such a post is the plain `read` capability.
+		 * A post with a public status that is not publicly viewable, such as a published post of
+		 * a post type that is not public, needs `edit_post`: `read_post` maps it to the plain
+		 * `read` capability, which every default role has.
 		 */
 		$status = get_post_status( $post );
 		$status = is_string( $status ) ? get_post_status_object( $status ) : null;
@@ -222,7 +222,7 @@ final class WP_Abilities_Terms {
 
 		$taxonomy = $taxonomy_object->name;
 
-		// Intentionally strict: a parent filter on a flat taxonomy is an error, not ignored.
+		// A flat taxonomy has no parents, so a parent filter on it is an error instead of being ignored.
 		if ( array_key_exists( 'parent', $where ) && ! $taxonomy_object->hierarchical ) {
 			return $this->invalid_filter_error(
 				'where[parent]',
@@ -232,8 +232,8 @@ final class WP_Abilities_Terms {
 		}
 
 		/*
-		 * Intentionally strict: the terms of a content item are listed whether or not they are
-		 * used, so hiding empty terms cannot be combined with the content filter.
+		 * The terms of a content item are listed whether or not they are used, so hiding empty
+		 * terms cannot be combined with the content filter.
 		 */
 		$hide_empty = true === ( $where['hide_empty'] ?? false );
 		if ( $hide_empty && isset( $where['content'] ) ) {
@@ -252,7 +252,7 @@ final class WP_Abilities_Terms {
 		if ( isset( $where['content'] ) ) {
 			$post = is_int( $where['content'] ) ? get_post( $where['content'] ) : null;
 
-			// Intentionally strict: a content item of a type that is not exposed to abilities gives that error too.
+			// A content item of a type that is not exposed to abilities cannot be read through them, so it gives that error too.
 			$exposed = $post instanceof WP_Post && ! empty( get_post_type_object( $post->post_type )->show_in_abilities );
 			if (
 				! $post instanceof WP_Post
@@ -283,9 +283,9 @@ final class WP_Abilities_Terms {
 		}
 		if ( isset( $where['slugs'] ) ) {
 			/*
-			 * Intentionally strict: each slug is sanitized as a term slug is when the term is
-			 * saved, and one that sanitizes to an empty string, such as `!!!`, names no term
-			 * and is left out. A list that keeps no slug is an error, not an empty page.
+			 * Each slug is sanitized as a term slug is when the term is saved, and one that
+			 * sanitizes to an empty string, such as `!!!`, names no term and is left out. A list
+			 * that keeps no slug is an error, not an empty page.
 			 */
 			$slugs = is_array( $where['slugs'] ) ? array_filter( $where['slugs'], 'is_string' ) : array();
 			$slugs = array_diff( array_map( 'sanitize_title', $slugs ), array( '' ) );
@@ -353,8 +353,8 @@ final class WP_Abilities_Terms {
 		$items  = array();
 		foreach ( is_array( $terms ) ? $terms : array() as $term ) {
 			/*
-			 * Intentionally strict: anything but a term of the taxonomy, such as a term of another
-			 * taxonomy that a query filter adds, is left out of the items.
+			 * The items list only terms of the requested taxonomy, so anything else, such as a term
+			 * of another taxonomy that a query filter adds, is left out.
 			 */
 			if ( ! $term instanceof WP_Term || $taxonomy !== $term->taxonomy ) {
 				continue;
@@ -365,9 +365,9 @@ final class WP_Abilities_Terms {
 		$total_pages = (int) ceil( $total / $per_page );
 
 		/*
-		 * Intentionally strict: a page past the last one does not exist, so it is reported as
-		 * not found instead of returning a bare empty list. A page that holds terms is always
-		 * returned, and a request that matches no term returns zero totals and no error.
+		 * A page past the last one does not exist, so it is reported as not found instead of
+		 * returning a bare empty list. A page that holds terms is always returned, and a request
+		 * that matches no term returns zero totals and no error.
 		 */
 		if ( empty( $items ) && $total > 0 && $page > $total_pages ) {
 			return new WP_Error(
