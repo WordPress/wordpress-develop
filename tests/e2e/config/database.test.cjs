@@ -58,15 +58,29 @@ test( 'starts E2E with a non-mutating local environment command', async () => {
 	assert.match( startScript, /get_forwarded_ports\(\s*isE2EStartup/ );
 	assert.match(
 		startScript,
-		/startContainers\( \[ 'up', '--quiet-pull', '-d', '--no-recreate', 'cli' \] \)/
+		/startContainers\( \[ 'up', '--quiet-pull', '-d', '--no-recreate', 'cli-e2e' \] \)/
 	);
 	assert.ok(
 		startScript.indexOf( 'if ( ! isE2EStartup ) {' ) <
 			startScript.indexOf( "'composer', 'update'" )
 	);
+} );
+
+test( 'E2E startup does not reuse a stopped development PHP service', async () => {
+	const compose = await readFile( path.join( process.cwd(), 'docker-compose.yml' ), 'utf8' );
+	const e2eWeb = compose.split( '\n  wordpress-develop-e2e:' )[ 1 ].split( '\n  php:' )[ 0 ];
+	const e2ePhp = compose.split( '\n  php-e2e:' )[ 1 ].split( '\n  mysql:' )[ 0 ];
+	const e2eCli = compose.split( '\n  cli-e2e:' )[ 1 ].split( '\n  memcached:' )[ 0 ];
+
+	assert.match( e2eWeb, /LOCAL_PHP_HOST: php-e2e/ );
+	assert.match( e2eWeb, /envsubst .+\$\$LOCAL_PHP_HOST/ );
+	assert.match( e2eWeb, /depends_on:\s+php-e2e:/ );
+	assert.match( e2ePhp, /command: php-fpm/ );
+	assert.match( e2eCli, /depends_on:\s+mysql:\s+condition: service_healthy/ );
+	assert.doesNotMatch( e2eCli, /\n\s+php:/ );
 	assert.match(
-		await readFile( path.join( process.cwd(), 'docker-compose.yml' ), 'utf8' ),
-		/if \[ \$\{LOCAL_ENV_E2E_STARTUP-false\} != true \]; then/
+		await readFile( path.join( process.cwd(), 'tools/local-env/default.template' ), 'utf8' ),
+		/fastcgi_pass \$\{LOCAL_PHP_HOST\}:9000;/
 	);
 } );
 
@@ -81,11 +95,11 @@ test( 'attaches only E2E services and forwards only the selected port', () => {
 	);
 	assert.deepEqual(
 		localEnvUtils.get_startup_containers( true, false ),
-		[ 'wordpress-develop-e2e' ]
+		[ 'wordpress-develop-e2e', 'php-e2e' ]
 	);
 	assert.deepEqual(
 		localEnvUtils.get_startup_containers( true, true ),
-		[ 'wordpress-develop-e2e', 'memcached-e2e' ]
+		[ 'wordpress-develop-e2e', 'php-e2e', 'memcached-e2e' ]
 	);
 	assert.deepEqual(
 		localEnvUtils.get_startup_compose_args(
@@ -99,7 +113,7 @@ test( 'attaches only E2E services and forwards only the selected port', () => {
 			true,
 			localEnvUtils.get_startup_containers( true, true )
 		),
-		[ 'up', '--quiet-pull', '--no-deps', 'wordpress-develop-e2e', 'memcached-e2e' ]
+		[ 'up', '--quiet-pull', '--no-deps', 'wordpress-develop-e2e', 'php-e2e', 'memcached-e2e' ]
 	);
 	assert.deepEqual(
 		localEnvUtils.get_forwarded_ports( false, '8889', '8890' ),

@@ -88,7 +88,7 @@ const local_env_utils = {
 	 * @return {string[]} Docker services.
 	 */
 	get_startup_containers: function( isE2EStartup, isMemcachedEnabled ) {
-		const containers = isE2EStartup ? [ 'wordpress-develop-e2e' ] : [ 'wordpress-develop', 'cli' ];
+		const containers = isE2EStartup ? [ 'wordpress-develop-e2e', 'php-e2e' ] : [ 'wordpress-develop', 'cli' ];
 
 		if ( isMemcachedEnabled ) {
 			containers.push( isE2EStartup ? 'memcached-e2e' : 'memcached' );

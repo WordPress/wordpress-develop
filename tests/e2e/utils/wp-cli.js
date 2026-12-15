@@ -17,7 +17,7 @@ const {
 } = database;
 
 /**
- * Runs a WP-CLI command in the local environment's `cli` container.
+ * Runs a WP-CLI command in the local environment's `cli-e2e` container.
  *
  * The local E2E server uses a disposable copy of `LOCAL_DIR`, so WP-CLI targets
  * that same document tree and its E2E configuration.
@@ -49,7 +49,7 @@ export function wpCli( args, options = {} ) {
 			...configArgs,
 			'--user',
 			'wp_php',
-			'cli',
+			'cli-e2e',
 			'wp',
 			`--path=/var/www/${ E2E_LOCAL_DIR }`,
 			...urlArgs,
