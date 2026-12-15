@@ -496,7 +496,7 @@ class Tests_Block_Template_Utils extends WP_UnitTestCase {
 	/**
 	 * Tests that attachment IDs are removed from Image and Cover blocks.
 	 *
-	 * @ticket TICKET
+	 * @ticket 67077
 	 *
 	 * @covers ::_remove_attachment_id_from_exported_block
 	 *
@@ -553,7 +553,7 @@ class Tests_Block_Template_Utils extends WP_UnitTestCase {
 	/**
 	 * Tests that the theme export removes attachment IDs from templates and template parts.
 	 *
-	 * @ticket TICKET
+	 * @ticket 67077
 	 *
 	 * @covers ::wp_generate_block_templates_export_file
 	 * @covers ::_prepare_block_for_theme_export
