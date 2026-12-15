@@ -60,7 +60,7 @@ class WP_Links_List_Table extends WP_List_Table {
 			'hide_empty'     => 0,
 		);
 
-		if ( 'all' !== $cat_id ) {
+		if ( 0 !== $cat_id ) {
 			$args['category'] = $cat_id;
 		}
 		if ( ! empty( $s ) ) {
@@ -123,7 +123,7 @@ class WP_Links_List_Table extends WP_List_Table {
 
 			wp_dropdown_categories( $dropdown_options );
 
-			submit_button( __( 'Filter' ), 'compact', 'filter_action', false, array( 'id' => 'post-query-submit' ) );
+			submit_button( _x( 'Filter', 'verb' ), 'compact', 'filter_action', false, array( 'id' => 'post-query-submit' ) );
 			?>
 		</div>
 		<?php
