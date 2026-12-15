@@ -2945,7 +2945,7 @@ class Tests_Comment extends WP_UnitTestCase {
 	 * @ticket 65700
 	 *
 	 * @covers ::wp_insert_comment
-	 * @covers ::_wp_encode_utf8_for_utf8mb3_columns
+	 * @covers ::_wp_html_encode_utf8_for_utf8mb3_columns
 	 */
 	public function test_wp_insert_comment_encodes_emoji_for_utf8mb3_columns(): void {
 		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_utf8mb3_for_comment_fields' ), 10, 3 );
@@ -3081,7 +3081,7 @@ class Tests_Comment extends WP_UnitTestCase {
 	 * @ticket 65700
 	 *
 	 * @covers ::wp_update_comment
-	 * @covers ::_wp_encode_utf8_for_utf8mb3_columns
+	 * @covers ::_wp_html_encode_utf8_for_utf8mb3_columns
 	 */
 	public function test_wp_update_comment_encodes_emoji_for_utf8mb3_columns(): void {
 		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => self::$post_id ) );

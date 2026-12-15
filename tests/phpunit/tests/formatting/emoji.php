@@ -380,9 +380,9 @@ class Tests_Formatting_Emoji extends WP_UnitTestCase {
 	/**
 	 * @ticket 65700
 	 *
-	 * @covers ::_wp_encode_utf8_for_utf8mb3_columns
+	 * @covers ::_wp_html_encode_utf8_for_utf8mb3_columns
 	 */
-	public function test_wp_encode_utf8_for_utf8mb3_columns_only_processes_requested_fields(): void {
+	public function test_wp_html_encode_utf8_for_utf8mb3_columns_only_processes_requested_fields(): void {
 		add_filter(
 			'pre_get_col_charset',
 			static function ( $charset, $table, $column ) {
@@ -398,7 +398,7 @@ class Tests_Formatting_Emoji extends WP_UnitTestCase {
 			'ignored' => '™🙂𠮷',
 		);
 
-		$result = _wp_encode_utf8_for_utf8mb3_columns( $data, 'some_table', array( 'legacy', 'modern', 'absent' ) );
+		$result = _wp_html_encode_utf8_for_utf8mb3_columns( $data, 'some_table', array( 'legacy', 'modern', 'absent' ) );
 
 		$this->assertSame( '™&#x1f642;&#x20bb7;', $result['legacy'] );
 		$this->assertSame( $data['modern'], $result['modern'] );
@@ -409,15 +409,15 @@ class Tests_Formatting_Emoji extends WP_UnitTestCase {
 	/**
 	 * @ticket 65700
 	 *
-	 * @covers ::_wp_encode_utf8_for_utf8mb3_columns
+	 * @covers ::_wp_html_encode_utf8_for_utf8mb3_columns
 	 *
-	 * @dataProvider data_encode_utf8_for_utf8mb3_columns
+	 * @dataProvider data_html_encode_utf8_for_utf8mb3_columns
 	 *
 	 * @param string|false $charset  Column character set.
 	 * @param string       $input    Input bytes.
 	 * @param string       $expected Expected output.
 	 */
-	public function test_wp_encode_utf8_for_utf8mb3_columns( $charset, $input, $expected ): void {
+	public function test_wp_html_encode_utf8_for_utf8mb3_columns( $charset, $input, $expected ): void {
 		add_filter(
 			'pre_get_col_charset',
 			static function () use ( $charset ) {
@@ -425,7 +425,7 @@ class Tests_Formatting_Emoji extends WP_UnitTestCase {
 			}
 		);
 
-		$result = _wp_encode_utf8_for_utf8mb3_columns( array( 'field' => $input ), 'some_table', array( 'field' ) );
+		$result = _wp_html_encode_utf8_for_utf8mb3_columns( array( 'field' => $input ), 'some_table', array( 'field' ) );
 
 		$this->assertSame( $expected, $result['field'] );
 	}
@@ -433,7 +433,7 @@ class Tests_Formatting_Emoji extends WP_UnitTestCase {
 	/**
 	 * @return array<string, array{ string|false, string, string }>
 	 */
-	public static function data_encode_utf8_for_utf8mb3_columns(): array {
+	public static function data_html_encode_utf8_for_utf8mb3_columns(): array {
 		return array(
 			'utf8 alias'                => array( 'utf8', '🙂', '&#x1f642;' ),
 			'utf8mb3, malformed input'  => array( 'utf8mb3', "\xC0😀", "\u{FFFD}&#x1f600;" ),
