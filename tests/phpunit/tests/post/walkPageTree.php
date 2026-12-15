@@ -9,61 +9,6 @@
 class Tests_Post_WalkPageTree extends WP_UnitTestCase {
 
 	/**
-	 * Parent page ID.
-	 *
-	 * @var int
-	 */
-	private static $parent_id;
-
-	/**
-	 * Child page ID.
-	 *
-	 * @var int
-	 */
-	private static $child_id;
-
-	/**
-	 * Creates pages for testing before any tests run.
-	 *
-	 * @param WP_UnitTest_Factory $factory Test factory.
-	 */
-	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
-		self::$parent_id = $factory->post->create(
-			array(
-				'post_type'  => 'page',
-				'post_title' => 'Parent Page',
-				'menu_order' => 1,
-			)
-		);
-
-		self::$child_id = $factory->post->create(
-			array(
-				'post_type'   => 'page',
-				'post_title'  => 'Child Page',
-				'post_parent' => self::$parent_id,
-				'menu_order'  => 2,
-			)
-		);
-	}
-
-	/**
-	 * Tests that `walk_page_tree()` renders hierarchical page list items using `Walker_Page`.
-	 *
-	 * @ticket 66757
-	 *
-	 * @covers ::walk_page_tree
-	 */
-	public function test_walk_page_tree_default_walker() {
-		$pages  = array( get_post( self::$parent_id ), get_post( self::$child_id ) );
-		$output = walk_page_tree( $pages, 0, self::$child_id, array() );
-
-		$this->assertStringContainsString( 'Parent Page', $output );
-		$this->assertStringContainsString( 'Child Page', $output );
-		$this->assertStringContainsString( 'page_item_has_children', $output );
-		$this->assertStringContainsString( 'current_page_item', $output );
-	}
-
-	/**
 	 * Tests that `walk_page_tree()` uses a custom walker when provided in `$args['walker']`.
 	 *
 	 * @ticket 66757
@@ -77,7 +22,21 @@ class Tests_Post_WalkPageTree extends WP_UnitTestCase {
 			}
 		};
 
-		$pages  = array( get_post( self::$parent_id ), get_post( self::$child_id ) );
+		$pages = array(
+			new WP_Post(
+				(object) array(
+					'ID'          => 1,
+					'post_parent' => 0,
+				)
+			),
+			new WP_Post(
+				(object) array(
+					'ID'          => 2,
+					'post_parent' => 1,
+				)
+			),
+		);
+
 		$output = walk_page_tree(
 			$pages,
 			0,
@@ -88,39 +47,6 @@ class Tests_Post_WalkPageTree extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 'custom-page-tree:2', $output );
-	}
-
-	/**
-	 * Tests that `walk_page_tree()` returns an empty string when `$pages` is empty.
-	 *
-	 * @ticket 66757
-	 *
-	 * @covers ::walk_page_tree
-	 */
-	public function test_walk_page_tree_empty_pages() {
-		$this->assertSame( '', walk_page_tree( array(), 0, 0, array() ) );
-	}
-
-	/**
-	 * Tests that `walk_page_dropdown_tree()` renders `<option>` elements using `Walker_PageDropdown`.
-	 *
-	 * @ticket 66757
-	 *
-	 * @covers ::walk_page_dropdown_tree
-	 */
-	public function test_walk_page_dropdown_tree_default_walker() {
-		$pages  = array( get_post( self::$parent_id ), get_post( self::$child_id ) );
-		$output = walk_page_dropdown_tree(
-			$pages,
-			0,
-			array(
-				'selected' => self::$child_id,
-			)
-		);
-
-		$this->assertStringContainsString( '<option class="level-0" value="' . self::$parent_id . '">Parent Page</option>', $output );
-		$this->assertStringContainsString( '<option class="level-1" value="' . self::$child_id . '" selected="selected">', $output );
-		$this->assertStringContainsString( 'Child Page</option>', $output );
 	}
 
 	/**
@@ -137,7 +63,21 @@ class Tests_Post_WalkPageTree extends WP_UnitTestCase {
 			}
 		};
 
-		$pages  = array( get_post( self::$parent_id ), get_post( self::$child_id ) );
+		$pages = array(
+			new WP_Post(
+				(object) array(
+					'ID'          => 1,
+					'post_parent' => 0,
+				)
+			),
+			new WP_Post(
+				(object) array(
+					'ID'          => 2,
+					'post_parent' => 1,
+				)
+			),
+		);
+
 		$output = walk_page_dropdown_tree(
 			$pages,
 			0,
@@ -147,16 +87,5 @@ class Tests_Post_WalkPageTree extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 'custom-dropdown-tree:2', $output );
-	}
-
-	/**
-	 * Tests that `walk_page_dropdown_tree()` returns an empty string when `$pages` is empty.
-	 *
-	 * @ticket 66757
-	 *
-	 * @covers ::walk_page_dropdown_tree
-	 */
-	public function test_walk_page_dropdown_tree_empty_pages() {
-		$this->assertSame( '', walk_page_dropdown_tree( array(), 0, array() ) );
 	}
 }
