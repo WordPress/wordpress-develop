@@ -2506,8 +2506,11 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  *   what it opens, the way browsers get the page, without block delimiters. A
  *   block can render other HTML than it has, or nothing when it is hidden. Then
  *   the blocks around it still mean the same. Otherwise nothing is kept.
- * - Nothing is kept when either post has a block that renders another post,
- *   like a synced pattern. Its HTML can't be checked.
+ * - Every block in both posts, at any level, must be one of a few core blocks
+ *   whose HTML is in the post, without bindings. Other blocks can render any
+ *   HTML, like Post Title, which renders the title, or a synced pattern, which
+ *   renders another post. That HTML is not in the post, so it can't be checked.
+ *   Otherwise nothing is kept.
  * - Only whole top-level blocks are kept, never inner blocks, because a parent
  *   block can change how its inner blocks render.
  * - In both posts, the block must start and end outside of any element and
@@ -2585,19 +2588,64 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		return false;
 	};
 
-	// Blocks that render another post, whose HTML is not in this post.
-	$renders_another_post = static function ( $text ) {
+	/*
+	 * Only these core blocks can be in either post. Their HTML is in the post, and when
+	 * they render on the server, they only change their own HTML with the HTML API.
+	 * Other blocks can render any HTML that is not in the post, like Post Title, which
+	 * renders the title. Bindings can also put values from elsewhere into any block.
+	 */
+	$allowed_blocks   = array(
+		'core/audio',
+		'core/button',
+		'core/buttons',
+		'core/code',
+		'core/column',
+		'core/columns',
+		'core/details',
+		'core/file',
+		'core/group',
+		'core/heading',
+		'core/html',
+		'core/image',
+		'core/list',
+		'core/list-item',
+		'core/media-text',
+		'core/paragraph',
+		'core/preformatted',
+		'core/pullquote',
+		'core/quote',
+		'core/separator',
+		'core/spacer',
+		'core/table',
+		'core/verse',
+		'core/video',
+	);
+	$has_other_blocks = static function ( $text ) use ( $allowed_blocks ) {
 		$processor = new WP_Block_Processor( $text );
 		while ( $processor->next_delimiter() ) {
-			if ( $processor->opens_block( 'core/block', 'core/latest-posts', 'core/navigation', 'core/post-content', 'core/template-part' ) ) {
+			if ( ! $processor->opens_block() ) {
+				continue;
+			}
+
+			if ( ! in_array( $processor->get_block_type(), $allowed_blocks, true ) ) {
 				return true;
+			}
+
+			// A JSON key can only be written another way with a backslash.
+			$span      = $processor->get_span();
+			$delimiter = substr( $text, $span->start, $span->length );
+			if ( str_contains( $delimiter, 'bindings' ) || str_contains( $delimiter, '\\' ) ) {
+				$attributes = $processor->allocate_and_return_parsed_attributes();
+				if ( isset( $attributes['metadata']['bindings'] ) ) {
+					return true;
+				}
 			}
 		}
 
 		return false;
 	};
 
-	if ( $changes_as_text( $trusted_content ) || $renders_another_post( $trusted_content ) ) {
+	if ( $changes_as_text( $trusted_content ) || $has_other_blocks( $trusted_content ) ) {
 		return $filtered_content;
 	}
 
@@ -2739,7 +2787,7 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	}
 	$content .= substr( $filtered_template, $was_at );
 
-	if ( $changes_as_text( $content ) || $renders_another_post( $content ) ) {
+	if ( $changes_as_text( $content ) || $has_other_blocks( $content ) ) {
 		return $filtered_content;
 	}
 

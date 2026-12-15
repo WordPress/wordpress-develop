@@ -49,6 +49,17 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Unregisters the block type that the tests register.
+	 */
+	public function tear_down() {
+		if ( WP_Block_Type_Registry::get_instance()->is_registered( 'acme/greeting' ) ) {
+			unregister_block_type( 'acme/greeting' );
+		}
+
+		parent::tear_down();
+	}
+
+	/**
 	 * Creates a post as a user whose content is not filtered.
 	 *
 	 * @param string $content Post content.
@@ -156,7 +167,6 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	 * @ticket 48865
 	 * @ticket 64771
 	 * @ticket 66674
-	 * @link https://github.com/WordPress/gutenberg/issues/15137
 	 *
 	 * @param string $block Block markup that the save filters would change.
 	 */
@@ -173,16 +183,15 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	 */
 	public static function data_should_keep_unchanged_block_when_another_block_is_edited() {
 		return array(
-			'script in a Custom HTML block'            => array( self::HTML_BLOCK ),
-			'custom CSS'                               => array( self::CSS_PARAGRAPH ),
-			'nested custom CSS on a Group'             => array( self::CSS_GROUP ),
-			'form fields in a custom block (#48865)'   => array( '<!-- wp:acme/signup --><form action="https://example.com/subscribe" method="post"><label>Email <input type="email" name="email"></label><select name="list"><option value="news">News</option></select><button type="submit">Join</button></form><!-- /wp:acme/signup -->' ),
-			'map iframe (#43338)'                      => array( '<!-- wp:html --><iframe src="https://www.google.com/maps/embed?pb=example" width="600" height="450" style="border:0;" allowfullscreen="" loading="lazy"></iframe><!-- /wp:html -->' ),
-			'inline styles and a script (#29378)'      => array( '<!-- wp:html --><div class="promo" style="mix-blend-mode: multiply; transition: opacity 0.3s;">Sale</div><script>document.querySelector( ".promo" ).classList.add( "is-ready" );</script><!-- /wp:html -->' ),
-			'layout block with its own STYLE'          => array( self::LAYOUT_BLOCK ),
-			'form embed with a SCRIPT'                 => array( '<!-- wp:acme/form-embed --><div data-tf-widget="abc123"></div><script src="https://embed.example.com/embed.js"></script><!-- /wp:acme/form-embed -->' ),
-			'tracking snippet with NOSCRIPT (#66674)'  => array( '<!-- wp:html --><script>window.trackPageView && window.trackPageView();</script><noscript><img height="1" width="1" style="display:none" src="https://tracker.example.com/pixel?id=123&amp;noscript=1"></noscript><!-- /wp:html -->' ),
-			'CSS and JS tabs of the Custom HTML block' => array( "<!-- wp:html -->\n<style data-wp-block-html=\"css\">\n.promo > a { color: red; }\n</style>\n\n<script data-wp-block-html=\"js\">\ndocument.querySelector( '.promo' ).hidden = false;\n</script>\n\n<div class=\"promo\" hidden><a href=\"/sale\">Sale</a></div>\n<!-- /wp:html -->" ),
+			'script in a Custom HTML block'               => array( self::HTML_BLOCK ),
+			'custom CSS'                                  => array( self::CSS_PARAGRAPH ),
+			'nested custom CSS on a Group'                => array( self::CSS_GROUP ),
+			'form fields in a Custom HTML block (#48865)' => array( '<!-- wp:html --><form action="https://example.com/subscribe" method="post"><label>Email <input type="email" name="email"></label><select name="list"><option value="news">News</option></select><button type="submit">Join</button></form><!-- /wp:html -->' ),
+			'map iframe (#43338)'                         => array( '<!-- wp:html --><iframe src="https://www.google.com/maps/embed?pb=example" width="600" height="450" style="border:0;" allowfullscreen="" loading="lazy"></iframe><!-- /wp:html -->' ),
+			'inline styles and a script (#29378)'         => array( '<!-- wp:html --><div class="promo" style="mix-blend-mode: multiply; transition: opacity 0.3s;">Sale</div><script>document.querySelector( ".promo" ).classList.add( "is-ready" );</script><!-- /wp:html -->' ),
+			'form embed with a SCRIPT'                    => array( '<!-- wp:html --><div data-tf-widget="abc123"></div><script src="https://embed.example.com/embed.js"></script><!-- /wp:html -->' ),
+			'tracking snippet with NOSCRIPT (#66674)'     => array( '<!-- wp:html --><script>window.trackPageView && window.trackPageView();</script><noscript><img height="1" width="1" style="display:none" src="https://tracker.example.com/pixel?id=123&amp;noscript=1"></noscript><!-- /wp:html -->' ),
+			'CSS and JS tabs of the Custom HTML block'    => array( "<!-- wp:html -->\n<style data-wp-block-html=\"css\">\n.promo > a { color: red; }\n</style>\n\n<script data-wp-block-html=\"js\">\ndocument.querySelector( '.promo' ).hidden = false;\n</script>\n\n<div class=\"promo\" hidden><a href=\"/sale\">Sale</a></div>\n<!-- /wp:html -->" ),
 		);
 	}
 
@@ -210,10 +219,35 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$first  = '<!-- wp:paragraph {"style":{"css":"color: red;"}} --><p>First</p><!-- /wp:paragraph -->';
 		$second = '<!-- wp:paragraph {"style":{"css":"color: blue;"}} --><p>Second</p><!-- /wp:paragraph -->';
 		$embed  = self::PARAGRAPH . "\n\n" . '<!-- wp:html --><object width="640" height="385"><param name="movie" value="https://www.youtube.com/v/example"></param><param name="allowFullScreen" value="true"></param><embed src="https://www.youtube.com/v/example" type="application/x-shockwave-flash" allowfullscreen="true" width="640" height="385"></embed></object><!-- /wp:html -->';
-		$form   = '<!-- wp:acme/form --><form action="https://example.com/subscribe"><!-- wp:html --><input type="email" name="email"><!-- /wp:html -->' . self::PARAGRAPH . '</form><!-- /wp:acme/form -->';
+		$form   = '<!-- wp:group --><form action="https://example.com/subscribe" class="wp-block-group"><!-- wp:html --><input type="email" name="email"><!-- /wp:html -->' . self::PARAGRAPH . '</form><!-- /wp:group -->';
 		$group  = '<!-- wp:group --><div class="wp-block-group">' . self::HTML_BLOCK . '</div><!-- /wp:group -->';
 		$table  = '<!-- wp:html --><table><tr><td>Cell</td></tr></table><!-- /wp:html -->';
 		$links  = '<!-- wp:html --><div data-config="[1, 2]"></div><!--[if IE]><p>Old browser</p><![endif]--><script>console.log("approved");</script><!-- /wp:html -->';
+
+		// Every block type that can be in a post where blocks are kept.
+		$allowed = implode(
+			"\n\n",
+			array(
+				'<!-- wp:heading --><h2 class="wp-block-heading">Title</h2><!-- /wp:heading -->',
+				'<!-- wp:list --><ul class="wp-block-list"><!-- wp:list-item --><li>One</li><!-- /wp:list-item --></ul><!-- /wp:list -->',
+				'<!-- wp:quote --><blockquote class="wp-block-quote">' . self::PARAGRAPH . '</blockquote><!-- /wp:quote -->',
+				'<!-- wp:pullquote --><figure class="wp-block-pullquote"><blockquote><p>Quote</p></blockquote></figure><!-- /wp:pullquote -->',
+				'<!-- wp:code --><pre class="wp-block-code"><code>let a = 1;</code></pre><!-- /wp:code -->',
+				'<!-- wp:preformatted --><pre class="wp-block-preformatted">Text</pre><!-- /wp:preformatted -->',
+				'<!-- wp:verse --><pre class="wp-block-verse">Line</pre><!-- /wp:verse -->',
+				'<!-- wp:table --><figure class="wp-block-table"><table><tbody><tr><td>Cell</td></tr></tbody></table></figure><!-- /wp:table -->',
+				'<!-- wp:separator --><hr class="wp-block-separator has-alpha-channel-opacity"/><!-- /wp:separator -->',
+				'<!-- wp:spacer --><div style="height:20px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer -->',
+				'<!-- wp:group --><div class="wp-block-group"><!-- wp:columns --><div class="wp-block-columns"><!-- wp:column --><div class="wp-block-column">' . self::PARAGRAPH . '</div><!-- /wp:column --></div><!-- /wp:columns --></div><!-- /wp:group -->',
+				'<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://example.com/">Go</a></div><!-- /wp:button --></div><!-- /wp:buttons -->',
+				'<!-- wp:image --><figure class="wp-block-image"><img src="https://example.com/a.jpg" alt=""/></figure><!-- /wp:image -->',
+				'<!-- wp:media-text --><div class="wp-block-media-text"><figure class="wp-block-media-text__media"></figure><div class="wp-block-media-text__content"></div></div><!-- /wp:media-text -->',
+				'<!-- wp:file --><div class="wp-block-file"><a href="https://example.com/a.pdf">a.pdf</a></div><!-- /wp:file -->',
+				'<!-- wp:video --><figure class="wp-block-video"><video controls src="https://example.com/a.mp4"></video></figure><!-- /wp:video -->',
+				'<!-- wp:audio --><figure class="wp-block-audio"><audio controls src="https://example.com/a.mp3"></audio></figure><!-- /wp:audio -->',
+				'<!-- wp:details --><details class="wp-block-details"><summary>More</summary>' . self::PARAGRAPH . '</details><!-- /wp:details -->',
+			)
+		);
 
 		return array(
 			'moved block'                                  => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::PARAGRAPH_EDITED . "\n\n" . self::HTML_BLOCK ),
@@ -224,7 +258,8 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'block at the top level when a Group with the same block is deleted' => array( $group . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ),
 			'block with square brackets only in tags and comments' => array( $links . "\n\n" . self::PARAGRAPH, $links . "\n\n" . self::PARAGRAPH_EDITED ),
 			'block in a post with a TABLE'                 => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH . "\n\n" . $table, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED . "\n\n" . $table ),
-			'block without HTML'                           => array( '<!-- wp:archives {"style":{"css":"color: red;"}} /-->' . "\n\n" . self::PARAGRAPH, '<!-- wp:archives {"style":{"css":"color: red;"}} /-->' . "\n\n" . self::PARAGRAPH_EDITED ),
+			'block in a post with every allowed block type' => array( $allowed . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, $allowed . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ),
+			'block without HTML'                           => array( '<!-- wp:spacer {"style":{"css":"color: red;"}} /-->' . "\n\n" . self::PARAGRAPH, '<!-- wp:spacer {"style":{"css":"color: red;"}} /-->' . "\n\n" . self::PARAGRAPH_EDITED ),
 			'square brackets that are not a shortcode'     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . '<!-- wp:paragraph --><p>See [1]</p><!-- /wp:paragraph -->' ),
 		);
 	}
@@ -349,8 +384,8 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	public static function data_should_keep_stored_markup_only_once() {
 		$group = '<!-- wp:group --><div class="wp-block-group">' . self::CSS_PARAGRAPH . '</div><!-- /wp:group -->';
 
-		// Another block with the same element around the inner block.
-		$box = '<!-- wp:acme/box --><div class="wp-block-group">' . self::CSS_PARAGRAPH . '</div><!-- /wp:acme/box -->';
+		// Another Group with the same element around the inner block.
+		$box = '<!-- wp:group {"className":"box"} --><div class="wp-block-group">' . self::CSS_PARAGRAPH . '</div><!-- /wp:group -->';
 
 		return array(
 			'Custom HTML block'                   => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<script>' ),
@@ -696,15 +731,15 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		add_filter(
 			'content_save_pre',
 			static function ( $content ) {
-				return preg_replace( '#<!-- /wp:acme/box -->(<!-- wp:wp-unchanged-[^>]+-->)<!-- wp:acme/box -->#', '$1', $content );
+				return preg_replace( '#<!-- /wp:group -->(<!-- wp:wp-unchanged-[^>]+-->)<!-- wp:group -->#', '$1', $content );
 			},
 			11
 		);
 
-		$box   = '<!-- wp:acme/box --> <!-- /wp:acme/box -->';
+		$box   = '<!-- wp:group --> <!-- /wp:group -->';
 		$saved = $this->save_over( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, $box . self::HTML_BLOCK . $box . "\n\n" . self::PARAGRAPH_EDITED );
 
-		$this->assertStringContainsString( '<!-- wp:acme/box --> ', $saved, 'The filter should have joined the boxes.' );
+		$this->assertStringContainsString( '<!-- wp:group --> ', $saved, 'The filter should have joined the boxes.' );
 		$this->assertStringNotContainsString( '<script>', $saved );
 	}
 
@@ -772,12 +807,12 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'block with an opening square bracket' => $edited( $script( 'var a = "[";' ) ),
 			'block with a closing square bracket'  => $edited( $script( 'var a = "]";' ) ),
 			'shortcode that the Author added'      => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:paragraph --><p>[gallery ids="</p><!-- /wp:paragraph -->' . "\n\n" . self::HTML_BLOCK ),
-			'More tag that the Author added'       => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:more --><!--more--><!-- /wp:more -->' . "\n\n" . self::HTML_BLOCK ),
-			'page break that the Author added'     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:nextpage --><!--nextpage--><!-- /wp:nextpage -->' . "\n\n" . self::HTML_BLOCK ),
+			'More tag that the Author added'       => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:html --><!--more--><!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK ),
+			'page break that the Author added'     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:html --><!--nextpage--><!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK ),
 			// The gallery shortcode doesn't render what it encloses.
 			'shortcode that the Author removed'    => array( '<!-- wp:html -->[gallery]<!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK . "\n\n" . '<!-- wp:html -->[/gallery]<!-- /wp:html -->', self::HTML_BLOCK ),
-			'More tag that the Author removed'     => array( '<!-- wp:more --><!--more--><!-- /wp:more -->' . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
-			'page break that the Author removed'   => array( '<!-- wp:nextpage --><!--nextpage--><!-- /wp:nextpage -->' . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
+			'More tag that the Author removed'     => array( '<!-- wp:html --><!--more--><!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
+			'page break that the Author removed'   => array( '<!-- wp:html --><!--nextpage--><!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
 		);
 	}
 
@@ -873,7 +908,7 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$hidden = '<!-- wp:html {"metadata":{"blockVisibility":false}} -->';
 
 		$data = array(
-			'block after a block that renders nothing' => array( $json . "\n\n<!-- wp:block -->{$closer}\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
+			'block after a block that renders nothing' => array( $json . "\n\n<!-- wp:button --><a></a></script><!-- /wp:button -->\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
 			'block after a hidden block'               => array( $json . "\n\n{$hidden}{$closer}\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
 			'block after a Group with a hidden block'  => array( '<!-- wp:group --><div class="wp-block-group">' . $json . $hidden . $closer . '</div><!-- /wp:group -->' . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
 			'block before a block that leaves an element open' => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . '<!-- wp:html --><div class="note"><!-- /wp:html -->' ),
@@ -903,15 +938,26 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Nothing is kept in a post with a block that renders another post, like a synced
-	 * pattern. Its HTML is not in the post, so it can't be checked.
+	 * Nothing is kept in a post with a block that is not one of a few core blocks whose
+	 * HTML is in the post. Other blocks can render any HTML, like Post Title, which renders
+	 * the title, or a synced pattern, which renders another post. That HTML is not in the
+	 * post, so it can't be checked. Bindings can put values from elsewhere into any block.
 	 *
-	 * @dataProvider data_should_filter_blocks_in_post_with_block_that_renders_another_post
+	 * @dataProvider data_should_filter_blocks_in_post_with_block_that_is_not_allowed
 	 *
 	 * @param string $stored  Content saved by the trusted user.
 	 * @param string $updated Content saved by the Author.
 	 */
-	public function test_should_filter_blocks_in_post_with_block_that_renders_another_post( $stored, $updated ) {
+	public function test_should_filter_blocks_in_post_with_block_that_is_not_allowed( $stored, $updated ) {
+		register_block_type(
+			'acme/greeting',
+			array(
+				'render_callback' => static function () {
+					return '<p>Hello</p>';
+				},
+			)
+		);
+
 		$this->assertStringNotContainsString( '<script>', $this->save_over( $stored, $updated ) );
 	}
 
@@ -920,13 +966,20 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public static function data_should_filter_blocks_in_post_with_block_that_renders_another_post() {
+	public static function data_should_filter_blocks_in_post_with_block_that_is_not_allowed() {
 		$blocks = array(
-			'synced pattern' => '<!-- wp:block {"ref":123} /-->',
-			'Latest Posts'   => '<!-- wp:latest-posts {"displayPostContent":true,"displayPostContentRadio":"full_post"} /-->',
-			'Navigation'     => '<!-- wp:navigation {"ref":123} /-->',
-			'Post Content'   => '<!-- wp:query --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-content /--><!-- /wp:post-template --></div><!-- /wp:query -->',
-			'template part'  => '<!-- wp:template-part {"slug":"header"} /-->',
+			'Post Title'                              => '<!-- wp:post-title /-->',
+			'synced pattern'                          => '<!-- wp:block {"ref":123} /-->',
+			'pattern'                                 => '<!-- wp:pattern {"slug":"acme/hero"} /-->',
+			'Post Content'                            => '<!-- wp:query --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-content /--><!-- /wp:post-template --></div><!-- /wp:query -->',
+			'block from a plugin'                     => '<!-- wp:acme/greeting /-->',
+			'static block from a plugin'              => self::LAYOUT_BLOCK,
+			'Cover'                                   => '<!-- wp:cover --><div class="wp-block-cover"><div class="wp-block-cover__inner-container">' . self::PARAGRAPH . '</div></div><!-- /wp:cover -->',
+			'Embed'                                   => '<!-- wp:embed {"url":"https://example.com/video"} --><figure class="wp-block-embed"><div class="wp-block-embed__wrapper">' . "\nhttps://example.com/video\n" . '</div></figure><!-- /wp:embed -->',
+			'Classic block'                           => '<!-- wp:freeform --><p>Classic</p><!-- /wp:freeform -->',
+			'block with bindings'                     => '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"note"}}}}} --><p></p><!-- /wp:paragraph -->',
+			'block with bindings in another encoding' => '<!-- wp:paragraph {"metadata":{"\u0062indings":{"content":{"source":"core/post-meta","args":{"key":"note"}}}}} --><p></p><!-- /wp:paragraph -->',
+			'inner block with bindings'               => '<!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"note"}}}}} --><p></p><!-- /wp:paragraph --></div><!-- /wp:group -->',
 		);
 
 		$data = array();
