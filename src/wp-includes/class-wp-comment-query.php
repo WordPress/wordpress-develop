@@ -720,12 +720,12 @@ class WP_Comment_Query {
 
 		if ( ! empty( $number ) ) {
 			if ( ! $offset ) {
-				$offset = $number * ( $paged - 1 );
-			}
-
-			// An offset too large for an integer is a float, which breaks the LIMIT clause.
-			if ( is_float( $offset ) && $offset >= PHP_INT_MAX ) {
-				$offset = PHP_INT_MAX;
+				// An offset too large for an integer would be a float, which breaks the LIMIT clause.
+				if ( $paged > 1 && $number > intdiv( PHP_INT_MAX, $paged - 1 ) ) {
+					$offset = PHP_INT_MAX;
+				} else {
+					$offset = $number * ( $paged - 1 );
+				}
 			}
 
 			$limits = 'LIMIT ' . $offset . ',' . $number;
