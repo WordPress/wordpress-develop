@@ -251,8 +251,8 @@ final class WP_Taxonomy {
 	/**
 	 * Whether this taxonomy should be exposed through the Abilities API.
 	 *
-	 * Default false. If true, the core term abilities can access the taxonomy's
-	 * terms, subject to the current user's capabilities.
+	 * Default false. If true, any logged-in user can list the taxonomy's terms with
+	 * `core/terms-query`, even when the taxonomy is not public.
 	 *
 	 * @since 7.3.0
 	 * @var bool $show_in_abilities
