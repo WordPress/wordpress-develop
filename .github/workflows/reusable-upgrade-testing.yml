@@ -137,6 +137,42 @@ jobs:
         with:
           name: wordpress-develop
 
+      # The upgrade deletes only the core files listed in `$_old_files` and `$_old_requests_files`.
+      # WP-CLI deletes other extra files when WordPress.org has checksums for both versions,
+      # so a check of the disk after the upgrade can miss a file that is not in the lists.
+      - name: Check that the upgrade removes all old core files
+        if: ${{ inputs.new-version == 'develop' }}
+        shell: bash
+        run: |
+          unzip -q develop.zip -d "${RUNNER_TEMP}/develop"
+          package="${RUNNER_TEMP}/develop/wordpress"
+          ( cd "$package" && find . -type f ) | sed 's#^\./##' > "${RUNNER_TEMP}/package-files.txt"
+          find . -type f -not -path './wp-content/*' -not -path './wp-config.php' -not -path './develop.zip' \
+            | sed 's#^\./##' | sort > "${RUNNER_TEMP}/site-files.txt"
+
+          php -- "${package}/wp-admin/includes/update-core.php" "${RUNNER_TEMP}/package-files.txt" "${RUNNER_TEMP}/site-files.txt" <<'PHP'
+          <?php
+          require $argv[1];
+          $old_files     = array_merge( $_old_files, array_values( $_old_requests_files ) );
+          $package_files = array_flip( file( $argv[2], FILE_IGNORE_NEW_LINES ) );
+          $left_behind   = array();
+          foreach ( file( $argv[3], FILE_IGNORE_NEW_LINES ) as $file ) {
+          	if ( isset( $package_files[ $file ] ) ) {
+          		continue;
+          	}
+          	foreach ( $old_files as $old_file ) {
+          		if ( $file === $old_file || 0 === strpos( $file, rtrim( $old_file, '/' ) . '/' ) ) {
+          			continue 2;
+          		}
+          	}
+          	$left_behind[] = $file;
+          }
+          if ( $left_behind ) {
+          	echo '::error::The upgrade leaves these files behind. Add them to $_old_files in wp-admin/includes/update-core.php:%0A', implode( '%0A', $left_behind ), "\n";
+          	exit( 1 );
+          }
+          PHP
+
       - name: Upgrade to WordPress at current branch
         if: ${{ inputs.new-version == 'develop' }}
         run: |
