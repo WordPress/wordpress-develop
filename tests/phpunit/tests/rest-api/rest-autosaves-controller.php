@@ -608,6 +608,8 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 	/**
 	 * Autosaving your own draft saves the revisioned meta sent with it.
 	 *
+	 * @ticket 67075
+	 *
 	 * @covers WP_REST_Autosaves_Controller::create_item
 	 */
 	public function test_create_item_for_own_draft_saves_revisioned_meta(): void {
@@ -655,6 +657,8 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 	 * Autosaving your own draft does not save meta that is not revisioned, as an
 	 * autosave revision would not store it either.
 	 *
+	 * @ticket 67075
+	 *
 	 * @covers WP_REST_Autosaves_Controller::create_item
 	 */
 	public function test_create_item_for_own_draft_does_not_save_meta_that_is_not_revisioned(): void {
@@ -694,6 +698,8 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 	 * Autosaving your own draft keeps the footnotes that match the footnote
 	 * markers in its content.
 	 *
+	 * @ticket 67075
+	 *
 	 * @covers WP_REST_Autosaves_Controller::create_item
 	 */
 	public function test_create_item_for_own_draft_saves_footnotes(): void {
@@ -731,6 +737,8 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 	/**
 	 * Autosaving your own draft fires `wp_after_insert_post` once, after the
 	 * meta is saved.
+	 *
+	 * @ticket 67075
 	 *
 	 * @covers WP_REST_Autosaves_Controller::create_item
 	 */
