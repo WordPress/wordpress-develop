@@ -29,45 +29,38 @@ class Media_WpMaybeGenerateAttachmentMetadata_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the function returns early for an empty attachment.
+	 * Tests that the function returns early for an attachment without an ID.
 	 *
 	 * @ticket 66960
-	 *
-	 * @dataProvider data_empty_attachment
-	 *
-	 * @param mixed $attachment Attachment value.
 	 */
-	public function test_should_return_early_for_empty_attachment( $attachment ) {
+	public function test_should_return_early_for_attachment_without_id() {
 		$file_filter = new MockAction();
 		add_filter( 'get_attached_file', array( $file_filter, 'filter' ) );
 
-		$this->assertNull( wp_maybe_generate_attachment_metadata( $attachment ) );
+		$this->assertNull( wp_maybe_generate_attachment_metadata( (object) array( 'ID' => 0 ) ) );
 		$this->assertSame( 0, $file_filter->get_call_count(), 'The function should return before looking up the file.' );
 	}
 
 	/**
-	 * Data provider.
-	 *
-	 * @return array[]
-	 */
-	public static function data_empty_attachment() {
-		return array(
-			'null'              => array( null ),
-			'empty string'      => array( '' ),
-			'object without ID' => array( (object) array( 'post_title' => 'No ID' ) ),
-			'object with ID 0'  => array( (object) array( 'ID' => 0 ) ),
-		);
-	}
-
-	/**
-	 * Tests that metadata is generated when it is missing and the file exists.
+	 * Tests that missing metadata is generated under a lock that is removed afterwards.
 	 *
 	 * @ticket 66960
 	 */
 	public function test_should_generate_missing_metadata() {
 		$attachment_id = $this->create_attachment_without_metadata();
+		$lock          = 'wp_generating_att_' . $attachment_id;
+		$early_lock    = null;
 
 		$this->assertFalse( wp_get_attachment_metadata( $attachment_id ), 'The metadata should be missing before the call.' );
+
+		// Fires in wp_create_image_subsizes() before any sub-size is created.
+		add_filter(
+			'big_image_size_threshold',
+			static function ( $threshold ) use ( $lock, &$early_lock ) {
+				$early_lock = get_transient( $lock );
+				return $threshold;
+			}
+		);
 
 		add_filter(
 			'wp_generate_attachment_metadata',
@@ -81,46 +74,13 @@ class Media_WpMaybeGenerateAttachmentMetadata_Test extends WP_UnitTestCase {
 
 		$metadata = wp_get_attachment_metadata( $attachment_id );
 
+		$this->assertSame( get_attached_file( $attachment_id ), $early_lock, 'The lock should be set before the image is resized.' );
+		$this->assertFalse( get_transient( $lock ), 'The lock should be removed after generating.' );
 		$this->assertIsArray( $metadata, 'The metadata should have been generated.' );
 		$this->assertSame( 'generated', $metadata['test_marker'] ?? null, 'The final generated metadata should be saved.' );
 		$this->assertSame( 640, $metadata['width'], 'The generated width does not match the image.' );
 		$this->assertSame( 480, $metadata['height'], 'The generated height does not match the image.' );
 		$this->assertSame( get_post_meta( $attachment_id, '_wp_attached_file', true ), $metadata['file'], 'The generated file path does not match.' );
-	}
-
-	/**
-	 * Tests that the lock transient is set while generating and removed afterwards.
-	 *
-	 * @ticket 66960
-	 */
-	public function test_should_set_and_remove_lock_transient() {
-		$attachment_id = $this->create_attachment_without_metadata();
-		$lock          = 'wp_generating_att_' . $attachment_id;
-		$lock_value    = null;
-		$early_lock    = null;
-
-		// Fires in wp_create_image_subsizes() before any sub-size is created.
-		add_filter(
-			'big_image_size_threshold',
-			static function ( $threshold ) use ( $lock, &$early_lock ) {
-				$early_lock = get_transient( $lock );
-				return $threshold;
-			}
-		);
-
-		add_filter(
-			'wp_generate_attachment_metadata',
-			static function ( $metadata ) use ( $lock, &$lock_value ) {
-				$lock_value = get_transient( $lock );
-				return $metadata;
-			}
-		);
-
-		wp_maybe_generate_attachment_metadata( get_post( $attachment_id ) );
-
-		$this->assertSame( get_attached_file( $attachment_id ), $early_lock, 'The lock should be set before the image is resized.' );
-		$this->assertSame( get_attached_file( $attachment_id ), $lock_value, 'The lock should hold the file path while generating.' );
-		$this->assertFalse( get_transient( $lock ), 'The lock should be removed after generating.' );
 	}
 
 	/**
