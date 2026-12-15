@@ -719,11 +719,16 @@ class WP_Comment_Query {
 		$limits = '';
 
 		if ( ! empty( $number ) ) {
-			if ( $offset ) {
-				$limits = 'LIMIT ' . $offset . ',' . $number;
-			} else {
-				$limits = 'LIMIT ' . ( $number * ( $paged - 1 ) ) . ',' . $number;
+			if ( ! $offset ) {
+				$offset = $number * ( $paged - 1 );
 			}
+
+			// An offset too large for an integer is a float, which breaks the LIMIT clause.
+			if ( is_float( $offset ) && $offset >= PHP_INT_MAX ) {
+				$offset = PHP_INT_MAX;
+			}
+
+			$limits = 'LIMIT ' . $offset . ',' . $number;
 		}
 
 		if ( $this->query_vars['count'] ) {
