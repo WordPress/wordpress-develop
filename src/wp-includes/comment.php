@@ -145,7 +145,7 @@ function check_comment( $author, $email, $url, $comment, $user_ip, $user_agent, 
 					)
 				);
 			} else {
-				$stored = _wp_html_encode_utf8_for_utf8mb3_columns( array( 'comment_author' => $author ), $wpdb->comments, array( 'comment_author' ) );
+				$html_encoded_for_storage = _wp_html_encode_utf8_for_utf8mb3_columns( array( 'comment_author' => $author ), $wpdb->comments, array( 'comment_author' ) );
 
 				// expected_slashed ($author, $email)
 				$ok_to_comment = $wpdb->get_var(
@@ -156,7 +156,7 @@ function check_comment( $author, $email, $url, $comment, $user_ip, $user_agent, 
 						AND comment_author_email = %s
 						AND comment_approved = '1'
 						LIMIT 1",
-						$stored['comment_author'],
+						$html_encoded_for_storage['comment_author'],
 						$email
 					)
 				);
@@ -817,7 +817,7 @@ function sanitize_comment_cookies() {
 function wp_allow_comment( $commentdata, $wp_error = false ) {
 	global $wpdb;
 
-	$stored = _wp_html_encode_utf8_for_utf8mb3_columns( $commentdata, $wpdb->comments, array( 'comment_author', 'comment_content' ) );
+	$html_encoded_for_storage = _wp_html_encode_utf8_for_utf8mb3_columns( $commentdata, $wpdb->comments, array( 'comment_author', 'comment_content' ) );
 
 	/*
 	 * Simple duplicate check.
@@ -827,7 +827,7 @@ function wp_allow_comment( $commentdata, $wp_error = false ) {
 		"SELECT comment_ID FROM $wpdb->comments WHERE comment_post_ID = %d AND comment_parent = %s AND comment_approved != 'trash' AND ( comment_author = %s ",
 		wp_unslash( $commentdata['comment_post_ID'] ),
 		wp_unslash( $commentdata['comment_parent'] ),
-		wp_unslash( $stored['comment_author'] )
+		wp_unslash( $html_encoded_for_storage['comment_author'] )
 	);
 	if ( $commentdata['comment_author_email'] ) {
 		$dupe .= $wpdb->prepare(
@@ -837,7 +837,7 @@ function wp_allow_comment( $commentdata, $wp_error = false ) {
 	}
 	$dupe .= $wpdb->prepare(
 		') AND comment_content = %s LIMIT 1',
-		wp_unslash( $stored['comment_content'] )
+		wp_unslash( $html_encoded_for_storage['comment_content'] )
 	);
 
 	$dupe_id = $wpdb->get_var( $dupe );
@@ -2642,16 +2642,16 @@ function wp_new_comment( $commentdata, $wp_error = false ) {
 	$comment_id = wp_insert_comment( $commentdata );
 
 	if ( ! $comment_id ) {
-		$fields    = array( 'comment_author', 'comment_author_email', 'comment_author_url', 'comment_content' );
-		$unslashed = wp_unslash( wp_array_slice_assoc( $commentdata, $fields ) );
-		$stored    = _wp_html_encode_utf8_for_utf8mb3_columns( $unslashed, $wpdb->comments, array( 'comment_author', 'comment_content' ) );
+		$fields                   = array( 'comment_author', 'comment_author_email', 'comment_author_url', 'comment_content' );
+		$unslashed                = wp_unslash( wp_array_slice_assoc( $commentdata, $fields ) );
+		$html_encoded_for_storage = _wp_html_encode_utf8_for_utf8mb3_columns( $unslashed, $wpdb->comments, array( 'comment_author', 'comment_content' ) );
 
 		foreach ( $fields as $field ) {
 			if ( ! isset( $commentdata[ $field ] ) ) {
 				continue;
 			}
 
-			if ( $stored[ $field ] === $unslashed[ $field ] ) {
+			if ( $html_encoded_for_storage[ $field ] === $unslashed[ $field ] ) {
 				$commentdata[ $field ] = $wpdb->strip_invalid_text_for_column( $wpdb->comments, $field, $commentdata[ $field ] );
 				continue;
 			}
@@ -2662,7 +2662,7 @@ function wp_new_comment( $commentdata, $wp_error = false ) {
 				continue;
 			}
 
-			$length = mb_strlen( $stored[ $field ], 'byte' === $column['type'] ? '8bit' : 'UTF-8' );
+			$length = mb_strlen( $html_encoded_for_storage[ $field ], 'byte' === $column['type'] ? '8bit' : 'UTF-8' );
 			if ( $length <= $column['length'] ) {
 				continue;
 			}

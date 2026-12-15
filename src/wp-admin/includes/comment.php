@@ -31,13 +31,13 @@ function comment_exists( $comment_author, $comment_date, $timezone = 'blog' ) {
 		$date_field = 'comment_date_gmt';
 	}
 
-	$stored = _wp_html_encode_utf8_for_utf8mb3_columns( array( 'comment_author' => stripslashes( $comment_author ) ), $wpdb->comments, array( 'comment_author' ) );
+	$html_encoded_for_storage = _wp_html_encode_utf8_for_utf8mb3_columns( array( 'comment_author' => stripslashes( $comment_author ) ), $wpdb->comments, array( 'comment_author' ) );
 
 	return $wpdb->get_var(
 		$wpdb->prepare(
 			"SELECT comment_post_ID FROM $wpdb->comments
 			WHERE comment_author = %s AND $date_field = %s",
-			$stored['comment_author'],
+			$html_encoded_for_storage['comment_author'],
 			stripslashes( $comment_date )
 		)
 	);
