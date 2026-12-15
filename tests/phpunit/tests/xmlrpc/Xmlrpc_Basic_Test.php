@@ -604,6 +604,38 @@ class Xmlrpc_Basic_Test extends WP_XMLRPC_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a regular user password is accepted during an XML-RPC request
+	 * for a user without application passwords when the requirement for
+	 * application passwords is filtered off.
+	 *
+	 * @ticket 62789
+	 *
+	 * @covers ::wp_is_application_password_required_for_xmlrpc
+	 * @covers ::wp_authenticate_username_password
+	 * @covers ::wp_authenticate_email_password
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @dataProvider data_login_identifiers
+	 *
+	 * @param string $identifier Whether to log in with the username or the email address.
+	 */
+	public function test_xmlrpc_request_accepts_regular_password_for_user_without_application_passwords_when_requirement_is_filtered_off( string $identifier ): void {
+		define( 'XMLRPC_REQUEST', true );
+		add_filter( 'wp_is_application_passwords_available', '__return_true' );
+		add_filter( 'wp_is_application_passwords_available_for_user', '__return_false' );
+		add_filter( 'wp_is_application_password_required_for_xmlrpc', '__return_false' );
+
+		$user = get_userdata( $this->make_user_by_role( 'subscriber' ) );
+
+		$result = $this->myxmlrpcserver->wp_getUsersBlogs( array( $user->$identifier, 'subscriber' ) );
+
+		$this->assertNotIXRError( $result );
+		$this->assertCount( 1, $result );
+	}
+
+	/**
 	 * Tests that a regular user password is refused during an XML-RPC request
 	 * when the requirement for application passwords is filtered on.
 	 *
