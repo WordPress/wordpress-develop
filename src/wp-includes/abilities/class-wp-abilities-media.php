@@ -1241,7 +1241,7 @@ final class WP_Abilities_Media {
 			),
 			'description' => sprintf(
 				/* translators: %s: Comma-separated list of field paths. */
-				__( 'Limit each returned attachment to these fields. A field such as `title` returns all of its sub-fields the current user can see, while a path such as `title.rendered` returns only that sub-field. The `id` is always included. If omitted or empty, the default fields are returned: %s. Raw sub-fields, such as `title.raw`, are left out when the current user cannot edit the attachment.' ),
+				__( 'Limit each returned attachment to these fields. A field such as `title` returns all of its sub-fields the current user can see, while a path such as `title.rendered` returns only that sub-field. The `id` is always included. If omitted or empty, the default fields are returned: %s. Requested fields that do not apply to an attachment are left out of it: raw sub-fields, such as `title.raw`, when the current user cannot edit the attachment, `filename` and `filesize` when they are not known, and the `media_details` sub-fields its stored metadata lacks. A returned attachment may therefore hold only its `id`.' ),
 				'`' . implode( '`, `', self::DEFAULT_FIELDS ) . '`'
 			),
 		);
@@ -1274,7 +1274,7 @@ final class WP_Abilities_Media {
 								'type'    => 'integer',
 								'minimum' => 1,
 							),
-							'description' => __( 'Limit the query to these attachment IDs. If `pagination.per_page` is omitted, every matching attachment is returned on the first page.' ),
+							'description' => __( 'Limit the query to these attachment IDs. The order of the IDs does not affect the order of the results. If `pagination.per_page` is omitted, every matching attachment is returned on the first page.' ),
 						),
 						'slugs'       => array(
 							'type'        => 'array',
@@ -1285,7 +1285,7 @@ final class WP_Abilities_Media {
 								'type'      => 'string',
 								'minLength' => 1,
 							),
-							'description' => __( 'Limit the query to attachments with these slugs. Each slug is sanitized as a post slug is, so `Team-Photo` matches `team-photo`.' ),
+							'description' => __( 'Limit the query to attachments with these slugs. Each slug is sanitized as a post slug is, so `Team-Photo` matches `team-photo`. The order of the slugs does not affect the order of the results.' ),
 						),
 						'status'      => array(
 							'type'        => 'array',
@@ -1346,7 +1346,7 @@ final class WP_Abilities_Media {
 									'description' => __( "The author's user slug (nicename), as `author.slug` is returned." ),
 								),
 							),
-							'description'          => __( 'Filter by the author, given as the `id` or the `slug` the `author` field returns. A `slug` that names no user or a user the current user may not see, or an `id` and a `slug` that name different users, match nothing.' ),
+							'description'          => __( 'Filter by the author, given as the `id` or the `slug` the `author` field returns. An `id` matches the author ID stored on the attachment, even when that user no longer exists. A `slug` that names no user or a user the current user may not see, or an `id` and a `slug` that name different users, match nothing.' ),
 						),
 					),
 					'description'          => __( 'Selects the attachments to return. An attachment must match every given filter.' ),
@@ -1359,7 +1359,7 @@ final class WP_Abilities_Media {
 						'page'     => array(
 							'type'        => 'integer',
 							'minimum'     => 1,
-							'description' => __( 'Page of results to return. Defaults to 1. Requesting a page beyond the last one is an error, unless nothing matches the query.' ),
+							'description' => __( 'Page of results to return. Defaults to 1. Requesting a page beyond the last one is an error, unless no attachment matches the query: then any page returns empty `items` and zero totals.' ),
 						),
 						'per_page' => array(
 							'type'        => 'integer',
