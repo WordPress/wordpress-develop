@@ -81,7 +81,6 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 		wp_delete_post( self::$block_id, true );
 	}
 
-
 	private function flush_roles() {
 		// We want to make sure we're testing against the DB, not just in-memory data.
 		// This will flush everything and reload it from the DB.
@@ -552,7 +551,6 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 			$expected['delete_post_meta'],
 			$expected['add_post_meta'],
 			$expected['edit_comment'],
-			$expected['delete_comment'],
 			$expected['edit_comment_meta'],
 			$expected['delete_comment_meta'],
 			$expected['add_comment_meta'],
@@ -2614,31 +2612,6 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a note author can delete their own note.
-	 *
-	 * @ticket 64779
-	 * @covers ::map_meta_cap
-	 */
-	public function test_note_author_can_delete_own_note(): void {
-		$contributor = self::$users['contributor'];
-		$post_id     = self::factory()->post->create(
-			array(
-				'post_author' => $contributor->ID,
-				'post_status' => 'draft',
-			)
-		);
-		$note_id     = self::factory()->comment->create(
-			array(
-				'comment_post_ID' => $post_id,
-				'comment_type'    => 'note',
-				'user_id'         => $contributor->ID,
-			)
-		);
-
-		$this->assertTrue( user_can( $contributor->ID, 'delete_comment', $note_id ) );
-	}
-
-	/**
 	 * Tests that a user cannot edit another user's note even if they can edit the post.
 	 *
 	 * @ticket 64779
@@ -2668,35 +2641,6 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a user cannot delete another user's note even if they can edit the post.
-	 *
-	 * @ticket 64779
-	 * @covers ::map_meta_cap
-	 */
-	public function test_non_author_cannot_delete_others_note(): void {
-		$contributor = self::$users['contributor'];
-		$admin       = self::$users['administrator'];
-		$post_id     = self::factory()->post->create(
-			array(
-				'post_author' => $contributor->ID,
-				'post_status' => 'draft',
-			)
-		);
-		$note_id     = self::factory()->comment->create(
-			array(
-				'comment_post_ID' => $post_id,
-				'comment_type'    => 'note',
-				'user_id'         => $admin->ID,
-			)
-		);
-
-		$this->assertFalse(
-			user_can( $contributor->ID, 'delete_comment', $note_id ),
-			'A contributor should not be able to delete another user\'s note on their own post.'
-		);
-	}
-
-	/**
 	 * Tests that a user with moderate_comments can edit another user's note.
 	 *
 	 * @ticket 64779
@@ -2722,35 +2666,6 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 		$this->assertTrue(
 			user_can( $editor->ID, 'edit_comment', $note_id ),
 			'An editor should be able to edit another user\'s note.'
-		);
-	}
-
-	/**
-	 * Tests that a user with moderate_comments can delete another user's note.
-	 *
-	 * @ticket 64779
-	 * @covers ::map_meta_cap
-	 */
-	public function test_moderator_can_delete_others_note(): void {
-		$editor      = self::$users['editor'];
-		$contributor = self::$users['contributor'];
-		$post_id     = self::factory()->post->create(
-			array(
-				'post_author' => $contributor->ID,
-				'post_status' => 'draft',
-			)
-		);
-		$note_id     = self::factory()->comment->create(
-			array(
-				'comment_post_ID' => $post_id,
-				'comment_type'    => 'note',
-				'user_id'         => $contributor->ID,
-			)
-		);
-
-		$this->assertTrue(
-			user_can( $editor->ID, 'delete_comment', $note_id ),
-			'An editor should be able to delete another user\'s note.'
 		);
 	}
 
@@ -2856,12 +2771,12 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a note author cannot edit or delete their own note once they can no longer edit the post.
+	 * Tests that a note author cannot edit their own note once they can no longer edit the post.
 	 *
 	 * @ticket 64779
 	 * @covers ::map_meta_cap
 	 */
-	public function test_note_author_cannot_manage_own_note_without_edit_post_access(): void {
+	public function test_note_author_cannot_edit_own_note_without_edit_post_access(): void {
 		$contributor = self::$users['contributor'];
 		$post_id     = self::factory()->post->create(
 			array(
@@ -2881,21 +2796,17 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 			user_can( $contributor->ID, 'edit_comment', $note_id ),
 			'A contributor should not be able to edit their own note on a post they can no longer edit.'
 		);
-		$this->assertFalse(
-			user_can( $contributor->ID, 'delete_comment', $note_id ),
-			'A contributor should not be able to delete their own note on a post they can no longer edit.'
-		);
 	}
 
 	/**
-	 * Tests that moderate_comments alone does not allow managing another user's note.
+	 * Tests that moderate_comments alone does not allow editing another user's note.
 	 *
 	 * Notes are editorial content, so edit access to the note's post is required as well.
 	 *
 	 * @ticket 64779
 	 * @covers ::map_meta_cap
 	 */
-	public function test_moderator_without_edit_post_access_cannot_manage_others_note(): void {
+	public function test_moderator_without_edit_post_access_cannot_edit_others_note(): void {
 		$moderator = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
 		$moderator->add_cap( 'moderate_comments' );
 
@@ -2916,10 +2827,6 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 		$this->assertFalse(
 			user_can( $moderator->ID, 'edit_comment', $note_id ),
 			'A user who can only moderate comments should not be able to edit a note on a post they cannot edit.'
-		);
-		$this->assertFalse(
-			user_can( $moderator->ID, 'delete_comment', $note_id ),
-			'A user who can only moderate comments should not be able to delete a note on a post they cannot edit.'
 		);
 	}
 
@@ -2953,35 +2860,6 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that delete_comment maps correctly for regular comments.
-	 *
-	 * @ticket 64779
-	 * @covers ::map_meta_cap
-	 */
-	public function test_delete_regular_comment_maps_to_edit_post(): void {
-		$contributor = self::$users['contributor'];
-		$admin       = self::$users['administrator'];
-		$post_id     = self::factory()->post->create(
-			array(
-				'post_author' => $contributor->ID,
-				'post_status' => 'draft',
-			)
-		);
-		$comment_id  = self::factory()->comment->create(
-			array(
-				'comment_post_ID' => $post_id,
-				'comment_type'    => 'comment',
-				'user_id'         => $admin->ID,
-			)
-		);
-
-		$this->assertTrue(
-			user_can( $contributor->ID, 'delete_comment', $comment_id ),
-			'A contributor should be able to delete a regular comment on their own draft post.'
-		);
-	}
-
-	/**
 	 * Tests that edit_comment returns do_not_allow for a nonexistent comment.
 	 *
 	 * @ticket 64779
@@ -2991,18 +2869,6 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 		$admin = self::$users['administrator'];
 
 		$this->assertFalse( user_can( $admin->ID, 'edit_comment', PHP_INT_MAX ) );
-	}
-
-	/**
-	 * Tests that delete_comment returns do_not_allow for a nonexistent comment.
-	 *
-	 * @ticket 64779
-	 * @covers ::map_meta_cap
-	 */
-	public function test_delete_comment_nonexistent_comment(): void {
-		$admin = self::$users['administrator'];
-
-		$this->assertFalse( user_can( $admin->ID, 'delete_comment', PHP_INT_MAX ) );
 	}
 
 	/**
@@ -3016,18 +2882,5 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 		$admin = self::$users['administrator'];
 
 		$this->assertFalse( user_can( $admin->ID, 'edit_comment' ) );
-	}
-
-	/**
-	 * Tests that delete_comment without an argument triggers _doing_it_wrong.
-	 *
-	 * @ticket 64779
-	 * @covers ::map_meta_cap
-	 * @expectedIncorrectUsage map_meta_cap
-	 */
-	public function test_delete_comment_without_argument(): void {
-		$admin = self::$users['administrator'];
-
-		$this->assertFalse( user_can( $admin->ID, 'delete_comment' ) );
 	}
 }
