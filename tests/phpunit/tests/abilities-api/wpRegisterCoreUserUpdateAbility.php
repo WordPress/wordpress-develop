@@ -324,7 +324,8 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * An ID that no user has is the not-found error.
+	 * An ID that no user has is the not-found error of the permission check, which
+	 * refuses the call, and of the execute callback.
 	 *
 	 * @ticket 66720
 	 *
@@ -338,47 +339,39 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 			$this->skip_input_validation();
 		}
 
+		$callbacks = $this->get_ability_callbacks();
 		$this->login_as( 'manager' );
-		$this->register_abilities();
 
-		$before = $this->snapshot();
+		$input = $this->update_input( $id, array( 'name' => 'Nobody' ) );
 
-		$this->assert_core_error( $this->run_ability( $this->update_input( $id, array( 'name' => 'Nobody' ) ) ), 'user_not_found', 'Updating a user that does not exist' );
-		$this->assert_unchanged( $before, 'Updating a user that does not exist' );
+		$this->assert_missing_user_refused( $input, true, 'Updating a user that does not exist' );
+		$this->assert_core_error( $callbacks['execute_callback']( $input ), 'user_not_found', 'Calling the execute callback for a user that does not exist' );
 	}
 
 	/**
-	 * An ID that no user has is the not-found error for a caller who can list users, and
-	 * the permission error for a caller who can neither list nor edit users.
+	 * For an ID that no user has, the permission check gives the not-found error to a
+	 * caller who can list users, and false to a caller who can neither list nor edit users.
 	 *
 	 * @ticket 66720
 	 *
 	 * @dataProvider data_callers_updating_a_missing_user
 	 *
 	 * @param string               $caller    The caller, as a fixture name.
-	 * @param bool                 $not_found Whether the call is the not-found error.
+	 * @param bool                 $not_found Whether the permission check gives the not-found error.
 	 * @param array<string, mixed> $data      The attributes.
 	 */
 	public function test_reports_a_missing_user_only_to_callers_who_can_list_or_edit_users( string $caller, bool $not_found, array $data ): void {
 		$this->login_as( $caller );
 		$this->register_abilities();
 
-		$before = $this->snapshot();
-		$result = $this->run_ability( $this->update_input( self::MISSING_ID, $data ) );
-
-		if ( $not_found ) {
-			$this->assert_core_error( $result, 'user_not_found', 'Updating a user that does not exist' );
-		} else {
-			$this->assert_refused( $result, 'Updating a user that does not exist' );
-		}
-		$this->assert_unchanged( $before, 'Updating a user that does not exist' );
+		$this->assert_missing_user_refused( $this->update_input( self::MISSING_ID, $data ), $not_found, 'Updating a user that does not exist' );
 	}
 
 	/**
 	 * Returns callers who update a user that does not exist.
 	 *
 	 * @return array<string, array{caller: string, not_found: bool, data: array<string, mixed>}>
-	 *         The caller, whether the call is the not-found error, and the attributes.
+	 *         The caller, whether the permission check gives the not-found error, and the attributes.
 	 */
 	public static function data_callers_updating_a_missing_user(): array {
 		$profile = array( 'name' => 'Nobody' );
@@ -394,8 +387,24 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * On multisite a user who is not a member of the current site is not found, for
-	 * every caller.
+	 * A user who is created after the permission check is not updated by a caller who can
+	 * list users but not edit them: the permission check finds no user and refuses the
+	 * call, so the execute callback does not run.
+	 *
+	 * @ticket 67066
+	 */
+	public function test_does_not_update_a_user_created_after_the_permission_check(): void {
+		$user_id = $this->create_target_after_the_permission_check( 'uwtlate' );
+
+		$this->login_as( 'lister_promoter' );
+		$this->register_abilities();
+
+		$this->assert_missing_user_refused( $this->update_input( $user_id, array( 'name' => 'Created Late' ) ), true, 'Updating a user created after the permission check' );
+	}
+
+	/**
+	 * On multisite a user who is not a member of the current site is not found by the
+	 * permission check, for every caller.
 	 *
 	 * @ticket 66720
 	 *
@@ -411,10 +420,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 		$this->login_as( $caller );
 		$this->register_abilities();
 
-		$before = $this->snapshot();
-
-		$this->assert_core_error( $this->run_ability( $this->update_input( self::$user_ids[ $target ], $data ) ), 'user_not_found', 'Updating a user of another site' );
-		$this->assert_unchanged( $before, 'Updating a user of another site' );
+		$this->assert_missing_user_refused( $this->update_input( self::$user_ids[ $target ], $data ), true, 'Updating a user of another site' );
 	}
 
 	/**
