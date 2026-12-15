@@ -134,6 +134,7 @@ jobs:
   # - Sets environment variables.
   # - Checks out the repository.
   # - Unpacks the caller-provided overlay artifact over the checkout, if any.
+  # - Stages the overlay files, so the final diff check ignores them.
   # - Downloads the prepared Gutenberg build provided by the calling workflow.
   # - Sets up Node.js.
   # - Sets up PHP.
@@ -203,6 +204,11 @@ jobs:
           name: ${{ inputs.overlay-artifact }}
           path: .
           digest-mismatch: error
+
+      # Stage the overlay so the diff check flags only what the job changes.
+      - name: Stage overlay files
+        if: inputs.overlay-artifact != ''
+        run: git add --all
 
       # Only WordPress 7.0+ include Gutenberg-maintained assets from a built zip file.
       - name: Download prepared Gutenberg build
