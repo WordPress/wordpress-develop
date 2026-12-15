@@ -194,7 +194,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 		$this->assertStringContainsString( "ORDER BY $full_key", $q->query_orderby );
 	}
 
-	public function data_orderby_should_convert_non_prefixed_keys() {
+	public static function data_orderby_should_convert_non_prefixed_keys() {
 		return array(
 			array( 'nicename', 'user_nicename' ),
 			array( 'email', 'user_email' ),
@@ -218,9 +218,9 @@ class Tests_User_Query extends WP_UnitTestCase {
 			)
 		);
 
-		$expected = array( self::$author_ids[3], self::$author_ids[1], self::$author_ids[0], self::$author_ids[2] );
+		$expected = array( (string) self::$author_ids[3], (string) self::$author_ids[1], (string) self::$author_ids[0], (string) self::$author_ids[2] );
 
-		$this->assertEquals( $expected, $q->get_results() );
+		$this->assertSame( $expected, $q->get_results() );
 	}
 
 	/**
@@ -240,9 +240,9 @@ class Tests_User_Query extends WP_UnitTestCase {
 			)
 		);
 
-		$expected = array( self::$author_ids[1], self::$author_ids[2], self::$author_ids[0] );
+		$expected = array( (string) self::$author_ids[1], (string) self::$author_ids[2], (string) self::$author_ids[0] );
 
-		$this->assertEquals( $expected, $q->get_results() );
+		$this->assertSame( $expected, $q->get_results() );
 	}
 
 	/**
@@ -262,9 +262,9 @@ class Tests_User_Query extends WP_UnitTestCase {
 			)
 		);
 
-		$expected = array( self::$author_ids[1], self::$author_ids[2], self::$author_ids[0] );
+		$expected = array( (string) self::$author_ids[1], (string) self::$author_ids[2], (string) self::$author_ids[0] );
 
-		$this->assertEquals( $expected, $q->get_results() );
+		$this->assertSame( $expected, $q->get_results() );
 	}
 
 	/**
@@ -289,7 +289,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertEquals( array( self::$author_ids[1], self::$author_ids[2], self::$author_ids[0] ), $q->results );
+		$this->assertSame( array( (string) self::$author_ids[1], (string) self::$author_ids[2], (string) self::$author_ids[0] ), $q->results );
 	}
 
 	/**
@@ -332,7 +332,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertEquals( array( $u3, $u1, $u2 ), $q->results );
+		$this->assertSame( array( (string) $u3, (string) $u1, (string) $u2 ), $q->results );
 	}
 
 	/**
@@ -366,7 +366,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertEquals( array( self::$author_ids[2], self::$author_ids[0], self::$author_ids[1] ), $q->results );
+		$this->assertSame( array( (string) self::$author_ids[2], (string) self::$author_ids[0], (string) self::$author_ids[1] ), $q->results );
 	}
 
 	/**
@@ -399,8 +399,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 		$expected_orderby = 'ORDER BY FIELD( ' . $wpdb->users . '.ID, ' . self::$author_ids[1] . ',' . self::$author_ids[0] . ',' . self::$author_ids[3] . ' )';
 		$this->assertStringContainsString( $expected_orderby, $q->query_orderby );
 
-		// assertEquals() respects order but ignores type (get_results() returns numeric strings).
-		$this->assertEquals( array( self::$author_ids[1], self::$author_ids[0], self::$author_ids[3] ), $q->get_results() );
+		$this->assertSame( array( (string) self::$author_ids[1], (string) self::$author_ids[0], (string) self::$author_ids[3] ), $q->get_results() );
 	}
 
 	/**
@@ -420,8 +419,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 		$expected_orderby = 'ORDER BY FIELD( ' . $wpdb->users . '.ID, ' . self::$author_ids[1] . ',' . self::$author_ids[0] . ',' . self::$author_ids[3] . ' )';
 		$this->assertStringContainsString( $expected_orderby, $q->query_orderby );
 
-		// assertEquals() respects order but ignores type (get_results() returns numeric strings).
-		$this->assertEquals( array( self::$author_ids[1], self::$author_ids[0], self::$author_ids[3] ), $q->get_results() );
+		$this->assertSame( array( (string) self::$author_ids[1], (string) self::$author_ids[0], (string) self::$author_ids[3] ), $q->get_results() );
 	}
 
 	/**
@@ -568,7 +566,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 		$this->assertNotEmpty( $query->query_orderby );
 		$this->assertNotEmpty( $query->query_where );
 		$this->assertNotEmpty( $query->query_vars );
-		$this->assertNotEquals( $_query_vars, $query->query_vars );
+		$this->assertNotSame( $_query_vars, $query->query_vars );
 
 		// All values get reset.
 		$query->prepare_query( array( 'number' => 8 ) );
@@ -585,7 +583,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 		$this->assertSame( $_query_vars, $query->query_vars );
 
 		$query->prepare_query( array( 'number' => -1 ) );
-		$this->assertNotEquals( 'LIMIT -1', $query->query_limit );
+		$this->assertNotSame( 'LIMIT -1', $query->query_limit );
 		$this->assertEmpty( $query->query_limit );
 	}
 
@@ -639,7 +637,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertEquals( array( self::$author_ids[0], self::$author_ids[1] ), $query->get_results() );
+		$this->assertSame( array( (string) self::$author_ids[0], (string) self::$author_ids[1] ), $query->get_results() );
 	}
 
 	public function test_roles_and_caps_should_be_populated_for_default_value_of_blog_id() {
@@ -1288,6 +1286,51 @@ class Tests_User_Query extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 66994
+	 *
+	 * @dataProvider data_offset_too_large_for_an_integer
+	 *
+	 * @param array $args Query arguments.
+	 */
+	public function test_offset_too_large_for_an_integer_returns_no_users( $args ) {
+		$total = ( new WP_User_Query( array( 'number' => 2 ) ) )->get_total();
+
+		$q = new WP_User_Query( $args );
+
+		$this->assertSame( 'LIMIT ' . PHP_INT_MAX . ', 2', $q->query_limit, 'The offset should be the largest integer.' );
+		$this->assertSame( array(), $q->get_results(), 'No users should be found at an offset that large.' );
+		$this->assertSame( $total, $q->get_total(), 'The total should be that of the query without paging.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_offset_too_large_for_an_integer() {
+		return array(
+			'a page whose offset is just too large' => array(
+				array(
+					'number' => 2,
+					'paged'  => intdiv( PHP_INT_MAX, 2 ) + 2,
+				),
+			),
+			'the largest page number'               => array(
+				array(
+					'number' => 2,
+					'paged'  => PHP_INT_MAX,
+				),
+			),
+			'a float offset'                        => array(
+				array(
+					'number' => 2,
+					'offset' => PHP_INT_MAX * 2,
+				),
+			),
+		);
+	}
+
+	/**
 	 * @ticket 25145
 	 */
 	public function test_paged() {
@@ -1301,7 +1344,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertEquals( array( self::$contrib_id, self::$editor_ids[2] ), $q->results );
+		$this->assertSame( array( (string) self::$contrib_id, (string) self::$editor_ids[2] ), $q->results );
 	}
 
 	/**
@@ -1656,20 +1699,20 @@ class Tests_User_Query extends WP_UnitTestCase {
 	 */
 	public function test_search_by_display_name_only() {
 
-		$new_user1          = self::factory()->user->create(
+		$new_user1  = self::factory()->user->create(
 			array(
 				'user_login'   => 'name1',
 				'display_name' => 'Sophia Andresen',
 			)
 		);
-		self::$author_ids[] = $new_user1;
+		$author_ids = array_merge( self::$author_ids, array( $new_user1 ) );
 
 		$q = new WP_User_Query(
 			array(
 				'search'         => '*Sophia*',
 				'fields'         => '',
 				'search_columns' => array( 'display_name' ),
-				'include'        => self::$author_ids,
+				'include'        => $author_ids,
 			)
 		);
 
@@ -1684,20 +1727,20 @@ class Tests_User_Query extends WP_UnitTestCase {
 	 */
 	public function test_search_by_display_name_only_ignore_others() {
 
-		$new_user1          = self::factory()->user->create(
+		$new_user1  = self::factory()->user->create(
 			array(
 				'user_login'   => 'Sophia Andresen',
 				'display_name' => 'name1',
 			)
 		);
-		self::$author_ids[] = $new_user1;
+		$author_ids = array_merge( self::$author_ids, array( $new_user1 ) );
 
 		$q = new WP_User_Query(
 			array(
 				'search'         => '*Sophia*',
 				'fields'         => '',
 				'search_columns' => array( 'display_name' ),
-				'include'        => self::$author_ids,
+				'include'        => $author_ids,
 			)
 		);
 
@@ -1720,7 +1763,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 			)
 		);
 
-		remove_filter( 'users_pre_query', array( __CLASS__, 'filter_users_pre_query' ), 10, 2 );
+		remove_filter( 'users_pre_query', array( __CLASS__, 'filter_users_pre_query' ) );
 
 		// Make sure no queries were executed.
 		$this->assertSame( $num_queries, get_num_queries() );
@@ -2014,7 +2057,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_returning_field_subset_as_string() {
+	public static function data_returning_field_subset_as_string() {
 		$data = array(
 			'id'            => array(
 				'fields'   => 'id',
@@ -2096,7 +2139,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_returning_field_subset_as_array() {
+	public static function data_returning_field_subset_as_array() {
 		$data = array(
 			'id'                 => array(
 				'fields'   => array( 'id' ),
@@ -2372,7 +2415,7 @@ class Tests_User_Query extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_compat_fields() {
+	public static function data_compat_fields() {
 		return array(
 			'results'     => array(
 				'property_name' => 'results',
