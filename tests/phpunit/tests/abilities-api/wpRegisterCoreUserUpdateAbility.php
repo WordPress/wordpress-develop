@@ -328,6 +328,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * refuses the call, and of the execute callback.
 	 *
 	 * @ticket 66720
+	 * @ticket 67066
 	 *
 	 * @dataProvider data_ids_of_no_user
 	 *
@@ -350,9 +351,11 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 
 	/**
 	 * For an ID that no user has, the permission check gives the not-found error to a
-	 * caller who can list users, and false to a caller who can neither list nor edit users.
+	 * caller who can list or edit users, and false to a caller who can do neither. On
+	 * multisite the `edit_users` capability of a role is not enough to edit users.
 	 *
 	 * @ticket 66720
+	 * @ticket 67066
 	 *
 	 * @dataProvider data_callers_updating_a_missing_user
 	 *
@@ -383,6 +386,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 			'promoter, roles'              => array( 'promoter', false, $roles ),
 			'lister and promoter, profile' => array( 'lister_promoter', true, $profile ),
 			'lister and promoter, roles'   => array( 'lister_promoter', true, $roles ),
+			'user editor, profile'         => array( 'user_editor', ! is_multisite(), $profile ),
 		);
 	}
 
@@ -407,6 +411,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 	 * permission check, for every caller.
 	 *
 	 * @ticket 66720
+	 * @ticket 67066
 	 *
 	 * @group ms-required
 	 *

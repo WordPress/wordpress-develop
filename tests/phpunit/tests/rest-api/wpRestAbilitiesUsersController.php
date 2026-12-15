@@ -672,6 +672,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	 * Refused calls of the user write abilities carry their status.
 	 *
 	 * @ticket 66720
+	 * @ticket 67066
 	 *
 	 * @dataProvider data_refused_calls
 	 *
@@ -709,7 +710,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 					'email'    => 'uwt-run-other@example.test',
 				),
 			),
-			'missing user'   => array(
+			'update missing' => array(
 				'where' => array( 'id' => 987654321 ),
 				'data'  => array( 'name' => 'Refused' ),
 			),
@@ -768,7 +769,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 			'create by a subscriber'         => array( self::CREATE_ROUTE, 'subscriber', 'new user', 403, 'rest_ability_cannot_execute' ),
 			'create with invalid input'      => array( self::CREATE_ROUTE, 'manager', 'no email', 400, 'ability_invalid_input' ),
 			'create with a taken username'   => array( self::CREATE_ROUTE, 'manager', 'taken username', 400, 'user_exists' ),
-			'update of a missing user'       => array( self::UPDATE_ROUTE, 'manager', 'missing user', 403, 'user_not_found' ),
+			'update of a missing user'       => array( self::UPDATE_ROUTE, 'manager', 'update missing', 403, 'user_not_found' ),
 			'update of another user'         => array( self::UPDATE_ROUTE, 'editor', 'update author', 403, 'rest_ability_cannot_execute' ),
 			'delete by a subscriber'         => array( self::DELETE_ROUTE, 'subscriber', 'delete author', 403, 'rest_ability_cannot_execute' ),
 			'delete of a missing user'       => array( self::DELETE_ROUTE, 'manager', 'delete missing', 403, 'user_not_found' ),

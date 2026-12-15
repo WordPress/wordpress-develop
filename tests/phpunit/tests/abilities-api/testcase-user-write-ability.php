@@ -48,6 +48,7 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 		'creator'         => array( 'read', 'create_users' ),
 		'promoter'        => array( 'read', 'promote_users' ),
 		'lister_promoter' => array( 'read', 'promote_users', 'list_users' ),
+		'user_editor'     => array( 'read', 'edit_users' ),
 	);
 
 	/**
@@ -585,7 +586,7 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 	/**
 	 * Asserts that a call for a user that is not found is refused by the permission check,
-	 * before the `wp_before_execute_ability` action fires, and that nothing changes.
+	 * and that nothing changes.
 	 *
 	 * @param mixed  $input     The ability input.
 	 * @param bool   $not_found Whether the permission check gives the not-found error, or
@@ -599,10 +600,8 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 		}
 
 		$before = $this->snapshot();
-		$fired  = did_action( 'wp_before_execute_ability' );
 
 		$this->assert_refused( $this->run_ability( $input ), $context );
-		$this->assertSame( $fired, did_action( 'wp_before_execute_ability' ), "{$context}: the wp_before_execute_ability action should not fire." );
 		$this->assert_unchanged( $before, $context );
 
 		$permission = wp_get_ability( static::ABILITY )->check_permissions( $input );

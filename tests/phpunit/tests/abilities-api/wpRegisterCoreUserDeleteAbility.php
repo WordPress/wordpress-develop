@@ -130,26 +130,6 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * Denies deleting a user, or on multisite removing them, to every caller.
-	 *
-	 * @param int $user_id The user ID.
-	 */
-	private function deny_deleting( int $user_id ): void {
-		add_filter(
-			'map_meta_cap',
-			static function ( array $caps, string $cap, int $caller_id, array $args ) use ( $user_id ): array {
-				if ( in_array( $cap, array( 'delete_user', 'remove_user' ), true ) && (int) ( $args[0] ?? 0 ) === $user_id ) {
-					return array( 'do_not_allow' );
-				}
-
-				return $caps;
-			},
-			10,
-			4
-		);
-	}
-
-	/**
 	 * The ability is registered in the user category with its label and annotations.
 	 *
 	 * @ticket 66720
@@ -215,6 +195,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * call finds no user.
 	 *
 	 * @ticket 66720
+	 * @ticket 67066
 	 */
 	public function test_deletes_the_user_once(): void {
 		$user_id = $this->create_target( 'uwtgone' );
@@ -789,6 +770,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * refuses the call, and of the execute callback.
 	 *
 	 * @ticket 66720
+	 * @ticket 67066
 	 *
 	 * @dataProvider data_ids_of_no_user
 	 *
@@ -810,15 +792,13 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * A user who is created after the permission check is not deleted by a caller who may
-	 * not delete that user: the permission check finds no user and refuses the call, so
-	 * the execute callback does not run.
+	 * A user who is created after the permission check is not deleted: the permission
+	 * check finds no user and refuses the call, so the execute callback does not run.
 	 *
 	 * @ticket 67066
 	 */
 	public function test_does_not_delete_a_user_created_after_the_permission_check(): void {
 		$user_id = $this->create_target_after_the_permission_check( 'uwtlate' );
-		$this->deny_deleting( $user_id );
 
 		$this->login_as( 'manager' );
 		$this->register_abilities();
@@ -833,7 +813,19 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 */
 	public function test_respects_a_denied_capability_for_the_user(): void {
 		$user_id = $this->create_target( 'uwtdenied' );
-		$this->deny_deleting( $user_id );
+
+		add_filter(
+			'map_meta_cap',
+			static function ( array $caps, string $cap, int $caller_id, array $args ) use ( $user_id ): array {
+				if ( in_array( $cap, array( 'delete_user', 'remove_user' ), true ) && (int) ( $args[0] ?? 0 ) === $user_id ) {
+					return array( 'do_not_allow' );
+				}
+
+				return $caps;
+			},
+			10,
+			4
+		);
 
 		$this->login_as( 'manager' );
 		$this->register_abilities();
@@ -930,6 +922,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * permission check, for every caller.
 	 *
 	 * @ticket 66720
+	 * @ticket 67066
 	 *
 	 * @group ms-required
 	 *

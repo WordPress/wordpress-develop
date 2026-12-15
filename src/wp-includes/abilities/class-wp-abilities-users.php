@@ -342,14 +342,14 @@ final class WP_Abilities_Users {
 	 * and changing any other attribute requires `edit_user`. The caller must also be able to
 	 * assign every role, see {@see self::can_assign_roles()}.
 	 *
-	 * When the user to update does not exist, the callback returns the not found error to
+	 * When the user to update does not exist, the callback returns the not-found error to
 	 * callers who can list or edit users. Every other caller gets the permission error.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input Optional. The ability input, which is not prepared when
 	 *                     WP_Ability::check_permissions() is called directly. Default empty array.
-	 * @return bool|WP_Error True if the request may proceed, false or the not found error otherwise.
+	 * @return bool|WP_Error True if the request may proceed, false or the not-found error otherwise.
 	 */
 	private function check_update_permission( $input = array() ) {
 		if ( ! is_user_logged_in() ) {
@@ -360,7 +360,7 @@ final class WP_Abilities_Users {
 		$where  = $this->get_input_object( $input, 'where' ) ?? array();
 		$target = $this->get_target_user( $where['id'] ?? null );
 		if ( ! $target ) {
-			return current_user_can( 'list_users' ) || current_user_can( 'edit_users' ) ? $this->not_found_error() : false;
+			return ( current_user_can( 'list_users' ) || current_user_can( 'edit_users' ) ) ? $this->not_found_error() : false;
 		}
 
 		// Only the keys of `data` choose the capability.
@@ -384,13 +384,13 @@ final class WP_Abilities_Users {
 	 * the user to delete does not exist.
 	 *
 	 * Requires `delete_user` on the user to delete, or `remove_user` on multisite. When the
-	 * user to delete does not exist, the callback returns the not found error.
+	 * user to delete does not exist, the callback returns the not-found error.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input Optional. The ability input, which is not prepared when
 	 *                     WP_Ability::check_permissions() is called directly. Default empty array.
-	 * @return bool|WP_Error True if the request may proceed, false or the not found error otherwise.
+	 * @return bool|WP_Error True if the request may proceed, false or the not-found error otherwise.
 	 */
 	private function check_delete_permission( $input = array() ) {
 		$where  = $this->get_input_object( rest_sanitize_object( $input ), 'where' ) ?? array();
