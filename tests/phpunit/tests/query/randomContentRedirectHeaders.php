@@ -90,6 +90,22 @@ class Tests_Query_RandomContentRedirectHeaders extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensure the 404 for a random rewrite rule URL without a randomable post type is not cached.
+	 *
+	 * @ticket 66897
+	 *
+	 * @covers WP::handle_random
+	 *
+	 * @requires function xdebug_get_headers
+	 */
+	public function test_random_rewrite_url_404_for_non_randomable_post_type_is_not_cached(): void {
+		$this->go_to( home_url( '/random/?post_type=attachment' ) );
+
+		$this->assertTrue( is_404(), 'A random rewrite URL with a non-randomable post type should return a 404.' );
+		$this->assertContains( 'Cache-Control: ' . wp_get_nocache_headers()['Cache-Control'], xdebug_get_headers(), 'The 404 response should not be cached.' );
+	}
+
+	/**
 	 * Data provider.
 	 *
 	 * @return array<string, array{0: string|null}>
