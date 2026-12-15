@@ -3107,6 +3107,53 @@ class Tests_Comment extends WP_UnitTestCase {
 	/**
 	 * @ticket 65700
 	 *
+	 * @covers ::wp_handle_comment_submission
+	 * @covers ::wp_check_comment_data
+	 *
+	 * @dataProvider data_comment_keywords_on_utf8mb3
+	 *
+	 * @param string $option   Comment keyword list.
+	 * @param string $keyword  Keyword to match in the submitted comment.
+	 * @param string $expected Expected approval status.
+	 */
+	public function test_comment_keywords_match_malformed_utf8_on_utf8mb3( $option, $keyword, $expected ): void {
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_utf8mb3_for_comment_fields' ), 10, 3 );
+		update_option( 'comment_previously_approved', '0' );
+		add_filter(
+			"pre_option_{$option}",
+			static function () use ( $keyword ) {
+				return $keyword;
+			}
+		);
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'author'          => 'Bob',
+				'email'           => 'bob@example.org',
+				'comment'         => "Hello \xC0 😀",
+			)
+		);
+
+		$this->assertInstanceOf( WP_Comment::class, $comment );
+		$this->assertSame( $expected, $comment->comment_approved );
+		$this->assertSame( "Hello \u{FFFD} &#x1f600;", $comment->comment_content );
+	}
+
+	/**
+	 * @return array<non-falsy-string, array{ string, string, string }>
+	 */
+	public static function data_comment_keywords_on_utf8mb3(): array {
+		return array(
+			'moderated word'  => array( 'moderation_keys', 'Hello', '0' ),
+			'disallowed word' => array( 'disallowed_keys', 'Hello', 'trash' ),
+			'moderated emoji' => array( 'moderation_keys', '😀', '0' ),
+		);
+	}
+
+	/**
+	 * @ticket 65700
+	 *
 	 * @covers ::wp_allow_comment
 	 */
 	public function test_duplicate_comment_with_emoji_is_rejected_on_utf8mb3(): void {

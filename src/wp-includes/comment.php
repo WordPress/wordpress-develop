@@ -1431,6 +1431,18 @@ function wp_check_comment_data_max_lengths( $comment_data ) {
 function wp_check_comment_data( $comment_data ) {
 	global $wpdb;
 
+	// Match keywords against valid UTF-8 before encoding four-byte characters for storage.
+	foreach ( array( 'comment_author', 'comment_content' ) as $field ) {
+		if ( ! is_string( $comment_data[ $field ] ?? null ) ) {
+			continue;
+		}
+
+		$charset = $wpdb->get_col_charset( $wpdb->comments, $field );
+		if ( 'utf8' === $charset || 'utf8mb3' === $charset ) {
+			$comment_data[ $field ] = wp_scrub_utf8( $comment_data[ $field ] );
+		}
+	}
+
 	if ( ! empty( $comment_data['user_id'] ) ) {
 		$user        = get_userdata( $comment_data['user_id'] );
 		$post_author = (int) $wpdb->get_var(
