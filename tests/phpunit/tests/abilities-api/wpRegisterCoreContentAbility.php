@@ -321,18 +321,22 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
-	 * Defaults are omitted from the whole input schema, so the schema can compile in the
-	 * client-side Abilities API validator. Runtime defaults are still applied by the ability.
+	 * Only `fields` declares a default, and it names the default fields.
+	 *
+	 * The client-side Abilities API validator cannot compile a schema with a default inside a
+	 * combinator such as `anyOf`. `fields` is not inside one, so its default is safe there.
 	 *
 	 * @ticket 66268
+	 * @ticket 67057
 	 * @since 7.2.0
 	 */
-	public function test_input_schema_omits_defaults(): void {
+	public function test_input_schema_declares_only_the_default_fields(): void {
 		$this->register_abilities();
 
 		$schema = wp_get_ability( 'core/content-query' )->get_input_schema();
 
-		$this->assertSame( array(), $this->find_schema_keywords( $schema, array( 'default' ) ), 'The input schema should not declare a default at any depth.' );
+		$this->assertSame( array( 'properties.fields.default' ), $this->find_schema_keywords( $schema, array( 'default' ) ), 'Only the fields option should declare a default.' );
+		$this->assertSame( array( 'id', 'type', 'status', 'date', 'slug', 'title.rendered' ), $schema['properties']['fields']['default'], 'The default should list the default fields.' );
 	}
 
 	/**

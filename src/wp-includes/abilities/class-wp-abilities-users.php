@@ -311,7 +311,7 @@ final class WP_Abilities_Users {
 		 * A `where` that is not an object is let through, so that the execute callback can
 		 * report it as an invalid filter.
 		 */
-		$where = $this->get_input_object( $input, 'where' ) ?? array();
+		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
 
 		// Roles and usernames are not public, so only callers who can list users may filter by them.
 		return ( empty( $where['roles'] ) && empty( $where['usernames'] ) ) || current_user_can( 'list_users' );
@@ -330,7 +330,7 @@ final class WP_Abilities_Users {
 	 * @return bool True if the request may proceed, false otherwise.
 	 */
 	private function check_create_permission( $input = array() ): bool {
-		$data = $this->get_input_object( rest_sanitize_object( $input ), 'data' ) ?? array();
+		$data = WP_Abilities_Utils::get_input_object( rest_sanitize_object( $input ), 'data' ) ?? array();
 
 		return ! array_key_exists( 'roles', $data ) || $this->can_assign_roles( $data['roles'], null );
 	}
@@ -358,14 +358,14 @@ final class WP_Abilities_Users {
 		}
 
 		$input  = rest_sanitize_object( $input );
-		$where  = $this->get_input_object( $input, 'where' ) ?? array();
+		$where  = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
 		$target = $this->get_target_user( $where['id'] ?? null );
 		if ( ! $target ) {
 			return current_user_can( 'list_users' ) || current_user_can( 'edit_users' );
 		}
 
 		// Only the keys of `data` choose the capability.
-		$data = $this->get_input_object( $input, 'data' ) ?? array();
+		$data = WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array();
 		$keys = array_keys( $data );
 
 		if ( in_array( 'roles', $keys, true )
@@ -395,7 +395,7 @@ final class WP_Abilities_Users {
 	 * @return bool True if the request may proceed, false otherwise.
 	 */
 	private function check_delete_permission( $input = array() ): bool {
-		$where  = $this->get_input_object( rest_sanitize_object( $input ), 'where' ) ?? array();
+		$where  = WP_Abilities_Utils::get_input_object( rest_sanitize_object( $input ), 'where' ) ?? array();
 		$target = $this->get_target_user( $where['id'] ?? null );
 
 		return ! $target || current_user_can( is_multisite() ? 'remove_user' : 'delete_user', $target->ID );
@@ -459,14 +459,14 @@ final class WP_Abilities_Users {
 		 * A `where` that is not an object cannot be honored. Reject it rather than reading it
 		 * as no filter at all, which would widen the request to every readable user.
 		 */
-		$where = $this->get_input_object( $input, 'where' );
+		$where = WP_Abilities_Utils::get_input_object( $input, 'where' );
 		if ( null === $where ) {
 			return $this->invalid_filter_error( 'where', __( 'The where filter must be an object.' ) );
 		}
 
 		// Pagination that is not an object falls back to the defaults, like page values that cannot be parsed.
-		$pagination = $this->get_input_object( $input, 'pagination' ) ?? array();
-		$page       = $this->parse_filter_int( $pagination['page'] ?? 1, 1 ) ?? 1;
+		$pagination = WP_Abilities_Utils::get_input_object( $input, 'pagination' ) ?? array();
+		$page       = WP_Abilities_Utils::parse_filter_int( $pagination['page'] ?? 1, 1 ) ?? 1;
 
 		/*
 		 * On transports that skip schema validation, a filter that cannot be honored must
@@ -496,7 +496,7 @@ final class WP_Abilities_Users {
 		 * caps each list at the maximum page size.
 		 */
 		$default_per_page     = empty( $query_args ) ? self::DEFAULT_PER_PAGE : self::MAX_PER_PAGE;
-		$per_page             = min( self::MAX_PER_PAGE, $this->parse_filter_int( $pagination['per_page'] ?? null, 1 ) ?? $default_per_page );
+		$per_page             = min( self::MAX_PER_PAGE, WP_Abilities_Utils::parse_filter_int( $pagination['per_page'] ?? null, 1 ) ?? $default_per_page );
 		$query_args['number'] = $per_page;
 		$query_args['paged']  = $page;
 
@@ -602,7 +602,7 @@ final class WP_Abilities_Users {
 	 */
 	private function execute_user_create( array $input = array() ) {
 		/** @var User_Write_Data $data */
-		$data  = $this->get_input_object( $input, 'data' ) ?? array();
+		$data  = WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array();
 		$roles = null;
 		if ( array_key_exists( 'roles', $data ) ) {
 			$roles = $this->check_roles( $data['roles'], null );
@@ -697,14 +697,14 @@ final class WP_Abilities_Users {
 	 * @return array<string, mixed>|WP_Error The updated user, or a WP_Error on failure.
 	 */
 	private function execute_user_update( array $input = array() ) {
-		$where  = $this->get_input_object( $input, 'where' ) ?? array();
+		$where  = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
 		$target = $this->get_target_user( $where['id'] ?? null );
 		if ( ! $target ) {
 			return $this->not_found_error();
 		}
 
 		/** @var User_Write_Data $data */
-		$data = $this->get_input_object( $input, 'data' ) ?? array();
+		$data = WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array();
 
 		$roles = null;
 		if ( array_key_exists( 'roles', $data ) ) {
@@ -753,7 +753,7 @@ final class WP_Abilities_Users {
 	 * @return array<string, string>|WP_Error The outcome, or a WP_Error on failure.
 	 */
 	private function execute_user_delete( array $input = array() ) {
-		$where  = $this->get_input_object( $input, 'where' ) ?? array();
+		$where  = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
 		$target = $this->get_target_user( $where['id'] ?? null );
 		if ( ! $target ) {
 			return $this->not_found_error();
@@ -844,7 +844,7 @@ final class WP_Abilities_Users {
 	 * @return WP_User|null The user, or null when the ID is invalid or the user is not a member of the current site.
 	 */
 	private function get_target_user( $id ): ?WP_User {
-		$id   = $this->parse_filter_int( $id, 1 );
+		$id   = WP_Abilities_Utils::parse_filter_int( $id, 1 );
 		$user = null !== $id ? get_userdata( $id ) : false;
 
 		return $user && is_user_member_of_blog( $user->ID ) ? $user : null;
@@ -1152,70 +1152,6 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Reads an object member of the input, such as `where` or `pagination`.
-	 *
-	 * Accepts what schema validation reads as an object: an array, a `stdClass`, or an
-	 * empty string. WP_Ability::prepare_input() converts input to the schema types before the
-	 * permission check, but a direct call to WP_Ability::check_permissions() that skips it can
-	 * pass any of them.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @param array<mixed> $input The ability input.
-	 * @param string       $key   The member name.
-	 * @return array<mixed>|null The member as an array, an empty array when it is omitted,
-	 *                           or null when it is not an object.
-	 */
-	private function get_input_object( array $input, string $key ): ?array {
-		if ( ! array_key_exists( $key, $input ) ) {
-			return array();
-		}
-
-		return rest_is_object( $input[ $key ] ) ? rest_sanitize_object( $input[ $key ] ) : null;
-	}
-
-	/**
-	 * Parses a raw input value into an integer of at least a minimum, or null when invalid.
-	 *
-	 * Accepts the whole numbers that the integer schema accepts: native integers, floats such
-	 * as the 2.0 that JSON encoders produce, and integer strings such as "2", "2.0", or "+2".
-	 * WP_Ability::prepare_input() converts input to the schema types before the permission
-	 * check, but a direct call to WP_Ability::check_permissions() that skips it can pass any of them.
-	 * Anything else, such as a fraction, is rejected rather than coerced: a malformed ID would
-	 * otherwise resolve to another user.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @param mixed $value The raw input value.
-	 * @param int   $min   The smallest acceptable value.
-	 * @return int|null The parsed integer, or null when the value is not an integer >= $min.
-	 */
-	private function parse_filter_int( $value, int $min ): ?int {
-		if ( is_int( $value ) ) {
-			return $value >= $min ? $value : null;
-		}
-
-		if ( is_string( $value ) && '' !== $value && ctype_digit( $value ) ) {
-			$int = (int) $value;
-
-			return $int >= $min ? $int : null;
-		}
-
-		if ( ! rest_is_integer( $value ) ) {
-			return null;
-		}
-
-		/*
-		 * Other whole numbers are read as floats, which hold every integer only up to 2 ** 53.
-		 * Past that, the value may not be the one that was sent, and casting a float beyond the
-		 * integer range wraps it to an arbitrary integer, such as the ID of another user.
-		 */
-		$number = (float) $value;
-
-		return $number >= $min && $number <= 2 ** 53 ? (int) $number : null;
-	}
-
-	/**
 	 * Returns publicly viewable post types.
 	 *
 	 * Uses {@see is_post_type_viewable()} rather than the `public` registration
@@ -1400,10 +1336,10 @@ final class WP_Abilities_Users {
 	 * Normalizes a mixed value into a list of user IDs.
 	 *
 	 * Accepts a list, a single ID, or a comma-separated string, which it parses with
-	 * wp_parse_list(), as schema validation does. Each item is read with parse_filter_int(),
-	 * so an item that is not a whole number of at least 1, such as a fraction or a negative
-	 * number, is dropped rather than truncated or made positive, which would read it as the
-	 * ID of another user.
+	 * wp_parse_list(), as schema validation does. Each item is read with
+	 * WP_Abilities_Utils::parse_filter_int(), so an item that is not a whole number of at
+	 * least 1, such as a fraction or a negative number, is dropped rather than truncated or
+	 * made positive, which would read it as the ID of another user.
 	 *
 	 * @since 7.2.0
 	 *
@@ -1414,7 +1350,7 @@ final class WP_Abilities_Users {
 		$items = is_array( $value ) || is_string( $value ) ? wp_parse_list( $value ) : array( $value );
 		$ids   = array();
 		foreach ( $items as $item ) {
-			$ids[] = $this->parse_filter_int( $item, 1 );
+			$ids[] = WP_Abilities_Utils::parse_filter_int( $item, 1 );
 		}
 
 		return array_values( array_unique( array_filter( $ids ) ) );
@@ -1570,7 +1506,9 @@ final class WP_Abilities_Users {
 					),
 					'description'          => __( 'Selects the users to return. Every given filter must match, and a list matches users with any of its values. Results are ordered by username, and values that match no readable user are left out rather than causing an error. If omitted, every readable user is returned. Callers without permission to list users only see public authors, who have published posts in a publicly viewable post type. To read your own profile, use the `core/get-user-info` ability.' ),
 				),
-				'fields'     => $this->get_fields_input_schema(
+				'fields'     => WP_Abilities_Utils::get_fields_input_schema(
+					$this->get_user_properties(),
+					self::DEFAULT_FIELDS,
 					/* translators: %s: The names of the default fields. */
 					__( 'Limit each returned user to these fields. A field such as `registered` returns all of its sub-fields, while a path such as `registered.gmt` returns only that sub-field. If omitted or empty, the default fields are returned: %s. The `id` field is always included, and fields the current user cannot view are omitted rather than causing an error.' )
 				),
@@ -1860,27 +1798,6 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Builds the schema of the `fields` input, shared by the query, create, and update abilities.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string $description The description of the input. Its `%s` placeholder receives the default fields.
-	 * @return array<string, mixed> The `fields` JSON Schema.
-	 */
-	private function get_fields_input_schema( string $description ): array {
-		return array(
-			'type'        => 'array',
-			'uniqueItems' => true,
-			'items'       => array(
-				'type' => 'string',
-				'enum' => WP_Abilities_Utils::get_field_paths( $this->get_user_properties() ),
-			),
-			'default'     => self::DEFAULT_FIELDS,
-			'description' => sprintf( $description, '`' . implode( '`, `', self::DEFAULT_FIELDS ) . '`' ),
-		);
-	}
-
-	/**
 	 * Builds the schema of the `fields` input of the create and update abilities.
 	 *
 	 * @since 7.3.0
@@ -1888,7 +1805,9 @@ final class WP_Abilities_Users {
 	 * @return array<string, mixed> The `fields` JSON Schema.
 	 */
 	private function get_user_fields_input_schema(): array {
-		return $this->get_fields_input_schema(
+		return WP_Abilities_Utils::get_fields_input_schema(
+			$this->get_user_properties(),
+			self::DEFAULT_FIELDS,
 			/* translators: %s: The names of the default fields. */
 			__( 'Limit the returned user to these fields. A field such as `registered` returns all of its sub-fields, while a path such as `registered.gmt` returns only that sub-field. If omitted or empty, the default fields are returned: %s. The `id` field is always included, and fields the current user cannot view are omitted rather than causing an error.' )
 		);
