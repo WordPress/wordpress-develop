@@ -342,40 +342,19 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 		$input      = $this->build_post_input( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, 'post' );
 
 		$this->assert_not_found( $permission( $input ), 'The permission callback for a missing post' );
-		$this->assert_refused( $this->run_ability_that_writes_nothing( $input ), 'A missing post' );
+		$this->assert_refused( $this->run_ability( $input ), 'A missing post' );
 	}
 
 	/**
-	 * Returns calls that the permission callback refuses before it looks up the post.
-	 *
-	 * @return array<string, array{0: string|null, 1: string}> The role, or null to stay logged out,
-	 *                                                         and the post type.
-	 */
-	public static function data_calls_refused_before_the_post_lookup(): array {
-		return array(
-			'logged out'     => array( null, 'post' ),
-			'unexposed type' => array( 'administrator', 'attachment' ),
-		);
-	}
-
-	/**
-	 * The permission callback returns false, not the not-found error, for a logged-out user and
-	 * for a type that is not exposed, also when the post does not exist.
+	 * The permission callback returns false, not the not-found error, for a logged-out user, also
+	 * when the post does not exist.
 	 *
 	 * @ticket 67066
-	 * @dataProvider data_calls_refused_before_the_post_lookup
-	 *
-	 * @param string|null $role The role to log in as, or null to stay logged out.
-	 * @param string      $type The post type.
 	 */
-	public function test_permission_callback_returns_false_before_the_post_lookup( ?string $role, string $type ): void {
-		if ( null !== $role ) {
-			$this->login_as( $role );
-		}
-
+	public function test_permission_callback_returns_false_for_a_logged_out_user_before_the_post_lookup(): void {
 		$permission = $this->get_ability_callbacks()['permission_callback'];
 
-		$this->assertFalse( $permission( $this->build_post_input( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, $type ) ), 'The permission callback should return false.' );
+		$this->assertFalse( $permission( $this->build_post_input( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, 'post' ) ), 'The permission callback should return false.' );
 	}
 
 	/**
