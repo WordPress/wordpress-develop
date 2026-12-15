@@ -2435,9 +2435,15 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  *   with no FORM open. So no markup around it can change what it does.
  * - Blocks with SVG or MathML are not kept, nor blocks with attributes that
  *   point to another element by its ID, like `for` or `form`.
- * - Nothing is kept when either post has a square bracket, the More tag, a
- *   page break, or a BASE element. These change other blocks when the page
- *   renders. Square brackets in block attributes don't count.
+ * - Nothing is kept when either post has a square bracket, the More tag, or a
+ *   page break. These change the content as text when it renders. Square
+ *   brackets in block attributes don't count.
+ * - Kept blocks stay in their stored order. A block that moved before a kept
+ *   block is filtered like a new block.
+ * - Nothing is kept when the save drops, changes, or moves a stored block whose
+ *   HTML the save filters would change. HTML that only a more trusted user could
+ *   add can change what other blocks do on the page, like a BASE element, an
+ *   import map, or a script that another script needs.
  * - Nothing is kept when `DISALLOW_UNFILTERED_HTML` is set, unless a filter
  *   turns it on. Markup that was added before is then filtered on the next save.
  *
@@ -2503,19 +2509,17 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	}
 
 	/*
-	 * Some markup changes other blocks when the page renders. Shortcodes, the More tag,
-	 * and page breaks change the content as text, without regard to blocks and HTML.
-	 * A shortcode can have any name, because a plugin can add one only when the page
-	 * renders, and block delimiters or a hidden block can split it. So any square
-	 * bracket counts. The first BASE element sets the base URL for every link and
-	 * script on the page. This checks the HTML without block delimiters.
+	 * Shortcodes, the More tag, and page breaks change the content as text when it
+	 * renders, without regard to blocks and HTML. A shortcode can have any name,
+	 * because a plugin can add one only when the page renders, and block delimiters
+	 * or a hidden block can split it. So any square bracket counts. This checks the
+	 * HTML without block delimiters.
 	 */
-	$changes_other_blocks = static function ( $html ) {
+	$changes_as_text = static function ( $html ) {
 		return (
 			false !== strpbrk( $html, '[]' ) ||
 			str_contains( $html, '<!--more' ) ||
-			str_contains( $html, '<!--nextpage-->' ) ||
-			1 === preg_match( '#<base[\t\n\f\r />]#i', $html )
+			str_contains( $html, '<!--nextpage-->' )
 		);
 	};
 
@@ -2582,7 +2586,7 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 
 	$trusted   = wp_get_top_level_blocks( $trusted_content );
 	$submitted = wp_get_top_level_blocks( $raw );
-	if ( null === $trusted || null === $submitted || $changes_other_blocks( $trusted['html'] ) ) {
+	if ( null === $trusted || null === $submitted || $changes_as_text( $trusted['html'] ) ) {
 		return $filtered_content;
 	}
 
@@ -2657,16 +2661,49 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		$candidates[ $block['key'] ][] = $index;
 	}
 
-	// Byte ranges of blocks in the submitted content, and the stored block to put there.
+	/*
+	 * Byte ranges of blocks in the submitted content, and the index of the stored block
+	 * to put there. Kept blocks stay in their stored order, so a block that moved before
+	 * a kept block is filtered like a new block.
+	 */
 	$replacements = array();
+	$dropped      = $trusted['blocks'];
+	$previous     = -1;
 	foreach ( $submitted['blocks'] as $block ) {
-		if ( ! empty( $candidates[ $block['key'] ] ) ) {
-			$replacements[] = array( $block['start'], $block['end'], $trusted['blocks'][ array_shift( $candidates[ $block['key'] ] ) ] );
+		foreach ( $candidates[ $block['key'] ] ?? array() as $position => $index ) {
+			if ( $index > $previous ) {
+				unset( $candidates[ $block['key'] ][ $position ], $dropped[ $index ] );
+				$replacements[] = array( $block['start'], $block['end'], $index );
+				$previous       = $index;
+				break;
+			}
 		}
 	}
 
 	if ( empty( $replacements ) ) {
 		return $filtered_content;
+	}
+
+	/*
+	 * HTML that only a more trusted user could add can change what other blocks do on
+	 * the page, like a BASE element, an import map, or a script that another script
+	 * needs. So the user saving can't drop, change, or move such HTML and still keep
+	 * other blocks. The HTML of every stored block that is not kept must come through
+	 * the save filters unchanged. Block attributes, like custom CSS, only change their
+	 * own block, so they don't count.
+	 */
+	if ( ! empty( $dropped ) ) {
+		$dropped_content = '';
+		$dropped_html    = '';
+		foreach ( $dropped as $block ) {
+			$dropped_content .= substr( $trusted_content, $block['start'], $block['end'] - $block['start'] ) . "\n\n";
+			$dropped_html    .= substr( $trusted['html'], $block['html_start'], $block['html_end'] - $block['html_start'] ) . "\n\n";
+		}
+
+		$filtered_dropped = wp_get_top_level_blocks( wp_unslash( sanitize_post_field( 'post_content', wp_slash( $dropped_content ), $post_id, 'db' ) ) );
+		if ( null === $filtered_dropped || $filtered_dropped['html'] !== $dropped_html ) {
+			return $filtered_content;
+		}
 	}
 
 	$nonce = bin2hex( random_bytes( 8 ) );
@@ -2677,7 +2714,8 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	$kept     = array();
 	$template = '';
 	$was_at   = 0;
-	foreach ( $replacements as list( $start, $end, $match ) ) {
+	foreach ( $replacements as list( $start, $end, $index ) ) {
+		$match                = $trusted['blocks'][ $index ];
 		$placeholder          = "<!-- wp:wp-unchanged-{$nonce}/b" . count( $kept ) . ' /-->';
 		$kept[ $placeholder ] = substr( $trusted_content, $match['start'], $match['end'] - $match['start'] );
 
@@ -2719,7 +2757,7 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 
 	// The saved content must be made of blocks too, and each kept block must be a top-level block there.
 	$saved = wp_get_top_level_blocks( $content );
-	if ( null === $saved || $changes_other_blocks( $saved['html'] ) ) {
+	if ( null === $saved || $changes_as_text( $saved['html'] ) ) {
 		return $filtered_content;
 	}
 
