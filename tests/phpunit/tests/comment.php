@@ -3107,6 +3107,37 @@ class Tests_Comment extends WP_UnitTestCase {
 	/**
 	 * @ticket 65700
 	 *
+	 * @covers ::wp_update_comment
+	 */
+	public function test_wp_update_comment_preserves_reference_case_on_utf8mb3(): void {
+		add_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset_utf8mb3_for_comment_fields' ), 10, 3 );
+
+		$comment_id = wp_insert_comment(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'comment_author'  => 'Bob 😀 &#x1F600;',
+				'comment_content' => "Hello 😎 &#x1F60E; \u{10ABCD}",
+			)
+		);
+		$before     = get_comment( $comment_id );
+
+		$result = wp_update_comment(
+			array(
+				'comment_ID'    => $comment_id,
+				'comment_karma' => 1,
+			)
+		);
+
+		$this->assertSame( 1, $result );
+
+		$after = get_comment( $comment_id );
+		$this->assertSame( $before->comment_author, $after->comment_author );
+		$this->assertSame( $before->comment_content, $after->comment_content );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
 	 * @covers ::wp_handle_comment_submission
 	 * @covers ::wp_check_comment_data
 	 *

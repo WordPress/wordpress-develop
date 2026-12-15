@@ -3126,12 +3126,37 @@ function wp_update_comment( $commentarr, $wp_error = false ) {
 	$old_status = $comment['comment_approved'];
 
 	// Merge old and new fields with new fields overwriting old ones.
-	$commentarr = array_merge( $comment, $commentarr );
-
-	$commentarr = wp_filter_comment( $commentarr );
+	$unfiltered = array_merge( $comment, $commentarr );
+	$commentarr = wp_filter_comment( $unfiltered );
 
 	if ( $filter_comment ) {
 		remove_filter( 'pre_comment_content', 'wp_filter_kses' );
+	}
+
+	// Preserve stored references when KSES only uppercased their hexadecimal digits.
+	foreach ( array( 'comment_author', 'comment_content' ) as $field ) {
+		if ( $commentarr[ $field ] === $comment[ $field ] || $unfiltered[ $field ] !== $comment[ $field ]
+			|| ! str_contains( $comment[ $field ], '&#x' )
+		) {
+			continue;
+		}
+
+		$charset = $wpdb->get_col_charset( $wpdb->comments, $field );
+		if ( 'utf8' !== $charset && 'utf8mb3' !== $charset ) {
+			continue;
+		}
+
+		$normalized = preg_replace_callback(
+			'/&#x((?:[1-9a-f]|10)[0-9a-f]{4});/',
+			static function ( $matches ) {
+				return '&#x' . strtoupper( $matches[1] ) . ';';
+			},
+			$comment[ $field ]
+		);
+
+		if ( $normalized === $commentarr[ $field ] ) {
+			$commentarr[ $field ] = $comment[ $field ];
+		}
 	}
 
 	// Now extract the merged array.
