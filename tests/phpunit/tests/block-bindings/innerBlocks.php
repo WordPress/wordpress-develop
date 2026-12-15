@@ -331,9 +331,11 @@ class Tests_Block_Bindings_InnerBlocks extends WP_UnitTestCase {
 	 * @ticket 66415
 	 */
 	public function test_value_is_sanitized() {
-		$this->value = '<!-- wp:html --><script>alert(1)</script><p>Safe</p><!-- /wp:html -->';
+		$this->value = '<!-- wp:html --><script>alert(1)</script><iframe src="https://example.org"></iframe><svg><circle r="1"></circle></svg><p>Safe</p><!-- /wp:html -->';
 		$output      = $this->render_group();
-		$this->assertStringNotContainsString( '<script>', $output );
+		$this->assertStringNotContainsString( '<script', $output );
+		$this->assertStringNotContainsString( '<iframe', $output );
+		$this->assertStringNotContainsString( '<svg', $output );
 		$this->assertStringContainsString( '<p>Safe</p>', $output );
 	}
 
@@ -733,8 +735,18 @@ class Tests_Block_Bindings_InnerBlocks extends WP_UnitTestCase {
 	 */
 	public function test_value_goes_after_the_inner_container_of_an_empty_legacy_group() {
 		$this->value = '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->';
-		$output      = $this->render_group( null, '<div class="wp-block-group__inner-container"></div>' );
-		$this->assertStringEndsWith( '<div class="wp-block-group__inner-container"></div><p class="wp-block-paragraph">One</p></div>', $output );
+		$output      = $this->render_group( null, '<div class="wp-block-group__inner-container"></div><p>Tail</p>' );
+		$this->assertStringEndsWith( '<div class="wp-block-group__inner-container"></div><p>Tail</p><p class="wp-block-paragraph">One</p></div>', $output );
+	}
+
+	/**
+	 * @ticket 66415
+	 */
+	public function test_value_goes_inside_the_wrapper_of_a_group_followed_by_a_comment_with_a_closing_tag() {
+		$this->value = '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->';
+		$output      = do_blocks( '<!-- wp:group {"metadata":{"bindings":{"innerBlocks":{"source":"' . self::SOURCE . '"}}}} --><div class="wp-block-group"></div><!-- </p> --><!-- /wp:group -->' );
+		$this->assertStringContainsString( '"><p class="wp-block-paragraph">One</p></div><!-- </p> -->', $output );
+		$this->assertSame( 1, substr_count( $output, '>One</p>' ) );
 	}
 
 	/**
@@ -838,6 +850,16 @@ class Tests_Block_Bindings_InnerBlocks extends WP_UnitTestCase {
 		);
 		$this->assertStringContainsString( '<div>Tail</div></table>', $output );
 		$this->assertStringNotContainsString( 'One', $output );
+	}
+
+	/**
+	 * @ticket 66415
+	 */
+	public function test_value_replaces_the_inner_blocks_of_a_column() {
+		$this->value = '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->';
+		$output      = do_blocks( '<!-- wp:column {"metadata":{"bindings":{"innerBlocks":{"source":"' . self::SOURCE . '"}}}} --><div class="wp-block-column"><!-- wp:paragraph --><p>Default</p><!-- /wp:paragraph --></div><!-- /wp:column -->' );
+		$this->assertStringContainsString( '>One</p></div>', $output );
+		$this->assertStringNotContainsString( 'Default', $output );
 	}
 
 	/**
