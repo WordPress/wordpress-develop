@@ -4954,7 +4954,7 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 			$postarr['post_content'] = wp_preserve_unchanged_blocks(
 				$postarr['post_content'],
 				$unsanitized_postarr['post_content'],
-				$trusted_post->post_content,
+				$trusted_post,
 				$post_id
 			);
 		}

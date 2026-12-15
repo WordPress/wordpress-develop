@@ -478,6 +478,48 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<script>', $saved, 'The stored markup should be filtered.' );
 	}
 
+	/**
+	 * Callbacks that a plugin or theme adds to the save filters must see every block.
+	 * So nothing is kept, and they run once on the whole content.
+	 *
+	 * @dataProvider data_should_run_other_save_callbacks_on_whole_content
+	 *
+	 * @param string $hook_name Filter hook.
+	 * @param int    $priority  Priority of the callback.
+	 */
+	public function test_should_run_other_save_callbacks_on_whole_content( $hook_name, $priority ) {
+		$label   = '<!-- wp:paragraph --><p>Old label</p><!-- /wp:paragraph -->';
+		$post_id = $this->create_trusted_post( $label . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH );
+		$calls   = 0;
+		add_filter(
+			$hook_name,
+			static function ( $content ) use ( &$calls ) {
+				++$calls;
+				return str_replace( 'Old label', 'Current label', $content );
+			},
+			$priority
+		);
+
+		$saved = $this->update_as( 'author', $post_id, array( 'post_content' => $label . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ) );
+
+		$this->assertStringContainsString( 'Current label', $saved, 'The callback should change the unchanged block.' );
+		$this->assertStringNotContainsString( '<script>', $saved, 'Nothing should be kept.' );
+		$this->assertSame( 2, $calls, 'The callback should run once for the post and once for its revision.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_run_other_save_callbacks_on_whole_content() {
+		return array(
+			'before KSES'      => array( 'content_save_pre', 9 ),
+			'after KSES'       => array( 'content_save_pre', 11 ),
+			'pre_post_content' => array( 'pre_post_content', 10 ),
+		);
+	}
+
 	public function test_should_filter_new_post() {
 		$this->act_as( 'author' );
 
@@ -705,7 +747,7 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	/**
 	 * Block delimiters are not in the page that browsers get. So a block must not
 	 * come right after a lone `<`, which could turn the start of the block into a tag.
-	 * The save filters escape a lone `<`, but another filter could leave it.
+	 * The save filters escape a lone `<`, and nothing is kept with a filter that leaves it.
 	 */
 	public function test_should_filter_block_right_after_a_lone_less_than_sign() {
 		$block = '<!-- wp:html -->script>console.log("approved")</script><!-- /wp:html -->';
@@ -724,16 +766,15 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Filters could change the blocks around a kept block, so that it ends up
+	 * KSES filters could change the blocks around a kept block, so that it ends up
 	 * inside another block. The other block could then change how it renders.
 	 */
 	public function test_should_filter_block_that_ends_up_inside_another_block() {
 		add_filter(
-			'content_save_pre',
+			'pre_kses',
 			static function ( $content ) {
 				return preg_replace( '#<!-- /wp:group -->(<!-- wp:wp-unchanged-[^>]+-->)<!-- wp:group -->#', '$1', $content );
-			},
-			11
+			}
 		);
 
 		$box   = '<!-- wp:group --> <!-- /wp:group -->';
@@ -994,18 +1035,49 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Another filter could copy the placeholder. The block must not be put back then.
+	 * A KSES filter could copy the placeholder. The block must not be put back then.
 	 */
 	public function test_should_filter_unchanged_block_when_placeholder_comes_through_twice() {
 		add_filter(
-			'content_save_pre',
+			'pre_kses',
 			static function ( $content ) {
 				return preg_replace( '#<!-- wp:wp-unchanged-[^>]+-->#', '$0$0', $content );
-			},
-			11
+			}
 		);
 
 		$this->assertStringNotContainsString( '<script>', $this->save_over( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ) );
+	}
+
+	/**
+	 * A KSES filter could remove or change the placeholder. The block must not be lost then.
+	 *
+	 * @dataProvider data_should_filter_unchanged_block_when_placeholder_is_lost
+	 *
+	 * @param string $replacement Replacement for the placeholder.
+	 */
+	public function test_should_filter_unchanged_block_when_placeholder_is_lost( $replacement ) {
+		add_filter(
+			'pre_kses',
+			static function ( $content ) use ( $replacement ) {
+				return preg_replace( '#(<!-- wp:wp-unchanged-[^>]+/b)0 /-->#', $replacement, $content );
+			}
+		);
+
+		$saved = $this->save_over( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED );
+
+		$this->assertSame( '<!-- wp:html --><!-- /wp:html -->' . "\n\n" . self::PARAGRAPH_EDITED, $saved );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_filter_unchanged_block_when_placeholder_is_lost() {
+		return array(
+			'removed'             => array( '' ),
+			'with another number' => array( '${1}7 /-->' ),
+		);
 	}
 
 	/**
@@ -1054,8 +1126,8 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * KSES escapes the placeholder inside attribute values, but another filter
-	 * could leave it there. The block must not be put back in that case.
+	 * KSES escapes the placeholder inside attribute values, and nothing is kept
+	 * with a filter that leaves it there.
 	 */
 	public function test_should_filter_unchanged_block_when_placeholder_is_not_a_comment() {
 		$text_block = '<!-- wp:paragraph --><p>x" onmouseover="alert(1)</p><!-- /wp:paragraph -->';
@@ -1154,6 +1226,29 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$autosave = wp_get_post_autosave( $post_id, self::$users['author'] );
 		$this->assertInstanceOf( WP_Post::class, $autosave, 'An autosave should be saved.' );
 		$this->assertSame( $updated, $autosave->post_content, 'The unchanged blocks should be kept.' );
+	}
+
+	/**
+	 * The filter gets the ID of the post that the autosave belongs to.
+	 *
+	 * @group restapi
+	 */
+	public function test_should_pass_id_of_post_to_filter_for_autosave() {
+		$post_id = $this->create_trusted_post( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH );
+		$ids     = array();
+		add_filter(
+			'wp_should_preserve_unchanged_blocks',
+			static function ( $preserve, $id ) use ( &$ids ) {
+				$ids[] = $id;
+				return $preserve;
+			},
+			10,
+			2
+		);
+
+		$this->rest_request_as_author( 'POST', "/wp/v2/posts/{$post_id}/autosaves", array( 'content' => self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ) );
+
+		$this->assertSame( array( $post_id ), array_unique( $ids ) );
 	}
 
 	public function test_should_keep_unchanged_blocks_in_revision() {

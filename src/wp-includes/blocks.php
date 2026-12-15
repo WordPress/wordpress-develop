@@ -2520,6 +2520,11 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  * - Blocks with square brackets in their text are not kept, and nothing is kept
  *   when either post has shortcodes, the More tag, or page breaks. Those change
  *   the content as text when it renders, also across blocks.
+ * - Nothing is kept when a plugin or theme adds its own callback to the save
+ *   filters of the content. Such a callback must see every block, so it runs
+ *   once on the whole content, as before.
+ * - Nothing is kept when `DISALLOW_UNFILTERED_HTML` is set, unless a filter
+ *   turns it on. Markup that was added before is then filtered on the next save.
  *
  * When anything does not go as expected, the content filtered the usual way
  * is returned.
@@ -2527,14 +2532,15 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  * @since 7.3.0
  * @access private
  *
- * @param string   $filtered_content Post content after the save filters ran. Slashed.
- * @param string   $raw_content      Post content as submitted, before the save filters ran. Slashed.
- * @param string   $trusted_content  Post content that was already accepted, usually the stored post. Unslashed.
- * @param int      $post_id          Post ID, passed to the save filters.
+ * @param string  $filtered_content Post content after the save filters ran. Slashed.
+ * @param string  $raw_content      Post content as submitted, before the save filters ran. Slashed.
+ * @param WP_Post $trusted_post     Post whose content was already accepted. For a revision or
+ *                                  an autosave, the post it belongs to.
+ * @param int     $post_id          ID of the post being saved, passed to the save filters.
  * @return string Post content with unchanged blocks kept. Slashed.
  */
-function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted_content, $post_id ) {
-	global $shortcode_tags;
+function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted_post, $post_id ) {
+	global $shortcode_tags, $wp_filter;
 
 	// Only content filters that remove markup for less trusted users need this.
 	if (
@@ -2544,6 +2550,26 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		return $filtered_content;
 	}
 
+	/*
+	 * Other callbacks must see every block, so nothing is kept when a plugin or theme
+	 * adds one. Then all callbacks ran once on the whole content, as before.
+	 */
+	$core_callbacks = array( 'balanceTags', 'convert_invalid_entities', 'wp_filter_global_styles_post', 'wp_filter_post_kses', 'wp_strip_custom_css_from_blocks' );
+	foreach ( array( 'pre_post_content', 'content_save_pre' ) as $hook_name ) {
+		foreach ( isset( $wp_filter[ $hook_name ] ) ? $wp_filter[ $hook_name ]->callbacks : array() as $callbacks ) {
+			foreach ( $callbacks as $callback ) {
+				if ( ! in_array( $callback['function'], $core_callbacks, true ) ) {
+					return $filtered_content;
+				}
+			}
+		}
+	}
+
+	if ( ! $trusted_post instanceof WP_Post ) {
+		return $filtered_content;
+	}
+
+	$trusted_content = $trusted_post->post_content;
 	if ( ! is_string( $raw_content ) || ! is_string( $filtered_content ) || ! is_string( $trusted_content ) ) {
 		return $filtered_content;
 	}
@@ -2553,19 +2579,23 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		return $filtered_content;
 	}
 
+	$preserve = ! ( defined( 'DISALLOW_UNFILTERED_HTML' ) && DISALLOW_UNFILTERED_HTML );
+
 	/**
 	 * Filters whether to keep blocks that a save did not change.
 	 *
-	 * Return false to filter the whole post content again on every save. For
-	 * example, a site that defines `DISALLOW_UNFILTERED_HTML` can use this, so
-	 * that markup added before that is removed the next time a post is saved.
+	 * Return false to filter the whole post content again on every save. With
+	 * `DISALLOW_UNFILTERED_HTML`, nothing is kept by default, so that markup added
+	 * before it was set is filtered the next time a post is saved.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param bool $preserve Whether to keep blocks that the save did not change. Default true.
-	 * @param int  $post_id  ID of the post being saved, or 0 for a new revision.
+	 * @param bool $preserve Whether to keep blocks that the save did not change. Default true,
+	 *                       or false when `DISALLOW_UNFILTERED_HTML` is set.
+	 * @param int  $post_id  ID of the post whose content was already accepted. For a revision
+	 *                       or an autosave, the post it belongs to.
 	 */
-	if ( ! apply_filters( 'wp_should_preserve_unchanged_blocks', true, $post_id ) ) {
+	if ( ! apply_filters( 'wp_should_preserve_unchanged_blocks', $preserve, $trusted_post->ID ) ) {
 		return $filtered_content;
 	}
 
@@ -2766,20 +2796,22 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	$filtered_template = wp_unslash( sanitize_post_field( 'post_content', wp_slash( $template ), $post_id, 'db' ) );
 
 	// Put the kept blocks back. Each placeholder must come through exactly once.
+	preg_match_all( '#' . preg_quote( "<!-- wp:wp-unchanged-{$nonce}/b", '#' ) . '[0-9]++ /-->#', $filtered_template, $found, PREG_OFFSET_CAPTURE );
 	$positions = array();
-	foreach ( $kept as $placeholder => $markup ) {
-		$at = strpos( $filtered_template, $placeholder );
-		if ( false === $at || false !== strpos( $filtered_template, $placeholder, $at + 1 ) ) {
+	foreach ( $found[0] as list( $placeholder, $at ) ) {
+		if ( ! isset( $kept[ $placeholder ] ) || isset( $positions[ $placeholder ] ) ) {
 			return $filtered_content;
 		}
-		$positions[ $at ] = $placeholder;
+		$positions[ $placeholder ] = $at;
 	}
-	ksort( $positions );
+	if ( count( $positions ) !== count( $kept ) ) {
+		return $filtered_content;
+	}
 
 	$content = '';
 	$ranges  = array();
 	$was_at  = 0;
-	foreach ( $positions as $at => $placeholder ) {
+	foreach ( $positions as $placeholder => $at ) {
 		$content .= substr( $filtered_template, $was_at, $at - $was_at );
 		$ranges[] = array( strlen( $content ), strlen( $content ) + strlen( $kept[ $placeholder ] ) );
 		$content .= $kept[ $placeholder ];
