@@ -17,15 +17,12 @@
  * @since 7.3.0
  * @access private
  *
- * @param mixed $value The value of the source.
+ * @param string $value The value of the source.
  * @return bool Whether the value supplies inner blocks.
  */
 function _block_bindings_is_inner_blocks_value( $value ) {
 	if ( '' === $value ) {
 		return true;
-	}
-	if ( ! is_string( $value ) ) {
-		return false;
 	}
 
 	$processor = new WP_Block_Processor( $value );
@@ -230,11 +227,12 @@ function _block_bindings_replace_inner_blocks( $value, $source_name, $source_arg
 	}
 
 	$own_binding_source = $block_instance->parsed_block['attrs']['metadata']['bindings']['innerBlocks']['source'] ?? null;
-	if ( $own_binding_source !== $source_name || ! _block_bindings_is_inner_blocks_value( $value ) ) {
+	$source             = get_block_bindings_source( $source_name );
+	if ( null === $source || $own_binding_source !== $source_name || ! is_string( $value ) || ! _block_bindings_is_inner_blocks_value( $value ) ) {
 		return null;
 	}
 
-	$context     = array_intersect_key( $block_instance->context, array_flip( (array) get_block_bindings_source( $source_name )->uses_context ) );
+	$context     = array_intersect_key( $block_instance->context, array_flip( (array) $source->uses_context ) );
 	$source_call = array( $source_name, $source_args, $context, $block_instance->name, $block_instance->attributes );
 	wp_recursive_ksort( $source_call );
 	foreach ( (array) $wp_block_bindings_rendering_inner_blocks as $rendering ) {

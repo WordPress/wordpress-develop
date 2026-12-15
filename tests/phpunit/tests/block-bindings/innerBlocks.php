@@ -299,6 +299,17 @@ class Tests_Block_Bindings_InnerBlocks extends WP_UnitTestCase {
 	/**
 	 * @ticket 66415
 	 */
+	public function test_value_of_a_source_that_is_not_registered_is_skipped() {
+		$block = new WP_Block( parse_blocks( '<!-- wp:group {"metadata":{"bindings":{"innerBlocks":{"source":"test/not-registered"}}}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Default</p><!-- /wp:paragraph --></div><!-- /wp:group -->' )[0] );
+		$value = apply_filters( 'block_bindings_source_value', '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->', 'test/not-registered', array(), $block, 'innerBlocks' );
+
+		$this->assertNull( $value );
+		$this->assertStringContainsString( '>Default</p>', $block->render() );
+	}
+
+	/**
+	 * @ticket 66415
+	 */
 	public function test_default_pattern_overrides_binding_does_not_bind_inner_blocks() {
 		$markup  = '<!-- wp:group {"metadata":{"name":"Free","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Default</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
 		$context = array( 'pattern/overrides' => array( 'Free' => array( 'innerBlocks' => '<!-- wp:paragraph --><p>Override</p><!-- /wp:paragraph -->' ) ) );
