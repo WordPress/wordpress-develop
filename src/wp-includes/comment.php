@@ -2657,13 +2657,8 @@ function wp_new_comment( $commentdata, $wp_error = false ) {
 			}
 
 			// Keep the raw characters for filters when their encoded form fits the column.
-			$column = $wpdb->get_col_length( $wpdb->comments, $field );
-			if ( ! is_array( $column ) ) {
-				continue;
-			}
-
-			$length = mb_strlen( $html_encoded_for_storage[ $field ], 'byte' === $column['type'] ? '8bit' : 'UTF-8' );
-			if ( $length <= $column['length'] ) {
+			$stripped = $wpdb->strip_invalid_text_for_column( $wpdb->comments, $field, $html_encoded_for_storage[ $field ] );
+			if ( is_wp_error( $stripped ) || $stripped === $html_encoded_for_storage[ $field ] ) {
 				continue;
 			}
 
