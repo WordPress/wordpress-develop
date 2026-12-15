@@ -320,6 +320,7 @@ final class WP_Abilities_Media {
 			$query_args['author'] = $author_id;
 		}
 
+		// The schema already bounds `page` and `per_page`; the fallbacks below only matter when input validation is skipped.
 		$pagination       = rest_sanitize_object( $input['pagination'] ?? null );
 		$lists_items      = isset( $query_args['post__in'] ) || isset( $query_args['post_name__in'] );
 		$default_per_page = $lists_items ? self::MAX_PER_PAGE : self::DEFAULT_PER_PAGE;
