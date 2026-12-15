@@ -2251,16 +2251,18 @@ function wp_get_top_level_blocks( $document ) {
 /**
  * Finds which places in a document are in plain HTML, outside of any element.
  *
- * Plain HTML is not inside TEMPLATE or NOSCRIPT, where browsers run nothing,
- * not inside SVG or MathML, where the same markup means something else, and
- * not inside SELECT, which drops most markup.
+ * Plain HTML is not inside TEMPLATE, where browsers run nothing, not inside
+ * SVG or MathML, where the same markup means something else, and not inside
+ * SELECT, which drops most markup. The HTML Processor builds the tree the way
+ * browsers do, and the open elements at each place come from it.
  *
  * Each place also gets the number of SVG and MATH tags before it. Markup
  * between two places with the same number has none of these tags.
  *
  * A place is outside of any element when no element is open there and no
  * FORM is open either. A FORM can stay open after its element is closed, and
- * then buttons and fields after it still belong to it. It is not known which
+ * then buttons and fields after it still belong to it. The HTML API doesn't
+ * say which FORM is open, so this follows the FORM tags. It is not known which
  * FORM is open after a FORM tag that comes after a TEMPLATE, SVG, or MATH tag,
  * because inside these elements it doesn't open or close a form the usual way.
  * A place right after a `<` is not outside of any element either, because the
@@ -2277,7 +2279,7 @@ function wp_get_top_level_blocks( $document ) {
  * @return array[]|null Offsets in plain HTML as keys. Each value has the number of SVG
  *                      and MATH tags before the offset, whether the offset is outside of
  *                      any element, and the open elements and FORM. Null when the HTML
- *                      can't be parsed.
+ *                      has NOSCRIPT or can't be parsed.
  */
 function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	$offsets = array_values( array_unique( $offsets ) );
@@ -2292,141 +2294,66 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	}
 	$marked .= substr( $document, $was_at );
 
-	$prefix       = "{$nonce}:";
-	$plain        = array();
-	$context_tags = 0;
-	$needs_tree   = false;
-	$in_noscript  = false;
-	$noscripts    = 0;
-	$closers      = 0;
-	$in_form      = false;
+	$prefix = "{$nonce}:";
 
 	/*
-	 * The open elements, and how many of each tag are open. This follows the markup
-	 * only while each closer closes the element opened last, and no tag closes an
-	 * element on its own or is ignored. The lists below have the tags that can do that.
-	 * Then the open elements are the same as in browsers. Otherwise the tree is built.
+	 * The HTML API doesn't say which FORM is open, so this follows the FORM tags in
+	 * the order they come. Like browsers, a FORM opener sets the open form, or is
+	 * ignored when one is already open, and a FORM closer clears it.
+	 *
+	 * Browsers run scripts, so they read NOSCRIPT as text up to its first closer.
+	 * The HTML Processor reads markup inside NOSCRIPT instead. Both get the same
+	 * tree when NOSCRIPT has only IMG or IFRAME tags, like tracking snippets do.
+	 * Otherwise this returns null.
 	 */
-	$stack       = array();
-	$open_tags   = array();
-	$builds_tree = array_flip( array( 'BODY', 'CAPTION', 'COL', 'COLGROUP', 'FRAME', 'FRAMESET', 'HEAD', 'HTML', 'IMAGE', 'NOBR', 'OPTGROUP', 'OPTION', 'RB', 'RP', 'RT', 'RTC', 'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TR' ) );
-	$closes_p    = array_flip( array( 'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'CENTER', 'DD', 'DETAILS', 'DIALOG', 'DIR', 'DIV', 'DL', 'DT', 'FIELDSET', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER', 'HGROUP', 'HR', 'LI', 'LISTING', 'MAIN', 'MENU', 'NAV', 'OL', 'P', 'PRE', 'SEARCH', 'SECTION', 'SUMMARY', 'UL', 'XMP' ) );
-	$headings    = array_flip( array( 'H1', 'H2', 'H3', 'H4', 'H5', 'H6' ) );
-	$lists       = array_flip( array( 'MENU', 'OL', 'UL' ) );
-
-	// The Tag Processor reads these elements as one token, with their text.
-	$atomic = array_flip( array( 'IFRAME', 'NOEMBED', 'NOFRAMES', 'SCRIPT', 'STYLE', 'TEXTAREA', 'TITLE', 'XMP' ) );
-
-	/*
-	 * The HTML Processor reads markup inside NOSCRIPT, and most tags there can close
-	 * elements around it. Only these tags, often in a NOSCRIPT, leave the tree as is.
-	 */
-	$noscript_tags   = array_flip( array( 'IFRAME', 'IMG' ) );
-	$noscript_markup = false;
-
-	// Whether there was a TEMPLATE, SVG, or MATH tag. A closer could also close another of them.
+	$forms         = array();
+	$context_tags  = 0;
+	$in_form       = false;
 	$seen_not_html = false;
-
-	/*
-	 * Browsers run scripts, so they read NOSCRIPT as text up to its first closer. The
-	 * HTML Processor reads markup inside NOSCRIPT instead. So the Tag Processor reads
-	 * the markup first, and leaves out everything until the NOSCRIPT closer.
-	 */
-	$processor = new WP_HTML_Tag_Processor( $marked );
+	$in_noscript   = false;
+	$noscripts     = 0;
+	$closers       = 0;
+	$processor     = new WP_HTML_Tag_Processor( $marked );
 	while ( $processor->next_token() ) {
 		$type = $processor->get_token_type();
 		if ( '#tag' === $type ) {
-			$tag             = $processor->get_tag();
-			$is_closer       = $processor->is_tag_closer();
-			$was_in_noscript = $in_noscript;
-			$form_before     = $in_form;
-			switch ( $tag ) {
-				case 'SVG':
-				case 'MATH':
-				case 'TEMPLATE':
-					$needs_tree    = true;
-					$seen_not_html = true;
-					if ( 'TEMPLATE' !== $tag ) {
-						++$context_tags;
-					}
-					break;
-
-				/*
-				 * Like browsers, a FORM opener sets the open form, or is ignored when one is
-				 * already open, and a FORM closer clears it. Inside NOSCRIPT, it is text.
-				 */
-				case 'FORM':
-					if ( $in_noscript ) {
-						break;
-					}
-
-					if ( $seen_not_html ) {
-						$in_form = null;
-					} elseif ( $is_closer ) {
-						$in_form = false;
-					} elseif ( false === $in_form ) {
-						$in_form = true;
-					}
-					break;
-
-				case 'SELECT':
-				case 'PLAINTEXT':
-					$needs_tree = true;
-					break;
-
-				case 'NOSCRIPT':
-					$in_noscript = ! $is_closer;
-					if ( $in_noscript ) {
-						++$noscripts;
-					} else {
-						++$closers;
-					}
-					break;
-			}
-
-			// Inside NOSCRIPT, tags other than its closer are text for browsers.
-			if ( $was_in_noscript && ( 'NOSCRIPT' !== $tag || ! $is_closer ) ) {
-				$noscript_markup = $noscript_markup || ! isset( $noscript_tags[ $tag ] );
-				continue;
-			}
-
-			if ( $needs_tree ) {
-				continue;
-			}
-
-			$top = end( $stack );
-			if ( $is_closer ) {
-				if ( $top !== $tag ) {
-					$needs_tree = true;
-				} else {
-					array_pop( $stack );
-					--$open_tags[ $tag ];
+			$tag       = $processor->get_tag();
+			$is_closer = $processor->is_tag_closer();
+			if ( $in_noscript ) {
+				if ( 'NOSCRIPT' === $tag && $is_closer ) {
+					$in_noscript = false;
+					++$closers;
+				} elseif ( 'IMG' !== $tag && 'IFRAME' !== $tag ) {
+					return null;
 				}
-			} elseif (
-				isset( $builds_tree[ $tag ] ) ||
-				( isset( $closes_p[ $tag ] ) && ! empty( $open_tags['P'] ) ) ||
-				( isset( $headings[ $tag ] ) && false !== $top && isset( $headings[ $top ] ) ) ||
-				( 'LI' === $tag && ( false === $top || ! isset( $lists[ $top ] ) ) ) ||
-				( ( 'DD' === $tag || 'DT' === $tag ) && ( false === $top || 'DL' !== $top ) ) ||
-				( ( 'A' === $tag || 'BUTTON' === $tag ) && ! empty( $open_tags[ $tag ] ) ) ||
-				( 'FORM' === $tag && false !== $form_before )
-			) {
-				$needs_tree = true;
-			} elseif ( ! WP_HTML_Processor::is_void( $tag ) && ! isset( $atomic[ $tag ] ) ) {
-				$stack[]           = $tag;
-				$open_tags[ $tag ] = ( $open_tags[ $tag ] ?? 0 ) + 1;
+			} elseif ( 'NOSCRIPT' === $tag && ! $is_closer ) {
+				$in_noscript = true;
+				++$noscripts;
+			} elseif ( 'SVG' === $tag || 'MATH' === $tag || 'TEMPLATE' === $tag ) {
+				$seen_not_html = true;
+				if ( 'TEMPLATE' !== $tag ) {
+					++$context_tags;
+				}
+			} elseif ( 'FORM' === $tag ) {
+				// Inside TEMPLATE, SVG, or MATH, a FORM tag doesn't open or close a form the usual way.
+				if ( $seen_not_html ) {
+					$in_form = null;
+				} elseif ( $is_closer ) {
+					$in_form = false;
+				} elseif ( false === $in_form ) {
+					$in_form = true;
+				}
 			}
-		} elseif ( '#comment' === $type && ! $in_noscript && str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
+		} elseif ( '#comment' === $type && str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
 			$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
 			if ( isset( $offsets[ $index ] ) ) {
-				// The open FORM and the byte before the place are the same in the tree, so it uses them too.
 				$offset           = $offsets[ $index ];
-				$plain[ $offset ] = array( $context_tags, false === $in_form && ( 0 === $offset || '<' !== $document[ $offset - 1 ] ), $stack, $in_form );
+				$forms[ $offset ] = array( $context_tags, $in_form, 0 === $offset || '<' !== $document[ $offset - 1 ] );
 			}
 		}
 	}
 
-	// A NOSCRIPT closer hidden in an attribute or a comment ends NOSCRIPT earlier in browsers.
+	// A NOSCRIPT closer hidden in an attribute, a comment, or an IFRAME ends NOSCRIPT earlier in browsers.
 	if ( $noscripts > 0 && preg_match_all( '#</noscript[\t\n\f\r />]#i', $marked ) !== $closers ) {
 		return null;
 	}
@@ -2436,20 +2363,6 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 		return null === $in_form ? null : implode( ' ', $elements ) . ( $in_form ? ' +FORM' : '' );
 	};
 
-	if ( ! $needs_tree ) {
-		$outside = array();
-		foreach ( $plain as $offset => list( $count, $clear, $stack, $in_form ) ) {
-			$outside[ $offset ] = array( $count, $clear && empty( $stack ), $describe( $stack, $in_form ) );
-		}
-
-		return $outside;
-	}
-
-	// The tree would have other elements open after the NOSCRIPT than browsers do.
-	if ( $noscript_markup ) {
-		return null;
-	}
-
 	$processor = WP_HTML_Processor::create_fragment( $marked );
 	if ( ! $processor ) {
 		return null;
@@ -2457,6 +2370,11 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 
 	$in_tree = array();
 	while ( $processor->next_token() ) {
+		// Each NOSCRIPT must be one that the tags above were checked for.
+		if ( 'NOSCRIPT' === $processor->get_tag() && ! $processor->is_tag_closer() && --$noscripts < 0 ) {
+			return null;
+		}
+
 		if ( '#comment' !== $processor->get_token_type() || ! str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
 			continue;
 		}
@@ -2467,11 +2385,11 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 		 * so also not inside an element like TEMPLATE, SVG, or SELECT.
 		 */
 		$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
-		if ( isset( $offsets[ $index ], $plain[ $offsets[ $index ] ] ) ) {
-			list( $count, $clear, , $in_form ) = $plain[ $offsets[ $index ] ];
+		if ( isset( $offsets[ $index ], $forms[ $offsets[ $index ] ] ) ) {
+			list( $count, $in_form, $not_after_less_than ) = $forms[ $offsets[ $index ] ];
 
 			$crumbs                        = array_slice( $processor->get_breadcrumbs(), 2, -1 );
-			$in_tree[ $offsets[ $index ] ] = array( $count, $clear && empty( $crumbs ), $describe( $crumbs, $in_form ) );
+			$in_tree[ $offsets[ $index ] ] = array( $count, false === $in_form && $not_after_less_than && empty( $crumbs ), $describe( $crumbs, $in_form ) );
 		}
 	}
 
@@ -2517,14 +2435,16 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  *   with no FORM open. So no markup around it can change what it does.
  * - Blocks with SVG or MathML are not kept, nor blocks with attributes that
  *   point to another element by its ID, like `for` or `form`.
- * - Blocks with square brackets in their text are not kept, and nothing is kept
- *   when either post has shortcodes, the More tag, or page breaks. Those change
- *   the content as text when it renders, also across blocks.
- * - Nothing is kept when a plugin or theme adds its own callback to the save
- *   filters of the content. Such a callback must see every block, so it runs
- *   once on the whole content, as before.
+ * - Nothing is kept when either post has a square bracket, the More tag, a
+ *   page break, or a BASE element. These change other blocks when the page
+ *   renders. Square brackets in block attributes don't count.
  * - Nothing is kept when `DISALLOW_UNFILTERED_HTML` is set, unless a filter
  *   turns it on. Markup that was added before is then filtered on the next save.
+ *
+ * A kept block is put back exactly as stored. It went through the save filters
+ * when it was stored, with the trust of the user who saved it. So save filters
+ * on later saves, from core, plugins, or themes, don't change it. They still
+ * run on everything else.
  *
  * When anything does not go as expected, the content filtered the usual way
  * is returned.
@@ -2540,29 +2460,12 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  * @return string Post content with unchanged blocks kept. Slashed.
  */
 function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted_post, $post_id ) {
-	global $shortcode_tags, $wp_filter;
-
 	// Only content filters that remove markup for less trusted users need this.
 	if (
 		! has_filter( 'content_save_pre', 'wp_filter_post_kses' ) &&
 		! has_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks' )
 	) {
 		return $filtered_content;
-	}
-
-	/*
-	 * Other callbacks must see every block, so nothing is kept when a plugin or theme
-	 * adds one. Then all callbacks ran once on the whole content, as before.
-	 */
-	$core_callbacks = array( 'balanceTags', 'convert_invalid_entities', 'wp_filter_global_styles_post', 'wp_filter_post_kses', 'wp_strip_custom_css_from_blocks' );
-	foreach ( array( 'pre_post_content', 'content_save_pre' ) as $hook_name ) {
-		foreach ( isset( $wp_filter[ $hook_name ] ) ? $wp_filter[ $hook_name ]->callbacks : array() as $callbacks ) {
-			foreach ( $callbacks as $callback ) {
-				if ( ! in_array( $callback['function'], $core_callbacks, true ) ) {
-					return $filtered_content;
-				}
-			}
-		}
 	}
 
 	if ( ! $trusted_post instanceof WP_Post ) {
@@ -2600,22 +2503,20 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	}
 
 	/*
-	 * Shortcodes, the More tag, and page breaks change the content as text when it
-	 * renders, without regard to blocks and HTML. So they could change a kept block,
-	 * or hide it in the stored post.
+	 * Some markup changes other blocks when the page renders. Shortcodes, the More tag,
+	 * and page breaks change the content as text, without regard to blocks and HTML.
+	 * A shortcode can have any name, because a plugin can add one only when the page
+	 * renders, and block delimiters or a hidden block can split it. So any square
+	 * bracket counts. The first BASE element sets the base URL for every link and
+	 * script on the page. This checks the HTML without block delimiters.
 	 */
-	$changes_as_text = static function ( $text ) use ( $shortcode_tags ) {
-		if ( str_contains( $text, '<!--more' ) || str_contains( $text, '<!--nextpage-->' ) ) {
-			return true;
-		}
-
-		// The same check that do_shortcode() makes before it looks for shortcodes.
-		if ( str_contains( $text, '[' ) && ! empty( $shortcode_tags ) && is_array( $shortcode_tags ) ) {
-			preg_match_all( '@\[([^<>&/\[\]\x00-\x20=]++)@', $text, $names );
-			return (bool) array_intersect( array_keys( $shortcode_tags ), $names[1] );
-		}
-
-		return false;
+	$changes_other_blocks = static function ( $html ) {
+		return (
+			false !== strpbrk( $html, '[]' ) ||
+			str_contains( $html, '<!--more' ) ||
+			str_contains( $html, '<!--nextpage-->' ) ||
+			1 === preg_match( '#<base[\t\n\f\r />]#i', $html )
+		);
 	};
 
 	/*
@@ -2675,13 +2576,13 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		return false;
 	};
 
-	if ( $changes_as_text( $trusted_content ) || $has_other_blocks( $trusted_content ) ) {
+	if ( $has_other_blocks( $trusted_content ) ) {
 		return $filtered_content;
 	}
 
 	$trusted   = wp_get_top_level_blocks( $trusted_content );
 	$submitted = wp_get_top_level_blocks( $raw );
-	if ( null === $trusted || null === $submitted ) {
+	if ( null === $trusted || null === $submitted || $changes_other_blocks( $trusted['html'] ) ) {
 		return $filtered_content;
 	}
 
@@ -2743,13 +2644,6 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		}
 
 		$html = substr( $trusted['html'], $block['html_start'], $block['html_end'] - $block['html_start'] );
-
-		// A shortcode could start or end at a square bracket in the text, but not inside tags or comments.
-		foreach ( wp_html_split( $html ) as $text ) {
-			if ( '<' !== substr( $text, 0, 1 ) && false !== strpbrk( $text, '[]' ) ) {
-				continue 2;
-			}
-		}
 
 		$processor = new WP_HTML_Tag_Processor( $html );
 		while ( $processor->next_tag() ) {
@@ -2819,13 +2713,13 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	}
 	$content .= substr( $filtered_template, $was_at );
 
-	if ( $changes_as_text( $content ) || $has_other_blocks( $content ) ) {
+	if ( $has_other_blocks( $content ) ) {
 		return $filtered_content;
 	}
 
 	// The saved content must be made of blocks too, and each kept block must be a top-level block there.
 	$saved = wp_get_top_level_blocks( $content );
-	if ( null === $saved ) {
+	if ( null === $saved || $changes_other_blocks( $saved['html'] ) ) {
 		return $filtered_content;
 	}
 

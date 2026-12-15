@@ -222,7 +222,7 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$form   = '<!-- wp:group --><form action="https://example.com/subscribe" class="wp-block-group"><!-- wp:html --><input type="email" name="email"><!-- /wp:html -->' . self::PARAGRAPH . '</form><!-- /wp:group -->';
 		$group  = '<!-- wp:group --><div class="wp-block-group">' . self::HTML_BLOCK . '</div><!-- /wp:group -->';
 		$table  = '<!-- wp:html --><table><tr><td>Cell</td></tr></table><!-- /wp:html -->';
-		$links  = '<!-- wp:html --><div data-config="[1, 2]"></div><!--[if IE]><p>Old browser</p><![endif]--><script>console.log("approved");</script><!-- /wp:html -->';
+		$hooked = '<!-- wp:paragraph {"metadata":{"ignoredHookedBlocks":["acme/note"]}} --><p>Hello</p><!-- /wp:paragraph -->';
 
 		// Every block type that can be in a post where blocks are kept.
 		$allowed = implode(
@@ -256,11 +256,10 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'content saved again without changes (#13894)' => array( $embed, $embed ),
 			'whole block with a FORM around its inner blocks' => array( $form . "\n\n" . self::PARAGRAPH, $form . "\n\n" . self::PARAGRAPH_EDITED ),
 			'block at the top level when a Group with the same block is deleted' => array( $group . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ),
-			'block with square brackets only in tags and comments' => array( $links . "\n\n" . self::PARAGRAPH, $links . "\n\n" . self::PARAGRAPH_EDITED ),
 			'block in a post with a TABLE'                 => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH . "\n\n" . $table, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED . "\n\n" . $table ),
 			'block in a post with every allowed block type' => array( $allowed . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, $allowed . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ),
 			'block without HTML'                           => array( '<!-- wp:spacer {"style":{"css":"color: red;"}} /-->' . "\n\n" . self::PARAGRAPH, '<!-- wp:spacer {"style":{"css":"color: red;"}} /-->' . "\n\n" . self::PARAGRAPH_EDITED ),
-			'square brackets that are not a shortcode'     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . '<!-- wp:paragraph --><p>See [1]</p><!-- /wp:paragraph -->' ),
+			'square brackets in block attributes'          => array( self::HTML_BLOCK . "\n\n" . $hooked, self::HTML_BLOCK . "\n\n" . str_replace( 'Hello', 'Hello there', $hooked ) ),
 		);
 	}
 
@@ -479,32 +478,31 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Callbacks that a plugin or theme adds to the save filters must see every block.
-	 * So nothing is kept, and they run once on the whole content.
+	 * A kept block is put back as stored. It went through the save filters when it
+	 * was stored, so callbacks that a plugin or theme adds don't change it on later
+	 * saves. They still change everything else.
 	 *
 	 * @dataProvider data_should_run_other_save_callbacks_on_whole_content
 	 *
 	 * @param string $hook_name Filter hook.
 	 * @param int    $priority  Priority of the callback.
 	 */
-	public function test_should_run_other_save_callbacks_on_whole_content( $hook_name, $priority ) {
+	public function test_should_keep_unchanged_blocks_as_stored_with_other_save_callbacks( $hook_name, $priority ) {
 		$label   = '<!-- wp:paragraph --><p>Old label</p><!-- /wp:paragraph -->';
 		$post_id = $this->create_trusted_post( $label . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH );
-		$calls   = 0;
 		add_filter(
 			$hook_name,
-			static function ( $content ) use ( &$calls ) {
-				++$calls;
-				return str_replace( 'Old label', 'Current label', $content );
+			static function ( $content ) {
+				return str_replace( array( 'Old label', 'Hello there' ), array( 'Current label', 'Hello again' ), $content );
 			},
 			$priority
 		);
 
 		$saved = $this->update_as( 'author', $post_id, array( 'post_content' => $label . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ) );
 
-		$this->assertStringContainsString( 'Current label', $saved, 'The callback should change the unchanged block.' );
-		$this->assertStringNotContainsString( '<script>', $saved, 'Nothing should be kept.' );
-		$this->assertSame( 2, $calls, 'The callback should run once for the post and once for its revision.' );
+		$this->assertStringContainsString( 'Old label', $saved, 'The unchanged block should be kept as stored.' );
+		$this->assertStringContainsString( '<script>', $saved, 'The unchanged block should be kept.' );
+		$this->assertStringContainsString( 'Hello again', $saved, 'The callback should change the edited block.' );
 	}
 
 	/**
@@ -602,6 +600,9 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			// Browsers end NOSCRIPT inside the attribute, so the TEXTAREA is real.
 			'after a NOSCRIPT closer in an attribute' => array( '<noscript><p title="</noscript><textarea>"></noscript>', '</textarea>' ),
 			'after a NOSCRIPT closer in an attribute, with the TEXTAREA left open' => array( '<noscript><p title="</noscript><textarea>"></noscript>', '' ),
+			'after a NOSCRIPT closer in an IMG'       => array( '<noscript><img alt="</noscript><textarea>"></noscript>', '</textarea>' ),
+			// Inside SVG, STYLE holds markup, and the B tag leaves SVG.
+			'after a NOSCRIPT closer in an attribute, after SVG STYLE' => array( '<svg><style><b><noscript><img alt="</noscript><textarea>"></noscript></b></style></svg>', '</textarea>' ),
 		);
 	}
 
@@ -819,7 +820,7 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 
 	/**
 	 * Shortcodes, the More tag, and page breaks change the content as text when it
-	 * renders, without regard to blocks and HTML. A square bracket in a kept block
+	 * renders, without regard to blocks and HTML. Any square bracket in either post
 	 * could be part of a shortcode.
 	 *
 	 * @dataProvider data_should_filter_blocks_that_text_changes_could_cut
@@ -843,17 +844,57 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$edited = static function ( $block ) {
 			return array( $block . "\n\n" . self::PARAGRAPH, $block . "\n\n" . self::PARAGRAPH_EDITED );
 		};
+		$html   = static function ( $text ) {
+			return "<!-- wp:html -->{$text}<!-- /wp:html -->";
+		};
+		$hidden = '<!-- wp:paragraph {"metadata":{"blockVisibility":false}} --><p>Hidden</p><!-- /wp:paragraph -->';
 
 		return array(
 			'block with an opening square bracket' => $edited( $script( 'var a = "[";' ) ),
 			'block with a closing square bracket'  => $edited( $script( 'var a = "]";' ) ),
+			'square brackets in tags and comments' => $edited( '<!-- wp:html --><div data-config="[1, 2]"></div><!--[if IE]><p>Old browser</p><![endif]--><script>console.log("approved");</script><!-- /wp:html -->' ),
 			'shortcode that the Author added'      => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:paragraph --><p>[gallery ids="</p><!-- /wp:paragraph -->' . "\n\n" . self::HTML_BLOCK ),
+			'square bracket that the Author added' => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . '<!-- wp:paragraph --><p>See [1]</p><!-- /wp:paragraph -->' ),
 			'More tag that the Author added'       => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:html --><!--more--><!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK ),
 			'page break that the Author added'     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:html --><!--nextpage--><!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK ),
 			// The gallery shortcode doesn't render what it encloses.
 			'shortcode that the Author removed'    => array( '<!-- wp:html -->[gallery]<!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK . "\n\n" . '<!-- wp:html -->[/gallery]<!-- /wp:html -->', self::HTML_BLOCK ),
+			'shortcode split by block delimiters'  => array( $html( '[gal' ) . $html( 'lery]' ) . "\n\n" . self::HTML_BLOCK . "\n\n" . $html( '[/gal' ) . $html( 'lery]' ), self::HTML_BLOCK ),
+			'shortcode split by a hidden block'    => array( $html( '[gal' ) . $hidden . $html( 'lery]' ) . "\n\n" . self::HTML_BLOCK . "\n\n" . $html( '[/gal' ) . $hidden . $html( 'lery]' ), self::HTML_BLOCK ),
+			'shortcode in a tag that was removed'  => array( $html( '<a href="#" title=[gallery]>Link</a>' ) . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
+			// A plugin can add a shortcode only when the page renders.
+			'shortcode that is not registered yet' => array( $html( '[acme_private]' ) . "\n\n" . self::HTML_BLOCK . "\n\n" . $html( '[/acme_private]' ), self::HTML_BLOCK ),
 			'More tag that the Author removed'     => array( '<!-- wp:html --><!--more--><!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
 			'page break that the Author removed'   => array( '<!-- wp:html --><!--nextpage--><!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
+		);
+	}
+
+	/**
+	 * The first BASE element sets the base URL for every link and script on the page.
+	 * When the Author removes or moves one, a kept script could load from another host.
+	 *
+	 * @dataProvider data_should_filter_blocks_in_post_with_base_element
+	 *
+	 * @param string $stored  Content saved by the trusted user.
+	 * @param string $updated Content saved by the Author.
+	 */
+	public function test_should_filter_blocks_in_post_with_base_element( $stored, $updated ) {
+		$this->assertStringNotContainsString( '<script', $this->save_over( $stored, $updated ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_filter_blocks_in_post_with_base_element() {
+		$first  = '<!-- wp:html --><BASE HREF="https://example.com/"><!-- /wp:html -->';
+		$second = '<!-- wp:html --><base href="https://example.org/"><!-- /wp:html -->';
+		$script = '<!-- wp:html --><script src="widget.js"></script><!-- /wp:html -->';
+
+		return array(
+			'BASE element that the Author removed' => array( $first . "\n\n" . $second . "\n\n" . $script . "\n\n" . self::PARAGRAPH, $second . "\n\n" . $script . "\n\n" . self::PARAGRAPH_EDITED ),
+			'BASE element that the Author moved'   => array( $script . "\n\n" . $first . "\n\n" . self::PARAGRAPH, $first . "\n\n" . $script . "\n\n" . self::PARAGRAPH_EDITED ),
 		);
 	}
 
@@ -1119,7 +1160,10 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'FORM that browsers ignore'                  => array( '<form action="/a"><form action="/b"></form>|', true ),
 			'FORM that stays open'                       => array( '<div><form action="/a"></div>|', false ),
 			'FORM closer after TEMPLATE and SVG closers' => array( '<div><form action="/a"><template></svg></form></template></div>|', false ),
-			'markup inside NOSCRIPT'                     => array( '<noscript><p></noscript>|', true ),
+			'image inside NOSCRIPT'                      => array( '<noscript><img src="pixel.gif" alt=""></noscript>|', true ),
+			'markup inside NOSCRIPT'                     => array( '<noscript><p></noscript>|', null ),
+			// The B element would open again around the next text.
+			'formatting element left in the list'        => array( '<p><b>A</p>|<p>B</p>', null ),
 			'TABLE'                                      => array( '<table><tr><td>Cell</td></tr></table>|', true ),
 			'inside a TABLE'                             => array( '<table><tr><td>|</td></tr></table>', false ),
 		);
