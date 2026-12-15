@@ -492,4 +492,110 @@ class Tests_Block_Template_Utils extends WP_UnitTestCase {
 		}
 		$this->assertTrue( $has_html_files, 'contains at least one html file' );
 	}
+
+	/**
+	 * Tests that attachment IDs are removed from Image and Cover blocks.
+	 *
+	 * @ticket TICKET
+	 *
+	 * @covers ::_remove_attachment_id_from_exported_block
+	 *
+	 * @dataProvider data_remove_attachment_id_from_exported_block
+	 *
+	 * @param string $content  Block markup.
+	 * @param string $expected Expected block markup.
+	 */
+	public function test_remove_attachment_id_from_exported_block( $content, $expected ) {
+		$this->assertSame(
+			$expected,
+			traverse_and_serialize_blocks( parse_blocks( $content ), '_remove_attachment_id_from_exported_block' )
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_remove_attachment_id_from_exported_block() {
+		return array(
+			'image block'                               => array(
+				'<!-- wp:image {"id":12,"sizeSlug":"large","linkDestination":"none"} --><figure class="wp-block-image size-large"><img src="https://example.org/image.jpg" alt="" class="wp-image-12"/></figure><!-- /wp:image -->',
+				'<!-- wp:image {"sizeSlug":"large","linkDestination":"none"} --><figure class="wp-block-image size-large"><img src="https://example.org/image.jpg" alt="" /></figure><!-- /wp:image -->',
+			),
+			'image block with another class on the img' => array(
+				'<!-- wp:image {"id":12} --><figure class="wp-block-image"><img src="https://example.org/image.jpg" alt="" class="wp-image-12 custom"/></figure><!-- /wp:image -->',
+				'<!-- wp:image --><figure class="wp-block-image"><img src="https://example.org/image.jpg" alt="" class="custom"/></figure><!-- /wp:image -->',
+			),
+			'image block with similar text elsewhere'   => array(
+				'<!-- wp:image {"id":12} --><figure class="wp-block-image"><img src="https://example.org/wp-image-12.jpg" alt="wp-image-12" class="wp-image-123 wp-image-12"/><figcaption class="wp-element-caption">wp-image-12</figcaption></figure><!-- /wp:image -->',
+				'<!-- wp:image --><figure class="wp-block-image"><img src="https://example.org/wp-image-12.jpg" alt="wp-image-12" class="wp-image-123"/><figcaption class="wp-element-caption">wp-image-12</figcaption></figure><!-- /wp:image -->',
+			),
+			'image block without an ID'                 => array(
+				'<!-- wp:image --><figure class="wp-block-image"><img src="https://example.org/image.jpg" alt="" class="wp-image-12"/></figure><!-- /wp:image -->',
+				'<!-- wp:image --><figure class="wp-block-image"><img src="https://example.org/image.jpg" alt="" class="wp-image-12"/></figure><!-- /wp:image -->',
+			),
+			'cover block with nested image block'       => array(
+				'<!-- wp:cover {"url":"https://example.org/cover.jpg","id":34,"dimRatio":50} --><div class="wp-block-cover"><img class="wp-block-cover__image-background wp-image-34" alt="" src="https://example.org/cover.jpg" data-object-fit="cover"/><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span><div class="wp-block-cover__inner-container"><!-- wp:image {"id":12} --><figure class="wp-block-image"><img src="https://example.org/image.jpg" alt="" class="wp-image-12"/></figure><!-- /wp:image --></div></div><!-- /wp:cover -->',
+				'<!-- wp:cover {"url":"https://example.org/cover.jpg","dimRatio":50} --><div class="wp-block-cover"><img class="wp-block-cover__image-background" alt="" src="https://example.org/cover.jpg" data-object-fit="cover"/><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span><div class="wp-block-cover__inner-container"><!-- wp:image --><figure class="wp-block-image"><img src="https://example.org/image.jpg" alt="" /></figure><!-- /wp:image --></div></div><!-- /wp:cover -->',
+			),
+			'cover block with fixed background'         => array(
+				'<!-- wp:cover {"url":"https://example.org/cover.jpg","id":34,"hasParallax":true} --><div class="wp-block-cover has-parallax"><div class="wp-block-cover__image-background wp-image-34 has-parallax" style="background-position:50% 50%;background-image:url(https://example.org/cover.jpg)"></div><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span><div class="wp-block-cover__inner-container"></div></div><!-- /wp:cover -->',
+				'<!-- wp:cover {"url":"https://example.org/cover.jpg","hasParallax":true} --><div class="wp-block-cover has-parallax"><div class="wp-block-cover__image-background has-parallax" style="background-position:50% 50%;background-image:url(https://example.org/cover.jpg)"></div><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span><div class="wp-block-cover__inner-container"></div></div><!-- /wp:cover -->',
+			),
+			'other blocks keep their ID'                => array(
+				'<!-- wp:group {"id":12} --><div class="wp-block-group wp-image-12"></div><!-- /wp:group -->',
+				'<!-- wp:group {"id":12} --><div class="wp-block-group wp-image-12"></div><!-- /wp:group -->',
+			),
+		);
+	}
+
+	/**
+	 * Tests that the theme export removes attachment IDs from templates and template parts.
+	 *
+	 * @ticket TICKET
+	 *
+	 * @covers ::wp_generate_block_templates_export_file
+	 * @covers ::_prepare_block_for_theme_export
+	 *
+	 * @requires extension zip
+	 */
+	public function test_wp_generate_block_templates_export_file_removes_attachment_ids() {
+		$content = '<!-- wp:template-part {"slug":"inner","theme":"old-theme"} /--><!-- wp:image {"id":12} --><figure class="wp-block-image"><img src="https://example.org/image.jpg" alt="" class="wp-image-12"/></figure><!-- /wp:image -->';
+
+		foreach ( array( 'wp_template', 'wp_template_part' ) as $post_type ) {
+			$post_id = self::factory()->post->create(
+				array(
+					'post_type'    => $post_type,
+					'post_status'  => 'publish',
+					'post_name'    => 'test-export-attachment-ids',
+					'post_content' => $content,
+				)
+			);
+			wp_set_post_terms( $post_id, array( get_stylesheet() ), 'wp_theme' );
+			if ( 'wp_template_part' === $post_type ) {
+				wp_set_post_terms( $post_id, array( WP_TEMPLATE_PART_AREA_UNCATEGORIZED ), 'wp_template_part_area' );
+			}
+		}
+
+		$filename = wp_generate_block_templates_export_file();
+		$this->assertFileExists( $filename );
+
+		$zip = new ZipArchive();
+		$this->assertTrue( $zip->open( $filename ) );
+		$exported = array(
+			'template'      => $zip->getFromName( 'templates/test-export-attachment-ids.html' ),
+			'template part' => $zip->getFromName( 'parts/test-export-attachment-ids.html' ),
+		);
+		$zip->close();
+		unlink( $filename );
+
+		foreach ( $exported as $type => $exported_content ) {
+			$this->assertNotEmpty( $exported_content, "The $type should be in the export." );
+			$this->assertStringNotContainsString( '"id":', $exported_content, "The $type should not have an attachment ID." );
+			$this->assertStringNotContainsString( 'wp-image-', $exported_content, "The $type should not have a wp-image class." );
+			$this->assertStringNotContainsString( '"theme":', $exported_content, "The $type should not have a theme attribute." );
+			$this->assertStringContainsString( 'https://example.org/image.jpg', $exported_content, "The $type should keep its image." );
+		}
+	}
 }
