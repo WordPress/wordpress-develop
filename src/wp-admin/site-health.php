@@ -80,7 +80,7 @@ get_current_screen()->add_help_tab(
 		'title'   => __( 'Overview' ),
 		'content' =>
 				'<p>' . __( 'This screen allows you to obtain a health diagnosis of your site, and displays an overall rating of the status of your installation.' ) . '</p>' .
-				'<p>' . __( 'In the Status tab, you can see critical information about your WordPress configuration, along with anything else that requires your attention.' ) . '</p>' .
+				'<p>' . __( 'In the Status tab, you can see critical information about your WordPress configuration, along with anything else that requires your attention. Once all tests have finished running, you can copy the results to the clipboard, to help solve problems on your site when obtaining support.' ) . '</p>' .
 				'<p>' . __( 'In the Info tab, you will find all the details about the configuration of your WordPress site, server, and database. There is also an export feature that allows you to copy all of the information about your site to the clipboard, to help solve problems on your site when obtaining support.' ) . '</p>',
 	)
 );
@@ -277,6 +277,15 @@ if ( isset( $_GET['tab'] ) && ! empty( $_GET['tab'] ) ) {
 			<p><?php _e( 'Recommended items are considered beneficial to your site, although not as important to prioritize as a critical issue. They may include improvements in areas such as security, performance, and user experience.' ); ?></p>
 
 			<div id="health-check-site-status-recommended" class="health-check-accordion issues"></div>
+		</div>
+	</div>
+
+	<div class="site-health-copy-buttons site-health-copy-status">
+		<div class="copy-button-wrapper">
+			<button type="button" class="button copy-button" data-clipboard-text="" disabled="disabled">
+				<?php _e( 'Copy site status to clipboard' ); ?>
+			</button>
+			<span class="success hidden" aria-hidden="true"><?php _e( 'Copied!' ); ?></span>
 		</div>
 	</div>
 

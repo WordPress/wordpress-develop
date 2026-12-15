@@ -20,6 +20,7 @@ jQuery( function( $ ) {
 		pathsSizesSection = $( '#health-check-accordion-block-wp-paths-sizes' ),
 		menuCounterWrapper = $( '#adminmenu .site-health-counter' ),
 		menuCounter = $( '#adminmenu .site-health-counter .count' ),
+		statusResults = [],
 		successTimeout;
 
 	// Debug information copy section.
@@ -40,7 +41,11 @@ jQuery( function( $ ) {
 		}, 3000 );
 
 		// Handle success audible feedback.
-		wp.a11y.speak( __( 'Site information has been copied to your clipboard.' ) );
+		if ( isStatusTab ) {
+			wp.a11y.speak( __( 'Site status has been copied to your clipboard.' ) );
+		} else {
+			wp.a11y.speak( __( 'Site information has been copied to your clipboard.' ) );
+		}
 	} );
 
 	// Accordion handling in various areas.
@@ -165,6 +170,9 @@ jQuery( function( $ ) {
 			issue.test = issue.status + count;
 		}
 
+		// Keep a record of the result for the copy to clipboard feature.
+		statusResults.push( issue );
+
 		if ( 'critical' === issue.status ) {
 			heading = sprintf(
 				_n( '%s critical issue', '%s critical issues', count ),
@@ -200,6 +208,113 @@ jQuery( function( $ ) {
 		}
 
 		$( '.issues', '#health-check-issues-' + issue.status ).append( template( issue ) );
+	}
+
+	/**
+	 * Converts an HTML string into plain text, keeping paragraphs and list items on separate lines.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {string} html The HTML string to convert.
+	 *
+	 * @return {string} The plain text.
+	 */
+	function htmlToPlainText( html ) {
+		var doc;
+
+		if ( 'string' !== typeof html || '' === html ) {
+			return '';
+		}
+
+		// Add line breaks after block level elements, so their text does not run together.
+		html = html.replace( /<\/(p|li|h[1-6]|div|tr)>|<br\s*\/?>/gi, '$&\n' );
+
+		// DOMParser does not execute scripts or load resources from the parsed markup.
+		doc = new DOMParser().parseFromString( html, 'text/html' );
+
+		return ( doc.body.textContent || '' )
+			.split( '\n' )
+			.map( function( line ) {
+				return line.replace( /\s+/g, ' ' ).trim();
+			} )
+			.filter( function( line ) {
+				return '' !== line;
+			} )
+			.join( '\n' );
+	}
+
+	/**
+	 * Builds a plain text report of the Site Health Status results and enables its copy button.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return {void}
+	 */
+	function updateStatusCopyButton() {
+		var copyButton = $( '.site-health-copy-status .copy-button' ),
+			groups = [
+				{
+					status: 'critical',
+					heading: function( count ) {
+						/* translators: %s: Number of critical issues found. */
+						return _n( '%s critical issue', '%s critical issues', count );
+					}
+				},
+				{
+					status: 'recommended',
+					heading: function( count ) {
+						/* translators: %s: Number of recommended improvements. */
+						return _n( '%s recommended improvement', '%s recommended improvements', count );
+					}
+				},
+				{
+					status: 'good',
+					heading: function( count ) {
+						/* translators: %s: Number of items with no issues. */
+						return _n( '%s item with no issues detected', '%s items with no issues detected', count );
+					}
+				}
+			],
+			output = '### ' + __( 'Site Health Status' ) + ' ###\n';
+
+		if ( ! copyButton.length ) {
+			return;
+		}
+
+		$.each( groups, function( i, group ) {
+			var results = statusResults.filter( function( issue ) {
+				return group.status === issue.status;
+			} );
+
+			if ( ! results.length ) {
+				return;
+			}
+
+			output += '\n### ' + sprintf( group.heading( results.length ), results.length ) + ' ###\n';
+
+			$.each( results, function( j, issue ) {
+				var description;
+
+				output += '\n' + issue.label;
+
+				if ( issue.badge && issue.badge.label ) {
+					output += ' [' + issue.badge.label + ']';
+				}
+
+				output += '\n';
+
+				// Passed tests only list their labels, to keep the report focused on what needs attention.
+				if ( 'good' !== issue.status ) {
+					description = htmlToPlainText( issue.description );
+
+					if ( description ) {
+						output += description + '\n';
+					}
+				}
+			} );
+		} );
+
+		copyButton.attr( 'data-clipboard-text', output ).prop( 'disabled', false );
 	}
 
 	/**
@@ -254,6 +369,8 @@ jQuery( function( $ ) {
 		}
 
 		if ( isStatusTab ) {
+			updateStatusCopyButton();
+
 			$.post(
 				ajaxurl,
 				{
