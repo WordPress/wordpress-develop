@@ -103,6 +103,7 @@ class Abilities_Api_WpAbilitiesUtils_Test extends WP_UnitTestCase {
 			'null'         => array( array( 'where' => null ), null ),
 			'string'       => array( array( 'where' => 'id' ), null ),
 			'integer'      => array( array( 'where' => 1 ), null ),
+			'boolean'      => array( array( 'where' => true ), null ),
 		);
 	}
 
@@ -137,6 +138,7 @@ class Abilities_Api_WpAbilitiesUtils_Test extends WP_UnitTestCase {
 			'whole float'              => array( 2.0, 1, 2 ),
 			'whole float as string'    => array( '2.0', 1, 2 ),
 			'plus sign'                => array( '+2', 1, 2 ),
+			'leading space'            => array( ' 2', 1, 2 ),
 			'negative'                 => array( -2, 0, null ),
 			'negative as string'       => array( '-2', 0, null ),
 			'fraction'                 => array( 2.5, 1, null ),
@@ -145,7 +147,9 @@ class Abilities_Api_WpAbilitiesUtils_Test extends WP_UnitTestCase {
 			'float beyond exact range' => array( 2.0 ** 54, 1, null ),
 			'empty string'             => array( '', 0, null ),
 			'text'                     => array( 'two', 0, null ),
+			'digits and letters'       => array( '2abc', 0, null ),
 			'true'                     => array( true, 0, null ),
+			'false'                    => array( false, 0, null ),
 			'null'                     => array( null, 0, null ),
 			'array'                    => array( array( 2 ), 0, null ),
 		);

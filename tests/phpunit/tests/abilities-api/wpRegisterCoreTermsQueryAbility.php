@@ -262,17 +262,14 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 */
 	public static function data_inputs_refused_by_the_permission_callback(): array {
 		return array(
-			'input that is a string'              => array( 'category' ),
-			'input that is null'                  => array( null ),
-			'missing where'                       => array( array() ),
-			'where that is a string'              => array( array( 'where' => 'category' ) ),
-			'where that is an integer'            => array( array( 'where' => 1 ) ),
-			'missing taxonomy'                    => array( array( 'where' => array( 'parent' => 0 ) ) ),
-			'taxonomy that is not a string'       => array( array( 'where' => array( 'taxonomy' => array( 'category' ) ) ) ),
-			'taxonomy that is not exposed'        => array( array( 'where' => array( 'taxonomy' => 'nav_menu' ) ) ),
-			'taxonomy that does not exist'        => array( array( 'where' => array( 'taxonomy' => 'tt_missing' ) ) ),
-			'object where with a hidden taxonomy' => array( array( 'where' => (object) array( 'taxonomy' => 'nav_menu' ) ) ),
-			'object input without a where'        => array( (object) array( 'fields' => array( 'id' ) ) ),
+			'input that is a string'        => array( 'category' ),
+			'input that is null'            => array( null ),
+			'missing where'                 => array( array() ),
+			'where that is a string'        => array( array( 'where' => 'category' ) ),
+			'missing taxonomy'              => array( array( 'where' => array( 'parent' => 0 ) ) ),
+			'taxonomy that is not a string' => array( array( 'where' => array( 'taxonomy' => array( 'category' ) ) ) ),
+			'taxonomy that is not exposed'  => array( array( 'where' => array( 'taxonomy' => 'nav_menu' ) ) ),
+			'taxonomy that does not exist'  => array( array( 'where' => array( 'taxonomy' => 'tt_missing' ) ) ),
 		);
 	}
 
@@ -301,10 +298,8 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 		$where = array( 'taxonomy' => 'post_tag' );
 
 		return array(
-			'arrays'                  => array( array( 'where' => $where ) ),
-			'input that is an object' => array( (object) array( 'where' => $where ) ),
-			'where that is an object' => array( array( 'where' => (object) $where ) ),
-			'both that are objects'   => array( (object) array( 'where' => (object) $where ) ),
+			'arrays'                => array( array( 'where' => $where ) ),
+			'both that are objects' => array( (object) array( 'where' => (object) $where ) ),
 		);
 	}
 

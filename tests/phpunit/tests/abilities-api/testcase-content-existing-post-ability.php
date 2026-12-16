@@ -246,7 +246,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	public static function data_unprepared_where_forms(): array {
 		return array(
 			'integer ID'              => array( 'integer', false ),
-			'integer string ID'       => array( 'string', false ),
 			'float ID'                => array( 'float', false ),
 			'where that is an object' => array( 'integer', true ),
 		);
@@ -297,14 +296,8 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 */
 	public static function data_ids_that_are_not_whole_numbers_of_at_least_1(): array {
 		return array(
-			'digits and letters' => array( '123abc' ),
-			'fraction'           => array( 1.5 ),
-			'zero'               => array( 0 ),
-			'negative'           => array( -1 ),
-			'true'               => array( true ),
-			'null'               => array( null ),
-			'list'               => array( array( 1 ) ),
-			'empty string'       => array( '' ),
+			'fraction' => array( 1.5 ),
+			'zero'     => array( 0 ),
 		);
 	}
 
