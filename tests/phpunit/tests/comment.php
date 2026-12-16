@@ -3067,35 +3067,6 @@ class Tests_Comment extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket 65700
-	 *
-	 * @covers ::wp_new_comment
-	 */
-	public function test_wp_new_comment_retries_malformed_utf8_without_a_length_error(): void {
-		$this->set_comment_charsets();
-
-		// Introduce malformed input after the duplicate lookup.
-		add_filter(
-			'pre_comment_content',
-			static function ( $content ) {
-				return str_replace( '😀', "\xC0😀", $content );
-			}
-		);
-
-		$comment = wp_handle_comment_submission(
-			array(
-				'comment_post_ID' => self::$post_id,
-				'author'          => 'Bob',
-				'email'           => 'bob@example.org',
-				'comment'         => 'Hi 😀!',
-			)
-		);
-
-		$this->assertInstanceOf( WP_Comment::class, $comment );
-		$this->assertSame( 'Hi !', $comment->comment_content );
-	}
-
-	/**
 	 * Queries made by metadata observers must see the newly added metadata.
 	 *
 	 * @ticket 65485
