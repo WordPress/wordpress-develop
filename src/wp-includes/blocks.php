@@ -2457,7 +2457,8 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  *   point to another element by its ID, like `for` or `form`.
  * - Nothing is kept when either post has a square bracket, the More tag, or a
  *   page break. These change the content as text when it renders. Square
- *   brackets in block attributes don't count.
+ *   brackets in block attributes don't count, but the More tag and page breaks
+ *   do, because they split the content before blocks render.
  * - Nothing is kept when the text of either post has a `<`, like in `a < b`.
  *   A block can render without some of its markup, like an Image block without
  *   an empty caption. Then the `<` could turn the start of the next block into
@@ -2542,20 +2543,21 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	 * Shortcodes, the More tag, and page breaks change the content as text when it
 	 * renders, without regard to blocks and HTML. A shortcode can have any name,
 	 * because a plugin can add one only when the page renders, and block delimiters
-	 * or a hidden block can split it. So any square bracket counts. This checks the
-	 * HTML without block delimiters.
+	 * or a hidden block can split it. So any square bracket in the HTML without block
+	 * delimiters counts. The More tag and page breaks split the content before blocks
+	 * render, so they count in block delimiters too.
 	 */
-	$changes_as_text = static function ( $html ) {
+	$changes_as_text = static function ( $html, $content ) {
 		return (
 			false !== strpbrk( $html, '[]' ) ||
-			str_contains( $html, '<!--more' ) ||
-			str_contains( $html, '<!--nextpage-->' )
+			str_contains( $content, '<!--more' ) ||
+			str_contains( $content, '<!--nextpage-->' )
 		);
 	};
 
 	$trusted   = wp_get_top_level_blocks( $trusted_content );
 	$submitted = wp_get_top_level_blocks( $raw );
-	if ( null === $trusted || null === $submitted || $changes_as_text( $trusted['html'] ) ) {
+	if ( null === $trusted || null === $submitted || $changes_as_text( $trusted['html'], $trusted_content ) ) {
 		return $filtered_content;
 	}
 
@@ -2725,7 +2727,7 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 
 	// The saved content must be made of blocks too, and each kept block must be a top-level block there.
 	$saved = wp_get_top_level_blocks( $content );
-	if ( null === $saved || $changes_as_text( $saved['html'] ) ) {
+	if ( null === $saved || $changes_as_text( $saved['html'], $content ) ) {
 		return $filtered_content;
 	}
 

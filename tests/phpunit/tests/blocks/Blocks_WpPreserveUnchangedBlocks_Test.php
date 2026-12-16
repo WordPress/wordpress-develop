@@ -894,6 +894,9 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			return "<!-- wp:html -->{$text}<!-- /wp:html -->";
 		};
 		$hidden = '<!-- wp:paragraph {"metadata":{"blockVisibility":false}} --><p>Hidden</p><!-- /wp:paragraph -->';
+		$note   = static function ( $text ) {
+			return '<!-- wp:paragraph {"note":"' . $text . '"} --><p>Note</p><!-- /wp:paragraph -->';
+		};
 
 		return array(
 			'block with an opening square bracket' => $edited( $script( 'var a = "[";' ) ),
@@ -912,7 +915,30 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'shortcode that is not registered yet' => array( $html( '[acme_private]' ) . "\n\n" . self::HTML_BLOCK . "\n\n" . $html( '[/acme_private]' ), self::HTML_BLOCK ),
 			'More tag that the Author removed'     => array( '<!-- wp:html --><!--more--><!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
 			'page break that the Author removed'   => array( '<!-- wp:html --><!--nextpage--><!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK ),
+			// The More tag and page breaks split the content before blocks render.
+			'More tag in block attributes'         => array( $note( '<!--more' ) . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ),
 		);
+	}
+
+	/**
+	 * The save filters escape the More tag in block attributes. Nothing is kept with
+	 * a filter that leaves one in the saved content.
+	 */
+	public function test_should_filter_blocks_when_saved_block_attributes_have_more_tag() {
+		$post_id = $this->create_trusted_post( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH );
+
+		add_filter(
+			'content_save_pre',
+			static function ( $content ) {
+				return $content . wp_slash( "\n\n" . '<!-- wp:paragraph {"note":"<!--more"} --><p>Note</p><!-- /wp:paragraph -->' );
+			},
+			11
+		);
+
+		$saved = $this->update_as( 'author', $post_id, array( 'post_content' => self::HTML_BLOCK . "\n\n" . self::PARAGRAPH . "\n\n" . self::PARAGRAPH_EDITED ) );
+
+		$this->assertStringContainsString( '{"note":"<!--more"}', $saved, 'The filter should have added the More tag.' );
+		$this->assertStringNotContainsString( '<script>', $saved );
 	}
 
 	/**
