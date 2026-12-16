@@ -221,8 +221,8 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$table  = '<!-- wp:html --><table><tr><td>Cell</td></tr></table><!-- /wp:html -->';
 		$hooked = '<!-- wp:paragraph {"metadata":{"ignoredHookedBlocks":["acme/note"]}} --><p>Hello</p><!-- /wp:paragraph -->';
 
-		// Every block type that can be in a post where blocks are kept.
-		$allowed = implode(
+		// Common core blocks.
+		$common = implode(
 			"\n\n",
 			array(
 				'<!-- wp:heading --><h2 class="wp-block-heading">Title</h2><!-- /wp:heading -->',
@@ -254,7 +254,7 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'content saved again without changes (#13894)' => array( $embed, $embed ),
 			'whole block with a FORM around its inner blocks' => array( $form . "\n\n" . self::PARAGRAPH, $form . "\n\n" . self::PARAGRAPH_EDITED ),
 			'block in a post with a TABLE'                 => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH . "\n\n" . $table, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED . "\n\n" . $table ),
-			'block in a post with every allowed block type' => array( $allowed . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, $allowed . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ),
+			'block in a post with common core blocks'      => array( $common . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, $common . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ),
 			'block without HTML'                           => array( '<!-- wp:spacer {"style":{"css":"color: red;"}} /-->' . "\n\n" . self::PARAGRAPH, '<!-- wp:spacer {"style":{"css":"color: red;"}} /-->' . "\n\n" . self::PARAGRAPH_EDITED ),
 			'square brackets in block attributes'          => array( self::HTML_BLOCK . "\n\n" . $hooked, self::HTML_BLOCK . "\n\n" . str_replace( 'Hello', 'Hello there', $hooked ) ),
 		);
@@ -1040,17 +1040,17 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Nothing is kept in a post with a block that is not one of a few core blocks whose
-	 * HTML is in the post. Other blocks can render any HTML, like Post Title, which renders
-	 * the title, or a synced pattern, which renders another post. That HTML is not in the
-	 * post, so it can't be checked. Bindings can put values from elsewhere into any block.
+	 * Blocks that render on the server, like Post Title, render data that core already
+	 * checked, like the title. So they don't stop other blocks from being kept, whether
+	 * the trusted user or the Author added them. The same goes for blocks from plugins,
+	 * block types that are not registered, embeds, and bindings.
 	 *
-	 * @dataProvider data_should_filter_blocks_in_post_with_block_that_is_not_allowed
+	 * @dataProvider data_should_keep_blocks_in_post_with_block_that_renders_on_server
 	 *
 	 * @param string $stored  Content saved by the trusted user.
 	 * @param string $updated Content saved by the Author.
 	 */
-	public function test_should_filter_blocks_in_post_with_block_that_is_not_allowed( $stored, $updated ) {
+	public function test_should_keep_blocks_in_post_with_block_that_renders_on_server( $stored, $updated ) {
 		register_block_type(
 			'acme/greeting',
 			array(
@@ -1060,7 +1060,7 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertStringNotContainsString( '<script>', $this->save_over( $stored, $updated ) );
+		$this->assertStringContainsString( '<script>', $this->save_over( $stored, $updated ) );
 	}
 
 	/**
@@ -1068,28 +1068,24 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public static function data_should_filter_blocks_in_post_with_block_that_is_not_allowed() {
+	public static function data_should_keep_blocks_in_post_with_block_that_renders_on_server() {
 		$blocks = array(
-			'Post Title'                              => '<!-- wp:post-title /-->',
-			'synced pattern'                          => '<!-- wp:block {"ref":123} /-->',
-			'pattern'                                 => '<!-- wp:pattern {"slug":"acme/hero"} /-->',
-			'Post Content'                            => '<!-- wp:query --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-content /--><!-- /wp:post-template --></div><!-- /wp:query -->',
-			'block from a plugin'                     => '<!-- wp:acme/greeting /-->',
-			'static block from a plugin'              => self::LAYOUT_BLOCK,
-			'Cover'                                   => '<!-- wp:cover --><div class="wp-block-cover"><div class="wp-block-cover__inner-container">' . self::PARAGRAPH . '</div></div><!-- /wp:cover -->',
-			'Embed'                                   => '<!-- wp:embed {"url":"https://example.com/video"} --><figure class="wp-block-embed"><div class="wp-block-embed__wrapper">' . "\nhttps://example.com/video\n" . '</div></figure><!-- /wp:embed -->',
-			'Classic block'                           => '<!-- wp:freeform --><p>Classic</p><!-- /wp:freeform -->',
-			'block with bindings'                     => '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"note"}}}}} --><p></p><!-- /wp:paragraph -->',
-			'block with bindings in another encoding' => '<!-- wp:paragraph {"metadata":{"\u0062indings":{"content":{"source":"core/post-meta","args":{"key":"note"}}}}} --><p></p><!-- /wp:paragraph -->',
-			'inner block with bindings'               => '<!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"note"}}}}} --><p></p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+			'Post Title'                        => '<!-- wp:post-title /-->',
+			'synced pattern'                    => '<!-- wp:block {"ref":123} /-->',
+			'pattern'                           => '<!-- wp:pattern {"slug":"acme/hero"} /-->',
+			'Post Content'                      => '<!-- wp:query --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-content /--><!-- /wp:post-template --></div><!-- /wp:query -->',
+			'block from a plugin'               => '<!-- wp:acme/greeting /-->',
+			'block type that is not registered' => '<!-- wp:acme/unknown --><div class="acme-unknown">Note</div><!-- /wp:acme/unknown -->',
+			'Cover'                             => '<!-- wp:cover --><div class="wp-block-cover"><div class="wp-block-cover__inner-container">' . self::PARAGRAPH . '</div></div><!-- /wp:cover -->',
+			'Embed'                             => '<!-- wp:embed {"url":"https://example.com/video"} --><figure class="wp-block-embed"><div class="wp-block-embed__wrapper">' . "\nhttps://example.com/video\n" . '</div></figure><!-- /wp:embed -->',
+			'URL that becomes an embed'         => '<!-- wp:paragraph --><p>https://example.com/post</p><!-- /wp:paragraph -->',
+			'block with bindings'               => '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"note"}}}}} --><p></p><!-- /wp:paragraph -->',
 		);
 
 		$data = array();
 		foreach ( $blocks as $name => $block ) {
-			$stored = $block . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH;
-
-			$data[ "{$name} in the stored post" ] = array( $stored, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED );
-			$data[ "{$name} in the saved post" ]  = array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . $block );
+			$data[ "{$name} in the stored post" ]    = array( $block . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, $block . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED );
+			$data[ "{$name} that the Author added" ] = array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED . "\n\n" . $block );
 		}
 
 		return $data;

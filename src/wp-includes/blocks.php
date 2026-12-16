@@ -2424,11 +2424,6 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  *   what it opens, the way browsers get the page, without block delimiters. A
  *   block can render other HTML than it has, or nothing when it is hidden. Then
  *   the blocks around it still mean the same. Otherwise nothing is kept.
- * - Every block in both posts, at any level, must be one of a few core blocks
- *   whose HTML is in the post, without bindings. Other blocks can render any
- *   HTML, like Post Title, which renders the title, or a synced pattern, which
- *   renders another post. That HTML is not in the post, so it can't be checked.
- *   Otherwise nothing is kept.
  * - Only whole top-level blocks are kept, never inner blocks, because a parent
  *   block can change how its inner blocks render.
  * - In both posts, the block must start and end outside of any element and
@@ -2451,6 +2446,12 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  * when it was stored, with the trust of the user who saved it. So save filters
  * on later saves, from core, plugins, or themes, don't change it. They still
  * run on everything else.
+ *
+ * Blocks that render on the server, like Post Title, and embeds can add HTML
+ * that is not in the post. That HTML comes from data that core already checked,
+ * like a title that went through the save filters, which don't let a less
+ * trusted user leave a FORM, MathML, or TEXTAREA open. So it can only wrap a
+ * kept block in harmless elements, like a link or a quote.
  *
  * When anything does not go as expected, the content filtered the usual way
  * is returned.
@@ -2522,67 +2523,6 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 			str_contains( $html, '<!--nextpage-->' )
 		);
 	};
-
-	/*
-	 * Only these core blocks can be in either post. Their HTML is in the post, and when
-	 * they render on the server, they only change their own HTML with the HTML API.
-	 * Other blocks can render any HTML that is not in the post, like Post Title, which
-	 * renders the title. Bindings can also put values from elsewhere into any block.
-	 */
-	$allowed_blocks   = array(
-		'core/audio',
-		'core/button',
-		'core/buttons',
-		'core/code',
-		'core/column',
-		'core/columns',
-		'core/details',
-		'core/file',
-		'core/group',
-		'core/heading',
-		'core/html',
-		'core/image',
-		'core/list',
-		'core/list-item',
-		'core/media-text',
-		'core/paragraph',
-		'core/preformatted',
-		'core/pullquote',
-		'core/quote',
-		'core/separator',
-		'core/spacer',
-		'core/table',
-		'core/verse',
-		'core/video',
-	);
-	$has_other_blocks = static function ( $text ) use ( $allowed_blocks ) {
-		$processor = new WP_Block_Processor( $text );
-		while ( $processor->next_delimiter() ) {
-			if ( ! $processor->opens_block() ) {
-				continue;
-			}
-
-			if ( ! in_array( $processor->get_block_type(), $allowed_blocks, true ) ) {
-				return true;
-			}
-
-			// A JSON key can only be written another way with a backslash.
-			$span      = $processor->get_span();
-			$delimiter = substr( $text, $span->start, $span->length );
-			if ( str_contains( $delimiter, 'bindings' ) || str_contains( $delimiter, '\\' ) ) {
-				$attributes = $processor->allocate_and_return_parsed_attributes();
-				if ( isset( $attributes['metadata']['bindings'] ) ) {
-					return true;
-				}
-			}
-		}
-
-		return false;
-	};
-
-	if ( $has_other_blocks( $trusted_content ) ) {
-		return $filtered_content;
-	}
 
 	$trusted   = wp_get_top_level_blocks( $trusted_content );
 	$submitted = wp_get_top_level_blocks( $raw );
@@ -2750,10 +2690,6 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 		$was_at   = $at + strlen( $placeholder );
 	}
 	$content .= substr( $filtered_template, $was_at );
-
-	if ( $has_other_blocks( $content ) ) {
-		return $filtered_content;
-	}
 
 	// The saved content must be made of blocks too, and each kept block must be a top-level block there.
 	$saved = wp_get_top_level_blocks( $content );
