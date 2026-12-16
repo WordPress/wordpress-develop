@@ -615,6 +615,28 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the core-data stylesheet is registered and loaded by the editor.
+	 *
+	 * The saved-states panel styles live in the core-data package, so the
+	 * stylesheet must be registered, and `wp-editor` must depend on it so it
+	 * loads before (and can be overridden by) the editor styles.
+	 *
+	 * @covers ::wp_default_styles
+	 */
+	public function test_wp_core_data_style_is_registered_and_required_by_editor() {
+		wp_default_styles( $GLOBALS['wp_styles'] );
+		$registered = $GLOBALS['wp_styles']->registered;
+
+		$this->assertArrayHasKey( 'wp-core-data', $registered );
+		$this->assertSame(
+			'/' . WPINC . '/css/dist/core-data/style.css',
+			$registered['wp-core-data']->src
+		);
+		$this->assertContains( 'wp-core-data', $registered['wp-editor']->deps );
+		$this->assertSame( 'replace', $registered['wp-core-data']->extra['rtl'] );
+	}
+
+	/**
 	 * Tests that wp-components depends on wp-theme so tokens load before component styles.
 	 *
 	 * @ticket 65646
