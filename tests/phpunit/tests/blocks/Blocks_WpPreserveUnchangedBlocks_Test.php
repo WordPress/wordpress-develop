@@ -1067,10 +1067,10 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Blocks that render on the server, like Post Title, render data that core already
-	 * checked, like the title. So they don't stop other blocks from being kept, whether
-	 * the trusted user or the Author added them. The same goes for blocks from plugins,
-	 * block types that are not registered, embeds, and bindings.
+	 * Blocks that render on the server, like Post Title or a synced pattern, add HTML
+	 * that is treated as a sanitized black box. So they don't stop other blocks from
+	 * being kept, whether the trusted user or the Author added them. The same goes for
+	 * blocks from plugins, block types that are not registered, embeds, and bindings.
 	 *
 	 * @dataProvider data_should_keep_blocks_in_post_with_block_that_renders_on_server
 	 *

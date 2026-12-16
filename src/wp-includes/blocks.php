@@ -2476,11 +2476,11 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  * on later saves, from core, plugins, or themes, don't change it. They still
  * run on everything else.
  *
- * Blocks that render on the server, like Post Title, and embeds can add HTML
- * that is not in the post. That HTML comes from data that core already checked,
- * like a title that went through the save filters, which don't let a less
- * trusted user leave a FORM, MathML, or TEXTAREA open. So it can only wrap a
- * kept block in harmless elements, like a link or a quote.
+ * Blocks that render on the server, like Post Title, a synced pattern, or a
+ * template part, and embeds add HTML that is not in the post. That HTML is
+ * treated as a sanitized black box, like everywhere else. It went through the
+ * save filters when it was saved, or a more trusted user saved it. So the rules
+ * here only check the post being saved.
  *
  * When anything does not go as expected, the content filtered the usual way
  * is returned.
