@@ -67,13 +67,18 @@ function wp_get_release_channel(): string {
  * Checks whether the site is on a release channel or a less stable one.
  *
  * For example, `wp_is_release_channel_at_least( 'dev' )` is true on Dev and Canary.
+ * 'none' is never reached, so a feature can name it to stay off on every channel.
  *
  * @since 7.3.0
  *
- * @param string $channel Release channel slug.
+ * @param string $channel Release channel slug, or 'none'.
  * @return bool Whether the site's channel is `$channel` or less stable.
  */
 function wp_is_release_channel_at_least( string $channel ): bool {
+	if ( 'none' === $channel ) {
+		return false;
+	}
+
 	$channels = wp_get_release_channels();
 	$required = array_search( $channel, $channels, true );
 
