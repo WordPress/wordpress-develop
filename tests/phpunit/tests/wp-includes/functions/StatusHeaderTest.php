@@ -13,37 +13,6 @@ use WP_UnitTestCase;
  * @covers ::status_header
  */
 class StatusHeaderTest extends WP_UnitTestCase {
-	/**
-	 * Whether SERVER_PROTOCOL was originally set.
-	 *
-	 * @var bool
-	 */
-	private $had_server_protocol;
-
-	/**
-	 * Original SERVER_PROTOCOL value.
-	 *
-	 * @var string|null
-	 */
-	private $original_server_protocol;
-
-	public function set_up() {
-		parent::set_up();
-
-		$this->had_server_protocol      = array_key_exists( 'SERVER_PROTOCOL', $_SERVER );
-		$this->original_server_protocol = $this->had_server_protocol ? $_SERVER['SERVER_PROTOCOL'] : null;
-		$_SERVER['SERVER_PROTOCOL']     = 'HTTP/1.1';
-	}
-
-	public function tear_down() {
-		if ( $this->had_server_protocol ) {
-			$_SERVER['SERVER_PROTOCOL'] = $this->original_server_protocol;
-		} else {
-			unset( $_SERVER['SERVER_PROTOCOL'] );
-		}
-
-		parent::tear_down();
-	}
 
 	/**
 	 * Tests that status_header() correctly filters the header.
