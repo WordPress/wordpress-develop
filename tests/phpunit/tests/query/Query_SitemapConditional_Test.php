@@ -9,7 +9,7 @@
  * @group query
  * @group sitemaps
  */
-class Tests_Query_IsSitemap extends WP_UnitTestCase {
+class Query_SitemapConditional_Test extends WP_UnitTestCase {
 
 	/**
 	 * Set up the shared fixture.

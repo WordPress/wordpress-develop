@@ -13,7 +13,7 @@
  *
  * @covers WP_Widget_Calendar
  */
-class Tests_Widgets_wpWidgetCalendar extends WP_UnitTestCase {
+class Widgets_WpWidgetCalendar_Test extends WP_UnitTestCase {
 
 	/**
 	 * Default widget arguments.

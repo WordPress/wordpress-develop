@@ -12,7 +12,7 @@
  *
  * @covers ::wp_random_content_redirect
  */
-class Tests_Query_RandomContentRedirectHeaders extends WP_UnitTestCase {
+class Query_RandomContentRedirectHeaders_Test extends WP_UnitTestCase {
 
 	/**
 	 * Message of the exception thrown in place of the `exit` following a redirect.

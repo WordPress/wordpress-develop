@@ -6,7 +6,7 @@
  * @group blocks
  * @group block-hooks
  */
-class Tests_Blocks_SerializedParentBlock extends WP_UnitTestCase {
+class Blocks_SerializedParentBlock_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that the parent block's delimiters are kept and its inner content is dropped.
