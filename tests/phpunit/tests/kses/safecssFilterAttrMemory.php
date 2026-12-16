@@ -2,7 +2,8 @@
 /**
  * Tests the peak memory of the parser-based implementation of safecss_filter_attr().
  *
- * Peak memory is measured with memory_reset_peak_usage(), which PHP 8.2 added.
+ * Each case runs in a separate process because memory_reset_peak_usage(),
+ * added in PHP 8.2, resets the peak for the entire process.
  *
  * @group kses
  * @group style-processor-memory
@@ -31,23 +32,35 @@ class Tests_Kses_SafecssFilterAttrMemory extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_large_styles
 	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
 	 * @param string $prefix       Text at the start of the style.
 	 * @param string $repeated     Text repeated after the prefix.
 	 * @param int    $repeat_count Number of times to repeat the text.
 	 * @param string $expected     Filtered style.
 	 */
 	public function test_filtering_a_large_style_stays_within_the_memory_budget( string $prefix, string $repeated, int $repeat_count, string $expected ) {
-		$style    = $prefix . str_repeat( $repeated, $repeat_count );
-		$filtered = null;
+		$style = $prefix . str_repeat( $repeated, $repeat_count );
+		$peak  = $this->assert_filtered_style_and_get_peak_memory( $style, $expected );
 
-		$peak = self::get_peak_memory(
-			static function () use ( $style, &$filtered ) {
-				$filtered = safecss_filter_attr( $style );
-			}
-		);
-
-		$this->assertSame( $expected, $filtered, 'Returned the wrong filtered style.' );
 		$this->assert_within_memory_budget( $peak, strlen( $style ) );
+	}
+
+	/**
+	 * Writing the second declaration should not require another copy of either value.
+	 *
+	 * @ticket 65738
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_peak_memory_when_filtering_two_large_quoted_values(): void {
+		$style = '--a: "' . str_repeat( 'a', 300000 ) . '"; --b: "' . str_repeat( 'b', 300000 ) . '";';
+		$peak  = $this->assert_filtered_style_and_get_peak_memory( $style, $style );
+
+		// Allow the output, two copies of one value and 128 KiB for other allocations.
+		$this->assertLessThanOrEqual( 2 * strlen( $style ) + 131072, $peak );
 	}
 
 	/**
@@ -59,7 +72,7 @@ class Tests_Kses_SafecssFilterAttrMemory extends WP_UnitTestCase {
 		return array(
 			// 300 KB of `a `: one long run of tokens that forms no declaration, so nothing is kept.
 			'300 KB of tokens and no declarations' => array( '', 'a ', 150000, '' ),
-			// One declaration whose value opens 100,000 nested blocks; a bare `(` block is not allowed in `max-width`, so it is dropped.
+			// The processor stops at the 10,001st open block and the filter rejects the whole style.
 			'one declaration with 100,000 unclosed ( blocks' => array( 'max-width:', '(', 100000, '' ),
 			// 300 KB of `a:b; `: 60,000 short declarations of a property that is not allowed, so all are dropped.
 			'60,000 short declarations'            => array( '', 'a:b; ', 60000, '' ),
@@ -69,20 +82,21 @@ class Tests_Kses_SafecssFilterAttrMemory extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs a callback and returns the peak memory it used.
+	 * Checks the filtered style and returns the peak memory used by the filter.
 	 *
-	 * Memory allocated before the call, including the style string, is not
-	 * counted.
-	 *
-	 * @param callable $callback Function to measure.
-	 * @return int Bytes of peak memory above the usage before the call.
+	 * @param string $style    Style attribute value.
+	 * @param string $expected Expected filtered style.
+	 * @return int Bytes of peak memory above the usage before filtering.
 	 */
-	private static function get_peak_memory( callable $callback ): int {
+	private function assert_filtered_style_and_get_peak_memory( string $style, string $expected ): int {
 		gc_collect_cycles();
 		$baseline = memory_get_usage();
 		memory_reset_peak_usage();
-		$callback();
-		return memory_get_peak_usage() - $baseline;
+		$filtered = safecss_filter_attr( $style );
+		$peak     = memory_get_peak_usage() - $baseline;
+
+		$this->assertSame( $expected, $filtered, 'Returned the wrong filtered style.' );
+		return $peak;
 	}
 
 	/**

@@ -4600,6 +4600,7 @@ function _safecss_filter_attr_declarations( $css, $allowed_attr ) {
 	// Only string entries name properties. The processor lowercases property names; match the list the same way.
 	$allowed_attr = array_map( 'strtolower', array_filter( $allowed_attr, 'is_string' ) );
 
+	// Only the legacy parser applies this filter.
 	if ( has_filter( 'safecss_filter_attr_allow_css' ) ) {
 		_deprecated_hook(
 			'safecss_filter_attr_allow_css',
@@ -4626,16 +4627,18 @@ function _safecss_filter_attr_declarations( $css, $allowed_attr ) {
 
 		$tokens = _safecss_filter_attr_check_value( $processor->get_value_tokens(), $allowed_protocols, $is_custom );
 		$value  = WP_CSS_Token_Serializer::serialize( $tokens );
-		if ( ! $tokens->getReturn() ) {
-			continue;
+
+		if ( $tokens->getReturn() ) {
+			if ( '' !== $output ) {
+				$output .= ' ';
+			}
+			$output .= WP_CSS_Token_Serializer::escape_ident( $name ) . ': ';
+			$output .= $value;
+			$output .= $processor->is_important() ? ' !important;' : ';';
 		}
 
-		// The deprecated `safecss_filter_attr_allow_css` filter is applied by the legacy implementation only.
-
-		if ( '' !== $output ) {
-			$output .= ' ';
-		}
-		$output .= WP_CSS_Token_Serializer::escape_ident( $name ) . ': ' . $value . ( $processor->is_important() ? ' !important' : '' ) . ';';
+		// Keep only one serialized value in memory at a time.
+		unset( $value );
 	}
 
 	// A style the processor stops reading is refused whole.

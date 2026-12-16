@@ -63,22 +63,26 @@ parses as CSS or is not there.
 
 ## Value Access
 
-The filter reads each value through
-`WP_HTML_Style_Attribute_Processor::get_value_tokens()`, a generator of the
-`WP_CSS_Token` objects covering the value. It reads the generator once,
-forward, and runs the checks on the decoded values, so its peak memory does
-not grow with the length of a value. `_safecss_filter_attr_check_value()`
-yields each token it has checked to `WP_CSS_Token_Serializer::serialize()`,
-so the same pass writes the value; the filter tokenizes each value once. It
-writes each accepted declaration as
-`WP_HTML_Style_Attribute_Processor::serialize_declaration()` writes it and has
-no serializer of its own.
+The style processor tokenizes the input to find each declaration and the
+bounds of its value. For an allowed property, the filter calls
+`WP_HTML_Style_Attribute_Processor::get_value_tokens()` to tokenize the
+value again. The filter reads this generator once.
+`_safecss_filter_attr_check_value()` checks the decoded values and yields
+tokens to `WP_CSS_Token_Serializer::serialize()` in the same pass.
+
+The filter keeps no array of tokens. Peak memory depends on the output,
+the current token and serialized value, and the nesting depth. If a later
+token fails a check, the filter discards the part already serialized.
 
 ## Rejection Unit
 
-One declaration. A rejected declaration is dropped whole. No declaration is
-rewritten to make it acceptable, and no declaration is rejected because of a
-neighbour.
+The policy rejects one declaration at a time. It drops the whole
+declaration without changing its neighbours.
+
+If the input opens more than
+`WP_HTML_Style_Attribute_Processor::MAX_NESTING_DEPTH` blocks at once
+(10,000), the processor stops. The filter returns an empty string for the
+entire style, including any declarations it already accepted.
 
 ## Policy
 
@@ -244,7 +248,7 @@ Intended:
 
 - Property names match case-insensitively.
 - Color functions, gradients and `url()` are allowed on every property.
-- Functions may nest to any depth.
+- Functions may nest up to the processor's limit (see "Rejection Unit").
 - A function not on the allowlist is rejected wherever it appears, including
   inside a gradient, `calc()` or `minmax()`. The legacy function removed
   `calc()` and `minmax()` with everything inside them, so it kept
@@ -328,9 +332,9 @@ Open during the prototype, now settled:
   passes it to both helpers. The prototype's copy is deleted.
 - **Value access.** The token view of `WP_CSS_Token` objects. The
   prototype's `get_value_source()` is not kept.
-- **Serialization.** `WP_CSS_Token_Serializer::serialize()` over the tokens
-  the check yields, formatted as `serialize_declaration()` formats a
-  declaration, so each value is tokenized once.
+- **Serialization.** The filter checks and serializes the value in one pass
+  over the generator. It formats accepted declarations as
+  `serialize_declaration()` does.
   Token lists are not a public unit for writing CSS, and the filter's own
   value serializer, which turned every comment run into a space, is deleted:
   in Chrome `calc(1px/**/+/**/2px)` is invalid, and the space made it
@@ -348,7 +352,12 @@ standard, nested and custom positions,
 of unmarked pairs, whitespace, escapes, the empty `safe_style_css` array, a
 `safe_style_css` result that is not an array, list entries that are not strings,
 the two filters, and idempotence over a provider of the inputs that exercise
-the serializer.
+the serializer. It also checks the nesting limit and rejection of the
+whole style above it.
+
+`tests/phpunit/tests/kses/safecssFilterAttrMemory.php` measures peak
+memory in a separate process for each case, including consecutive large
+values.
 
 In `tests/phpunit/tests/kses.php`, `data_safecss_filter_attr` and
 `data_kses_style_attr_with_url` serve both paths. The new output is compared
