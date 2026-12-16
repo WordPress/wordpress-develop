@@ -518,7 +518,7 @@ function wp_dashboard_on_this_day( $data_object = '', $box = array() ) {
 			echo '<ul>';
 
 			foreach ( $year_posts as $year_post ) {
-				wp_dashboard_on_this_day_render_post( $year_post, 'all' === $scope );
+				wp_dashboard_on_this_day_render_post( $year_post );
 			}
 
 			echo '</ul>';
@@ -602,10 +602,9 @@ function wp_dashboard_on_this_day_render_empty_state( $scope ) {
  *
  * @since 7.3.0
  *
- * @param WP_Post $post        Post object.
- * @param bool    $show_author Whether to show the post author.
+ * @param WP_Post $post Post object.
  */
-function wp_dashboard_on_this_day_render_post( $post, $show_author ) {
+function wp_dashboard_on_this_day_render_post( $post ) {
 	$title = get_the_title( $post );
 
 	if ( '' === trim( $title ) ) {
@@ -620,13 +619,6 @@ function wp_dashboard_on_this_day_render_post( $post, $show_author ) {
 		esc_url( get_permalink( $post ) ),
 		esc_html( $title )
 	);
-
-	if ( $show_author ) {
-		printf(
-			' <span class="on-this-day-post-author">%s</span>',
-			esc_html( get_the_author_meta( 'display_name', $post->post_author ) )
-		);
-	}
 
 	printf(
 		' <button type="button" class="button-link on-this-day-hide" data-post-id="%1$d" aria-label="%2$s">%3$s</button>',
