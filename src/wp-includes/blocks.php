@@ -2265,8 +2265,11 @@ function wp_get_top_level_blocks( $document ) {
  * say which FORM is open, so this follows the FORM tags. It is not known which
  * FORM is open after a FORM tag that comes after a TEMPLATE, SVG, or MATH tag,
  * because inside these elements it doesn't open or close a form the usual way.
- * A place right after a `<` is not outside of any element either, because the
- * markup after it could turn it into a tag.
+ *
+ * Text must not have a `<`, like in `a < b`. When a block renders without
+ * some of its markup, like an Image block without an empty caption, the markup
+ * after such a `<` changes, and it could turn the start of the next block into
+ * a tag. The editor saves a `<` in text as `&lt;`.
  *
  * Each place also gets the elements open there and whether a FORM is open, to
  * compare places. This is null when it is not known which FORM is open.
@@ -2279,7 +2282,7 @@ function wp_get_top_level_blocks( $document ) {
  * @return array[]|null Offsets in plain HTML as keys. Each value has the number of SVG
  *                      and MATH tags before the offset, whether the offset is outside of
  *                      any element, and the open elements and FORM. Null when the HTML
- *                      has NOSCRIPT or can't be parsed.
+ *                      has NOSCRIPT, has a `<` in text, or can't be parsed.
  */
 function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	$offsets = array_values( array_unique( $offsets ) );
@@ -2313,8 +2316,26 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	$in_noscript   = false;
 	$noscripts     = 0;
 	$closers       = 0;
-	$processor     = new WP_HTML_Tag_Processor( $marked );
+	$processor     = new class( $marked ) extends WP_HTML_Tag_Processor {
+		/**
+		 * Checks whether the current token is text with a `<` in it, not a `&lt;`.
+		 *
+		 * @return bool Whether the current token is text with a `<`.
+		 */
+		public function is_text_with_less_than_sign() {
+			if ( '#text' !== $this->get_token_type() || ! $this->set_bookmark( 'text' ) ) {
+				return false;
+			}
+
+			$text = $this->bookmarks['text'];
+			return strcspn( $this->html, '<', $text->start, $text->length ) < $text->length;
+		}
+	};
 	while ( $processor->next_token() ) {
+		if ( $processor->is_text_with_less_than_sign() ) {
+			return null;
+		}
+
 		$type = $processor->get_token_type();
 		if ( '#tag' === $type ) {
 			$tag       = $processor->get_tag();
@@ -2348,7 +2369,7 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 			$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
 			if ( isset( $offsets[ $index ] ) ) {
 				$offset           = $offsets[ $index ];
-				$forms[ $offset ] = array( $context_tags, $in_form, 0 === $offset || '<' !== $document[ $offset - 1 ] );
+				$forms[ $offset ] = array( $context_tags, $in_form );
 			}
 		}
 	}
@@ -2386,10 +2407,10 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 		 */
 		$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
 		if ( isset( $offsets[ $index ], $forms[ $offsets[ $index ] ] ) ) {
-			list( $count, $in_form, $not_after_less_than ) = $forms[ $offsets[ $index ] ];
+			list( $count, $in_form ) = $forms[ $offsets[ $index ] ];
 
 			$crumbs                        = array_slice( $processor->get_breadcrumbs(), 2, -1 );
-			$in_tree[ $offsets[ $index ] ] = array( $count, false === $in_form && $not_after_less_than && empty( $crumbs ), $describe( $crumbs, $in_form ) );
+			$in_tree[ $offsets[ $index ] ] = array( $count, false === $in_form && empty( $crumbs ), $describe( $crumbs, $in_form ) );
 		}
 	}
 
@@ -2433,6 +2454,10 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
  * - Nothing is kept when either post has a square bracket, the More tag, or a
  *   page break. These change the content as text when it renders. Square
  *   brackets in block attributes don't count.
+ * - Nothing is kept when the text of either post has a `<`, like in `a < b`.
+ *   A block can render without some of its markup, like an Image block without
+ *   an empty caption. Then the `<` could turn the start of the next block into
+ *   a tag.
  * - Kept blocks stay in their stored order. A block that moved before a kept
  *   block is filtered like a new block.
  * - Nothing is kept when the save drops, changes, or moves a stored block whose
@@ -2611,8 +2636,10 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	$previous     = -1;
 	foreach ( $submitted['blocks'] as $block ) {
 		foreach ( $candidates[ $block['key'] ] ?? array() as $position => $index ) {
+			// Candidates are in stored order, so one before a kept block can't be kept later either.
+			unset( $candidates[ $block['key'] ][ $position ] );
 			if ( $index > $previous ) {
-				unset( $candidates[ $block['key'] ][ $position ], $dropped[ $index ] );
+				unset( $dropped[ $index ] );
 				$replacements[] = array( $block['start'], $block['end'], $index );
 				$previous       = $index;
 				break;

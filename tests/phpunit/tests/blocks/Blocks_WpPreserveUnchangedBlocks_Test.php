@@ -220,6 +220,8 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$form   = '<!-- wp:group --><form action="https://example.com/subscribe" class="wp-block-group"><!-- wp:html --><input type="email" name="email"><!-- /wp:html -->' . self::PARAGRAPH . '</form><!-- /wp:group -->';
 		$table  = '<!-- wp:html --><table><tr><td>Cell</td></tr></table><!-- /wp:html -->';
 		$hooked = '<!-- wp:paragraph {"metadata":{"ignoredHookedBlocks":["acme/note"]}} --><p>Hello</p><!-- /wp:paragraph -->';
+		$code   = '<!-- wp:code --><pre class="wp-block-code"><code>if ( a &lt; b ) {}</code></pre><!-- /wp:code -->';
+		$loop   = '<!-- wp:html --><script>for ( let i = 0; i < 3; i++ ) {}</script><!-- /wp:html -->';
 
 		// Common core blocks.
 		$common = implode(
@@ -257,6 +259,8 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			'block in a post with common core blocks'      => array( $common . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, $common . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ),
 			'block without HTML'                           => array( '<!-- wp:spacer {"style":{"css":"color: red;"}} /-->' . "\n\n" . self::PARAGRAPH, '<!-- wp:spacer {"style":{"css":"color: red;"}} /-->' . "\n\n" . self::PARAGRAPH_EDITED ),
 			'square brackets in block attributes'          => array( self::HTML_BLOCK . "\n\n" . $hooked, self::HTML_BLOCK . "\n\n" . str_replace( 'Hello', 'Hello there', $hooked ) ),
+			'two copies of a block'                        => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH . "\n\n" . self::HTML_BLOCK, self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED . "\n\n" . self::HTML_BLOCK ),
+			'block in a post with an escaped < in text'    => array( $code . "\n\n" . $loop . "\n\n" . self::PARAGRAPH, $code . "\n\n" . $loop . "\n\n" . self::PARAGRAPH_EDITED ),
 		);
 	}
 
@@ -406,11 +410,13 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		$box = '<!-- wp:group {"className":"box"} --><div class="wp-block-group">' . self::CSS_PARAGRAPH . '</div><!-- /wp:group -->';
 
 		return array(
-			'Custom HTML block'                   => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<script>' ),
-			'block with custom CSS'               => array( self::CSS_PARAGRAPH, self::CSS_PARAGRAPH . "\n\n" . self::CSS_PARAGRAPH, '"css"' ),
-			'Group'                               => array( self::CSS_GROUP, self::CSS_GROUP . "\n\n" . self::CSS_GROUP, '"css"' ),
-			'inner block of a parent kept whole'  => array( $group, $group . "\n\n" . $box, '"css"' ),
-			'parent of an inner block kept whole' => array( $group, $box . "\n\n" . $group, '"css"' ),
+			'Custom HTML block'                     => array( self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<script>' ),
+			'block with custom CSS'                 => array( self::CSS_PARAGRAPH, self::CSS_PARAGRAPH . "\n\n" . self::CSS_PARAGRAPH, '"css"' ),
+			'Group'                                 => array( self::CSS_GROUP, self::CSS_GROUP . "\n\n" . self::CSS_GROUP, '"css"' ),
+			'inner block of a parent kept whole'    => array( $group, $group . "\n\n" . $box, '"css"' ),
+			'parent of an inner block kept whole'   => array( $group, $box . "\n\n" . $group, '"css"' ),
+			// Only the copy after the stored Custom HTML block can be kept.
+			'block with copies moved after another' => array( self::CSS_PARAGRAPH . "\n\n" . self::CSS_PARAGRAPH . "\n\n" . self::HTML_BLOCK . "\n\n" . self::CSS_PARAGRAPH, self::HTML_BLOCK . "\n\n" . self::CSS_PARAGRAPH . "\n\n" . self::CSS_PARAGRAPH . "\n\n" . self::CSS_PARAGRAPH, '"css"' ),
 		);
 	}
 
@@ -765,13 +771,18 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Block delimiters are not in the page that browsers get. So a block must not
-	 * come right after a lone `<`, which could turn the start of the block into a tag.
-	 * The save filters escape a lone `<`, and nothing is kept with a filter that leaves it.
+	 * Block delimiters are not in the page that browsers get, and a block can render
+	 * without some of its markup, like an Image block without an empty caption. So a
+	 * `<` in text could turn the start of the next block into a tag. The editor saves
+	 * it as `&lt;`, and nothing is kept when the text of either post has one.
+	 *
+	 * @dataProvider data_should_filter_blocks_in_post_with_less_than_sign_in_text
+	 *
+	 * @param string $stored  Content saved by the trusted user.
+	 * @param string $updated Content saved by the Author.
 	 */
-	public function test_should_filter_block_right_after_a_lone_less_than_sign() {
-		$block = '<!-- wp:html -->script>console.log("approved")</script><!-- /wp:html -->';
-
+	public function test_should_filter_blocks_in_post_with_less_than_sign_in_text( $stored, $updated ) {
+		// The save filters escape a `<` in text. This one leaves it at the end of a Custom HTML block.
 		add_filter(
 			'content_save_pre',
 			static function ( $content ) {
@@ -780,9 +791,25 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 			11
 		);
 
-		$saved = $this->save_over( $block . "\n\n" . self::PARAGRAPH, '<!-- wp:html -->1 &lt;<!-- /wp:html -->' . $block . "\n\n" . self::PARAGRAPH_EDITED );
+		$saved = $this->save_over( $stored, $updated );
 
 		$this->assertNotContains( 'SCRIPT', $this->get_tags( do_blocks( $saved ) ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_filter_blocks_in_post_with_less_than_sign_in_text() {
+		$text  = '<!-- wp:html -->script>console.log("approved")</script><!-- /wp:html -->';
+		$image = '<!-- wp:image --><img src="https://example.com/a.jpg" alt=""><<figcaption></figcaption><!-- /wp:image -->';
+
+		return array(
+			'block right after a lone < that the Author added' => array( $text . "\n\n" . self::PARAGRAPH, '<!-- wp:html -->1 &lt;<!-- /wp:html -->' . $text . "\n\n" . self::PARAGRAPH_EDITED ),
+			'block after an Image without its empty caption' => array( $image . "\n\n" . self::PARAGRAPH . "\n\n" . $text, $image . $text ),
+			'block in a post with < in text' => array( '<!-- wp:html --><p>1 < 2</p><!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH, '<!-- wp:html --><p>1 < 2</p><!-- /wp:html -->' . "\n\n" . self::HTML_BLOCK . "\n\n" . self::PARAGRAPH_EDITED ),
+		);
 	}
 
 	/**
@@ -1164,7 +1191,12 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 		return array(
 			'after closed elements'                      => array( '<div><p>Text</p></div>|', true ),
 			'inside an element'                          => array( '<div>|</div>', false ),
-			'right after a lone <'                       => array( 'a <|b', false ),
+			'right after a lone <'                       => array( 'a <|b', null ),
+			'after a < in text'                          => array( '<p>1 < 2</p>|', null ),
+			'after an escaped < in text'                 => array( '<p>1 &lt; 2</p>|', true ),
+			'after a < in a script'                      => array( '<script>1 < 2</script>|', true ),
+			'after a < in an attribute'                  => array( '<p title="1 < 2">Text</p>|', true ),
+			'after a < in a comment'                     => array( '<!-- 1 < 2 -->|', true ),
 			'paragraph closed by a DIV'                  => array( '<p hidden><div></div>|', true ),
 			'heading closed by another heading'          => array( '<h2>A<h3>B</h3>|', true ),
 			'list item closed by another'                => array( '<li>A<li>B</li>|', true ),
