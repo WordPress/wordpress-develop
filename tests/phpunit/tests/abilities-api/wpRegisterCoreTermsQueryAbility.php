@@ -728,7 +728,6 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * when it is limited to other abilities, since the content item is only referenced.
 	 *
 	 * @ticket 66743
-	 * @ticket 66844
 	 * @dataProvider data_allowed_abilities_of_an_exposed_post_type
 	 *
 	 * @param list<string>|null $allowed_abilities The `allowed_abilities` value of the post type.
