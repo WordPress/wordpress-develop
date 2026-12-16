@@ -119,6 +119,8 @@ class Abilities_Api_WpAbilitiesUtils_Test extends WP_UnitTestCase {
 			'empty list'                   => array( true, array(), 'acme/query', false ),
 			'listed, hidden'               => array( false, array( 'acme/query' ), 'acme/query', false ),
 			'prefix'                       => array( true, array( 'acme/query' ), 'acme', false ),
+			'longer name'                  => array( true, array( 'acme/query' ), 'acme/query-extra', false ),
+			'wildcard as the name'         => array( true, array( 'acme/query' ), '*', false ),
 			'other case'                   => array( true, array( 'acme/query' ), 'Acme/Query', false ),
 			'wildcard in the list'         => array( true, array( '*' ), 'acme/query', false ),
 			'list that is a string'        => array( true, 'acme/query', 'acme/query', false ),

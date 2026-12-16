@@ -712,55 +712,34 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * The content filter works for a post type that is registered as exposed to abilities.
+	 * Returns `allowed_abilities` values of a post type exposed to abilities.
 	 *
-	 * @ticket 66743
+	 * @return array<string, array{0: list<string>|null}> The value.
 	 */
-	public function test_content_filter_accepts_a_post_type_that_is_exposed(): void {
-		register_post_type(
-			'tt_book',
-			array(
-				'public'            => true,
-				'show_in_abilities' => true,
-				'taxonomies'        => array( 'post_tag' ),
-			)
+	public static function data_allowed_abilities_of_an_exposed_post_type(): array {
+		return array(
+			'every ability'              => array( null ),
+			'limited to other abilities' => array( array( 'acme/book-query' ) ),
 		);
-		$post_id = self::factory()->post->create(
-			array(
-				'post_type'   => 'tt_book',
-				'post_status' => 'publish',
-			)
-		);
-		wp_set_object_terms( $post_id, array( self::$term_ids['alpha'] ), 'post_tag' );
-
-		$this->login_as( 'subscriber' );
-		$this->register_abilities();
-
-		$result = $this->run_ability(
-			array(
-				'where' => array(
-					'taxonomy' => 'post_tag',
-					'content'  => $post_id,
-				),
-			)
-		);
-
-		$this->assertSame( array( self::$term_ids['alpha'] ), $this->item_ids( $result, 'Book' ), 'The tags of the book should be listed.' );
 	}
 
 	/**
-	 * The content filter works for a post type that is limited to other abilities, since the
-	 * content item is only referenced.
+	 * The content filter works for a post type that is registered as exposed to abilities, also
+	 * when it is limited to other abilities, since the content item is only referenced.
 	 *
+	 * @ticket 66743
 	 * @ticket 66844
+	 * @dataProvider data_allowed_abilities_of_an_exposed_post_type
+	 *
+	 * @param list<string>|null $allowed_abilities The `allowed_abilities` value of the post type.
 	 */
-	public function test_content_filter_accepts_a_post_type_limited_to_other_abilities(): void {
+	public function test_content_filter_accepts_a_post_type_that_is_exposed( ?array $allowed_abilities ): void {
 		register_post_type(
 			'tt_book',
 			array(
 				'public'            => true,
 				'show_in_abilities' => true,
-				'allowed_abilities' => array( 'acme/book-query' ),
+				'allowed_abilities' => $allowed_abilities,
 				'taxonomies'        => array( 'post_tag' ),
 			)
 		);
