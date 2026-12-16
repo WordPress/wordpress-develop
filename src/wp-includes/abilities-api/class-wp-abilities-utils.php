@@ -136,6 +136,30 @@ final class WP_Abilities_Utils {
 	}
 
 	/**
+	 * Builds the error for an invalid parameter of the ability input.
+	 *
+	 * The error has the 400 status and names the parameter in `params`, as the REST API does
+	 * for an invalid parameter.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $code    The error code, such as `content_invalid_filter`.
+	 * @param string $param   The parameter, such as `where[parent]`.
+	 * @param string $message The error message.
+	 * @return WP_Error The error.
+	 */
+	public static function get_invalid_param_error( string $code, string $param, string $message ): WP_Error {
+		return new WP_Error(
+			$code,
+			$message,
+			array(
+				'status' => 400,
+				'params' => array( $param => $message ),
+			)
+		);
+	}
+
+	/**
 	 * Formats a date in the site's timezone, for the output of an ability.
 	 *
 	 * @since 7.3.0

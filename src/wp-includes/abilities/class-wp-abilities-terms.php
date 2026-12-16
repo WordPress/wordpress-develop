@@ -207,7 +207,8 @@ final class WP_Abilities_Terms {
 
 		// A flat taxonomy has no parents, so a parent filter on it is an error instead of being ignored.
 		if ( array_key_exists( 'parent', $where ) && ! $taxonomy_object->hierarchical ) {
-			return $this->invalid_filter_error(
+			return WP_Abilities_Utils::get_invalid_param_error(
+				'terms_invalid_filter',
 				'where[parent]',
 				/* translators: %s: Taxonomy name. */
 				sprintf( __( 'The "%s" taxonomy is not hierarchical. Leave out `parent`.' ), $taxonomy )
@@ -220,7 +221,8 @@ final class WP_Abilities_Terms {
 		 */
 		$hide_empty = true === ( $where['hide_empty'] ?? false );
 		if ( $hide_empty && isset( $where['content'] ) ) {
-			return $this->invalid_filter_error(
+			return WP_Abilities_Utils::get_invalid_param_error(
+				'terms_invalid_filter',
 				'where[hide_empty]',
 				/* translators: 1: Parameter name, 2: Parameter name. */
 				sprintf( __( 'The %1$s filter cannot be combined with the %2$s filter.' ), 'hide_empty', 'content' )
@@ -243,7 +245,7 @@ final class WP_Abilities_Terms {
 				|| ! is_object_in_taxonomy( $post->post_type, $taxonomy )
 				|| ! $this->can_read_post( $post )
 			) {
-				return $this->invalid_filter_error( 'where[content]', __( 'Invalid content item ID.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'terms_invalid_filter', 'where[content]', __( 'Invalid content item ID.' ) );
 			}
 		}
 
@@ -273,7 +275,8 @@ final class WP_Abilities_Terms {
 			$slugs = is_array( $where['slugs'] ) ? array_filter( $where['slugs'], 'is_string' ) : array();
 			$slugs = array_diff( array_map( 'sanitize_title', $slugs ), array( '' ) );
 			if ( empty( $slugs ) ) {
-				return $this->invalid_filter_error(
+				return WP_Abilities_Utils::get_invalid_param_error(
+					'terms_invalid_filter',
 					'where[slugs]',
 					/* translators: %s: Parameter name. */
 					sprintf( __( 'The %s filter must list one or more valid term slugs.' ), 'slugs' )
@@ -631,29 +634,6 @@ final class WP_Abilities_Terms {
 			'terms_taxonomy_not_found',
 			__( 'The requested taxonomy was not found.' ),
 			array( 'status' => 404 )
-		);
-	}
-
-	/**
-	 * Builds the error for a filter that cannot be honored.
-	 *
-	 * The error data maps the filter's input path to the message under `params`, so callers
-	 * can tell which filter failed without parsing the translated message.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string $param   The filter's input path, such as `where[parent]`.
-	 * @param string $message The error message.
-	 * @return WP_Error The invalid filter error.
-	 */
-	private function invalid_filter_error( string $param, string $message ): WP_Error {
-		return new WP_Error(
-			'terms_invalid_filter',
-			$message,
-			array(
-				'status' => 400,
-				'params' => array( $param => $message ),
-			)
 		);
 	}
 }

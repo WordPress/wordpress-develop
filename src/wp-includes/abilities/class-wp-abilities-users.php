@@ -461,7 +461,7 @@ final class WP_Abilities_Users {
 		 */
 		$where = WP_Abilities_Utils::get_input_object( $input, 'where' );
 		if ( null === $where ) {
-			return $this->invalid_filter_error( 'where', __( 'The where filter must be an object.' ) );
+			return WP_Abilities_Utils::get_invalid_param_error( 'users_invalid_filter', 'where', __( 'The where filter must be an object.' ) );
 		}
 
 		// Pagination that is not an object falls back to the defaults, like page values that cannot be parsed.
@@ -482,7 +482,8 @@ final class WP_Abilities_Users {
 
 			$query_args[ $query_var ] = 'ids' === $key ? $this->normalize_id_list( $where[ $key ] ) : $this->normalize_string_list( $where[ $key ] );
 			if ( empty( $query_args[ $query_var ] ) ) {
-				return $this->invalid_filter_error(
+				return WP_Abilities_Utils::get_invalid_param_error(
+					'users_invalid_filter',
 					"where[{$key}]",
 					/* translators: %s: The name of the filter, such as ids. */
 					sprintf( __( 'The %s filter must list one or more valid values.' ), $key )
@@ -503,7 +504,7 @@ final class WP_Abilities_Users {
 		if ( isset( $where['roles'] ) ) {
 			$query_args['role__in'] = $this->normalize_string_list( $where['roles'] );
 			if ( empty( $query_args['role__in'] ) ) {
-				return $this->invalid_filter_error( 'where[roles]', __( 'The roles filter must list one or more role names.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'users_invalid_filter', 'where[roles]', __( 'The roles filter must list one or more role names.' ) );
 			}
 		}
 
@@ -531,7 +532,7 @@ final class WP_Abilities_Users {
 
 		$has_published_posts = $this->normalize_has_published_posts( $where );
 		if ( array_key_exists( 'has_published_posts', $where ) && null === $has_published_posts ) {
-			return $this->invalid_filter_error( 'where[has_published_posts]', __( 'The has_published_posts filter must be true or list one or more post type names.' ) );
+			return WP_Abilities_Utils::get_invalid_param_error( 'users_invalid_filter', 'where[has_published_posts]', __( 'The has_published_posts filter must be true or list one or more post type names.' ) );
 		}
 
 		/*
@@ -630,11 +631,11 @@ final class WP_Abilities_Users {
 				);
 				foreach ( $params as $code => $param ) {
 					if ( in_array( $code, $signup['errors']->get_error_codes(), true ) ) {
-						return $this->invalid_attribute_error( $param, $signup['errors']->get_error_message( $code ) );
+						return WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_attribute', $param, $signup['errors']->get_error_message( $code ) );
 					}
 				}
 
-				return $this->invalid_attribute_error( 'data', $signup['errors']->get_error_message() );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_attribute', 'data', $signup['errors']->get_error_message() );
 			}
 
 			$user_id = wpmu_create_user( $username, $password, $email );
@@ -797,7 +798,7 @@ final class WP_Abilities_Users {
 			 * member of the current site, although the removal would hand it to any user.
 			 */
 			if ( ! $reassign_user || $reassign_user->ID === $target->ID || ! is_user_member_of_blog( $reassign_user->ID ) ) {
-				return $this->invalid_attribute_error( 'reassign', __( 'Invalid user ID for reassignment.' ), 'user_invalid_reassign' );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_reassign', 'reassign', __( 'Invalid user ID for reassignment.' ) );
 			}
 
 			$reassign = $reassign_user->ID;
@@ -881,7 +882,8 @@ final class WP_Abilities_Users {
 		$checked = array();
 		foreach ( $roles as $role ) {
 			if ( ! get_role( $role ) ) {
-				return $this->invalid_attribute_error(
+				return WP_Abilities_Utils::get_invalid_param_error(
+					'user_invalid_attribute',
 					'data[roles]',
 					/* translators: %s: Role key. */
 					sprintf( __( 'The role %s does not exist.' ), $role )
@@ -924,7 +926,7 @@ final class WP_Abilities_Users {
 			 * also when a filter of validate_username() accepts it.
 			 */
 			if ( ! is_string( $username ) || sanitize_user( $username, true ) !== $username || ! validate_username( $username ) ) {
-				return $this->invalid_attribute_error( 'data[username]', __( 'This username is invalid because it uses illegal characters. Please enter a valid username.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_attribute', 'data[username]', __( 'This username is invalid because it uses illegal characters. Please enter a valid username.' ) );
 			}
 
 			/** This filter is documented in wp-includes/user.php */
@@ -933,11 +935,11 @@ final class WP_Abilities_Users {
 				(array) apply_filters( 'illegal_user_logins', array() )
 			);
 			if ( in_array( strtolower( $username ), $illegal_logins, true ) ) {
-				return $this->invalid_attribute_error( 'data[username]', __( 'Sorry, that username is not allowed.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_attribute', 'data[username]', __( 'Sorry, that username is not allowed.' ) );
 			}
 
 			if ( username_exists( $username ) ) {
-				return $this->invalid_attribute_error( 'data[username]', __( 'Sorry, that username already exists!' ), 'user_exists' );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_exists', 'data[username]', __( 'Sorry, that username already exists!' ) );
 			}
 		}
 
@@ -949,13 +951,13 @@ final class WP_Abilities_Users {
 			 */
 			/** This filter is documented in wp-includes/user.php */
 			if ( wp_unslash( apply_filters( 'pre_user_email', wp_slash( $data['email'] ) ) ) !== $data['email'] ) {
-				return $this->invalid_attribute_error( 'data[email]', __( 'Invalid email address.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_attribute', 'data[email]', __( 'Invalid email address.' ) );
 			}
 
 			// The address of another user is refused, the target's own is not.
 			$email_user_id = email_exists( $data['email'] );
 			if ( $email_user_id && ( ! $target || $email_user_id !== $target->ID ) ) {
-				return $this->invalid_attribute_error( 'data[email]', __( 'Sorry, that email address is already used!' ), 'user_exists' );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_exists', 'data[email]', __( 'Sorry, that email address is already used!' ) );
 			}
 		}
 
@@ -989,17 +991,17 @@ final class WP_Abilities_Users {
 			/** This filter is documented in wp-includes/user.php */
 			$slug = (string) apply_filters( 'pre_user_nicename', sanitize_title( sanitize_user( wp_slash( sanitize_title( $data['slug'] ) ), true ) ) );
 			if ( '' === $slug ) {
-				return $this->invalid_attribute_error( 'data[slug]', __( 'Invalid slug.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_attribute', 'data[slug]', __( 'Invalid slug.' ) );
 			}
 
 			if ( mb_strlen( $slug ) > 50 ) {
-				return $this->invalid_attribute_error( 'data[slug]', __( 'Nicename may not be longer than 50 characters.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_attribute', 'data[slug]', __( 'Nicename may not be longer than 50 characters.' ) );
 			}
 
 			// Intentionally strict: the slug of another user is refused rather than saved with a numeric suffix.
 			$slug_user = get_user_by( 'slug', $slug );
 			if ( $slug_user && ( ! $target || $slug_user->ID !== $target->ID ) ) {
-				return $this->invalid_attribute_error( 'data[slug]', __( 'Sorry, that slug is already used by another user.' ), 'user_exists' );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_exists', 'data[slug]', __( 'Sorry, that slug is already used by another user.' ) );
 			}
 		}
 
@@ -1009,11 +1011,11 @@ final class WP_Abilities_Users {
 
 			// Intentionally strict: a URL with nothing left after sanitizing is refused rather than saved empty.
 			if ( '' === $url ) {
-				return $this->invalid_attribute_error( 'data[url]', __( 'Invalid URL.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_attribute', 'data[url]', __( 'Invalid URL.' ) );
 			}
 
 			if ( mb_strlen( $url ) > 100 ) {
-				return $this->invalid_attribute_error( 'data[url]', __( 'User URL may not be longer than 100 characters.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_attribute', 'data[url]', __( 'User URL may not be longer than 100 characters.' ) );
 			}
 		}
 
@@ -1127,10 +1129,10 @@ final class WP_Abilities_Users {
 		}
 
 		if ( in_array( $attribute, $sent, true ) ) {
-			return $this->invalid_attribute_error(
+			return WP_Abilities_Utils::get_invalid_param_error(
+				str_starts_with( $code, 'existing_' ) ? 'user_exists' : 'user_invalid_attribute',
 				"data[{$attribute}]",
-				$error->get_error_message(),
-				str_starts_with( $code, 'existing_' ) ? 'user_exists' : 'user_invalid_attribute'
+				$error->get_error_message()
 			);
 		}
 
@@ -1710,53 +1712,6 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Builds the error for a filter that cannot be honored.
-	 *
-	 * As in the REST API's `rest_invalid_param` errors, the error data maps the filter's
-	 * input path to the message under `params`, so callers can tell which filter failed
-	 * without parsing the translated message.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @param string $param   The filter's input path, such as `where[ids]`.
-	 * @param string $message The error message.
-	 * @return WP_Error The invalid filter error.
-	 */
-	private function invalid_filter_error( string $param, string $message ): WP_Error {
-		return new WP_Error(
-			'users_invalid_filter',
-			$message,
-			array(
-				'status' => 400,
-				'params' => array( $param => $message ),
-			)
-		);
-	}
-
-	/**
-	 * Builds the error for an input value that cannot be applied.
-	 *
-	 * The error data maps the value's input path to the message under `params`.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string $param   The input path, such as `data[email]`.
-	 * @param string $message The error message.
-	 * @param string $code    Optional. The error code. Default 'user_invalid_attribute'.
-	 * @return WP_Error The error.
-	 */
-	private function invalid_attribute_error( string $param, string $message, string $code = 'user_invalid_attribute' ): WP_Error {
-		return new WP_Error(
-			$code,
-			$message,
-			array(
-				'status' => 400,
-				'params' => array( $param => $message ),
-			)
-		);
-	}
-
-	/**
 	 * Validates a value against a schema, and builds the error for it when it fails.
 	 *
 	 * Used for the checks that the input schema cannot make, such as the length of a value
@@ -1772,7 +1727,7 @@ final class WP_Abilities_Users {
 	private function get_validation_error( string $param, $value, array $schema ): ?WP_Error {
 		$result = rest_validate_value_from_schema( $value, $schema, $param );
 
-		return is_wp_error( $result ) ? $this->invalid_attribute_error( $param, $result->get_error_message() ) : null;
+		return is_wp_error( $result ) ? WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_attribute', $param, $result->get_error_message() ) : null;
 	}
 
 	/**

@@ -152,6 +152,26 @@ class Abilities_Api_WpAbilitiesUtils_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The invalid parameter error has the 400 status and names the parameter in `params`.
+	 *
+	 * @ticket 67057
+	 */
+	public function test_get_invalid_param_error(): void {
+		$error = WP_Abilities_Utils::get_invalid_param_error( 'acme_invalid_filter', 'where[parent]', 'The parent is not valid.' );
+
+		$this->assertSame( 'acme_invalid_filter', $error->get_error_code(), 'The error should have the given code.' );
+		$this->assertSame( 'The parent is not valid.', $error->get_error_message(), 'The error should have the given message.' );
+		$this->assertSame(
+			array(
+				'status' => 400,
+				'params' => array( 'where[parent]' => 'The parent is not valid.' ),
+			),
+			$error->get_error_data(),
+			'The error data should hold the status and the parameter.'
+		);
+	}
+
+	/**
 	 * A date is formatted in the site's timezone and in GMT.
 	 *
 	 * @ticket 67057

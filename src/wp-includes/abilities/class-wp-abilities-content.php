@@ -733,7 +733,7 @@ final class WP_Abilities_Content {
 		 */
 		$where = WP_Abilities_Utils::get_input_object( $input, 'where' );
 		if ( null === $where ) {
-			return $this->get_invalid_input_error( 'content_invalid_filter', 'where', __( 'The where filter must be an object.' ) );
+			return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_filter', 'where', __( 'The where filter must be an object.' ) );
 		}
 
 		// Pagination that is not an object falls back to the defaults, like page values that cannot be parsed.
@@ -767,12 +767,12 @@ final class WP_Abilities_Content {
 		$parent = null;
 		if ( isset( $where['parent'] ) ) {
 			if ( ! is_post_type_hierarchical( $post_type ) ) {
-				return $this->get_invalid_input_error( 'content_invalid_filter', 'where[parent]', __( 'The parent filter is only supported for hierarchical post types.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_filter', 'where[parent]', __( 'The parent filter is only supported for hierarchical post types.' ) );
 			}
 
 			$parent = WP_Abilities_Utils::parse_filter_int( $where['parent'], 0 );
 			if ( null === $parent ) {
-				return $this->get_invalid_input_error( 'content_invalid_filter', 'where[parent]', __( 'The parent filter must be a non-negative integer.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_filter', 'where[parent]', __( 'The parent filter must be a non-negative integer.' ) );
 			}
 		}
 
@@ -784,7 +784,7 @@ final class WP_Abilities_Content {
 		$author_id = null;
 		if ( array_key_exists( 'author', $where ) ) {
 			if ( ! post_type_supports( $post_type, 'author' ) ) {
-				return $this->get_invalid_input_error(
+				return WP_Abilities_Utils::get_invalid_param_error(
 					'content_invalid_filter',
 					'where[author]',
 					/* translators: %s: Parameter. */
@@ -799,7 +799,7 @@ final class WP_Abilities_Content {
 			 */
 			$author_filter = WP_Abilities_Utils::get_input_object( $where, 'author' );
 			if ( empty( $author_filter ) || ! empty( array_diff_key( $author_filter, array_flip( array( 'id', 'slug' ) ) ) ) ) {
-				return $this->get_invalid_input_error(
+				return WP_Abilities_Utils::get_invalid_param_error(
 					'content_invalid_filter',
 					'where[author]',
 					/* translators: %s: Parameter. */
@@ -814,7 +814,7 @@ final class WP_Abilities_Content {
 			if ( array_key_exists( 'id', $author_filter ) ) {
 				$author_id = WP_Abilities_Utils::parse_filter_int( $author_filter['id'], 1 );
 				if ( null === $author_id ) {
-					return $this->get_invalid_input_error(
+					return WP_Abilities_Utils::get_invalid_param_error(
 						'content_invalid_filter',
 						'where[author][id]',
 						/* translators: %s: Parameter. */
@@ -825,7 +825,7 @@ final class WP_Abilities_Content {
 
 			if ( array_key_exists( 'slug', $author_filter ) ) {
 				if ( ! is_string( $author_filter['slug'] ) || '' === $author_filter['slug'] ) {
-					return $this->get_invalid_input_error(
+					return WP_Abilities_Utils::get_invalid_param_error(
 						'content_invalid_filter',
 						'where[author][slug]',
 						/* translators: %s: Parameter. */
@@ -861,7 +861,7 @@ final class WP_Abilities_Content {
 		if ( isset( $where['ids'] ) ) {
 			$ids = $this->normalize_ids( $where );
 			if ( empty( $ids ) ) {
-				return $this->get_invalid_input_error(
+				return WP_Abilities_Utils::get_invalid_param_error(
 					'content_invalid_filter',
 					'where[ids]',
 					/* translators: %s: Parameter. */
@@ -874,7 +874,7 @@ final class WP_Abilities_Content {
 		if ( isset( $where['slugs'] ) ) {
 			$slugs = $this->normalize_slugs( $where );
 			if ( empty( $slugs ) ) {
-				return $this->get_invalid_input_error(
+				return WP_Abilities_Utils::get_invalid_param_error(
 					'content_invalid_filter',
 					'where[slugs]',
 					/* translators: %s: Parameter. */
@@ -890,7 +890,7 @@ final class WP_Abilities_Content {
 		 */
 		$statuses = $this->get_requested_statuses( $where );
 		if ( isset( $where['status'] ) && empty( $statuses ) ) {
-			return $this->get_invalid_input_error(
+			return WP_Abilities_Utils::get_invalid_param_error(
 				'content_invalid_filter',
 				'where[status]',
 				/* translators: %s: Parameter. */
@@ -905,7 +905,7 @@ final class WP_Abilities_Content {
 		 * `trash`. Of the internal statuses, only `trash` can be requested, by name.
 		 */
 		if ( ! empty( array_diff( $statuses, get_post_stati( array( 'internal' => false ) ), array( 'trash' ) ) ) ) {
-			return $this->get_invalid_input_error(
+			return WP_Abilities_Utils::get_invalid_param_error(
 				'content_invalid_filter',
 				'where[status]',
 				/* translators: %s: Parameter. */
@@ -1270,7 +1270,7 @@ final class WP_Abilities_Content {
 		);
 		foreach ( $features as $attribute => $feature ) {
 			if ( array_key_exists( $attribute, $data ) && ! post_type_supports( $post_type, $feature ) ) {
-				return $this->get_invalid_input_error(
+				return WP_Abilities_Utils::get_invalid_param_error(
 					'content_invalid_attribute',
 					"data[{$attribute}]",
 					/* translators: 1: Attribute name, such as "content", 2: Post type feature, such as "editor". */
@@ -1280,7 +1280,7 @@ final class WP_Abilities_Content {
 		}
 
 		if ( array_key_exists( 'parent', $data ) && ! is_post_type_hierarchical( $post_type ) ) {
-			return $this->get_invalid_input_error( 'content_invalid_attribute', 'data[parent]', __( 'The parent attribute is only supported for hierarchical post types.' ) );
+			return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', 'data[parent]', __( 'The parent attribute is only supported for hierarchical post types.' ) );
 		}
 
 		/*
@@ -1291,7 +1291,7 @@ final class WP_Abilities_Content {
 		if ( array_key_exists( 'status', $data ) ) {
 			$status_object = get_post_status_object( $data['status'] );
 			if ( ! $status_object instanceof stdClass || ! empty( $status_object->internal ) ) {
-				return $this->get_invalid_input_error( 'content_invalid_attribute', 'data[status]', __( 'The status must be a registered post status that is not internal.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', 'data[status]', __( 'The status must be a registered post status that is not internal.' ) );
 			}
 		}
 
@@ -1315,7 +1315,7 @@ final class WP_Abilities_Content {
 			get_current_user_id() !== $author_id
 			&& ( ! get_userdata( $author_id ) || ( is_multisite() && ! is_user_member_of_blog( $author_id ) ) )
 		) {
-			return $this->get_invalid_input_error( 'content_invalid_attribute', 'data[author]', __( 'The author must be an existing user of this site.' ) );
+			return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', 'data[author]', __( 'The author must be an existing user of this site.' ) );
 		}
 
 		return array( 'post_author' => $author_id );
@@ -1349,7 +1349,7 @@ final class WP_Abilities_Content {
 			|| $post_type !== $parent->post_type
 			|| ( $post && ( $post->ID === $parent->ID || in_array( $post->ID, get_post_ancestors( $parent ), true ) ) )
 		) {
-			return $this->get_invalid_input_error(
+			return WP_Abilities_Utils::get_invalid_param_error(
 				'content_invalid_attribute',
 				'data[parent]',
 				__( 'The parent must be 0, or a post of the same post type that is neither the post itself nor one of its descendants.' )
@@ -1381,7 +1381,7 @@ final class WP_Abilities_Content {
 
 		// Only reached by a direct call: the schema only accepts dates that can be read.
 		if ( null === $dates ) {
-			return $this->get_invalid_input_error( 'content_invalid_attribute', 'data[date]', __( 'The date must be a valid date in ISO 8601 format.' ) );
+			return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', 'data[date]', __( 'The date must be a valid date in ISO 8601 format.' ) );
 		}
 
 		$fields = array(
@@ -1438,7 +1438,7 @@ final class WP_Abilities_Content {
 
 		// Intentionally strict: a slug that sanitizes to nothing is an error.
 		if ( '' === $slug ) {
-			return $this->get_invalid_input_error( 'content_invalid_attribute', 'data[slug]', __( 'The slug must contain characters that are valid in a slug.' ) );
+			return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', 'data[slug]', __( 'The slug must contain characters that are valid in a slug.' ) );
 		}
 
 		/*
@@ -1489,7 +1489,7 @@ final class WP_Abilities_Content {
 				'invalid_date'  => 'data[date]',
 			);
 			if ( isset( $params[ $code ] ) ) {
-				return $this->get_invalid_input_error( 'content_invalid_attribute', $params[ $code ], $post_id->get_error_message() );
+				return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', $params[ $code ], $post_id->get_error_message() );
 			}
 
 			$is_database_error = in_array( $code, array( 'db_insert_error', 'db_update_error' ), true );
@@ -2757,30 +2757,6 @@ final class WP_Abilities_Content {
 			'content_invalid_page_number',
 			__( 'The page number requested is larger than the number of pages available.' ),
 			array( 'status' => 404 )
-		);
-	}
-
-	/**
-	 * Builds the error for a filter or a `data` attribute that cannot be honored.
-	 *
-	 * The error data maps the input path to the message under `params`, so callers can tell
-	 * which filter or attribute failed without parsing the translated message.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @param string $code    The error code: `content_invalid_filter` or `content_invalid_attribute`.
-	 * @param string $param   The input path, such as `where[ids]` or `data[title]`.
-	 * @param string $message The error message.
-	 * @return WP_Error The invalid input error.
-	 */
-	private function get_invalid_input_error( string $code, string $param, string $message ): WP_Error {
-		return new WP_Error(
-			$code,
-			$message,
-			array(
-				'status' => 400,
-				'params' => array( $param => $message ),
-			)
 		);
 	}
 
