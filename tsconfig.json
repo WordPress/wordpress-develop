@@ -49,6 +49,7 @@
 		"src/js/_enqueues/wp/code-editor.js",
 		"src/js/_enqueues/wp/embed.js",
 		"src/js/_enqueues/wp/emoji.js",
+		"src/js/_enqueues/wp/password-strength-meter.js",
 		"src/js/_enqueues/wp/sanitize.js",
 		"src/js/_enqueues/wp/wp-tooltip.js",
 		"tools/gutenberg/copy.js",
