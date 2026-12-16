@@ -448,7 +448,7 @@ class Admin_Includes_Comment_EditComment_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket 00000
+	 * @ticket 67092
 	 */
 	public function test_should_update_comment_date() {
 		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => self::$post_id ) );
@@ -460,7 +460,7 @@ class Admin_Includes_Comment_EditComment_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket 00000
+	 * @ticket 67092
 	 *
 	 * @dataProvider data_should_reject_invalid_comment_date
 	 *
