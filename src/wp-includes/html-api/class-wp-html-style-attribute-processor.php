@@ -326,7 +326,7 @@ class WP_HTML_Style_Attribute_Processor {
 	 *
 	 * @since 7.3.0
 	 */
-	public function __clone(): void {
+	public function __clone() {
 		$this->scanner = clone $this->scanner;
 	}
 
