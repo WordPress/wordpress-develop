@@ -614,6 +614,7 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 	 * @covers WP_REST_Autosaves_Controller::create_item
 	 */
 	public function test_create_item_for_own_draft_saves_only_revisioned_meta(): void {
+		$this->register_revisioned_meta();
 		register_post_meta(
 			'post',
 			'not_revisioned',
@@ -627,16 +628,15 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 		$draft_id = $this->create_own_draft();
 		update_post_meta( $draft_id, 'not_revisioned', 'kept value' );
 
-		$footnotes = '[{"id":"fn-1","content":"Autosaved footnote."}]';
 		$this->dispatch_own_draft_autosave(
 			$draft_id,
 			array(
-				'footnotes'      => $footnotes,
+				'revisioned'     => 'autosaved value',
 				'not_revisioned' => 'autosaved value',
 			)
 		);
 
-		$this->assertSame( $footnotes, get_post_meta( $draft_id, 'footnotes', true ), 'Revisioned meta should be saved.' );
+		$this->assertSame( 'autosaved value', get_post_meta( $draft_id, 'revisioned', true ), 'Revisioned meta should be saved.' );
 		$this->assertSame( 'kept value', get_post_meta( $draft_id, 'not_revisioned', true ), 'Meta that is not revisioned should not be saved.' );
 	}
 
@@ -648,6 +648,8 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 	 * @covers WP_REST_Autosaves_Controller::create_item
 	 */
 	public function test_create_item_for_own_draft_saves_meta_before_after_insert_hook(): void {
+		$this->register_revisioned_meta();
+
 		$draft_id     = $this->create_own_draft();
 		$meta_in_hook = array();
 
@@ -656,14 +658,14 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 			static function ( int $post_id ) use ( $draft_id, &$meta_in_hook ): void {
 				// Tests do not define DOING_AUTOSAVE, so the hook also fires for a revision.
 				if ( $draft_id === $post_id ) {
-					$meta_in_hook[] = get_post_meta( $post_id, 'footnotes', true );
+					$meta_in_hook[] = get_post_meta( $post_id, 'revisioned', true );
 				}
 			}
 		);
 
-		$this->dispatch_own_draft_autosave( $draft_id, array( 'footnotes' => '[]' ) );
+		$this->dispatch_own_draft_autosave( $draft_id, array( 'revisioned' => 'autosaved value' ) );
 
-		$this->assertSame( array( '[]' ), $meta_in_hook );
+		$this->assertSame( array( 'autosaved value' ), $meta_in_hook );
 	}
 
 	/**
@@ -764,6 +766,25 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 
 		$this->assertSame( 'Autosaved notes.', get_post_meta( $draft_id, 'book_notes', true ), 'Revisioned meta should be saved by its REST name.' );
 		$this->assertSame( '', get_post_meta( $draft_id, 'book_summary', true ), 'Meta that is not revisioned should not be saved.' );
+	}
+
+	/**
+	 * Registers a revisioned meta key on posts.
+	 *
+	 * Footnotes are not used, since their registration depends on the
+	 * footnotes block being loaded.
+	 */
+	private function register_revisioned_meta(): void {
+		register_post_meta(
+			'post',
+			'revisioned',
+			array(
+				'show_in_rest'      => true,
+				'single'            => true,
+				'type'              => 'string',
+				'revisions_enabled' => true,
+			)
+		);
 	}
 
 	/**
