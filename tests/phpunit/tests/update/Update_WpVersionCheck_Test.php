@@ -131,6 +131,57 @@ class Update_WpVersionCheck_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that repeated calls in one cron request start background updates only once.
+	 *
+	 * @ticket 67085
+	 */
+	public function test_repeated_calls_in_one_cron_request_start_background_updates_once() {
+		$this->set_recent_check();
+		add_filter( 'wp_doing_cron', '__return_true' );
+
+		wp_version_check();
+		wp_version_check();
+		wp_version_check();
+
+		$this->assertSame( 1, $this->auto_update_runs, 'Background updates should start once per request.' );
+		$this->assertSame( 0, $this->http_requests, 'The recent check should not be repeated.' );
+	}
+
+	/**
+	 * Tests that background updates start from the stored data after a failed check.
+	 *
+	 * A failed check still stores the time of the check, so the cron request that follows
+	 * skips its own check. It must start background updates with the data stored before.
+	 *
+	 * @ticket 67085
+	 */
+	public function test_cron_starts_background_updates_with_stored_data_after_a_failed_check() {
+		$offer                    = new stdClass();
+		$offer->response          = 'latest';
+		$offer->current           = wp_get_wp_version();
+		$offer->locale            = 'en_US';
+		$current                  = new stdClass();
+		$current->updates         = array( $offer );
+		$current->version_checked = wp_get_wp_version();
+		$current->last_checked    = time() - 13 * HOUR_IN_SECONDS;
+		set_site_transient( 'update_core', $current );
+
+		// The check made outside of cron fails.
+		wp_version_check();
+
+		$this->assertSame( 1, $this->http_requests, 'The check should reach the API.' );
+		$this->assertSame( 0, $this->auto_update_runs, 'The check outside of cron should not start background updates.' );
+
+		add_filter( 'wp_doing_cron', '__return_true' );
+
+		wp_version_check();
+
+		$this->assertSame( 1, $this->http_requests, 'The cron request should not repeat the check.' );
+		$this->assertSame( 1, $this->auto_update_runs, 'Background updates should start.' );
+		$this->assertEquals( array( $offer ), get_site_transient( 'update_core' )->updates, 'The stored offers should be kept.' );
+	}
+
+	/**
 	 * Tests that a forced check is not affected.
 	 *
 	 * @ticket 67085
