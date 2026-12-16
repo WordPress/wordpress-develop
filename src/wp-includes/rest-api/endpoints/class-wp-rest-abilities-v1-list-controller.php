@@ -80,14 +80,19 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 	/**
 	 * Retrieves all abilities.
 	 *
+	 * Abilities whose required capabilities the current user doesn't have are left out.
+	 *
 	 * @since 6.9.0
+	 * @since 7.3.0 Abilities whose required capabilities the current user doesn't have are always left out.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return WP_REST_Response Response object on success.
 	 */
 	public function get_items( $request ) {
 		$query_args = array(
-			'meta' => array( 'show_in_rest' => true ),
+			'meta'                      => array( 'show_in_rest' => true ),
+			// Don't disclose abilities, or their schemas, to users who lack the capabilities to run them.
+			'has_required_capabilities' => true,
 		);
 
 		if ( ! empty( $request['category'] ) ) {
@@ -101,10 +106,6 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 		if ( ! empty( $request['meta'] ) ) {
 			// Merge caller meta first so the forced show_in_rest filter wins. This keeps a caller from using meta to reveal abilities hidden from REST.
 			$query_args['meta'] = array_merge( $request['meta'], $query_args['meta'] );
-		}
-
-		if ( ! empty( $request['has_required_capabilities'] ) ) {
-			$query_args['has_required_capabilities'] = true;
 		}
 
 		$abilities = wp_get_abilities( $query_args );
@@ -160,14 +161,22 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 	/**
 	 * Retrieves a specific ability.
 	 *
+	 * An ability whose required capabilities the current user doesn't have is reported
+	 * as not found, the same as an ability that doesn't exist.
+	 *
 	 * @since 6.9.0
+	 * @since 7.3.0 Abilities whose required capabilities the current user doesn't have are reported as not found.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
 	 */
 	public function get_item( $request ) {
 		$ability = wp_has_ability( $request['name'] ) ? wp_get_ability( $request['name'] ) : null;
-		if ( ! $ability || ! $ability->get_meta_item( 'show_in_rest' ) ) {
+		if (
+			! $ability
+			|| ! $ability->get_meta_item( 'show_in_rest' )
+			|| ! $this->current_user_has_required_capabilities( $ability )
+		) {
 			return new WP_Error(
 				'rest_ability_not_found',
 				__( 'Ability not found.' ),
@@ -177,6 +186,29 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 
 		$data = $this->prepare_item_for_response( $ability, $request );
 		return rest_ensure_response( $data );
+	}
+
+	/**
+	 * Checks whether the current user has every capability the ability requires.
+	 *
+	 * Only the ability's declared `required_capabilities` are checked. Its permission
+	 * callback doesn't run, because it may depend on input that a read request doesn't
+	 * have. An ability gated only by its permission callback is therefore disclosed,
+	 * and running it can still be denied.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Ability $ability The ability object.
+	 * @return bool Whether the current user has every required capability.
+	 */
+	protected function current_user_has_required_capabilities( WP_Ability $ability ): bool {
+		foreach ( $ability->get_required_capabilities() as $capability ) {
+			if ( ! current_user_can( $capability ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -360,6 +392,7 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 	 * @since 7.1.0 Added the `namespace` and `meta` parameters and the `rest_abilities_collection_params` filter.
 	 * @since 7.2.0 Added the `has_required_capabilities` parameter.
 	 * @since 7.3.0 Added the `open_world` annotation filter.
+	 * @since 7.3.0 Deprecated the `has_required_capabilities` parameter. Its filtering is always applied.
 	 *
 	 * @return array<string, mixed> Collection parameters.
 	 */
@@ -423,7 +456,7 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 				'additionalProperties' => true,
 			),
 			'has_required_capabilities' => array(
-				'description' => __( 'Limit results to abilities whose required capabilities the current user has. Abilities without required capabilities are always included. Permission callbacks don\'t run, so an included ability can still deny execution.' ),
+				'description' => __( 'Deprecated. Results are always limited to abilities whose required capabilities the current user has, so this parameter has no effect. Abilities without required capabilities are always included. Permission callbacks don\'t run, so an included ability can still deny execution.' ),
 				'type'        => 'boolean',
 				'default'     => false,
 			),

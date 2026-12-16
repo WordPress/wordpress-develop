@@ -1414,12 +1414,49 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Registers an ability that requires two capabilities, only the first of which editors have.
+	 */
+	private function register_multi_capability_ability(): void {
+		$this->register_test_ability(
+			'test/multi-capability',
+			array(
+				'label'                 => 'Multi capability',
+				'description'           => 'Requires the edit_posts and manage_options capabilities.',
+				'category'              => 'general',
+				'execute_callback'      => '__return_true',
+				'required_capabilities' => array( 'edit_posts', 'manage_options' ),
+				'meta'                  => array( 'show_in_rest' => true ),
+			)
+		);
+	}
+
+	/**
+	 * Lists the names of every ability the current user can see in the collection.
+	 *
+	 * @param array $params Optional. Extra request parameters. Default empty array.
+	 * @return string[] Ability names.
+	 */
+	private function get_listed_ability_names( array $params = array() ): array {
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' );
+		$request->set_param( 'per_page', 100 );
+		foreach ( $params as $key => $value ) {
+			$request->set_param( $key, $value );
+		}
+
+		$response = $this->server->dispatch( $request );
+		$this->assertSame( 200, $response->get_status() );
+
+		return wp_list_pluck( $response->get_data(), 'name' );
+	}
+
+	/**
 	 * Test that the response includes the required capabilities.
 	 *
 	 * @ticket 66325
 	 */
 	public function test_get_item_includes_required_capabilities(): void {
 		$this->register_admin_only_ability();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 
 		$request  = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/test/admin-only' );
 		$response = $this->server->dispatch( $request );
@@ -1429,24 +1466,37 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the has_required_capabilities parameter excludes abilities whose declared capabilities the current user lacks.
+	 * Test that the has_required_capabilities parameter can't reveal abilities whose declared capabilities the current user lacks.
 	 *
 	 * @ticket 66325
+	 * @ticket 67043
+	 *
+	 * @dataProvider data_has_required_capabilities_values
+	 *
+	 * @param mixed $value The has_required_capabilities parameter value.
 	 */
-	public function test_filter_by_has_required_capabilities(): void {
+	public function test_filter_by_has_required_capabilities( $value ): void {
 		$this->register_admin_only_ability();
 
-		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' );
-		$request->set_param( 'per_page', 100 );
+		$names = $this->get_listed_ability_names( array( 'has_required_capabilities' => $value ) );
 
-		$names = wp_list_pluck( $this->server->dispatch( $request )->get_data(), 'name' );
-		$this->assertContains( 'test/admin-only', $names, 'Abilities are not filtered by capabilities by default.' );
-
-		$request->set_param( 'has_required_capabilities', 'true' );
-
-		$names = wp_list_pluck( $this->server->dispatch( $request )->get_data(), 'name' );
 		$this->assertNotContains( 'test/admin-only', $names );
 		$this->assertContains( 'test/calculator', $names, 'Abilities without required capabilities stay in the result.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: mixed}>
+	 */
+	public function data_has_required_capabilities_values(): array {
+		return array(
+			'true'         => array( true ),
+			'string true'  => array( 'true' ),
+			'false'        => array( false ),
+			'string false' => array( 'false' ),
+			'string 0'     => array( '0' ),
+		);
 	}
 
 	/**
@@ -1464,5 +1514,199 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 
 		$names = wp_list_pluck( $this->server->dispatch( $request )->get_data(), 'name' );
 		$this->assertContains( 'test/admin-only', $names );
+	}
+
+	/**
+	 * Test that the collection leaves out abilities whose required capabilities the current user lacks.
+	 *
+	 * @ticket 67043
+	 */
+	public function test_get_items_excludes_abilities_the_user_lacks_capabilities_for(): void {
+		$this->register_admin_only_ability();
+
+		$names = $this->get_listed_ability_names();
+
+		$this->assertNotContains( 'test/admin-only', $names );
+		$this->assertContains( 'test/calculator', $names, 'Abilities without required capabilities stay in the result.' );
+	}
+
+	/**
+	 * Test that the collection includes abilities whose required capabilities the current user has.
+	 *
+	 * @ticket 67043
+	 */
+	public function test_get_items_includes_abilities_the_user_has_capabilities_for(): void {
+		$this->register_admin_only_ability();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$this->assertContains( 'test/admin-only', $this->get_listed_ability_names() );
+	}
+
+	/**
+	 * Test that the collection leaves out an ability unless the current user has every one of its required capabilities.
+	 *
+	 * @ticket 67043
+	 */
+	public function test_get_items_requires_every_required_capability(): void {
+		$this->register_multi_capability_ability();
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertNotContains( 'test/multi-capability', $this->get_listed_ability_names(), 'An editor has edit_posts but not manage_options.' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertContains( 'test/multi-capability', $this->get_listed_ability_names() );
+	}
+
+	/**
+	 * Test that capabilities granted at runtime, for example through the user_has_cap filter, reveal the ability.
+	 *
+	 * @ticket 67043
+	 */
+	public function test_get_items_respects_capabilities_granted_by_filter(): void {
+		$this->register_admin_only_ability();
+
+		add_filter(
+			'user_has_cap',
+			static function ( array $allcaps ): array {
+				$allcaps['manage_options'] = true;
+				return $allcaps;
+			}
+		);
+
+		$this->assertContains( 'test/admin-only', $this->get_listed_ability_names() );
+	}
+
+	/**
+	 * Test that the pagination headers don't count abilities hidden from the current user.
+	 *
+	 * @ticket 67043
+	 *
+	 * @dataProvider data_http_methods_for_collection
+	 *
+	 * @param string $method HTTP method.
+	 */
+	public function test_pagination_headers_exclude_abilities_the_user_lacks_capabilities_for( string $method ): void {
+		$request = new WP_REST_Request( $method, '/wp-abilities/v1/abilities' );
+		$request->set_param( 'per_page', 10 );
+		$before = $this->server->dispatch( $request )->get_headers();
+
+		$this->register_admin_only_ability();
+		$this->register_multi_capability_ability();
+
+		$after = $this->server->dispatch( $request )->get_headers();
+
+		$this->assertSame( $before['X-WP-Total'], $after['X-WP-Total'] );
+		$this->assertSame( $before['X-WP-TotalPages'], $after['X-WP-TotalPages'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function data_http_methods_for_collection(): array {
+		return array(
+			'GET'  => array( 'GET' ),
+			'HEAD' => array( 'HEAD' ),
+		);
+	}
+
+	/**
+	 * Test that filtering the collection by category or namespace can't reveal hidden abilities.
+	 *
+	 * @ticket 67043
+	 */
+	public function test_get_items_filters_do_not_reveal_abilities_the_user_lacks_capabilities_for(): void {
+		$this->register_admin_only_ability();
+
+		$this->assertNotContains( 'test/admin-only', $this->get_listed_ability_names( array( 'category' => 'general' ) ) );
+		$this->assertNotContains( 'test/admin-only', $this->get_listed_ability_names( array( 'namespace' => 'test' ) ) );
+		$this->assertNotContains(
+			'test/admin-only',
+			$this->get_listed_ability_names( array( 'meta' => array( 'show_in_rest' => true ) ) )
+		);
+	}
+
+	/**
+	 * Test that listing abilities doesn't run their permission callbacks, so abilities gated only by one stay listed.
+	 *
+	 * Permission callbacks may depend on input, such as a post ID, that a read request doesn't have.
+	 *
+	 * @ticket 67043
+	 */
+	public function test_get_items_does_not_run_permission_callbacks(): void {
+		$calls = 0;
+		$this->register_test_ability(
+			'test/callback-gated',
+			array(
+				'label'               => 'Callback gated',
+				'description'         => 'Denies everyone through its permission callback.',
+				'category'            => 'general',
+				'execute_callback'    => '__return_true',
+				'permission_callback' => static function () use ( &$calls ): bool {
+					++$calls;
+					return false;
+				},
+				'meta'                => array( 'show_in_rest' => true ),
+			)
+		);
+
+		$this->assertContains( 'test/callback-gated', $this->get_listed_ability_names() );
+
+		$request  = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/test/callback-gated' );
+		$response = $this->server->dispatch( $request );
+		$this->assertSame( 200, $response->get_status() );
+
+		$this->assertSame( 0, $calls, 'Permission callbacks should not run when reading abilities.' );
+	}
+
+	/**
+	 * Test that getting an ability whose required capabilities the current user lacks returns the same 404 as a missing ability.
+	 *
+	 * @ticket 67043
+	 */
+	public function test_get_item_returns_not_found_when_the_user_lacks_capabilities(): void {
+		$this->register_admin_only_ability();
+
+		$hidden  = $this->server->dispatch( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/test/admin-only' ) );
+		$missing = $this->server->dispatch( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/test/does-not-exist' ) );
+
+		$this->assertSame( 404, $hidden->get_status() );
+		$this->assertSame( 'rest_ability_not_found', $hidden->get_data()['code'] );
+		$this->assertSame( $missing->get_data(), $hidden->get_data(), 'A hidden ability should be indistinguishable from a missing one.' );
+		$this->assertArrayNotHasKey( 'input_schema', $hidden->get_data() );
+	}
+
+	/**
+	 * Test that getting an ability requires every one of its required capabilities.
+	 *
+	 * @ticket 67043
+	 */
+	public function test_get_item_requires_every_required_capability(): void {
+		$this->register_multi_capability_ability();
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/test/multi-capability' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( 404, $this->server->dispatch( $request )->get_status(), 'An editor has edit_posts but not manage_options.' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 200, $this->server->dispatch( $request )->get_status() );
+	}
+
+	/**
+	 * Test that an administrator can get an ability that requires manage_options, including its schemas.
+	 *
+	 * @ticket 67043
+	 */
+	public function test_get_item_as_administrator_includes_restricted_ability(): void {
+		$this->register_admin_only_ability();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$response = $this->server->dispatch( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/test/admin-only' ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'test/admin-only', $response->get_data()['name'] );
+		$this->assertArrayHasKey( 'input_schema', $response->get_data() );
+		$this->assertArrayHasKey( 'output_schema', $response->get_data() );
 	}
 }
