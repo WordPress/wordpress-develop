@@ -1763,6 +1763,7 @@ function wp_default_styles( $styles ) {
 			'wp-preferences',
 			'wp-media-utils',
 			'wp-core-data',
+			'wp-notices',
 		),
 		'core-data'            => array( 'wp-components' ),
 		'format-library'       => array(),
@@ -1771,6 +1772,7 @@ function wp_default_styles( $styles ) {
 		'reusable-blocks'      => array( 'wp-components' ),
 		'patterns'             => array( 'wp-components' ),
 		'preferences'          => array( 'wp-components' ),
+		'notices'              => array( 'wp-theme' ),
 		'nux'                  => array( 'wp-components' ),
 		'widgets'              => array(
 			'wp-components',
@@ -1881,6 +1883,7 @@ function wp_default_styles( $styles ) {
 		'wp-media-utils',
 		'wp-reusable-blocks',
 		'wp-patterns',
+		'wp-notices',
 		'wp-nux',
 		'wp-widgets',
 		// Deprecated CSS.
