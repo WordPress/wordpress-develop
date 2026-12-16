@@ -68,7 +68,8 @@ jQuery( function($) {
 	function isValidTimestamp() {
 		var aa = $('#aa').val(), mm = $('#mm').val(), jj = $('#jj').val(), hh = $('#hh').val(), mn = $('#mn').val(),
 			newD = new Date( aa, mm - 1, jj, hh, mn ),
-			isValid = newD.getFullYear() == aa && (1 + newD.getMonth()) == mm && newD.getDate() == jj && newD.getMinutes() == mn;
+			isValid = /^\d{1,2}$/.test( hh ) && /^\d{1,2}$/.test( mn ) &&
+				newD.getFullYear() == aa && (1 + newD.getMonth()) == mm && newD.getDate() == jj && newD.getMinutes() == mn;
 
 		$timestampwrap.toggleClass( 'form-invalid', ! isValid );
 

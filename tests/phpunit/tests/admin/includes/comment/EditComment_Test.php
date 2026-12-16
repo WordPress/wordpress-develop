@@ -491,11 +491,19 @@ class Admin_Includes_Comment_EditComment_Test extends WP_UnitTestCase {
 	 */
 	public static function data_should_reject_invalid_comment_date() {
 		return array(
-			'February 30'   => array( '02', '30', '10', '30' ),
-			'hour 24'       => array( '12', '10', '24', '30' ),
-			'hour 99'       => array( '12', '10', '99', '30' ),
-			'negative hour' => array( '12', '10', '-1', '30' ),
-			'minute 60'     => array( '12', '10', '10', '60' ),
+			'February 30'         => array( '02', '30', '10', '30' ),
+			'day 32'              => array( '12', '32', '10', '30' ),
+			'non-numeric day'     => array( '12', 'ab', '10', '30' ),
+			'hour 24'             => array( '12', '10', '24', '30' ),
+			'hour 99'             => array( '12', '10', '99', '30' ),
+			'negative hour'       => array( '12', '10', '-1', '30' ),
+			'decimal hour'        => array( '12', '10', '1.5', '30' ),
+			'non-numeric hour'    => array( '12', '10', 'ab', '30' ),
+			'partly numeric hour' => array( '12', '10', '1a', '30' ),
+			'empty hour'          => array( '12', '10', '', '30' ),
+			'minute 60'           => array( '12', '10', '10', '60' ),
+			'non-numeric minute'  => array( '12', '10', '10', 'ab' ),
+			'empty minute'        => array( '12', '10', '10', '' ),
 		);
 	}
 }

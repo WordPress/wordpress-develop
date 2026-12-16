@@ -228,12 +228,11 @@ function edit_comment() {
 		$hh = $_POST['hh'];
 		$mn = $_POST['mn'];
 		$ss = $_POST['ss'];
-		$jj = ( $jj > 31 ) ? 31 : $jj;
 
 		$_POST['comment_date'] = sprintf( '%04d-%02d-%02d %02d:%02d:%02d', $aa, $mm, $jj, $hh, $mn, $ss );
 
 		$valid_date = wp_checkdate( $mm, $jj, $aa, $_POST['comment_date'] );
-		$valid_time = preg_match( '/ ([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/', $_POST['comment_date'] );
+		$valid_time = preg_match( '/^([01]?\d|2[0-3]):[0-5]?\d:[0-5]?\d$/', "$hh:$mn:$ss" );
 		if ( ! $valid_date || ! $valid_time ) {
 			return new WP_Error( 'invalid_date', __( 'Invalid date.' ) );
 		}
