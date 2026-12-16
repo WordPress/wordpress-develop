@@ -78,6 +78,7 @@ function create_initial_taxonomies() {
 				'assign_terms' => 'assign_categories',
 			),
 			'show_in_rest'          => true,
+			'show_in_abilities'     => true,
 			'rest_base'             => 'categories',
 			'rest_controller_class' => 'WP_REST_Terms_Controller',
 		)
@@ -101,6 +102,7 @@ function create_initial_taxonomies() {
 				'assign_terms' => 'assign_post_tags',
 			),
 			'show_in_rest'          => true,
+			'show_in_abilities'     => true,
 			'rest_base'             => 'tags',
 			'rest_controller_class' => 'WP_REST_Terms_Controller',
 		)
@@ -434,7 +436,8 @@ function is_taxonomy_hierarchical( $taxonomy ) {
  * @since 5.4.0 Added the registered taxonomy object as a return value.
  * @since 5.5.0 Introduced `default_term` argument.
  * @since 5.9.0 Introduced `rest_namespace` argument.
- * @since 7.3.0 Introduced `show_in_abilities` and `allowed_abilities` arguments.
+ * @since 7.3.0 The `show_in_abilities` argument was added.
+ * @since 7.3.0 The `allowed_abilities` argument was added.
  *
  * @global WP_Taxonomy[] $wp_taxonomies Registered taxonomies.
  *
@@ -467,9 +470,10 @@ function is_taxonomy_hierarchical( $taxonomy ) {
  *                                                set, the default is inherited from `$public` (default true).
  *     @type bool          $show_in_rest          Whether to include the taxonomy in the REST API. Set this to true
  *                                                for the taxonomy to be available in the block editor.
- *     @type bool          $show_in_abilities     Whether to expose this taxonomy through the Abilities API, so the
- *                                                core term abilities can access its terms, subject to the current
- *                                                user's capabilities. Default false.
+ *     @type bool          $show_in_abilities     Whether to expose this taxonomy through the Abilities API. If true,
+ *                                                any logged-in user can list the taxonomy's terms with
+ *                                                `core/terms-query`, even when the taxonomy is not public.
+ *                                                Default false.
  *     @type string[]|null $allowed_abilities     The names of the abilities that can use this taxonomy when
  *                                                `$show_in_abilities` is true. Default null, which lets every
  *                                                ability use it. Abilities read it through
