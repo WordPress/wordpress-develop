@@ -27,48 +27,68 @@
  *
  * ## Setting a property
  *
- * To set a property, remove its declarations in one `next_declaration( $name )`
- * loop, then call append_declaration().
- *
- * Example:
+ * Append the new declaration first. If the append succeeds, remove every
+ * matching declaration in the input. The cursor skips appended declarations,
+ * so the new declaration stays in place.
  *
  * ```php interactive
- * $styles = new WP_HTML_Style_Attribute_Processor( 'background-image: url(a.png); color: red' );
- * while ( $styles->next_declaration( 'background-image' ) ) {
- *     $styles->remove_declaration();
- * }
- * $styles->append_declaration( 'background-image', WP_CSS_Builder::url( 'https://example.com/b.png' ) );
- * echo $styles->get_updated_style();
+ * $replace_background_image = static function ( string $css, string $url ): string {
+ *     $styles = new WP_HTML_Style_Attribute_Processor( $css );
+ *     if ( ! $styles->append_declaration( 'background-image', WP_CSS_Builder::url( $url ) ) ) {
+ *         return $css;
+ *     }
+ *
+ *     while ( $styles->next_declaration( 'background-image' ) ) {
+ *         if ( ! $styles->remove_declaration() ) {
+ *             return $css;
+ *         }
+ *     }
+ *
+ *     $updated = $styles->get_updated_style();
+ *     return null === $styles->get_last_error() ? $updated : $css;
+ * };
+ *
+ * $css = 'background-image: url(a.png); color: red';
+ * echo $replace_background_image( $css, 'https://example.com/b.png' );
  * // Outputs: color: red; background-image: url("https://example.com/b.png");
  * ```
  *
- * The cursor moves forward only. After one `next_declaration( $name )` loop
- * ends, a second one finds nothing. To set several properties, remove all of
- * their declarations in one `next_declaration()` loop that compares
- * get_property_name() with each name, then append each declaration.
- *
- * Example:
+ * To set several properties, append all the new declarations before removing
+ * any. The cursor moves forward only, so check all the names in one loop.
+ * Use lowercase keys for ordinary properties and preserve the case of custom
+ * property names to match get_property_name().
+ * If any edit fails or the processor stops, keep the input unchanged.
  *
  * ```php interactive
+ * $replace_properties = static function ( string $css, array $values ): string {
+ *     $styles = new WP_HTML_Style_Attribute_Processor( $css );
+ *     foreach ( $values as $name => $value ) {
+ *         if ( ! $styles->append_declaration( $name, $value ) ) {
+ *             return $css;
+ *         }
+ *     }
+ *
+ *     while ( $styles->next_declaration() ) {
+ *         if ( isset( $values[ $styles->get_property_name() ] ) && ! $styles->remove_declaration() ) {
+ *             return $css;
+ *         }
+ *     }
+ *
+ *     $updated = $styles->get_updated_style();
+ *     return null === $styles->get_last_error() ? $updated : $css;
+ * };
+ *
+ * $css    = 'color: red; width: 1px; COLOR: blue; height: 2px';
  * $values = array(
  *     'color' => 'green',
  *     'width' => '2px',
  * );
- * $styles = new WP_HTML_Style_Attribute_Processor( 'color: red; width: 1px; COLOR: blue; height: 2px' );
- * while ( $styles->next_declaration() ) {
- *     if ( isset( $values[ $styles->get_property_name() ] ) ) {
- *         $styles->remove_declaration();
- *     }
- * }
- * foreach ( $values as $name => $value ) {
- *     $styles->append_declaration( $name, $value );
- * }
- * echo $styles->get_updated_style();
+ * echo $replace_properties( $css, $values );
  * // Outputs: height: 2px; color: green; width: 2px;
  * ```
  *
- * The appended declaration is last, so it overrides earlier declarations that
- * set the same thing, shorthands included:
+ * At equal priority, the appended declaration overrides earlier declarations
+ * that set the same property, including shorthands.
  *
  * - In `background-image: url(a); background: red`, setting `background-image`
  *   to `url(b)` gives `background: red; background-image: url(b);`, which shows
