@@ -127,6 +127,49 @@ class Tests_Admin_IncludesPost extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that _wp_translate_postdata() rejects an out-of-range time.
+	 *
+	 * @ticket 67088
+	 *
+	 * @dataProvider data__wp_translate_postdata_rejects_invalid_time
+	 *
+	 * @param string $hh Hour.
+	 * @param string $mn Minute.
+	 */
+	public function test__wp_translate_postdata_rejects_invalid_time( $hh, $mn ) {
+		wp_set_current_user( self::$admin_id );
+
+		$post_data = array(
+			'post_type' => 'post',
+			'edit_date' => '1',
+			'aa'        => '2026',
+			'mm'        => '12',
+			'jj'        => '10',
+			'hh'        => $hh,
+			'mn'        => $mn,
+			'ss'        => '00',
+		);
+
+		$result = _wp_translate_postdata( false, $post_data );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_date', $result->get_error_code() );
+	}
+
+	/**
+	 * Data provider for test__wp_translate_postdata_rejects_invalid_time().
+	 *
+	 * @return array[]
+	 */
+	public static function data__wp_translate_postdata_rejects_invalid_time() {
+		return array(
+			'hour 99'       => array( '99', '00' ),
+			'negative hour' => array( '-1', '00' ),
+			'minute 120'    => array( '10', '120' ),
+		);
+	}
+
+	/**
 	 * edit_post() should convert an existing auto-draft to a draft.
 	 *
 	 * @ticket 25272

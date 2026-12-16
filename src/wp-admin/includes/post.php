@@ -199,7 +199,8 @@ function _wp_translate_postdata( $update = false, $post_data = null ) {
 		$post_data['post_date'] = sprintf( '%04d-%02d-%02d %02d:%02d:%02d', $aa, $mm, $jj, $hh, $mn, $ss );
 
 		$valid_date = wp_checkdate( $mm, $jj, $aa, $post_data['post_date'] );
-		if ( ! $valid_date ) {
+		$valid_time = preg_match( '/ ([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/', $post_data['post_date'] );
+		if ( ! $valid_date || ! $valid_time ) {
 			return new WP_Error( 'invalid_date', __( 'Invalid date.' ) );
 		}
 
