@@ -130,6 +130,29 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 65738
+	 *
+	 * @covers ::__clone
+	 * @covers ::next_declaration
+	 * @covers ::remove_declaration
+	 * @covers ::get_updated_style
+	 */
+	public function test_cloned_processors_advance_and_edit_independently() {
+		$processor = new WP_HTML_Style_Attribute_Processor( 'color: red; width: 1px; height: 2px;' );
+		$this->assertTrue( $processor->next_declaration() );
+		$this->assertTrue( $processor->remove_declaration() );
+
+		$copy = clone $processor;
+		$this->assertTrue( $copy->next_declaration() );
+		$this->assertTrue( $copy->remove_declaration() );
+
+		$this->assertTrue( $processor->next_declaration() );
+		$this->assertSame( 'width', $processor->get_property_name() );
+		$this->assertSame( 'width: 1px; height: 2px;', $processor->get_updated_style() );
+		$this->assertSame( 'height: 2px;', $copy->get_updated_style() );
+	}
+
+	/**
 	 * @covers ::next_declaration
 	 * @covers ::get_property_name
 	 * @covers ::is_important
@@ -1834,6 +1857,25 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 		$reread = new WP_HTML_Style_Attribute_Processor( $processor->get_updated_style() );
 		$this->assertTrue( $reread->next_declaration() );
 		$this->assertSame( 'color', $reread->get_property_name() );
+	}
+
+	/**
+	 * @ticket 65738
+	 *
+	 * @covers ::append_declaration
+	 * @covers ::next_declaration
+	 * @covers ::remove_declaration
+	 * @covers ::get_updated_style
+	 */
+	public function test_removing_matching_declarations_keeps_the_appended_replacement() {
+		$processor = new WP_HTML_Style_Attribute_Processor( 'color: red; width: 1px; COLOR: blue' );
+
+		$this->assertTrue( $processor->append_declaration( 'color', 'green' ) );
+		while ( $processor->next_declaration( 'color' ) ) {
+			$this->assertTrue( $processor->remove_declaration() );
+		}
+
+		$this->assertSame( 'width: 1px; color: green;', $processor->get_updated_style() );
 	}
 
 	/**
