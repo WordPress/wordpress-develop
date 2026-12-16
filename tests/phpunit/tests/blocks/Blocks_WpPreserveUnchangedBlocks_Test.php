@@ -1218,6 +1218,18 @@ class Blocks_WpPreserveUnchangedBlocks_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Each place keeps a hash of the open elements, not the whole list, so deeply
+	 * nested blocks don't use memory for a long list at every place.
+	 */
+	public function test_should_describe_open_elements_with_fixed_size() {
+		$html   = str_repeat( '<div>', 500 ) . '|' . str_repeat( '</div>', 500 );
+		$offset = strpos( $html, '|' );
+		$plain  = wp_get_offsets_in_plain_html( str_replace( '|', '', $html ), array( $offset ) );
+
+		$this->assertSame( 32, strlen( $plain[ $offset ][2] ) );
+	}
+
+	/**
 	 * KSES escapes the placeholder inside attribute values, and nothing is kept
 	 * with a filter that leaves it there.
 	 */

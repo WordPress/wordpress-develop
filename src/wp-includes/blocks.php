@@ -2271,8 +2271,8 @@ function wp_get_top_level_blocks( $document ) {
  * after such a `<` changes, and it could turn the start of the next block into
  * a tag. The editor saves a `<` in text as `&lt;`.
  *
- * Each place also gets the elements open there and whether a FORM is open, to
- * compare places. This is null when it is not known which FORM is open.
+ * Each place also gets a hash of the elements open there and whether a FORM is
+ * open, to compare places. This is null when it is not known which FORM is open.
  *
  * @since 7.3.0
  * @access private
@@ -2281,8 +2281,8 @@ function wp_get_top_level_blocks( $document ) {
  * @param int[]  $offsets  Byte offsets between two HTML tokens.
  * @return array[]|null Offsets in plain HTML as keys. Each value has the number of SVG
  *                      and MATH tags before the offset, whether the offset is outside of
- *                      any element, and the open elements and FORM. Null when the HTML
- *                      has NOSCRIPT, has a `<` in text, or can't be parsed.
+ *                      any element, and a hash of the open elements and FORM. Null when
+ *                      the HTML has NOSCRIPT, has a `<` in text, or can't be parsed.
  */
 function wp_get_offsets_in_plain_html( $document, $offsets ) {
 	$offsets = array_values( array_unique( $offsets ) );
@@ -2379,9 +2379,13 @@ function wp_get_offsets_in_plain_html( $document, $offsets ) {
 		return null;
 	}
 
-	// Describes the open elements and FORM, or returns null when it is not known which FORM is open.
+	/*
+	 * Describes the open elements and FORM with a hash, or returns null when it is not known
+	 * which FORM is open. A hash has a fixed size, so deep nesting doesn't keep a long list
+	 * for every place.
+	 */
 	$describe = static function ( $elements, $in_form ) {
-		return null === $in_form ? null : implode( ' ', $elements ) . ( $in_form ? ' +FORM' : '' );
+		return null === $in_form ? null : md5( implode( ' ', $elements ) . ( $in_form ? ' +FORM' : '' ) );
 	};
 
 	$processor = WP_HTML_Processor::create_fragment( $marked );
