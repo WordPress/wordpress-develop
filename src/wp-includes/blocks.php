@@ -2656,8 +2656,9 @@ function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted
 	 * the page, like a BASE element, an import map, or a script that another script
 	 * needs. So the user saving can't drop, change, or move such HTML and still keep
 	 * other blocks. The HTML of every stored block that is not kept must come through
-	 * the save filters unchanged. Block attributes, like custom CSS, only change their
-	 * own block, so they don't count.
+	 * the save filters unchanged. Block attributes, like custom CSS, don't count. CSS
+	 * can't run scripts, and what it shows or hides already depends on the theme and
+	 * on the blocks around it.
 	 */
 	if ( ! empty( $dropped ) ) {
 		$dropped_content = '';
