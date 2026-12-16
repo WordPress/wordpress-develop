@@ -379,6 +379,13 @@ function wp_ajax_dashboard_widgets() {
 		case 'dashboard_primary':
 			wp_dashboard_primary();
 			break;
+		case 'dashboard_on_this_day':
+			require_once ABSPATH . 'wp-admin/includes/dashboard-on-this-day.php';
+
+			if ( wp_dashboard_on_this_day_user_can_view() ) {
+				wp_dashboard_on_this_day();
+			}
+			break;
 	}
 	wp_die();
 }

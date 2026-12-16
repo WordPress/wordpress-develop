@@ -58,7 +58,8 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 
 	public function tear_down() {
 		unset( $GLOBALS['wp_meta_boxes'] );
-		remove_filter( 'postbox_classes_dashboard_dashboard_on_this_day', 'wp_dashboard_on_this_day_postbox_classes' );
+		remove_filter( 'postbox_classes_dashboard_dashboard_on_this_day', 'wp_dashboard_on_this_day_postbox_closed' );
+		remove_filter( 'postbox_classes_dashboard_dashboard_on_this_day', 'wp_dashboard_on_this_day_postbox_open' );
 
 		parent::tear_down();
 	}
@@ -344,7 +345,7 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers ::wp_dashboard_on_this_day_postbox_classes
+	 * @covers ::wp_dashboard_on_this_day_setup
 	 */
 	public function test_widget_is_collapsed_by_default_on_an_empty_day() {
 		wp_dashboard_on_this_day_setup();
@@ -354,7 +355,7 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers ::wp_dashboard_on_this_day_postbox_classes
+	 * @covers ::wp_dashboard_on_this_day_setup
 	 */
 	public function test_widget_is_expanded_by_default_on_a_day_with_posts() {
 		$this->create_matching_post( self::$user_id );
@@ -368,7 +369,7 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 	 * A collapse applied on an empty day, and saved by postbox.js when another
 	 * widget was toggled, is undone on the next day with posts.
 	 *
-	 * @covers ::wp_dashboard_on_this_day_postbox_classes
+	 * @covers ::wp_dashboard_on_this_day_setup
 	 */
 	public function test_automatic_collapse_is_undone_on_a_day_with_posts() {
 		update_user_option( self::$user_id, 'closedpostboxes_dashboard', array( 'dashboard_on_this_day' ), true );
@@ -382,7 +383,7 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers ::wp_dashboard_on_this_day_postbox_classes
+	 * @covers ::wp_dashboard_on_this_day_setup
 	 */
 	public function test_user_collapse_is_kept_on_a_day_with_posts() {
 		update_user_option( self::$user_id, 'closedpostboxes_dashboard', array( 'dashboard_on_this_day' ), true );
@@ -391,6 +392,81 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 		wp_dashboard_on_this_day_setup();
 
 		$this->assertContains( 'closed', $this->get_postbox_classes() );
+	}
+
+	/**
+	 * Returns the arguments the widget was registered with.
+	 *
+	 * @return array
+	 */
+	private function get_widget_args() {
+		return $GLOBALS['wp_meta_boxes']['dashboard']['normal']['core']['dashboard_on_this_day']['args'];
+	}
+
+	/**
+	 * Counts the On This Day queries run while a callback runs.
+	 *
+	 * @param callable $callback Callback.
+	 * @return int Number of queries.
+	 */
+	private function count_queries( $callback ) {
+		$count  = 0;
+		$filter = static function ( $args ) use ( &$count ) {
+			++$count;
+			return $args;
+		};
+
+		add_filter( 'wp_dashboard_on_this_day_query_args', $filter );
+		$callback();
+		remove_filter( 'wp_dashboard_on_this_day_query_args', $filter );
+
+		return $count;
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day_setup
+	 * @covers ::wp_dashboard_on_this_day
+	 */
+	public function test_widget_turned_off_in_screen_options_runs_no_queries() {
+		update_user_option( self::$user_id, 'metaboxhidden_dashboard', array( 'dashboard_on_this_day' ), true );
+		$this->create_matching_post( self::$user_id );
+
+		$queries = $this->count_queries(
+			function () {
+				wp_dashboard_on_this_day_setup();
+				postbox_classes( 'dashboard_on_this_day', 'dashboard' );
+				ob_start();
+				wp_dashboard_on_this_day( '', array( 'args' => $this->get_widget_args() ) );
+				$this->assertStringContainsString( 'widget-loading', ob_get_clean() );
+			}
+		);
+
+		$this->assertTrue( $this->get_widget_args()['deferred'] );
+		$this->assertSame( 0, $queries );
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day_setup
+	 */
+	public function test_widget_collapsed_by_the_user_runs_no_queries() {
+		update_user_option( self::$user_id, 'closedpostboxes_dashboard', array( 'dashboard_on_this_day' ), true );
+		$this->create_matching_post( self::$user_id );
+
+		$queries = $this->count_queries( 'wp_dashboard_on_this_day_setup' );
+
+		$this->assertTrue( $this->get_widget_args()['deferred'] );
+		$this->assertSame( 0, $queries );
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day_setup
+	 */
+	public function test_widget_is_rendered_in_place_when_shown() {
+		$this->create_matching_post( self::$user_id );
+
+		wp_dashboard_on_this_day_setup();
+
+		$this->assertFalse( $this->get_widget_args()['deferred'] );
 	}
 
 	/**

@@ -68,7 +68,7 @@ jQuery( function($) {
 	 *
 	 * @global
 	 */
-	window.ajaxWidgets = ['dashboard_primary'];
+	window.ajaxWidgets = ['dashboard_primary', 'dashboard_on_this_day'];
 
 	/**
 	 * Triggers widget updates via Ajax.
@@ -852,13 +852,13 @@ window.communityEventsData.l10n = window.wp.deprecateL10nObject( 'communityEvent
  * @since 7.3.0
  */
 jQuery( function( $ ) {
-	var $widget = $( '#dashboard_on_this_day .on-this-day' ),
-		__ = wp.i18n.__,
-		nonce = $widget.data( 'nonce' );
+	var $widget = $( '#dashboard_on_this_day' ),
+		__ = wp.i18n.__;
 
-	if ( ! $widget.length ) {
-		return;
-	}
+	/*
+	 * The widget's content may be loaded over Ajax after the page loads, so
+	 * events are delegated from the postbox and the nonce is read on use.
+	 */
 
 	/**
 	 * Sends an On This Day request.
@@ -873,7 +873,7 @@ jQuery( function( $ ) {
 	function request( action, postId ) {
 		return wp.ajax.post( action, {
 			post_id: postId,
-			_ajax_nonce: nonce
+			_ajax_nonce: $widget.find( '.on-this-day' ).data( 'nonce' )
 		} );
 	}
 

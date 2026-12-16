@@ -47,8 +47,16 @@ function wp_dashboard_on_this_day_user_can_view() {
  *
  * The widget is registered even on days with nothing to show, so it keeps its
  * Screen Options checkbox and its position in the dashboard layout. On those
- * days it is collapsed by default instead, see
- * wp_dashboard_on_this_day_postbox_classes().
+ * days it is collapsed by default instead.
+ *
+ * When the widget is turned off in Screen Options, or the user has collapsed
+ * it, no posts are queried. Its content is loaded over Ajax if it is shown or
+ * expanded, the same way as the WordPress Events and News widget.
+ *
+ * Because postbox.js saves the collapsed state of every widget whenever any
+ * widget is toggled, an automatic collapse could otherwise be saved as the
+ * user's own choice. It is recorded in a user option, and undone on the next
+ * day with posts.
  *
  * @since 7.3.0
  */
@@ -59,46 +67,67 @@ function wp_dashboard_on_this_day_setup() {
 
 	wp_dashboard_on_this_day_handle_request();
 
-	wp_add_dashboard_widget( 'dashboard_on_this_day', __( 'On This Day' ), 'wp_dashboard_on_this_day' );
+	$user_id     = get_current_user_id();
+	$screen      = get_current_screen();
+	$hidden      = $screen && in_array( 'dashboard_on_this_day', get_hidden_meta_boxes( $screen ), true );
+	$closed      = get_user_option( 'closedpostboxes_dashboard' );
+	$is_closed   = is_array( $closed ) && in_array( 'dashboard_on_this_day', $closed, true );
+	$auto_closed = (bool) get_user_option( 'dashboard_on_this_day_auto_closed' );
+	$deferred    = $hidden || ( $is_closed && ! $auto_closed );
 
-	add_filter( 'postbox_classes_dashboard_dashboard_on_this_day', 'wp_dashboard_on_this_day_postbox_classes' );
+	if ( ! $deferred ) {
+		if ( wp_dashboard_on_this_day_has_content() ) {
+			if ( $auto_closed ) {
+				delete_user_option( $user_id, 'dashboard_on_this_day_auto_closed' );
+
+				if ( $is_closed ) {
+					add_filter( 'postbox_classes_dashboard_dashboard_on_this_day', 'wp_dashboard_on_this_day_postbox_open' );
+				}
+			}
+		} else {
+			add_filter( 'postbox_classes_dashboard_dashboard_on_this_day', 'wp_dashboard_on_this_day_postbox_closed' );
+
+			if ( ! $auto_closed ) {
+				update_user_option( $user_id, 'dashboard_on_this_day_auto_closed', 1 );
+			}
+		}
+	}
+
+	wp_add_dashboard_widget(
+		'dashboard_on_this_day',
+		__( 'On This Day' ),
+		'wp_dashboard_on_this_day',
+		null,
+		array( 'deferred' => $deferred )
+	);
 }
 
 /**
- * Collapses the widget by default on days with nothing to show.
- *
- * Expanding it shows a short empty message. Because postbox.js saves the
- * collapsed state of every widget whenever any widget is toggled, a collapse
- * applied here could otherwise be saved as the user's own choice. It is
- * recorded in a user option, and undone on the next day with posts.
+ * Collapses the On This Day widget.
  *
  * @since 7.3.0
  *
  * @param string[] $classes Postbox classes.
  * @return string[] Postbox classes.
  */
-function wp_dashboard_on_this_day_postbox_classes( $classes ) {
-	$user_id     = get_current_user_id();
-	$auto_closed = (bool) get_user_option( 'dashboard_on_this_day_auto_closed' );
-
-	if ( wp_dashboard_on_this_day_has_content() ) {
-		if ( $auto_closed ) {
-			$classes = array_values( array_diff( $classes, array( 'closed' ) ) );
-			delete_user_option( $user_id, 'dashboard_on_this_day_auto_closed' );
-		}
-
-		return $classes;
-	}
-
+function wp_dashboard_on_this_day_postbox_closed( $classes ) {
 	if ( ! in_array( 'closed', $classes, true ) ) {
 		$classes[] = 'closed';
-
-		if ( ! $auto_closed ) {
-			update_user_option( $user_id, 'dashboard_on_this_day_auto_closed', 1 );
-		}
 	}
 
 	return $classes;
+}
+
+/**
+ * Expands the On This Day widget after an automatic collapse.
+ *
+ * @since 7.3.0
+ *
+ * @param string[] $classes Postbox classes.
+ * @return string[] Postbox classes.
+ */
+function wp_dashboard_on_this_day_postbox_open( $classes ) {
+	return array_values( array_diff( $classes, array( 'closed' ) ) );
 }
 
 /**
@@ -445,8 +474,22 @@ function wp_dashboard_on_this_day_years_ago_label( $year ) {
  * Renders the On This Day dashboard widget.
  *
  * @since 7.3.0
+ *
+ * @param mixed $data_object Unused. Passed by do_meta_boxes().
+ * @param array $box {
+ *     Optional. Widget data passed by do_meta_boxes().
+ *
+ *     @type array $args {
+ *         @type bool $deferred Whether to print a placeholder and load the posts over Ajax.
+ *     }
+ * }
  */
-function wp_dashboard_on_this_day() {
+function wp_dashboard_on_this_day( $data_object = '', $box = array() ) {
+	if ( ! empty( $box['args']['deferred'] ) ) {
+		echo '<p class="widget-loading hide-if-no-js">' . esc_html__( 'Loading&hellip;' ) . '</p>';
+		return;
+	}
+
 	$scope = wp_dashboard_on_this_day_get_scope();
 	$posts = wp_dashboard_on_this_day_get_posts( $scope );
 

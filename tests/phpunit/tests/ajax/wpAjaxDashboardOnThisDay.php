@@ -14,6 +14,7 @@ require_once ABSPATH . 'wp-admin/includes/dashboard-on-this-day.php';
  *
  * @covers ::wp_ajax_dashboard_on_this_day_hide
  * @covers ::wp_ajax_dashboard_on_this_day_restore
+ * @covers ::wp_ajax_dashboard_widgets
  */
 class Tests_Ajax_wpAjaxDashboardOnThisDay extends WP_Ajax_UnitTestCase {
 
@@ -104,5 +105,39 @@ class Tests_Ajax_wpAjaxDashboardOnThisDay extends WP_Ajax_UnitTestCase {
 		$_POST['_ajax_nonce'] = 'invalid';
 
 		$this->_handleAjax( 'dashboard-on-this-day-hide' );
+	}
+
+	/**
+	 * The widget's content is loaded over Ajax after it was turned off or collapsed.
+	 */
+	public function test_dashboard_widgets_loads_on_this_day() {
+		$this->_setRole( 'author' );
+
+		$_GET['pagenow'] = 'dashboard';
+		$_GET['widget']  = 'dashboard_on_this_day';
+
+		try {
+			$this->_handleAjax( 'dashboard-widgets' );
+		} catch ( WPAjaxDieContinueException $e ) {
+			unset( $e );
+		}
+
+		$this->assertStringContainsString( 'class="on-this-day"', $this->_last_response );
+		$this->assertStringNotContainsString( 'widget-loading', $this->_last_response );
+	}
+
+	public function test_dashboard_widgets_does_not_load_on_this_day_for_subscribers() {
+		$this->_setRole( 'subscriber' );
+
+		$_GET['pagenow'] = 'dashboard';
+		$_GET['widget']  = 'dashboard_on_this_day';
+
+		try {
+			$this->_handleAjax( 'dashboard-widgets' );
+		} catch ( WPAjaxDieStopException $e ) {
+			unset( $e );
+		}
+
+		$this->assertStringNotContainsString( 'on-this-day', $this->_last_response );
 	}
 }
