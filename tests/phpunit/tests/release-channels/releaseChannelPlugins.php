@@ -169,6 +169,40 @@ class Tests_Release_Channel_Plugins extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a plugin listed for 'none' is never installed, even on Canary.
+	 *
+	 * @ticket 67048
+	 *
+	 * @covers ::wp_get_release_channel_plugins
+	 * @covers ::wp_get_plugins_for_release_channel
+	 * @covers ::wp_install_release_channel_plugins
+	 */
+	public function test_plugin_for_none_is_never_installed(): void {
+		add_filter(
+			'wp_release_channel_plugins',
+			static function ( array $plugins ): array {
+				$plugins['rc-test-none'] = 'none';
+				return $plugins;
+			},
+			20
+		);
+
+		$this->assertArrayNotHasKey( 'rc-test-none', wp_get_release_channel_plugins() );
+		$this->assertSame( array(), wp_get_plugins_for_release_channel( 'none' ) );
+
+		foreach ( wp_get_release_channels() as $channel ) {
+			$this->assertNotContains( 'rc-test-none', wp_get_plugins_for_release_channel( $channel ), "A 'none' plugin should not be listed for $channel." );
+		}
+
+		wp_set_release_channel( 'canary' );
+		add_filter( 'plugins_api', array( $this, 'fail_plugins_api' ), 10, 3 );
+
+		wp_install_release_channel_plugins();
+
+		$this->assertNotContains( 'rc-test-none', $this->requested_slugs, "A 'none' plugin should not be installed on Canary." );
+	}
+
+	/**
 	 * @ticket 67048
 	 *
 	 * @covers ::wp_get_plugins_for_release_channel

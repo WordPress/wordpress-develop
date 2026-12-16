@@ -174,6 +174,7 @@ function wp_get_release_channel_plugins(): array {
 	 * @since 7.3.0
 	 *
 	 * @param array<string, string> $plugins Release channel slugs, keyed by WordPress.org plugin slug.
+	 *                                       'none' keeps a plugin off every channel.
 	 */
 	$plugins = apply_filters( 'wp_release_channel_plugins', $plugins );
 
