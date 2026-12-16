@@ -302,6 +302,15 @@ class WP_HTML_Style_Attribute_Processor {
 	}
 
 	/**
+	 * Gives the clone an independent cursor at the same declaration.
+	 *
+	 * @since 7.3.0
+	 */
+	public function __clone(): void {
+		$this->scanner = clone $this->scanner;
+	}
+
+	/**
 	 * Moves to the next declaration in the style attribute value.
 	 *
 	 * When a property name is provided, normal CSS properties are matched
