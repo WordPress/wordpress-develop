@@ -124,15 +124,21 @@ switch ( $action ) {
 		}
 		echo '</ul>';
 		?><p><?php _e( 'If your browser does not start loading the next page automatically, click this link:' ); ?> <a class="button" href="upgrade.php?action=upgrade&amp;n=<?php echo ( $n + 5 ); ?>"><?php _e( 'Next Sites' ); ?></a></p>
-		<script>
-		<!--
-		function nextpage() {
-			location.href = "upgrade.php?action=upgrade&n=<?php echo ( $n + 5 ); ?>";
-		}
-		setTimeout( "nextpage()", 250 );
-		//-->
-		</script>
 		<?php
+		$js_function = <<<'JS'
+			( nextUrl ) => {
+				setTimeout( () => {
+					location.href = nextUrl;
+				}, 250 );
+			}
+			JS;
+		wp_print_inline_script_tag(
+			sprintf(
+				'( %s )( %s );',
+				$js_function,
+				wp_json_encode( 'upgrade.php?action=upgrade&n=' . ( $n + 5 ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
+			)
+		);
 		break;
 	case 'show':
 	default:
