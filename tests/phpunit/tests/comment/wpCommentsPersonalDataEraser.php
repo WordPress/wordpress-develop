@@ -258,4 +258,50 @@ class Tests_Comment_wpCommentsPersonalDataEraser extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'comment_ID', $clauses['orderby'] );
 	}
+
+	/**
+	 * Tests that comments of default-excluded types are erased.
+	 *
+	 * @ticket 65537
+	 *
+	 * @dataProvider data_excluded_comment_types
+	 *
+	 * @param string $comment_type Comment type.
+	 */
+	public function test_wp_comments_personal_data_eraser_includes_excluded_types( string $comment_type ): void {
+		add_filter(
+			'default_excluded_comment_types',
+			static function ( array $types ): array {
+				$types[] = 'my_private_type';
+				return $types;
+			}
+		);
+
+		$email      = 'personal@local.host';
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => self::$post_id,
+				'comment_author'       => 'Comment Author',
+				'comment_author_email' => $email,
+				'comment_type'         => $comment_type,
+			)
+		);
+
+		$actual = wp_comments_personal_data_eraser( $email );
+
+		$this->assertTrue( $actual['items_removed'] );
+		$this->assertFalse( $actual['items_retained'] );
+		$this->assertSame( '', get_comment( $comment_id )->comment_author_email );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public function data_excluded_comment_types(): array {
+		return array(
+			'note'            => array( 'note' ),
+			'reaction'        => array( 'reaction' ),
+			'my_private_type' => array( 'my_private_type' ),
+		);
+	}
 }
