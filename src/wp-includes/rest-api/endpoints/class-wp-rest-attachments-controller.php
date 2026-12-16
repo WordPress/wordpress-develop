@@ -731,6 +731,15 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			'file'          => $parent_file ? _wp_relative_upload_path( $parent_file ) : '',
 		);
 
+		// Record the edit root, as edit_media_item() does for its new attachment.
+		$edit_root_id = wp_get_edit_root_attachment_id( $parent_id );
+
+		if ( ! $edit_root_id ) {
+			$edit_root_id = $parent_id;
+		}
+
+		update_post_meta( $attachment_id, '_wp_attachment_edit_root_id', $edit_root_id );
+
 		/** This filter is documented in wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php */
 		$metadata = apply_filters( 'wp_edited_image_metadata', $metadata, $attachment_id, $parent_id );
 

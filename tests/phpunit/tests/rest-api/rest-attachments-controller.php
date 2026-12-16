@@ -2471,6 +2471,25 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * A client-side edit records the edit root, so the original can still be restored.
+	 *
+	 * @ticket 66027
+	 *
+	 * @covers WP_REST_Attachments_Controller::create_item
+	 */
+	public function test_create_item_records_the_edit_root(): void {
+		wp_set_current_user( self::$superadmin_id );
+
+		$root_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+
+		$first_id = $this->create_edited_image_response( $root_id )->get_data()['id'];
+		$this->assertSame( $root_id, wp_get_edit_root_attachment_id( $first_id ), 'An edit of an unedited image points at its source.' );
+
+		$second_id = $this->create_edited_image_response( $first_id )->get_data()['id'];
+		$this->assertSame( $root_id, wp_get_edit_root_attachment_id( $second_id ), 'An edit of an edited image points at the top of the chain.' );
+	}
+
+	/**
 	 * @ticket 66027
 	 *
 	 * @covers WP_REST_Attachments_Controller::create_item
