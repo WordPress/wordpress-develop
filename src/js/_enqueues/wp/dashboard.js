@@ -845,3 +845,81 @@ window.communityEventsData.l10n = window.communityEventsData.l10n || {
 };
 
 window.communityEventsData.l10n = window.wp.deprecateL10nObject( 'communityEventsData.l10n', window.communityEventsData.l10n, '5.6.0' );
+
+/**
+ * Hides posts from the On This Day widget, with an undo.
+ *
+ * @since 7.3.0
+ */
+jQuery( function( $ ) {
+	var $widget = $( '#dashboard_on_this_day .on-this-day' ),
+		__ = wp.i18n.__,
+		nonce = $widget.data( 'nonce' );
+
+	if ( ! $widget.length ) {
+		return;
+	}
+
+	/**
+	 * Sends an On This Day request.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {string} action Ajax action.
+	 * @param {number} postId Post ID.
+	 *
+	 * @return {jQuery.Promise} The request.
+	 */
+	function request( action, postId ) {
+		return wp.ajax.post( action, {
+			post_id: postId,
+			_ajax_nonce: nonce
+		} );
+	}
+
+	$widget.on( 'click', '.on-this-day-hide', function() {
+		var $button = $( this ),
+			$row = $button.closest( '.on-this-day-post' ),
+			$content = $row.find( '.on-this-day-post-content' ),
+			postId = $button.data( 'post-id' );
+
+		$button.prop( 'disabled', true );
+
+		request( 'dashboard-on-this-day-hide', postId )
+			.done( function() {
+				var $notice = $( '<span class="on-this-day-hidden-notice"></span>' ),
+					$undo = $( '<button type="button" class="button-link on-this-day-undo"></button>' );
+
+				$button.prop( 'disabled', false );
+				$content.prop( 'hidden', true );
+
+				$notice.text( __( 'Hidden from On This Day.' ) + ' ' );
+				$undo.text( __( 'Undo' ) );
+				$notice.append( $undo );
+				$row.append( $notice );
+
+				$undo.on( 'click', function() {
+					$undo.prop( 'disabled', true );
+
+					request( 'dashboard-on-this-day-restore', postId )
+						.done( function() {
+							$notice.remove();
+							$content.prop( 'hidden', false );
+							$button.trigger( 'focus' );
+							wp.a11y.speak( __( 'Post restored to On This Day.' ) );
+						} )
+						.fail( function() {
+							$undo.prop( 'disabled', false );
+							wp.a11y.speak( __( 'The post could not be restored. Please try again.' ), 'assertive' );
+						} );
+				} );
+
+				$undo.trigger( 'focus' );
+				wp.a11y.speak( __( 'Hidden from On This Day.' ) );
+			} )
+			.fail( function() {
+				$button.prop( 'disabled', false );
+				wp.a11y.speak( __( 'The post could not be hidden. Please try again.' ), 'assertive' );
+			} );
+	} );
+} );

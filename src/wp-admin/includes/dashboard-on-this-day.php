@@ -1,0 +1,567 @@
+<?php
+/**
+ * WordPress Dashboard "On This Day" widget.
+ *
+ * Lists the posts published on today's month and day in previous years,
+ * grouped by year, with a per-user switch between the current user's posts
+ * and everyone's, and a per-user way to hide individual posts.
+ *
+ * @package WordPress
+ * @subpackage Administration
+ * @since 7.3.0
+ */
+
+/**
+ * Determines whether the On This Day dashboard widget is enabled.
+ *
+ * @since 7.3.0
+ *
+ * @return bool Whether the widget is enabled.
+ */
+function wp_dashboard_on_this_day_is_enabled() {
+	/**
+	 * Filters whether the On This Day dashboard widget is registered.
+	 *
+	 * Returning false removes the widget entirely, including from Screen Options.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $enabled Whether the On This Day widget is enabled. Default true.
+	 */
+	return (bool) apply_filters( 'wp_dashboard_on_this_day_enabled', true );
+}
+
+/**
+ * Determines whether the current user can use the On This Day dashboard widget.
+ *
+ * @since 7.3.0
+ *
+ * @return bool Whether the widget is enabled and available to the current user.
+ */
+function wp_dashboard_on_this_day_user_can_view() {
+	return current_user_can( 'edit_posts' ) && wp_dashboard_on_this_day_is_enabled();
+}
+
+/**
+ * Registers the On This Day dashboard widget.
+ *
+ * The widget is registered even on days with nothing to show. Skipping
+ * registration would remove it from Screen Options and lose its position in
+ * the dashboard layout, so empty days hide the rendered container instead.
+ *
+ * @since 7.3.0
+ */
+function wp_dashboard_on_this_day_setup() {
+	if ( ! is_blog_admin() || ! wp_dashboard_on_this_day_user_can_view() ) {
+		return;
+	}
+
+	wp_dashboard_on_this_day_handle_request();
+
+	wp_add_dashboard_widget( 'dashboard_on_this_day', __( 'On This Day' ), 'wp_dashboard_on_this_day' );
+
+	if ( ! wp_dashboard_on_this_day_has_content() ) {
+		wp_add_inline_style( 'dashboard', '#dashboard_on_this_day { display: none; }' );
+	}
+}
+
+/**
+ * Returns the month and day to look up, in the site's timezone.
+ *
+ * @since 7.3.0
+ *
+ * @return int[] {
+ *     The date being looked up.
+ *
+ *     @type int $month Month number, 1-12.
+ *     @type int $day   Day of the month.
+ *     @type int $year  The current year. Matching posts predate it.
+ * }
+ */
+function wp_dashboard_on_this_day_get_date() {
+	$now = current_datetime();
+
+	return array(
+		'month' => (int) $now->format( 'n' ),
+		'day'   => (int) $now->format( 'j' ),
+		'year'  => (int) $now->format( 'Y' ),
+	);
+}
+
+/**
+ * Returns the current user's viewing scope.
+ *
+ * @since 7.3.0
+ *
+ * @return string Either 'mine' or 'all'. Default 'mine'.
+ */
+function wp_dashboard_on_this_day_get_scope() {
+	return 'all' === get_user_option( 'dashboard_on_this_day_scope' ) ? 'all' : 'mine';
+}
+
+/**
+ * Stores the current user's viewing scope.
+ *
+ * @since 7.3.0
+ *
+ * @param string $scope Either 'mine' or 'all'.
+ * @return bool True if the scope was valid and stored, false otherwise.
+ */
+function wp_dashboard_on_this_day_set_scope( $scope ) {
+	if ( ! in_array( $scope, array( 'mine', 'all' ), true ) ) {
+		return false;
+	}
+
+	update_user_option( get_current_user_id(), 'dashboard_on_this_day_scope', $scope );
+
+	return true;
+}
+
+/**
+ * Returns the IDs of the posts the current user has hidden from On This Day.
+ *
+ * Hidden posts are stored per user and per site, so hiding a post never
+ * changes what anyone else sees.
+ *
+ * @since 7.3.0
+ *
+ * @return int[] Post IDs.
+ */
+function wp_dashboard_on_this_day_get_hidden_posts() {
+	$hidden = get_user_option( 'dashboard_on_this_day_hidden_posts' );
+
+	if ( ! is_array( $hidden ) ) {
+		return array();
+	}
+
+	return array_values( array_filter( array_unique( array_map( 'intval', $hidden ) ) ) );
+}
+
+/**
+ * Determines whether a post is one On This Day could list for the current user.
+ *
+ * @since 7.3.0
+ *
+ * @param int|WP_Post $post Post ID or object.
+ * @return bool Whether the post can be listed.
+ */
+function wp_dashboard_on_this_day_is_listable_post( $post ) {
+	$post = get_post( $post );
+
+	if ( ! $post || 'publish' !== $post->post_status ) {
+		return false;
+	}
+
+	$args = wp_dashboard_on_this_day_get_query_args( 'all' );
+
+	return in_array( $post->post_type, (array) $args['post_type'], true )
+		&& current_user_can( 'read_post', $post->ID );
+}
+
+/**
+ * Hides a post from the current user's On This Day widget.
+ *
+ * @since 7.3.0
+ *
+ * @param int $post_id Post ID.
+ * @return bool True if the post is now hidden, false if it could not be hidden.
+ */
+function wp_dashboard_on_this_day_hide_post( $post_id ) {
+	$post_id = (int) $post_id;
+
+	if ( $post_id <= 0 || ! wp_dashboard_on_this_day_is_listable_post( $post_id ) ) {
+		return false;
+	}
+
+	$hidden = wp_dashboard_on_this_day_get_hidden_posts();
+
+	if ( ! in_array( $post_id, $hidden, true ) ) {
+		$hidden[] = $post_id;
+		update_user_option( get_current_user_id(), 'dashboard_on_this_day_hidden_posts', $hidden );
+	}
+
+	return true;
+}
+
+/**
+ * Restores one hidden post, or all hidden posts, for the current user.
+ *
+ * @since 7.3.0
+ *
+ * @param int $post_id Optional. Post ID to restore. Default 0, which restores all hidden posts.
+ * @return bool True on success, false if the post ID is invalid.
+ */
+function wp_dashboard_on_this_day_restore_posts( $post_id = 0 ) {
+	$post_id = (int) $post_id;
+
+	if ( $post_id < 0 ) {
+		return false;
+	}
+
+	if ( 0 === $post_id ) {
+		delete_user_option( get_current_user_id(), 'dashboard_on_this_day_hidden_posts' );
+		return true;
+	}
+
+	$hidden = array_values( array_diff( wp_dashboard_on_this_day_get_hidden_posts(), array( $post_id ) ) );
+
+	if ( $hidden ) {
+		update_user_option( get_current_user_id(), 'dashboard_on_this_day_hidden_posts', $hidden );
+	} else {
+		delete_user_option( get_current_user_id(), 'dashboard_on_this_day_hidden_posts' );
+	}
+
+	return true;
+}
+
+/**
+ * Returns the query arguments for posts published on this day in previous years.
+ *
+ * @since 7.3.0
+ *
+ * @param string $scope Either 'mine' or 'all'.
+ * @return array Query arguments for WP_Query.
+ */
+function wp_dashboard_on_this_day_get_query_args( $scope ) {
+	$date = wp_dashboard_on_this_day_get_date();
+
+	/**
+	 * Filters the number of posts shown in the On This Day dashboard widget.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $number Number of posts to show. Default -1, which shows all matching posts.
+	 */
+	$number = (int) apply_filters( 'wp_dashboard_on_this_day_number_of_posts', -1 );
+
+	$args = array(
+		'post_type'           => 'post',
+		'post_status'         => 'publish',
+		'posts_per_page'      => $number,
+		'ignore_sticky_posts' => true,
+		'no_found_rows'       => true,
+		'orderby'             => 'date',
+		'order'               => 'DESC',
+		'date_query'          => array(
+			'relation' => 'AND',
+			array(
+				'month' => $date['month'],
+				'day'   => $date['day'],
+			),
+			array(
+				'before' => array(
+					'year'  => $date['year'],
+					'month' => 1,
+					'day'   => 1,
+				),
+			),
+		),
+	);
+
+	if ( 'mine' === $scope ) {
+		$args['author'] = get_current_user_id();
+	}
+
+	/**
+	 * Filters the query arguments used to find On This Day posts.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array  $args  Query arguments for WP_Query.
+	 * @param string $scope The viewing scope, either 'mine' or 'all'.
+	 */
+	return apply_filters( 'wp_dashboard_on_this_day_query_args', $args, $scope );
+}
+
+/**
+ * Returns posts published on this month and day in previous years.
+ *
+ * @since 7.3.0
+ *
+ * @param string|null $scope          Optional. Either 'mine' or 'all'. Default null, the stored scope.
+ * @param bool        $include_hidden Optional. Whether to include posts the current user has hidden.
+ *                                    Default false.
+ * @return WP_Post[] Posts, newest first.
+ */
+function wp_dashboard_on_this_day_get_posts( $scope = null, $include_hidden = false ) {
+	if ( null === $scope ) {
+		$scope = wp_dashboard_on_this_day_get_scope();
+	}
+
+	$args = wp_dashboard_on_this_day_get_query_args( $scope );
+
+	if ( ! $include_hidden ) {
+		$hidden = wp_dashboard_on_this_day_get_hidden_posts();
+
+		if ( $hidden ) {
+			$args['post__not_in'] = array_merge( isset( $args['post__not_in'] ) ? (array) $args['post__not_in'] : array(), $hidden );
+		}
+	}
+
+	$query = new WP_Query( $args );
+
+	return $query->posts;
+}
+
+/**
+ * Determines whether the current user has hidden any of today's posts.
+ *
+ * @since 7.3.0
+ *
+ * @return bool Whether any post from this day, by anyone, is hidden.
+ */
+function wp_dashboard_on_this_day_has_hidden_posts_today() {
+	$hidden = wp_dashboard_on_this_day_get_hidden_posts();
+
+	if ( ! $hidden ) {
+		return false;
+	}
+
+	$args                   = wp_dashboard_on_this_day_get_query_args( 'all' );
+	$args['post__in']       = $hidden;
+	$args['posts_per_page'] = 1;
+	$args['fields']         = 'ids';
+
+	$query = new WP_Query( $args );
+
+	return ! empty( $query->posts );
+}
+
+/**
+ * Determines whether the widget has anything to show today.
+ *
+ * The widget is shown when anyone published on this day in previous years,
+ * or when the current user has hidden posts from this day, so the restore
+ * link stays reachable after the last visible post is hidden.
+ *
+ * @since 7.3.0
+ *
+ * @return bool Whether the widget has content.
+ */
+function wp_dashboard_on_this_day_has_content() {
+	return wp_dashboard_on_this_day_get_posts( 'all' ) || wp_dashboard_on_this_day_has_hidden_posts_today();
+}
+
+/**
+ * Determines whether the switch between "My posts" and "Everyone" is shown.
+ *
+ * The switch is only shown when someone other than the current user
+ * published on this day. On a single-author site it never appears.
+ *
+ * @since 7.3.0
+ *
+ * @return bool Whether to show the switch.
+ */
+function wp_dashboard_on_this_day_should_show_scope_switch() {
+	$current_user_id = get_current_user_id();
+
+	foreach ( wp_dashboard_on_this_day_get_posts( 'all', true ) as $post ) {
+		if ( (int) $post->post_author !== $current_user_id ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Applies a scope change or restore-all request made from the widget.
+ *
+ * Runs before any output, so it can redirect back to a clean dashboard URL.
+ *
+ * @since 7.3.0
+ */
+function wp_dashboard_on_this_day_handle_request() {
+	if ( isset( $_GET['on_this_day_scope'] ) ) {
+		check_admin_referer( 'dashboard-on-this-day-scope' );
+		wp_dashboard_on_this_day_set_scope( sanitize_key( wp_unslash( $_GET['on_this_day_scope'] ) ) );
+	} elseif ( isset( $_GET['on_this_day_restore'] ) ) {
+		check_admin_referer( 'dashboard-on-this-day-restore' );
+		wp_dashboard_on_this_day_restore_posts();
+	} else {
+		return;
+	}
+
+	wp_safe_redirect( admin_url( 'index.php' ) );
+	exit;
+}
+
+/**
+ * Returns a relative label for a year, such as "10 years ago".
+ *
+ * @since 7.3.0
+ *
+ * @param int $year The year posts were published in.
+ * @return string The label.
+ */
+function wp_dashboard_on_this_day_years_ago_label( $year ) {
+	$date     = wp_dashboard_on_this_day_get_date();
+	$distance = max( 1, $date['year'] - (int) $year );
+
+	return sprintf(
+		/* translators: %s: Number of years. */
+		_n( '%s year ago', '%s years ago', $distance ),
+		number_format_i18n( $distance )
+	);
+}
+
+/**
+ * Renders the On This Day dashboard widget.
+ *
+ * @since 7.3.0
+ */
+function wp_dashboard_on_this_day() {
+	$scope = wp_dashboard_on_this_day_get_scope();
+	$posts = wp_dashboard_on_this_day_get_posts( $scope );
+
+	echo '<div class="on-this-day" data-nonce="' . esc_attr( wp_create_nonce( 'dashboard-on-this-day' ) ) . '">';
+
+	wp_dashboard_on_this_day_render_scope_switch( $scope );
+
+	if ( $posts ) {
+		$posts_by_year = array();
+
+		foreach ( $posts as $post ) {
+			$posts_by_year[ (int) get_the_date( 'Y', $post ) ][] = $post;
+		}
+
+		krsort( $posts_by_year, SORT_NUMERIC );
+
+		foreach ( $posts_by_year as $year => $year_posts ) {
+			echo '<div class="on-this-day-year activity-block">';
+
+			printf(
+				'<h3>%1$s <span class="on-this-day-year-number">%2$s</span></h3>',
+				esc_html( wp_dashboard_on_this_day_years_ago_label( $year ) ),
+				esc_html( $year )
+			);
+
+			echo '<ul>';
+
+			foreach ( $year_posts as $year_post ) {
+				wp_dashboard_on_this_day_render_post( $year_post, 'all' === $scope );
+			}
+
+			echo '</ul>';
+			echo '</div>';
+		}
+	} else {
+		wp_dashboard_on_this_day_render_empty_state( $scope );
+	}
+
+	if ( wp_dashboard_on_this_day_get_hidden_posts() ) {
+		$restore_url = wp_nonce_url( add_query_arg( 'on_this_day_restore', '1', admin_url( 'index.php' ) ), 'dashboard-on-this-day-restore' );
+
+		printf(
+			'<p class="on-this-day-restore"><a href="%1$s">%2$s</a></p>',
+			esc_url( $restore_url ),
+			esc_html__( 'Restore hidden posts' )
+		);
+	}
+
+	echo '</div>';
+}
+
+/**
+ * Renders the switch between the current user's posts and everyone's.
+ *
+ * @since 7.3.0
+ *
+ * @param string $scope The current scope, either 'mine' or 'all'.
+ */
+function wp_dashboard_on_this_day_render_scope_switch( $scope ) {
+	if ( ! wp_dashboard_on_this_day_should_show_scope_switch() ) {
+		return;
+	}
+
+	$choices = array(
+		'mine' => __( 'My posts' ),
+		'all'  => __( 'Everyone' ),
+	);
+
+	echo '<div class="on-this-day-scope button-group button-small">';
+
+	foreach ( $choices as $value => $label ) {
+		$url = wp_nonce_url( add_query_arg( 'on_this_day_scope', $value, admin_url( 'index.php' ) ), 'dashboard-on-this-day-scope' );
+
+		printf(
+			'<a class="button%1$s" href="%2$s"%3$s>%4$s</a>',
+			$value === $scope ? ' on-this-day-scope-current' : '',
+			esc_url( $url ),
+			$value === $scope ? ' aria-current="true"' : '',
+			esc_html( $label )
+		);
+	}
+
+	echo '</div>';
+}
+
+/**
+ * Renders the message shown when the current scope has no visible posts.
+ *
+ * @since 7.3.0
+ *
+ * @param string $scope The current scope, either 'mine' or 'all'.
+ */
+function wp_dashboard_on_this_day_render_empty_state( $scope ) {
+	if ( wp_dashboard_on_this_day_get_posts( $scope, true ) ) {
+		$message = __( 'You have hidden all posts from this day.' );
+	} elseif ( 'mine' === $scope ) {
+		$message = __( 'You did not publish anything on this day in previous years.' );
+	} else {
+		$message = __( 'Nothing was published on this day in previous years.' );
+	}
+
+	printf( '<p class="on-this-day-empty">%s</p>', esc_html( $message ) );
+}
+
+/**
+ * Renders a single post row.
+ *
+ * Titles link to the post on the front end rather than the editor, so that
+ * revisiting an old post cannot change it by accident.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Post $post        Post object.
+ * @param bool    $show_author Whether to show the post author.
+ */
+function wp_dashboard_on_this_day_render_post( $post, $show_author ) {
+	$title = get_the_title( $post );
+
+	if ( '' === trim( $title ) ) {
+		$title = __( '(no title)' );
+	}
+
+	echo '<li class="on-this-day-post">';
+	echo '<span class="on-this-day-post-content">';
+
+	printf(
+		'<a href="%1$s">%2$s</a>',
+		esc_url( get_permalink( $post ) ),
+		esc_html( $title )
+	);
+
+	if ( $show_author ) {
+		printf(
+			' <span class="on-this-day-post-author">%s</span>',
+			esc_html( get_the_author_meta( 'display_name', $post->post_author ) )
+		);
+	}
+
+	printf(
+		' <button type="button" class="button-link on-this-day-hide" data-post-id="%1$d" aria-label="%2$s">%3$s</button>',
+		$post->ID,
+		esc_attr(
+			sprintf(
+				/* translators: %s: Post title. */
+				__( 'Hide &#8220;%s&#8221; from On This Day' ),
+				$title
+			)
+		),
+		esc_html__( 'Hide' )
+	);
+
+	echo '</span>';
+	echo '</li>';
+}
