@@ -143,7 +143,8 @@ class Abilities_Api_WpAbilitiesUtils_Test extends WP_UnitTestCase {
 			'negative as string'       => array( '-2', 0, null ),
 			'fraction'                 => array( 2.5, 1, null ),
 			'fraction as string'       => array( '2.5', 1, null ),
-			'largest exact float'      => array( 2.0 ** 53, 1, 2 ** 53 ),
+			// On 32-bit PHP, 2 ** 53 is beyond the integer range.
+			'largest exact float'      => array( 2.0 ** 53, 1, 2 ** 53 <= PHP_INT_MAX ? 2 ** 53 : null ),
 			'float beyond exact range' => array( 2.0 ** 54, 1, null ),
 			'empty string'             => array( '', 0, null ),
 			'text'                     => array( 'two', 0, null ),

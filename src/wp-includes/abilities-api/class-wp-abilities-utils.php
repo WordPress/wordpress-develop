@@ -127,12 +127,13 @@ final class WP_Abilities_Utils {
 
 		/*
 		 * Other whole numbers are read as floats, which hold every integer only up to 2 ** 53.
-		 * Past that, the value may not be the one that was sent, and casting a float beyond the
-		 * integer range wraps it to an arbitrary integer, such as the ID of another item.
+		 * Past that, the value may not be the one that was sent. Casting a float beyond the
+		 * integer range, which ends below 2 ** 31 on 32-bit PHP, wraps it to an arbitrary
+		 * integer, such as the ID of another item.
 		 */
 		$number = (float) $value;
 
-		return $number >= $min && $number <= 2 ** 53 ? (int) $number : null;
+		return $number >= $min && $number <= min( PHP_INT_MAX, 2 ** 53 ) ? (int) $number : null;
 	}
 
 	/**
