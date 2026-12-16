@@ -1746,6 +1746,7 @@ function wp_default_styles( $styles ) {
 		'base-styles'          => array(),
 		'components'           => array( 'wp-theme' ),
 		'commands'             => array( 'wp-components' ),
+		'core-data'            => array( 'wp-block-editor', 'wp-components', 'wp-notices' ),
 		'edit-post'            => array(
 			'wp-components',
 			'wp-block-editor',
@@ -1762,6 +1763,8 @@ function wp_default_styles( $styles ) {
 			'wp-patterns',
 			'wp-preferences',
 			'wp-media-utils',
+			'wp-core-data',
+			'wp-notices',
 		),
 		'format-library'       => array(),
 		'list-reusable-blocks' => array( 'wp-components' ),
@@ -1770,6 +1773,7 @@ function wp_default_styles( $styles ) {
 		'patterns'             => array( 'wp-components' ),
 		'preferences'          => array( 'wp-components' ),
 		'nux'                  => array( 'wp-components' ),
+		'notices'              => array( 'wp-components' ),
 		'widgets'              => array(
 			'wp-components',
 		),
@@ -1868,6 +1872,7 @@ function wp_default_styles( $styles ) {
 		'wp-block-directory',
 		'wp-commands',
 		'wp-components',
+		'wp-core-data',
 		'wp-customize-widgets',
 		'wp-edit-post',
 		'wp-edit-site',
@@ -1879,6 +1884,7 @@ function wp_default_styles( $styles ) {
 		'wp-reusable-blocks',
 		'wp-patterns',
 		'wp-nux',
+		'wp-notices',
 		'wp-widgets',
 		// Deprecated CSS.
 		'deprecated-media',
