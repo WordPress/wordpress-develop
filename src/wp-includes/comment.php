@@ -1423,8 +1423,7 @@ function _wp_encode_comment_for_utf8mb3( $comment_data ) {
  *                       otherwise true.
  */
 function wp_check_comment_data_max_lengths( $comment_data ) {
-	$max_lengths  = wp_get_comment_fields_max_lengths();
-	$comment_data = _wp_encode_comment_for_utf8mb3( $comment_data );
+	$max_lengths = wp_get_comment_fields_max_lengths();
 
 	if ( isset( $comment_data['comment_author'] ) && mb_strlen( $comment_data['comment_author'], '8bit' ) > $max_lengths['comment_author'] ) {
 		return new WP_Error( 'comment_author_column_length', __( '<strong>Error:</strong> Your name is too long.' ), 200 );
@@ -2658,34 +2657,12 @@ function wp_new_comment( $commentdata, $wp_error = false ) {
 	$comment_id = wp_insert_comment( $commentdata );
 
 	if ( ! $comment_id ) {
-		$fields                   = array( 'comment_author', 'comment_author_email', 'comment_author_url', 'comment_content' );
-		$unslashed                = wp_unslash( wp_array_slice_assoc( $commentdata, $fields ) );
-		$html_encoded_for_storage = _wp_encode_comment_for_utf8mb3( $unslashed );
+		$fields = array( 'comment_author', 'comment_author_email', 'comment_author_url', 'comment_content' );
 
-		foreach ( $html_encoded_for_storage as $field => $value ) {
-			if ( $value !== $unslashed[ $field ] ) {
-				// Keep the submitted characters for filters when the encoded value fits unchanged.
-				$stripped = $wpdb->strip_invalid_text_for_column( $wpdb->comments, $field, $value );
-				if ( is_wp_error( $stripped ) || $stripped === $value ) {
-					continue;
-				}
-
-				// wpdb also strips malformed bytes from values within the column limit.
-				$column = $wpdb->get_col_length( $wpdb->comments, $field );
-				if ( is_array( $column ) && mb_strlen( $value, 'byte' === $column['type'] ? '8bit' : 'UTF-8' ) > $column['length'] ) {
-					if ( ! $wp_error ) {
-						return false;
-					}
-
-					if ( 'comment_author' === $field ) {
-						return new WP_Error( 'comment_author_column_length', __( '<strong>Error:</strong> Your name is too long.' ), 200 );
-					}
-
-					return new WP_Error( 'comment_content_column_length', __( '<strong>Error:</strong> Your comment is too long.' ), 200 );
-				}
+		foreach ( $fields as $field ) {
+			if ( isset( $commentdata[ $field ] ) ) {
+				$commentdata[ $field ] = $wpdb->strip_invalid_text_for_column( $wpdb->comments, $field, $commentdata[ $field ] );
 			}
-
-			$commentdata[ $field ] = $wpdb->strip_invalid_text_for_column( $wpdb->comments, $field, $commentdata[ $field ] );
 		}
 
 		$commentdata = wp_filter_comment( $commentdata );

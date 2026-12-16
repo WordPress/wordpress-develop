@@ -3040,23 +3040,6 @@ class Tests_Comment extends WP_UnitTestCase {
 	/**
 	 * @ticket 65700
 	 *
-	 * @covers ::wp_check_comment_data_max_lengths
-	 */
-	public function test_comment_lengths_include_only_required_character_references(): void {
-		$author  = array( 'comment_author' => str_repeat( '😀', 28 ) );
-		$content = array( 'comment_content' => str_repeat( '😀', 7281 ) );
-
-		$this->set_comment_charsets( 'latin1', 'utf8mb4' );
-		$this->assertTrue( wp_check_comment_data_max_lengths( $author + $content ) );
-
-		$this->set_comment_charsets();
-		$this->assertWPError( wp_check_comment_data_max_lengths( $author ) );
-		$this->assertWPError( wp_check_comment_data_max_lengths( $content ) );
-	}
-
-	/**
-	 * @ticket 65700
-	 *
 	 * @covers ::wp_handle_comment_submission
 	 */
 	public function test_moderation_matches_emoji_before_encoding(): void {
@@ -3110,64 +3093,6 @@ class Tests_Comment extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Comment::class, $comment );
 		$this->assertSame( 'Hi !', $comment->comment_content );
-	}
-
-	/**
-	 * @ticket 65700
-	 *
-	 * @covers ::wp_new_comment
-	 */
-	public function test_wp_new_comment_keeps_raw_author_for_filters_on_retry(): void {
-		$this->set_comment_charsets();
-
-		// The 250-byte encoded author fits the column but exceeds the form limit.
-		$author           = 'aaaaaaa' . str_repeat( '😀', 27 );
-		$filtered_authors = array();
-		add_filter(
-			'pre_comment_author_name',
-			static function ( $name ) use ( &$filtered_authors ) {
-				$filtered_authors[] = $name;
-				return $name;
-			}
-		);
-
-		$id = wp_new_comment(
-			array(
-				'comment_post_ID'      => self::$post_id,
-				'comment_author'       => $author,
-				'comment_author_email' => 'ann@example.org',
-				'comment_author_url'   => 'https://example.org/' . str_repeat( 'a', 181 ),
-				'comment_content'      => 'Hello',
-			),
-			true
-		);
-
-		$this->assertIsInt( $id );
-		$this->assertSame( array( $author, $author ), $filtered_authors );
-		$this->assertSame( 'aaaaaaa' . str_repeat( '&#x1F600;', 27 ), get_comment( $id )->comment_author );
-	}
-
-	/**
-	 * @ticket 65700
-	 *
-	 * @covers ::wp_new_comment
-	 */
-	public function test_wp_new_comment_rejects_an_encoded_author_exceeding_the_column_limit(): void {
-		$this->set_comment_charsets();
-
-		$result = wp_new_comment(
-			array(
-				'comment_post_ID'      => self::$post_id,
-				'comment_author'       => str_repeat( '😀', 29 ),
-				'comment_author_email' => 'ann@example.org',
-				'comment_author_url'   => '',
-				'comment_content'      => 'Hello',
-			),
-			true
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'comment_author_column_length', $result->get_error_code() );
 	}
 
 	/**
