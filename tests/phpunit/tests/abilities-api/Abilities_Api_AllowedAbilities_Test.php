@@ -434,14 +434,13 @@ class Abilities_Api_AllowedAbilities_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A taxonomy is not exposed to abilities by default.
+	 * A taxonomy has no list by default, and is not exposed to abilities.
 	 *
 	 * @ticket 66844
 	 */
-	public function test_taxonomy_is_not_exposed_by_default(): void {
+	public function test_taxonomy_has_no_list_by_default(): void {
 		$taxonomy = $this->register( 'taxonomy', array() );
 
-		$this->assertFalse( $taxonomy->show_in_abilities, 'The gate should default to false.' );
 		$this->assertNull( $taxonomy->allowed_abilities, 'The list should default to null.' );
 		$this->assertFalse( wp_is_taxonomy_exposed_to_abilities( self::NAME ), 'The taxonomy should not pass the gate.' );
 	}

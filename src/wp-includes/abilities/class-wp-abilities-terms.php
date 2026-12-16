@@ -70,15 +70,14 @@ final class WP_Abilities_Terms {
 	public function register(): void {
 		/*
 		 * Taxonomies must be registered with `show_in_abilities` before the abilities are
-		 * registered so they are included in the input schemas. Without one, no term
-		 * ability is registered.
+		 * registered so they are included in the input schemas. Each ability lists only the
+		 * taxonomies it can use, see wp_get_taxonomies_for_ability(), and an ability that can
+		 * use none is not registered.
 		 */
-		$taxonomies = array_values( get_taxonomies( array( 'show_in_abilities' => true ) ) );
-		if ( empty( $taxonomies ) ) {
-			return;
+		$taxonomies = wp_get_taxonomies_for_ability( 'core/terms-query' );
+		if ( ! empty( $taxonomies ) ) {
+			$this->register_terms_query( $taxonomies );
 		}
-
-		$this->register_terms_query( $taxonomies );
 	}
 
 	/**
@@ -86,7 +85,7 @@ final class WP_Abilities_Terms {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param list<string> $taxonomies Exposed taxonomy names.
+	 * @param list<string> $taxonomies The names of the taxonomies the ability can use.
 	 */
 	private function register_terms_query( array $taxonomies ): void {
 		wp_register_ability(
@@ -140,7 +139,7 @@ final class WP_Abilities_Terms {
 		// The input is read defensively: a direct call to WP_Ability::check_permissions() does not prepare it.
 		$where = $this->get_raw_member( $input, 'where' );
 
-		return null !== $where && null !== $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
+		return null !== $where && null !== $this->get_exposed_taxonomy( $where['taxonomy'] ?? null, 'core/terms-query' );
 	}
 
 	/**
@@ -161,7 +160,7 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
-	 * Returns a taxonomy exposed through the Abilities API.
+	 * Returns a taxonomy exposed through the Abilities API to an ability.
 	 *
 	 * Deliberately resolved on every call rather than cached: taxonomies can be
 	 * unregistered or re-registered with different arguments between the ability
@@ -169,13 +168,14 @@ final class WP_Abilities_Terms {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed $taxonomy The taxonomy name.
-	 * @return WP_Taxonomy|null The taxonomy object, or null when the taxonomy is not exposed.
+	 * @param mixed  $taxonomy     The taxonomy name.
+	 * @param string $ability_name The name of the ability that uses the taxonomy.
+	 * @return WP_Taxonomy|null The taxonomy object, or null when the taxonomy is not exposed to the ability.
 	 */
-	private function get_exposed_taxonomy( $taxonomy ): ?WP_Taxonomy {
+	private function get_exposed_taxonomy( $taxonomy, string $ability_name ): ?WP_Taxonomy {
 		$taxonomy_object = is_string( $taxonomy ) ? get_taxonomy( $taxonomy ) : false;
 
-		return $taxonomy_object instanceof WP_Taxonomy && ! empty( $taxonomy_object->show_in_abilities ) ? $taxonomy_object : null;
+		return $taxonomy_object instanceof WP_Taxonomy && wp_is_taxonomy_exposed_to_abilities( $taxonomy_object, $ability_name ) ? $taxonomy_object : null;
 	}
 
 	/**
@@ -215,7 +215,7 @@ final class WP_Abilities_Terms {
 	 */
 	private function execute_terms_query( array $input ) {
 		$where           = $this->get_raw_member( $input, 'where' ) ?? array();
-		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
+		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null, 'core/terms-query' );
 		if ( ! $taxonomy_object ) {
 			return $this->taxonomy_not_found_error();
 		}
@@ -252,8 +252,12 @@ final class WP_Abilities_Terms {
 		if ( isset( $where['content'] ) ) {
 			$post = is_int( $where['content'] ) ? get_post( $where['content'] ) : null;
 
-			// A content item of a type that is not exposed to abilities cannot be read through them, so it gives that error too.
-			$exposed = $post instanceof WP_Post && ! empty( get_post_type_object( $post->post_type )->show_in_abilities );
+			/*
+			 * A content item of a type that is not exposed to abilities cannot be read through them, so it
+			 * gives that error too. The content item is only referenced, so a type that is limited to other
+			 * abilities is accepted.
+			 */
+			$exposed = $post instanceof WP_Post && wp_is_post_type_exposed_to_abilities( $post->post_type );
 			if (
 				! $post instanceof WP_Post
 				|| ! $exposed
@@ -511,7 +515,7 @@ final class WP_Abilities_Terms {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param list<string> $taxonomies Exposed taxonomy names.
+	 * @param list<string> $taxonomies The names of the taxonomies the ability can use.
 	 * @return array<string, mixed> The input JSON Schema.
 	 */
 	private function get_terms_query_input_schema( array $taxonomies ): array {

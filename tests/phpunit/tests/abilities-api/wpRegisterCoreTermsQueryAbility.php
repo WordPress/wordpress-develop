@@ -146,6 +146,73 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	}
 
 	/**
+	 * The taxonomy enum of the query leaves out a taxonomy whose `allowed_abilities` list does
+	 * not name the query.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_taxonomy_enum_leaves_out_a_taxonomy_limited_to_other_abilities(): void {
+		get_taxonomy( 'category' )->allowed_abilities = array( 'core/terms-query' );
+		get_taxonomy( 'post_tag' )->allowed_abilities = array( 'acme/tags' );
+
+		$this->register_abilities();
+
+		$this->assertTrue( wp_has_ability( self::ABILITY ), 'The query ability should be registered.' );
+
+		$enum = wp_get_ability( self::ABILITY )->get_input_schema()['properties']['where']['properties']['taxonomy']['enum'];
+
+		$this->assertSameSets( array( 'category' ), $enum, 'Only the taxonomy whose list names the query should be listed.' );
+	}
+
+	/**
+	 * The query is not registered when every exposed taxonomy is limited to other abilities.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_query_is_not_registered_when_every_taxonomy_is_limited_to_other_abilities(): void {
+		get_taxonomy( 'category' )->allowed_abilities = array();
+		get_taxonomy( 'post_tag' )->allowed_abilities = array( 'acme/tags' );
+
+		$this->register_abilities();
+
+		$this->assertFalse( wp_has_ability( self::ABILITY ), 'The query ability should not be registered.' );
+	}
+
+	/**
+	 * The permission callback refuses a taxonomy that is limited to other abilities after the
+	 * query was registered.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_query_refuses_a_taxonomy_limited_to_other_abilities(): void {
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		get_taxonomy( 'post_tag' )->allowed_abilities = array( 'acme/tags' );
+
+		$result = $this->run_rejected( array( 'where' => array( 'taxonomy' => 'post_tag' ) ), 'Limited taxonomy' );
+
+		$this->assert_refused( $result, 'Limited taxonomy' );
+	}
+
+	/**
+	 * The execute callback checks itself that the taxonomy is exposed to the query.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_execute_refuses_a_taxonomy_limited_to_other_abilities(): void {
+		$this->login_as( 'administrator' );
+
+		$execute = $this->get_ability_callbacks()['execute_callback'];
+
+		get_taxonomy( 'post_tag' )->allowed_abilities = array( 'acme/tags' );
+
+		$result = $this->call_rejected( $execute, array( 'where' => array( 'taxonomy' => 'post_tag' ) ), 'Limited taxonomy' );
+
+		$this->assert_taxonomy_not_found( $result, 'terms_taxonomy_not_found', 'Limited taxonomy' );
+	}
+
+	/**
 	 * The input schema is the filter object, the field list and the pagination.
 	 *
 	 * @ticket 66743
@@ -655,6 +722,45 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 			array(
 				'public'            => true,
 				'show_in_abilities' => true,
+				'taxonomies'        => array( 'post_tag' ),
+			)
+		);
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'tt_book',
+				'post_status' => 'publish',
+			)
+		);
+		wp_set_object_terms( $post_id, array( self::$term_ids['alpha'] ), 'post_tag' );
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$result = $this->run_ability(
+			array(
+				'where' => array(
+					'taxonomy' => 'post_tag',
+					'content'  => $post_id,
+				),
+			)
+		);
+
+		$this->assertSame( array( self::$term_ids['alpha'] ), $this->item_ids( $result, 'Book' ), 'The tags of the book should be listed.' );
+	}
+
+	/**
+	 * The content filter works for a post type that is limited to other abilities, since the
+	 * content item is only referenced.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_content_filter_accepts_a_post_type_limited_to_other_abilities(): void {
+		register_post_type(
+			'tt_book',
+			array(
+				'public'            => true,
+				'show_in_abilities' => true,
+				'allowed_abilities' => array( 'acme/book-query' ),
 				'taxonomies'        => array( 'post_tag' ),
 			)
 		);
