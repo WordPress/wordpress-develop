@@ -199,4 +199,56 @@ class Tests_Ajax_wpAjaxInlineSave extends WP_Ajax_UnitTestCase {
 
 		$this->assertSame( '2020-09-11 19:20:11', $post->post_date_gmt );
 	}
+
+	/**
+	 * Quick Edit should reject out-of-range time values and leave the post untouched.
+	 *
+	 * @ticket TICKET
+	 *
+	 * @covers ::edit_post
+	 * @covers ::_wp_translate_postdata
+	 */
+	public function test_quick_edit_should_reject_invalid_time_and_keep_post_unchanged() {
+		$this->_setRole( 'administrator' );
+
+		$post = self::factory()->post->create_and_get(
+			array(
+				'post_status' => 'publish',
+				'post_author' => get_current_user_id(),
+				'post_date'   => '2020-09-11 19:20:11',
+			)
+		);
+
+		$_POST['_inline_edit'] = wp_create_nonce( 'inlineeditnonce' );
+		$_POST['post_ID']      = $post->ID;
+		$_POST['post_type']    = 'post';
+		$_POST['_status']      = 'publish';
+		$_POST['post_status']  = 'publish';
+		$_POST['post_author']  = $post->post_author;
+		$_POST['screen']       = 'edit-post';
+		$_POST['post_view']    = 'list';
+		$_POST['edit_date']    = 'true';
+		$_POST['aa']           = '2020';
+		$_POST['mm']           = '09';
+		$_POST['jj']           = '11';
+		$_POST['hh']           = '99';
+		$_POST['mn']           = '20';
+		$_POST['ss']           = '11';
+
+		$message = '';
+		try {
+			$this->_handleAjax( 'inline-save' );
+		} catch ( WPAjaxDieStopException $e ) {
+			$message = $e->getMessage();
+		} catch ( WPAjaxDieContinueException $e ) {
+			unset( $e );
+		}
+
+		clean_post_cache( $post->ID );
+		$post = get_post( $post->ID );
+
+		$this->assertSame( 'Invalid time.', $message );
+		$this->assertSame( '2020-09-11 19:20:11', $post->post_date );
+		$this->assertSame( 'publish', $post->post_status );
+	}
 }
