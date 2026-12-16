@@ -118,6 +118,18 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * get_value() writes the value from its tokens: the comment is dropped,
+	 * the whitespace run becomes one space, and the case is kept.
+	 *
+	 * @covers ::get_value
+	 */
+	public function test_get_value_drops_comments_and_collapses_whitespace() {
+		$processor = new WP_HTML_Style_Attribute_Processor( 'color: RED /* c */  blue' );
+		$this->assertTrue( $processor->next_declaration() );
+		$this->assertSame( 'RED blue', $processor->get_value() );
+	}
+
+	/**
 	 * @ticket 65738
 	 *
 	 * @covers ::__clone
@@ -250,7 +262,7 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 		$processor = new WP_HTML_Style_Attribute_Processor( $style );
 
 		$this->assertTrue( $processor->next_declaration() );
-		$tokens = $processor->get_value_tokens();
+		$tokens = iterator_to_array( $processor->get_value_tokens() );
 
 		$this->assertContainsOnlyInstancesOf( WP_CSS_Token::class, $tokens );
 		$this->assertSame( $expected_tokens, array_map( array( self::class, 'token_fields' ), $tokens ) );
@@ -266,7 +278,7 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 		$processor = new WP_HTML_Style_Attribute_Processor( $style );
 
 		$this->assertTrue( $processor->next_declaration() );
-		$tokens = $processor->get_value_tokens();
+		$tokens = iterator_to_array( $processor->get_value_tokens() );
 
 		$this->assertCount( 1, $tokens );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_STRING, $tokens[0]->get_type() );
@@ -288,7 +300,7 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 		$this->assertTrue( $processor->set_value( 'green' ) );
 		$this->assertSame(
 			array( self::token( WP_CSS_Token_Processor::TOKEN_IDENT, 'green', 7, 5 ) ),
-			array_map( array( self::class, 'token_fields' ), $processor->get_value_tokens() ),
+			array_map( array( self::class, 'token_fields' ), iterator_to_array( $processor->get_value_tokens() ) ),
 			'Expected offsets in the edited declaration, `color: green;`.'
 		);
 
@@ -299,7 +311,7 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 		$this->assertSame( 'background: white;', $processor->get_updated_style() );
 		$this->assertSame(
 			array( self::token( WP_CSS_Token_Processor::TOKEN_IDENT, 'white', 24, 5 ) ),
-			array_map( array( self::class, 'token_fields' ), $processor->get_value_tokens() ),
+			array_map( array( self::class, 'token_fields' ), iterator_to_array( $processor->get_value_tokens() ) ),
 			'Expected offsets in the text passed to the constructor.'
 		);
 	}
@@ -317,7 +329,7 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 		$processor = new WP_HTML_Style_Attribute_Processor( $style );
 
 		$this->assertTrue( $processor->next_declaration() );
-		$tokens = $processor->get_value_tokens();
+		$tokens = iterator_to_array( $processor->get_value_tokens() );
 		$this->assertNotEmpty( $tokens );
 
 		$first = $tokens[0];
@@ -339,6 +351,303 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( $expected, $actual );
+	}
+
+	/**
+	 * The generator is returned only on a declaration: not before the first
+	 * one, not after removing the current one, and not after the last one.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::get_value_tokens
+	 */
+	public function test_get_value_tokens_returns_a_generator_only_on_a_declaration() {
+		$processor = new WP_HTML_Style_Attribute_Processor( 'color: red; width: 1px; top: 0' );
+
+		$this->assertNull( $processor->get_value_tokens(), 'Expected null before the first declaration.' );
+
+		$this->assertTrue( $processor->next_declaration() );
+		$this->assertInstanceOf( Generator::class, $processor->get_value_tokens() );
+
+		$this->assertTrue( $processor->remove_declaration() );
+		$this->assertNull( $processor->get_value_tokens(), 'Expected null after removing the declaration.' );
+
+		$this->assertTrue( $processor->next_declaration() );
+		$this->assertInstanceOf( Generator::class, $processor->get_value_tokens() );
+		$this->assertTrue( $processor->next_declaration() );
+		$this->assertFalse( $processor->next_declaration() );
+
+		$this->assertNull( $processor->get_value_tokens(), 'Expected null after the last declaration.' );
+	}
+
+	/**
+	 * The generator yields each token of the style that starts inside the
+	 * value, in order, with the fields a tokenizer over the whole style
+	 * gives it.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::get_value_tokens
+	 *
+	 * @dataProvider data_value_ranges
+	 *
+	 * @param string $style       Style text whose first declaration is read.
+	 * @param int    $value_start Byte offset of the value.
+	 * @param string $value       Value text, without surrounding whitespace, comments or priority.
+	 */
+	public function test_get_value_tokens_yields_the_tokens_of_the_value_range( string $style, int $value_start, string $value ) {
+		$this->assertSame( $value, substr( $style, $value_start, strlen( $value ) ), 'The fixture value is not at its offset.' );
+		$value_end = $value_start + strlen( $value );
+
+		$expected  = array();
+		$tokenizer = WP_CSS_Token_Processor::create( $style );
+		while ( $tokenizer->next_token() ) {
+			$start = $tokenizer->get_token_start();
+			if ( $start >= $value_start && $start < $value_end ) {
+				$expected[] = self::all_token_fields( $tokenizer->get_token() );
+			}
+		}
+
+		$processor = new WP_HTML_Style_Attribute_Processor( $style );
+		$this->assertTrue( $processor->next_declaration() );
+
+		$actual = array();
+		foreach ( $processor->get_value_tokens() as $token ) {
+			$actual[] = self::all_token_fields( $token );
+		}
+
+		$this->assertSame( $expected, $actual );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{string,int,string}>
+	 */
+	public static function data_value_ranges(): array {
+		return array(
+			'whitespace runs and important' => array( 'color:  red  blue !important;', 8, 'red  blue' ),
+			'comment inside the value'      => array( 'margin: 1px /* a */ 2px; top: 0', 8, '1px /* a */ 2px' ),
+			'escapes'                       => array( 'c\\6f lor: r\\65 d \\31 px', 10, 'r\\65 d \\31 px' ),
+			'string with escape'            => array( 'content: "a\\"b"; top: 0', 9, '"a\\"b"' ),
+			'backslash before a newline'    => array( "--x: a\\\n; width: 1px", 5, 'a\\' ),
+			'block open at the end'         => array( 'width: calc(1px + (2px', 7, 'calc(1px + (2px' ),
+			'semicolon inside a block'      => array( '--x: { a; b } c; top: 0', 5, '{ a; b } c' ),
+			'empty value'                   => array( 'color:; top: 0', 6, '' ),
+		);
+	}
+
+	/**
+	 * Offsets of a declaration that was not edited index the text passed to
+	 * the constructor, also after an edit of an earlier declaration.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::get_value_tokens
+	 * @covers ::set_value
+	 */
+	public function test_get_value_tokens_offsets_index_the_constructor_text_after_an_earlier_edit() {
+		$style     = 'color: red; width: 1px';
+		$processor = new WP_HTML_Style_Attribute_Processor( $style );
+
+		$this->assertTrue( $processor->next_declaration( 'color' ) );
+		$this->assertTrue( $processor->set_value( 'blue green' ) );
+		$this->assertTrue( $processor->next_declaration( 'width' ) );
+
+		$tokens = iterator_to_array( $processor->get_value_tokens() );
+
+		$this->assertSame( 'color: blue green; width: 1px;', $processor->get_updated_style() );
+		$this->assertSame(
+			array( self::token( WP_CSS_Token_Processor::TOKEN_DIMENSION, '1', 19, 3, 'px' ) ),
+			array_map( array( self::class, 'token_fields' ), $tokens )
+		);
+		$this->assertSame( '1px', substr( $style, $tokens[0]->get_start(), $tokens[0]->get_length() ) );
+	}
+
+	/**
+	 * An edit made after get_value_tokens() is called and before the
+	 * generator is read does not change the tokens it yields: they are the
+	 * value tokens of the declaration at the call, `color: red`.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::get_value_tokens
+	 *
+	 * @dataProvider data_edits_of_the_current_declaration
+	 *
+	 * @param callable $edit           Edit to make after the call. Returns whether it succeeded.
+	 * @param string   $expected_style Style after the edit.
+	 */
+	public function test_get_value_tokens_ignores_an_edit_made_after_the_call( callable $edit, string $expected_style ) {
+		$processor = new WP_HTML_Style_Attribute_Processor( 'color: red; width: 1px' );
+		$this->assertTrue( $processor->next_declaration( 'color' ) );
+
+		$tokens = $processor->get_value_tokens();
+
+		$this->assertTrue( $edit( $processor ), 'Failed to edit the style.' );
+		$this->assertSame( $expected_style, $processor->get_updated_style() );
+
+		$this->assertSame(
+			array( self::token( WP_CSS_Token_Processor::TOKEN_IDENT, 'red', 7, 3 ) ),
+			array_map( array( self::class, 'token_fields' ), iterator_to_array( $tokens ) )
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{callable,string}>
+	 */
+	public static function data_edits_of_the_current_declaration(): array {
+		return array(
+			'set_value()'          => array(
+				static function ( WP_HTML_Style_Attribute_Processor $processor ): bool {
+					return $processor->set_value( 'blue green' );
+				},
+				'color: blue green; width: 1px;',
+			),
+			'set_important()'      => array(
+				static function ( WP_HTML_Style_Attribute_Processor $processor ): bool {
+					return $processor->set_important( true );
+				},
+				'color: red !important; width: 1px;',
+			),
+			'remove_declaration()' => array(
+				static function ( WP_HTML_Style_Attribute_Processor $processor ): bool {
+					return $processor->remove_declaration();
+				},
+				'width: 1px;',
+			),
+			'append_declaration()' => array(
+				static function ( WP_HTML_Style_Attribute_Processor $processor ): bool {
+					return $processor->append_declaration( 'top', '0' );
+				},
+				'color: red; width: 1px; top: 0;',
+			),
+		);
+	}
+
+	/**
+	 * An edit made while the generator is part way through the value does
+	 * not change the tokens it yields after the edit.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::get_value_tokens
+	 * @covers ::set_value
+	 */
+	public function test_get_value_tokens_ignores_an_edit_made_while_reading() {
+		$processor = new WP_HTML_Style_Attribute_Processor( 'margin: 1px 2px; top: 0' );
+		$this->assertTrue( $processor->next_declaration( 'margin' ) );
+
+		$tokens = $processor->get_value_tokens();
+		$read   = array( self::token_fields( $tokens->current() ) );
+
+		$this->assertTrue( $processor->set_value( '30px' ) );
+		$this->assertSame( 'margin: 30px; top: 0;', $processor->get_updated_style() );
+
+		$tokens->next();
+		while ( $tokens->valid() ) {
+			$read[] = self::token_fields( $tokens->current() );
+			$tokens->next();
+		}
+
+		$this->assertSame(
+			array(
+				self::token( WP_CSS_Token_Processor::TOKEN_DIMENSION, '1', 8, 3, 'px' ),
+				self::token( WP_CSS_Token_Processor::TOKEN_WHITESPACE, null, 11, 1 ),
+				self::token( WP_CSS_Token_Processor::TOKEN_DIMENSION, '2', 12, 3, 'px' ),
+			),
+			$read
+		);
+	}
+
+	/**
+	 * @ticket 65738
+	 *
+	 * @covers ::get_value
+	 */
+	public function test_get_value_returns_null_when_not_on_a_declaration() {
+		$processor = new WP_HTML_Style_Attribute_Processor( 'color: red; width: 1px; top: 0' );
+
+		$this->assertNull( $processor->get_value(), 'Expected null before the first declaration.' );
+
+		$this->assertTrue( $processor->next_declaration() );
+		$this->assertTrue( $processor->remove_declaration() );
+		$this->assertNull( $processor->get_value(), 'Expected null after removing the declaration.' );
+
+		$this->assertTrue( $processor->next_declaration() );
+		$this->assertTrue( $processor->next_declaration() );
+		$this->assertFalse( $processor->next_declaration() );
+		$this->assertNull( $processor->get_value(), 'Expected null after the last declaration.' );
+	}
+
+	/**
+	 * @ticket 65738
+	 *
+	 * @covers ::get_value
+	 *
+	 * @dataProvider data_values
+	 *
+	 * @param string $style    Style text.
+	 * @param string $expected Expected value of the first declaration.
+	 */
+	public function test_get_value_writes_the_value_from_its_tokens( string $style, string $expected ) {
+		$processor = new WP_HTML_Style_Attribute_Processor( $style );
+
+		$this->assertTrue( $processor->next_declaration() );
+		$this->assertSame( $expected, $processor->get_value() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{string,string}>
+	 */
+	public static function data_values(): array {
+		return array(
+			'single ident'                     => array( 'color: red', 'red' ),
+			'important excluded'               => array( 'color : red ! important ;', 'red' ),
+			'important after a comment'        => array( 'color: red /* x */ !important', 'red' ),
+			'only important'                   => array( 'color: !important', '' ),
+			'empty value'                      => array( 'color:;', '' ),
+			'leading and trailing trivia'      => array( "color: /* a */ \t red /* b */ ;", 'red' ),
+			'comments and whitespace runs'     => array( "margin: 1px /* a */ \t 2px", '1px 2px' ),
+			'comment between tokens'           => array( 'margin: 1px/**/2px', '1px/**/2px' ),
+			'escaped ident'                    => array( 'color: r\\65 d', 'red' ),
+			'string'                           => array( "font-family: 'a\"b'", '"a\\22 b"' ),
+			'value ending in an escaped space' => array( '--x: a\\ ', 'a\\20 ' ),
+			'block open at the end'            => array( 'width: calc(1px + (2px', 'calc(1px + (2px))' ),
+			'url open at the end'              => array( 'background: url(a.png', 'url(a.png)' ),
+			'semicolon inside an open block'   => array( 'width: calc(1px; color: red', 'calc(1px; color: red)' ),
+			'custom property block'            => array( '--x: { a ; b } c', '{ a ; b } c' ),
+		);
+	}
+
+	/**
+	 * The value part of serialize_declaration() is get_value(): the output is
+	 * the escaped name, `: `, the value, ` !important` when the declaration
+	 * is important, and `;`.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::get_value
+	 * @covers ::serialize_declaration
+	 *
+	 * @dataProvider data_serialized_declarations
+	 *
+	 * @param string $style Style text.
+	 */
+	public function test_get_value_is_the_value_serialize_declaration_writes( string $style ) {
+		$processor = new WP_HTML_Style_Attribute_Processor( $style );
+		$this->assertTrue( $processor->next_declaration() );
+
+		do {
+			$this->assertSame(
+				WP_CSS_Token_Serializer::escape_ident( $processor->get_property_name() ) . ': ' . $processor->get_value() . ( $processor->is_important() ? ' !important' : '' ) . ';',
+				$processor->serialize_declaration()
+			);
+		} while ( $processor->next_declaration() );
 	}
 
 	/**
@@ -423,8 +732,8 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 		$this->assertSame( $processor->get_property_name(), $reread->get_property_name() );
 		$this->assertSame( $processor->is_important(), $reread->is_important() );
 		$this->assertSame(
-			self::significant_tokens( $processor->get_value_tokens() ),
-			self::significant_tokens( $reread->get_value_tokens() )
+			self::significant_tokens( iterator_to_array( $processor->get_value_tokens() ) ),
+			self::significant_tokens( iterator_to_array( $reread->get_value_tokens() ) )
 		);
 		$this->assertFalse( $reread->next_declaration(), 'Expected exactly one declaration.' );
 	}
@@ -446,10 +755,10 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 	/**
 	 * Reads the fields that give a value its meaning, closing blocks left open.
 	 *
-	 * @param WP_CSS_Token[] $tokens Value tokens.
+	 * @param iterable<WP_CSS_Token> $tokens Value tokens.
 	 * @return array[] Type, flag, value and unit of each token except whitespace and comments.
 	 */
-	private static function significant_tokens( array $tokens ): array {
+	private static function significant_tokens( iterable $tokens ): array {
 		$closers = array(
 			WP_CSS_Token_Processor::TOKEN_FUNCTION     => WP_CSS_Token_Processor::TOKEN_RIGHT_PAREN,
 			WP_CSS_Token_Processor::TOKEN_LEFT_PAREN   => WP_CSS_Token_Processor::TOKEN_RIGHT_PAREN,
@@ -2018,6 +2327,16 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 	 */
 	private static function token_fields( WP_CSS_Token $token ): array {
 		return self::token( $token->get_type(), $token->get_value(), $token->get_start(), $token->get_length(), $token->get_unit() );
+	}
+
+	/**
+	 * Reads every field of a token.
+	 *
+	 * @param WP_CSS_Token $token Token.
+	 * @return array Type, flag, value, unit, start, length and whether the token is terminated.
+	 */
+	private static function all_token_fields( WP_CSS_Token $token ): array {
+		return array( $token->get_type(), $token->get_flag(), $token->get_value(), $token->get_unit(), $token->get_start(), $token->get_length(), $token->is_terminated() );
 	}
 
 	/**

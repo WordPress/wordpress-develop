@@ -77,7 +77,8 @@ public function __construct( $decoded_css_text );
 public function next_declaration( ?string $property_name = null ): bool;
 public function get_property_name(): ?string;
 public function is_important(): ?bool;
-public function get_value_tokens(): ?array;
+public function get_value_tokens(): ?Generator;
+public function get_value(): ?string;
 public function serialize_declaration(): ?string;
 public function set_value( string $value, ?bool $important = null ): bool;
 public function set_important( bool $important ): bool;
@@ -88,7 +89,8 @@ public function get_last_error(): ?string;
 ```
 
 The processor exposes a declaration value as tokens, through
-`get_value_tokens()`, and not as a string: there is no `get_value()` or
+`get_value_tokens()`, and as the text `serialize_declaration()` writes for it,
+through `get_value()`. No method returns the value's source text: there is no
 `get_raw_value()`. Consumers that check or re-serialize values need tokens; a
 string would be re-tokenized by every consumer.
 
@@ -100,7 +102,8 @@ construct a new processor from the updated style text.
 `next_declaration()` advances a forward-only cursor over CSS declarations.
 
 All current-declaration getters return `null` when the cursor is not positioned
-on a valid declaration. This includes `is_important()` and `get_value_tokens()`.
+on a valid declaration. This includes `is_important()`, `get_value_tokens()` and
+`get_value()`.
 
 After `remove_declaration()` succeeds, the cursor becomes invalid until
 `next_declaration()` advances it. A second removal on the same invalid cursor
@@ -142,30 +145,39 @@ same validity rule with the required `--` prefix.
 
 ## Value Tokens
 
-`get_value_tokens()` returns the current declaration's value as a list of
-`WP_CSS_Token` objects, or `null` when the cursor is not on a declaration. A
-token's getters give its type (a `WP_CSS_Token_Processor` `TOKEN_*` constant),
-type flag, decoded value, decoded dimension unit, byte offset and byte length in
-the style text, and whether it ended at its closing delimiter.
+`get_value_tokens()` returns a generator that yields the current declaration's
+value as `WP_CSS_Token` objects, one at a time, or `null` when the cursor is not
+on a declaration. A token's getters give its type (a `WP_CSS_Token_Processor`
+`TOKEN_*` constant), type flag, decoded value, decoded dimension unit, byte
+offset and byte length in the style text, and whether it ended at its closing
+delimiter.
 
-The list covers the value only. Leading and trailing whitespace and comments
-and the `!important` priority are excluded; whitespace and comments between
-value tokens are included. A declaration with no value tokens, such as
-`color:;`, returns an empty list.
+The generator yields the value only. Leading and trailing whitespace and
+comments and the `!important` priority are excluded; whitespace and comments
+between value tokens are included. A declaration with no value tokens, such as
+`color:;`, yields nothing.
+
+The generator tokenizes the value's byte range with a `WP_CSS_Token_Processor`
+range processor and creates each token when it reaches it, so reading a value
+keeps one token in memory, not one per token of the value. A caller that reads
+the tokens more than once collects them with `iterator_to_array()`.
 
 Offsets index the text the tokens were read from: the text passed to the
 constructor, or, after `set_value()` or `set_important()`, the edited
-declaration's own text, which starts at offset 0.
+declaration's own text, which starts at offset 0. The generator reads the text
+the current declaration has when `get_value_tokens()` is called. A mutation made
+after the call does not change what the generator yields, even when the
+generator has not been read. To read the value after a mutation, call
+`get_value_tokens()` again.
 
 Re-tokenizing the source slice from the first token's start to the end of the
 last token with `WP_CSS_Token_Processor` yields the same type, flag, value,
 unit and termination sequence. Consumers may rely on this to re-serialize a
 value or to hand the slice to another tokenizer-based check.
 
-Two alternatives were considered. A `WP_CSS_Token_Processor` positioned over the
-value's range would need range support in the tokenizer and give consumers a
-forward-only cursor over tokens the processor already holds. A raw string would
-be re-tokenized by every consumer.
+Two alternatives were considered. Returning the `WP_CSS_Token_Processor` range
+processor would expose a tokenizer instance; the processor exposes none. A raw
+string would be re-tokenized by every consumer.
 
 ## Serializing A Declaration
 
@@ -176,6 +188,10 @@ escaped as an identifier. The value is written from its tokens with
 becomes one space, and blocks left open at the end of the style are closed. The
 result is `name: value;` or `name: value !important;`, and CSS reads it as the same
 declaration.
+
+`get_value()` returns the `value` part of that text, or `null` when the cursor is
+not on a declaration. The `!important` priority is not part of it, and it is an
+empty string when the declaration has no value tokens.
 
 This is the public way to write CSS from a parsed declaration. Token lists are
 not a public unit for writing CSS: `WP_CSS_Token_Serializer` is internal.
