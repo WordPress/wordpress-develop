@@ -231,6 +231,9 @@ class WP_Test_REST_Schema_Initialization extends WP_Test_REST_TestCase {
 		);
 	}
 
+	/**
+	 * @group assets
+	 */
 	public function test_build_wp_api_client_fixtures() {
 		if ( 'example.org' !== WP_TESTS_DOMAIN ) {
 			$this->markTestSkipped( 'This test can only be run on example.org' );
