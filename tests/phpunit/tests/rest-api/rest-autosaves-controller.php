@@ -694,6 +694,7 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 		);
 
 		$GLOBALS['wp_rest_server'] = new Spy_REST_Server();
+		/** This action is documented in wp-includes/rest-api.php */
 		do_action( 'rest_api_init', $GLOBALS['wp_rest_server'] );
 
 		$draft_id = self::factory()->post->create(
@@ -716,8 +717,11 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 		);
 		$response = rest_get_server()->dispatch( $request );
 
+		$draft = get_post( $draft_id );
+
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( 'Autosaved title', get_post( $draft_id )->post_title, 'The draft should be updated.' );
+		$this->assertInstanceOf( WP_Post::class, $draft );
+		$this->assertSame( 'Autosaved title', $draft->post_title, 'The draft should be updated.' );
 		$this->assertSame( 'kept value', get_post_meta( $draft_id, 'revisioned_field', true ), 'Meta missing from the schema should not be saved.' );
 	}
 

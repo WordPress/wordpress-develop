@@ -256,11 +256,7 @@ class WP_REST_Autosaves_Controller extends WP_REST_Revisions_Controller {
 				return $autosave_id;
 			}
 
-			// Save revisioned meta.
-			$meta = array_intersect_key(
-				(array) $request->get_param( 'meta' ),
-				array_flip( array_filter( wp_post_revision_meta_keys( $post->post_type ), 'is_string' ) )
-			);
+			$meta = $this->get_revisioned_meta_from_request( $post, $request );
 
 			if ( ! empty( $meta ) ) {
 				$meta_fields = new WP_REST_Post_Meta_Fields( $post->post_type );
@@ -382,6 +378,51 @@ class WP_REST_Autosaves_Controller extends WP_REST_Revisions_Controller {
 		$this->schema = $schema;
 
 		return $this->add_additional_fields_schema( $this->schema );
+	}
+
+	/**
+	 * Gets the revisioned meta values sent with an autosave request.
+	 *
+	 * Revisioned meta keys are storage keys, while the request is keyed by
+	 * each field's REST name.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post         $post    The parent post.
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return array<string, mixed> Meta values keyed by REST field name.
+	 */
+	private function get_revisioned_meta_from_request( $post, $request ) {
+		$schema     = $this->parent_controller->get_item_schema();
+		$properties = $schema['properties'] ?? array();
+		$meta       = $request->get_param( 'meta' );
+
+		// Match the parent controller, which skips meta missing from its schema.
+		if ( ! is_array( $properties ) || empty( $properties['meta'] ) || ! is_array( $meta ) ) {
+			return array();
+		}
+
+		$registered_keys = array_merge(
+			get_registered_meta_keys( 'post' ),
+			get_registered_meta_keys( 'post', $post->post_type )
+		);
+
+		$revisioned_meta = array();
+
+		foreach ( wp_post_revision_meta_keys( $post->post_type ) as $meta_key ) {
+			if ( ! is_string( $meta_key ) || empty( $registered_keys[ $meta_key ]['show_in_rest'] ) ) {
+				continue;
+			}
+
+			$show_in_rest = $registered_keys[ $meta_key ]['show_in_rest'];
+			$rest_name    = is_array( $show_in_rest ) && ! empty( $show_in_rest['name'] ) && is_string( $show_in_rest['name'] ) ? $show_in_rest['name'] : $meta_key;
+
+			if ( array_key_exists( $rest_name, $meta ) ) {
+				$revisioned_meta[ $rest_name ] = $meta[ $rest_name ];
+			}
+		}
+
+		return $revisioned_meta;
 	}
 
 	/**
