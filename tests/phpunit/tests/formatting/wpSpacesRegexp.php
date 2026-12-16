@@ -27,7 +27,7 @@ class Tests_Formatting_WpSpacesRegexp extends WP_UnitTestCase {
 			var_export( ABSPATH . WPINC . '/formatting.php', true )
 		);
 
-		$command = $php_binary . ' -r ' . escapeshellarg( $php_code );
+		$command = $php_binary . ' -r ' . escapeshellarg( 'eval(base64_decode(' . var_export( base64_encode( $php_code ), true ) . '));' );
 		exec( $command, $output, $return_var );
 
 		$this->assertSame( 0, $return_var, 'PHP execution should succeed.' );
