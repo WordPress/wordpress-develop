@@ -217,10 +217,10 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 		// Now delete the attachment and make sure all files are gone.
 		wp_delete_attachment( $id );
 
-		$this->assertFalse( is_file( $thumb['path'] ) );
-		$this->assertFalse( is_file( $medium['path'] ) );
-		$this->assertFalse( is_file( $medium_large['path'] ) );
-		$this->assertFalse( is_file( $original ) );
+		$this->assertFileDoesNotExist( $uploads['basedir'] . DIRECTORY_SEPARATOR . $thumb['path'] );
+		$this->assertFileDoesNotExist( $uploads['basedir'] . DIRECTORY_SEPARATOR . $medium['path'] );
+		$this->assertFileDoesNotExist( $uploads['basedir'] . DIRECTORY_SEPARATOR . $medium_large['path'] );
+		$this->assertFileDoesNotExist( $uploads['basedir'] . DIRECTORY_SEPARATOR . $original );
 	}
 
 	/**
