@@ -484,29 +484,6 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
-	 * Builds the schema of the `fields` input.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @return array<string, mixed> The `fields` JSON Schema.
-	 */
-	private function get_fields_input_schema(): array {
-		return array(
-			'type'        => 'array',
-			'uniqueItems' => true,
-			'items'       => array(
-				'type' => 'string',
-				'enum' => WP_Abilities_Utils::get_field_paths( $this->get_term_properties() ),
-			),
-			'description' => sprintf(
-				/* translators: %s: Comma-separated list of field names. */
-				__( 'Limit each returned term to these fields. The `id` is always included. If omitted or empty, the default fields are returned: %s. `parent` is left out for terms of a taxonomy that is not hierarchical.' ),
-				'`' . implode( '`, `', self::DEFAULT_FIELDS ) . '`'
-			),
-		);
-	}
-
-	/**
 	 * Builds the input schema for the `core/terms-query` ability.
 	 *
 	 * @since 7.3.0
@@ -569,7 +546,12 @@ final class WP_Abilities_Terms {
 					),
 					'description'          => __( 'Selects the terms to return: the terms of a `taxonomy`, filtered by any of `ids`, `slugs`, `parent`, `content`, and `hide_empty`. A term must match every given filter.' ),
 				),
-				'fields'     => $this->get_fields_input_schema(),
+				'fields'     => WP_Abilities_Utils::get_fields_input_schema(
+					$this->get_term_properties(),
+					self::DEFAULT_FIELDS,
+					/* translators: %s: Comma-separated list of field names. */
+					__( 'Limit each returned term to these fields. The `id` is always included. If omitted or empty, the default fields are returned: %s. `parent` is left out for terms of a taxonomy that is not hierarchical.' )
+				),
 				'pagination' => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,

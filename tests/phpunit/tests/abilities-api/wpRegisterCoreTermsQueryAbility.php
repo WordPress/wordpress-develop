@@ -149,6 +149,7 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	 * The input schema is the filter object, the field list and the pagination.
 	 *
 	 * @ticket 66743
+	 * @ticket 67057
 	 */
 	public function test_input_schema(): void {
 		$this->register_abilities();
