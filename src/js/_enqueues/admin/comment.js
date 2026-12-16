@@ -54,6 +54,7 @@ jQuery( function($) {
 		$('#aa').val($('#hidden_aa').val());
 		$('#hh').val($('#hidden_hh').val());
 		$('#mn').val($('#hidden_mn').val());
+		$timestampwrap.removeClass( 'form-invalid' );
 		$timestamp.html( stamp );
 		event.preventDefault();
 	});
