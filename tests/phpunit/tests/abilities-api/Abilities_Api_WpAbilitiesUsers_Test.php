@@ -186,8 +186,10 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 	 * @since 7.2.0
 	 */
 	private function register_ability(): void {
-		if ( wp_has_ability( 'core/users-query' ) ) {
-			wp_unregister_ability( 'core/users-query' );
+		foreach ( array( 'core/users-query', 'core/user-create', 'core/user-update', 'core/user-delete' ) as $ability_name ) {
+			if ( wp_has_ability( $ability_name ) ) {
+				wp_unregister_ability( $ability_name );
+			}
 		}
 
 		global $wp_current_filter;
@@ -343,6 +345,8 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 		$this->assertSame( 'array', $fields['type'], 'The fields option should take a list.' );
 		$this->assertTrue( $fields['uniqueItems'], 'The fields option should reject duplicate field names.' );
 		$this->assertArrayNotHasKey( 'minItems', $fields, 'The fields option should accept an empty list, which selects the default fields.' );
+		$this->assertSame( array( 'id', 'name', 'link', 'slug', 'avatar_urls' ), $fields['default'], 'The fields option should declare the default fields.' );
+		$this->assertStringContainsString( '`id`, `name`, `link`, `slug`, `avatar_urls`', $fields['description'], 'The fields description should name the default fields.' );
 		$this->assertSame( 'string', $fields['items']['type'], 'The fields option should contain field names.' );
 		$this->assertSame(
 			array(
