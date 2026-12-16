@@ -163,9 +163,10 @@ class Tests_Admin_IncludesPost extends WP_UnitTestCase {
 	 */
 	public static function data__wp_translate_postdata_rejects_invalid_time() {
 		return array(
+			'hour 24'       => array( '24', '00' ),
 			'hour 99'       => array( '99', '00' ),
 			'negative hour' => array( '-1', '00' ),
-			'minute 120'    => array( '10', '120' ),
+			'minute 60'     => array( '10', '60' ),
 		);
 	}
 
