@@ -86,8 +86,18 @@ class Tests_Ajax_wpAjaxDashboardOnThisDay extends WP_Ajax_UnitTestCase {
 		$this->assertSame( array(), wp_dashboard_on_this_day_get_hidden_posts() );
 	}
 
-	public function test_hide_requires_edit_posts() {
+	public function test_subscribers_can_hide_posts() {
 		$this->_setRole( 'subscriber' );
+
+		$response = $this->make_request( 'dashboard-on-this-day-hide', self::$post_id );
+
+		$this->assertTrue( $response['success'] );
+		$this->assertSame( array( self::$post_id ), wp_dashboard_on_this_day_get_hidden_posts() );
+	}
+
+	public function test_hide_is_refused_when_the_widget_is_disabled() {
+		$this->_setRole( 'author' );
+		add_filter( 'wp_dashboard_on_this_day_enabled', '__return_false' );
 
 		$response = $this->make_request( 'dashboard-on-this-day-hide', self::$post_id );
 
@@ -126,7 +136,7 @@ class Tests_Ajax_wpAjaxDashboardOnThisDay extends WP_Ajax_UnitTestCase {
 		$this->assertStringNotContainsString( 'widget-loading', $this->_last_response );
 	}
 
-	public function test_dashboard_widgets_does_not_load_on_this_day_for_subscribers() {
+	public function test_dashboard_widgets_loads_on_this_day_for_subscribers() {
 		$this->_setRole( 'subscriber' );
 
 		$_GET['pagenow'] = 'dashboard';
@@ -134,10 +144,10 @@ class Tests_Ajax_wpAjaxDashboardOnThisDay extends WP_Ajax_UnitTestCase {
 
 		try {
 			$this->_handleAjax( 'dashboard-widgets' );
-		} catch ( WPAjaxDieStopException $e ) {
+		} catch ( WPAjaxDieContinueException $e ) {
 			unset( $e );
 		}
 
-		$this->assertStringNotContainsString( 'on-this-day', $this->_last_response );
+		$this->assertStringContainsString( 'class="on-this-day"', $this->_last_response );
 	}
 }

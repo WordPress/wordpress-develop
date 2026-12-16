@@ -39,7 +39,7 @@ function wp_dashboard_on_this_day_is_enabled() {
  * @return bool Whether the widget is enabled and available to the current user.
  */
 function wp_dashboard_on_this_day_user_can_view() {
-	return current_user_can( 'edit_posts' ) && wp_dashboard_on_this_day_is_enabled();
+	return current_user_can( 'read' ) && wp_dashboard_on_this_day_is_enabled();
 }
 
 /**
@@ -158,9 +158,14 @@ function wp_dashboard_on_this_day_get_date() {
  *
  * @since 7.3.0
  *
- * @return string Either 'mine' or 'all'. Default 'mine'.
+ * @return string Either 'mine' or 'all'. Default 'mine', or 'all' for users who cannot edit posts.
  */
 function wp_dashboard_on_this_day_get_scope() {
+	// Users who cannot write posts have none of their own, so they always see everyone's.
+	if ( ! current_user_can( 'edit_posts' ) ) {
+		return 'all';
+	}
+
 	return 'all' === get_user_option( 'dashboard_on_this_day_scope' ) ? 'all' : 'mine';
 }
 
@@ -410,14 +415,19 @@ function wp_dashboard_on_this_day_has_content() {
 /**
  * Determines whether the switch between "My posts" and "Everyone" is shown.
  *
- * The switch is only shown when someone other than the current user
- * published on this day. On a single-author site it never appears.
+ * The switch is only shown to users who can edit posts, when someone other
+ * than the current user published on this day. On a single-author site it
+ * never appears.
  *
  * @since 7.3.0
  *
  * @return bool Whether to show the switch.
  */
 function wp_dashboard_on_this_day_should_show_scope_switch() {
+	if ( ! current_user_can( 'edit_posts' ) ) {
+		return false;
+	}
+
 	$current_user_id = get_current_user_id();
 
 	foreach ( wp_dashboard_on_this_day_get_posts( 'all', true ) as $post ) {

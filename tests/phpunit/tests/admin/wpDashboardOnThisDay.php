@@ -331,12 +331,34 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_dashboard_on_this_day_setup
 	 */
-	public function test_widget_is_not_registered_for_subscribers() {
+	public function test_widget_is_registered_for_subscribers() {
 		wp_set_current_user( self::$subscriber_id );
 
 		wp_dashboard_on_this_day_setup();
 
-		$this->assertFalse( isset( $GLOBALS['wp_meta_boxes']['dashboard']['normal']['core']['dashboard_on_this_day'] ) );
+		$this->assertTrue( isset( $GLOBALS['wp_meta_boxes']['dashboard']['normal']['core']['dashboard_on_this_day'] ) );
+	}
+
+	/**
+	 * Users who cannot write posts always see everyone's posts, without the switch.
+	 *
+	 * @covers ::wp_dashboard_on_this_day_get_scope
+	 * @covers ::wp_dashboard_on_this_day_should_show_scope_switch
+	 */
+	public function test_subscribers_see_everyones_posts_without_the_switch() {
+		$this->create_matching_post( self::$user_id );
+		$this->create_matching_post( self::$other_user_id );
+
+		wp_set_current_user( self::$subscriber_id );
+		wp_dashboard_on_this_day_set_scope( 'mine' );
+
+		$this->assertSame( 'all', wp_dashboard_on_this_day_get_scope() );
+		$this->assertFalse( wp_dashboard_on_this_day_should_show_scope_switch() );
+
+		$output = $this->render();
+
+		$this->assertSame( 2, substr_count( $output, 'class="on-this-day-post"' ) );
+		$this->assertStringNotContainsString( 'on-this-day-scope', $output );
 	}
 
 	/**
