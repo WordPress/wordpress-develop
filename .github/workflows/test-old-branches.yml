@@ -8,6 +8,8 @@ on:
     paths:
       - '.github/workflows/test-old-branches.yml'
       - '.github/workflows/reusable-*.yml'
+      # Plugin compatibility runs on trunk and has its own workflow triggers.
+      - '!.github/workflows/reusable-plugin-compatibility*.yml'
   # Run twice a month on the 1st and 15th at 00:00 UTC.
   schedule:
     - cron: '0 0 1 * *'
