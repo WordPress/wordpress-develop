@@ -150,6 +150,11 @@ function _delete_all_data() {
 
 	$wpdb->query( "DELETE FROM {$wpdb->users} WHERE ID != 1" );
 	$wpdb->query( "DELETE FROM {$wpdb->usermeta} WHERE user_id != 1" );
+
+	// The raw deletes skip the network user count update.
+	if ( is_multisite() ) {
+		wp_update_network_user_counts();
+	}
 }
 
 /**

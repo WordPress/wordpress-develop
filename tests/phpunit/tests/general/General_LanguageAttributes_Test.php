@@ -7,7 +7,7 @@
  * @group template
  * @group i18n
  */
-class Tests_General_GetLanguageAttributes extends WP_UnitTestCase {
+class General_LanguageAttributes_Test extends WP_UnitTestCase {
 
 	/**
 	 * Original text direction of the global locale.
