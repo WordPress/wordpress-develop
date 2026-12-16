@@ -2996,6 +2996,29 @@ class Tests_Comment extends WP_UnitTestCase {
 	/**
 	 * @ticket 65700
 	 *
+	 * @covers ::wp_insert_comment
+	 */
+	public function test_wp_insert_comment_scrubs_malformed_utf8_on_utf8mb4(): void {
+		global $wpdb;
+
+		if ( 'utf8mb4' !== $wpdb->get_col_charset( $wpdb->comments, 'comment_content' ) ) {
+			$this->markTestSkipped( 'The comment content column must support four-byte characters.' );
+		}
+
+		$id = wp_insert_comment(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'comment_content' => "Hello \xC0 😀",
+			)
+		);
+
+		$this->assertIsInt( $id );
+		$this->assertSame( "Hello \u{FFFD} 😀", get_comment( $id )->comment_content );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
 	 * @covers ::wp_update_comment
 	 */
 	public function test_wp_update_comment_encodes_four_byte_characters_on_utf8mb3(): void {
@@ -3036,9 +3059,10 @@ class Tests_Comment extends WP_UnitTestCase {
 	 * @ticket 65700
 	 *
 	 * @covers ::wp_check_comment_data
+	 * @covers ::wp_filter_comment
 	 */
 	public function test_moderation_matches_emoji_in_malformed_utf8_before_encoding(): void {
-		$this->set_comment_charsets();
+		$this->set_comment_charsets( 'utf8mb4', 'utf8mb3' );
 		update_option( 'comment_previously_approved', '0' );
 		add_filter(
 			'pre_option_moderation_keys',
@@ -3050,7 +3074,7 @@ class Tests_Comment extends WP_UnitTestCase {
 		$comment = wp_handle_comment_submission(
 			array(
 				'comment_post_ID' => self::$post_id,
-				'author'          => 'Bob',
+				'author'          => "Bob\xC0",
 				'email'           => 'bob@example.org',
 				'comment'         => "Hello \xC0 😀",
 			)
@@ -3058,6 +3082,7 @@ class Tests_Comment extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Comment::class, $comment );
 		$this->assertSame( '0', $comment->comment_approved );
+		$this->assertSame( "Bob\u{FFFD}", $comment->comment_author );
 		$this->assertSame( "Hello \u{FFFD} &#x1F600;", $comment->comment_content );
 	}
 
