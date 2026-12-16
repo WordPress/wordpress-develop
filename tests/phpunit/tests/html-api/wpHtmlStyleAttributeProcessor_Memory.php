@@ -25,7 +25,31 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor_Memory extends WP_UnitTestCase
 	 *
 	 * @var int
 	 */
-	const BYTES_PER_INPUT_BYTE = 16;
+	const BYTES_PER_INPUT_BYTE = 3;
+
+	/**
+	 * Most bytes the peak may grow when the input grows from N to 4N declarations.
+	 *
+	 * @var int
+	 */
+	const GROWTH_ALLOWANCE = 4096;
+
+	/**
+	 * Most bytes of peak memory allowed above the length of the output.
+	 *
+	 * @var int
+	 */
+	const OUTPUT_ALLOWANCE = 16384;
+
+	/**
+	 * Most bytes of peak memory allowed per open block.
+	 *
+	 * Each open block keeps one closing character. An updated style also
+	 * writes one closing character per block, and returning it copies it.
+	 *
+	 * @var int
+	 */
+	const BYTES_PER_NESTING_LEVEL = 4;
 
 	/**
 	 * Constructing a processor for a large style and running an operation on
@@ -90,13 +114,222 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor_Memory extends WP_UnitTestCase
 		return array(
 			// 300 KB of `a `: one long run of tokens that forms no declaration.
 			'300 KB of tokens and no declarations'       => array( str_repeat( 'a ', 150000 ), 'count', 0 ),
-			// One declaration whose value opens 100,000 nested blocks that end at the end of the style.
-			'one declaration with 100,000 unclosed ( blocks' => array( 'max-width:' . str_repeat( '(', 100000 ), 'count', 1 ),
+			// One declaration whose value opens 10,000 nested blocks, the most the processor reads, that end at the end of the style.
+			'one declaration with 10,000 unclosed ( blocks' => array( 'max-width:' . str_repeat( '(', 10000 ), 'count', 1 ),
+			// 100,000 nested blocks: the processor stops at the 10,001st and reads no declaration.
+			'one declaration with 100,000 unclosed ( blocks' => array( 'max-width:' . str_repeat( '(', 100000 ), 'count', 0 ),
 			// 300 KB of `a:;`: 100,000 declarations of 3 bytes, the shortest a declaration can be.
 			'100,000 empty declarations'                 => array( str_repeat( 'a:;', 100000 ), 'count', 100000 ),
 			// 300 KB: `color: red; ` and 25,000 `width: 1px; `; setting `blue` changes only the first declaration.
-			'set the first value of 25,001 declarations' => array( 'color: red; ' . $filler, 'set_value', 'color: blue; ' . $filler ),
+			'set the first value of 25,001 declarations' => array( 'color: red; ' . $filler, 'set_value', 'color: blue; ' . rtrim( $filler ) ),
 		);
+	}
+
+	/**
+	 * The peak memory of reading, removing every declaration or returning the
+	 * unedited style does not grow with the number of declarations.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::next_declaration
+	 * @covers ::remove_declaration
+	 * @covers ::get_updated_style
+	 *
+	 * @dataProvider data_operations_without_output
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @param string $declaration Declaration the style repeats.
+	 * @param string $operation   Operation, see run_operation().
+	 */
+	public function test_peak_memory_does_not_grow_with_the_declaration_count( string $declaration, string $operation ): void {
+		list( $peak_n, $result_n )   = self::measure_operation( str_repeat( $declaration, 25000 ), $operation );
+		list( $peak_4n, $result_4n ) = self::measure_operation( str_repeat( $declaration, 100000 ), $operation );
+
+		$this->assertSame( array( 25000, 100000 ), array( $result_n, $result_4n ), 'Returned the wrong result.' );
+		$this->assertLessThanOrEqual(
+			self::GROWTH_ALLOWANCE,
+			$peak_4n - $peak_n,
+			"Peak memory grew from {$peak_n} bytes at 25,000 declarations to {$peak_4n} bytes at 100,000."
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * `a:;` is the shortest declaration the processor reads, and `top:0;`
+	 * the shortest one a style filter keeps.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public static function data_operations_without_output(): array {
+		$rows = array();
+		foreach ( array( 'a:;', 'top:0;' ) as $declaration ) {
+			foreach ( array( 'count', 'remove_all', 'unedited' ) as $operation ) {
+				$rows[ "{$operation} on {$declaration}" ] = array( $declaration, $operation );
+			}
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * After an edit, the peak memory is the output and a fixed amount more.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::next_declaration
+	 * @covers ::set_value
+	 * @covers ::append_declaration
+	 * @covers ::get_updated_style
+	 *
+	 * @dataProvider data_operations_with_output
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @param string $declaration Declaration the style repeats.
+	 * @param string $operation   Operation, see run_operation().
+	 */
+	public function test_peak_memory_of_an_edit_is_the_output( string $declaration, string $operation ): void {
+		foreach ( array( 25000, 100000 ) as $count ) {
+			list( $peak, $output_length ) = self::measure_operation( str_repeat( $declaration, $count ), $operation );
+
+			$this->assertLessThanOrEqual(
+				self::OUTPUT_ALLOWANCE,
+				$peak - $output_length,
+				"Peak memory of {$peak} bytes at {$count} declarations is more than the {$output_length}-byte output."
+			);
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public static function data_operations_with_output(): array {
+		$rows = array();
+		foreach ( array( 'a:;', 'top:0;' ) as $declaration ) {
+			foreach ( array( 'set_first', 'set_first_and_read_all', 'append' ) as $operation ) {
+				$rows[ "{$operation} on {$declaration}" ] = array( $declaration, $operation );
+			}
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * The peak memory grows by a few bytes per open block.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::next_declaration
+	 * @covers ::append_declaration
+	 *
+	 * @dataProvider data_nesting_operations
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @param string $operation Operation, see run_operation().
+	 */
+	public function test_peak_memory_grows_by_bytes_per_nesting_level( string $operation ): void {
+		list( $peak_n )  = self::measure_operation( 'max-width:' . str_repeat( '(', 2000 ), $operation );
+		list( $peak_4n ) = self::measure_operation( 'max-width:' . str_repeat( '(', 8000 ), $operation );
+
+		$this->assertLessThanOrEqual(
+			self::BYTES_PER_NESTING_LEVEL * 6000,
+			$peak_4n - $peak_n,
+			"Peak memory grew from {$peak_n} bytes at 2,000 open blocks to {$peak_4n} bytes at 8,000."
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public static function data_nesting_operations(): array {
+		return array(
+			'count'  => array( 'count' ),
+			'append' => array( 'append' ),
+		);
+	}
+
+	/**
+	 * Runs an operation on a new processor and measures its peak memory.
+	 *
+	 * @param string $style     Style attribute value.
+	 * @param string $operation `count` walks every declaration and returns how many it found.
+	 *                          `remove_all` removes every declaration and returns how many it removed.
+	 *                          `unedited` walks every declaration and returns how many it found.
+	 *                          `set_first` sets the first value and returns the output length.
+	 *                          `set_first_and_read_all` also walks the rest first.
+	 *                          `append` appends a declaration and returns the output length.
+	 * @return array{int, int} Peak memory in bytes, and the result.
+	 */
+	private static function measure_operation( string $style, string $operation ): array {
+		$result = null;
+		$peak   = self::get_peak_memory(
+			static function () use ( $style, $operation, &$result ) {
+				$processor = new WP_HTML_Style_Attribute_Processor( $style );
+				$result    = 0;
+
+				switch ( $operation ) {
+					case 'count':
+						while ( $processor->next_declaration() ) {
+							++$result;
+						}
+						break;
+
+					case 'remove_all':
+						while ( $processor->next_declaration() ) {
+							$processor->remove_declaration();
+							++$result;
+						}
+						if ( '' !== $processor->get_updated_style() ) {
+							$result = -1;
+						}
+						break;
+
+					case 'unedited':
+						while ( $processor->next_declaration() ) {
+							++$result;
+						}
+						if ( $style !== $processor->get_updated_style() ) {
+							$result = -1;
+						}
+						break;
+
+					case 'set_first':
+						$processor->next_declaration();
+						$processor->set_value( 'b' );
+						$result = strlen( $processor->get_updated_style() );
+						break;
+
+					case 'set_first_and_read_all':
+						$processor->next_declaration();
+						$processor->set_value( 'b' );
+						while ( $processor->next_declaration() ) {
+							continue;
+						}
+						$result = strlen( $processor->get_updated_style() );
+						break;
+
+					case 'append':
+						$processor->append_declaration( 'e', 'f' );
+						$result = strlen( $processor->get_updated_style() );
+						break;
+
+					default:
+						throw new InvalidArgumentException( "Unknown operation: {$operation}" );
+				}
+			}
+		);
+
+		return array( $peak, $result );
 	}
 
 	/**
