@@ -85,7 +85,7 @@ window.wp = window.wp || {};
 		 * @return {string[]} The array of words to be disallowed.
 		 */
 		userInputDisallowedList : function() {
-			var i, userInputFieldsLength, rawValuesLength, currentField,
+			var i, userInputFieldsLength, rawValuesLength, currentField, fieldElement, fieldValue,
 				/** @type {string[]} */
 				rawValues       = [],
 				/** @type {string[]} */
@@ -104,8 +104,18 @@ window.wp = window.wp || {};
 					continue;
 				}
 
-				rawValues.push( /** @type {HTMLInputElement|HTMLTextAreaElement} */ ( currentField[0] ).defaultValue );
-				rawValues.push( /** @type {string} */ ( currentField.val() ) );
+				fieldElement = currentField[0];
+
+				// A select, such as the profile's display_name, has no defaultValue.
+				if ( fieldElement instanceof HTMLInputElement || fieldElement instanceof HTMLTextAreaElement ) {
+					rawValues.push( fieldElement.defaultValue );
+				}
+
+				fieldValue = currentField.val();
+
+				if ( 'string' === typeof fieldValue ) {
+					rawValues.push( fieldValue );
+				}
 			}
 
 			/*
