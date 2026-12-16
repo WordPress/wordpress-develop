@@ -76,6 +76,7 @@ class Tests_User extends WP_UnitTestCase {
 
 	public function tear_down() {
 		reset_phpmailer_instance();
+		unset( $GLOBALS['errors'] );
 
 		parent::tear_down();
 	}
@@ -2427,6 +2428,111 @@ class Tests_User extends WP_UnitTestCase {
 		// Assert that HTML entities have been decoded in body and subject.
 		$this->assertStringContainsString( '\'Test\' blog\'s "name" has <html entities> &', $email->subject, 'Email subject does not contain the decoded HTML entities' );
 		$this->assertStringNotContainsString( '&#039;Test&#039; blog&#039;s &quot;name&quot; has &lt;html entities&gt; &amp;', $email->subject, 'Email subject does contains HTML entities' );
+	}
+
+	/**
+	 * Tests that a new email address containing an apostrophe is accepted when submitted slashed,
+	 * as it is in `$_POST`.
+	 *
+	 * @ticket 67079
+	 *
+	 * @covers ::send_confirmation_on_profile_email
+	 */
+	public function test_send_confirmation_on_profile_email_accepts_slashed_email_with_apostrophe() {
+		unset( $GLOBALS['errors'] );
+
+		$user_id = self::factory()->user->create( array( 'user_email' => "d'arcy@example.com" ) );
+		wp_set_current_user( $user_id );
+
+		$_POST['email'] = wp_slash( "o'neil@example.com" );
+
+		send_confirmation_on_profile_email( $user_id );
+
+		$this->assertFalse( $GLOBALS['errors']->has_errors(), 'No error should be added for a valid email address.' );
+
+		$new_email_meta = get_user_meta( $user_id, '_new_email', true );
+		$this->assertIsArray( $new_email_meta, 'The new email address should be stored in user meta.' );
+		$this->assertSame( "o'neil@example.com", $new_email_meta['newemail'], 'The new email address should be stored unslashed.' );
+
+		$mailer = tests_retrieve_phpmailer_instance();
+		$this->assertSame( "o'neil@example.com", $mailer->get_recipient( 'to' )->address, 'The confirmation email should be sent to the new email address.' );
+		$this->assertStringContainsString( "This email has been sent to o'neil@example.com", $mailer->get_sent()->body, 'The confirmation email should contain the unslashed new email address.' );
+
+		$this->assertSame( wp_slash( "d'arcy@example.com" ), $_POST['email'], '$_POST[\'email\'] should be reset to the slashed current email address.' );
+	}
+
+	/**
+	 * Tests that an invalid new email address adds an error and sends no confirmation email.
+	 *
+	 * @ticket 67079
+	 *
+	 * @covers ::send_confirmation_on_profile_email
+	 */
+	public function test_send_confirmation_on_profile_email_adds_error_for_invalid_email() {
+		unset( $GLOBALS['errors'] );
+
+		$user_id = self::factory()->user->create( array( 'user_email' => 'before@example.com' ) );
+		wp_set_current_user( $user_id );
+
+		$_POST['email'] = 'not-an-email';
+
+		send_confirmation_on_profile_email( $user_id );
+
+		$this->assertWPError( $GLOBALS['errors'], 'The global $errors should be a WP_Error object.' );
+		$this->assertSame( array( 'user_email' ), $GLOBALS['errors']->get_error_codes(), 'A user_email error should be added.' );
+		$this->assertFalse( tests_retrieve_phpmailer_instance()->get_sent(), 'No confirmation email should be sent.' );
+		$this->assertSame( '', get_user_meta( $user_id, '_new_email', true ), 'No new email address should be stored.' );
+		$this->assertSame( 'before@example.com', $_POST['email'], '$_POST[\'email\'] should be reset to the current email address.' );
+	}
+
+	/**
+	 * Tests that an unchanged current email address containing an apostrophe is not treated as a change.
+	 *
+	 * @ticket 67079
+	 *
+	 * @covers ::send_confirmation_on_profile_email
+	 */
+	public function test_send_confirmation_on_profile_email_ignores_unchanged_email_with_apostrophe() {
+		unset( $GLOBALS['errors'] );
+
+		$user_id = self::factory()->user->create( array( 'user_email' => "o'neil@example.com" ) );
+		wp_set_current_user( $user_id );
+
+		$_POST['email'] = wp_slash( "o'neil@example.com" );
+
+		send_confirmation_on_profile_email( $user_id );
+
+		$this->assertFalse( $GLOBALS['errors']->has_errors(), 'No error should be added for an unchanged email address.' );
+		$this->assertFalse( tests_retrieve_phpmailer_instance()->get_sent(), 'No confirmation email should be sent.' );
+		$this->assertSame( '', get_user_meta( $user_id, '_new_email', true ), 'No new email address should be stored.' );
+		$this->assertSame( wp_slash( "o'neil@example.com" ), $_POST['email'], '$_POST[\'email\'] should be left as submitted.' );
+	}
+
+	/**
+	 * Tests that a new email address containing an apostrophe that is used by another user is rejected
+	 * as already used.
+	 *
+	 * @ticket 67079
+	 *
+	 * @covers ::send_confirmation_on_profile_email
+	 */
+	public function test_send_confirmation_on_profile_email_adds_error_for_existing_email_with_apostrophe() {
+		unset( $GLOBALS['errors'] );
+
+		self::factory()->user->create( array( 'user_email' => "o'neil@example.com" ) );
+
+		$user_id = self::factory()->user->create( array( 'user_email' => 'before@example.com' ) );
+		wp_set_current_user( $user_id );
+
+		$_POST['email'] = wp_slash( "o'neil@example.com" );
+
+		send_confirmation_on_profile_email( $user_id );
+
+		$this->assertSame( array( 'user_email' ), $GLOBALS['errors']->get_error_codes(), 'A user_email error should be added.' );
+		$this->assertStringContainsString( 'The email address is already used.', $GLOBALS['errors']->get_error_message( 'user_email' ), 'The error should say the email address is already used.' );
+		$this->assertFalse( tests_retrieve_phpmailer_instance()->get_sent(), 'No confirmation email should be sent.' );
+		$this->assertSame( '', get_user_meta( $user_id, '_new_email', true ), 'No new email address should be stored.' );
+		$this->assertSame( 'before@example.com', $_POST['email'], '$_POST[\'email\'] should be reset to the current email address.' );
 	}
 
 	/**
