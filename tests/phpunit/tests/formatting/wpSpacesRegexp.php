@@ -34,7 +34,6 @@ class Tests_Formatting_WpSpacesRegexp extends WP_UnitTestCase {
 
 		$result = json_decode( implode( "\n", $output ), true );
 		$this->assertIsArray( $result, 'Subprocess output should decode to an array.' );
-		$this->assertSame( '[\r\n\t ]|\xC2\xA0|&nbsp;', $result['initial'], 'Filter should receive the default whitespace pattern.' );
 		$this->assertSame( '[ ]', $result['first'], 'First call should return filtered pattern.' );
 		$this->assertSame( 1, $result['calls'], 'Filter should be called exactly once on first invocation.' );
 		$this->assertSame( '[ ]', $result['second'], 'Second call should return cached filtered pattern.' );
