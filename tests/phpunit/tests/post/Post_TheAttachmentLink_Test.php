@@ -23,15 +23,11 @@ class Post_TheAttachmentLink_Test extends WP_UnitTestCase {
 	 * @param WP_UnitTest_Factory $factory Test factory.
 	 */
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
-		global $wpdb;
-
-		self::$attachment_id = $factory->attachment->create();
-		$wpdb->update(
-			$wpdb->posts,
-			array( 'guid' => home_url( '/?attachment_id=' . self::$attachment_id ) ),
-			array( 'ID' => self::$attachment_id )
+		self::$attachment_id = $factory->attachment->create(
+			array(
+				'guid' => 'https://example.org/wp-content/uploads/test-attachment.jpg',
+			)
 		);
-		clean_post_cache( self::$attachment_id );
 	}
 
 	/**
@@ -85,14 +81,15 @@ class Post_TheAttachmentLink_Test extends WP_UnitTestCase {
 					'size'      => $size,
 					'permalink' => $permalink,
 				);
-				return $link_html;
+				return 'sentinel-full-size-link';
 			},
 			10,
 			4
 		);
 
-		get_echo( 'the_attachment_link', array( self::$attachment_id, true ) );
+		$output = get_echo( 'the_attachment_link', array( self::$attachment_id, true ) );
 
+		$this->assertSame( 'sentinel-full-size-link', $output );
 		$this->assertSame(
 			array(
 				'post'      => self::$attachment_id,
