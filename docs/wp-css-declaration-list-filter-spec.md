@@ -29,7 +29,7 @@ signature and docblock. It builds the allowed property list once, applies
   unchanged except that it receives the list.
 
 The declarations helper uses three further private helpers:
-`_safecss_filter_attr_value_is_allowed()`, `_safecss_filter_attr_url_is_allowed()`
+`_safecss_filter_attr_check_value()`, `_safecss_filter_attr_url_is_allowed()`
 and `_safecss_filter_attr_is_trivia()`.
 All are `@access private`, `@internal`, `@since 7.3.0`.
 
@@ -63,18 +63,26 @@ parses as CSS or is not there.
 
 ## Value Access
 
-The filter reads each value through
-`WP_HTML_Style_Attribute_Processor::get_value_tokens()`, the `WP_CSS_Token`
-objects covering the value, and runs the checks on their decoded values. It
-writes each accepted declaration with
-`WP_HTML_Style_Attribute_Processor::serialize_declaration()` and has no
-serializer of its own.
+The style processor tokenizes the input to find each declaration and the
+bounds of its value. For an allowed property, the filter calls
+`WP_HTML_Style_Attribute_Processor::get_value_tokens()` to tokenize the
+value again. The filter reads this generator once.
+`_safecss_filter_attr_check_value()` checks the decoded values and yields
+tokens to `WP_CSS_Token_Serializer::serialize()` in the same pass.
+
+The filter keeps no array of tokens. Peak memory depends on the output,
+the current token and serialized value, and the nesting depth. If a later
+token fails a check, the filter discards the part already serialized.
 
 ## Rejection Unit
 
-One declaration. A rejected declaration is dropped whole. No declaration is
-rewritten to make it acceptable, and no declaration is rejected because of a
-neighbour.
+The policy rejects one declaration at a time. It drops the whole
+declaration without changing its neighbours.
+
+If the input opens more than
+`WP_HTML_Style_Attribute_Processor::MAX_NESTING_DEPTH` blocks at once
+(10,000), the processor stops. The filter returns an empty string for the
+entire style, including any declarations it already accepted.
 
 ## Policy
 
@@ -153,8 +161,8 @@ is valid for its property. Browser grammar is out of scope.
 ## Output
 
 The output is built from the accepted declarations, not cut from the input:
-it joins the `serialize_declaration()` text of each one with a space. Each
-declaration is `property: value;`, with `!important` preserved as
+it joins them with a space, each written as `serialize_declaration()` writes
+it. Each declaration is `property: value;`, with `!important` preserved as
 ` !important` before the `;`. Property names are the decoded names, escaped
 as identifiers. Values are written from their tokens by
 `WP_CSS_Token_Serializer::serialize()`, which follows CSS Syntax Level 3 §9:
@@ -240,7 +248,7 @@ Intended:
 
 - Property names match case-insensitively.
 - Color functions, gradients and `url()` are allowed on every property.
-- Functions may nest to any depth.
+- Functions may nest up to the processor's limit (see "Rejection Unit").
 - A function not on the allowlist is rejected wherever it appears, including
   inside a gradient, `calc()` or `minmax()`. The legacy function removed
   `calc()` and `minmax()` with everything inside them, so it kept
@@ -324,7 +332,9 @@ Open during the prototype, now settled:
   passes it to both helpers. The prototype's copy is deleted.
 - **Value access.** The token view of `WP_CSS_Token` objects. The
   prototype's `get_value_source()` is not kept.
-- **Serialization.** `serialize_declaration()` for each accepted declaration.
+- **Serialization.** The filter checks and serializes the value in one pass
+  over the generator. It formats accepted declarations as
+  `serialize_declaration()` does.
   Token lists are not a public unit for writing CSS, and the filter's own
   value serializer, which turned every comment run into a space, is deleted:
   in Chrome `calc(1px/**/+/**/2px)` is invalid, and the space made it
@@ -342,7 +352,12 @@ standard, nested and custom positions,
 of unmarked pairs, whitespace, escapes, the empty `safe_style_css` array, a
 `safe_style_css` result that is not an array, list entries that are not strings,
 the two filters, and idempotence over a provider of the inputs that exercise
-the serializer.
+the serializer. It also checks the nesting limit and rejection of the
+whole style above it.
+
+`tests/phpunit/tests/kses/safecssFilterAttrMemory.php` measures peak
+memory in a separate process for each case, including consecutive large
+values.
 
 In `tests/phpunit/tests/kses.php`, `data_safecss_filter_attr` and
 `data_kses_style_attr_with_url` serve both paths. The new output is compared
