@@ -30,8 +30,7 @@ class Post_TheMeta_Test extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		$this->go_to( get_permalink( self::$post_id ) );
-		setup_postdata( get_post( self::$post_id ) );
+		$GLOBALS['post'] = get_post( self::$post_id );
 	}
 
 	/**
