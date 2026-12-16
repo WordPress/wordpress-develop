@@ -215,15 +215,14 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 	 * @ticket 21963
 	 */
 	public function test_insert_image_without_guid() {
-		// This image is smaller than the thumbnail size so it won't have one.
-		$filename = ( DIR_TESTDATA . '/images/test-image.jpg' );
-		$contents = file_get_contents( $filename );
-
-		$upload = wp_upload_bits( wp_basename( $filename ), null, $contents );
-		$this->assertEmpty( $upload['error'] );
-
-		$upload['url'] = '';
-		$id            = $this->_make_attachment( $upload );
+		$id = wp_insert_attachment(
+			array(
+				'post_title'     => 'test-image.jpg',
+				'post_mime_type' => 'image/jpeg',
+				'guid'           => '',
+			)
+		);
+		$this->assertGreaterThan( 0, $id );
 
 		$guid = get_the_guid( $id );
 		$this->assertNotEmpty( $guid );
