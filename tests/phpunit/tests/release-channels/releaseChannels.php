@@ -169,6 +169,63 @@ class Tests_Release_Channels extends WP_UnitTestCase {
 	/**
 	 * @ticket 67048
 	 *
+	 * @covers ::wp_is_release_channel_at_least
+	 *
+	 * @dataProvider data_release_channels
+	 *
+	 * @param string $site_channel The site's channel.
+	 */
+	public function test_is_release_channel_at_least_none_is_never_reached( string $site_channel ): void {
+		wp_set_release_channel( $site_channel );
+
+		$this->assertFalse( wp_is_release_channel_at_least( 'none' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function data_release_channels(): array {
+		return array(
+			'stable'  => array( 'stable' ),
+			'preview' => array( 'preview' ),
+			'dev'     => array( 'dev' ),
+			'canary'  => array( 'canary' ),
+		);
+	}
+
+	/**
+	 * @ticket 67048
+	 *
+	 * @covers ::wp_set_release_channel
+	 */
+	public function test_none_is_not_a_site_channel(): void {
+		$this->assertFalse( wp_set_release_channel( 'none' ) );
+		$this->assertSame( 'stable', wp_get_release_channel() );
+	}
+
+	/**
+	 * @ticket 67048
+	 *
+	 * @covers ::wp_get_release_channel
+	 */
+	public function test_none_from_the_option_or_filter_falls_back_to_stable(): void {
+		update_site_option( 'release_channel', 'none' );
+		$this->assertSame( 'stable', wp_get_release_channel(), 'The option should not set the channel to none.' );
+
+		add_filter(
+			'wp_release_channel',
+			static function (): string {
+				return 'none';
+			}
+		);
+		$this->assertSame( 'stable', wp_get_release_channel(), 'The filter should not set the channel to none.' );
+	}
+
+	/**
+	 * @ticket 67048
+	 *
 	 * @covers ::wp_version_check
 	 *
 	 * @dataProvider data_version_check_sends_release_channel
