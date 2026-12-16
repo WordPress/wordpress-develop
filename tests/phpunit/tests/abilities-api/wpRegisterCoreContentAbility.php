@@ -327,7 +327,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * combinator such as `anyOf`. `fields` is not inside one, so its default is safe there.
 	 *
 	 * @ticket 66268
-	 * @ticket 67057
 	 * @since 7.2.0
 	 */
 	public function test_input_schema_declares_only_the_default_fields(): void {
