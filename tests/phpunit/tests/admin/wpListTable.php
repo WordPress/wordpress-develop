@@ -656,4 +656,23 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 		$this->assertSame( 'test-themes-list-table-nonce', $processor->get_attribute( 'nonce' ), 'The nonce attribute added via wp_inline_script_attributes was not printed.' );
 		$this->assertStringContainsString( 'theme_list_args =', $processor->get_modifiable_text(), 'The expected JavaScript variable was not printed.' );
 	}
+
+	/**
+	 * Tests that `WP_Themes_List_Table::display_rows()` prints the Live Preview link
+	 * for users who can customize, without reading an undefined `preview` action.
+	 *
+	 * @ticket 66739
+	 *
+	 * @covers WP_Themes_List_Table::display_rows
+	 */
+	public function test_themes_list_table_display_rows_prints_live_preview_link() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$themes_list_table        = _get_list_table( WP_Themes_List_Table::class, array( 'screen' => 'themes' ) );
+		$themes_list_table->items = array( wp_get_theme() );
+
+		$actual = get_echo( array( $themes_list_table, 'display_rows' ) );
+
+		$this->assertStringContainsString( 'load-customize hide-if-no-customize">Live Preview</a>', $actual, 'The Live Preview link was not printed.' );
+	}
 }
