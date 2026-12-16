@@ -1037,7 +1037,7 @@ select#media-attachment-filters ~ select#media-attachment-date-filters {
 
 /*
  * Do not show the aria-label overlay on thumbnails in the gallery selection strip,
- * or on attachments with a caption/title field (Edit gallery, Edit playlist).
+ * or in the Edit gallery view, where it covers the caption field.
  */
 .wp-core-ui .media-selection .attachment::after,
 .wp-core-ui .attachment:has(.describe)::after {
