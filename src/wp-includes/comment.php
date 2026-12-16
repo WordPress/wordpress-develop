@@ -636,8 +636,8 @@ function get_comment_types( $args = array(), $output = 'names', $operator = 'and
 /**
  * Adds the comment types registered as internal to the default-excluded comment types.
  *
- * Hooked to {@see 'default_excluded_comment_types'}, so registering a type as internal
- * is enough to keep it out of comment queries, counts and feeds by default.
+ * Hooked to {@see 'default_excluded_comment_types'}. Wherever core applies that filter,
+ * registering a type as internal is enough to keep it out of default results.
  *
  * @since 7.3.0
  * @access private
