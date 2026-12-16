@@ -281,6 +281,16 @@ class Tests_Kses_SafecssFilterAttr extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 65738
+	 */
+	public function test_whitespace_after_each_quoted_url_argument_is_preserved(): void {
+		$this->assertSame(
+			'background: url("a.png" ), url("b.png");',
+			safecss_filter_attr( 'background: url("a.png" /**/ /**/), url("b.png"/**/)' )
+		);
+	}
+
+	/**
 	 * The src() function exists so var() can supply a URL, which the filter cannot check.
 	 *
 	 * @ticket 65738

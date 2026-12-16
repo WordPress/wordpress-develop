@@ -4652,10 +4652,9 @@ function _safecss_filter_attr_declarations( $css, $allowed_attr ) {
 /**
  * Checks a declaration value's tokens against the function, URL, structure and delimiter policy.
  *
- * Reads the tokens once, forward, and yields each token it has read and
- * not rejected, so the caller can serialize the value in the same pass.
- * Stops at the first token that fails a check; the tokens yielded before
- * it are then a prefix of the value.
+ * Reads the tokens once, forward, and yields the tokens needed to serialize
+ * the value in the same pass. Stops at the first failed check. The caller
+ * must discard any output if the generator returns false.
  *
  * @since 7.3.0
  * @access private
@@ -4828,17 +4827,28 @@ function _safecss_filter_attr_check_value( $tokens, $allowed_protocols, $is_cust
 				if ( ! $tokens->valid() || WP_CSS_Token_Processor::TOKEN_STRING !== $tokens->current()->get_type() ) {
 					return false;
 				}
-				if ( ! _safecss_filter_attr_url_is_allowed( $tokens->current()->get_value(), $allowed_protocols ) ) {
-					return false;
-				}
-				yield $tokens->current();
+
+				// The serializer drops comments and writes a run of whitespace as one space.
+				$string     = $tokens->current();
+				$whitespace = null;
 				$tokens->next();
 				while ( $tokens->valid() && _safecss_filter_attr_is_trivia( $tokens->current() ) ) {
-					yield $tokens->current();
+					if ( WP_CSS_Token_Processor::TOKEN_WHITESPACE === $tokens->current()->get_type() ) {
+						$whitespace = $tokens->current();
+					}
 					$tokens->next();
 				}
 				if ( $tokens->valid() && WP_CSS_Token_Processor::TOKEN_RIGHT_PAREN !== $tokens->current()->get_type() ) {
 					return false;
+				}
+				if ( ! _safecss_filter_attr_url_is_allowed( $string->get_value(), $allowed_protocols ) ) {
+					return false;
+				}
+
+				yield $string;
+				unset( $string );
+				if ( null !== $whitespace ) {
+					yield $whitespace;
 				}
 				if ( $tokens->valid() ) {
 					yield $tokens->current();

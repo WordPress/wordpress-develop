@@ -64,6 +64,22 @@ class Tests_Kses_SafecssFilterAttrMemory extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An extra argument invalidates a quoted url() before the URL needs decoding.
+	 *
+	 * @ticket 65738
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_peak_memory_when_rejecting_a_quoted_url_with_an_extra_argument(): void {
+		$url   = str_repeat( 'a', 300000 );
+		$style = 'color: red; background: url("' . $url . '"' . str_repeat( ' /**/', 10000 ) . ' "b"); width: 1px';
+		$peak  = $this->assert_filtered_style_and_get_peak_memory( $style, 'color: red; width: 1px;' );
+
+		$this->assertLessThan( strlen( $url ), $peak );
+	}
+
+	/**
 	 * Data provider.
 	 *
 	 * @return array[]
