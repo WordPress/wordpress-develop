@@ -2996,24 +2996,23 @@ class Tests_Comment extends WP_UnitTestCase {
 	/**
 	 * @ticket 65700
 	 *
-	 * @covers ::wp_insert_comment
+	 * @covers ::_wp_encode_comment_for_utf8mb3
 	 */
-	public function test_wp_insert_comment_scrubs_malformed_utf8_on_utf8mb4(): void {
-		global $wpdb;
+	public function test_only_valid_four_byte_sequences_are_encoded_for_utf8mb3(): void {
+		$this->set_comment_charsets( 'utf8mb4', 'utf8mb3' );
 
-		if ( 'utf8mb4' !== $wpdb->get_col_charset( $wpdb->comments, 'comment_content' ) ) {
-			$this->markTestSkipped( 'The comment content column must support four-byte characters.' );
-		}
+		$invalid = "\xF0\x8F\xBF\xBF\xF4\x90\x80\x80";
+		$text    = "\u{FFFF}\u{10000}{$invalid}\u{40000}\u{10FFFF}";
 
-		$id = wp_insert_comment(
+		$data = _wp_encode_comment_for_utf8mb3(
 			array(
-				'comment_post_ID' => self::$post_id,
-				'comment_content' => "Hello \xC0 😀",
+				'comment_author'  => $text,
+				'comment_content' => $text,
 			)
 		);
 
-		$this->assertIsInt( $id );
-		$this->assertSame( "Hello \u{FFFD} 😀", get_comment( $id )->comment_content );
+		$this->assertSame( $text, $data['comment_author'] );
+		$this->assertSame( "\u{FFFF}&#x10000;{$invalid}&#x40000;&#x10FFFF;", $data['comment_content'] );
 	}
 
 	/**
@@ -3058,10 +3057,9 @@ class Tests_Comment extends WP_UnitTestCase {
 	/**
 	 * @ticket 65700
 	 *
-	 * @covers ::wp_check_comment_data
-	 * @covers ::wp_filter_comment
+	 * @covers ::wp_handle_comment_submission
 	 */
-	public function test_moderation_matches_emoji_in_malformed_utf8_before_encoding(): void {
+	public function test_moderation_matches_emoji_before_encoding(): void {
 		$this->set_comment_charsets( 'utf8mb4', 'utf8mb3' );
 		update_option( 'comment_previously_approved', '0' );
 		add_filter(
@@ -3074,16 +3072,44 @@ class Tests_Comment extends WP_UnitTestCase {
 		$comment = wp_handle_comment_submission(
 			array(
 				'comment_post_ID' => self::$post_id,
-				'author'          => "Bob\xC0",
+				'author'          => 'Bob',
 				'email'           => 'bob@example.org',
-				'comment'         => "Hello \xC0 😀",
+				'comment'         => 'Hello 😀',
 			)
 		);
 
 		$this->assertInstanceOf( WP_Comment::class, $comment );
 		$this->assertSame( '0', $comment->comment_approved );
-		$this->assertSame( "Bob\u{FFFD}", $comment->comment_author );
-		$this->assertSame( "Hello \u{FFFD} &#x1F600;", $comment->comment_content );
+		$this->assertSame( 'Hello &#x1F600;', $comment->comment_content );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_new_comment
+	 */
+	public function test_wp_new_comment_retries_malformed_utf8_without_a_length_error(): void {
+		$this->set_comment_charsets();
+
+		// Introduce malformed input after the duplicate lookup.
+		add_filter(
+			'pre_comment_content',
+			static function ( $content ) {
+				return str_replace( '😀', "\xC0😀", $content );
+			}
+		);
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'author'          => 'Bob',
+				'email'           => 'bob@example.org',
+				'comment'         => 'Hi 😀!',
+			)
+		);
+
+		$this->assertInstanceOf( WP_Comment::class, $comment );
+		$this->assertSame( 'Hi !', $comment->comment_content );
 	}
 
 	/**
