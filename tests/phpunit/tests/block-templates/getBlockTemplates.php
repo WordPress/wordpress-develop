@@ -142,4 +142,57 @@ class Tests_Block_Templates_GetBlockTemplates extends WP_Block_Templates_UnitTes
 		$actual = $this->get_slugs( get_block_templates( array( 'post_type' => 'page' ) ) );
 		$this->assertSame( $expected, $actual, 'A template the filter added should not change the list.' );
 	}
+
+	/**
+	 * `WP_Theme::get_post_templates()` and `WP_Theme::get_page_templates()` both
+	 * query the block templates again, so a request with nothing hooked to the
+	 * filter should not reach them.
+	 *
+	 * @ticket 66898
+	 */
+	public function test_does_not_query_the_templates_again_when_no_filter_is_registered() {
+		$calls = 0;
+
+		add_filter(
+			'get_block_templates',
+			static function ( $query_result ) use ( &$calls ) {
+				++$calls;
+
+				return $query_result;
+			},
+			1
+		);
+
+		get_block_templates( array( 'post_type' => 'page' ) );
+
+		$this->assertSame( 1, $calls, 'The templates should be queried once when no filter is registered.' );
+	}
+
+	/**
+	 * A callback on the filter is free to query the templates of a post type
+	 * itself. That query must not run the filters again, which would not end.
+	 *
+	 * @ticket 66898
+	 */
+	public function test_a_filter_that_queries_the_templates_does_not_run_again() {
+		$depth = 0;
+
+		add_filter(
+			'theme_templates',
+			static function ( $templates ) use ( &$depth ) {
+				++$depth;
+
+				// Bail out rather than recurse without end if the guard regresses.
+				if ( $depth < 5 ) {
+					get_block_templates( array( 'post_type' => 'page' ) );
+				}
+
+				return $templates;
+			}
+		);
+
+		get_block_templates( array( 'post_type' => 'page' ) );
+
+		$this->assertSame( 1, $depth, 'The filter should not run again for the query its own callback makes.' );
+	}
 }
