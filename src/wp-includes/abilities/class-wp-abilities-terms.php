@@ -138,26 +138,9 @@ final class WP_Abilities_Terms {
 		}
 
 		// The input is read defensively: a direct call to WP_Ability::check_permissions() does not prepare it.
-		$where = $this->get_raw_member( $input, 'where' );
+		$where = WP_Abilities_Utils::get_input_object( rest_sanitize_object( $input ), 'where' );
 
 		return null !== $where && null !== $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
-	}
-
-	/**
-	 * Reads an object member of the raw input, such as `where` or `pagination`.
-	 *
-	 * Accepts what schema validation reads as an object, such as an array or a `stdClass`.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param mixed  $input The raw ability input.
-	 * @param string $key   The member name.
-	 * @return array<mixed>|null The member as an array, or null when it is missing or not an object.
-	 */
-	private function get_raw_member( $input, string $key ): ?array {
-		$input = rest_sanitize_object( $input );
-
-		return isset( $input[ $key ] ) && rest_is_object( $input[ $key ] ) ? rest_sanitize_object( $input[ $key ] ) : null;
 	}
 
 	/**
@@ -214,7 +197,7 @@ final class WP_Abilities_Terms {
 	 * @return array<string, mixed>|WP_Error A page of terms, or a WP_Error on failure.
 	 */
 	private function execute_terms_query( array $input ) {
-		$where           = $this->get_raw_member( $input, 'where' ) ?? array();
+		$where           = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
 		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
 		if ( ! $taxonomy_object ) {
 			return $this->taxonomy_not_found_error();
@@ -264,7 +247,7 @@ final class WP_Abilities_Terms {
 			}
 		}
 
-		$pagination = $this->get_raw_member( $input, 'pagination' ) ?? array();
+		$pagination = WP_Abilities_Utils::get_input_object( $input, 'pagination' ) ?? array();
 		$page       = is_int( $pagination['page'] ?? null ) ? $pagination['page'] : 1;
 		$lists      = isset( $where['ids'] ) || isset( $where['slugs'] );
 		$per_page   = is_int( $pagination['per_page'] ?? null ) ? $pagination['per_page'] : ( $lists ? self::MAX_PER_PAGE : self::DEFAULT_PER_PAGE );
