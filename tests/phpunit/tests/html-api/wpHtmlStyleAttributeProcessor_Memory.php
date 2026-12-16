@@ -61,6 +61,8 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor_Memory extends WP_UnitTestCase
 	 * @covers ::next_declaration
 	 * @covers ::set_value
 	 * @covers ::get_updated_style
+	 * @covers ::get_value_tokens
+	 * @covers ::get_value
 	 *
 	 * @dataProvider data_large_styles
 	 *
@@ -71,6 +73,9 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor_Memory extends WP_UnitTestCase
 	 * @param string     $operation `count` walks every declaration and returns how many it found.
 	 *                              `set_value` sets the value of the first `color` declaration to
 	 *                              `blue` and returns the updated style, or false on failure.
+	 *                              `count_value_tokens` reads every token of the first declaration's
+	 *                              value with get_value_tokens() and returns how many it read.
+	 *                              `get_value` returns the first declaration's value from get_value().
 	 * @param int|string $expected  Result the operation should return.
 	 */
 	public function test_large_style_stays_within_the_memory_budget( string $style, string $operation, $expected ): void {
@@ -93,6 +98,19 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor_Memory extends WP_UnitTestCase
 						$result = $processor->set_value( 'blue' ) ? $processor->get_updated_style() : false;
 						break;
 
+					case 'count_value_tokens':
+						$processor->next_declaration();
+						$result = 0;
+						foreach ( $processor->get_value_tokens() as $token ) {
+							++$result;
+						}
+						break;
+
+					case 'get_value':
+						$processor->next_declaration();
+						$result = $processor->get_value();
+						break;
+
 					default:
 						throw new InvalidArgumentException( "Unknown operation: {$operation}" );
 				}
@@ -106,10 +124,11 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor_Memory extends WP_UnitTestCase
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{0: string, 1: 'count'|'set_value', 2: int|string}>
+	 * @return array<string, array{0: string, 1: 'count'|'set_value'|'count_value_tokens'|'get_value', 2: int|string}>
 	 */
 	public static function data_large_styles(): array {
 		$filler = str_repeat( 'width: 1px; ', 25000 );
+		$value  = str_repeat( 'a ', 150000 );
 
 		return array(
 			// 300 KB of `a `: one long run of tokens that forms no declaration.
@@ -122,6 +141,10 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor_Memory extends WP_UnitTestCase
 			'100,000 empty declarations'                 => array( str_repeat( 'a:;', 100000 ), 'count', 100000 ),
 			// 300 KB: `color: red; ` and 25,000 `width: 1px; `; setting `blue` changes only the first declaration.
 			'set the first value of 25,001 declarations' => array( 'color: red; ' . $filler, 'set_value', 'color: blue; ' . rtrim( $filler ) ),
+			// One declaration, `color: ` and 150,000 `a `: 150,000 idents and the 149,999 whitespace tokens between them.
+			'read the tokens of a 300 KB value'          => array( 'color: ' . $value, 'count_value_tokens', 299999 ),
+			// One declaration, `color: ` and 150,000 `a `: the value without its trailing space.
+			'get a 300 KB value'                         => array( 'color: ' . $value, 'get_value', rtrim( $value ) ),
 		);
 	}
 

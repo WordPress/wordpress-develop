@@ -409,12 +409,12 @@ class WP_HTML_Style_Attribute_Processor {
 	}
 
 	/**
-	 * Gets the current declaration's value as a list of CSS tokens.
+	 * Gets the current declaration's value as CSS tokens, one at a time.
 	 *
-	 * The list covers the declaration value only. Leading and trailing
+	 * The generator yields the declaration value only. Leading and trailing
 	 * whitespace and comments and the `!important` priority are excluded;
-	 * whitespace and comments between value tokens are included. The list is
-	 * empty when the declaration has no value tokens, as in `color:;`.
+	 * whitespace and comments between value tokens are included. It yields
+	 * nothing when the declaration has no value tokens, as in `color:;`.
 	 *
 	 *     color:  red  blue !important;
 	 *             ╰───┬───╯
@@ -432,16 +432,75 @@ class WP_HTML_Style_Attribute_Processor {
 	 *     $styles->next_declaration();
 	 *     // The token `1px` starts at byte 19 of the constructor's text.
 	 *
+	 * The generator reads the text the current declaration has when this
+	 * method is called. A change made after the call does not change the
+	 * tokens it yields. To read the value after a change, call this method
+	 * again.
+	 *
+	 * Each token is created when the generator reaches it, so reading a value
+	 * one token at a time keeps one token in memory. To read the tokens more
+	 * than once, collect them with `iterator_to_array()`.
+	 *
+	 * Example:
+	 *
+	 * ```php interactive
+	 * $styles = new WP_HTML_Style_Attribute_Processor( 'margin: 1px  2px !important' );
+	 * $styles->next_declaration();
+	 * foreach ( $styles->get_value_tokens() as $token ) {
+	 *     echo $token->get_type() . ' at byte ' . $token->get_start() . "\n";
+	 * }
+	 * // Outputs:
+	 * // dimension-token at byte 8
+	 * // whitespace-token at byte 11
+	 * // dimension-token at byte 13
+	 * ```
+	 *
 	 * @since 7.3.0
 	 *
-	 * @return WP_CSS_Token[]|null Value tokens, or null when not on a declaration.
+	 * @return Generator<int, WP_CSS_Token, mixed, void>|null Value tokens, or null when not on a declaration.
 	 */
-	public function get_value_tokens(): ?array {
+	public function get_value_tokens(): ?Generator {
 		if ( null === $this->current ) {
 			return null;
 		}
 
-		return iterator_to_array( $this->generate_value_tokens( $this->current, $this->current_text ?? $this->style ), false );
+		return $this->generate_value_tokens( $this->current, $this->current_text ?? $this->style );
+	}
+
+	/**
+	 * Gets the current declaration's value as serialize_declaration() writes it.
+	 *
+	 * The value is written from the tokens get_value_tokens() yields:
+	 * comments are dropped, each whitespace run becomes one space, and blocks
+	 * left open at the end of the style are closed. The `!important`
+	 * priority is not part of the value; is_important() reports it. The
+	 * value is an empty string when the declaration has no value tokens, as
+	 * in `color:;`.
+	 *
+	 * Example:
+	 *
+	 * ```php interactive
+	 * $styles = new WP_HTML_Style_Attribute_Processor( 'margin: 1px  2px !important; width: calc(1px + (2px' );
+	 * while ( $styles->next_declaration() ) {
+	 *     echo $styles->get_value() . "\n";
+	 * }
+	 * // Outputs:
+	 * // 1px 2px
+	 * // calc(1px + (2px))
+	 * ```
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_CSS_Token_Serializer::serialize()
+	 *
+	 * @return string|null Value text, or null when not on a declaration.
+	 */
+	public function get_value(): ?string {
+		if ( null === $this->current ) {
+			return null;
+		}
+
+		return $this->get_serialized_value( $this->current, $this->current_text ?? $this->style );
 	}
 
 	/**

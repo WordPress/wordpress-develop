@@ -4610,7 +4610,7 @@ function _safecss_filter_attr_declarations( $css, $allowed_attr ) {
 
 	while ( $processor->next_declaration() ) {
 		$name      = $processor->get_property_name();
-		$tokens    = $processor->get_value_tokens();
+		$tokens    = iterator_to_array( $processor->get_value_tokens() );
 		$is_custom = str_starts_with( $name, '--' );
 
 		if ( $is_custom ) {
