@@ -58,6 +58,7 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 
 	public function tear_down() {
 		unset( $GLOBALS['wp_meta_boxes'] );
+		remove_filter( 'postbox_classes_dashboard_dashboard_on_this_day', 'wp_dashboard_on_this_day_postbox_classes' );
 
 		parent::tear_down();
 	}
@@ -331,6 +332,72 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 		wp_dashboard_on_this_day_setup();
 
 		$this->assertFalse( isset( $GLOBALS['wp_meta_boxes']['dashboard']['normal']['core']['dashboard_on_this_day'] ) );
+	}
+
+	/**
+	 * Returns the widget's postbox classes for the current user.
+	 *
+	 * @return string[]
+	 */
+	private function get_postbox_classes() {
+		return explode( ' ', postbox_classes( 'dashboard_on_this_day', 'dashboard' ) );
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day_postbox_classes
+	 */
+	public function test_widget_is_collapsed_by_default_on_an_empty_day() {
+		wp_dashboard_on_this_day_setup();
+
+		$this->assertContains( 'closed', $this->get_postbox_classes() );
+		$this->assertSame( '1', (string) get_user_option( 'dashboard_on_this_day_auto_closed' ) );
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day_postbox_classes
+	 */
+	public function test_widget_is_expanded_by_default_on_a_day_with_posts() {
+		$this->create_matching_post( self::$user_id );
+
+		wp_dashboard_on_this_day_setup();
+
+		$this->assertNotContains( 'closed', $this->get_postbox_classes() );
+	}
+
+	/**
+	 * A collapse applied on an empty day, and saved by postbox.js when another
+	 * widget was toggled, is undone on the next day with posts.
+	 *
+	 * @covers ::wp_dashboard_on_this_day_postbox_classes
+	 */
+	public function test_automatic_collapse_is_undone_on_a_day_with_posts() {
+		update_user_option( self::$user_id, 'closedpostboxes_dashboard', array( 'dashboard_on_this_day' ), true );
+		update_user_option( self::$user_id, 'dashboard_on_this_day_auto_closed', 1 );
+		$this->create_matching_post( self::$user_id );
+
+		wp_dashboard_on_this_day_setup();
+
+		$this->assertNotContains( 'closed', $this->get_postbox_classes() );
+		$this->assertFalse( get_user_option( 'dashboard_on_this_day_auto_closed' ) );
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day_postbox_classes
+	 */
+	public function test_user_collapse_is_kept_on_a_day_with_posts() {
+		update_user_option( self::$user_id, 'closedpostboxes_dashboard', array( 'dashboard_on_this_day' ), true );
+		$this->create_matching_post( self::$user_id );
+
+		wp_dashboard_on_this_day_setup();
+
+		$this->assertContains( 'closed', $this->get_postbox_classes() );
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day_render_empty_state
+	 */
+	public function test_widget_shows_a_message_on_an_empty_day() {
+		$this->assertStringContainsString( 'No posts were published on this day in previous years.', $this->render() );
 	}
 
 	/**

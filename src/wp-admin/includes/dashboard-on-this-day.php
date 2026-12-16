@@ -45,9 +45,10 @@ function wp_dashboard_on_this_day_user_can_view() {
 /**
  * Registers the On This Day dashboard widget.
  *
- * The widget is registered even on days with nothing to show. Skipping
- * registration would remove it from Screen Options and lose its position in
- * the dashboard layout, so empty days hide the rendered container instead.
+ * The widget is registered even on days with nothing to show, so it keeps its
+ * Screen Options checkbox and its position in the dashboard layout. On those
+ * days it is collapsed by default instead, see
+ * wp_dashboard_on_this_day_postbox_classes().
  *
  * @since 7.3.0
  */
@@ -60,9 +61,44 @@ function wp_dashboard_on_this_day_setup() {
 
 	wp_add_dashboard_widget( 'dashboard_on_this_day', __( 'On This Day' ), 'wp_dashboard_on_this_day' );
 
-	if ( ! wp_dashboard_on_this_day_has_content() ) {
-		wp_add_inline_style( 'dashboard', '#dashboard_on_this_day { display: none; }' );
+	add_filter( 'postbox_classes_dashboard_dashboard_on_this_day', 'wp_dashboard_on_this_day_postbox_classes' );
+}
+
+/**
+ * Collapses the widget by default on days with nothing to show.
+ *
+ * Expanding it shows a short empty message. Because postbox.js saves the
+ * collapsed state of every widget whenever any widget is toggled, a collapse
+ * applied here could otherwise be saved as the user's own choice. It is
+ * recorded in a user option, and undone on the next day with posts.
+ *
+ * @since 7.3.0
+ *
+ * @param string[] $classes Postbox classes.
+ * @return string[] Postbox classes.
+ */
+function wp_dashboard_on_this_day_postbox_classes( $classes ) {
+	$user_id     = get_current_user_id();
+	$auto_closed = (bool) get_user_option( 'dashboard_on_this_day_auto_closed' );
+
+	if ( wp_dashboard_on_this_day_has_content() ) {
+		if ( $auto_closed ) {
+			$classes = array_values( array_diff( $classes, array( 'closed' ) ) );
+			delete_user_option( $user_id, 'dashboard_on_this_day_auto_closed' );
+		}
+
+		return $classes;
 	}
+
+	if ( ! in_array( 'closed', $classes, true ) ) {
+		$classes[] = 'closed';
+
+		if ( ! $auto_closed ) {
+			update_user_option( $user_id, 'dashboard_on_this_day_auto_closed', 1 );
+		}
+	}
+
+	return $classes;
 }
 
 /**
@@ -330,9 +366,9 @@ function wp_dashboard_on_this_day_has_hidden_posts_today() {
 /**
  * Determines whether the widget has anything to show today.
  *
- * The widget is shown when anyone published on this day in previous years,
- * or when the current user has hidden posts from this day, so the restore
- * link stays reachable after the last visible post is hidden.
+ * The widget is expanded by default when anyone published on this day in
+ * previous years, or when the current user has hidden posts from this day,
+ * so the restore link stays reachable after the last visible post is hidden.
  *
  * @since 7.3.0
  *
@@ -506,10 +542,10 @@ function wp_dashboard_on_this_day_render_scope_switch( $scope ) {
 function wp_dashboard_on_this_day_render_empty_state( $scope ) {
 	if ( wp_dashboard_on_this_day_get_posts( $scope, true ) ) {
 		$message = __( 'You have hidden all posts from this day.' );
-	} elseif ( 'mine' === $scope ) {
+	} elseif ( 'mine' === $scope && wp_dashboard_on_this_day_get_posts( 'all', true ) ) {
 		$message = __( 'You did not publish anything on this day in previous years.' );
 	} else {
-		$message = __( 'Nothing was published on this day in previous years.' );
+		$message = __( 'No posts were published on this day in previous years.' );
 	}
 
 	printf( '<p class="on-this-day-empty">%s</p>', esc_html( $message ) );
