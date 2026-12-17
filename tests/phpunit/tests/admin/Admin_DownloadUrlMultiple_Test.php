@@ -41,7 +41,7 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that passing an empty array of URLs returns an empty array.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_download_url_multiple_empty_urls() {
 		$results = download_url_multiple( array() );
@@ -52,7 +52,7 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that invalid or empty URLs in the array produce WP_Error with code 'http_no_url'.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_download_url_multiple_empty_url_in_list() {
 		$urls = array(
@@ -74,7 +74,7 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that multiple concurrent downloads succeed, preserve array keys, and write content.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_download_url_multiple_success_and_preserves_keys() {
 		add_filter(
@@ -121,7 +121,7 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 	/**
 	 * Tests partial batch failure where one URL succeeds and another fails with a 404 response.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_download_url_multiple_partial_failure() {
 		add_filter(
@@ -177,7 +177,7 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that Content-Disposition header filenames are respected across batch requests.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_download_url_multiple_respects_content_disposition() {
 		add_filter(
@@ -213,7 +213,7 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that identical Content-Disposition filenames in the same batch do not overwrite each other.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_download_url_multiple_avoids_content_disposition_collisions() {
 		$shared_stem = 'shared-package-' . strtolower( wp_generate_password( 6, false ) );
@@ -269,7 +269,7 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that a Content-Disposition filename does not overwrite a pre-existing file.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_download_url_multiple_does_not_overwrite_existing_file_on_content_disposition() {
 		$shared_stem        = 'existing-package-' . strtolower( wp_generate_password( 6, false ) );
@@ -313,7 +313,7 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that Content-Type header determines file extension when temporary file lacks one.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_download_url_multiple_respects_content_type() {
 		add_filter(
@@ -348,7 +348,7 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 	/**
 	 * Tests Content-MD5 verification in batch downloads.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_download_url_multiple_md5_verification() {
 		$valid_content  = 'Verified content payload';

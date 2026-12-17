@@ -97,7 +97,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	 * keeps original URLs for filters and feedback, populates skin state, and marks
 	 * prefetched files for deletion during unpacking.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_plugin_bulk_upgrade_prefetches_and_preserves_original_urls() {
 		$events             = array();
@@ -189,7 +189,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that WP_Upgrader::unpack_package() deletes prefetched temporary files.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -279,7 +279,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that Theme_Upgrader::bulk_upgrade() prefetches packages and populates skin->theme_info.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_theme_bulk_upgrade_prefetches_and_populates_skin_theme_info() {
 		$events         = array();
@@ -357,7 +357,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	 * Tests that Language_Pack_Upgrader::bulk_upgrade() prefetches packages concurrently,
 	 * including updates that share a slug across locales and types.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_language_pack_bulk_upgrade_prefetches_including_shared_slugs() {
 		$events         = array();
@@ -464,7 +464,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	 * Tests that packages short-circuited by upgrader_pre_download are excluded from
 	 * the batch download and the filter is only invoked once per package.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_upgrader_pre_download_short_circuit_excludes_package_and_runs_once() {
 		$events            = array();
@@ -537,7 +537,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	 * Tests that a WP_Error returned by upgrader_pre_download prevents fetching that
 	 * package, and a single remaining package downloads in-loop without re-firing the filter.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_upgrader_pre_download_error_and_single_remaining_package() {
 		$events            = array();
@@ -595,7 +595,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	 * Tests that upgrader_package_options runs once before upgrader_pre_download,
 	 * and a rewritten URL and hook_extra are used for prefetching.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_upgrader_package_options_runs_once_before_pre_download() {
 		$events         = array();
@@ -667,7 +667,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	 * Tests that rewriting a package URL to a local file in upgrader_package_options
 	 * skips prefetching for that item and keeps the local file after unpacking.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_upgrader_package_options_rewriting_to_local_file_skips_prefetch() {
 		$events            = array();
@@ -736,7 +736,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that a nested WP_Upgrader::run() call still runs upgrader_package_options.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_nested_run_still_applies_upgrader_package_options() {
 		$events         = array();
@@ -799,7 +799,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that a failed prefetched download returns download_failed without retrying.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_failed_batch_download_is_not_retried_sequentially() {
 		$events         = array();
@@ -849,7 +849,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that prefetching is skipped when fewer than two HTTP(S) packages are present.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_skips_prefetch_when_fewer_than_two_http_packages() {
 		$events         = array();
@@ -906,7 +906,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	 * Tests that aborting the loop cleans up unconsumed prefetched files while
 	 * leaving paths returned by upgrader_pre_download callbacks untouched.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_early_abort_cleans_up_prefetched_files_but_keeps_filter_reply_files() {
 		$events           = array();
@@ -987,7 +987,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	 * Tests that duplicate URLs in a batch receive distinct prefetched files and that
 	 * a signature-checked download_package() call does not consume an unverified entry.
 	 *
-	 * @ticket 37459
+	 * @ticket 67104
 	 */
 	public function test_duplicate_urls_and_signature_check_mismatch() {
 		$events         = array();
