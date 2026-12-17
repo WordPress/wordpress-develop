@@ -1047,7 +1047,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	 *
 	 * @ticket 21022
 	 */
-	public function check_password_needs_rehashing() {
+	public function test_check_password_needs_rehashing() {
 		$password = 'password';
 
 		// Current password hashing algorithm.
