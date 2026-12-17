@@ -97,13 +97,15 @@ final class WP_Abilities_Content {
 	 *
 	 * Requests that include any of these, directly or through their whole object, prime
 	 * the post meta and term caches for the page. Rendered excerpts and content may read
-	 * either, and permalinks read terms when the permalink structure contains `%category%`.
-	 * Other fields, such as the rendered title, do not need that cache priming.
+	 * either, raw content reads the post meta that lists the ignored hooked blocks, and
+	 * permalinks read terms when the permalink structure contains `%category%`. Other
+	 * fields, such as the rendered title, do not need that cache priming.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 Added `content.raw`.
 	 * @var list<string>
 	 */
-	private const CACHE_PRIMING_FIELDS = array( 'link', 'excerpt.rendered', 'content.rendered' );
+	private const CACHE_PRIMING_FIELDS = array( 'link', 'excerpt.rendered', 'content.raw', 'content.rendered' );
 
 	/**
 	 * Default field paths returned when the caller does not request a field subset.

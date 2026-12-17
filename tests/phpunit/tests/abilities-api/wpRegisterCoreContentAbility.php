@@ -1378,6 +1378,41 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
+	 * Requesting only the raw content primes the post meta cache for the whole page.
+	 *
+	 * Inserting the hooked blocks reads the post meta that lists the ignored hooked blocks,
+	 * so without priming, each returned post runs its own meta query.
+	 *
+	 * @ticket 66847
+	 * @since 7.3.0
+	 */
+	public function test_raw_content_primes_the_post_meta_cache(): void {
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$ids = self::factory()->post->create_many( 3, array( 'post_content' => self::ANCHOR_BLOCK_CONTENT ) );
+
+		$postmeta_queries = $this->count_queries(
+			'postmeta',
+			static function () use ( $ids ) {
+				return wp_get_ability( 'core/content-query' )->execute(
+					array(
+						'where'  => array(
+							'type' => 'post',
+							'ids'  => $ids,
+						),
+						'fields' => array( 'id', 'content.raw' ),
+					)
+				);
+			},
+			$result
+		);
+
+		$this->assertCount( 3, $result['items'], 'Precondition: the query should return the seeded posts.' );
+		$this->assertSame( 1, $postmeta_queries, 'Raw content requests should prime post meta with a single batched query, not one per returned post.' );
+	}
+
+	/**
 	 * Returns `where` values whose IDs or slugs match no post of the post type: a missing ID
 	 * and a slug that no post has.
 	 *
