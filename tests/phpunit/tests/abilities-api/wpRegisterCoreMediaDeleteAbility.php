@@ -299,7 +299,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaDeleteAbility extends WP_Abilities_
 		$result = $this->run_ability( $this->delete_input( 'trashed' ) );
 
 		$this->assert_error( $result, 'media_already_trashed', 410, 'A trash request for a trashed attachment' );
-		$this->assert_error_message( $result, 'The attachment has already been trashed.', 'A trash request for a trashed attachment' );
+		$this->assert_error_message( $result, 'The attachment is already in the Trash. Set `permanent` to true to delete it.', 'A trash request for a trashed attachment' );
 		$this->assertSame( $before, $this->snapshot( self::$post_ids['trashed'] ), 'Nothing should change.' );
 	}
 

@@ -913,7 +913,7 @@ final class WP_Abilities_Media {
 		if ( 'trash' === $attachment->post_status ) {
 			return new WP_Error(
 				'media_already_trashed',
-				__( 'The attachment has already been trashed.' ),
+				__( 'The attachment is already in the Trash. Set `permanent` to true to delete it.' ),
 				array( 'status' => 410 )
 			);
 		}
