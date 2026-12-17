@@ -1680,13 +1680,7 @@ div.action-links,
 	font-weight: 600;
 }
 
-/*
- * This notice takes the place of the card's footer, so it is spaced like the
- * dependency notice in the same position. It adds no margin above, as the card's
- * content already ends in padding, and keeps the card's inset below. The auto top
- * margin holds it on the card's bottom edge, where the footer sits, when the card
- * stretches to match a taller one in its row.
- */
+/* Takes the footer's place at the bottom of the card. */
 .plugin-card.plugin-card-update-failed .notice-error {
 	margin: auto 20px 20px;
 }
