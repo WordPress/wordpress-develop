@@ -54,11 +54,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/class-wp-xmlrpc-server.php
 		-
-			message: '#^Function _upgrade_cron_array\(\) should return array\{version\: 2, \.\.\.\<int, array\<string, array\<string, array\{schedule\: string\|false, args\: array\<mixed\>, interval\?\: int\<0, max\>\}\>\>\>\} but returns non\-empty\-array\<''version''\|int, array\<string, array\{schedule\: string\|false, args\: array\<mixed\>, interval\?\: int\<0, max\>\}\>\|int\>\.$#'
-			identifier: return.type
-			count: 1
-			path: ../../../src/wp-includes/cron.php
-		-
 			message: '#^Method WP_Customize_Nav_Menu_Setting\:\:filter_wp_get_nav_menu_object\(\) should return object\|null but returns false\.$#'
 			identifier: return.type
 			count: 1
