@@ -649,8 +649,35 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 				'input'   => array( 'data' => array( 'title' => 'Missing' ) ),
 				'post'    => 'missing',
 				'user'    => 'administrator',
-				'status'  => 404,
+				'status'  => 403,
 				'code'    => 'content_not_found',
+			),
+			'delete of a missing post'              => array(
+				'ability' => 'core/content-delete',
+				'method'  => 'DELETE',
+				'input'   => array(),
+				'post'    => 'missing',
+				'user'    => 'administrator',
+				'status'  => 403,
+				'code'    => 'content_not_found',
+			),
+			'subscriber update of a missing post'   => array(
+				'ability' => 'core/content-update',
+				'method'  => 'POST',
+				'input'   => array( 'data' => array( 'title' => 'Missing' ) ),
+				'post'    => 'missing',
+				'user'    => 'subscriber',
+				'status'  => 403,
+				'code'    => 'rest_ability_cannot_execute',
+			),
+			'subscriber delete of a missing post'   => array(
+				'ability' => 'core/content-delete',
+				'method'  => 'DELETE',
+				'input'   => array(),
+				'post'    => 'missing',
+				'user'    => 'subscriber',
+				'status'  => 403,
+				'code'    => 'rest_ability_cannot_execute',
 			),
 			'logged-out create'                     => array(
 				'ability' => 'core/content-create',
@@ -674,6 +701,15 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 				'ability' => 'core/content-update',
 				'method'  => 'POST',
 				'input'   => array( 'data' => array( 'title' => 'Not mine' ) ),
+				'post'    => 'published',
+				'user'    => 'subscriber',
+				'status'  => 403,
+				'code'    => 'rest_ability_cannot_execute',
+			),
+			'subscriber delete of a post'           => array(
+				'ability' => 'core/content-delete',
+				'method'  => 'DELETE',
+				'input'   => array(),
 				'post'    => 'published',
 				'user'    => 'subscriber',
 				'status'  => 403,
@@ -721,10 +757,12 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 	 *
 	 * Input that fails the schema is rejected, also a `permanent` value in the query string that
 	 * is not a boolean. A request the permission callback refuses is refused before the ability
-	 * runs, as unauthenticated for a logged-out user and as forbidden for a logged-in one, and
-	 * the errors of the abilities reach the response with their status and `params`.
+	 * runs, as unauthenticated for a logged-out user and as forbidden for a logged-in one, with
+	 * the not-found code when the post does not exist and the user can write posts of the type,
+	 * and the errors of the abilities reach the response with their status and `params`.
 	 *
 	 * @ticket 66706
+	 * @ticket 67066
 	 * @dataProvider data_failing_write_requests
 	 *
 	 * @param string                     $ability The ability name.

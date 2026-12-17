@@ -6,7 +6,7 @@
  * @group general
  * @group template
  */
-class Tests_General_TheArchiveDescription extends WP_UnitTestCase {
+class General_ArchiveDescription_Test extends WP_UnitTestCase {
 
 	const CPT_NAME = 'archive_cpt';
 

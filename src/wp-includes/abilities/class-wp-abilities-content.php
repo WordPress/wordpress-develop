@@ -181,9 +181,8 @@ final class WP_Abilities_Content {
 		/*
 		 * Of the internal statuses, only `trash` can be requested, and only by name: it is never
 		 * one of the statuses a query covers by default. The others, such as `inherit`, can never
-		 * be queried, so the posts of post types that rely on them (attachments) cannot be
-		 * queried, not even by ID. Revisit if such a post type is ever exposed via
-		 * `show_in_abilities`.
+		 * be queried, so the posts of post types that rely on them cannot be queried, not even
+		 * by ID.
 		 */
 		$statuses[] = 'trash';
 
@@ -280,7 +279,7 @@ final class WP_Abilities_Content {
 				'execute_callback'    => function ( $input ) {
 					return $this->execute_content_update( $input );
 				},
-				'permission_callback' => function ( $input ): bool {
+				'permission_callback' => function ( $input ) {
 					return $this->check_post_permission( $input, 'core/content-update', 'edit_post' );
 				},
 				'meta'                => array(
@@ -320,7 +319,7 @@ final class WP_Abilities_Content {
 				'execute_callback'    => function ( $input ) {
 					return $this->execute_content_delete( $input );
 				},
-				'permission_callback' => function ( $input ): bool {
+				'permission_callback' => function ( $input ) {
 					return $this->check_post_permission( $input, 'core/content-delete', 'delete_post' );
 				},
 				'meta'                => array(
@@ -544,8 +543,11 @@ final class WP_Abilities_Content {
 	 *
 	 * Requires a logged-in user, a `where.type` that is exposed to abilities, the given
 	 * capability on the post that `where` names and, on update, the capabilities that the sent
-	 * attributes need. A `where` that names no post of that type is let through, so that the
-	 * execute callback reports it as not found.
+	 * attributes need.
+	 *
+	 * When `where` names no post of that type, the callback returns the not found error to
+	 * callers who can edit posts of the type or, on delete, delete them. Every other caller gets
+	 * false, as for a post they cannot write.
 	 *
 	 * @since 7.3.0
 	 *
@@ -554,9 +556,9 @@ final class WP_Abilities_Content {
 	 * @param string $ability_name The name of the ability being checked.
 	 * @param string $capability   The capability required on the post: `edit_post` for an
 	 *                             update, or `delete_post` for a delete.
-	 * @return bool True if the request may proceed, false otherwise.
+	 * @return bool|WP_Error True if the request may proceed, false or the not found error otherwise.
 	 */
-	private function check_post_permission( $input, string $ability_name, string $capability ): bool {
+	private function check_post_permission( $input, string $ability_name, string $capability ) {
 		if ( ! is_user_logged_in() ) {
 			return false;
 		}
@@ -571,7 +573,10 @@ final class WP_Abilities_Content {
 		// get_requested_post() only returns a post of the type that `where` names.
 		$post = $this->get_requested_post( $where, $ability_name );
 		if ( ! $post ) {
-			return true;
+			$can_write_type = $this->current_user_can_for_post_type( $post_type_object, 'edit_posts' )
+				|| ( 'delete_post' === $capability && $this->current_user_can_for_post_type( $post_type_object, 'delete_posts' ) );
+
+			return $can_write_type ? $this->get_not_found_error() : false;
 		}
 
 		if ( ! current_user_can( $capability, $post->ID ) ) {
@@ -1207,11 +1212,10 @@ final class WP_Abilities_Content {
 		 * Checked before wp_trash_post() is called: without a Trash, it deletes the post
 		 * permanently instead.
 		 */
-		$can_trash = EMPTY_TRASH_DAYS > 0 && ( 'attachment' !== $post->post_type || MEDIA_TRASH );
-		if ( ! $can_trash ) {
+		if ( EMPTY_TRASH_DAYS <= 0 ) {
 			return new WP_Error(
 				'content_trash_not_supported',
-				__( 'The item does not support trashing. Set `permanent` to true to delete it.' ),
+				__( 'The Trash is disabled on this site. Set `permanent` to true to delete the item.' ),
 				array( 'status' => 501 )
 			);
 		}

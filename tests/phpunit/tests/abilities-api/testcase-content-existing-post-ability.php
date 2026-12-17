@@ -328,19 +328,109 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
-	 * The permission callback lets a post that does not exist through, so that the call returns
-	 * the not-found error, also for a user who may write nothing.
+	 * Returns callers who name a post that does not exist, or a post of another type.
+	 *
+	 * A caller who can delete posts but not edit them gets the not-found error on delete only.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string|null, 3: string|null, 4: bool}>
+	 *         The caller, as a fixture name, the type that `where` names, the post as a fixture
+	 *         name or null for an ID that no post has, a capability to grant the caller or null,
+	 *         and whether the permission callback returns the not-found error.
+	 */
+	public static function data_callers_naming_a_missing_post(): array {
+		return array(
+			'subscriber, missing post'                 => array( 'subscriber', 'post', null, null, false ),
+			'subscriber, page named as a post'         => array( 'subscriber', 'post', 'admin_page', null, false ),
+			'subscriber who can delete posts, missing' => array( 'subscriber', 'post', null, 'delete_posts', 'core/content-delete' === static::ABILITY ),
+			'subscriber who can edit posts, missing'   => array( 'subscriber', 'post', null, 'edit_posts', true ),
+			'contributor, missing post'                => array( 'contributor', 'post', null, null, true ),
+			'contributor, page named as a post'        => array( 'contributor', 'post', 'admin_page', null, true ),
+			'author, missing page'                     => array( 'author', 'page', null, null, false ),
+			'author, post named as a page'             => array( 'author', 'page', 'admin_post', null, false ),
+			'author who can edit pages, missing page'  => array( 'author', 'page', null, 'edit_pages', true ),
+			'editor, missing page'                     => array( 'editor', 'page', null, null, true ),
+			'administrator, missing post'              => array( 'administrator', 'post', null, null, true ),
+		);
+	}
+
+	/**
+	 * For a `where` that names no post of its type, the permission callback returns the not-found
+	 * error to a caller who can edit posts of that type or, on delete, delete them, and false to
+	 * every other caller, as for a post they cannot write. The call is refused either way.
 	 *
 	 * @ticket 66706
+	 * @ticket 67066
+	 * @dataProvider data_callers_naming_a_missing_post
+	 *
+	 * @param string      $caller    The caller, as a fixture name.
+	 * @param string      $type      The type that `where` names.
+	 * @param string|null $post      The post, as a fixture name, or null for an ID that no post has.
+	 * @param string|null $cap       A capability to grant the caller, or null.
+	 * @param bool        $not_found Whether the permission callback returns the not-found error.
 	 */
-	public function test_permission_callback_lets_a_missing_post_through(): void {
-		$this->login_as( 'subscriber' );
+	public function test_permission_callback_returns_the_not_found_error_only_to_callers_who_can_write_posts_of_the_type( string $caller, string $type, ?string $post, ?string $cap, bool $not_found ): void {
+		$this->login_as( $caller );
+		if ( null !== $cap ) {
+			wp_get_current_user()->add_cap( $cap );
+		}
 
+		$post_id    = null === $post ? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER : self::$post_ids[ $post ];
+		$input      = $this->build_post_input( $post_id, $type );
 		$permission = $this->get_ability_callbacks()['permission_callback'];
-		$input      = $this->build_post_input( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, 'post' );
 
-		$this->assertTrue( $permission( $input ), 'The permission callback should return true.' );
-		$this->assert_not_found( $this->run_ability( $input ), 'A missing post' );
+		if ( $not_found ) {
+			$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
+			$this->assert_not_found( $permission( $input ), 'The permission callback for a missing post' );
+		} else {
+			$this->assertFalse( $permission( $input ), 'The permission callback should return false, as for a post the caller cannot write.' );
+		}
+
+		$this->assert_refused( $this->run_ability_that_writes_nothing( $input, null === $post ? null : $post_id ), 'A missing post' );
+	}
+
+	/**
+	 * The permission callback returns false, not the not-found error, for a logged-out user, also
+	 * when the post does not exist.
+	 *
+	 * @ticket 67066
+	 */
+	public function test_permission_callback_returns_false_for_a_logged_out_user_before_the_post_lookup(): void {
+		$permission = $this->get_ability_callbacks()['permission_callback'];
+
+		$this->assertFalse( $permission( $this->build_post_input( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER, 'post' ) ), 'The permission callback should return false.' );
+	}
+
+	/**
+	 * A post that does not exist when the permission callback runs is not written, also when it
+	 * exists by the time the ability would run: the call is refused before that.
+	 *
+	 * @ticket 67066
+	 */
+	public function test_post_created_after_the_permission_check_is_not_written(): void {
+		// The ID is free once the shared post is deleted, which is rolled back after the test.
+		$post_id = self::$post_ids['other:pending'];
+		wp_delete_post( $post_id, true );
+
+		add_action(
+			'wp_before_execute_ability',
+			static function () use ( $post_id ): void {
+				self::factory()->post->create(
+					array(
+						'import_id'   => $post_id,
+						'post_author' => self::$user_ids['other'],
+					)
+				);
+			}
+		);
+
+		$this->login_as( 'contributor' );
+		$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
+
+		$fired  = did_action( 'wp_before_execute_ability' );
+		$result = $this->run_ability_that_writes_nothing( $this->build_post_input( $post_id, 'post' ), $post_id );
+
+		$this->assert_refused( $result, 'A post that does not exist at the permission check' );
+		$this->assertSame( $fired, did_action( 'wp_before_execute_ability' ), 'The action that fires before the ability runs should not fire.' );
 	}
 
 	/**
@@ -401,19 +491,26 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 
 	/**
 	 * A revision, an autosave, an attachment, a post of another exposed or non-exposed type, and a
-	 * missing post are not found as a `post`, even by an administrator.
+	 * missing post are not found as a `post`, even by an administrator: the permission callback
+	 * returns the not-found error and the call is refused.
 	 *
 	 * @ticket 66706
+	 * @ticket 67066
 	 * @dataProvider data_posts_that_are_not_posts
 	 *
 	 * @param string $post The post, as a fixture name.
 	 */
 	public function test_post_of_another_type_is_not_found( string $post ): void {
 		$post_id = self::$post_ids[ $post ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER;
+		$input   = $this->build_post_input( $post_id, 'post' );
 
 		$this->login_as( 'administrator' );
+		$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
 
-		$this->assert_not_found( $this->run_ability_that_writes_nothing( $this->build_post_input( $post_id, 'post' ), $post_id ), 'A post that is not a post' );
+		$permission = $this->get_ability_callbacks()['permission_callback'];
+
+		$this->assert_not_found( $permission( $input ), 'The permission callback for a post that is not a post' );
+		$this->assert_refused( $this->run_ability_that_writes_nothing( $input, $post_id ), 'A post that is not a post' );
 	}
 
 	/**

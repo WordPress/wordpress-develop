@@ -123,6 +123,8 @@ function create_initial_post_types() {
 			'delete_with_user'      => true,
 			'supports'              => array( 'title', 'author', 'comments' ),
 			'show_in_rest'          => true,
+			'show_in_abilities'     => true,
+			'allowed_abilities'     => array( 'core/media-query' ),
 			'rest_base'             => 'media',
 			'rest_controller_class' => 'WP_REST_Attachments_Controller',
 		)
@@ -1759,7 +1761,8 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  *                                                         for the post type to be available in the block editor.
  *     @type bool         $show_in_abilities               Whether to expose this post type through the Abilities API, so the
  *                                                         core content abilities can query, create, update, and delete its
- *                                                         posts, subject to the current user's capabilities. Default false.
+ *                                                         posts (the media abilities can query attachments), subject to the
+ *                                                         current user's capabilities. Default false.
  *     @type string[]|null $allowed_abilities              The names of the abilities that can use this post type when
  *                                                         `$show_in_abilities` is true. Default null, which lets every ability
  *                                                         use it. Abilities read it through wp_get_post_types_for_ability()

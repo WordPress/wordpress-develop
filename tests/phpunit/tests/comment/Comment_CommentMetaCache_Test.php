@@ -2,7 +2,7 @@
 /**
  * @group comment
  */
-class Tests_Comment_MetaCache extends WP_UnitTestCase {
+class Comment_CommentMetaCache_Test extends WP_UnitTestCase {
 	protected $i       = 0;
 	protected $queries = 0;
 
