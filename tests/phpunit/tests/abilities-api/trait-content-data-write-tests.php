@@ -202,7 +202,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 *
 	 * @return array<string, array{0: array<string, mixed>}> The data, without the type.
 	 */
-	public static function data_malformed_status_or_author(): array {
+	public static function data_malformed_attributes(): array {
 		return array(
 			'status that is a list'         => array( array( 'status' => array( 'draft' ) ) ),
 			'author that is a word'         => array( array( 'author' => 'admin' ) ),
@@ -215,11 +215,11 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * of the wrong type, which only a direct call can send.
 	 *
 	 * @ticket 66706
-	 * @dataProvider data_malformed_status_or_author
+	 * @dataProvider data_malformed_attributes
 	 *
 	 * @param array<string, mixed> $data The data, without the type.
 	 */
-	public function test_permission_callback_returns_false_for_a_malformed_status_or_author( array $data ): void {
+	public function test_permission_callback_returns_false_for_a_malformed_attribute( array $data ): void {
 		$this->login_as( 'administrator' );
 
 		$permission = $this->get_ability_callbacks()['permission_callback'];
