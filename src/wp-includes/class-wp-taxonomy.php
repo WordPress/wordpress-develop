@@ -265,8 +265,19 @@ final class WP_Taxonomy {
 	/**
 	 * Rewrites information for this taxonomy.
 	 *
+	 * When rewrites are enabled, the array is normalized to contain all of its keys, unless
+	 * the site uses plain permalinks and the request is not in the admin, in which case the
+	 * value is stored as given.
+	 *
 	 * @since 4.7.0
-	 * @var array|false
+	 * @var array|bool
+	 * @phpstan-var bool|array{
+	 *     slug?:         string,
+	 *     with_front?:   bool,
+	 *     hierarchical?: bool,
+	 *     ep_mask?:      int,
+	 *     ...
+	 * }
 	 */
 	public $rewrite;
 
@@ -332,7 +343,7 @@ final class WP_Taxonomy {
 	 * Custom controllers must extend WP_REST_Controller.
 	 *
 	 * @since 4.7.4
-	 * @var string|bool $rest_controller_class
+	 * @var string|false $rest_controller_class
 	 */
 	public $rest_controller_class;
 
@@ -351,7 +362,13 @@ final class WP_Taxonomy {
 	 * to set 'name' and optionally 'slug' and 'description'.
 	 *
 	 * @since 5.5.0
-	 * @var array|string
+	 * @var array|string|null
+	 * @phpstan-var array{
+	 *     name:        string,
+	 *     slug:        string,
+	 *     description: string,
+	 *     ...
+	 * }|array{}|''|'0'|null
 	 */
 	public $default_term;
 
@@ -369,7 +386,7 @@ final class WP_Taxonomy {
 	 * Array of arguments to automatically use inside `wp_get_object_terms()` for this taxonomy.
 	 *
 	 * @since 2.6.0
-	 * @var array|null
+	 * @var array<string, mixed>|null
 	 */
 	public $args = null;
 
