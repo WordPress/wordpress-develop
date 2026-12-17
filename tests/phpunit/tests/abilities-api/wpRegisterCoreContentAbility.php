@@ -1274,7 +1274,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 */
 	public function test_raw_content_includes_hooked_blocks( string $anchor_block_type, string $relative_position, string $expected_raw ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 		$post_id = self::factory()->post->create( array( 'post_content' => self::ANCHOR_BLOCK_CONTENT ) );
 		$this->hook_block( $anchor_block_type, $relative_position );
 
@@ -1314,7 +1314,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 */
 	public function test_raw_content_is_stored_content_without_hooked_blocks( string $post_content ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 		$post_id = self::factory()->post->create( array( 'post_content' => $post_content ) );
 
 		$content = $this->query_content( $post_id );
@@ -1362,7 +1362,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 */
 	public function test_raw_content_leaves_out_ignored_hooked_blocks( string $anchor_block_type, string $relative_position, string $post_content, bool $ignored_at_root ): void {
 		$this->login_as( 'administrator' );
-		$this->register_ability();
+		$this->register_abilities();
 		$post_id = self::factory()->post->create(
 			array(
 				'post_content' => $post_content,
