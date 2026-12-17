@@ -664,23 +664,8 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 		} else {
 			$user_id = wp_insert_user( wp_slash( (array) $user ) );
 
-			if ( is_wp_error( $user_id ) && 'empty_user_nicename' === $user_id->get_error_code() ) {
-				// Without a slug, the nicename is built from the username.
-				$param = empty( $request['slug'] ) ? 'username' : 'slug';
-
-				return new WP_Error(
-					'rest_invalid_param',
-					/* translators: %s: List of invalid parameters. */
-					sprintf( __( 'Invalid parameter(s): %s' ), $param ),
-					array(
-						'status' => 400,
-						'params' => array( $param => $user_id->get_error_message() ),
-					)
-				);
-			}
-
 			if ( is_wp_error( $user_id ) ) {
-				return $user_id;
+				return $this->prepare_user_save_error( $user_id, $request );
 			}
 		}
 
@@ -844,7 +829,7 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 		$user_id = wp_update_user( wp_slash( (array) $user ) );
 
 		if ( is_wp_error( $user_id ) ) {
-			return $user_id;
+			return $this->prepare_user_save_error( $user_id, $request );
 		}
 
 		$user = get_user_by( 'id', $user_id );
@@ -1337,6 +1322,37 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Prepares an error from saving a user for the response.
+	 *
+	 * An empty user nicename comes from the slug, or from the username when no slug
+	 * is sent, so it is reported as an invalid parameter with a 400 status. Other
+	 * errors are returned as they are.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Error        $error   The error from wp_insert_user() or wp_update_user().
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return WP_Error The error to return.
+	 */
+	protected function prepare_user_save_error( $error, $request ) {
+		if ( 'empty_user_nicename' !== $error->get_error_code() ) {
+			return $error;
+		}
+
+		$param = empty( $request['slug'] ) ? 'username' : 'slug';
+
+		return new WP_Error(
+			'rest_invalid_param',
+			/* translators: %s: List of invalid parameters. */
+			sprintf( __( 'Invalid parameter(s): %s' ), $param ),
+			array(
+				'status' => 400,
+				'params' => array( $param => $error->get_error_message() ),
+			)
+		);
 	}
 
 	/**

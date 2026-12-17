@@ -2071,6 +2071,35 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertSame( 'rest_user_invalid_slug', $response->as_error()->get_error_code() );
 	}
 
+	/**
+	 * @ticket 67109
+	 */
+	public function test_update_item_slug_without_slug_characters() {
+		$user_id = self::factory()->user->create(
+			array(
+				'user_login'    => 'test_json_user',
+				'user_email'    => 'testjson@example.com',
+				'user_nicename' => 'test-json-user',
+			)
+		);
+
+		$this->allow_user_to_manage_multisite();
+
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/users/' . $user_id );
+		$request->set_param( 'slug', '日本' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame(
+			array( 'slug' ),
+			array_keys( $response->get_data()['data']['params'] ),
+			'The error should name the slug parameter.'
+		);
+		$this->assertSame( 'test-json-user', get_userdata( $user_id )->user_nicename, 'The slug should not change.' );
+	}
+
 	public function test_json_update_user() {
 		$user_id = self::factory()->user->create(
 			array(
