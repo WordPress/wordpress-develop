@@ -218,8 +218,14 @@ window.inlineEditTax = {
 							row = $( inlineEditTax.what + id );
 						}
 
-						// Update the value in the Parent dropdown.
-						$( '#parent' ).find( 'option[value=' + option_value + ']' ).text( row.find( '.row-title' ).text() );
+						// Update the value in the Parent dropdown, preserving its existing indentation.
+						var $parentOption = $( '#parent' ).find( 'option[value=' + option_value + ']' ),
+							cleanName = row.find( '#inline_' + option_value + ' .name' ).text() ||
+								row.find( '.row-title' ).text().replace( /^(?:\u2014 )+/, '' ),
+							indentMatch = $parentOption.text().match( /^\u00a0+/ ),
+							indent = indentMatch ? indentMatch[0] : '';
+
+						$parentOption.text( indent + cleanName );
 
 						row.hide().fadeIn( 400, function() {
 							// Move focus back to the Quick Edit button.
