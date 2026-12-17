@@ -1442,7 +1442,7 @@ final class WP_Abilities_Content {
 				if ( ! $this->get_post_type_taxonomy( $post_type, $taxonomy ) ) {
 					return $this->get_invalid_input_error(
 						'content_invalid_attribute',
-						'data[terms]',
+						"data[terms][{$taxonomy}]",
 						/* translators: %s: Taxonomy name, such as "post_tag". */
 						sprintf( __( 'The %s taxonomy is not used by the post type.' ), $taxonomy )
 					);
@@ -1630,7 +1630,7 @@ final class WP_Abilities_Content {
 				if ( ! get_term( $term_id, $taxonomy ) instanceof WP_Term ) {
 					return $this->get_invalid_input_error(
 						'content_invalid_attribute',
-						'data[terms]',
+						"data[terms][{$taxonomy}]",
 						/* translators: %s: Taxonomy name, such as "post_tag". */
 						sprintf( __( 'The %s terms must be IDs of existing terms of that taxonomy.' ), $taxonomy )
 					);

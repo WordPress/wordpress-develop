@@ -986,7 +986,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 			)
 		);
 
-		$this->assert_invalid_attribute( $result, 'terms', 'Terms of a taxonomy the post type does not use', 'The cw_genre taxonomy is not used by the post type.' );
+		$this->assert_invalid_attribute( $result, 'terms.cw_genre', 'Terms of a taxonomy the post type does not use', 'The cw_genre taxonomy is not used by the post type.' );
 		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
@@ -1028,7 +1028,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 			)
 		);
 
-		$this->assert_invalid_attribute( $result, 'terms', 'A term ID that names no tag', 'The post_tag terms must be IDs of existing terms of that taxonomy.' );
+		$this->assert_invalid_attribute( $result, 'terms.post_tag', 'A term ID that names no tag', 'The post_tag terms must be IDs of existing terms of that taxonomy.' );
 		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
 	}
 

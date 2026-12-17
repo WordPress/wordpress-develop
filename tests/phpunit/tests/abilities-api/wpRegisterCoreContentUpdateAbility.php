@@ -1763,7 +1763,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			)
 		);
 
-		$this->assert_invalid_attribute( $result, 'terms', 'Terms of a taxonomy pages do not use', 'The category taxonomy is not used by the post type.' );
+		$this->assert_invalid_attribute( $result, 'terms.category', 'Terms of a taxonomy pages do not use', 'The category taxonomy is not used by the post type.' );
 		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
 	}
 
