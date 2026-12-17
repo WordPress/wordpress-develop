@@ -46,6 +46,18 @@ class Abilities_Api_WpAbilitiesUtils_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Only a registered taxonomy with `show_in_abilities` is exposed.
+	 *
+	 * @ticket 67057
+	 */
+	public function test_get_exposed_taxonomy(): void {
+		$this->assertSame( get_taxonomy( 'category' ), WP_Abilities_Utils::get_exposed_taxonomy( 'category' ), 'A taxonomy with `show_in_abilities` should be exposed.' );
+		$this->assertNull( WP_Abilities_Utils::get_exposed_taxonomy( 'post_format' ), 'A taxonomy without `show_in_abilities` should not be exposed.' );
+		$this->assertNull( WP_Abilities_Utils::get_exposed_taxonomy( 'missing' ), 'An unregistered taxonomy should not be exposed.' );
+		$this->assertNull( WP_Abilities_Utils::get_exposed_taxonomy( array( 'category' ) ), 'A name that is not a string should not be exposed.' );
+	}
+
+	/**
 	 * A date is formatted in the site's timezone and in GMT.
 	 *
 	 * @ticket 67057

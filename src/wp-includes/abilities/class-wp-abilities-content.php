@@ -1861,7 +1861,7 @@ final class WP_Abilities_Content {
 		return array_values(
 			array_filter(
 				get_object_taxonomies( $post_types ),
-				fn( $taxonomy ) => ! empty( get_taxonomy( $taxonomy )->show_in_abilities )
+				fn( $taxonomy ) => null !== WP_Abilities_Utils::get_exposed_taxonomy( $taxonomy )
 			)
 		);
 	}
@@ -1877,12 +1877,9 @@ final class WP_Abilities_Content {
 	 *                          the post type does not use it.
 	 */
 	private function get_post_type_taxonomy( string $post_type, $taxonomy ): ?WP_Taxonomy {
-		$taxonomy_object = is_string( $taxonomy ) ? get_taxonomy( $taxonomy ) : false;
-		if ( ! $taxonomy_object instanceof WP_Taxonomy || empty( $taxonomy_object->show_in_abilities ) ) {
-			return null;
-		}
+		$taxonomy_object = WP_Abilities_Utils::get_exposed_taxonomy( $taxonomy );
 
-		return is_object_in_taxonomy( $post_type, $taxonomy_object->name ) ? $taxonomy_object : null;
+		return null !== $taxonomy_object && is_object_in_taxonomy( $post_type, $taxonomy_object->name ) ? $taxonomy_object : null;
 	}
 
 	/**

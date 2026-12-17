@@ -74,6 +74,24 @@ final class WP_Abilities_Utils {
 	}
 
 	/**
+	 * Returns a taxonomy exposed through the Abilities API.
+	 *
+	 * Deliberately resolved on every call rather than cached: taxonomies can be
+	 * unregistered or re-registered with different arguments between the ability
+	 * being registered and the ability being used.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $taxonomy The taxonomy name.
+	 * @return WP_Taxonomy|null The taxonomy object, or null when the taxonomy is not exposed.
+	 */
+	public static function get_exposed_taxonomy( $taxonomy ): ?WP_Taxonomy {
+		$taxonomy_object = is_string( $taxonomy ) ? get_taxonomy( $taxonomy ) : false;
+
+		return $taxonomy_object instanceof WP_Taxonomy && ! empty( $taxonomy_object->show_in_abilities ) ? $taxonomy_object : null;
+	}
+
+	/**
 	 * Formats a date as an ISO 8601 string that the `date-time` format accepts.
 	 *
 	 * @since 7.3.0
