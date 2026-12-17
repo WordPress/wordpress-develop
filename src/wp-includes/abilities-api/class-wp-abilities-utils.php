@@ -122,7 +122,6 @@ final class WP_Abilities_Utils {
 
 	/**
 	 * Formats a date in the site's timezone, for the output of an ability.
-
 	 *
 	 * @since 7.3.0
 	 *
