@@ -927,7 +927,7 @@ final class WP_Abilities_Terms {
 			$args['description'] = wp_slash( $data['description'] );
 		}
 		if ( array_key_exists( 'parent', $data ) ) {
-			$args['parent'] = max( 0, $this->parse_filter_int( $data['parent'], 0 ) ?? 0 );
+			$args['parent'] = absint( $data['parent'] );
 		}
 
 		return $args;
