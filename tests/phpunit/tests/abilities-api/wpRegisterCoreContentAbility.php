@@ -1378,41 +1378,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
-	 * Requesting only the raw content primes the post meta cache for the whole page.
-	 *
-	 * Inserting the hooked blocks reads the post meta that lists the ignored hooked blocks,
-	 * so without priming, each returned post runs its own meta query.
-	 *
-	 * @ticket 66847
-	 * @since 7.3.0
-	 */
-	public function test_raw_content_primes_the_post_meta_cache(): void {
-		$this->login_as( 'administrator' );
-		$this->register_abilities();
-
-		$ids = self::factory()->post->create_many( 3, array( 'post_content' => self::ANCHOR_BLOCK_CONTENT ) );
-
-		$postmeta_queries = $this->count_queries(
-			'postmeta',
-			static function () use ( $ids ) {
-				return wp_get_ability( 'core/content-query' )->execute(
-					array(
-						'where'  => array(
-							'type' => 'post',
-							'ids'  => $ids,
-						),
-						'fields' => array( 'id', 'content.raw' ),
-					)
-				);
-			},
-			$result
-		);
-
-		$this->assertCount( 3, $result['items'], 'Precondition: the query should return the seeded posts.' );
-		$this->assertSame( 1, $postmeta_queries, 'Raw content requests should prime post meta with a single batched query, not one per returned post.' );
-	}
-
-	/**
 	 * Returns `where` values whose IDs or slugs match no post of the post type: a missing ID
 	 * and a slug that no post has.
 	 *
@@ -5290,8 +5255,8 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
-	 * Returns the field paths that request a rendered excerpt or content, either directly or
-	 * through the whole object.
+	 * Returns the field paths that request a rendered excerpt or content, or the raw content,
+	 * either directly or through the whole object.
 	 *
 	 * @return array<string, array{field: string}> Post meta priming test cases.
 	 */
@@ -5299,6 +5264,9 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 		return array(
 			'content.rendered' => array(
 				'field' => 'content.rendered',
+			),
+			'content.raw'      => array(
+				'field' => 'content.raw',
 			),
 			'excerpt.rendered' => array(
 				'field' => 'excerpt.rendered',
@@ -5313,13 +5281,15 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
-	 * Requesting rendered fields primes the post meta cache for the whole page.
+	 * Requesting rendered fields or the raw content primes the post meta cache for the page.
 	 *
-	 * The rendered filter chains may read post meta, so priming avoids one lazy meta
-	 * query per returned row. Requesting the whole excerpt or content counts as requesting
-	 * its rendered value.
+	 * The rendered filter chains may read post meta, and the raw content reads the post meta
+	 * that lists the ignored hooked blocks, so priming avoids one lazy meta query per
+	 * returned row. Requesting the whole excerpt or content counts as requesting its
+	 * rendered value.
 	 *
 	 * @ticket 66268
+	 * @ticket 66847
 	 * @dataProvider data_fields_that_prime_post_meta
 	 * @since 7.2.0
 	 *
@@ -5350,10 +5320,10 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 		$this->assertCount( 3, $result['items'], 'Precondition: the query should return the seeded posts.' );
 
 		/*
-		 * The rendered filter chains can read post meta per post. Without priming, each
-		 * row lazily primes its own meta, which is one query per returned post.
+		 * The rendered filter chains and the raw content can read post meta per post. Without
+		 * priming, each row lazily primes its own meta, which is one query per returned post.
 		 */
-		$this->assertSame( 1, $postmeta_queries, 'Rendered field requests should prime post meta with a single batched query, not one per returned post.' );
+		$this->assertSame( 1, $postmeta_queries, 'The field request should prime post meta with a single batched query, not one per returned post.' );
 	}
 
 	/**
