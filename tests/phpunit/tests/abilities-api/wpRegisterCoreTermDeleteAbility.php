@@ -285,8 +285,8 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * Deleting a term takes the capability to delete it; everyone else is refused by both
-	 * callbacks and nothing is stored.
+	 * Deleting a term takes the capability to delete it; everyone else is refused and nothing
+	 * is stored.
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_delete_by_role
@@ -298,7 +298,8 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	public function test_delete_by_role( string $role, string $term, bool $allowed ): void {
 		$this->login_as( $role );
 
-		$execute = $this->get_ability_callbacks()['execute_callback'];
+		$this->register_abilities();
+
 		$term_id = self::$term_ids[ $term ];
 		$input   = $this->delete_input( $term_id );
 
@@ -308,10 +309,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 		}
 
 		$this->assert_refused( $this->run_rejected( $input, 'Ability' ), 'Ability' );
-
-		$result = $this->call_rejected( $execute, $input, 'Execute callback' );
-
-		$this->assert_error( $result, 'term_cannot_delete', 403, 'Sorry, you are not allowed to delete this term.', 'Execute callback' );
 	}
 
 	/**
@@ -367,8 +364,7 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * Deleting one term can be revoked from a user who may otherwise delete every term, and both
-	 * callbacks follow it.
+	 * Deleting one term can be revoked from a user who may otherwise delete every term.
 	 *
 	 * @ticket 66743
 	 */
@@ -376,12 +372,9 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 		$this->filter_term_capability( 'delete_term', self::$term_ids['empty'], false );
 
 		$this->login_as( 'administrator' );
+		$this->register_abilities();
 
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-		$input   = $this->delete_input( self::$term_ids['empty'] );
-
-		$this->assert_refused( $this->run_rejected( $input, 'Ability' ), 'Ability' );
-		$this->assert_error( $this->call_rejected( $execute, $input, 'Execute callback' ), 'term_cannot_delete', 403, 'Sorry, you are not allowed to delete this term.', 'Execute callback' );
+		$this->assert_refused( $this->run_rejected( $this->delete_input( self::$term_ids['empty'] ), 'Ability' ), 'Ability' );
 
 		$this->assert_deleted( $this->run_ability( $this->delete_input( self::$term_ids['roadmap'] ) ), self::$term_ids['roadmap'], 'Other term' );
 	}
@@ -519,13 +512,10 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 		$term_id = $this->name_term_in_a_default_option( $kind );
 
 		$this->login_as( 'editor' );
-
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-		$input   = $this->delete_input( $term_id );
+		$this->register_abilities();
 
 		$this->assertTrue( current_user_can( get_taxonomy( get_term( $term_id )->taxonomy )->cap->delete_terms ), "{$kind}: precondition: the user should be able to delete terms of the taxonomy." );
-		$this->assert_refused( $this->run_rejected( $input, "{$kind}: ability" ), "{$kind}: ability" );
-		$this->assert_error( $this->call_rejected( $execute, $input, "{$kind}: execute callback" ), 'term_cannot_delete', 403, 'Sorry, you are not allowed to delete this term.', "{$kind}: execute callback" );
+		$this->assert_refused( $this->run_rejected( $this->delete_input( $term_id ), "{$kind}: ability" ), "{$kind}: ability" );
 	}
 
 	/**
@@ -559,12 +549,9 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 		$this->filter_term_capability( 'delete_term', self::$term_ids['uncategorized'], true );
 
 		$this->login_as( 'subscriber' );
+		$this->register_abilities();
 
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-		$input   = $this->delete_input( self::$term_ids['uncategorized'] );
-
-		$this->assert_refused( $this->run_rejected( $input, 'Ability' ), 'Ability' );
-		$this->assert_error( $this->call_rejected( $execute, $input, 'Execute callback' ), 'term_cannot_delete', 403, 'Sorry, you are not allowed to delete this term.', 'Execute callback' );
+		$this->assert_refused( $this->run_rejected( $this->delete_input( self::$term_ids['uncategorized'] ), 'Ability' ), 'Ability' );
 	}
 
 	/**
@@ -669,43 +656,19 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * The term and the capability are checked before `permanent`: a term that is not found,
-	 * or one the caller cannot delete, gives its own error for a delete that is not permanent.
+	 * The term is checked before `permanent`: a term that is not found gives the not found
+	 * error for a delete that is not permanent.
 	 *
 	 * @ticket 66743
-	 * @dataProvider data_errors_before_permanent
-	 *
-	 * @param bool   $exists Whether the term to delete exists.
-	 * @param string $code   The expected error code.
 	 */
-	public function test_checks_the_term_before_permanent( bool $exists, string $code ): void {
-		$term_id            = $exists ? self::$term_ids['empty'] : self::MISSING_ID;
-		$input              = $this->delete_input( $term_id, 'category' );
+	public function test_checks_the_term_before_permanent(): void {
+		$input              = $this->delete_input( self::MISSING_ID, 'category' );
 		$input['permanent'] = false;
 
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 		$this->open_permission_gate();
 
-		if ( $exists ) {
-			$this->filter_term_capability( 'delete_term', $term_id, false );
-		}
-
-		$result = $this->run_rejected( $input, $code );
-
-		$this->assertWPError( $result, "{$code}: the call should fail." );
-		$this->assertSame( $code, $result->get_error_code(), "{$code}: the error of the earlier check should be returned." );
-	}
-
-	/**
-	 * Returns the errors that come before the `permanent` check.
-	 *
-	 * @return array<string, array{0: bool, 1: string}> Whether the term exists, and the error code.
-	 */
-	public static function data_errors_before_permanent(): array {
-		return array(
-			'term not found'     => array( false, 'term_not_found' ),
-			'term not deletable' => array( true, 'term_cannot_delete' ),
-		);
+		$this->assert_term_not_found( $this->run_rejected( $input, 'Not permanent' ), 'Not permanent' );
 	}
 }

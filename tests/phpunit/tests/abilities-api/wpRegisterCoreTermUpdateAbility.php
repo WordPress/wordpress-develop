@@ -282,8 +282,8 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * Editing a term takes the capability to edit it; everyone else is refused by both callbacks
-	 * and nothing is stored.
+	 * Editing a term takes the capability to edit it; everyone else is refused and nothing is
+	 * stored.
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_update_by_role
@@ -295,7 +295,8 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	public function test_update_by_role( string $role, string $term, bool $allowed ): void {
 		$this->login_as( $role );
 
-		$execute = $this->get_ability_callbacks()['execute_callback'];
+		$this->register_abilities();
+
 		$term_id = self::$term_ids[ $term ];
 		$input   = $this->update_input( $term_id, array( 'description' => "Edited by {$role}" ) );
 
@@ -308,10 +309,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 		}
 
 		$this->assert_refused( $this->run_rejected( $input, 'Ability' ), 'Ability' );
-
-		$result = $this->call_rejected( $execute, $input, 'Execute callback' );
-
-		$this->assert_error( $result, 'term_cannot_edit', 403, 'Sorry, you are not allowed to edit this term.', 'Execute callback' );
 	}
 
 	/**
@@ -372,8 +369,7 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * Editing one term can be revoked from a user who may otherwise edit every term, and both
-	 * callbacks follow it.
+	 * Editing one term can be revoked from a user who may otherwise edit every term.
 	 *
 	 * @ticket 66743
 	 */
@@ -381,12 +377,11 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 		$this->filter_term_capability( 'edit_term', self::$term_ids['news'], false );
 
 		$this->login_as( 'administrator' );
+		$this->register_abilities();
 
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-		$input   = $this->update_input( self::$term_ids['news'], array( 'description' => 'Revoked' ) );
+		$input = $this->update_input( self::$term_ids['news'], array( 'description' => 'Revoked' ) );
 
 		$this->assert_refused( $this->run_rejected( $input, 'Ability' ), 'Ability' );
-		$this->assert_error( $this->call_rejected( $execute, $input, 'Execute callback' ), 'term_cannot_edit', 403, 'Sorry, you are not allowed to edit this term.', 'Execute callback' );
 
 		$this->assertIsArray( $this->run_ability( $this->update_input( self::$term_ids['empty'], array( 'description' => 'Still allowed' ) ) ), 'Another term should still be updated.' );
 	}
@@ -449,11 +444,9 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 		}
 
 		$this->login_as( 'author' );
+		$this->register_abilities();
 
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-		$result  = $this->call_rejected( $execute, $this->update_input( self::$term_ids['news'], $data ), 'Author' );
-
-		$this->assert_error( $result, 'term_cannot_edit', 403, 'Sorry, you are not allowed to edit this term.', 'Author' );
+		$this->assert_refused( $this->run_rejected( $this->update_input( self::$term_ids['news'], $data ), 'Author' ), 'Author' );
 	}
 
 	/**

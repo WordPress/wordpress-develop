@@ -266,8 +266,8 @@ final class WP_Abilities_Terms {
 	 * Permission callback for the `core/term-create` ability.
 	 *
 	 * Requires a logged-in user, a `data.taxonomy` that is exposed to abilities, and the
-	 * capability to create terms in it. {@see self::execute_term_create()} checks the
-	 * capability again and makes every other decision.
+	 * capability to create terms in it. {@see self::execute_term_create()} makes every
+	 * other decision.
 	 *
 	 * @since 7.3.0
 	 *
@@ -296,7 +296,7 @@ final class WP_Abilities_Terms {
 	 *
 	 * Requires a logged-in user, a `where.taxonomy` that is exposed to abilities, a valid
 	 * `where.id`, and the capability to edit or delete the term it names. The execute
-	 * callbacks check the capability again and make every other decision.
+	 * callbacks make every other decision.
 	 *
 	 * When `where` names no term of that taxonomy, the callback returns the not found error to
 	 * callers who can edit terms of the taxonomy or, on delete, delete them. Every other caller
@@ -739,8 +739,9 @@ final class WP_Abilities_Terms {
 	/**
 	 * Executes the `core/term-create` ability.
 	 *
-	 * The taxonomy and the capability to create terms in it are checked first, then every
-	 * attribute rule, and only then is the term saved, so a rejected call writes nothing.
+	 * The taxonomy is checked first, then every attribute rule, and only then is the term
+	 * saved, so a rejected call writes nothing. The capability is checked by
+	 * {@see self::check_create_permission()}.
 	 *
 	 * @since 7.3.0
 	 *
@@ -752,15 +753,6 @@ final class WP_Abilities_Terms {
 		$taxonomy_object = $this->get_exposed_taxonomy( $data['taxonomy'] ?? null );
 		if ( ! $taxonomy_object ) {
 			return $this->taxonomy_not_found_error( 'term_taxonomy_not_found' );
-		}
-
-		// Checked again after the permission callback, whose result a filter can change.
-		if ( ! $this->can_create_terms( $taxonomy_object ) ) {
-			return new WP_Error(
-				'term_cannot_create',
-				__( 'Sorry, you are not allowed to create terms in this taxonomy.' ),
-				array( 'status' => 403 )
-			);
 		}
 
 		$error = $this->check_attributes( $data, $taxonomy_object, null );
@@ -780,8 +772,9 @@ final class WP_Abilities_Terms {
 	/**
 	 * Executes the `core/term-update` ability.
 	 *
-	 * The term is looked up first, then the capability to edit it is checked, then every
-	 * attribute rule, and only then is the term saved, so a rejected call writes nothing.
+	 * The term is looked up first, then every attribute rule is checked, and only then is
+	 * the term saved, so a rejected call writes nothing. The capability is checked by
+	 * {@see self::check_term_permission()}.
 	 *
 	 * @since 7.3.0
 	 *
@@ -797,15 +790,6 @@ final class WP_Abilities_Terms {
 
 		$term_id = $term->term_id;
 
-		// Checked again after the permission callback, whose result a filter can change.
-		if ( ! current_user_can( 'edit_term', $term_id ) ) {
-			return new WP_Error(
-				'term_cannot_edit',
-				__( 'Sorry, you are not allowed to edit this term.' ),
-				array( 'status' => 403 )
-			);
-		}
-
 		$data  = $this->get_raw_member( $input, 'data' ) ?? array();
 		$error = $this->check_attributes( $data, $taxonomy_object, $term_id );
 		if ( $error ) {
@@ -820,8 +804,8 @@ final class WP_Abilities_Terms {
 	/**
 	 * Executes the `core/term-delete` ability.
 	 *
-	 * The term is looked up first, then the capability to delete it is checked. The outcome
-	 * is confirmed against the stored term afterwards.
+	 * The term is looked up first, and the outcome is confirmed against the stored term
+	 * afterwards. The capability is checked by {@see self::check_term_permission()}.
 	 *
 	 * `permanent` has to be true, since terms have no Trash and the delete cannot be undone.
 	 * False is refused.
@@ -840,15 +824,6 @@ final class WP_Abilities_Terms {
 		}
 
 		$term_id = $term->term_id;
-
-		// Checked again after the permission callback, whose result a filter can change.
-		if ( ! $this->can_delete_term( $term_id, $taxonomy_object ) ) {
-			return new WP_Error(
-				'term_cannot_delete',
-				__( 'Sorry, you are not allowed to delete this term.' ),
-				array( 'status' => 403 )
-			);
-		}
 
 		// The caller states that the delete is final, as terms cannot be trashed.
 		if ( empty( $input['permanent'] ) ) {

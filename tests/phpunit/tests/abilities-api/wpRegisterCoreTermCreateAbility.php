@@ -226,7 +226,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 
 	/**
 	 * Creating a category takes the capability to edit categories, creating a tag the capability
-	 * to assign tags; everyone else is refused by both callbacks and nothing is stored.
+	 * to assign tags; everyone else is refused and nothing is stored.
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_create_by_role
@@ -238,8 +238,9 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	public function test_create_by_role( string $role, string $taxonomy, bool $allowed ): void {
 		$this->login_as( $role );
 
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-		$input   = $this->create_input( $taxonomy, array( 'name' => "Made by {$role}" ) );
+		$this->register_abilities();
+
+		$input = $this->create_input( $taxonomy, array( 'name' => "Made by {$role}" ) );
 
 		if ( $allowed ) {
 			$result = $this->run_ability( $input );
@@ -251,10 +252,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 		}
 
 		$this->assert_refused( $this->run_rejected( $input, 'Ability' ), 'Ability' );
-
-		$result = $this->call_rejected( $execute, $input, 'Execute callback' );
-
-		$this->assert_error( $result, 'term_cannot_create', 403, 'Sorry, you are not allowed to create terms in this taxonomy.', 'Execute callback' );
 	}
 
 	/**
@@ -410,11 +407,9 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 */
 	public function test_capability_is_checked_before_the_attributes( array $data ): void {
 		$this->login_as( 'subscriber' );
+		$this->register_abilities();
 
-		$execute = $this->get_ability_callbacks()['execute_callback'];
-		$result  = $this->call_rejected( $execute, $this->create_input( 'post_tag', $data ), 'Subscriber' );
-
-		$this->assert_error( $result, 'term_cannot_create', 403, 'Sorry, you are not allowed to create terms in this taxonomy.', 'Subscriber' );
+		$this->assert_refused( $this->run_rejected( $this->create_input( 'post_tag', $data ), 'Subscriber' ), 'Subscriber' );
 	}
 
 	/**
