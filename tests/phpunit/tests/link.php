@@ -82,6 +82,45 @@ class Tests_Link extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 66348
+	 *
+	 * @covers ::wp_get_shortlink
+	 */
+	public function test_wp_get_shortlink_with_query_context() {
+		$post_id = self::factory()->post->create();
+
+		$permalink = get_permalink( $post_id );
+		$this->assertIsString( $permalink );
+		$this->go_to( $permalink );
+
+		$this->assertSame( home_url( '?p=' . $post_id ), wp_get_shortlink( 0, 'query' ) );
+	}
+
+	/**
+	 * @ticket 66348
+	 *
+	 * @covers ::wp_get_shortlink
+	 *
+	 * @global WP_Query $wp_query WordPress Query object.
+	 */
+	public function test_wp_get_shortlink_with_query_context_and_non_post_queried_object() {
+		$post_id = self::factory()->post->create();
+
+		$permalink = get_permalink( $post_id );
+		$this->assertIsString( $permalink );
+		$this->go_to( $permalink );
+
+		// Declared after go_to(), which unsets and replaces the global, breaking any earlier reference to it.
+		global $wp_query;
+
+		// A singular query whose queried object is not a post, with an ID that does not resolve to one.
+		$wp_query->queried_object    = (object) array( 'ID' => PHP_INT_MAX ); // @phpstan-ignore assign.propertyType (Intentionally supplying a custom object type.)
+		$wp_query->queried_object_id = PHP_INT_MAX;
+
+		$this->assertSame( '', wp_get_shortlink( 0, 'query' ) );
+	}
+
+	/**
 	 * @ticket 30910
 	 */
 	public function test_get_permalink_should_not_reveal_post_name_for_post_with_post_status_future() {
