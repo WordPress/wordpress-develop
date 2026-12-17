@@ -709,17 +709,18 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
-	 * A null value resets each setting that a new site gets a value for to that value.
+	 * A null value deletes the stored value of each setting that a new site gets a value for,
+	 * and the response has that value as the default.
 	 *
 	 * @ticket 66901
 	 *
-	 * @dataProvider data_update_item_with_null_resets_to_the_default
+	 * @dataProvider data_update_item_with_null_responds_with_the_default
 	 *
 	 * @param non-falsy-string $setting  The name of the setting, which is also the name of its option.
 	 * @param mixed            $value    A value other than the default.
 	 * @param mixed            $expected The default.
 	 */
-	public function test_update_item_with_null_resets_to_the_default( string $setting, $value, $expected ) {
+	public function test_update_item_with_null_responds_with_the_default( string $setting, $value, $expected ) {
 		update_option( $setting, $value );
 
 		wp_set_current_user( self::$administrator );
@@ -730,7 +731,7 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 
 		$this->assertSame( 200, $response->get_status(), 'The update should succeed.' );
 		$this->assertSame( $expected, $data[ $setting ], 'The response should have the default.' );
-		$this->assertSame( $expected, get_option( $setting ), 'The setting should read as the default.' );
+		$this->assertNull( get_option( $setting, null ), 'The stored value should be deleted.' );
 	}
 
 	/**
@@ -738,7 +739,7 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 	 *
 	 * @return array<non-falsy-string, array{ 0: non-falsy-string, 1: mixed, 2: mixed }>
 	 */
-	public static function data_update_item_with_null_resets_to_the_default(): array {
+	public static function data_update_item_with_null_responds_with_the_default(): array {
 		return array(
 			'date_format'            => array( 'date_format', 'Y-m-d', 'F j, Y' ),
 			'time_format'            => array( 'time_format', 'H:i', 'g:i a' ),
