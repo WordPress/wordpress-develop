@@ -2215,17 +2215,17 @@ final class WP_Abilities_Content {
 
 		$taxonomies = $this->get_exposed_taxonomies();
 		if ( ! empty( $taxonomies ) ) {
+			// Without `additionalProperties`, since a taxonomy exposed after the abilities are registered is returned too.
 			$properties['terms'] = array(
-				'type'                 => 'object',
-				'additionalProperties' => false,
-				'properties'           => array_fill_keys(
+				'type'        => 'object',
+				'properties'  => array_fill_keys(
 					$taxonomies,
 					array(
 						'type'  => 'array',
 						'items' => array( 'type' => 'integer' ),
 					)
 				),
-				'description'          => __( 'The IDs of the post\'s terms, keyed by taxonomy, as `core/terms-query` returns them. Holds each taxonomy exposed to abilities that the post type uses, with an empty list when the post has no terms in it. Present when the post type uses such a taxonomy.' ),
+				'description' => __( 'The IDs of the post\'s terms, keyed by taxonomy, as `core/terms-query` returns them. Holds each taxonomy exposed to abilities that the post type uses, with an empty list when the post has no terms in it. Present when the post type uses such a taxonomy.' ),
 			);
 			foreach ( $taxonomies as $taxonomy ) {
 				/* translators: %s: Taxonomy name, such as "post_tag". */

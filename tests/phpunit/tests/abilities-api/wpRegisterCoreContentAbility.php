@@ -661,7 +661,11 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 		foreach ( $object_types as $name => $types ) {
 			$object = $post_schema['properties'][ $name ];
 
-			$this->assertFalse( $object['additionalProperties'], sprintf( 'The %s object should not allow unknown keys.', $name ) );
+			if ( 'terms' === $name ) {
+				$this->assertArrayNotHasKey( 'additionalProperties', $object, 'The terms object should allow a taxonomy exposed after the abilities are registered.' );
+			} else {
+				$this->assertFalse( $object['additionalProperties'], sprintf( 'The %s object should not allow unknown keys.', $name ) );
+			}
 			$this->assertArrayNotHasKey( 'required', $object, sprintf( 'The %s object should not require any key.', $name ) );
 			$this->assertSame( $types, wp_list_pluck( $object['properties'], 'type' ), sprintf( 'The %s object should describe each key with its type, in order.', $name ) );
 		}
@@ -6986,6 +6990,34 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 			$items[ $untagged ],
 			'A taxonomy without terms should hold an empty list.'
 		);
+	}
+
+	/**
+	 * A taxonomy exposed after the abilities are registered is returned in `terms` too.
+	 *
+	 * @ticket 66904
+	 */
+	public function test_terms_hold_a_taxonomy_exposed_after_the_abilities_are_registered(): void {
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		register_taxonomy( 'cw_late', 'post', array( 'show_in_abilities' => true ) );
+		$term_id = self::factory()->term->create( array( 'taxonomy' => 'cw_late' ) );
+		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		wp_set_object_terms( $post_id, array( $term_id ), 'cw_late' );
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'ids'  => array( $post_id ),
+				),
+				'fields' => array( 'terms' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+		$this->assertSame( array( $term_id ), $result['items'][0]['terms']['cw_late'] ?? null, 'The terms of the late taxonomy should be returned.' );
 	}
 
 	/**
