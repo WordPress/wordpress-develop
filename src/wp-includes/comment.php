@@ -1373,7 +1373,16 @@ function wp_get_comment_fields_max_lengths() {
 }
 
 /**
- * Encodes four-byte UTF-8 characters as HTML character references in utf8 and utf8mb3 comment columns.
+ * Prepares comment fields for storage in utf8 and utf8mb3 columns.
+ *
+ * These columns cannot store four-byte UTF-8 characters. This function
+ * replaces each one with a numeric character reference regardless of
+ * where it occurs in the HTML.
+ *
+ * HTML parsers decode these references in ordinary text and attribute values.
+ * The references remain literal where HTML provides no equivalent escape,
+ * including in tag names, attribute names, HTML comments, and the contents
+ * of SCRIPT and STYLE elements.
  *
  * @since 7.2.1
  * @access private
