@@ -200,23 +200,81 @@ abstract class WP_Abilities_Media_Item_UnitTestCase extends WP_Abilities_Media_U
 	}
 
 	/**
-	 * The permission callback passes when the ID names no attachment, so that the call
-	 * answers that nothing was found, and nothing changes.
+	 * For an ID that names no attachment, the permission callback returns the not-found error
+	 * to an administrator, the call is refused, and nothing changes.
 	 *
 	 * @ticket 66719
+	 * @ticket 67066
 	 * @dataProvider data_ids_that_name_no_attachment
 	 *
 	 * @param string $post The post, as a fixture name.
 	 */
 	public function test_id_that_names_no_attachment_is_not_found( string $post ): void {
-		$this->login_as( 'subscriber' );
-		$this->register_abilities();
+		$this->login_as( 'administrator' );
+		$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
 
-		$input  = $this->build_input( array( 'id' => self::$post_ids[ $post ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ) );
-		$before = $this->snapshot();
+		$permission = $this->get_permission_callback();
+		$input      = $this->build_input( array( 'id' => self::$post_ids[ $post ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ) );
+		$before     = $this->snapshot();
 
-		$this->assertTrue( wp_get_ability( static::ABILITY )->check_permissions( $input ), 'The gate should pass.' );
-		$this->assert_not_found( $this->run_ability( $input ), 'A call for something that is not an attachment' );
+		$this->assert_not_found( call_user_func( $permission, $input ), 'The permission callback for something that is not an attachment' );
+		$this->assert_refused( $this->run_ability( $input ), 'A call for something that is not an attachment' );
+		$this->assertSame( $before, $this->snapshot(), 'Nothing should change.' );
+	}
+
+	/**
+	 * Returns callers who name a post that is not an attachment, or an ID that no post has.
+	 *
+	 * A caller who can delete posts but not edit them gets the not-found error on delete only.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string|null, 3: bool}> The caller,
+	 *         as a fixture name, the post as a fixture name or `missing`, a capability to grant
+	 *         the caller or null, and whether the permission callback returns the not-found error.
+	 */
+	public static function data_callers_naming_no_attachment(): array {
+		return array(
+			'subscriber, missing'                      => array( 'subscriber', 'missing', null, false ),
+			'subscriber, post'                         => array( 'subscriber', 'post', null, false ),
+			'read and upload, missing'                 => array( 'uploader', 'missing', null, false ),
+			'subscriber who can delete posts, missing' => array( 'subscriber', 'missing', 'delete_posts', 'core/media-delete' === static::ABILITY ),
+			'subscriber who can edit posts, missing'   => array( 'subscriber', 'missing', 'edit_posts', true ),
+			'contributor, missing'                     => array( 'contributor', 'missing', null, true ),
+			'contributor, page'                        => array( 'contributor', 'page', null, true ),
+			'editor, revision'                         => array( 'editor', 'revision', null, true ),
+		);
+	}
+
+	/**
+	 * For an ID that names no attachment, the permission callback returns the not-found error
+	 * to a caller who can edit attachments or, on delete, delete them, and false to every other
+	 * caller, as for an attachment they cannot change. The call is refused either way.
+	 *
+	 * @ticket 67066
+	 * @dataProvider data_callers_naming_no_attachment
+	 *
+	 * @param string      $caller    The caller, as a fixture name.
+	 * @param string      $post      The post, as a fixture name, or `missing` for an ID that no post has.
+	 * @param string|null $cap       A capability to grant the caller, or null.
+	 * @param bool        $not_found Whether the permission callback returns the not-found error.
+	 */
+	public function test_permission_callback_returns_the_not_found_error_only_to_callers_who_can_change_media( string $caller, string $post, ?string $cap, bool $not_found ): void {
+		$this->login_as( $caller );
+		if ( null !== $cap ) {
+			wp_get_current_user()->add_cap( $cap );
+		}
+
+		$input      = $this->build_input( array( 'id' => self::$post_ids[ $post ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ) );
+		$permission = $this->get_permission_callback();
+		$before     = $this->snapshot();
+
+		if ( $not_found ) {
+			$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
+			$this->assert_not_found( call_user_func( $permission, $input ), 'The permission callback for something that is not an attachment' );
+		} else {
+			$this->assertFalse( call_user_func( $permission, $input ), 'The permission callback should return false, as for an attachment the caller cannot change.' );
+		}
+
+		$this->assert_refused( $this->run_ability( $input ), 'A call for something that is not an attachment' );
 		$this->assertSame( $before, $this->snapshot(), 'Nothing should change.' );
 	}
 

@@ -344,9 +344,10 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An update of an ID that names no attachment is not found.
+	 * An update of an ID that names no attachment is refused with the not-found error.
 	 *
 	 * @ticket 66719
+	 * @ticket 67066
 	 */
 	public function test_update_of_a_missing_attachment_is_not_found(): void {
 		wp_set_current_user( self::$user_ids['editor'] );
@@ -360,7 +361,7 @@ class Tests_REST_API_WpRestAbilitiesMediaController extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assert_error_response( $response, 404, 'media_not_found', 'An update of a missing attachment' );
+		$this->assert_error_response( $response, 403, 'media_not_found', 'An update of a missing attachment' );
 	}
 
 	/**

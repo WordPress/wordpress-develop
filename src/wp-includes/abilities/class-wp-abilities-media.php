@@ -201,7 +201,7 @@ final class WP_Abilities_Media {
 				'execute_callback'    => function ( $input = array() ) {
 					return $this->execute_media_update( rest_sanitize_object( $input ) );
 				},
-				'permission_callback' => function ( $input = array() ): bool {
+				'permission_callback' => function ( $input = array() ) {
 					return $this->check_item_permission( $input, 'edit_post' );
 				},
 				'meta'                => array(
@@ -248,7 +248,7 @@ final class WP_Abilities_Media {
 				'execute_callback'    => function ( $input = array() ) {
 					return $this->execute_media_delete( rest_sanitize_object( $input ) );
 				},
-				'permission_callback' => function ( $input = array() ): bool {
+				'permission_callback' => function ( $input = array() ) {
 					return $this->check_item_permission( $input, 'delete_post' );
 				},
 				'meta'                => array(
@@ -287,16 +287,17 @@ final class WP_Abilities_Media {
 	 *
 	 * - When it names an attachment, the given capability on it is required and, on update,
 	 *   the capabilities that the sent attributes need, see {@see self::can_set_attributes()}.
-	 * - When it names nothing or another kind of post, the call is let through, so that the
-	 *   execute callback can report it as not found.
+	 * - When it names nothing or another kind of post, the not found error is returned to
+	 *   callers who can edit attachments or, on delete, delete them. Every other caller gets
+	 *   false, as for an attachment they cannot change.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed  $input      The ability input.
 	 * @param string $capability The capability required on the attachment: `edit_post` or `delete_post`.
-	 * @return bool True if the request may proceed, false otherwise.
+	 * @return bool|WP_Error True if the request may proceed, false or the not found error otherwise.
 	 */
-	private function check_item_permission( $input, string $capability ): bool {
+	private function check_item_permission( $input, string $capability ) {
 		if ( ! $this->can_use_media() ) {
 			return false;
 		}
@@ -314,7 +315,10 @@ final class WP_Abilities_Media {
 		$id   = rest_sanitize_value_from_schema( $where['id'], $id_schema );
 		$post = is_int( $id ) ? get_post( $id ) : null;
 		if ( ! $post instanceof WP_Post || 'attachment' !== $post->post_type ) {
-			return true;
+			$can_change_media = $this->current_user_can_for_attachments( 'edit_posts' )
+				|| ( 'delete_post' === $capability && $this->current_user_can_for_attachments( 'delete_posts' ) );
+
+			return $can_change_media ? $this->not_found_error() : false;
 		}
 
 		// Only an update sends attributes.
