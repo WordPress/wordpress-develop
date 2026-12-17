@@ -11064,8 +11064,11 @@ mockedApiResponse.Schema = {
                         },
                         "status": {
                             "default": "all",
-                            "description": "Limit result set to comments assigned a specific status. Requires authorization.",
-                            "type": "string",
+                            "description": "Limit result set to comments assigned one or more statuses. Requires authorization.",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
                             "required": false
                         }
                     }
@@ -11125,12 +11128,14 @@ mockedApiResponse.Schema = {
                             "default": 0,
                             "description": "The ID for the parent of the comment.",
                             "type": "integer",
+                            "minimum": 0,
                             "required": false
                         },
                         "post": {
                             "default": 0,
                             "description": "The ID of the associated post object.",
                             "type": "integer",
+                            "minimum": 0,
                             "required": false
                         },
                         "status": {
@@ -11254,11 +11259,13 @@ mockedApiResponse.Schema = {
                         "parent": {
                             "description": "The ID for the parent of the comment.",
                             "type": "integer",
+                            "minimum": 0,
                             "required": false
                         },
                         "post": {
                             "description": "The ID of the associated post object.",
                             "type": "integer",
+                            "minimum": 0,
                             "required": false
                         },
                         "status": {
@@ -11293,6 +11300,91 @@ mockedApiResponse.Schema = {
                         "password": {
                             "description": "The password for the parent post of the comment (if the post is password protected).",
                             "type": "string",
+                            "required": false
+                        }
+                    }
+                }
+            ]
+        },
+        "/wp/v2/notes/(?P<parent>[\\d]+)/reactions": {
+            "namespace": "wp/v2",
+            "methods": [
+                "GET"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": {
+                        "parent": {
+                            "description": "The ID of the note.",
+                            "type": "integer",
+                            "required": false
+                        }
+                    }
+                }
+            ]
+        },
+        "/wp/v2/notes/(?P<parent>[\\d]+)/reactions/(?P<key>[\\da-f]+)": {
+            "namespace": "wp/v2",
+            "methods": [
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "POST",
+                        "PUT",
+                        "PATCH"
+                    ],
+                    "args": {
+                        "parent": {
+                            "description": "The ID of the note.",
+                            "type": "integer",
+                            "required": false
+                        },
+                        "key": {
+                            "description": "The hex key of the reaction emoji.",
+                            "type": "string",
+                            "enum": [
+                                "1f44d",
+                                "2795",
+                                "2764",
+                                "1f389",
+                                "1f604",
+                                "1f440",
+                                "1f680"
+                            ],
+                            "required": false
+                        }
+                    }
+                },
+                {
+                    "methods": [
+                        "DELETE"
+                    ],
+                    "args": {
+                        "parent": {
+                            "description": "The ID of the note.",
+                            "type": "integer",
+                            "required": false
+                        },
+                        "key": {
+                            "description": "The hex key of the reaction emoji.",
+                            "type": "string",
+                            "enum": [
+                                "1f44d",
+                                "2795",
+                                "2764",
+                                "1f389",
+                                "1f604",
+                                "1f440",
+                                "1f680"
+                            ],
                             "required": false
                         }
                     }

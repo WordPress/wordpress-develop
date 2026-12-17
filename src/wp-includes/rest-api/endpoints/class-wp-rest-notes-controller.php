@@ -4,7 +4,7 @@
  *
  * @package WordPress
  * @subpackage REST_API
- * @since 7.2.0
+ * @since 7.3.0
  */
 
 /**
@@ -31,7 +31,7 @@
  * Threads are one level deep, matching the editor UI. A reply to a reply is
  * stored fine but is not nested any further than its top-level ancestor.
  *
- * @since 7.2.0
+ * @since 7.3.0
  *
  * @see WP_REST_Comments_Controller
  */
@@ -40,7 +40,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	/**
 	 * Constructor.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 */
 	public function __construct() {
 		parent::__construct();
@@ -54,7 +54,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	 * Notes live alongside a post and are visible to everyone who can edit that
 	 * post, so the check collapses to `edit_post` for every requested post.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return true|WP_Error True if the request has read access, WP_Error object otherwise.
@@ -92,7 +92,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	/**
 	 * Retrieves a list of note threads.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
@@ -132,7 +132,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	/**
 	 * Retrieves a single note thread.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
@@ -155,7 +155,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	 * note belongs to whoever is editing the post rather than to the site's
 	 * comment moderators.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return true|WP_Error True if the request has read access for the item, WP_Error object otherwise.
@@ -181,7 +181,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	/**
 	 * Creates a note.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
@@ -200,7 +200,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	 * commenting rules apply, so a note is allowed on a draft and on a post
 	 * whose discussion is closed.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return true|WP_Error True if the request has access to create items, WP_Error object otherwise.
@@ -217,7 +217,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	 * Guards the single-note routes so `wp/v2/notes/<id>` cannot be used to read
 	 * or edit an ordinary comment that happens to share the ID space.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param int $id Supplied ID.
 	 * @return WP_Comment|WP_Error Comment object if the ID is a note, WP_Error object otherwise.
@@ -247,7 +247,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	 * travel inside the response, and assembling that link costs a `COUNT` query
 	 * per note, the single most expensive part of rendering a large thread list.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param WP_Comment $comment Comment object.
 	 * @return array<mixed> Links for the given note.
@@ -263,7 +263,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	/**
 	 * Retrieves the note's schema, conforming to JSON Schema.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @return array<mixed> Item schema data.
 	 */
@@ -313,7 +313,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	/**
 	 * Retrieves the query params for the notes collection.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @return array<mixed> Collection parameters.
 	 */
@@ -361,7 +361,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	/**
 	 * Checks that a post exists, supports notes, and is editable by the current user.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param int $post_id Post ID.
 	 * @return true|WP_Error True when notes on the post are readable, WP_Error object otherwise.
@@ -402,7 +402,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	 * Replies for the whole page are fetched in one query, so the cost does not
 	 * grow with the number of threads on the page.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param WP_REST_Response $response Prepared response holding one thread or a page of them.
 	 * @param WP_REST_Request  $request  Full details about the request.
@@ -471,7 +471,7 @@ class WP_REST_Notes_Controller extends WP_REST_Comments_Controller {
 	/**
 	 * Fetches and prepares the replies belonging to a set of threads.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
 	 * @param int[]           $thread_ids Top-level note IDs.
 	 * @param WP_REST_Request $request    Full details about the request.
