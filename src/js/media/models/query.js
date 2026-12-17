@@ -275,8 +275,9 @@ Query = Attachments.extend(/** @lends wp.media.model.Query.prototype */{
 				args[ Query.propmap[ prop ] || prop ] = value;
 			});
 
-			// Fill any other default query args.
-			hasExplicitPerPage = _.has( args, 'posts_per_page' );
+			// Fill any other default query args. A posts_per_page key that is present
+			// but undefined counts as not set, so it still gets the default below.
+			hasExplicitPerPage = ! _.isUndefined( args.posts_per_page );
 			_.defaults( args, Query.defaultArgs );
 
 			// When 'Load more' is enabled and the caller did not request a specific

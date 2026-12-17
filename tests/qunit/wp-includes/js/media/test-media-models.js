@@ -282,6 +282,17 @@
 			'Query should default to 80 per page for "Load more" when no explicit posts_per_page is given' );
 	});
 
+	QUnit.test( 'Query should treat an undefined posts_per_page as not set when infinite scrolling is off', function( assert ) {
+		var query;
+		wp.media.view.settings.infiniteScrolling = 0;
+
+		// A present but undefined perPage key should still get the 'Load more' default.
+		query = wp.media.model.Query.get( { perPage: undefined } );
+
+		assert.strictEqual( query.args.posts_per_page, 80,
+			'An undefined posts_per_page should fall back to 80 per page when infinite scrolling is off' );
+	});
+
 	QUnit.test( 'Query should default posts_per_page to 40 when infinite scrolling is on', function( assert ) {
 		var query;
 		wp.media.view.settings.infiniteScrolling = 1;
