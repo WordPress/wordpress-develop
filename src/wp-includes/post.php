@@ -4505,7 +4505,7 @@ function wp_trash_post_comments( $post = null ) {
 	foreach ( $comments as $comment ) {
 		$statuses[ $comment->comment_ID ] = $comment->comment_approved;
 	}
-	add_post_meta( $post_id, '_wp_trash_meta_comments_status', $statuses );
+	update_post_meta( $post_id, '_wp_trash_meta_comments_status', $statuses );
 
 	// Set status for all comments to post-trashed.
 	$result = $wpdb->update( $wpdb->comments, array( 'comment_approved' => 'post-trashed' ), array( 'comment_post_ID' => $post_id ) );

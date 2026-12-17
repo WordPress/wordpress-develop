@@ -164,4 +164,29 @@ class Tests_Post_WpTrashPost extends WP_UnitTestCase {
 		$this->assertCount( 1, $trash_time, 'Trashed post should have only one _wp_trash_meta_time meta set.' );
 		$this->assertNotSame( '1', $trash_time[0], 'Trashed post should have _wp_trash_meta_time meta set to the time it was trashed.' );
 	}
+
+	/**
+	 * Tests that wp_trash_post() replaces comment statuses left on a post that is not in the Trash.
+	 *
+	 * @ticket 66809
+	 *
+	 * @covers ::wp_trash_post_comments
+	 */
+	public function test_trash_post_should_replace_leftover_comment_statuses() {
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $this->post->ID,
+				'comment_approved' => '1',
+			)
+		);
+		add_post_meta( $this->post->ID, '_wp_trash_meta_comments_status', array( $comment_id => '0' ) );
+
+		wp_trash_post( $this->post->ID );
+
+		$this->assertSame( array( array( $comment_id => '1' ) ), get_post_meta( $this->post->ID, '_wp_trash_meta_comments_status' ), 'Trashed post should have one _wp_trash_meta_comments_status meta set to the current comment statuses.' );
+
+		wp_untrash_post( $this->post->ID );
+
+		$this->assertSame( '1', get_comment( $comment_id )->comment_approved, 'The comment should be approved again.' );
+	}
 }
