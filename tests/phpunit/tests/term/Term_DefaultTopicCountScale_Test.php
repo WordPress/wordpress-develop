@@ -7,7 +7,7 @@
  *
  * @covers ::default_topic_count_scale
  */
-class Tests_Term_DefaultTopicCountScale extends WP_UnitTestCase {
+class Term_DefaultTopicCountScale_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that a count is scaled logarithmically.
