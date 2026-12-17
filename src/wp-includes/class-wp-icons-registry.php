@@ -485,21 +485,28 @@ class WP_Icons_Registry {
 	}
 
 	/**
-	 * Retrieves all registered icons.
+	 * Retrieves registered icons, optionally filtered by search term and collection.
 	 *
 	 * @since 7.0.0
 	 * @since 7.1.0 Search also matches icon labels.
 	 * @since 7.2.0 Search also matches icon keywords.
+	 * @since 7.3.0 Added the `$collection` parameter.
 	 *
-	 * @param string $search Optional. Search term matched against each icon's name,
-	 *                       label, and keywords. Default empty string, which returns
-	 *                       every registered icon.
+	 * @param string      $search     Optional. Search term matched against each icon's name,
+	 *                                label, and keywords. Default empty string, which matches
+	 *                                every icon.
+	 * @param string|null $collection Optional. Collection slug to limit the icons to.
+	 *                                Default null, which returns icons from all collections.
 	 * @return array[] Array of arrays containing the registered icon properties.
 	 */
-	public function get_registered_icons( $search = '' ) {
+	public function get_registered_icons( $search = '', $collection = null ) {
 		$icons = array();
 
 		foreach ( $this->registered_icons as $icon ) {
+			if ( null !== $collection && $icon['collection'] !== $collection ) {
+				continue;
+			}
+
 			if ( ! empty( $search ) && ! $this->icon_matches_search( $icon, $search ) ) {
 				continue;
 			}

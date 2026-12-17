@@ -167,12 +167,9 @@ class WP_REST_Icons_Controller extends WP_REST_Controller {
 
 		$response = array();
 		$search   = $request->get_param( 'search' );
-		$icons    = WP_Icons_Registry::get_instance()->get_registered_icons( $search );
+		$icons    = WP_Icons_Registry::get_instance()->get_registered_icons( $search, $collection );
 
 		foreach ( $icons as $icon ) {
-			if ( null !== $collection && ( ! isset( $icon['collection'] ) || $icon['collection'] !== $collection ) ) {
-				continue;
-			}
 			$icon_collection = isset( $icon['collection'] ) ? $collections_registry->get_registered( $icon['collection'] ) : null;
 			if ( null === $icon_collection || ! $icon_collection['public'] ) {
 				continue;
