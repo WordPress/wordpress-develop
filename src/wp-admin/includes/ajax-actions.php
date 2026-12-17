@@ -3135,6 +3135,9 @@ function wp_ajax_save_attachment() {
 		wp_send_json_error();
 	}
 
+	// wp_update_post() expects slashed data, while get_post() returns unslashed data.
+	$post = wp_slash( $post );
+
 	if ( isset( $changes['parent'] ) ) {
 		$post['post_parent'] = $changes['parent'];
 	}
@@ -3228,6 +3231,9 @@ function wp_ajax_save_attachment_compat() {
 	if ( 'attachment' !== $post['post_type'] ) {
 		wp_send_json_error();
 	}
+
+	// wp_update_post() expects slashed data, while get_post() returns unslashed data.
+	$post = wp_slash( $post );
 
 	/** This filter is documented in wp-admin/includes/media.php */
 	$post = apply_filters( 'attachment_fields_to_save', $post, $attachment_data );
