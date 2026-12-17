@@ -60,7 +60,8 @@ declare( strict_types = 1 );
  *     post_date_gmt?: string,
  *     edit_date?: bool,
  *     post_name?: string,
- *     page_template?: ''
+ *     page_template?: '',
+ *     meta_input?: array<string, string>
  * }
  */
 final class WP_Abilities_Content {
@@ -1221,7 +1222,8 @@ final class WP_Abilities_Content {
 	 * Shared by the create and update abilities. Only the attributes of
 	 * {@see self::get_content_write_properties()} that were sent reach the array, each mapped
 	 * to the post fields it sets, next to the values the server sets: the post type on create,
-	 * the post ID on update. The first rule that fails is returned and nothing is written.
+	 * the post ID on update, and the ignored hooked blocks when an update writes the content.
+	 * The first rule that fails is returned and nothing is written.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1284,6 +1286,21 @@ final class WP_Abilities_Content {
 
 			// A stored page template that no longer exists must not fail an unrelated update.
 			$postarr['page_template'] = '';
+
+			/*
+			 * Content read from `content.raw` holds the blocks hooked to it. Each hooked block
+			 * is listed as ignored, on its anchor block or, for a block hooked as the first or
+			 * last child of the content, in the `_wp_ignored_hooked_blocks` post meta. A hooked
+			 * block kept in the content is then not inserted again when it is rendered, and
+			 * one removed from it stays removed.
+			 */
+			if ( isset( $postarr['post_content'] ) ) {
+				$prepared                = update_ignored_hooked_blocks_postmeta( (object) ( $postarr + array( 'post_type' => $post_type ) ) );
+				$postarr['post_content'] = $prepared->post_content;
+				if ( isset( $prepared->meta_input ) ) {
+					$postarr['meta_input'] = $prepared->meta_input;
+				}
+			}
 		} else {
 			$postarr['post_type'] = $post_type;
 		}

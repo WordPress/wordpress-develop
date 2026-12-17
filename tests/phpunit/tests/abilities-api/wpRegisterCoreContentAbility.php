@@ -1287,6 +1287,82 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
+	 * Saves post content through `core/content-update`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $post_id The post ID.
+	 * @param string $content The content to save.
+	 */
+	private function update_content( int $post_id, string $content ): void {
+		$result = wp_get_ability( 'core/content-update' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'id'   => $post_id,
+				),
+				'data'   => array( 'content' => $content ),
+				'fields' => array( 'id' ),
+			)
+		);
+
+		$this->assertSame( array( 'id' => $post_id ), $result, 'Precondition: the content update should succeed.' );
+	}
+
+	/**
+	 * Raw content saved back unchanged keeps each hooked block once, in the stored, raw, and
+	 * rendered content.
+	 *
+	 * @ticket 66847
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_hooked_block_positions
+	 *
+	 * @param string $anchor_block_type The anchor block type.
+	 * @param string $relative_position The position relative to the anchor block.
+	 * @param string $expected_raw      The expected raw content.
+	 */
+	public function test_raw_content_saved_back_keeps_hooked_blocks_once( string $anchor_block_type, string $relative_position, string $expected_raw ): void {
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+		$post_id = self::factory()->post->create( array( 'post_content' => self::ANCHOR_BLOCK_CONTENT ) );
+		$this->hook_block( $anchor_block_type, $relative_position );
+
+		$this->update_content( $post_id, $this->query_content( $post_id )['raw'] );
+		$content = $this->query_content( $post_id );
+
+		$this->assertSame( $expected_raw, get_post( $post_id )->post_content, 'The stored content should hold the hooked block once.' );
+		$this->assertSame( $expected_raw, $content['raw'], 'The raw content should not insert the hooked block again.' );
+		$this->assertSame( 1, substr_count( $content['rendered'], self::HOOKED_BLOCK_MARKUP ), 'The rendered content should render the hooked block once.' );
+	}
+
+	/**
+	 * A hooked block removed from the raw content stays removed after the content is saved.
+	 *
+	 * @ticket 66847
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_hooked_block_positions
+	 *
+	 * @param string $anchor_block_type The anchor block type.
+	 * @param string $relative_position The position relative to the anchor block.
+	 * @param string $expected_raw      The expected raw content.
+	 */
+	public function test_hooked_block_removed_from_raw_content_stays_removed( string $anchor_block_type, string $relative_position, string $expected_raw ): void {
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+		$post_id = self::factory()->post->create( array( 'post_content' => self::ANCHOR_BLOCK_CONTENT ) );
+		$this->hook_block( $anchor_block_type, $relative_position );
+		$without = str_replace( '<!-- wp:' . self::HOOKED_BLOCK_TYPE . ' /-->', '', $expected_raw );
+
+		$this->update_content( $post_id, $without );
+		$content = $this->query_content( $post_id );
+
+		$this->assertSame( $without, $content['raw'], 'The raw content should not insert the removed hooked block.' );
+		$this->assertStringNotContainsString( self::HOOKED_BLOCK_MARKUP, $content['rendered'], 'The rendered content should not render the removed hooked block.' );
+	}
+
+	/**
 	 * Returns post content of each kind, for posts with no hooked blocks.
 	 *
 	 * @return array<string, array{post_content: string}> The post content.
