@@ -145,7 +145,7 @@ class WP_Block_Type {
 	 * Alternative block styles.
 	 *
 	 * @since 5.5.0
-	 * @var array
+	 * @var array<array<mixed>>
 	 */
 	public $styles = array();
 
@@ -154,7 +154,7 @@ class WP_Block_Type {
 	 *
 	 * @since 5.8.0
 	 * @since 6.5.0 Only accessible through magic getter. null by default.
-	 * @var array[]|null
+	 * @var array<array<mixed>>|null
 	 */
 	private $variations = null;
 
@@ -185,7 +185,7 @@ class WP_Block_Type {
 	 * Supported features.
 	 *
 	 * @since 5.5.0
-	 * @var array|null
+	 * @var array<string, mixed>|null
 	 */
 	public $supports = null;
 
@@ -193,7 +193,7 @@ class WP_Block_Type {
 	 * Structured data for the block preview.
 	 *
 	 * @since 5.5.0
-	 * @var array|null
+	 * @var array<string, mixed>|null
 	 */
 	public $example = null;
 
@@ -206,10 +206,10 @@ class WP_Block_Type {
 	public $render_callback = null;
 
 	/**
-	 * Block type attributes property schemas.
+	 * Block type attributes property schemas, keyed by attribute name.
 	 *
 	 * @since 5.0.0
-	 * @var array|null
+	 * @var array<string, array<string, mixed>>|null
 	 */
 	public $attributes = null;
 
