@@ -18,7 +18,7 @@ class Blocks_WpFilterPostMetaFootnotes_Test extends WP_UnitTestCase {
 	 * @param string $footnotes JSON-encoded footnotes to sanitize.
 	 * @param string $expected  JSON-encoded expected footnotes.
 	 */
-	public function test_filter_post_meta_footnotes( string $footnotes, string $expected ) {
+	public function test_filter_post_meta_footnotes( string $footnotes, string $expected ): void {
 		$this->assertSame( json_decode( $expected, true ), json_decode( _wp_filter_post_meta_footnotes( $footnotes ), true ) );
 	}
 
@@ -62,20 +62,17 @@ class Blocks_WpFilterPostMetaFootnotes_Test extends WP_UnitTestCase {
 	 *
 	 * @ticket 67098
 	 */
-	public function test_rest_request_skips_footnote_with_non_string_content() {
+	public function test_rest_request_skips_footnote_with_non_string_content(): void {
 		$author_id = self::factory()->user->create( array( 'role' => 'author' ) );
 		wp_set_current_user( $author_id );
 		$post_id = self::factory()->post->create( array( 'post_author' => $author_id ) );
 
 		$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $post_id );
-		$request->set_header( 'Content-Type', 'application/json' );
-		$request->set_body(
-			wp_json_encode(
-				array(
-					'meta' => array(
-						'footnotes' => '[{"id":"a","content":["Note"]},{"id":"b","content":"Note"}]',
-					),
-				)
+		$request->set_body_params(
+			array(
+				'meta' => array(
+					'footnotes' => '[{"id":"a","content":["Note"]},{"id":"b","content":"Note"}]',
+				),
 			)
 		);
 		$response = rest_get_server()->dispatch( $request );
