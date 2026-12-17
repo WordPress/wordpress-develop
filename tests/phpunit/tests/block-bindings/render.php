@@ -447,6 +447,8 @@ HTML;
 	 * Tests if the Media & Text block's media attributes are updated with the
 	 * values returned by a block bindings source.
 	 *
+	 * @ticket 67095
+	 *
 	 * @covers ::register_block_bindings_source
 	 * @covers ::get_block_bindings_supported_attributes
 	 */
