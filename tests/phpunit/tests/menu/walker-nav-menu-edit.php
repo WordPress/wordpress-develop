@@ -63,4 +63,52 @@ class Tests_Menu_Walker_Nav_Menu_Edit extends WP_UnitTestCase {
 
 		$this->assertDoesNotMatchRegularExpression( '#<p class="link-to-original">\s*Original: <a href=""></a>#', $expected );
 	}
+
+	/**
+	 * @ticket 67103
+	 */
+	public function test_description_field_should_contain_the_stored_description() {
+		$description = trim( str_repeat( 'word ', 250 ) );
+
+		$menu_item_id = wp_update_nav_menu_item(
+			wp_create_nav_menu( 'Menu' ),
+			0,
+			array(
+				'menu-item-title'       => 'Link',
+				'menu-item-url'         => 'https://example.org/',
+				'menu-item-description' => $description,
+				'menu-item-status'      => 'publish',
+			)
+		);
+
+		$output = '';
+		$this->walker->start_el( $output, wp_setup_nav_menu_item( get_post( $menu_item_id ) ) );
+
+		$this->assertStringContainsString( '>' . $description . '</textarea>', $output );
+	}
+
+	/**
+	 * A linked menu item with no label or description is stored with a single space as its content.
+	 *
+	 * @ticket 67103
+	 */
+	public function test_description_field_should_be_empty_for_the_placeholder_content() {
+		$menu_item_id = wp_update_nav_menu_item(
+			wp_create_nav_menu( 'Menu' ),
+			0,
+			array(
+				'menu-item-type'      => 'taxonomy',
+				'menu-item-object'    => 'category',
+				'menu-item-object-id' => self::factory()->category->create(),
+				'menu-item-status'    => 'publish',
+			)
+		);
+
+		$this->assertSame( ' ', get_post( $menu_item_id )->post_content );
+
+		$output = '';
+		$this->walker->start_el( $output, wp_setup_nav_menu_item( get_post( $menu_item_id ) ) );
+
+		$this->assertStringContainsString( '></textarea>', $output );
+	}
 }

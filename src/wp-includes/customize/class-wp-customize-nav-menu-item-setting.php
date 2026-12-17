@@ -236,6 +236,9 @@ class WP_Customize_Nav_Menu_Item_Setting extends WP_Customize_Setting {
 					if ( $is_title_empty ) {
 						$value['title'] = '';
 					}
+					// Edit the stored values, not the ones prepared for display.
+					$value['attr_title']  = $post->post_excerpt;
+					$value['description'] = trim( $post->post_content );
 				}
 			}
 
