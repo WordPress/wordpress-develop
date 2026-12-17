@@ -140,7 +140,7 @@ final class WP_Abilities_Terms {
 		// The input is read defensively: a direct call to WP_Ability::check_permissions() does not prepare it.
 		$where = $this->get_raw_member( $input, 'where' );
 
-		return null !== $where && null !== $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
+		return null !== $where && null !== WP_Abilities_Utils::get_exposed_taxonomy( $where['taxonomy'] ?? null );
 	}
 
 	/**
@@ -158,24 +158,6 @@ final class WP_Abilities_Terms {
 		$input = rest_sanitize_object( $input );
 
 		return isset( $input[ $key ] ) && rest_is_object( $input[ $key ] ) ? rest_sanitize_object( $input[ $key ] ) : null;
-	}
-
-	/**
-	 * Returns a taxonomy exposed through the Abilities API.
-	 *
-	 * Deliberately resolved on every call rather than cached: taxonomies can be
-	 * unregistered or re-registered with different arguments between the ability
-	 * being registered and the ability being used.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param mixed $taxonomy The taxonomy name.
-	 * @return WP_Taxonomy|null The taxonomy object, or null when the taxonomy is not exposed.
-	 */
-	private function get_exposed_taxonomy( $taxonomy ): ?WP_Taxonomy {
-		$taxonomy_object = is_string( $taxonomy ) ? get_taxonomy( $taxonomy ) : false;
-
-		return $taxonomy_object instanceof WP_Taxonomy && ! empty( $taxonomy_object->show_in_abilities ) ? $taxonomy_object : null;
 	}
 
 	/**
@@ -215,7 +197,7 @@ final class WP_Abilities_Terms {
 	 */
 	private function execute_terms_query( array $input ) {
 		$where           = $this->get_raw_member( $input, 'where' ) ?? array();
-		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
+		$taxonomy_object = WP_Abilities_Utils::get_exposed_taxonomy( $where['taxonomy'] ?? null );
 		if ( ! $taxonomy_object ) {
 			return $this->taxonomy_not_found_error();
 		}

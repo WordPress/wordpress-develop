@@ -45,7 +45,8 @@ declare( strict_types = 1 );
  *     slug?: string,
  *     date?: non-empty-array<'site'|'gmt', string>,
  *     author?: int,
- *     parent?: int
+ *     parent?: int,
+ *     terms?: array<string, list<int>>
  * }
  * @phpstan-type Content_Post_Array array{
  *     ID?: int,
@@ -60,7 +61,8 @@ declare( strict_types = 1 );
  *     post_date_gmt?: string,
  *     edit_date?: bool,
  *     post_name?: string,
- *     page_template?: ''
+ *     page_template?: '',
+ *     tax_input?: array<string, list<int>>
  * }
  */
 final class WP_Abilities_Content {
@@ -97,13 +99,15 @@ final class WP_Abilities_Content {
 	 *
 	 * Requests that include any of these, directly or through their whole object, prime
 	 * the post meta and term caches for the page. Rendered excerpts and content may read
-	 * either, and permalinks read terms when the permalink structure contains `%category%`.
-	 * Other fields, such as the rendered title, do not need that cache priming.
+	 * either, permalinks read terms when the permalink structure contains `%category%`, and
+	 * `terms` reads the terms of each post. Other fields, such as the rendered title, do not
+	 * need that cache priming.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 Added `terms`.
 	 * @var list<string>
 	 */
-	private const CACHE_PRIMING_FIELDS = array( 'link', 'excerpt.rendered', 'content.rendered' );
+	private const CACHE_PRIMING_FIELDS = array( 'link', 'excerpt.rendered', 'content.rendered', 'terms' );
 
 	/**
 	 * Default field paths returned when the caller does not request a field subset.
@@ -363,9 +367,11 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Checks the capabilities that the sent `status`, `author`, `parent`, and `slug` need.
+	 * Checks the capabilities that the sent `status`, `author`, `parent`, `slug`, and `terms` need.
 	 *
-	 * A value that keeps the stored one needs none, see {@see self::get_unchanged_attributes()}.
+	 * A value that keeps the stored one needs none, see {@see self::get_unchanged_attributes()},
+	 * and neither does a taxonomy in `terms` that keeps its stored terms, see
+	 * {@see self::get_unchanged_taxonomies()}.
 	 * The other rules on these attributes are checked by the execute callbacks.
 	 *
 	 * @since 7.3.0
@@ -453,7 +459,92 @@ final class WP_Abilities_Content {
 			}
 		}
 
+		if ( array_key_exists( 'terms', $data ) && ! $this->can_set_terms( $data['terms'], $post_type_object->name, $post ) ) {
+			return false;
+		}
+
 		return true;
+	}
+
+	/**
+	 * Checks the capabilities that the sent `terms` need.
+	 *
+	 * Assigning terms of a taxonomy, also removing them all, needs the capability to assign
+	 * terms of the taxonomy, and each term the capability to assign that term. A taxonomy the
+	 * post type does not use, and a term ID that names no term of the taxonomy, are refused by
+	 * the execute callbacks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed        $terms     The sent `terms`.
+	 * @param string       $post_type The post type name.
+	 * @param WP_Post|null $post      The stored post on update, or null on create.
+	 * @return bool True if the user may assign the sent terms, false otherwise.
+	 */
+	private function can_set_terms( $terms, string $post_type, ?WP_Post $post ): bool {
+		if ( ! rest_is_object( $terms ) ) {
+			return false;
+		}
+
+		$terms     = rest_sanitize_object( $terms );
+		$unchanged = $this->get_unchanged_taxonomies( $terms, $post );
+		foreach ( $terms as $taxonomy => $term_ids ) {
+			$taxonomy_object = $this->get_post_type_taxonomy( $post_type, $taxonomy );
+			if ( ! $taxonomy_object || in_array( $taxonomy_object->name, $unchanged, true ) ) {
+				continue;
+			}
+
+			$term_ids = $this->parse_term_ids( $term_ids );
+			if ( null === $term_ids || ! current_user_can( $taxonomy_object->cap->assign_terms ) ) {
+				return false;
+			}
+
+			foreach ( $term_ids as $term_id ) {
+				$term = get_term( $term_id, $taxonomy_object->name );
+				if ( $term instanceof WP_Term && ! current_user_can( 'assign_term', $term->term_id ) ) {
+					return false;
+				}
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Returns the taxonomies of the sent `terms` that keep their stored terms.
+	 *
+	 * A taxonomy keeps its stored terms when it lists them, in any order, so it is neither
+	 * checked nor saved again. A taxonomy or a list that cannot be read is not returned, so
+	 * that it is checked. A new post has no terms yet, so on create none is returned.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $terms The sent `terms`.
+	 * @param WP_Post|null $post  The stored post on update, or null on create.
+	 * @return list<string> The taxonomy names.
+	 */
+	private function get_unchanged_taxonomies( array $terms, ?WP_Post $post ): array {
+		$unchanged = array();
+		if ( ! $post ) {
+			return $unchanged;
+		}
+
+		foreach ( $terms as $taxonomy => $term_ids ) {
+			$taxonomy_object = $this->get_post_type_taxonomy( $post->post_type, $taxonomy );
+			$term_ids        = $this->parse_term_ids( $term_ids );
+			if ( ! $taxonomy_object || null === $term_ids ) {
+				continue;
+			}
+
+			$stored_ids = $this->get_post_term_ids( $post, $taxonomy_object->name );
+			sort( $term_ids );
+			sort( $stored_ids );
+			if ( $stored_ids === $term_ids ) {
+				$unchanged[] = $taxonomy_object->name;
+			}
+		}
+
+		return $unchanged;
 	}
 
 	/**
@@ -1240,6 +1331,9 @@ final class WP_Abilities_Content {
 		foreach ( $this->get_unchanged_attributes( $data, $post ) as $attribute ) {
 			unset( $data[ $attribute ] );
 		}
+		foreach ( $this->get_unchanged_taxonomies( $data['terms'] ?? array(), $post ) as $taxonomy ) {
+			unset( $data['terms'][ $taxonomy ] );
+		}
 
 		/*
 		 * Each step runs only for a sent attribute, takes its value, and returns the post
@@ -1262,6 +1356,8 @@ final class WP_Abilities_Content {
 				$data['status'] ?? ( $post ? $post->post_status : 'draft' ),
 				$data['parent'] ?? ( $post ? $post->post_parent : 0 )
 			),
+			// Reads `terms` from `$data`, whose type the step argument does not keep.
+			'terms'   => fn() => $this->prepare_terms( $data['terms'] ?? array() ),
 		);
 
 		$postarr = array();
@@ -1292,8 +1388,8 @@ final class WP_Abilities_Content {
 	/**
 	 * Rejects the sent attributes that cannot be stored.
 	 *
-	 * These are the attributes that the post type does not support, and a status that is not
-	 * registered or is internal.
+	 * These are the attributes that the post type does not support, a status that is not
+	 * registered or is internal, and the terms of a taxonomy that the post type does not use.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1338,6 +1434,19 @@ final class WP_Abilities_Content {
 			$status_object = get_post_status_object( $data['status'] );
 			if ( ! $status_object instanceof stdClass || ! empty( $status_object->internal ) ) {
 				return $this->get_invalid_input_error( 'content_invalid_attribute', 'data[status]', __( 'The status must be a registered post status that is not internal.' ) );
+			}
+		}
+
+		if ( array_key_exists( 'terms', $data ) ) {
+			foreach ( array_keys( $data['terms'] ) as $taxonomy ) {
+				if ( ! $this->get_post_type_taxonomy( $post_type, $taxonomy ) ) {
+					return $this->get_invalid_input_error(
+						'content_invalid_attribute',
+						"data[terms][{$taxonomy}]",
+						/* translators: %s: Taxonomy name, such as "post_tag". */
+						sprintf( __( 'The %s taxonomy is not used by the post type.' ), $taxonomy )
+					);
+				}
 			}
 		}
 
@@ -1497,6 +1606,39 @@ final class WP_Abilities_Content {
 		}
 
 		return array( 'post_name' => $slug );
+	}
+
+	/**
+	 * Checks the sent `terms` and returns the field to save.
+	 *
+	 * The save replaces the terms of each taxonomy listed, and keeps the terms of the others.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, list<int>> $terms The sent `terms` that change, whose taxonomies the
+	 *                                        post type uses.
+	 * @return array<string, array<string, list<int>>>|WP_Error The terms field, empty when no
+	 *                                                          taxonomy changes, or a WP_Error.
+	 */
+	private function prepare_terms( array $terms ) {
+		foreach ( $terms as $taxonomy => $term_ids ) {
+			/*
+			 * Intentionally strict: a term ID that names no term of the taxonomy is an error and
+			 * is never skipped.
+			 */
+			foreach ( $term_ids as $term_id ) {
+				if ( ! get_term( $term_id, $taxonomy ) instanceof WP_Term ) {
+					return $this->get_invalid_input_error(
+						'content_invalid_attribute',
+						"data[terms][{$taxonomy}]",
+						/* translators: %s: Taxonomy name, such as "post_tag". */
+						sprintf( __( 'The %s terms must be IDs of existing terms of that taxonomy.' ), $taxonomy )
+					);
+				}
+			}
+		}
+
+		return empty( $terms ) ? array() : array( 'tax_input' => $terms );
 	}
 
 	/**
@@ -1708,6 +1850,93 @@ final class WP_Abilities_Content {
 	}
 
 	/**
+	 * Returns the taxonomies exposed through the Abilities API that an exposed post type uses.
+	 *
+	 * These are the taxonomies of `terms`, in registration order. Resolved on every call, as
+	 * {@see self::get_exposed_post_type()} is.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return list<string> Taxonomy names.
+	 */
+	private function get_exposed_taxonomies(): array {
+		$post_types = $this->get_exposed_post_types();
+		if ( empty( $post_types ) ) {
+			return array();
+		}
+
+		return array_values(
+			array_filter(
+				get_object_taxonomies( $post_types ),
+				fn( $taxonomy ) => null !== WP_Abilities_Utils::get_exposed_taxonomy( $taxonomy )
+			)
+		);
+	}
+
+	/**
+	 * Returns a taxonomy exposed through the Abilities API that a post type uses.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $post_type The post type name.
+	 * @param mixed  $taxonomy  The taxonomy name.
+	 * @return WP_Taxonomy|null The taxonomy object, or null when the taxonomy is not exposed or
+	 *                          the post type does not use it.
+	 */
+	private function get_post_type_taxonomy( string $post_type, $taxonomy ): ?WP_Taxonomy {
+		$taxonomy_object = WP_Abilities_Utils::get_exposed_taxonomy( $taxonomy );
+
+		return null !== $taxonomy_object && is_object_in_taxonomy( $post_type, $taxonomy_object->name ) ? $taxonomy_object : null;
+	}
+
+	/**
+	 * Parses a raw list of term IDs, or returns null when it is invalid.
+	 *
+	 * Like schema validation, it also accepts a single ID or a comma-separated string. Each ID
+	 * is read with {@see self::parse_filter_int()}.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $term_ids The raw list.
+	 * @return list<int>|null The unique term IDs, or null when the list or one of its IDs is invalid.
+	 */
+	private function parse_term_ids( $term_ids ): ?array {
+		if ( is_string( $term_ids ) ) {
+			$term_ids = wp_parse_list( $term_ids );
+		} elseif ( is_int( $term_ids ) || is_float( $term_ids ) ) {
+			$term_ids = array( $term_ids );
+		} elseif ( ! is_array( $term_ids ) ) {
+			return null;
+		}
+
+		$ids = array();
+		foreach ( $term_ids as $term_id ) {
+			$id = $this->parse_filter_int( $term_id, 1 );
+			if ( null === $id ) {
+				return null;
+			}
+			$ids[] = $id;
+		}
+
+		return array_values( array_unique( $ids ) );
+	}
+
+	/**
+	 * Returns the IDs of a post's terms in a taxonomy.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post     The post.
+	 * @param string  $taxonomy The taxonomy name.
+	 * @return list<int> The term IDs.
+	 */
+	private function get_post_term_ids( WP_Post $post, string $taxonomy ): array {
+		$terms = get_the_terms( $post, $taxonomy );
+
+		return is_array( $terms ) ? array_values( array_map( static fn( WP_Term $term ): int => $term->term_id, $terms ) ) : array();
+	}
+
+	/**
 	 * Returns the statuses the `status` filter explicitly requests.
 	 *
 	 * @since 7.2.0
@@ -1845,11 +2074,12 @@ final class WP_Abilities_Content {
 	 * posts the current user can edit.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 Added `terms`.
 	 *
 	 * @return array<string, array<string, mixed>> Post field definitions.
 	 */
 	private function get_post_properties(): array {
-		return array(
+		$properties = array(
 			'id'       => array(
 				'type'        => 'integer',
 				'description' => __( 'The post ID.' ),
@@ -1982,6 +2212,26 @@ final class WP_Abilities_Content {
 				'description' => __( 'The parent post ID. Present for hierarchical post types.' ),
 			),
 		);
+
+		$taxonomies = $this->get_exposed_taxonomies();
+		if ( ! empty( $taxonomies ) ) {
+			// Without `additionalProperties`, since a taxonomy exposed after the abilities are registered is returned too.
+			$properties['terms'] = array(
+				'type'        => 'object',
+				'properties'  => array(),
+				'description' => __( 'The IDs of the post\'s terms, keyed by taxonomy, as `core/terms-query` returns them. Holds each taxonomy exposed to abilities that the post type uses, with an empty list when the post has no terms in it. Present when the post type uses such a taxonomy.' ),
+			);
+			foreach ( $taxonomies as $taxonomy ) {
+				$properties['terms']['properties'][ $taxonomy ] = array(
+					'type'        => 'array',
+					'items'       => array( 'type' => 'integer' ),
+					/* translators: %s: Taxonomy name, such as "post_tag". */
+					'description' => sprintf( __( 'The IDs of the post\'s terms in the %s taxonomy.' ), $taxonomy ),
+				);
+			}
+		}
+
+		return $properties;
 	}
 
 	/**
@@ -2135,7 +2385,7 @@ final class WP_Abilities_Content {
 	 * @return array<string, mixed> The attribute schemas, keyed by attribute name.
 	 */
 	private function get_content_write_properties( array $statuses ): array {
-		return array(
+		$properties = array(
 			'title'   => array(
 				'type'        => 'string',
 				'description' => __( 'The raw title. Only supported for types that support titles.' ),
@@ -2186,6 +2436,31 @@ final class WP_Abilities_Content {
 				'description' => __( 'The parent item ID: a readable item of the same type, or 0 for a top-level item. Only supported for hierarchical types.' ),
 			),
 		);
+
+		$taxonomies = $this->get_exposed_taxonomies();
+		if ( ! empty( $taxonomies ) ) {
+			$properties['terms'] = array(
+				'type'                 => 'object',
+				'additionalProperties' => false,
+				'minProperties'        => 1,
+				'properties'           => array(),
+				'description'          => __( 'The IDs of the terms to assign, keyed by taxonomy, as `core/terms-query` returns them. Each taxonomy listed replaces the post\'s terms in it, and an empty list removes them; a taxonomy left out keeps its terms. Assigning terms requires the capability to assign terms of the taxonomy. Only supported for the taxonomies the post type uses.' ),
+			);
+			foreach ( $taxonomies as $taxonomy ) {
+				$properties['terms']['properties'][ $taxonomy ] = array(
+					'type'        => 'array',
+					'uniqueItems' => true,
+					'items'       => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+					),
+					/* translators: %s: Taxonomy name, such as "post_tag". */
+					'description' => sprintf( __( 'The IDs of existing terms of the %s taxonomy.' ), $taxonomy ),
+				);
+			}
+		}
+
+		return $properties;
 	}
 
 	/**
@@ -2612,6 +2887,18 @@ final class WP_Abilities_Content {
 
 		if ( $this->is_field_requested( 'parent', $fields ) && is_post_type_hierarchical( $post_type ) ) {
 			$data['parent'] = (int) $post->post_parent;
+		}
+
+		if ( $this->is_field_requested( 'terms', $fields ) ) {
+			$terms = array();
+			foreach ( $this->get_exposed_taxonomies() as $taxonomy ) {
+				if ( $this->is_field_requested( "terms.{$taxonomy}", $fields ) && is_object_in_taxonomy( $post_type, $taxonomy ) ) {
+					$terms[ $taxonomy ] = $this->get_post_term_ids( $post, $taxonomy );
+				}
+			}
+			if ( ! empty( $terms ) ) {
+				$data['terms'] = $terms;
+			}
 		}
 
 		return $data;
