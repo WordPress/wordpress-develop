@@ -1388,6 +1388,8 @@ function wp_get_comment_fields_max_lengths() {
  * @access private
  * @ignore
  *
+ * @see _wp_scan_utf8() For a detailed description of the UTF-8 byte layout.
+ *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
  * @param array $comment_data Comment fields.
