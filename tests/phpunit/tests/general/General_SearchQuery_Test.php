@@ -7,7 +7,7 @@
  * @group template
  * @group query
  */
-class Tests_General_GetSearchQuery extends WP_UnitTestCase {
+class General_SearchQuery_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that get_search_query() returns the escaped search query by default.
