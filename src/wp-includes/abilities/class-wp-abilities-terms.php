@@ -917,14 +917,10 @@ final class WP_Abilities_Terms {
 	 */
 	private function get_save_args( array $data ): array {
 		$args = array();
-		if ( isset( $data['name'] ) && is_string( $data['name'] ) ) {
-			$args['name'] = wp_slash( $data['name'] );
-		}
-		if ( isset( $data['slug'] ) && is_string( $data['slug'] ) ) {
-			$args['slug'] = wp_slash( $data['slug'] );
-		}
-		if ( isset( $data['description'] ) && is_string( $data['description'] ) ) {
-			$args['description'] = wp_slash( $data['description'] );
+		foreach ( array( 'name', 'slug', 'description' ) as $key ) {
+			if ( isset( $data[ $key ] ) && is_string( $data[ $key ] ) ) {
+				$args[ $key ] = wp_slash( $data[ $key ] );
+			}
 		}
 		if ( array_key_exists( 'parent', $data ) ) {
 			$args['parent'] = absint( $data['parent'] );
