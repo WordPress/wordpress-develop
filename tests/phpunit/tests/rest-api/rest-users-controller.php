@@ -1458,6 +1458,103 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		}
 	}
 
+	/**
+	 * Multisite refuses these usernames earlier, in wpmu_validate_user_signup().
+	 *
+	 * @ticket 66907
+	 *
+	 * @group ms-excluded
+	 *
+	 * @dataProvider data_usernames_without_slug_characters
+	 *
+	 * @param string $username Username made only of characters that sanitize_title() strips.
+	 */
+	public function test_create_item_username_without_slug_characters( $username ) {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => $username,
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame(
+			array( 'username' ),
+			array_keys( $response->get_data()['data']['params'] ),
+			'The error should name the username parameter.'
+		);
+		$this->assertFalse( username_exists( $username ), 'The user should not be created.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function data_usernames_without_slug_characters() {
+		return array(
+			'at signs' => array( '@@@' ),
+			'dots'     => array( '...' ),
+			'dashes'   => array( '---' ),
+		);
+	}
+
+	/**
+	 * @ticket 66907
+	 *
+	 * @group ms-excluded
+	 */
+	public function test_create_item_username_without_slug_characters_and_slug() {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => '@@@',
+				'slug'     => 'at-signs',
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status(), 'The user should be created.' );
+		$this->assertSame( 'at-signs', $response->get_data()['slug'], 'The user should have the slug that was sent.' );
+	}
+
+	/**
+	 * @ticket 66907
+	 *
+	 * @group ms-excluded
+	 */
+	public function test_create_item_slug_without_slug_characters() {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => 'testuser',
+				'slug'     => '日本',
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame(
+			array( 'slug' ),
+			array_keys( $response->get_data()['data']['params'] ),
+			'The error should name the slug parameter.'
+		);
+		$this->assertFalse( username_exists( 'testuser' ), 'The user should not be created.' );
+	}
+
 	public function get_illegal_user_logins() {
 		return array( 'nope' );
 	}
