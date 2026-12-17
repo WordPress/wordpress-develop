@@ -462,10 +462,10 @@ class WP_User {
 	 *
 	 * @return array Array representation. Empty if the user does not exist.
 	 *
-	 * @phpstan-return Data_Array
+	 * @phpstan-return Data_Array|array{}
 	 */
 	public function to_array() {
-		/** @phpstan-var Data_Array $user */
+		/** @phpstan-var Data_Array|array{} $user */
 		$user = get_object_vars( $this->data );
 		return $user;
 	}
