@@ -256,9 +256,10 @@ class Tests_Admin_LanguagePackUpgrader extends WP_UnitTestCase {
 		$skin     = $this->getMockBuilder( 'Language_Pack_Upgrader_Skin' )->getMock();
 		$upgrader = $this->getMockBuilder( 'Language_Pack_Upgrader' )
 			->setConstructorArgs( array( $skin ) )
-			->onlyMethods( array( 'fs_connect', 'run' ) )
+			->onlyMethods( array( 'fs_connect', 'prefetch_packages', 'run' ) )
 			->getMock();
 		$upgrader->expects( $this->once() )->method( 'fs_connect' )->willReturn( true );
+		$upgrader->method( 'prefetch_packages' )->willReturn( array() );
 		$attempt = 0;
 		$upgrader->expects( $this->exactly( count( $outcomes ) ) )
 			->method( 'run' )
