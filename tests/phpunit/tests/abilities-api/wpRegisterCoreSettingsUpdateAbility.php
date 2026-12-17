@@ -239,18 +239,20 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	}
 
 	/**
-	 * Returns the stored rows of every registered setting, read from the database.
+	 * Returns the stored rows of every registered setting and of the UTC offset, read from the database.
 	 *
-	 * An option without a row is absent from the result.
+	 * An option without a row is absent from the result. The UTC offset is not a registered setting,
+	 * but writing the timezone can change it.
 	 *
 	 * @return array<string, string> Raw option values keyed by option name.
 	 */
 	private function snapshot(): array {
 		global $wpdb;
 
-		$options = array_map( 'strval', array_keys( get_registered_settings() ) );
-		$in      = implode( ', ', array_fill( 0, count( $options ), '%s' ) );
-		$rows    = $wpdb->get_results(
+		$options   = array_map( 'strval', array_keys( get_registered_settings() ) );
+		$options[] = 'gmt_offset';
+		$in        = implode( ', ', array_fill( 0, count( $options ), '%s' ) );
+		$rows      = $wpdb->get_results(
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The placeholders are built above.
 			$wpdb->prepare( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name IN ( {$in} )", $options ),
 			ARRAY_A
@@ -1120,9 +1122,11 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 
 	/**
 	 * A null value stores the default of each setting that has one, and deletes the stored value
-	 * of the others, which are then left out.
+	 * of the others, which are then left out. Without a timezone string, the timezone reads as the
+	 * UTC offset of the site.
 	 *
 	 * @ticket 64616
+	 * @ticket 66902
 	 *
 	 * @since 7.3.0
 	 *
@@ -1175,7 +1179,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 		return array(
 			'title'                          => array( 'title', 'blogname', 'Acme Robotics', '"Acme Robotics"', 'Acme Robotics', null ),
 			'description'                    => array( 'description', 'blogdescription', 'Robots for everyone', '"Robots for everyone"', 'Robots for everyone', null ),
-			'timezone'                       => array( 'timezone', 'timezone_string', 'Europe/Lisbon', '"Europe\/Lisbon"', 'Europe/Lisbon', null ),
+			'timezone'                       => array( 'timezone', 'timezone_string', 'Europe/Lisbon', '"Europe\/Lisbon"', 'Europe/Lisbon', '"UTC+0"' ),
 			'date_format'                    => array( 'date_format', 'date_format', 'Y-m-d', '"Y-m-d"', 'Y-m-d', null ),
 			'time_format'                    => array( 'time_format', 'time_format', 'H:i', '"H:i"', 'H:i', null ),
 			'start_of_week'                  => array( 'start_of_week', 'start_of_week', 3, '3', '3', null ),
@@ -1395,7 +1399,6 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	public static function data_unusable_values(): array {
 		return array(
 			'an unknown timezone'                       => array( 'timezone', 'Mars/Olympus' ),
-			'a UTC offset as the timezone'              => array( 'timezone', 'UTC+2' ),
 			'a language that is not installed'          => array( 'language', 'xx_XX' ),
 			'an unknown post format'                    => array( 'default_post_format', 'banana' ),
 			'a front page that does not exist'          => array( 'page_on_front', 999999 ),
@@ -1640,7 +1643,6 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 */
 	public static function data_usable_values(): array {
 		return array(
-			'no timezone'                  => array( 'timezone', 'timezone_string', 'Europe/Lisbon', '' ),
 			'UTC as the timezone'          => array( 'timezone', 'timezone_string', 'Europe/Lisbon', 'UTC' ),
 			'a timezone under an old name' => array( 'timezone', 'timezone_string', 'Europe/Lisbon', 'US/Pacific' ),
 			'no default post format'       => array( 'default_post_format', 'default_post_format', 'aside', '0' ),
@@ -1650,6 +1652,265 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			'no page for posts'            => array( 'page_for_posts', 'page_for_posts', '5', 0 ),
 			'no privacy policy page'       => array( 'page_for_privacy_policy', 'wp_page_for_privacy_policy', '5', 0 ),
 		);
+	}
+
+	/**
+	 * A manual UTC offset is stored as the offset of the site, and the timezone string is emptied.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_utc_offsets
+	 *
+	 * @param string $value      The UTC offset to write.
+	 * @param string $gmt_offset The expected raw stored offset.
+	 * @param string $timezone   The expected timezone of the site, as wp_timezone_string() returns it.
+	 */
+	public function test_utc_offset_is_stored_as_the_offset_of_the_site( string $value, string $gmt_offset, string $timezone ): void {
+		$this->store_raw( 'timezone_string', 'Europe/Lisbon' );
+		$this->store_raw( 'gmt_offset', '7' );
+		$this->become_admin();
+		$expected = $this->snapshot();
+
+		$result = $this->update( array( 'timezone' => $value ) );
+
+		$this->assertSame( array( 'timezone' => $value ), $result, 'The output should show the offset.' );
+
+		$expected['timezone_string'] = '';
+		$expected['gmt_offset']      = $gmt_offset;
+		$this->assertSameSetsWithIndex( $expected, $this->snapshot(), 'Only the timezone string and the offset should change.' );
+		$this->assertSame( $timezone, wp_timezone_string(), 'The site should run on the offset.' );
+
+		wp_cache_delete( 'alloptions', 'options' );
+		$read = wp_get_ability( 'core/settings-get' )->execute( array( 'fields' => array( 'timezone' ) ) );
+		$this->assertSame( array( 'timezone' => $value ), $read, 'The offset should be read back the same way from the database.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}> UTC offsets, the raw stored offsets and the timezones of the site.
+	 */
+	public static function data_utc_offsets(): array {
+		return array(
+			'a positive offset'           => array( 'UTC+2', '2', '+02:00' ),
+			'a negative offset'           => array( 'UTC-5.5', '-5.5', '-05:30' ),
+			'an offset of 45 minutes'     => array( 'UTC+5.75', '5.75', '+05:45' ),
+			'a negative half-hour offset' => array( 'UTC-0.5', '-0.5', '-00:30' ),
+			'no offset'                   => array( 'UTC+0', '0', '+00:00' ),
+			'the lowest offset'           => array( 'UTC-12', '-12', '-12:00' ),
+			'the highest offset'          => array( 'UTC+14', '14', '+14:00' ),
+		);
+	}
+
+	/**
+	 * A timezone identifier, `UTC` included, is stored as the timezone string, which then sets the
+	 * offset of the site. The stored offset is left as it is.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_timezone_identifiers
+	 *
+	 * @param string $value The timezone identifier to write.
+	 */
+	public function test_timezone_identifier_replaces_a_utc_offset( string $value ): void {
+		$this->store_raw( 'timezone_string', '' );
+		$this->store_raw( 'gmt_offset', '2' );
+		$this->become_admin();
+		$expected = $this->snapshot();
+
+		$result = $this->update( array( 'timezone' => $value ) );
+
+		$this->assertSame( array( 'timezone' => $value ), $result, 'The output should show the timezone identifier.' );
+
+		$expected['timezone_string'] = $value;
+		$this->assertSameSetsWithIndex( $expected, $this->snapshot(), 'Only the timezone string should change.' );
+		$this->assertSame( $value, wp_timezone_string(), 'The site should run on the timezone identifier.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}> Timezone identifiers.
+	 */
+	public static function data_timezone_identifiers(): array {
+		return array(
+			'a city' => array( 'Europe/Lisbon' ),
+			'UTC'    => array( 'UTC' ),
+		);
+	}
+
+	/**
+	 * An empty timezone empties the timezone string, and the output shows the stored UTC offset the
+	 * site then runs on.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_empty_timezone_reads_as_the_stored_utc_offset(): void {
+		$this->store_raw( 'timezone_string', 'Europe/Lisbon' );
+		$this->store_raw( 'gmt_offset', '3' );
+		$this->become_admin();
+		$expected = $this->snapshot();
+
+		$result = $this->update( array( 'timezone' => '' ) );
+
+		$this->assertSame( array( 'timezone' => 'UTC+3' ), $result, 'The output should show the stored offset.' );
+
+		$expected['timezone_string'] = '';
+		$this->assertSameSetsWithIndex( $expected, $this->snapshot(), 'Only the timezone string should change.' );
+	}
+
+	/**
+	 * A UTC offset is stored when the site has no stored offset.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_utc_offset_is_stored_without_a_stored_offset(): void {
+		$this->store_raw( 'timezone_string', 'Europe/Lisbon' );
+		$this->store_raw( 'gmt_offset', null );
+		$this->become_admin();
+		$expected = $this->snapshot();
+
+		$result = $this->update( array( 'timezone' => 'UTC+3' ) );
+
+		$this->assertSame( array( 'timezone' => 'UTC+3' ), $result, 'The output should show the offset.' );
+
+		$expected['timezone_string'] = '';
+		$expected['gmt_offset']      = '3';
+		$this->assertSameSetsWithIndex( $expected, $this->snapshot(), 'The offset should be added.' );
+	}
+
+	/**
+	 * A UTC offset that the timezone list does not offer is refused, and nothing is written.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_utc_offsets_not_offered
+	 *
+	 * @param string $value The UTC offset to write.
+	 */
+	public function test_refuses_a_utc_offset_the_timezone_list_does_not_offer( string $value ): void {
+		$this->store_raw( 'timezone_string', 'Europe/Lisbon' );
+		$this->become_admin();
+		$before = $this->snapshot();
+
+		$result = $this->update( array( 'timezone' => $value ) );
+
+		$this->assert_invalid_value_error( $result, 'timezone' );
+		$this->assertSameSetsWithIndex( $before, $this->snapshot(), 'Nothing should be written.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}> UTC offsets that the timezone list does not offer.
+	 */
+	public static function data_utc_offsets_not_offered(): array {
+		return array(
+			'a trailing zero'      => array( 'UTC+2.0' ),
+			'a leading zero'       => array( 'UTC+02' ),
+			'above the highest'    => array( 'UTC+15' ),
+			'below the lowest'     => array( 'UTC-12.5' ),
+			'a negative zero'      => array( 'UTC-0' ),
+			'a quarter of an hour' => array( 'UTC+3.25' ),
+			'hours and minutes'    => array( 'UTC+5:30' ),
+			'no number'            => array( 'UTC+' ),
+			'not a number'         => array( 'UTC+two' ),
+			'lowercase'            => array( 'utc+2' ),
+			'a trailing space'     => array( 'UTC+2 ' ),
+			'GMT instead of UTC'   => array( 'GMT+2' ),
+		);
+	}
+
+	/**
+	 * Neither the timezone string nor the offset is written when the call is refused.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_refused_calls_with_a_utc_offset
+	 *
+	 * @param array<string, mixed> $data The settings to update.
+	 * @param string               $code The expected error code.
+	 */
+	public function test_utc_offset_is_not_written_when_the_call_is_refused( array $data, string $code ): void {
+		$this->store_raw( 'timezone_string', 'Europe/Lisbon' );
+		$this->store_raw( 'gmt_offset', '0' );
+		$this->store_raw( 'start_of_week', 'Monday' );
+		$this->become_admin();
+		$before = $this->snapshot();
+
+		$result = $this->update( $data );
+
+		$this->assert_error_code( $result, $code );
+		$this->assertSameSetsWithIndex( $before, $this->snapshot(), 'Nothing should be written.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: array<string, mixed>, 1: string}> Refused calls that set a UTC offset, and their error codes.
+	 */
+	public static function data_refused_calls_with_a_utc_offset(): array {
+		return array(
+			'an invalid input'               => array(
+				array(
+					'timezone'       => 'UTC+2',
+					'posts_per_page' => 'many',
+				),
+				'ability_invalid_input',
+			),
+			'a value the setting cannot use' => array(
+				array(
+					'timezone' => 'UTC+2',
+					'language' => 'xx_XX',
+				),
+				'settings_invalid_value',
+			),
+			'an invalid stored value'        => array(
+				array(
+					'timezone'      => 'UTC+2',
+					'start_of_week' => null,
+				),
+				'settings_invalid_stored_value',
+			),
+		);
+	}
+
+	/**
+	 * The offset is written before the timezone string is emptied, so a call stopped between the
+	 * two writes leaves the site on its timezone string.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_call_stopped_after_the_utc_offset_leaves_the_timezone_of_the_site(): void {
+		$this->store_raw( 'timezone_string', 'Europe/Lisbon' );
+		$this->store_raw( 'gmt_offset', '0' );
+		$this->become_admin();
+		add_action(
+			'update_option_gmt_offset',
+			static function (): void {
+				throw new RuntimeException( 'Stopped after the offset.' );
+			}
+		);
+
+		$result = $this->update( array( 'timezone' => 'UTC+2' ) );
+
+		$this->assert_error_code( $result, 'ability_callback_exception' );
+		$this->assertSame( 'Europe/Lisbon', $this->snapshot()['timezone_string'], 'The timezone string should be kept.' );
+		$this->assertSame( 'Europe/Lisbon', wp_timezone_string(), 'The site should still run on its timezone string.' );
 	}
 
 	/**

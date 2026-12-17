@@ -352,6 +352,18 @@ final class WP_Abilities_Settings {
 				continue;
 			}
 
+			/*
+			 * A manual UTC offset, such as `UTC+2`, is stored in `gmt_offset`, and the timezone string
+			 * is emptied, as Settings > General does. The offset is stored first: the timezone string
+			 * overrides it until it is emptied, so a call stopped between the two writes leaves the
+			 * site on its current timezone.
+			 */
+			$gmt_offset = 'timezone_string' === strtolower( $option ) ? wp_parse_timezone_offset_choice( $value ) : null;
+			if ( null !== $gmt_offset ) {
+				update_option( 'gmt_offset', $gmt_offset );
+				$value = '';
+			}
+
 			update_option( $option, $value );
 
 			/*
@@ -361,6 +373,11 @@ final class WP_Abilities_Settings {
 			 */
 			if ( null === get_option( $option, null ) ) {
 				add_option( $option, get_option( $option ) );
+			}
+
+			// While the timezone string was set, update_option() read the offset it overrode, and could not add a missing row.
+			if ( null !== $gmt_offset && null === get_option( 'gmt_offset', null ) ) {
+				add_option( 'gmt_offset', $gmt_offset );
 			}
 		}
 
@@ -415,7 +432,11 @@ final class WP_Abilities_Settings {
 	private function get_invalid_value_message( string $option, $value, string $param ): ?string {
 		switch ( strtolower( $option ) ) {
 			case 'timezone_string':
-				if ( '' !== $value && ! in_array( $value, timezone_identifiers_list( DateTimeZone::ALL_WITH_BC ), true ) ) {
+				if (
+					'' !== $value
+					&& ! in_array( $value, timezone_identifiers_list( DateTimeZone::ALL_WITH_BC ), true )
+					&& ! in_array( $value, wp_get_timezone_offset_choices(), true )
+				) {
 					return __( 'The timezone you have entered is not valid. Please select a valid timezone.' );
 				}
 				break;
@@ -490,6 +511,15 @@ final class WP_Abilities_Settings {
 			 * boolean schema accepts as a value and an array schema reads as an empty list.
 			 */
 			$value = get_option( $setting['option'], $setting['default'] );
+
+			/*
+			 * A site without a timezone string runs on the manual UTC offset stored in `gmt_offset`,
+			 * read as the value of the timezone list that sets it, such as `UTC+2`.
+			 */
+			if ( 'timezone_string' === strtolower( $setting['option'] ) && ( '' === $value || null === $value ) ) {
+				$value = wp_get_timezone_offset_choice( get_option( 'gmt_offset' ) );
+			}
+
 			if ( null === $value ) {
 				continue;
 			}
