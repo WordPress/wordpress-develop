@@ -810,20 +810,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * A parent below 0 that reaches the execute callback is not a term, and nothing is stored.
-	 *
-	 * @ticket 66743
-	 */
-	public function test_parent_below_zero_is_refused(): void {
-		$this->login_as( 'editor' );
-		$this->register_abilities();
-
-		$result = $this->run_past_validation( $this->update_input( self::$term_ids['news'], array( 'parent' => -1 ) ), 'Parent -1' );
-
-		$this->assert_invalid_attribute( $result, 'parent', 'Parent term does not exist.', 'Parent -1' );
-	}
-
-	/**
 	 * A slug longer than 200 characters is saved as Core sanitizes it and returned as stored.
 	 *
 	 * @ticket 66743

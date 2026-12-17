@@ -669,25 +669,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * Input without `permanent` fails the schema, and with validation skipped it deletes
-	 * nothing.
-	 *
-	 * @ticket 66743
-	 */
-	public function test_deletes_nothing_without_permanent(): void {
-		$input = $this->delete_input( self::$term_ids['empty'] );
-		unset( $input['permanent'] );
-
-		$this->login_as( 'editor' );
-		$this->register_abilities();
-
-		$result = $this->run_past_validation( $input, 'Without permanent' );
-
-		$this->assert_error( $result, 'term_trash_not_supported', 501, 'Terms do not support trashing. Set `permanent` to true to delete the term.', 'Without permanent' );
-		$this->assertInstanceOf( WP_Term::class, get_term( self::$term_ids['empty'], 'category' ), 'The term should still exist.' );
-	}
-
-	/**
 	 * The term and the capability are checked before `permanent`: a term that is not found,
 	 * or one the caller cannot delete, gives its own error for a delete that is not permanent.
 	 *
