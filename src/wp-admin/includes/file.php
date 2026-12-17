@@ -1188,16 +1188,17 @@ function download_url( $url, $timeout = 300, $signature_verification = false ) {
  *
  * Please note that the calling function must delete or move the files.
  *
- * @since 7.2.0
+ * @since 7.3.0
  *
  * @param string[] $urls                   An array of URLs to download, optionally keyed by an identifier.
  * @param int      $timeout                Optional. The timeout for the requests to download the files.
  *                                         Default 300 seconds.
  * @param bool     $signature_verification Optional. Whether to perform Signature Verification.
  *                                         Default false.
- * @return array<array-key, string|WP_Error> An array of results keyed identically to $urls. Each element
- *                                           is the path to the downloaded temporary file on success,
- *                                           or a WP_Error on failure.
+ * @return array An array of results keyed identically to $urls. Each element is the path
+ *               to the downloaded temporary file on success, or a WP_Error on failure.
+ *
+ * @phpstan-return array<array-key, string|WP_Error>
  */
 function download_url_multiple( array $urls, $timeout = 300, $signature_verification = false ) {
 	if ( empty( $urls ) ) {
@@ -1238,14 +1239,7 @@ function download_url_multiple( array $urls, $timeout = 300, $signature_verifica
 	}
 
 	if ( ! empty( $requests ) ) {
-		if ( function_exists( 'wp_safe_remote_request_multiple' ) ) {
-			$responses = wp_safe_remote_request_multiple( $requests );
-		} else {
-			$responses = array();
-			foreach ( $requests as $id => $request ) {
-				$responses[ $id ] = wp_safe_remote_get( $request['url'], $request['args'] );
-			}
-		}
+		$responses = wp_safe_remote_request_multiple( $requests );
 
 		foreach ( $responses as $id => $response ) {
 			$results[ $id ] = _wp_handle_download_response(
@@ -1273,7 +1267,7 @@ function download_url_multiple( array $urls, $timeout = 300, $signature_verifica
  * For internal use by download_url() and download_url_multiple().
  *
  * @access private
- * @since 7.2.0
+ * @since 7.3.0
  *
  * @param array|WP_Error $response               The HTTP response or WP_Error.
  * @param string         $tmpfname               The temporary file path where the stream was written.
@@ -1333,14 +1327,31 @@ function _wp_handle_download_response( $response, $tmpfname, $url, $signature_ve
 		if ( $tmpfname_disposition && is_string( $tmpfname_disposition )
 			&& ( 0 === validate_file( $tmpfname_disposition ) )
 		) {
-			$tmpfname_disposition = dirname( $tmpfname ) . '/' . $tmpfname_disposition;
+			$tmp_dir              = dirname( $tmpfname );
+			$disposition_filename = $tmpfname_disposition;
+			$tmpfname_disposition = $tmp_dir . '/' . $disposition_filename;
 
-			if ( rename( $tmpfname, $tmpfname_disposition ) ) {
-				$tmpfname = $tmpfname_disposition;
+			// Avoid overwriting an existing file, such as an earlier download in the same batch.
+			if ( $tmpfname !== $tmpfname_disposition && file_exists( $tmpfname_disposition ) ) {
+				$disposition_filename = wp_unique_filename( $tmp_dir, $disposition_filename );
+				if ( $disposition_filename
+					&& basename( $disposition_filename ) === $disposition_filename
+					&& 0 === validate_file( $disposition_filename )
+				) {
+					$tmpfname_disposition = $tmp_dir . '/' . $disposition_filename;
+				} else {
+					$tmpfname_disposition = '';
+				}
 			}
 
-			if ( ( $tmpfname !== $tmpfname_disposition ) && file_exists( $tmpfname_disposition ) ) {
-				unlink( $tmpfname_disposition );
+			if ( '' !== $tmpfname_disposition && ! file_exists( $tmpfname_disposition ) ) {
+				if ( rename( $tmpfname, $tmpfname_disposition ) ) {
+					$tmpfname = $tmpfname_disposition;
+				}
+
+				if ( ( $tmpfname !== $tmpfname_disposition ) && file_exists( $tmpfname_disposition ) ) {
+					unlink( $tmpfname_disposition );
+				}
 			}
 		}
 	}

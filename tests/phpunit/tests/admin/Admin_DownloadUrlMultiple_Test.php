@@ -15,7 +15,7 @@
  * @covers ::download_url_multiple
  * @covers ::_wp_handle_download_response
  */
-class Tests_Admin_DownloadUrlMultiple extends WP_UnitTestCase {
+class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 
 	/**
 	 * Temporary files created during tests.
@@ -34,9 +34,6 @@ class Tests_Admin_DownloadUrlMultiple extends WP_UnitTestCase {
 			}
 		}
 		$this->test_files = array();
-
-		remove_all_filters( 'pre_http_request' );
-		remove_all_filters( 'download_url_error_max_body_size' );
 
 		parent::tear_down();
 	}
@@ -210,6 +207,117 @@ class Tests_Admin_DownloadUrlMultiple extends WP_UnitTestCase {
 		$this->assertFileExists( $results['item'] );
 		$this->test_files[] = $results['item'];
 		$this->assertStringEndsWith( 'custom-name.zip', $results['item'] );
+	}
+
+	/**
+	 * Tests that identical Content-Disposition filenames in the same batch do not overwrite each other.
+	 *
+	 * @ticket 37459
+	 */
+	public function test_download_url_multiple_avoids_content_disposition_collisions() {
+		$shared_name = 'shared-package-' . strtolower( wp_generate_password( 6, false ) ) . '.zip';
+
+		add_filter(
+			'pre_http_request',
+			static function ( $response, $parsed_args, $url ) use ( $shared_name ) {
+				if ( ! empty( $parsed_args['filename'] ) ) {
+					file_put_contents( $parsed_args['filename'], 'Payload for ' . $url );
+				}
+
+				return array(
+					'response' => array(
+						'code'    => 200,
+						'message' => 'OK',
+					),
+					'headers'  => array(
+						'Content-Disposition' => 'attachment; filename=' . $shared_name,
+					),
+				);
+			},
+			10,
+			3
+		);
+
+		$urls = array(
+			'first'  => 'https://example.org/first-download',
+			'second' => 'https://example.org/second-download',
+		);
+
+		$results = download_url_multiple( $urls );
+
+		$this->assertIsString( $results['first'] );
+		$this->assertIsString( $results['second'] );
+		$this->test_files[] = $results['first'];
+		$this->test_files[] = $results['second'];
+
+		$this->assertNotSame( $results['first'], $results['second'] );
+		$this->assertFileExists( $results['first'] );
+		$this->assertFileExists( $results['second'] );
+		$this->assertSame( 'Payload for ' . $urls['first'], file_get_contents( $results['first'] ) );
+		$this->assertSame( 'Payload for ' . $urls['second'], file_get_contents( $results['second'] ) );
+		$this->assertStringEndsWith( $shared_name, $results['first'] );
+		$this->assertStringEndsWith( '.zip', $results['second'] );
+	}
+
+	/**
+	 * Tests that a Content-Disposition filename does not overwrite a pre-existing file,
+	 * even if a wp_unique_filename callback returns an unsafe or colliding name.
+	 *
+	 * @ticket 37459
+	 */
+	public function test_download_url_multiple_does_not_overwrite_existing_file_on_content_disposition() {
+		$shared_name        = 'existing-package-' . strtolower( wp_generate_password( 6, false ) ) . '.zip';
+		$existing_path      = trailingslashit( get_temp_dir() ) . $shared_name;
+		$this->test_files[] = $existing_path;
+		file_put_contents( $existing_path, 'Pre-existing content' );
+
+		add_filter(
+			'pre_http_request',
+			static function ( $response, $parsed_args ) use ( $shared_name ) {
+				if ( ! empty( $parsed_args['filename'] ) ) {
+					file_put_contents( $parsed_args['filename'], 'Downloaded content' );
+				}
+
+				return array(
+					'response' => array(
+						'code'    => 200,
+						'message' => 'OK',
+					),
+					'headers'  => array(
+						'Content-Disposition' => 'attachment; filename=' . $shared_name,
+					),
+				);
+			},
+			10,
+			2
+		);
+
+		$results = download_url_multiple( array( 'item' => 'https://example.org/download' ) );
+
+		$this->assertIsString( $results['item'] );
+		$this->test_files[] = $results['item'];
+		$this->assertNotSame( $existing_path, $results['item'] );
+		$this->assertSame( 'Pre-existing content', file_get_contents( $existing_path ) );
+		$this->assertSame( 'Downloaded content', file_get_contents( $results['item'] ) );
+
+		// If wp_unique_filename returns a path containing a directory separator, keep the original temp file.
+		add_filter(
+			'wp_unique_filename',
+			static function ( $filename ) use ( $shared_name ) {
+				if ( str_starts_with( $filename, pathinfo( $shared_name, PATHINFO_FILENAME ) ) ) {
+					return 'subdir/' . $shared_name;
+				}
+				return $filename;
+			}
+		);
+
+		$unsafe_results = download_url_multiple( array( 'item' => 'https://example.org/download-two' ) );
+
+		$this->assertIsString( $unsafe_results['item'] );
+		$this->test_files[] = $unsafe_results['item'];
+		$this->assertNotSame( $existing_path, $unsafe_results['item'] );
+		$this->assertSame( 'Pre-existing content', file_get_contents( $existing_path ) );
+		$this->assertSame( 'Downloaded content', file_get_contents( $unsafe_results['item'] ) );
 	}
 
 	/**
