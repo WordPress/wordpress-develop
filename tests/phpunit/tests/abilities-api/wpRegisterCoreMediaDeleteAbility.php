@@ -266,6 +266,53 @@ class Tests_Abilities_API_WpRegisterCoreMediaDeleteAbility extends WP_Abilities_
 	}
 
 	/**
+	 * When the site can trash attachments, a trash request moves the attachment to the Trash.
+	 *
+	 * @ticket 66719
+	 * @dataProvider data_trash_requests
+	 *
+	 * @param bool|null $permanent The `permanent` value, null for a missing key.
+	 */
+	public function test_trash_request_moves_the_attachment_to_the_trash( ?bool $permanent ): void {
+		$this->skip_unless_media_trash();
+
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$this->assertSame( array( 'outcome' => 'trashed' ), $this->run_ability( $this->delete_input( 'unattached', $permanent ) ), 'The outcome should be trashed.' );
+		$this->assertSame( 'trash', get_post_status( self::$post_ids['unattached'] ), 'The attachment should be in the Trash.' );
+	}
+
+	/**
+	 * When the site can trash attachments, a trash request for a trashed attachment is refused
+	 * and the attachment stays in the Trash.
+	 *
+	 * @ticket 66719
+	 */
+	public function test_trash_request_for_a_trashed_attachment_is_refused(): void {
+		$this->skip_unless_media_trash();
+
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$before = $this->snapshot( self::$post_ids['trashed'] );
+		$result = $this->run_ability( $this->delete_input( 'trashed' ) );
+
+		$this->assert_error( $result, 'media_already_trashed', 410, 'A trash request for a trashed attachment' );
+		$this->assert_error_message( $result, 'The attachment has already been trashed.', 'A trash request for a trashed attachment' );
+		$this->assertSame( $before, $this->snapshot( self::$post_ids['trashed'] ), 'Nothing should change.' );
+	}
+
+	/**
+	 * Skips the test unless the site can trash attachments.
+	 */
+	private function skip_unless_media_trash(): void {
+		if ( ! MEDIA_TRASH || EMPTY_TRASH_DAYS < 1 ) {
+			$this->markTestSkipped( 'The Trash is disabled for media: set MEDIA_TRASH to true and EMPTY_TRASH_DAYS above 0 to run this test.' );
+		}
+	}
+
+	/**
 	 * When a filter makes Core skip the permanent deletion, the call fails and the attachment
 	 * stays.
 	 *
