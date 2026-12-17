@@ -16,16 +16,12 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	/**
 	 * The name of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const ABILITY = 'core/term-delete';
 
 	/**
 	 * Builds the input of a delete call, with `permanent` set to true.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int         $term_id  The term ID.
 	 * @param string|null $taxonomy Optional. The taxonomy. Default the taxonomy of the term.
@@ -48,8 +44,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	/**
 	 * Asserts that a term is gone.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param mixed  $result  The ability result.
 	 * @param int    $term_id The term ID.
 	 * @param string $context What the call was, for the assertion messages.
@@ -66,7 +60,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * The ability is registered in the content category with its label and annotations.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_registers_the_ability(): void {
 		$this->register_abilities();
@@ -89,7 +82,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * The input schema takes the term and a required `permanent`, and the output only the outcome.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_schemas(): void {
 		$this->register_abilities();
@@ -141,7 +133,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_unprepared_where_inputs_that_are_refused
-	 * @since 7.3.0
 	 *
 	 * @param mixed $input The input.
 	 */
@@ -159,7 +150,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_unprepared_where_forms
-	 * @since 7.3.0
 	 *
 	 * @param string $id_type   The type to send the ID as.
 	 * @param bool   $as_object Whether to send `where` as an object.
@@ -183,7 +173,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * ability answers that it is not found.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_permission_callback_lets_a_term_that_is_not_in_the_taxonomy_through(): void {
 		$this->login_as( 'subscriber' );
@@ -197,8 +186,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 
 	/**
 	 * Returns terms that the ability does not find.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{term: string, taxonomy: string, role: string}> The cases.
 	 */
@@ -218,7 +205,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_terms_that_are_not_found
-	 * @since 7.3.0
 	 *
 	 * @param string $term     The term fixture name, or `missing`.
 	 * @param string $taxonomy The taxonomy named in the input.
@@ -243,7 +229,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * The execute callback checks itself that the taxonomy is exposed.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_execute_refuses_a_taxonomy_that_is_not_exposed(): void {
 		$menu_id = wp_create_nav_menu( 'Main' );
@@ -260,7 +245,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * A second delete of the same term is not found.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_second_delete_is_not_found(): void {
 		$this->login_as( 'editor' );
@@ -274,8 +258,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 
 	/**
 	 * Returns who may delete terms of each taxonomy.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{role: string, term: string, allowed: bool}> The cases.
 	 */
@@ -296,7 +278,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_delete_by_role
-	 * @since 7.3.0
 	 *
 	 * @param string $role    The role.
 	 * @param string $term    The term fixture name.
@@ -326,7 +307,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * delete the term, and nothing is stored.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_logged_out_visitor_is_refused_even_with_the_capability(): void {
 		$this->filter_term_capability( 'delete_term', self::$term_ids['empty'], true );
@@ -347,7 +327,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @group ms-required
-	 * @since 7.3.0
 	 */
 	public function test_super_admin_can_delete_a_category(): void {
 		$this->login_as( 'super_admin' );
@@ -364,7 +343,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * Deleting one term can be granted to a user who may otherwise delete none.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_delete_term_granted_for_one_term(): void {
 		$this->filter_term_capability( 'delete_term', self::$term_ids['empty'], true );
@@ -381,7 +359,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * callbacks follow it.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_delete_term_revoked_for_one_term(): void {
 		$this->filter_term_capability( 'delete_term', self::$term_ids['empty'], false );
@@ -401,7 +378,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * A taxonomy with its own capabilities requires its own capability to delete a term.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_taxonomy_with_its_own_capabilities(): void {
 		$this->register_taxonomy_with_own_capabilities();
@@ -429,8 +405,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	/**
 	 * Returns default terms with the message their delete gives.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{kind: string, message: string}> The cases.
 	 */
 	public static function data_default_terms(): array {
@@ -445,7 +419,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_default_terms
-	 * @since 7.3.0
 	 *
 	 * @param string $kind    Which default term to delete.
 	 * @param string $message The expected message.
@@ -480,8 +453,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * Returns terms that a default option names although Core's delete does not refuse them as
 	 * the default.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{kind: string}> The cases.
 	 */
 	public static function data_terms_named_only_by_a_default_option(): array {
@@ -493,8 +464,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 
 	/**
 	 * Names a term in a default option that does not make it the default term of its taxonomy.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string $kind Which option names the term.
 	 * @return int The term ID.
@@ -531,7 +500,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_terms_named_only_by_a_default_option
-	 * @since 7.3.0
 	 *
 	 * @param string $kind Which option names the term.
 	 */
@@ -554,7 +522,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_terms_named_only_by_a_default_option
-	 * @since 7.3.0
 	 *
 	 * @param string $kind Which option names the term.
 	 */
@@ -575,7 +542,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * delete categories.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_default_term_needs_the_taxonomy_capability(): void {
 		$this->filter_term_capability( 'delete_term', self::$term_ids['uncategorized'], true );
@@ -593,7 +559,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * A term that is still there after the delete is a failure.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_term_still_there_after_the_delete_is_a_failure(): void {
 		$term_id    = self::$term_ids['empty'];
@@ -628,7 +593,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * category get the default category.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_delete_reassigns_children_and_posts_as_core_does(): void {
 		$only = self::factory()->post->create( array( 'post_category' => array( self::$term_ids['product_updates'] ) ) );
@@ -650,7 +614,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * A tag is deleted.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_deletes_a_tag(): void {
 		$this->login_as( 'editor' );
@@ -665,7 +628,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_permanent_values_that_are_refused
-	 * @since 7.3.0
 	 *
 	 * @param mixed $permanent The `permanent` value.
 	 */
@@ -685,8 +647,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	/**
 	 * Returns `permanent` values that are refused.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{permanent: mixed}> The values.
 	 */
 	public static function data_permanent_values_that_are_refused(): array {
@@ -701,7 +661,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * nothing.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_deletes_nothing_without_permanent(): void {
 		$input = $this->delete_input( self::$term_ids['empty'] );
@@ -722,7 +681,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_errors_before_permanent
-	 * @since 7.3.0
 	 *
 	 * @param bool   $exists Whether the term to delete exists.
 	 * @param string $code   The expected error code.
@@ -748,8 +706,6 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 
 	/**
 	 * Returns the errors that come before the `permanent` check.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{exists: bool, code: string}> Whether the term exists, and the error code.
 	 */

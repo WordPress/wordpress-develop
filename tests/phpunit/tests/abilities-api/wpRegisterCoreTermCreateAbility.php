@@ -16,16 +16,12 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * The name of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const ABILITY = 'core/term-create';
 
 	/**
 	 * Builds the input of a create call.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param string               $taxonomy The taxonomy.
 	 * @param array<string, mixed> $data     The attributes next to the taxonomy.
@@ -43,8 +39,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 
 	/**
 	 * Asserts that a create call failed with the given error and stored nothing.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $input   The input.
 	 * @param string               $code    The expected error code.
@@ -64,7 +58,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * The ability is registered in the content category with its label and annotations.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_registers_the_ability(): void {
 		$this->register_abilities();
@@ -87,7 +80,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * The input schema takes the taxonomy, the attributes and the field list.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_input_schema(): void {
 		$this->register_abilities();
@@ -132,7 +124,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * The output is one item, the same object as an item of the query.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_output_schema(): void {
 		$this->register_abilities();
@@ -144,8 +135,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 
 	/**
 	 * Returns raw input that the permission callback refuses even for an administrator.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{input: mixed}> The inputs.
 	 */
@@ -170,7 +159,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_inputs_refused_by_the_permission_callback
-	 * @since 7.3.0
 	 *
 	 * @param mixed $input The input.
 	 */
@@ -184,8 +172,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 
 	/**
 	 * Returns input forms that count as objects.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{input: mixed}> The inputs.
 	 */
@@ -206,7 +192,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_object_input_forms
-	 * @since 7.3.0
 	 *
 	 * @param mixed $input The input.
 	 */
@@ -220,8 +205,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 
 	/**
 	 * Returns who may create terms in each taxonomy.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{role: string, taxonomy: string, allowed: bool}> The cases.
 	 */
@@ -247,7 +230,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_create_by_role
-	 * @since 7.3.0
 	 *
 	 * @param string $role     The role.
 	 * @param string $taxonomy The taxonomy.
@@ -280,7 +262,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * create terms, and nothing is stored.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_logged_out_visitor_is_refused_even_with_the_capability(): void {
 		$capability = get_taxonomy( 'category' )->cap->edit_terms;
@@ -310,7 +291,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @group ms-required
-	 * @since 7.3.0
 	 */
 	public function test_super_admin_can_create_a_category(): void {
 		$this->login_as( 'super_admin' );
@@ -324,8 +304,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 
 	/**
 	 * Returns the capability a taxonomy with its own capabilities requires to create a term.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{hierarchical: bool, capability: string}> The cases.
 	 */
@@ -341,7 +319,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_own_capabilities
-	 * @since 7.3.0
 	 *
 	 * @param bool   $hierarchical Whether the taxonomy is hierarchical.
 	 * @param string $capability   The capability that allows creating terms.
@@ -369,8 +346,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns taxonomies that the execute callback does not find.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{taxonomy: string}> The taxonomies.
 	 */
 	public static function data_taxonomies_that_are_not_found(): array {
@@ -386,7 +361,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_taxonomies_that_are_not_found
-	 * @since 7.3.0
 	 *
 	 * @param string $taxonomy The taxonomy.
 	 */
@@ -404,8 +378,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 
 	/**
 	 * Returns attributes that would fail the attribute rules.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{data: array<string, mixed>}> The attributes.
 	 */
@@ -433,7 +405,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_invalid_attributes_for_a_tag
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $data The attributes.
 	 */
@@ -448,8 +419,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 
 	/**
 	 * Returns attributes that break an attribute rule, with the rule's attribute and message.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{taxonomy: string, data: array<string, mixed>, attribute: string, message: string}> The cases.
 	 */
@@ -490,7 +459,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_invalid_attributes
-	 * @since 7.3.0
 	 *
 	 * @param string               $taxonomy  The taxonomy.
 	 * @param array<string, mixed> $data      The attributes, with a fixture name as parent.
@@ -514,7 +482,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * A top-level category can be created with a parent of zero.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_parent_of_zero_creates_a_top_level_category(): void {
 		$this->login_as( 'editor' );
@@ -539,7 +506,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * A child category is created with the chosen fields.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_creates_a_child_category_with_chosen_fields(): void {
 		$this->login_as( 'editor' );
@@ -569,7 +535,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * A tag is created with the default fields, and creating it again is an error that names it.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_creating_an_existing_term_again_is_an_error(): void {
 		$this->login_as( 'contributor' );
@@ -588,7 +553,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * Creating a child category that exists under the same parent is an error that names it.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_creating_an_existing_child_category_again_is_an_error(): void {
 		$this->login_as( 'editor' );
@@ -609,7 +573,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * A slug that is taken is made unique.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_taken_slug_is_made_unique(): void {
 		$this->login_as( 'editor' );
@@ -633,8 +596,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 
 	/**
 	 * Returns values that Core sanitizes, with the stored values, for each user who creates them.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{role: string, data: array<string, string>, expected: array<string, string>}> The cases.
 	 */
@@ -696,7 +657,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_values_sanitized_by_core
-	 * @since 7.3.0
 	 *
 	 * @param string                $role     The role.
 	 * @param array<string, string> $data     The attributes.
@@ -722,7 +682,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * Only the allowed attributes the input gives reach the save, slashed.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_only_the_given_allowed_attributes_reach_the_save(): void {
 		$saved = array();
@@ -800,8 +759,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns names that Core refuses, with its error.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{name: string, code: string, message: string}> The cases.
 	 */
 	public static function data_names_refused_by_core(): array {
@@ -816,7 +773,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_names_refused_by_core
-	 * @since 7.3.0
 	 *
 	 * @param string $name    The name.
 	 * @param string $code    The expected error code.
@@ -832,8 +788,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns database save errors with the status they come back with.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{code: string, status: int}> The cases.
 	 */
 	public static function data_database_save_errors(): array {
@@ -848,7 +802,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_database_save_errors
-	 * @since 7.3.0
 	 *
 	 * @param string $code   The error code.
 	 * @param int    $status The expected status.
@@ -882,7 +835,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * status 400 and its own data kept.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_other_save_error_comes_back_with_its_own_data(): void {
 		add_filter(
@@ -929,7 +881,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * A term that cannot be read back after the save is not found, and the save stands.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_term_that_cannot_be_read_back_is_not_found(): void {
 		add_action(
@@ -958,7 +909,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * The created item is the item the query returns for the same term and fields.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_created_item_is_the_query_item(): void {
 		$this->login_as( 'editor' );
@@ -995,7 +945,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * The created item is read back by the term ID, which differs from the term-taxonomy ID.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_created_term_is_read_back_by_its_term_id(): void {
 		$this->offset_term_taxonomy_ids();
@@ -1015,7 +964,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * A parent below 0 that reaches the execute callback is not a term, and nothing is stored.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_parent_below_zero_is_refused(): void {
 		$this->login_as( 'editor' );
@@ -1039,7 +987,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 * A slug longer than 200 characters is saved as Core sanitizes it and returned as stored.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_slug_longer_than_200_characters_is_saved_as_core_sanitizes_it(): void {
 		$slug     = str_repeat( 'Ab!', 100 );
@@ -1069,8 +1016,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns attributes at and beyond their length limit.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{attribute: string, length: int, valid: bool}> The cases.
 	 */
 	public static function data_lengths(): array {
@@ -1086,7 +1031,6 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_lengths
-	 * @since 7.3.0
 	 *
 	 * @param string $attribute The attribute.
 	 * @param int    $length    The length of the value.

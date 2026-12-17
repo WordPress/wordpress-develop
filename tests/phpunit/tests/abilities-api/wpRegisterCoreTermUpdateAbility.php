@@ -16,16 +16,12 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	/**
 	 * The name of the ability under test.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @var string
 	 */
 	protected const ABILITY = 'core/term-update';
 
 	/**
 	 * Builds the input of an update call.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @param int                  $term_id  The term ID.
 	 * @param array<string, mixed> $data     The attributes.
@@ -56,7 +52,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * The ability is registered in the content category with its label and annotations.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_registers_the_ability(): void {
 		$this->register_abilities();
@@ -79,7 +74,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * The input schema takes the term, the attributes and the field list.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_input_schema(): void {
 		$this->register_abilities();
@@ -135,7 +129,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * The output is one item, the same object as an item of the query.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_output_schema(): void {
 		$this->register_abilities();
@@ -151,7 +144,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_unprepared_where_inputs_that_are_refused
-	 * @since 7.3.0
 	 *
 	 * @param mixed $input The input.
 	 */
@@ -169,7 +161,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_unprepared_where_forms
-	 * @since 7.3.0
 	 *
 	 * @param string $id_type   The type to send the ID as.
 	 * @param bool   $as_object Whether to send `where` as an object.
@@ -198,7 +189,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * ability answers that it is not found.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_permission_callback_lets_a_term_that_is_not_in_the_taxonomy_through(): void {
 		$this->login_as( 'subscriber' );
@@ -212,8 +202,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 
 	/**
 	 * Returns terms that the ability does not find.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{term: string, taxonomy: string, role: string}> The cases.
 	 */
@@ -233,7 +221,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_terms_that_are_not_found
-	 * @since 7.3.0
 	 *
 	 * @param string $term     The term fixture name, or `missing`.
 	 * @param string $taxonomy The taxonomy named in the input.
@@ -258,7 +245,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * The execute callback checks itself that the taxonomy is exposed.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_execute_refuses_a_taxonomy_that_is_not_exposed(): void {
 		$menu_id = wp_create_nav_menu( 'Main' );
@@ -273,8 +259,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 
 	/**
 	 * Returns who may edit terms of each taxonomy.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{role: string, term: string, allowed: bool}> The cases.
 	 */
@@ -295,7 +279,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_update_by_role
-	 * @since 7.3.0
 	 *
 	 * @param string $role    The role.
 	 * @param string $term    The term fixture name.
@@ -328,7 +311,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @group ms-required
-	 * @since 7.3.0
 	 */
 	public function test_super_admin_can_edit_a_category(): void {
 		$this->login_as( 'super_admin' );
@@ -345,7 +327,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * edit the term, and nothing is stored.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_logged_out_visitor_is_refused_even_with_the_capability(): void {
 		$this->filter_term_capability( 'edit_term', self::$term_ids['news'], true );
@@ -365,7 +346,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * Editing one term can be granted to a user who may otherwise edit none.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_edit_term_granted_for_one_term(): void {
 		$this->filter_term_capability( 'edit_term', self::$term_ids['news'], true );
@@ -388,7 +368,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * callbacks follow it.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_edit_term_revoked_for_one_term(): void {
 		$this->filter_term_capability( 'edit_term', self::$term_ids['news'], false );
@@ -408,7 +387,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * A taxonomy with its own capabilities requires its own capability to edit a term.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_taxonomy_with_its_own_capabilities(): void {
 		$this->register_taxonomy_with_own_capabilities();
@@ -437,8 +415,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	/**
 	 * Returns attributes that would fail the attribute rules or the save.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{data: array<string, mixed>}> The attributes.
 	 */
 	public static function data_attributes_behind_the_capability(): array {
@@ -456,7 +432,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_attributes_behind_the_capability
-	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $data The attributes, with a fixture name as parent.
 	 */
@@ -475,8 +450,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 
 	/**
 	 * Returns attributes that break an attribute rule, with the rule's attribute and message.
-	 *
-	 * @since 7.3.0
 	 *
 	 * @return array<string, array{term: string, data: array<string, mixed>, attribute: string, message: string}> The cases.
 	 */
@@ -520,7 +493,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_invalid_attributes
-	 * @since 7.3.0
 	 *
 	 * @param string               $term      The term fixture name.
 	 * @param array<string, mixed> $data      The attributes, with a fixture name as parent.
@@ -544,7 +516,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * A slug taken by another term is Core's error, keyed by the slug, when the parent stays.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_taken_slug_is_an_error(): void {
 		$this->login_as( 'editor' );
@@ -560,7 +531,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * A slug taken by another term is made unique when the parent changes too.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_taken_slug_with_a_new_parent_is_made_unique(): void {
 		$this->login_as( 'editor' );
@@ -593,7 +563,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * A term can take the name of another term.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_term_can_take_the_name_of_another_term(): void {
 		$this->login_as( 'editor' );
@@ -616,7 +585,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * A name that Core refuses comes back as Core's error, keyed by the name.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_blank_name_is_an_error(): void {
 		$this->login_as( 'editor' );
@@ -632,7 +600,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * Only the given attributes change; every other value of the term is kept.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_only_the_given_attributes_change(): void {
 		$before = get_term( self::$term_ids['product_updates'] );
@@ -664,7 +631,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * Moving a category to the top level changes its link.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_moving_a_category_to_the_top_level(): void {
 		$old_link = get_term_link( self::$term_ids['product_updates'], 'category' );
@@ -683,7 +649,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * Values are stored as Core sanitizes them, and backslashes are kept.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_values_are_stored_as_core_sanitizes_them(): void {
 		$this->login_as( 'editor' );
@@ -713,7 +678,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * Keys that are not allowed do not reach the save, also past the schema.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_keys_that_are_not_allowed_do_not_reach_the_save(): void {
 		$this->login_as( 'administrator' );
@@ -746,7 +710,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * A term that cannot be read back after the save is not found, and the save stands.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_term_that_cannot_be_read_back_is_not_found(): void {
 		add_action(
@@ -775,7 +738,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * The updated item is the item the query returns for the same term and fields.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_updated_item_is_the_query_item(): void {
 		$this->login_as( 'editor' );
@@ -800,7 +762,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * The updated item is read back by the term ID, which differs from the term-taxonomy ID.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_updated_term_is_read_back_by_its_term_id(): void {
 		$this->offset_term_taxonomy_ids();
@@ -823,7 +784,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * The default category can be edited.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_default_category_can_be_edited(): void {
 		$this->login_as( 'editor' );
@@ -845,7 +805,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * A parent below 0 that reaches the execute callback is not a term, and nothing is stored.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_parent_below_zero_is_refused(): void {
 		$this->login_as( 'editor' );
@@ -860,7 +819,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * A slug longer than 200 characters is saved as Core sanitizes it and returned as stored.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_slug_longer_than_200_characters_is_saved_as_core_sanitizes_it(): void {
 		$slug     = str_repeat( 'Ab!', 100 );
@@ -881,8 +839,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	/**
 	 * Returns attributes at and beyond their length limit.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return array<string, array{attribute: string, length: int, valid: bool}> The cases.
 	 */
 	public static function data_lengths(): array {
@@ -898,7 +854,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_lengths
-	 * @since 7.3.0
 	 *
 	 * @param string $attribute The attribute.
 	 * @param int    $length    The length of the value.
@@ -925,7 +880,6 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 * Input that fails the schema is refused before anything is stored.
 	 *
 	 * @ticket 66743
-	 * @since 7.3.0
 	 */
 	public function test_empty_data_is_refused(): void {
 		$this->login_as( 'editor' );
