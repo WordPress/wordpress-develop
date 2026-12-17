@@ -48,6 +48,15 @@ function _wp_http_get_object() {
  *                     See WP_Http::request() for information on accepted arguments.
  * @return array|WP_Error The response or WP_Error on failure.
  *                        See WP_Http::request() for information on return value.
+ *
+ * @phpstan-return array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }|WP_Error
  */
 function wp_safe_remote_request( $url, $args = array() ) {
 	$args['reject_unsafe_urls'] = true;
@@ -77,6 +86,15 @@ function wp_safe_remote_request( $url, $args = array() ) {
  *                     See WP_Http::request() for information on accepted arguments.
  * @return array|WP_Error The response or WP_Error on failure.
  *                        See WP_Http::request() for information on return value.
+ *
+ * @phpstan-return array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }|WP_Error
  */
 function wp_safe_remote_get( $url, $args = array() ) {
 	$args['reject_unsafe_urls'] = true;
@@ -106,6 +124,15 @@ function wp_safe_remote_get( $url, $args = array() ) {
  *                     See WP_Http::request() for information on accepted arguments.
  * @return array|WP_Error The response or WP_Error on failure.
  *                        See WP_Http::request() for information on return value.
+ *
+ * @phpstan-return array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }|WP_Error
  */
 function wp_safe_remote_post( $url, $args = array() ) {
 	$args['reject_unsafe_urls'] = true;
@@ -135,6 +162,15 @@ function wp_safe_remote_post( $url, $args = array() ) {
  *                     See WP_Http::request() for information on accepted arguments.
  * @return array|WP_Error The response or WP_Error on failure.
  *                        See WP_Http::request() for information on return value.
+ *
+ * @phpstan-return array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }|WP_Error
  */
 function wp_safe_remote_head( $url, $args = array() ) {
 	$args['reject_unsafe_urls'] = true;
@@ -148,7 +184,7 @@ function wp_safe_remote_head( $url, $args = array() ) {
  * Like wp_remote_request_multiple(), but every URL is validated to avoid redirection
  * and request forgery attacks. See wp_safe_remote_request().
  *
- * @since 7.2.0
+ * @since 7.3.0
  *
  * @see wp_remote_request_multiple() For information on the request and response format.
  *
@@ -160,16 +196,25 @@ function wp_safe_remote_head( $url, $args = array() ) {
  *     @type int $concurrency Maximum number of requests to send at once. Default 6.
  * }
  * @return array Responses keyed like $requests. Each is a response array, or a WP_Error on failure.
- * @phpstan-param array<array-key, string|array{ url?: string, args?: string|array<array-key, mixed> }> $requests
- * @phpstan-return array<array-key, array<string, mixed>|WP_Error>
+ *               A value returned by the {@see 'pre_http_request'} filter to short-circuit
+ *               a request is passed through unchanged.
+ * @phpstan-param array<string|array{ url?: string, args?: string|mixed[] }> $requests
+ * @phpstan-return array<array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }|WP_Error>
  */
-function wp_safe_remote_request_multiple( $requests, $options = array() ) {
+function wp_safe_remote_request_multiple( array $requests, array $options = array() ): array {
 	foreach ( $requests as $id => $request ) {
 		if ( ! is_array( $request ) ) {
 			$request = array( 'url' => $request );
 		}
 
-		$args = isset( $request['args'] ) ? $request['args'] : array();
+		$args = $request['args'] ?? array();
 
 		if ( ! is_array( $args ) ) {
 			$args = wp_parse_args( $args );
@@ -205,6 +250,15 @@ function wp_safe_remote_request_multiple( $requests, $options = array() ) {
  *                     See WP_Http::request() for information on accepted arguments.
  * @return array|WP_Error The response array or a WP_Error on failure.
  *                        See WP_Http::request() for information on return value.
+ *
+ * @phpstan-return array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }|WP_Error
  */
 function wp_remote_request( $url, $args = array() ) {
 	$http = _wp_http_get_object();
@@ -226,6 +280,15 @@ function wp_remote_request( $url, $args = array() ) {
  *                     See WP_Http::request() for information on accepted arguments.
  * @return array|WP_Error The response or WP_Error on failure.
  *                        See WP_Http::request() for information on return value.
+ *
+ * @phpstan-return array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }|WP_Error
  */
 function wp_remote_get( $url, $args = array() ) {
 	$http = _wp_http_get_object();
@@ -247,6 +310,15 @@ function wp_remote_get( $url, $args = array() ) {
  *                     See WP_Http::request() for information on accepted arguments.
  * @return array|WP_Error The response or WP_Error on failure.
  *                        See WP_Http::request() for information on return value.
+ *
+ * @phpstan-return array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }|WP_Error
  */
 function wp_remote_post( $url, $args = array() ) {
 	$http = _wp_http_get_object();
@@ -268,6 +340,15 @@ function wp_remote_post( $url, $args = array() ) {
  *                     See WP_Http::request() for information on accepted arguments.
  * @return array|WP_Error The response or WP_Error on failure.
  *                        See WP_Http::request() for information on return value.
+ *
+ * @phpstan-return array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }|WP_Error
  */
 function wp_remote_head( $url, $args = array() ) {
 	$http = _wp_http_get_object();
@@ -277,13 +358,14 @@ function wp_remote_head( $url, $args = array() ) {
 /**
  * Performs multiple HTTP requests concurrently and returns their responses.
  *
- * The requests are sent side by side rather than one after the other, so a batch of
- * requests takes about as long as its slowest request instead of the sum of all of them.
+ * With the cURL transport, the requests are sent side by side rather than one after the
+ * other, so a group of requests takes about as long as its slowest request instead of the
+ * sum of all of them. See WP_Http::request_multiple() for how the requests are grouped.
  *
- * Each request is filtered, and its response processed, individually and exactly as
- * if it had been sent with wp_remote_request().
+ * Each request is filtered, and its response processed, individually as if it had been
+ * sent with wp_remote_request().
  *
- * @since 7.2.0
+ * @since 7.3.0
  *
  * @see WP_Http::request_multiple() For information on the request format and the batch options.
  * @see WP_Http::request() For information on accepted request arguments and the response format.
@@ -299,10 +381,19 @@ function wp_remote_head( $url, $args = array() ) {
  *     @type int $concurrency Maximum number of requests to send at once. Default 6.
  * }
  * @return array Responses keyed like $requests. Each is a response array, or a WP_Error on failure.
- * @phpstan-param array<array-key, string|array{ url?: string, args?: string|array<array-key, mixed> }> $requests
- * @phpstan-return array<array-key, array<string, mixed>|WP_Error>
+ *               A value returned by the {@see 'pre_http_request'} filter to short-circuit
+ *               a request is passed through unchanged.
+ * @phpstan-param array<string|array{ url?: string, args?: string|mixed[] }> $requests
+ * @phpstan-return array<array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }|WP_Error>
  */
-function wp_remote_request_multiple( $requests, $options = array() ) {
+function wp_remote_request_multiple( array $requests, array $options = array() ): array {
 	$http = _wp_http_get_object();
 	return $http->request_multiple( $requests, $options );
 }
@@ -457,7 +548,7 @@ function wp_remote_retrieve_cookie_value( $response, $name ) {
 		return '';
 	}
 
-	return $cookie->value;
+	return $cookie->value ?? '';
 }
 
 /**
@@ -518,29 +609,44 @@ function get_http_origin() {
  * Retrieves list of allowed HTTP origins.
  *
  * @since 3.4.0
+ * @since 7.3.0 The insecure origin for the admin or home URL is only allowed when that URL does not use HTTPS.
  *
  * @return string[] Array of origin URLs.
+ *
+ * @phpstan-return array<non-falsy-string>
  */
 function get_allowed_http_origins() {
-	$admin_origin = parse_url( admin_url() );
-	$home_origin  = parse_url( home_url() );
+	$parsed_urls = array(
+		parse_url( admin_url() ),
+		parse_url( home_url() ),
+	);
 
 	// @todo Preserve port?
-	$allowed_origins = array_unique(
-		array(
-			'http://' . $admin_origin['host'],
-			'https://' . $admin_origin['host'],
-			'http://' . $home_origin['host'],
-			'https://' . $home_origin['host'],
-		)
-	);
+	$allowed_origins = array();
+
+	foreach ( $parsed_urls as $parsed_url ) {
+		if ( ! is_array( $parsed_url ) || ! isset( $parsed_url['host'] ) ) {
+			continue;
+		}
+		$allowed_origins[] = 'https://' . $parsed_url['host'];
+
+		// An insecure origin is only allowed when the URL is not served over HTTPS.
+		if ( isset( $parsed_url['scheme'] ) && 'https' !== $parsed_url['scheme'] ) {
+			$allowed_origins[] = 'http://' . $parsed_url['host'];
+		}
+	}
+
+	$allowed_origins = array_values( array_unique( $allowed_origins ) );
 
 	/**
 	 * Changes the origin types allowed for HTTP requests.
 	 *
 	 * @since 3.4.0
+	 * @since 7.3.0 The insecure origin for the admin or home URL is only included when that URL does not use HTTPS.
 	 *
 	 * @param string[] $allowed_origins Array of allowed HTTP origins.
+	 *
+	 * @phpstan-param array<non-falsy-string> $allowed_origins
 	 */
 	return apply_filters( 'allowed_http_origins', $allowed_origins );
 }

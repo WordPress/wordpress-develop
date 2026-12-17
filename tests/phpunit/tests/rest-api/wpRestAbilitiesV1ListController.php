@@ -330,11 +330,12 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 		$this->assertSame( 200, $response->get_status() );
 
 		$data = $response->get_data();
-		$this->assertCount( 7, $data, 'Response should contain all fields.' );
+		$this->assertCount( 8, $data, 'Response should contain all fields.' );
 		$this->assertSame( 'test/calculator', $data['name'] );
 		$this->assertSame( 'Calculator', $data['label'] );
 		$this->assertSame( 'Performs basic calculations', $data['description'] );
 		$this->assertSame( 'math', $data['category'] );
+		$this->assertSame( array(), $data['required_capabilities'] );
 		$this->assertArrayHasKey( 'input_schema', $data );
 		$this->assertArrayHasKey( 'output_schema', $data );
 		$this->assertArrayHasKey( 'meta', $data );
@@ -570,6 +571,75 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that a page beyond the last one returns an empty collection, however large the page number is.
+	 *
+	 * @ticket 66988
+	 *
+	 * @dataProvider data_pages_beyond_the_last_page
+	 *
+	 * @param int|string $page Page number to request.
+	 */
+	public function test_page_beyond_the_last_page_returns_empty_collection( $page ): void {
+		wp_set_current_user( self::$user_id );
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' );
+		$request->set_query_params( array( 'page' => 1 ) );
+		$first_page = $this->server->dispatch( $request );
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' );
+		$request->set_query_params( array( 'page' => $page ) );
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data() );
+
+		$headers = $response->get_headers();
+		$this->assertSame( $first_page->get_headers()['X-WP-Total'], $headers['X-WP-Total'] );
+		$this->assertSame( $first_page->get_headers()['X-WP-TotalPages'], $headers['X-WP-TotalPages'] );
+		$this->assertStringContainsString( 'page=' . $headers['X-WP-TotalPages'] . '>; rel="prev"', $headers['Link'] );
+		$this->assertStringNotContainsString( 'rel="next"', $headers['Link'] );
+	}
+
+	/**
+	 * Tests that the `prev` link of an empty collection points to the first page.
+	 *
+	 * @ticket 66988
+	 */
+	public function test_prev_link_of_empty_collection_points_to_first_page(): void {
+		wp_set_current_user( self::$user_id );
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' );
+		$request->set_query_params(
+			array(
+				'category' => 'missing',
+				'page'     => 2,
+			)
+		);
+		$response = $this->server->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data() );
+		$this->assertSame( 0, (int) $headers['X-WP-TotalPages'] );
+		$this->assertStringContainsString( 'page=1>; rel="prev"', $headers['Link'] );
+		$this->assertStringNotContainsString( 'rel="next"', $headers['Link'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ int|string }>
+	 */
+	public static function data_pages_beyond_the_last_page(): array {
+		return array(
+			'page just out of range'                => array( 999 ),
+			'smallest page with an offset overflow' => array( intdiv( PHP_INT_MAX, 50 ) + 2 ),
+			'largest integer'                       => array( PHP_INT_MAX ),
+			'numeric string above largest integer'  => array( '99999999999999999999999' ),
+		);
+	}
+
+	/**
 	 * Test collection parameters.
 	 *
 	 * @ticket 64098
@@ -599,7 +669,7 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 		$page1_names    = wp_list_pluck( $page1_response->get_data(), 'name' );
 		$page2_names    = wp_list_pluck( $data, 'name' );
 
-		$this->assertNotEquals( $page1_names, $page2_names );
+		$this->assertNotSame( $page1_names, $page2_names );
 	}
 
 	/**
@@ -668,7 +738,7 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 		$properties = $schema['properties'];
 
 		// Assert the count of properties to catch when new keys are added
-		$this->assertCount( 7, $properties, 'Schema should have exactly 7 properties. If this fails, update this test to include the new property.' );
+		$this->assertCount( 8, $properties, 'Schema should have exactly 8 properties. If this fails, update this test to include the new property.' );
 
 		// Check all expected properties exist
 		$this->assertArrayHasKey( 'name', $properties );
@@ -678,6 +748,7 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'output_schema', $properties );
 		$this->assertArrayHasKey( 'meta', $properties );
 		$this->assertArrayHasKey( 'category', $properties );
+		$this->assertArrayHasKey( 'required_capabilities', $properties );
 	}
 
 	/**
@@ -733,7 +804,7 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{0: string}>
 	 */
-	public function data_invalid_ability_names_provider(): array {
+	public static function data_invalid_ability_names_provider(): array {
 		return array(
 			'@ symbol'          => array( 'test@ability' ),
 			'space'             => array( 'test ability' ),
@@ -784,7 +855,7 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{0: array<string, mixed>}>
 	 */
-	public function data_invalid_pagination_params_provider(): array {
+	public static function data_invalid_pagination_params_provider(): array {
 		return array(
 			'Zero page'            => array( array( 'page' => 0 ) ),
 			'Negative page'        => array( array( 'page' => -1 ) ),
@@ -962,6 +1033,63 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertEmpty( $response->get_data() );
+	}
+
+	/**
+	 * Test filtering abilities by the `open_world` annotation.
+	 *
+	 * The value is passed as a string, the way it arrives over the query string, so
+	 * this confirms the meta schema coerces it to a boolean before matching. An
+	 * ability that does not declare the annotation matches neither value.
+	 *
+	 * @ticket 66799
+	 */
+	public function test_filter_by_open_world_annotation(): void {
+		$abilities = array(
+			'test/open-world'    => true,
+			'test/bounded-world' => false,
+			'test/undeclared'    => null,
+		);
+
+		foreach ( $abilities as $name => $open_world ) {
+			$meta = array( 'show_in_rest' => true );
+			if ( null !== $open_world ) {
+				$meta['annotations'] = array( 'open_world' => $open_world );
+			}
+
+			$this->register_test_ability(
+				$name,
+				array(
+					'label'               => $name,
+					'description'         => 'Used to test filtering by the open world annotation.',
+					'category'            => 'general',
+					'execute_callback'    => '__return_true',
+					'permission_callback' => '__return_true',
+					'meta'                => $meta,
+				)
+			);
+		}
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' );
+		$request->set_param( 'meta', array( 'annotations' => array( 'open_world' => 'true' ) ) );
+		$request->set_param( 'per_page', 100 );
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+
+		$names = wp_list_pluck( $response->get_data(), 'name' );
+
+		$this->assertContains( 'test/open-world', $names, 'An open world ability should match "true".' );
+		$this->assertNotContains( 'test/bounded-world', $names, 'A bounded ability should not match "true".' );
+		$this->assertNotContains( 'test/undeclared', $names, 'An ability without the annotation should not match "true".' );
+
+		$request->set_param( 'meta', array( 'annotations' => array( 'open_world' => 'false' ) ) );
+		$response = $this->server->dispatch( $request );
+		$names    = wp_list_pluck( $response->get_data(), 'name' );
+
+		$this->assertContains( 'test/bounded-world', $names, 'A bounded ability should match "false".' );
+		$this->assertNotContains( 'test/open-world', $names, 'An open world ability should not match "false".' );
+		$this->assertNotContains( 'test/undeclared', $names, 'An ability without the annotation should not match "false".' );
 	}
 
 	/**
@@ -1266,5 +1394,75 @@ class Tests_REST_API_WpRestAbilitiesV1ListController extends WP_UnitTestCase {
 		// Output schemas are normalized the same way.
 		$this->assertSame( array( 'id' ), $data['output_schema']['required'] );
 		$this->assertArrayNotHasKey( 'required', $data['output_schema']['properties']['id'] );
+	}
+
+	/**
+	 * Registers an ability that only administrators can run.
+	 */
+	private function register_admin_only_ability(): void {
+		$this->register_test_ability(
+			'test/admin-only',
+			array(
+				'label'                 => 'Admin only',
+				'description'           => 'Requires the manage_options capability.',
+				'category'              => 'general',
+				'execute_callback'      => '__return_true',
+				'required_capabilities' => array( 'manage_options' ),
+				'meta'                  => array( 'show_in_rest' => true ),
+			)
+		);
+	}
+
+	/**
+	 * Test that the response includes the required capabilities.
+	 *
+	 * @ticket 66325
+	 */
+	public function test_get_item_includes_required_capabilities(): void {
+		$this->register_admin_only_ability();
+
+		$request  = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/test/admin-only' );
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'manage_options' ), $response->get_data()['required_capabilities'] );
+	}
+
+	/**
+	 * Test that the has_required_capabilities parameter excludes abilities whose declared capabilities the current user lacks.
+	 *
+	 * @ticket 66325
+	 */
+	public function test_filter_by_has_required_capabilities(): void {
+		$this->register_admin_only_ability();
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' );
+		$request->set_param( 'per_page', 100 );
+
+		$names = wp_list_pluck( $this->server->dispatch( $request )->get_data(), 'name' );
+		$this->assertContains( 'test/admin-only', $names, 'Abilities are not filtered by capabilities by default.' );
+
+		$request->set_param( 'has_required_capabilities', 'true' );
+
+		$names = wp_list_pluck( $this->server->dispatch( $request )->get_data(), 'name' );
+		$this->assertNotContains( 'test/admin-only', $names );
+		$this->assertContains( 'test/calculator', $names, 'Abilities without required capabilities stay in the result.' );
+	}
+
+	/**
+	 * Test that the has_required_capabilities parameter keeps abilities whose declared capabilities an administrator has.
+	 *
+	 * @ticket 66325
+	 */
+	public function test_filter_by_has_required_capabilities_as_administrator(): void {
+		$this->register_admin_only_ability();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' );
+		$request->set_param( 'per_page', 100 );
+		$request->set_param( 'has_required_capabilities', true );
+
+		$names = wp_list_pluck( $this->server->dispatch( $request )->get_data(), 'name' );
+		$this->assertContains( 'test/admin-only', $names );
 	}
 }

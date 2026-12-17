@@ -471,6 +471,7 @@ body.trashing #publish-settings {
 }
 
 #customize-controls .customize-section-title span.customize-action {
+	line-height: 2;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
@@ -1206,6 +1207,8 @@ p.customize-section-description {
 	margin: 0 0 6px;
 	padding: 9px 14px;
 	overflow: hidden;
+	/* Notifications span the panel's full width, so they are bands rather than boxes. */
+	border-radius: 0;
 }
 
 #customize-controls .customize-control-notifications-container .notice.is-dismissible {
@@ -1268,6 +1271,8 @@ p.customize-section-description {
 #customize-controls .panel-meta > .customize-control-notifications-container .notice,
 #customize-controls .customize-section-title > .customize-control-notifications-container .notice {
 	padding: 9px 14px;
+	/* Stacked flush against the panel's edges and each other, so no corners. */
+	border-radius: 0;
 }
 
 #customize-controls #customize-notifications-area .notice.is-dismissible,
@@ -1295,7 +1300,8 @@ p.customize-section-description {
 #customize-controls .notice.notification-overlay,
 #customize-controls #customize-notifications-area .notice.notification-overlay {
 	margin: 0;
-	border-left: 0; /* @todo Appropriate styles could be added for notice-error, notice-warning, notice-success, etc */
+	border: 0; /* @todo Appropriate styles could be added for notice-error, notice-warning, notice-success, etc */
+	border-radius: 0;
 }
 
 #customize-controls .customize-control-notifications-container.has-overlay-notifications {
@@ -2455,10 +2461,10 @@ p.customize-section-description {
 
 .wp-customizer .theme-overlay .theme-header .close:focus,
 .wp-customizer .theme-overlay .theme-header .close:hover,
-.wp-customizer .theme-overlay .theme-header .right:focus,
-.wp-customizer .theme-overlay .theme-header .right:hover,
-.wp-customizer .theme-overlay .theme-header .left:focus,
-.wp-customizer .theme-overlay .theme-header .left:hover {
+.wp-customizer .theme-overlay .theme-header .right:focus:not(.disabled),
+.wp-customizer .theme-overlay .theme-header .right:hover:not(.disabled),
+.wp-customizer .theme-overlay .theme-header .left:focus:not(.disabled),
+.wp-customizer .theme-overlay .theme-header .left:hover:not(.disabled) {
 	background: #fff;
 }
 
@@ -2545,8 +2551,7 @@ body.cheatin p {
 .reordering .add-new-widget,
 .reordering .add-new-menu-item {
 	opacity: 0.2;
-	pointer-events: none;
-	cursor: not-allowed; /* doesn't work in conjunction with pointer-events */
+	pointer-events: none; /* Also resets the cursor style. */
 }
 
 .add-new-widget::before,
