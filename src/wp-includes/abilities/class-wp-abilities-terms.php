@@ -1130,23 +1130,6 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
-	 * Builds the `taxonomy` schema, shared by all term abilities.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param list<string> $taxonomies  Exposed taxonomy names.
-	 * @param string       $description The description of the property.
-	 * @return array<string, mixed> The `taxonomy` JSON Schema.
-	 */
-	private function get_taxonomy_schema( array $taxonomies, string $description ): array {
-		return array(
-			'type'        => 'string',
-			'enum'        => $taxonomies,
-			'description' => $description,
-		);
-	}
-
-	/**
 	 * Builds the input schema for the `core/terms-query` ability.
 	 *
 	 * @since 7.3.0
@@ -1289,7 +1272,11 @@ final class WP_Abilities_Terms {
 			'additionalProperties' => false,
 			'required'             => array( 'taxonomy', 'id' ),
 			'properties'           => array(
-				'taxonomy' => $this->get_taxonomy_schema( $taxonomies, __( 'The taxonomy of the term.' ) ),
+				'taxonomy' => array(
+					'type'        => 'string',
+					'enum'        => $taxonomies,
+					'description' => __( 'The taxonomy of the term.' ),
+				),
 				'id'       => array(
 					'type'        => 'integer',
 					'minimum'     => 1,
@@ -1320,7 +1307,11 @@ final class WP_Abilities_Terms {
 					'required'             => array( 'taxonomy', 'name' ),
 					'properties'           => array_merge(
 						array(
-							'taxonomy' => $this->get_taxonomy_schema( $taxonomies, __( 'The taxonomy of the term to create.' ) ),
+							'taxonomy' => array(
+								'type'        => 'string',
+								'enum'        => $taxonomies,
+								'description' => __( 'The taxonomy of the term to create.' ),
+							),
 						),
 						$this->get_term_write_properties()
 					),
