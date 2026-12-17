@@ -136,7 +136,11 @@ final class WP_Abilities_Terms {
 			'core/term-create',
 			array(
 				'label'               => __( 'Create Term' ),
-				'description'         => __( 'Creates a term in a taxonomy exposed to abilities and returns it. Requires an authenticated user who can create terms in that taxonomy.' ),
+				'description'         => sprintf(
+					/* translators: %s: Comma-separated list of taxonomies. */
+					__( 'Creates a term in one of these taxonomies and returns it: %s. Requires an authenticated user who can create terms in that taxonomy.' ),
+					'`' . implode( '`, `', $taxonomies ) . '`'
+				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_term_create_input_schema( $taxonomies ),
 				'output_schema'       => $this->get_term_output_schema(),
@@ -170,7 +174,11 @@ final class WP_Abilities_Terms {
 			'core/term-update',
 			array(
 				'label'               => __( 'Update Term' ),
-				'description'         => __( 'Updates the given attributes of a term of a taxonomy exposed to abilities and returns it. Attributes that are left out keep their stored values. Requires an authenticated user who can edit the term.' ),
+				'description'         => sprintf(
+					/* translators: %s: Comma-separated list of taxonomies. */
+					__( 'Updates the given attributes of a term of one of these taxonomies and returns it: %s. Attributes that are left out keep their stored values. Requires an authenticated user who can edit the term.' ),
+					'`' . implode( '`, `', $taxonomies ) . '`'
+				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_term_update_input_schema( $taxonomies ),
 				'output_schema'       => $this->get_term_output_schema(),
@@ -204,7 +212,11 @@ final class WP_Abilities_Terms {
 			'core/term-delete',
 			array(
 				'label'               => __( 'Delete Term' ),
-				'description'         => __( 'Permanently deletes a term of a taxonomy exposed to abilities. Terms cannot be trashed, so `permanent` must be true. The default term of a taxonomy cannot be deleted. Requires an authenticated user who can delete the term.' ),
+				'description'         => sprintf(
+					/* translators: %s: Comma-separated list of taxonomies. */
+					__( 'Permanently deletes a term of one of these taxonomies: %s. Terms cannot be trashed, so `permanent` must be true. The default term of a taxonomy cannot be deleted. Requires an authenticated user who can delete the term.' ),
+					'`' . implode( '`, `', $taxonomies ) . '`'
+				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_term_delete_input_schema( $taxonomies ),
 				'output_schema'       => $this->get_term_delete_output_schema(),
