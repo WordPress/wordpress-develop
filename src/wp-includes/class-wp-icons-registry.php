@@ -528,7 +528,7 @@ class WP_Icons_Registry {
 		$icons = array();
 
 		foreach ( $this->registered_icons as $icon ) {
-			if ( $icon['collection'] !== $collection ) {
+			if ( ( $icon['collection'] ?? null ) !== $collection ) {
 				continue;
 			}
 
