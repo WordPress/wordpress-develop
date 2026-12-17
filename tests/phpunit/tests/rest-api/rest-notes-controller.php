@@ -646,7 +646,7 @@ class WP_Test_REST_Notes_Controller extends WP_Test_REST_Controller_Testcase {
 			)
 		);
 
-		$this->assertErrorResponse( 'rest_notes_not_logged_in', rest_get_server()->dispatch( $request ), 401 );
+		$this->assertErrorResponse( 'rest_comment_login_required', rest_get_server()->dispatch( $request ), 401 );
 	}
 
 	/**
@@ -697,7 +697,7 @@ class WP_Test_REST_Notes_Controller extends WP_Test_REST_Controller_Testcase {
 
 		unregister_post_type( 'no_notes' );
 
-		$this->assertErrorResponse( 'rest_note_not_supported_post_type', $response, 403 );
+		$this->assertErrorResponse( 'rest_comment_not_supported_post_type', $response, 403 );
 	}
 
 	/**

@@ -111,7 +111,6 @@ final class WP_Note_Reactions {
 	 * @return int[] Matching reaction IDs, lowest first.
 	 */
 	public static function get_user_reaction_ids( WP_Comment $note, int $user_id, string $key ): array {
-		/** @var WP_Comment[] $reactions */
 		$reactions = get_comments(
 			array(
 				'post_id' => (int) $note->comment_post_ID,
@@ -125,8 +124,8 @@ final class WP_Note_Reactions {
 		);
 
 		$ids = array();
-		foreach ( $reactions as $reaction ) {
-			if ( wp_strip_all_tags( $reaction->comment_content ) === $key ) {
+		foreach ( is_array( $reactions ) ? $reactions : array() as $reaction ) {
+			if ( $reaction instanceof WP_Comment && wp_strip_all_tags( $reaction->comment_content ) === $key ) {
 				$ids[] = (int) $reaction->comment_ID;
 			}
 		}
