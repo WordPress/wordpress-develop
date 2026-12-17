@@ -13,6 +13,38 @@
  * @since 5.0.0
  *
  * @see register_block_type()
+ *
+ * @phpstan-type Registration_Args array{
+ *     api_version?: string,
+ *     title?: string,
+ *     category?: string|null,
+ *     parent?: string[]|null,
+ *     ancestor?: string[]|null,
+ *     allowed_blocks?: string[]|null,
+ *     icon?: string|null,
+ *     description?: string,
+ *     keywords?: string[],
+ *     textdomain?: string|null,
+ *     styles?: array<array<mixed>>,
+ *     variations?: array<array<mixed>>,
+ *     selectors?: array<string, string|array<string, string>>,
+ *     supports?: array<mixed>|null,
+ *     example?: array<mixed>|null,
+ *     render_callback?: callable|null,
+ *     variation_callback?: callable|null,
+ *     attributes?: array<mixed>|null,
+ *     uses_context?: string[],
+ *     provides_context?: string[]|null,
+ *     block_hooks?: string[],
+ *     editor_script_handles?: string[],
+ *     script_handles?: string[],
+ *     view_script_handles?: string[],
+ *     view_script_module_ids?: string[],
+ *     editor_style_handles?: string[],
+ *     style_handles?: string[],
+ *     view_style_handles?: string[],
+ *     ...
+ * }
  */
 #[AllowDynamicProperties]
 class WP_Block_Type {
@@ -546,6 +578,8 @@ class WP_Block_Type {
 	 *
 	 * @param array|string $args Array or string of arguments for registering a block type.
 	 *                           See WP_Block_Type::__construct() for information on accepted arguments.
+	 *
+	 * @phpstan-param Registration_Args|string $args
 	 */
 	public function set_props( $args ) {
 		$args = wp_parse_args(
@@ -576,6 +610,8 @@ class WP_Block_Type {
 		 *
 		 * @param array  $args       Array of arguments for registering a block type.
 		 * @param string $block_type Block type name including namespace.
+		 *
+		 * @phpstan-param Registration_Args $args
 		 */
 		$args = apply_filters( 'register_block_type_args', $args, $this->name );
 
