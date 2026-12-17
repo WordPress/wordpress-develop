@@ -81,7 +81,7 @@ function wp_default_packages_vendor( $scripts ) {
 	$suffix = wp_scripts_get_suffix();
 
 	$vendor_scripts = array(
-		'react'                       => array(),
+		'react'                       => array( 'wp-polyfill' ),
 		'react-dom'                   => array( 'react' ),
 		'react-jsx-runtime'           => array( 'react' ),
 		'regenerator-runtime'         => array(),
