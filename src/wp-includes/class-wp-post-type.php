@@ -13,6 +13,54 @@
  * @since 4.6.0
  *
  * @see register_post_type()
+ *
+ * @phpstan-type Registration_Args array{
+ *     label?: string,
+ *     labels?: string[],
+ *     description?: string,
+ *     public?: bool,
+ *     hierarchical?: bool,
+ *     exclude_from_search?: bool|null,
+ *     publicly_queryable?: bool|null,
+ *     randomable?: bool|null,
+ *     show_ui?: bool|null,
+ *     show_in_menu?: bool|string|null,
+ *     show_in_nav_menus?: bool|null,
+ *     show_in_admin_bar?: bool|null,
+ *     show_in_rest?: bool,
+ *     show_in_abilities?: bool,
+ *     rest_base?: string|false,
+ *     rest_namespace?: string|false,
+ *     rest_controller_class?: string|false,
+ *     autosave_rest_controller_class?: string|bool,
+ *     revisions_rest_controller_class?: string|bool,
+ *     late_route_registration?: bool,
+ *     menu_position?: int|null,
+ *     menu_icon?: string|null,
+ *     capability_type?: string|array<mixed>,
+ *     capabilities?: string[],
+ *     map_meta_cap?: bool|null,
+ *     supports?: array<mixed>|false,
+ *     register_meta_box_cb?: callable|null,
+ *     taxonomies?: string[],
+ *     has_archive?: bool|string,
+ *     rewrite?: bool|array{
+ *         slug?: string,
+ *         with_front?: bool,
+ *         feeds?: bool,
+ *         pages?: bool,
+ *         ep_mask?: int,
+ *         ...
+ *     },
+ *     query_var?: string|bool,
+ *     can_export?: bool,
+ *     delete_with_user?: bool|null,
+ *     template?: array<mixed>,
+ *     template_lock?: string|false,
+ *     _builtin?: bool,
+ *     _edit_link?: string,
+ *     ...
+ * }
  */
 #[AllowDynamicProperties]
 final class WP_Post_Type {
@@ -552,6 +600,8 @@ final class WP_Post_Type {
 	 * @param array|string $args      Optional. Array or string of arguments for registering a post type.
 	 *                                See register_post_type() for information on accepted arguments.
 	 *                                Default empty array.
+	 *
+	 * @phpstan-param Registration_Args|string $args
 	 */
 	public function __construct( $post_type, $args = array() ) {
 		$this->name = $post_type;
@@ -567,6 +617,8 @@ final class WP_Post_Type {
 	 * @since 4.6.0
 	 *
 	 * @param array|string $args Array or string of arguments for registering a post type.
+	 *
+	 * @phpstan-param Registration_Args|string $args
 	 */
 	public function set_props( $args ) {
 		$args = wp_parse_args( $args );
@@ -579,6 +631,8 @@ final class WP_Post_Type {
 		 * @param array  $args      Array of arguments for registering a post type.
 		 *                          See the register_post_type() function for accepted arguments.
 		 * @param string $post_type Post type key.
+		 *
+		 * @phpstan-param Registration_Args $args
 		 */
 		$args = apply_filters( 'register_post_type_args', $args, $this->name );
 
@@ -600,6 +654,8 @@ final class WP_Post_Type {
 		 * @param array  $args      Array of arguments for registering a post type.
 		 *                          See the register_post_type() function for accepted arguments.
 		 * @param string $post_type Post type key.
+		 *
+		 * @phpstan-param Registration_Args $args
 		 */
 		$args = apply_filters( "register_{$post_type}_post_type_args", $args, $this->name );
 
