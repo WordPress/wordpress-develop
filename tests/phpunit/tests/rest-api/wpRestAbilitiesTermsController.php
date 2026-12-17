@@ -372,7 +372,10 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 				),
 				400,
 				'term_exists',
-				array( 'term_id' => 'alpha' ),
+				array(
+					'term_id' => 'alpha',
+					'params'  => array( 'data[name]' => 'A term with the name provided already exists in this taxonomy.' ),
+				),
 			),
 			'delete of the default'     => array(
 				'DELETE',

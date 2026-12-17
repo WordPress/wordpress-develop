@@ -960,9 +960,10 @@ final class WP_Abilities_Terms {
 	 * A save error of the sent `data`, such as an empty name or a slug that another term has,
 	 * is returned as the invalid attribute error with the message of the save error. Any other
 	 * error keeps its code and message. For an existing term or a database error, its data
-	 * only says what the caller needs: the status, and for an existing term its ID. Nothing
-	 * else of a database error is passed on. Any other error, such as one a filter returns,
-	 * is the save error itself with the status added, so its own data is kept.
+	 * only says what the caller needs: the status, and for an existing term its ID and the
+	 * `data[name]` param, as the name is what matched. Nothing else of a database error is
+	 * passed on. Any other error, such as one a filter returns, is the save error itself
+	 * with the status added, so its own data is kept.
 	 *
 	 * @since 7.3.0
 	 *
@@ -987,6 +988,7 @@ final class WP_Abilities_Terms {
 				$data = array(
 					'status'  => 400,
 					'term_id' => absint( $error->get_error_data( $code ) ),
+					'params'  => array( 'data[name]' => $message ),
 				);
 				break;
 			case 'db_insert_error':

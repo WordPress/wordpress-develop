@@ -541,7 +541,18 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 		$this->assertIsArray( $result, 'The tag should be created.' );
 		$this->assertSame( $this->expected_item( $result['id'], self::DEFAULT_KEYS ), $result, 'The tag should be returned with the default fields.' );
 
-		$this->assert_create_fails( $input, 'term_exists', 400, 'A term with the name provided already exists in this taxonomy.', 'Again', array( 'term_id' => $result['id'] ) );
+		$message = 'A term with the name provided already exists in this taxonomy.';
+		$this->assert_create_fails(
+			$input,
+			'term_exists',
+			400,
+			$message,
+			'Again',
+			array(
+				'term_id' => $result['id'],
+				'params'  => array( 'data[name]' => $message ),
+			)
+		);
 	}
 
 	/**
@@ -561,7 +572,18 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 			)
 		);
 
-		$this->assert_create_fails( $input, 'term_exists', 400, 'A term with the name provided already exists with this parent.', 'Child', array( 'term_id' => self::$term_ids['product_updates'] ) );
+		$message = 'A term with the name provided already exists with this parent.';
+		$this->assert_create_fails(
+			$input,
+			'term_exists',
+			400,
+			$message,
+			'Child',
+			array(
+				'term_id' => self::$term_ids['product_updates'],
+				'params'  => array( 'data[name]' => $message ),
+			)
+		);
 	}
 
 	/**
