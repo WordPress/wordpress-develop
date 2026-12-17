@@ -2735,6 +2735,46 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Data provider for input and output schemas that default to an empty array.
+	 *
+	 * @return array<string, array{0: array<string, mixed>}>
+	 */
+	public static function data_schemas_default_to_empty_array(): array {
+		return array(
+			'not set' => array( array() ),
+			'null'    => array(
+				array(
+					'input_schema'  => null,
+					'output_schema' => null,
+				),
+			),
+		);
+	}
+
+	/**
+	 * Tests that input and output schemas default to an empty array.
+	 *
+	 * @ticket 67037
+	 *
+	 * @covers WP_Ability::prepare_properties
+	 * @covers WP_Ability::get_input_schema
+	 * @covers WP_Ability::get_output_schema
+	 *
+	 * @dataProvider data_schemas_default_to_empty_array
+	 *
+	 * @param array<string, mixed> $overrides The properties to merge into the test ability properties.
+	 */
+	public function test_schemas_default_to_empty_array( array $overrides ) {
+		$args = self::$test_ability_properties;
+		unset( $args['output_schema'] );
+
+		$ability = new WP_Ability( self::$test_ability_name, array_merge( $args, $overrides ) );
+
+		$this->assertSame( array(), $ability->get_input_schema(), 'The input schema should be an empty array.' );
+		$this->assertSame( array(), $ability->get_output_schema(), 'The output schema should be an empty array.' );
+	}
+
+	/**
 	 * Tests that an ability can declare required capabilities without a permission callback.
 	 *
 	 * @ticket 66325
