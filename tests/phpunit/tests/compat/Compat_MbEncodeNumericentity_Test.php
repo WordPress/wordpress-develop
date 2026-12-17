@@ -25,7 +25,7 @@ class Compat_MbEncodeNumericentity_Test extends WP_UnitTestCase {
 		$actual = _mb_encode_numericentity( $input, $map, $encoding, $hex );
 		$this->assertSame( $expected, $actual );
 
-		if ( function_exists( 'mb_encode_numericentity' ) ) {
+		if ( function_exists( 'mb_encode_numericentity' ) && ( PHP_VERSION_ID >= 80000 || ! empty( $map ) ) ) {
 			$this->assertSame(
 				mb_encode_numericentity( $input, $map, $encoding ?? 'UTF-8', $hex ),
 				$actual
