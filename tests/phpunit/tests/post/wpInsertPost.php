@@ -1455,7 +1455,6 @@ class Tests_Post_wpInsertPost extends WP_UnitTestCase {
 
 	/**
 	 * Tests that a trashed post that is updated without leaving the Trash keeps its trash meta,
-
 	 * and that its comments stay trashed.
 	 *
 	 * @ticket 66809
