@@ -2676,6 +2676,7 @@ function render_block( $parsed_block ) {
  * instead, as it provides a streaming and low-overhead interface for finding blocks.
  *
  * @since 5.0.0
+ * @since 7.3.0 Added the {@see 'parse_blocks'} filter.
  *
  * @param string $content Post content.
  * @return array[] {
@@ -2705,7 +2706,73 @@ function parse_blocks( $content ) {
 	$parser_class = apply_filters( 'block_parser_class', 'WP_Block_Parser' );
 
 	$parser = new $parser_class();
-	return $parser->parse( $content );
+	$blocks = $parser->parse( $content );
+
+	/**
+	 * Filters the tree of blocks parsed from a content string.
+	 *
+	 * The blocks form a tree, not a flat list. `$blocks` holds only the top-level blocks,
+	 * and each of them may hold further blocks in `innerBlocks`, to any depth. The filter
+	 * runs once for each call to parse_blocks(), not once for each block, so a callback
+	 * has to walk the tree itself to reach nested blocks.
+	 *
+	 * Things to be aware of when using this filter:
+	 *
+	 *  - `$blocks` may be empty. Content outside of any block, including the whitespace
+	 *    between two blocks, appears as a block whose `blockName` is null.
+	 *  - Blocks are rendered and serialized from `innerContent`, not from `innerHTML`. Each
+	 *    null in `innerContent` stands for the next entry in `innerBlocks`, so when adding
+	 *    or removing an inner block, its null marker must be added or removed as well.
+	 *  - parse_blocks() is not only used for rendering. Core also calls it when, for example,
+	 *    generating excerpts and applying Block Hooks. Block Hooks serialize the result again,
+	 *    so when a block template is saved, changes made here may be stored in the database,
+	 *    and later be parsed and filtered again. Callbacks should therefore give the same
+	 *    result when applied more than once.
+	 *  - Calling parse_blocks() or do_blocks() from a callback runs this filter again, and
+	 *    causes an infinite loop unless the callback guards against it.
+	 *
+	 * To change blocks only when they are rendered, use the {@see 'pre_render_block'},
+	 * {@see 'render_block_data'}, or {@see 'render_block'} filters instead. These run for
+	 * every block, including nested ones, and don't require walking the tree.
+	 *
+	 * Example:
+	 *
+	 *     // Show at most five posts in every Latest Posts block, at any depth.
+	 *     function wpdocs_limit_latest_posts( $blocks ) {
+	 *         foreach ( $blocks as $index => $block ) {
+	 *             if ( 'core/latest-posts' === $block['blockName'] ) {
+	 *                 $posts_to_show = $block['attrs']['postsToShow'] ?? 5;
+	 *
+	 *                 $blocks[ $index ]['attrs']['postsToShow'] = min( 5, $posts_to_show );
+	 *             }
+	 *
+	 *             $blocks[ $index ]['innerBlocks'] = wpdocs_limit_latest_posts( $block['innerBlocks'] );
+	 *         }
+	 *
+	 *         return $blocks;
+	 *     }
+	 *     add_filter( 'parse_blocks', 'wpdocs_limit_latest_posts' );
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[] $blocks {
+	 *     Array of top-level block structures.
+	 *
+	 *     @type array ...$0 {
+	 *         An associative array of a single parsed block object. See WP_Block_Parser_Block.
+	 *
+	 *         @type string|null $blockName    Name of block.
+	 *         @type array       $attrs        Attributes from block comment delimiters.
+	 *         @type array[]     $innerBlocks  List of inner blocks. An array of arrays that
+	 *                                         have the same structure as this one.
+	 *         @type string      $innerHTML    HTML from inside block comment delimiters.
+	 *         @type array       $innerContent List of string fragments and null markers where
+	 *                                         inner blocks were found.
+	 *     }
+	 * }
+	 * @param string  $content The content the blocks were parsed from.
+	 */
+	return apply_filters( 'parse_blocks', $blocks, $content );
 }
 
 /**
