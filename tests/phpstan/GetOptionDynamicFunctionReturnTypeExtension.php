@@ -66,7 +66,7 @@ class GetOptionDynamicFunctionReturnTypeExtension implements DynamicFunctionRetu
 	 * The type `get_option()` reads for each option core sanitizes, keyed by option name.
 	 *
 	 * Sourced from the `case` labels of `sanitize_option()`, together with the
-	 * settings `register_initial_settings()` registers. `GetOptionReadTypesTest`
+	 * settings `register_initial_settings()` registers. `GetOptionDynamicFunctionReturnTypeExtensionTest`
 	 * fails when either function gains an option that is neither listed here nor
 	 * in {@see self::EXCLUDED_OPTIONS}.
 	 *
