@@ -50,6 +50,7 @@ class Tests_Menu_Walker_Nav_Menu_Edit extends WP_UnitTestCase {
 			'menu_order'       => 0,
 			'object_id'        => $post_id,
 			'object'           => 'post',
+			'post_content'     => '',
 			'post_excerpt'     => get_the_excerpt( $post_id ),
 			'title'            => get_the_title( $post_id ),
 			'type'             => 'foobar',
