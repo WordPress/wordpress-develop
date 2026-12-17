@@ -508,8 +508,11 @@ final class WP_Abilities_Content {
 	 *
 	 * Requires a logged-in user, a `where.type` that is exposed to abilities, the given
 	 * capability on the post that `where` names and, on update, the capabilities that the sent
-	 * attributes need. A `where` that names no post of that type is let through, so that the
-	 * execute callback reports it as not found.
+	 * attributes need.
+	 *
+	 * When `where` names no post of that type, the call passes only for callers who can edit
+	 * posts of the type or, on delete, delete them, so that the execute callback reports the
+	 * post as not found. Every other caller gets the permission error.
 	 *
 	 * @since 7.3.0
 	 *
@@ -534,7 +537,8 @@ final class WP_Abilities_Content {
 		// get_requested_post() only returns a post of the type that `where` names.
 		$post = $this->get_requested_post( $where );
 		if ( ! $post ) {
-			return true;
+			return $this->current_user_can_for_post_type( $post_type_object, 'edit_posts' )
+				|| ( 'delete_post' === $capability && $this->current_user_can_for_post_type( $post_type_object, 'delete_posts' ) );
 		}
 
 		if ( ! current_user_can( $capability, $post->ID ) ) {
