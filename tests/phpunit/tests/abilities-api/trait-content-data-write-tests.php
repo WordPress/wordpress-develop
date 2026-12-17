@@ -1127,4 +1127,46 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$this->assertSame( array( $term_id ), $this->get_stored_term_ids( $post->ID, 'cw_restricted' ), 'The term should be stored.' );
 		$this->assertSame( array( 'cw_restricted' => array( $term_id ) ), $result['terms'], 'The output should hold only the requested taxonomy.' );
 	}
+
+	/**
+	 * An empty list removes the terms of a taxonomy that has a default term, which the save
+	 * assigns to a post without terms in it.
+	 *
+	 * @ticket 66904
+	 */
+	public function test_empty_terms_of_a_taxonomy_with_a_default_term_are_removed(): void {
+		register_taxonomy(
+			'cw_default',
+			'post',
+			array(
+				'show_in_abilities' => true,
+				'default_term'      => array( 'name' => 'Default genre' ),
+			)
+		);
+		$post_id = $this->get_write_post_id( 'administrator' );
+		if ( null !== $post_id ) {
+			wp_set_object_terms( $post_id, array( self::factory()->term->create( array( 'taxonomy' => 'cw_default' ) ) ), 'cw_default' );
+		}
+
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$this->assertNotEmpty( get_option( 'default_term_cw_default' ), 'Precondition: the taxonomy should have a default term.' );
+
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title' => 'No genre',
+					'terms' => array( 'cw_default' => array() ),
+				),
+				array( 'terms.cw_default' )
+			)
+		);
+
+		$post = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( array(), $this->get_stored_term_ids( $post->ID, 'cw_default' ), 'The terms should be removed.' );
+		$this->assertSame( array( 'cw_default' => array() ), $result['terms'], 'The output should hold no term.' );
+	}
 }

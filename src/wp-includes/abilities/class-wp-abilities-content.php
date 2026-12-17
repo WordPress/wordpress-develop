@@ -1648,6 +1648,9 @@ final class WP_Abilities_Content {
 	 * default filters, such as the markup filtering for users without `unfiltered_html`, and
 	 * the default hooks apply as in any other save.
 	 *
+	 * The terms are set after the post is saved, so that an empty list removes the terms of a
+	 * taxonomy that has a default term, and `wp_after_insert_post` fires once they are set.
+	 *
 	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $postarr The unslashed post array from prepare_post_data(). It
@@ -1662,7 +1665,13 @@ final class WP_Abilities_Content {
 
 		/** @var Content_Post_Array $postarr The array that prepare_post_data() builds. */
 		$postarr = wp_slash( $postarr );
-		$post_id = isset( $postarr['ID'] ) ? wp_update_post( $postarr, true ) : wp_insert_post( $postarr, true );
+		$terms   = $postarr['tax_input'] ?? array();
+		unset( $postarr['tax_input'] );
+
+		// Saved without the after-insert hooks, which fire once the terms are set.
+		$update      = isset( $postarr['ID'] );
+		$post_before = $update ? get_post( $postarr['ID'] ) : null;
+		$post_id     = $update ? wp_update_post( $postarr, true, false ) : wp_insert_post( $postarr, true, false );
 
 		if ( is_wp_error( $post_id ) ) {
 			/*
@@ -1686,10 +1695,21 @@ final class WP_Abilities_Content {
 			return $post_id;
 		}
 
+		foreach ( $terms as $taxonomy => $term_ids ) {
+			$result = wp_set_object_terms( $post_id, $term_ids, $taxonomy );
+			if ( is_wp_error( $result ) ) {
+				$result->add_data( array( 'status' => 500 ) );
+
+				return $result;
+			}
+		}
+
 		$post = get_post( $post_id );
 		if ( ! $post instanceof WP_Post ) {
 			return $this->get_not_found_error();
 		}
+
+		wp_after_insert_post( $post, $update, $post_before );
 
 		/*
 		 * Intentionally strict: the saved post passes the same read check as every query

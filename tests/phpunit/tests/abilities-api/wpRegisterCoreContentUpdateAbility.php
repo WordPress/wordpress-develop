@@ -1768,15 +1768,17 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * The terms are stored before the save hooks of the post run, so the hooks read the new
-	 * terms.
+	 * The terms are set after the post is saved: `save_post` reads the stored terms, and
+	 * `wp_after_insert_post` reads the new terms, with the post before the update.
 	 *
 	 * @ticket 66904
 	 */
-	public function test_save_hooks_read_the_new_terms(): void {
-		$tag     = self::factory()->tag->create();
+	public function test_wp_after_insert_post_reads_the_new_terms(): void {
+		$tags    = self::factory()->tag->create_many( 2 );
 		$post_id = self::$post_ids['editor:draft'];
 		$read    = array();
+
+		wp_set_object_terms( $post_id, array( $tags[0] ), 'post_tag' );
 
 		add_action(
 			'save_post',
@@ -1788,25 +1790,42 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		);
 		add_action(
 			'wp_after_insert_post',
-			static function ( $id ) use ( &$read, $post_id ): void {
+			static function ( $id, $post, $update, $post_before ) use ( &$read, $post_id ): void {
 				if ( $post_id === $id ) {
 					$read['wp_after_insert_post'] = wp_get_object_terms( $id, 'post_tag', array( 'fields' => 'ids' ) );
+					$read['update']               = $update;
+					$read['title_before']         = $post_before instanceof WP_Post ? $post_before->post_title : null;
 				}
-			}
+			},
+			10,
+			4
 		);
 
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$this->assert_data_written( $this->update_post( $post_id, array( 'terms' => array( 'post_tag' => array( $tag ) ) ) ), $post_id );
+		$title_before = get_post( $post_id )->post_title;
+
+		$this->assert_data_written(
+			$this->update_post(
+				$post_id,
+				array(
+					'title' => 'New tag',
+					'terms' => array( 'post_tag' => array( $tags[1] ) ),
+				)
+			),
+			$post_id
+		);
 
 		$this->assertSame(
 			array(
-				'save_post'            => array( $tag ),
-				'wp_after_insert_post' => array( $tag ),
+				'save_post'            => array( $tags[0] ),
+				'wp_after_insert_post' => array( $tags[1] ),
+				'update'               => true,
+				'title_before'         => $title_before,
 			),
 			$read,
-			'Both hooks should read the new tag.'
+			'save_post should read the stored tag, and wp_after_insert_post the new tag and the post before the update.'
 		);
 	}
 }
