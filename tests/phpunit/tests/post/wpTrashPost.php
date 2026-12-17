@@ -156,13 +156,14 @@ class Tests_Post_WpTrashPost extends WP_UnitTestCase {
 		add_post_meta( $this->post->ID, '_wp_trash_meta_status', 'pending' );
 		add_post_meta( $this->post->ID, '_wp_trash_meta_time', 1 );
 
+		$time_before_trash = time();
 		wp_trash_post( $this->post->ID );
 
 		$trash_time = get_post_meta( $this->post->ID, '_wp_trash_meta_time' );
 
 		$this->assertSame( array( $this->post->post_status ), get_post_meta( $this->post->ID, '_wp_trash_meta_status' ), 'Trashed post should have one _wp_trash_meta_status meta set to previous post status.' );
 		$this->assertCount( 1, $trash_time, 'Trashed post should have only one _wp_trash_meta_time meta set.' );
-		$this->assertNotSame( '1', $trash_time[0], 'Trashed post should have _wp_trash_meta_time meta set to the time it was trashed.' );
+		$this->assertGreaterThanOrEqual( $time_before_trash, (int) $trash_time[0], 'Trashed post should have _wp_trash_meta_time meta set to the time it was trashed.' );
 	}
 
 	/**
