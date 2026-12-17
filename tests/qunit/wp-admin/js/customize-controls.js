@@ -1,4 +1,4 @@
-/* global JSON, wp */
+/* global JSON, sinon, wp */
 
 wp.customize.settingConstructor.abbreviation = wp.customize.Setting.extend({
 	validate: function( value ) {
@@ -937,7 +937,7 @@ jQuery( 'body' ).on( 'load', function() {
 	});
 });
 
-(function( $ ) {
+(function() {
 	'use strict';
 
 	QUnit.module( 'Customize Sections: wp.customize.ThemesSection.containFocus()', {
@@ -987,4 +987,4 @@ jQuery( 'body' ).on( 'load', function() {
 		assert.strictEqual( focusSpy.thisValues[0][0], $overlay.find( '.last' )[0], 'Focus wraps to the last tabbable element.' );
 		assert.ok( event.isDefaultPrevented(), 'The default Tab behavior is prevented.' );
 	} );
-})( jQuery );
+})();
