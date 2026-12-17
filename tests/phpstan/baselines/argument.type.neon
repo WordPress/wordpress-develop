@@ -739,7 +739,7 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/class-wp-theme.php
 		-
-			message: '#^Parameter \#1 \$str of function strtoupper expects string, bool given\.$#'
+			message: '#^Parameter \#1 \$str of function strtoupper expects string, true given\.$#'
 			identifier: argument.type
 			count: 1
 			path: ../../../src/wp-includes/class-wp-token-map.php
@@ -1243,11 +1243,6 @@ parameters:
 			identifier: argument.type
 			count: 2
 			path: ../../../src/wp-includes/user.php
-		-
-			message: '#^Parameter \#1 \$args of function register_sidebar expects array\{name\?\: string, id\?\: string, description\?\: string, class\?\: string, before_widget\?\: string, after_widget\?\: string, before_title\?\: string, after_title\?\: string, \.\.\., \.\.\.\}\|string, non\-empty\-array\<int\|string, array\<mixed\>\|string\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/widgets.php
 		-
 			message: '#^Parameter \#3 \$control_callback of function wp_register_widget_control expects callable\(\)\: mixed, '''' given\.$#'
 			identifier: argument.type

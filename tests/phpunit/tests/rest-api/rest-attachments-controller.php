@@ -758,6 +758,148 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$this->assertSame( $id1, $data[0]['id'] );
 	}
 
+	/**
+	 * Tests that the `mime_type` filter matches the stored type, even when the
+	 * current user cannot upload files of that type.
+	 *
+	 * @ticket 66893
+	 */
+	public function test_get_items_mime_type_matches_type_the_user_cannot_upload() {
+		$html_id = self::factory()->attachment->create_object(
+			'page.html',
+			0,
+			array(
+				'post_mime_type' => 'text/html',
+			)
+		);
+		self::factory()->attachment->create_object(
+			self::$test_file,
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+
+		wp_set_current_user( self::$author_id );
+		$this->assertArrayNotHasKey( 'htm|html', get_allowed_mime_types(), 'The author should not be allowed to upload HTML files.' );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media' );
+		$request->set_param( 'mime_type', array( 'text/html' ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( array( $html_id ), wp_list_pluck( $response->get_data(), 'id' ), 'Only the HTML attachment should be returned.' );
+	}
+
+	/**
+	 * Tests that a `mime_type` filter that matches no attachment returns no items.
+	 *
+	 * @ticket 66893
+	 * @dataProvider data_get_items_mime_type_without_matches
+	 *
+	 * @param string $mime_type MIME type filter value.
+	 */
+	public function test_get_items_mime_type_without_matches_returns_no_items( $mime_type ) {
+		self::factory()->attachment->create_object(
+			self::$test_file,
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media' );
+		$request->set_param( 'mime_type', array( $mime_type ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( array(), $response->get_data(), 'No attachments should be returned.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_mime_type_without_matches_returns_no_items().
+	 *
+	 * @return array<string, array{ 0: string }>
+	 */
+	public function data_get_items_mime_type_without_matches() {
+		return array(
+			'type that cannot be uploaded' => array( 'application/x-unknown' ),
+			'value without a subtype'      => array( 'image' ),
+			'wildcard subtype'             => array( 'image/*' ),
+			'SQL wildcard'                 => array( '%' ),
+		);
+	}
+
+	/**
+	 * Tests that a `mime_type` filter without matches does not affect the
+	 * `media_type` filter it is combined with.
+	 *
+	 * @ticket 66893
+	 */
+	public function test_get_items_mime_type_without_matches_and_media_type() {
+		$jpeg_id = self::factory()->attachment->create_object(
+			self::$test_file,
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		self::factory()->attachment->create_object(
+			self::$test_video_file,
+			0,
+			array(
+				'post_mime_type' => 'video/mp4',
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media' );
+		$request->set_param( 'media_type', array( 'image' ) );
+		$request->set_param( 'mime_type', array( 'application/x-unknown' ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( array( $jpeg_id ), wp_list_pluck( $response->get_data(), 'id' ), 'Only the image attachment should be returned.' );
+	}
+
+	/**
+	 * Tests that the `media_type` filter matches every stored type of the group,
+	 * including types that can no longer be uploaded.
+	 *
+	 * @ticket 66893
+	 */
+	public function test_get_items_media_type_matches_type_that_cannot_be_uploaded() {
+		$jpeg_id   = self::factory()->attachment->create_object(
+			self::$test_file,
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$legacy_id = self::factory()->attachment->create_object(
+			'legacy.img',
+			0,
+			array(
+				'post_mime_type' => 'image/x-legacy',
+			)
+		);
+		self::factory()->attachment->create_object(
+			self::$test_video_file,
+			0,
+			array(
+				'post_mime_type' => 'video/mp4',
+			)
+		);
+
+		$this->assertNotContains( 'image/x-legacy', get_allowed_mime_types(), 'The legacy type should not be allowed for uploads.' );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media' );
+		$request->set_param( 'media_type', array( 'image' ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSameSets( array( $jpeg_id, $legacy_id ), wp_list_pluck( $response->get_data(), 'id' ), 'Both image attachments should be returned.' );
+	}
+
 	public function test_get_items_parent() {
 		$post_id        = self::factory()->post->create( array( 'post_title' => 'Test Post' ) );
 		$attachment_id  = self::factory()->attachment->create_object(

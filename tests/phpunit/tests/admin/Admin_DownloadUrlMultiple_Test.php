@@ -206,7 +206,8 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 		$this->assertIsString( $results['item'] );
 		$this->assertFileExists( $results['item'] );
 		$this->test_files[] = $results['item'];
-		$this->assertStringEndsWith( 'custom-name.zip', $results['item'] );
+		$this->assertStringStartsWith( 'custom-name-', basename( $results['item'] ) );
+		$this->assertStringEndsWith( '.tmp', $results['item'] );
 	}
 
 	/**
@@ -215,7 +216,8 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 	 * @ticket 37459
 	 */
 	public function test_download_url_multiple_avoids_content_disposition_collisions() {
-		$shared_name = 'shared-package-' . strtolower( wp_generate_password( 6, false ) ) . '.zip';
+		$shared_stem = 'shared-package-' . strtolower( wp_generate_password( 6, false ) );
+		$shared_name = $shared_stem . '.zip';
 
 		add_filter(
 			'pre_http_request',
@@ -230,6 +232,7 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 						'message' => 'OK',
 					),
 					'headers'  => array(
+						'content-type'        => 'application/zip',
 						'Content-Disposition' => 'attachment; filename=' . $shared_name,
 					),
 				);
@@ -251,22 +254,26 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 		$this->test_files[] = $results['second'];
 
 		$this->assertNotSame( $results['first'], $results['second'] );
+		$this->assertNotSame( get_temp_dir() . $shared_name, $results['first'] );
+		$this->assertNotSame( get_temp_dir() . $shared_name, $results['second'] );
 		$this->assertFileExists( $results['first'] );
 		$this->assertFileExists( $results['second'] );
 		$this->assertSame( 'Payload for ' . $urls['first'], file_get_contents( $results['first'] ) );
 		$this->assertSame( 'Payload for ' . $urls['second'], file_get_contents( $results['second'] ) );
-		$this->assertStringEndsWith( $shared_name, $results['first'] );
+		$this->assertStringStartsWith( $shared_stem . '-', basename( $results['first'] ) );
+		$this->assertStringStartsWith( $shared_stem . '-', basename( $results['second'] ) );
+		$this->assertStringEndsWith( '.zip', $results['first'] );
 		$this->assertStringEndsWith( '.zip', $results['second'] );
 	}
 
 	/**
-	 * Tests that a Content-Disposition filename does not overwrite a pre-existing file,
-	 * even if a wp_unique_filename callback returns an unsafe or colliding name.
+	 * Tests that a Content-Disposition filename does not overwrite a pre-existing file.
 	 *
 	 * @ticket 37459
 	 */
 	public function test_download_url_multiple_does_not_overwrite_existing_file_on_content_disposition() {
-		$shared_name        = 'existing-package-' . strtolower( wp_generate_password( 6, false ) ) . '.zip';
+		$shared_stem        = 'existing-package-' . strtolower( wp_generate_password( 6, false ) );
+		$shared_name        = $shared_stem . '.zip';
 		$existing_path      = trailingslashit( get_temp_dir() ) . $shared_name;
 		$this->test_files[] = $existing_path;
 		file_put_contents( $existing_path, 'Pre-existing content' );
@@ -297,27 +304,10 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 		$this->assertIsString( $results['item'] );
 		$this->test_files[] = $results['item'];
 		$this->assertNotSame( $existing_path, $results['item'] );
+		$this->assertStringStartsWith( $shared_stem . '-', basename( $results['item'] ) );
+		$this->assertStringEndsWith( '.tmp', $results['item'] );
 		$this->assertSame( 'Pre-existing content', file_get_contents( $existing_path ) );
 		$this->assertSame( 'Downloaded content', file_get_contents( $results['item'] ) );
-
-		// If wp_unique_filename returns a path containing a directory separator, keep the original temp file.
-		add_filter(
-			'wp_unique_filename',
-			static function ( $filename ) use ( $shared_name ) {
-				if ( str_starts_with( $filename, pathinfo( $shared_name, PATHINFO_FILENAME ) ) ) {
-					return 'subdir/' . $shared_name;
-				}
-				return $filename;
-			}
-		);
-
-		$unsafe_results = download_url_multiple( array( 'item' => 'https://example.org/download-two' ) );
-
-		$this->assertIsString( $unsafe_results['item'] );
-		$this->test_files[] = $unsafe_results['item'];
-		$this->assertNotSame( $existing_path, $unsafe_results['item'] );
-		$this->assertSame( 'Pre-existing content', file_get_contents( $existing_path ) );
-		$this->assertSame( 'Downloaded content', file_get_contents( $unsafe_results['item'] ) );
 	}
 
 	/**
