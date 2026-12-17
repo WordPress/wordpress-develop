@@ -7,7 +7,7 @@
  *
  * @covers ::wp_parse_id_list
  */
-class Tests_Functions_wpParseIdList extends WP_UnitTestCase {
+class Functions_WpParseIdList_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 22074

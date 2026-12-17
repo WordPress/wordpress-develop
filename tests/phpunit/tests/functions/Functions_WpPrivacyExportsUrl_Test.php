@@ -6,7 +6,7 @@
  *
  * @covers ::wp_privacy_exports_url
  */
-class Tests_Functions_wpPrivacyExportsUrl extends WP_UnitTestCase {
+class Functions_WpPrivacyExportsUrl_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 59709

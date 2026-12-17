@@ -7,7 +7,7 @@
  *
  * @covers ::wp_is_writable
  */
-class Tests_Functions_wpIsWritable extends WP_UnitTestCase {
+class Functions_WpIsWritable_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

@@ -9,7 +9,7 @@
  *
  * @covers ::wp_nonce_ays
  */
-class Tests_Functions_wpNonceAys extends WP_UnitTestCase {
+class Functions_WpNonceAys_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 53882

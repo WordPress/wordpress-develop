@@ -5,7 +5,7 @@
  *
  * @covers ::wp_nonce_url
  */
-class Tests_Functions_WpNonceUrl extends WP_UnitTestCase {
+class Functions_WpNonceUrl_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that wp_nonce_url() appends the nonce name and value to the URL.
 	 *

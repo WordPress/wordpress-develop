@@ -5,7 +5,7 @@
  *
  * @covers ::wp_remote_fopen
  */
-class Tests_Functions_wpRemoteFopen extends WP_UnitTestCase {
+class Functions_WpRemoteFopen_Test extends WP_UnitTestCase {
 
 	/**
 	 * An empty URL returns false when the HTTP API returns a WP_Error.

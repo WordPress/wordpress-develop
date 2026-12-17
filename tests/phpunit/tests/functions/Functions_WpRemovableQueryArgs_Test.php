@@ -7,7 +7,7 @@
  *
  * @covers ::wp_removable_query_args
  */
-class Tests_Functions_WpRemovableQueryArgs extends WP_UnitTestCase {
+class Functions_WpRemovableQueryArgs_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that the function returns a list of removable query arg names.

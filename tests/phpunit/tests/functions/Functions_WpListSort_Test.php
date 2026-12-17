@@ -7,7 +7,7 @@
  *
  * @covers ::wp_list_sort
  */
-class Tests_Functions_wpListSort extends WP_UnitTestCase {
+class Functions_WpListSort_Test extends WP_UnitTestCase {
 
 	/**
 	 * @dataProvider data_wp_list_sort

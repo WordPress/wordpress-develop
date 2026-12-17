@@ -7,7 +7,7 @@
  *
  * @covers ::wp_list_filter
  */
-class Tests_Functions_wpListFilter extends WP_UnitTestCase {
+class Functions_WpListFilter_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 53987

@@ -7,7 +7,7 @@
  *
  * @covers ::wp_scheduled_delete
  */
-class Tests_Functions_wpScheduledDelete extends WP_UnitTestCase {
+class Functions_WpScheduledDelete_Test extends WP_UnitTestCase {
 
 	protected static $comment_id;
 	protected static $page_id;

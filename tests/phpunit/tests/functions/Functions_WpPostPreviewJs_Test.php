@@ -6,7 +6,7 @@
  *
  * @covers ::wp_post_preview_js
  */#
-class Tests_functions_wpPostPreviewJs extends WP_UnitTestCase {
+class Functions_WpPostPreviewJs_Test extends WP_UnitTestCase {
 
 	/**
 	 * Should return empty if not in prviewing of a post

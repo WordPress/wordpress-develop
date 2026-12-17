@@ -10,7 +10,7 @@
  *
  * @covers ::wp_schedule_update_checks
  */
-class Tests_Functions_WpScheduleUpdateChecks extends WP_UnitTestCase {
+class Functions_WpScheduleUpdateChecks_Test extends WP_UnitTestCase {
 
 	/**
 	 * The update check events.

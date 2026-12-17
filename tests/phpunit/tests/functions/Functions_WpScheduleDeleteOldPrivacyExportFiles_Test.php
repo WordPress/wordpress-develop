@@ -7,7 +7,7 @@
  *
  * @covers ::wp_schedule_delete_old_privacy_export_files
  */
-class Tests_Functions_wpScheduleDeleteOldPrivacyExportFiles extends WP_UnitTestCase {
+class Functions_WpScheduleDeleteOldPrivacyExportFiles_Test extends WP_UnitTestCase {
 
 	/**
 	 * Setup test

@@ -9,7 +9,7 @@
  *
  * @covers ::wp_referer_field
  */
-class Tests_Functions_wpRefererField extends WP_UnitTestCase {
+class Functions_WpRefererField_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 55578
