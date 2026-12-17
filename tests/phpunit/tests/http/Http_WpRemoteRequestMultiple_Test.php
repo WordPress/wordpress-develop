@@ -1003,10 +1003,21 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 		}
 
 		// Let the system pick a free port.
-		$socket = stream_socket_server( 'tcp://127.0.0.1:0' );
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Handle bind failures below.
+		$socket = @stream_socket_server( 'tcp://127.0.0.1:0', $errno, $errstr );
 
 		if ( false === $socket ) {
-			$this->markTestSkipped( 'No port is available for a local server.' );
+			if ( '1' === getenv( 'WP_TESTS_SKIP_HTTP_LOOPBACK' ) ) {
+				$this->markTestSkipped( 'Loopback listening is restricted on this test host.' );
+			}
+
+			$this->fail(
+				sprintf(
+					'Could not reserve a local TCP port for the HTTP test server (%d: %s).',
+					(int) $errno,
+					$errstr ? $errstr : 'unknown error'
+				)
+			);
 		}
 
 		$address = stream_socket_get_name( $socket, false );
