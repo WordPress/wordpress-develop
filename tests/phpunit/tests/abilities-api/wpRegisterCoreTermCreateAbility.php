@@ -924,7 +924,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 
 		$this->assertIsArray( $result, 'The category should be created.' );
 
-		$query = $this->run_query(
+		$query = wp_get_ability( 'core/terms-query' )->execute(
 			array(
 				'where'  => array(
 					'taxonomy' => 'category',

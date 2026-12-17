@@ -341,18 +341,6 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs the registered core/terms-query ability with the given input.
-	 *
-	 * @param array<string, mixed> $input The ability input.
-	 * @return mixed The ability result.
-	 */
-	protected function run_query( array $input ) {
-		$this->assertTrue( wp_has_ability( 'core/terms-query' ), 'The core/terms-query ability should be registered.' );
-
-		return wp_get_ability( 'core/terms-query' )->execute( $input );
-	}
-
-	/**
 	 * Lets every call of the ability under test past its permission callback.
 	 */
 	protected function open_permission_gate(): void {

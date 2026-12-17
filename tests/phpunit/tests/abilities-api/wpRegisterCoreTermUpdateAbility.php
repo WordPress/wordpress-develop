@@ -746,7 +746,7 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 
 		$result = $this->run_ability( $this->update_input( self::$term_ids['roadmap'], array( 'name' => 'Same as query' ), self::ITEM_KEYS ) );
 
-		$query = $this->run_query(
+		$query = wp_get_ability( 'core/terms-query' )->execute(
 			array(
 				'where'  => array(
 					'taxonomy' => 'category',
