@@ -271,7 +271,8 @@ final class WP_Abilities_Terms {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed $input Optional. The ability input. Default empty array.
+	 * @param mixed $input Optional. The ability input, which is not prepared when
+	 *                     WP_Ability::check_permissions() is called directly. Default empty array.
 	 * @return bool True if the request may proceed, false otherwise.
 	 */
 	private function check_create_permission( $input = array() ): bool {
@@ -279,7 +280,7 @@ final class WP_Abilities_Terms {
 			return false;
 		}
 
-		// The input is read defensively: WP_Ability::check_permissions() does not prepare it.
+		// The input is read defensively: a direct call to WP_Ability::check_permissions() does not prepare it.
 		$data = $this->get_raw_member( $input, 'data' );
 		if ( null === $data ) {
 			return false;
@@ -301,7 +302,8 @@ final class WP_Abilities_Terms {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed  $input  The ability input.
+	 * @param mixed  $input  The ability input, which is not prepared when
+	 *                       WP_Ability::check_permissions() is called directly.
 	 * @param string $action The operation: `edit` or `delete`.
 	 * @return bool True if the request may proceed, false otherwise.
 	 */
@@ -310,7 +312,7 @@ final class WP_Abilities_Terms {
 			return false;
 		}
 
-		// The input is read defensively: WP_Ability::check_permissions() does not prepare it.
+		// The input is read defensively: a direct call to WP_Ability::check_permissions() does not prepare it.
 		$where = $this->get_raw_member( $input, 'where' );
 		if ( null === $where ) {
 			return false;
