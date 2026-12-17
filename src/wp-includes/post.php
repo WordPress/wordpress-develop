@@ -1133,11 +1133,12 @@ function get_extended( $post ) {
  * @return WP_Post|array|null Type corresponding to $output on success or null on failure.
  *                            When $output is OBJECT, a `WP_Post` instance is returned.
  *
+ * @phpstan-import-type Data_Array from WP_Post as Post_Data_Array
  * @phpstan-param int|decimal-int-string|WP_Post|null $post
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-param 'raw'|'edit'|'db'|'display' $filter
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Post_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-array<int, mixed>|null : (
  *             WP_Post|null
  *         )
@@ -6492,11 +6493,12 @@ function get_all_page_ids() {
  *                            'edit', 'db', 'display'. Default 'raw'.
  * @return WP_Post|array|null WP_Post or array on success, null on failure.
  *
+ * @phpstan-import-type Data_Array from WP_Post as Post_Data_Array
  * @phpstan-param int|decimal-int-string|WP_Post|null $page
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-param 'raw'|'edit'|'db'|'display' $filter
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Post_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-array<int, mixed>|null : (
  *             WP_Post|null
  *         )
@@ -6521,10 +6523,11 @@ function get_page( $page, $output = OBJECT, $filter = 'raw' ) {
  * @param string|array $post_type Optional. Post type or array of post types. Default 'page'.
  * @return WP_Post|array|null WP_Post (or array) on success, or null on failure.
  *
+ * @phpstan-import-type Data_Array from WP_Post as Post_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-param string|string[]              $post_type
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Post_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-array<int, mixed>|null : (
  *             WP_Post|null
  *         )
