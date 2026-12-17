@@ -876,8 +876,8 @@ final class WP_Abilities_Terms {
 			}
 
 			// Every failure gives the same error, so it never tells whether a term ID exists.
-			$parent_id = $this->parse_filter_int( $data['parent'], 0 );
-			if ( null === $parent_id || ( 0 !== $parent_id && ! $this->get_term_in_taxonomy( $parent_id, $taxonomy_object->name ) ) ) {
+			$parent_id = absint( $data['parent'] );
+			if ( 0 !== $parent_id && ! $this->get_term_in_taxonomy( $parent_id, $taxonomy_object->name ) ) {
 				return $this->invalid_attribute_error( 'parent', __( 'Parent term does not exist.' ) );
 			}
 
