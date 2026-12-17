@@ -304,17 +304,14 @@ final class WP_Abilities_Media {
 
 		$input     = rest_sanitize_object( $input );
 		$where     = rest_sanitize_object( $input['where'] ?? null );
-		$id_schema = array(
-			'type'    => 'integer',
-			'minimum' => 1,
-		);
+		$id_schema = $this->get_where_id_schema( '' )['properties']['id'];
 		if ( true !== rest_validate_value_from_schema( $where['id'] ?? null, $id_schema ) ) {
 			return false;
 		}
 
-		$id   = rest_sanitize_value_from_schema( $where['id'], $id_schema );
-		$post = is_int( $id ) ? get_post( $id ) : null;
-		if ( ! $post instanceof WP_Post || 'attachment' !== $post->post_type ) {
+		$where['id'] = rest_sanitize_value_from_schema( $where['id'], $id_schema );
+		$post        = $this->get_requested_attachment( array( 'where' => $where ) );
+		if ( ! $post ) {
 			$can_change_media = $this->current_user_can_for_attachments( 'edit_posts' )
 				|| ( 'delete_post' === $capability && $this->current_user_can_for_attachments( 'delete_posts' ) );
 
@@ -322,7 +319,7 @@ final class WP_Abilities_Media {
 		}
 
 		// Only an update sends attributes.
-		return current_user_can( $capability, $id ) && ( 'edit_post' !== $capability || $this->can_set_attributes( $input, $post ) );
+		return current_user_can( $capability, $post->ID ) && ( 'edit_post' !== $capability || $this->can_set_attributes( $input, $post ) );
 	}
 
 	/**
@@ -2248,6 +2245,8 @@ final class WP_Abilities_Media {
 	 *
 	 * @param string $description The description of `where`.
 	 * @return array<string, mixed> The `where` JSON Schema.
+	 *
+	 * @phpstan-return array{type: string, additionalProperties: bool, required: list<string>, properties: array{id: array<string, mixed>}, description: string}
 	 */
 	private function get_where_id_schema( string $description ): array {
 		return array(
