@@ -633,6 +633,9 @@ final class WP_Abilities_Media {
 
 		$attachment_id = wp_insert_attachment( wp_slash( $postarr ), $stored['file'], 0, true, false );
 		if ( is_wp_error( $attachment_id ) ) {
+			// The file was stored under a unique name by this call, so no other attachment uses it.
+			wp_delete_file_from_directory( $stored['file'], wp_get_upload_dir()['basedir'] );
+
 			return $this->save_failed_error( $attachment_id );
 		}
 

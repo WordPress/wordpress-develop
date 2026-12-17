@@ -1703,8 +1703,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 	}
 
 	/**
-	 * When the save fails no attachment exists and no temporary file is left. The file is
-	 * stored before the save and stays in the uploads folder.
+	 * When the save fails no attachment exists, and neither the temporary file nor the stored
+	 * file is left.
 	 *
 	 * @ticket 66719
 	 * @dataProvider data_save_failures
@@ -1726,10 +1726,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 		$this->assertSame( $before['posts'], $after['posts'], 'A failed save should add no post.' );
 		$this->assertSame( $before['meta'], $after['meta'], 'A failed save should add no meta.' );
 		$this->assertSame( array(), $this->list_temp_files( 'mdt-failed-save.png' ), 'A failed save should leave no temporary file.' );
-
-		$added_files = array_values( array_diff( $after['files'], $before['files'] ) );
-		$this->assertCount( 1, $added_files, 'A failed save should leave only the stored file in the uploads folder.' );
-		$this->assertStringEndsWith( '/mdt-failed-save.png', $added_files[0], 'The file left should be the stored file.' );
+		$this->assertSame( $before['files'], $after['files'], 'A failed save should leave no file in the uploads folder.' );
 	}
 
 	/**
