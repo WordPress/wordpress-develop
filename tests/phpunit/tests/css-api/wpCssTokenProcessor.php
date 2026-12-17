@@ -258,32 +258,32 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that WP_CSS_Token::is_terminated() reports whether the last token ended at its closing delimiter.
+	 * Tests whether the last token is complete.
 	 *
 	 * @ticket 65738
-	 * @dataProvider data_is_terminated
+	 * @dataProvider data_is_complete_token
 	 */
-	public function test_is_terminated( string $css, string $expected_type, bool $expected ): void {
+	public function test_is_complete_token( string $css, string $expected_type, bool $expected ): void {
 		$processor = WP_CSS_Token_Processor::create( $css );
 
 		$this->assertNull( $processor->get_token(), 'Before the first token there is nothing to report.' );
 
 		$type = null;
 		while ( $processor->next_token() ) {
-			$type       = $processor->get_token_type();
-			$terminated = $processor->get_token()->is_terminated();
+			$type     = $processor->get_token_type();
+			$complete = $processor->get_token()->is_complete_token();
 		}
 
 		$this->assertSame( $expected_type, $type, 'The last token type did not match.' );
-		$this->assertSame( $expected, $terminated, 'The last token termination flag did not match.' );
+		$this->assertSame( $expected, $complete, 'The last token completeness did not match.' );
 	}
 
 	/**
-	 * Data provider for test_is_terminated().
+	 * Data provider for test_is_complete_token().
 	 *
 	 * @return array[]
 	 */
-	public static function data_is_terminated(): array {
+	public static function data_is_complete_token(): array {
 		return array(
 			'comment terminated'                 => array( '/* a */', WP_CSS_Token_Processor::TOKEN_COMMENT, true ),
 			'comment empty terminated'           => array( '/**/', WP_CSS_Token_Processor::TOKEN_COMMENT, true ),
@@ -307,30 +307,30 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 			'bad url terminated'                 => array( 'url(a b)', WP_CSS_Token_Processor::TOKEN_BAD_URL, true ),
 			'bad url unterminated'               => array( 'url(a b', WP_CSS_Token_Processor::TOKEN_BAD_URL, false ),
 			'ident at end of input'              => array( 'color: red', WP_CSS_Token_Processor::TOKEN_IDENT, true ),
-			'ident backslash at end of input'    => array( 'abc\\', WP_CSS_Token_Processor::TOKEN_IDENT, true ),
+			'ident backslash at end of input'    => array( 'abc\\', WP_CSS_Token_Processor::TOKEN_IDENT, false ),
 			'function at end of input'           => array( 'calc(', WP_CSS_Token_Processor::TOKEN_FUNCTION, true ),
 		);
 	}
 
 	/**
-	 * Tests that WP_CSS_Token::is_terminated() is reset for the token after an unterminated one.
+	 * Tests that a bad string ending at a newline and the following tokens are complete.
 	 *
 	 * @ticket 65738
 	 */
-	public function test_is_terminated_resets_between_tokens(): void {
+	public function test_complete_tokens_after_bad_string(): void {
 		$processor = WP_CSS_Token_Processor::create( "'a\nb" );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_BAD_STRING, $processor->get_token_type() );
-		$this->assertTrue( $processor->get_token()->is_terminated() );
+		$this->assertTrue( $processor->get_token()->is_complete_token() );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_WHITESPACE, $processor->get_token_type() );
-		$this->assertTrue( $processor->get_token()->is_terminated() );
+		$this->assertTrue( $processor->get_token()->is_complete_token() );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_IDENT, $processor->get_token_type() );
-		$this->assertTrue( $processor->get_token()->is_terminated() );
+		$this->assertTrue( $processor->get_token()->is_complete_token() );
 	}
 
 	/**

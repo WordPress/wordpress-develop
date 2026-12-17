@@ -414,8 +414,8 @@ final class WP_CSS_Token_Processor {
 	 * Whether the current token ended at its closing delimiter.
 	 *
 	 * Comment, string, url and bad-url tokens end at `*` `/`, the matching
-	 * quote or `)`. When the input ends first, the token is complete but this
-	 * flag is false. Every other token type is always terminated.
+	 * quote or `)`. If the input ends first, the tokenizer emits the token
+	 * with this flag set to false. Other token types have no closing delimiter.
 	 *
 	 *     color: "red
 	 *            ╰─┬╯

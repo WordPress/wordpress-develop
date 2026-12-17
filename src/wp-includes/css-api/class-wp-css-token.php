@@ -280,24 +280,25 @@ final class WP_CSS_Token {
 	}
 
 	/**
-	 * Reports whether the token ended at its closing delimiter.
+	 * Reports whether the input supplied a complete token.
 	 *
-	 * Comment, string, url and bad-url tokens have a closing delimiter: `*` `/`,
-	 * the matching quote, or `)`. When the input ends before the delimiter,
-	 * the tokenizer still returns the token, and this method returns false.
-	 * It returns true for every other token type, which have no closing
-	 * delimiter.
+	 * A comment, string, URL or bad URL is incomplete if the input ends
+	 * before its closing delimiter. An identifier, hash, at-keyword or
+	 * dimension is incomplete if the input ends inside an escape.
+	 * In either case, appending a semicolon makes it part of the token.
+	 *
+	 * A complete token can still be a parse error, such as a bad URL
+	 * ending in `)`. The function token `calc(` is complete even if the
+	 * function has no closing parenthesis. Adjacent tokens may still
+	 * need a separator.
 	 *
 	 * Example:
 	 *
 	 * ```php interactive
-	 * $processor = WP_CSS_Token_Processor::create( '"abc' );
+	 * $processor = WP_CSS_Token_Processor::create( 'Inter\\' );
 	 * $processor->next_token();
-	 * $token = $processor->get_token();
-	 * echo $token->get_type() . "\n";
-	 * var_dump( $token->is_terminated() );
+	 * var_dump( $processor->get_token()->is_complete_token() );
 	 * // Outputs:
-	 * // string-token
 	 * // bool(false)
 	 * ```
 	 *
@@ -306,11 +307,27 @@ final class WP_CSS_Token {
 	 * @link https://www.w3.org/TR/css-syntax-3/#consume-comment
 	 * @link https://www.w3.org/TR/css-syntax-3/#consume-string-token
 	 * @link https://www.w3.org/TR/css-syntax-3/#consume-url-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point
 	 *
-	 * @return bool Whether the token ended at its closing delimiter.
+	 * @return bool Whether the token is complete.
 	 */
-	public function is_terminated(): bool {
-		return $this->is_terminated;
+	public function is_complete_token(): bool {
+		if ( ! $this->is_terminated ) {
+			return false;
+		}
+
+		$end = $this->start + $this->length;
+		if ( strlen( $this->css ) !== $end || '\\' !== $this->css[ $end - 1 ] ) {
+			return true;
+		}
+
+		// Each pair of backslashes represents one escaped backslash.
+		$at = $end - 1;
+		while ( $at > $this->start && '\\' === $this->css[ $at - 1 ] ) {
+			--$at;
+		}
+
+		return 0 === ( $end - $at ) % 2;
 	}
 
 	/**
