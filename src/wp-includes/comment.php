@@ -1392,8 +1392,10 @@ function wp_get_comment_fields_max_lengths() {
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
- * @param array $comment_data Comment fields.
- * @return array Prepared comment fields.
+ * @param array $comment_data All or part of a comment record.
+ * @return array Comment data with four-byte UTF-8 characters encoded in
+ *               comment_author and comment_content if their respective
+ *               columns use utf8 or utf8mb3. Other fields are unchanged.
  */
 function _wp_encode_comment_for_utf8mb3( $comment_data ) {
 	global $wpdb;
