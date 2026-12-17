@@ -49,16 +49,14 @@
 
 						<ul class="modal-menu reset-list-style">
 							<?php
-							if ( has_nav_menu( 'expanded' ) ) {
-								wp_nav_menu(
-									array(
-										'container'      => '',
-										'items_wrap'     => '%3$s',
-										'show_toggles'   => true,
-										'theme_location' => 'expanded',
-									)
-								);
-							}
+							wp_nav_menu(
+								array(
+									'container'      => '',
+									'items_wrap'     => '%3$s',
+									'show_toggles'   => true,
+									'theme_location' => 'expanded',
+								)
+							);
 							?>
 						</ul>
 
