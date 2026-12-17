@@ -1659,4 +1659,35 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assert_data_written( $result, $post_id );
 		$this->assertSame( $image_id, $result['featured_media'], 'The stored featured image should be kept.' );
 	}
+
+	/**
+	 * The permission callback refuses, without hanging, an image that is in a parent loop with
+	 * another attachment.
+	 *
+	 * @ticket 66905
+	 */
+	public function test_featured_media_in_a_parent_loop_is_refused(): void {
+		global $wpdb;
+
+		$first   = $this->create_attachment( 'loop-1.jpg', 'image/jpeg' );
+		$second  = $this->create_attachment( 'loop-2.jpg', 'image/jpeg', $first );
+		$post_id = self::$post_ids['administrator:draft'];
+		$wpdb->update( $wpdb->posts, array( 'post_parent' => $second ), array( 'ID' => $first ) );
+		clean_post_cache( $first );
+
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$before = $this->snapshot( $post_id );
+		$result = $this->update_post(
+			$post_id,
+			array(
+				'title'          => 'Image in a loop',
+				'featured_media' => $first,
+			)
+		);
+
+		$this->assert_refused( $result, 'An image in a parent loop' );
+		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+	}
 }
