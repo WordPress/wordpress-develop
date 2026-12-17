@@ -1418,7 +1418,44 @@ class Tests_Post_wpInsertPost extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the comment restore hooks see the new status of a post that leaves the Trash
+	 * through an update.
+	 *
+	 * @ticket 66809
+	 */
+	public function test_updating_a_trashed_post_should_restore_comments_after_the_post_status_changes() {
+		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+
+		wp_trash_post( $post_id );
+
+		$statuses = array();
+		$callback = static function ( $hook_post_id ) use ( &$statuses ) {
+			$statuses[ current_action() ] = get_post_status( $hook_post_id );
+		};
+		add_action( 'untrash_post_comments', $callback );
+		add_action( 'untrashed_post_comments', $callback );
+
+		wp_update_post(
+			array(
+				'ID'          => $post_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'untrash_post_comments'   => 'draft',
+				'untrashed_post_comments' => 'draft',
+			),
+			$statuses,
+			'The comment restore hooks should see the new post status.'
+		);
+	}
+
+	/**
 	 * Tests that a trashed post that is updated without leaving the Trash keeps its trash meta,
+
 	 * and that its comments stay trashed.
 	 *
 	 * @ticket 66809
