@@ -752,32 +752,33 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * Returns names that Core refuses, with its error.
+	 * Returns names that Core refuses, with its message.
 	 *
-	 * @return array<string, array{0: string, 1: string, 2: string}> The cases.
+	 * @return array<string, array{0: string, 1: string}> The cases.
 	 */
 	public static function data_names_refused_by_core(): array {
 		return array(
-			'blank name'                     => array( '   ', 'empty_term_name', 'A name is required for this term.' ),
-			'name that sanitizes to nothing' => array( '<b></b>', 'invalid_term_name', 'Invalid term name.' ),
+			'blank name'                     => array( '   ', 'A name is required for this term.' ),
+			'name that sanitizes to nothing' => array( '<b></b>', 'Invalid term name.' ),
 		);
 	}
 
 	/**
-	 * A name that Core refuses comes back as Core's error, keyed by the name.
+	 * A name that Core refuses comes back as the invalid attribute error with Core's message.
 	 *
 	 * @ticket 66743
 	 * @dataProvider data_names_refused_by_core
 	 *
 	 * @param string $name    The name.
-	 * @param string $code    The expected error code.
 	 * @param string $message The expected message.
 	 */
-	public function test_name_refused_by_core_is_an_error( string $name, string $code, string $message ): void {
+	public function test_name_refused_by_core_is_an_error( string $name, string $message ): void {
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$this->assert_create_fails( $this->create_input( 'category', array( 'name' => $name ) ), $code, 400, $message, $code, array( 'params' => array( 'data[name]' => $message ) ) );
+		$result = $this->run_rejected( $this->create_input( 'category', array( 'name' => $name ) ), 'Refused name' );
+
+		$this->assert_invalid_attribute( $result, 'name', $message, 'Refused name' );
 	}
 
 	/**

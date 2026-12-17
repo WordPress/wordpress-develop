@@ -960,9 +960,10 @@ final class WP_Abilities_Terms {
 	/**
 	 * Builds the ability error for an error returned by a term save.
 	 *
-	 * The error keeps the code and message of the save error. For an attribute at fault, an
-	 * existing term, or a database error, its data only says what the caller needs: the
-	 * status, the input path of the attribute, and for an existing term its ID. Nothing
+	 * A save error of the sent `data`, such as an empty name or a slug that another term has,
+	 * is returned as the invalid attribute error with the message of the save error. Any other
+	 * error keeps its code and message. For an existing term or a database error, its data
+	 * only says what the caller needs: the status, and for an existing term its ID. Nothing
 	 * else of a database error is passed on. Any other error, such as one a filter returns,
 	 * is the save error itself with the status added, so its own data is kept.
 	 *
@@ -974,25 +975,21 @@ final class WP_Abilities_Terms {
 	private function prepare_save_error( WP_Error $error ): WP_Error {
 		$code    = $error->get_error_code();
 		$message = $error->get_error_message( $code );
+		$params  = array(
+			'empty_term_name'     => 'name',
+			'invalid_term_name'   => 'name',
+			'duplicate_term_slug' => 'slug',
+		);
+
+		if ( isset( $params[ $code ] ) ) {
+			return $this->invalid_attribute_error( $params[ $code ], $message );
+		}
 
 		switch ( $code ) {
 			case 'term_exists':
 				$data = array(
 					'status'  => 400,
 					'term_id' => absint( $error->get_error_data( $code ) ),
-				);
-				break;
-			case 'empty_term_name':
-			case 'invalid_term_name':
-				$data = array(
-					'status' => 400,
-					'params' => array( 'data[name]' => $message ),
-				);
-				break;
-			case 'duplicate_term_slug':
-				$data = array(
-					'status' => 400,
-					'params' => array( 'data[slug]' => $message ),
 				);
 				break;
 			case 'db_insert_error':

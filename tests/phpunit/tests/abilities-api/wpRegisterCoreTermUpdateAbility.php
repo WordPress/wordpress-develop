@@ -514,7 +514,7 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * A slug taken by another term is Core's error, keyed by the slug, when the parent stays.
+	 * A slug taken by another term is the invalid attribute error with Core's message, when the parent stays.
 	 *
 	 * @ticket 66743
 	 */
@@ -525,7 +525,7 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 		$message = 'The slug &#8220;news&#8221; is already in use by another term.';
 		$result  = $this->run_rejected( $this->update_input( self::$term_ids['empty'], array( 'slug' => 'news' ) ), 'Taken slug' );
 
-		$this->assert_error( $result, 'duplicate_term_slug', 400, $message, 'Taken slug', array( 'params' => array( 'data[slug]' => $message ) ) );
+		$this->assert_invalid_attribute( $result, 'slug', $message, 'Taken slug' );
 	}
 
 	/**
@@ -583,7 +583,7 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * A name that Core refuses comes back as Core's error, keyed by the name.
+	 * A name that Core refuses comes back as the invalid attribute error with Core's message.
 	 *
 	 * @ticket 66743
 	 */
@@ -594,7 +594,7 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 		$message = 'A name is required for this term.';
 		$result  = $this->run_rejected( $this->update_input( self::$term_ids['news'], array( 'name' => '   ' ) ), 'Blank name' );
 
-		$this->assert_error( $result, 'empty_term_name', 400, $message, 'Blank name', array( 'params' => array( 'data[name]' => $message ) ) );
+		$this->assert_invalid_attribute( $result, 'name', $message, 'Blank name' );
 	}
 
 	/**
