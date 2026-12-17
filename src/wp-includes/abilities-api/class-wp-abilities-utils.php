@@ -48,7 +48,81 @@ final class WP_Abilities_Utils {
 	}
 
 	/**
+	 * Checks whether the current user can read an attachment through the media abilities.
+	 *
+	 * An attachment that inherits its status is read through its parent. Before any
+	 * capability is checked, the parent chain is walked while its posts inherit their
+	 * status, to find loops:
+	 *
+	 * - A loop of two or more posts is not readable. The status lookup of attachments
+	 *   that are each other's parent never ends, so the loop must be found first.
+	 * - An attachment that is its own parent counts as unattached.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post The attachment.
+	 * @return bool Whether the attachment can be read.
+	 */
+	public static function is_readable_media( WP_Post $post ): bool {
+		$seen    = array( $post->ID => true );
+		$current = $post;
+		while ( 'inherit' === $current->post_status && (int) $current->post_parent > 0 && (int) $current->post_parent !== $current->ID ) {
+			if ( isset( $seen[ (int) $current->post_parent ] ) ) {
+				return false;
+			}
+
+			$current = get_post( (int) $current->post_parent );
+			if ( ! $current instanceof WP_Post ) {
+				break;
+			}
+
+			$seen[ $current->ID ] = true;
+		}
+
+		return self::can_read_media_or_parent( $post );
+	}
+
+	/**
+	 * Checks whether the current user can read an attachment or one of its parents.
+	 *
+	 * The parent chain must already be known to be free of loops. A post is readable when:
+	 *
+	 * - Its status is public, such as `publish`, or the current user can read it.
+	 * - It inherits its status and has no parent, or its parent no longer exists.
+	 * - It inherits its status, its parent's post type has `show_in_abilities` on, and
+	 *   the parent is readable by this same check.
+	 *
+	 * The parent only matters when the current user cannot read the post itself.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post The attachment or a parent of it.
+	 * @return bool Whether the post can be read.
+	 */
+	private static function can_read_media_or_parent( WP_Post $post ): bool {
+		$status_object = get_post_status_object( $post->post_status );
+		if ( ( $status_object && $status_object->public ) || current_user_can( 'read_post', $post->ID ) ) {
+			return true;
+		}
+
+		if ( 'inherit' !== $post->post_status ) {
+			return false;
+		}
+
+		$parent_id = (int) $post->post_parent;
+		$parent    = $parent_id > 0 && $parent_id !== $post->ID ? get_post( $parent_id ) : null;
+		if ( ! $parent instanceof WP_Post ) {
+			return true;
+		}
+
+		$parent_type = get_post_type_object( $parent->post_type );
+
+		return $parent_type instanceof WP_Post_Type && $parent_type->show_in_abilities && self::can_read_media_or_parent( $parent );
+	}
+
+	/**
 	 * Formats a date in the site's timezone, for the output of an ability.
+
 	 *
 	 * @since 7.3.0
 	 *

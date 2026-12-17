@@ -1661,6 +1661,34 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
+	 * An image that another user uploaded to a draft of the user can be its featured image,
+	 * although the user cannot read the image itself.
+	 *
+	 * @ticket 66905
+	 */
+	public function test_featured_media_uploaded_by_another_user_to_the_own_draft_is_stored(): void {
+		$post_id  = self::$post_ids['contributor:draft'];
+		$image_id = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'image.jpg',
+				'post_mime_type' => 'image/jpeg',
+				'post_parent'    => $post_id,
+				'post_author'    => self::$user_ids['editor'],
+			)
+		);
+
+		$this->login_as( 'contributor' );
+		$this->register_abilities();
+
+		$this->assertFalse( current_user_can( 'read_post', $image_id ), 'Precondition: the user should not be able to read the image itself.' );
+
+		$result = $this->update_post( $post_id, array( 'featured_media' => $image_id ), array( 'featured_media' ) );
+
+		$this->assertSame( $image_id, (int) get_post_thumbnail_id( $this->assert_data_written( $result, $post_id ) ), 'The featured image should be stored.' );
+		$this->assertSame( $image_id, $result['featured_media'], 'The featured image should be returned.' );
+	}
+
+	/**
 	 * The permission callback refuses, without hanging, an image that is in a parent loop with
 	 * another attachment.
 	 *

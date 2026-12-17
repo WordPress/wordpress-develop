@@ -1754,10 +1754,10 @@ final class WP_Abilities_Content {
 	/**
 	 * Checks whether the current user can read a media item through the media abilities.
 	 *
-	 * The `attachment` post type must have `show_in_abilities` on, and the current user must
-	 * be able to read the attachment. An attachment whose parent chain loops through posts
-	 * that inherit their status is not readable: the status lookup of attachments that are
-	 * each other's parent never ends, so the loop must be found before the capability check.
+	 * The `attachment` post type must have `show_in_abilities` on, and the attachment must pass
+	 * the read check of `core/media-query`, see {@see WP_Abilities_Utils::is_readable_media()}.
+	 * An attachment is also readable through its parent, such as an image that another user
+	 * uploaded to a draft of the current user.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1767,26 +1767,12 @@ final class WP_Abilities_Content {
 	private function can_read_media( int $media_id ): bool {
 		$media            = get_post( $media_id );
 		$post_type_object = get_post_type_object( 'attachment' );
-		if ( ! $media instanceof WP_Post || 'attachment' !== $media->post_type || ! $post_type_object instanceof WP_Post_Type || ! $post_type_object->show_in_abilities ) {
-			return false;
-		}
 
-		$seen    = array( $media->ID => true );
-		$current = $media;
-		while ( 'inherit' === $current->post_status && (int) $current->post_parent > 0 && (int) $current->post_parent !== $current->ID ) {
-			if ( isset( $seen[ (int) $current->post_parent ] ) ) {
-				return false;
-			}
-
-			$current = get_post( (int) $current->post_parent );
-			if ( ! $current instanceof WP_Post ) {
-				break;
-			}
-
-			$seen[ $current->ID ] = true;
-		}
-
-		return current_user_can( 'read_post', $media->ID );
+		return $media instanceof WP_Post
+			&& 'attachment' === $media->post_type
+			&& $post_type_object instanceof WP_Post_Type
+			&& $post_type_object->show_in_abilities
+			&& WP_Abilities_Utils::is_readable_media( $media );
 	}
 
 	/**

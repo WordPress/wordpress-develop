@@ -1019,20 +1019,22 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	}
 
 	/**
-	 * The permission callback refuses an image whose `read_post` capability the user lacks,
-	 * although the user may edit the post and use the other images.
+	 * The permission callback refuses an image whose `read_post` capability the user lacks, on
+	 * the image and on the post it is attached to, although the user may edit the post and use
+	 * the other images.
 	 *
 	 * @ticket 66905
 	 */
 	public function test_featured_media_the_user_may_not_read_is_refused(): void {
+		$parent  = self::$post_ids['editor_draft_page'];
 		$allowed = $this->create_attachment( 'allowed.jpg', 'image/jpeg' );
-		$denied  = $this->create_attachment( 'denied.jpg', 'image/jpeg' );
+		$denied  = $this->create_attachment( 'denied.jpg', 'image/jpeg', $parent );
 		$post_id = $this->get_write_post_id( 'editor' );
 
 		add_filter(
 			'map_meta_cap',
-			static function ( $caps, $cap, $user_id, $args ) use ( $denied ) {
-				return 'read_post' === $cap && isset( $args[0] ) && (int) $args[0] === $denied ? array( 'do_not_allow' ) : $caps;
+			static function ( $caps, $cap, $user_id, $args ) use ( $denied, $parent ) {
+				return 'read_post' === $cap && isset( $args[0] ) && in_array( (int) $args[0], array( $denied, $parent ), true ) ? array( 'do_not_allow' ) : $caps;
 			},
 			10,
 			4
