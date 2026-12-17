@@ -961,7 +961,11 @@ function update_option( $option, $value, $autoload = null ) {
 	}
 
 	$result = $wpdb->update( $wpdb->options, $update_args, array( 'option_name' => $option ) );
-	if ( ! $result ) {
+	if ( false === $result ) {
+		return false;
+	}
+
+	if ( 0 === $result ) {
 		/*
 		 * A zero-row update is ambiguous: the row may exist with the value
 		 * already stored, or the row may be absent while a stale cache
@@ -973,11 +977,6 @@ function update_option( $option, $value, $autoload = null ) {
 		 * the add_option hooks rather than updated_option, mirroring the
 		 * existing delegation above for a nonexistent option.
 		 */
-		if ( false === $result ) {
-			// A failed query is not a zero-row update, so there is nothing to heal.
-			return false;
-		}
-
 		$row_exists = $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM $wpdb->options WHERE option_name = %s LIMIT 1", $option ) );
 		if ( null !== $row_exists ) {
 			return false;
