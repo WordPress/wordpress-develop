@@ -14,8 +14,9 @@ declare( strict_types = 1 );
  *
  * Registers `core/terms-query`, which lists the terms of a taxonomy exposed to abilities via
  * `show_in_abilities`, and `core/term-create`, `core/term-update`, and `core/term-delete`,
- * which create, update, and delete one term of such a taxonomy. The write abilities return
- * the written term in the same shape as a `core/terms-query` item.
+ * which create, update, and delete one term of such a taxonomy. Create and update return
+ * the written term in the same shape as a `core/terms-query` item, and delete returns that
+ * the term was deleted.
  *
  * Only register() is public. The ability callbacks are closures that call private
  * methods, so callers go through the Abilities API, such as
