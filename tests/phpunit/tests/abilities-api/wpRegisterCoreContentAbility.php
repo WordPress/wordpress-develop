@@ -6940,7 +6940,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * with an empty list for a taxonomy in which the post has no terms.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_terms_hold_the_term_ids_by_taxonomy(): void {
 		$category = self::factory()->category->create();
@@ -6960,7 +6959,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 		);
 
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(
@@ -6994,7 +6993,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * read with one query.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_terms_of_a_page_are_read_with_one_query(): void {
 		$tag      = self::factory()->tag->create();
@@ -7010,7 +7008,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 		);
 
 		$this->login_as( 'subscriber' );
-		$this->register_ability();
+		$this->register_abilities();
 
 		$term_queries = 0;
 		add_filter(

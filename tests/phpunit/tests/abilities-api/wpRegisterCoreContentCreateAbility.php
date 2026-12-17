@@ -1131,7 +1131,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * that an exposed post type uses, in registration order.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_terms_list_the_exposed_taxonomies_of_the_exposed_post_types(): void {
 		register_post_type( 'cw_unexposed', array( 'public' => true ) );
@@ -1158,7 +1157,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * Without a taxonomy exposed to abilities, there is no `terms` attribute or output.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_terms_are_left_out_without_an_exposed_taxonomy(): void {
 		foreach ( array( 'category', 'post_tag' ) as $taxonomy ) {
@@ -1180,7 +1178,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * A post created with terms and only some fields returns them, as in the shape's example.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_creates_a_published_post_with_terms(): void {
 		$categories = self::factory()->category->create_many( 2 );
@@ -1229,7 +1226,6 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 * A post created without categories gets the default category, as any saved post does.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_post_created_without_categories_gets_the_default_category(): void {
 		$tag = self::factory()->tag->create();

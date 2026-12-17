@@ -1853,7 +1853,7 @@ final class WP_Abilities_Content {
 	 * @return list<string> Taxonomy names.
 	 */
 	private function get_exposed_taxonomies(): array {
-		$post_types = array_values( get_post_types( array( 'show_in_abilities' => true ) ) );
+		$post_types = $this->get_exposed_post_types();
 		if ( empty( $post_types ) ) {
 			return array();
 		}

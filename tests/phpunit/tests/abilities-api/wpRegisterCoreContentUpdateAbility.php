@@ -1624,7 +1624,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 *
 	 * @ticket 66904
 	 * @dataProvider data_malformed_terms
-	 * @since 7.3.0
 	 *
 	 * @param mixed $terms The terms.
 	 */
@@ -1641,7 +1640,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * a taxonomy left out keeps its terms.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_terms_replace_the_terms_of_each_taxonomy_sent(): void {
 		$category = self::factory()->category->create();
@@ -1686,7 +1684,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * back nor removes the ones the post does not have.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_terms_equal_to_the_stored_terms_pass_with_no_check(): void {
 		$term_ids = array( $this->register_restricted_taxonomy(), self::factory()->term->create( array( 'taxonomy' => 'cw_restricted' ) ) );
@@ -1727,7 +1724,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * Removing the terms of a taxonomy needs the capability to assign its terms.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_removing_terms_the_user_may_not_assign_is_refused(): void {
 		$term_id = $this->register_restricted_taxonomy();
@@ -1749,7 +1745,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * empty, so it would change nothing.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_empty_terms_of_a_taxonomy_the_post_type_does_not_use_are_an_invalid_attribute(): void {
 		$post_id = self::$post_ids['editor_draft_page'];
@@ -1777,7 +1772,6 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	 * terms.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_save_hooks_read_the_new_terms(): void {
 		$tag     = self::factory()->tag->create();

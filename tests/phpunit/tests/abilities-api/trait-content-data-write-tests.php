@@ -894,8 +894,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 *
 	 * Editors have the capability, authors do not.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @return int The term ID.
 	 */
 	protected function register_restricted_taxonomy(): int {
@@ -914,8 +912,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	/**
 	 * Returns the IDs of a post's terms in a taxonomy, sorted.
 	 *
-	 * @since 7.3.0
-	 *
 	 * @param int    $post_id  The post ID.
 	 * @param string $taxonomy The taxonomy name.
 	 * @return list<int> The sorted term IDs.
@@ -931,7 +927,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * The terms of each taxonomy sent are stored and returned.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_terms_are_stored_and_returned(): void {
 		$categories = self::factory()->category->create_many( 2 );
@@ -971,7 +966,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * when the taxonomy is exposed for another post type.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_terms_of_a_taxonomy_the_post_type_does_not_use_are_an_invalid_attribute(): void {
 		register_taxonomy( 'cw_genre', 'page', array( 'show_in_abilities' => true ) );
@@ -1013,7 +1007,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 *
 	 * @ticket 66904
 	 * @dataProvider data_term_ids_that_name_no_tag
-	 * @since 7.3.0
 	 *
 	 * @param string $term `missing`, or the taxonomy of the term to send.
 	 */
@@ -1043,7 +1036,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * The permission callback refuses terms of a taxonomy whose terms the user may not assign.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_terms_the_user_may_not_assign_are_refused(): void {
 		$term_id = $this->register_restricted_taxonomy();
@@ -1072,7 +1064,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * although the user may assign the other terms of the taxonomy.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_term_the_user_may_not_assign_is_refused(): void {
 		$allowed = self::factory()->tag->create();
@@ -1112,7 +1103,6 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * Terms of a taxonomy that needs a capability the user has are stored.
 	 *
 	 * @ticket 66904
-	 * @since 7.3.0
 	 */
 	public function test_terms_the_user_may_assign_are_stored(): void {
 		$term_id = $this->register_restricted_taxonomy();
