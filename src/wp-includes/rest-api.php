@@ -1710,12 +1710,11 @@ function rest_is_boolean( $maybe_bool ) {
  *
  * This reports whether the value represents an integer; it does not guarantee that the
  * value can be represented as a native PHP integer. Values whose magnitude exceeds
- * `PHP_INT_MAX` are still reported as integer-like, even though the `(int)` cast that
- * {@see rest_sanitize_value_from_schema()} applies for the 'integer' type cannot round-trip
- * them: an out-of-range numeric *string* saturates to `PHP_INT_MAX` or `PHP_INT_MIN`, while
- * an out-of-range *float* is an undefined conversion in PHP that yields an arbitrary wrapped
- * value. Likewise, a numeric value with a fractional part that is too large for the fraction
- * to be represented as a float (greater than 2 ** 53) is reported as integer-like.
+ * `PHP_INT_MAX` are still reported as integer-like, even though
+ * {@see rest_sanitize_value_from_schema()} cannot round-trip them for the 'integer' type: a
+ * numeric string or finite float beyond the integer range saturates to `PHP_INT_MAX` or
+ * `PHP_INT_MIN`. Likewise, a numeric value with a fractional part that is too large for the
+ * fraction to be represented as a float (greater than 2 ** 53) is reported as integer-like.
  *
  * @since 5.5.0
  *
@@ -2950,6 +2949,8 @@ function rest_validate_integer_value_from_schema( $value, $args, $param ) {
  * @since 5.5.0 Added the `$param` parameter.
  * @since 5.6.0 Support the "anyOf" and "oneOf" keywords.
  * @since 5.9.0 Added `text-field` and `textarea-field` formats.
+ * @since 7.3.0 A finite float beyond the integer range is capped at `PHP_INT_MAX` or `PHP_INT_MIN`
+ *              for the `integer` type, instead of wrapping to an arbitrary integer.
  *
  * @param mixed  $value The value to sanitize.
  * @param array  $args  Schema array to use for sanitization.
@@ -3058,6 +3059,11 @@ function rest_sanitize_value_from_schema( $value, $args, $param = '' ) {
 	}
 
 	if ( 'integer' === $args['type'] ) {
+		if ( is_float( $value ) && is_finite( $value ) && ( $value <= (float) PHP_INT_MIN || $value >= (float) PHP_INT_MAX ) ) {
+			// Casting a float beyond the integer range wraps it and warns as of PHP 8.5, so it is capped as a numeric string is.
+			return $value > 0 ? PHP_INT_MAX : PHP_INT_MIN;
+		}
+
 		return (int) $value;
 	}
 
