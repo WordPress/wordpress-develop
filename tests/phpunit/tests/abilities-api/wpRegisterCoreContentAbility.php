@@ -1143,8 +1143,18 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 				'post_mime_type' => 'image/jpeg',
 			)
 		);
-		$with_image   = self::factory()->post->create( array( 'post_status' => 'publish' ) );
-		$without      = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$with_image   = self::factory()->post->create(
+			array(
+				'post_status' => 'publish',
+				'post_date'   => '2026-01-02 10:00:00',
+			)
+		);
+		$without      = self::factory()->post->create(
+			array(
+				'post_status' => 'publish',
+				'post_date'   => '2026-01-01 10:00:00',
+			)
+		);
 		$no_thumbnail = self::factory()->post->create(
 			array(
 				'post_type'   => 'no_thumbnail_cpt',
