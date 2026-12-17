@@ -171,6 +171,7 @@ final class WP_Abilities_Users {
 						'readonly'    => true,
 						'destructive' => false,
 						'idempotent'  => true,
+						'open_world'  => false,
 					),
 					'public'      => true,
 				),

@@ -36,7 +36,7 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		'readonly'    => false,
 		'destructive' => true,
 		'idempotent'  => true,
-		'open_world'  => null,
+		'open_world'  => false,
 	);
 
 	/**

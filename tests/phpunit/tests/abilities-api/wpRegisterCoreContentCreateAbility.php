@@ -39,7 +39,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		'readonly'    => false,
 		'destructive' => false,
 		'idempotent'  => false,
-		'open_world'  => null,
+		'open_world'  => true,
 	);
 
 	/**
