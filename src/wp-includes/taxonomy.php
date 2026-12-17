@@ -43,17 +43,28 @@ function create_initial_taxonomies() {
 		 * @param string $context Context of the rewrite base. Default 'type'.
 		 */
 		$post_format_base = apply_filters( 'post_format_rewrite_base', 'type' );
-		$rewrite          = array(
+
+		$category_base = get_option( 'category_base' );
+		if ( ! is_string( $category_base ) || ! $category_base ) {
+			$category_base = false;
+		}
+
+		$tag_base = get_option( 'tag_base' );
+		if ( ! is_string( $tag_base ) || ! $tag_base ) {
+			$tag_base = false;
+		}
+
+		$rewrite = array(
 			'category'    => array(
 				'hierarchical' => true,
-				'slug'         => get_option( 'category_base' ) ? get_option( 'category_base' ) : 'category',
-				'with_front'   => ! get_option( 'category_base' ) || $wp_rewrite->using_index_permalinks(),
+				'slug'         => $category_base ? $category_base : 'category',
+				'with_front'   => ! $category_base || $wp_rewrite->using_index_permalinks(),
 				'ep_mask'      => EP_CATEGORIES,
 			),
 			'post_tag'    => array(
 				'hierarchical' => false,
-				'slug'         => get_option( 'tag_base' ) ? get_option( 'tag_base' ) : 'tag',
-				'with_front'   => ! get_option( 'tag_base' ) || $wp_rewrite->using_index_permalinks(),
+				'slug'         => $tag_base ? $tag_base : 'tag',
+				'with_front'   => ! $tag_base || $wp_rewrite->using_index_permalinks(),
 				'ep_mask'      => EP_TAGS,
 			),
 			'post_format' => $post_format_base ? array( 'slug' => $post_format_base ) : false,
