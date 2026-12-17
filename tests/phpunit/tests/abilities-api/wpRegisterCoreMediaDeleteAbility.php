@@ -25,7 +25,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaDeleteAbility extends WP_Abilities_
 	 *
 	 * @var string
 	 */
-	private const TRASH_NOT_SUPPORTED = 'The attachment does not support trashing. Set `permanent` to true to delete it.';
+	private const TRASH_NOT_SUPPORTED = 'The Trash is disabled for media on this site. Set `permanent` to true to delete the attachment.';
 
 	/**
 	 * The message of a deletion Core did not carry out.

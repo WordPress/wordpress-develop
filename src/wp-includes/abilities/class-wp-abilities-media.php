@@ -902,7 +902,7 @@ final class WP_Abilities_Media {
 		if ( EMPTY_TRASH_DAYS < 1 || ! MEDIA_TRASH ) {
 			return new WP_Error(
 				'media_trash_not_supported',
-				__( 'The attachment does not support trashing. Set `permanent` to true to delete it.' ),
+				__( 'The Trash is disabled for media on this site. Set `permanent` to true to delete the attachment.' ),
 				array( 'status' => 501 )
 			);
 		}
