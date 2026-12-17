@@ -21,7 +21,7 @@ class Tests_CssApi_WpCssBuilder extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $tokens );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_STRING, $tokens[0]->get_type() );
-		$this->assertTrue( $tokens[0]->is_terminated() );
+		$this->assertTrue( $tokens[0]->is_complete_token() );
 		$this->assertSame( $expected_value, $tokens[0]->get_value() );
 	}
 

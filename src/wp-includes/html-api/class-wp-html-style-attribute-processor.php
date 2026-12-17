@@ -914,7 +914,7 @@ class WP_HTML_Style_Attribute_Processor {
 		$type        = null;
 		$start       = 0;
 		$end         = 0;
-		$terminated  = true;
+		$complete    = true;
 
 		$item_start             = 0;
 		$ends_at_block_end      = false;
@@ -947,9 +947,9 @@ class WP_HTML_Style_Attribute_Processor {
 				$end        = $start + $processor->get_token_length();
 				$is_ignored = WP_CSS_Token_Processor::TOKEN_WHITESPACE === $type || WP_CSS_Token_Processor::TOKEN_COMMENT === $type;
 
-				// Only a token that reaches the end of the input can be left open.
+				// Only the last token can be incomplete.
 				if ( $end === $text_length ) {
-					$terminated = $processor->get_token()->is_terminated();
+					$complete = $processor->get_token()->is_complete_token();
 				}
 
 				if ( 'list' === $state ) {
@@ -1091,10 +1091,8 @@ class WP_HTML_Style_Attribute_Processor {
 							$closer   = '';
 						}
 
-						if ( $text_end === $end && ! $terminated ) {
+						if ( $text_end === $end && ! $complete ) {
 							$closer = $this->get_end_of_input_closer( $text, $type, $start, $end, $text_end );
-						} elseif ( $text_end === $end && WP_CSS_Token_Processor::TOKEN_WHITESPACE !== $type && self::ends_in_escape( $text, $start, $end ) ) {
-							$closer = null;
 						}
 
 						if ( null !== $closer ) {
@@ -1127,11 +1125,11 @@ class WP_HTML_Style_Attribute_Processor {
 	}
 
 	/**
-	 * Gets the text that closes a string, URL or comment left open at the end of the input.
+	 * Gets the text that closes an incomplete token at the end of the input.
 	 *
-	 * A `\` at the end of a string escapes nothing, so it is dropped. A `\`
-	 * at the end of a URL is read as U+FFFD, and no text after it closes the
-	 * URL.
+	 * An unfinished escape adds nothing to a string. In other tokens that
+	 * recognize escapes it represents U+FFFD, so the declaration must be
+	 * written from its tokens.
 	 *
 	 * @since 7.3.0
 	 * @ignore
@@ -1160,7 +1158,7 @@ class WP_HTML_Style_Attribute_Processor {
 				return self::ends_in_escape( $text, $start, $end ) ? null : ')';
 
 			default:
-				return '';
+				return null;
 		}
 	}
 
