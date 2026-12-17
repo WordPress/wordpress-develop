@@ -1137,12 +1137,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 			)
 		);
 
-		$image_id     = self::factory()->attachment->create_object(
-			array(
-				'file'           => 'image.jpg',
-				'post_mime_type' => 'image/jpeg',
-			)
-		);
+		$image_id     = $this->create_attachment( 'image.jpg', 'image/jpeg' );
 		$with_image   = self::factory()->post->create(
 			array(
 				'post_status' => 'publish',
@@ -1208,12 +1203,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * @since 7.3.0
 	 */
 	public function test_featured_media_of_a_page_is_read_with_one_query(): void {
-		$image_id = self::factory()->attachment->create_object(
-			array(
-				'file'           => 'image.jpg',
-				'post_mime_type' => 'image/jpeg',
-			)
-		);
+		$image_id = $this->create_attachment( 'image.jpg', 'image/jpeg' );
 		$post_ids = self::factory()->post->create_many( 4, array( 'post_status' => 'publish' ) );
 		set_post_thumbnail( $post_ids[0], $image_id );
 		set_post_thumbnail( $post_ids[1], $image_id );

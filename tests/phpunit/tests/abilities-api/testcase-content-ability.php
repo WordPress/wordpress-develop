@@ -151,4 +151,22 @@ abstract class WP_Abilities_Content_UnitTestCase extends WP_UnitTestCase {
 	protected function login_as( string $role ): void {
 		wp_set_current_user( self::$user_ids[ $role ] );
 	}
+
+	/**
+	 * Creates an attachment without a file.
+	 *
+	 * @param string $file      The name of the attached file.
+	 * @param string $mime_type The MIME type.
+	 * @param int    $parent_id Optional. The ID of the post the attachment is attached to. Default 0.
+	 * @return int The attachment ID.
+	 */
+	protected function create_attachment( string $file, string $mime_type, int $parent_id = 0 ): int {
+		return self::factory()->attachment->create_object(
+			array(
+				'file'           => $file,
+				'post_mime_type' => $mime_type,
+				'post_parent'    => $parent_id,
+			)
+		);
+	}
 }
