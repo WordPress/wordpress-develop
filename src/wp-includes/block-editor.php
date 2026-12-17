@@ -194,21 +194,18 @@ function get_default_block_editor_settings() {
 		}
 	}
 
-	// These styles are used if the "no theme styles" options is triggered or on
-	// themes without their own editor styles.
-	$default_editor_styles_file = ABSPATH . WPINC . '/css/dist/block-editor/default-editor-styles.css';
-
-	static $default_editor_styles_file_contents = false;
-	if ( ! $default_editor_styles_file_contents && file_exists( $default_editor_styles_file ) ) {
-		$default_editor_styles_file_contents = file_get_contents( $default_editor_styles_file );
-	}
-
-	$default_editor_styles = array();
-	if ( $default_editor_styles_file_contents ) {
-		$default_editor_styles = array(
-			array( 'css' => $default_editor_styles_file_contents ),
-		);
-	}
+	/*
+	 * These styles are used when the "Use theme styles" preference is turned off
+	 * and in the Customizer widgets editor.
+	 *
+	 * They were previously read from `css/dist/block-editor/default-editor-styles.css`,
+	 * which the block editor package no longer ships.
+	 */
+	$default_editor_styles = array(
+		array(
+			'css' => 'body{font-family:-apple-system,system-ui,"Segoe UI",Roboto,Oxygen-Sans,Ubuntu,Cantarell,"Helvetica Neue",sans-serif;font-size:18px;line-height:1.5;--wp--style--block-gap:2em}p{line-height:1.8}',
+		),
+	);
 
 	$editor_settings = array(
 		'alignWide'                        => get_theme_support( 'align-wide' ),
@@ -330,7 +327,10 @@ function _wp_get_iframed_editor_assets() {
 		wp_theme_has_theme_json() ? array( 'wp-reset-editor-styles' ) : array();
 
 	wp_enqueue_script( 'wp-polyfill' );
-	// Enqueue the `editorStyle` handles for all core block, and dependencies.
+	/*
+	 * Enqueue the `editorStyle` handles for all core block, and dependencies.
+	 * Prefetched for the block editor by wp_prefetch_admin_assets(), which needs updating if this changes.
+	 */
 	wp_enqueue_style( 'wp-edit-blocks' );
 
 	if ( current_theme_supports( 'wp-block-styles' ) ) {
