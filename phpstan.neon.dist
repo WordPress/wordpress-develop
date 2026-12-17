@@ -170,3 +170,11 @@ parameters:
 			identifier: identical.alwaysFalse
 			count: 1
 			path: src/wp-includes/html-api/class-wp-html-processor.php
+		-
+			# In base_class_next_token(), parse_next_tag() has just returned true, and it never sets STATE_COMPLETE
+			# before doing so, so the parser state cannot be STATE_COMPLETE here. The check is kept anyway: it states
+			# the intent (has the processor stopped processing?) and guards against regressions.
+			message: '#^Strict comparison using \!\=\= between ''STATE_COMPLETE'' and .+ will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: src/wp-includes/html-api/class-wp-html-tag-processor.php
