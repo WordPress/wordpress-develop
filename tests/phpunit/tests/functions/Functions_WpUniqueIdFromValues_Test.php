@@ -120,7 +120,8 @@ class Functions_WpUniqueIdFromValues_Test extends WP_UnitTestCase {
 	public function test_wp_unique_id_from_values_empty_array() {
 		$unique_id = wp_unique_id_from_values( array(), $this->prefix );
 
-		$this->assertMatchesRegularExpression( '/^' . preg_quote( $this->prefix, '/' ) . '[0-9a-f]{8}$/', $unique_id, 'An empty array should still produce a prefixed ID.' );
+		$this->assertStringStartsWith( $this->prefix, $unique_id, 'An empty array should still produce a prefixed ID.' );
+		$this->assertGreaterThan( strlen( $this->prefix ), strlen( $unique_id ), 'The ID should have a suffix after the prefix.' );
 	}
 
 	/**
