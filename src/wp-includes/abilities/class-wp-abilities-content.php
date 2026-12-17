@@ -1209,6 +1209,19 @@ final class WP_Abilities_Content {
 		}
 
 		/*
+		 * Attachments are limited to the media abilities, but an extender can let the content
+		 * abilities use them with `allowed_abilities`. Like the REST API, an attachment is only
+		 * moved to the Trash when `MEDIA_TRASH` is on.
+		 */
+		if ( 'attachment' === $post->post_type && ! MEDIA_TRASH ) {
+			return new WP_Error(
+				'content_trash_not_supported',
+				__( 'The item does not support trashing. Set `permanent` to true to delete it.' ),
+				array( 'status' => 501 )
+			);
+		}
+
+		/*
 		 * Checked before wp_trash_post() is called: without a Trash, it deletes the post
 		 * permanently instead.
 		 */
