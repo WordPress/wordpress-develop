@@ -2027,9 +2027,26 @@ function get_attachment_innerHTML($id = 0, $fullsize = false, $max_dims = false)
  * @return object|array|null Bookmark object or array, depending on the type specified by `$output`.
  *                            Null if the bookmark does not exist.
  *
+ * @phpstan-type Bookmark_Data_Array array{
+ *     link_id: int,
+ *     link_url: string,
+ *     link_name: string,
+ *     link_image: string,
+ *     link_target: string,
+ *     link_description: string,
+ *     link_visible: string,
+ *     link_owner: decimal-int-string,
+ *     link_rating: int,
+ *     link_updated: string,
+ *     link_rel: string,
+ *     link_notes: string,
+ *     link_rss: string,
+ *     link_category?: array<int, non-negative-int>,
+ *     ...<string, mixed>
+ * }
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return null|(
- *     $output is 'ARRAY_A' ? array<string, mixed> : (
+ *     $output is 'ARRAY_A' ? Bookmark_Data_Array : (
  *         $output is 'ARRAY_N' ? array<int, mixed> : stdClass
  *     )
  * )
