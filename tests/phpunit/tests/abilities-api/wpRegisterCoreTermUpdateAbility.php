@@ -203,7 +203,7 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	/**
 	 * Returns terms that the ability does not find.
 	 *
-	 * @return array<string, array{term: string, taxonomy: string, role: string}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: string}> The cases.
 	 */
 	public static function data_terms_that_are_not_found(): array {
 		return array(
@@ -260,7 +260,7 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	/**
 	 * Returns who may edit terms of each taxonomy.
 	 *
-	 * @return array<string, array{role: string, term: string, allowed: bool}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: bool}> The cases.
 	 */
 	public static function data_update_by_role(): array {
 		$cases = array();
@@ -415,7 +415,7 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	/**
 	 * Returns attributes that would fail the attribute rules or the save.
 	 *
-	 * @return array<string, array{data: array<string, mixed>}> The attributes.
+	 * @return array<string, array{0: array<string, mixed>}> The attributes.
 	 */
 	public static function data_attributes_behind_the_capability(): array {
 		return array(
@@ -451,7 +451,7 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	/**
 	 * Returns attributes that break an attribute rule, with the rule's attribute and message.
 	 *
-	 * @return array<string, array{term: string, data: array<string, mixed>, attribute: string, message: string}> The cases.
+	 * @return array<string, array{0: string, 1: array<string, mixed>, 2: string, 3: string}> The cases.
 	 */
 	public static function data_invalid_attributes(): array {
 		$flat    = 'Cannot set parent term, taxonomy is not hierarchical.';
@@ -839,7 +839,7 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	/**
 	 * Returns attributes at and beyond their length limit.
 	 *
-	 * @return array<string, array{attribute: string, length: int, valid: bool}> The cases.
+	 * @return array<string, array{0: string, 1: int, 2: bool}> The cases.
 	 */
 	public static function data_lengths(): array {
 		return array(

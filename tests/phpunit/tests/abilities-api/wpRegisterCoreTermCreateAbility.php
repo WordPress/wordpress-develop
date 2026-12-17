@@ -136,7 +136,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns raw input that the permission callback refuses even for an administrator.
 	 *
-	 * @return array<string, array{input: mixed}> The inputs.
+	 * @return array<string, array{0: mixed}> The inputs.
 	 */
 	public static function data_inputs_refused_by_the_permission_callback(): array {
 		return array(
@@ -173,7 +173,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns input forms that count as objects.
 	 *
-	 * @return array<string, array{input: mixed}> The inputs.
+	 * @return array<string, array{0: mixed}> The inputs.
 	 */
 	public static function data_object_input_forms(): array {
 		$data = array( 'taxonomy' => 'category' );
@@ -206,7 +206,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns who may create terms in each taxonomy.
 	 *
-	 * @return array<string, array{role: string, taxonomy: string, allowed: bool}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: bool}> The cases.
 	 */
 	public static function data_create_by_role(): array {
 		$allowed = array(
@@ -305,7 +305,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns the capability a taxonomy with its own capabilities requires to create a term.
 	 *
-	 * @return array<string, array{hierarchical: bool, capability: string}> The cases.
+	 * @return array<string, array{0: bool, 1: string}> The cases.
 	 */
 	public static function data_own_capabilities(): array {
 		return array(
@@ -346,7 +346,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns taxonomies that the execute callback does not find.
 	 *
-	 * @return array<string, array{taxonomy: string}> The taxonomies.
+	 * @return array<string, array{0: string}> The taxonomies.
 	 */
 	public static function data_taxonomies_that_are_not_found(): array {
 		return array(
@@ -379,7 +379,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns attributes that would fail the attribute rules.
 	 *
-	 * @return array<string, array{data: array<string, mixed>}> The attributes.
+	 * @return array<string, array{0: array<string, mixed>}> The attributes.
 	 */
 	public static function data_invalid_attributes_for_a_tag(): array {
 		return array(
@@ -420,7 +420,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns attributes that break an attribute rule, with the rule's attribute and message.
 	 *
-	 * @return array<string, array{taxonomy: string, data: array<string, mixed>, attribute: string, message: string}> The cases.
+	 * @return array<string, array{0: string, 1: array<string, mixed>, 2: string, 3: string}> The cases.
 	 */
 	public static function data_invalid_attributes(): array {
 		$flat    = 'Cannot set parent term, taxonomy is not hierarchical.';
@@ -597,7 +597,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns values that Core sanitizes, with the stored values, for each user who creates them.
 	 *
-	 * @return array<string, array{role: string, data: array<string, string>, expected: array<string, string>}> The cases.
+	 * @return array<string, array{0: string, 1: array<string, string>, 2: array<string, string>}> The cases.
 	 */
 	public static function data_values_sanitized_by_core(): array {
 		$values = array(
@@ -759,7 +759,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns names that Core refuses, with its error.
 	 *
-	 * @return array<string, array{name: string, code: string, message: string}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: string}> The cases.
 	 */
 	public static function data_names_refused_by_core(): array {
 		return array(
@@ -788,7 +788,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns database save errors with the status they come back with.
 	 *
-	 * @return array<string, array{code: string, status: int}> The cases.
+	 * @return array<string, array{0: string, 1: int}> The cases.
 	 */
 	public static function data_database_save_errors(): array {
 		return array(
@@ -1016,7 +1016,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	/**
 	 * Returns attributes at and beyond their length limit.
 	 *
-	 * @return array<string, array{attribute: string, length: int, valid: bool}> The cases.
+	 * @return array<string, array{0: string, 1: int, 2: bool}> The cases.
 	 */
 	public static function data_lengths(): array {
 		return array(

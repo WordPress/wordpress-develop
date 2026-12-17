@@ -187,7 +187,7 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	/**
 	 * Returns terms that the ability does not find.
 	 *
-	 * @return array<string, array{term: string, taxonomy: string, role: string}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: string}> The cases.
 	 */
 	public static function data_terms_that_are_not_found(): array {
 		return array(
@@ -259,7 +259,7 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	/**
 	 * Returns who may delete terms of each taxonomy.
 	 *
-	 * @return array<string, array{role: string, term: string, allowed: bool}> The cases.
+	 * @return array<string, array{0: string, 1: string, 2: bool}> The cases.
 	 */
 	public static function data_delete_by_role(): array {
 		$cases = array();
@@ -405,7 +405,7 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	/**
 	 * Returns default terms with the message their delete gives.
 	 *
-	 * @return array<string, array{kind: string, message: string}> The cases.
+	 * @return array<string, array{0: string, 1: string}> The cases.
 	 */
 	public static function data_default_terms(): array {
 		return array(
@@ -453,7 +453,7 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	 * Returns terms that a default option names although Core's delete does not refuse them as
 	 * the default.
 	 *
-	 * @return array<string, array{kind: string}> The cases.
+	 * @return array<string, array{0: string}> The cases.
 	 */
 	public static function data_terms_named_only_by_a_default_option(): array {
 		return array(
@@ -647,7 +647,7 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	/**
 	 * Returns `permanent` values that are refused.
 	 *
-	 * @return array<string, array{permanent: mixed}> The values.
+	 * @return array<string, array{0: mixed}> The values.
 	 */
 	public static function data_permanent_values_that_are_refused(): array {
 		return array(
@@ -707,7 +707,7 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	/**
 	 * Returns the errors that come before the `permanent` check.
 	 *
-	 * @return array<string, array{exists: bool, code: string}> Whether the term exists, and the error code.
+	 * @return array<string, array{0: bool, 1: string}> Whether the term exists, and the error code.
 	 */
 	public static function data_errors_before_permanent(): array {
 		return array(

@@ -693,8 +693,8 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	 * Returns the forms the ID of a `where` can take in input that was not prepared, which
 	 * the permission callback reads as the ID.
 	 *
-	 * @return array<string, array{id_type: string, as_object: bool}> The type of the ID, and
-	 *                                                                 whether `where` is an object.
+	 * @return array<string, array{0: string, 1: bool}> The type of the ID, and
+	 *                                                   whether `where` is an object.
 	 */
 	public static function data_unprepared_where_forms(): array {
 		return array(
@@ -728,7 +728,7 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Returns unprepared `where` values that the update and delete permission callbacks refuse.
 	 *
-	 * @return array<string, array{input: mixed}> The inputs.
+	 * @return array<string, array{0: mixed}> The inputs.
 	 */
 	public static function data_unprepared_where_inputs_that_are_refused(): array {
 		$where = static function ( $id ): array {
