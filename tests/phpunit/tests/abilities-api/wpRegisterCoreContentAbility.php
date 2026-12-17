@@ -1121,6 +1121,126 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
+	 * The `featured_media` field holds the ID of the featured image, or 0 when the post has
+	 * none, and is left out for a post type that does not support thumbnails.
+	 *
+	 * @ticket 66905
+	 * @since 7.3.0
+	 */
+	public function test_featured_media_holds_the_featured_image_id(): void {
+		register_post_type(
+			'no_thumbnail_cpt',
+			array(
+				'public'            => true,
+				'show_in_abilities' => true,
+				'supports'          => array( 'title' ),
+			)
+		);
+
+		$image_id     = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'image.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$with_image   = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$without      = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$no_thumbnail = self::factory()->post->create(
+			array(
+				'post_type'   => 'no_thumbnail_cpt',
+				'post_status' => 'publish',
+			)
+		);
+		set_post_thumbnail( $with_image, $image_id );
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'ids'  => array( $with_image, $without ),
+				),
+				'fields' => array( 'featured_media' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+		$this->assertSame(
+			array(
+				$with_image => $image_id,
+				$without    => 0,
+			),
+			array_column( $result['items'], 'featured_media', 'id' ),
+			'The featured image ID should be returned, or 0 when the post has none.'
+		);
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'no_thumbnail_cpt',
+					'ids'  => array( $no_thumbnail ),
+				),
+				'fields' => array( 'featured_media' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query for a post type without thumbnails should succeed.' );
+		$this->assertSame( array( 'id' => $no_thumbnail ), $result['items'][0], 'The featured image should be left out for a post type that does not support thumbnails.' );
+	}
+
+	/**
+	 * A query for `featured_media` primes the meta cache of the page, so the featured images
+	 * of every post are read with one query.
+	 *
+	 * @ticket 66905
+	 * @since 7.3.0
+	 */
+	public function test_featured_media_of_a_page_is_read_with_one_query(): void {
+		$image_id = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'image.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$post_ids = self::factory()->post->create_many( 4, array( 'post_status' => 'publish' ) );
+		set_post_thumbnail( $post_ids[0], $image_id );
+		set_post_thumbnail( $post_ids[1], $image_id );
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$meta_queries = 0;
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$meta_queries ) {
+				if ( str_contains( $query, 'postmeta' ) ) {
+					++$meta_queries;
+				}
+
+				return $query;
+			}
+		);
+
+		wp_cache_flush();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type' => 'post',
+					'ids'  => $post_ids,
+				),
+				'fields' => array( 'featured_media' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The query should succeed.' );
+		$this->assertCount( 4, $result['items'], 'Every post should be returned.' );
+		$this->assertSame( 1, $meta_queries, 'The meta of every post should be read with one query.' );
+	}
+
+	/**
 	 * Returns `where` values whose IDs or slugs match no post of the post type: a missing ID
 	 * and a slug that no post has.
 	 *
@@ -6918,125 +7038,5 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 			),
 			'Only the own trashed post should be returned.'
 		);
-	}
-
-	/**
-	 * The `featured_media` field holds the ID of the featured image, or 0 when the post has
-	 * none, and is left out for a post type that does not support thumbnails.
-	 *
-	 * @ticket 66905
-	 * @since 7.3.0
-	 */
-	public function test_featured_media_holds_the_featured_image_id(): void {
-		register_post_type(
-			'no_thumbnail_cpt',
-			array(
-				'public'            => true,
-				'show_in_abilities' => true,
-				'supports'          => array( 'title' ),
-			)
-		);
-
-		$image_id     = self::factory()->attachment->create_object(
-			array(
-				'file'           => 'image.jpg',
-				'post_mime_type' => 'image/jpeg',
-			)
-		);
-		$with_image   = self::factory()->post->create( array( 'post_status' => 'publish' ) );
-		$without      = self::factory()->post->create( array( 'post_status' => 'publish' ) );
-		$no_thumbnail = self::factory()->post->create(
-			array(
-				'post_type'   => 'no_thumbnail_cpt',
-				'post_status' => 'publish',
-			)
-		);
-		set_post_thumbnail( $with_image, $image_id );
-
-		$this->login_as( 'subscriber' );
-		$this->register_abilities();
-
-		$result = wp_get_ability( 'core/content-query' )->execute(
-			array(
-				'where'  => array(
-					'type' => 'post',
-					'ids'  => array( $with_image, $without ),
-				),
-				'fields' => array( 'featured_media' ),
-			)
-		);
-
-		$this->assertIsArray( $result, 'The query should succeed.' );
-		$this->assertSame(
-			array(
-				$with_image => $image_id,
-				$without    => 0,
-			),
-			array_column( $result['items'], 'featured_media', 'id' ),
-			'The featured image ID should be returned, or 0 when the post has none.'
-		);
-
-		$result = wp_get_ability( 'core/content-query' )->execute(
-			array(
-				'where'  => array(
-					'type' => 'no_thumbnail_cpt',
-					'ids'  => array( $no_thumbnail ),
-				),
-				'fields' => array( 'featured_media' ),
-			)
-		);
-
-		$this->assertIsArray( $result, 'The query for a post type without thumbnails should succeed.' );
-		$this->assertSame( array( 'id' => $no_thumbnail ), $result['items'][0], 'The featured image should be left out for a post type that does not support thumbnails.' );
-	}
-
-	/**
-	 * A query for `featured_media` primes the meta cache of the page, so the featured images
-	 * of every post are read with one query.
-	 *
-	 * @ticket 66905
-	 * @since 7.3.0
-	 */
-	public function test_featured_media_of_a_page_is_read_with_one_query(): void {
-		$image_id = self::factory()->attachment->create_object(
-			array(
-				'file'           => 'image.jpg',
-				'post_mime_type' => 'image/jpeg',
-			)
-		);
-		$post_ids = self::factory()->post->create_many( 4, array( 'post_status' => 'publish' ) );
-		set_post_thumbnail( $post_ids[0], $image_id );
-		set_post_thumbnail( $post_ids[1], $image_id );
-
-		$this->login_as( 'subscriber' );
-		$this->register_abilities();
-
-		$meta_queries = 0;
-		add_filter(
-			'query',
-			static function ( $query ) use ( &$meta_queries ) {
-				if ( str_contains( $query, 'postmeta' ) ) {
-					++$meta_queries;
-				}
-
-				return $query;
-			}
-		);
-
-		wp_cache_flush();
-
-		$result = wp_get_ability( 'core/content-query' )->execute(
-			array(
-				'where'  => array(
-					'type' => 'post',
-					'ids'  => $post_ids,
-				),
-				'fields' => array( 'featured_media' ),
-			)
-		);
-
-		$this->assertIsArray( $result, 'The query should succeed.' );
-		$this->assertCount( 4, $result['items'], 'Every post should be returned.' );
-		$this->assertSame( 1, $meta_queries, 'The meta of every post should be read with one query.' );
 	}
 }
