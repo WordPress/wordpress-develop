@@ -371,7 +371,7 @@ final class WP_Abilities_Content {
 	 *
 	 * A value that keeps the stored one needs none, see {@see self::get_unchanged_attributes()},
 	 * and neither does a taxonomy in `terms` that keeps its stored terms, see
-	 * {@see self::get_changed_terms()}.
+	 * {@see self::get_unchanged_taxonomies()}.
 	 * The other rules on these attributes are checked by the execute callbacks.
 	 *
 	 * @since 7.3.0
@@ -486,9 +486,11 @@ final class WP_Abilities_Content {
 			return false;
 		}
 
-		foreach ( $this->get_changed_terms( rest_sanitize_object( $terms ), $post ) as $taxonomy => $term_ids ) {
+		$terms     = rest_sanitize_object( $terms );
+		$unchanged = $this->get_unchanged_taxonomies( $terms, $post );
+		foreach ( $terms as $taxonomy => $term_ids ) {
 			$taxonomy_object = $this->get_post_type_taxonomy( $post_type, $taxonomy );
-			if ( ! $taxonomy_object ) {
+			if ( ! $taxonomy_object || in_array( $taxonomy_object->name, $unchanged, true ) ) {
 				continue;
 			}
 
@@ -509,21 +511,22 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Removes the taxonomies of the sent `terms` that keep their stored terms.
+	 * Returns the taxonomies of the sent `terms` that keep their stored terms.
 	 *
 	 * A taxonomy keeps its stored terms when it lists them, in any order, so it is neither
-	 * checked nor saved again. A taxonomy or a list that cannot be read is kept, so that it is
-	 * checked. A new post has no terms yet, so on create the terms are returned as sent.
+	 * checked nor saved again. A taxonomy or a list that cannot be read is not returned, so
+	 * that it is checked. A new post has no terms yet, so on create none is returned.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param array<mixed> $terms The sent `terms`.
 	 * @param WP_Post|null $post  The stored post on update, or null on create.
-	 * @return array<mixed> The sent `terms` without the taxonomies that keep their stored terms.
+	 * @return list<string> The taxonomy names.
 	 */
-	private function get_changed_terms( array $terms, ?WP_Post $post ): array {
+	private function get_unchanged_taxonomies( array $terms, ?WP_Post $post ): array {
+		$unchanged = array();
 		if ( ! $post ) {
-			return $terms;
+			return $unchanged;
 		}
 
 		foreach ( $terms as $taxonomy => $term_ids ) {
@@ -537,11 +540,11 @@ final class WP_Abilities_Content {
 			sort( $term_ids );
 			sort( $stored_ids );
 			if ( $stored_ids === $term_ids ) {
-				unset( $terms[ $taxonomy ] );
+				$unchanged[] = $taxonomy_object->name;
 			}
 		}
 
-		return $terms;
+		return $unchanged;
 	}
 
 	/**
@@ -1328,6 +1331,9 @@ final class WP_Abilities_Content {
 		foreach ( $this->get_unchanged_attributes( $data, $post ) as $attribute ) {
 			unset( $data[ $attribute ] );
 		}
+		foreach ( $this->get_unchanged_taxonomies( $data['terms'] ?? array(), $post ) as $taxonomy ) {
+			unset( $data['terms'][ $taxonomy ] );
+		}
 
 		/*
 		 * Each step runs only for a sent attribute, takes its value, and returns the post
@@ -1350,7 +1356,8 @@ final class WP_Abilities_Content {
 				$data['status'] ?? ( $post ? $post->post_status : 'draft' ),
 				$data['parent'] ?? ( $post ? $post->post_parent : 0 )
 			),
-			'terms'   => fn( array $terms ) => $this->prepare_terms( $this->get_changed_terms( $terms, $post ) ),
+			// Reads `terms` from `$data`, whose type the step argument does not keep.
+			'terms'   => fn() => $this->prepare_terms( $data['terms'] ?? array() ),
 		);
 
 		$postarr = array();
