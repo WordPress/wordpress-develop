@@ -19,11 +19,6 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Offset float\<0\.0, max\> does not exist on list\<float\>\.$#'
-			identifier: offsetAccess.notFound
-			count: 1
-			path: ../../../src/wp-admin/includes/class-wp-site-health.php
-		-
 			message: '#^Offset ''preview'' does not exist on array\{activate\: non\-falsy\-string\}\.$#'
 			identifier: offsetAccess.notFound
 			count: 1
