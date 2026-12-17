@@ -1689,6 +1689,26 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 	}
 
 	/**
+	 * A featured image that only the `post_thumbnail_id` filter returns is not taken for the
+	 * stored one, so it is saved.
+	 *
+	 * @ticket 66905
+	 */
+	public function test_featured_media_returned_only_by_the_thumbnail_filter_is_stored(): void {
+		$image_id = self::$post_ids['attachment'];
+		$post_id  = self::$post_ids['editor:draft'];
+		add_filter( 'post_thumbnail_id', static fn() => $image_id );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->update_post( $post_id, array( 'featured_media' => $image_id ), array( 'featured_media' ) );
+
+		$this->assert_data_written( $result, $post_id );
+		$this->assertSame( (string) $image_id, get_post_meta( $post_id, '_thumbnail_id', true ), 'The featured image should be stored.' );
+	}
+
+	/**
 	 * The permission callback refuses, without hanging, an image that is in a parent loop with
 	 * another attachment.
 	 *

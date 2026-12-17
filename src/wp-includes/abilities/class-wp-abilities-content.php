@@ -494,7 +494,11 @@ final class WP_Abilities_Content {
 				'author'         => (int) $post->post_author,
 				'parent'         => (int) $post->post_parent,
 				'slug'           => $post->post_name,
-				'featured_media' => (int) get_post_thumbnail_id( $post ),
+				/*
+				 * The stored meta, not get_post_thumbnail_id(): its `post_thumbnail_id` filter can
+				 * return an image that is not stored, and sending that image would then save nothing.
+				 */
+				'featured_media' => absint( get_post_meta( $post->ID, '_thumbnail_id', true ) ),
 			);
 		}
 
