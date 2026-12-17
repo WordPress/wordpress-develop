@@ -181,7 +181,13 @@ final class WP_Abilities_Registry {
 		}
 
 		// The class is only used to instantiate the ability, and is not a property of the ability itself.
-		if ( isset( $args['ability_class'] ) && ! is_a( $args['ability_class'], WP_Ability::class, true ) ) {
+		if (
+			isset( $args['ability_class'] ) &&
+			(
+				( ! is_string( $args['ability_class'] ) && ! is_object( $args['ability_class'] ) ) ||
+				! is_a( $args['ability_class'], WP_Ability::class, true )
+			)
+		) {
 			_doing_it_wrong(
 				__METHOD__,
 				__( 'The ability args should provide a valid `ability_class` that extends WP_Ability.' ),
