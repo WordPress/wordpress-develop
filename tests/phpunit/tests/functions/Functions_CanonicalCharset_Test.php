@@ -9,7 +9,7 @@
  *
  * @covers ::_canonical_charset
  */
-class Tests_Functions_CanonicalCharset extends WP_UnitTestCase {
+class Functions_CanonicalCharset_Test extends WP_UnitTestCase {
 	/**
 	 * Ensures that charset variants for common encodings normalize to the expected form.
 	 *

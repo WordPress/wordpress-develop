@@ -9,7 +9,7 @@
  *
  * @covers ::wp_trigger_error
  */
-class Tests_Functions_WpTriggerError extends WP_UnitTestCase {
+class Functions_WpTriggerError_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 57686

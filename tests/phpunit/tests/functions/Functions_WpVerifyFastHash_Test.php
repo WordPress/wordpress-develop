@@ -7,7 +7,7 @@
  *
  * @covers ::wp_verify_fast_hash
  */
-class Tests_Functions_wpVerifyFastHash extends WP_UnitTestCase {
+class Functions_WpVerifyFastHash_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 21022

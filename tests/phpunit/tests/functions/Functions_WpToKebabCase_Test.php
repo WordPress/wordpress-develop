@@ -9,7 +9,7 @@
  *
  * @covers ::_wp_to_kebab_case
  */
-class Tests_Functions_wpToKebabCase extends WP_UnitTestCase {
+class Functions_WpToKebabCase_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests _wp_to_kebab_case().

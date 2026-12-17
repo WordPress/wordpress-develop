@@ -7,7 +7,7 @@
  *
  * @covers ::_wp_timezone_choice_usort_callback
  */
-class Tests_Functions_WpTimezoneChoiceUsortCallback extends WP_UnitTestCase {
+class Functions_WpTimezoneChoiceUsortCallback_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 59953

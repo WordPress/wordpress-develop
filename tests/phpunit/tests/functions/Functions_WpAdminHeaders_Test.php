@@ -11,7 +11,7 @@
  *
  * @covers ::wp_admin_headers
  */
-class Tests_Functions_WpAdminHeaders extends WP_UnitTestCase {
+class Functions_WpAdminHeaders_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that `wp_admin_headers()` sends the default Referrer-Policy header.

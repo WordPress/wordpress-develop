@@ -8,7 +8,7 @@ if ( ! $is_iis7 ) {
 	 *
 	 * @covers ::iis7_supports_permalinks
 	 */
-	class Tests_Functions_iis7SupportsPermalinks extends WP_UnitTestCase {
+	class Functions_Iis7SupportsPermalinks_Test extends WP_UnitTestCase {
 
 		/**
 		 * check it returns false if the server is not IIS 7.

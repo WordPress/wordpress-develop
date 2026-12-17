@@ -8,7 +8,7 @@
  *
  * @covers ::wp_is_heic_image_mime_type
  */
-class Tests_Functions_WpIsHeicImageMimeType extends WP_UnitTestCase {
+class Functions_WpIsHeicImageMimeType_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that valid HEIC and HEIF mime types return true.

@@ -7,7 +7,7 @@
  *
  * @covers ::_mce_set_direction
  */
-class Tests_Functions_MceSetDirection extends WP_UnitTestCase {
+class Functions_MceSetDirection_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 60219

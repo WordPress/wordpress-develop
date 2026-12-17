@@ -7,7 +7,7 @@
  *
  * @covers ::wp_timezone_choice
  */
-class Tests_Functions_WpTimezoneChoice extends WP_UnitTestCase {
+class Functions_WpTimezoneChoice_Test extends WP_UnitTestCase {
 
 	/**
 	 * Restores the current locale and the timezone translations after each test runs.

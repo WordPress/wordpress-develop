@@ -7,7 +7,7 @@
  *
  * @covers ::wp_validate_boolean
  */
-class Tests_Functions_wpValidateBoolean extends WP_UnitTestCase {
+class Functions_WpValidateBoolean_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests wp_validate_boolean().

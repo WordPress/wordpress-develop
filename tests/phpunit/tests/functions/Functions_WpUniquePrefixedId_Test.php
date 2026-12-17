@@ -10,7 +10,7 @@
  * @group functions
  * @covers ::wp_unique_prefixed_id
  */
-class Tests_Functions_WpUniquePrefixedId extends WP_UnitTestCase {
+class Functions_WpUniquePrefixedId_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that the expected unique prefixed IDs are created.

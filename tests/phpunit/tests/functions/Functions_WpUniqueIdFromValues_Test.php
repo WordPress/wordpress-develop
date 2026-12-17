@@ -10,7 +10,7 @@
  * @group functions.php
  * @covers ::wp_unique_id_from_values
  */
-class Tests_Functions_WpUniqueIdFromValues extends WP_UnitTestCase {
+class Functions_WpUniqueIdFromValues_Test extends WP_UnitTestCase {
 
 	/**
 	 * Prefix used for testing.

@@ -4,7 +4,7 @@
  * @group functions.php
  * @covers ::_wp_check_existing_file_names
  */
-class Tests_Functions__WpCheckExistingFileNames extends WP_UnitTestCase {
+class Functions_WpCheckExistingFileNames_Test extends WP_UnitTestCase {
 
 	/**
 	 * @dataProvider data_wp_check_existing_file_names

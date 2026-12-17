@@ -7,7 +7,7 @@
  *
  * @covers ::wp_timezone_override_offset
  */
-class Tests_Functions_wpTimezoneOverrideOffset extends WP_UnitTestCase {
+class Functions_WpTimezoneOverrideOffset_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 59980

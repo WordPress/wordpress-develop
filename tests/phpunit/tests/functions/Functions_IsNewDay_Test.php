@@ -8,7 +8,7 @@
  *
  * @covers ::is_new_day
  */
-class Tests_Functions_IsNewDate extends WP_UnitTestCase {
+class Functions_IsNewDay_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 46627

@@ -7,7 +7,7 @@
  *
  * @covers ::wp_mkdir_p
  */
-class Tests_Functions_WpMkdirP_Test extends WP_UnitTestCase {
+class Functions_WpMkdirP_Test extends WP_UnitTestCase {
 
 	/**
 	 * Temporary directories created during testing.
