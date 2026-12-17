@@ -44,15 +44,11 @@ function create_initial_taxonomies() {
 		 */
 		$post_format_base = apply_filters( 'post_format_rewrite_base', 'type' );
 
+		/** @var string|false $category_base */
 		$category_base = get_option( 'category_base' );
-		if ( ! is_string( $category_base ) || ! $category_base ) {
-			$category_base = false;
-		}
 
+		/** @var string|false $tag_base */
 		$tag_base = get_option( 'tag_base' );
-		if ( ! is_string( $tag_base ) || ! $tag_base ) {
-			$tag_base = false;
-		}
 
 		$rewrite = array(
 			'category'    => array(
