@@ -1037,6 +1037,59 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	}
 
 	/**
+	 * The permission callback refuses an image whose `read_post` capability the user lacks,
+	 * although the user may edit the post and use the other images.
+	 *
+	 * @ticket 66905
+	 */
+	public function test_featured_media_the_user_may_not_read_is_refused(): void {
+		$allowed = $this->create_attachment( 'allowed.jpg', 'image/jpeg' );
+		$denied  = $this->create_attachment( 'denied.jpg', 'image/jpeg' );
+		$post_id = $this->get_write_post_id( 'editor' );
+
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap, $user_id, $args ) use ( $denied ) {
+				return 'read_post' === $cap && isset( $args[0] ) && (int) $args[0] === $denied ? array( 'do_not_allow' ) : $caps;
+			},
+			10,
+			4
+		);
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$this->assertTrue( current_user_can( 'read_post', $allowed ), 'Precondition: the user should be able to read the other image.' );
+
+		$before = $this->snapshot( $post_id );
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title'          => 'Image denied',
+					'featured_media' => $denied,
+				)
+			)
+		);
+
+		$this->assert_refused( $result, 'An image the user may not read' );
+		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+
+		$result = $this->run_ability(
+			$this->build_write_input(
+				$post_id,
+				array(
+					'title'          => 'Image allowed',
+					'featured_media' => $allowed,
+				),
+				array( 'featured_media' )
+			)
+		);
+
+		$this->assertSame( $allowed, (int) get_post_thumbnail_id( $this->assert_data_written( $result, $post_id ) ), 'The other image should be stored.' );
+	}
+
+	/**
 	 * The permission callback refuses a featured image while media is not exposed to abilities.
 	 *
 	 * @ticket 66905
