@@ -11,6 +11,55 @@
  * Core class used for interacting with taxonomies.
  *
  * @since 4.7.0
+ *
+ * @see register_taxonomy()
+ *
+ * @phpstan-type Registration_Args array{
+ *     labels?: array<string, string|null>,
+ *     description?: string,
+ *     public?: bool,
+ *     publicly_queryable?: bool|null,
+ *     hierarchical?: bool,
+ *     show_ui?: bool|null,
+ *     show_in_menu?: bool|null,
+ *     show_in_nav_menus?: bool|null,
+ *     show_in_rest?: bool,
+ *     show_in_abilities?: bool,
+ *     rest_base?: string|false,
+ *     rest_namespace?: string|false,
+ *     rest_controller_class?: string|false,
+ *     show_tagcloud?: bool|null,
+ *     show_in_quick_edit?: bool|null,
+ *     show_admin_column?: bool,
+ *     meta_box_cb?: bool|callable|null,
+ *     meta_box_sanitize_cb?: callable|null,
+ *     capabilities?: array{
+ *         manage_terms?: string,
+ *         edit_terms?: string,
+ *         delete_terms?: string,
+ *         assign_terms?: string,
+ *         ...
+ *     },
+ *     rewrite?: bool|array{
+ *         slug?: string,
+ *         with_front?: bool,
+ *         hierarchical?: bool,
+ *         ep_mask?: int,
+ *         ...
+ *     },
+ *     query_var?: string|bool,
+ *     update_count_callback?: callable|'',
+ *     default_term?: string|array{
+ *         name?: string,
+ *         slug?: string,
+ *         description?: string,
+ *         ...
+ *     }|null,
+ *     sort?: bool|null,
+ *     args?: array<mixed>|null,
+ *     _builtin?: bool,
+ *     ...
+ * }
  */
 #[AllowDynamicProperties]
 final class WP_Taxonomy {
@@ -344,6 +393,8 @@ final class WP_Taxonomy {
 	 * @param array|string $args        Optional. Array or query string of arguments for registering a taxonomy.
 	 *                                  See register_taxonomy() for information on accepted arguments.
 	 *                                  Default empty array.
+	 *
+	 * @phpstan-param Registration_Args|string $args
 	 */
 	public function __construct( $taxonomy, $object_type, $args = array() ) {
 		$this->name = $taxonomy;
@@ -360,6 +411,8 @@ final class WP_Taxonomy {
 	 *
 	 * @param string|string[] $object_type Name or array of names of the object types for the taxonomy.
 	 * @param array|string    $args        Array or query string of arguments for registering a taxonomy.
+	 *
+	 * @phpstan-param Registration_Args|string $args
 	 */
 	public function set_props( $object_type, $args ) {
 		$args = wp_parse_args( $args );
@@ -373,6 +426,8 @@ final class WP_Taxonomy {
 		 *                              See the register_taxonomy() function for accepted arguments.
 		 * @param string   $taxonomy    Taxonomy key.
 		 * @param string[] $object_type Array of names of object types for the taxonomy.
+		 *
+		 * @phpstan-param Registration_Args $args
 		 */
 		$args = apply_filters( 'register_taxonomy_args', $args, $this->name, (array) $object_type );
 
@@ -394,6 +449,8 @@ final class WP_Taxonomy {
 		 *                              See the register_taxonomy() function for accepted arguments.
 		 * @param string   $taxonomy    Taxonomy key.
 		 * @param string[] $object_type Array of names of object types for the taxonomy.
+		 *
+		 * @phpstan-param Registration_Args $args
 		 */
 		$args = apply_filters( "register_{$taxonomy}_taxonomy_args", $args, $this->name, (array) $object_type );
 
