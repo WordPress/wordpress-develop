@@ -250,6 +250,41 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 	}
 
 	/**
+	 * A user who may not edit or delete terms of the taxonomy is refused for a missing term
+	 * as for a term they cannot write, without learning that the term is missing.
+	 *
+	 * @ticket 66743
+	 */
+	public function test_missing_term_for_a_user_who_may_not_write_terms_returns_403(): void {
+		$this->login_as( 'author' );
+
+		$where = array(
+			'taxonomy' => 'category',
+			'id'       => self::MISSING_ID,
+		);
+
+		$update = $this->run_request(
+			'POST',
+			'core/term-update',
+			array(
+				'where' => $where,
+				'data'  => array( 'name' => 'Nobody' ),
+			)
+		);
+		$delete = $this->run_request(
+			'DELETE',
+			'core/term-delete',
+			array(
+				'where'     => $where,
+				'permanent' => true,
+			)
+		);
+
+		$this->dispatch_rejected( $update, 403, 'rest_ability_cannot_execute', 'Update' );
+		$this->dispatch_rejected( $delete, 403, 'rest_ability_cannot_execute', 'Delete' );
+	}
+
+	/**
 	 * Delete runs with DELETE and the input in the query string, where the ID is a string.
 	 *
 	 * @ticket 66743
@@ -308,7 +343,21 @@ class Tests_REST_API_WpRestAbilitiesTermsController extends WP_Abilities_Terms_U
 					),
 					'data'  => array( 'name' => 'Nobody' ),
 				),
-				404,
+				403,
+				'term_not_found',
+				array(),
+			),
+			'delete of a missing term'  => array(
+				'DELETE',
+				'core/term-delete',
+				array(
+					'where'     => array(
+						'taxonomy' => 'category',
+						'id'       => self::MISSING_ID,
+					),
+					'permanent' => true,
+				),
+				403,
 				'term_not_found',
 				array(),
 			),

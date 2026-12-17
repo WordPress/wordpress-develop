@@ -169,19 +169,27 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * The permission callback lets a term that is not in the taxonomy through, so that the
-	 * ability answers that it is not found.
+	 * For a `where` that names no term of its taxonomy, the permission callback returns the
+	 * not-found error to a caller who can edit terms of the taxonomy or delete them, and false
+	 * to every other caller, as for a term they cannot write. The call is refused either way.
 	 *
 	 * @ticket 66743
+	 * @dataProvider data_callers_naming_a_missing_term
+	 *
+	 * @param string      $caller    The caller, as a role or fixture name.
+	 * @param string      $taxonomy  The taxonomy that `where` names.
+	 * @param string|null $term      The term, as a fixture name, or null for an ID that no term has.
+	 * @param string|null $cap       A capability to grant the caller, or null.
+	 * @param bool        $not_found Whether the permission callback returns the not-found error.
 	 */
-	public function test_permission_callback_lets_a_term_that_is_not_in_the_taxonomy_through(): void {
-		$this->login_as( 'subscriber' );
-
-		$permission = $this->get_ability_callbacks()['permission_callback'];
-
-		foreach ( array( self::MISSING_ID, self::$term_ids['alpha'] ) as $term_id ) {
-			$this->assertTrue( $permission( $this->delete_input( $term_id, 'category' ) ), "The permission callback should let term {$term_id} through." );
+	public function test_permission_callback_returns_the_not_found_error_only_to_callers_who_can_write_terms_of_the_taxonomy( string $caller, string $taxonomy, ?string $term, ?string $cap, bool $not_found ): void {
+		if ( 'tt_genre' === $taxonomy ) {
+			$this->register_taxonomy_with_own_capabilities();
 		}
+
+		$term_id = null === $term ? self::MISSING_ID : self::$term_ids[ $term ];
+
+		$this->assert_missing_term_permission( $caller, $cap, $this->delete_input( $term_id, $taxonomy ), $not_found );
 	}
 
 	/**
@@ -242,18 +250,22 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * A second delete of the same term is not found.
+	 * A second delete of the same term is refused: the permission callback returns the
+	 * not-found error.
 	 *
 	 * @ticket 66743
 	 */
 	public function test_second_delete_is_not_found(): void {
 		$this->login_as( 'editor' );
-		$this->register_abilities();
 
-		$input = $this->delete_input( self::$term_ids['beta'] );
+		$permission = $this->get_ability_callbacks()['permission_callback'];
+		$input      = $this->delete_input( self::$term_ids['beta'] );
 
 		$this->assert_deleted( $this->run_ability( $input ), self::$term_ids['beta'], 'First delete' );
-		$this->assert_term_not_found( $this->run_rejected( $input, 'Second delete' ), 'Second delete' );
+
+		$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
+		$this->assert_term_not_found( $permission( $input ), 'Second delete' );
+		$this->assert_refused( $this->run_rejected( $input, 'Second delete' ), 'Second delete' );
 	}
 
 	/**
@@ -692,9 +704,9 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 
 		$this->login_as( 'editor' );
 		$this->register_abilities();
+		$this->open_permission_gate();
 
 		if ( $exists ) {
-			$this->open_permission_gate();
 			$this->filter_term_capability( 'delete_term', $term_id, false );
 		}
 

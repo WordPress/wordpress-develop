@@ -185,7 +185,7 @@ final class WP_Abilities_Terms {
 				'execute_callback'    => function ( $input = array() ) {
 					return $this->execute_term_update( rest_sanitize_object( $input ) );
 				},
-				'permission_callback' => function ( $input = array() ): bool {
+				'permission_callback' => function ( $input = array() ) {
 					return $this->check_term_permission( $input, 'edit' );
 				},
 				'meta'                => array(
@@ -223,7 +223,7 @@ final class WP_Abilities_Terms {
 				'execute_callback'    => function ( $input = array() ) {
 					return $this->execute_term_delete( rest_sanitize_object( $input ) );
 				},
-				'permission_callback' => function ( $input = array() ): bool {
+				'permission_callback' => function ( $input = array() ) {
 					return $this->check_term_permission( $input, 'delete' );
 				},
 				'meta'                => array(
@@ -295,19 +295,21 @@ final class WP_Abilities_Terms {
 	 * Permission callback for the `core/term-update` and `core/term-delete` abilities.
 	 *
 	 * Requires a logged-in user, a `where.taxonomy` that is exposed to abilities, a valid
-	 * `where.id`, and the capability to edit or delete the term it names. A term that does
-	 * not exist in the taxonomy is let through, so that the execute callback can report it
-	 * as not found. The execute callbacks check the capability again and make every other
-	 * decision.
+	 * `where.id`, and the capability to edit or delete the term it names. The execute
+	 * callbacks check the capability again and make every other decision.
+	 *
+	 * When `where` names no term of that taxonomy, the callback returns the not found error to
+	 * callers who can edit terms of the taxonomy or, on delete, delete them. Every other caller
+	 * gets false, as for a term they cannot write.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed  $input  The ability input, which is not prepared when
 	 *                       WP_Ability::check_permissions() is called directly.
 	 * @param string $action The operation: `edit` or `delete`.
-	 * @return bool True if the request may proceed, false otherwise.
+	 * @return bool|WP_Error True if the request may proceed, false or the not found error otherwise.
 	 */
-	private function check_term_permission( $input, string $action ): bool {
+	private function check_term_permission( $input, string $action ) {
 		if ( ! is_user_logged_in() ) {
 			return false;
 		}
@@ -326,7 +328,10 @@ final class WP_Abilities_Terms {
 		// get_requested_term() only returns a term of the taxonomy that `where` names.
 		$term = $this->get_requested_term( $where );
 		if ( ! $term ) {
-			return true;
+			$can_write_terms = $this->current_user_can_for_taxonomy( $taxonomy_object, 'edit_terms' )
+				|| ( 'delete' === $action && $this->current_user_can_for_taxonomy( $taxonomy_object, 'delete_terms' ) );
+
+			return $can_write_terms ? $this->term_not_found_error() : false;
 		}
 
 		return 'delete' === $action
@@ -486,9 +491,22 @@ final class WP_Abilities_Terms {
 	 * @return bool Whether the current user may create terms in the taxonomy.
 	 */
 	private function can_create_terms( WP_Taxonomy $taxonomy_object ): bool {
-		$capability = $taxonomy_object->hierarchical ? $taxonomy_object->cap->edit_terms : $taxonomy_object->cap->assign_terms;
+		return $this->current_user_can_for_taxonomy( $taxonomy_object, $taxonomy_object->hierarchical ? 'edit_terms' : 'assign_terms' );
+	}
 
-		return is_string( $capability ) && current_user_can( $capability );
+	/**
+	 * Checks whether the current user has a capability of a taxonomy, such as `edit_terms`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Taxonomy $taxonomy_object The taxonomy object.
+	 * @param string      $capability      The key of the capability in the taxonomy's `cap` object.
+	 * @return bool Whether the current user has the capability.
+	 */
+	private function current_user_can_for_taxonomy( WP_Taxonomy $taxonomy_object, string $capability ): bool {
+		$cap = $taxonomy_object->cap->$capability ?? null;
+
+		return is_string( $cap ) && current_user_can( $cap );
 	}
 
 	/**
@@ -507,9 +525,7 @@ final class WP_Abilities_Terms {
 	 */
 	private function can_delete_term( int $term_id, WP_Taxonomy $taxonomy_object ): bool {
 		if ( $this->is_default_term( $term_id, $taxonomy_object ) ) {
-			$delete_terms = $taxonomy_object->cap->delete_terms;
-
-			return is_string( $delete_terms ) && current_user_can( $delete_terms );
+			return $this->current_user_can_for_taxonomy( $taxonomy_object, 'delete_terms' );
 		}
 
 		return current_user_can( 'delete_term', $term_id );

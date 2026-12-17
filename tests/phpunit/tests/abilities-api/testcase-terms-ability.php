@@ -690,6 +690,58 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Returns callers who name a term that does not exist, or a term of another taxonomy.
+	 *
+	 * A caller who can delete terms of the taxonomy but not edit them gets the not-found error
+	 * on delete only.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string|null, 3: string|null, 4: bool}>
+	 *         The caller, as a role or fixture name, the taxonomy that `where` names, the term as
+	 *         a fixture name or null for an ID that no term has, a capability to grant the caller
+	 *         or null, and whether the permission callback returns the not-found error.
+	 */
+	public static function data_callers_naming_a_missing_term(): array {
+		return array(
+			'subscriber, missing category'              => array( 'subscriber', 'category', null, null, false ),
+			'subscriber, tag named as a category'       => array( 'subscriber', 'category', 'alpha', null, false ),
+			'author, missing tag'                       => array( 'author', 'post_tag', null, null, false ),
+			'subscriber who can delete genres, missing' => array( 'subscriber', 'tt_genre', null, 'delete_genres', 'core/term-delete' === static::ABILITY ),
+			'subscriber who can edit genres, missing'   => array( 'subscriber', 'tt_genre', null, 'edit_genres', true ),
+			'subscriber who can manage categories, missing' => array( 'subscriber', 'category', null, 'manage_categories', true ),
+			'editor, missing category'                  => array( 'editor', 'category', null, null, true ),
+			'editor, tag named as a category'           => array( 'editor', 'category', 'alpha', null, true ),
+			'administrator, missing tag'                => array( 'administrator', 'post_tag', null, null, true ),
+		);
+	}
+
+	/**
+	 * Asserts the permission result of a caller who names a term that is not in the taxonomy,
+	 * and that the call is refused without writing anything.
+	 *
+	 * @param string      $caller    The caller, as a role or fixture name.
+	 * @param string|null $cap       A capability to grant the caller, or null.
+	 * @param mixed       $input     The ability input.
+	 * @param bool        $not_found Whether the permission callback returns the not-found error.
+	 */
+	protected function assert_missing_term_permission( string $caller, ?string $cap, $input, bool $not_found ): void {
+		$this->login_as( $caller );
+		if ( null !== $cap ) {
+			wp_get_current_user()->add_cap( $cap );
+		}
+
+		$permission = $this->get_ability_callbacks()['permission_callback'];
+
+		if ( $not_found ) {
+			$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
+			$this->assert_term_not_found( $permission( $input ), 'The permission callback for a missing term' );
+		} else {
+			$this->assertFalse( $permission( $input ), 'The permission callback should return false, as for a term the caller cannot write.' );
+		}
+
+		$this->assert_refused( $this->run_rejected( $input, 'A missing term' ), 'A missing term' );
+	}
+
+	/**
 	 * Returns the forms the ID of a `where` can take in input that was not prepared, which
 	 * the permission callback reads as the ID.
 	 *

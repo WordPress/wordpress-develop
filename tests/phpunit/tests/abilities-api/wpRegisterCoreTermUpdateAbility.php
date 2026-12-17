@@ -185,19 +185,27 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * The permission callback lets a term that is not in the taxonomy through, so that the
-	 * ability answers that it is not found.
+	 * For a `where` that names no term of its taxonomy, the permission callback returns the
+	 * not-found error to a caller who can edit terms of the taxonomy, and false
+	 * to every other caller, as for a term they cannot write. The call is refused either way.
 	 *
 	 * @ticket 66743
+	 * @dataProvider data_callers_naming_a_missing_term
+	 *
+	 * @param string      $caller    The caller, as a role or fixture name.
+	 * @param string      $taxonomy  The taxonomy that `where` names.
+	 * @param string|null $term      The term, as a fixture name, or null for an ID that no term has.
+	 * @param string|null $cap       A capability to grant the caller, or null.
+	 * @param bool        $not_found Whether the permission callback returns the not-found error.
 	 */
-	public function test_permission_callback_lets_a_term_that_is_not_in_the_taxonomy_through(): void {
-		$this->login_as( 'subscriber' );
-
-		$permission = $this->get_ability_callbacks()['permission_callback'];
-
-		foreach ( array( self::MISSING_ID, self::$term_ids['alpha'] ) as $term_id ) {
-			$this->assertTrue( $permission( $this->update_input( $term_id, array( 'name' => 'Any' ), null, 'category' ) ), "The permission callback should let term {$term_id} through." );
+	public function test_permission_callback_returns_the_not_found_error_only_to_callers_who_can_write_terms_of_the_taxonomy( string $caller, string $taxonomy, ?string $term, ?string $cap, bool $not_found ): void {
+		if ( 'tt_genre' === $taxonomy ) {
+			$this->register_taxonomy_with_own_capabilities();
 		}
+
+		$term_id = null === $term ? self::MISSING_ID : self::$term_ids[ $term ];
+
+		$this->assert_missing_term_permission( $caller, $cap, $this->update_input( $term_id, array( 'name' => 'Any' ), null, $taxonomy ), $not_found );
 	}
 
 	/**
