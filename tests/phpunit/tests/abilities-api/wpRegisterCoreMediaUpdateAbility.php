@@ -178,7 +178,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 		$this->force_permission();
 		$this->skip_input_validation();
 
-		$this->assert_not_found( $this->run_ability( $this->update_input( 'missing', array( 'author' => 0 ) ) ), 'An update of a missing attachment with an invalid author' );
+		$this->assert_not_found( $this->run_ability( $this->update_input( 'missing', array( 'author' => array( 'id' => 0 ) ) ) ), 'An update of a missing attachment with an invalid author' );
 	}
 
 	/**
@@ -212,7 +212,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 				$this->update_input(
 					'editor_image',
 					array(
-						'author' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER,
+						'author' => array( 'id' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ),
 						'title'  => 'MDT stored author',
 					)
 				)
@@ -431,7 +431,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 					array(
 						'title'  => $post->post_title,
 						'slug'   => $post->post_name,
-						'author' => (int) $post->post_author,
+						'author' => array( 'id' => (int) $post->post_author ),
 					)
 				)
 			),
@@ -476,7 +476,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 		global $wpdb;
 
 		if ( 'author' === $attribute ) {
-			$value = self::$user_ids[ $value ];
+			$stored = (string) self::$user_ids[ $value ];
+			$value  = array( 'id' => self::$user_ids[ $value ] );
 		} elseif ( 'attached_to' === $attribute ) {
 			$stored = (string) self::$post_ids[ $value ];
 			$value  = array( 'id' => self::$post_ids[ $value ] );

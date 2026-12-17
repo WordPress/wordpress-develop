@@ -1678,7 +1678,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 					'images/codeispoetry.png',
 					'mdt-saved.png',
 					array(
-						'author'      => self::$user_ids['author'],
+						'author'      => array( 'id' => self::$user_ids['author'] ),
 						'attached_to' => array( 'id' => self::$post_ids['author_post'] ),
 						'description' => 'MDT description',
 					)
@@ -1837,7 +1837,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 					'images/codeispoetry.png',
 					'mdt-unreadable.png',
 					array(
-						'author'      => self::$user_ids['editor'],
+						'author'      => array( 'id' => self::$user_ids['editor'] ),
 						'attached_to' => array( 'id' => self::$post_ids['private_post'] ),
 					)
 				),

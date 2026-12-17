@@ -54,13 +54,13 @@ trait WP_Abilities_Media_Attribute_Tests {
 		$this->skip_input_validation();
 
 		$data   = array(
-			'author'      => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER,
+			'author'      => array( 'id' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ),
 			'attached_to' => array( 'id' => self::$post_ids['revision'] ),
 			'date'        => array(),
 			'slug'        => '!!!',
 		);
 		$params = array(
-			'author'      => 'data[author]',
+			'author'      => 'data[author][id]',
 			'attached_to' => 'data[attached_to][id]',
 			'date'        => 'data[date]',
 			'slug'        => 'data[slug]',
@@ -81,7 +81,7 @@ trait WP_Abilities_Media_Attribute_Tests {
 		$this->login_as( 'author' );
 		$this->register_abilities();
 
-		$id = $this->assert_written( $this->write( array( 'author' => self::$user_ids['author'] ) ), 'A write with the own author' );
+		$id = $this->assert_written( $this->write( array( 'author' => array( 'id' => self::$user_ids['author'] ) ) ), 'A write with the own author' );
 		$this->assertSame( self::$user_ids['author'], (int) get_post_field( 'post_author', $id ), 'The caller should be the author.' );
 	}
 
@@ -98,7 +98,7 @@ trait WP_Abilities_Media_Attribute_Tests {
 		$this->register_abilities();
 
 		$before = $this->snapshot_write();
-		$result = $this->write( array( 'author' => self::$user_ids[ $author ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ) );
+		$result = $this->write( array( 'author' => array( 'id' => self::$user_ids[ $author ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ) ) );
 
 		$this->assert_refused( $result, 'A write as another author' );
 		$this->assert_unchanged( $before, 'A write as another author' );
@@ -114,11 +114,11 @@ trait WP_Abilities_Media_Attribute_Tests {
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$result = $this->write( array( 'author' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ) );
-		$this->assert_error_with_params( $result, 'media_invalid_attribute', 'data[author]', 'A missing author' );
+		$result = $this->write( array( 'author' => array( 'id' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ) ) );
+		$this->assert_error_with_params( $result, 'media_invalid_attribute', 'data[author][id]', 'A missing author' );
 		$this->assert_error_message( $result, 'Invalid author ID.', 'A missing author' );
 
-		$id = $this->assert_written( $this->write( array( 'author' => self::$user_ids['administrator'] ) ), 'A write as another author' );
+		$id = $this->assert_written( $this->write( array( 'author' => array( 'id' => self::$user_ids['administrator'] ) ) ), 'A write as another author' );
 		$this->assertSame( self::$user_ids['administrator'], (int) get_post_field( 'post_author', $id ), 'The author sent should be stored.' );
 	}
 
@@ -347,9 +347,9 @@ trait WP_Abilities_Media_Attribute_Tests {
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$result = $this->write( array( 'author' => $outsider ) );
+		$result = $this->write( array( 'author' => array( 'id' => $outsider ) ) );
 
-		$this->assert_error_with_params( $result, 'media_invalid_attribute', 'data[author]', 'An author of another site' );
+		$this->assert_error_with_params( $result, 'media_invalid_attribute', 'data[author][id]', 'An author of another site' );
 		$this->assert_error_message( $result, 'Invalid author ID.', 'An author of another site' );
 	}
 
@@ -368,7 +368,7 @@ trait WP_Abilities_Media_Attribute_Tests {
 		wp_set_current_user( $super_admin );
 		$this->register_abilities();
 
-		$id = $this->assert_written( $this->write( array( 'author' => $super_admin ) ), 'A write by a super admin outside the site' );
+		$id = $this->assert_written( $this->write( array( 'author' => array( 'id' => $super_admin ) ) ), 'A write by a super admin outside the site' );
 		$this->assertSame( (string) $super_admin, get_post_field( 'post_author', $id ), 'The stored author should be the super admin.' );
 	}
 }

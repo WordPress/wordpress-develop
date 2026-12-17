@@ -605,7 +605,8 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 		$names = array_merge( $before, array( 'title', 'caption', 'description', 'alt_text', 'slug', 'date', 'author', 'attached_to' ) );
 
 		$this->assert_object_schema( $schema, $before, $names, 'The data schema' );
-		$this->assertSame( 1, $schema['properties']['author']['minimum'] ?? null, 'The author should be at least 1.' );
+		$this->assertSame( array( 'id' ), $schema['properties']['author']['required'] ?? null, 'The author object should require its id.' );
+		$this->assertSame( 1, $schema['properties']['author']['properties']['id']['minimum'] ?? null, 'The author id should be at least 1.' );
 		$this->assertSame( array( 'id' ), $schema['properties']['attached_to']['required'] ?? null, 'The attached_to object should require its id.' );
 		$this->assertSame( 0, $schema['properties']['attached_to']['properties']['id']['minimum'] ?? null, 'The attached_to id should be at least 0.' );
 		$this->assertSame( 1, $schema['properties']['date']['minProperties'] ?? null, 'The date should need site or gmt.' );
@@ -750,8 +751,10 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	 */
 	public static function data_attributes_outside_the_schema(): array {
 		return array(
-			'author of zero'     => array( array( 'author' => 0 ) ),
-			'negative author'    => array( array( 'author' => -1 ) ),
+			'author of zero'     => array( array( 'author' => array( 'id' => 0 ) ) ),
+			'negative author'    => array( array( 'author' => array( 'id' => -1 ) ) ),
+			'author without ID'  => array( array( 'author' => array() ) ),
+			'author as integer'  => array( array( 'author' => 1 ) ),
 			'negative parent'    => array( array( 'attached_to' => array( 'id' => -1 ) ) ),
 			'parent without ID'  => array( array( 'attached_to' => array() ) ),
 			'parent as integer'  => array( array( 'attached_to' => 1 ) ),

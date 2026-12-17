@@ -384,8 +384,7 @@ final class WP_Abilities_Media {
 				return false;
 			}
 
-			$value = rest_sanitize_value_from_schema( $data[ $attribute ], $properties[ $attribute ] );
-			$id    = 'attached_to' === $attribute ? rest_sanitize_object( $value )['id'] : $value;
+			$id = rest_sanitize_object( rest_sanitize_value_from_schema( $data[ $attribute ], $properties[ $attribute ] ) )['id'];
 			if ( $stored_id === $id ) {
 				continue;
 			}
@@ -964,13 +963,13 @@ final class WP_Abilities_Media {
 		$postarr = array();
 
 		if ( array_key_exists( 'author', $data ) ) {
-			$author_id = $data['author'];
+			$author_id = rest_sanitize_object( $data['author'] )['id'] ?? null;
 
 			// The stored author sent again changes nothing.
 			if ( ! $attachment || (int) $attachment->post_author !== $author_id ) {
 				// Another author must be an existing user who belongs to this site.
 				if ( ! is_int( $author_id ) || ( get_current_user_id() !== $author_id && ( ! get_userdata( $author_id ) || ( is_multisite() && ! is_user_member_of_blog( $author_id ) ) ) ) ) {
-					return $this->invalid_param_error( 'media_invalid_attribute', 'data[author]', __( 'Invalid author ID.' ) );
+					return $this->invalid_param_error( 'media_invalid_attribute', 'data[author][id]', __( 'Invalid author ID.' ) );
 				}
 
 				$postarr['post_author'] = $author_id;
@@ -2121,9 +2120,17 @@ final class WP_Abilities_Media {
 				'description'          => __( 'The attachment date, as `site`, `gmt` or both; `site` wins when both are given.' ),
 			),
 			'author'      => array(
-				'type'        => 'integer',
-				'minimum'     => 1,
-				'description' => __( 'The user ID of the author. Another user than the current one requires the capability to edit the posts of others.' ),
+				'type'                 => 'object',
+				'additionalProperties' => false,
+				'required'             => array( 'id' ),
+				'properties'           => array(
+					'id' => array(
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'description' => __( 'The user ID of the author, as `author.id` is returned.' ),
+					),
+				),
+				'description'          => __( 'The author, given as the `id` the `author` field returns. Naming a user other than the current one requires the capability to edit the posts of others.' ),
 			),
 			'attached_to' => array(
 				'type'                 => 'object',
