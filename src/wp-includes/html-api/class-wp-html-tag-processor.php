@@ -1035,7 +1035,6 @@ class WP_HTML_Tag_Processor {
 		 */
 		if (
 			self::STATE_INCOMPLETE_INPUT !== $this->parser_state &&
-			self::STATE_COMPLETE !== $this->parser_state &&
 			self::STATE_MATCHED_TAG !== $this->parser_state
 		) {
 			return true;
