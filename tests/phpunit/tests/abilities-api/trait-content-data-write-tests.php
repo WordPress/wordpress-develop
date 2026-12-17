@@ -204,8 +204,19 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 */
 	public static function data_malformed_status_or_author(): array {
 		return array(
-			'status that is a list' => array( array( 'status' => array( 'draft' ) ) ),
-			'author that is a word' => array( array( 'author' => 'admin' ) ),
+			'status that is a list'    => array( array( 'status' => array( 'draft' ) ) ),
+			'author that is a word'    => array( array( 'author' => 'admin' ) ),
+			'author that is a user ID' => array( array( 'author' => 1 ) ),
+			'author without an ID'     => array( array( 'author' => array( 'slug' => 'admin' ) ) ),
+			'author with another key'  => array(
+				array(
+					'author' => array(
+						'id'   => 1,
+						'slug' => 'admin',
+					),
+				),
+			),
+			'author ID that is a word' => array( array( 'author' => array( 'id' => 'admin' ) ) ),
 		);
 	}
 
