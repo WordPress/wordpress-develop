@@ -132,7 +132,6 @@ class Tests_Post_WpTrashPost extends WP_UnitTestCase {
 	 * stores only its latest status.
 	 *
 	 * @ticket 66809
-	 * @since 7.3.0
 	 */
 	public function test_trash_post_after_restoring_it_by_update_should_store_one_trash_status() {
 		wp_trash_post( $this->post->ID );
@@ -152,7 +151,6 @@ class Tests_Post_WpTrashPost extends WP_UnitTestCase {
 	 * Tests that wp_trash_post() replaces trash meta left on a post that is not in the Trash.
 	 *
 	 * @ticket 66809
-	 * @since 7.3.0
 	 */
 	public function test_trash_post_should_replace_leftover_trash_meta() {
 		add_post_meta( $this->post->ID, '_wp_trash_meta_status', 'pending' );

@@ -1378,7 +1378,6 @@ class Tests_Post_wpInsertPost extends WP_UnitTestCase {
 	 * and that the comments trashed with it are restored.
 	 *
 	 * @ticket 66809
-	 * @since 7.3.0
 	 *
 	 * @dataProvider data_various_post_statuses
 	 *
@@ -1423,7 +1422,6 @@ class Tests_Post_wpInsertPost extends WP_UnitTestCase {
 	 * and that its comments stay trashed.
 	 *
 	 * @ticket 66809
-	 * @since 7.3.0
 	 */
 	public function test_updating_a_trashed_post_without_changing_its_status_should_keep_trash_meta() {
 		$post_id    = self::factory()->post->create( array( 'post_status' => 'publish' ) );

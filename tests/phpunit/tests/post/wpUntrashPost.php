@@ -135,7 +135,6 @@ class Tests_Post_WpUntrashPost extends WP_UnitTestCase {
 	 * after the post leaves the Trash.
 	 *
 	 * @ticket 66809
-	 * @since 7.3.0
 	 */
 	public function test_untrash_post_restores_comments_once() {
 		$post_id    = self::factory()->post->create( array( 'post_status' => 'publish' ) );

@@ -6469,7 +6469,6 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 	 * and that the comments trashed with it are restored.
 	 *
 	 * @ticket 66809
-	 * @since 7.3.0
 	 *
 	 * @covers WP_REST_Posts_Controller::update_item
 	 */
@@ -6503,7 +6502,6 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 	 * stores only its latest status.
 	 *
 	 * @ticket 66809
-	 * @since 7.3.0
 	 *
 	 * @covers WP_REST_Posts_Controller::update_item
 	 * @covers WP_REST_Posts_Controller::delete_item
