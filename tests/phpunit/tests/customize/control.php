@@ -19,7 +19,7 @@ class Test_WP_Customize_Control extends WP_UnitTestCase {
 
 	/**
 	 * Shared user ID for the tests.
-
+	 *
 	 * @var int
 	 */
 	public static $user_id = 0;

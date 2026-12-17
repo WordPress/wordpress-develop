@@ -583,17 +583,17 @@ HTML;
 	}
 
 	/**
-	* Tests that a script module can be dequeued after being enqueued.
-	*
-	* @ticket 56313
-	* @ticket 63486
-	*
-	* @covers WP_Script_Modules::register()
-	* @covers WP_Script_Modules::enqueue()
-	* @covers WP_Script_Modules::dequeue()
-	* @covers WP_Script_Modules::print_head_enqueued_script_modules()
-	* @covers WP_Script_Modules::print_enqueued_script_modules()
-	*/
+	 * Tests that a script module can be dequeued after being enqueued.
+	 *
+	 * @ticket 56313
+	 * @ticket 63486
+	 *
+	 * @covers WP_Script_Modules::register()
+	 * @covers WP_Script_Modules::enqueue()
+	 * @covers WP_Script_Modules::dequeue()
+	 * @covers WP_Script_Modules::print_head_enqueued_script_modules()
+	 * @covers WP_Script_Modules::print_enqueued_script_modules()
+	 */
 	public function test_wp_dequeue_script_module() {
 		$this->script_modules->register( 'foo', '/foo.js' );
 		$this->script_modules->register( 'bar', '/bar.js' );
@@ -682,17 +682,17 @@ HTML;
 	}
 
 	/**
-	* Tests that a script module can be enqueued before it is registered, and will
-	* be handled correctly once registered.
-	*
-	* @ticket 56313
-	* @ticket 63486
-	*
-	* @covers WP_Script_Modules::register()
-	* @covers WP_Script_Modules::enqueue()
-	* @covers WP_Script_Modules::print_head_enqueued_script_modules()
-	* @covers WP_Script_Modules::print_enqueued_script_modules()
-	*/
+	 * Tests that a script module can be enqueued before it is registered, and will
+	 * be handled correctly once registered.
+	 *
+	 * @ticket 56313
+	 * @ticket 63486
+	 *
+	 * @covers WP_Script_Modules::register()
+	 * @covers WP_Script_Modules::enqueue()
+	 * @covers WP_Script_Modules::print_head_enqueued_script_modules()
+	 * @covers WP_Script_Modules::print_enqueued_script_modules()
+	 */
 	public function test_wp_enqueue_script_module_works_before_register() {
 		$this->script_modules->enqueue( 'foo' );
 		$this->script_modules->register( 'foo', '/foo.js' );

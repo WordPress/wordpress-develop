@@ -552,7 +552,7 @@ class WP_REST_Widget_Types_Controller extends WP_REST_Controller {
 	/**
 	 * Returns the output of WP_Widget::widget() when called with the provided
 	 * instance. Used by encode_form_data() to preview a widget.
-
+	 *
 	 * @since 5.8.0
 	 *
 	 * @param string    $widget   The widget's PHP class name (see class-wp-widget.php).

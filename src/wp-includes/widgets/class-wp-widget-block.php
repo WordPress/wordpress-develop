@@ -171,7 +171,7 @@ class WP_Widget_Block extends WP_Widget {
 	 * Handles updating settings for the current Block widget instance.
 	 *
 	 * @since 5.8.0
-
+	 *
 	 * @param array $new_instance New settings for this instance as input by the user via
 	 *                            WP_Widget::form().
 	 * @param array $old_instance Old settings for this instance.

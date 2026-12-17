@@ -5,7 +5,7 @@
  * @group functions.php
  *
  * @covers ::wp_post_preview_js
- */#
+ */
 class Tests_functions_wpPostPreviewJs extends WP_UnitTestCase {
 
 	/**

@@ -3444,7 +3444,7 @@ function make_db_current_silent( $tables = 'all' ) {
 /**
  * Creates a site theme from an existing theme.
  *
- * {@internal Missing Long Description}}
+ * {@internal Missing Long Description}
  *
  * @since 1.5.0
  *
@@ -3552,7 +3552,7 @@ function make_site_theme_from_oldschool( $theme_name, $template ) {
 /**
  * Creates a site theme from the default theme.
  *
- * {@internal Missing Long Description}}
+ * {@internal Missing Long Description}
  *
  * @since 1.5.0
  *
@@ -3640,7 +3640,7 @@ function make_site_theme_from_default( $theme_name, $template ) {
 /**
  * Creates a site theme.
  *
- * {@internal Missing Long Description}}
+ * {@internal Missing Long Description}
  *
  * @since 1.5.0
  *
