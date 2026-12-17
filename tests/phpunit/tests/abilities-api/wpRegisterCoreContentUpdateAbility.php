@@ -1604,4 +1604,90 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 			'The output should hold the ID and the requested fields.'
 		);
 	}
+
+	/**
+	 * A featured image of 0 removes the featured image.
+	 *
+	 * @ticket 66905
+	 */
+	public function test_featured_media_0_removes_the_featured_image(): void {
+		$post_id = self::$post_ids['editor:draft'];
+		set_post_thumbnail( $post_id, $this->create_attachment( 'image.jpg', 'image/jpeg' ) );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->update_post( $post_id, array( 'featured_media' => 0 ), array( 'featured_media' ) );
+
+		$post = $this->assert_data_written( $result, $post_id );
+
+		$this->assertFalse( has_post_thumbnail( $post ), 'The featured image should be removed.' );
+		$this->assertSame( 0, $result['featured_media'], 'The output should hold 0.' );
+	}
+
+	/**
+	 * A featured image equal to the stored one changes nothing and passes with no check, even
+	 * when the user can no longer read it.
+	 *
+	 * @ticket 66905
+	 */
+	public function test_featured_media_equal_to_the_stored_one_passes_with_no_check(): void {
+		$private  = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_status' => 'private',
+			)
+		);
+		$image_id = $this->create_attachment( 'image.jpg', 'image/jpeg', $private );
+		$post_id  = self::$post_ids['author:draft'];
+		set_post_thumbnail( $post_id, $image_id );
+
+		$this->login_as( 'author' );
+		$this->register_abilities();
+
+		$this->assertFalse( current_user_can( 'read_post', $image_id ), 'Precondition: the user should not be able to read the image.' );
+
+		$result = $this->update_post(
+			$post_id,
+			array(
+				'title'          => 'Same image',
+				'featured_media' => $image_id,
+			),
+			array( 'featured_media' )
+		);
+
+		$this->assert_data_written( $result, $post_id );
+		$this->assertSame( $image_id, $result['featured_media'], 'The stored featured image should be kept.' );
+	}
+
+	/**
+	 * The permission callback refuses, without hanging, an image that is in a parent loop with
+	 * another attachment.
+	 *
+	 * @ticket 66905
+	 */
+	public function test_featured_media_in_a_parent_loop_is_refused(): void {
+		global $wpdb;
+
+		$first   = $this->create_attachment( 'loop-1.jpg', 'image/jpeg' );
+		$second  = $this->create_attachment( 'loop-2.jpg', 'image/jpeg', $first );
+		$post_id = self::$post_ids['administrator:draft'];
+		$wpdb->update( $wpdb->posts, array( 'post_parent' => $second ), array( 'ID' => $first ) );
+		clean_post_cache( $first );
+
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$before = $this->snapshot( $post_id );
+		$result = $this->update_post(
+			$post_id,
+			array(
+				'title'          => 'Image in a loop',
+				'featured_media' => $first,
+			)
+		);
+
+		$this->assert_refused( $result, 'An image in a parent loop' );
+		$this->assertSame( $before, $this->snapshot( $post_id ), 'Nothing should be written.' );
+	}
 }
