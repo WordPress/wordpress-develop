@@ -1239,7 +1239,10 @@ function gzip_compression() {
  * @param int $comment_id The ID of the comment
  * @param int $no_cache Whether to use the cache (cast to bool)
  * @param bool $include_unapproved Whether to include unapproved comments
- * @return array The comment data
+ * @return array|null The comment data, or null if the comment does not exist.
+ *
+ * @phpstan-import-type Data_Array from WP_Comment as Comment_Data_Array
+ * @phpstan-return Comment_Data_Array|null
  */
 function get_commentdata( $comment_id, $no_cache = 0, $include_unapproved = false ) {
 	_deprecated_function( __FUNCTION__, '2.7.0', 'get_comment()' );
