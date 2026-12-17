@@ -15,7 +15,7 @@
  * @see register_block_type()
  *
  * @phpstan-type Registration_Args array{
- *     api_version?: string,
+ *     api_version?: int,
  *     title?: string,
  *     category?: string|null,
  *     parent?: string[]|null,
@@ -350,7 +350,7 @@ class WP_Block_Type {
 	 *     Optional. Array or string of arguments for registering a block type. Any arguments may be defined,
 	 *     however the ones described below are supported by default. Default empty array.
 	 *
-	 *     @type string                                      $api_version            Block API version.
+	 *     @type int                                         $api_version            Block API version.
 	 *     @type string                                      $title                  Human-readable block type label.
 	 *     @type string|null                                 $category               Block type category classification, used in
 	 *                                                                               search interfaces to arrange block types by category.
