@@ -11,7 +11,7 @@
  *
  * @ticket 64837
  */
-class Tests_Comment_DisablePingsForEnvironment extends WP_UnitTestCase {
+class Comment_EnvironmentPingControls_Test extends WP_UnitTestCase {
 
 	/**
 	 * Stores the original WP_ENVIRONMENT_TYPE env value for cleanup.

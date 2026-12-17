@@ -8,7 +8,7 @@
  *
  * @group blocks
  */
-class Tests_Blocks_RenderBlock extends WP_UnitTestCase {
+class Blocks_RenderBlockContext_Test extends WP_UnitTestCase {
 
 	/**
 	 * Sets up each test method.

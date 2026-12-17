@@ -13,7 +13,7 @@
  *
  * @covers WP_Widget_Search
  */
-class Tests_Widgets_wpWidgetSearch extends WP_UnitTestCase {
+class Widgets_WpWidgetSearch_Test extends WP_UnitTestCase {
 
 	/**
 	 * Default widget arguments.
