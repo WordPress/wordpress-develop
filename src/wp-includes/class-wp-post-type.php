@@ -352,7 +352,7 @@ final class WP_Post_Type {
 	 * If specified as a string, the query `?{query_var_string}={post_slug}` will be valid.
 	 *
 	 * @since 4.6.0
-	 * @var string|bool $query_var
+	 * @var string|false $query_var
 	 */
 	public $query_var;
 
@@ -391,7 +391,7 @@ final class WP_Post_Type {
 	 * @link https://developer.wordpress.org/block-editor/developers/block-api/block-templates/
 	 *
 	 * @since 5.0.0
-	 * @var array[]|null $template
+	 * @var array<array<mixed>>|null $template
 	 */
 	public $template = array();
 
@@ -463,18 +463,31 @@ final class WP_Post_Type {
 	/**
 	 * Triggers the handling of rewrites for this post type.
 	 *
-	 * Defaults to true, using $post_type as slug.
+	 * Defaults to true, using $post_type as slug. When rewrites are enabled, the array is
+	 * normalized to contain all of its keys, unless the site uses plain permalinks and the
+	 * request is not in the admin, in which case the value is stored as given.
 	 *
 	 * @since 4.6.0
-	 * @var array|false $rewrite
+	 * @var array|bool $rewrite
+	 * @phpstan-var bool|array{
+	 *     slug?:       string,
+	 *     with_front?: bool,
+	 *     feeds?:      bool,
+	 *     pages?:      bool,
+	 *     ep_mask?:    int,
+	 *     ...
+	 * }
 	 */
 	public $rewrite;
 
 	/**
 	 * The features supported by the post type.
 	 *
+	 * Either a list of feature names, or feature names mapped to arrays of arguments.
+	 *
 	 * @since 4.6.0
 	 * @var array|bool $supports
+	 * @phpstan-var array<int|string, string|array<mixed>>|bool
 	 */
 	public $supports;
 
@@ -522,7 +535,7 @@ final class WP_Post_Type {
 	 * Custom controllers must extend WP_REST_Controller.
 	 *
 	 * @since 4.7.4
-	 * @var string|bool $rest_controller_class
+	 * @var string|false $rest_controller_class
 	 */
 	public $rest_controller_class;
 
