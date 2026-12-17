@@ -191,7 +191,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->assertSame( 'object', $data['type'], 'The data should be an object.' );
 		$this->assertFalse( $data['additionalProperties'], 'The data should reject unknown keys.' );
 		$this->assertSame( array( 'type' ), $data['required'], 'The data should require the post type.' );
-		$this->assertSame( array( 'type', 'title', 'content', 'excerpt', 'status', 'slug', 'date', 'author', 'parent' ), array_keys( $data['properties'] ), 'The data should take the post type and the allowed attributes.' );
+		$this->assertSame( array( 'type', 'title', 'content', 'excerpt', 'status', 'slug', 'date', 'author', 'parent', 'featured_media' ), array_keys( $data['properties'] ), 'The data should take the post type and the allowed attributes.' );
 
 		$properties = $data['properties'];
 
@@ -208,6 +208,8 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->assertSame( 1, $properties['author']['minimum'], 'The author should be at least 1.' );
 		$this->assertSame( 'integer', $properties['parent']['type'], 'The parent should be an integer.' );
 		$this->assertSame( 0, $properties['parent']['minimum'], 'The parent should be at least 0.' );
+		$this->assertSame( 'integer', $properties['featured_media']['type'], 'The featured image should be an integer.' );
+		$this->assertSame( 0, $properties['featured_media']['minimum'], 'The featured image should be at least 0.' );
 
 		$date = $properties['date'];
 
@@ -275,24 +277,27 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		}
 
 		foreach ( array(
-			'title that is a number'         => array( 'title', 123 ),
-			'title that is a list'           => array( 'title', array( 'x' ) ),
-			'title that is null'             => array( 'title', null ),
-			'content that is a boolean'      => array( 'content', true ),
-			'excerpt that is a number'       => array( 'excerpt', 5 ),
-			'status that is a number'        => array( 'status', 1 ),
-			'slug that is a list'            => array( 'slug', array( 'slug' ) ),
-			'date that is a string'          => array( 'date', '2016-12-12T14:00:00' ),
-			'date with a number'             => array( 'date', array( 'site' => 123 ) ),
-			'date that cannot be parsed'     => array( 'date', array( 'site' => 'not a date' ) ),
-			'GMT date that cannot be parsed' => array( 'date', array( 'gmt' => 'not a date' ) ),
-			'date that is not a date-time'   => array( 'date', array( 'site' => '2010-60-01T02:00:00Z' ) ),
-			'author that is text'            => array( 'author', 'abc' ),
-			'author with digits and letters' => array( 'author', '1abc' ),
-			'author 0'                       => array( 'author', 0 ),
-			'author that is a fraction'      => array( 'author', 1.5 ),
-			'parent that is negative'        => array( 'parent', -1 ),
-			'parent that is text'            => array( 'parent', 'abc' ),
+			'title that is a number'            => array( 'title', 123 ),
+			'title that is a list'              => array( 'title', array( 'x' ) ),
+			'title that is null'                => array( 'title', null ),
+			'content that is a boolean'         => array( 'content', true ),
+			'excerpt that is a number'          => array( 'excerpt', 5 ),
+			'status that is a number'           => array( 'status', 1 ),
+			'slug that is a list'               => array( 'slug', array( 'slug' ) ),
+			'date that is a string'             => array( 'date', '2016-12-12T14:00:00' ),
+			'date with a number'                => array( 'date', array( 'site' => 123 ) ),
+			'date that cannot be parsed'        => array( 'date', array( 'site' => 'not a date' ) ),
+			'GMT date that cannot be parsed'    => array( 'date', array( 'gmt' => 'not a date' ) ),
+			'date that is not a date-time'      => array( 'date', array( 'site' => '2010-60-01T02:00:00Z' ) ),
+			'author that is text'               => array( 'author', 'abc' ),
+			'author with digits and letters'    => array( 'author', '1abc' ),
+			'author 0'                          => array( 'author', 0 ),
+			'author that is a fraction'         => array( 'author', 1.5 ),
+			'parent that is negative'           => array( 'parent', -1 ),
+			'parent that is text'               => array( 'parent', 'abc' ),
+			'featured_media that is negative'   => array( 'featured_media', -1 ),
+			'featured_media that is text'       => array( 'featured_media', 'abc' ),
+			'featured_media that is a fraction' => array( 'featured_media', 1.5 ),
 		) as $label => list( $attribute, $value ) ) {
 			$cases[ "invalid value: {$label}" ] = array(
 				array(
@@ -414,19 +419,27 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	 */
 	public static function data_inputs_refused_by_the_permission_callback(): array {
 		return array(
-			'no input'              => array( null ),
-			'no data'               => array( array() ),
-			'data that is a string' => array( array( 'data' => 'post' ) ),
-			'no type'               => array( array( 'data' => array( 'title' => 'x' ) ) ),
-			'type that is a list'   => array( array( 'data' => array( 'type' => array( 'post' ) ) ) ),
-			'type that is a number' => array( array( 'data' => array( 'type' => 1 ) ) ),
-			'attachment type'       => array( array( 'data' => array( 'type' => 'attachment' ) ) ),
-			'unregistered type'     => array( array( 'data' => array( 'type' => 'cw_missing' ) ) ),
-			'parent that is a word' => array(
+			'no input'                => array( null ),
+			'no data'                 => array( array() ),
+			'data that is a string'   => array( array( 'data' => 'post' ) ),
+			'no type'                 => array( array( 'data' => array( 'title' => 'x' ) ) ),
+			'type that is a list'     => array( array( 'data' => array( 'type' => array( 'post' ) ) ) ),
+			'type that is a number'   => array( array( 'data' => array( 'type' => 1 ) ) ),
+			'attachment type'         => array( array( 'data' => array( 'type' => 'attachment' ) ) ),
+			'unregistered type'       => array( array( 'data' => array( 'type' => 'cw_missing' ) ) ),
+			'parent that is a word'   => array(
 				array(
 					'data' => array(
 						'type'   => 'page',
 						'parent' => 'top',
+					),
+				),
+			),
+			'negative featured_media' => array(
+				array(
+					'data' => array(
+						'type'           => 'post',
+						'featured_media' => -1,
 					),
 				),
 			),
@@ -705,16 +718,17 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$no_author  = 'The author attribute is only supported for post types that support the author feature.';
 
 		return array(
-			'excerpt of a page'                 => array( 'page', 'excerpt', 'An excerpt', $no_excerpt ),
-			'parent of a post'                  => array( 'post', 'parent', 1, $no_parent ),
-			'existing parent of a post'         => array( 'post', 'parent', 'admin_post', $no_parent ),
-			'parent 0 of a post'                => array( 'post', 'parent', 0, $no_parent ),
-			'title without title support'       => array( 'cw_no_title', 'title', 'A title', $no_title ),
-			'content without editor support'    => array( 'cw_title_only', 'content', 'Some content', 'The content attribute is only supported for post types that support the editor feature.' ),
-			'excerpt without excerpt support'   => array( 'cw_title_only', 'excerpt', 'An excerpt', $no_excerpt ),
-			'author without author support'     => array( 'cw_title_only', 'author', 'administrator', $no_author ),
-			'another author as an author'       => array( 'cw_title_only', 'author', 'editor', $no_author, 'author' ),
-			'empty title without title support' => array( 'cw_no_title', 'title', '', $no_title ),
+			'excerpt of a page'                        => array( 'page', 'excerpt', 'An excerpt', $no_excerpt ),
+			'parent of a post'                         => array( 'post', 'parent', 1, $no_parent ),
+			'existing parent of a post'                => array( 'post', 'parent', 'admin_post', $no_parent ),
+			'parent 0 of a post'                       => array( 'post', 'parent', 0, $no_parent ),
+			'title without title support'              => array( 'cw_no_title', 'title', 'A title', $no_title ),
+			'content without editor support'           => array( 'cw_title_only', 'content', 'Some content', 'The content attribute is only supported for post types that support the editor feature.' ),
+			'excerpt without excerpt support'          => array( 'cw_title_only', 'excerpt', 'An excerpt', $no_excerpt ),
+			'author without author support'            => array( 'cw_title_only', 'author', 'administrator', $no_author ),
+			'another author as an author'              => array( 'cw_title_only', 'author', 'editor', $no_author, 'author' ),
+			'empty title without title support'        => array( 'cw_no_title', 'title', '', $no_title ),
+			'featured_media without thumbnail support' => array( 'cw_title_only', 'featured_media', 0, 'The featured_media attribute is only supported for post types that support the thumbnail feature.' ),
 		);
 	}
 
@@ -1086,5 +1100,89 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		restore_current_blog();
 
 		$this->assert_invalid_attribute( $result, 'author', 'An author who is a member of the first site only', 'The author must be an existing user of this site.' );
+	}
+
+	/**
+	 * A post created with a featured image and only some fields returns them, and a featured
+	 * image of 0 creates a post without one.
+	 *
+	 * @ticket 66905
+	 */
+	public function test_creates_a_published_post_with_a_featured_image(): void {
+		$image_id = $this->create_attachment( 'image.jpg', 'image/jpeg' );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->run_ability(
+			array(
+				'data'   => array(
+					'type'           => 'post',
+					'title'          => 'Beta opens today',
+					'status'         => 'publish',
+					'featured_media' => $image_id,
+				),
+				'fields' => array( 'status', 'slug', 'featured_media' ),
+			)
+		);
+
+		$post = $this->assert_data_written( $result );
+
+		$this->assertSame( array( 'id', 'status', 'slug', 'featured_media' ), array_keys( $result ), 'The output should hold the ID and the requested fields.' );
+		$this->assertSame( 'publish', $result['status'], 'The post should be published.' );
+		$this->assertSame( $image_id, $result['featured_media'], 'The featured image should be returned.' );
+		$this->assertSame( $image_id, (int) get_post_thumbnail_id( $post ), 'The featured image should be stored.' );
+
+		$result = $this->run_ability(
+			array(
+				'data'   => array(
+					'type'           => 'post',
+					'title'          => 'No image',
+					'featured_media' => 0,
+				),
+				'fields' => array( 'featured_media' ),
+			)
+		);
+
+		$post = $this->assert_data_written( $result, null, 'The create call with a featured image of 0' );
+
+		$this->assertSame( 0, $result['featured_media'], 'A featured image of 0 should be accepted and returned as 0.' );
+		$this->assertFalse( has_post_thumbnail( $post ), 'The post should have no featured image.' );
+	}
+
+	/**
+	 * The featured image is set without theme support for post thumbnails, as the post type
+	 * supports thumbnails.
+	 *
+	 * @ticket 66905
+	 */
+	public function test_featured_media_is_stored_without_theme_support(): void {
+		global $_wp_theme_features;
+
+		$image_id = $this->create_attachment( 'image.jpg', 'image/jpeg' );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$theme_features = $_wp_theme_features;
+		remove_theme_support( 'post-thumbnails' );
+
+		try {
+			$this->assertFalse( current_theme_supports( 'post-thumbnails' ), 'Precondition: the theme should not support post thumbnails.' );
+
+			$result = $this->run_ability(
+				array(
+					'data' => array(
+						'type'           => 'post',
+						'title'          => 'Themeless',
+						'featured_media' => $image_id,
+					),
+				)
+			);
+		} finally {
+			$_wp_theme_features = $theme_features;
+		}
+
+		$this->assertSame( $image_id, (int) get_post_thumbnail_id( $this->assert_data_written( $result ) ), 'The featured image should be stored.' );
 	}
 }

@@ -45,7 +45,8 @@ declare( strict_types = 1 );
  *     slug?: string,
  *     date?: non-empty-array<'site'|'gmt', string>,
  *     author?: int,
- *     parent?: int
+ *     parent?: int,
+ *     featured_media?: int
  * }
  * @phpstan-type Content_Post_Array array{
  *     ID?: int,
@@ -60,7 +61,8 @@ declare( strict_types = 1 );
  *     post_date_gmt?: string,
  *     edit_date?: bool,
  *     post_name?: string,
- *     page_template?: ''
+ *     page_template?: '',
+ *     _thumbnail_id?: int
  * }
  */
 final class WP_Abilities_Content {
@@ -97,13 +99,15 @@ final class WP_Abilities_Content {
 	 *
 	 * Requests that include any of these, directly or through their whole object, prime
 	 * the post meta and term caches for the page. Rendered excerpts and content may read
-	 * either, and permalinks read terms when the permalink structure contains `%category%`.
-	 * Other fields, such as the rendered title, do not need that cache priming.
+	 * either, permalinks read terms when the permalink structure contains `%category%`, and
+	 * `featured_media` reads the meta of each post. Other fields, such as the rendered title,
+	 * do not need that cache priming.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 Added `featured_media`.
 	 * @var list<string>
 	 */
-	private const CACHE_PRIMING_FIELDS = array( 'link', 'excerpt.rendered', 'content.rendered' );
+	private const CACHE_PRIMING_FIELDS = array( 'link', 'excerpt.rendered', 'content.rendered', 'featured_media' );
 
 	/**
 	 * Default field paths returned when the caller does not request a field subset.
@@ -363,7 +367,8 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Checks the capabilities that the sent `status`, `author`, `parent`, and `slug` need.
+	 * Checks the capabilities that the sent `status`, `author`, `parent`, `slug`, and
+	 * `featured_media` need.
 	 *
 	 * A value that keeps the stored one needs none, see {@see self::get_unchanged_attributes()}.
 	 * The other rules on these attributes are checked by the execute callbacks.
@@ -433,6 +438,14 @@ final class WP_Abilities_Content {
 			}
 		}
 
+		// A featured image sent for a post type without thumbnail support is refused by the execute callbacks.
+		if ( array_key_exists( 'featured_media', $data ) && post_type_supports( $post_type_object->name, 'thumbnail' ) ) {
+			$media_id = $this->parse_filter_int( $data['featured_media'], 0 );
+			if ( null === $media_id || ( 0 !== $media_id && ! $this->can_read_media( $media_id ) ) ) {
+				return false;
+			}
+		}
+
 		if ( array_key_exists( 'slug', $data ) ) {
 			// Without a changed status, the save keeps the stored status, or defaults to `draft`.
 			$status = $data['status'] ?? ( $post ? $post->post_status : 'draft' );
@@ -457,7 +470,8 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Returns the sent `status`, `author`, `parent`, and `slug` that keep their stored values.
+	 * Returns the sent `status`, `author`, `parent`, `slug`, and `featured_media` that keep their
+	 * stored values.
 	 *
 	 * A stored value sent back, also the empty slug of a draft, changes nothing, so it is
 	 * neither checked nor saved again. A new post has no slug yet, so an empty `slug` sent
@@ -469,17 +483,18 @@ final class WP_Abilities_Content {
 	 * @param WP_Post|null $post The stored post on update, or null on create.
 	 * @return string[] The names of the sent attributes that keep their stored values.
 	 *
-	 * @phpstan-return list<'status'|'author'|'parent'|'slug'>
+	 * @phpstan-return list<'status'|'author'|'parent'|'slug'|'featured_media'>
 	 */
 	private function get_unchanged_attributes( array $data, ?WP_Post $post ): array {
 		$unchanged = array();
 		$stored    = array( 'slug' => '' );
 		if ( $post ) {
 			$stored = array(
-				'status' => $post->post_status,
-				'author' => (int) $post->post_author,
-				'parent' => (int) $post->post_parent,
-				'slug'   => $post->post_name,
+				'status'         => $post->post_status,
+				'author'         => (int) $post->post_author,
+				'parent'         => (int) $post->post_parent,
+				'slug'           => $post->post_name,
+				'featured_media' => (int) get_post_thumbnail_id( $post ),
 			);
 		}
 
@@ -490,7 +505,7 @@ final class WP_Abilities_Content {
 
 			$value = $data[ $attribute ];
 			if ( is_int( $stored_value ) ) {
-				// An author ID is at least 1, a parent ID at least 0.
+				// An author ID is at least 1, a parent or featured image ID at least 0.
 				$value = $this->parse_filter_int( $value, 'author' === $attribute ? 1 : 0 );
 			}
 
@@ -1247,15 +1262,16 @@ final class WP_Abilities_Content {
 		 * read the status and the parent that the post will have.
 		 */
 		$steps = array(
-			'title'   => fn( string $title ) => array( 'post_title' => $title ),
-			'content' => fn( string $content ) => array( 'post_content' => $content ),
-			'excerpt' => fn( string $excerpt ) => array( 'post_excerpt' => $excerpt ),
-			'status'  => fn( string $status ) => array( 'post_status' => $status ),
-			'author'  => fn( int $author_id ) => $this->prepare_author( $author_id ),
-			'parent'  => fn( int $parent_id ) => $this->prepare_parent( $parent_id, $post_type, $post ),
-			'date'    => fn( array $date ) => $this->prepare_date( $date, $post, $data['status'] ?? null ),
+			'title'          => fn( string $title ) => array( 'post_title' => $title ),
+			'content'        => fn( string $content ) => array( 'post_content' => $content ),
+			'excerpt'        => fn( string $excerpt ) => array( 'post_excerpt' => $excerpt ),
+			'status'         => fn( string $status ) => array( 'post_status' => $status ),
+			'author'         => fn( int $author_id ) => $this->prepare_author( $author_id ),
+			'parent'         => fn( int $parent_id ) => $this->prepare_parent( $parent_id, $post_type, $post ),
+			'featured_media' => fn( int $media_id ) => $this->prepare_featured_media( $media_id ),
+			'date'           => fn( array $date ) => $this->prepare_date( $date, $post, $data['status'] ?? null ),
 			// Without a changed status, the save keeps the stored status, or defaults to `draft`.
-			'slug'    => fn( string $slug ) => $this->prepare_slug(
+			'slug'           => fn( string $slug ) => $this->prepare_slug(
 				$slug,
 				$post_type,
 				$post,
@@ -1309,10 +1325,11 @@ final class WP_Abilities_Content {
 		 * ignored, even when its value would change nothing.
 		 */
 		$features = array(
-			'title'   => 'title',
-			'content' => 'editor',
-			'excerpt' => 'excerpt',
-			'author'  => 'author',
+			'title'          => 'title',
+			'content'        => 'editor',
+			'excerpt'        => 'excerpt',
+			'author'         => 'author',
+			'featured_media' => 'thumbnail',
 		);
 		foreach ( $features as $attribute => $feature ) {
 			if ( array_key_exists( $attribute, $data ) && ! post_type_supports( $post_type, $feature ) ) {
@@ -1403,6 +1420,26 @@ final class WP_Abilities_Content {
 		}
 
 		return array( 'post_parent' => $parent_id );
+	}
+
+	/**
+	 * Checks the sent `featured_media` and returns the field to save.
+	 *
+	 * The permission callbacks refuse a media item that is missing or that the current user
+	 * cannot read, so the error here never tells whether a media item exists.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $media_id The sent `featured_media`, which differs from the stored one.
+	 * @return array<string, int>|WP_Error The featured image field, or a WP_Error.
+	 */
+	private function prepare_featured_media( int $media_id ) {
+		// Intentionally strict: only an image can be the featured image.
+		if ( 0 !== $media_id && ( 'attachment' !== get_post_type( $media_id ) || ! wp_attachment_is_image( $media_id ) ) ) {
+			return $this->get_invalid_input_error( 'content_invalid_attribute', 'data[featured_media]', __( 'The featured media must be 0, or the ID of an image.' ) );
+		}
+
+		return array( '_thumbnail_id' => $media_id );
 	}
 
 	/**
@@ -1520,7 +1557,19 @@ final class WP_Abilities_Content {
 
 		/** @var Content_Post_Array $postarr The array that prepare_post_data() builds. */
 		$postarr = wp_slash( $postarr );
-		$post_id = isset( $postarr['ID'] ) ? wp_update_post( $postarr, true ) : wp_insert_post( $postarr, true );
+
+		/*
+		 * The save sets `_thumbnail_id` only when the theme supports post thumbnails, so the
+		 * featured image is set here, after the post is saved and before
+		 * `wp_after_insert_post` fires, so that the callbacks of that action read it.
+		 */
+		$featured_media = $postarr['_thumbnail_id'] ?? null;
+		unset( $postarr['_thumbnail_id'] );
+
+		$is_update   = isset( $postarr['ID'] );
+		$post_before = $is_update ? get_post( $postarr['ID'] ) : null;
+
+		$post_id = $is_update ? wp_update_post( $postarr, true, false ) : wp_insert_post( $postarr, true, false );
 
 		if ( is_wp_error( $post_id ) ) {
 			/*
@@ -1544,10 +1593,18 @@ final class WP_Abilities_Content {
 			return $post_id;
 		}
 
+		if ( 0 === $featured_media ) {
+			delete_post_thumbnail( $post_id );
+		} elseif ( null !== $featured_media ) {
+			set_post_thumbnail( $post_id, $featured_media );
+		}
+
 		$post = get_post( $post_id );
 		if ( ! $post instanceof WP_Post ) {
 			return $this->get_not_found_error();
 		}
+
+		wp_after_insert_post( $post, $is_update, $post_before );
 
 		/*
 		 * Intentionally strict: the saved post passes the same read check as every query
@@ -1692,6 +1749,28 @@ final class WP_Abilities_Content {
 		$post_type_object = is_string( $post_type ) && 'attachment' !== $post_type ? get_post_type_object( $post_type ) : null;
 
 		return empty( $post_type_object->show_in_abilities ) ? null : $post_type_object;
+	}
+
+	/**
+	 * Checks whether the current user can read a media item through the media abilities.
+	 *
+	 * The `attachment` post type must have `show_in_abilities` on, and the current user must
+	 * be able to read the attachment.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $media_id The attachment ID.
+	 * @return bool Whether the media item exists and can be read.
+	 */
+	private function can_read_media( int $media_id ): bool {
+		$media            = get_post( $media_id );
+		$post_type_object = get_post_type_object( 'attachment' );
+
+		return $media instanceof WP_Post
+			&& 'attachment' === $media->post_type
+			&& $post_type_object instanceof WP_Post_Type
+			&& $post_type_object->show_in_abilities
+			&& current_user_can( 'read_post', $media->ID );
 	}
 
 	/**
@@ -1845,24 +1924,25 @@ final class WP_Abilities_Content {
 	 * posts the current user can edit.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 Added `featured_media`.
 	 *
 	 * @return array<string, array<string, mixed>> Post field definitions.
 	 */
 	private function get_post_properties(): array {
 		return array(
-			'id'       => array(
+			'id'             => array(
 				'type'        => 'integer',
 				'description' => __( 'The post ID.' ),
 			),
-			'type'     => array(
+			'type'           => array(
 				'type'        => 'string',
 				'description' => __( 'The post type.' ),
 			),
-			'status'   => array(
+			'status'         => array(
 				'type'        => 'string',
 				'description' => __( 'The post status.' ),
 			),
-			'date'     => array(
+			'date'           => array(
 				'type'                 => 'object',
 				'additionalProperties' => false,
 				'properties'           => array(
@@ -1879,7 +1959,7 @@ final class WP_Abilities_Content {
 				),
 				'description'          => __( 'The publication date.' ),
 			),
-			'modified' => array(
+			'modified'       => array(
 				'type'                 => 'object',
 				'additionalProperties' => false,
 				'properties'           => array(
@@ -1896,16 +1976,16 @@ final class WP_Abilities_Content {
 				),
 				'description'          => __( 'The last modified date.' ),
 			),
-			'slug'     => array(
+			'slug'           => array(
 				'type'        => 'string',
 				'description' => __( 'The post slug.' ),
 			),
-			'link'     => array(
+			'link'           => array(
 				'type'        => 'string',
 				'format'      => 'uri',
 				'description' => __( 'The permalink URL.' ),
 			),
-			'title'    => array(
+			'title'          => array(
 				'type'                 => 'object',
 				'additionalProperties' => false,
 				'properties'           => array(
@@ -1920,7 +2000,7 @@ final class WP_Abilities_Content {
 				),
 				'description'          => __( 'The post title. Present when the post type supports titles.' ),
 			),
-			'excerpt'  => array(
+			'excerpt'        => array(
 				'type'                 => 'object',
 				'additionalProperties' => false,
 				'properties'           => array(
@@ -1939,7 +2019,7 @@ final class WP_Abilities_Content {
 				),
 				'description'          => __( 'The post excerpt. Present when the post type supports excerpts.' ),
 			),
-			'content'  => array(
+			'content'        => array(
 				'type'                 => 'object',
 				'additionalProperties' => false,
 				'properties'           => array(
@@ -1958,7 +2038,7 @@ final class WP_Abilities_Content {
 				),
 				'description'          => __( 'The post content. Present when the post type supports the editor.' ),
 			),
-			'author'   => array(
+			'author'         => array(
 				'type'                 => 'object',
 				'additionalProperties' => false,
 				'properties'           => array(
@@ -1977,9 +2057,13 @@ final class WP_Abilities_Content {
 				),
 				'description'          => __( 'The post author. Present when the post type supports authors.' ),
 			),
-			'parent'   => array(
+			'parent'         => array(
 				'type'        => 'integer',
 				'description' => __( 'The parent post ID. Present for hierarchical post types.' ),
+			),
+			'featured_media' => array(
+				'type'        => 'integer',
+				'description' => __( 'The ID of the featured image, or 0 when the post has none. Present when the post type supports thumbnails.' ),
 			),
 		);
 	}
@@ -2136,28 +2220,28 @@ final class WP_Abilities_Content {
 	 */
 	private function get_content_write_properties( array $statuses ): array {
 		return array(
-			'title'   => array(
+			'title'          => array(
 				'type'        => 'string',
 				'description' => __( 'The raw title. Only supported for types that support titles.' ),
 			),
-			'content' => array(
+			'content'        => array(
 				'type'        => 'string',
 				'description' => __( 'The raw content, as HTML with or without block markup. Markdown is not supported. The value replaces the whole content. Only supported for types that support the editor.' ),
 			),
-			'excerpt' => array(
+			'excerpt'        => array(
 				'type'        => 'string',
 				'description' => __( 'The raw excerpt. Only supported for types that support excerpts.' ),
 			),
-			'status'  => array(
+			'status'         => array(
 				'type'        => 'string',
 				'enum'        => $statuses,
 				'description' => __( 'The status. A status that makes the item visible, such as publish, future, or private, requires the capability to publish items of the type. A published item with a future date is scheduled, and a scheduled item with a past date is published. To move an item to the Trash, use `core/content-delete`.' ),
 			),
-			'slug'    => array(
+			'slug'           => array(
 				'type'        => 'string',
 				'description' => __( 'The slug. It is sanitized and made unique among the items of the type that share its parent. An item that has a slug cannot be given an empty one. Setting the slug of a pending item requires the capability to publish it.' ),
 			),
-			'date'    => array(
+			'date'           => array(
 				'type'                 => 'object',
 				'additionalProperties' => false,
 				'minProperties'        => 1,
@@ -2175,15 +2259,20 @@ final class WP_Abilities_Content {
 				),
 				'description'          => __( 'The publication date. When both `site` and `gmt` are given, `site` is used.' ),
 			),
-			'author'  => array(
+			'author'         => array(
 				'type'        => 'integer',
 				'minimum'     => 1,
 				'description' => __( 'The user ID of the author. Naming a user other than the current one requires the capability to edit the items of others. Only supported for types that support authors.' ),
 			),
-			'parent'  => array(
+			'parent'         => array(
 				'type'        => 'integer',
 				'minimum'     => 0,
 				'description' => __( 'The parent item ID: a readable item of the same type, or 0 for a top-level item. Only supported for hierarchical types.' ),
+			),
+			'featured_media' => array(
+				'type'        => 'integer',
+				'minimum'     => 0,
+				'description' => __( 'The ID of the featured image: a readable image, or 0 for none. Only supported for types that support thumbnails.' ),
 			),
 		);
 	}
@@ -2612,6 +2701,10 @@ final class WP_Abilities_Content {
 
 		if ( $this->is_field_requested( 'parent', $fields ) && is_post_type_hierarchical( $post_type ) ) {
 			$data['parent'] = (int) $post->post_parent;
+		}
+
+		if ( $this->is_field_requested( 'featured_media', $fields ) && post_type_supports( $post_type, 'thumbnail' ) ) {
+			$data['featured_media'] = (int) get_post_thumbnail_id( $post );
 		}
 
 		return $data;
