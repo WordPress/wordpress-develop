@@ -35,6 +35,13 @@ class Tests_Abilities_API_WpRegisterCoreMediaDeleteAbility extends WP_Abilities_
 	private const DELETE_FAILED = 'The attachment could not be deleted.';
 
 	/**
+	 * The message of a move to the Trash Core did not carry out.
+	 *
+	 * @var string
+	 */
+	private const TRASH_FAILED = 'The attachment could not be moved to the Trash.';
+
+	/**
 	 * Creates the shared fixtures.
 	 *
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
@@ -329,6 +336,27 @@ class Tests_Abilities_API_WpRegisterCoreMediaDeleteAbility extends WP_Abilities_
 		$this->assert_error( $result, 'media_delete_failed', 500, 'A skipped deletion' );
 		$this->assert_error_message( $result, self::DELETE_FAILED, 'A skipped deletion' );
 		$this->assertInstanceOf( WP_Post::class, get_post( self::$post_ids['unattached'] ), 'The attachment should still exist.' );
+	}
+
+	/**
+	 * When the site can trash attachments and a filter makes Core skip the move to the Trash,
+	 * the call fails and the attachment stays out of the Trash.
+	 *
+	 * @ticket 66719
+	 */
+	public function test_skipped_trash_fails(): void {
+		$this->skip_unless_media_trash();
+
+		add_filter( 'pre_trash_post', '__return_false' );
+
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+
+		$result = $this->run_ability( $this->delete_input( 'unattached' ) );
+
+		$this->assert_error( $result, 'media_delete_failed', 500, 'A skipped move to the Trash' );
+		$this->assert_error_message( $result, self::TRASH_FAILED, 'A skipped move to the Trash' );
+		$this->assertSame( 'inherit', get_post( self::$post_ids['unattached'] )->post_status, 'The attachment should stay out of the Trash.' );
 	}
 
 	/**

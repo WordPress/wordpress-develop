@@ -894,7 +894,7 @@ final class WP_Abilities_Media {
 		if ( ! empty( $input['permanent'] ) ) {
 			wp_delete_attachment( $attachment->ID, true );
 
-			return null === get_post( $attachment->ID ) ? array( 'outcome' => 'deleted' ) : $this->delete_failed_error();
+			return null === get_post( $attachment->ID ) ? array( 'outcome' => 'deleted' ) : $this->delete_failed_error( __( 'The attachment could not be deleted.' ) );
 		}
 
 		/*
@@ -920,7 +920,7 @@ final class WP_Abilities_Media {
 
 		wp_trash_post( $attachment->ID );
 
-		return 'trash' === get_post_status( $attachment->ID ) ? array( 'outcome' => 'trashed' ) : $this->delete_failed_error();
+		return 'trash' === get_post_status( $attachment->ID ) ? array( 'outcome' => 'trashed' ) : $this->delete_failed_error( __( 'The attachment could not be moved to the Trash.' ) );
 	}
 
 	/**
@@ -2319,17 +2319,14 @@ final class WP_Abilities_Media {
 	}
 
 	/**
-	 * Builds the error for a deletion that failed or could not be confirmed.
+	 * Builds the error for a delete or trash call that failed or could not be confirmed.
 	 *
 	 * @since 7.3.0
 	 *
+	 * @param string $message The error message, which names the operation that failed.
 	 * @return WP_Error The delete failed error.
 	 */
-	private function delete_failed_error(): WP_Error {
-		return new WP_Error(
-			'media_delete_failed',
-			__( 'The attachment could not be deleted.' ),
-			array( 'status' => 500 )
-		);
+	private function delete_failed_error( string $message ): WP_Error {
+		return new WP_Error( 'media_delete_failed', $message, array( 'status' => 500 ) );
 	}
 }
