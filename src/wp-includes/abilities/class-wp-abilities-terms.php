@@ -817,9 +817,8 @@ final class WP_Abilities_Terms {
 	 */
 	private function execute_term_delete( array $input ) {
 		$term            = $this->get_requested_term( $this->get_raw_member( $input, 'where' ) ?? array() );
-		$taxonomy        = $term ? $term->taxonomy : '';
-		$taxonomy_object = get_taxonomy( $taxonomy );
-		if ( ! $term || '' === $taxonomy || ! $taxonomy_object ) {
+		$taxonomy_object = $term ? get_taxonomy( $term->taxonomy ) : false;
+		if ( ! $term || ! $taxonomy_object || '' === $term->taxonomy ) {
 			return $this->term_not_found_error();
 		}
 
@@ -837,17 +836,17 @@ final class WP_Abilities_Terms {
 		if ( $this->is_default_term( $term_id, $taxonomy_object ) ) {
 			return new WP_Error(
 				'term_is_default',
-				'category' === $taxonomy
+				'category' === $term->taxonomy
 					? __( 'The default category cannot be deleted.' )
 					: __( 'The default term cannot be deleted.' ),
 				array( 'status' => 400 )
 			);
 		}
 
-		wp_delete_term( $term_id, $taxonomy );
+		wp_delete_term( $term_id, $term->taxonomy );
 
 		// The return value of the delete is not trusted: the term is looked up again.
-		if ( $this->get_term_in_taxonomy( $term_id, $taxonomy ) ) {
+		if ( $this->get_term_in_taxonomy( $term_id, $term->taxonomy ) ) {
 			return new WP_Error(
 				'term_delete_failed',
 				__( 'The term cannot be deleted.' ),
