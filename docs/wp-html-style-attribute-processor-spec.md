@@ -149,8 +149,9 @@ same validity rule with the required `--` prefix.
 value as `WP_CSS_Token` objects, one at a time, or `null` when the cursor is not
 on a declaration. A token's getters give its type (a `WP_CSS_Token_Processor`
 `TOKEN_*` constant), type flag, decoded value, decoded dimension unit, byte
-offset and byte length in the style text, and whether it ended at its closing
-delimiter.
+offset and byte length in the style text. `is_complete_token()` reports whether
+the input supplied the closing delimiter, if required, and every escape
+finished.
 
 The generator yields the value only. Leading and trailing whitespace and
 comments and the `!important` priority are excluded; whitespace and comments
@@ -170,10 +171,10 @@ after the call does not change what the generator yields, even when the
 generator has not been read. To read the value after a mutation, call
 `get_value_tokens()` again.
 
-Re-tokenizing the source slice from the first token's start to the end of the
-last token with `WP_CSS_Token_Processor` yields the same type, flag, value,
-unit and termination sequence. Consumers may rely on this to re-serialize a
-value or to hand the slice to another tokenizer-based check.
+The range processor preserves the context after the last value token.
+For example, a backslash before a newline is a complete delimiter token.
+If the slice ends at that backslash and is tokenized on its own, the
+backslash starts an unfinished escape instead.
 
 Two alternatives were considered. Returning the `WP_CSS_Token_Processor` range
 processor would expose a tokenizer instance; the processor exposes none. A raw
@@ -329,9 +330,10 @@ Appending `e: f` gives:
 --a: f(x /* c*/); e: f;
 ```
 
-A `\` at the end of a string escapes nothing and is dropped. A `\` at the end
-of the style outside a string reads as U+FFFD, which no closing character can
-follow, so the declaration is written from its tokens.
+An unfinished escape at the end of a string is dropped. In an identifier,
+at-keyword, hash, dimension or URL, an unfinished escape represents U+FFFD.
+The processor writes the declaration from its tokens so that the backslash
+doesn't escape the next character it appends.
 
 `append_declaration()` succeeds whenever the appended declaration is valid and
 the style stays within the nesting limit. The values `set_value()` and

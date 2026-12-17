@@ -340,12 +340,12 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 		$tokenizer = WP_CSS_Token_Processor::create( $slice );
 		while ( $tokenizer->next_token() ) {
 			$token      = $tokenizer->get_token();
-			$expected[] = array( $token->get_type(), $token->get_flag(), $token->get_value(), $token->get_unit(), $token->is_terminated() );
+			$expected[] = array( $token->get_type(), $token->get_flag(), $token->get_value(), $token->get_unit(), $token->is_complete_token() );
 		}
 
 		$actual = array_map(
 			static function ( WP_CSS_Token $token ): array {
-				return array( $token->get_type(), $token->get_flag(), $token->get_value(), $token->get_unit(), $token->is_terminated() );
+				return array( $token->get_type(), $token->get_flag(), $token->get_value(), $token->get_unit(), $token->is_complete_token() );
 			},
 			$tokens
 		);
@@ -2046,6 +2046,11 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 	public static function data_styles_ending_in_a_backslash(): array {
 		return array(
 			'backslash after an ident'            => array( 'color: x\\', "color: x\u{FFFD}; background: white;" ),
+			'escaped backslash after an ident'    => array( 'color: x\\\\', 'color: x\\\\; background: white;' ),
+			'backslash after a hash'              => array( 'color: #abc\\', "color: #abc\u{FFFD}; background: white;" ),
+			'backslash after an at-keyword'       => array( '--x: @test\\', "--x: @test\u{FFFD}; background: white;" ),
+			'backslash after a dimension'         => array( 'width: 1px\\', "width: 1px\u{FFFD}; background: white;" ),
+			'escaped backslash inside a url'      => array( 'background: url(a\\\\', 'background: url(a\\\\); background: white;' ),
 			'backslash inside a string'           => array( 'content: "a\\', 'content: "a"; background: white;' ),
 			'escaped backslash inside a string'   => array( 'content: "a\\\\', 'content: "a\\\\"; background: white;' ),
 			'backslash inside a url'              => array( 'background: url(a\\', "background: url(a\u{FFFD}); background: white;" ),
@@ -2333,10 +2338,10 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 	 * Reads every field of a token.
 	 *
 	 * @param WP_CSS_Token $token Token.
-	 * @return array Type, flag, value, unit, start, length and whether the token is terminated.
+	 * @return array Type, flag, value, unit, start, length and whether the token is complete.
 	 */
 	private static function all_token_fields( WP_CSS_Token $token ): array {
-		return array( $token->get_type(), $token->get_flag(), $token->get_value(), $token->get_unit(), $token->get_start(), $token->get_length(), $token->is_terminated() );
+		return array( $token->get_type(), $token->get_flag(), $token->get_value(), $token->get_unit(), $token->get_start(), $token->get_length(), $token->is_complete_token() );
 	}
 
 	/**
