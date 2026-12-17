@@ -583,7 +583,7 @@ class Tests_Abilities_API_WpRegisterCoreTermDeleteAbility extends WP_Abilities_T
 		remove_filter( 'pre_option_default_category', $as_default );
 
 		$this->assertSame( $before, $this->snapshot(), 'Nothing stored should change.' );
-		$this->assert_error( $result, 'term_delete_failed', 500, 'The term cannot be deleted.', 'Still there' );
+		$this->assert_error( $result, 'term_delete_failed', 500, 'The term could not be deleted.', 'Still there' );
 		$this->assertInstanceOf( WP_Term::class, get_term( $term_id, 'category' ), 'The term should still exist.' );
 	}
 

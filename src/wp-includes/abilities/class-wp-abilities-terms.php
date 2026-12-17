@@ -849,7 +849,7 @@ final class WP_Abilities_Terms {
 		if ( $this->get_term_in_taxonomy( $term_id, $term->taxonomy ) ) {
 			return new WP_Error(
 				'term_delete_failed',
-				__( 'The term cannot be deleted.' ),
+				__( 'The term could not be deleted.' ),
 				array( 'status' => 500 )
 			);
 		}
