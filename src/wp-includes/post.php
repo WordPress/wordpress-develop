@@ -996,10 +996,11 @@ function _wp_relative_upload_path( $path ) {
  *                       respectively. Default OBJECT.
  * @return WP_Post[]|array[]|int[] Array of post objects, arrays, or IDs, depending on `$output`.
  *
+ * @phpstan-import-type Object_Vars_Array from WP_Post as Post_Object_Vars_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
  *     $args is array{ fields: 'ids', ... } ? int[] : (
- *         $output is 'ARRAY_A' ? array<int, non-empty-array<string, mixed>> : (
+ *         $output is 'ARRAY_A' ? array<int, Post_Object_Vars_Array> : (
  *             $output is 'ARRAY_N' ? array<int, non-empty-array<int, mixed>> : WP_Post[]
  *         )
  *     )
@@ -1049,7 +1050,7 @@ function get_children( $args = '', $output = OBJECT ) {
 	} elseif ( ARRAY_A === $output ) {
 		$weeuns = array();
 		foreach ( (array) $kids as $kid ) {
-			/** @var non-empty-array<string, mixed> $vars */
+			/** @phpstan-var Post_Object_Vars_Array $vars */
 			$vars               = get_object_vars( $kids[ $kid->ID ] );
 			$weeuns[ $kid->ID ] = $vars;
 		}
@@ -4741,6 +4742,7 @@ function wp_get_post_terms( $post_id = 0, $taxonomy = 'post_tag', $args = array(
  * @return array|false Array of recent posts, where the type of each element is determined
  *                     by the `$output` parameter. Empty array on failure.
  *
+ * @phpstan-import-type Object_Vars_Array from WP_Post as Post_Object_Vars_Array
  * @phpstan-param positive-int|array{
  *     numberposts?: int,
  *     offset?: int,
@@ -4755,7 +4757,7 @@ function wp_get_post_terms( $post_id = 0, $taxonomy = 'post_tag', $args = array(
  * } $args
  * @phpstan-param 'OBJECT'|'ARRAY_A' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? array<int, non-empty-array<string, mixed>> : WP_Post[]|false
+ *     $output is 'ARRAY_A' ? array<int, Post_Object_Vars_Array> : WP_Post[]|false
  * )
  */
 function wp_get_recent_posts( $args = array(), $output = ARRAY_A ) {
@@ -4790,7 +4792,7 @@ function wp_get_recent_posts( $args = array(), $output = ARRAY_A ) {
 	if ( ARRAY_A === $output ) {
 		$posts = array();
 		foreach ( $results as $key => $result ) {
-			/** @var non-empty-array<string, mixed> $object_vars */
+			/** @phpstan-var Post_Object_Vars_Array $object_vars */
 			$object_vars   = get_object_vars( $result );
 			$posts[ $key ] = $object_vars;
 		}
