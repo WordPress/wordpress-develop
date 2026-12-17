@@ -730,9 +730,9 @@ class Icons_WpIconsRegistry_Test extends WP_UnitTestCase {
 	 *
 	 * @ticket 67106
 	 *
-	 * @covers ::get_registered_icons
+	 * @covers ::get_registered_icons_by_collection
 	 */
-	public function test_get_registered_icons_filters_by_collection_before_loading_content() {
+	public function test_get_registered_icons_by_collection_skips_other_collections() {
 		WP_Icon_Collections_Registry::get_instance()->register( 'other-collection', array( 'label' => 'Other' ) );
 
 		$this->registry->register(
@@ -753,7 +753,7 @@ class Icons_WpIconsRegistry_Test extends WP_UnitTestCase {
 
 		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
 		$errors = did_action( 'wp_trigger_error_always_run' );
-		$names  = array_column( $this->registry->get_registered_icons( '', 'test-collection' ), 'name' );
+		$names  = array_column( $this->registry->get_registered_icons_by_collection( 'test-collection' ), 'name' );
 		remove_filter( 'wp_trigger_error_trigger_error', '__return_false' );
 
 		$this->assertSame( array( 'test-collection/dove' ), $names );
@@ -765,9 +765,9 @@ class Icons_WpIconsRegistry_Test extends WP_UnitTestCase {
 	 *
 	 * @ticket 67106
 	 *
-	 * @covers ::get_registered_icons
+	 * @covers ::get_registered_icons_by_collection
 	 */
-	public function test_get_registered_icons_filters_by_collection_and_search() {
+	public function test_get_registered_icons_by_collection_applies_search() {
 		WP_Icon_Collections_Registry::get_instance()->register( 'other-collection', array( 'label' => 'Other' ) );
 		$this->registry->register(
 			'test-collection/dove',
@@ -791,38 +791,9 @@ class Icons_WpIconsRegistry_Test extends WP_UnitTestCase {
 			)
 		);
 
-		$names = array_column( $this->registry->get_registered_icons( 'Bird', 'test-collection' ), 'name' );
+		$names = array_column( $this->registry->get_registered_icons_by_collection( 'test-collection', 'Bird' ), 'name' );
 
 		$this->assertSame( array( 'test-collection/dove' ), $names );
-	}
-
-	/**
-	 * Should return icons of every collection when the collection is null.
-	 *
-	 * @ticket 67106
-	 *
-	 * @covers ::get_registered_icons
-	 */
-	public function test_get_registered_icons_with_null_collection_returns_all_collections() {
-		WP_Icon_Collections_Registry::get_instance()->register( 'other-collection', array( 'label' => 'Other' ) );
-		$this->registry->register(
-			'test-collection/dove',
-			array(
-				'label'   => 'Dove',
-				'content' => '<svg></svg>',
-			)
-		);
-		$this->registry->register(
-			'other-collection/anvil',
-			array(
-				'label'   => 'Anvil',
-				'content' => '<svg></svg>',
-			)
-		);
-
-		$names = array_column( $this->registry->get_registered_icons( '', null ), 'name' );
-
-		$this->assertSame( array( 'test-collection/dove', 'other-collection/anvil' ), $names );
 	}
 
 	/**

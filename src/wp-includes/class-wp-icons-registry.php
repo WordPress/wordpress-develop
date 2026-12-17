@@ -485,25 +485,50 @@ class WP_Icons_Registry {
 	}
 
 	/**
-	 * Retrieves registered icons, optionally filtered by search term and collection.
+	 * Retrieves all registered icons.
 	 *
 	 * @since 7.0.0
 	 * @since 7.1.0 Search also matches icon labels.
 	 * @since 7.2.0 Search also matches icon keywords.
-	 * @since 7.3.0 Added the `$collection` parameter.
 	 *
-	 * @param string      $search     Optional. Search term matched against each icon's name,
-	 *                                label, and keywords. Default empty string, which matches
-	 *                                every icon.
-	 * @param string|null $collection Optional. Collection slug to limit the icons to.
-	 *                                Default null, which returns icons from all collections.
+	 * @param string $search Optional. Search term matched against each icon's name,
+	 *                       label, and keywords. Default empty string, which returns
+	 *                       every registered icon.
 	 * @return array[] Array of arrays containing the registered icon properties.
 	 */
-	public function get_registered_icons( $search = '', $collection = null ) {
+	public function get_registered_icons( $search = '' ) {
 		$icons = array();
 
 		foreach ( $this->registered_icons as $icon ) {
-			if ( null !== $collection && $icon['collection'] !== $collection ) {
+			if ( ! empty( $search ) && ! $this->icon_matches_search( $icon, $search ) ) {
+				continue;
+			}
+
+			$icon['content'] ??= $this->get_content( $icon['name'] );
+			$icons[]           = $icon;
+		}
+
+		return $icons;
+	}
+
+	/**
+	 * Retrieves the registered icons of one collection.
+	 *
+	 * Icons of other collections are skipped before their content is loaded.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $collection Collection slug.
+	 * @param string $search     Optional. Search term matched against each icon's name,
+	 *                           label, and keywords. Default empty string, which matches
+	 *                           every icon in the collection.
+	 * @return array[] Array of arrays containing the registered icon properties.
+	 */
+	public function get_registered_icons_by_collection( $collection, $search = '' ) {
+		$icons = array();
+
+		foreach ( $this->registered_icons as $icon ) {
+			if ( $icon['collection'] !== $collection ) {
 				continue;
 			}
 
