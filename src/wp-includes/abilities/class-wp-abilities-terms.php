@@ -882,8 +882,8 @@ final class WP_Abilities_Terms {
 			}
 
 			/*
-			 * Intentionally strict: a parent that would make a loop is an error. The save would
-			 * store no parent instead, or change the parents of other terms to break the loop.
+			 * A parent that would make a loop is an error, because the save would store no parent
+			 * instead, or change the parents of other terms to break the loop.
 			 */
 			if (
 				null !== $term_id && $parent_id > 0
@@ -894,8 +894,8 @@ final class WP_Abilities_Terms {
 		}
 
 		/*
-		 * Intentionally strict: a slug that sanitizes to nothing or to "0" is an error. The save
-		 * would read it as no slug and generate one from the name instead.
+		 * A slug that sanitizes to nothing or to "0" is an error, because the save would read it
+		 * as no slug and generate one from the name instead.
 		 */
 		if ( array_key_exists( 'slug', $data ) && ( ! is_string( $data['slug'] ) || empty( sanitize_title( $data['slug'] ) ) ) ) {
 			return $this->invalid_attribute_error( 'slug', __( 'The slug must contain characters that are valid in a slug.' ) );
