@@ -1401,7 +1401,8 @@ function _wp_encode_comment_for_utf8mb3( $comment_data ) {
 	global $wpdb;
 
 	foreach ( array( 'comment_author', 'comment_content' ) as $field ) {
-		if ( ! is_string( $comment_data[ $field ] ?? null ) ) {
+		$original = $comment_data[ $field ] ?? null;
+		if ( ! is_string( $original ) ) {
 			continue;
 		}
 
@@ -1419,8 +1420,8 @@ function _wp_encode_comment_for_utf8mb3( $comment_data ) {
 			static function ( $matches ) {
 				return sprintf( '&#x%X;', mb_ord( $matches[0], 'UTF-8' ) );
 			},
-			$comment_data[ $field ]
-		) ?? $comment_data[ $field ];
+			$original
+		) ?? $original;
 	}
 
 	return $comment_data;
