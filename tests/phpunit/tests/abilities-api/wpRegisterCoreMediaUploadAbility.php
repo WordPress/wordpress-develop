@@ -520,12 +520,12 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 		$result = $this->run_ability(
 			array(
 				'data'   => array(
-					'file'     => array( 'url' => $url ),
-					'title'    => 'Team photo',
-					'alt_text' => 'The team on the roof',
-					'content'  => self::$post_ids['post'],
+					'file'        => array( 'url' => $url ),
+					'title'       => 'Team photo',
+					'alt_text'    => 'The team on the roof',
+					'attached_to' => array( 'id' => self::$post_ids['post'] ),
 				),
-				'fields' => array( 'title.rendered', 'alt_text', 'mime_type', 'source_url', 'content' ),
+				'fields' => array( 'title.rendered', 'alt_text', 'mime_type', 'source_url', 'attached_to' ),
 			)
 		);
 
@@ -535,7 +535,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 		$this->assertSame( 'The team on the roof', $result['alt_text'], 'The alt text should be the one sent.' );
 		$this->assertSame( 'image/jpeg', $result['mime_type'], 'The MIME type should be the stored one.' );
 		$this->assertStringEndsWith( '/mdt-team-photo.jpg', $result['source_url'], 'The file should be stored under its name.' );
-		$this->assertSame( self::$post_ids['post'], $result['content'], 'The parent should be the post sent.' );
+		$this->assertSame( array( 'id' => self::$post_ids['post'] ), $result['attached_to'], 'The parent should be the post sent.' );
 		$this->assertSame( array(), $this->list_temp_files( 'mdt-team-photo.jpg' ), 'No temporary file should be left.' );
 
 		$requests = $this->requests_for( $url );
@@ -1514,7 +1514,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 
 		$data = array( 'date' => array( 'site' => '2099-01-15T10:00:00' ) );
 		if ( null !== $post ) {
-			$data['content'] = self::$post_ids[ $post ];
+			$data['attached_to'] = array( 'id' => self::$post_ids[ $post ] );
 		}
 
 		// The month is read before and after the call, so a call across a month boundary passes.
@@ -1679,7 +1679,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 					'mdt-saved.png',
 					array(
 						'author'      => self::$user_ids['author'],
-						'content'     => self::$post_ids['author_post'],
+						'attached_to' => array( 'id' => self::$post_ids['author_post'] ),
 						'description' => 'MDT description',
 					)
 				)
@@ -1698,8 +1698,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 		$this->assertSame( self::$user_ids['editor'], (int) get_post_field( 'post_author', $own ), 'The caller should be the author.' );
 		$this->assertSame( 0, get_post( $own )->post_parent, 'The attachment should be unattached.' );
 
-		$unattached = $this->assert_uploaded( $this->run_ability( $this->base64_input( 'images/codeispoetry.png', 'mdt-saved-unattached.png', array( 'content' => 0 ) ) ), 'An upload with the content 0' );
-		$this->assertSame( 0, get_post( $unattached )->post_parent, 'The attachment sent with the content 0 should be unattached.' );
+		$unattached = $this->assert_uploaded( $this->run_ability( $this->base64_input( 'images/codeispoetry.png', 'mdt-saved-unattached.png', array( 'attached_to' => array( 'id' => 0 ) ) ) ), 'An upload attached to 0' );
+		$this->assertSame( 0, get_post( $unattached )->post_parent, 'The attachment sent attached to 0 should be unattached.' );
 	}
 
 	/**
@@ -1837,8 +1837,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaUploadAbility extends WP_Abilities_
 					'images/codeispoetry.png',
 					'mdt-unreadable.png',
 					array(
-						'author'  => self::$user_ids['editor'],
-						'content' => self::$post_ids['private_post'],
+						'author'      => self::$user_ids['editor'],
+						'attached_to' => array( 'id' => self::$post_ids['private_post'] ),
 					)
 				),
 				array( 'fields' => array( 'title', 'status' ) )

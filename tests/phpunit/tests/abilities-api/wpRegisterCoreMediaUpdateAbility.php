@@ -232,10 +232,10 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 		$this->login_as( 'author' );
 		$this->register_abilities();
 
-		$result = $this->run_ability( $this->update_input( 'attached', array( 'content' => 0 ), array( 'content' ) ) );
+		$result = $this->run_ability( $this->update_input( 'attached', array( 'attached_to' => array( 'id' => 0 ) ), array( 'attached_to' ) ) );
 
 		$this->assert_updated( $result, 'attached', 'A detach' );
-		$this->assertSame( 0, $result['content'], 'The output should show the attachment detached.' );
+		$this->assertSame( array( 'id' => 0 ), $result['attached_to'], 'The output should show the attachment detached.' );
 		$this->assertSame( 0, get_post( self::$post_ids['attached'] )->post_parent, 'The attachment should be detached.' );
 	}
 
@@ -253,8 +253,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 				$this->update_input(
 					'attached',
 					array(
-						'content' => self::$post_ids['post'],
-						'title'   => 'MDT same parent',
+						'attached_to' => array( 'id' => self::$post_ids['post'] ),
+						'title'       => 'MDT same parent',
 					)
 				)
 			),
@@ -269,8 +269,8 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 				$this->update_input(
 					'unattached',
 					array(
-						'content' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER,
-						'title'   => 'MDT missing parent',
+						'attached_to' => array( 'id' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ),
+						'title'       => 'MDT missing parent',
 					)
 				)
 			),
@@ -291,7 +291,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$this->assert_error_with_params( $this->write( array( 'content' => self::$post_ids['revision'] ) ), 'media_invalid_attribute', 'data[content]', 'A current parent of an invalid type' );
+		$this->assert_error_with_params( $this->write( array( 'attached_to' => array( 'id' => self::$post_ids['revision'] ) ) ), 'media_invalid_attribute', 'data[attached_to][id]', 'A current parent of an invalid type' );
 	}
 
 	/**
@@ -303,7 +303,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
-		$this->assert_updated( $this->run_ability( $this->update_input( 'unattached', array( 'content' => self::$post_ids['author_post'] ) ) ), 'unattached', 'An update to a new parent' );
+		$this->assert_updated( $this->run_ability( $this->update_input( 'unattached', array( 'attached_to' => array( 'id' => self::$post_ids['author_post'] ) ) ) ), 'unattached', 'An update to a new parent' );
 		$this->assertSame( self::$post_ids['author_post'], get_post( self::$post_ids['unattached'] )->post_parent, 'The new parent should be stored.' );
 	}
 
@@ -443,7 +443,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 
 	/**
 	 * Returns attributes, each sent alone, with the column that stores it, the value sent
-	 * and the value stored. For `author` and `content` the value is a fixture name, and the
+	 * and the value stored. For `author` and `attached_to` the value is a fixture name, and the
 	 * stored value is its ID.
 	 *
 	 * @return array<string, array{attribute: string, column: string, value: mixed, stored: string|null}> The cases.
@@ -456,7 +456,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 			'slug'        => array( 'slug', 'post_name', 'mdt-listener-slug', 'mdt-listener-slug' ),
 			'date'        => array( 'date', 'post_date', array( 'site' => '2020-01-02T03:04:05' ), '2020-01-02 03:04:05' ),
 			'author'      => array( 'author', 'post_author', 'editor', null ),
-			'content'     => array( 'content', 'post_parent', 'post', null ),
+			'attached_to' => array( 'attached_to', 'post_parent', 'post', null ),
 		);
 	}
 
@@ -469,7 +469,7 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 	 *
 	 * @param string      $attribute The attribute.
 	 * @param string      $column    The column that stores it.
-	 * @param mixed       $value     The value sent, or a fixture name for `author` and `content`.
+	 * @param mixed       $value     The value sent, or a fixture name for `author` and `attached_to`.
 	 * @param string|null $stored    The value stored, or null for the ID of the fixture.
 	 */
 	public function test_listener_after_the_save_runs_once_after_the_value_is_stored( string $attribute, string $column, $value, ?string $stored ): void {
@@ -477,8 +477,9 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 
 		if ( 'author' === $attribute ) {
 			$value = self::$user_ids[ $value ];
-		} elseif ( 'content' === $attribute ) {
-			$value = self::$post_ids[ $value ];
+		} elseif ( 'attached_to' === $attribute ) {
+			$stored = (string) self::$post_ids[ $value ];
+			$value  = array( 'id' => self::$post_ids[ $value ] );
 		}
 
 		$stored ??= (string) $value;
@@ -591,12 +592,12 @@ class Tests_Abilities_API_WpRegisterCoreMediaUpdateAbility extends WP_Abilities_
 		$input = $this->update_input(
 			'unattached',
 			array(
-				'title'    => 'MDT twice',
-				'slug'     => 'mdt-twice',
-				'content'  => self::$post_ids['author_post'],
-				'alt_text' => 'MDT twice alt',
+				'title'       => 'MDT twice',
+				'slug'        => 'mdt-twice',
+				'attached_to' => array( 'id' => self::$post_ids['author_post'] ),
+				'alt_text'    => 'MDT twice alt',
 			),
-			array( 'title.raw', 'slug', 'content', 'alt_text' )
+			array( 'title.raw', 'slug', 'attached_to', 'alt_text' )
 		);
 
 		$first  = $this->run_ability( $input );

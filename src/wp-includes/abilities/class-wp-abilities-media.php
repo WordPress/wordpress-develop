@@ -345,7 +345,7 @@ final class WP_Abilities_Media {
 	}
 
 	/**
-	 * Checks the capabilities that the sent `author` and `content` need.
+	 * Checks the capabilities that the sent `author` and `attached_to` need.
 	 *
 	 * - Another author than the current user needs the capability to edit the posts of others.
 	 * - A content item to attach to needs the capability to edit that item.
@@ -367,8 +367,8 @@ final class WP_Abilities_Media {
 		$data       = rest_sanitize_object( rest_sanitize_object( $input )['data'] ?? null );
 		$properties = $this->get_attribute_properties();
 		$stored     = array(
-			'author'  => $attachment ? (int) $attachment->post_author : null,
-			'content' => $attachment ? (int) $attachment->post_parent : null,
+			'author'      => $attachment ? (int) $attachment->post_author : null,
+			'attached_to' => $attachment ? (int) $attachment->post_parent : null,
 		);
 
 		foreach ( $stored as $attribute => $stored_id ) {
@@ -380,7 +380,8 @@ final class WP_Abilities_Media {
 				return false;
 			}
 
-			$id = rest_sanitize_value_from_schema( $data[ $attribute ], $properties[ $attribute ] );
+			$value = rest_sanitize_value_from_schema( $data[ $attribute ], $properties[ $attribute ] );
+			$id    = 'attached_to' === $attribute ? rest_sanitize_object( $value )['id'] : $value;
 			if ( $stored_id === $id ) {
 				continue;
 			}
@@ -945,8 +946,8 @@ final class WP_Abilities_Media {
 	 * reach the save, each mapped by name. The alt text is saved apart from the attachment
 	 * and is left out.
 	 *
-	 * The checks run in the order `author`, `content`, `date`, `slug`, and the first failure is
-	 * returned. The capabilities that `author` and `content` need are checked by the permission
+	 * The checks run in the order `author`, `attached_to`, `date`, `slug`, and the first failure is
+	 * returned. The capabilities that `author` and `attached_to` need are checked by the permission
 	 * callbacks, see {@see self::can_set_attributes()}.
 	 *
 	 * @since 7.3.0
@@ -972,12 +973,12 @@ final class WP_Abilities_Media {
 			}
 		}
 
-		if ( array_key_exists( 'content', $data ) ) {
-			$parent_id = $data['content'];
+		if ( array_key_exists( 'attached_to', $data ) ) {
+			$parent_id = rest_sanitize_object( $data['attached_to'] )['id'] ?? null;
 
 			// 0 leaves the attachment unattached, or detaches it.
 			if ( ! is_int( $parent_id ) || ( 0 !== $parent_id && in_array( get_post_type( $parent_id ), array( 'revision', 'attachment' ), true ) ) ) {
-				return $this->invalid_param_error( 'media_invalid_attribute', 'data[content]', __( 'Invalid parent type.' ) );
+				return $this->invalid_param_error( 'media_invalid_attribute', 'data[attached_to][id]', __( 'Invalid parent type.' ) );
 			}
 
 			// The stored parent sent again changes nothing, also when that post no longer exists.
@@ -2120,10 +2121,18 @@ final class WP_Abilities_Media {
 				'minimum'     => 1,
 				'description' => __( 'The user ID of the author. Another user than the current one requires the capability to edit the posts of others.' ),
 			),
-			'content'     => array(
-				'type'        => 'integer',
-				'minimum'     => 0,
-				'description' => __( 'The ID of the content item to attach the attachment to, or 0 to leave it unattached or detach it. Requires the capability to edit that item.' ),
+			'attached_to' => array(
+				'type'                 => 'object',
+				'additionalProperties' => false,
+				'required'             => array( 'id' ),
+				'properties'           => array(
+					'id' => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'description' => __( 'The ID of the content item, as `attached_to.id` is returned. Use 0 to leave the attachment unattached or to detach it.' ),
+					),
+				),
+				'description'          => __( 'The content item to attach the attachment to, given as the `id` the `attached_to` field returns. Requires the capability to edit that item.' ),
 			),
 		);
 	}
