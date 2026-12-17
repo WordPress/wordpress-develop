@@ -481,6 +481,55 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertStringContainsString( '<' . $prev_link . '>; rel="prev"', $headers['Link'] );
 	}
 
+	/**
+	 * @ticket 66994
+	 *
+	 * @dataProvider data_get_items_page_too_large_for_an_integer_offset
+	 *
+	 * @param int|string $page Page number.
+	 */
+	public function test_get_items_page_too_large_for_an_integer_offset( $page ) {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', 1 );
+		$first_page = rest_get_server()->dispatch( $request )->get_headers();
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', $page );
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data(), 'A page beyond the last one should have no users.' );
+		$this->assertSame( $first_page['X-WP-Total'], $headers['X-WP-Total'] );
+		$this->assertSame( $first_page['X-WP-TotalPages'], $headers['X-WP-TotalPages'] );
+
+		$prev_link = add_query_arg(
+			array(
+				'per_page' => 2,
+				'page'     => $headers['X-WP-TotalPages'],
+			),
+			rest_url( 'wp/v2/users' )
+		);
+		$this->assertSame( '<' . $prev_link . '>; rel="prev"', $headers['Link'], 'The only link should be to the last page.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_get_items_page_too_large_for_an_integer_offset() {
+		return array(
+			'a page whose offset is just too large' => array( intdiv( PHP_INT_MAX, 2 ) + 2 ),
+			'the largest page number'               => array( PHP_INT_MAX ),
+			'a longer numeric string'               => array( '99999999999999999999999' ),
+		);
+	}
+
 	public function test_get_items_orderby_name() {
 		wp_set_current_user( self::$user );
 
