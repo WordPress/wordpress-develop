@@ -11,10 +11,15 @@ Details = Attachment.extend(/** @lends wp.media.view.Attachment.Details.prototyp
 	template:  wp.template('attachment-details'),
 
 	/*
-	 * Reset all the attributes inherited from Attachment including role=checkbox,
-	 * tabindex, etc., as they are inappropriate for this view. See #47458 and [30483] / #30390.
+	 * Reset the attributes inherited from Attachment, such as role=checkbox and tabindex,
+	 * as they are inappropriate for this view, but keep data-id to identify the attachment.
+	 * See #47458, #48236, and [30483] / #30390.
 	 */
-	attributes: {},
+	attributes: function() {
+		return {
+			'data-id': this.model.get( 'id' )
+		};
+	},
 
 	events: {
 		'change [data-setting]':          'updateSetting',
