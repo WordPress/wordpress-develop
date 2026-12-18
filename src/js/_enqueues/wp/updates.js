@@ -389,11 +389,7 @@
 			$dashboardNavMenuUpdateCount.remove();
 		}
 
-		/*
-		 * Keep the menu item's hidden count description in sync. The visible
-		 * count bubble is aria-hidden, so this description is what assistive
-		 * technologies announce via aria-describedby.
-		 */
+		// The bubble is aria-hidden, so assistive technologies announce this description instead.
 		if ( settings.totals.counts.total > 0 ) {
 			$( '#wp-menu-updates-count-description' ).text(
 				sprintf(

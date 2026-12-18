@@ -321,7 +321,7 @@ class Tests_Admin_WpMenuOutput extends WP_UnitTestCase {
 	public function test_count_description_is_independent_of_title_html_shape(): void {
 		$menu = array(
 			array(
-				// Title markup that would not match a fixed id-then-class regex.
+				// A plugin-style counter with its own id and attributes.
 				'Plugins <span class="plugin-count" data-count="2" id="custom-bubble">2</span>',
 				'read',
 				'plugins.php',

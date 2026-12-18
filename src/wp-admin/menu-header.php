@@ -171,16 +171,7 @@ function _wp_menu_output( $menu, $submenu, $submenu_as_parent = true ) {
 
 		$title = wptexturize( $item[0] );
 
-		/*
-		 * When a menu item carries a hidden count description (e.g. pending
-		 * updates or comments awaiting moderation), associate it with the link
-		 * via aria-describedby and render it inside the link. This keeps the
-		 * count out of the link's accessible name so voice control users can
-		 * operate it by its visible label, while the count is still announced by
-		 * assistive technologies. The id and markup are supplied explicitly by
-		 * the menu item's 'count_description' entry rather than parsed from the
-		 * title, so the association does not depend on the title's HTML shape.
-		 */
+		// The count is announced as a description, so the accessible name matches the visible label.
 		$describedby       = '';
 		$count_description = '';
 		if ( ! empty( $item['count_description']['id'] ) ) {
@@ -241,11 +232,6 @@ function _wp_menu_output( $menu, $submenu, $submenu_as_parent = true ) {
 		if ( ! empty( $submenu_items ) ) {
 			echo "\n\t<ul class='wp-submenu wp-submenu-wrap'>";
 
-			/*
-			 * The submenu head repeats the top-level title. The count description
-			 * is no longer part of the title itself (it is rendered from the item's
-			 * 'count_description' entry), so its id is not duplicated here.
-			 */
 			echo "<li class='wp-submenu-head' aria-hidden='true'>{$item[0]}</li>";
 
 			$first = true;
