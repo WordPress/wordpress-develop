@@ -1122,12 +1122,20 @@ class WP_Posts_List_Table extends WP_List_Table {
 	 * (which includes row action links, post states, and possibly an excerpt).
 	 *
 	 * @since 7.1.0
+	 * @since 7.3.0 Untitled posts include the trimmed excerpt, as in the visible title.
 	 *
 	 * @param WP_Post $item The current post object.
-	 * @return string The post title, or 'no title' if no title.
+	 * @return string The post title, or '(no title)' and a trimmed excerpt if no title.
 	 */
 	protected function get_primary_column_aria_label( $item ) {
-		return ! empty( $item->post_title ) ? $item->post_title : __( 'no title' );
+		if ( ! empty( $item->post_title ) ) {
+			return $item->post_title;
+		}
+
+		$label            = __( '(no title)' );
+		$no_title_excerpt = $this->get_no_title_excerpt( $item );
+
+		return '' !== $no_title_excerpt ? $label . ' ' . $no_title_excerpt : $label;
 	}
 
 	/**
@@ -1553,6 +1561,7 @@ class WP_Posts_List_Table extends WP_List_Table {
 	 *
 	 * @since 4.3.0
 	 * @since 5.9.0 Renamed `$post` to `$item` to match parent class for PHP 8 named parameter support.
+	 * @since 7.3.0 Row action labels for untitled posts include the trimmed excerpt.
 	 *
 	 * @param WP_Post $item        Post being acted upon.
 	 * @param string  $column_name Current column name.
@@ -1572,6 +1581,12 @@ class WP_Posts_List_Table extends WP_List_Table {
 		$can_edit_post    = current_user_can( 'edit_post', $post->ID );
 		$actions          = array();
 		$title            = _draft_or_post_title();
+
+		// If the post has no title, add part of the excerpt so the labels are unique.
+		$no_title_excerpt = $this->get_no_title_excerpt( $post );
+		if ( '' !== $no_title_excerpt ) {
+			$title .= ' ' . $no_title_excerpt;
+		}
 
 		if ( $can_edit_post && 'trash' !== $post->post_status ) {
 			$actions['edit'] = sprintf(
