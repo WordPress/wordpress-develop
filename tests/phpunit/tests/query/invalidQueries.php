@@ -175,4 +175,136 @@ class Tests_Query_InvalidQueries extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $query->query_vars['page'] );
 	}
+
+	/**
+	 * Ensure a post name that is sanitized to an empty string does not match
+	 * posts with an empty post_name, such as drafts.
+	 *
+	 * @ticket 38709
+	 * @covers WP_Query::get_posts
+	 *
+	 * @dataProvider data_names_sanitized_to_empty_string
+	 *
+	 * @param string $name Post name that is sanitized to an empty string.
+	 */
+	public function test_name_sanitized_to_empty_string_should_not_match_posts( $name ) {
+		global $wpdb;
+
+		self::factory()->post->create(
+			array(
+				'post_name'   => '',
+				'post_status' => 'draft',
+			)
+		);
+
+		$query = new WP_Query( array( 'name' => $name ) );
+
+		$this->assertCount( 0, $query->posts, 'No posts should be found.' );
+		$this->assertStringNotContainsString( "{$wpdb->posts}.post_name = ''", self::$last_posts_request, 'The query should not look for an empty post_name.' );
+		$this->assertStringContainsString( '1=0', self::$last_posts_request, 'The query should contain a condition that is always false.' );
+	}
+
+	/**
+	 * Ensure an attachment name that is sanitized to an empty string does not match
+	 * attachments with an empty post_name.
+	 *
+	 * @ticket 38709
+	 * @covers WP_Query::get_posts
+	 *
+	 * @dataProvider data_names_sanitized_to_empty_string
+	 *
+	 * @param string $name Attachment name that is sanitized to an empty string.
+	 */
+	public function test_attachment_sanitized_to_empty_string_should_not_match_attachments( $name ) {
+		global $wpdb;
+
+		$attachment_id = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'image.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+
+		// Attachments always get a slug on insert, so remove it directly.
+		$wpdb->update( $wpdb->posts, array( 'post_name' => '' ), array( 'ID' => $attachment_id ) );
+		clean_post_cache( $attachment_id );
+
+		$query = new WP_Query( array( 'attachment' => $name ) );
+
+		$this->assertCount( 0, $query->posts, 'No attachments should be found.' );
+		$this->assertStringNotContainsString( "{$wpdb->posts}.post_name = ''", self::$last_posts_request, 'The query should not look for an empty post_name.' );
+		$this->assertStringContainsString( '1=0', self::$last_posts_request, 'The query should contain a condition that is always false.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_names_sanitized_to_empty_string() {
+		return array(
+			'opening square bracket' => array( '[' ),
+			'closing square bracket' => array( ']' ),
+			'asterisk'               => array( '*' ),
+			'plus sign'              => array( '+' ),
+			'hyphen'                 => array( '-' ),
+			'closing parenthesis'    => array( ')' ),
+		);
+	}
+
+	/**
+	 * Ensure a request for a post name that is sanitized to an empty string
+	 * returns a 404 instead of a draft preview for a user who can edit the draft.
+	 *
+	 * @ticket 38709
+	 * @covers WP_Query::get_posts
+	 */
+	public function test_request_with_name_sanitized_to_empty_string_should_be_404() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		self::factory()->post->create(
+			array(
+				'post_name'   => '',
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->go_to( home_url( '?name=%5B' ) );
+
+		$this->assertQueryTrue( 'is_404' );
+	}
+
+	/**
+	 * Ensure a valid post name still matches the post.
+	 *
+	 * @ticket 38709
+	 * @covers WP_Query::get_posts
+	 */
+	public function test_valid_name_should_match_post() {
+		$post_id = self::factory()->post->create( array( 'post_name' => 'valid-name' ) );
+
+		$query = new WP_Query( array( 'name' => 'valid-name' ) );
+
+		$this->assertSame( array( $post_id ), wp_list_pluck( $query->posts, 'ID' ) );
+	}
+
+	/**
+	 * Ensure a valid attachment name still matches the attachment.
+	 *
+	 * @ticket 38709
+	 * @covers WP_Query::get_posts
+	 */
+	public function test_valid_attachment_name_should_match_attachment() {
+		$attachment_id = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'image.jpg',
+				'post_mime_type' => 'image/jpeg',
+				'post_name'      => 'valid-attachment',
+			)
+		);
+
+		$query = new WP_Query( array( 'attachment' => 'valid-attachment' ) );
+
+		$this->assertSame( array( $attachment_id ), wp_list_pluck( $query->posts, 'ID' ) );
+	}
 }

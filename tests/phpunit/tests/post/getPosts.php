@@ -219,33 +219,6 @@ class Tests_Post_GetPosts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Verifies that a record with an empty post_name (normally with statuses 'draft' or 'auto-draft')
-	 * and a specified date is not found when searching for a record with a name
-	 * that becomes an empty string after sanitization, using the same date.
-	 *
-	 * @ticket 38709
-	 */
-	public function test_no_posts_with_empty_name_after_sanitization_to_empty_string(): void {
-		self::factory()->post->create(
-			array(
-				'post_name'   => '',
-				'post_status' => 'draft',
-				'post_date'   => '2026-10-05 16:30:00',
-			)
-		);
-
-		$args = array(
-			'name'     => '[',
-			'year'     => 2026,
-			'monthnum' => 10,
-			'day'      => 5,
-		);
-
-		$q = new WP_Query( $args );
-		$this->assertEmpty( $q->query( $args ) );
-	}
-
-	/**
 	 * @ticket 7326
 	 */
 	public function test_should_suppress_posts_where_filter_by_default() {
