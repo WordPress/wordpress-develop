@@ -27,6 +27,7 @@
  *     slug: string,
  *     plugin: string,
  *     new_version: string,
+ *     package?: string|false|null,
  *     current_version?: string|false,
  *     requires_php?: string|false|null,
  *     autoupdate?: bool,
@@ -35,6 +36,7 @@
  * @phpstan-type Theme_Update_Offer object{
  *     theme: string,
  *     new_version: string,
+ *     package?: string|false|null,
  *     current_version?: string|false,
  *     requires_php?: string|false|null,
  *     autoupdate?: bool,
@@ -42,6 +44,8 @@
  * }&stdClass
  * @phpstan-type Translation_Update_Offer object{
  *     language: string,
+ *     type?: string,
+ *     package?: string|false|null,
  *     autoupdate?: bool,
  *     disable_autoupdate?: bool,
  * }&stdClass
@@ -502,6 +506,31 @@ class WP_Automatic_Updater {
 			return false;
 		}
 
+		return $this->perform_update( $type, $item, $skin, $upgrader, $context );
+	}
+
+	/**
+	 * Performs an update for an item that has already passed should_update().
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string                  $type     The type of update: 'core', 'theme', 'plugin', or 'translation'.
+	 * @param object                  $item     The update offer.
+	 * @param Automatic_Upgrader_Skin $skin     Per-item upgrader skin instance.
+	 * @param WP_Upgrader             $upgrader Per-item upgrader instance.
+	 * @param string                  $context  Filesystem context path.
+	 * @return WP_Error|bool|string|array|null The upgrade result. See {@see WP_Automatic_Updater::update()}.
+	 *
+	 * @phpstan-param 'core'|'theme'|'plugin'|'translation' $type
+	 * @phpstan-param (Core_Update_Offer|Plugin_Update_Offer|Theme_Update_Offer|Translation_Update_Offer) $item
+	 * @phpstan-param Core_Upgrader|Plugin_Upgrader|Theme_Upgrader|Language_Pack_Upgrader $upgrader
+	 * @phpstan-return (
+	 *     $type is 'core' ? string|false|WP_Error : (
+	 *         $type is 'translation' ? array<mixed>|bool|WP_Error|null : bool|WP_Error|null
+	 *     )
+	 * )
+	 */
+	private function perform_update( $type, $item, Automatic_Upgrader_Skin $skin, WP_Upgrader $upgrader, $context ) {
 		/**
 		 * Fires immediately prior to an auto-update.
 		 *
@@ -764,9 +793,222 @@ class WP_Automatic_Updater {
 	}
 
 	/**
+	 * Updates a batch of items of the same type, prefetching remote packages
+	 * concurrently when two or more eligible items have HTTP(S) package URLs.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string     $type               The type of update: 'plugin', 'theme', or 'translation'.
+	 * @param object[]   $items              The update offers to process.
+	 * @param array|null $transient_response Optional. The `response` map from the `update_plugins`
+	 *                                       or `update_themes` site transient. Default null.
+	 *
+	 * @phpstan-param 'plugin'|'theme'|'translation' $type
+	 * @phpstan-param array<array-key, Plugin_Update_Offer|Theme_Update_Offer|Translation_Update_Offer> $items
+	 * @phpstan-param array<array-key, mixed>|null $transient_response
+	 */
+	private function update_batch( string $type, array $items, ?array $transient_response = null ): void {
+		$remote_count = 0;
+		foreach ( $items as $item ) {
+			if ( isset( $item->package ) && is_string( $item->package ) && preg_match( '!^https?://!i', $item->package ) ) {
+				++$remote_count;
+			}
+		}
+
+		/*
+		 * Fall back to the standard per-item loop when fewer than two packages are
+		 * remote, or when a subclass overrides update() and may bypass perform_update().
+		 */
+		if (
+			$remote_count < 2 ||
+			self::class !== ( new ReflectionMethod( $this, 'update' ) )->getDeclaringClass()->getName()
+		) {
+			foreach ( $items as $item ) {
+				$this->update( $type, $item );
+			}
+			return;
+		}
+
+		$eligible = array();
+		$batch    = array();
+
+		foreach ( $items as $key => $item ) {
+			$skin = new Automatic_Upgrader_Skin();
+
+			if ( 'plugin' === $type ) {
+				/** @phpstan-var Plugin_Update_Offer $item */
+				$upgrader = new Plugin_Upgrader( $skin );
+				$context  = WP_PLUGIN_DIR;
+			} elseif ( 'theme' === $type ) {
+				/** @phpstan-var Theme_Update_Offer $item */
+				$upgrader = new Theme_Upgrader( $skin );
+				$context  = get_theme_root( $item->theme );
+			} else {
+				/** @phpstan-var Translation_Update_Offer $item */
+				$upgrader = new Language_Pack_Upgrader( $skin );
+				$context  = WP_CONTENT_DIR;
+			}
+
+			// Evaluate should_update() once up front so ineligible items are never downloaded.
+			if ( ! $this->should_update( $type, $item, $context ) ) {
+				continue;
+			}
+
+			$eligible[ $key ] = array(
+				'item'     => $item,
+				'skin'     => $skin,
+				'upgrader' => $upgrader,
+				'context'  => $context,
+			);
+
+			$options = $this->build_prefetch_options( $type, $item, $context, $transient_response );
+			if ( null !== $options ) {
+				$batch[ $key ] = array(
+					'upgrader' => $upgrader,
+					'options'  => $options,
+				);
+			}
+		}
+
+		if ( empty( $eligible ) ) {
+			return;
+		}
+
+		WP_Upgrader::prefetch_packages_for_upgraders(
+			$batch,
+			static function ( $key ) use ( $type, $eligible ): void {
+				$entry    = $eligible[ $key ];
+				$upgrader = $entry['upgrader'];
+				$upgrader->init();
+				$upgrader->upgrade_strings();
+
+				if ( 'translation' === $type ) {
+					$upgrader->update_count         = 1;
+					$upgrader->update_current       = 1;
+					$entry['skin']->language_update = $entry['item']; // @phpstan-ignore property.notFound (Matches the dynamic property populated by Language_Pack_Upgrader::bulk_upgrade().)
+				}
+			}
+		);
+
+		try {
+			foreach ( $eligible as $entry ) {
+				$this->perform_update( $type, $entry['item'], $entry['skin'], $entry['upgrader'], $entry['context'] );
+			}
+		} finally {
+			foreach ( $batch as $entry ) {
+				$entry['upgrader']->cleanup_prefetched_packages();
+			}
+		}
+	}
+
+	/**
+	 * Builds the exact unfiltered options array that the item's upgrader passes to
+	 * WP_Upgrader::run(), including key order for strict matching.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string     $type               The type of update: 'plugin', 'theme', or 'translation'.
+	 * @param object     $item               The update offer.
+	 * @param string     $context            Filesystem context path for the item.
+	 * @param array|null $transient_response The `response` map from the update transient, if applicable.
+	 * @return array|null The options array, or null if the item cannot be prefetched.
+	 *
+	 * @phpstan-param 'plugin'|'theme'|'translation' $type
+	 * @phpstan-param Plugin_Update_Offer|Theme_Update_Offer|Translation_Update_Offer $item
+	 * @phpstan-param array<array-key, mixed>|null $transient_response
+	 * @phpstan-return array<string, mixed>|null
+	 */
+	private function build_prefetch_options( string $type, object $item, string $context, ?array $transient_response ): ?array {
+		if ( 'plugin' === $type ) {
+			/** @phpstan-var Plugin_Update_Offer $item */
+			if ( ! isset( $transient_response[ $item->plugin ] ) || ! is_object( $transient_response[ $item->plugin ] ) ) {
+				return null;
+			}
+
+			$upgrade_data = $transient_response[ $item->plugin ];
+			if ( ! isset( $upgrade_data->package ) ) {
+				return null;
+			}
+
+			return array(
+				'package'           => $upgrade_data->package,
+				'destination'       => WP_PLUGIN_DIR,
+				'clear_destination' => true,
+				'clear_working'     => true,
+				'hook_extra'        => array(
+					'plugin'      => $item->plugin,
+					'type'        => 'plugin',
+					'action'      => 'update',
+					'temp_backup' => array(
+						'slug' => dirname( $item->plugin ),
+						'src'  => WP_PLUGIN_DIR,
+						'dir'  => 'plugins',
+					),
+				),
+			);
+		}
+
+		if ( 'theme' === $type ) {
+			/** @phpstan-var Theme_Update_Offer $item */
+			if ( ! isset( $transient_response[ $item->theme ] ) || ! is_array( $transient_response[ $item->theme ] ) ) {
+				return null;
+			}
+
+			$upgrade_data = $transient_response[ $item->theme ];
+			if ( ! isset( $upgrade_data['package'] ) ) {
+				return null;
+			}
+
+			return array(
+				'package'           => $upgrade_data['package'],
+				'destination'       => $context,
+				'clear_destination' => true,
+				'clear_working'     => true,
+				'hook_extra'        => array(
+					'theme'       => $item->theme,
+					'type'        => 'theme',
+					'action'      => 'update',
+					'temp_backup' => array(
+						'slug' => $item->theme,
+						'src'  => $context,
+						'dir'  => 'themes',
+					),
+				),
+			);
+		}
+
+		/** @phpstan-var Translation_Update_Offer $item */
+		if ( ! isset( $item->package, $item->type ) ) {
+			return null;
+		}
+
+		$destination = WP_LANG_DIR;
+		if ( 'plugin' === $item->type ) {
+			$destination .= '/plugins';
+		} elseif ( 'theme' === $item->type ) {
+			$destination .= '/themes';
+		}
+
+		return array(
+			'package'                     => $item->package,
+			'destination'                 => $destination,
+			'clear_destination'           => true,
+			'abort_if_destination_exists' => false,
+			'clear_working'               => true,
+			'is_multi'                    => true,
+			'hook_extra'                  => array(
+				'language_update_type' => $item->type,
+				'language_update'      => $item,
+			),
+		);
+	}
+
+	/**
 	 * Kicks off the background update process, looping through all pending updates.
 	 *
 	 * @since 3.7.0
+	 * @since 7.3.0 Remote packages are downloaded concurrently when updating multiple
+	 *              plugins, themes, or translations.
 	 */
 	public function run() {
 		if ( $this->is_disabled() ) {
@@ -801,9 +1043,7 @@ class WP_Automatic_Updater {
 				error_log( '  Automatic plugin updates starting...' );
 			}
 
-			foreach ( $plugin_updates->response as $plugin ) {
-				$this->update( 'plugin', $plugin );
-			}
+			$this->update_batch( 'plugin', $plugin_updates->response, $plugin_updates->response );
 
 			// Force refresh of plugin update information.
 			wp_clean_plugins_cache();
@@ -821,9 +1061,11 @@ class WP_Automatic_Updater {
 				error_log( '  Automatic theme updates starting...' );
 			}
 
+			$themes = array();
 			foreach ( $theme_updates->response as $theme ) {
-				$this->update( 'theme', (object) $theme );
+				$themes[] = (object) $theme;
 			}
+			$this->update_batch( 'theme', $themes, $theme_updates->response );
 			// Force refresh of theme update information.
 			wp_clean_themes_cache();
 
@@ -867,9 +1109,7 @@ class WP_Automatic_Updater {
 		// Finally, process any new translations.
 		$language_updates = wp_get_translation_updates();
 		if ( $language_updates ) {
-			foreach ( $language_updates as $update ) {
-				$this->update( 'translation', $update );
-			}
+			$this->update_batch( 'translation', $language_updates );
 
 			// Clear existing caches.
 			wp_clean_update_cache();
