@@ -6,61 +6,64 @@
 class Tests_Option_Registration extends WP_UnitTestCase {
 
 	/**
-	 * Settings exposed to abilities must be registered before init finishes.
+	 * Settings exposed to abilities must be registered on `wp_settings_api_init`, or on `init` or earlier.
 	 *
-	 * Later registrations must warn developers because abilities may already have
-	 * read the settings. Settings not exposed to abilities have no such restriction.
+	 * Later registrations must warn developers because abilities may already have read the
+	 * settings, or read them on other requests. Settings not exposed to abilities have no
+	 * such restriction.
 	 *
 	 * @ticket 64605
 	 * @covers ::register_setting
 	 * @dataProvider data_ability_setting_registration_timing
 	 *
-	 * @param string     $timing        Registration timing relative to init.
-	 * @param bool|array $exposure      The show_in_abilities argument.
-	 * @param bool       $expect_notice Whether an incorrect usage notice is expected.
+	 * @param bool       $init_fired     Whether `init` has fired.
+	 * @param string     $current_action The action running during the registration, or an empty string.
+	 * @param bool       $settings_ready Whether the Settings API has initialized.
+	 * @param bool|array $exposure       The show_in_abilities argument.
+	 * @param bool       $expect_notice  Whether an incorrect usage notice is expected.
 	 */
-	public function test_ability_setting_registration_timing( $timing, $exposure, $expect_notice ) {
+	public function test_ability_setting_registration_timing( $init_fired, $current_action, $settings_ready, $exposure, $expect_notice ) {
 		global $wp_actions, $wp_current_filter;
 
-		$actions_backup = $wp_actions;
-		$filter_backup  = $wp_current_filter;
 		if ( $expect_notice ) {
 			$this->setExpectedIncorrectUsage( 'register_setting' );
 		}
 
-		try {
-			if ( 'before' === $timing ) {
-				unset( $wp_actions['init'] );
-			} else {
-				$wp_actions['init'] = 1;
-			}
-			if ( 'during' === $timing ) {
-				$wp_current_filter[] = 'init';
-			}
-
-			register_setting( 'test_group', 'test_option', array( 'show_in_abilities' => $exposure ) );
-
-			// The notice must not prevent other code from using the setting.
-			$this->assertSame( $exposure, get_registered_settings()['test_option']['show_in_abilities'] );
-		} finally {
-			unregister_setting( 'test_group', 'test_option' );
-			$wp_actions        = $actions_backup;
-			$wp_current_filter = $filter_backup;
+		unset( $wp_actions['init'], $wp_actions['wp_settings_api_init'] );
+		if ( $init_fired ) {
+			$wp_actions['init'] = 1;
 		}
+		if ( $settings_ready ) {
+			$wp_actions['wp_settings_api_init'] = 1;
+		}
+		if ( $current_action ) {
+			$wp_current_filter[] = $current_action;
+		}
+
+		register_setting( 'test_group', 'test_option', array( 'show_in_abilities' => $exposure ) );
+
+		// The notice must not prevent other code from using the setting.
+		$this->assertSame( $exposure, get_registered_settings()['test_option']['show_in_abilities'] );
+
+		unregister_setting( 'test_group', 'test_option' );
 	}
 
 	/**
 	 * Provides registration times and exposure options covered by the notice.
 	 *
-	 * @return array Registration timing, exposure, and whether a notice is expected.
+	 * @return array[] Whether `init` fired, the running action, whether the Settings API initialized,
+	 *                 the exposure, and whether a notice is expected.
 	 */
 	public static function data_ability_setting_registration_timing() {
 		return array(
-			'before init'                   => array( 'before', true, false ),
-			'during init'                   => array( 'during', true, false ),
-			'after init'                    => array( 'after', true, true ),
-			'custom public name after init' => array( 'after', array( 'name' => 'public_name' ), true ),
-			'not exposed after init'        => array( 'after', false, false ),
+			'before init'                               => array( false, '', false, true, false ),
+			'during init'                               => array( true, 'init', false, true, false ),
+			'on wp_settings_api_init'                   => array( true, 'wp_settings_api_init', true, true, false ),
+			'after init, Settings API not initialized'  => array( true, 'admin_init', false, true, true ),
+			'after the Settings API initialized'        => array( true, 'rest_api_init', true, true, true ),
+			'during init, after the Settings API'       => array( true, 'init', true, true, true ),
+			'custom public name after the Settings API' => array( true, '', true, array( 'name' => 'public_name' ), true ),
+			'not exposed after the Settings API'        => array( true, 'rest_api_init', true, false, false ),
 		);
 	}
 

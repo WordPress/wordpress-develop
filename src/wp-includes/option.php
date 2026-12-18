@@ -2760,8 +2760,9 @@ function set_site_transient( $transient, $value, $expiration = 0 ) {
  * Registers default settings available in WordPress.
  *
  * Registers metadata for core settings used by the REST API and the Abilities API.
- * This runs on `init` so the metadata is available whichever API is used first.
- * It does not cover every WordPress setting or change which options admin forms can save.
+ * Runs on the {@see 'wp_settings_api_init'} action, so the metadata is available
+ * whichever API is used first. It does not cover every WordPress setting or change
+ * which options admin forms can save.
  *
  * @since 4.7.0
  * @since 6.0.1 The `show_on_front`, `page_on_front`, and `page_for_posts` options were added.
@@ -2769,7 +2770,8 @@ function set_site_transient( $transient, $value, $expiration = 0 ) {
  * @since 7.2.0 Added `show_in_abilities` support for the exposed settings.
  * @since 7.3.0 Defaults were added for the `date_format`, `time_format`, `start_of_week`, `show_on_front`,
  *              `default_ping_status`, and `default_comment_status` options.
- * @since 7.3.0 Registration runs on `init` without changing the admin allowed-options lists.
+ * @since 7.3.0 Registration runs on the {@see 'wp_settings_api_init'} action without changing
+ *              the admin allowed-options lists.
  *
  * @global array $new_allowed_options Additional options that admin settings forms may save.
  */
@@ -3056,12 +3058,68 @@ function register_initial_settings() {
 }
 
 /**
+ * Initializes the Settings API for the REST API and the Abilities API.
+ *
+ * Fires the {@see 'wp_settings_api_init'} action once per request, the first time either API
+ * needs the registered settings: on {@see 'rest_api_init'}, and before the settings abilities
+ * read them. It never runs before `init` has fired, so translations and the current user are
+ * available to the callbacks.
+ *
+ * @since 7.3.0
+ */
+function wp_settings_api_init(): void {
+	if ( did_action( 'wp_settings_api_init' ) ) {
+		return;
+	}
+
+	if ( ! did_action( 'init' ) ) {
+		_doing_it_wrong(
+			__FUNCTION__,
+			sprintf(
+				/* translators: %s: init action. */
+				__( 'The Settings API should not be initialized before the %s action has fired.' ),
+				'<code>init</code>'
+			),
+			'7.3.0'
+		);
+		return;
+	}
+
+	/**
+	 * Fires when the settings exposed to the REST API and the Abilities API are registered.
+	 *
+	 * Register settings with `show_in_rest` or `show_in_abilities` on this action, and attach
+	 * the filters that change their arguments, such as {@see 'register_setting_args'}, before
+	 * it fires or at an earlier priority. It fires once per request, after `init`, the first
+	 * time either API needs the registered settings, so settings are not registered on requests
+	 * that use neither API.
+	 *
+	 * Example:
+	 *
+	 *     add_action( 'wp_settings_api_init', function () {
+	 *         register_setting(
+	 *             'my_plugin',
+	 *             'my_plugin_mode',
+	 *             array(
+	 *                 'type'              => 'string',
+	 *                 'show_in_rest'      => true,
+	 *                 'show_in_abilities' => true,
+	 *             )
+	 *         );
+	 *     } );
+	 *
+	 * @since 7.3.0
+	 */
+	do_action( 'wp_settings_api_init' );
+}
+
+/**
  * Registers a setting and its data.
  *
- * Settings exposed through the Abilities API must be registered on `init` or earlier.
- * Attach filters that change setting arguments before registering the setting.
- * Abilities may read the settings as soon as `init` finishes, so later registrations
- * trigger an incorrect usage notice but still register the setting for other consumers.
+ * Settings exposed through the Abilities API must be registered on the
+ * {@see 'wp_settings_api_init'} action, or on `init` or earlier. Abilities read the
+ * settings when that action fires, so later registrations trigger an incorrect usage
+ * notice but still register the setting for other consumers.
  *
  * @since 2.7.0
  * @since 3.0.0 The `misc` option group was deprecated.
@@ -3106,7 +3164,8 @@ function register_initial_settings() {
  *                                            A setting whose schema sets 'readonly' to true can be read but
  *                                            not updated. Only 'readonly' at the top level of the schema
  *                                            counts, not inside the properties of an object setting.
- *                                            Register the setting on `init` or earlier.
+ *                                            Register the setting on the {@see 'wp_settings_api_init'}
+ *                                            action, or on `init` or earlier.
  *     @type mixed         $default           Default value when calling `get_option()`.
  * }
  */
@@ -3150,13 +3209,23 @@ function register_setting( $option_group, $option_name, $args = array() ) {
 
 	$args = wp_parse_args( $args, $defaults );
 
-	if ( ! empty( $args['show_in_abilities'] ) && did_action( 'init' ) && ! doing_action( 'init' ) ) {
+	/*
+	 * Abilities read the settings when the Settings API initializes, after `init`. A setting
+	 * registered later, or after `init` on a request that had not initialized the Settings API
+	 * yet, is exposed on some requests and not on others.
+	 */
+	if (
+		! empty( $args['show_in_abilities'] )
+		&& ! doing_action( 'wp_settings_api_init' )
+		&& ( did_action( 'wp_settings_api_init' ) || ( did_action( 'init' ) && ! doing_action( 'init' ) ) )
+	) {
 		_doing_it_wrong(
 			__FUNCTION__,
 			sprintf(
-				/* translators: %s: Setting name. */
-				__( 'The setting "%s" is exposed to abilities and must be registered on the init action or earlier.' ),
-				$option_name
+				/* translators: 1: Setting name, 2: wp_settings_api_init action. */
+				__( 'The setting "%1$s" is exposed to abilities and must be registered on the %2$s action.' ),
+				$option_name,
+				'<code>wp_settings_api_init</code>'
 			),
 			'7.3.0'
 		);
