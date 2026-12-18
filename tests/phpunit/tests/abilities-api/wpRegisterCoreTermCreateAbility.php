@@ -587,6 +587,59 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	}
 
 	/**
+	 * Returns names that another term under the same parent uses, sent with a slug.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string, 3: bool}> The cases.
+	 */
+	public static function data_names_in_use_sent_with_a_slug(): array {
+		return array(
+			'tag with an unused slug'             => array( 'post_tag', 'alpha', 'alpha-two', true ),
+			'category with an unused slug'        => array( 'category', 'News', 'news-two', true ),
+			'tag with the slug of another tag'    => array( 'post_tag', 'alpha', 'beta', false ),
+			'category with the slug of a sibling' => array( 'category', 'News', 'empty', false ),
+		);
+	}
+
+	/**
+	 * A name that another term under the same parent uses is only accepted with a slug that no other term has.
+	 *
+	 * @ticket 66743
+	 * @dataProvider data_names_in_use_sent_with_a_slug
+	 *
+	 * @param string $taxonomy The taxonomy.
+	 * @param string $name     The name in use.
+	 * @param string $slug     The slug.
+	 * @param bool   $accepted Whether the term is created.
+	 */
+	public function test_name_in_use_is_only_accepted_with_a_slug_no_other_term_has( string $taxonomy, string $name, string $slug, bool $accepted ): void {
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$input = $this->create_input(
+			$taxonomy,
+			array(
+				'name' => $name,
+				'slug' => $slug,
+			),
+			array( 'name', 'slug' )
+		);
+
+		if ( ! $accepted ) {
+			$result = $this->run_rejected( $input, 'Taken slug' );
+
+			$this->assertWPError( $result, 'The term should not be created.' );
+			$this->assertSame( 'term_exists', $result->get_error_code(), 'The error should say that the term exists.' );
+			return;
+		}
+
+		$result = $this->run_ability( $input );
+
+		$this->assertIsArray( $result, 'The term should be created.' );
+		$this->assertSame( $name, $result['name'], 'The name should be stored.' );
+		$this->assertSame( $slug, $result['slug'], 'The slug should be stored.' );
+	}
+
+	/**
 	 * A slug that is taken is made unique.
 	 *
 	 * @ticket 66743

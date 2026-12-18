@@ -139,7 +139,7 @@ final class WP_Abilities_Terms {
 				'label'               => __( 'Create Term' ),
 				'description'         => sprintf(
 					/* translators: %s: Comma-separated list of taxonomies. */
-					__( 'Creates a term in one of these taxonomies and returns it: %s. Requires an authenticated user who can create terms in that taxonomy.' ),
+					__( 'Creates a term in one of these taxonomies and returns it: %s. A name that another term under the same parent already uses is only accepted with a `slug` that no other term has. Requires an authenticated user who can create terms in that taxonomy.' ),
 					'`' . implode( '`, `', $taxonomies ) . '`'
 				),
 				'category'            => self::CATEGORY,
