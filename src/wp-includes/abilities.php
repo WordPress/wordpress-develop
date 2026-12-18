@@ -344,9 +344,10 @@ function wp_register_core_abilities(): void {
 	/*
 	 * Builds the Site Health summary from the cached test results only. The cache holds
 	 * the identifier, status, and check time of each test, but no translated text, so
-	 * the labels come from the registered tests in the current locale.
+	 * the labels come from the registered tests in the current locale. Only the requested
+	 * sub-fields are returned, and the registered tests are read only for `issues`.
 	 */
-	$get_site_health_summary = static function () use ( $site_health_max_issues ): array {
+	$get_site_health_summary = static function ( array $requested_fields ) use ( $site_health_max_issues ): array {
 		if ( ! class_exists( 'WP_Site_Health' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/class-wp-site-health.php';
 		}
@@ -394,6 +395,18 @@ function wp_register_core_abilities(): void {
 
 		$truncated = count( $issues ) > $site_health_max_issues;
 		$issues    = array_slice( $issues, 0, $site_health_max_issues, true );
+		if ( ! rest_is_field_included( 'site_health.issues', $requested_fields ) ) {
+			$issues = array();
+		}
+
+		$format_check_time = static function ( int $timestamp ): array {
+			$date = $timestamp > 0 ? date_create_immutable( '@' . $timestamp ) : false;
+
+			return array(
+				'site' => WP_Abilities_Utils::format_site_date( $date ),
+				'gmt'  => WP_Abilities_Utils::format_gmt_date( $date ),
+			);
+		};
 
 		/*
 		 * Listing the registered tests does not run them. The cached identifier is the `test`
@@ -424,16 +437,48 @@ function wp_register_core_abilities(): void {
 				'test'         => $test,
 				'label'        => $labels[ $test ] ?? $test,
 				'severity'     => $result['status'],
-				'last_checked' => gmdate( 'c', $result['timestamp'] ),
+				'last_checked' => $format_check_time( $result['timestamp'] ),
 			);
 		}
 
-		return array(
+		$summary = array(
 			'status'       => $status,
 			'counts'       => $counts,
 			'issues'       => $issue_list,
 			'truncated'    => $truncated,
-			'last_checked' => $detail['timestamp'] > 0 ? gmdate( 'c', $detail['timestamp'] ) : null,
+			'last_checked' => $format_check_time( $detail['timestamp'] ),
+		);
+
+		// A path such as `site_health.status` returns only that sub-field.
+		return array_filter(
+			$summary,
+			static function ( string $key ) use ( $requested_fields ): bool {
+				return rest_is_field_included( "site_health.{$key}", $requested_fields );
+			},
+			ARRAY_FILTER_USE_KEY
+		);
+	};
+
+	// The schema of a check time, in the site's timezone and in GMT like other dates in ability output.
+	$get_check_time_schema = static function ( string $description ): array {
+		return array(
+			'type'                 => 'object',
+			'title'                => __( 'Last Checked' ),
+			'description'          => $description,
+			'properties'           => array(
+				'site' => array(
+					'type'        => array( 'string', 'null' ),
+					'format'      => 'date-time',
+					'description' => __( 'The time in ISO 8601 format using the site\'s timezone. Null when no time is cached.' ),
+				),
+				'gmt'  => array(
+					'type'        => array( 'string', 'null' ),
+					'format'      => 'date-time',
+					'description' => __( 'The time in ISO 8601 format as GMT. Null when no time is cached.' ),
+				),
+			),
+			'required'             => array( 'site', 'gmt' ),
+			'additionalProperties' => false,
 		);
 	};
 
@@ -525,12 +570,7 @@ function wp_register_core_abilities(): void {
 								'description' => __( 'The status of the test result.' ),
 								'enum'        => array( 'recommended', 'critical' ),
 							),
-							'last_checked' => array(
-								'type'        => 'string',
-								'format'      => 'date-time',
-								'title'       => __( 'Last Checked' ),
-								'description' => __( 'When the test last ran, in ISO 8601 format as GMT.' ),
-							),
+							'last_checked' => $get_check_time_schema( __( 'When the test last ran.' ) ),
 						),
 						'required'             => array( 'test', 'label', 'severity', 'last_checked' ),
 						'additionalProperties' => false,
@@ -541,14 +581,8 @@ function wp_register_core_abilities(): void {
 					'title'       => __( 'Truncated' ),
 					'description' => __( 'Whether more issues are cached than the issues list shows.' ),
 				),
-				'last_checked' => array(
-					'type'        => array( 'string', 'null' ),
-					'format'      => 'date-time',
-					'title'       => __( 'Last Checked' ),
-					'description' => __( 'When test results were last saved to the cache, in ISO 8601 format as GMT. Null when no test results are cached.' ),
-				),
+				'last_checked' => $get_check_time_schema( __( 'When test results were last saved to the cache. Both times are null when no test results are cached.' ) ),
 			),
-			'required'             => array( 'status', 'counts', 'issues', 'truncated', 'last_checked' ),
 			'additionalProperties' => false,
 		),
 	);
@@ -567,9 +601,10 @@ function wp_register_core_abilities(): void {
 						'type'        => 'array',
 						'items'       => array(
 							'type' => 'string',
-							'enum' => $environment_info_fields,
+							'enum' => WP_Abilities_Utils::get_field_paths( $environment_info_properties ),
 						),
-						'description' => __( 'Optional: Limit response to specific fields. If omitted, all fields are returned.' ),
+						'default'     => $environment_info_fields,
+						'description' => __( 'Optional: The fields to return. A field such as `site_health` returns all of its sub-fields, while a path such as `site_health.status` returns only that sub-field. If omitted or empty, all fields are returned.' ),
 					),
 				),
 				'additionalProperties' => false,
@@ -603,11 +638,17 @@ function wp_register_core_abilities(): void {
 				);
 
 				// Only build the Site Health summary when it is requested, since it reads the cache and the registered tests.
-				if ( in_array( 'site_health', $requested_fields, true ) ) {
-					$all['site_health'] = $get_site_health_summary();
+				if ( rest_is_field_included( 'site_health', $requested_fields ) ) {
+					$all['site_health'] = $get_site_health_summary( $requested_fields );
 				}
 
-				return array_intersect_key( $all, array_flip( $requested_fields ) );
+				return array_filter(
+					$all,
+					static function ( string $field ) use ( $requested_fields ): bool {
+						return rest_is_field_included( $field, $requested_fields );
+					},
+					ARRAY_FILTER_USE_KEY
+				);
 			},
 			'required_capabilities' => array( 'view_site_health_checks' ),
 			'meta'                  => array(
