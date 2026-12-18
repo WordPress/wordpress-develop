@@ -63,6 +63,28 @@ class Automatic_Upgrader_Skin extends WP_Upgrader_Skin {
 	}
 
 	/**
+	 * Stores an error message about the upgrade.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string|WP_Error $errors Errors.
+	 */
+	public function error( $errors ) {
+		/*
+		 * Prevent WP_Upgrader_Skin::error() from calling header(), which would
+		 * open an output buffer with no matching footer() call.
+		 */
+		$done_header       = $this->done_header;
+		$this->done_header = true;
+
+		try {
+			parent::error( $errors );
+		} finally {
+			$this->done_header = $done_header;
+		}
+	}
+
+	/**
 	 * Stores a message about the upgrade.
 	 *
 	 * @since 3.7.0
