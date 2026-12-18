@@ -3068,6 +3068,44 @@ class Tests_Comment extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that permanently deleting a note when Trash is disabled deletes its
+	 * replies and their reactions, rather than moving the replies up a level.
+	 *
+	 * @ticket 67110
+	 *
+	 * @covers ::wp_trash_comment
+	 */
+	public function test_wp_trash_comment_without_trash_deletes_note_replies() {
+		if ( EMPTY_TRASH_DAYS ) {
+			$this->markTestSkipped( 'Trash is enabled, so trashing does not delete.' );
+		}
+
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_type'     => 'note',
+				'comment_approved' => '1',
+			)
+		);
+
+		$reply_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_type'     => 'note',
+				'comment_parent'   => $note_id,
+				'comment_approved' => '1',
+			)
+		);
+
+		$reply_reaction = $this->create_reaction_on_note( $reply_id );
+
+		wp_trash_comment( $note_id );
+
+		$this->assertNull( get_comment( $reply_id ), 'The reply outlived its note.' );
+		$this->assertNull( get_comment( $reply_reaction ), "The reply's reaction outlived its note." );
+	}
+
+	/**
 	 * @ticket 61244
 	 *
 	 * @covers ::get_comment

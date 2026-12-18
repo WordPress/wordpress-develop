@@ -1723,6 +1723,7 @@ function wp_delete_comment( $comment_id, $force_delete = false ) {
  * @since 7.2.0 A note's reactions are trashed along with it.
  * @since 7.2.0 The child notes trashed along with a note are recorded, so that they can be restored with it.
  * @since 7.3.0 The reactions trashed along with a note are recorded, so that they can be restored with it.
+ * @since 7.3.0 Any child notes are deleted with a note when Trash is disabled, rather than moved up a level.
  *
  * @param int|WP_Comment $comment_id Comment ID or WP_Comment object.
  * @return bool True on success, false on failure.
@@ -1730,13 +1731,12 @@ function wp_delete_comment( $comment_id, $force_delete = false ) {
 function wp_trash_comment( $comment_id ) {
 	if ( ! EMPTY_TRASH_DAYS ) {
 		$comment = get_comment( $comment_id );
-		$success = wp_delete_comment( $comment_id, true );
 
-		if ( ! $success ) {
-			return false;
-		}
-
-		// Also delete children of top level 'note' type comments.
+		/*
+		 * Look up the children of top level 'note' type comments before deleting
+		 * the note, since wp_delete_comment() moves them up a level.
+		 */
+		$children = array();
 		if ( $comment && 'note' === $comment->comment_type && 0 === (int) $comment->comment_parent ) {
 			$children = $comment->get_children(
 				array(
@@ -1745,7 +1745,16 @@ function wp_trash_comment( $comment_id ) {
 					'type'   => 'note',
 				)
 			);
+		}
 
+		$success = wp_delete_comment( $comment_id, true );
+
+		if ( ! $success ) {
+			return false;
+		}
+
+		// Also delete children of top level 'note' type comments.
+		if ( $children ) {
 			foreach ( $children as $child_id ) {
 				if ( ! wp_delete_comment( $child_id, true ) ) {
 					$success = false;
