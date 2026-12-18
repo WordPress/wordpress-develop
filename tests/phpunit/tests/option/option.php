@@ -794,7 +794,12 @@ class Tests_Option_Option extends WP_UnitTestCase {
 		$wpdb->delete( $wpdb->options, array( 'option_name' => $option ) );
 		wp_cache_delete( $option, 'options' );
 
-		foreach ( array( 'alloptions' => true, 'notoptions' => false ) as $cache_key => $force ) {
+		foreach (
+			array(
+				'alloptions' => true,
+				'notoptions' => false,
+			) as $cache_key => $force
+		) {
 			$cached = wp_cache_get( $cache_key, 'options', $force );
 			if ( is_array( $cached ) && isset( $cached[ $option ] ) ) {
 				unset( $cached[ $option ] );
