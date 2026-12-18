@@ -575,6 +575,8 @@ function wp_dashboard_on_this_day( $data_object = '', $box = array() ) {
 	wp_dashboard_on_this_day_render_scope_switch( $scope );
 
 	if ( $posts ) {
+		// Author names are only useful under "Everyone", and only when someone else published.
+		$show_authors  = 'all' === $scope && wp_dashboard_on_this_day_has_posts( 'all', true, true );
 		$posts_by_year = array();
 
 		foreach ( $posts as $post ) {
@@ -595,7 +597,7 @@ function wp_dashboard_on_this_day( $data_object = '', $box = array() ) {
 			echo '<ul>';
 
 			foreach ( $year_posts as $year_post ) {
-				wp_dashboard_on_this_day_render_post( $year_post, 'all' === $scope );
+				wp_dashboard_on_this_day_render_post( $year_post, $show_authors );
 			}
 
 			echo '</ul>';

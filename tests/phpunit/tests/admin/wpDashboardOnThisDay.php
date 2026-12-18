@@ -385,6 +385,13 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 		$this->assertTrue( $term_cache );
 	}
 
+	public function test_widget_shows_no_authors_when_only_the_current_user_published() {
+		$this->create_matching_post( self::$user_id );
+		wp_dashboard_on_this_day_set_scope( 'all' );
+
+		$this->assertStringNotContainsString( 'on-this-day-post-author', $this->render() );
+	}
+
 	/**
 	 * @covers ::wp_dashboard_on_this_day_get_query_args
 	 */
