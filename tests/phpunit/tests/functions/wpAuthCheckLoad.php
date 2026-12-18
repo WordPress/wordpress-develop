@@ -3,7 +3,7 @@
 /**
  * Tests for the wp_auth_check_load function.
  *
- * @group functions.php
+ * @group functions
  *
  * @covers ::wp_auth_check_load
  */
