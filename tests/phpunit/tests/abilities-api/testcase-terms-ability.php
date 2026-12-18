@@ -292,15 +292,17 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Registers the term abilities and returns the callbacks of the ability under test.
+	 * Registers the term abilities and returns the callbacks of an ability, by default the
+	 * ability under test.
 	 *
 	 * The callbacks call private methods, so tests that skip input validation or the
 	 * permission check capture them from the registration arguments.
 	 *
+	 * @param string|null $ability_name Optional. The ability name. Default the ability under test.
 	 * @return array<string, callable> The permission and execute callbacks, keyed by argument name.
 	 */
-	protected function get_ability_callbacks(): array {
-		$ability   = static::ABILITY;
+	protected function get_ability_callbacks( ?string $ability_name = null ): array {
+		$ability   = $ability_name ?? static::ABILITY;
 		$callbacks = array();
 
 		add_filter(

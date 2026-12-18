@@ -21,6 +21,39 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	protected const ABILITY = 'core/terms-query';
 
 	/**
+	 * Returns input that a term ability accepts for the `post_tag` taxonomy.
+	 *
+	 * @param string $ability_name The ability name.
+	 * @return array<string, mixed> The input.
+	 */
+	private function tag_input( string $ability_name ): array {
+		$where = array(
+			'taxonomy' => 'post_tag',
+			'id'       => self::$term_ids['alpha'],
+		);
+
+		$inputs = array(
+			'core/terms-query' => array( 'where' => array( 'taxonomy' => 'post_tag' ) ),
+			'core/term-create' => array(
+				'data' => array(
+					'taxonomy' => 'post_tag',
+					'name'     => 'gamma',
+				),
+			),
+			'core/term-update' => array(
+				'where' => $where,
+				'data'  => array( 'name' => 'alpha renamed' ),
+			),
+			'core/term-delete' => array(
+				'where'     => $where,
+				'permanent' => true,
+			),
+		);
+
+		return $inputs[ $ability_name ];
+	}
+
+	/**
 	 * Returns the IDs of the items of a query result.
 	 *
 	 * @param mixed  $result  The ability result.
@@ -149,70 +182,92 @@ class Tests_Abilities_API_WpRegisterCoreTermsQueryAbility extends WP_Abilities_T
 	}
 
 	/**
-	 * The taxonomy enum of the query leaves out a taxonomy whose `allowed_abilities` list does
-	 * not name the query.
+	 * Returns the term abilities.
+	 *
+	 * @return array<string, array{0: string}> The ability names.
+	 */
+	public static function data_term_abilities(): array {
+		$cases = array();
+		foreach ( self::TERM_ABILITIES as $ability_name ) {
+			$cases[ $ability_name ] = array( $ability_name );
+		}
+
+		return $cases;
+	}
+
+	/**
+	 * Each term ability lists only the taxonomies whose `allowed_abilities` list names it,
+	 * and an ability that can use none is not registered.
 	 *
 	 * @ticket 66844
+	 * @dataProvider data_term_abilities
+	 *
+	 * @param string $ability_name The ability that `category` is limited to.
 	 */
-	public function test_taxonomy_enum_leaves_out_a_taxonomy_limited_to_other_abilities(): void {
-		get_taxonomy( 'category' )->allowed_abilities = array( 'core/terms-query' );
+	public function test_taxonomy_enums_leave_out_taxonomies_limited_to_other_abilities( string $ability_name ): void {
+		get_taxonomy( 'category' )->allowed_abilities = array( $ability_name );
 		get_taxonomy( 'post_tag' )->allowed_abilities = array( 'acme/tags' );
 
 		$this->register_abilities();
 
-		$this->assertTrue( wp_has_ability( self::ABILITY ), 'The query ability should be registered.' );
+		foreach ( self::TERM_ABILITIES as $other_ability ) {
+			if ( $other_ability !== $ability_name ) {
+				$this->assertFalse( wp_has_ability( $other_ability ), "The {$other_ability} ability should not be registered without a taxonomy it can use." );
+			}
+		}
 
-		$enum = wp_get_ability( self::ABILITY )->get_input_schema()['properties']['where']['properties']['taxonomy']['enum'];
+		$this->assertTrue( wp_has_ability( $ability_name ), "The {$ability_name} ability should be registered." );
 
-		$this->assertSameSets( array( 'category' ), $enum, 'Only the taxonomy whose list names the query should be listed.' );
+		$filter = 'core/term-create' === $ability_name ? 'data' : 'where';
+		$enum   = wp_get_ability( $ability_name )->get_input_schema()['properties'][ $filter ]['properties']['taxonomy']['enum'];
+
+		$this->assertSameSets( array( 'category' ), $enum, 'Only the taxonomy whose list names the ability should be listed.' );
 	}
 
 	/**
-	 * The query is not registered when every exposed taxonomy is limited to other abilities.
+	 * Each term ability refuses a taxonomy limited to other abilities after registration, also
+	 * through a direct call to the execute callback.
 	 *
 	 * @ticket 66844
-	 */
-	public function test_query_is_not_registered_when_every_taxonomy_is_limited_to_other_abilities(): void {
-		get_taxonomy( 'category' )->allowed_abilities = array();
-		get_taxonomy( 'post_tag' )->allowed_abilities = array( 'acme/tags' );
-
-		$this->register_abilities();
-
-		$this->assertFalse( wp_has_ability( self::ABILITY ), 'The query ability should not be registered.' );
-	}
-
-	/**
-	 * The permission callback refuses a taxonomy that is limited to other abilities after the
-	 * query was registered.
+	 * @dataProvider data_term_abilities
 	 *
-	 * @ticket 66844
+	 * @param string $ability_name The ability name.
 	 */
-	public function test_query_refuses_a_taxonomy_limited_to_other_abilities(): void {
+	public function test_taxonomy_limited_to_other_abilities_is_refused( string $ability_name ): void {
 		$this->login_as( 'administrator' );
-		$this->register_abilities();
+		$execute = $this->get_ability_callbacks( $ability_name )['execute_callback'];
 
 		get_taxonomy( 'post_tag' )->allowed_abilities = array( 'acme/tags' );
 
-		$result = $this->run_rejected( array( 'where' => array( 'taxonomy' => 'post_tag' ) ), 'Limited taxonomy' );
+		$input = $this->tag_input( $ability_name );
+
+		$result = $this->call_rejected( array( wp_get_ability( $ability_name ), 'execute' ), $input, 'Limited taxonomy' );
 
 		$this->assert_refused( $result, 'Limited taxonomy' );
+
+		$result = $this->call_rejected( $execute, $input, 'Direct call for a limited taxonomy' );
+
+		$this->assertWPError( $result, 'A direct call for a limited taxonomy should fail.' );
+		$this->assertSame( 404, $result->get_error_data()['status'] ?? null, 'A direct call for a limited taxonomy should be not found.' );
 	}
 
 	/**
-	 * The execute callback checks itself that the taxonomy is exposed to the query.
+	 * Each term ability can use a taxonomy whose `allowed_abilities` list names it.
 	 *
 	 * @ticket 66844
+	 * @dataProvider data_term_abilities
+	 *
+	 * @param string $ability_name The ability name.
 	 */
-	public function test_execute_refuses_a_taxonomy_limited_to_other_abilities(): void {
+	public function test_taxonomy_limited_to_the_ability_can_be_used( string $ability_name ): void {
 		$this->login_as( 'administrator' );
+		$this->register_abilities();
 
-		$execute = $this->get_ability_callbacks()['execute_callback'];
+		get_taxonomy( 'post_tag' )->allowed_abilities = array( 'acme/tags', $ability_name );
 
-		get_taxonomy( 'post_tag' )->allowed_abilities = array( 'acme/tags' );
+		$result = wp_get_ability( $ability_name )->execute( $this->tag_input( $ability_name ) );
 
-		$result = $this->call_rejected( $execute, array( 'where' => array( 'taxonomy' => 'post_tag' ) ), 'Limited taxonomy' );
-
-		$this->assert_taxonomy_not_found( $result, 'terms_taxonomy_not_found', 'Limited taxonomy' );
+		$this->assertIsArray( $result, 'A call on a taxonomy limited to the ability should succeed.' );
 	}
 
 	/**
