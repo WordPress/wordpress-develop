@@ -2269,6 +2269,58 @@ class Tests_Template extends WP_UnitTestCase {
 		return $hierarchy;
 	}
 
+	/**
+	 * Tests that Unicode normalization is only added once the output buffer has started,
+	 * so that it does not by itself cause the template to be output-buffered.
+	 *
+	 * @ticket 66093
+	 *
+	 * @covers ::_wp_add_template_output_unicode_normalization
+	 * @covers ::wp_should_output_buffer_template_for_enhancement
+	 */
+	public function test_unicode_normalization_does_not_start_output_buffer(): void {
+		$this->assertFalse( has_filter( 'wp_template_enhancement_output_buffer', 'wp_normalize_html_unicode' ), 'Expected Unicode normalization to not be added before the output buffer starts.' );
+		$this->assertFalse( wp_should_output_buffer_template_for_enhancement(), 'Expected the output buffer to not be needed by default.' );
+
+		add_filter( 'wp_should_output_buffer_template_for_enhancement', '__return_true' );
+		$this->assertTrue( wp_start_template_enhancement_output_buffer(), 'Expected the output buffer to start.' );
+		$this->assertSame( 1000, has_filter( 'wp_template_enhancement_output_buffer', 'wp_normalize_html_unicode' ), 'Expected Unicode normalization to be added once the output buffer started.' );
+		ob_end_clean();
+	}
+
+	/**
+	 * Tests that the text of an HTML response is normalized to NFC by the template enhancement output buffer.
+	 *
+	 * @ticket 66093
+	 *
+	 * @requires extension intl
+	 *
+	 * @covers ::wp_start_template_enhancement_output_buffer
+	 * @covers ::wp_finalize_template_enhancement_output_buffer
+	 * @covers ::wp_normalize_html_unicode
+	 */
+	public function test_template_enhancement_output_buffer_normalizes_unicode(): void {
+		// Start a wrapper output buffer so that we can flush the inner buffer.
+		ob_start();
+
+		add_filter( 'wp_should_output_buffer_template_for_enhancement', '__return_true' );
+		ini_set( 'default_mimetype', 'text/html' ); // Since sending a header won't work.
+
+		$this->assertTrue( wp_start_template_enhancement_output_buffer(), 'Expected the output buffer to start.' );
+
+		// "Anaïs" with the "ï" decomposed into "i" and U+0308 COMBINING DIAERESIS.
+		echo "<!DOCTYPE html>\n<html lang=\"fr\"><head><title>Ana\u{0069}\u{0308}s</title></head><body><p>Ana\u{0069}\u{0308}s</p></body></html>";
+
+		ob_end_flush(); // End the buffer started by wp_start_template_enhancement_output_buffer().
+		$processed_output = ob_get_clean(); // Obtain the output via the wrapper output buffer.
+
+		$this->assertSame(
+			"<!DOCTYPE html>\n<html lang=\"fr\"><head><title>Ana\u{00EF}s</title></head><body><p>Ana\u{00EF}s</p></body></html>",
+			$processed_output,
+			'Expected the text of the HTML response to be normalized to NFC.'
+		);
+	}
+
 	public function log_template_hierarchy( array $hierarchy ) {
 		$this->hierarchy = array_merge( $this->hierarchy, $hierarchy );
 		return $hierarchy;
