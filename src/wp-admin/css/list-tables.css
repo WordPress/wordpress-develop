@@ -767,7 +767,12 @@ th.sorted a span {
 	margin-bottom: 5px;
 }
 
-.wp-core-ui .tablenav .actions select {
+.tablenav .actions.hidden {
+	display: none;
+}
+
+.wp-core-ui .tablenav .actions > select,
+.wp-core-ui .tablenav-filter > select {
 	margin-right: 0;
 }
 
@@ -783,6 +788,11 @@ th.sorted a span {
 	display: inline-flex;
 	align-items: center;
 	vertical-align: middle;
+}
+
+.wp-filter .actions {
+	flex-wrap: wrap;
+	row-gap: 5px;
 }
 
 .tablenav .delete {
