@@ -466,7 +466,7 @@ save_streamed_results() {
 		ROW_SLUG="${ROW%%$'\t'*}"
 
 		[ "$( printf '%s' "${ROW}" | tr -cd '\t' | wc -c | tr -d ' ' )" -eq 4 ] || continue
-		printf '%s\n' "${PLUGIN_SLUGS}" | grep -qxF -- "${ROW_SLUG}" || continue
+		grep -qxF -- "${ROW_SLUG}" <<< "${PLUGIN_SLUGS}" || continue
 
 		printf '%s\n' "${ROW}" >> "${RESULTS_FILE}"
 	done

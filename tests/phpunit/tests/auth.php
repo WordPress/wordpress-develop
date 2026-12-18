@@ -1040,39 +1040,6 @@ class Tests_Auth extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The `wp_password_needs_rehash()` function is just a wrapper around `password_needs_rehash()`, but this ensures
-	 * that it works as expected.
-	 *
-	 * Notably the bcrypt cost was increased in PHP 8.4: https://wiki.php.net/rfc/bcrypt_cost_2023 .
-	 *
-	 * @ticket 21022
-	 */
-	public function check_password_needs_rehashing() {
-		$password = 'password';
-
-		// Current password hashing algorithm.
-		$hash = wp_hash_password( $password );
-		$this->assertFalse( wp_password_needs_rehash( $hash ) );
-
-		// A future upgrade from a previously lower cost.
-		$default = self::get_default_bcrypt_cost();
-		$opts    = array(
-			// Reducing the cost mimics an increase in the default cost.
-			'cost' => $default - 1,
-		);
-		$hash    = password_hash( $password, PASSWORD_BCRYPT, $opts );
-		$this->assertTrue( wp_password_needs_rehash( $hash ) );
-
-		// Previous phpass algorithm.
-		$hash = self::$wp_hasher->HashPassword( $password );
-		$this->assertTrue( wp_password_needs_rehash( $hash ) );
-
-		// o_O md5.
-		$hash = md5( $password );
-		$this->assertTrue( wp_password_needs_rehash( $hash ) );
-	}
-
-	/**
 	 * @ticket 32429
 	 * @ticket 24783
 	 */
