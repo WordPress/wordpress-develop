@@ -2762,7 +2762,9 @@ function set_site_transient( $transient, $value, $expiration = 0 ) {
  * Registers metadata for core settings used by the REST API and the Abilities API.
  * Runs on the {@see 'wp_settings_api_init'} action, so the metadata is available
  * whichever API is used first. It does not cover every WordPress setting or change
- * which options admin forms can save.
+ * which options admin forms can save. The registered defaults apply only on requests
+ * that initialize the Settings API (the REST API, abilities and admin screens), not on
+ * the front end.
  *
  * @since 4.7.0
  * @since 6.0.1 The `show_on_front`, `page_on_front`, and `page_for_posts` options were added.
@@ -3058,12 +3060,13 @@ function register_initial_settings() {
 }
 
 /**
- * Initializes the Settings API for the REST API and the Abilities API.
+ * Initializes the Settings API for the REST API, the Abilities API and admin screens.
  *
- * Fires the {@see 'wp_settings_api_init'} action once per request, the first time either API
- * needs the registered settings: on {@see 'rest_api_init'}, and before the settings abilities
- * read them. It never runs before `init` has fired, so translations and the current user are
- * available to the callbacks.
+ * Fires the {@see 'wp_settings_api_init'} action once per request, the first time the
+ * registered settings are needed: on {@see 'rest_api_init'}, on {@see 'admin_init'} so
+ * settings forms can save them, and before the settings abilities read them. It never
+ * runs before `init` has fired, so translations and the current user are available to
+ * the callbacks.
  *
  * @since 7.3.0
  */
@@ -3090,9 +3093,11 @@ function wp_settings_api_init(): void {
 	 *
 	 * Register settings with `show_in_rest` or `show_in_abilities` on this action, and attach
 	 * the filters that change their arguments, such as {@see 'register_setting_args'}, before
-	 * it fires or at an earlier priority. It fires once per request, after `init`, the first
-	 * time either API needs the registered settings, so settings are not registered on requests
-	 * that use neither API.
+	 * it fires or at an earlier priority. It fires once per request, after `init`: on
+	 * `rest_api_init`, on `admin_init` so settings forms can save the settings, and before
+	 * the settings abilities read them. Front-end requests that use neither API do not fire
+	 * it, so register a setting on `init` instead when its default or sanitize callback must
+	 * apply there too.
 	 *
 	 * Example:
 	 *
@@ -3119,7 +3124,8 @@ function wp_settings_api_init(): void {
  * Settings exposed through the Abilities API must be registered on the
  * {@see 'wp_settings_api_init'} action, or on `init` or earlier. Abilities read the
  * settings when that action fires, so later registrations trigger an incorrect usage
- * notice but still register the setting for other consumers.
+ * notice but still register the setting for other consumers. The action also fires on
+ * `admin_init`, so settings registered on it can be saved through settings forms.
  *
  * @since 2.7.0
  * @since 3.0.0 The `misc` option group was deprecated.
