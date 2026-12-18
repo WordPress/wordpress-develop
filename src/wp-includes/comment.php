@@ -3299,8 +3299,8 @@ function wp_get_default_excluded_comment_types(): array {
 	 * ('all', 'comment', 'comments', 'pings') and non-scalar values are ignored.
 	 *
 	 * Stored comment counts are only refreshed when a comment changes, so a plugin that
-	 * changes the set for types that already have comments should call
-	 * wp_update_comment_count_now() for the affected posts on activation and deactivation.
+	 * changes the set for types that already have comments should recalculate them with
+	 * wp_update_comment_counts().
 	 *
 	 * This is a default-visibility setting, not access control: excluded types can still
 	 * be queried explicitly.
@@ -3449,8 +3449,9 @@ function wp_update_comment_count_now( $post_id ) {
  * the excluded types, the same way flush_rewrite_rules() is called after
  * changing rewrite rules.
  *
- * Each recount fires the `wp_update_comment_count` and `edit_post` hooks and is
- * written immediately, ignoring wp_defer_comment_counting(). A full recount on a
+ * Each recount fires the `wp_update_comment_count` and `edit_post` hooks and
+ * clears the post cache, even when the count is unchanged. It is written
+ * immediately, ignoring wp_defer_comment_counting(). A full recount on a
  * large site is slow, so run it from WP-CLI or a scheduled event rather than an
  * activation hook. It is idempotent and safe to interrupt.
  *
