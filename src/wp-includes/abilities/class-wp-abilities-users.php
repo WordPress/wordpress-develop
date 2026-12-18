@@ -228,7 +228,7 @@ final class WP_Abilities_Users {
 				'execute_callback'    => function ( $input = array() ) {
 					return $this->execute_user_update( is_array( $input ) ? $input : array() );
 				},
-				'permission_callback' => function ( $input = array() ): bool {
+				'permission_callback' => function ( $input = array() ) {
 					return $this->check_update_permission( $input );
 				},
 				'meta'                => array(
@@ -274,7 +274,7 @@ final class WP_Abilities_Users {
 					return $this->execute_user_delete( is_array( $input ) ? $input : array() );
 				},
 				'required_capabilities' => array( is_multisite() ? 'remove_users' : 'delete_users' ),
-				'permission_callback'   => function ( $input = array() ): bool {
+				'permission_callback'   => function ( $input = array() ) {
 					return $this->check_delete_permission( $input );
 				},
 				'meta'                  => array(
@@ -342,17 +342,16 @@ final class WP_Abilities_Users {
 	 * and changing any other attribute requires `edit_user`. The caller must also be able to
 	 * assign every role, see {@see self::can_assign_roles()}.
 	 *
-	 * When the user to update does not exist, only callers who can list or edit users pass,
-	 * so that the execute callback reports the user as not found. Every other caller gets
-	 * the permission error.
+	 * When the user to update does not exist, the callback returns the not-found error to
+	 * callers who can list or edit users. Every other caller gets the permission error.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input Optional. The ability input, which is not prepared when
 	 *                     WP_Ability::check_permissions() is called directly. Default empty array.
-	 * @return bool True if the request may proceed, false otherwise.
+	 * @return bool|WP_Error True if the request may proceed, false or the not-found error otherwise.
 	 */
-	private function check_update_permission( $input = array() ): bool {
+	private function check_update_permission( $input = array() ) {
 		if ( ! is_user_logged_in() ) {
 			return false;
 		}
@@ -361,7 +360,7 @@ final class WP_Abilities_Users {
 		$where  = $this->get_input_object( $input, 'where' ) ?? array();
 		$target = $this->get_target_user( $where['id'] ?? null );
 		if ( ! $target ) {
-			return current_user_can( 'list_users' ) || current_user_can( 'edit_users' );
+			return ( current_user_can( 'list_users' ) || current_user_can( 'edit_users' ) ) ? $this->not_found_error() : false;
 		}
 
 		// Only the keys of `data` choose the capability.
@@ -385,20 +384,22 @@ final class WP_Abilities_Users {
 	 * the user to delete does not exist.
 	 *
 	 * Requires `delete_user` on the user to delete, or `remove_user` on multisite. When the
-	 * user to delete does not exist, the call passes, so that the execute callback reports
-	 * the user as not found.
+	 * user to delete does not exist, the callback returns the not-found error.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input Optional. The ability input, which is not prepared when
 	 *                     WP_Ability::check_permissions() is called directly. Default empty array.
-	 * @return bool True if the request may proceed, false otherwise.
+	 * @return bool|WP_Error True if the request may proceed, false or the not-found error otherwise.
 	 */
-	private function check_delete_permission( $input = array() ): bool {
+	private function check_delete_permission( $input = array() ) {
 		$where  = $this->get_input_object( rest_sanitize_object( $input ), 'where' ) ?? array();
 		$target = $this->get_target_user( $where['id'] ?? null );
+		if ( ! $target ) {
+			return $this->not_found_error();
+		}
 
-		return ! $target || current_user_can( is_multisite() ? 'remove_user' : 'delete_user', $target->ID );
+		return current_user_can( is_multisite() ? 'remove_user' : 'delete_user', $target->ID );
 	}
 
 	/**
@@ -1155,8 +1156,9 @@ final class WP_Abilities_Users {
 	 * Reads an object member of the input, such as `where` or `pagination`.
 	 *
 	 * Accepts what schema validation reads as an object: an array, a `stdClass`, or an
-	 * empty string. Only the REST run controller converts input to the schema types, so
-	 * callers that bypass it, such as a direct WP_Ability::execute() call, can pass any of them.
+	 * empty string. WP_Ability::prepare_input() converts input to the schema types before the
+	 * permission check, but a direct call to WP_Ability::check_permissions() that skips it can
+	 * pass any of them.
 	 *
 	 * @since 7.2.0
 	 *
@@ -1178,8 +1180,8 @@ final class WP_Abilities_Users {
 	 *
 	 * Accepts the whole numbers that the integer schema accepts: native integers, floats such
 	 * as the 2.0 that JSON encoders produce, and integer strings such as "2", "2.0", or "+2".
-	 * Only the REST run controller converts input to the schema types, so other callers, such
-	 * as the MCP adapter or a direct WP_Ability::execute() call, pass them on unconverted.
+	 * WP_Ability::prepare_input() converts input to the schema types before the permission
+	 * check, but a direct call to WP_Ability::check_permissions() that skips it can pass any of them.
 	 * Anything else, such as a fraction, is rejected rather than coerced: a malformed ID would
 	 * otherwise resolve to another user.
 	 *
@@ -1423,12 +1425,10 @@ final class WP_Abilities_Users {
 	 * Normalizes a mixed value into a list of strings.
 	 *
 	 * Accepts arrays and CSV strings, which it parses with wp_parse_list(), as schema
-	 * validation does. Schema validation accepts a CSV string for an array, and only the
-	 * REST run controller converts input to the schema types, so callers that bypass it,
-	 * such as a direct WP_Ability::execute() call, can pass one. Empty and whitespace-only
-	 * strings name nothing, so they are dropped, and a list that holds only such strings
-	 * comes back empty. Duplicate items need no handling here, because validation has
-	 * already rejected them.
+	 * validation does. WP_Ability::prepare_input() converts a CSV string to an array before
+	 * the execute callback runs. Empty and whitespace-only strings name nothing, so they are
+	 * dropped, and a list that holds only such strings comes back empty. Duplicate items need
+	 * no handling here, because validation has already rejected them.
 	 *
 	 * @since 7.2.0
 	 *
@@ -1452,9 +1452,8 @@ final class WP_Abilities_Users {
 	 * Normalizes the `has_published_posts` filter.
 	 *
 	 * Accepts the string and integer forms of `true` alongside the native boolean.
-	 * Schema validation accepts them, and only the REST run controller converts input
-	 * to the schema types, so callers that bypass it, such as a direct
-	 * WP_Ability::execute() call, can pass one.
+	 * WP_Ability::prepare_input() converts them to the native boolean before the execute
+	 * callback runs.
 	 *
 	 * @since 7.2.0
 	 *
@@ -1572,19 +1571,9 @@ final class WP_Abilities_Users {
 					),
 					'description'          => __( 'Selects the users to return. Every given filter must match, and a list matches users with any of its values. Results are ordered by username, and values that match no readable user are left out rather than causing an error. If omitted, every readable user is returned. Callers without permission to list users only see public authors, who have published posts in a publicly viewable post type. To read your own profile, use the `core/get-user-info` ability.' ),
 				),
-				'fields'     => array(
-					'type'        => 'array',
-					'uniqueItems' => true,
-					'items'       => array(
-						'type' => 'string',
-						'enum' => WP_Abilities_Utils::get_field_paths( $this->get_user_properties() ),
-					),
-					'default'     => self::DEFAULT_FIELDS,
-					'description' => sprintf(
-						/* translators: %s: The names of the default fields. */
-						__( 'Limit each returned user to these fields. A field such as `registered` returns all of its sub-fields, while a path such as `registered.gmt` returns only that sub-field. If omitted or empty, the default fields are returned: %s. The `id` field is always included, and fields the current user cannot view are omitted rather than causing an error.' ),
-						'`' . implode( '`, `', self::DEFAULT_FIELDS ) . '`'
-					),
+				'fields'     => $this->get_fields_input_schema(
+					/* translators: %s: The names of the default fields. */
+					__( 'Limit each returned user to these fields. A field such as `registered` returns all of its sub-fields, while a path such as `registered.gmt` returns only that sub-field. If omitted or empty, the default fields are returned: %s. The `id` field is always included, and fields the current user cannot view are omitted rather than causing an error.' )
 				),
 				'pagination' => array(
 					'type'                 => 'object',
@@ -1872,11 +1861,11 @@ final class WP_Abilities_Users {
 	}
 
 	/**
-	 * Builds the schema of the `fields` input.
+	 * Builds the schema of the `fields` input, shared by the query, create, and update abilities.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $description The description of the input.
+	 * @param string $description The description of the input. Its `%s` placeholder receives the default fields.
 	 * @return array<string, mixed> The `fields` JSON Schema.
 	 */
 	private function get_fields_input_schema( string $description ): array {
@@ -1887,7 +1876,8 @@ final class WP_Abilities_Users {
 				'type' => 'string',
 				'enum' => WP_Abilities_Utils::get_field_paths( $this->get_user_properties() ),
 			),
-			'description' => $description,
+			'default'     => self::DEFAULT_FIELDS,
+			'description' => sprintf( $description, '`' . implode( '`, `', self::DEFAULT_FIELDS ) . '`' ),
 		);
 	}
 
@@ -1900,11 +1890,8 @@ final class WP_Abilities_Users {
 	 */
 	private function get_user_fields_input_schema(): array {
 		return $this->get_fields_input_schema(
-			sprintf(
-				/* translators: %s: The names of the default fields. */
-				__( 'Limit the returned user to these fields. A field such as `registered` returns all of its sub-fields, while a path such as `registered.gmt` returns only that sub-field. If omitted or empty, the default fields are returned: %s. The `id` field is always included, and fields the current user cannot view are omitted rather than causing an error.' ),
-				'`' . implode( '`, `', self::DEFAULT_FIELDS ) . '`'
-			)
+			/* translators: %s: The names of the default fields. */
+			__( 'Limit the returned user to these fields. A field such as `registered` returns all of its sub-fields, while a path such as `registered.gmt` returns only that sub-field. If omitted or empty, the default fields are returned: %s. The `id` field is always included, and fields the current user cannot view are omitted rather than causing an error.' )
 		);
 	}
 

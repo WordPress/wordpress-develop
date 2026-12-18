@@ -12,7 +12,7 @@
  *
  * @covers ::get_hooked_blocks
  */
-class Tests_Blocks_GetHookedBlocks extends WP_UnitTestCase {
+class Blocks_HookedBlocksLookupAndLoading_Test extends WP_UnitTestCase {
 
 	const TEST_THEME_NAME = 'block-theme-with-hooked-blocks';
 
