@@ -564,6 +564,7 @@ add_action( 'rest_api_init', 'create_initial_rest_routes', 99 );
 add_action( 'parse_request', 'rest_api_loaded' );
 
 // Settings API.
+add_action( 'admin_init', 'wp_settings_api_init' );
 add_action( 'wp_settings_api_init', 'register_initial_settings' );
 
 // Abilities API.

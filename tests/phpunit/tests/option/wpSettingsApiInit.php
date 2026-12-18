@@ -24,7 +24,7 @@ class Tests_Option_WpSettingsApiInit extends WP_UnitTestCase {
 	private $allowed_options_backup;
 
 	/**
-	 * Starts every test with no registered settings and the Settings API not initialized.
+	 * Starts every test with no registered settings or allowed options, and the Settings API not initialized.
 	 */
 	public function set_up() {
 		global $wp_registered_settings, $new_allowed_options, $wp_actions;
@@ -34,6 +34,7 @@ class Tests_Option_WpSettingsApiInit extends WP_UnitTestCase {
 		$this->registered_settings_backup = $wp_registered_settings;
 		$this->allowed_options_backup     = $new_allowed_options;
 		$wp_registered_settings           = array();
+		$new_allowed_options              = array();
 		unset( $wp_actions['wp_settings_api_init'] );
 	}
 
@@ -75,6 +76,41 @@ class Tests_Option_WpSettingsApiInit extends WP_UnitTestCase {
 
 		$this->assertSame( 1, did_action( 'wp_settings_api_init' ) );
 		$this->assertArrayHasKey( 'blogname', get_registered_settings() );
+	}
+
+	/**
+	 * Admin screens initialize the Settings API, so settings forms can save the settings
+	 * registered on the action.
+	 *
+	 * The settings form handler, `wp-admin/options.php`, only saves the options that were
+	 * registered in the same request when it reads the allowed options.
+	 *
+	 * @ticket 67122
+	 *
+	 * @covers ::option_update_filter
+	 */
+	public function test_admin_init_initializes_the_settings_api_for_settings_forms() {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+		add_action(
+			'wp_settings_api_init',
+			static function () {
+				register_setting( 'test_group', 'test_option' );
+			}
+		);
+
+		// Run only what core attached to `admin_init`, as admin.php does before options.php saves.
+		$priority = has_action( 'admin_init', 'wp_settings_api_init' );
+		$this->assertSame( 10, $priority, 'Admin screens should initialize the Settings API.' );
+		remove_all_actions( 'admin_init' );
+		add_action( 'admin_init', 'wp_settings_api_init', $priority );
+		do_action( 'admin_init' );
+
+		$allowed_options = option_update_filter( array() );
+
+		$this->assertSame( 1, did_action( 'wp_settings_api_init' ), 'The action should fire on admin_init.' );
+		$this->assertSame( array( 'test_option' ), $allowed_options['test_group'] ?? null, 'The settings form should be allowed to save the setting.' );
+		$this->assertArrayNotHasKey( 'general', $allowed_options, 'Core settings should not change what the core settings forms save.' );
 	}
 
 	/**
