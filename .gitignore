@@ -24,6 +24,7 @@ wp-tests-config.php
 /npm-debug.log
 /build
 /build-e2e
+/build-e2e-stage-*
 /gutenberg
 /tests/phpunit/build
 /wp-cli.local.yml

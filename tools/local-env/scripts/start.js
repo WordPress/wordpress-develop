@@ -38,8 +38,8 @@ const startupArgs = local_env_utils.get_startup_compose_args(
 );
 
 if ( isE2EStartup ) {
-	// Start the E2E CLI and shared database detached, without starting development PHP.
-	startContainers( [ 'up', '--quiet-pull', '-d', '--no-recreate', 'cli-e2e' ] );
+	// Only the E2E services and their isolated dependencies are started.
+	startContainers( [ 'up', '--quiet-pull', '-d', ...containers ] );
 } else {
 	startContainers( startupArgs );
 }
@@ -101,11 +101,6 @@ if ( process.env.DOCKER_TOOLBOX_INSTALL_PATH ) {
 			{ stdio: 'inherit' }
 		);
 	}
-}
-
-if ( isE2EStartup ) {
-	// A signal to attached Compose only stops the E2E services in this command.
-	startContainers( startupArgs );
 }
 
 if ( ! isE2EStartup ) {

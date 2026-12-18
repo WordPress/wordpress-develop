@@ -9,7 +9,6 @@ const {
 	rm,
 	symlink,
 	unlink,
-	utimes,
 	writeFile,
 } = require( 'node:fs/promises' );
 const os = require( 'node:os' );
@@ -47,7 +46,7 @@ test( 'starts E2E with a non-mutating local environment command', async () => {
 	);
 	assert.match(
 		await readFile( path.join( process.cwd(), 'tests/e2e/playwright.config.js' ), 'utf8' ),
-		/command: 'npm run env:e2e:start'/
+		/webServer: undefined/
 	);
 	const startScript = await readFile(
 		path.join( process.cwd(), 'tools/local-env/scripts/start.js' ),
@@ -58,7 +57,7 @@ test( 'starts E2E with a non-mutating local environment command', async () => {
 	assert.match( startScript, /get_forwarded_ports\(\s*isE2EStartup/ );
 	assert.match(
 		startScript,
-		/startContainers\( \[ 'up', '--quiet-pull', '-d', '--no-recreate', 'cli-e2e' \] \)/
+		/startContainers\( \[ 'up', '--quiet-pull', '-d', \.\.\.containers \] \)/
 	);
 	assert.ok(
 		startScript.indexOf( 'if ( ! isE2EStartup ) {' ) <
@@ -76,7 +75,9 @@ test( 'E2E startup does not reuse a stopped development PHP service', async () =
 	assert.match( e2eWeb, /envsubst .+\$\$LOCAL_PHP_HOST/ );
 	assert.match( e2eWeb, /depends_on:\s+php-e2e:/ );
 	assert.match( e2ePhp, /command: php-fpm/ );
-	assert.match( e2eCli, /depends_on:\s+mysql:\s+condition: service_healthy/ );
+	assert.match( e2eCli, /depends_on:\s+mysql-e2e:\s+condition: service_healthy/ );
+	assert.match( e2eWeb, /mysql-e2e:/ );
+	assert.match( compose.split( '\n  mysql-e2e:' )[ 1 ].split( '\n  cli:' )[ 0 ], /tmpfs:/ );
 	assert.doesNotMatch( e2eCli, /\n\s+php:/ );
 	assert.match(
 		await readFile( path.join( process.cwd(), 'tools/local-env/default.template' ), 'utf8' ),
@@ -95,11 +96,11 @@ test( 'attaches only E2E services and forwards only the selected port', () => {
 	);
 	assert.deepEqual(
 		localEnvUtils.get_startup_containers( true, false ),
-		[ 'wordpress-develop-e2e', 'php-e2e' ]
+		[ 'wordpress-develop-e2e', 'php-e2e', 'cli-e2e' ]
 	);
 	assert.deepEqual(
 		localEnvUtils.get_startup_containers( true, true ),
-		[ 'wordpress-develop-e2e', 'php-e2e', 'memcached-e2e' ]
+		[ 'wordpress-develop-e2e', 'php-e2e', 'cli-e2e', 'memcached-e2e' ]
 	);
 	assert.deepEqual(
 		localEnvUtils.get_startup_compose_args(
@@ -113,7 +114,7 @@ test( 'attaches only E2E services and forwards only the selected port', () => {
 			true,
 			localEnvUtils.get_startup_containers( true, true )
 		),
-		[ 'up', '--quiet-pull', '--no-deps', 'wordpress-develop-e2e', 'php-e2e', 'memcached-e2e' ]
+		[ 'up', '--quiet-pull', '-d', 'wordpress-develop-e2e', 'php-e2e', 'cli-e2e', 'memcached-e2e' ]
 	);
 	assert.deepEqual(
 		localEnvUtils.get_forwarded_ports( false, '8889', '8890' ),
@@ -299,6 +300,9 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 	let developmentContentDirectory = '/var/www/build/wp-content';
 	t.mock.method( childProcess, 'spawnSync', ( _command, args ) => {
 		commands.push( args );
+		if ( args.includes( 'get' ) && args.includes( 'SCRIPT_DEBUG' ) ) {
+			return { status: 0, stdout: 'true', stderr: '' };
+		}
 		const developmentDatabaseConstants = {
 			DB_USER: 'root',
 			DB_PASSWORD: 'dev-secret',
@@ -440,7 +444,9 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		path.join( testRoot, 'build-e2e/wp-config.php' ),
 		'utf8'
 	);
-	assert.match( e2eConfig, /define\( 'DB_HOST', 'mysql' \);/ );
+	assert.match( e2eConfig, /define\( 'DB_HOST', 'mysql-e2e' \);/ );
+	assert.match( e2eConfig, /define\( 'SCRIPT_DEBUG', true \);/ );
+	assert.match( e2eConfig, /define\( 'FS_METHOD', 'direct' \);/ );
 	assert.match( e2eConfig, /define\( 'UPLOADS', 'wp-content\/uploads-e2e' \);/ );
 	assert.match( e2eConfig, /define\( 'WP_HOME', 'http:\/\/localhost:8900' \);/ );
 	assert.match( e2eConfig, /define\( 'WP_SITEURL', 'http:\/\/localhost:8900' \);/ );
@@ -480,22 +486,14 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 			args.includes( '--path=/var/www/build-e2e' )
 		)
 	);
+	assert.ok( commands.some( ( args ) => args.includes( 'start.js' ) || args.some( ( arg ) => arg.endsWith( 'start.js' ) ) ) );
 	assert.ok(
 		commands.some( ( args ) =>
-			args.includes( 'eval' ) &&
-			args.includes( '--url=http://localhost:8899' ) &&
-			args.includes( 'WP_CONFIG_PATH=/var/www/build/wp-config.php' ) &&
-			args.some(
-				( arg ) =>
-					arg.includes(
-						'DROP DATABASE IF EXISTS wordpress_develop_e2e'
-					) &&
-					arg.includes(
-						'CREATE DATABASE wordpress_develop_e2e'
-					)
-			)
+			args.includes( 'mysql-e2e' ) && args.includes( 'sh' ) &&
+			args.some( ( arg ) => arg.includes( 'DROP DATABASE IF EXISTS wordpress_develop_e2e' ) )
 		)
 	);
+	assert.equal( commands.some( ( args ) => args.includes( 'eval' ) ), false );
 	assert.equal(
 		commands.some( ( args ) => args.includes( 'db' ) ),
 		false
@@ -729,10 +727,7 @@ test( 'recovers a stale setup marker after its source is removed', async ( t ) =
 			id: interruptedLockId,
 		} )
 	);
-	const recoveryLockPath = path.join( e2eDirectory, '.database-lock.recovery' );
-	await writeFile( recoveryLockPath, '' );
-	const oldTime = new Date( Date.now() - 60_000 );
-	await utimes( recoveryLockPath, oldTime, oldTime );
+	const recoveryLockPath = path.join( e2eDirectory, `.database-lock.recovery-${ interruptedLockId }` );
 
 	process.chdir( testRoot );
 	process.env.LOCAL_DIR = 'src';
@@ -829,6 +824,23 @@ test( 'recovers a stale setup marker after its source is removed', async ( t ) =
 		await rm( resolvedTestRoot, { recursive: true, force: true } );
 	} );
 
+	await writeFile( recoveryLockPath, JSON.stringify( {
+		pid: 999999998,
+		id: '22222222-2222-4222-8222-222222222222',
+	} ) );
+	await assert.rejects(
+		database.setupE2EDatabase( 'http://localhost:8900' ),
+		/E2E recovery is already locked/
+	);
+	assert.equal( JSON.parse( await readFile( recoveryLockPath, 'utf8' ) ).pid, 999999998 );
+	await unlink( recoveryLockPath );
+	process.env.LOCAL_DIR = 'build-e2e';
+	await assert.rejects(
+		database.setupE2EDatabase( 'http://localhost:8900' ),
+		/overlaps another site/
+	);
+	assert.equal( await readFile( path.join( previousE2EDocumentRoot, 'stale.txt' ), 'utf8' ), 'stale E2E tree' );
+	process.env.LOCAL_DIR = 'src';
 	assert.equal(
 		await database.setupE2EDatabase( 'http://localhost:8900' ),
 		true
