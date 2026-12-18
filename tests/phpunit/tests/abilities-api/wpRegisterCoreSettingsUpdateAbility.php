@@ -469,7 +469,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			),
 		);
 
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			$option,
 			array(
@@ -526,7 +526,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	public function test_input_schema_property_drops_the_default(): void {
 		$option = 'settings_update_test_default';
 
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			$option,
 			array(
@@ -628,7 +628,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	public function test_setting_without_show_in_abilities_is_not_accepted(): void {
 		$option = 'settings_update_test_hidden';
 
-		self::register_setting_on_init( 'general', $option, array( 'type' => 'string' ) );
+		self::register_setting_on_settings_api_init( 'general', $option, array( 'type' => 'string' ) );
 		$this->register_ability();
 		$this->become_admin();
 		$before = $this->snapshot();
@@ -652,7 +652,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	public function test_setting_registered_after_the_ability_is_not_accepted(): void {
 		$option = 'settings_update_test_late';
 
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			$option,
 			array(
@@ -783,7 +783,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * @param string $option The name the option is registered with.
 	 */
 	public function test_privacy_rule_follows_the_option_under_another_name( string $option ): void {
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'reading',
 			$option,
 			array(
@@ -1033,7 +1033,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	public function test_read_only_rule_follows_the_option_under_another_name( string $option ): void {
 		$name = 'settings_update_test_read_only_option';
 
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			$option,
 			array(
@@ -1295,7 +1295,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	public function test_reset_rule_follows_the_option_under_another_name( string $option, string $type ): void {
 		$name = 'settings_update_test_non_resettable_option';
 
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			$option,
 			array(
@@ -1560,7 +1560,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	public function test_value_rule_follows_the_option_under_another_name( string $option, string $type, $value ): void {
 		$name = 'settings_update_test_value_rule_option';
 
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			$option,
 			array(
@@ -1604,7 +1604,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	public function test_en_us_rule_follows_the_option_in_another_case(): void {
 		$name = 'settings_update_test_language';
 
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			'wplang',
 			array(
@@ -1756,7 +1756,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 		$option = 'settings_update_test_sanitized';
 		$calls  = 0;
 
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			$option,
 			array(
@@ -1941,7 +1941,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 		if ( null === $args ) {
 			$this->store_raw( $option, null );
 		} else {
-			self::register_setting_on_init( 'general', $option, $args );
+			self::register_setting_on_settings_api_init( 'general', $option, $args );
 			$this->register_ability();
 		}
 		$this->become_admin();
@@ -2019,7 +2019,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 		global $wpdb;
 
 		$option = 'settings_update_test_stored_boolean';
-		self::register_setting_on_init( 'general', $option, $args );
+		self::register_setting_on_settings_api_init( 'general', $option, $args );
 		$this->register_ability();
 		$this->store_raw( $option, '1' );
 		$this->become_admin();

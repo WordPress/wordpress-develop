@@ -9,6 +9,7 @@ require_once __DIR__ . '/testcase-settings-ability.php';
  *
  * @covers wp_register_core_abilities
  * @covers register_initial_settings
+ * @covers wp_settings_api_init
  * @covers WP_Abilities_Settings
  *
  * @group abilities-api
@@ -37,29 +38,69 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	}
 
 	/**
-	 * Core settings metadata must be available without starting a REST API request.
+	 * Core settings are registered when the Settings API initializes, which the REST API
+	 * and the settings abilities both do.
 	 *
 	 * @ticket 64605
 	 */
-	public function test_core_settings_registration_runs_on_init(): void {
-		$this->assertSame( 10, has_action( 'init', 'register_initial_settings' ) );
-		$this->assertFalse( has_action( 'rest_api_init', 'register_initial_settings' ) );
+	public function test_core_settings_are_registered_on_settings_api_init(): void {
+		$this->assertSame( 10, has_action( 'wp_settings_api_init', 'register_initial_settings' ), 'Core settings should be registered on wp_settings_api_init.' );
+		$this->assertSame( 10, has_action( 'rest_api_init', 'wp_settings_api_init' ), 'The REST API should initialize the Settings API.' );
+		$this->assertFalse( has_action( 'rest_api_init', 'register_initial_settings' ), 'Core settings should not be registered on rest_api_init directly.' );
+		$this->assertFalse( has_action( 'init', 'register_initial_settings' ), 'Core settings should not be registered on every request.' );
 	}
 
 	/**
-	 * The ability exposes core settings registered during init.
+	 * Registering the settings abilities initializes the Settings API once, so core settings
+	 * and plugin settings registered on `wp_settings_api_init` are exposed.
+	 *
+	 * @ticket 64605
+	 */
+	public function test_registering_the_abilities_initializes_the_settings_api(): void {
+		global $wp_actions, $wp_registered_settings;
+
+		$wp_registered_settings = array();
+		unset( $wp_actions['wp_settings_api_init'] );
+		add_action(
+			'wp_settings_api_init',
+			static function () {
+				register_setting(
+					'general',
+					'settings_api_init_test_option',
+					array(
+						'type'              => 'string',
+						'show_in_abilities' => true,
+					)
+				);
+			}
+		);
+
+		$this->register_ability();
+		$properties = wp_get_ability( 'core/settings-get' )->get_output_schema()['properties'];
+
+		$this->assertSame( 1, did_action( 'wp_settings_api_init' ), 'Registering the abilities should initialize the Settings API.' );
+		$this->assertArrayHasKey( 'title', $properties, 'Core settings should be exposed.' );
+		$this->assertArrayHasKey( 'settings_api_init_test_option', $properties, 'Settings registered on wp_settings_api_init should be exposed.' );
+
+		$this->register_ability();
+
+		$this->assertSame( 1, did_action( 'wp_settings_api_init' ), 'The Settings API should initialize only once per request.' );
+	}
+
+	/**
+	 * The ability exposes core settings registered when the Settings API initialized.
 	 *
 	 * @ticket 64605
 	 */
 	public function test_core_settings_get_exposes_registered_core_settings(): void {
 		$ability = wp_get_ability( 'core/settings-get' );
 
-		$this->assertArrayHasKey( 'title', $ability->get_output_schema()['properties'], 'The output schema should describe the site title, registered during init.' );
+		$this->assertArrayHasKey( 'title', $ability->get_output_schema()['properties'], 'The output schema should describe the site title, registered when the Settings API initialized.' );
 
 		$this->become_admin();
 		$result = $ability->execute( array( 'fields' => array( 'title' ) ) );
 
-		$this->assertArrayHasKey( 'title', $result, 'The site title should be returned, registered during init.' );
+		$this->assertArrayHasKey( 'title', $result, 'The site title should be returned, registered when the Settings API initialized.' );
 	}
 
 	/**
@@ -72,7 +113,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 
 		$expected            = array( 'general' => array( 'my_custom_option' ) );
 		$new_allowed_options = $expected;
-		self::run_on_init( 'register_initial_settings' );
+		self::run_on_settings_api_init( 'register_initial_settings' );
 
 		$this->assertSame( $expected, $new_allowed_options );
 	}
@@ -95,7 +136,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 			4
 		);
 
-		self::run_on_init( 'register_initial_settings' );
+		self::run_on_settings_api_init( 'register_initial_settings' );
 		$this->register_ability();
 		$ability = wp_get_ability( 'core/settings-get' );
 
@@ -125,7 +166,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 			4
 		);
 
-		self::register_setting_on_init( 'general', $option, array( 'default' => 'plugin value' ) );
+		self::register_setting_on_settings_api_init( 'general', $option, array( 'default' => 'plugin value' ) );
 		$this->register_ability();
 		$this->become_admin();
 		$ability = wp_get_ability( 'core/settings-get' );
@@ -194,7 +235,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	 * @ticket 64605
 	 */
 	public function test_core_settings_get_inherits_rest_api_exposure(): void {
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			'core_settings_get_inherit_test_option',
 			array(
@@ -205,7 +246,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 				'show_in_abilities' => true,
 			)
 		);
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			'core_settings_get_override_test_option',
 			array(
@@ -234,7 +275,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	 * @expectedIncorrectUsage WP_Abilities_Settings::get_exposed_settings
 	 */
 	public function test_core_settings_get_warns_about_a_duplicate_exposed_name(): void {
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			'core_settings_get_ability_duplicate_test_option_a',
 			array(
@@ -242,7 +283,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 				'show_in_abilities' => array( 'name' => 'core_settings_get_ability_duplicate_name' ),
 			)
 		);
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			'core_settings_get_ability_duplicate_test_option_b',
 			array(
@@ -415,7 +456,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	public function test_core_settings_get_skips_a_setting_only_shown_in_rest(): void {
 		$option = 'core_settings_get_ability_rest_only_test_option';
 
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			$option,
 			array(
@@ -463,7 +504,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 		// A numeric name, which PHP turns into an integer array key, must still match `fields`.
 		$option = '123';
 
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			$option,
 			array(
@@ -527,7 +568,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	public function test_core_settings_get_reads_a_setting_that_was_never_saved( array $args, ?string $expected ): void {
 		$option = 'core_settings_get_ability_never_saved_test_option';
 
-		self::register_setting_on_init( 'general', $option, $args + array( 'show_in_abilities' => true ) );
+		self::register_setting_on_settings_api_init( 'general', $option, $args + array( 'show_in_abilities' => true ) );
 
 		$this->register_ability();
 		$this->become_admin();
@@ -593,7 +634,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	public function test_core_settings_get_matches_the_settings_endpoint_for_a_schema_default(): void {
 		$option = 'core_settings_get_ability_schema_default_test_option';
 
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			$option,
 			array(
@@ -658,7 +699,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	public function test_core_settings_get_skips_a_setting_with_an_unsupported_type(): void {
 		$option = 'core_settings_get_ability_type_test_option';
 
-		self::register_setting_on_init(
+		self::register_setting_on_settings_api_init(
 			'general',
 			$option,
 			array(

@@ -22,10 +22,11 @@ declare( strict_types = 1 );
  * abilities.
  *
  * Abilities are registered on `wp_abilities_api_init`, when the abilities registry
- * is first used after `init`. Core settings and plugin settings with `show_in_abilities`
- * must be registered on `init` or earlier so they are available at that point.
- * Filters that change setting arguments must be attached before the settings are
- * registered. Later changes are not reflected in already registered abilities.
+ * is first used after `init`. Registering them initializes the Settings API first (see
+ * wp_settings_api_init()), so core settings and plugin settings with `show_in_abilities`
+ * registered on the `wp_settings_api_init` action are available, with every filter that
+ * changes their arguments applied. Later changes are not reflected in already registered
+ * abilities.
  *
  * Only register() is public. The ability callbacks are closures that call private
  * methods, so callers go through the Abilities API, such as
@@ -91,6 +92,8 @@ final class WP_Abilities_Settings {
 	 * @since 7.3.0 Registers the `core/settings-update` ability.
 	 */
 	public function register(): void {
+		wp_settings_api_init();
+
 		$this->exposed_settings = $this->get_exposed_settings();
 		if ( empty( $this->exposed_settings ) ) {
 			return;
