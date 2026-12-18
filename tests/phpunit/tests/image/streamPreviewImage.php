@@ -40,6 +40,64 @@ class StreamPreviewImage extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test stream_preview_image uses the MIME type of a filtered image path.
+	 */
+	public function test_stream_preview_image_uses_filtered_image_mime_type() {
+		if ( ! wp_image_editor_supports( array( 'mime_type' => 'image/png' ) ) ) {
+			$this->markTestSkipped( 'No image editor supports PNG.' );
+		}
+
+		$filter = static function ( $path ) {
+			return DIR_TESTDATA . '/images/test-image.png';
+		};
+		add_filter( 'load_image_to_edit_path', $filter, 10, 1 );
+
+		$output_level = ob_get_level();
+		ob_start();
+		try {
+			$result = stream_preview_image( self::$attachment_id );
+			$output = ob_get_clean();
+		} finally {
+			remove_filter( 'load_image_to_edit_path', $filter, 10 );
+			while ( ob_get_level() > $output_level ) {
+				ob_end_clean();
+			}
+		}
+
+		$image = getimagesizefromstring( $output );
+
+		$this->assertTrue( $result );
+		$this->assertIsArray( $image, 'The response is not an image.' );
+		$this->assertSame( 'image/png', $image['mime'] );
+	}
+
+	/**
+	 * Test stream_preview_image uses the attachment MIME type when the path is not filtered.
+	 */
+	public function test_stream_preview_image_uses_attachment_mime_type() {
+		if ( ! wp_image_editor_supports( array( 'mime_type' => 'image/jpeg' ) ) ) {
+			$this->markTestSkipped( 'No image editor supports JPEG.' );
+		}
+
+		$output_level = ob_get_level();
+		ob_start();
+		try {
+			$result = stream_preview_image( self::$attachment_id );
+			$output = ob_get_clean();
+		} finally {
+			while ( ob_get_level() > $output_level ) {
+				ob_end_clean();
+			}
+		}
+
+		$image = getimagesizefromstring( $output );
+
+		$this->assertTrue( $result );
+		$this->assertIsArray( $image, 'The response is not an image.' );
+		$this->assertSame( 'image/jpeg', $image['mime'] );
+	}
+
+	/**
 	 * Test stream_preview_image function with error.
 	 */
 	public function test_stream_preview_image() {

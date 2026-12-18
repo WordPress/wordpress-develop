@@ -8,10 +8,9 @@ require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
 
 /**
- * Class for testing ajax crop image functionality.
+ * Tests wp_ajax_imgedit_preview() functionality.
  *
- *
- * @covers ::wp_ajax_crop_image
+ * @covers ::wp_ajax_imgedit_preview
  */
 class Tests_Ajax_WpAjaxImgeditPreview extends WP_Ajax_UnitTestCase {
 
@@ -19,11 +18,6 @@ class Tests_Ajax_WpAjaxImgeditPreview extends WP_Ajax_UnitTestCase {
 	 * @var WP_Post|null
 	 */
 	private $attachment;
-
-	/**
-	 * @var WP_Post|null
-	 */
-	private $cropped_attachment;
 
 	protected static $attachment_id;
 
@@ -39,6 +33,10 @@ class Tests_Ajax_WpAjaxImgeditPreview extends WP_Ajax_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 
+		if ( ! wp_image_editor_supports( array( 'mime_type' => 'image/jpeg' ) ) ) {
+			$this->markTestSkipped( 'No image editor supports JPEG.' );
+		}
+
 		// Become an administrator.
 		$this->_setRole( 'administrator' );
 	}
@@ -48,34 +46,36 @@ class Tests_Ajax_WpAjaxImgeditPreview extends WP_Ajax_UnitTestCase {
 			wp_delete_attachment( $this->attachment->ID, true );
 		}
 
-		if ( $this->cropped_attachment instanceof WP_Post ) {
-			wp_delete_attachment( $this->cropped_attachment->ID, true );
-		}
-		$this->attachment         = null;
-		$this->cropped_attachment = null;
+		$this->attachment = null;
 
 		parent::tear_down();
 	}
 
 	/**
-	 * Tests that attachment properties are copied over to the cropped image.
+	 * Tests that the image editor preview applies crop history.
 	 *
 	 * @group ajax
-	 *
-	 * @ticket 37750
 	 */
 	public function test_stream_preview_image() {
 		$this->attachment = $this->make_attachment( true );
-		$this->prepare_post( $this->attachment );
 		$this->_setRole( 'editor' );
 
-		$_GET = wp_parse_args(
-			array(
-				'action'      => 'imgedit-preview',
-				'_ajax_nonce' => wp_create_nonce( 'image_editor-' . $this->attachment->ID ),
-				'postid'      => $this->attachment->ID,
-				'rand'        => random_int( 1, 1000 ),
-			)
+		$_GET = array(
+			'_ajax_nonce' => wp_create_nonce( 'image_editor-' . $this->attachment->ID ),
+			'postid'      => $this->attachment->ID,
+			'history'     => wp_json_encode(
+				array(
+					array(
+						'c' => array(
+							'x' => 0,
+							'y' => 0,
+							'w' => 50,
+							'h' => 40,
+							'r' => 1,
+						),
+					),
+				)
+			),
 		);
 
 		try {
@@ -83,7 +83,12 @@ class Tests_Ajax_WpAjaxImgeditPreview extends WP_Ajax_UnitTestCase {
 		} catch ( WPAjaxDieContinueException $e ) {
 		}
 
+		$image = getimagesizefromstring( $this->_last_response );
+
 		$this->assertStringStartsWith( "\xFF\xD8", $this->_last_response );
+		$this->assertIsArray( $image, 'The response is not an image.' );
+		$this->assertSame( 'image/jpeg', $image['mime'] );
+		$this->assertSame( array( 50, 40 ), array( $image[0], $image[1] ) );
 	}
 
 	/**
@@ -146,31 +151,5 @@ class Tests_Ajax_WpAjaxImgeditPreview extends WP_Ajax_UnitTestCase {
 		}
 
 		return get_post( $attachment_id );
-	}
-
-	/**
-	 * Prepares $_POST for crop-image ajax action.
-	 *
-	 * @param WP_Post $attachment
-	 */
-	private function prepare_post( WP_Post $attachment ) {
-		$_POST = array(
-			'wp_customize' => 'on',
-			'nonce'        => wp_create_nonce( 'image_editor-' . $attachment->ID ),
-			'id'           => $attachment->ID,
-			'context'      => 'custom_logo',
-			'cropDetails'  =>
-				array(
-					'x1'         => '0',
-					'y1'         => '0',
-					'x2'         => '100',
-					'y2'         => '100',
-					'width'      => '100',
-					'height'     => '100',
-					'dst_width'  => '100',
-					'dst_height' => '100',
-				),
-			'action'       => 'crop-image',
-		);
 	}
 }
