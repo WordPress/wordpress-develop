@@ -460,12 +460,12 @@ class WP_User {
 	 *
 	 * @since 3.5.0
 	 *
-	 * @return array Array representation. Empty if the user does not exist.
+	 * @return array Array representation. Empty, or holding only an `ID` of 0, if the user does not exist.
 	 *
-	 * @phpstan-return Data_Array|array{}
+	 * @phpstan-return Data_Array|array{ ID: 0 }|array{}
 	 */
 	public function to_array() {
-		/** @phpstan-var Data_Array|array{} $user */
+		/** @phpstan-var Data_Array|array{ ID: 0 }|array{} $user */
 		$user = get_object_vars( $this->data );
 		return $user;
 	}
