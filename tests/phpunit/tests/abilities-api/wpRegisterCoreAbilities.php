@@ -545,8 +545,13 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 		$this->assertSame( 'array', $input_schema['properties']['fields']['type'] );
 
 		$expected_fields = array( 'environment', 'php_version', 'db_server_info', 'wp_version', 'site_health' );
+		$expected_paths  = array_merge(
+			$expected_fields,
+			array( 'site_health.status', 'site_health.counts', 'site_health.issues', 'site_health.truncated', 'site_health.last_checked' )
+		);
 
-		$this->assertSame( $expected_fields, $input_schema['properties']['fields']['items']['enum'] );
+		$this->assertSame( $expected_paths, $input_schema['properties']['fields']['items']['enum'] );
+		$this->assertSame( $expected_fields, $input_schema['properties']['fields']['default'] );
 		$this->assertSame( $expected_fields, array_keys( $output_schema['properties'] ) );
 
 		foreach ( $expected_fields as $field ) {
@@ -619,7 +624,10 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 				),
 				'issues'       => array(),
 				'truncated'    => false,
-				'last_checked' => null,
+				'last_checked' => array(
+					'site' => null,
+					'gmt'  => null,
+				),
 			),
 			$this->get_site_health_summary()
 		);
@@ -659,7 +667,7 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 		);
 		$this->assertSame( array(), $summary['issues'] );
 		$this->assertFalse( $summary['truncated'] );
-		$this->assertSame( gmdate( 'c', $now ), $summary['last_checked'] );
+		$this->assertSame( $this->get_check_time( $now ), $summary['last_checked'] );
 	}
 
 	/**
@@ -668,6 +676,9 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 	 * @ticket 65232
 	 */
 	public function test_core_get_environment_info_site_health_lists_cached_issues(): void {
+		// A timezone without daylight saving time, so the site date always differs from GMT.
+		update_option( 'timezone_string', 'Asia/Kolkata' );
+
 		$now = time();
 		$this->set_site_status_cache(
 			array(
@@ -704,27 +715,28 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 						'test'         => 'https_status',
 						'label'        => 'HTTPS status',
 						'severity'     => 'critical',
-						'last_checked' => gmdate( 'c', $now - 200 ),
+						'last_checked' => $this->get_check_time( $now - 200 ),
 					),
 					// The cached identifier of this direct test is its method name, not its key (`debug_enabled`).
 					array(
 						'test'         => 'is_in_debug_mode',
 						'label'        => 'Debugging enabled',
 						'severity'     => 'recommended',
-						'last_checked' => gmdate( 'c', $now - 100 ),
+						'last_checked' => $this->get_check_time( $now - 100 ),
 					),
 					array(
 						'test'         => 'php_version',
 						'label'        => 'PHP Version',
 						'severity'     => 'recommended',
-						'last_checked' => gmdate( 'c', $now - 300 ),
+						'last_checked' => $this->get_check_time( $now - 300 ),
 					),
 				),
 				'truncated'    => false,
-				'last_checked' => gmdate( 'c', $now ),
+				'last_checked' => $this->get_check_time( $now ),
 			),
 			$this->get_site_health_summary()
 		);
+		$this->assertStringEndsWith( '+05:30', $this->get_check_time( $now )['site'] );
 	}
 
 	/**
@@ -754,7 +766,10 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 				),
 				'issues'       => array(),
 				'truncated'    => false,
-				'last_checked' => null,
+				'last_checked' => array(
+					'site' => null,
+					'gmt'  => null,
+				),
 			),
 			$this->get_site_health_summary()
 		);
@@ -855,6 +870,67 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 
 		$this->assertSame( array( 'php_version' ), array_keys( $result ) );
 		$this->assertSame( 0, $tests_filter->get_call_count() );
+	}
+
+	/**
+	 * Tests that a Site Health sub-field path returns only that sub-field, and reads the registered tests only for `issues`.
+	 *
+	 * @ticket 65232
+	 */
+	public function test_core_get_environment_info_site_health_returns_requested_sub_fields(): void {
+		$now = time();
+		$this->set_site_status_cache(
+			array(
+				'php_version' => array(
+					'status'    => 'critical',
+					'timestamp' => $now,
+				),
+			),
+			$now
+		);
+		$tests_filter = new MockAction();
+		add_filter( 'site_status_tests', array( $tests_filter, 'filter' ) );
+
+		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$user     = wp_set_current_user( $admin_id );
+		$user->add_cap( 'view_site_health_checks' );
+		$ability = wp_get_ability( 'core/get-environment-info' );
+
+		$result = $ability->execute( array( 'fields' => array( 'site_health.status', 'site_health.counts' ) ) );
+
+		$this->assertSame(
+			array(
+				'site_health' => array(
+					'status' => 'critical',
+					'counts' => array(
+						'good'        => 0,
+						'recommended' => 0,
+						'critical'    => 1,
+					),
+				),
+			),
+			$result
+		);
+		$this->assertSame( 0, $tests_filter->get_call_count(), 'The registered tests should not be read without `issues`.' );
+
+		$result = $ability->execute( array( 'fields' => array( 'site_health.issues' ) ) );
+
+		$this->assertSame( array( 'issues' ), array_keys( $result['site_health'] ) );
+		$this->assertSame( 'PHP Version', $result['site_health']['issues'][0]['label'] );
+		$this->assertSame( 1, $tests_filter->get_call_count(), 'The registered tests should be read once for `issues`.' );
+	}
+
+	/**
+	 * Returns the expected check time of a cached Site Health result.
+	 *
+	 * @param int $timestamp The Unix timestamp of the check.
+	 * @return array{site: string, gmt: string} The check time in the site's timezone and in GMT.
+	 */
+	private function get_check_time( int $timestamp ): array {
+		return array(
+			'site' => wp_date( 'c', $timestamp ),
+			'gmt'  => gmdate( 'c', $timestamp ),
+		);
 	}
 
 	/**
