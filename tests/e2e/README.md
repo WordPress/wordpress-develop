@@ -28,6 +28,8 @@ The E2E setup clears test posts, blocks, and preferences in the disposable E2E s
 
 The local E2E setup holds a lock before starting Compose and until teardown finishes. A second E2E run in the same checkout exits before changing services or configuration. Interrupted runs discard the owned partial E2E tree before the next run creates a clean copy. If recovery itself was interrupted, check the owner of the recovery lock before removing it manually. PHPUnit continues to use `wordpress_develop_tests`.
 
+After an interrupted run, use `npm run env:e2e:stop` to stop this checkout's E2E services and release the E2E port. The development environment remains running. The command leaves the saved state and document tree for recovery on the next E2E run. Avoid stopping the services while tests are running. `npm run env:stop` stops the development project independently.
+
 For debugging purposes, you might want to follow the test visually. You can do so by running the tests in an interactive mode:
 
 ```
