@@ -49,6 +49,41 @@ class WP_Plugin_Install_List_Table extends WP_List_Table {
 	public $groups = array();
 
 	/**
+	 * Plugin Info API fields disabled when looking up dependency names and slugs.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @var array<string, false>
+	 */
+	private const DEPENDENCY_API_FIELDS = array(
+		'active_installs'        => false,
+		'added'                  => false,
+		'banners'                => false,
+		'business_model'         => false,
+		'commercial_support_url' => false,
+		'contributors'           => false,
+		'donate_link'            => false,
+		'download_link'          => false,
+		'guideline_labels'       => false,
+		'homepage'               => false,
+		'last_updated'           => false,
+		'preview_link'           => false,
+		'rating'                 => false,
+		'ratings'                => false,
+		'repository_url'         => false,
+		'requires'               => false,
+		'requires_php'           => false,
+		'reviews'                => false,
+		'screenshots'            => false,
+		'sections'               => false,
+		'support_url'            => false,
+		'tags'                   => false,
+		'tested'                 => false,
+		'upgrade_notice'         => false,
+		'versions'               => false,
+	);
+
+	/**
 	 * Error returned by the Plugin Installation API, if any.
 	 *
 	 * @since 4.0.0
@@ -57,6 +92,17 @@ class WP_Plugin_Install_List_Table extends WP_List_Table {
 	 * @var WP_Error|null
 	 */
 	private $error;
+
+	/**
+	 * Cached dependency plugin data fetched from the Plugin Installation API, keyed by slug.
+	 *
+	 * Entries are false when a lookup failed or returned no plugin name.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @var array<string, array{name: string, slug: string}|false>
+	 */
+	private $dependency_api_data = array();
 
 	/**
 	 * Checks if the current user has permissions to perform an Ajax action.
@@ -580,6 +626,20 @@ class WP_Plugin_Install_List_Table extends WP_List_Table {
 
 		$group = null;
 
+		$dependency_slugs = array();
+		foreach ( (array) $this->items as $plugin ) {
+			$requires_plugins = is_object( $plugin ) ? ( $plugin->requires_plugins ?? null ) : ( $plugin['requires_plugins'] ?? null );
+			if ( ! empty( $requires_plugins ) && is_array( $requires_plugins ) ) {
+				foreach ( $requires_plugins as $dependency ) {
+					$dependency_slugs[] = $dependency;
+				}
+			}
+		}
+
+		if ( ! empty( $dependency_slugs ) ) {
+			$this->fetch_dependency_data( $dependency_slugs );
+		}
+
 		foreach ( (array) $this->items as $plugin ) {
 			if ( is_object( $plugin ) ) {
 				$plugin = (array) $plugin;
@@ -843,6 +903,8 @@ class WP_Plugin_Install_List_Table extends WP_List_Table {
 			return '';
 		}
 
+		$this->fetch_dependency_data( $plugin_data['requires_plugins'] );
+
 		$no_name_markup  = '<div class="plugin-dependency"><span class="plugin-dependency-name">%s</span></div>';
 		$has_name_markup = '<div class="plugin-dependency"><span class="plugin-dependency-name">%s</span> %s</div>';
 
@@ -861,11 +923,11 @@ class WP_Plugin_Install_List_Table extends WP_List_Table {
 				continue;
 			}
 
-			$result = plugins_api( 'plugin_information', array( 'slug' => $dependency ) );
+			$result = $this->dependency_api_data[ $dependency ] ?? false;
 
-			if ( ! empty( $result->name ) ) {
-				$more_details_link  = $this->get_more_details_link( $result->name, $result->slug );
-				$dependencies_list .= sprintf( $has_name_markup, esc_html( $result->name ), $more_details_link );
+			if ( false !== $result ) {
+				$more_details_link  = $this->get_more_details_link( $result['name'], $result['slug'] );
+				$dependencies_list .= sprintf( $has_name_markup, esc_html( $result['name'] ), $more_details_link );
 				continue;
 			}
 
@@ -879,6 +941,93 @@ class WP_Plugin_Install_List_Table extends WP_List_Table {
 		);
 
 		return $dependencies_notice;
+	}
+
+	/**
+	 * Fetches and caches dependency plugin names and slugs from the Plugin Installation API.
+	 *
+	 * Skips slugs that are already cached on this instance or already have complete
+	 * data in {@see WP_Plugin_Dependencies::get_dependency_data()}.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $slugs Dependency plugin slugs to look up.
+	 */
+	private function fetch_dependency_data( array $slugs ): void {
+		$to_fetch = array();
+		$seen     = array();
+
+		foreach ( $slugs as $slug ) {
+			if ( ! is_string( $slug ) || '' === $slug || isset( $seen[ $slug ] ) || array_key_exists( $slug, $this->dependency_api_data ) ) {
+				continue;
+			}
+
+			$dependency_data = WP_Plugin_Dependencies::get_dependency_data( $slug );
+			if (
+				false !== $dependency_data &&
+				! empty( $dependency_data['name'] ) &&
+				! empty( $dependency_data['slug'] ) &&
+				! empty( $dependency_data['version'] )
+			) {
+				continue;
+			}
+
+			$seen[ $slug ] = true;
+			$to_fetch[]    = $slug;
+		}
+
+		if ( empty( $to_fetch ) ) {
+			return;
+		}
+
+		if ( 1 === count( $to_fetch ) ) {
+			$slug   = $to_fetch[0];
+			$result = plugins_api(
+				'plugin_information',
+				array(
+					'slug'   => $slug,
+					'fields' => self::DEPENDENCY_API_FIELDS,
+				)
+			);
+
+			if ( ! is_wp_error( $result ) && is_object( $result ) && ! empty( $result->name ) ) {
+				$this->dependency_api_data[ $slug ] = array(
+					'name' => $result->name,
+					'slug' => $result->slug ?? $slug,
+				);
+			} else {
+				$this->dependency_api_data[ $slug ] = false;
+			}
+
+			return;
+		}
+
+		$response = plugins_api(
+			'plugin_information',
+			array(
+				'slugs'  => $to_fetch,
+				'fields' => self::DEPENDENCY_API_FIELDS,
+			)
+		);
+
+		if ( is_wp_error( $response ) || ! is_object( $response ) ) {
+			foreach ( $to_fetch as $slug ) {
+				$this->dependency_api_data[ $slug ] = false;
+			}
+			return;
+		}
+
+		foreach ( $to_fetch as $slug ) {
+			$entry = $response->{$slug} ?? null;
+			if ( is_array( $entry ) && ! isset( $entry['error'] ) && ! empty( $entry['name'] ) ) {
+				$this->dependency_api_data[ $slug ] = array(
+					'name' => $entry['name'],
+					'slug' => $entry['slug'] ?? $slug,
+				);
+			} else {
+				$this->dependency_api_data[ $slug ] = false;
+			}
+		}
 	}
 
 	/**
