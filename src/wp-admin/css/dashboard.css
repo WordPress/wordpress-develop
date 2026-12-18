@@ -1107,6 +1107,11 @@ body #dashboard-widgets .postbox form .submit {
 	color: #646970;
 }
 
+#dashboard_on_this_day .on-this-day-note {
+	margin: 0 0 12px;
+	color: #646970;
+}
+
 #dashboard_on_this_day .on-this-day-restore {
 	margin: 12px 0 0;
 	font-size: 12px;

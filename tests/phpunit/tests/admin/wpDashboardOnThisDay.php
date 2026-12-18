@@ -252,19 +252,60 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A user with no posts on the day can still reach everyone's posts.
+	 * A user with no posts on the day sees everyone's posts instead, with a
+	 * note and without the switch, whichever view they last chose.
 	 *
 	 * @covers ::wp_dashboard_on_this_day_has_content
+	 * @covers ::wp_dashboard_on_this_day_shows_others_instead
 	 */
-	public function test_widget_has_content_when_only_others_published() {
+	public function test_widget_shows_others_posts_when_the_user_has_none() {
 		$this->create_matching_post( self::$other_user_id );
+		$this->create_matching_post( self::$other_user_id, 2 );
 
 		$this->assertTrue( wp_dashboard_on_this_day_has_content() );
+		$this->assertSame( 'mine', wp_dashboard_on_this_day_get_scope() );
+		$this->assertTrue( wp_dashboard_on_this_day_shows_others_instead() );
+		$this->assertFalse( wp_dashboard_on_this_day_should_show_scope_switch() );
 
 		$output = $this->render();
 
-		$this->assertStringContainsString( 'on-this-day-scope', $output );
-		$this->assertStringContainsString( 'You did not publish anything on this day in previous years.', $output );
+		$this->assertSame( 2, substr_count( $output, 'class="on-this-day-post"' ), "Others' posts should be listed." );
+		$this->assertStringContainsString( 'so here are posts by others.', $output );
+		$this->assertStringContainsString( 'Guest Writer', $output, 'Author names should be shown.' );
+		$this->assertStringNotContainsString( 'on-this-day-scope', $output );
+		$this->assertSame( 'mine', wp_dashboard_on_this_day_get_scope(), 'The stored view should not change.' );
+	}
+
+	/**
+	 * A post the user hid still counts as theirs, so the switch stays.
+	 *
+	 * @covers ::wp_dashboard_on_this_day_shows_others_instead
+	 */
+	public function test_hidden_own_posts_keep_the_switch() {
+		wp_dashboard_on_this_day_hide_post( $this->create_matching_post( self::$user_id ) );
+		$this->create_matching_post( self::$other_user_id );
+
+		$this->assertFalse( wp_dashboard_on_this_day_shows_others_instead() );
+		$this->assertTrue( wp_dashboard_on_this_day_should_show_scope_switch() );
+
+		$output = $this->render();
+
+		$this->assertStringContainsString( 'You have hidden all posts from this day.', $output );
+		$this->assertStringNotContainsString( 'on-this-day-note', $output );
+	}
+
+	/**
+	 * Hiding every post by others shows the hidden message, not the note.
+	 *
+	 * @covers ::wp_dashboard_on_this_day_shows_others_instead
+	 */
+	public function test_note_is_not_shown_when_others_posts_are_all_hidden() {
+		wp_dashboard_on_this_day_hide_post( $this->create_matching_post( self::$other_user_id ) );
+
+		$output = $this->render();
+
+		$this->assertStringContainsString( 'You have hidden all posts from this day.', $output );
+		$this->assertStringNotContainsString( 'on-this-day-note', $output );
 	}
 
 	/**
@@ -516,6 +557,7 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 
 		$this->assertSame( 2, substr_count( $output, 'class="on-this-day-post"' ) );
 		$this->assertStringNotContainsString( 'on-this-day-scope', $output );
+		$this->assertStringNotContainsString( 'on-this-day-note', $output, 'Subscribers should not get the note.' );
 	}
 
 	/**

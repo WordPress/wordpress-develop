@@ -488,11 +488,27 @@ function wp_dashboard_on_this_day_has_content() {
 }
 
 /**
+ * Determines whether everyone's posts are shown because the current user has none.
+ *
+ * When a user who can write posts published nothing on this day in previous
+ * years, but others did, "My posts" would always be empty. Everyone's posts
+ * are shown instead, with a note, and the switch is left out.
+ *
+ * @since 7.3.0
+ *
+ * @return bool Whether others' posts are shown in place of the current user's.
+ */
+function wp_dashboard_on_this_day_shows_others_instead() {
+	return current_user_can( 'edit_posts' )
+		&& ! wp_dashboard_on_this_day_has_posts( 'mine', true )
+		&& wp_dashboard_on_this_day_has_posts( 'all', true, true );
+}
+
+/**
  * Determines whether the switch between "My posts" and "Everyone" is shown.
  *
- * The switch is only shown to users who can edit posts, when someone other
- * than the current user published on this day. On a single-author site it
- * never appears.
+ * The switch is only shown to users who can edit posts, when both they and
+ * someone else published on this day. On a single-author site it never appears.
  *
  * @since 7.3.0
  *
@@ -503,7 +519,8 @@ function wp_dashboard_on_this_day_should_show_scope_switch() {
 		return false;
 	}
 
-	return wp_dashboard_on_this_day_has_posts( 'all', true, true );
+	return wp_dashboard_on_this_day_has_posts( 'mine', true )
+		&& wp_dashboard_on_this_day_has_posts( 'all', true, true );
 }
 
 /**
@@ -567,12 +584,20 @@ function wp_dashboard_on_this_day( $data_object = '', $box = array() ) {
 		return;
 	}
 
-	$scope = wp_dashboard_on_this_day_get_scope();
-	$posts = wp_dashboard_on_this_day_get_posts( $scope );
+	$others_instead = wp_dashboard_on_this_day_shows_others_instead();
+	$scope          = $others_instead ? 'all' : wp_dashboard_on_this_day_get_scope();
+	$posts          = wp_dashboard_on_this_day_get_posts( $scope );
 
 	echo '<div class="on-this-day" data-nonce="' . esc_attr( wp_create_nonce( 'dashboard-on-this-day' ) ) . '">';
 
-	wp_dashboard_on_this_day_render_scope_switch( $scope );
+	if ( ! $others_instead ) {
+		wp_dashboard_on_this_day_render_scope_switch( $scope );
+	} elseif ( $posts ) {
+		printf(
+			'<p class="on-this-day-note">%s</p>',
+			esc_html__( 'You did not publish anything on this day in previous years, so here are posts by others.' )
+		);
+	}
 
 	if ( $posts ) {
 		// Author names are only useful under "Everyone", and only when someone else published.
@@ -664,8 +689,6 @@ function wp_dashboard_on_this_day_render_scope_switch( $scope ) {
 function wp_dashboard_on_this_day_render_empty_state( $scope ) {
 	if ( wp_dashboard_on_this_day_has_posts( $scope, true ) ) {
 		$message = __( 'You have hidden all posts from this day.' );
-	} elseif ( 'mine' === $scope && wp_dashboard_on_this_day_has_posts( 'all', true, true ) ) {
-		$message = __( 'You did not publish anything on this day in previous years.' );
 	} else {
 		$message = __( 'No posts were published on this day in previous years.' );
 	}
