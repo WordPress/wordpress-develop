@@ -3007,6 +3007,52 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Data provider for `fields` values that make WP_User_Query return rows that are not users.
+	 *
+	 * @return array<string, array{0: string|list<string>}>
+	 */
+	public static function data_fields_that_return_rows_that_are_not_users(): array {
+		return array(
+			'user IDs'        => array( 'ID' ),
+			'selected fields' => array( array( 'ID', 'user_login', 'user_email' ) ),
+		);
+	}
+
+	/**
+	 * Rows that are not users are skipped, when a `pre_get_users` callback changes the fields
+	 * the query returns.
+	 *
+	 * Such a callback can run on every user query. Skipping the rows keeps the query from
+	 * failing, and keeps raw columns such as the email address out of the result.
+	 *
+	 * @ticket 66549
+	 *
+	 * @dataProvider data_fields_that_return_rows_that_are_not_users
+	 *
+	 * @param string|list<string> $query_fields The `fields` value the callback sets.
+	 */
+	public function test_rows_that_are_not_users_are_skipped( $query_fields ): void {
+		wp_set_current_user( self::$fixture_ids['administrator'] );
+		$this->register_ability();
+
+		add_action(
+			'pre_get_users',
+			static function ( WP_User_Query $query ) use ( $query_fields ): void {
+				$query->set( 'fields', $query_fields );
+			}
+		);
+
+		$result = wp_get_ability( 'core/users-query' )->execute(
+			array(
+				'where' => array( 'ids' => array( self::$fixture_ids['public_author'] ) ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'Rows that are not users should not fail the query.' );
+		$this->assertSame( array(), $result['items'], 'Rows that are not users should be skipped.' );
+	}
+
+	/**
 	 * The execute callback rejects filters it cannot honor, instead of dropping them and
 	 * widening the query.
 	 *
