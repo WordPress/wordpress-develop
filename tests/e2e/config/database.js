@@ -48,7 +48,6 @@ const E2E_MEMCACHED_HOST = 'memcached-e2e';
 const E2E_DIRECTORY = path.join( process.cwd(), 'tests/e2e' );
 const statePath = path.join( E2E_DIRECTORY, '.database-state.json' );
 const lockPath = path.join( E2E_DIRECTORY, '.database-lock' );
-const recoveryLockPath = `${ lockPath }.recovery`;
 const rootConfigPath = path.join( process.cwd(), ROOT_CONFIG_FILE );
 const e2eDocumentRoot = path.join( process.cwd(), E2E_LOCAL_DIR );
 const e2eConfigPath = path.join( e2eDocumentRoot, 'wp-config.php' );
@@ -171,12 +170,16 @@ function getDevelopmentConfigFile( localDir ) {
  *
  * @param {string} localDir The development document root.
  * @param {string} ownerId  Owner identifier recorded in the E2E document root.
+ * @param {string} [name]   Document root or staging directory name.
  * @return {Promise<void>}
  */
-async function removeE2EDocumentRoot( localDir, ownerId ) {
+async function removeE2EDocumentRoot( localDir, ownerId, name = E2E_LOCAL_DIR ) {
+	if ( name !== E2E_LOCAL_DIR && name !== `${ E2E_LOCAL_DIR }-stage-${ ownerId }` ) {
+		throw new Error( 'Invalid E2E document root name.' );
+	}
 	const workspace = path.resolve( process.cwd() );
 	const source = path.resolve( workspace, getLocalDir( localDir ) );
-	const target = path.resolve( workspace, E2E_LOCAL_DIR );
+	const target = path.resolve( workspace, name );
 	if (
 		target === workspace ||
 		! isPathWithin( workspace, target ) ||
@@ -241,8 +244,11 @@ async function removeE2EDocumentRoot( localDir, ownerId ) {
 		}
 	}
 	const resolvedTarget = await realpath( target );
+	const currentSource = await resolvePathForWrite( path.join( workspace, getLocalDir() ) );
 	if (
 		! isPathWithin( resolvedWorkspace, resolvedTarget ) ||
+		isPathWithin( currentSource, resolvedTarget ) ||
+		isPathWithin( resolvedTarget, currentSource ) ||
 		( resolvedSource &&
 			( isPathWithin( resolvedSource, resolvedTarget ) ||
 				isPathWithin( resolvedTarget, resolvedSource ) ) )
@@ -273,7 +279,7 @@ function shouldCopyE2EPath( relativePath ) {
 	}
 	if (
 		parts[ 0 ] === '.maintenance' ||
-		( parts.length === 1 && parts[ 0 ] === 'wp-config.php' )
+		( parts.length === 1 && [ 'wp-config.php', E2E_OWNER_FILE ].includes( parts[ 0 ] ) )
 	) {
 		return false;
 	}
@@ -335,19 +341,19 @@ async function createE2EDocumentRoot( localDir, ownerId ) {
 	const source = path.resolve( process.cwd(), getLocalDir( localDir ) );
 	await assertNoCopiedSourceSymlinks( source );
 	try {
-		await mkdir( e2eDocumentRoot );
+		await lstat( e2eDocumentRoot );
+		throw new Error( 'build-e2e already exists; refusing to overwrite the E2E document root.' );
 	} catch ( error ) {
-		if ( error.code === 'EEXIST' ) {
-			throw new Error(
-				'build-e2e already exists; refusing to overwrite the E2E document root.'
-			);
+		if ( error.code !== 'ENOENT' ) {
+			throw error;
 		}
-		throw error;
 	}
-	await writeFile( path.join( e2eDocumentRoot, E2E_OWNER_FILE ), ownerId, {
+	const stagingRoot = `${ e2eDocumentRoot }-stage-${ ownerId }`;
+	await mkdir( stagingRoot );
+	await writeFile( path.join( stagingRoot, E2E_OWNER_FILE ), ownerId, {
 		flag: 'wx',
 	} );
-	await cp( source, e2eDocumentRoot, {
+	await cp( source, stagingRoot, {
 		recursive: true,
 		filter: ( filePath ) => {
 			const relativePath = path.relative( source, filePath );
@@ -362,6 +368,16 @@ async function createE2EDocumentRoot( localDir, ownerId ) {
 			return true;
 		},
 	} );
+	// Publish the fully marked tree only after copying succeeds.
+	try {
+		await lstat( e2eDocumentRoot );
+		throw new Error( 'build-e2e already exists; refusing to overwrite the E2E document root.' );
+	} catch ( error ) {
+		if ( error.code !== 'ENOENT' ) {
+			throw error;
+		}
+	}
+	await rename( stagingRoot, e2eDocumentRoot );
 	const loopbackShim = path.join(
 		process.cwd(),
 		'tools/local-env/mu-plugins/fix-docker-loopback.php'
@@ -483,11 +499,11 @@ function runWpCli(
 		process.execPath,
 		[
 			path.join( process.cwd(), 'tools/local-env/scripts/docker.js' ),
-			'exec',
+			'run',
+			'--rm',
+			'--no-deps',
 			'--env',
 			`WP_CONFIG_PATH=/var/www/${ configFile.replace( /\\/g, '/' ) }`,
-			'--user',
-			'wp_php',
 			'cli-e2e',
 			'wp',
 			...args,
@@ -650,23 +666,9 @@ async function removeE2EConfigRouter() {
  * @return {Promise<void>}
  */
 async function createE2EConfig( localDir, developmentConfigFile, baseURL ) {
-	const databaseConfig = {};
-	for ( const name of [ 'DB_USER', 'DB_PASSWORD', 'DB_HOST' ] ) {
-		databaseConfig[ name ] = getConfigConstant(
-			name,
-			localDir,
-			developmentConfigFile
-		);
-		if ( databaseConfig[ name ] === null ) {
-			throw new Error( `The development config does not define ${ name }.` );
-		}
-	}
-	for ( const [ name, fallback ] of [
-		[ 'DB_CHARSET', 'utf8mb4' ],
-		[ 'DB_COLLATE', '' ],
-	] ) {
-		databaseConfig[ name ] =
-			getConfigConstant( name, localDir, developmentConfigFile ) ?? fallback;
+	const scriptDebug = getConfigConstant( 'SCRIPT_DEBUG', localDir, developmentConfigFile );
+	if ( ! [ null, '', '0', '1', 'false', 'true' ].includes( scriptDebug ) ) {
+		throw new Error( 'The development SCRIPT_DEBUG setting must be a boolean.' );
 	}
 
 	const e2eOrigin = new URL( baseURL ).origin;
@@ -675,11 +677,13 @@ async function createE2EConfig( localDir, developmentConfigFile, baseURL ) {
 	const config = [
 		'<?php',
 		`define( 'DB_NAME', ${ phpString( E2E_DB_NAME ) } );`,
-		`define( 'DB_USER', ${ phpString( databaseConfig.DB_USER ) } );`,
-		`define( 'DB_PASSWORD', ${ phpString( databaseConfig.DB_PASSWORD ) } );`,
-		`define( 'DB_HOST', ${ phpString( databaseConfig.DB_HOST ) } );`,
-		`define( 'DB_CHARSET', ${ phpString( databaseConfig.DB_CHARSET ) } );`,
-		`define( 'DB_COLLATE', ${ phpString( databaseConfig.DB_COLLATE ) } );`,
+		"define( 'DB_USER', 'root' );",
+		"define( 'DB_PASSWORD', 'password' );",
+		"define( 'DB_HOST', 'mysql-e2e' );",
+		"define( 'DB_CHARSET', 'utf8mb4' );",
+		"define( 'DB_COLLATE', '' );",
+		"define( 'FS_METHOD', 'direct' );",
+		`define( 'SCRIPT_DEBUG', ${ [ '1', 'true' ].includes( scriptDebug ) ? 'true' : 'false' } );`,
 		`define( 'UPLOADS', ${ phpString( E2E_UPLOADS ) } );`,
 		`define( 'WP_HOME', ${ phpString( e2eOrigin ) } );`,
 		`define( 'WP_SITEURL', ${ phpString( e2eOrigin ) } );`,
@@ -870,7 +874,11 @@ function isProcessRunning( pid ) {
 async function readLock( lockFilePath = lockPath ) {
 	try {
 		const owner = JSON.parse( await readFile( lockFilePath, 'utf8' ) );
-		if ( ! Number.isInteger( owner.pid ) || typeof owner.id !== 'string' ) {
+		if (
+			! Number.isInteger( owner.pid ) || owner.pid <= 0 ||
+			typeof owner.id !== 'string' ||
+			! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test( owner.id )
+		) {
 			throw new Error( 'Invalid E2E database lock.' );
 		}
 
@@ -902,53 +910,6 @@ async function createLock( owner, lockFilePath = lockPath ) {
 }
 
 /**
- * Remove a recovery lock left behind by a process that has exited.
- *
- * @return {Promise<boolean>} Whether the recovery lock is absent or was removed.
- */
-async function removeStaleRecoveryLock() {
-	let recoveryOwner;
-	try {
-		recoveryOwner = await readLock( recoveryLockPath );
-	} catch ( error ) {
-		// Older versions wrote an empty recovery marker. Only remove it once it is
-		// old enough that its owner cannot still be in the recovery section.
-		const markerContents = await readFile( recoveryLockPath, 'utf8' );
-		if ( markerContents !== '' ) {
-			throw error;
-		}
-		try {
-			const marker = await stat( recoveryLockPath );
-			if ( Date.now() - marker.mtimeMs < 5000 ) {
-				return false;
-			}
-		} catch ( statError ) {
-			if ( statError.code === 'ENOENT' ) {
-				return true;
-			}
-			throw statError;
-		}
-
-		await rm( recoveryLockPath, { force: true } );
-		return true;
-	}
-
-	if ( ! recoveryOwner ) {
-		return true;
-	}
-	if ( isProcessRunning( recoveryOwner.pid ) ) {
-		return false;
-	}
-
-	const currentOwner = await readLock( recoveryLockPath );
-	if ( currentOwner?.id !== recoveryOwner.id ) {
-		return false;
-	}
-	await rm( recoveryLockPath, { force: true } );
-	return true;
-}
-
-/**
  * Acquire the checkout-wide lock before preparing the disposable E2E site.
  *
  * @return {Promise<void>}
@@ -977,31 +938,27 @@ async function acquireLock() {
 		);
 	}
 
+	// Elect one recovery process for this particular lock generation. Never
+	// remove another recovery process's lock based on a previous read.
+	const recoveryLockPath = `${ lockPath }.recovery-${ existingOwner.id }`;
 	const recoveryOwner = { pid: process.pid, id: randomUUID() };
 	try {
 		await createLock( recoveryOwner, recoveryLockPath );
 	} catch ( error ) {
 		if ( error.code === 'EEXIST' ) {
-			if ( await removeStaleRecoveryLock() ) {
-				return acquireLock();
-			}
 			throw new Error(
-				'Another process is recovering an interrupted E2E run. Wait for it to finish before starting another run.'
+				`E2E recovery is already locked at ${ recoveryLockPath }. Check its owner before removing a stale recovery lock.`
 			);
 		}
 		throw error;
 	}
 
 	try {
-		const currentRecoveryOwner = await readLock( recoveryLockPath );
-		if ( currentRecoveryOwner?.id !== recoveryOwner.id ) {
-			throw new Error(
-				'Another process took over E2E recovery. Wait for it to finish before starting another run.'
-			);
-		}
-
 		const currentOwner = await readLock();
-		if ( currentOwner && isProcessRunning( currentOwner.pid ) ) {
+		if ( ! currentOwner || currentOwner.id !== existingOwner.id ) {
+			return await acquireLock();
+		}
+		if ( isProcessRunning( currentOwner.pid ) ) {
 			throw new Error(
 				'Another E2E run is using this checkout. Wait for it to finish before starting another run.'
 			);
@@ -1040,6 +997,23 @@ async function releaseLock() {
 		await rm( lockPath, { force: true } );
 	}
 	lockId = undefined;
+}
+
+/**
+ * Run a local environment script and report failures to the test runner.
+ *
+ * @param {string}   script Script name in tools/local-env/scripts.
+ * @param {string[]} args   Script arguments.
+ */
+function runEnvironmentScript( script, args ) {
+	const result = spawnSync(
+		process.execPath,
+		[ path.join( process.cwd(), 'tools/local-env/scripts', script ), ...args ],
+		{ encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }
+	);
+	if ( result.error || result.status !== 0 ) {
+		throw new Error( result.error?.message || result.stderr || result.stdout || `${ script } failed.` );
+	}
 }
 
 /**
@@ -1172,7 +1146,13 @@ async function restoreSavedConfiguration() {
 				'Invalid saved E2E document root; refusing to remove it.'
 			);
 		}
+		if ( state.servicesStarted ) {
+			runEnvironmentScript( 'docker.js', [
+				'stop', 'wordpress-develop-e2e', 'php-e2e', 'cli-e2e', 'memcached-e2e', 'mysql-e2e',
+			] );
+		}
 		await removeE2EDocumentRoot( localDir, state.lockId );
+		await removeE2EDocumentRoot( localDir, state.lockId, `${ E2E_LOCAL_DIR }-stage-${ state.lockId }` );
 	}
 	await rm(
 		path.join( process.cwd(), `wp-config-e2e.${ state.lockId }.tmp.php` ),
@@ -1289,6 +1269,7 @@ async function setupE2EDatabase( baseURL ) {
 			localDir,
 			e2eLocalDir: E2E_LOCAL_DIR,
 			configurationMode: 'document-tree',
+			servicesStarted: true,
 			developmentConfigFile,
 			originalDbName,
 			originalTablePrefix,
@@ -1306,14 +1287,15 @@ async function setupE2EDatabase( baseURL ) {
 		await createE2EConfig( localDir, developmentConfigFile, baseURL );
 		await createE2EIsolationProbe( state );
 
-		// Recreate the dedicated database through the development site's existing connection.
-		// The MySQL CLI may not trust the self-signed certificate in CI.
-		const resetDatabaseCommand = `global $wpdb; foreach ( array( "DROP DATABASE IF EXISTS ${ E2E_DB_NAME }", "CREATE DATABASE ${ E2E_DB_NAME }" ) as $query ) { if ( false === $wpdb->query( $query ) ) { WP_CLI::error( $wpdb->last_error ); } }`;
-		wpCli(
-			[ 'eval', resetDatabaseCommand, `--url=http://localhost:${ process.env.LOCAL_PORT || '8889' }` ],
-			localDir,
-			developmentConfigFile
-		);
+		// Start Compose only after acquiring the lock. Reset the database on the
+		// dedicated E2E server without loading the development WordPress site.
+		runEnvironmentScript( 'start.js', [ '--e2e' ] );
+		runEnvironmentScript( 'docker.js', [
+			'exec', 'mysql-e2e', 'sh', '-c',
+			'if command -v mariadb >/dev/null 2>&1; then exec mariadb "$@"; else exec mysql "$@"; fi',
+			'--', '-uroot', '-ppassword', '-e',
+			`DROP DATABASE IF EXISTS ${ E2E_DB_NAME }; CREATE DATABASE ${ E2E_DB_NAME };`,
+		] );
 
 		wpCli(
 			[
@@ -1342,7 +1324,6 @@ async function setupE2EDatabase( baseURL ) {
 				configurationMayBeMutated = false;
 			} catch ( restoreError ) {
 				error.message += ` Configuration restore also failed: ${ restoreError.message }`;
-				throw error;
 			}
 		}
 
@@ -1359,6 +1340,10 @@ async function setupE2EDatabase( baseURL ) {
  * @return {Promise<void>}
  */
 async function restoreE2EDatabase() {
+	// A failed setup or a rejected concurrent run must never tear down another run.
+	if ( ! lockId ) {
+		return;
+	}
 	let state;
 	try {
 		state = JSON.parse( await readFile( statePath, 'utf8' ) );
@@ -1381,14 +1366,17 @@ async function restoreE2EDatabase() {
 		);
 	}
 
-	if ( ! lockId && owner.pid !== process.pid ) {
+	if ( owner.pid !== process.pid ) {
 		throw new Error(
 			'Cannot restore E2E configuration from a process that does not own the database lock.'
 		);
 	}
 
-	await restoreSavedConfiguration();
-	await releaseLock();
+	try {
+		await restoreSavedConfiguration();
+	} finally {
+		await releaseLock();
+	}
 }
 
 module.exports = {

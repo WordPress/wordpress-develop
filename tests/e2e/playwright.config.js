@@ -9,7 +9,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const database = require( './config/database.js' );
 
-const { isDefaultEnvironment, setTestBaseURL } = database;
+const { setTestBaseURL } = database;
 
 const baseURL = setTestBaseURL();
 const baseConfig = require( '@wordpress/scripts/config/playwright.config' );
@@ -27,14 +27,6 @@ const SERIAL_SPECS = [
 	'theme-activation.test.js',
 ];
 
-const webServer = isDefaultEnvironment( baseURL )
-	? {
-			...baseConfig.webServer,
-			command: 'npm run env:e2e:start',
-			port: new URL( baseURL ).port || '80',
-	  }
-	: undefined;
-
 const config = defineConfig( {
 	...baseConfig,
 	use: {
@@ -46,7 +38,8 @@ const config = defineConfig( {
 	workers: '50%',
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? [ [ 'github' ], [ 'list' ] ] : [ [ 'list' ] ],
-	webServer,
+	// Global setup starts the services after acquiring the checkout lock.
+	webServer: undefined,
 	projects: [
 		{
 			name: 'all',

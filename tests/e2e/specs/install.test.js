@@ -129,6 +129,8 @@ test.describe( 'WordPress installation process', () => {
 		await expect( page.getByRole( 'heading', { name: 'Welcome' } ) ).toBeVisible();
 
 		// This information matches tools/local-env/scripts/install.js.
+		// Wait for the password meter to initialize before editing its fields.
+		await expect( page.locator( '#pass-strength-result' ) ).toHaveText( /\S/ );
 
 		await page.getByLabel( 'Site Title' ).fill( 'WordPress Develop' );
 		await page.getByLabel( 'Username' ).fill( 'admin' );
