@@ -483,6 +483,80 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that download_url() ignores duplicate Content-Type headers returned as an array.
+	 *
+	 * @ticket 60788
+	 *
+	 * @covers ::download_url
+	 *
+	 * @dataProvider data_download_url_should_ignore_multiple_content_type_headers
+	 *
+	 * @param array  $headers           Response headers, without Content-Type.
+	 * @param string $expected_basename Expected start of the downloaded file's base name.
+	 */
+	public function test_download_url_should_ignore_multiple_content_type_headers( $headers, $expected_basename ) {
+		$initial_file = null;
+		$filter       = static function ( $response, $parsed_args ) use ( $headers, &$initial_file ) {
+			$initial_file = $parsed_args['filename'];
+			file_put_contents( $parsed_args['filename'], 'downloaded' );
+
+			return array(
+				'response' => array(
+					'code' => 200,
+				),
+				'headers'  => array_merge(
+					$headers,
+					array(
+						'content-type' => array(
+							'image/jpeg',
+							'image/png',
+						),
+					)
+				),
+			);
+		};
+
+		add_filter( 'pre_http_request', $filter, 10, 2 );
+
+		$filename = null;
+		try {
+			$filename = download_url( 'http://example.org/download' );
+
+			$this->assertIsString( $filename );
+			$this->assertFileExists( $filename );
+			$this->assertStringStartsWith( $expected_basename, basename( $filename ) );
+			$this->assertSame( 'downloaded', file_get_contents( $filename ) );
+		} finally {
+			remove_filter( 'pre_http_request', $filter );
+			foreach ( array( $filename, $initial_file ) as $file ) {
+				if ( is_string( $file ) && file_exists( $file ) ) {
+					$this->unlink( $file );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_download_url_should_ignore_multiple_content_type_headers() {
+		return array(
+			'with a Content-Disposition file name'    => array(
+				'headers'           => array(
+					'Content-Disposition' => 'attachment; filename="photo.jpg"',
+				),
+				'expected_basename' => 'photo-',
+			),
+			'without a Content-Disposition file name' => array(
+				'headers'           => array(),
+				'expected_basename' => 'download-',
+			),
+		);
+	}
+
+	/**
 	 * Verify that a WP_Error object is returned when invalid input is passed as the `$url` parameter.
 	 *
 	 * @covers ::download_url
