@@ -18,9 +18,9 @@ on:
 
 # Cancels all previous workflow runs for pull requests that have not completed.
 concurrency:
-  # The concurrency group contains the workflow name and the branch name for pull requests
+  # The concurrency group contains the workflow name and the pull request number for pull requests
   # or the commit hash for any other events.
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 # Disable permissions for all available scopes by default.
@@ -37,11 +37,18 @@ jobs:
     permissions:
       contents: read
     secrets: inherit
-    if: ${{ github.repository == 'WordPress/wordpress-develop' || github.event_name == 'pull_request' }}
+    if: |
+      github.repository == 'WordPress/wordpress-develop' || (
+        github.event_name == 'pull_request' && (
+          ! github.event.repository.private ||
+          ! github.event.pull_request.draft ||
+          contains( github.event.pull_request.labels.*.name, 'Draft Workflow Runs' )
+        )
+      )
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest ]
+        os: [ ubuntu-26.04 ]
         php: [ '5.3' ]
         split_slow: [ false, true ]
         multisite: [ false, true ]
@@ -51,63 +58,63 @@ jobs:
           # Additional "slow" jobs for PHP 5.6.
           - php: '5.6'
             phpunit: '4-php-5.6'
-            os: ubuntu-latest
+            os: ubuntu-26.04
             memcached: false
             multisite: false
             split_slow: true
           - php: '5.6'
             phpunit: '4-php-5.6'
-            os: ubuntu-latest
+            os: ubuntu-26.04
             memcached: false
             multisite: true
             split_slow: true
           # Include job for specific PHPUnit versions.
           - php: '7.2'
             phpunit: '6-php-7.2'
-            os: ubuntu-latest
+            os: ubuntu-26.04
             memcached: false
             multisite: false
             split_slow: false
           - php: '7.2'
             phpunit: '6-php-7.2'
-            os: ubuntu-latest
+            os: ubuntu-26.04
             memcached: false
             multisite: true
             split_slow: false
           - php: '7.0'
             phpunit: '6-php-7.0'
-            os: ubuntu-latest
+            os: ubuntu-26.04
             memcached: false
             multisite: false
             split_slow: false
           - php: '7.0'
             phpunit: '6-php-7.0'
-            os: ubuntu-latest
+            os: ubuntu-26.04
             memcached: false
             multisite: true
             split_slow: false
           - php: '5.6'
             phpunit: '4-php-5.6'
-            os: ubuntu-latest
+            os: ubuntu-26.04
             memcached: false
             multisite: false
             split_slow: false
           - php: '5.6'
             phpunit: '4-php-5.6'
-            os: ubuntu-latest
+            os: ubuntu-26.04
             memcached: false
             multisite: true
             split_slow: false
           # Include jobs for PHP 7.2 with memcached.
           - php: '7.2'
             phpunit: '6-php-7.2'
-            os: ubuntu-latest
+            os: ubuntu-26.04
             memcached: true
             multisite: false
             split_slow: false
           - php: '7.2'
             phpunit: '6-php-7.2'
-            os: ubuntu-latest
+            os: ubuntu-26.04
             memcached: true
             multisite: true
             split_slow: false
@@ -139,7 +146,7 @@ jobs:
 
   failed-workflow:
     name: Failed workflow tasks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       actions: write
     needs: [ test-php, slack-notifications ]
