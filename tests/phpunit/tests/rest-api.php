@@ -845,6 +845,43 @@ class Tests_REST_API extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensure that fields listed after a child of an already included parent are still included.
+	 *
+	 * @ticket 67081
+	 */
+	public function test_rest_filter_response_fields_keeps_fields_after_child_of_included_parent() {
+		$response = new WP_REST_Response();
+
+		$response->set_data(
+			array(
+				'meta' => array(
+					'key1' => 1,
+					'key2' => 2,
+				),
+				'id'   => 1,
+				'link' => 'https://example.org/',
+				'slug' => 'example',
+			)
+		);
+		$request = array(
+			'_fields' => 'meta,meta.key1,id,link',
+		);
+
+		$response = rest_filter_response_fields( $response, null, $request );
+		$this->assertSame(
+			array(
+				'meta' => array(
+					'key1' => 1,
+					'key2' => 2,
+				),
+				'id'   => 1,
+				'link' => 'https://example.org/',
+			),
+			$response->get_data()
+		);
+	}
+
+	/**
 	 * Ensure that specifying two sibling properties in _fields causes both to be included.
 	 *
 	 * @ticket 48266

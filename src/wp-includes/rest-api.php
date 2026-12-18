@@ -1088,7 +1088,7 @@ function rest_filter_response_fields( $response, $server, $request ) {
 			$next = array_shift( $parts );
 			if ( isset( $ref[ $next ] ) && true === $ref[ $next ] ) {
 				// Skip any sub-properties if their parent prop is already marked for inclusion.
-				break 2;
+				continue 2;
 			}
 			$ref[ $next ] ??= array();
 			$ref            = &$ref[ $next ];
