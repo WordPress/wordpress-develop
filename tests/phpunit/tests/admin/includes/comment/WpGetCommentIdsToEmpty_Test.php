@@ -4,7 +4,7 @@
  * @group admin
  * @group comment
  *
- * @covers ::_wp_get_comment_ids_to_empty
+ * @covers ::wp_get_comment_ids_to_empty
  */
 class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase {
 
@@ -58,7 +58,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 		$this->make_comment( $status, 'note' );
 		$this->make_comment( $status, 'my_private_type' );
 
-		$this->assertSame( array( $regular ), _wp_get_comment_ids_to_empty( $status, '2021-01-01 00:00:00' ) );
+		$this->assertSame( array( $regular ), wp_get_comment_ids_to_empty( $status, '2021-01-01 00:00:00' ) );
 	}
 
 	/**
@@ -78,7 +78,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 		$regular = $this->make_comment( 'trash' );
 		$this->make_comment( 'trash', 'my_private_type' );
 
-		$this->assertSame( array( $regular ), _wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', 'all' ) );
+		$this->assertSame( array( $regular ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', 'all' ) );
 	}
 
 	/**
@@ -88,7 +88,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 		$this->make_comment( 'trash' );
 		$private = $this->make_comment( 'trash', 'my_private_type' );
 
-		$this->assertSame( array( $private ), _wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', 'my_private_type' ) );
+		$this->assertSame( array( $private ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', 'my_private_type' ) );
 	}
 
 	/**
@@ -98,7 +98,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 		$this->make_comment( 'trash' );
 		$review = $this->make_comment( 'trash', 'Review' );
 
-		$this->assertSame( array( $review ), _wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', 'Review' ) );
+		$this->assertSame( array( $review ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', 'Review' ) );
 	}
 
 	/**
@@ -112,7 +112,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 		$regular = $this->make_comment( 'trash' );
 		$this->make_comment( 'trash', 'note' );
 
-		$this->assertSame( array( $regular ), _wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', $comment_type ) );
+		$this->assertSame( array( $regular ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', $comment_type ) );
 	}
 
 	/**
@@ -135,7 +135,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 		$older = $this->make_comment( 'trash' );
 		$this->make_comment( 'trash', 'comment', '2022-01-01 00:00:00' );
 
-		$this->assertSame( array( $older ), _wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00' ) );
+		$this->assertSame( array( $older ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00' ) );
 	}
 
 	/**
@@ -149,7 +149,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 		$this->make_comment( '1' );
 		$this->make_comment( '0' );
 
-		$this->assertSame( array(), _wp_get_comment_ids_to_empty( $status, '2021-01-01 00:00:00' ) );
+		$this->assertSame( array(), wp_get_comment_ids_to_empty( $status, '2021-01-01 00:00:00' ) );
 	}
 
 	/**

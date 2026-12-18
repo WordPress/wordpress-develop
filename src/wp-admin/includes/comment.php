@@ -423,7 +423,7 @@ function get_pending_comments_num( $post_id ) {
  * @param mixed $comment_type Requested comment type.
  * @return string The comment type to list, or an empty string for the default view.
  */
-function _wp_get_comments_list_table_type( $comment_type ) {
+function wp_get_comments_list_table_type( $comment_type ) {
 	if ( ! is_string( $comment_type ) ) {
 		return '';
 	}
@@ -455,12 +455,12 @@ function _wp_get_comments_list_table_type( $comment_type ) {
  * @param mixed $comment_type   Optional. Requested comment type. Default empty.
  * @return int[] Comment IDs.
  */
-function _wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_type = '' ) {
+function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_type = '' ) {
 	if ( ! in_array( $comment_status, array( 'trash', 'spam' ), true ) || ! is_string( $delete_time ) || '' === $delete_time ) {
 		return array();
 	}
 
-	$comment_type = _wp_get_comments_list_table_type( $comment_type );
+	$comment_type = wp_get_comments_list_table_type( $comment_type );
 
 	$query = new WP_Comment_Query();
 
