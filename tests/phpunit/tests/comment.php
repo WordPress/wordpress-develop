@@ -2910,6 +2910,202 @@ class Tests_Comment extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that restoring a note restores the reactions trashed with it, but
+	 * not one the user removed before the note was trashed.
+	 *
+	 * @ticket 67110
+	 *
+	 * @covers ::wp_trash_comment
+	 * @covers ::wp_untrash_comment
+	 */
+	public function test_wp_untrash_comment_restores_note_reactions() {
+		if ( ! EMPTY_TRASH_DAYS ) {
+			$this->markTestSkipped( 'Trash is disabled, so trashing permanently deletes.' );
+		}
+
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_type'     => 'note',
+				'comment_approved' => '1',
+			)
+		);
+
+		$reaction_1 = $this->create_reaction_on_note( $note_id );
+		$reaction_2 = $this->create_reaction_on_note( $note_id, '1f680' );
+		$removed_id = $this->create_reaction_on_note( $note_id, '1f389' );
+		wp_trash_comment( $removed_id );
+
+		wp_trash_comment( $note_id );
+		$this->assertSameSets(
+			array( $reaction_1, $reaction_2 ),
+			get_comment_meta( $note_id, '_wp_trash_meta_reactions', true ),
+			'The reactions trashed with the note were not recorded.'
+		);
+
+		wp_untrash_comment( $note_id );
+
+		$this->assertSame( '1', get_comment( $reaction_1 )->comment_approved, 'The first reaction was not restored with its note.' );
+		$this->assertSame( '1', get_comment( $reaction_2 )->comment_approved, 'The second reaction was not restored with its note.' );
+		$this->assertSame( 'trash', get_comment( $removed_id )->comment_approved, 'A reaction removed before the note was trashed was restored.' );
+		$this->assertSame( '', get_comment_meta( $note_id, '_wp_trash_meta_reactions', true ), 'The list of trashed reactions outlived the restore.' );
+	}
+
+	/**
+	 * Tests that restoring a note restores its replies' reactions too.
+	 *
+	 * @ticket 67110
+	 *
+	 * @covers ::wp_untrash_comment
+	 */
+	public function test_wp_untrash_comment_restores_note_reply_reactions() {
+		if ( ! EMPTY_TRASH_DAYS ) {
+			$this->markTestSkipped( 'Trash is disabled, so trashing permanently deletes.' );
+		}
+
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_type'     => 'note',
+				'comment_approved' => '1',
+			)
+		);
+
+		$reply_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_type'     => 'note',
+				'comment_parent'   => $note_id,
+				'comment_approved' => '1',
+			)
+		);
+
+		$reply_reaction = $this->create_reaction_on_note( $reply_id );
+
+		wp_trash_comment( $note_id );
+		wp_untrash_comment( $note_id );
+
+		$this->assertSame( '1', get_comment( $reply_id )->comment_approved, 'The reply was not restored with its note.' );
+		$this->assertSame( '1', get_comment( $reply_reaction )->comment_approved, "The reply's reaction was not restored with its note." );
+	}
+
+	/**
+	 * Tests that a reaction removed between two restores of a note stays removed.
+	 *
+	 * @ticket 67110
+	 *
+	 * @covers ::wp_trash_comment
+	 * @covers ::wp_untrash_comment
+	 */
+	public function test_wp_untrash_comment_skips_reaction_removed_after_earlier_restore() {
+		if ( ! EMPTY_TRASH_DAYS ) {
+			$this->markTestSkipped( 'Trash is disabled, so trashing permanently deletes.' );
+		}
+
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_type'     => 'note',
+				'comment_approved' => '1',
+			)
+		);
+
+		$kept_id    = $this->create_reaction_on_note( $note_id );
+		$removed_id = $this->create_reaction_on_note( $note_id, '1f680' );
+
+		wp_trash_comment( $note_id );
+		wp_untrash_comment( $note_id );
+		wp_trash_comment( $removed_id );
+
+		wp_trash_comment( $note_id );
+		wp_untrash_comment( $note_id );
+
+		$this->assertSame( '1', get_comment( $kept_id )->comment_approved, 'A reaction trashed with its note was not restored.' );
+		$this->assertSame( 'trash', get_comment( $removed_id )->comment_approved, 'A reaction removed between the two restores came back.' );
+	}
+
+	/**
+	 * Tests that restoring a note skips a recorded reaction that is no longer
+	 * in the Trash or no longer attached to the note.
+	 *
+	 * @ticket 67110
+	 *
+	 * @covers ::wp_untrash_comment
+	 */
+	public function test_wp_untrash_comment_skips_reaction_moved_or_restored_individually() {
+		if ( ! EMPTY_TRASH_DAYS ) {
+			$this->markTestSkipped( 'Trash is disabled, so trashing permanently deletes.' );
+		}
+
+		$note_id  = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_type'     => 'note',
+				'comment_approved' => '1',
+			)
+		);
+		$other_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_type'     => 'note',
+				'comment_approved' => '1',
+			)
+		);
+
+		$moved_id = $this->create_reaction_on_note( $note_id );
+
+		wp_trash_comment( $note_id );
+		wp_update_comment(
+			array(
+				'comment_ID'     => $moved_id,
+				'comment_parent' => $other_id,
+			)
+		);
+
+		wp_untrash_comment( $note_id );
+
+		$this->assertSame( 'trash', get_comment( $moved_id )->comment_approved, 'A reaction moved to another note was restored with the old one.' );
+	}
+
+	/**
+	 * Tests that permanently deleting a note when Trash is disabled deletes its
+	 * replies and their reactions, rather than moving the replies up a level.
+	 *
+	 * @ticket 67110
+	 *
+	 * @covers ::wp_trash_comment
+	 */
+	public function test_wp_trash_comment_without_trash_deletes_note_replies() {
+		if ( EMPTY_TRASH_DAYS ) {
+			$this->markTestSkipped( 'Trash is enabled, so trashing does not delete.' );
+		}
+
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_type'     => 'note',
+				'comment_approved' => '1',
+			)
+		);
+
+		$reply_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_type'     => 'note',
+				'comment_parent'   => $note_id,
+				'comment_approved' => '1',
+			)
+		);
+
+		$reply_reaction = $this->create_reaction_on_note( $reply_id );
+
+		wp_trash_comment( $note_id );
+
+		$this->assertNull( get_comment( $reply_id ), 'The reply outlived its note.' );
+		$this->assertNull( get_comment( $reply_reaction ), "The reply's reaction outlived its note." );
+	}
+
+	/**
 	 * @ticket 61244
 	 *
 	 * @covers ::get_comment
