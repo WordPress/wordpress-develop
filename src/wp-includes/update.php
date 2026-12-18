@@ -60,6 +60,16 @@ function wp_version_check( $extra_stats = array(), $force_check = false ) {
 	$time_not_changed = isset( $current->last_checked ) && $timeout > ( time() - $current->last_checked );
 
 	if ( ! $force_check && $time_not_changed ) {
+		/*
+		 * The version was just checked, for example by an admin request, so skip the check.
+		 * The cron event must still start background updates, as the checks that ran
+		 * outside of cron do not. Start them once per request.
+		 */
+		if ( wp_doing_cron() && ! doing_action( 'wp_maybe_auto_update' ) && ! did_action( 'wp_maybe_auto_update' ) ) {
+			/** This action is documented in wp-includes/update.php */
+			do_action( 'wp_maybe_auto_update' );
+		}
+
 		return;
 	}
 
