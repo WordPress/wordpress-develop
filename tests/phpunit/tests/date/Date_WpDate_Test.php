@@ -213,7 +213,7 @@ class Date_WpDate_Test extends WP_UnitTestCase {
 		$timezone  = new DateTimeZone( 'UTC' );
 
 		$this->assertSame(
-			'2026\\',
+			gmdate( 'Y\\', $timestamp ),
 			wp_date( 'Y\\', $timestamp, $timezone )
 		);
 	}
