@@ -2416,6 +2416,47 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 	}
 
 	/**
+	 * A published post in a post type limited to other abilities still makes its author
+	 * visible, as the author is only referenced.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_author_of_a_post_type_limited_to_other_abilities_is_visible(): void {
+		register_post_type(
+			'mdt_limited_type',
+			array(
+				'public'            => true,
+				'show_in_abilities' => true,
+				'allowed_abilities' => array( 'acme/other' ),
+			)
+		);
+
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'mdt_limited_type',
+				'post_status' => 'publish',
+				'post_author' => $author,
+			)
+		);
+		$attachment = self::factory()->attachment->create_object(
+			array(
+				'file'           => '2026/01/mdt-limited-type.jpg',
+				'post_mime_type' => 'image/jpeg',
+				'post_author'    => $author,
+			)
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$item = $this->query_item( $attachment, array( 'author' ) );
+
+		$this->assertSame( $author, $item['author']['id'], 'The author should be returned.' );
+		$this->assertSame( get_userdata( $author )->user_nicename, $item['author']['slug'], 'The author should be named.' );
+	}
+
+	/**
 	 * Whether the author is visible is worked out for each caller, also in the same request.
 	 *
 	 * @ticket 66719

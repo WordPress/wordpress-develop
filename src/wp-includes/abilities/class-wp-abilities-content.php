@@ -2426,7 +2426,9 @@ final class WP_Abilities_Content {
 		}
 
 		if ( ! isset( $this->visible_authors[ $user_id ] ) ) {
-			$post_types                        = array_values( array_filter( wp_get_post_types_for_ability( 'core/content-query' ), 'is_post_type_viewable' ) );
+			// Attachments are left out, as their status never counts as published.
+			$post_types                        = array_diff( array_filter( get_post_types(), 'wp_is_post_type_exposed_to_abilities' ), array( 'attachment' ) );
+			$post_types                        = array_values( array_filter( $post_types, 'is_post_type_viewable' ) );
 			$this->visible_authors[ $user_id ] = (int) count_user_posts( $user_id, $post_types ) > 0;
 		}
 

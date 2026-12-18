@@ -3206,6 +3206,60 @@ class Abilities_Api_WpAbilitiesContentQuery_Test extends WP_Abilities_Content_Un
 	}
 
 	/**
+	 * A published post in a post type limited to other abilities still makes its author
+	 * visible, as the author is only referenced.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_author_of_a_post_type_limited_to_other_abilities_is_visible(): void {
+		register_post_type(
+			'limited_author_cpt',
+			array(
+				'public'            => true,
+				'show_in_abilities' => true,
+				'allowed_abilities' => array( 'acme/other' ),
+				'supports'          => array( 'title', 'author' ),
+			)
+		);
+
+		$author = self::factory()->user->create(
+			array(
+				'role'          => 'contributor',
+				'user_nicename' => 'limited-author',
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'limited_author_cpt',
+				'post_author' => $author,
+				'post_status' => 'publish',
+			)
+		);
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $author,
+				'post_status' => 'pending',
+			)
+		);
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type'   => 'post',
+					'status' => array( 'pending' ),
+					'ids'    => array( $post_id ),
+				),
+				'fields' => array( 'id', 'author' ),
+			)
+		);
+
+		$this->assertSame( 'limited-author', $result['items'][0]['author']['slug'], 'The author should be named.' );
+	}
+
+	/**
 	 * Published posts in a non-viewable post type must not make an author's slug visible.
 	 *
 	 * @since 7.2.0
