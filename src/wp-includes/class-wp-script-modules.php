@@ -13,6 +13,11 @@
  *
  * @since 6.5.0
  *
+ * @phpstan-type Script_Module_Dependency string|array{ id: string, import?: 'static'|'dynamic' }
+ * @phpstan-type Script_Module_Args array{
+ *     in_footer?: bool,
+ *     fetchpriority?: 'auto'|'low'|'high',
+ * }
  * @phpstan-type Script_Module array{
  *     src: string,
  *     version: string|false|null,
@@ -141,6 +146,9 @@ class WP_Script_Modules {
 	 *     @type bool                $in_footer     Whether to print the script module in the footer. Only relevant to block themes. Default 'false'. Optional.
 	 *     @type 'auto'|'low'|'high' $fetchpriority Fetch priority. Default 'auto'. Optional.
 	 * }
+	 *
+	 * @phpstan-param array<Script_Module_Dependency> $deps
+	 * @phpstan-param Script_Module_Args $args
 	 */
 	public function register( string $id, string $src, array $deps = array(), $version = false, array $args = array() ) {
 		if ( '' === $id ) {
@@ -313,6 +321,9 @@ class WP_Script_Modules {
 	 *     @type bool                $in_footer     Whether to print the script module in the footer. Only relevant to block themes. Default 'false'. Optional.
 	 *     @type 'auto'|'low'|'high' $fetchpriority Fetch priority. Default 'auto'. Optional.
 	 * }
+	 *
+	 * @phpstan-param array<Script_Module_Dependency> $deps
+	 * @phpstan-param Script_Module_Args $args
 	 */
 	public function enqueue( string $id, string $src = '', array $deps = array(), $version = false, array $args = array() ) {
 		if ( '' === $id ) {
