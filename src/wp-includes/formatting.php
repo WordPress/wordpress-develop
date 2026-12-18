@@ -2023,6 +2023,109 @@ function remove_accents( $text, $locale = '' ) {
 }
 
 /**
+ * Normalizes a string to Unicode Normalization Form C (NFC).
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $text Text to normalize.
+ * @return string Normalized text, or the original text if normalization is unavailable.
+ */
+function _wp_normalize_unicode( $text ) {
+	if ( ! is_string( $text )
+		|| ! preg_match( '/[\x80-\xff]/', $text )
+		|| ! wp_is_valid_utf8( $text )
+	) {
+		return $text;
+	}
+
+	if ( ! function_exists( 'normalizer_is_normalized' )
+		|| ! function_exists( 'normalizer_normalize' )
+		|| normalizer_is_normalized( $text )
+	) {
+		return $text;
+	}
+
+	$normalized = normalizer_normalize( $text );
+
+	return false === $normalized ? $text : $normalized;
+}
+
+/**
+ * Normalizes the text of an HTML document to Unicode Normalization Form C (NFC).
+ *
+ * Each text node, attribute value, and the contents of the TITLE element are
+ * normalized on their own, never the raw markup as a whole. Normalizing raw markup
+ * could merge a combining character with HTML syntax: for example, a `>` followed
+ * by U+0338 COMBINING LONG SOLIDUS OVERLAY composes into U+226F NOT GREATER-THAN,
+ * which would break the tag it closes.
+ *
+ * The contents of SCRIPT, STYLE, and TEXTAREA elements are left as they are, since
+ * they hold data rather than text to display.
+ *
+ * The HTML is returned unchanged when the intl extension is unavailable, when the
+ * site does not use UTF-8, when the HTML is not valid UTF-8, or when it is already
+ * in NFC.
+ *
+ * @since 7.3.0
+ *
+ * @param string $html HTML to normalize.
+ * @return string HTML with its text normalized to NFC.
+ */
+function wp_normalize_html_unicode( $html ) {
+	if ( ! is_string( $html )
+		|| ! function_exists( 'normalizer_is_normalized' )
+		|| ! function_exists( 'normalizer_normalize' )
+		|| ! is_utf8_charset()
+		|| ! preg_match( '/[\x80-\xff]/', $html )
+		|| ! wp_is_valid_utf8( $html )
+		|| normalizer_is_normalized( $html )
+	) {
+		return $html;
+	}
+
+	$processor = new WP_HTML_Tag_Processor( $html );
+	while ( $processor->next_token() ) {
+		$token_type = $processor->get_token_type();
+
+		if ( '#text' === $token_type ) {
+			$text       = $processor->get_modifiable_text();
+			$normalized = _wp_normalize_unicode( $text );
+			if ( $normalized !== $text ) {
+				$processor->set_modifiable_text( $normalized );
+			}
+			continue;
+		}
+
+		if ( '#tag' !== $token_type || $processor->is_tag_closer() ) {
+			continue;
+		}
+
+		if ( 'TITLE' === $processor->get_tag() ) {
+			$text       = $processor->get_modifiable_text();
+			$normalized = _wp_normalize_unicode( $text );
+			if ( $normalized !== $text ) {
+				$processor->set_modifiable_text( $normalized );
+			}
+		}
+
+		foreach ( (array) $processor->get_attribute_names_with_prefix( '' ) as $name ) {
+			$value = $processor->get_attribute( $name );
+			if ( ! is_string( $value ) ) {
+				continue;
+			}
+
+			$normalized = _wp_normalize_unicode( $value );
+			if ( $normalized !== $value ) {
+				$processor->set_attribute( $name, $normalized );
+			}
+		}
+	}
+
+	return $processor->get_updated_html();
+}
+
+/**
  * Sanitizes a filename, replacing whitespace with dashes.
  *
  * Removes special characters that are illegal in filenames on certain
