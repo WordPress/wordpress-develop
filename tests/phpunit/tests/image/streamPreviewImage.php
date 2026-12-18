@@ -50,8 +50,8 @@ class StreamPreviewImage extends WP_UnitTestCase {
 		$image_path = get_attached_file( $attachment_id );
 		$image      = wp_get_image_editor( $image_path );
 
-		if ( is_wp_error( $image ) ) {
-			$this->markTestSkipped( 'WP_Image_Editor not available.' );
+		if ( is_wp_error( $image ) || ! ( $image instanceof WP_Image_Editor_Imagick ) ) {
+			$this->markTestSkipped( 'WP_Image_Editor_Imagick not available.' );
 		}
 
 		// Create a custom mock class that extends the actual WP_Image_Editor class.
