@@ -1113,7 +1113,7 @@ if ( ! function_exists( 'wp_set_auth_cookie' ) ) :
 		 * @param bool $secure  Whether the cookie should only be sent over HTTPS.
 		 * @param int  $user_id User ID.
 		 */
-		$secure = apply_filters( 'secure_auth_cookie', $secure, $user_id );
+		$secure = (bool) apply_filters( 'secure_auth_cookie', $secure, $user_id );
 
 		/**
 		 * Filters whether the logged in cookie should only be sent over HTTPS.
@@ -1124,7 +1124,7 @@ if ( ! function_exists( 'wp_set_auth_cookie' ) ) :
 		 * @param int  $user_id                 User ID.
 		 * @param bool $secure                  Whether the auth cookie should only be sent over HTTPS.
 		 */
-		$secure_logged_in_cookie = apply_filters( 'secure_logged_in_cookie', $secure_logged_in_cookie, $user_id, $secure );
+		$secure_logged_in_cookie = (bool) apply_filters( 'secure_logged_in_cookie', $secure_logged_in_cookie, $user_id, $secure );
 
 		if ( $secure ) {
 			$auth_cookie_name = SECURE_AUTH_COOKIE;
@@ -1179,6 +1179,8 @@ if ( ! function_exists( 'wp_set_auth_cookie' ) ) :
 		/**
 		 * Allows preventing auth cookies from actually being sent to the client.
 		 *
+		 * See also the {@see 'send_cookie'} filter.
+		 *
 		 * @since 4.7.4
 		 * @since 6.2.0 The `$expire`, `$expiration`, `$user_id`, `$scheme`, and `$token` parameters were added.
 		 *
@@ -1196,11 +1198,51 @@ if ( ! function_exists( 'wp_set_auth_cookie' ) ) :
 			return;
 		}
 
-		setcookie( $auth_cookie_name, $auth_cookie, $expire, PLUGINS_COOKIE_PATH, COOKIE_DOMAIN, $secure, true );
-		setcookie( $auth_cookie_name, $auth_cookie, $expire, ADMIN_COOKIE_PATH, COOKIE_DOMAIN, $secure, true );
-		setcookie( LOGGED_IN_COOKIE, $logged_in_cookie, $expire, COOKIEPATH, COOKIE_DOMAIN, $secure_logged_in_cookie, true );
+		wp_set_cookie(
+			$auth_cookie_name,
+			$auth_cookie,
+			array(
+				'expires'  => $expire,
+				'path'     => PLUGINS_COOKIE_PATH,
+				'domain'   => COOKIE_DOMAIN,
+				'secure'   => $secure,
+				'httponly' => true,
+			)
+		);
+		wp_set_cookie(
+			$auth_cookie_name,
+			$auth_cookie,
+			array(
+				'expires'  => $expire,
+				'path'     => ADMIN_COOKIE_PATH,
+				'domain'   => COOKIE_DOMAIN,
+				'secure'   => $secure,
+				'httponly' => true,
+			)
+		);
+		wp_set_cookie(
+			LOGGED_IN_COOKIE,
+			$logged_in_cookie,
+			array(
+				'expires'  => $expire,
+				'path'     => COOKIEPATH,
+				'domain'   => COOKIE_DOMAIN,
+				'secure'   => $secure_logged_in_cookie,
+				'httponly' => true,
+			)
+		);
 		if ( COOKIEPATH !== SITECOOKIEPATH ) {
-			setcookie( LOGGED_IN_COOKIE, $logged_in_cookie, $expire, SITECOOKIEPATH, COOKIE_DOMAIN, $secure_logged_in_cookie, true );
+			wp_set_cookie(
+				LOGGED_IN_COOKIE,
+				$logged_in_cookie,
+				array(
+					'expires'  => $expire,
+					'path'     => SITECOOKIEPATH,
+					'domain'   => COOKIE_DOMAIN,
+					'secure'   => $secure_logged_in_cookie,
+					'httponly' => true,
+				)
+			);
 		}
 	}
 endif;
@@ -1225,31 +1267,131 @@ if ( ! function_exists( 'wp_clear_auth_cookie' ) ) :
 		}
 
 		// Auth cookies.
-		setcookie( AUTH_COOKIE, ' ', time() - YEAR_IN_SECONDS, ADMIN_COOKIE_PATH, COOKIE_DOMAIN );
-		setcookie( SECURE_AUTH_COOKIE, ' ', time() - YEAR_IN_SECONDS, ADMIN_COOKIE_PATH, COOKIE_DOMAIN );
-		setcookie( AUTH_COOKIE, ' ', time() - YEAR_IN_SECONDS, PLUGINS_COOKIE_PATH, COOKIE_DOMAIN );
-		setcookie( SECURE_AUTH_COOKIE, ' ', time() - YEAR_IN_SECONDS, PLUGINS_COOKIE_PATH, COOKIE_DOMAIN );
-		setcookie( LOGGED_IN_COOKIE, ' ', time() - YEAR_IN_SECONDS, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( LOGGED_IN_COOKIE, ' ', time() - YEAR_IN_SECONDS, SITECOOKIEPATH, COOKIE_DOMAIN );
+		wp_remove_cookie(
+			AUTH_COOKIE,
+			array(
+				'path'   => ADMIN_COOKIE_PATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			SECURE_AUTH_COOKIE,
+			array(
+				'path'   => ADMIN_COOKIE_PATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			AUTH_COOKIE,
+			array(
+				'path'   => PLUGINS_COOKIE_PATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			SECURE_AUTH_COOKIE,
+			array(
+				'path'   => PLUGINS_COOKIE_PATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			LOGGED_IN_COOKIE,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			LOGGED_IN_COOKIE,
+			array(
+				'path'   => SITECOOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
 
 		// Settings cookies.
-		setcookie( 'wp-settings-' . get_current_user_id(), ' ', time() - YEAR_IN_SECONDS, SITECOOKIEPATH );
-		setcookie( 'wp-settings-time-' . get_current_user_id(), ' ', time() - YEAR_IN_SECONDS, SITECOOKIEPATH );
+		wp_remove_cookie(
+			'wp-settings-' . get_current_user_id(),
+			array(
+				'path' => SITECOOKIEPATH,
+			)
+		);
+		wp_remove_cookie(
+			'wp-settings-time-' . get_current_user_id(),
+			array(
+				'path' => SITECOOKIEPATH,
+			)
+		);
 
 		// Old cookies.
-		setcookie( AUTH_COOKIE, ' ', time() - YEAR_IN_SECONDS, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( AUTH_COOKIE, ' ', time() - YEAR_IN_SECONDS, SITECOOKIEPATH, COOKIE_DOMAIN );
-		setcookie( SECURE_AUTH_COOKIE, ' ', time() - YEAR_IN_SECONDS, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( SECURE_AUTH_COOKIE, ' ', time() - YEAR_IN_SECONDS, SITECOOKIEPATH, COOKIE_DOMAIN );
+		wp_remove_cookie(
+			AUTH_COOKIE,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			AUTH_COOKIE,
+			array(
+				'path'   => SITECOOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			SECURE_AUTH_COOKIE,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			SECURE_AUTH_COOKIE,
+			array(
+				'path'   => SITECOOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
 
 		// Even older cookies.
-		setcookie( USER_COOKIE, ' ', time() - YEAR_IN_SECONDS, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( PASS_COOKIE, ' ', time() - YEAR_IN_SECONDS, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( USER_COOKIE, ' ', time() - YEAR_IN_SECONDS, SITECOOKIEPATH, COOKIE_DOMAIN );
-		setcookie( PASS_COOKIE, ' ', time() - YEAR_IN_SECONDS, SITECOOKIEPATH, COOKIE_DOMAIN );
+		wp_remove_cookie(
+			USER_COOKIE,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			PASS_COOKIE,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			USER_COOKIE,
+			array(
+				'path'   => SITECOOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			PASS_COOKIE,
+			array(
+				'path'   => SITECOOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
 
 		// Post password cookie.
-		setcookie( 'wp-postpass_' . COOKIEHASH, ' ', time() - YEAR_IN_SECONDS, COOKIEPATH, COOKIE_DOMAIN );
+		wp_remove_cookie(
+			'wp-postpass_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
 	}
 endif;
 
@@ -1375,7 +1517,7 @@ if ( ! function_exists( 'check_admin_referer' ) ) :
 	 *                   2 if the nonce is valid and generated between 12-24 hours ago.
 	 *                   False if the nonce is invalid. Only possible when `$action` is -1,
 	 *                   as the function otherwise exits rather than returning false.
-	 * @phpstan-return ( $action is -1 ? int|false : int )
+	 * @phpstan-return ( $action is -1 ? 1|2|false : 1|2 )
 	 */
 	function check_admin_referer( $action = -1, $query_arg = '_wpnonce' ) {
 		if ( -1 === $action ) {
@@ -1399,7 +1541,7 @@ if ( ! function_exists( 'check_admin_referer' ) ) :
 
 		if ( ! $result && ! ( -1 === $action && str_starts_with( $referer, $adminurl ) ) ) {
 			wp_nonce_ays( $action );
-			die();
+			die(); // @phpstan-ignore deadCode.unreachable (Stops a request with an invalid nonce even if a custom wp_die() handler returns.)
 		}
 
 		return $result;
@@ -1422,7 +1564,7 @@ if ( ! function_exists( 'check_ajax_referer' ) ) :
 	 *                   2 if the nonce is valid and generated between 12-24 hours ago.
 	 *                   False if the nonce is invalid. Only possible when `$stop` is false,
 	 *                   as the function otherwise exits rather than returning false.
-	 * @phpstan-return ( $stop is true ? int : int|false )
+	 * @phpstan-return ( $stop is true ? 1|2 : 1|2|false )
 	 */
 	function check_ajax_referer( $action = -1, $query_arg = false, $stop = true ) {
 		if ( -1 === $action ) {
@@ -1841,17 +1983,30 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 		$blogname        = wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES );
 		$comment_content = wp_specialchars_decode( $comment->comment_content );
 
+		/*
+		 * Line breaks in the comment author fields would end the header or line they
+		 * are placed in, letting the comment author add email headers or lines of their own.
+		 */
+		$isolate_header_value = static function ( $value ): string {
+			$is_stringy = is_string( $value ) || ( is_object( $value ) && method_exists( $value, '__toString' ) );
+			$value      = $is_stringy ? (string) $value : '';
+			return trim( (string) preg_replace( '/[\r\n]+/', ' ', $value ) );
+		};
+		$comment_author       = $isolate_header_value( $comment->comment_author );
+		$comment_author_email = $isolate_header_value( $comment->comment_author_email );
+		$comment_author_url   = $isolate_header_value( $comment->comment_author_url );
+
 		$wp_email = 'wordpress@' . preg_replace( '#^www\.#', '', wp_parse_url( network_home_url(), PHP_URL_HOST ) );
 
-		if ( '' === $comment->comment_author ) {
+		if ( '' === $comment_author ) {
 			$from = "From: \"$blogname\" <$wp_email>";
-			if ( '' !== $comment->comment_author_email ) {
-				$reply_to = "Reply-To: $comment->comment_author_email";
+			if ( is_email( $comment_author_email ) ) {
+				$reply_to = "Reply-To: $comment_author_email";
 			}
 		} else {
-			$from = "From: \"$comment->comment_author\" <$wp_email>";
-			if ( '' !== $comment->comment_author_email ) {
-				$reply_to = "Reply-To: \"$comment->comment_author_email\" <$comment->comment_author_email>";
+			$from = "From: \"$comment_author\" <$wp_email>";
+			if ( is_email( $comment_author_email ) ) {
+				$reply_to = "Reply-To: \"$comment_author_email\" <$comment_author_email>";
 			}
 		}
 
@@ -1886,9 +2041,9 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 					/* translators: %s: Post title. */
 					$notify_message = sprintf( __( 'New trackback on your post "%s"' ), $post->post_title ) . "\r\n";
 					/* translators: 1: Trackback/pingback website name, 2: Website IP address, 3: Website hostname. */
-					$notify_message .= sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment->comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
+					$notify_message .= sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
 					/* translators: %s: Trackback/pingback/comment author URL. */
-					$notify_message .= sprintf( __( 'URL: %s' ), $comment->comment_author_url ) . "\r\n";
+					$notify_message .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
 					/* translators: %s: Comment text. */
 					$notify_message .= sprintf( __( 'Comment: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
 					$notify_message .= __( 'You can see all trackbacks on this post here:' ) . "\r\n";
@@ -1900,9 +2055,9 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 					/* translators: %s: Post title. */
 					$notify_message = sprintf( __( 'New pingback on your post "%s"' ), $post->post_title ) . "\r\n";
 					/* translators: 1: Trackback/pingback website name, 2: Website IP address, 3: Website hostname. */
-					$notify_message .= sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment->comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
+					$notify_message .= sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
 					/* translators: %s: Trackback/pingback/comment author URL. */
-					$notify_message .= sprintf( __( 'URL: %s' ), $comment->comment_author_url ) . "\r\n";
+					$notify_message .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
 					/* translators: %s: Comment text. */
 					$notify_message .= sprintf( __( 'Comment: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
 					$notify_message .= __( 'You can see all pingbacks on this post here:' ) . "\r\n";
@@ -1914,11 +2069,14 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 					/* translators: %s: Post title. */
 					$notify_message = sprintf( __( 'New note on your post "%s"' ), $post->post_title ) . "\r\n";
 					/* translators: 1: Note author's name, 2: Note author's IP address, 3: Note author's hostname. */
-					$notify_message .= sprintf( __( 'Author: %1$s (IP address: %2$s, %3$s)' ), $comment->comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
+					$notify_message .= sprintf( __( 'Author: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
 					/* translators: %s: Note author email. */
-					$notify_message .= sprintf( __( 'Email: %s' ), $comment->comment_author_email ) . "\r\n";
-					/* translators: %s: Note text. */
-					$notify_message .= sprintf( __( 'Note: %s' ), "\r\n" . ( empty( $comment_content ) ? __( 'resolved/reopened' ) : $comment_content ) ) . "\r\n\r\n";
+					$notify_message .= sprintf( __( 'Email: %s' ), $comment_author_email ) . "\r\n";
+					$notify_message .= sprintf(
+						/* translators: %s: Note text. */
+						__( 'Note: %s' ),
+						"\r\n" . ( empty( $comment_content ) ? __( 'resolved/reopened' ) : $comment_content )
+					) . "\r\n\r\n";
 					$notify_message .= __( 'You can see all notes on this post here:' ) . "\r\n";
 					/* translators: Note notification email subject. 1: Site title, 2: Post title. */
 					$subject = sprintf( __( '[%1$s] Note: "%2$s"' ), $blogname, $post->post_title );
@@ -1928,11 +2086,11 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 					/* translators: %s: Post title. */
 					$notify_message = sprintf( __( 'New comment on your post "%s"' ), $post->post_title ) . "\r\n";
 					/* translators: 1: Comment author's name, 2: Comment author's IP address, 3: Comment author's hostname. */
-					$notify_message .= sprintf( __( 'Author: %1$s (IP address: %2$s, %3$s)' ), $comment->comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
+					$notify_message .= sprintf( __( 'Author: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
 					/* translators: %s: Comment author email. */
-					$notify_message .= sprintf( __( 'Email: %s' ), $comment->comment_author_email ) . "\r\n";
+					$notify_message .= sprintf( __( 'Email: %s' ), $comment_author_email ) . "\r\n";
 					/* translators: %s: Trackback/pingback/comment author URL. */
-					$notify_message .= sprintf( __( 'URL: %s' ), $comment->comment_author_url ) . "\r\n";
+					$notify_message .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
 
 					if ( $comment->comment_parent && user_can( $post->post_author, 'edit_comment', $comment->comment_parent ) ) {
 						/* translators: Comment moderation. %s: Parent comment edit URL. */
@@ -2056,6 +2214,19 @@ if ( ! function_exists( 'wp_notify_moderator' ) ) :
 		$blogname        = wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES );
 		$comment_content = wp_specialchars_decode( $comment->comment_content );
 
+		/*
+		 * Line breaks in the comment author fields would end the header or line they
+		 * are placed in, letting the comment author add email headers or lines of their own.
+		 */
+		$isolate_header_value = static function ( $value ): string {
+			$is_stringy = is_string( $value ) || ( is_object( $value ) && method_exists( $value, '__toString' ) );
+			$value      = $is_stringy ? (string) $value : '';
+			return trim( (string) preg_replace( '/[\r\n]+/', ' ', $value ) );
+		};
+		$comment_author       = $isolate_header_value( $comment->comment_author );
+		$comment_author_email = $isolate_header_value( $comment->comment_author_email );
+		$comment_author_url   = $isolate_header_value( $comment->comment_author_url );
+
 		$message_headers = '';
 
 		/**
@@ -2093,9 +2264,9 @@ if ( ! function_exists( 'wp_notify_moderator' ) ) :
 					$notify_message  = sprintf( __( 'A new trackback on the post "%s" is waiting for your approval' ), $post->post_title ) . "\r\n";
 					$notify_message .= get_permalink( $comment->comment_post_ID ) . "\r\n\r\n";
 					/* translators: 1: Trackback/pingback website name, 2: Website IP address, 3: Website hostname. */
-					$notify_message .= sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment->comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
+					$notify_message .= sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
 					/* translators: %s: Trackback/pingback/comment author URL. */
-					$notify_message .= sprintf( __( 'URL: %s' ), $comment->comment_author_url ) . "\r\n";
+					$notify_message .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
 					/* translators: %s: Trackback excerpt text. */
 					$notify_message .= sprintf( __( 'Trackback excerpt: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
 					break;
@@ -2105,9 +2276,9 @@ if ( ! function_exists( 'wp_notify_moderator' ) ) :
 					$notify_message  = sprintf( __( 'A new pingback on the post "%s" is waiting for your approval' ), $post->post_title ) . "\r\n";
 					$notify_message .= get_permalink( $comment->comment_post_ID ) . "\r\n\r\n";
 					/* translators: 1: Trackback/pingback website name, 2: Website IP address, 3: Website hostname. */
-					$notify_message .= sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment->comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
+					$notify_message .= sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
 					/* translators: %s: Trackback/pingback/comment author URL. */
-					$notify_message .= sprintf( __( 'URL: %s' ), $comment->comment_author_url ) . "\r\n";
+					$notify_message .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
 					/* translators: %s: Pingback excerpt text. */
 					$notify_message .= sprintf( __( 'Pingback excerpt: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
 					break;
@@ -2117,11 +2288,11 @@ if ( ! function_exists( 'wp_notify_moderator' ) ) :
 					$notify_message  = sprintf( __( 'A new comment on the post "%s" is waiting for your approval' ), $post->post_title ) . "\r\n";
 					$notify_message .= get_permalink( $comment->comment_post_ID ) . "\r\n\r\n";
 					/* translators: 1: Comment author's name, 2: Comment author's IP address, 3: Comment author's hostname. */
-					$notify_message .= sprintf( __( 'Author: %1$s (IP address: %2$s, %3$s)' ), $comment->comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
+					$notify_message .= sprintf( __( 'Author: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
 					/* translators: %s: Comment author email. */
-					$notify_message .= sprintf( __( 'Email: %s' ), $comment->comment_author_email ) . "\r\n";
+					$notify_message .= sprintf( __( 'Email: %s' ), $comment_author_email ) . "\r\n";
 					/* translators: %s: Trackback/pingback/comment author URL. */
-					$notify_message .= sprintf( __( 'URL: %s' ), $comment->comment_author_url ) . "\r\n";
+					$notify_message .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
 
 					if ( $comment->comment_parent ) {
 						/* translators: Comment moderation. %s: Parent comment edit URL. */
@@ -2392,7 +2563,7 @@ if ( ! function_exists( 'wp_new_user_notification' ) ) :
 		 * end in a period. To avoid the ambiguity, ensure that the login is not the last query
 		 * arg in the URL. If moving it to the end, a trailing period will need to be escaped.
 		 *
-		 * @see https://core.trac.wordpress.org/tickets/42957
+		 * @link https://core.trac.wordpress.org/ticket/42957
 		 */
 		$message .= network_site_url( 'wp-login.php?login=' . rawurlencode( $user->user_login ) . "&key=$key&action=rp", 'login' ) . "\r\n";
 
@@ -2477,6 +2648,8 @@ if ( ! function_exists( 'wp_verify_nonce' ) ) :
 	 * @return int|false 1 if the nonce is valid and generated between 0-12 hours ago,
 	 *                   2 if the nonce is valid and generated between 12-24 hours ago.
 	 *                   False if the nonce is invalid.
+	 *
+	 * @phpstan-return 1|2|false
 	 */
 	function wp_verify_nonce( $nonce, $action = -1 ) {
 		$nonce = (string) $nonce;
@@ -2540,6 +2713,8 @@ if ( ! function_exists( 'wp_create_nonce' ) ) :
 	 *
 	 * @param string|int $action Scalar value to add context to the nonce.
 	 * @return string The token.
+	 *
+	 * @phpstan-return lowercase-string&non-falsy-string
 	 */
 	function wp_create_nonce( $action = -1 ) {
 		$user = wp_get_current_user();
@@ -2722,6 +2897,8 @@ if ( ! function_exists( 'wp_hash' ) ) :
 	 * @param string $scheme Authentication scheme (auth, secure_auth, logged_in, nonce).
 	 * @param string $algo   Hashing algorithm to use. Default: 'md5'.
 	 * @return string Hash of $data.
+	 *
+	 * @phpstan-return lowercase-string&non-falsy-string
 	 */
 	function wp_hash( $data, $scheme = 'auth', $algo = 'md5' ) {
 		$salt = wp_salt( $scheme );
@@ -3012,15 +3189,18 @@ if ( ! function_exists( 'wp_rand' ) ) :
 	 * @param int $max Optional. Upper limit for the generated number.
 	 *                 Accepts positive integers. Defaults to 4294967295.
 	 * @return int A random non-negative number between min and max.
+	 *
+	 * @phpstan-return non-negative-int
 	 */
 	function wp_rand( $min = null, $max = null ) {
 		global $rnd_value;
 
 		/*
-		 * Some misconfigured 32-bit environments (Entropy PHP, for example)
-		 * truncate integers larger than PHP_INT_MAX to PHP_INT_MAX rather than overflowing them to floats.
+		 * On 32-bit systems, 0xffffffff exceeds PHP_INT_MAX, so it is cast to a float explicitly.
+		 * Some misconfigured 32-bit environments (Entropy PHP, for example) truncate integer literals
+		 * larger than PHP_INT_MAX to PHP_INT_MAX rather than overflowing them to floats.
 		 */
-		$max_random_number = 3000000000 === 2147483647 ? (float) '4294967295' : 4294967295; // 4294967295 = 0xffffffff
+		$max_random_number = PHP_INT_SIZE === 4 ? (float) '4294967295' : 4294967295; // 4294967295 = 0xffffffff
 
 		if ( null === $min ) {
 			$min = 0;
@@ -3042,11 +3222,7 @@ if ( ! function_exists( 'wp_rand' ) ) :
 				$_max = max( $min, $max );
 				$_min = min( $min, $max );
 				$val  = random_int( $_min, $_max );
-				if ( false !== $val ) {
-					return absint( $val );
-				} else {
-					$use_random_int_functionality = false;
-				}
+				return absint( $val );
 			} catch ( Error $e ) {
 				$use_random_int_functionality = false;
 			} catch ( Exception $e ) {
@@ -3060,9 +3236,13 @@ if ( ! function_exists( 'wp_rand' ) ) :
 		 */
 		if ( strlen( $rnd_value ) < 8 ) {
 			if ( defined( 'WP_SETUP_CONFIG' ) ) {
+				/** @var string $seed */
 				static $seed = '';
 			} else {
 				$seed = get_transient( 'random_seed' );
+				if ( ! is_string( $seed ) ) {
+					$seed = '';
+				}
 			}
 			$rnd_value  = md5( uniqid( microtime() . mt_rand(), true ) . $seed );
 			$rnd_value .= sha1( $rnd_value );
@@ -3374,6 +3554,8 @@ if ( ! function_exists( 'wp_text_diff' ) ) :
 	 * are equivalent, then an empty string will be returned.
 	 *
 	 * @since 2.6.0
+	 * @since 7.3.0 Added the `$max_word_diff_line_length`, `$max_changed_lines`,
+	 *              and `$max_changed_line_pairs` arguments.
 	 *
 	 * @see wp_parse_args() Used to change defaults to user defined settings.
 	 * @uses Text_Diff
@@ -3384,14 +3566,22 @@ if ( ! function_exists( 'wp_text_diff' ) ) :
 	 * @param string|array $args {
 	 *     Associative array of options to pass to WP_Text_Diff_Renderer_Table().
 	 *
-	 *     @type string $title           Titles the diff in a manner compatible
-	 *                                   with the output. Default empty.
-	 *     @type string $title_left      Change the HTML to the left of the title.
-	 *                                   Default empty.
-	 *     @type string $title_right     Change the HTML to the right of the title.
-	 *                                   Default empty.
-	 *     @type bool   $show_split_view True for split view (two columns), false for
-	 *                                   un-split view (single column). Default true.
+	 *     @type string $title                      Titles the diff in a manner compatible
+	 *                                              with the output. Default empty.
+	 *     @type string $title_left                 Change the HTML to the left of the title.
+	 *                                              Default empty.
+	 *     @type string $title_right                Change the HTML to the right of the title.
+	 *                                              Default empty.
+	 *     @type bool   $show_split_view            True for split view (two columns), false for
+	 *                                              un-split view (single column). Default true.
+	 *     @type int    $max_word_diff_line_length  Changed lines longer than this many bytes get
+	 *                                              no word-level highlighting. Default 10000.
+	 *     @type int    $max_changed_lines          A changed block with more old and new lines
+	 *                                              than this shows removed lines, then added
+	 *                                              lines. Default 5000.
+	 *     @type int    $max_changed_line_pairs     A changed block with more old-by-new line
+	 *                                              pairs than this shows removed lines, then
+	 *                                              added lines. Default 250000.
 	 * }
 	 * @return string Empty string if strings are equivalent or HTML with differences.
 	 */

@@ -174,7 +174,7 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_taxonomy_exists_should_return_false_with_non_string_taxonomy() {
+	public static function data_taxonomy_exists_should_return_false_with_non_string_taxonomy() {
 		return array(
 			'array'        => array( array() ),
 			'object'       => array( new stdClass() ),
@@ -210,9 +210,6 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 		register_taxonomy( $tax, 'post' );
 		$this->assertTrue( taxonomy_exists( $tax ) );
 		$this->assertFalse( is_taxonomy_hierarchical( $tax ) );
-
-		// Clean up.
-		unset( $GLOBALS['wp_taxonomies'][ $tax ] );
 	}
 
 	public function test_register_hierarchical_taxonomy() {
@@ -224,9 +221,6 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 		register_taxonomy( $tax, 'post', array( 'hierarchical' => true ) );
 		$this->assertTrue( taxonomy_exists( $tax ) );
 		$this->assertTrue( is_taxonomy_hierarchical( $tax ) );
-
-		// Clean up.
-		unset( $GLOBALS['wp_taxonomies'][ $tax ] );
 	}
 
 	/**
@@ -242,7 +236,7 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 	 * @expectedIncorrectUsage register_taxonomy
 	 */
 	public function test_register_taxonomy_with_too_long_name() {
-		$this->assertInstanceOf( 'WP_Error', register_taxonomy( 'abcdefghijklmnopqrstuvwxyz0123456789', 'post', array() ) );
+		$this->assertWPError( register_taxonomy( 'abcdefghijklmnopqrstuvwxyz0123456789', 'post', array() ) );
 	}
 
 	/**
@@ -251,7 +245,7 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 	 * @expectedIncorrectUsage register_taxonomy
 	 */
 	public function test_register_taxonomy_with_empty_name() {
-		$this->assertInstanceOf( 'WP_Error', register_taxonomy( '', 'post', array() ) );
+		$this->assertWPError( register_taxonomy( '', 'post', array() ) );
 	}
 
 	/**
@@ -279,6 +273,45 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 
 		$tax_2 = get_taxonomy( 'wptests_tax_2' );
 		$this->assertFalse( $tax_2->show_in_quick_edit );
+	}
+
+	/**
+	 * @ticket 66743
+	 *
+	 * @dataProvider data_register_taxonomy_show_in_abilities
+	 *
+	 * @param array $args     The arguments passed to register_taxonomy().
+	 * @param bool  $expected The expected `show_in_abilities` value.
+	 */
+	public function test_register_taxonomy_show_in_abilities( $args, $expected ) {
+		register_taxonomy( 'wptests_tax', 'post', $args );
+
+		$this->assertSame( $expected, get_taxonomy( 'wptests_tax' )->show_in_abilities );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_register_taxonomy_show_in_abilities() {
+		return array(
+			'not set'      => array( array( 'public' => true ), false ),
+			'true'         => array( array( 'show_in_abilities' => true ), true ),
+			'false'        => array( array( 'show_in_abilities' => false ), false ),
+			'array'        => array( array( 'show_in_abilities' => array( 'create' ) ), false ),
+			'string false' => array( array( 'show_in_abilities' => 'false' ), false ),
+			'string true'  => array( array( 'show_in_abilities' => 'true' ), false ),
+			'integer 1'    => array( array( 'show_in_abilities' => 1 ), false ),
+		);
+	}
+
+	/**
+	 * @ticket 66743
+	 */
+	public function test_category_and_post_tag_show_in_abilities() {
+		$this->assertTrue( get_taxonomy( 'category' )->show_in_abilities, 'Categories should be exposed to abilities.' );
+		$this->assertTrue( get_taxonomy( 'post_tag' )->show_in_abilities, 'Tags should be exposed to abilities.' );
 	}
 
 	/**
@@ -341,7 +374,6 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 		$this->assertFalse( register_taxonomy_for_object_type( $tax, 'user' ) );
 		$this->assertFalse( unregister_taxonomy_for_object_type( $tax, 'user' ) );
 
-		unset( $GLOBALS['wp_taxonomies'][ $tax ] );
 		_unregister_post_type( $post_type );
 	}
 
@@ -359,7 +391,7 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 
 	public function test_get_objects_in_term_should_return_invalid_taxonomy_error() {
 		$terms = get_objects_in_term( 1, 'invalid_taxonomy' );
-		$this->assertInstanceOf( 'WP_Error', $terms );
+		$this->assertWPError( $terms );
 		$this->assertSame( 'invalid_taxonomy', $terms->get_error_code() );
 	}
 
@@ -472,23 +504,6 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 		$this->assertSame( array(), $after );
 	}
 
-	/**
-	 * @ticket 25706
-	 */
-	public function test_in_category() {
-		$post = self::factory()->post->create_and_get();
-
-		// in_category() returns false when first parameter is empty().
-		$this->assertFalse( in_category( '', $post ) );
-		$this->assertFalse( in_category( false, $post ) );
-		$this->assertFalse( in_category( null, $post ) );
-
-		// Test expected behavior of in_category().
-		$term = wp_insert_term( 'Test', 'category' );
-		wp_set_object_terms( $post->ID, $term['term_id'], 'category' );
-		$this->assertTrue( in_category( $term['term_id'], $post ) );
-	}
-
 	public function test_insert_category_create() {
 		$cat = array(
 			'cat_ID'   => 0,
@@ -513,7 +528,7 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 			'taxonomy' => 'force_error',
 			'cat_name' => 'Error',
 		);
-		$this->assertInstanceOf( 'WP_Error', wp_insert_category( $cat, true ) );
+		$this->assertWPError( wp_insert_category( $cat, true ) );
 	}
 
 	public function test_insert_category_force_error_no_handle() {
@@ -663,7 +678,6 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 		$this->assertSameSets( array( $p1 ), get_ancestors( $p2, 'wptests_conflict', 'post_type' ) );
 		$this->assertSameSets( array( $t1 ), get_ancestors( $t2, 'wptests_conflict', 'taxonomy' ) );
 		$this->assertSameSets( array( $t1 ), get_ancestors( $t2, 'wptests_conflict' ) );
-		_unregister_post_type( 'wptests_pt' );
 	}
 
 	/**
@@ -902,8 +916,6 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 	 * @ticket 35227
 	 */
 	public function test_unregister_taxonomy_removes_permastruct() {
-		$this->set_permalink_structure( '/%postname%' );
-
 		global $wp_rewrite;
 
 		register_taxonomy(
@@ -924,8 +936,6 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 	 * @ticket 35227
 	 */
 	public function test_unregister_taxonomy_removes_rewrite_rules() {
-		$this->set_permalink_structure( '/%postname%' );
-
 		global $wp_rewrite;
 
 		register_taxonomy( 'foo', 'post', array( 'query_var' => 'bar' ) );
@@ -1123,5 +1133,110 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 
 		$this->assertContains( $tax1, $taxonomies );
 		$this->assertContains( $tax2, $taxonomies );
+	}
+
+	/**
+	 * Tests that no query runs when a taxonomy has no registered post types.
+	 *
+	 * @ticket 65055
+	 *
+	 * @covers ::_pad_term_counts
+	 */
+	public function test_pad_term_counts_should_not_query_when_taxonomy_has_no_registered_post_types() {
+		register_taxonomy( 'wptests_tax', array( 'wptests_nonexistent_type' ), array( 'hierarchical' => true ) );
+
+		$parent = self::factory()->term->create( array( 'taxonomy' => 'wptests_tax' ) );
+		self::factory()->term->create(
+			array(
+				'taxonomy' => 'wptests_tax',
+				'parent'   => $parent,
+			)
+		);
+
+		$terms = get_terms(
+			array(
+				'taxonomy'   => 'wptests_tax',
+				'hide_empty' => false,
+			)
+		);
+
+		$num_queries = get_num_queries();
+
+		_pad_term_counts( $terms, 'wptests_tax' );
+
+		$this->assertSame( $num_queries, get_num_queries(), 'No query should run when the taxonomy has no registered post types.' );
+	}
+
+	/**
+	 * Tests that parent term counts include posts assigned to child terms.
+	 *
+	 * @ticket 65055
+	 *
+	 * @covers ::_pad_term_counts
+	 */
+	public function test_pad_term_counts_with_registered_post_type() {
+		register_post_type( 'wptests_cpt' );
+		register_taxonomy( 'wptests_tax', array( 'wptests_cpt' ), array( 'hierarchical' => true ) );
+
+		$parent = self::factory()->term->create( array( 'taxonomy' => 'wptests_tax' ) );
+		$child  = self::factory()->term->create(
+			array(
+				'taxonomy' => 'wptests_tax',
+				'parent'   => $parent,
+			)
+		);
+
+		$post_id = self::factory()->post->create( array( 'post_type' => 'wptests_cpt' ) );
+		wp_set_object_terms( $post_id, $child, 'wptests_tax' );
+
+		$terms = get_terms(
+			array(
+				'taxonomy'   => 'wptests_tax',
+				'hide_empty' => false,
+			)
+		);
+
+		_pad_term_counts( $terms, 'wptests_tax' );
+
+		$counts = wp_list_pluck( $terms, 'count', 'term_id' );
+
+		$this->assertSame( 1, $counts[ $parent ], 'Parent terms should include post counts from their child terms.' );
+		$this->assertSame( 1, $counts[ $child ] );
+	}
+
+	/**
+	 * Tests that unregistered post types are ignored without dropping registered ones.
+	 *
+	 * @ticket 65055
+	 *
+	 * @covers ::_pad_term_counts
+	 */
+	public function test_pad_term_counts_should_ignore_unregistered_post_types() {
+		register_post_type( 'wptests_cpt' );
+		register_taxonomy( 'wptests_tax', array( 'wptests_cpt', 'wptests_nonexistent_type' ), array( 'hierarchical' => true ) );
+
+		$parent = self::factory()->term->create( array( 'taxonomy' => 'wptests_tax' ) );
+		$child  = self::factory()->term->create(
+			array(
+				'taxonomy' => 'wptests_tax',
+				'parent'   => $parent,
+			)
+		);
+
+		$post_id = self::factory()->post->create( array( 'post_type' => 'wptests_cpt' ) );
+		wp_set_object_terms( $post_id, $child, 'wptests_tax' );
+
+		$terms = get_terms(
+			array(
+				'taxonomy'   => 'wptests_tax',
+				'hide_empty' => false,
+				'pad_counts' => true,
+			)
+		);
+
+		$counts = wp_list_pluck( $terms, 'count', 'term_id' );
+
+		$this->assertSame( 1, $counts[ $parent ] );
+		$this->assertSame( 1, $counts[ $child ] );
 	}
 }
