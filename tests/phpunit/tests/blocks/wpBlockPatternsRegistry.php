@@ -666,6 +666,32 @@ class Tests_Blocks_wpBlockPatternsRegistry extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensures a pattern file loaded in one locale is loaded again after a locale switch.
+	 *
+	 * @ticket 67124
+	 *
+	 * @covers WP_Block_Patterns_Registry::get_registered
+	 */
+	public function test_get_registered_loads_pattern_file_again_after_locale_switch() {
+		$this->registry->register(
+			'tests/translated',
+			array(
+				'title'    => 'Translated pattern',
+				'filePath' => DIR_TESTDATA . '/blocks/patterns/translated.php',
+			)
+		);
+
+		$english = $this->registry->get_registered( 'tests/translated' )['content'];
+
+		switch_to_locale( 'es_ES' );
+		$spanish = $this->registry->get_registered( 'tests/translated' )['content'];
+		restore_previous_locale();
+
+		$this->assertStringContainsString( 'Select a city', $english, 'The pattern should load in English first.' );
+		$this->assertStringContainsString( 'Elige una ciudad', $spanish, 'The pattern should load again in Spanish after the locale switch.' );
+	}
+
+	/**
 	 * Get the value of the `$registered_patterns` private property.
 	 *
 	 * @return array
