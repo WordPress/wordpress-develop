@@ -569,8 +569,9 @@ class WP_REST_Server {
 			}
 
 			// Embed links inside the request.
-			$embed  = isset( $_GET['_embed'] ) ? rest_parse_embed_param( $_GET['_embed'] ) : false;
-			$result = $this->response_to_data( $result, $embed );
+			$embed    = isset( $_GET['_embed'] ) ? rest_parse_embed_param( $_GET['_embed'] ) : false;
+			$response = $result;
+			$result   = $this->response_to_data( $result, $embed );
 
 			/**
 			 * Filters the REST API response.
@@ -589,6 +590,11 @@ class WP_REST_Server {
 			// The 204 response shouldn't have a body.
 			if ( 204 === $code || null === $result ) {
 				return null;
+			}
+
+			// OPTIONS responses describe the route, not an item of its schema.
+			if ( 'OPTIONS' !== $request->get_method() ) {
+				$result = _rest_convert_response_empty_objects( $result, $response, $this );
 			}
 
 			$result = wp_json_encode( $result, $this->get_json_encode_options( $request ) );
