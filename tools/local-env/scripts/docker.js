@@ -7,6 +7,7 @@ const local_env_utils = require( './utils' );
 local_env_utils.ensure_env_file();
 
 dotenvExpand.expand( dotenv.config() );
+process.env.LOCAL_E2E_PORT ||= String( Number( process.env.LOCAL_PORT || 8889 ) + 1 );
 
 // Use Xdebug to generate HTML code coverage reports, unless PCOV is enabled and Xdebug is not.
 if (
@@ -24,7 +25,7 @@ if ( [ 'exec', 'run' ].includes( dockerCommand[0] ) && ! process.stdin.isTTY ) {
 }
 
 // Add a --defaults flag to any db command WP-CLI command. See https://core.trac.wordpress.org/ticket/63876.
-if ( dockerCommand.includes( 'cli' ) && dockerCommand.includes( 'db' ) && ! dockerCommand.includes( '--defaults' ) ) {
+if ( [ 'cli', 'cli-e2e' ].some( ( service ) => dockerCommand.includes( service ) ) && dockerCommand.includes( 'db' ) && ! dockerCommand.includes( '--defaults' ) ) {
 	dockerCommand.push( '--defaults' );
 }
 
