@@ -273,19 +273,21 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<em>', $output, 'Titles should be escaped.' );
 	}
 
-	public function test_widget_never_shows_author_names() {
+	public function test_widget_shows_authors_only_for_everyone() {
 		$this->create_matching_post( self::$user_id );
 		$this->create_matching_post( self::$other_user_id );
 
-		$this->assertStringNotContainsString( 'Writer', $this->render() );
+		$output = $this->render();
+
+		$this->assertStringNotContainsString( 'Current Writer', $output, 'My posts should not show the author name.' );
+		$this->assertStringNotContainsString( 'Guest Writer', $output, 'My posts should not show other authors.' );
 
 		wp_dashboard_on_this_day_set_scope( 'all' );
 
 		$output = $this->render();
 
-		$this->assertSame( 2, substr_count( $output, 'class="on-this-day-post"' ), 'Both posts should be listed.' );
-		$this->assertStringNotContainsString( 'Current Writer', $output );
-		$this->assertStringNotContainsString( 'Guest Writer', $output );
+		$this->assertStringContainsString( 'Current Writer', $output, 'Everyone should name the current user on their posts.' );
+		$this->assertStringContainsString( 'Guest Writer', $output, 'Everyone should name other authors.' );
 	}
 
 	/**

@@ -1055,6 +1055,11 @@ body #dashboard-widgets .postbox form .submit {
 	text-decoration: none;
 }
 
+#dashboard_on_this_day .on-this-day-post-author {
+	margin-left: 4px;
+	color: #646970;
+}
+
 /*
  * The "Hide" button is revealed when the row is hovered or has focus, and is
  * always visible on devices without hover, such as touch screens.
