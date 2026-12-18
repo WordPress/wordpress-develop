@@ -11,6 +11,9 @@
  * Base class for displaying a list of items in an ajaxified HTML table.
  *
  * @since 3.1.0
+ *
+ * @property array<string, mixed> $_pagination_args Various information needed for displaying the pagination.
+ * @property WP_Screen            $screen           The current screen.
  */
 #[AllowDynamicProperties]
 class WP_List_Table {
@@ -30,6 +33,13 @@ class WP_List_Table {
 	 * @since 3.1.0
 	 *
 	 * @var array<string, mixed>
+	 * @phpstan-var array{
+	 *     plural: string,
+	 *     singular: string,
+	 *     ajax: bool,
+	 *     screen: string|WP_Screen|null,
+	 *     ...
+	 * }
 	 */
 	protected $_args;
 
@@ -146,6 +156,14 @@ class WP_List_Table {
 	 *                                           screen, or a `WP_Screen` instance. If left null, the current
 	 *                                           screen will be automatically set. Default null.
 	 * }
+	 *
+	 * @phpstan-param array{
+	 *     plural?: string,
+	 *     singular?: string,
+	 *     ajax?: bool,
+	 *     screen?: string|WP_Screen|null,
+	 *     ...
+	 * }|string $args
 	 */
 	public function __construct( $args = array() ) {
 		$args = wp_parse_args(
@@ -438,6 +456,10 @@ class WP_List_Table {
 	 *     }
 	 * }
 	 * @return string[] An array of link markup. Keys match the `$link_data` input array.
+	 *
+	 * @phpstan-template TKey of array-key
+	 * @phpstan-param array<TKey, array{ url: string, label: string, current?: bool }>|string $link_data
+	 * @phpstan-return ($link_data is array ? array<TKey, string> : array{ 0: '' })
 	 */
 	protected function get_views_links( $link_data = array() ) {
 		if ( ! is_array( $link_data ) ) {
@@ -1030,6 +1052,8 @@ class WP_List_Table {
 	 * @since 3.1.0
 	 *
 	 * @param string $which The location of the pagination: Either 'top' or 'bottom'.
+	 *
+	 * @phpstan-param 'top'|'bottom' $which
 	 */
 	protected function pagination( $which ) {
 		if ( empty( $this->_pagination_args['total_items'] ) ) {
@@ -1622,6 +1646,7 @@ class WP_List_Table {
 	 * Displays the table.
 	 *
 	 * @since 3.1.0
+	 * @since 7.3.0 Added a scrollable wrapper around the table.
 	 */
 	public function display() {
 		$singular = $this->_args['singular'];
@@ -1629,32 +1654,37 @@ class WP_List_Table {
 		$this->display_tablenav( 'top' );
 
 		$this->screen->render_screen_reader_content( 'heading_list' );
+		$table_label = $this->screen->get_screen_reader_text( 'heading_list' );
+
+		// Keep a Tab stop for keyboard scrolling without JavaScript. The script skips it when the table fits.
 		?>
-<table class="wp-list-table <?php echo implode( ' ', $this->get_table_classes() ); ?>">
-		<?php $this->print_table_description(); ?>
-	<thead>
-	<tr>
-		<?php $this->print_column_headers(); ?>
-	</tr>
-	</thead>
+		<div class="wp-list-table-scroll" role="region" aria-label="<?php echo esc_attr( $table_label ? $table_label : __( 'Items list' ) ); ?>" tabindex="0">
+			<table class="wp-list-table <?php echo implode( ' ', $this->get_table_classes() ); ?>">
+				<?php $this->print_table_description(); ?>
+				<thead>
+					<tr>
+						<?php $this->print_column_headers(); ?>
+					</tr>
+				</thead>
 
-	<tbody id="the-list"
-		<?php
-		if ( $singular ) {
-			echo " data-wp-lists='list:$singular'";
-		}
-		?>
-		>
-		<?php $this->display_rows_or_placeholder(); ?>
-	</tbody>
+				<tbody id="the-list"
+					<?php
+					if ( $singular ) {
+						echo " data-wp-lists='list:$singular'";
+					}
+					?>
+					>
+					<?php $this->display_rows_or_placeholder(); ?>
+				</tbody>
 
-	<tfoot>
-	<tr>
-		<?php $this->print_column_headers( false ); ?>
-	</tr>
-	</tfoot>
+				<tfoot>
+					<tr>
+						<?php $this->print_column_headers( false ); ?>
+					</tr>
+				</tfoot>
 
-</table>
+			</table>
+		</div>
 		<?php
 		$this->display_tablenav( 'bottom' );
 	}
@@ -1665,6 +1695,8 @@ class WP_List_Table {
 	 * @since 3.1.0
 	 *
 	 * @return string[] Array of CSS classes for the table tag.
+	 *
+	 * @phpstan-return non-empty-list<string>
 	 */
 	protected function get_table_classes() {
 		$mode = get_user_setting( 'posts_list_mode', 'list' );
@@ -1680,6 +1712,8 @@ class WP_List_Table {
 	 * @since 3.1.0
 	 *
 	 * @param string $which The location of the navigation: Either 'top' or 'bottom'.
+	 *
+	 * @phpstan-param 'top'|'bottom' $which
 	 */
 	protected function display_tablenav( $which ) {
 		if ( 'bottom' === $which && ! $this->has_items() ) {
