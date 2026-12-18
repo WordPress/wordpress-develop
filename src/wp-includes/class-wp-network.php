@@ -105,7 +105,8 @@ class WP_Network {
 			return false;
 		}
 
-		$_network = wp_cache_get( $network_id, 'networks' );
+		$found    = false;
+		$_network = wp_cache_get( $network_id, 'networks', false, $found );
 
 		// A cached -1 records a previous lookup that found nothing. Any other non-numeric value that is not a network object is treated as a cache miss.
 		if (
@@ -113,14 +114,21 @@ class WP_Network {
 			&&
 			! is_numeric( $_network )
 		) {
+			/*
+			 * Delete the unusable value rather than overwrite it with wp_cache_set(), so the
+			 * wp_cache_add() below still respects wp_suspend_cache_addition().
+			 */
+			if ( $found ) {
+				wp_cache_delete( $network_id, 'networks' );
+			}
+
 			$_network = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->site} WHERE id = %d LIMIT 1", $network_id ) );
 
 			if ( empty( $_network ) || is_wp_error( $_network ) ) {
 				$_network = -1;
 			}
 
-			// Not wp_cache_add(), since an unusable cached value may still be present and must be replaced.
-			wp_cache_set( $network_id, $_network, 'networks' );
+			wp_cache_add( $network_id, $_network, 'networks' );
 		}
 
 		if ( is_numeric( $_network ) ) {

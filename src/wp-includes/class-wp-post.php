@@ -284,10 +284,19 @@ final class WP_Post {
 			return false;
 		}
 
-		$_post = wp_cache_get( $post_id, 'posts' );
+		$found = false;
+		$_post = wp_cache_get( $post_id, 'posts', false, $found );
 
 		// A cached value that is not usable as a post is treated as a cache miss.
 		if ( ! ( $_post instanceof stdClass || $_post instanceof WP_Post ) || ! isset( $_post->ID ) ) {
+			/*
+			 * Delete the unusable value rather than overwrite it with wp_cache_set(), so the
+			 * wp_cache_add() below still respects wp_suspend_cache_addition().
+			 */
+			if ( $found ) {
+				wp_cache_delete( $post_id, 'posts' );
+			}
+
 			$_post = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $wpdb->posts WHERE ID = %d LIMIT 1", $post_id ) );
 
 			if ( ! $_post ) {
@@ -296,8 +305,7 @@ final class WP_Post {
 
 			$_post = sanitize_post( $_post, 'raw' );
 
-			// Not wp_cache_add(), since an unusable cached value may still be present and must be replaced.
-			wp_cache_set( $post_id, $_post, 'posts' );
+			wp_cache_add( $post_id, $_post, 'posts' );
 		} elseif ( empty( $_post->filter ) || 'raw' !== $_post->filter ) {
 			$_post = sanitize_post( $_post, 'raw' );
 		}
