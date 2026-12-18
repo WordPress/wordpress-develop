@@ -12,9 +12,9 @@ Set `WP_TESTS_SKIP_HTTP_LOOPBACK=1` in the PHPUnit process environment if the ho
 
 ## Keep the REST API client fixture unchanged
 
-Set `WP_TESTS_SKIP_REST_API_CLIENT_FIXTURE_WRITE` to `1` when a PHPUnit run must leave `tests/qunit/fixtures/wp-api-generated.js` unchanged. The REST API schema test still runs its assertions.
+Set `WP_TESTS_SKIP_REST_API_CLIENT_FIXTURE_WRITE=1` in the PHPUnit process environment when a PHPUnit run must leave `tests/qunit/fixtures/wp-api-generated.js` unchanged. The REST API schema test still runs its assertions.
 
-For Docker runs with `npm run test:php`, add this entry inside the `<php>` section of the PHPUnit XML configuration used by the run. The Docker command does not forward this variable from your shell.
+For Docker runs with `npm run test:php`, copy `phpunit.xml.dist` to `phpunit.xml`, which Git ignores and PHPUnit loads in its place, then add this entry inside its `<php>` section. Runs that pass `-c` read the file it names instead. The Docker command does not forward this variable from your shell.
 
 ```xml
 <env name="WP_TESTS_SKIP_REST_API_CLIENT_FIXTURE_WRITE" value="1" />
