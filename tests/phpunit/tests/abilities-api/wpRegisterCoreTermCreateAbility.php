@@ -1051,4 +1051,22 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 		$this->assertIsArray( $result, 'The tag should be created.' );
 		$this->assertSame( $value, $result[ $attribute ], "The {$attribute} should be stored in full." );
 	}
+
+	/**
+	 * A name that is longer than 200 characters once sanitized is the invalid attribute error.
+	 *
+	 * @ticket 66743
+	 */
+	public function test_name_longer_than_200_characters_once_sanitized_is_an_error(): void {
+		$name = str_repeat( 'a', 199 ) . '&';
+
+		$this->assertSame( 200, mb_strlen( $name ), 'Precondition: the name should fit the schema.' );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->run_rejected( $this->create_input( 'post_tag', array( 'name' => $name ) ), 'Long name' );
+
+		$this->assert_invalid_attribute( $result, 'name', 'Term name may not be longer than 200 characters.', 'Long name' );
+	}
 }

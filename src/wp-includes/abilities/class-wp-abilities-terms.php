@@ -871,6 +871,17 @@ final class WP_Abilities_Terms {
 	 * @return WP_Error|null The error for the first attribute that cannot be applied, or null.
 	 */
 	private function check_attributes( array $data, WP_Taxonomy $taxonomy_object, ?int $term_id ): ?WP_Error {
+		/*
+		 * A name that is longer than 200 characters once sanitized is an error, because the save
+		 * would fail on the name, and on update it would still store the other attributes.
+		 */
+		if ( isset( $data['name'] ) && is_string( $data['name'] ) ) {
+			$name = sanitize_term_field( 'name', wp_slash( $data['name'] ), $term_id ?? 0, $taxonomy_object->name, 'db' );
+			if ( is_string( $name ) && mb_strlen( stripslashes( $name ) ) > 200 ) {
+				return $this->invalid_attribute_error( 'name', __( 'Term name may not be longer than 200 characters.' ) );
+			}
+		}
+
 		if ( array_key_exists( 'parent', $data ) ) {
 			if ( ! $taxonomy_object->hierarchical ) {
 				return $this->invalid_attribute_error( 'parent', __( 'Cannot set parent term, taxonomy is not hierarchical.' ) );

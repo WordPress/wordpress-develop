@@ -864,6 +864,33 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	}
 
 	/**
+	 * A name that is longer than 200 characters once sanitized is refused, and no other attribute is stored.
+	 *
+	 * @ticket 66743
+	 */
+	public function test_name_longer_than_200_characters_once_sanitized_is_refused(): void {
+		$before = get_term( self::$term_ids['news'] );
+		$name   = str_repeat( 'b', 199 ) . '&';
+		$data   = array(
+			'name'        => $name,
+			'description' => 'A new description.',
+		);
+
+		$this->assertSame( 200, mb_strlen( $name ), 'Precondition: the name should fit the schema.' );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = $this->run_rejected( $this->update_input( self::$term_ids['news'], $data ), 'Long name' );
+
+		$this->assert_invalid_attribute( $result, 'name', 'Term name may not be longer than 200 characters.', 'Long name' );
+
+		$after = get_term( self::$term_ids['news'] );
+		$this->assertSame( $before->name, $after->name, 'The name should not change.' );
+		$this->assertSame( $before->description, $after->description, 'The description should not change.' );
+	}
+
+	/**
 	 * Input that fails the schema is refused before anything is stored.
 	 *
 	 * @ticket 66743
