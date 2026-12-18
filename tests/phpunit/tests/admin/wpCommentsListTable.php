@@ -501,6 +501,56 @@ OPTIONS;
 	}
 
 	/**
+	 * The Empty Trash form carries the listed comment type in its own field.
+	 *
+	 * The type drop-down has no option for a type that is not registered with it,
+	 * or that has no approved or pending comments, so it submits an empty value.
+	 *
+	 * @ticket 65537
+	 *
+	 * @covers WP_Comments_List_Table::extra_tablenav
+	 */
+	public function test_empty_trash_form_submits_the_listed_comment_type(): void {
+		$post_id = self::factory()->post->create();
+
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_type'     => 'private',
+				'comment_approved' => 'trash',
+			)
+		);
+
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_type'     => '',
+				'comment_approved' => 'trash',
+			)
+		);
+
+		add_filter( 'default_excluded_comment_types', array( $this, 'filter_add_private_comment_type' ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$_REQUEST['comment_status'] = 'trash';
+		$_REQUEST['comment_type']   = 'private';
+		$this->table->prepare_items();
+
+		ob_start();
+		$this->table->extra_tablenav( 'top' );
+		$output = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'id="delete_all"', $output, 'The Empty Trash button should be shown.' );
+		$this->assertStringNotContainsString( "<option value='private'", $output, 'The type drop-down should have no option for the listed type.' );
+		$this->assertStringContainsString(
+			'<input type="hidden" name="listed_comment_type" value="private" />',
+			$output,
+			'The listed comment type should be submitted in its own field.'
+		);
+	}
+
+	/**
 	 * Adds the 'private' comment type to the default-excluded set.
 	 *
 	 * @param string[] $excluded_types Comment types excluded by default.
