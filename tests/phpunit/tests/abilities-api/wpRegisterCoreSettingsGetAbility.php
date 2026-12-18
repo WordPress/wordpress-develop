@@ -41,7 +41,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	 * Core settings are registered when the Settings API initializes, which the REST API
 	 * and the settings abilities both do.
 	 *
-	 * @ticket 64605
+	 * @ticket 67122
 	 */
 	public function test_core_settings_are_registered_on_settings_api_init(): void {
 		$this->assertSame( 10, has_action( 'wp_settings_api_init', 'register_initial_settings' ), 'Core settings should be registered on wp_settings_api_init.' );
@@ -54,7 +54,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	 * Registering the settings abilities initializes the Settings API once, so core settings
 	 * and plugin settings registered on `wp_settings_api_init` are exposed.
 	 *
-	 * @ticket 64605
+	 * @ticket 67122
 	 */
 	public function test_registering_the_abilities_initializes_the_settings_api(): void {
 		global $wp_actions, $wp_registered_settings;
@@ -121,7 +121,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	/**
 	 * A registration filter can exclude a core setting from the ability schemas.
 	 *
-	 * @ticket 64605
+	 * @ticket 67122
 	 */
 	public function test_registration_filter_can_hide_a_core_setting(): void {
 		add_filter(
@@ -149,7 +149,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	 *
 	 * The ability must use the filtered metadata in its schema and results.
 	 *
-	 * @ticket 64605
+	 * @ticket 67122
 	 */
 	public function test_registration_filter_controls_plugin_setting_schema(): void {
 		$option = 'filtered_ability_setting';

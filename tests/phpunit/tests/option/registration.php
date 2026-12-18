@@ -12,7 +12,7 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	 * settings, or read them on other requests. Settings not exposed to abilities have no
 	 * such restriction.
 	 *
-	 * @ticket 64605
+	 * @ticket 67122
 	 * @covers ::register_setting
 	 * @dataProvider data_ability_setting_registration_timing
 	 *
@@ -72,7 +72,7 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	 *
 	 * Filters can enable or disable exposure, regardless of the original arguments.
 	 *
-	 * @ticket 64605
+	 * @ticket 67122
 	 * @covers ::register_setting
 	 * @dataProvider data_filtered_ability_exposure
 	 *
