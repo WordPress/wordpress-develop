@@ -282,7 +282,7 @@ final class WP_Abilities_Terms {
 		}
 
 		// The input is read defensively: a direct call to WP_Ability::check_permissions() does not prepare it.
-		$data = $this->get_raw_member( $input, 'data' );
+		$data = WP_Abilities_Utils::get_input_object( rest_sanitize_object( $input ), 'data' );
 		if ( null === $data ) {
 			return false;
 		}
@@ -316,13 +316,13 @@ final class WP_Abilities_Terms {
 		}
 
 		// The input is read defensively: a direct call to WP_Ability::check_permissions() does not prepare it.
-		$where = $this->get_raw_member( $input, 'where' );
+		$where = WP_Abilities_Utils::get_input_object( rest_sanitize_object( $input ), 'where' );
 		if ( null === $where ) {
 			return false;
 		}
 
 		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
-		if ( ! $taxonomy_object || null === $this->parse_filter_int( $where['id'] ?? null, 1 ) ) {
+		if ( ! $taxonomy_object || null === WP_Abilities_Utils::parse_filter_int( $where['id'] ?? null, 1 ) ) {
 			return false;
 		}
 
@@ -338,64 +338,6 @@ final class WP_Abilities_Terms {
 		return 'delete' === $action
 			? $this->can_delete_term( $term->term_id, $taxonomy_object )
 			: current_user_can( 'edit_term', $term->term_id );
-	}
-
-	/**
-	 * Reads an object member of the raw input, such as `where` or `data`.
-	 *
-	 * Accepts what schema validation reads as an object, such as an array or a `stdClass`.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param mixed  $input The raw ability input.
-	 * @param string $key   The member name.
-	 * @return array<mixed>|null The member as an array, or null when it is missing or not an object.
-	 */
-	private function get_raw_member( $input, string $key ): ?array {
-		$input = rest_sanitize_object( $input );
-
-		return isset( $input[ $key ] ) && rest_is_object( $input[ $key ] ) ? rest_sanitize_object( $input[ $key ] ) : null;
-	}
-
-	/**
-	 * Parses a raw input value into an integer of at least a minimum, or null when invalid.
-	 *
-	 * Accepts the whole numbers that the integer schema accepts: native integers, floats such
-	 * as the 2.0 that JSON encoders produce, and integer strings such as "2", "2.0", or "+2".
-	 * WP_Ability::prepare_input() converts input to the schema types before the permission
-	 * check, but a direct call to WP_Ability::check_permissions() that skips it can pass any of them.
-	 * Anything else, such as a fraction, is rejected rather than coerced: a malformed ID would
-	 * otherwise resolve to another term.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param mixed $value The raw input value.
-	 * @param int   $min   The smallest acceptable value.
-	 * @return int|null The parsed integer, or null when the value is not an integer >= $min.
-	 */
-	private function parse_filter_int( $value, int $min ): ?int {
-		if ( is_int( $value ) ) {
-			return $value >= $min ? $value : null;
-		}
-
-		if ( is_string( $value ) && '' !== $value && ctype_digit( $value ) ) {
-			$int = (int) $value;
-
-			return $int >= $min ? $int : null;
-		}
-
-		if ( ! rest_is_integer( $value ) ) {
-			return null;
-		}
-
-		/*
-		 * Other whole numbers are read as floats, which hold every integer only up to 2 ** 53.
-		 * Past that, the value may not be the one that was sent, and casting a float beyond the
-		 * integer range wraps it to an arbitrary integer, such as the ID of another term.
-		 */
-		$number = (float) $value;
-
-		return $number >= $min && $number <= 2 ** 53 ? (int) $number : null;
 	}
 
 	/**
@@ -462,8 +404,8 @@ final class WP_Abilities_Terms {
 	 * Returns the term that `where` names, when it exists in the named exposed taxonomy.
 	 *
 	 * The permission callback and the execute callbacks each call this method, and both read
-	 * the ID with {@see self::parse_filter_int()}, so they resolve the same term. An ID that is
-	 * not a whole number of at least 1 names no term.
+	 * the ID with {@see WP_Abilities_Utils::parse_filter_int()}, so they resolve the same
+	 * term. An ID that is not a whole number of at least 1 names no term.
 	 *
 	 * @since 7.3.0
 	 *
@@ -472,7 +414,7 @@ final class WP_Abilities_Terms {
 	 */
 	private function get_requested_term( array $where ): ?WP_Term {
 		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
-		$term_id         = $this->parse_filter_int( $where['id'] ?? null, 1 );
+		$term_id         = WP_Abilities_Utils::parse_filter_int( $where['id'] ?? null, 1 );
 		if ( ! $taxonomy_object || null === $term_id ) {
 			return null;
 		}
@@ -546,11 +488,11 @@ final class WP_Abilities_Terms {
 	 * @return bool Whether the term is the default term.
 	 */
 	private function is_default_term( int $term_id, WP_Taxonomy $taxonomy_object ): bool {
-		if ( 'category' === $taxonomy_object->name && $this->parse_filter_int( get_option( 'default_category' ), 1 ) === $term_id ) {
+		if ( 'category' === $taxonomy_object->name && WP_Abilities_Utils::parse_filter_int( get_option( 'default_category' ), 1 ) === $term_id ) {
 			return true;
 		}
 
-		return ! empty( $taxonomy_object->default_term ) && $this->parse_filter_int( get_option( 'default_term_' . $taxonomy_object->name ), 1 ) === $term_id;
+		return ! empty( $taxonomy_object->default_term ) && WP_Abilities_Utils::parse_filter_int( get_option( 'default_term_' . $taxonomy_object->name ), 1 ) === $term_id;
 	}
 
 	/**
@@ -750,7 +692,7 @@ final class WP_Abilities_Terms {
 	 * @return array<string, mixed>|WP_Error The created term, or a WP_Error on failure.
 	 */
 	private function execute_term_create( array $input ) {
-		$data            = $this->get_raw_member( $input, 'data' ) ?? array();
+		$data            = WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array();
 		$taxonomy_object = $this->get_exposed_taxonomy( $data['taxonomy'] ?? null );
 		if ( ! $taxonomy_object ) {
 			return $this->taxonomy_not_found_error( 'term_taxonomy_not_found' );
@@ -783,7 +725,7 @@ final class WP_Abilities_Terms {
 	 * @return array<string, mixed>|WP_Error The updated term, or a WP_Error on failure.
 	 */
 	private function execute_term_update( array $input ) {
-		$term            = $this->get_requested_term( $this->get_raw_member( $input, 'where' ) ?? array() );
+		$term            = $this->get_requested_term( WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array() );
 		$taxonomy_object = $term ? get_taxonomy( $term->taxonomy ) : false;
 		if ( ! $term || ! $taxonomy_object ) {
 			return $this->term_not_found_error();
@@ -791,7 +733,7 @@ final class WP_Abilities_Terms {
 
 		$term_id = $term->term_id;
 
-		$data  = $this->get_raw_member( $input, 'data' ) ?? array();
+		$data  = WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array();
 		$error = $this->check_attributes( $data, $taxonomy_object, $term_id );
 		if ( $error ) {
 			return $error;
@@ -817,7 +759,7 @@ final class WP_Abilities_Terms {
 	 * @return array<string, string>|WP_Error The outcome, or a WP_Error on failure.
 	 */
 	private function execute_term_delete( array $input ) {
-		$term            = $this->get_requested_term( $this->get_raw_member( $input, 'where' ) ?? array() );
+		$term            = $this->get_requested_term( WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array() );
 		$taxonomy_object = $term ? get_taxonomy( $term->taxonomy ) : false;
 		if ( ! $term || ! $taxonomy_object || '' === $term->taxonomy ) {
 			return $this->term_not_found_error();
@@ -878,19 +820,19 @@ final class WP_Abilities_Terms {
 		if ( isset( $data['name'] ) && is_string( $data['name'] ) ) {
 			$name = sanitize_term_field( 'name', wp_slash( $data['name'] ), $term_id ?? 0, $taxonomy_object->name, 'db' );
 			if ( is_string( $name ) && mb_strlen( stripslashes( $name ) ) > 200 ) {
-				return $this->invalid_attribute_error( 'name', __( 'Term name may not be longer than 200 characters.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'term_invalid_attribute', 'data[name]', __( 'Term name may not be longer than 200 characters.' ) );
 			}
 		}
 
 		if ( array_key_exists( 'parent', $data ) ) {
 			if ( ! $taxonomy_object->hierarchical ) {
-				return $this->invalid_attribute_error( 'parent', __( 'Cannot set parent term, taxonomy is not hierarchical.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'term_invalid_attribute', 'data[parent]', __( 'Cannot set parent term, taxonomy is not hierarchical.' ) );
 			}
 
 			// Every failure gives the same error, so it never tells whether a term ID exists.
 			$parent_id = absint( $data['parent'] );
 			if ( 0 !== $parent_id && ! $this->get_term_in_taxonomy( $parent_id, $taxonomy_object->name ) ) {
-				return $this->invalid_attribute_error( 'parent', __( 'Parent term does not exist.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'term_invalid_attribute', 'data[parent]', __( 'Parent term does not exist.' ) );
 			}
 
 			/*
@@ -901,7 +843,7 @@ final class WP_Abilities_Terms {
 				null !== $term_id && $parent_id > 0
 				&& ( $term_id === $parent_id || wp_find_hierarchy_loop( 'wp_get_term_taxonomy_parent_id', $term_id, $parent_id, array( $taxonomy_object->name ) ) )
 			) {
-				return $this->invalid_attribute_error( 'parent', __( 'The parent term cannot be the term itself or one of its descendants.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'term_invalid_attribute', 'data[parent]', __( 'The parent term cannot be the term itself or one of its descendants.' ) );
 			}
 		}
 
@@ -910,7 +852,7 @@ final class WP_Abilities_Terms {
 		 * as no slug and generate one from the name instead.
 		 */
 		if ( array_key_exists( 'slug', $data ) && ( ! is_string( $data['slug'] ) || empty( sanitize_title( $data['slug'] ) ) ) ) {
-			return $this->invalid_attribute_error( 'slug', __( 'The slug must contain characters that are valid in a slug.' ) );
+			return WP_Abilities_Utils::get_invalid_param_error( 'term_invalid_attribute', 'data[slug]', __( 'The slug must contain characters that are valid in a slug.' ) );
 		}
 
 		return null;
@@ -985,13 +927,13 @@ final class WP_Abilities_Terms {
 		$code    = $error->get_error_code();
 		$message = $error->get_error_message( $code );
 		$params  = array(
-			'empty_term_name'     => 'name',
-			'invalid_term_name'   => 'name',
-			'duplicate_term_slug' => 'slug',
+			'empty_term_name'     => 'data[name]',
+			'invalid_term_name'   => 'data[name]',
+			'duplicate_term_slug' => 'data[slug]',
 		);
 
 		if ( isset( $params[ $code ] ) ) {
-			return $this->invalid_attribute_error( $params[ $code ], $message );
+			return WP_Abilities_Utils::get_invalid_param_error( 'term_invalid_attribute', $params[ $code ], $message );
 		}
 
 		switch ( $code ) {
@@ -1121,18 +1063,11 @@ final class WP_Abilities_Terms {
 	 * @return array<string, mixed> The `fields` JSON Schema.
 	 */
 	private function get_fields_input_schema(): array {
-		return array(
-			'type'        => 'array',
-			'uniqueItems' => true,
-			'items'       => array(
-				'type' => 'string',
-				'enum' => WP_Abilities_Utils::get_field_paths( $this->get_term_properties() ),
-			),
-			'description' => sprintf(
-				/* translators: %s: Comma-separated list of field names. */
-				__( 'Limit each returned term to these fields. The `id` is always included. If omitted or empty, the default fields are returned: %s. `parent` is left out for terms of a taxonomy that is not hierarchical.' ),
-				'`' . implode( '`, `', self::DEFAULT_FIELDS ) . '`'
-			),
+		return WP_Abilities_Utils::get_fields_input_schema(
+			$this->get_term_properties(),
+			self::DEFAULT_FIELDS,
+			/* translators: %s: Comma-separated list of field names. */
+			__( 'Limit each returned term to these fields. The `id` is always included. If omitted or empty, the default fields are returned: %s. `parent` is left out for terms of a taxonomy that is not hierarchical.' )
 		);
 	}
 
@@ -1199,12 +1134,7 @@ final class WP_Abilities_Terms {
 					),
 					'description'          => __( 'Selects the terms to return: the terms of a `taxonomy`, filtered by any of `ids`, `slugs`, `parent`, `content`, and `hide_empty`. A term must match every given filter.' ),
 				),
-				'fields'     => WP_Abilities_Utils::get_fields_input_schema(
-					$this->get_term_properties(),
-					self::DEFAULT_FIELDS,
-					/* translators: %s: Comma-separated list of field names. */
-					__( 'Limit each returned term to these fields. The `id` is always included. If omitted or empty, the default fields are returned: %s. `parent` is left out for terms of a taxonomy that is not hierarchical.' )
-				),
+				'fields'     => $this->get_fields_input_schema(),
 				'pagination' => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
@@ -1490,52 +1420,6 @@ final class WP_Abilities_Terms {
 			'term_not_found',
 			__( 'The requested term was not found.' ),
 			array( 'status' => 404 )
-		);
-	}
-
-	/**
-	 * Builds the error for a filter that cannot be honored.
-	 *
-	 * The error data maps the filter's input path to the message under `params`, so callers
-	 * can tell which filter failed without parsing the translated message.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string $param   The filter's input path, such as `where[parent]`.
-	 * @param string $message The error message.
-	 * @return WP_Error The invalid filter error.
-	 */
-	private function invalid_filter_error( string $param, string $message ): WP_Error {
-		return new WP_Error(
-			'terms_invalid_filter',
-			$message,
-			array(
-				'status' => 400,
-				'params' => array( $param => $message ),
-			)
-		);
-	}
-
-	/**
-	 * Builds the error for a `data` attribute that cannot be applied.
-	 *
-	 * The error data maps the attribute's input path, such as `data[parent]`, to the message
-	 * under `params`.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string $attribute The attribute name, such as `parent`.
-	 * @param string $message   The error message.
-	 * @return WP_Error The invalid attribute error.
-	 */
-	private function invalid_attribute_error( string $attribute, string $message ): WP_Error {
-		return new WP_Error(
-			'term_invalid_attribute',
-			$message,
-			array(
-				'status' => 400,
-				'params' => array( "data[{$attribute}]" => $message ),
-			)
 		);
 	}
 }
