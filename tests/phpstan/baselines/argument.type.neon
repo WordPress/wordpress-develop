@@ -794,11 +794,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/cron.php
 		-
-			message: '#^Parameter \#1 \$container_context of method WP_Customize_Partial\:\:render\(\) expects array, null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/customize/class-wp-customize-selective-refresh.php
-		-
 			message: '#^Parameter \#1 \$response of method WP_REST_Server\:\:response_to_data\(\) expects WP_REST_Response, WP_HTTP_Response given\.$#'
 			identifier: argument.type
 			count: 1
