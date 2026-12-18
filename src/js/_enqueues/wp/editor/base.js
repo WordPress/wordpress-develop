@@ -1506,50 +1506,57 @@ window.wp = window.wp || {};
 	};
 
 	/**
-	 * Re-initializes TinyMCE editors inside a meta box that was just moved.
+	 * Re-initializes the TinyMCE editors inside a meta box that was moved.
 	 *
-	 * Moving a meta box re-inserts its DOM subtree. When the box contains a
-	 * TinyMCE editor, re-inserting its iframe resets the iframe document and
-	 * leaves TinyMCE holding a stale reference, so the editor renders blank and
-	 * a later Visual/Code switch throws. Recreating the affected editors after
-	 * the move restores their content and mode.
+	 * Moving a box re-inserts its editor iframes, which resets their documents.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
-	 * @param {Event}  event   The postbox-moved event.
-	 * @param {Object} postbox The jQuery object for the meta box that was moved.
+	 * @param {Event}       event   The postbox-moved event.
+	 * @param {HTMLElement} postbox The meta box that was moved.
 	 */
 	function reinitializeMovedEditors( event, postbox ) {
-		if ( ! window.tinymce || ! window.tinyMCEPreInit ) {
+		var box = $( postbox )[0],
+			mceInit = window.tinyMCEPreInit && window.tinyMCEPreInit.mceInit;
+
+		if ( ! window.tinymce || ! box ) {
 			return;
 		}
 
-		$( postbox ).find( 'textarea.wp-editor-area' ).each( function() {
-			var id = this.id,
-				editor = id && window.tinymce.get( id ),
-				wasVisible;
+		$.each( window.tinymce.editors.slice(), function( i, editor ) {
+			var id = editor.id,
+				element = editor.getElement(),
+				iframe = editor.iframeElement,
+				wasVisible = ! editor.isHidden(),
+				// A box moved again before its editor initialized has not been resized yet.
+				height = $.data( element, 'wp-editor-height' ) || ( iframe && parseInt( iframe.style.height, 10 ) ),
+				settings = $.extend( {}, ( mceInit && mceInit[ id ] ) || editor.settings );
 
-			// Nothing to do when no TinyMCE instance is attached to this textarea.
-			if ( ! editor ) {
+			if ( ! $.contains( box, element ) ) {
 				return;
 			}
 
-			wasVisible = ! editor.isHidden();
+			// Editors added without tinymce.init() carry another editor's selector.
+			delete settings.selector;
+			settings.target = element;
 
-			// Persist the current Visual content to the textarea before removing.
-			if ( wasVisible ) {
-				editor.save();
-			}
-
-			// Drop the stale instance so its reset iframe is discarded.
+			// Removing also saves the content to the textarea.
 			editor.remove();
 
-			/*
-			 * Recreate the editor only when it was in Visual mode. In Code mode the
-			 * textarea is used directly, and switching back to Visual re-initializes it.
-			 */
-			if ( wasVisible && window.tinyMCEPreInit.mceInit[ id ] ) {
-				window.tinymce.init( window.tinyMCEPreInit.mceInit[ id ] );
+			if ( wasVisible ) {
+				$.data( element, 'wp-editor-height', height );
+
+				window.tinymce.init( settings ).then( function( editors ) {
+					$.removeData( element, 'wp-editor-height' );
+
+					// Keeps the height the user had, also when a collapsed box hides the textarea.
+					if ( height && editors[0] ) {
+						editors[0].theme.resizeTo( null, height );
+					}
+				} );
+			} else if ( mceInit ) {
+				// Switching back to Visual initializes the editor from these settings.
+				mceInit[ id ] = settings;
 			}
 		} );
 	}
