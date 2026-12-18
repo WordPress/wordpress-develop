@@ -56,7 +56,7 @@ function wp_dashboard_on_this_day_user_can_view() {
  * Because postbox.js saves the collapsed state of every widget whenever any
  * widget is toggled, an automatic collapse could otherwise be saved as the
  * user's own choice. It is recorded in a user option, and undone on the next
- * day with posts.
+ * day with posts, along with any collapsed state postbox.js saved for it.
  *
  * @since 7.3.0
  */
@@ -71,7 +71,8 @@ function wp_dashboard_on_this_day_setup() {
 	$screen      = get_current_screen();
 	$hidden      = $screen && in_array( 'dashboard_on_this_day', get_hidden_meta_boxes( $screen ), true );
 	$closed      = get_user_option( 'closedpostboxes_dashboard' );
-	$is_closed   = is_array( $closed ) && in_array( 'dashboard_on_this_day', $closed, true );
+	$closed      = is_array( $closed ) ? $closed : array();
+	$is_closed   = in_array( 'dashboard_on_this_day', $closed, true );
 	$auto_closed = (bool) get_user_option( 'dashboard_on_this_day_auto_closed' );
 	$deferred    = $hidden || ( $is_closed && ! $auto_closed );
 
@@ -80,8 +81,12 @@ function wp_dashboard_on_this_day_setup() {
 			if ( $auto_closed ) {
 				delete_user_option( $user_id, 'dashboard_on_this_day_auto_closed' );
 
+				/*
+				 * Remove the saved collapse too, or from the next load on it
+				 * would be indistinguishable from one the user chose.
+				 */
 				if ( $is_closed ) {
-					add_filter( 'postbox_classes_dashboard_dashboard_on_this_day', 'wp_dashboard_on_this_day_postbox_open' );
+					update_user_meta( $user_id, 'closedpostboxes_dashboard', array_values( array_diff( $closed, array( 'dashboard_on_this_day' ) ) ) );
 				}
 			}
 		} else {
@@ -116,18 +121,6 @@ function wp_dashboard_on_this_day_postbox_closed( $classes ) {
 	}
 
 	return $classes;
-}
-
-/**
- * Expands the On This Day widget after an automatic collapse.
- *
- * @since 7.3.0
- *
- * @param string[] $classes Postbox classes.
- * @return string[] Postbox classes.
- */
-function wp_dashboard_on_this_day_postbox_open( $classes ) {
-	return array_values( array_diff( $classes, array( 'closed' ) ) );
 }
 
 /**

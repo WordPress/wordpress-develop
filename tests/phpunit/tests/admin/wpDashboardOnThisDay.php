@@ -59,7 +59,6 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 	public function tear_down() {
 		unset( $GLOBALS['wp_meta_boxes'] );
 		remove_filter( 'postbox_classes_dashboard_dashboard_on_this_day', 'wp_dashboard_on_this_day_postbox_closed' );
-		remove_filter( 'postbox_classes_dashboard_dashboard_on_this_day', 'wp_dashboard_on_this_day_postbox_open' );
 
 		parent::tear_down();
 	}
@@ -408,6 +407,28 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 
 		$this->assertNotContains( 'closed', $this->get_postbox_classes() );
 		$this->assertFalse( get_user_option( 'dashboard_on_this_day_auto_closed' ) );
+	}
+
+	/**
+	 * Undoing an automatic collapse also clears the state postbox.js saved,
+	 * so the widget does not look collapsed by the user on later loads.
+	 *
+	 * @covers ::wp_dashboard_on_this_day_setup
+	 */
+	public function test_automatic_collapse_stays_undone_on_later_loads() {
+		update_user_option( self::$user_id, 'closedpostboxes_dashboard', array( 'dashboard_activity', 'dashboard_on_this_day' ), true );
+		update_user_option( self::$user_id, 'dashboard_on_this_day_auto_closed', 1 );
+		$this->create_matching_post( self::$user_id );
+
+		wp_dashboard_on_this_day_setup();
+
+		$this->assertSame( array( 'dashboard_activity' ), get_user_option( 'closedpostboxes_dashboard' ), 'Only the automatic collapse should be cleared.' );
+
+		unset( $GLOBALS['wp_meta_boxes'] );
+		wp_dashboard_on_this_day_setup();
+
+		$this->assertNotContains( 'closed', $this->get_postbox_classes() );
+		$this->assertFalse( $this->get_widget_args()['deferred'], 'The widget should render in place on later loads.' );
 	}
 
 	/**
