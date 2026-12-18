@@ -215,7 +215,7 @@ final class WP_Abilities_Terms {
 				'label'               => __( 'Delete Term' ),
 				'description'         => sprintf(
 					/* translators: %s: Comma-separated list of taxonomies. */
-					__( 'Permanently deletes a term of one of these taxonomies: %s. Terms cannot be trashed, so `permanent` must be true. The default term of a taxonomy cannot be deleted. Requires an authenticated user who can delete the term.' ),
+					__( 'Permanently deletes a term of one of these taxonomies: %s. Terms cannot be trashed, so `permanent` must be true. The default term of a taxonomy cannot be deleted. The child terms of a deleted term move up to its parent, and items left with no other term of the taxonomy get its default term, when it has one. Requires an authenticated user who can delete the term.' ),
 					'`' . implode( '`, `', $taxonomies ) . '`'
 				),
 				'category'            => self::CATEGORY,
