@@ -431,6 +431,7 @@ function get_theme_feature_list( $api = true ) {
  * | Argument Name      | 'query_themes' | 'theme_information' | 'hot_tags' | 'feature_list'   |
  * | -------------------| :------------: | :-----------------: | :--------: | :--------------: |
  * | `$slug`            | No             |  Yes                | No         | No               |
+ * | `$slugs`           | No             |  Yes                | No         | No               |
  * | `$per_page`        | Yes            |  No                 | No         | No               |
  * | `$page`            | Yes            |  No                 | No         | No               |
  * | `$number`          | No             |  No                 | Yes        | No               |
@@ -443,23 +444,28 @@ function get_theme_feature_list( $api = true ) {
  * | `$fields`          | Yes            |  Yes                | No         | No               |
  *
  * @since 2.8.0
+ * @since 7.3.0 Added support for the `$slugs` argument when `$action` is 'theme_information'.
  *
  * @param string       $action API action to perform: Accepts 'query_themes', 'theme_information',
  *                             'hot_tags' or 'feature_list'.
  * @param array|object $args   {
  *     Optional. Array or object of arguments to serialize for the Themes API. Default empty array.
  *
- *     @type string  $slug     The theme slug. Default empty.
- *     @type int     $per_page Number of themes per page. Default 24.
- *     @type int     $page     Number of current page. Default 1.
- *     @type int     $number   Number of tags to be queried.
- *     @type string  $search   A search term. Default empty.
- *     @type string  $tag      Tag to filter themes. Default empty.
- *     @type string  $author   Username of an author to filter themes. Default empty.
- *     @type string  $user     Username to query for their favorites. Default empty.
- *     @type string  $browse   Browse view: 'featured', 'popular', 'updated', 'favorites'.
- *     @type string  $locale   Locale to provide context-sensitive results. Default is the value of get_locale().
- *     @type array   $fields   {
+ *     @type string          $slug     The theme slug. Default empty.
+ *     @type string[]|string $slugs    Theme slugs to retrieve when `$action` is 'theme_information',
+ *                                     as an array or comma-separated string. The {@see 'themes_api_args'},
+ *                                     {@see 'themes_api'}, and {@see 'themes_api_result'} filters run
+ *                                     once per slug with `$args->slug` set. Default empty.
+ *     @type int             $per_page Number of themes per page. Default 24.
+ *     @type int             $page     Number of current page. Default 1.
+ *     @type int             $number   Number of tags to be queried.
+ *     @type string          $search   A search term. Default empty.
+ *     @type string          $tag      Tag to filter themes. Default empty.
+ *     @type string          $author   Username of an author to filter themes. Default empty.
+ *     @type string          $user     Username to query for their favorites. Default empty.
+ *     @type string          $browse   Browse view: 'featured', 'popular', 'updated', 'favorites'.
+ *     @type string          $locale   Locale to provide context-sensitive results. Default is the value of get_locale().
+ *     @type array           $fields   {
  *         Array of fields which should or should not be returned.
  *
  *         @type bool $description        Whether to return the theme full description. Default false.
@@ -484,7 +490,10 @@ function get_theme_feature_list( $api = true ) {
  *         @type bool $extended_author    Whether to return nicename or nicename and display name. Default false.
  *     }
  * }
- * @return object|array|WP_Error Response object or array on success, WP_Error on failure. See the
+ * @return object|array|WP_Error Response object or array on success, WP_Error on failure. When `$action` is
+ *         'theme_information' and `$slugs` is provided, returns a `stdClass` keyed by slug whose values are
+ *         associative arrays (with an `'error'` key for individual failed lookups), or `WP_Error` on invalid
+ *         `$slugs`, HTTP failure, or invalid JSON. See the
  *         {@link https://developer.wordpress.org/reference/functions/themes_api/ function reference article}
  *         for more information on the make-up of possible return objects depending on the value of `$action`.
  */
@@ -499,6 +508,10 @@ function themes_api( $action, $args = array() ) {
 
 	$args->locale     ??= get_user_locale();
 	$args->wp_version ??= substr( wp_get_wp_version(), 0, 3 ); // x.y
+
+	if ( 'theme_information' === $action && isset( $args->slugs ) && ( ! empty( $args->slugs ) || empty( $args->slug ) ) ) {
+		return _wp_themes_api_multiple( $args );
+	}
 
 	/**
 	 * Filters arguments used to query for installer pages from the WordPress.org Themes API.
@@ -594,7 +607,7 @@ function themes_api( $action, $args = array() ) {
 				);
 			}
 
-			if ( isset( $res->error ) ) {
+			if ( isset( $res->error ) && is_string( $res->error ) ) {
 				$res = new WP_Error( 'themes_api_failed', $res->error );
 			}
 		}
@@ -625,6 +638,213 @@ function themes_api( $action, $args = array() ) {
 	 * @param stdClass                $args   Arguments used to query for installer pages from the WordPress.org Themes API.
 	 */
 	return apply_filters( 'themes_api_result', $res, $action, $args );
+}
+
+/**
+ * Retrieves theme information for multiple slugs from the WordPress.org Themes API.
+ *
+ * Runs the {@see 'themes_api_args'}, {@see 'themes_api'}, and {@see 'themes_api_result'}
+ * filters once per slug with `$args->slug` populated, and fetches remaining slugs
+ * concurrently via wp_remote_request_multiple().
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param object $args Theme API arguments containing a `slugs` property.
+ * @return stdClass|WP_Error Object keyed by slug with associative-array values on success,
+ *                           or WP_Error on invalid `$slugs`, HTTP failure, or invalid JSON.
+ */
+function _wp_themes_api_multiple( object $args ) {
+	$action    = 'theme_information';
+	$raw_slugs = $args->slugs;
+
+	if ( is_string( $raw_slugs ) ) {
+		$raw_slugs = explode( ',', $raw_slugs );
+	}
+
+	if ( ! is_array( $raw_slugs ) ) {
+		return new WP_Error( 'themes_api_failed', __( 'Invalid theme slugs.' ) );
+	}
+
+	$slugs = array();
+	$seen  = array();
+
+	foreach ( $raw_slugs as $raw_slug ) {
+		if ( ! is_string( $raw_slug ) && ! is_int( $raw_slug ) ) {
+			return new WP_Error( 'themes_api_failed', __( 'Invalid theme slugs.' ) );
+		}
+
+		$slug = trim( (string) $raw_slug );
+		if ( '' === $slug || isset( $seen[ $slug ] ) ) {
+			continue;
+		}
+
+		$seen[ $slug ] = true;
+		$slugs[]       = $slug;
+	}
+
+	if ( empty( $slugs ) ) {
+		return new stdClass();
+	}
+
+	$base_args = clone $args;
+	unset( $base_args->slugs );
+
+	$item_args_map = array();
+	$item_results  = array();
+	$raw_errors    = array();
+	$pending_http  = array();
+
+	foreach ( $slugs as $slug ) {
+		$item_args       = clone $base_args;
+		$item_args->slug = $slug;
+
+		/** This filter is documented in wp-admin/includes/theme.php */
+		$item_args = apply_filters( 'themes_api_args', $item_args, $action );
+
+		/** This filter is documented in wp-admin/includes/theme.php */
+		$item_res = apply_filters( 'themes_api', false, $action, $item_args );
+
+		$item_args_map[ $slug ] = $item_args;
+
+		if ( ! $item_res ) {
+			$pending_http[ $slug ] = add_query_arg(
+				array(
+					'action'  => $action,
+					'request' => $item_args,
+				),
+				'http://api.wordpress.org/themes/info/1.2/'
+			);
+		} else {
+			$item_results[ $slug ] = $item_res;
+		}
+	}
+
+	if ( ! empty( $pending_http ) ) {
+		$ssl       = wp_http_supports( array( 'ssl' ) );
+		$http_args = array(
+			'method'     => 'GET',
+			'timeout'    => 15,
+			'user-agent' => 'WordPress/' . wp_get_wp_version() . '; ' . home_url( '/' ),
+		);
+
+		if ( 1 === count( $pending_http ) ) {
+			$only_slug = array_key_first( $pending_http );
+			$only_url  = $ssl ? set_url_scheme( $pending_http[ $only_slug ], 'https' ) : $pending_http[ $only_slug ];
+			$responses = array( $only_slug => wp_remote_get( $only_url, $http_args ) );
+		} else {
+			$requests = array();
+			foreach ( $pending_http as $slug => $http_url ) {
+				$requests[ $slug ] = array(
+					'url'  => $ssl ? set_url_scheme( $http_url, 'https' ) : $http_url,
+					'args' => $http_args,
+				);
+			}
+			$responses = wp_remote_request_multiple( $requests );
+		}
+
+		if ( $ssl ) {
+			$failed_http = array();
+			foreach ( $responses as $slug => $response ) {
+				if ( is_wp_error( $response ) ) {
+					$failed_http[ $slug ] = $pending_http[ $slug ];
+				}
+			}
+
+			if ( ! empty( $failed_http ) ) {
+				if ( ! wp_doing_ajax() ) {
+					wp_trigger_error(
+						'themes_api',
+						sprintf(
+							/* translators: %s: Support forums URL. */
+							__( 'An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href="%s">support forums</a>.' ),
+							__( 'https://wordpress.org/support/forums/' )
+						) . ' ' . __( '(WordPress could not establish a secure connection to WordPress.org. Please contact your server administrator.)' ),
+						headers_sent() || WP_DEBUG ? E_USER_WARNING : E_USER_NOTICE
+					);
+				}
+
+				if ( 1 === count( $failed_http ) ) {
+					$only_slug               = array_key_first( $failed_http );
+					$responses[ $only_slug ] = wp_remote_get( $failed_http[ $only_slug ], $http_args );
+				} else {
+					$retry_requests = array();
+					foreach ( $failed_http as $slug => $http_url ) {
+						$retry_requests[ $slug ] = array(
+							'url'  => $http_url,
+							'args' => $http_args,
+						);
+					}
+					foreach ( wp_remote_request_multiple( $retry_requests ) as $slug => $retry_response ) {
+						$responses[ $slug ] = $retry_response;
+					}
+				}
+			}
+		}
+
+		foreach ( $pending_http as $slug => $http_url ) {
+			$response = $responses[ $slug ];
+
+			if ( is_wp_error( $response ) ) {
+				return new WP_Error(
+					'themes_api_failed',
+					sprintf(
+						/* translators: %s: Support forums URL. */
+						__( 'An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href="%s">support forums</a>.' ),
+						__( 'https://wordpress.org/support/forums/' )
+					),
+					$response->get_error_message()
+				);
+			}
+
+			$body    = wp_remote_retrieve_body( $response );
+			$decoded = json_decode( $body, true );
+
+			if ( null === $decoded ) {
+				return new WP_Error(
+					'themes_api_failed',
+					sprintf(
+						/* translators: %s: Support forums URL. */
+						__( 'An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href="%s">support forums</a>.' ),
+						__( 'https://wordpress.org/support/forums/' )
+					),
+					$body
+				);
+			}
+
+			if ( is_array( $decoded ) ) {
+				if ( isset( $decoded['error'] ) && is_string( $decoded['error'] ) ) {
+					$raw_errors[ $slug ]   = $decoded;
+					$item_results[ $slug ] = new WP_Error( 'themes_api_failed', $decoded['error'] );
+				} else {
+					// Object casting is required in order to match the info/1.0 format.
+					$item_results[ $slug ] = (object) $decoded;
+				}
+			} else {
+				$item_results[ $slug ] = $decoded;
+			}
+		}
+	}
+
+	$results = new stdClass();
+
+	foreach ( $slugs as $slug ) {
+		$item_res = $item_results[ $slug ];
+
+		/** This filter is documented in wp-admin/includes/theme.php */
+		$filtered = apply_filters( 'themes_api_result', $item_res, $action, $item_args_map[ $slug ] );
+
+		if ( is_wp_error( $filtered ) ) {
+			// Preserve extra fields from the API error payload when unchanged.
+			$results->{$slug} = ( isset( $raw_errors[ $slug ] ) && $filtered === $item_res )
+				? $raw_errors[ $slug ]
+				: array( 'error' => $filtered->get_error_message() );
+		} else {
+			$results->{$slug} = (array) $filtered;
+		}
+	}
+
+	return $results;
 }
 
 /**
