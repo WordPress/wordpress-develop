@@ -2481,12 +2481,18 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		wp_set_current_user( self::$superadmin_id );
 
 		$root_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$this->assertIsInt( $root_id );
 
-		$first_id = $this->create_edited_image_response( $root_id )->get_data()['id'];
-		$this->assertSame( $root_id, wp_get_edit_root_attachment_id( $first_id ), 'An edit of an unedited image points at its source.' );
+		$first = $this->create_edited_image_response( $root_id )->get_data();
+		$this->assertIsArray( $first );
+		$this->assertIsInt( $first['id'] );
+		$this->assertSame( $root_id, wp_get_edit_root_attachment_id( $first['id'] ), 'An edit of an unedited image points at its source.' );
 
-		$second_id = $this->create_edited_image_response( $first_id )->get_data()['id'];
-		$this->assertSame( $root_id, wp_get_edit_root_attachment_id( $second_id ), 'An edit of an edited image points at the top of the chain.' );
+		$second = $this->create_edited_image_response( $first['id'] )->get_data();
+		$this->assertIsArray( $second );
+		$this->assertIsInt( $second['id'] );
+		$this->assertSame( $root_id, wp_get_edit_root_attachment_id( $second['id'] ), 'An edit of an edited image points at the top of the chain.' );
+		$this->assertSame( $root_id, $second['edit_root'], 'The create response reports the recorded edit root.' );
 	}
 
 	/**
