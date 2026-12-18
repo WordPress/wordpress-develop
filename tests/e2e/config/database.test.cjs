@@ -85,6 +85,24 @@ test( 'E2E startup does not reuse a stopped development PHP service', async () =
 	);
 } );
 
+test( 'stops only the checkout E2E services independently of development', async () => {
+	const { scripts } = JSON.parse(
+		await readFile( path.join( process.cwd(), 'package.json' ), 'utf8' )
+	);
+	const services = [
+		'wordpress-develop-e2e',
+		'php-e2e',
+		'cli-e2e',
+		'memcached-e2e',
+		'mysql-e2e',
+	];
+	assert.equal(
+		scripts[ 'env:e2e:stop' ],
+		`node ./tools/local-env/scripts/docker.js stop ${ services.join( ' ' ) }`
+	);
+	assert.equal( scripts[ 'env:stop' ], 'node ./tools/local-env/scripts/docker.js down' );
+} );
+
 test( 'attaches only E2E services and forwards only the selected port', () => {
 	assert.deepEqual(
 		localEnvUtils.get_startup_containers( false, false ),
