@@ -88,6 +88,48 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	}
 
 	/**
+	 * Using abilities from a `wp_settings_api_init` callback registers the settings abilities
+	 * before the later callbacks run, so it triggers a notice.
+	 *
+	 * @ticket 67122
+	 *
+	 * @expectedIncorrectUsage WP_Abilities_Settings::register
+	 */
+	public function test_registering_the_abilities_during_settings_api_init_triggers_a_notice(): void {
+		global $wp_actions, $wp_registered_settings;
+
+		$wp_registered_settings = array();
+		unset( $wp_actions['wp_settings_api_init'] );
+		add_action(
+			'wp_settings_api_init',
+			function () {
+				$this->register_ability();
+			},
+			15
+		);
+		add_action(
+			'wp_settings_api_init',
+			static function () {
+				register_setting(
+					'general',
+					'settings_api_init_late_option',
+					array(
+						'type'              => 'string',
+						'show_in_abilities' => true,
+					)
+				);
+			},
+			20
+		);
+
+		wp_settings_api_init();
+		$properties = wp_get_ability( 'core/settings-get' )->get_output_schema()['properties'];
+
+		$this->assertArrayHasKey( 'title', $properties, 'Core settings registered earlier should be exposed.' );
+		$this->assertArrayNotHasKey( 'settings_api_init_late_option', $properties, 'Settings registered by later callbacks should not be exposed.' );
+	}
+
+	/**
 	 * The ability exposes core settings registered when the Settings API initialized.
 	 *
 	 * @ticket 64605

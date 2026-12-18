@@ -3097,7 +3097,8 @@ function wp_settings_api_init(): void {
 	 * `rest_api_init`, on `admin_init` so settings forms can save the settings, and before
 	 * the settings abilities read them. Front-end requests that use neither API do not fire
 	 * it, so register a setting on `init` instead when its default or sanitize callback must
-	 * apply there too.
+	 * apply there too. Do not use abilities in the callbacks: the settings abilities would
+	 * miss the settings registered by later callbacks.
 	 *
 	 * Example:
 	 *

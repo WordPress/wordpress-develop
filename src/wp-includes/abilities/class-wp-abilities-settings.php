@@ -26,7 +26,8 @@ declare( strict_types = 1 );
  * wp_settings_api_init()), so core settings and plugin settings with `show_in_abilities`
  * registered on the `wp_settings_api_init` action are available, with every filter that
  * changes their arguments applied. Later changes are not reflected in already registered
- * abilities.
+ * abilities. Using abilities from a `wp_settings_api_init` callback registers them before the
+ * later callbacks run, so it triggers an incorrect usage notice.
  *
  * Only register() is public. The ability callbacks are closures that call private
  * methods, so callers go through the Abilities API, such as
@@ -92,6 +93,18 @@ final class WP_Abilities_Settings {
 	 * @since 7.3.0 Registers the `core/settings-update` ability.
 	 */
 	public function register(): void {
+		if ( doing_action( 'wp_settings_api_init' ) ) {
+			_doing_it_wrong(
+				__METHOD__,
+				sprintf(
+					/* translators: %s: wp_settings_api_init action. */
+					__( 'Abilities were used during the %s action, so settings registered later on that action are not available to the settings abilities.' ),
+					'<code>wp_settings_api_init</code>'
+				),
+				'7.3.0'
+			);
+		}
+
 		wp_settings_api_init();
 
 		$this->exposed_settings = $this->get_exposed_settings();
