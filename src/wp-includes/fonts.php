@@ -166,8 +166,8 @@ function wp_font_dir( $create_dir = true ) {
  * @since 6.5.0
  * @access private
  *
- * @param string $font_dir The font directory.
- * @return string The modified font directory.
+ * @param array<string, string|false> $font_dir Array of information about the font upload directory.
+ * @return array<string, string|false> Array of information about the font upload directory.
  */
 function _wp_filter_font_directory( $font_dir ) {
 	if ( doing_filter( 'font_dir' ) ) {
@@ -266,7 +266,7 @@ function _wp_register_default_font_collections() {
 		array(
 			'name'          => _x( 'Google Fonts', 'font collection name' ),
 			'description'   => __( 'Install from Google Fonts. Fonts are copied to and served from your site.' ),
-			'font_families' => 'https://s.w.org/images/fonts/wp-7.1/collections/google-fonts-with-preview.json',
+			'font_families' => 'https://s.w.org/images/fonts/wp-7.2/collections/google-fonts-with-preview.json',
 			'categories'    => array(
 				array(
 					'name' => _x( 'Sans Serif', 'font category' ),

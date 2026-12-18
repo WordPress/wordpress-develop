@@ -548,7 +548,7 @@ function wp_cache_get_result_message() {
  * @link https://www.php.net/manual/en/memcached.getserverbykey.php
  *
  * @param string $server_key The key identifying the server to store the value on.
- * @return array Array with host, post, and weight on success, fales on failure.
+ * @return array Array with host, post, and weight on success, false on failure.
  */
 function wp_cache_get_server_by_key( $server_key ) {
 	global $wp_object_cache;
@@ -2364,11 +2364,7 @@ class WP_Object_Cache {
 	public function get_from_runtime_cache( $key, $group ) {
 		$derived_key = $this->buildKey( $key, $group );
 
-		if ( isset( $this->cache[ $derived_key ] ) ) {
-			return $this->cache[ $derived_key ];
-		}
-
-		return false;
+		return $this->cache[ $derived_key ] ?? false;
 	}
 
 	/**
