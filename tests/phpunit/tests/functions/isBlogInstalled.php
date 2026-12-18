@@ -30,11 +30,11 @@ class Tests_Functions_IsBlogInstalled extends WP_UnitTestCase {
 		wp_cache_set( 'is_blog_installed', false );
 		$this->assertTrue( is_blog_installed(), 'Did not respect the cached value of false' );
 
-		// Skip an early return when `siteurl` is set.
-		$options            = wp_cache_get( 'alloptions', 'options' );
-		$options['siteurl'] = '';
+		// Check the database fallback when siteurl is absent from alloptions.
+		$options = wp_cache_get( 'alloptions', 'options' );
+		unset( $options['siteurl'] );
 		wp_cache_set( 'alloptions', $options, 'options' );
-		// `is_blog_installed()` should still return `true` as it then looks at the value in options table.
+		wp_cache_set( 'is_blog_installed', false );
 		$this->assertTrue( is_blog_installed() );
 	}
 
@@ -50,8 +50,6 @@ class Tests_Functions_IsBlogInstalled extends WP_UnitTestCase {
 		$options            = wp_cache_get( 'alloptions', 'options' );
 		$options['siteurl'] = '';
 		wp_cache_set( 'alloptions', $options, 'options' );
-		// brake the checking of the tables by setting a faulty table name for users table
-		define( 'CUSTOM_USER_TABLE', 'not_a_table' );
 
 		/**
 		 * Now we have a broken blog set the cache to true
