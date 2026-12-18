@@ -330,6 +330,59 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Fakes the site's published post count.
+	 *
+	 * @param int $count Number of published posts.
+	 */
+	private function set_published_post_count( $count ) {
+		add_filter(
+			'wp_count_posts',
+			static function ( $counts, $type ) use ( $count ) {
+				if ( 'post' === $type ) {
+					$counts          = clone $counts;
+					$counts->publish = $count;
+				}
+
+				return $counts;
+			},
+			10,
+			2
+		);
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day_is_enabled
+	 */
+	public function test_widget_is_enabled_up_to_100000_published_posts() {
+		$this->set_published_post_count( 100000 );
+
+		$this->assertTrue( wp_dashboard_on_this_day_is_enabled() );
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day_is_enabled
+	 * @covers ::wp_dashboard_on_this_day_setup
+	 */
+	public function test_widget_is_turned_off_above_100000_published_posts() {
+		$this->set_published_post_count( 100001 );
+
+		wp_dashboard_on_this_day_setup();
+
+		$this->assertFalse( wp_dashboard_on_this_day_is_enabled() );
+		$this->assertFalse( isset( $GLOBALS['wp_meta_boxes']['dashboard']['normal']['core']['dashboard_on_this_day'] ), 'The widget should not be registered.' );
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day_is_enabled
+	 */
+	public function test_enabled_filter_can_turn_the_widget_on_for_large_sites() {
+		$this->set_published_post_count( 100001 );
+		add_filter( 'wp_dashboard_on_this_day_enabled', '__return_true' );
+
+		$this->assertTrue( wp_dashboard_on_this_day_is_enabled() );
+	}
+
+	/**
 	 * @covers ::wp_dashboard_on_this_day_setup
 	 */
 	public function test_widget_is_registered_for_subscribers() {

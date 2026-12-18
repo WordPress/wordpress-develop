@@ -14,11 +14,17 @@
 /**
  * Determines whether the On This Day dashboard widget is enabled.
  *
+ * The widget is turned off by default on sites with more than 100,000
+ * published posts, where listing a day's posts could be slow and long.
+ *
  * @since 7.3.0
  *
  * @return bool Whether the widget is enabled.
  */
 function wp_dashboard_on_this_day_is_enabled() {
+	$counts  = wp_count_posts( 'post' );
+	$enabled = ! isset( $counts->publish ) || (int) $counts->publish <= 100000;
+
 	/**
 	 * Filters whether the On This Day dashboard widget is registered.
 	 *
@@ -26,9 +32,10 @@ function wp_dashboard_on_this_day_is_enabled() {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param bool $enabled Whether the On This Day widget is enabled. Default true.
+	 * @param bool $enabled Whether the On This Day widget is enabled. Default true,
+	 *                      or false if the site has more than 100,000 published posts.
 	 */
-	return (bool) apply_filters( 'wp_dashboard_on_this_day_enabled', true );
+	return (bool) apply_filters( 'wp_dashboard_on_this_day_enabled', $enabled );
 }
 
 /**
