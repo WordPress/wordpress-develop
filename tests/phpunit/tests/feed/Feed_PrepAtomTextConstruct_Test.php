@@ -44,11 +44,11 @@ class Feed_PrepAtomTextConstruct_Test extends WP_UnitTestCase {
 	 */
 	public static function data_prep_atom_text_construct_xml_branches() {
 		return array(
-			'valid entity without tags returns text' => array(
+			'valid entity without tags returns text'   => array(
 				'Tom &amp; Jerry',
 				array( 'text', 'Tom &amp; Jerry' ),
 			),
-			'valid xhtml returns xhtml wrapper'      => array(
+			'valid xhtml returns xhtml wrapper'        => array(
 				'<p>Hello &amp; welcome</p>',
 				array( 'xhtml', "<div xmlns='http://www.w3.org/1999/xhtml'><p>Hello &amp; welcome</p></div>" ),
 			),
@@ -56,7 +56,7 @@ class Feed_PrepAtomTextConstruct_Test extends WP_UnitTestCase {
 				'Tom & Jerry',
 				array( 'html', '<![CDATA[Tom & Jerry]]>' ),
 			),
-			'invalid xml with cdata end escapes html' => array(
+			'invalid xml with cdata end escapes html'  => array(
 				'<div>foo]]>bar',
 				array( 'html', '&lt;div&gt;foo]]&gt;bar' ),
 			),
