@@ -1048,6 +1048,197 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that prefetching is skipped when a subclass overrides download_package(),
+	 * so no batch HTTP request is sent and filters only run in-loop.
+	 *
+	 * @ticket 67104
+	 */
+	public function test_skips_prefetch_when_subclass_overrides_download_package() {
+		$events            = array();
+		$requested_urls    = array();
+		$override_calls    = array();
+		$pre_download_urls = array();
+
+		$url_a = 'https://downloads.wordpress.org/plugin/alpha.zip';
+		$url_b = 'https://downloads.wordpress.org/plugin/beta.zip';
+
+		$cached_a           = wp_tempnam( 'cached-alpha.zip' );
+		$cached_b           = wp_tempnam( 'cached-beta.zip' );
+		$this->temp_files[] = $cached_a;
+		$this->temp_files[] = $cached_b;
+		file_put_contents( $cached_a, 'Cached alpha' );
+		file_put_contents( $cached_b, 'Cached beta' );
+
+		$cached_files = array(
+			$url_a => $cached_a,
+			$url_b => $cached_b,
+		);
+
+		$this->mock_http_downloads( $requested_urls, $events );
+
+		add_filter(
+			'upgrader_package_options',
+			static function ( $options ) use ( &$events ) {
+				$events[] = 'options:' . $options['package'];
+				return $options;
+			}
+		);
+
+		add_filter(
+			'upgrader_pre_download',
+			static function ( $reply, $package ) use ( &$pre_download_urls, &$events ) {
+				$pre_download_urls[] = $package;
+				$events[]            = 'pre_download:' . $package;
+				return $reply;
+			},
+			10,
+			2
+		);
+
+		$this->set_plugin_updates(
+			array(
+				'hello.php'                    => $url_a,
+				'internationalized-plugin.php' => $url_b,
+			)
+		);
+
+		$skin     = $this->create_skin( $events );
+		$upgrader = new class( $skin, $cached_files, $override_calls ) extends Plugin_Upgrader {
+			/** @var array<string, string> */
+			private $cached_files;
+
+			/** @var string[] */
+			private $override_calls;
+
+			public function __construct( $skin, array $cached_files, array &$override_calls ) {
+				$this->cached_files   = $cached_files;
+				$this->override_calls = &$override_calls;
+				parent::__construct( $skin );
+			}
+
+			public function fs_connect( $directories = array(), $allow_relaxed_file_ownership = false ) {
+				return true;
+			}
+
+			public function maintenance_mode( $enable = false ) {}
+
+			public function download_package( $package, $check_signatures = false, $hook_extra = array() ) {
+				$this->override_calls[] = $package;
+
+				$reply = apply_filters( 'upgrader_pre_download', false, $package, $this, $hook_extra );
+				if ( false !== $reply ) {
+					return $reply;
+				}
+
+				return $this->cached_files[ $package ];
+			}
+
+			public function unpack_package( $package, $delete_package = true ) {
+				return trailingslashit( get_temp_dir() ) . 'wp-upgrade-working';
+			}
+
+			public function install_package( $args = array() ) {
+				$this->result = array( 'destination' => $args['destination'] );
+				return $this->result;
+			}
+		};
+
+		$results = $upgrader->bulk_upgrade(
+			array( 'hello.php', 'internationalized-plugin.php' ),
+			array( 'clear_update_cache' => false )
+		);
+
+		$this->assertSame( array(), $requested_urls );
+		$this->assertSame( array( $url_a, $url_b ), $override_calls );
+		$this->assertSame( array( $url_a, $url_b ), $pre_download_urls );
+		$this->assertIsArray( $results['hello.php'] );
+		$this->assertIsArray( $results['internationalized-plugin.php'] );
+
+		// Filters for the second item run in-loop after the first item finishes, not upfront.
+		$first_after = array_search( 'after', $events, true );
+		$this->assertGreaterThan( $first_after, array_search( 'options:' . $url_b, $events, true ) );
+		$this->assertGreaterThan( $first_after, array_search( 'pre_download:' . $url_b, $events, true ) );
+	}
+
+	/**
+	 * Tests that prefetching is skipped when a subclass overrides run(),
+	 * so no batch HTTP request is sent and upfront filters do not fire.
+	 *
+	 * @ticket 67104
+	 */
+	public function test_skips_prefetch_when_subclass_overrides_run() {
+		$events            = array();
+		$requested_urls    = array();
+		$run_packages      = array();
+		$options_calls     = array();
+		$pre_download_urls = array();
+
+		$url_a = 'https://downloads.wordpress.org/plugin/alpha.zip';
+		$url_b = 'https://downloads.wordpress.org/plugin/beta.zip';
+
+		$this->mock_http_downloads( $requested_urls, $events );
+
+		add_filter(
+			'upgrader_package_options',
+			static function ( $options ) use ( &$options_calls ) {
+				$options_calls[] = $options['package'];
+				return $options;
+			}
+		);
+
+		add_filter(
+			'upgrader_pre_download',
+			static function ( $reply, $package ) use ( &$pre_download_urls ) {
+				$pre_download_urls[] = $package;
+				return $reply;
+			},
+			10,
+			2
+		);
+
+		$this->set_plugin_updates(
+			array(
+				'hello.php'                    => $url_a,
+				'internationalized-plugin.php' => $url_b,
+			)
+		);
+
+		$skin     = $this->create_skin( $events );
+		$upgrader = new class( $skin, $run_packages ) extends Plugin_Upgrader {
+			/** @var string[] */
+			private $run_packages;
+
+			public function __construct( $skin, array &$run_packages ) {
+				$this->run_packages = &$run_packages;
+				parent::__construct( $skin );
+			}
+
+			public function fs_connect( $directories = array(), $allow_relaxed_file_ownership = false ) {
+				return true;
+			}
+
+			public function maintenance_mode( $enable = false ) {}
+
+			public function run( $options ) {
+				$this->run_packages[] = $options['package'];
+				return array( 'destination' => $options['destination'] );
+			}
+		};
+
+		$results = $upgrader->bulk_upgrade(
+			array( 'hello.php', 'internationalized-plugin.php' ),
+			array( 'clear_update_cache' => false )
+		);
+
+		$this->assertSame( array(), $requested_urls );
+		$this->assertSame( array(), $options_calls );
+		$this->assertSame( array(), $pre_download_urls );
+		$this->assertSame( array( $url_a, $url_b ), $run_packages );
+		$this->assertIsArray( $results['hello.php'] );
+		$this->assertIsArray( $results['internationalized-plugin.php'] );
+	}
+
+	/**
 	 * Sets the update_plugins site transient from a map of plugin file => package URL.
 	 *
 	 * @param array<string, string> $packages Map of plugin file to package URL.

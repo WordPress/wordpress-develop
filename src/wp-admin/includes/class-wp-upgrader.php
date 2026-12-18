@@ -387,10 +387,11 @@ class WP_Upgrader {
 	 * Prepares and concurrently prefetches remote HTTP(S) packages for a bulk upgrade.
 	 *
 	 * Does nothing and returns an empty array when fewer than two HTTP(S) packages are
-	 * provided. Otherwise, for each HTTP(S) candidate, applies {@see 'upgrader_package_options'}
-	 * and {@see 'upgrader_pre_download'} once upfront, leaving packages handled by a filter
-	 * callback out of the batch, and downloads the remaining packages concurrently via
-	 * download_url_multiple() when at least two remain.
+	 * provided, or when a subclass overrides {@see WP_Upgrader::download_package()} or
+	 * {@see WP_Upgrader::run()}. Otherwise, for each HTTP(S) candidate, applies
+	 * {@see 'upgrader_package_options'} and {@see 'upgrader_pre_download'} once upfront,
+	 * leaving packages handled by a filter callback out of the batch, and downloads the
+	 * remaining packages concurrently via download_url_multiple() when at least two remain.
 	 *
 	 * Callers must pass returned option arrays to {@see WP_Upgrader::run_prepared_package()}
 	 * so {@see 'upgrader_package_options'} is not applied twice, and call
@@ -418,6 +419,18 @@ class WP_Upgrader {
 		}
 
 		if ( count( $candidate_keys ) < 2 ) {
+			return array();
+		}
+
+		/*
+		 * Subclasses that override download_package() or run() may bypass the parent
+		 * implementation, which would leave prefetched files unused, download packages
+		 * twice, or apply 'upgrader_package_options' and 'upgrader_pre_download' twice.
+		 */
+		if (
+			self::class !== ( new ReflectionMethod( $this, 'download_package' ) )->getDeclaringClass()->getName() ||
+			self::class !== ( new ReflectionMethod( $this, 'run' ) )->getDeclaringClass()->getName()
+		) {
 			return array();
 		}
 
