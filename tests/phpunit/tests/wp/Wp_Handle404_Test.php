@@ -98,4 +98,59 @@ class Wp_Handle404_Test extends WP_UnitTestCase {
 		$this->assertTrue( is_sitemap(), 'The request should be recognized as a sitemap request.' );
 		$this->assertFalse( is_404(), 'WP::handle_404() should not have set a 404.' );
 	}
+
+	/**
+	 * A `page` query variable that is not a string must not cause a fatal error.
+	 *
+	 * @ticket 66986
+	 *
+	 * @dataProvider data_paginated_post_requests
+	 *
+	 * @param string $query_string Query string to append to the post's URL.
+	 * @param bool   $expected_404 Whether the request is expected to be a 404.
+	 */
+	public function test_page_query_var_for_paginated_post( string $query_string, bool $expected_404 ) {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_content' => 'Page 1<!--nextpage-->Page 2',
+			)
+		);
+
+		$this->go_to( home_url( "/?p={$post_id}{$query_string}" ) );
+
+		$this->assertSame( $expected_404, is_404() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ string, bool }>
+	 */
+	public static function data_paginated_post_requests(): array {
+		return array(
+			'no page'             => array( '', false ),
+			'existing page'       => array( '&page=2', false ),
+			'page out of range'   => array( '&page=3', true ),
+			'page as an array'    => array( '&page[]=a', true ),
+			'page as a 2-d array' => array( '&page[0][]=2', true ),
+		);
+	}
+
+	/**
+	 * A `page` query variable that is not a string is a 404 for a post without pagination,
+	 * the same as any other page number.
+	 *
+	 * @ticket 66986
+	 */
+	public function test_page_query_var_as_array_for_post_without_pagination() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_content' => 'Page 1',
+			)
+		);
+
+		$this->go_to( home_url( "/?p={$post_id}&page[]=a" ) );
+
+		$this->assertTrue( is_404() );
+	}
 }

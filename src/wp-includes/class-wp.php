@@ -1018,8 +1018,8 @@ class WP {
 
 				// Check for paged content that exceeds the max number of pages.
 				if ( $post && ! empty( $this->query_vars['page'] ) ) {
-					// Check if content is actually intended to be paged.
-					if ( str_contains( $post->post_content, $next ) ) {
+					// Check if content is actually intended to be paged, and the page number is not an array.
+					if ( str_contains( $post->post_content, $next ) && is_scalar( $this->query_vars['page'] ) ) {
 						$page          = trim( $this->query_vars['page'], '/' );
 						$content_found = (int) $page <= ( substr_count( $post->post_content, $next ) + 1 );
 					} else {
