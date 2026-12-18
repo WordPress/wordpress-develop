@@ -182,15 +182,10 @@ $preload_paths = array(
 	array( rest_get_route_for_post_type_items( 'attachment' ), 'OPTIONS' ),
 	array( rest_get_route_for_post_type_items( 'page' ), 'OPTIONS' ),
 	'/wp/v2/types?context=view',
-	'/wp/v2/types/wp_template?context=edit',
-	'/wp/v2/types/wp_template_part?context=edit',
-	'/wp/v2/templates?context=edit&per_page=-1',
-	'/wp/v2/template-parts?context=edit&per_page=-1',
 	'/wp/v2/themes?context=edit&status=active',
 	'/wp/v2/global-styles/' . $active_global_styles_id . '?context=edit',
 	array( '/wp/v2/global-styles/' . $active_global_styles_id, 'OPTIONS' ),
 	'/wp/v2/global-styles/themes/' . $active_theme . '?context=view',
-	'/wp/v2/global-styles/themes/' . $active_theme . '/variations?context=view',
 	array( $navigation_rest_route, 'OPTIONS' ),
 	array(
 		add_query_arg(
@@ -209,8 +204,6 @@ $preload_paths = array(
 	),
 	'/wp/v2/settings',
 	array( '/wp/v2/settings', 'OPTIONS' ),
-	// Used by getBlockPatternCategories in useBlockEditorSettings.
-	'/wp/v2/block-patterns/categories',
 	/**
 	 * The preloaded URL must exactly match the request the client makes,
 	 * including the field order.
@@ -239,6 +232,21 @@ $preload_paths = array(
 		)
 	),
 );
+
+if ( wp_is_block_theme() ) {
+	$preload_paths = array_merge(
+		$preload_paths,
+		array(
+			'/wp/v2/types/wp_template?context=edit',
+			'/wp/v2/types/wp_template_part?context=edit',
+			'/wp/v2/templates?context=edit&per_page=-1',
+			'/wp/v2/template-parts?context=edit&per_page=-1',
+			'/wp/v2/global-styles/themes/' . $active_theme . '/variations?context=view',
+			// Used by getBlockPatternCategories in useBlockEditorSettings.
+			'/wp/v2/block-patterns/categories',
+		)
+	);
+}
 
 if ( $block_editor_context->post ) {
 	$route_for_post = rest_get_route_for_post( $block_editor_context->post );
