@@ -53,7 +53,8 @@ abstract class WP_Widget_Media extends WP_Widget {
 	 * The default localized strings used by the widget.
 	 *
 	 * @since 6.0.0
-	 * @var string[]
+	 * @var array<string, string|array>
+	 * @phpstan-var array<string, string|array{0: string, 1: string, singular: string, plural: string, context: null, domain: string|null}>
 	 */
 	protected static $l10n_defaults = array();
 
@@ -487,7 +488,8 @@ abstract class WP_Widget_Media extends WP_Widget {
 	 *
 	 * @since 6.0.0
 	 *
-	 * @return (string|array)[]
+	 * @return array<string, string|array>
+	 * @phpstan-return array<string, string|array{0: string, 1: string, singular: string, plural: string, context: null, domain: string|null}>
 	 */
 	protected static function get_l10n_defaults() {
 		if ( ! empty( self::$l10n_defaults ) ) {
