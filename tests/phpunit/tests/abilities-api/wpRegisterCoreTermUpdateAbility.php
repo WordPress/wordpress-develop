@@ -868,7 +868,7 @@ class Tests_Abilities_API_WpRegisterCoreTermUpdateAbility extends WP_Abilities_T
 	 *
 	 * @ticket 66743
 	 */
-	public function test_name_longer_than_200_characters_once_sanitized_is_refused(): void {
+	public function test_name_longer_than_200_characters_once_sanitized_is_an_error(): void {
 		$before = get_term( self::$term_ids['news'] );
 		$name   = str_repeat( 'b', 199 ) . '&';
 		$data   = array(
