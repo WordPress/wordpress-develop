@@ -413,7 +413,9 @@ function get_pending_comments_num( $post_id ) {
  * Normalizes the comment type requested for the Comments list table.
  *
  * Notes and reactions cannot be requested as a type there, unlike other
- * default-excluded types. The ASCII limit and the lowercase comparison also
+ * default-excluded types. The REST API only shows them to their author and to
+ * users who can edit the comment, while the list table shows any comment on a
+ * post the user can read. The ASCII limit and the lowercase comparison also
  * catch spellings the case- and accent-insensitive collation would match.
  * Any other request falls back to the default view.
  *
