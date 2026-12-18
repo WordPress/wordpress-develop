@@ -1,24 +1,16 @@
 <?php
 
 /**
- * Tests for the `wp_shortlink_header()` function.
- *
- * @runTestsInSeparateProcesses
- * @preserveGlobalState disabled
+ * Tests for the `wp_get_shortlink_header()` and `wp_shortlink_header()` functions.
  *
  * @group link
- * @group xdebug
- *
- * @covers ::wp_shortlink_header
  */
 class Link_WpShortlinkHeader_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post ID for testing.
-	 *
-	 * @var int
 	 */
-	protected static $post_id;
+	protected static int $post_id;
 
 	/**
 	 * Creates a post for testing before any tests run.
@@ -34,9 +26,44 @@ class Link_WpShortlinkHeader_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that `wp_get_shortlink_header()` returns a Link header on a singular post.
+	 *
+	 * @ticket 66757
+	 *
+	 * @covers ::wp_get_shortlink_header
+	 */
+	public function test_wp_get_shortlink_header_returns_header_on_singular_post() {
+		$this->go_to( get_permalink( self::$post_id ) );
+
+		$shortlink = wp_get_shortlink( self::$post_id, 'query' );
+
+		$this->assertSame( 'Link: <' . $shortlink . '>; rel=shortlink', wp_get_shortlink_header() );
+	}
+
+	/**
+	 * Tests that `wp_get_shortlink_header()` returns null when no shortlink is defined.
+	 *
+	 * @ticket 66757
+	 *
+	 * @covers ::wp_get_shortlink_header
+	 */
+	public function test_wp_get_shortlink_header_returns_null_when_no_shortlink_is_defined() {
+		$this->go_to( home_url( '/' ) );
+
+		$this->assertNull( wp_get_shortlink_header() );
+	}
+
+	/**
 	 * Tests that `wp_shortlink_header()` sends a Link header on a singular post.
 	 *
 	 * @ticket 66757
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @group xdebug
+	 *
+	 * @covers ::wp_shortlink_header
 	 *
 	 * @requires function xdebug_get_headers
 	 */
@@ -45,10 +72,8 @@ class Link_WpShortlinkHeader_Test extends WP_UnitTestCase {
 
 		$shortlink = wp_get_shortlink( self::$post_id, 'query' );
 
-		ob_start();
-		wp_shortlink_header();
+		get_echo( 'wp_shortlink_header' );
 		$headers = xdebug_get_headers();
-		ob_end_clean();
 
 		$this->assertContains( 'Link: <' . $shortlink . '>; rel=shortlink', $headers );
 	}
@@ -58,21 +83,24 @@ class Link_WpShortlinkHeader_Test extends WP_UnitTestCase {
 	 *
 	 * @ticket 66757
 	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @group xdebug
+	 *
+	 * @covers ::wp_shortlink_header
+	 *
 	 * @requires function xdebug_get_headers
 	 */
-	public function test_should_not_send_shortlink_header_when_shortlink_is_empty() {
+	public function test_should_not_send_shortlink_header_when_no_shortlink_is_defined() {
 		$this->go_to( home_url( '/' ) );
 
-		ob_start();
-		wp_shortlink_header();
+		get_echo( 'wp_shortlink_header' );
 		$headers = xdebug_get_headers();
-		ob_end_clean();
 
 		$shortlink_headers = array_filter(
 			$headers,
-			static function ( $header ) {
-				return false !== stripos( $header, 'rel=shortlink' );
-			}
+			static fn ( string $header ) => str_contains( $header, 'rel=shortlink' )
 		);
 
 		$this->assertSame( array(), $shortlink_headers );
