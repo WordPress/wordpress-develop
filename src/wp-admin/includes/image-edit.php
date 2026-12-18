@@ -433,6 +433,7 @@ function wp_stream_image( $image, $mime_type, $attachment_id ) {
  * }
  */
 function wp_save_image_file( $filename, $image, $mime_type, $post_id ) {
+
 	if ( $image instanceof WP_Image_Editor ) {
 
 		/** This filter is documented in wp-admin/includes/image-edit.php */
@@ -457,7 +458,6 @@ function wp_save_image_file( $filename, $image, $mime_type, $post_id ) {
 		if ( null !== $saved ) {
 			return $saved;
 		}
-
 		return $image->save( $filename, $mime_type );
 	} else {
 		/* translators: 1: $image, 2: WP_Image_Editor */
@@ -491,7 +491,6 @@ function wp_save_image_file( $filename, $image, $mime_type, $post_id ) {
 		if ( null !== $saved ) {
 			return $saved;
 		}
-
 		switch ( $mime_type ) {
 			case 'image/jpeg':
 				/** This filter is documented in wp-includes/class-wp-image-editor.php */
@@ -796,7 +795,8 @@ function stream_preview_image( $post_id ) {
 
 	wp_raise_memory_limit( 'admin' );
 
-	$img = wp_get_image_editor( _load_image_to_edit_path( $post_id ) );
+	$image_path = _load_image_to_edit_path( $post_id );
+	$img        = wp_get_image_editor( $image_path );
 
 	if ( is_wp_error( $img ) ) {
 		return false;
@@ -820,7 +820,18 @@ function stream_preview_image( $post_id ) {
 		return false;
 	}
 
-	return wp_stream_image( $img, $post->post_mime_type, $post_id );
+	$mime_type = $post->post_mime_type;
+	if ( file_exists( $image_path ) ) {
+		$image_mime_type = wp_get_image_mime( $image_path );
+	} else {
+		$image_mime_type = wp_check_filetype( $image_path )['type'];
+	}
+
+	if ( $image_mime_type && wp_image_editor_supports( array( 'mime_type' => $image_mime_type ) ) ) {
+		$mime_type = $image_mime_type;
+	}
+
+	return wp_stream_image( $img, $mime_type, $post_id );
 }
 
 /**
