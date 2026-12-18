@@ -1555,6 +1555,35 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertFalse( username_exists( 'testuser' ), 'The user should not be created.' );
 	}
 
+	/**
+	 * @ticket 67109
+	 *
+	 * @group ms-required
+	 */
+	public function test_create_item_slug_without_slug_characters_on_multisite() {
+		$this->allow_user_to_manage_multisite();
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => 'testuser',
+				'slug'     => '日本',
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame(
+			array( 'slug' ),
+			array_keys( $response->get_data()['data']['params'] ),
+			'The error should name the slug parameter.'
+		);
+		$this->assertFalse( username_exists( 'testuser' ), 'The user should not be created.' );
+	}
+
 	public function get_illegal_user_logins() {
 		return array( 'nope' );
 	}

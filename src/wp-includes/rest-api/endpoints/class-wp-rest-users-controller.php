@@ -640,6 +640,17 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 		}
 
 		if ( is_multisite() ) {
+			/*
+			 * wpmu_create_user() saves the user before the slug, so a slug that leaves
+			 * an empty nicename is refused here, before the user exists.
+			 */
+			if ( ! empty( $user->user_nicename ) && '' === sanitize_title( sanitize_user( $user->user_nicename, true ) ) ) {
+				return $this->prepare_user_save_error(
+					new WP_Error( 'empty_user_nicename', __( 'Cannot create a user with an empty nicename.' ) ),
+					$request
+				);
+			}
+
 			$user_id = wpmu_create_user( $user->user_login, $user->user_pass, $user->user_email );
 
 			if ( ! $user_id ) {
