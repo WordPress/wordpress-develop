@@ -57,6 +57,7 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 			'type' => 'string',
 			'enum' => array( 'id', 'taxonomy', 'name', 'slug', 'description', 'parent', 'count', 'link' ),
 		),
+		'default'     => self::DEFAULT_KEYS,
 	);
 
 	/**
