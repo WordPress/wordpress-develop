@@ -255,7 +255,8 @@ class Option_WpPrimeOptionCaches_Test extends WP_UnitTestCase {
 
 		// Call the wp_prime_option_caches function to prime the options.
 		wp_prime_option_caches( array( 'type_of_option' ) );
-		$this->assertNotFalse( wp_cache_get( 'type_of_option', 'options' ), 'type_of_option was not primed.' );
+		wp_cache_get( 'type_of_option', 'options', false, $found );
+		$this->assertTrue( $found, 'type_of_option was not primed.' );
 		$value_after_pre_priming = get_option( 'type_of_option' );
 
 		// Clear the cache and call get_option directly.
