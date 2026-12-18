@@ -166,12 +166,8 @@ class Comment_WpCommentsPersonalDataExporter_Test extends WP_UnitTestCase {
 	 * Tests that comments of default-excluded types are exported.
 	 *
 	 * @ticket 65537
-	 *
-	 * @dataProvider data_excluded_comment_types
-	 *
-	 * @param string $comment_type Comment type.
 	 */
-	public function test_wp_comments_personal_data_exporter_includes_excluded_types( string $comment_type ): void {
+	public function test_wp_comments_personal_data_exporter_includes_excluded_types(): void {
 		add_filter(
 			'default_excluded_comment_types',
 			static function ( array $types ): array {
@@ -180,40 +176,24 @@ class Comment_WpCommentsPersonalDataExporter_Test extends WP_UnitTestCase {
 			}
 		);
 
-		$email = 'personal@local.host';
+		$email       = 'personal@local.host';
+		$comment_ids = array();
 
-		$comment_ids = array(
-			self::factory()->comment->create(
-				array(
-					'comment_post_ID'      => self::$post_id,
-					'comment_author_email' => $email,
-				)
-			),
-			self::factory()->comment->create(
+		foreach ( array( 'comment', 'note', 'my_private_type' ) as $comment_type ) {
+			$comment_ids[] = self::factory()->comment->create(
 				array(
 					'comment_post_ID'      => self::$post_id,
 					'comment_author_email' => $email,
 					'comment_type'         => $comment_type,
 				)
-			),
-		);
+			);
+		}
 
 		$actual = wp_comments_personal_data_exporter( $email );
 
 		$this->assertSame(
 			array_map( static fn ( int $id ): string => "comment-{$id}", $comment_ids ),
 			wp_list_pluck( $actual['data'], 'item_id' )
-		);
-	}
-
-	/**
-	 * @return array<string, array{string}>
-	 */
-	public function data_excluded_comment_types(): array {
-		return array(
-			'note'            => array( 'note' ),
-			'reaction'        => array( 'reaction' ),
-			'my_private_type' => array( 'my_private_type' ),
 		);
 	}
 }

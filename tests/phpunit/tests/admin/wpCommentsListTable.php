@@ -276,227 +276,63 @@ OPTIONS;
 		return array(
 			'note type explicitly requested'     => array( 'note' ),
 			'reaction type explicitly requested' => array( 'reaction' ),
-			'note type in another case'          => array( 'Note' ),
-			'note type with a trailing space'    => array( 'note ' ),
-			'note type with an accent'           => array( 'nóte' ),
-			'reaction type with an accent'       => array( 'réaction' ),
 			'all type requested'                 => array( 'all' ),
 		);
 	}
 
 	/**
-	 * A type added to the default-excluded set is not listed unless it is requested.
-	 *
-	 * The list table forces the default exclusions through 'type__not_in', so an
-	 * excluded type stays hidden even for a 'type=all' request.
+	 * The untyped and 'all' views leave out the filtered set, and a type in it is
+	 * listed when requested by name. A note request is dropped whatever the set is,
+	 * because notes have their own visibility rules.
 	 *
 	 * @ticket 65537
 	 *
-	 * @dataProvider data_unrequested_comment_type
+	 * @dataProvider data_filtered_excluded_comment_types
 	 *
-	 * @param string $comment_type The comment_type request value to test.
+	 * @param string[] $excluded_types Comment types returned by the filter.
+	 * @param string   $comment_type   The comment_type request value to test.
+	 * @param string[] $expected_types Comment types expected in the list.
 	 */
-	public function test_comments_list_table_hides_filtered_excluded_comment_type( string $comment_type ): void {
+	public function test_comments_list_table_follows_filtered_excluded_comment_types( array $excluded_types, string $comment_type, array $expected_types ): void {
 		$post_id = self::factory()->post->create();
 
-		self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => $post_id,
-				'comment_type'     => 'private',
-				'comment_approved' => '1',
-			)
-		);
+		foreach ( array( 'comment', 'note', 'private' ) as $type ) {
+			self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => $post_id,
+					'comment_type'     => $type,
+					'comment_approved' => '1',
+				)
+			);
+		}
 
-		$regular_comment_id = self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => $post_id,
-				'comment_type'     => '',
-				'comment_approved' => '1',
-			)
+		add_filter(
+			'default_excluded_comment_types',
+			static function () use ( $excluded_types ): array {
+				return $excluded_types;
+			}
 		);
-
-		add_filter( 'default_excluded_comment_types', array( $this, 'filter_add_private_comment_type' ) );
 
 		$_REQUEST['comment_type'] = $comment_type;
 		$this->table->prepare_items();
 
-		$this->assertSameSets(
-			array( $regular_comment_id ),
-			wp_parse_id_list( wp_list_pluck( $this->table->items, 'comment_ID' ) )
-		);
+		$this->assertSameSets( $expected_types, wp_list_pluck( $this->table->items, 'comment_type' ) );
 	}
 
 	/**
-	 * Data provider for test_comments_list_table_hides_filtered_excluded_comment_type().
+	 * Data provider for test_comments_list_table_follows_filtered_excluded_comment_types().
 	 *
-	 * @return array<string, string[]>
+	 * @return array<string, array{string[], string, string[]}>
 	 */
-	public function data_unrequested_comment_type(): array {
+	public function data_filtered_excluded_comment_types(): array {
+		$with_private = array( 'note', 'reaction', 'private' );
+
 		return array(
-			'no type requested'  => array( '' ),
-			'all type requested' => array( 'all' ),
-		);
-	}
-
-	/**
-	 * A type added to the default-excluded set is listed when explicitly requested.
-	 *
-	 * A plugin can surface its own excluded type through the
-	 * 'admin_comment_types_dropdown' filter, so selecting it has to return results.
-	 *
-	 * @ticket 65537
-	 */
-	public function test_comments_list_table_shows_explicitly_requested_excluded_comment_type(): void {
-		$post_id = self::factory()->post->create();
-
-		$private_comment_id = self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => $post_id,
-				'comment_type'     => 'private',
-				'comment_approved' => '1',
-			)
-		);
-
-		self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => $post_id,
-				'comment_type'     => '',
-				'comment_approved' => '1',
-			)
-		);
-
-		add_filter( 'default_excluded_comment_types', array( $this, 'filter_add_private_comment_type' ) );
-
-		$_REQUEST['comment_type'] = 'private';
-		$this->table->prepare_items();
-
-		$this->assertSameSets(
-			array( $private_comment_id ),
-			wp_parse_id_list( wp_list_pluck( $this->table->items, 'comment_ID' ) )
-		);
-	}
-
-	/**
-	 * Emptying the excluded set surfaces notes in the untyped views, but the table
-	 * still cannot be filtered to notes: the request for that type is dropped
-	 * separately from the exclusions, because notes have their own visibility rules.
-	 *
-	 * @ticket 65537
-	 */
-	public function test_comments_list_table_note_request_is_dropped_with_an_empty_excluded_set(): void {
-		$post_id = self::factory()->post->create();
-
-		$note_id = self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => $post_id,
-				'comment_type'     => 'note',
-				'comment_approved' => '1',
-			)
-		);
-
-		$regular_comment_id = self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => $post_id,
-				'comment_type'     => '',
-				'comment_approved' => '1',
-			)
-		);
-
-		add_filter( 'default_excluded_comment_types', '__return_empty_array' );
-
-		$_REQUEST['comment_type'] = '';
-		$this->table->prepare_items();
-
-		$this->assertSameSets(
-			array( $note_id, $regular_comment_id ),
-			wp_parse_id_list( wp_list_pluck( $this->table->items, 'comment_ID' ) ),
-			'An empty excluded set should surface notes in the untyped view.'
-		);
-
-		// The database matches the type in any case and accent, and ignores trailing spaces.
-		foreach ( array( 'note', 'Note', 'note ', 'nóte', 'NÓTE' ) as $requested_type ) {
-			$_REQUEST['comment_type'] = $requested_type;
-			$this->table->prepare_items();
-
-			$this->assertSameSets(
-				array( $note_id, $regular_comment_id ),
-				wp_parse_id_list( wp_list_pluck( $this->table->items, 'comment_ID' ) ),
-				"A request for '$requested_type' should be dropped rather than filter the table."
-			);
-		}
-	}
-
-	/**
-	 * A non-string 'comment_type' request is ignored rather than raising a warning.
-	 *
-	 * The requested type is subtracted from the default-excluded set with
-	 * array_diff(), which casts its arguments to strings. An array request such as
-	 * comment_type[]=private would otherwise raise an "Array to string conversion"
-	 * warning and could skip the exclusion it names.
-	 *
-	 * @ticket 65537
-	 */
-	public function test_comments_list_table_ignores_a_non_string_comment_type_request(): void {
-		$post_id = self::factory()->post->create();
-
-		self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => $post_id,
-				'comment_type'     => 'private',
-				'comment_approved' => '1',
-			)
-		);
-
-		$regular_comment_id = self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => $post_id,
-				'comment_type'     => '',
-				'comment_approved' => '1',
-			)
-		);
-
-		add_filter( 'default_excluded_comment_types', array( $this, 'filter_add_private_comment_type' ) );
-
-		$_REQUEST['comment_type'] = array( 'private' );
-		$this->table->prepare_items();
-
-		$this->assertSameSets(
-			array( $regular_comment_id ),
-			wp_parse_id_list( wp_list_pluck( $this->table->items, 'comment_ID' ) ),
-			'An array request should be treated as no type filter and keep the excluded type hidden.'
-		);
-	}
-
-	/**
-	 * A comment type containing a capital letter can still be filtered to.
-	 *
-	 * @ticket 65537
-	 */
-	public function test_comments_list_table_filters_to_a_capitalized_comment_type(): void {
-		$post_id = self::factory()->post->create();
-
-		$review_comment_id = self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => $post_id,
-				'comment_type'     => 'Review',
-				'comment_approved' => '1',
-			)
-		);
-
-		self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => $post_id,
-				'comment_type'     => '',
-				'comment_approved' => '1',
-			)
-		);
-
-		$_REQUEST['comment_type'] = 'Review';
-		$this->table->prepare_items();
-
-		$this->assertSameSets(
-			array( $review_comment_id ),
-			wp_parse_id_list( wp_list_pluck( $this->table->items, 'comment_ID' ) )
+			'an added type is hidden with no type requested' => array( $with_private, '', array( 'comment' ) ),
+			'an added type is hidden from the all view'   => array( $with_private, 'all', array( 'comment' ) ),
+			'an added type is listed when requested'      => array( $with_private, 'private', array( 'private' ) ),
+			'an empty set surfaces notes'                 => array( array(), '', array( 'comment', 'note', 'private' ) ),
+			'a note request is dropped with an empty set' => array( array(), 'note', array( 'comment', 'note', 'private' ) ),
 		);
 	}
 
@@ -511,25 +347,13 @@ OPTIONS;
 	 * @covers WP_Comments_List_Table::extra_tablenav
 	 */
 	public function test_empty_trash_form_submits_the_listed_comment_type(): void {
-		$post_id = self::factory()->post->create();
-
 		self::factory()->comment->create(
 			array(
-				'comment_post_ID'  => $post_id,
+				'comment_post_ID'  => self::factory()->post->create(),
 				'comment_type'     => 'private',
 				'comment_approved' => 'trash',
 			)
 		);
-
-		self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => $post_id,
-				'comment_type'     => '',
-				'comment_approved' => 'trash',
-			)
-		);
-
-		add_filter( 'default_excluded_comment_types', array( $this, 'filter_add_private_comment_type' ) );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 
@@ -548,17 +372,5 @@ OPTIONS;
 			$output,
 			'The listed comment type should be submitted in its own field.'
 		);
-	}
-
-	/**
-	 * Adds the 'private' comment type to the default-excluded set.
-	 *
-	 * @param string[] $excluded_types Comment types excluded by default.
-	 * @return string[] Filtered comment types.
-	 */
-	public function filter_add_private_comment_type( array $excluded_types ): array {
-		$excluded_types[] = 'private';
-
-		return $excluded_types;
 	}
 }

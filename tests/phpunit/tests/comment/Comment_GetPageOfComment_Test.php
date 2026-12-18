@@ -546,17 +546,24 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 
 	/**
 	 * The page math has to count the comments the rendered list actually shows. Counting
-	 * the default-excluded types too would send a comment permalink to a page the visitor
-	 * never sees.
+	 * the excluded types too would send a comment permalink to a page the visitor never
+	 * sees. A type requested by name is still counted.
 	 *
 	 * @ticket 65537
+	 *
+	 * @dataProvider data_excluded_types
+	 *
+	 * @param string      $hidden_type Type of the two comments older than the regular ones.
+	 * @param bool        $exclude     Whether to add that type to the excluded set.
+	 * @param string|null $type        Type passed to get_page_of_comment(), or null to omit it.
+	 * @param int         $expected    Expected page of the newest regular comment.
 	 */
-	public function test_default_excluded_types_are_not_counted(): void {
+	public function test_excluded_types_are_not_counted( string $hidden_type, bool $exclude, ?string $type, int $expected ): void {
 		$post_id = self::factory()->post->create();
 
-		// Two notes, then two regular comments, oldest first.
-		foreach ( array( 'note', 'note', '', '' ) as $index => $comment_type ) {
-			$comment_ids[] = self::factory()->comment->create(
+		// Two comments of the type under test, then two regular comments, oldest first.
+		foreach ( array( $hidden_type, $hidden_type, '', '' ) as $index => $comment_type ) {
+			$last_comment = self::factory()->comment->create(
 				array(
 					'comment_post_ID'  => $post_id,
 					'comment_type'     => $comment_type,
@@ -567,109 +574,36 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 			);
 		}
 
-		$last_comment = end( $comment_ids );
+		if ( $exclude ) {
+			add_filter(
+				'default_excluded_comment_types',
+				static function ( array $types ) use ( $hidden_type ): array {
+					$types[] = $hidden_type;
+					return $types;
+				}
+			);
+		}
 
-		$this->assertSame(
-			1,
-			get_page_of_comment( $last_comment, array( 'per_page' => 2 ) ),
-			'Notes should not push a regular comment onto a later page.'
-		);
-		$this->assertSame(
-			1,
-			get_page_of_comment(
-				$last_comment,
-				array(
-					'per_page' => 2,
-					'type'     => 'all',
-				)
-			),
-			'An explicit type of all should match the default.'
-		);
-		$this->assertSame(
-			1,
-			get_page_of_comment(
-				$last_comment,
-				array(
-					'per_page' => 2,
-					'type'     => '',
-				)
-			),
-			'An empty type should match the default.'
-		);
+		$args = array( 'per_page' => 2 );
+
+		if ( null !== $type ) {
+			$args['type'] = $type;
+		}
+
+		$this->assertSame( $expected, get_page_of_comment( $last_comment, $args ) );
 	}
 
 	/**
-	 * A default-excluded type is still counted when it is requested by name.
-	 *
-	 * @ticket 65537
+	 * @return array<string, array{string, bool, string|null, int}>
 	 */
-	public function test_explicitly_requested_excluded_type_is_counted(): void {
-		$post_id = self::factory()->post->create();
-
-		foreach ( array( 'note', 'note', 'note' ) as $index => $comment_type ) {
-			$comment_ids[] = self::factory()->comment->create(
-				array(
-					'comment_post_ID'  => $post_id,
-					'comment_type'     => $comment_type,
-					'comment_approved' => '1',
-					'comment_date'     => sprintf( '2024-01-01 10:0%d:00', $index ),
-					'comment_date_gmt' => sprintf( '2024-01-01 10:0%d:00', $index ),
-				)
-			);
-		}
-
-		$this->assertSame(
-			2,
-			get_page_of_comment(
-				end( $comment_ids ),
-				array(
-					'per_page' => 2,
-					'type'     => 'note',
-				)
-			)
-		);
-	}
-
-	/**
-	 * A type added through the filter is excluded from the page math the same way.
-	 *
-	 * @ticket 65537
-	 */
-	public function test_filtered_excluded_types_are_not_counted(): void {
-		$post_id = self::factory()->post->create();
-
-		foreach ( array( 'private', 'private', '', '' ) as $index => $comment_type ) {
-			$comment_ids[] = self::factory()->comment->create(
-				array(
-					'comment_post_ID'  => $post_id,
-					'comment_type'     => $comment_type,
-					'comment_approved' => '1',
-					'comment_date'     => sprintf( '2024-01-01 10:0%d:00', $index ),
-					'comment_date_gmt' => sprintf( '2024-01-01 10:0%d:00', $index ),
-				)
-			);
-		}
-
-		$last_comment = end( $comment_ids );
-
-		$this->assertSame(
-			2,
-			get_page_of_comment( $last_comment, array( 'per_page' => 2 ) ),
-			'An unfiltered custom type counts toward the page math.'
-		);
-
-		add_filter(
-			'default_excluded_comment_types',
-			static function ( array $types ): array {
-				$types[] = 'private';
-				return $types;
-			}
-		);
-
-		$this->assertSame(
-			1,
-			get_page_of_comment( $last_comment, array( 'per_page' => 2 ) ),
-			'Once excluded, the custom type should drop out of the page math.'
+	public function data_excluded_types(): array {
+		return array(
+			'notes are not counted'                   => array( 'note', false, null, 1 ),
+			'notes are not counted for type all'      => array( 'note', false, 'all', 1 ),
+			'notes are not counted for an empty type' => array( 'note', false, '', 1 ),
+			'notes are counted when requested'        => array( 'note', false, 'note', 2 ),
+			'a custom type is counted'                => array( 'private', false, null, 2 ),
+			'an added type is not counted'            => array( 'private', true, null, 1 ),
 		);
 	}
 }

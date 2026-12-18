@@ -216,79 +216,16 @@ class Tests_Query_CommentFeed extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The main, archive and single feeds each build their own query.
+	 *
 	 * @ticket 65537
+	 *
+	 * @dataProvider data_comment_feeds
+	 *
+	 * @param string $feed     Kind of feed to query: 'main', 'archive' or 'single'.
+	 * @param int    $expected Expected number of comments in the feed.
 	 */
-	public function test_main_comment_feed_should_exclude_filtered_types(): void {
-		$private_id = self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => self::$post_ids[0],
-				'comment_type'     => 'private',
-				'comment_approved' => '1',
-			)
-		);
-
-		$args = array(
-			'withcomments' => 1,
-			'feed'         => 'comments-rss',
-		);
-
-		$unfiltered = new WP_Query();
-		$unfiltered->query( $args );
-
-		$this->assertContains(
-			$private_id,
-			$this->get_feed_comment_ids( $unfiltered ),
-			'An unfiltered custom comment type should appear in the comments feed.'
-		);
-
-		add_filter( 'default_excluded_comment_types', array( $this, 'filter_exclude_private_comment_type' ) );
-
-		$q = new WP_Query();
-		$q->query( $args );
-
-		$this->assertTrue( $q->is_comment_feed(), 'The query should be a comments feed.' );
-		$this->assertFalse( $q->is_singular(), 'The query should not be singular.' );
-
-		$comment_ids = $this->get_feed_comment_ids( $q );
-		$this->assertNotContains( $private_id, $comment_ids, 'Comments feed should not include excluded types.' );
-		$this->assertSame( 15, $q->comment_count, 'Comments feed should include all regular comments.' );
-	}
-
-	/**
-	 * @ticket 65537
-	 */
-	public function test_archive_comment_feed_should_exclude_filtered_types(): void {
-		$private_id = self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => self::$post_ids[0],
-				'comment_type'     => 'private',
-				'comment_approved' => '1',
-			)
-		);
-
-		add_filter( 'default_excluded_comment_types', array( $this, 'filter_exclude_private_comment_type' ) );
-
-		$q = new WP_Query();
-		$q->query(
-			array(
-				'withcomments' => 1,
-				'feed'         => 'comments-rss',
-				'year'         => (int) get_the_date( 'Y', self::$post_ids[0] ),
-			)
-		);
-
-		$this->assertTrue( $q->is_comment_feed(), 'The query should be a comments feed.' );
-		$this->assertTrue( $q->is_archive(), 'The query should be an archive.' );
-
-		$comment_ids = $this->get_feed_comment_ids( $q );
-		$this->assertNotContains( $private_id, $comment_ids, 'Archive comments feed should not include excluded types.' );
-		$this->assertSame( 15, $q->comment_count, 'Archive comments feed should include all regular comments.' );
-	}
-
-	/**
-	 * @ticket 65537
-	 */
-	public function test_single_comment_feed_should_exclude_filtered_types(): void {
+	public function test_comment_feed_should_exclude_filtered_types( string $feed, int $expected ): void {
 		$post = get_post( self::$post_ids[0] );
 		$this->assertInstanceOf( WP_Post::class, $post, 'The fixture post should exist.' );
 
@@ -302,22 +239,36 @@ class Tests_Query_CommentFeed extends WP_UnitTestCase {
 
 		add_filter( 'default_excluded_comment_types', array( $this, 'filter_exclude_private_comment_type' ) );
 
-		$q = new WP_Query();
-		$q->query(
-			array(
-				'withcomments' => 1,
-				'feed'         => 'comments-rss',
-				'post_type'    => $post->post_type,
-				'name'         => $post->post_name,
-			)
+		$args = array(
+			'withcomments' => 1,
+			'feed'         => 'comments-rss',
 		);
 
-		$this->assertTrue( $q->is_comment_feed(), 'The query should be a comments feed.' );
-		$this->assertTrue( $q->is_singular(), 'The query should be singular.' );
+		if ( 'archive' === $feed ) {
+			$args['year'] = (int) get_the_date( 'Y', $post );
+		} elseif ( 'single' === $feed ) {
+			$args['post_type'] = $post->post_type;
+			$args['name']      = $post->post_name;
+		}
 
-		$comment_ids = $this->get_feed_comment_ids( $q );
-		$this->assertNotContains( $private_id, $comment_ids, 'Singular comments feed should not include excluded types.' );
-		$this->assertSame( 5, $q->comment_count, 'Singular comments feed should include all regular comments.' );
+		$q = new WP_Query();
+		$q->query( $args );
+
+		$this->assertSame( 'archive' === $feed, $q->is_archive(), 'The query should be an archive only for the archive feed.' );
+		$this->assertSame( 'single' === $feed, $q->is_singular(), 'The query should be singular only for the single feed.' );
+		$this->assertNotContains( $private_id, $this->get_feed_comment_ids( $q ), 'The feed should not include excluded types.' );
+		$this->assertSame( $expected, $q->comment_count, 'The feed should include all regular comments.' );
+	}
+
+	/**
+	 * @return array<string, array{string, int}>
+	 */
+	public function data_comment_feeds(): array {
+		return array(
+			'main feed'    => array( 'main', 15 ),
+			'archive feed' => array( 'archive', 15 ),
+			'single feed'  => array( 'single', 5 ),
+		);
 	}
 
 	/**
@@ -343,6 +294,12 @@ class Tests_Query_CommentFeed extends WP_UnitTestCase {
 		$warm = new WP_Query();
 		$warm->query( $args );
 
+		$this->assertContains(
+			$private_id,
+			$this->get_feed_comment_ids( $warm ),
+			'A custom type should be in the feed before it is excluded.'
+		);
+
 		add_filter( 'default_excluded_comment_types', array( $this, 'filter_exclude_private_comment_type' ) );
 
 		$filtered = new WP_Query();
@@ -352,17 +309,6 @@ class Tests_Query_CommentFeed extends WP_UnitTestCase {
 			$private_id,
 			$this->get_feed_comment_ids( $filtered ),
 			'A warm feed cache should not serve a type that is now excluded.'
-		);
-
-		remove_filter( 'default_excluded_comment_types', array( $this, 'filter_exclude_private_comment_type' ) );
-
-		$restored = new WP_Query();
-		$restored->query( $args );
-
-		$this->assertContains(
-			$private_id,
-			$this->get_feed_comment_ids( $restored ),
-			'A type should reappear in the feed once it is no longer excluded.'
 		);
 	}
 

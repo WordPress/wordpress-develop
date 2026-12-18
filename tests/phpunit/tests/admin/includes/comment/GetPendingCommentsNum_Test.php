@@ -26,11 +26,21 @@ class Admin_Includes_Comment_GetPendingCommentsNum_Test extends WP_UnitTestCase 
 	}
 
 	/**
+	 * The pending count follows the filtered set.
+	 *
 	 * @ticket 65537
+	 *
+	 * @dataProvider data_excluded_types
+	 *
+	 * @param string[]|null $excluded_types Comment types returned by the filter, or null to leave it alone.
+	 * @param int           $expected       Expected pending count.
 	 */
-	public function test_counts_only_pending_comments(): void {
+	public function test_counts_pending_comments_outside_the_excluded_types( ?array $excluded_types, int $expected ): void {
 		$post_id = self::factory()->post->create();
+
 		$this->make_pending( $post_id );
+		$this->make_pending( $post_id, 'note' );
+		$this->make_pending( $post_id, 'review' );
 		self::factory()->comment->create(
 			array(
 				'comment_post_ID'  => $post_id,
@@ -38,46 +48,27 @@ class Admin_Includes_Comment_GetPendingCommentsNum_Test extends WP_UnitTestCase 
 			)
 		);
 
-		$this->assertSame( 1, get_pending_comments_num( $post_id ) );
+		if ( null !== $excluded_types ) {
+			add_filter(
+				'default_excluded_comment_types',
+				static function () use ( $excluded_types ): array {
+					return $excluded_types;
+				}
+			);
+		}
+
+		$this->assertSame( $expected, get_pending_comments_num( $post_id ) );
 	}
 
 	/**
-	 * A type added to the excluded set must drop out of the pending count.
-	 *
-	 * @ticket 65537
+	 * @return array<string, array{string[]|null, int}>
 	 */
-	public function test_excludes_a_filtered_type(): void {
-		$post_id = self::factory()->post->create();
-		$this->make_pending( $post_id );
-		$this->make_pending( $post_id, 'review' );
-
-		$this->assertSame( 2, get_pending_comments_num( $post_id ), 'A custom type should be counted by default.' );
-
-		add_filter(
-			'default_excluded_comment_types',
-			static function ( array $types ): array {
-				$types[] = 'review';
-				return $types;
-			}
+	public function data_excluded_types(): array {
+		return array(
+			'default set'   => array( null, 2 ),
+			'an added type' => array( array( 'note', 'reaction', 'review' ), 1 ),
+			'an empty set'  => array( array(), 3 ),
 		);
-
-		$this->assertSame( 1, get_pending_comments_num( $post_id ), 'A filtered type should not be counted.' );
-	}
-
-	/**
-	 * The exclusion is filter-driven, not a hard-coded 'note' literal.
-	 *
-	 * @ticket 65537
-	 */
-	public function test_emptying_filter_counts_note_type(): void {
-		$post_id = self::factory()->post->create();
-		$this->make_pending( $post_id, 'note' );
-
-		$this->assertSame( 0, get_pending_comments_num( $post_id ), 'A note should not be counted by default.' );
-
-		add_filter( 'default_excluded_comment_types', '__return_empty_array' );
-
-		$this->assertSame( 1, get_pending_comments_num( $post_id ), 'A note should be counted once nothing is excluded.' );
 	}
 
 	/**

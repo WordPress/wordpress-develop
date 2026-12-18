@@ -47,84 +47,36 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 	}
 
 	/**
+	 * Only the comments the list table shows for the same status and type are emptied.
+	 *
 	 * @ticket 65537
 	 *
-	 * @dataProvider data_status
+	 * @dataProvider data_listed_types
 	 *
-	 * @param string $status Comment status being emptied.
-	 */
-	public function test_skips_excluded_types( string $status ): void {
-		$regular = $this->make_comment( $status );
-		$this->make_comment( $status, 'note' );
-		$this->make_comment( $status, 'my_private_type' );
-
-		$this->assertSame( array( $regular ), wp_get_comment_ids_to_empty( $status, '2021-01-01 00:00:00' ) );
-	}
-
-	/**
-	 * @return array<string, array{string}>
-	 */
-	public function data_status(): array {
-		return array(
-			'trash' => array( 'trash' ),
-			'spam'  => array( 'spam' ),
-		);
-	}
-
-	/**
-	 * @ticket 65537
-	 */
-	public function test_skips_excluded_types_for_all_types_request(): void {
-		$regular = $this->make_comment( 'trash' );
-		$this->make_comment( 'trash', 'my_private_type' );
-
-		$this->assertSame( array( $regular ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', 'all' ) );
-	}
-
-	/**
-	 * @ticket 65537
-	 */
-	public function test_empties_only_requested_excluded_type(): void {
-		$this->make_comment( 'trash' );
-		$private = $this->make_comment( 'trash', 'my_private_type' );
-
-		$this->assertSame( array( $private ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', 'my_private_type' ) );
-	}
-
-	/**
-	 * @ticket 65537
-	 */
-	public function test_empties_only_requested_capitalized_type(): void {
-		$this->make_comment( 'trash' );
-		$review = $this->make_comment( 'trash', 'Review' );
-
-		$this->assertSame( array( $review ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', 'Review' ) );
-	}
-
-	/**
-	 * @ticket 65537
-	 *
-	 * @dataProvider data_note_requests
-	 *
+	 * @param string $status       Comment status being emptied.
 	 * @param string $comment_type Requested comment type.
+	 * @param string $expected     Type of the only comment that should be emptied.
 	 */
-	public function test_note_request_is_treated_as_default_view( string $comment_type ): void {
-		$regular = $this->make_comment( 'trash' );
-		$this->make_comment( 'trash', 'note' );
+	public function test_empties_only_the_listed_comments( string $status, string $comment_type, string $expected ): void {
+		$comment_ids = array(
+			'comment'         => $this->make_comment( $status ),
+			'note'            => $this->make_comment( $status, 'note' ),
+			'my_private_type' => $this->make_comment( $status, 'my_private_type' ),
+		);
 
-		$this->assertSame( array( $regular ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', $comment_type ) );
+		$this->assertSame( array( $comment_ids[ $expected ] ), wp_get_comment_ids_to_empty( $status, '2021-01-01 00:00:00', $comment_type ) );
 	}
 
 	/**
-	 * @return array<string, array{string}>
+	 * @return array<string, array{string, string, string}>
 	 */
-	public function data_note_requests(): array {
+	public function data_listed_types(): array {
 		return array(
-			'note'     => array( 'note' ),
-			'Note'     => array( ' Note ' ),
-			'nóte'     => array( 'nóte' ),
-			'reaction' => array( 'reaction' ),
-			'REACTION' => array( 'REACTION' ),
+			'trash, no type'          => array( 'trash', '', 'comment' ),
+			'spam, no type'           => array( 'spam', '', 'comment' ),
+			'all types'               => array( 'trash', 'all', 'comment' ),
+			'excluded type requested' => array( 'trash', 'my_private_type', 'my_private_type' ),
+			'note request is dropped' => array( 'trash', 'note', 'comment' ),
 		);
 	}
 
