@@ -52,7 +52,7 @@ class Tests_Option_WpSettingsApiInit extends WP_UnitTestCase {
 	/**
 	 * The action fires once per request and registers the core settings.
 	 *
-	 * @ticket 64605
+	 * @ticket 67122
 	 */
 	public function test_fires_the_action_once_and_registers_core_settings() {
 		$action = new MockAction();
@@ -68,7 +68,7 @@ class Tests_Option_WpSettingsApiInit extends WP_UnitTestCase {
 	/**
 	 * The REST API initializes the Settings API.
 	 *
-	 * @ticket 64605
+	 * @ticket 67122
 	 */
 	public function test_rest_api_init_initializes_the_settings_api() {
 		do_action( 'rest_api_init', rest_get_server() );
@@ -80,7 +80,7 @@ class Tests_Option_WpSettingsApiInit extends WP_UnitTestCase {
 	/**
 	 * Settings registered on the action can be exposed to abilities without a notice.
 	 *
-	 * @ticket 64605
+	 * @ticket 67122
 	 */
 	public function test_settings_registered_on_the_action_need_no_notice() {
 		add_action(
@@ -98,7 +98,7 @@ class Tests_Option_WpSettingsApiInit extends WP_UnitTestCase {
 	/**
 	 * Filters attached before the action fires apply to the core settings.
 	 *
-	 * @ticket 64605
+	 * @ticket 67122
 	 */
 	public function test_registration_filters_apply_to_core_settings() {
 		add_filter(
@@ -121,7 +121,7 @@ class Tests_Option_WpSettingsApiInit extends WP_UnitTestCase {
 	/**
 	 * The Settings API cannot initialize before `init`.
 	 *
-	 * @ticket 64605
+	 * @ticket 67122
 	 *
 	 * @expectedIncorrectUsage wp_settings_api_init
 	 */

@@ -53,7 +53,7 @@ class Tests_L10n_GetLocale extends WP_UnitTestCase {
 	/**
 	 * An empty site language selects English instead of the network language.
 	 *
-	 * @ticket 64605
+	 * @ticket 67122
 	 * @group ms-required
 	 *
 	 * @global string $locale The current locale.
