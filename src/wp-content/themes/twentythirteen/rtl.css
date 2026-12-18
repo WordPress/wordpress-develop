@@ -545,6 +545,10 @@ div.nav-menu > ul {
 	padding-right: 20px;
 }
 
+.sidebar .widget :where(.entry-header, .entry-content, .entry-summary, .entry-meta) {
+	padding: 0;
+}
+
 /**
  * 7.0 Footer
  * ----------------------------------------------------------------------------
