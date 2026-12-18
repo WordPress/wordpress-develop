@@ -85,10 +85,8 @@ function extract_from_markers( $filename, $marker ) {
 			if ( str_starts_with( $markerline, '#' ) ) {
 				continue;
 			}
-
-			if ( '' !== $markerline ) {
-				$result[] = $markerline;
-			}
+			
+			$result[] = $markerline;
 		}
 
 		if ( str_contains( $markerline, '# BEGIN ' . $marker ) ) {
