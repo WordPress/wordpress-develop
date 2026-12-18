@@ -78,6 +78,7 @@ function create_initial_taxonomies() {
 				'assign_terms' => 'assign_categories',
 			),
 			'show_in_rest'          => true,
+			'show_in_abilities'     => true,
 			'rest_base'             => 'categories',
 			'rest_controller_class' => 'WP_REST_Terms_Controller',
 		)
@@ -101,6 +102,7 @@ function create_initial_taxonomies() {
 				'assign_terms' => 'assign_post_tags',
 			),
 			'show_in_rest'          => true,
+			'show_in_abilities'     => true,
 			'rest_base'             => 'tags',
 			'rest_controller_class' => 'WP_REST_Terms_Controller',
 		)
@@ -434,6 +436,7 @@ function is_taxonomy_hierarchical( $taxonomy ) {
  * @since 5.4.0 Added the registered taxonomy object as a return value.
  * @since 5.5.0 Introduced `default_term` argument.
  * @since 5.9.0 Introduced `rest_namespace` argument.
+ * @since 7.3.0 The `show_in_abilities` argument was added.
  *
  * @global WP_Taxonomy[] $wp_taxonomies Registered taxonomies.
  *
@@ -466,6 +469,12 @@ function is_taxonomy_hierarchical( $taxonomy ) {
  *                                                set, the default is inherited from `$public` (default true).
  *     @type bool          $show_in_rest          Whether to include the taxonomy in the REST API. Set this to true
  *                                                for the taxonomy to be available in the block editor.
+ *     @type bool          $show_in_abilities     Whether to expose this taxonomy through the Abilities API. If true,
+ *                                                any logged-in user can list the taxonomy's terms with
+ *                                                `core/terms-query`, even when the taxonomy is not public,
+ *                                                and `core/term-create`, `core/term-update`, and
+ *                                                `core/term-delete` can write its terms, subject to the
+ *                                                current user's capabilities. Default false.
  *     @type string        $rest_base             To change the base url of REST API route. Default is $taxonomy.
  *     @type string        $rest_namespace        To change the namespace URL of REST API route. Default is wp/v2.
  *     @type string        $rest_controller_class REST API Controller class name. Default is 'WP_REST_Terms_Controller'.
@@ -1348,7 +1357,7 @@ function get_term_to_edit( $id, $taxonomy ) {
  *
  * @phpstan-return (
  *     $args is array{ fields: 'count', ... }
- *         ? 0|numeric-string|WP_Error
+ *         ? 0|decimal-int-string|WP_Error
  *         : ( $args is array{ fields: 'ids'|'tt_ids', ... }
  *             ? int[]|WP_Error
  *             : ( $args is array{ fields: 'id=>parent', ... }
@@ -1657,10 +1666,10 @@ function unregister_term_meta( $taxonomy, $meta_key ) {
  * @phpstan-return (
  *     $term is null ? null : (
  *         $term is 0 ? 0 : (
- *             $taxonomy is '' ? numeric-string|null : (
+ *             $taxonomy is '' ? decimal-int-string|null : (
  *                 array{
- *                     term_id: numeric-string,
- *                     term_taxonomy_id: numeric-string,
+ *                     term_id: decimal-int-string,
+ *                     term_taxonomy_id: decimal-int-string,
  *                 }|null
  *             )
  *         )
@@ -2039,7 +2048,7 @@ function sanitize_term_field( $field, $value, $term_id, $taxonomy, $context ) {
  * @return string|int|WP_Error Numeric string containing the number of terms in that taxonomy,
  *                             the integer 0 when the queried parent term is not in the taxonomy
  *                             hierarchy, or WP_Error if the taxonomy does not exist.
- * @phpstan-return numeric-string|0|WP_Error
+ * @phpstan-return decimal-int-string|0|WP_Error
  */
 function wp_count_terms( $args = array(), $deprecated = '' ) {
 	$use_legacy_args = false;
@@ -2379,7 +2388,7 @@ function wp_delete_category( $cat_id ) {
  *
  * @phpstan-return (
  *     $args is array{ fields: 'count', ... }
- *         ? numeric-string|WP_Error
+ *         ? decimal-int-string|WP_Error
  *         : ( $args is array{ fields: 'ids'|'tt_ids', ... }
  *             ? int[]|WP_Error
  *             : ( $args is array{ fields: 'id=>parent', ... }
@@ -2580,8 +2589,8 @@ function wp_get_object_terms( $object_ids, $taxonomies, $args = array() ) {
  *     ...
  * } $args
  * @phpstan-return array{
- *     term_id: int,
- *     term_taxonomy_id: int|numeric-string,
+ *     term_id: non-negative-int,
+ *     term_taxonomy_id: int|decimal-int-string,
  * }|WP_Error
  */
 function wp_insert_term( $term, $taxonomy, $args = array() ) {
@@ -2768,7 +2777,7 @@ function wp_insert_term( $term, $taxonomy, $args = array() ) {
 		do_action( 'edited_terms', $term_id, $taxonomy, $args );
 	}
 
-	/** @var numeric-string|null $tt_id */
+	/** @var decimal-int-string|null $tt_id */
 	$tt_id = $wpdb->get_var( $wpdb->prepare( "SELECT tt.term_taxonomy_id FROM $wpdb->term_taxonomy AS tt INNER JOIN $wpdb->terms AS t ON tt.term_id = t.term_id WHERE tt.taxonomy = %s AND t.term_id = %d", $taxonomy, $term_id ) );
 
 	if ( ! empty( $tt_id ) ) {
@@ -2807,6 +2816,8 @@ function wp_insert_term( $term, $taxonomy, $args = array() ) {
 	 * @param string $taxonomy       Taxonomy name.
 	 * @param array  $args           Arguments passed to wp_insert_term().
 	 * @param int    $tt_id          term_taxonomy_id for the newly created term.
+	 *
+	 * @phpstan-param object{ term_id: non-negative-int, term_taxonomy_id: int|numeric-string }|null $duplicate_term
 	 */
 	$duplicate_term = apply_filters( 'wp_insert_term_duplicate_term_check', $duplicate_term, $term, $taxonomy, $args, $tt_id );
 
@@ -2869,6 +2880,8 @@ function wp_insert_term( $term, $taxonomy, $args = array() ) {
 	 * @param int   $term_id Term ID.
 	 * @param int   $tt_id   Term taxonomy ID.
 	 * @param array $args    Arguments passed to wp_insert_term().
+	 *
+	 * @phpstan-param non-negative-int $term_id
 	 */
 	$term_id = apply_filters( 'term_id_filter', $term_id, $tt_id, $args );
 
@@ -3267,6 +3280,8 @@ function wp_remove_object_terms( $object_id, $terms, $taxonomy ) {
  * @param string $slug The string that will be tried for a unique slug.
  * @param object $term The term object that the `$slug` will belong to.
  * @return string Will return a true unique slug.
+ *
+ * @phpstan-param object{ taxonomy: string, parent?: int, term_id?: int } $term
  */
 function wp_unique_term_slug( $slug, $term ) {
 	global $wpdb;
@@ -3286,7 +3301,7 @@ function wp_unique_term_slug( $slug, $term ) {
 	$parent_suffix = '';
 	if ( $needs_suffix && is_taxonomy_hierarchical( $term->taxonomy ) && ! empty( $term->parent ) ) {
 		$the_parent = $term->parent;
-		while ( ! empty( $the_parent ) ) {
+		do {
 			$parent_term = get_term( $the_parent, $term->taxonomy );
 			if ( is_wp_error( $parent_term ) || empty( $parent_term ) ) {
 				break;
@@ -3296,11 +3311,8 @@ function wp_unique_term_slug( $slug, $term ) {
 				break;
 			}
 
-			if ( empty( $parent_term->parent ) ) {
-				break;
-			}
 			$the_parent = $parent_term->parent;
-		}
+		} while ( ! empty( $the_parent ) );
 	}
 
 	// If we didn't get a unique slug, try appending a number to make it unique.
@@ -3392,7 +3404,7 @@ function wp_unique_term_slug( $slug, $term ) {
  *     ...
  * } $args
  * @phpstan-return array{
- *     term_id: int,
+ *     term_id: non-negative-int,
  *     term_taxonomy_id: int,
  * }|WP_Error
  */
@@ -4238,8 +4250,33 @@ function _pad_term_counts( &$terms, $taxonomy ) {
 
 	// Get the object and term IDs and stick them in a lookup table.
 	$tax_obj      = get_taxonomy( $taxonomy );
-	$object_types = esc_sql( $tax_obj->object_type );
-	$results      = $wpdb->get_results( "SELECT object_id, term_taxonomy_id FROM $wpdb->term_relationships INNER JOIN $wpdb->posts ON object_id = ID WHERE term_taxonomy_id IN (" . implode( ',', array_keys( $term_ids ) ) . ") AND post_type IN ('" . implode( "', '", $object_types ) . "') AND post_status = 'publish'" );
+	$object_types = (array) $tax_obj->object_type;
+
+	// Filter invalid post types for consistency with _update_post_term_count().
+	$object_types = array_filter( $object_types, 'post_type_exists' );
+	if ( empty( $object_types ) ) {
+		return;
+	}
+
+	$term_id_placeholders   = implode( ',', array_fill( 0, count( $term_ids ), '%d' ) );
+	$post_type_placeholders = implode( ',', array_fill( 0, count( $object_types ), '%s' ) );
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+	$results = $wpdb->get_results(
+		$wpdb->prepare(
+			"
+				SELECT object_id, term_taxonomy_id
+				FROM $wpdb->term_relationships
+				INNER JOIN $wpdb->posts
+				ON object_id = ID
+				WHERE term_taxonomy_id IN ( $term_id_placeholders )
+				AND post_type IN ( $post_type_placeholders )
+				AND post_status = 'publish'
+			",
+			array_merge( array_keys( $term_ids ), $object_types )
+		)
+	);
+	// phpcs:enable
 
 	foreach ( $results as $row ) {
 		$id = $term_ids[ $row->term_taxonomy_id ];

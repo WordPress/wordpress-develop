@@ -7,6 +7,26 @@
  * @since 5.2.0
  */
 
+/**
+ * @phpstan-type Test_Status_Counts array{
+ *     good: non-negative-int,
+ *     recommended: non-negative-int,
+ *     critical: non-negative-int,
+ * }
+ * @phpstan-type Stored_Test_Result array{
+ *     status: 'good'|'recommended'|'critical',
+ *     timestamp: non-negative-int,
+ * }
+ * @phpstan-type Stored_Test_Results array{
+ *     results: array<non-empty-string, Stored_Test_Result>,
+ *     timestamp: non-negative-int,
+ * }
+ * @phpstan-type Site_Status_Detail array{
+ *     results: array<non-empty-string, Stored_Test_Result>,
+ *     counts: Test_Status_Counts,
+ *     timestamp: non-negative-int,
+ * }
+ */
 #[AllowDynamicProperties]
 class WP_Site_Health {
 	private static $instance = null;
@@ -28,6 +48,75 @@ class WP_Site_Health {
 	public $last_late_cron       = null;
 	private $timeout_missed_cron = null;
 	private $timeout_late_cron   = null;
+
+	private const VALID_STATUS_VALUES = array( 'good', 'recommended', 'critical' );
+
+	/*
+	 * Maximum number of detailed results kept in the autoloaded transient. Core
+	 * registers about 30 tests. This limits growth in the number of entries, but
+	 * does not impose a byte-size limit: the payload also depends on the length
+	 * of test identifiers.
+	 */
+	private const MAX_STORED_RESULTS = 500;
+
+	private const STATUS_COUNTS_SCHEMA = array(
+		'type'       => 'object',
+		'properties' => array(
+			'good'        => array(
+				'type'    => 'integer',
+				'minimum' => 0,
+			),
+			'recommended' => array(
+				'type'    => 'integer',
+				'minimum' => 0,
+			),
+			'critical'    => array(
+				'type'    => 'integer',
+				'minimum' => 0,
+			),
+		),
+	);
+
+	private const STORED_STATUS_SCHEMA = array(
+		'type'       => 'object',
+		'properties' => array(
+			'results'   => array(
+				'type'                 => 'object',
+				'additionalProperties' => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'status'    => array(
+							'type' => 'string',
+							'enum' => self::VALID_STATUS_VALUES,
+						),
+						'timestamp' => array(
+							'type'    => 'integer',
+							'minimum' => 1,
+						),
+					),
+					'required'             => array( 'status', 'timestamp' ),
+					'additionalProperties' => false,
+				),
+			),
+			'timestamp' => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+			),
+		),
+		'required'   => array( 'results', 'timestamp' ),
+	);
+
+	/**
+	 * Transient name for the cached Site Health counts and verified test results.
+	 *
+	 * The top-level counts describe the latest run, including unavailable tests,
+	 * and remain stored for consumers that read the transient directly. Core readers derive counts from
+	 * the compact, locale-independent results, which retain each test's latest verified
+	 * status. This transient remains autoloaded for the admin menu and Dashboard.
+	 *
+	 * @since 7.3.0
+	 */
+	const STATUS_RESULT_TRANSIENT = 'health-check-site-status-result';
 
 	/**
 	 * WP_Site_Health constructor.
@@ -74,7 +163,7 @@ class WP_Site_Health {
 	 *
 	 * @since 5.4.0
 	 *
-	 * @return WP_Site_Health|null
+	 * @return WP_Site_Health
 	 */
 	public static function get_instance() {
 		self::$instance ??= new WP_Site_Health();
@@ -100,23 +189,12 @@ class WP_Site_Health {
 				'site_status_result' => wp_create_nonce( 'health-check-site-status-result' ),
 			),
 			'site_status' => array(
-				'direct' => array(),
-				'async'  => array(),
-				'issues' => array(
-					'good'        => 0,
-					'recommended' => 0,
-					'critical'    => 0,
-				),
+				'direct'  => array(),
+				'async'   => array(),
+				'issues'  => self::get_site_status_counts(),
+				'results' => new stdClass(),
 			),
 		);
-
-		$issue_counts = get_transient( 'health-check-site-status-result' );
-
-		if ( false !== $issue_counts ) {
-			$issue_counts = json_decode( $issue_counts );
-
-			$health_check_js_variables['site_status']['issues'] = $issue_counts;
-		}
 
 		if ( 'site-health' === $screen->id && ( ! isset( $_GET['tab'] ) || empty( $_GET['tab'] ) ) ) {
 			$tests = WP_Site_Health::get_tests();
@@ -2836,408 +2914,6 @@ class WP_Site_Health {
 	}
 
 	/**
-	 * Tests whether the Secrets API has a usable key.
-	 *
-	 * There is no settings screen for secrets, so this is how an administrator notices
-	 * a missing or broken key, or a key that no longer unlocks the stored secrets.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @return array The test result.
-	 *
-	 * @phpstan-return array{label: string, status: 'good'|'recommended'|'critical', badge: array{label: string, color: string}, description: string, actions: string, test: string}
-	 */
-	public function get_test_secrets_api_key_source(): array {
-		$provider = _wp_secrets_get_provider();
-
-		if ( ! $this->secrets_api_uses_keyring( $provider ) ) {
-			return $this->get_secrets_api_test_result(
-				'secrets_api_key_source',
-				__( 'Secrets API keys are managed by the provider' ),
-				'good',
-				sprintf(
-					'<p>%s</p>',
-					sprintf(
-						/* translators: 1: secrets.php, 2: Name of the active secrets provider, 3: WP_SECRETS_KEY */
-						__( 'Secrets are protected by the provider of the %1$s drop-in: %2$s. %3$s is not used.' ),
-						'<code>secrets.php</code>',
-						esc_html( $provider->get_label() ),
-						'<code>WP_SECRETS_KEY</code>'
-					)
-				)
-			);
-		}
-
-		$keyring    = _wp_secrets_get_key_manager()->get_keyring();
-		$key_source = $keyring->get_key_source();
-		$key_status = $keyring instanceof WP_Secrets_Config_Key_Provider ? $keyring->get_key_status() : null;
-
-		// The broken keyring's description is translated, so check its class rather than its text.
-		if ( $keyring instanceof WP_Secrets_Broken_Keyring ) {
-			return $this->get_secrets_api_test_result(
-				'secrets_api_key_source',
-				__( 'Secrets API key source is broken' ),
-				'critical',
-				sprintf(
-					'<p>%s</p>',
-					esc_html__( 'The active keyring did not load correctly. No secret can be encrypted or decrypted until this is fixed.' )
-				)
-			);
-		}
-
-		/*
-		 * Once a root key exists, it is wrapped with the current site key, and core has no way
-		 * to re-wrap it under another one. Changing the key source then locks every stored
-		 * secret, and blocks saving new ones, until the change is reverted.
-		 */
-		$has_root_key = false !== get_site_option( WP_Secrets_Key_Manager::ROOT_KEY_OPTION );
-
-		if ( $has_root_key ) {
-			$root_key = _wp_secrets_get_key_manager()->get_root_key();
-
-			if ( is_wp_error( $root_key ) ) {
-				/*
-				 * Only the default keyring reads wp-config.php. A keyring from a secrets.php
-				 * drop-in fails for its own reasons, such as an unreachable key service, and
-				 * its error is the useful part.
-				 */
-				$cause = $keyring instanceof WP_Secrets_Config_Key_Provider
-					? sprintf(
-						/* translators: %s: WP_SECRETS_KEY */
-						__( 'This happens when %s was changed or removed after secrets were stored. Restoring the previous value fixes it.' ),
-						'<code>WP_SECRETS_KEY</code>'
-					)
-					: sprintf(
-						/* translators: 1: secrets.php, 2: Error message from the keyring. */
-						__( 'The keyring of the %1$s drop-in reported: %2$s' ),
-						'<code>secrets.php</code>',
-						esc_html( $root_key->get_error_message() )
-					);
-
-				return $this->get_secrets_api_test_result(
-					'secrets_api_key_source',
-					__( 'Secrets API cannot unlock the stored secrets' ),
-					'critical',
-					sprintf(
-						'<p>%s</p><p>%s</p>',
-						esc_html__( 'The configured key cannot decrypt the root key that protects the stored secrets, so no secret can be read or saved.' ),
-						$cause
-					)
-				);
-			}
-
-			wp_secrets_memzero( $root_key );
-		}
-
-		if ( WP_Secrets_Config_Key_Provider::KEY_STATUS_LEGACY === $key_status ) {
-			return $this->get_secrets_api_test_result(
-				'secrets_api_key_source',
-				__( 'Secrets API key is not in the recommended form' ),
-				'recommended',
-				sprintf(
-					'<p>%s</p>',
-					$has_root_key
-						? sprintf(
-							/* translators: %s: WP_SECRETS_KEY */
-							__( '%s is defined, but not as a base64-encoded random 32-byte value. Keep its current value: secrets are already encrypted with it, and changing it makes them unreadable.' ),
-							'<code>WP_SECRETS_KEY</code>'
-						)
-						: sprintf(
-							/* translators: %s: WP_SECRETS_KEY */
-							__( '%s is defined, but not as a base64-encoded random 32-byte value. No secrets are stored yet, so it can still be replaced with such a value.' ),
-							'<code>WP_SECRETS_KEY</code>'
-						)
-				)
-			);
-		}
-
-		if ( WP_Secrets_Config_Key_Provider::KEY_STATUS_UNDEFINED === $key_status || WP_Secrets_Config_Key_Provider::KEY_STATUS_UNUSABLE === $key_status ) {
-			$is_defined = WP_Secrets_Config_Key_Provider::KEY_STATUS_UNUSABLE === $key_status;
-			$example    = sprintf( "define( 'WP_SECRETS_KEY', '%s' );", base64_encode( random_bytes( 32 ) ) );
-
-			return $this->get_secrets_api_test_result(
-				'secrets_api_key_source',
-				__( 'Secrets API has no encryption key' ),
-				'recommended',
-				sprintf(
-					'<p>%s</p><p>%s</p><p><code>%s</code></p><p>%s</p>',
-					$is_defined
-						? sprintf(
-							/* translators: 1: WP_SECRETS_KEY, 2: wp-config.php, 3: wp-config-sample.php */
-							__( '%1$s is defined in %2$s, but its value cannot be used: it is empty, still the placeholder from %3$s, or the same as one of the authentication keys and salts. Plugins cannot store API keys and other credentials with the Secrets API until it is fixed.' ),
-							'<code>WP_SECRETS_KEY</code>',
-							'<code>wp-config.php</code>',
-							'<code>wp-config-sample.php</code>'
-						)
-						: sprintf(
-							/* translators: 1: WP_SECRETS_KEY, 2: wp-config.php */
-							__( '%1$s is not defined in %2$s. Plugins cannot store API keys and other credentials with the Secrets API until it is.' ),
-							'<code>WP_SECRETS_KEY</code>',
-							'<code>wp-config.php</code>'
-						),
-					$is_defined
-						? sprintf(
-							/* translators: 1: WP_SECRETS_KEY, 2: wp-config.php */
-							__( 'Replace the %1$s line in %2$s with this one:' ),
-							'<code>WP_SECRETS_KEY</code>',
-							'<code>wp-config.php</code>'
-						)
-						: sprintf(
-							/* translators: 1: wp-config.php, 2: Translated version of "That's all, stop editing! Happy publishing." */
-							__( 'Add this line to %1$s, above the line reading %2$s:' ),
-							'<code>wp-config.php</code>',
-							'<code>/* ' . __( 'That&#8217;s all, stop editing! Happy publishing.' ) . ' */</code>'
-						),
-					esc_html( $example ),
-					esc_html__( 'A new value is generated each time this page loads. Keep a copy of the one you use with your backups: secrets stored with it cannot be read without it.' )
-				)
-			);
-		}
-
-		return $this->get_secrets_api_test_result(
-			'secrets_api_key_source',
-			__( 'Secrets API is using a dedicated key' ),
-			'good',
-			sprintf( '<p>%s</p>', esc_html( $key_source ) )
-		);
-	}
-
-	/**
-	 * Tests whether every stored secret still decrypts.
-	 *
-	 * Network secrets are included only for a super admin on a multisite install –
-	 * never shown to a site administrator who is not one.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @return array The test result.
-	 *
-	 * @phpstan-return array{label: string, status: 'good'|'recommended'|'critical', badge: array{label: string, color: string}, description: string, actions: string, test: string}
-	 */
-	public function get_test_secrets_api_undecryptable(): array {
-		$broken = $this->get_undecryptable_secrets( false );
-
-		if ( ! is_wp_error( $broken ) && is_multisite() && is_super_admin() ) {
-			$network_broken = $this->get_undecryptable_secrets( true );
-			$broken         = is_wp_error( $network_broken ) ? $network_broken : array_merge( $broken, $network_broken );
-		}
-
-		// Secrets that cannot be listed cannot be checked, which must not read as all of them decrypting.
-		if ( is_wp_error( $broken ) ) {
-			return $this->get_secrets_api_test_result(
-				'secrets_api_undecryptable',
-				__( 'Secrets could not be checked' ),
-				'critical',
-				sprintf(
-					'<p>%s</p><p>%s</p>',
-					esc_html__( 'The stored secrets could not be listed, so none of them could be checked. Secrets probably cannot be read or written either until this is fixed.' ),
-					esc_html( $broken->get_error_message() )
-				)
-			);
-		}
-
-		if ( empty( $broken ) ) {
-			return $this->get_secrets_api_test_result(
-				'secrets_api_undecryptable',
-				__( 'All secrets can be decrypted' ),
-				'good',
-				sprintf( '<p>%s</p>', esc_html__( 'Every stored secret decrypted successfully.' ) )
-			);
-		}
-
-		$items = '';
-
-		foreach ( $broken as $entry ) {
-			$items .= sprintf(
-				'<li>%s (%s)</li>',
-				esc_html( $entry['name'] ),
-				sprintf(
-					/* translators: %s: A secret's last known fingerprint. */
-					esc_html__( 'fingerprint: %s' ),
-					esc_html( $entry['fingerprint'] )
-				)
-			);
-		}
-
-		return $this->get_secrets_api_test_result(
-			'secrets_api_undecryptable',
-			__( 'Some secrets cannot be decrypted' ),
-			'critical',
-			sprintf(
-				'<p>%s</p><ul>%s</ul><p>%s</p>',
-				esc_html__( 'The following secrets exist but could not be decrypted with the current key.' ),
-				$items,
-				sprintf(
-					/* translators: %s: WP_SECRETS_KEY */
-					__( 'This can happen after %s was changed or removed, after restoring a database backup without its matching key, or after a failed key rotation. Restoring the previous key makes the secrets readable again. Otherwise, each credential must be entered again.' ),
-					'<code>WP_SECRETS_KEY</code>'
-				)
-			)
-		);
-	}
-
-	/**
-	 * Tests whether any secrets are flagged as needing rotation.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @return array The test result.
-	 *
-	 * @phpstan-return array{label: string, status: 'good'|'recommended'|'critical', badge: array{label: string, color: string}, description: string, actions: string, test: string}
-	 */
-	public function get_test_secrets_api_needs_rotation(): array {
-		$count = $this->count_secrets_needing_rotation( false );
-
-		if ( ! is_wp_error( $count ) && is_multisite() && is_super_admin() ) {
-			$network_count = $this->count_secrets_needing_rotation( true );
-			$count         = is_wp_error( $network_count ) ? $network_count : $count + $network_count;
-		}
-
-		if ( is_wp_error( $count ) ) {
-			return $this->get_secrets_api_test_result(
-				'secrets_api_needs_rotation',
-				__( 'Secrets could not be checked for pending rotation' ),
-				'recommended',
-				sprintf( '<p>%s</p>', esc_html( $count->get_error_message() ) )
-			);
-		}
-
-		if ( 0 === $count ) {
-			return $this->get_secrets_api_test_result(
-				'secrets_api_needs_rotation',
-				__( 'No secrets are pending rotation' ),
-				'good',
-				sprintf( '<p>%s</p>', esc_html__( 'No secret is flagged as needing rotation.' ) )
-			);
-		}
-
-		return $this->get_secrets_api_test_result(
-			'secrets_api_needs_rotation',
-			__( 'Some secrets are pending rotation' ),
-			'recommended',
-			sprintf(
-				'<p>%s</p>',
-				esc_html(
-					sprintf(
-						/* translators: %d: Number of secrets flagged for rotation. */
-						_n(
-							'%d secret was imported from an existing option and is flagged for rotation. A credential that sat in a plain option has already been through whatever backups and replication paths that option went through; re-entering it with a new value is recommended.',
-							'%d secrets were imported from existing options and are flagged for rotation. A credential that sat in a plain option has already been through whatever backups and replication paths that option went through; re-entering each with a new value is recommended.',
-							$count
-						),
-						$count
-					)
-				)
-			)
-		);
-	}
-
-	/**
-	 * Builds the result of a Secrets API test.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @param string $test        The test's identifier, as registered in get_tests().
-	 * @param string $label       Short label for the test result.
-	 * @param string $status      One of 'good', 'recommended', 'critical'.
-	 * @param string $description HTML description, normally one or more <p> elements.
-	 * @return array The test result.
-	 *
-	 * @phpstan-param 'good'|'recommended'|'critical' $status
-	 * @phpstan-return array{label: string, status: 'good'|'recommended'|'critical', badge: array{label: string, color: string}, description: string, actions: string, test: string}
-	 */
-	private function get_secrets_api_test_result( string $test, string $label, string $status, string $description ): array {
-		return array(
-			'label'       => $label,
-			'status'      => $status,
-			'badge'       => array(
-				'label' => __( 'Security' ),
-				'color' => 'blue',
-			),
-			'description' => $description,
-			'actions'     => '',
-			'test'        => $test,
-		);
-	}
-
-	/**
-	 * Determines whether the active secrets provider protects secrets with the keyring.
-	 *
-	 * A secrets.php drop-in can replace the whole provider, which then protects secrets
-	 * with its own keys. The default keyring, and WP_SECRETS_KEY, are not used at all.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @param WP_Secrets_Provider $provider The active provider.
-	 * @return bool
-	 */
-	private function secrets_api_uses_keyring( WP_Secrets_Provider $provider ): bool {
-		return $provider instanceof WP_Secrets_Libsodium_Provider || $provider instanceof WP_Secrets_Broken_Provider;
-	}
-
-	/**
-	 * Finds the stored secrets that fail to decrypt, for one scope.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @param bool $network Whether to check network-scope secrets.
-	 * @return array|WP_Error List of array( 'name' => ..., 'fingerprint' => ... ),
-	 *                        or WP_Error when the secrets cannot be listed.
-	 *
-	 * @phpstan-return list<array{name: string, fingerprint: string}>|WP_Error
-	 */
-	private function get_undecryptable_secrets( bool $network ) {
-		$entries = $network ? wp_list_network_secrets() : wp_list_secrets();
-
-		if ( is_wp_error( $entries ) ) {
-			return $entries;
-		}
-
-		$broken = array();
-
-		foreach ( $entries as $entry ) {
-			$secret = $network ? wp_get_network_secret( $entry['name'] ) : wp_get_secret( $entry['name'] );
-
-			if ( is_wp_error( $secret ) ) {
-				$broken[] = array(
-					'name'        => $entry['name'],
-					'fingerprint' => $entry['fingerprint'],
-				);
-			}
-		}
-
-		return $broken;
-	}
-
-	/**
-	 * Counts the stored secrets flagged as needing rotation, for one scope.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @param bool $network Whether to check network-scope secrets.
-	 * @return int|WP_Error The number of secrets, or WP_Error when the secrets cannot be listed.
-	 *
-	 * @phpstan-return int<0, max>|WP_Error
-	 */
-	private function count_secrets_needing_rotation( bool $network ) {
-		$entries = $network ? wp_list_network_secrets() : wp_list_secrets();
-
-		if ( is_wp_error( $entries ) ) {
-			return $entries;
-		}
-
-		$count = 0;
-
-		foreach ( $entries as $entry ) {
-			if ( ! empty( $entry['needs_rotation'] ) ) {
-				++$count;
-			}
-		}
-
-		return $count;
-	}
-
-	/**
 	 * Returns a set of tests that belong to the site status page.
 	 *
 	 * Each site status test is defined here, they may be `direct` tests, that run on page load, or `async` tests
@@ -3248,6 +2924,22 @@ class WP_Site_Health {
 	 * @since 5.6.0 Added support for `has_rest` and `permissions`.
 	 *
 	 * @return array The list of tests to run.
+	 *
+	 * @phpstan-return array{
+	 *     direct: array<string, array{
+	 *         label: string,
+	 *         test: callable|string,
+	 *         skip_cron?: bool,
+	 *     }>,
+	 *     async: array<string, array{
+	 *         label: string,
+	 *         test: string,
+	 *         has_rest?: bool,
+	 *         skip_cron?: bool,
+	 *         async_direct_test?: callable,
+	 *         headers?: array<string, string>,
+	 *     }>,
+	 * }
 	 */
 	public static function get_tests() {
 		$tests = array(
@@ -3336,18 +3028,6 @@ class WP_Site_Health {
 				'opcode_cache'                 => array(
 					'label' => __( 'Opcode cache' ),
 					'test'  => 'opcode_cache',
-				),
-				'secrets_api_key_source'       => array(
-					'label' => __( 'Secrets API key source' ),
-					'test'  => 'secrets_api_key_source',
-				),
-				'secrets_api_undecryptable'    => array(
-					'label' => __( 'Secrets API: undecryptable secrets' ),
-					'test'  => 'secrets_api_undecryptable',
-				),
-				'secrets_api_needs_rotation'   => array(
-					'label' => __( 'Secrets API: credentials pending rotation' ),
-					'test'  => 'secrets_api_needs_rotation',
 				),
 			),
 			'async'  => array(
@@ -3762,6 +3442,8 @@ class WP_Site_Health {
 	 * Runs the scheduled event to check and update the latest site health status for the website.
 	 *
 	 * @since 5.4.0
+	 * @since 7.3.0 Compact verified test results are saved with the counts in the same
+	 *              transient via WP_Site_Health::update_site_status_detail().
 	 */
 	public function wp_cron_scheduled_check() {
 		// Bootstrap wp-admin, as WP_Cron doesn't do this for us.
@@ -3769,13 +3451,8 @@ class WP_Site_Health {
 
 		$tests = WP_Site_Health::get_tests();
 
-		$results = array();
-
-		$site_status = array(
-			'good'        => 0,
-			'recommended' => 0,
-			'critical'    => 0,
-		);
+		$results           = array();
+		$unavailable_tests = array();
 
 		// Don't run https test on development environments.
 		if ( $this->is_development_environment() ) {
@@ -3804,7 +3481,7 @@ class WP_Site_Health {
 			}
 		}
 
-		foreach ( $tests['async'] as $test ) {
+		foreach ( $tests['async'] as $test_name => $test ) {
 			if ( ! empty( $test['skip_cron'] ) ) {
 				continue;
 			}
@@ -3816,57 +3493,368 @@ class WP_Site_Health {
 				continue;
 			}
 
-			if ( is_string( $test['test'] ) ) {
-				// Check if this test has a REST API endpoint.
-				if ( isset( $test['has_rest'] ) && $test['has_rest'] ) {
-					$result_fetch = wp_remote_get(
-						$test['test'],
-						array(
-							'body' => array(
-								'_wpnonce' => wp_create_nonce( 'wp_rest' ),
-							),
-						)
-					);
-				} else {
-					$result_fetch = wp_remote_post(
-						admin_url( 'admin-ajax.php' ),
-						array(
-							'body' => array(
-								'action'   => $test['test'],
-								'_wpnonce' => wp_create_nonce( 'health-check-site-status' ),
-							),
-						)
-					);
-				}
+			// Check if this test has a REST API endpoint.
+			if ( isset( $test['has_rest'] ) && $test['has_rest'] ) {
+				$result_fetch = wp_remote_get(
+					$test['test'],
+					array(
+						'body' => array(
+							'_wpnonce' => wp_create_nonce( 'wp_rest' ),
+						),
+					)
+				);
+			} else {
+				$result_fetch = wp_remote_post(
+					admin_url( 'admin-ajax.php' ),
+					array(
+						'body' => array(
+							'action'   => $test['test'],
+							'_wpnonce' => wp_create_nonce( 'health-check-site-status' ),
+						),
+					)
+				);
+			}
 
-				if ( ! is_wp_error( $result_fetch ) && 200 === wp_remote_retrieve_response_code( $result_fetch ) ) {
-					$result = json_decode( wp_remote_retrieve_body( $result_fetch ), true );
-				} else {
-					$result = false;
-				}
+			if ( ! is_wp_error( $result_fetch ) && 200 === wp_remote_retrieve_response_code( $result_fetch ) ) {
+				$result = json_decode( wp_remote_retrieve_body( $result_fetch ), true );
+			} else {
+				$result = false;
+			}
 
-				if ( is_array( $result ) ) {
-					$results[] = $result;
-				} else {
-					$results[] = array(
-						'status' => 'recommended',
-						'label'  => __( 'A test is unavailable' ),
-					);
-				}
+			if ( is_array( $result ) ) {
+				$results[] = $result;
+			} else {
+				// Include the test identifier so the unavailable result is counted consistently.
+				$unavailable_tests[ $test_name ] = true;
+				$results[]                       = array(
+					'test'   => $test_name,
+					'status' => 'recommended',
+					'label'  => __( 'A test is unavailable' ),
+				);
 			}
 		}
+
+		$counts           = self::normalize_status_counts( array() );
+		$results_to_store = array();
+		foreach ( $results as $result ) {
+			// Filters may return unexpected values, so require the fields used by counts and details.
+			if ( ! is_array( $result ) ) {
+				continue;
+			}
+
+			$test   = $result['test'] ?? null;
+			$status = $result['status'] ?? null;
+			if (
+				! is_string( $test )
+				|| '' === sanitize_text_field( $test )
+				|| ! in_array( $status, self::VALID_STATUS_VALUES, true )
+			) {
+				continue;
+			}
+
+			++$counts[ $status ];
+			if ( ! isset( $unavailable_tests[ $test ] ) ) {
+				$results_to_store[ $test ] = array( 'status' => $status );
+			}
+		}
+
+		/*
+		 * An unavailable test affects this run's counts but must not replace a
+		 * previously verified result, so only verified results are merged into details.
+		 */
+		self::update_site_status_detail( $results_to_store, $counts );
+	}
+
+	/**
+	 * Calculates Site Health status counts from unexpired cached results.
+	 *
+	 * Stored aggregate counts are only used for caches without valid detailed results,
+	 * including legacy counts-only values. An empty or fully expired set of valid
+	 * detailed results returns zero counts instead of falling back to stored counts.
+	 * The fallback preserves compatibility; it does not imply that stored counts
+	 * are newer or more accurate than the detailed results.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array Aggregate counts. Each value is `0` when no result has been cached.
+	 * @phpstan-return Test_Status_Counts
+	 */
+	public static function get_site_status_counts(): array {
+		$counts = self::read_site_status_cache();
+		$detail = self::normalize_site_status_detail( $counts );
+		if ( $detail['timestamp'] > 0 ) {
+			return self::count_site_status_results( $detail['results'] );
+		}
+
+		if ( is_wp_error( rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA ) ) ) {
+			$counts = array();
+		}
+
+		return self::normalize_status_counts( $counts );
+	}
+
+	/**
+	 * Caches the aggregate Site Health status counts.
+	 *
+	 * Preserves unexpired verified results and their collection timestamps.
+	 * These stored counts are retained for backward compatibility; readers derive
+	 * counts from valid detailed results when available.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed[] $counts Aggregate counts.
+	 * @return true|WP_Error True when the counts were saved, or WP_Error on failure.
+	 */
+	public static function set_site_status_counts( array $counts ) {
+		$validity = rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA );
+		if ( is_wp_error( $validity ) ) {
+			return $validity;
+		}
+
+		return self::save_site_status_cache(
+			array_merge( self::normalize_status_counts( $counts ), self::normalize_site_status_detail( self::read_site_status_cache() ) )
+		);
+	}
+
+	/**
+	 * Returns the cached detailed Site Health test results.
+	 *
+	 * The `counts` are derived from the cached `results`, so the two are always
+	 * internally consistent. WP_Site_Health::get_site_status_counts() uses the same
+	 * calculation when valid detailed results are available, falling back to stored
+	 * counts only for caches without valid details, including legacy counts-only values.
+	 * Results older than a month are excluded even when no writer has refreshed
+	 * the autoloaded transient.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array The cached results as a map keyed by test name, aggregate counts derived
+	 *               from those same results, and the time of the most recent update. `results`
+	 *               is empty and all counts are `0` when no unexpired results remain. The
+	 *               timestamp records the last detail update, or `0` if none is available.
+	 * @phpstan-return Site_Status_Detail
+	 */
+	public static function get_site_status_detail(): array {
+		$cached = self::normalize_site_status_detail( self::read_site_status_cache() );
+
+		return array(
+			'results'   => $cached['results'],
+			'counts'    => self::count_site_status_results( $cached['results'] ),
+			'timestamp' => $cached['timestamp'],
+		);
+	}
+
+	/**
+	 * Updates the detailed Site Health results cache.
+	 *
+	 * Results are normalized and sanitized, then stored keyed by test name with a
+	 * per-result timestamp. Entries that have not been refreshed within a month are
+	 * dropped, for example when the plugin that registered a test has been deactivated.
+	 * At most 500 results are kept. When there are more, critical results are kept
+	 * first, then recommended, then good, and the newest results within each status.
+	 * Optional latest-run counts are validated and saved in the same write for
+	 * consumers that read the transient directly. When omitted, the stored counts
+	 * are preserved. Core readers calculate counts from the retained, unexpired
+	 * results instead, so expiry and the storage limit also affect those counts.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed[]> $results Map of raw Site Health test result arrays,
+	 *                                        keyed by test name.
+	 * @param mixed[]|null          $counts  Optional latest-run counts to save with the results.
+	 * @return true|WP_Error True on success, WP_Error on failure.
+	 */
+	public static function update_site_status_detail( array $results, ?array $counts = null ) {
+		if ( null !== $counts ) {
+			$validity = rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA );
+			if ( is_wp_error( $validity ) ) {
+				return $validity;
+			}
+		}
+
+		$now = time();
+
+		$stored = self::read_site_status_cache();
+		$cached = self::normalize_site_status_detail( $stored );
+		if ( null === $counts ) {
+			$counts = is_wp_error( rest_validate_value_from_schema( $stored, self::STATUS_COUNTS_SCHEMA ) ) ? array() : $stored;
+		}
+
+		foreach ( $results as $test => $result ) {
+			$test = sanitize_text_field( $test );
+			if ( '' === $test ) {
+				return new WP_Error( 'invalid_test', __( 'The Site Health test identifier is invalid.' ) );
+			}
+
+			if ( is_array( $result ) ) {
+				$result['timestamp'] = $now;
+			}
+
+			$validity = rest_validate_value_from_schema( $result, self::STORED_STATUS_SCHEMA['properties']['results']['additionalProperties'] );
+			if ( is_wp_error( $validity ) ) {
+				return $validity;
+			}
+			/** @var Stored_Test_Result $result */
+
+			$cached['results'][ $test ] = $result;
+		}
+
+		/*
+		 * Keep the autoloaded transient small. When over the limit, drop the least useful
+		 * results first: good before recommended before critical, and older before newer.
+		 * The original order breaks ties, so the outcome does not depend on the sort algorithm.
+		 */
+		if ( count( $cached['results'] ) > self::MAX_STORED_RESULTS ) {
+			$unsorted = $cached['results'];
+			$priority = array_flip( array( 'critical', 'recommended', 'good' ) );
+			$position = array_flip( array_keys( $unsorted ) );
+			uksort(
+				$cached['results'],
+				static function ( $a, $b ) use ( $unsorted, $priority, $position ) {
+					$status_order = $priority[ $unsorted[ $a ]['status'] ] <=> $priority[ $unsorted[ $b ]['status'] ];
+					if ( 0 !== $status_order ) {
+						return $status_order;
+					}
+
+					$newest_first = $unsorted[ $b ]['timestamp'] <=> $unsorted[ $a ]['timestamp'];
+					if ( 0 !== $newest_first ) {
+						return $newest_first;
+					}
+
+					return $position[ $a ] <=> $position[ $b ];
+				}
+			);
+			$cached['results'] = array_slice( $cached['results'], 0, self::MAX_STORED_RESULTS, true );
+		}
+
+		return self::save_site_status_cache(
+			array_merge(
+				self::normalize_status_counts( $counts ),
+				array(
+					'results'   => $cached['results'],
+					'timestamp' => $now,
+				)
+			)
+		);
+	}
+
+	/**
+	 * Saves the counts and compact results together in the autoloaded transient.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $status Combined counts and detailed results.
+	 * @return true|WP_Error True on success, WP_Error on failure.
+	 */
+	private static function save_site_status_cache( array $status ) {
+		$stored_value = wp_json_encode( $status );
+
+		// An unchanged option also returns false, so only read back after a failed write.
+		if ( ! set_transient( self::STATUS_RESULT_TRANSIENT, $stored_value ) &&
+			get_transient( self::STATUS_RESULT_TRANSIENT ) !== $stored_value
+		) {
+			return new WP_Error( 'set_transient_error', __( 'The Site Health status could not be saved.' ) );
+		}
+		return true;
+	}
+
+	/**
+	 * Reads and decodes the shared Site Health cache.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return mixed[] The decoded cache, or an empty array when unavailable.
+	 */
+	private static function read_site_status_cache(): array {
+		$cached = get_transient( self::STATUS_RESULT_TRANSIENT );
+		if ( is_string( $cached ) ) {
+			$cached = json_decode( $cached, true );
+		}
+
+		return is_array( $cached ) ? $cached : array();
+	}
+
+	/**
+	 * Validates detailed results and excludes expired entries from a cache snapshot.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed[] $cached The decoded cache.
+	 * @return array The unexpired results and the last detail-update timestamp.
+	 * @phpstan-return Stored_Test_Results
+	 */
+	private static function normalize_site_status_detail( array $cached ): array {
+		// The schema validation accepts an empty string as an empty object, so check the type too.
+		if (
+			is_wp_error( rest_validate_value_from_schema( $cached, self::STORED_STATUS_SCHEMA ) )
+			|| ! is_array( $cached['results'] )
+		) {
+			$cached = array(
+				'results'   => array(),
+				'timestamp' => 0,
+			);
+		}
+
+		/** @var Stored_Test_Results $cached */
+		$expires_before = time() - MONTH_IN_SECONDS;
+		foreach ( $cached['results'] as $test => $result ) {
+			if ( $result['timestamp'] < $expires_before ) {
+				unset( $cached['results'][ $test ] );
+			}
+		}
+
+		return array(
+			'results'   => $cached['results'],
+			'timestamp' => $cached['timestamp'],
+		);
+	}
+
+	/**
+	 * Normalizes a set of aggregate status counts to integers.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed[] $counts Raw counts that may be missing keys or hold non-integer values.
+	 * @return array The good, recommended, and critical counts.
+	 * @phpstan-return Test_Status_Counts
+	 */
+	private static function normalize_status_counts( array $counts ): array {
+		return array(
+			'good'        => max( 0, (int) ( $counts['good'] ?? 0 ) ),
+			'recommended' => max( 0, (int) ( $counts['recommended'] ?? 0 ) ),
+			'critical'    => max( 0, (int) ( $counts['critical'] ?? 0 ) ),
+		);
+	}
+
+	/**
+	 * Counts a set of Site Health results by status.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<array-key, array{ status: string, ... }> $results Result arrays, each with a status.
+	 * @return array Aggregate counts, one bucket per status. A status other than `recommended` or `critical` counts as `good`.
+	 * @phpstan-return Test_Status_Counts
+	 */
+	private static function count_site_status_results( array $results ): array {
+		$counts = array(
+			'good'        => 0,
+			'recommended' => 0,
+			'critical'    => 0,
+		);
 
 		foreach ( $results as $result ) {
-			if ( 'critical' === $result['status'] ) {
-				++$site_status['critical'];
-			} elseif ( 'recommended' === $result['status'] ) {
-				++$site_status['recommended'];
+			$status = $result['status'];
+
+			if ( 'critical' === $status ) {
+				++$counts['critical'];
+			} elseif ( 'recommended' === $status ) {
+				++$counts['recommended'];
 			} else {
-				++$site_status['good'];
+				++$counts['good'];
 			}
 		}
 
-		set_transient( 'health-check-site-status-result', wp_json_encode( $site_status ) );
+		return $counts;
 	}
 
 	/**

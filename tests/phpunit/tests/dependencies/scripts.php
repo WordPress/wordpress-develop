@@ -76,7 +76,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 	 * The expected string should contain a single SCRIPT tag with an ID attribute. This ID will
 	 * be used to locate the corresponding SCRIPT tag within the provided HTML.
 	 *
-	 * The provided HTML will be traversed to locate the SCRIPT tag with the matcing ID.
+	 * The provided HTML will be traversed to locate the SCRIPT tag with the matching ID.
 	 *
 	 * These two tags will be compared for semantic equality of their HTML.
 	 *
