@@ -2791,6 +2791,8 @@ function wp_update_user( $userdata ) {
 	// Escape data pulled from DB.
 	$user = add_magic_quotes( $user );
 
+	$old_user_email = $user_obj->user_email;
+
 	if ( ! empty( $userdata['user_pass'] ) && $userdata['user_pass'] !== $user_obj->user_pass ) {
 		// If password is changing, hash it now.
 		$plaintext_pass        = $userdata['user_pass'];
@@ -2813,7 +2815,7 @@ function wp_update_user( $userdata ) {
 		$send_password_change_email = apply_filters( 'send_password_change_email', true, $user, $userdata );
 	}
 
-	if ( isset( $userdata['user_email'] ) && $user['user_email'] !== $userdata['user_email'] ) {
+	if ( isset( $userdata['user_email'] ) && wp_unslash( $userdata['user_email'] ) !== $old_user_email ) {
 		/**
 		 * Filters whether to send the email change email.
 		 *
@@ -2863,7 +2865,7 @@ All at ###SITENAME###
 		);
 
 		$pass_change_email = array(
-			'to'      => $user['user_email'],
+			'to'      => $old_user_email,
 			/* translators: Password change notification email subject. %s: Site title. */
 			'subject' => __( '[%s] Password Changed' ),
 			'message' => $pass_change_text,
@@ -2896,7 +2898,7 @@ All at ###SITENAME###
 
 		$pass_change_email['message'] = str_replace( '###USERNAME###', $user['user_login'], $pass_change_email['message'] );
 		$pass_change_email['message'] = str_replace( '###ADMIN_EMAIL###', get_option( 'admin_email' ), $pass_change_email['message'] );
-		$pass_change_email['message'] = str_replace( '###EMAIL###', $user['user_email'], $pass_change_email['message'] );
+		$pass_change_email['message'] = str_replace( '###EMAIL###', $old_user_email, $pass_change_email['message'] );
 		$pass_change_email['message'] = str_replace( '###SITENAME###', $blog_name, $pass_change_email['message'] );
 		$pass_change_email['message'] = str_replace( '###SITEURL###', home_url(), $pass_change_email['message'] );
 
@@ -2921,7 +2923,7 @@ All at ###SITENAME###
 		);
 
 		$email_change_email = array(
-			'to'      => $user['user_email'],
+			'to'      => $old_user_email,
 			/* translators: Email change notification email subject. %s: Site title. */
 			'subject' => __( '[%s] Email Changed' ),
 			'message' => $email_change_text,
@@ -2955,8 +2957,8 @@ All at ###SITENAME###
 
 		$email_change_email['message'] = str_replace( '###USERNAME###', $user['user_login'], $email_change_email['message'] );
 		$email_change_email['message'] = str_replace( '###ADMIN_EMAIL###', get_option( 'admin_email' ), $email_change_email['message'] );
-		$email_change_email['message'] = str_replace( '###NEW_EMAIL###', $userdata['user_email'], $email_change_email['message'] );
-		$email_change_email['message'] = str_replace( '###EMAIL###', $user['user_email'], $email_change_email['message'] );
+		$email_change_email['message'] = str_replace( '###NEW_EMAIL###', wp_unslash( $userdata['user_email'] ), $email_change_email['message'] );
+		$email_change_email['message'] = str_replace( '###EMAIL###', $old_user_email, $email_change_email['message'] );
 		$email_change_email['message'] = str_replace( '###SITENAME###', $blog_name, $email_change_email['message'] );
 		$email_change_email['message'] = str_replace( '###SITEURL###', home_url(), $email_change_email['message'] );
 
