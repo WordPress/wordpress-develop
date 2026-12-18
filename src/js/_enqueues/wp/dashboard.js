@@ -847,13 +847,16 @@ window.communityEventsData.l10n = window.communityEventsData.l10n || {
 window.communityEventsData.l10n = window.wp.deprecateL10nObject( 'communityEventsData.l10n', window.communityEventsData.l10n, '5.6.0' );
 
 /**
- * Hides posts from the On This Day widget, with an undo.
+ * Hides posts from the On This Day widget, with an undo, and asks for
+ * confirmation before restoring the day's hidden posts.
  *
  * @since 7.3.0
  */
 jQuery( function( $ ) {
 	var $widget = $( '#dashboard_on_this_day' ),
-		__ = wp.i18n.__;
+		__ = wp.i18n.__,
+		_n = wp.i18n._n,
+		sprintf = wp.i18n.sprintf;
 
 	/*
 	 * The widget's content may be loaded over Ajax after the page loads, so
@@ -876,6 +879,24 @@ jQuery( function( $ ) {
 			_ajax_nonce: $widget.find( '.on-this-day' ).data( 'nonce' )
 		} );
 	}
+
+	$widget.on( 'click', '.on-this-day-restore a', function( event ) {
+		var count = parseInt( $( this ).data( 'count' ), 10 ) || 0;
+
+		var message = sprintf(
+			/* translators: %d: Number of hidden posts. */
+			_n(
+				'Restore %d hidden post from this day?',
+				'Restore %d hidden posts from this day?',
+				count
+			),
+			count
+		);
+
+		if ( ! window.confirm( message ) ) {
+			event.preventDefault();
+		}
+	} );
 
 	$widget.on( 'click', '.on-this-day-hide', function() {
 		var $button = $( this ),

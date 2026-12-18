@@ -449,30 +449,6 @@ function wp_dashboard_on_this_day_get_hidden_posts_today() {
 }
 
 /**
- * Determines whether the current user has hidden any of today's posts.
- *
- * @since 7.3.0
- *
- * @return bool Whether any post from this day, by anyone, is hidden.
- */
-function wp_dashboard_on_this_day_has_hidden_posts_today() {
-	$hidden = wp_dashboard_on_this_day_get_hidden_posts();
-
-	if ( ! $hidden ) {
-		return false;
-	}
-
-	$args                   = wp_dashboard_on_this_day_get_query_args( 'all' );
-	$args['post__in']       = $hidden;
-	$args['posts_per_page'] = 1;
-	$args['fields']         = 'ids';
-
-	$query = new WP_Query( $args );
-
-	return ! empty( $query->posts );
-}
-
-/**
  * Determines whether the widget has anything to show today.
  *
  * The widget is expanded by default when anyone published on this day in
@@ -632,12 +608,16 @@ function wp_dashboard_on_this_day( $data_object = '', $box = array() ) {
 		wp_dashboard_on_this_day_render_empty_state( $scope );
 	}
 
-	if ( wp_dashboard_on_this_day_has_hidden_posts_today() ) {
+	$hidden_today = count( wp_dashboard_on_this_day_get_hidden_posts_today() );
+
+	if ( $hidden_today ) {
 		$restore_url = wp_nonce_url( add_query_arg( 'on_this_day_restore', '1', admin_url( 'index.php' ) ), 'dashboard-on-this-day-restore' );
 
+		// The count is used by dashboard.js to ask for confirmation.
 		printf(
-			'<p class="on-this-day-restore"><a href="%1$s">%2$s</a></p>',
+			'<p class="on-this-day-restore"><a href="%1$s" data-count="%2$d">%3$s</a></p>',
 			esc_url( $restore_url ),
+			$hidden_today,
 			esc_html__( 'Restore hidden posts' )
 		);
 	}

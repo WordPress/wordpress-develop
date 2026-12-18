@@ -207,6 +207,17 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_dashboard_on_this_day
 	 */
+	public function test_restore_link_carries_the_number_of_posts_hidden_today() {
+		wp_dashboard_on_this_day_hide_post( $this->create_matching_post( self::$user_id, 1 ) );
+		wp_dashboard_on_this_day_hide_post( $this->create_matching_post( self::$user_id, 2 ) );
+		wp_dashboard_on_this_day_hide_post( $this->create_post_on_another_day( self::$user_id ) );
+
+		$this->assertStringContainsString( 'data-count="2"', $this->render() );
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day
+	 */
 	public function test_restore_link_is_not_shown_for_posts_hidden_on_other_days() {
 		$this->create_matching_post( self::$user_id );
 		wp_dashboard_on_this_day_hide_post( $this->create_post_on_another_day( self::$user_id ) );
