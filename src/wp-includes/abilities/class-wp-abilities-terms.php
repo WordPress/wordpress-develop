@@ -913,10 +913,11 @@ final class WP_Abilities_Terms {
 	 * A save error of the sent `data`, such as an empty name or a slug that another term has,
 	 * is returned as the invalid attribute error with the message of the save error. Any other
 	 * error keeps its code and message. For an existing term or a database error, its data
-	 * only says what the caller needs: the status, and for an existing term its ID and the
-	 * `data[name]` param, as the name is what matched. Nothing else of a database error is
-	 * passed on. Any other error, such as one a filter returns, is the save error itself
-	 * with the status added, so its own data is kept.
+	 * only says what the caller needs: the status, and for an existing term the `data[name]`
+	 * param, as the name is in use, and the ID of the term that matched. In a hierarchical
+	 * taxonomy, that can be a sibling whose slug matched the sent `slug`, under another name.
+	 * Nothing else of a database error is passed on. Any other error, such as one a filter
+	 * returns, is the save error itself with the status added, so its own data is kept.
 	 *
 	 * @since 7.3.0
 	 *
