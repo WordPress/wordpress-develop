@@ -139,6 +139,46 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 	}
 
 	/**
+	 * The cutoff is GMT, so a time in the site's DST gap must not shift.
+	 *
+	 * @ticket 65537
+	 */
+	public function test_cutoff_is_not_shifted_by_site_timezone(): void {
+		update_option( 'timezone_string', 'America/New_York' );
+
+		$older = $this->make_comment( 'trash', 'comment', '2027-03-14 02:29:59' );
+		$this->make_comment( 'trash', 'comment', '2027-03-14 02:30:01' );
+
+		$this->assertSame( array( $older ), wp_get_comment_ids_to_empty( 'trash', '2027-03-14 02:30:00' ) );
+	}
+
+	/**
+	 * @ticket 65537
+	 *
+	 * @dataProvider data_invalid_delete_time
+	 *
+	 * @param string $delete_time Cutoff that is not a MySQL GMT datetime.
+	 */
+	public function test_rejects_malformed_cutoff( string $delete_time ): void {
+		$this->make_comment( 'trash' );
+
+		$this->assertSame( array(), wp_get_comment_ids_to_empty( 'trash', $delete_time ) );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public function data_invalid_delete_time(): array {
+		return array(
+			'relative'      => array( 'tomorrow' ),
+			'date only'     => array( '2099-01-01' ),
+			'no seconds'    => array( '2099-01-01 00:00' ),
+			'trailing text' => array( '2099-01-01 00:00:00 +5 years' ),
+			'newline'       => array( "2099-01-01 00:00:00\n" ),
+		);
+	}
+
+	/**
 	 * @ticket 65537
 	 *
 	 * @dataProvider data_invalid_status

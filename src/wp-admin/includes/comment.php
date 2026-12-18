@@ -451,12 +451,17 @@ function wp_get_comments_list_table_type( $comment_type ) {
  * @access private
  *
  * @param mixed $comment_status Comment status being emptied: 'trash' or 'spam'.
- * @param mixed $delete_time    GMT date the list was generated. Newer comments are kept.
+ * @param mixed $delete_time    GMT date the list was generated, in 'Y-m-d H:i:s' format.
+ *                              Newer comments are kept.
  * @param mixed $comment_type   Optional. Requested comment type. Default empty.
  * @return int[] Comment IDs.
  */
 function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_type = '' ) {
-	if ( ! in_array( $comment_status, array( 'trash', 'spam' ), true ) || ! is_string( $delete_time ) || '' === $delete_time ) {
+	if (
+		! in_array( $comment_status, array( 'trash', 'spam' ), true )
+		|| ! is_string( $delete_time )
+		|| ! preg_match( '/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\z/', $delete_time, $cutoff )
+	) {
 		return array();
 	}
 
@@ -473,7 +478,15 @@ function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_ty
 			'date_query'                => array(
 				array(
 					'column'    => 'comment_date_gmt',
-					'before'    => $delete_time,
+					// Components skip WP_Date_Query's site-timezone parsing of strings.
+					'before'    => array(
+						'year'   => (int) $cutoff[1],
+						'month'  => (int) $cutoff[2],
+						'day'    => (int) $cutoff[3],
+						'hour'   => (int) $cutoff[4],
+						'minute' => (int) $cutoff[5],
+						'second' => (int) $cutoff[6],
+					),
 					'inclusive' => false,
 				),
 			),
