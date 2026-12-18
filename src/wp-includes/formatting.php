@@ -4492,6 +4492,52 @@ function ent2ncr( $text ) {
 }
 
 /**
+ * Encodes plain text for use inside an XML text node.
+ *
+ * Characters that cannot appear literally in an XML text node (&, < and >)
+ * are escaped with numeric character references. Characters that XML 1.0
+ * cannot represent at all (most control characters and the noncharacters
+ * U+FFFE and U+FFFF) are replaced with the Unicode replacement character
+ * U+FFFD. All other characters are passed through unchanged, so the input
+ * is expected to be decoded plain text (see WP_HTML_Decoder::decode_text_node()).
+ *
+ * @since 7.2.0
+ *
+ * @param string $text Plain text to encode.
+ * @return string Text safe to print inside an XML text node.
+ */
+function _wp_encode_plaintext_for_xml_textnode( $text ) {
+	$text = wp_scrub_utf8( $text );
+
+	// Replace characters XML 1.0 cannot represent with U+FFFD.
+	$text = preg_replace( '/[^\x{0009}\x{000A}\x{000D}\x{0020}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', "\u{FFFD}", $text );
+
+	if ( null === $text ) {
+		return '';
+	}
+
+	// Escape &, < and > as numeric character references.
+	return mb_encode_numericentity(
+		$text,
+		array(
+			0x26,
+			0x26,
+			0,
+			0xFFFF,
+			0x3C,
+			0x3C,
+			0,
+			0xFFFF,
+			0x3E,
+			0x3E,
+			0,
+			0xFFFF,
+		),
+		'UTF-8'
+	);
+}
+
+/**
  * Formats text for the editor.
  *
  * Generally the browsers treat everything inside a textarea as text, but
