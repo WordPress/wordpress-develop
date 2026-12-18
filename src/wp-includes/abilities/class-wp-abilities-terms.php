@@ -177,7 +177,7 @@ final class WP_Abilities_Terms {
 				'label'               => __( 'Update Term' ),
 				'description'         => sprintf(
 					/* translators: %s: Comma-separated list of taxonomies. */
-					__( 'Updates the given attributes of a term of one of these taxonomies and returns it: %s. Attributes that are left out keep their stored values. Requires an authenticated user who can edit the term.' ),
+					__( 'Updates the given attributes of a term of one of these taxonomies and returns it: %s. Attributes that are left out keep their stored values. The name may be the same as the name of another term in the taxonomy. Requires an authenticated user who can edit the term.' ),
 					'`' . implode( '`, `', $taxonomies ) . '`'
 				),
 				'category'            => self::CATEGORY,
