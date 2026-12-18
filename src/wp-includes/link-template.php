@@ -2250,11 +2250,6 @@ function get_boundary_post( $in_same_term = false, $excluded_terms = '', $start 
 			);
 		}
 
-		if ( ! empty( $excluded_terms ) ) {
-			$excluded_terms = array_map( 'intval', $excluded_terms );
-			$excluded_terms = array_diff( $excluded_terms, $term_array );
-		}
-
 		/*
 		 * The excluded terms need their own clause: a tax query reads term IDs as
 		 * absolute values, so negative IDs would match the excluded terms instead.
@@ -2262,7 +2257,7 @@ function get_boundary_post( $in_same_term = false, $excluded_terms = '', $start 
 		if ( ! empty( $excluded_terms ) ) {
 			$query_args['tax_query'][] = array(
 				'taxonomy' => $taxonomy,
-				'terms'    => array_values( $excluded_terms ),
+				'terms'    => array_map( 'intval', $excluded_terms ),
 				'operator' => 'NOT IN',
 			);
 		}

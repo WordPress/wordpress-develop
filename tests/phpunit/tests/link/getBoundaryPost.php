@@ -192,7 +192,8 @@ class Tests_Link_GetBoundaryPost extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Ensure that excluded terms are left out of the posts in the same term as the current post.
+	 * Ensure that excluded terms are left out of the posts in the same term as the current post,
+	 * also when the current post is in an excluded term.
 	 *
 	 * @ticket 66664
 	 */
@@ -202,7 +203,7 @@ class Tests_Link_GetBoundaryPost extends WP_UnitTestCase {
 
 		wp_set_post_categories( self::$post_ids['first'], array( $shared, $excluded ) );
 		wp_set_post_categories( self::$post_ids['middle'], array( $shared ) );
-		wp_set_post_categories( self::$post_ids['last'], array( $shared ) );
+		wp_set_post_categories( self::$post_ids['last'], array( $shared, $excluded ) );
 
 		$this->go_to( get_permalink( self::$post_ids['last'] ) );
 		$this->assertTrue( is_single(), 'This test should be running on a single page.' );
