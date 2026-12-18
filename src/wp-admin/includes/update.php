@@ -1383,7 +1383,7 @@ function wp_get_auto_update_message( $type = '' ) {
 		} else {
 			$message = sprintf(
 				/* translators: %s: Time until the next update. */
-				__( 'Automatic update scheduled in %s.' ),
+				__( 'Automatic update check scheduled in %s.' ),
 				$time_to_next_update
 			);
 		}
