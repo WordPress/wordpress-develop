@@ -1917,6 +1917,54 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
+	 * A post that inherits its status from a parent of a post type limited to other abilities
+	 * is readable, since the parent is only referenced.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_inherited_post_is_readable_when_parent_post_type_is_limited_to_other_abilities(): void {
+		$this->register_inherit_post_type();
+		register_post_type(
+			'limited_cpt',
+			array(
+				'public'            => true,
+				'show_in_abilities' => true,
+				'allowed_abilities' => array( 'acme/shop' ),
+			)
+		);
+
+		$parent_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'limited_cpt',
+				'post_status' => 'publish',
+			)
+		);
+		$child_id  = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'inherit_cpt',
+				'post_parent' => $parent_id,
+				'post_status' => 'inherit',
+			)
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where' => array(
+					'type' => 'inherit_cpt',
+					'ids'  => array( $child_id ),
+				),
+			)
+		);
+
+		$this->assertSame( array( $child_id ), wp_list_pluck( $result['items'], 'id' ), 'A post whose parent is limited to other abilities should be readable.' );
+	}
+
+	/**
 	 * A query without IDs or slugs returns only published posts by default.
 	 *
 	 * @ticket 66268
