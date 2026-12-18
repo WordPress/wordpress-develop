@@ -60,7 +60,7 @@ class Tests_HtmlApi_WpHtmlProcessorSemanticRulesHeadingElements extends WP_UnitT
 			'H3' => array( 'H3' ),
 			'H4' => array( 'H4' ),
 			'H5' => array( 'H5' ),
-			'H6' => array( 'H5' ),
+			'H6' => array( 'H6' ),
 		);
 	}
 
