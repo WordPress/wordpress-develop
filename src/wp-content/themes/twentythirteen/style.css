@@ -1025,10 +1025,10 @@ ul.nav-menu .focus > ul,
 	width: 100%;
 }
 
-:where(.sidebar) .hentry > .entry-header,
-:where(.sidebar) .hentry > .entry-content,
-:where(.sidebar) .hentry > .entry-summary,
-:where(.sidebar) .hentry > .entry-meta {
+.sidebar .entry-header,
+.sidebar .entry-content,
+.sidebar .entry-summary,
+.sidebar .entry-meta {
 	max-width: 1040px;
 	padding: 0 376px 0 60px;
 }
@@ -2661,6 +2661,11 @@ footer.entry-meta {
 	max-width: 22%;
 	max-width: -webkit-calc(33% - 4px);
 	max-width:         calc(33% - 4px);
+}
+
+/* Post entry classes in widgets */
+.sidebar .widget :where(.entry-header, .entry-content, .entry-summary, .entry-meta) {
+	padding: 0;
 }
 
 /**
