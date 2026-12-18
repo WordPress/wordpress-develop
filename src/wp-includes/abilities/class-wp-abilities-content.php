@@ -223,7 +223,7 @@ final class WP_Abilities_Content {
 				'label'               => __( 'Create Content' ),
 				'description'         => sprintf(
 					/* translators: %s: Comma-separated list of content types. */
-					__( 'Creates a new content item of one of these types: %s. Requires an authenticated user who can create items of that type. The item is saved as a draft unless another status is given. Publishing it, scheduling it, or making it private requires the capability to publish items of that type. Each call creates a separate item and returns it with its ID, with the default fields or the requested `fields`.' ),
+					__( 'Creates a new content item of one of these types: %s. Requires an authenticated user who can create items of that type. The item is saved as a draft unless another status is given. Publishing it, scheduling it, or making it private requires the capability to publish items of that type. Each call creates a separate item. Returns the item ID and the default or requested `fields`. If the current user cannot read the saved item, only its ID is returned.' ),
 					$type_list
 				),
 				'category'            => self::CATEGORY,
@@ -252,7 +252,7 @@ final class WP_Abilities_Content {
 				'label'               => __( 'Update Content' ),
 				'description'         => sprintf(
 					/* translators: %s: Comma-separated list of content types. */
-					__( 'Updates an existing content item of one of these types: %s. Requires an authenticated user who can edit the item. Only the attributes in `data` change, and the attributes that are left out keep their stored values. Publishing the item, scheduling it, or making it private requires the capability to publish items of that type. Returns the item with the default fields or the requested `fields`.' ),
+					__( 'Updates an existing content item of one of these types: %s. Requires an authenticated user who can edit the item. Specify the attributes to change in `data`. Explicitly changing `status` to `publish`, `future`, or `private` requires the capability to publish items of that type. Changing `date` alone can publish a scheduled item or schedule a published item without that capability. Returns the item ID and the default or requested `fields`. If the current user cannot read the saved item, only its ID is returned.' ),
 					$type_list
 				),
 				'category'            => self::CATEGORY,
@@ -2091,7 +2091,7 @@ final class WP_Abilities_Content {
 			'status'  => array(
 				'type'        => 'string',
 				'enum'        => $statuses,
-				'description' => __( 'The status. A status that makes the item visible, such as publish, future, or private, requires the capability to publish items of the type. A published item with a future date is scheduled, and a scheduled item with a past date is published. To move an item to the Trash, use `core/content-delete`.' ),
+				'description' => __( 'The status. Explicitly setting a new status that makes the item visible, such as `publish`, `future`, or `private`, requires the capability to publish items of that type. A published item with a future date is scheduled, and a scheduled item with a past date is published. To move an item to the Trash, use `core/content-delete`.' ),
 			),
 			'slug'    => array(
 				'type'        => 'string',
@@ -2173,7 +2173,7 @@ final class WP_Abilities_Content {
 			$this->get_post_properties(),
 			self::DEFAULT_FIELDS,
 			/* translators: %s: Comma-separated list of field paths. */
-			__( 'Limit the returned item to these fields. A field such as `title` returns all of its sub-fields the current user can see, while a path such as `title.rendered` returns only that sub-field. The `id` is always included. If omitted or empty, the default fields are returned: %s. Fields that do not apply to the item, such as `parent` for a type that is not hierarchical, are left out.' )
+			__( 'Limit the returned item to these fields. A field such as `title` returns all of its sub-fields the current user can see, while a path such as `title.rendered` returns only that sub-field. The `id` is always included and is the only field returned if the current user cannot read the saved item. If `fields` is omitted or empty, the default fields are returned: %s. Fields that do not apply to the item, such as `parent` for a type that is not hierarchical, are left out.' )
 		);
 	}
 
@@ -2234,7 +2234,7 @@ final class WP_Abilities_Content {
 					'additionalProperties' => false,
 					'minProperties'        => 1,
 					'properties'           => $this->get_content_write_properties( $statuses ),
-					'description'          => __( 'The attributes to change. Attributes that are left out keep their stored values.' ),
+					'description'          => __( 'Specify only the attributes to change. Even if `status` is omitted, changing `date` can publish a scheduled item or schedule a published item.' ),
 				),
 				'fields' => $this->get_content_write_fields_schema(),
 			),
