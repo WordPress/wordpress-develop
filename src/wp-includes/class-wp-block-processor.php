@@ -269,8 +269,8 @@
  */
 class WP_Block_Processor {
 	/**
-	 * Indicates if the last operation failed, otherwise
-	 * will be `null` for success.
+	 * Indicates the last recorded failure or structural problem, if any,
+	 * otherwise `null`. Persists until superseded by another recorded error.
 	 *
 	 * @since 6.9.0
 	 *
@@ -738,7 +738,10 @@ class WP_Block_Processor {
 	 * @return bool Whether a token was matched or the end of the document was reached without finding any.
 	 */
 	public function next_token(): bool {
-		if ( $this->last_error || self::COMPLETE === $this->state || self::INCOMPLETE_INPUT === $this->state ) {
+		// Only an incomplete-input stop is fatal; other recorded errors (such as an
+		// unexpected closer) do not halt the walk and remain recorded until a later
+		// error supersedes them.
+		if ( self::INCOMPLETE_INPUT === $this->last_error || self::COMPLETE === $this->state || self::INCOMPLETE_INPUT === $this->state ) {
 			return false;
 		}
 
@@ -778,8 +781,7 @@ class WP_Block_Processor {
 					break;
 
 				case 'pop':
-					array_pop( $this->open_blocks_at );
-					array_pop( $this->open_blocks_length );
+					$this->pop_open_block_for_closer();
 					break;
 			}
 
@@ -1160,8 +1162,7 @@ class WP_Block_Processor {
 				break;
 
 			case 'pop':
-				array_pop( $this->open_blocks_at );
-				array_pop( $this->open_blocks_length );
+				$this->pop_open_block_for_closer();
 				break;
 		}
 
@@ -1552,16 +1553,69 @@ class WP_Block_Processor {
 	}
 
 	/**
-	 * Indicates if the last attempt to parse a block comment delimiter
-	 * failed, if set, otherwise `null` if the last attempt succeeded.
+	 * Indicates whether scanning has recorded a parsing failure or a structural
+	 * problem, if set, otherwise `null` if no such problem has been recorded.
+	 *
+	 * An {@see self::INCOMPLETE_INPUT} error is fatal: scanning stops. An
+	 * {@see self::UNEXPECTED_CLOSER} error is non-fatal: scanning may continue
+	 * past the closer, and the error persists in this return value until it is
+	 * superseded by another error — it is not cleared merely by advancing past
+	 * the closer token, and it remains visible across subsequent valid tokens
+	 * and after the walk ends. Ordinary end-of-input, including inside an
+	 * unclosed block, records no error and leaves this `null`; only input
+	 * ending in a truncated delimiter prefix sets {@see self::INCOMPLETE_INPUT}.
+	 * Use {@see self::get_delimiter_type()} and {@see self::get_depth()} to
+	 * distinguish a properly closed block from one left open at end-of-input.
 	 *
 	 * @since 6.9.0
 	 *
-	 * @return string|null Error from last attempt at parsing next block delimiter,
-	 *                     or `null` if last attempt succeeded.
+	 * @return string|null Last recorded parsing failure or structural problem,
+	 *                     persisting until superseded by another error, or
+	 *                     `null` if no such problem has been recorded.
 	 */
 	public function get_last_error(): ?string {
 		return $this->last_error;
+	}
+
+	/**
+	 * Pops the innermost open block for a closing delimiter, recording an error when
+	 * the closer does not correspond to that block.
+	 *
+	 * A closer matched while no block is open, or whose block type differs from the
+	 * innermost open block it pops, records {@see self::UNEXPECTED_CLOSER} as the
+	 * last error, where it persists until superseded by another error. The pop itself
+	 * still happens when a block is open (in the empty-stack case there is nothing to
+	 * pop), matching the stack behaviour callers already observe, and the error is
+	 * non-fatal, so scanning may continue past the closer. Deciding what to do with
+	 * such a closer — emit it as freeform content, drop it, or repair the structure —
+	 * remains the caller's policy.
+	 *
+	 * @since 7.3.0
+	 */
+	private function pop_open_block_for_closer(): void {
+		$top = count( $this->open_blocks_at ) - 1;
+
+		if ( $top < 0 ) {
+			$this->last_error = self::UNEXPECTED_CLOSER;
+			return;
+		}
+
+		$closer_length = $this->name_at + $this->name_length - $this->namespace_at;
+		$matches_top   = self::are_equal_block_types(
+			$this->source_text,
+			$this->namespace_at,
+			$closer_length,
+			$this->source_text,
+			$this->open_blocks_at[ $top ],
+			$this->open_blocks_length[ $top ]
+		);
+
+		if ( ! $matches_top ) {
+			$this->last_error = self::UNEXPECTED_CLOSER;
+		}
+
+		array_pop( $this->open_blocks_at );
+		array_pop( $this->open_blocks_length );
 	}
 
 	/**
@@ -2180,6 +2234,19 @@ class WP_Block_Processor {
 	 * @since 6.9.0
 	 */
 	const INCOMPLETE_INPUT = 'incomplete-input';
+
+	/**
+	 * Indicates that a closing delimiter did not correspond to the innermost open
+	 * block (or that no block was open). This error is non-fatal: scanning may
+	 * continue past the closer, and the error persists in
+	 * {@see self::get_last_error()} until it is superseded by another error.
+	 *
+	 * @see self::get_last_error()
+	 * @see self::pop_open_block_for_closer()
+	 *
+	 * @since 7.3.0
+	 */
+	const UNEXPECTED_CLOSER = 'unexpected-closer';
 
 	/**
 	 * Indicates that the processor has finished parsing and has nothing left to scan.
