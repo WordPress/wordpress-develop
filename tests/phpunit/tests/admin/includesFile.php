@@ -139,6 +139,64 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensure that the downloaded file keeps the extension of an allowed file name from the
+	 * Content-Disposition header, whatever the Content-Type header says.
+	 *
+	 * @ticket 60788
+	 * @dataProvider data_download_url_should_keep_extension_from_content_disposition_header
+	 *
+	 * @covers ::download_url
+	 *
+	 * @param string $header_name  File name in the Content-Disposition header.
+	 * @param string $content_type Content-Type header.
+	 * @param string $expected     Expected extension of the downloaded file.
+	 */
+	public function test_download_url_should_keep_extension_from_content_disposition_header( $header_name, $content_type, $expected ) {
+		$filter = static function () use ( $header_name, $content_type ) {
+			return array(
+				'response' => array(
+					'code' => 200,
+				),
+				'headers'  => array(
+					'Content-Disposition' => 'attachment; filename="' . $header_name . '"',
+					'content-type'        => $content_type,
+				),
+			);
+		};
+
+		add_filter( 'pre_http_request', $filter );
+
+		$filename = null;
+		try {
+			$filename = download_url( 'http://example.org/download?id=1' );
+
+			$this->assertIsString( $filename, 'download_url() should return a file name.' );
+			$this->assertStringStartsWith( pathinfo( $header_name, PATHINFO_FILENAME ) . '-', basename( $filename ), 'The file name should start with the name from the header.' );
+			$this->assertSame( $expected, pathinfo( $filename, PATHINFO_EXTENSION ), 'The downloaded file has the wrong extension.' );
+		} finally {
+			remove_filter( 'pre_http_request', $filter );
+			if ( is_string( $filename ) && file_exists( $filename ) ) {
+				$this->unlink( $filename );
+			}
+		}
+	}
+
+	/**
+	 * Data provider for test_download_url_should_keep_extension_from_content_disposition_header.
+	 *
+	 * @return array[]
+	 */
+	public function data_download_url_should_keep_extension_from_content_disposition_header() {
+		return array(
+			'PDF sent as application/octet-stream' => array( 'report.pdf', 'application/octet-stream', 'pdf' ),
+			'ZIP sent as application/octet-stream' => array( 'my-plugin.zip', 'application/octet-stream', 'zip' ),
+			'CSV without a Content-Type'           => array( 'export.csv', '', 'csv' ),
+			'ZIP sent as application/zip'          => array( 'my-plugin.zip', 'application/zip', 'zip' ),
+			'PHP file name without a Content-Type' => array( 'shell.php', '', 'tmp' ),
+		);
+	}
+
+	/**
 	 * Data provider for test_save_to_temp_directory_when_getting_filename_from_content_disposition_header.
 	 *
 	 * @return array
@@ -389,7 +447,7 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 			$this->assertIsString( $filename );
 			$this->assertNotSame( $existing_file, $filename );
 			$this->assertStringStartsWith( $stem . '-', basename( $filename ) );
-			$this->assertStringEndsWith( '.tmp', $filename );
+			$this->assertStringEndsWith( '.txt', $filename, 'The downloaded file should keep the extension from the Content-Disposition header.' );
 			$this->assertFileExists( $filename );
 			$this->assertSame( 'downloaded', file_get_contents( $filename ) );
 			$this->assertFileExists( $existing_file );
