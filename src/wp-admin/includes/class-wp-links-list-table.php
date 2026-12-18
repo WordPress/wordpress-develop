@@ -125,7 +125,7 @@ class WP_Links_List_Table extends WP_List_Table {
 			wp_dropdown_categories( $dropdown_options );
 			echo '</div>';
 
-			submit_button( __( 'Filter' ), 'compact', 'filter_action', false, array( 'id' => 'post-query-submit' ) );
+			submit_button( _x( 'Filter', 'verb' ), 'compact', 'filter_action', false, array( 'id' => 'post-query-submit' ) );
 			?>
 		</div>
 		<?php

@@ -47,7 +47,6 @@ do_action( 'admin_init' );
 $core_actions_get = array(
 	'fetch-list',
 	'ajax-tag-search',
-	'wp-compression-test',
 	'imgedit-preview',
 	'oembed-cache',
 	'autocomplete-user',
@@ -137,7 +136,6 @@ $core_actions_post = array(
 	'wp-privacy-erase-personal-data',
 	'health-check-site-status-result',
 	'health-check-dotorg-communication',
-	'health-check-is-in-debug-mode',
 	'health-check-background-updates',
 	'health-check-loopback-requests',
 	'health-check-get-sizes',
@@ -151,7 +149,6 @@ $core_actions_post_deprecated = array(
 	'press-this-save-post',
 	'press-this-add-category',
 	'health-check-dotorg-communication',
-	'health-check-is-in-debug-mode',
 	'health-check-background-updates',
 	'health-check-loopback-requests',
 );

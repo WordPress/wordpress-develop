@@ -110,7 +110,7 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_download_url_should_respect_filename_from_content_disposition_header() {
+	public static function data_download_url_should_respect_filename_from_content_disposition_header() {
 		return array(
 			'valid parameters' => array( 'filter_content_disposition_header_with_filename' ),
 			'path traversal'   => array( 'filter_content_disposition_header_with_filename_with_path_traversal' ),
@@ -143,7 +143,7 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_save_to_temp_directory_when_getting_filename_from_content_disposition_header() {
+	public static function data_save_to_temp_directory_when_getting_filename_from_content_disposition_header() {
 		return array(
 			'valid parameters' => array( 'filter_content_disposition_header_with_filename' ),
 		);
@@ -228,7 +228,7 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_download_url_should_reject_filename_from_invalid_content_disposition_header() {
+	public static function data_download_url_should_reject_filename_from_invalid_content_disposition_header() {
 		return array(
 			'no context'        => array( 'filter_content_disposition_header_with_filename_without_context' ),
 			'inline context'    => array( 'filter_content_disposition_header_with_filename_with_inline_context' ),
@@ -291,6 +291,198 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that overlapping download_url() calls receiving the same Content-Disposition
+	 * filename produce distinct temporary files and do not overwrite each other.
+	 *
+	 * @ticket 60788
+	 *
+	 * @covers ::download_url
+	 */
+	public function test_download_url_should_create_unique_files_for_identical_content_disposition_filenames() {
+		$initial_files = array();
+		$filter        = static function ( $response, $parsed_args, $url ) use ( &$initial_files ) {
+			$initial_files[] = $parsed_args['filename'];
+			$payload         = str_contains( $url, 'echo=foo' ) ? 'foo' : 'bar';
+			file_put_contents( $parsed_args['filename'], $payload );
+
+			return array(
+				'response' => array(
+					'code' => 200,
+				),
+				'headers'  => array(
+					'content-type'        => 'text/plain',
+					'Content-Disposition' => 'attachment; filename="echo.txt"',
+				),
+			);
+		};
+
+		add_filter( 'pre_http_request', $filter, 10, 3 );
+
+		$first  = null;
+		$second = null;
+		try {
+			$first  = download_url( 'http://example.org/echo.php?echo=foo' );
+			$second = download_url( 'http://example.org/echo.php?echo=bar' );
+
+			$this->assertIsString( $first );
+			$this->assertIsString( $second );
+			$this->assertNotSame( $first, $second );
+			$this->assertNotSame( get_temp_dir() . 'echo.txt', $first );
+			$this->assertNotSame( get_temp_dir() . 'echo.txt', $second );
+			$this->assertStringStartsWith( 'echo-', basename( $first ) );
+			$this->assertStringStartsWith( 'echo-', basename( $second ) );
+			$this->assertStringEndsWith( '.txt', $first );
+			$this->assertStringEndsWith( '.txt', $second );
+			$this->assertFileExists( $first );
+			$this->assertFileExists( $second );
+			$this->assertSame( 'foo', file_get_contents( $first ) );
+			$this->assertSame( 'bar', file_get_contents( $second ) );
+
+			foreach ( $initial_files as $initial_file ) {
+				$this->assertFileDoesNotExist( $initial_file );
+			}
+		} finally {
+			remove_filter( 'pre_http_request', $filter );
+			foreach ( array_merge( array( $first, $second ), $initial_files ) as $file ) {
+				if ( is_string( $file ) && file_exists( $file ) ) {
+					$this->unlink( $file );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Tests that download_url() does not overwrite a pre-existing file whose name matches
+	 * the Content-Disposition header, and keeps the .tmp extension without a matching Content-Type.
+	 *
+	 * @ticket 60788
+	 *
+	 * @covers ::download_url
+	 */
+	public function test_download_url_should_not_overwrite_existing_file_matching_content_disposition_filename() {
+		$stem          = 'existing-echo-' . strtolower( wp_generate_password( 6, false ) );
+		$header_name   = $stem . '.txt';
+		$existing_file = get_temp_dir() . $header_name;
+		file_put_contents( $existing_file, 'original' );
+
+		$initial_file = null;
+		$filter       = static function ( $response, $parsed_args ) use ( $header_name, &$initial_file ) {
+			$initial_file = $parsed_args['filename'];
+			file_put_contents( $parsed_args['filename'], 'downloaded' );
+
+			return array(
+				'response' => array(
+					'code' => 200,
+				),
+				'headers'  => array(
+					'Content-Disposition' => 'attachment; filename="' . $header_name . '"',
+				),
+			);
+		};
+
+		add_filter( 'pre_http_request', $filter, 10, 2 );
+
+		$filename = null;
+		try {
+			$filename = download_url( 'http://example.org/download' );
+
+			$this->assertIsString( $filename );
+			$this->assertNotSame( $existing_file, $filename );
+			$this->assertStringStartsWith( $stem . '-', basename( $filename ) );
+			$this->assertStringEndsWith( '.tmp', $filename );
+			$this->assertFileExists( $filename );
+			$this->assertSame( 'downloaded', file_get_contents( $filename ) );
+			$this->assertFileExists( $existing_file );
+			$this->assertSame( 'original', file_get_contents( $existing_file ) );
+			$this->assertFileDoesNotExist( $initial_file );
+		} finally {
+			remove_filter( 'pre_http_request', $filter );
+			foreach ( array( $filename, $existing_file, $initial_file ) as $file ) {
+				if ( is_string( $file ) && file_exists( $file ) ) {
+					$this->unlink( $file );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Tests that download_url() truncates overly long Content-Disposition filenames via wp_tempnam().
+	 *
+	 * @ticket 60788
+	 *
+	 * @covers ::download_url
+	 */
+	public function test_download_url_should_truncate_long_content_disposition_filename() {
+		$long_name = str_repeat( 'a', 300 ) . '.txt';
+		$filter    = static function () use ( $long_name ) {
+			return array(
+				'response' => array(
+					'code' => 200,
+				),
+				'headers'  => array(
+					'Content-Disposition' => 'attachment; filename="' . $long_name . '"',
+				),
+			);
+		};
+
+		add_filter( 'pre_http_request', $filter );
+
+		$filename = null;
+		try {
+			$filename = download_url( 'http://example.org/download' );
+
+			$this->assertIsString( $filename );
+			$this->assertFileExists( $filename );
+			$this->assertLessThanOrEqual( 252, strlen( basename( $filename ) ) );
+			$this->assertStringStartsWith( 'aaaa', basename( $filename ) );
+		} finally {
+			remove_filter( 'pre_http_request', $filter );
+			if ( is_string( $filename ) && file_exists( $filename ) ) {
+				$this->unlink( $filename );
+			}
+		}
+	}
+
+	/**
+	 * Tests that download_url() ignores duplicate Content-Disposition headers returned as an array.
+	 *
+	 * @ticket 60788
+	 *
+	 * @covers ::download_url
+	 */
+	public function test_download_url_should_ignore_multiple_content_disposition_headers() {
+		$filter = static function () {
+			return array(
+				'response' => array(
+					'code' => 200,
+				),
+				'headers'  => array(
+					'Content-Disposition' => array(
+						'attachment; filename="first.txt"',
+						'attachment; filename="second.txt"',
+					),
+				),
+			);
+		};
+
+		add_filter( 'pre_http_request', $filter );
+
+		$filename = null;
+		try {
+			$filename = download_url( 'url_with_duplicate_content_disposition_headers' );
+
+			$this->assertIsString( $filename );
+			$this->assertFileExists( $filename );
+			$this->assertStringContainsString( 'url_with_duplicate_content_disposition_headers', $filename );
+		} finally {
+			remove_filter( 'pre_http_request', $filter );
+			if ( is_string( $filename ) && file_exists( $filename ) ) {
+				$this->unlink( $filename );
+			}
+		}
+	}
+
+	/**
 	 * Verify that a WP_Error object is returned when invalid input is passed as the `$url` parameter.
 	 *
 	 * @covers ::download_url
@@ -310,7 +502,7 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_download_url_empty_url() {
+	public static function data_download_url_empty_url() {
 		return array(
 			'null'         => array( null ),
 			'false'        => array( false ),
@@ -420,7 +612,7 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 	 *
 	 * @return Generator
 	 */
-	public function data_download_url_should_use_the_content_type_header_to_set_extension_of_a_file_if_extension_was_not_determined() {
+	public static function data_download_url_should_use_the_content_type_header_to_set_extension_of_a_file_if_extension_was_not_determined() {
 		yield 'Content-Type header in the response' => array(
 			function () {
 				return array(
