@@ -28,112 +28,101 @@ env:
   CURRENTLY_SUPPORTED_BRANCH: '7.2'
 
 jobs:
-  dispatch-workflows-for-old-branches:
+  # Lists the workflow files changed by a push.
+  #
+  # Each dispatch job below only runs on a push when this workflow file, or a reusable workflow that the
+  # old branches it covers call from trunk, has changed. Scheduled and manual runs ignore the list.
+  #
+  # Performs the following steps:
+  # - Compares the commits before and after the push and outputs the base names of changed workflow files.
+  changed-files:
+    name: List changed workflow files
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    if: ${{ github.repository == 'WordPress/wordpress-develop' }}
+    outputs:
+      files: ${{ steps.changed-files.outputs.files }}
+
+    steps:
+      - name: List changed workflow files
+        id: changed-files
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          retries: 2
+          script: |
+            if ( context.eventName !== 'push' ) {
+              core.setOutput( 'files', '[]' );
+              return;
+            }
+
+            const files = new Set();
+
+            try {
+              const { before, after } = context.payload;
+
+              if ( ! before || /^0+$/.test( before ) ) {
+                throw new Error( 'There is no previous commit to compare.' );
+              }
+
+              const { data } = await github.rest.repos.compareCommits( {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                base: before,
+                head: after,
+              } );
+
+              // The comparison lists at most 300 files, so a longer list may be incomplete.
+              if ( ! data.files || data.files.length >= 300 ) {
+                throw new Error( 'The list of changed files may be incomplete.' );
+              }
+
+              for ( const file of data.files ) {
+                // Both sides of a rename count as changed.
+                for ( const path of [ file.filename, file.previous_filename ] ) {
+                  if ( path && path.startsWith( '.github/workflows/' ) ) {
+                    files.add( path.split( '/' ).pop() );
+                  }
+                }
+              }
+            } catch ( error ) {
+              // Without a reliable list, run every dispatch job.
+              core.warning( `Dispatching all workflows: ${ error.message }` );
+              files.clear();
+              files.add( 'test-old-branches.yml' );
+            }
+
+            core.info( `Changed workflow files: ${ [ ...files ].join( ', ' ) || 'none' }` );
+            core.setOutput( 'files', JSON.stringify( [ ...files ] ) );
+
+  # PHP coding standards checks were introduced in 5.1.
+  coding-standards:
     name: ${{ matrix.workflow }} for ${{ matrix.branch }}
     runs-on: ubuntu-26.04
     permissions:
       actions: write
     timeout-minutes: 20
-    if: ${{ github.repository == 'WordPress/wordpress-develop' }}
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-coding-standards-php.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-coding-standards-javascript.yml' )
     strategy:
       fail-fast: false
       matrix:
-        workflow: [
-            'coding-standards.yml',
-            'javascript-tests.yml',
-            'phpunit-tests.yml',
-            'test-build-processes.yml'
-        ]
+        workflow: [ 'coding-standards.yml' ]
         branch: [
             '7.2', '7.1', '7.0',
-            '6.9', '6.8', '6.7', '6.6', '6.5', '6.4', '6.3', '6.2', '6.1','6.0',
-            '5.9', '5.8', '5.7', '5.6', '5.5', '5.4', '5.3', '5.2', '5.1', '5.0',
-            '4.9', '4.8', '4.7'
+            '6.9', '6.8', '6.7', '6.6', '6.5', '6.4', '6.3', '6.2', '6.1', '6.0',
+            '5.9', '5.8', '5.7', '5.6', '5.5', '5.4', '5.3', '5.2', '5.1'
         ]
-        include:
-          # PHP Compatibility testing was introduced in 5.5.
-          - branch: '7.2'
-            workflow: 'php-compatibility.yml'
-          - branch: '7.1'
-            workflow: 'php-compatibility.yml'
-          - branch: '7.0'
-            workflow: 'php-compatibility.yml'
-          - branch: '6.9'
-            workflow: 'php-compatibility.yml'
-          - branch: '6.8'
-            workflow: 'php-compatibility.yml'
-          - branch: '6.7'
-            workflow: 'php-compatibility.yml'
-          - branch: '6.6'
-            workflow: 'php-compatibility.yml'
-          - branch: '6.5'
-            workflow: 'php-compatibility.yml'
-          - branch: '6.4'
-            workflow: 'php-compatibility.yml'
-          - branch: '6.3'
-            workflow: 'php-compatibility.yml'
-          - branch: '6.2'
-            workflow: 'php-compatibility.yml'
-          - branch: '6.1'
-            workflow: 'php-compatibility.yml'
-          - branch: '6.0'
-            workflow: 'php-compatibility.yml'
-          - branch: '5.9'
-            workflow: 'php-compatibility.yml'
-          - branch: '5.8'
-            workflow: 'php-compatibility.yml'
-          - branch: '5.7'
-            workflow: 'php-compatibility.yml'
-          - branch: '5.6'
-            workflow: 'php-compatibility.yml'
-          - branch: '5.5'
-            workflow: 'php-compatibility.yml'
 
-          # End-to-end testing was introduced in 5.3 but was later removed as there were no meaningful assertions.
-          # Starting in 5.8 with #52905, some additional tests with real assertions were introduced.
-          # Branches 5.8 and newer should be tested to confirm no regressions are introduced.
-          - branch: '7.2'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '7.1'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '7.0'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '6.9'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '6.8'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '6.7'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '6.6'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '6.5'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '6.4'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '6.3'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '6.2'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '6.1'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '6.0'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '5.9'
-            workflow: 'end-to-end-tests.yml'
-          - branch: '5.8'
-            workflow: 'end-to-end-tests.yml'
-
-          # Performance testing was introduced in 6.2 using Puppeteer but was overhauled to use Playwright instead in 6.4.
-          # Since the workflow frequently failed for 6.2 and 6.3 due to the flaky nature of the Puppeteer tests,
-          # the workflow was removed from those two branches.
-          - branch: '7.2'
-            workflow: 'performance.yml'
-          - branch: '7.1'
-            workflow: 'performance.yml'
-
-    # Run all branches monthly, but only the currently supported one twice per month.
     steps:
-      - name: Dispatch workflow run
+      # Run all branches monthly, but only the currently supported one twice per month.
+      - &dispatch-workflow
+        name: Dispatch workflow run
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         if: ${{ github.event_name == 'push' || ( github.event_name == 'workflow_dispatch' && matrix.branch == inputs.strategy || inputs.strategy == 'all' ) || github.event.schedule == '0 0 15 * *' || matrix.branch == env.CURRENTLY_SUPPORTED_BRANCH }}
         with:
@@ -147,13 +136,381 @@ jobs:
               ref: '${{ matrix.branch }}'
             });
 
+  # Branches older than 5.1 only check JavaScript coding standards.
+  coding-standards-javascript-only:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-coding-standards-javascript.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'coding-standards.yml' ]
+        branch: [
+            '5.0',
+            '4.9', '4.8', '4.7'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # JavaScript tests run in all branches.
+  javascript-tests:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-javascript-tests.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'javascript-tests.yml' ]
+        branch: [
+            '7.2', '7.1', '7.0',
+            '6.9', '6.8', '6.7', '6.6', '6.5', '6.4', '6.3', '6.2', '6.1', '6.0',
+            '5.9', '5.8', '5.7', '5.6', '5.5', '5.4', '5.3', '5.2', '5.1', '5.0',
+            '4.9', '4.8', '4.7'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # Branches 5.1 and older use version 1 of the reusable PHPUnit workflow.
+  phpunit-tests-v1:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-phpunit-tests-v1.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'phpunit-tests.yml' ]
+        branch: [
+            '5.1', '5.0',
+            '4.9', '4.8', '4.7'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # Branches 5.2 through 5.8 use version 2 of the reusable PHPUnit workflow.
+  phpunit-tests-v2:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-phpunit-tests-v2.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'phpunit-tests.yml' ]
+        branch: [
+            '5.8', '5.7', '5.6', '5.5', '5.4', '5.3', '5.2'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # Branches 5.9 through 6.9 use version 3 of the reusable PHPUnit workflow.
+  phpunit-tests-v3:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-phpunit-tests-v3.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'phpunit-tests.yml' ]
+        branch: [
+            '6.9', '6.8', '6.7', '6.6', '6.5', '6.4', '6.3', '6.2', '6.1', '6.0',
+            '5.9'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # Branches 7.0 and newer use version 3 of the reusable PHPUnit workflow,
+  # and also prepare Gutenberg with a separate reusable workflow.
+  phpunit-tests-v3-gutenberg:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-phpunit-tests-v3.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-prepare-gutenberg.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'phpunit-tests.yml' ]
+        branch: [
+            '7.2', '7.1', '7.0'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # These branches only test the Core build process.
+  test-build-processes:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-test-core-build-process.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'test-build-processes.yml' ]
+        branch: [
+            '7.2', '7.1', '7.0',
+            '6.4', '6.3', '6.2', '6.1', '6.0',
+            '5.9', '5.8', '5.7', '5.6', '5.5', '5.4', '5.3', '5.2', '5.1', '5.0',
+            '4.9', '4.8', '4.7'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # Branches 6.5 through 6.9 also test the Gutenberg build process.
+  test-build-processes-gutenberg:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-test-core-build-process.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-test-gutenberg-build-process.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'test-build-processes.yml' ]
+        branch: [
+            '6.9', '6.8', '6.7', '6.6', '6.5'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # PHP Compatibility testing was introduced in 5.5.
+  php-compatibility:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-php-compatibility.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'php-compatibility.yml' ]
+        branch: [
+            '7.2', '7.1', '7.0',
+            '6.9', '6.8', '6.7', '6.6', '6.5', '6.4', '6.3', '6.2', '6.1', '6.0',
+            '5.9', '5.8', '5.7', '5.6', '5.5'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # End-to-end testing was introduced in 5.3 but was later removed as there were no meaningful assertions.
+  # Starting in 5.8 with #52905, some additional tests with real assertions were introduced.
+  # Branches 5.8 and newer should be tested to confirm no regressions are introduced.
+  end-to-end-tests:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-end-to-end-tests.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'end-to-end-tests.yml' ]
+        branch: [
+            '7.2', '7.1', '7.0',
+            '6.9', '6.8', '6.7', '6.6', '6.5', '6.4', '6.3', '6.2', '6.1', '6.0',
+            '5.9', '5.8'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # Performance testing was introduced in 6.2 using Puppeteer but was overhauled to use Playwright instead in 6.4.
+  # Since the workflow frequently failed for 6.2 and 6.3 due to the flaky nature of the Puppeteer tests,
+  # the workflow was removed from those two branches.
+  performance:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-performance-test-v2.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-performance-report-v2.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'performance.yml' ]
+        branch: [
+            '7.2', '7.1'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # Workflow linting was introduced in 6.8.
+  workflow-lint:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-workflow-lint.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'workflow-lint.yml' ]
+        branch: [
+            '7.2', '7.1', '7.0',
+            '6.9', '6.8'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # JavaScript type checking was introduced in 7.0.
+  javascript-type-checking:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-javascript-type-checking-v1.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'javascript-type-checking.yml' ]
+        branch: [
+            '7.2', '7.1', '7.0'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # PHPStan static analysis was introduced in 7.0.
+  # Branches 7.0 and 7.1 use version 1 of the reusable PHPStan workflow.
+  phpstan-static-analysis-v1:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-phpstan-static-analysis-v1.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'phpstan-static-analysis.yml' ]
+        branch: [
+            '7.1', '7.0'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
+  # Branches 7.2 and newer use version 2 of the reusable PHPStan workflow.
+  phpstan-static-analysis-v2:
+    name: ${{ matrix.workflow }} for ${{ matrix.branch }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    timeout-minutes: 20
+    needs: [ changed-files ]
+    if: |
+      github.event_name != 'push' ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'test-old-branches.yml' ) ||
+      contains( fromJSON( needs.changed-files.outputs.files ), 'reusable-phpstan-static-analysis-v2.yml' )
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ 'phpstan-static-analysis.yml' ]
+        branch: [
+            '7.2'
+        ]
+
+    steps:
+      - *dispatch-workflow
+
   slack-notifications:
     name: Slack Notifications
     uses: ./.github/workflows/slack-notifications.yml
     permissions:
       actions: read
       contents: read
-    needs: [ dispatch-workflows-for-old-branches ]
+    needs: [ changed-files, coding-standards, coding-standards-javascript-only, javascript-tests, phpunit-tests-v1, phpunit-tests-v2, phpunit-tests-v3, phpunit-tests-v3-gutenberg, test-build-processes, test-build-processes-gutenberg, php-compatibility, end-to-end-tests, performance, workflow-lint, javascript-type-checking, phpstan-static-analysis-v1, phpstan-static-analysis-v2 ]
     if: ${{ github.repository == 'WordPress/wordpress-develop' && github.event_name != 'pull_request' && always() }}
     with:
       calling_status: ${{ contains( needs.*.result, 'cancelled' ) && 'cancelled' || contains( needs.*.result, 'failure' ) && 'failure' || 'success' }}
