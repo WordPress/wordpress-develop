@@ -53,6 +53,7 @@ function wp_register_core_ability_categories(): void {
  * @since 6.9.0
  * @since 7.2.0 Added the `core/content-query`, `core/settings-get`, and `core/users-query` abilities.
  * @since 7.3.0 Added the `core/content-create`, `core/content-update`, `core/content-delete`, `core/settings-update`, `core/user-create`, `core/user-update`, `core/user-delete`, `core/terms-query`, and `core/media-query` abilities.
+ *              Added the `site_health` field to the `core/get-environment-info` ability.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  */
@@ -337,6 +338,150 @@ function wp_register_core_abilities(): void {
 		)
 	);
 
+	// Keeps the response small. The counts still cover every cached result.
+	$site_health_max_issues = 10;
+
+	/*
+	 * Builds the Site Health summary from the cached test results only. The cache holds
+	 * the identifier, status, and check time of each test, but no translated text, so
+	 * the labels come from the registered tests in the current locale. Only the requested
+	 * sub-fields are returned, and the registered tests are read only for `issues`.
+	 */
+	$get_site_health_summary = static function ( array $requested_fields ) use ( $site_health_max_issues ): array {
+		if ( ! class_exists( 'WP_Site_Health' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-site-health.php';
+		}
+
+		/*
+		 * A cache saved before 7.3.0 only holds counts. Then the counts and the status are
+		 * known, but no issue can be listed until the tests run again.
+		 */
+		$counts = WP_Site_Health::get_site_status_counts();
+		$detail = WP_Site_Health::get_site_status_detail();
+
+		$status = 'unknown';
+		foreach ( array( 'critical', 'recommended', 'good' ) as $candidate ) {
+			if ( $counts[ $candidate ] > 0 ) {
+				$status = $candidate;
+				break;
+			}
+		}
+
+		$issues   = array_filter(
+			$detail['results'],
+			static function ( array $result ): bool {
+				return 'good' !== $result['status'];
+			}
+		);
+		$position = array_flip( array_keys( $issues ) );
+
+		// Critical issues first, then the most recently checked. The cached order breaks ties.
+		uksort(
+			$issues,
+			static function ( $a, $b ) use ( $issues, $position ): int {
+				$by_severity = ( 'critical' === $issues[ $b ]['status'] ) <=> ( 'critical' === $issues[ $a ]['status'] );
+				if ( 0 !== $by_severity ) {
+					return $by_severity;
+				}
+
+				$newest_first = $issues[ $b ]['timestamp'] <=> $issues[ $a ]['timestamp'];
+				if ( 0 !== $newest_first ) {
+					return $newest_first;
+				}
+
+				return $position[ $a ] <=> $position[ $b ];
+			}
+		);
+
+		$truncated = count( $issues ) > $site_health_max_issues;
+		$issues    = array_slice( $issues, 0, $site_health_max_issues, true );
+		if ( ! rest_is_field_included( 'site_health.issues', $requested_fields ) ) {
+			$issues = array();
+		}
+
+		$format_check_time = static function ( int $timestamp ): array {
+			$date = $timestamp > 0 ? date_create_immutable( '@' . $timestamp ) : false;
+
+			return array(
+				'site' => WP_Abilities_Utils::format_site_date( $date ),
+				'gmt'  => WP_Abilities_Utils::format_gmt_date( $date ),
+			);
+		};
+
+		/*
+		 * Listing the registered tests does not run them. The cached identifier is the `test`
+		 * value of a result. It matches the key of the registered test, or for some direct
+		 * tests, such as `is_in_debug_mode`, the name of the test method.
+		 */
+		$labels = array();
+		if ( $issues ) {
+			$tests = WP_Site_Health::get_tests();
+			foreach ( array( 'direct', 'async' ) as $type ) {
+				foreach ( $tests[ $type ] as $identifier => $test ) {
+					if ( ! is_array( $test ) || ! isset( $test['label'] ) || ! is_string( $test['label'] ) ) {
+						continue;
+					}
+
+					$labels[ $identifier ] = $test['label'];
+					if ( 'direct' === $type && isset( $test['test'] ) && is_string( $test['test'] ) && ! isset( $labels[ $test['test'] ] ) ) {
+						$labels[ $test['test'] ] = $test['label'];
+					}
+				}
+			}
+		}
+
+		$issue_list = array();
+		foreach ( $issues as $test => $result ) {
+			$test         = (string) $test;
+			$issue_list[] = array(
+				'test'         => $test,
+				'label'        => $labels[ $test ] ?? $test,
+				'severity'     => $result['status'],
+				'last_checked' => $format_check_time( $result['timestamp'] ),
+			);
+		}
+
+		$summary = array(
+			'status'       => $status,
+			'counts'       => $counts,
+			'issues'       => $issue_list,
+			'truncated'    => $truncated,
+			'last_checked' => $format_check_time( $detail['timestamp'] ),
+		);
+
+		// A path such as `site_health.status` returns only that sub-field.
+		return array_filter(
+			$summary,
+			static function ( string $key ) use ( $requested_fields ): bool {
+				return rest_is_field_included( "site_health.{$key}", $requested_fields );
+			},
+			ARRAY_FILTER_USE_KEY
+		);
+	};
+
+	// The schema of a check time, in the site's timezone and in GMT like other dates in ability output.
+	$get_check_time_schema = static function ( string $description ): array {
+		return array(
+			'type'                 => 'object',
+			'title'                => __( 'Last Checked' ),
+			'description'          => $description,
+			'properties'           => array(
+				'site' => array(
+					'type'        => array( 'string', 'null' ),
+					'format'      => 'date-time',
+					'description' => __( 'The time in ISO 8601 format using the site\'s timezone. Null when no time is cached.' ),
+				),
+				'gmt'  => array(
+					'type'        => array( 'string', 'null' ),
+					'format'      => 'date-time',
+					'description' => __( 'The time in ISO 8601 format as GMT. Null when no time is cached.' ),
+				),
+			),
+			'required'             => array( 'site', 'gmt' ),
+			'additionalProperties' => false,
+		);
+	};
+
 	$environment_info_properties = array(
 		'environment'    => array(
 			'type'        => 'string',
@@ -359,6 +504,87 @@ function wp_register_core_abilities(): void {
 			'title'       => __( 'WordPress Version' ),
 			'description' => __( 'The WordPress core version running on this site.' ),
 		),
+		'site_health'    => array(
+			'type'                 => 'object',
+			'title'                => __( 'Site Health' ),
+			'description'          => __( 'A summary of the cached Site Health test results. The tests are never run to build it. They run when someone opens the Site Health screen, and once a week as a scheduled event. The summary can change between calls when the cache is updated. Use the last checked times to judge how current it is.' ),
+			'properties'           => array(
+				'status'       => array(
+					'type'        => 'string',
+					'title'       => __( 'Overall Status' ),
+					'description' => __( 'The most severe status of the cached results. It is "unknown" when no results are cached, which is different from all tests passing.' ),
+					'enum'        => array( 'unknown', 'good', 'recommended', 'critical' ),
+				),
+				'counts'       => array(
+					'type'                 => 'object',
+					'title'                => __( 'Counts' ),
+					'description'          => __( 'The number of cached test results with each status. They count all results, including those left out of the issues list.' ),
+					'properties'           => array(
+						'good'        => array(
+							'type'        => 'integer',
+							'minimum'     => 0,
+							'title'       => __( 'Passed Tests' ),
+							'description' => __( 'The number of tests that passed.' ),
+						),
+						'recommended' => array(
+							'type'        => 'integer',
+							'minimum'     => 0,
+							'title'       => __( 'Recommended Improvements' ),
+							'description' => __( 'The number of tests that found a recommended improvement.' ),
+						),
+						'critical'    => array(
+							'type'        => 'integer',
+							'minimum'     => 0,
+							'title'       => __( 'Critical Issues' ),
+							'description' => __( 'The number of tests that found a critical issue.' ),
+						),
+					),
+					'required'             => array( 'good', 'recommended', 'critical' ),
+					'additionalProperties' => false,
+				),
+				'issues'       => array(
+					'type'        => 'array',
+					'title'       => __( 'Issues' ),
+					'description' => sprintf(
+						/* translators: %d: The maximum number of listed issues. */
+						__( 'The tests with a critical or recommended status, critical ones first, then the most recently checked. At most %d are listed. The Site Health screen shows the details and the steps to fix each issue.' ),
+						$site_health_max_issues
+					),
+					'maxItems'    => $site_health_max_issues,
+					'items'       => array(
+						'type'                 => 'object',
+						'properties'           => array(
+							'test'         => array(
+								'type'        => 'string',
+								'title'       => __( 'Test' ),
+								'description' => __( 'The identifier of the test.' ),
+							),
+							'label'        => array(
+								'type'        => 'string',
+								'title'       => __( 'Label' ),
+								'description' => __( 'The name of the test in the current locale. It names what was checked, not the result. It is the test identifier when the test is no longer registered.' ),
+							),
+							'severity'     => array(
+								'type'        => 'string',
+								'title'       => __( 'Severity' ),
+								'description' => __( 'The status of the test result.' ),
+								'enum'        => array( 'recommended', 'critical' ),
+							),
+							'last_checked' => $get_check_time_schema( __( 'When the test last ran.' ) ),
+						),
+						'required'             => array( 'test', 'label', 'severity', 'last_checked' ),
+						'additionalProperties' => false,
+					),
+				),
+				'truncated'    => array(
+					'type'        => 'boolean',
+					'title'       => __( 'Truncated' ),
+					'description' => __( 'Whether more issues are cached than the issues list shows.' ),
+				),
+				'last_checked' => $get_check_time_schema( __( 'When test results were last saved to the cache. Both times are null when no test results are cached.' ) ),
+			),
+			'additionalProperties' => false,
+		),
 	);
 	$environment_info_fields     = array_keys( $environment_info_properties );
 
@@ -366,7 +592,7 @@ function wp_register_core_abilities(): void {
 		'core/get-environment-info',
 		array(
 			'label'                 => __( 'Get Environment Info' ),
-			'description'           => __( 'Returns core details about the site\'s runtime context for diagnostics and compatibility (environment, PHP runtime, database server info, WordPress version). By default returns all fields, or optionally a filtered subset.' ),
+			'description'           => __( 'Returns core details about the site\'s runtime context for diagnostics and compatibility (environment, PHP runtime, database server info, WordPress version, cached Site Health summary). By default returns all fields, or optionally a filtered subset.' ),
 			'category'              => $category_site,
 			'input_schema'          => array(
 				'type'                 => 'object',
@@ -375,9 +601,10 @@ function wp_register_core_abilities(): void {
 						'type'        => 'array',
 						'items'       => array(
 							'type' => 'string',
-							'enum' => $environment_info_fields,
+							'enum' => WP_Abilities_Utils::get_field_paths( $environment_info_properties ),
 						),
-						'description' => __( 'Optional: Limit response to specific fields. If omitted, all fields are returned.' ),
+						'default'     => $environment_info_fields,
+						'description' => __( 'Optional: The fields to return. A field such as `site_health` returns all of its sub-fields, while a path such as `site_health.status` returns only that sub-field. If omitted or empty, all fields are returned.' ),
 					),
 				),
 				'additionalProperties' => false,
@@ -388,7 +615,7 @@ function wp_register_core_abilities(): void {
 				'properties'           => $environment_info_properties,
 				'additionalProperties' => false,
 			),
-			'execute_callback'      => static function ( $input = array() ) use ( $environment_info_fields ): array {
+			'execute_callback'      => static function ( $input = array() ) use ( $environment_info_fields, $get_site_health_summary ): array {
 				global $wpdb;
 
 				$input = rest_sanitize_object( $input );
@@ -410,7 +637,18 @@ function wp_register_core_abilities(): void {
 					'wp_version'     => get_bloginfo( 'version' ),
 				);
 
-				return array_intersect_key( $all, array_flip( $requested_fields ) );
+				// Only build the Site Health summary when it is requested, since it reads the cache and the registered tests.
+				if ( rest_is_field_included( 'site_health', $requested_fields ) ) {
+					$all['site_health'] = $get_site_health_summary( $requested_fields );
+				}
+
+				return array_filter(
+					$all,
+					static function ( string $field ) use ( $requested_fields ): bool {
+						return rest_is_field_included( $field, $requested_fields );
+					},
+					ARRAY_FILTER_USE_KEY
+				);
 			},
 			'required_capabilities' => array( 'view_site_health_checks' ),
 			'meta'                  => array(
