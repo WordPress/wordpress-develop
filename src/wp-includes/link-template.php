@@ -4268,8 +4268,9 @@ function wp_shortlink_wp_head() {
  * @since 7.3.0
  *
  * @return string|null The Link header string, or null if no shortlink is defined.
+ * @phpstan-return non-empty-string|null
  */
-function wp_get_shortlink_header() {
+function wp_get_shortlink_header(): ?string {
 	$shortlink = wp_get_shortlink( 0, 'query' );
 
 	if ( empty( $shortlink ) ) {
