@@ -93,6 +93,16 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 
 	/**
 	 * @ticket 65537
+	 */
+	public function test_empties_only_requested_capitalized_type(): void {
+		$this->make_comment( 'trash' );
+		$review = $this->make_comment( 'trash', 'Review' );
+
+		$this->assertSame( array( $review ), _wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', 'Review' ) );
+	}
+
+	/**
+	 * @ticket 65537
 	 *
 	 * @dataProvider data_note_requests
 	 *
@@ -114,6 +124,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 			'Note'     => array( ' Note ' ),
 			'nóte'     => array( 'nóte' ),
 			'reaction' => array( 'reaction' ),
+			'REACTION' => array( 'REACTION' ),
 		);
 	}
 

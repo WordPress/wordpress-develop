@@ -413,9 +413,9 @@ function get_pending_comments_num( $post_id ) {
  * Normalizes the comment type requested for the Comments list table.
  *
  * Notes and reactions cannot be requested as a type there, unlike other
- * default-excluded types. The lowercase ASCII limit also catches spellings
- * the case- and accent-insensitive collation would match, as in
- * wp_ajax_replyto_comment(). Any other request falls back to the default view.
+ * default-excluded types. The ASCII limit and the lowercase comparison also
+ * catch spellings the case- and accent-insensitive collation would match.
+ * Any other request falls back to the default view.
  *
  * @since 7.3.0
  * @access private
@@ -431,8 +431,8 @@ function _wp_get_comments_list_table_type( $comment_type ) {
 	$comment_type = trim( $comment_type );
 
 	if (
-		! preg_match( '/^[a-z0-9_-]+\z/', $comment_type ) ||
-		in_array( $comment_type, array( 'note', 'reaction' ), true )
+		! preg_match( '/^[a-z0-9_-]+\z/i', $comment_type ) ||
+		in_array( strtolower( $comment_type ), array( 'note', 'reaction' ), true )
 	) {
 		return '';
 	}

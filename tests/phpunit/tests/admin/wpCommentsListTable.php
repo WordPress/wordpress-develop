@@ -468,6 +468,39 @@ OPTIONS;
 	}
 
 	/**
+	 * A comment type containing a capital letter can still be filtered to.
+	 *
+	 * @ticket 65537
+	 */
+	public function test_comments_list_table_filters_to_a_capitalized_comment_type(): void {
+		$post_id = self::factory()->post->create();
+
+		$review_comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_type'     => 'Review',
+				'comment_approved' => '1',
+			)
+		);
+
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_type'     => '',
+				'comment_approved' => '1',
+			)
+		);
+
+		$_REQUEST['comment_type'] = 'Review';
+		$this->table->prepare_items();
+
+		$this->assertSameSets(
+			array( $review_comment_id ),
+			wp_parse_id_list( wp_list_pluck( $this->table->items, 'comment_ID' ) )
+		);
+	}
+
+	/**
 	 * Adds the 'private' comment type to the default-excluded set.
 	 *
 	 * @param string[] $excluded_types Comment types excluded by default.
