@@ -54,13 +54,13 @@ class Link_WpShortlinkHeader_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that `wp_shortlink_header()` does not send a Link header on non-singular requests.
+	 * Tests that `wp_shortlink_header()` does not send a Link header when no shortlink is defined.
 	 *
 	 * @ticket 66757
 	 *
 	 * @requires function xdebug_get_headers
 	 */
-	public function test_should_not_send_shortlink_header_when_not_singular() {
+	public function test_should_not_send_shortlink_header_when_shortlink_is_empty() {
 		$this->go_to( home_url( '/' ) );
 
 		ob_start();
