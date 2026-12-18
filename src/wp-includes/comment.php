@@ -3303,7 +3303,8 @@ function wp_get_default_excluded_comment_types(): array {
 	 * wp_update_comment_count_now() for the affected posts on activation and deactivation.
 	 *
 	 * This is a default-visibility setting, not access control: excluded types can still
-	 * be queried explicitly.
+	 * be queried explicitly, and a single comment of an excluded type is still readable
+	 * wherever its post's comments are, such as `GET /wp/v2/comments/<id>`.
 	 *
 	 * @since 7.3.0
 	 *
