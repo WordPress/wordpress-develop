@@ -89,6 +89,25 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Creates a post from a different month and day than today.
+	 *
+	 * @param int $author_id Author ID.
+	 * @return int Post ID.
+	 */
+	private function create_post_on_another_day( $author_id ) {
+		$post_date = current_datetime()->modify( '-1 year -2 days' )->format( 'Y-m-d' ) . ' 12:00:00';
+
+		return self::factory()->post->create(
+			array(
+				'post_author'   => $author_id,
+				'post_date'     => $post_date,
+				'post_date_gmt' => get_gmt_from_date( $post_date ),
+				'post_status'   => 'publish',
+			)
+		);
+	}
+
+	/**
 	 * Returns the widget's rendered markup.
 	 *
 	 * @return string
@@ -173,13 +192,26 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_dashboard_on_this_day_restore_posts
 	 */
-	public function test_restore_without_an_id_restores_all_hidden_posts() {
+	public function test_restore_without_an_id_restores_only_this_days_hidden_posts() {
+		$other_day = $this->create_post_on_another_day( self::$user_id );
+
 		wp_dashboard_on_this_day_hide_post( $this->create_matching_post( self::$user_id, 1 ) );
 		wp_dashboard_on_this_day_hide_post( $this->create_matching_post( self::$user_id, 2 ) );
+		wp_dashboard_on_this_day_hide_post( $other_day );
 
-		$this->assertCount( 2, wp_dashboard_on_this_day_get_hidden_posts() );
+		$this->assertCount( 3, wp_dashboard_on_this_day_get_hidden_posts() );
 		$this->assertTrue( wp_dashboard_on_this_day_restore_posts() );
-		$this->assertSame( array(), wp_dashboard_on_this_day_get_hidden_posts() );
+		$this->assertSame( array( $other_day ), wp_dashboard_on_this_day_get_hidden_posts(), 'Posts hidden from other days should stay hidden.' );
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day
+	 */
+	public function test_restore_link_is_not_shown_for_posts_hidden_on_other_days() {
+		$this->create_matching_post( self::$user_id );
+		wp_dashboard_on_this_day_hide_post( $this->create_post_on_another_day( self::$user_id ) );
+
+		$this->assertStringNotContainsString( 'on_this_day_restore', $this->render() );
 	}
 
 	/**

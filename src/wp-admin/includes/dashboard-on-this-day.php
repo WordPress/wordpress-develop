@@ -254,11 +254,14 @@ function wp_dashboard_on_this_day_hide_post( $post_id ) {
 }
 
 /**
- * Restores one hidden post, or all hidden posts, for the current user.
+ * Restores one hidden post, or the hidden posts from this day, for the current user.
+ *
+ * Posts hidden from other days stay hidden.
  *
  * @since 7.3.0
  *
- * @param int $post_id Optional. Post ID to restore. Default 0, which restores all hidden posts.
+ * @param int $post_id Optional. Post ID to restore. Default 0, which restores
+ *                     the hidden posts from this day.
  * @return bool True on success, false if the post ID is invalid.
  */
 function wp_dashboard_on_this_day_restore_posts( $post_id = 0 ) {
@@ -268,12 +271,8 @@ function wp_dashboard_on_this_day_restore_posts( $post_id = 0 ) {
 		return false;
 	}
 
-	if ( 0 === $post_id ) {
-		delete_user_option( get_current_user_id(), 'dashboard_on_this_day_hidden_posts' );
-		return true;
-	}
-
-	$hidden = array_values( array_diff( wp_dashboard_on_this_day_get_hidden_posts(), array( $post_id ) ) );
+	$restore = 0 === $post_id ? wp_dashboard_on_this_day_get_hidden_posts_today() : array( $post_id );
+	$hidden  = array_values( array_diff( wp_dashboard_on_this_day_get_hidden_posts(), $restore ) );
 
 	if ( $hidden ) {
 		update_user_option( get_current_user_id(), 'dashboard_on_this_day_hidden_posts', $hidden );
@@ -374,6 +373,30 @@ function wp_dashboard_on_this_day_get_posts( $scope = null, $include_hidden = fa
 }
 
 /**
+ * Returns the IDs of the posts from this day the current user has hidden.
+ *
+ * @since 7.3.0
+ *
+ * @return int[] Post IDs.
+ */
+function wp_dashboard_on_this_day_get_hidden_posts_today() {
+	$hidden = wp_dashboard_on_this_day_get_hidden_posts();
+
+	if ( ! $hidden ) {
+		return array();
+	}
+
+	$args                   = wp_dashboard_on_this_day_get_query_args( 'all' );
+	$args['post__in']       = $hidden;
+	$args['posts_per_page'] = -1;
+	$args['fields']         = 'ids';
+
+	$query = new WP_Query( $args );
+
+	return array_map( 'intval', $query->posts );
+}
+
+/**
  * Determines whether the current user has hidden any of today's posts.
  *
  * @since 7.3.0
@@ -440,7 +463,7 @@ function wp_dashboard_on_this_day_should_show_scope_switch() {
 }
 
 /**
- * Applies a scope change or restore-all request made from the widget.
+ * Applies a scope change or restore request made from the widget.
  *
  * Runs before any output, so it can redirect back to a clean dashboard URL.
  *
@@ -538,7 +561,7 @@ function wp_dashboard_on_this_day( $data_object = '', $box = array() ) {
 		wp_dashboard_on_this_day_render_empty_state( $scope );
 	}
 
-	if ( wp_dashboard_on_this_day_get_hidden_posts() ) {
+	if ( wp_dashboard_on_this_day_has_hidden_posts_today() ) {
 		$restore_url = wp_nonce_url( add_query_arg( 'on_this_day_restore', '1', admin_url( 'index.php' ) ), 'dashboard-on-this-day-restore' );
 
 		printf(
