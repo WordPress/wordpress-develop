@@ -1765,8 +1765,11 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  *                                                         current user's capabilities. Default false.
  *     @type string[]|null $allowed_abilities              The names of the abilities that can use this post type when
  *                                                         `$show_in_abilities` is true. Default null, which lets every ability
- *                                                         use it. Abilities read it through wp_get_post_types_for_ability()
- *                                                         and wp_is_post_type_exposed_to_abilities().
+ *                                                         use it. It limits the abilities that work on the posts of this
+ *                                                         type, not the items that only reference them, such as the parent
+ *                                                         of a post. Abilities read it through
+ *                                                         wp_get_post_types_for_ability() and
+ *                                                         wp_is_post_type_exposed_to_abilities().
  *     @type string       $rest_base                       To change the base URL of REST API route. Default is $post_type.
  *     @type string       $rest_namespace                  To change the namespace URL of REST API route. Default is wp/v2.
  *     @type string       $rest_controller_class           REST API controller class name. Default is 'WP_REST_Posts_Controller'.

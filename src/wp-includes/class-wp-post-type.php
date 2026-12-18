@@ -459,6 +459,10 @@ final class WP_Post_Type {
 	 * use the post type. An empty array lets no ability use it. Ability names are matched
 	 * exactly.
 	 *
+	 * The list limits the abilities that work on the posts of this type. A post that another
+	 * item only references, such as the parent of a post, needs `$show_in_abilities` only, as
+	 * `$show_in_rest` is the only switch for the REST API.
+	 *
 	 * @since 7.3.0
 	 * @var string[]|null $allowed_abilities
 	 */

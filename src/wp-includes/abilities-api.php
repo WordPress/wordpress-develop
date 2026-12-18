@@ -955,7 +955,8 @@ function wp_get_post_types_for_ability( string $ability_name ): array {
  *
  * Without an ability name, checks `show_in_abilities` only. Use that for a post that is related
  * to the one the ability works on, such as the parent of an attachment, so that limiting a post
- * type to some abilities does not hide it from the others where it is only referenced.
+ * type to some abilities does not hide it from the others where it is only referenced. This
+ * follows the REST API, where `show_in_rest` is the only switch.
  *
  * @since 7.3.0
  *
@@ -988,6 +989,9 @@ function wp_is_post_type_exposed_to_abilities( $post_type, ?string $ability_name
  * Use this instead of calling get_taxonomies() with `show_in_abilities`, which also returns the
  * taxonomies that are limited to other abilities.
  *
+ * It is for abilities that work on terms. For the terms assigned to a post, check each taxonomy
+ * of the post type with wp_is_taxonomy_exposed_to_abilities() without an ability name.
+ *
  * @since 7.3.0
  *
  * @see wp_is_taxonomy_exposed_to_abilities()
@@ -1016,9 +1020,11 @@ function wp_get_taxonomies_for_ability( string $ability_name ): array {
  * this at run time, for example before they read or write a term by ID, because taxonomies can
  * change after the ability registered.
  *
- * Without an ability name, checks `show_in_abilities` only. Use that for a term that is related
- * to the object the ability works on, so that limiting a taxonomy to some abilities does not
- * hide it from the others where it is only referenced.
+ * Without an ability name, checks `show_in_abilities` only. Use that for the terms related to
+ * the object the ability works on, such as the terms assigned to a post, both to read and to
+ * write them. Then limiting a taxonomy to some abilities does not hide its terms from the others.
+ * This follows the REST API, where a post has a field for each taxonomy with `show_in_rest`. The
+ * `assign_terms` capability of the taxonomy decides who can change the terms of a post.
  *
  * @since 7.3.0
  *

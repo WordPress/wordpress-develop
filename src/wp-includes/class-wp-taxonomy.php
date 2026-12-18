@@ -266,6 +266,11 @@ final class WP_Taxonomy {
 	 * use the taxonomy. An empty array lets no ability use it. Ability names are matched
 	 * exactly.
 	 *
+	 * The list limits the abilities that work on the terms of this taxonomy. The terms assigned
+	 * to a post are part of the post, so the abilities that read or write the post need
+	 * `$show_in_abilities` only, as the REST API needs `$show_in_rest` only. The `assign_terms`
+	 * capability decides who can change them.
+	 *
 	 * @since 7.3.0
 	 * @var string[]|null $allowed_abilities
 	 */
