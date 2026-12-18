@@ -322,6 +322,70 @@ class Tests_Admin_wpDashboardOnThisDay extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Only the selected scope's posts are loaded in full. Other checks fetch at
+	 * most one post ID.
+	 *
+	 * @covers ::wp_dashboard_on_this_day_setup
+	 * @covers ::wp_dashboard_on_this_day
+	 */
+	public function test_only_the_selected_scopes_posts_are_loaded() {
+		$this->create_matching_post( self::$user_id );
+		$this->create_matching_post( self::$other_user_id );
+		$this->create_matching_post( self::$other_user_id, 2 );
+
+		$queries = array();
+		$capture = static function ( $query ) use ( &$queries ) {
+			$queries[] = $query->query_vars;
+		};
+
+		add_action( 'pre_get_posts', $capture );
+		wp_dashboard_on_this_day_setup();
+		$output = $this->render();
+		remove_action( 'pre_get_posts', $capture );
+
+		$full = array_filter(
+			$queries,
+			static function ( $query_vars ) {
+				return 'ids' !== $query_vars['fields'];
+			}
+		);
+
+		$this->assertCount( 1, $full, 'Only one query should load posts in full.' );
+		$full = reset( $full );
+		$this->assertSame( self::$user_id, (int) $full['author'], 'The full query should be for the selected scope.' );
+		$this->assertFalse( $full['update_post_meta_cache'], 'Post meta should not be primed.' );
+		$this->assertFalse( $full['update_post_term_cache'], 'Terms should not be primed.' );
+
+		foreach ( $queries as $query_vars ) {
+			if ( 'ids' === $query_vars['fields'] ) {
+				$this->assertSame( 1, $query_vars['posts_per_page'], 'Checks should fetch at most one ID.' );
+			}
+		}
+
+		$this->assertSame( 1, substr_count( $output, 'class="on-this-day-post"' ) );
+		$this->assertStringContainsString( 'on-this-day-scope', $output );
+	}
+
+	/**
+	 * @covers ::wp_dashboard_on_this_day_get_posts
+	 */
+	public function test_terms_are_primed_when_permalinks_use_categories() {
+		$this->set_permalink_structure( '/%category%/%postname%/' );
+		$this->create_matching_post( self::$user_id );
+
+		$term_cache = null;
+		$capture    = static function ( $query ) use ( &$term_cache ) {
+			$term_cache = $query->query_vars['update_post_term_cache'];
+		};
+
+		add_action( 'pre_get_posts', $capture );
+		wp_dashboard_on_this_day_get_posts( 'mine' );
+		remove_action( 'pre_get_posts', $capture );
+
+		$this->assertTrue( $term_cache );
+	}
+
+	/**
 	 * @covers ::wp_dashboard_on_this_day_get_query_args
 	 */
 	public function test_number_of_posts_filter() {

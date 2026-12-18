@@ -360,16 +360,68 @@ function wp_dashboard_on_this_day_get_posts( $scope = null, $include_hidden = fa
 	$args = wp_dashboard_on_this_day_get_query_args( $scope );
 
 	if ( ! $include_hidden ) {
-		$hidden = wp_dashboard_on_this_day_get_hidden_posts();
-
-		if ( $hidden ) {
-			$args['post__not_in'] = array_merge( isset( $args['post__not_in'] ) ? (array) $args['post__not_in'] : array(), $hidden );
-		}
+		$args = wp_dashboard_on_this_day_exclude_hidden_posts( $args );
 	}
+
+	/*
+	 * Only titles and permalinks are shown, so post meta is not needed. Terms
+	 * are only needed when they are part of the permalink.
+	 */
+	$args['update_post_meta_cache'] = false;
+	$args['update_post_term_cache'] = str_contains( (string) get_option( 'permalink_structure' ), '%category%' );
 
 	$query = new WP_Query( $args );
 
 	return $query->posts;
+}
+
+/**
+ * Determines whether any post matches, without loading the posts.
+ *
+ * @since 7.3.0
+ *
+ * @param string $scope          Either 'mine' or 'all'.
+ * @param bool   $include_hidden Optional. Whether to count posts the current user has hidden.
+ *                               Default false.
+ * @param bool   $others_only    Optional. Whether to only count posts by other authors than
+ *                               the current user. Default false.
+ * @return bool Whether a matching post exists.
+ */
+function wp_dashboard_on_this_day_has_posts( $scope, $include_hidden = false, $others_only = false ) {
+	$args = wp_dashboard_on_this_day_get_query_args( $scope );
+
+	if ( ! $include_hidden ) {
+		$args = wp_dashboard_on_this_day_exclude_hidden_posts( $args );
+	}
+
+	if ( $others_only ) {
+		$args['author__not_in'] = array( get_current_user_id() );
+	}
+
+	$args['posts_per_page'] = 1;
+	$args['fields']         = 'ids';
+
+	$query = new WP_Query( $args );
+
+	return ! empty( $query->posts );
+}
+
+/**
+ * Excludes the posts the current user has hidden from query arguments.
+ *
+ * @since 7.3.0
+ *
+ * @param array $args Query arguments for WP_Query.
+ * @return array Query arguments for WP_Query.
+ */
+function wp_dashboard_on_this_day_exclude_hidden_posts( $args ) {
+	$hidden = wp_dashboard_on_this_day_get_hidden_posts();
+
+	if ( $hidden ) {
+		$args['post__not_in'] = array_merge( isset( $args['post__not_in'] ) ? (array) $args['post__not_in'] : array(), $hidden );
+	}
+
+	return $args;
 }
 
 /**
@@ -424,15 +476,15 @@ function wp_dashboard_on_this_day_has_hidden_posts_today() {
  * Determines whether the widget has anything to show today.
  *
  * The widget is expanded by default when anyone published on this day in
- * previous years, or when the current user has hidden posts from this day,
- * so the restore link stays reachable after the last visible post is hidden.
+ * previous years, including posts the current user has hidden, so the
+ * restore link stays reachable after the last visible post is hidden.
  *
  * @since 7.3.0
  *
  * @return bool Whether the widget has content.
  */
 function wp_dashboard_on_this_day_has_content() {
-	return wp_dashboard_on_this_day_get_posts( 'all' ) || wp_dashboard_on_this_day_has_hidden_posts_today();
+	return wp_dashboard_on_this_day_has_posts( 'all', true );
 }
 
 /**
@@ -451,15 +503,7 @@ function wp_dashboard_on_this_day_should_show_scope_switch() {
 		return false;
 	}
 
-	$current_user_id = get_current_user_id();
-
-	foreach ( wp_dashboard_on_this_day_get_posts( 'all', true ) as $post ) {
-		if ( (int) $post->post_author !== $current_user_id ) {
-			return true;
-		}
-	}
-
-	return false;
+	return wp_dashboard_on_this_day_has_posts( 'all', true, true );
 }
 
 /**
@@ -616,9 +660,9 @@ function wp_dashboard_on_this_day_render_scope_switch( $scope ) {
  * @param string $scope The current scope, either 'mine' or 'all'.
  */
 function wp_dashboard_on_this_day_render_empty_state( $scope ) {
-	if ( wp_dashboard_on_this_day_get_posts( $scope, true ) ) {
+	if ( wp_dashboard_on_this_day_has_posts( $scope, true ) ) {
 		$message = __( 'You have hidden all posts from this day.' );
-	} elseif ( 'mine' === $scope && wp_dashboard_on_this_day_get_posts( 'all', true ) ) {
+	} elseif ( 'mine' === $scope && wp_dashboard_on_this_day_has_posts( 'all', true, true ) ) {
 		$message = __( 'You did not publish anything on this day in previous years.' );
 	} else {
 		$message = __( 'No posts were published on this day in previous years.' );
