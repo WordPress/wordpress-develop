@@ -1742,6 +1742,123 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
+	 * A post whose inherited parents loop back to it is denied, and the read check ends.
+	 *
+	 * A query filter adds the `inherit` status, which no input can request, so the post reaches
+	 * the read check. The loop is written to the database directly, as wp_insert_post() would
+	 * refuse it. If the read check ever stopped ending, the `map_meta_cap` callback stops it
+	 * after a fixed number of checks, so the test fails instead of crashing the run.
+	 *
+	 * @ticket 66549
+	 * @since 7.3.0
+	 */
+	public function test_inherited_post_with_a_parent_loop_is_denied(): void {
+		global $wpdb;
+
+		$this->register_inherit_post_type();
+
+		$first_id  = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'inherit_cpt',
+				'post_status' => 'inherit',
+			)
+		);
+		$second_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'inherit_cpt',
+				'post_status' => 'inherit',
+				'post_parent' => $first_id,
+			)
+		);
+		$wpdb->update( $wpdb->posts, array( 'post_parent' => $second_id ), array( 'ID' => $first_id ) );
+		clean_post_cache( $first_id );
+
+		$read_checks = 0;
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap ) use ( &$read_checks ) {
+				if ( 'read_post' === $cap && ++$read_checks > 50 ) {
+					throw new RuntimeException( 'The read check of the parent loop did not end.' );
+				}
+				return $caps;
+			},
+			10,
+			2
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where' => array(
+					'type' => 'inherit_cpt',
+					'ids'  => array( $first_id ),
+				),
+			)
+		);
+
+		$this->assertIsArray( $result, 'A parent loop should not fail the query.' );
+		$this->assertSame( 1, $result['pagination']['total'], 'Precondition: the query filter should add the inherited post.' );
+		$this->assertSame( array(), $result['items'], 'A post whose parents loop should be denied.' );
+	}
+
+	/**
+	 * A post that inherits its status from a parent of a post type that is not exposed to
+	 * abilities is denied, even when the parent is publicly viewable.
+	 *
+	 * A query filter adds the `inherit` status, which no input can request, so the post reaches
+	 * the read check.
+	 *
+	 * @ticket 66549
+	 * @since 7.3.0
+	 */
+	public function test_inherited_post_is_denied_when_parent_post_type_is_not_exposed(): void {
+		$this->register_inherit_post_type();
+		register_post_type(
+			'not_exposed_cpt',
+			array(
+				'public'            => true,
+				'show_in_abilities' => false,
+			)
+		);
+
+		$parent_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'not_exposed_cpt',
+				'post_status' => 'publish',
+			)
+		);
+		$child_id  = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'inherit_cpt',
+				'post_parent' => $parent_id,
+				'post_status' => 'inherit',
+			)
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where' => array(
+					'type' => 'inherit_cpt',
+					'ids'  => array( $child_id ),
+				),
+			)
+		);
+
+		$this->assertIsArray( $result, 'A parent of a post type that is not exposed should not fail the query.' );
+		$this->assertSame( 1, $result['pagination']['total'], 'Precondition: the query filter should add the inherited post.' );
+		$this->assertSame( array(), $result['items'], 'A post whose parent is of a post type that is not exposed should be denied.' );
+	}
+
+	/**
 	 * A query without IDs or slugs returns only published posts by default.
 	 *
 	 * @ticket 66268
