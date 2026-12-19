@@ -8,6 +8,17 @@ on:
     paths:
       - '.github/workflows/test-old-branches.yml'
       - '.github/workflows/reusable-*.yml'
+      # None of the jobs dispatched below calls these reusable workflows.
+      - '!.github/workflows/reusable-build-package.yml'
+      - '!.github/workflows/reusable-cleanup-pull-requests.yml'
+      - '!.github/workflows/reusable-download-wordpress-release.yml'
+      - '!.github/workflows/reusable-javascript-type-checking-v*.yml'
+      - '!.github/workflows/reusable-phpstan-static-analysis-v*.yml'
+      - '!.github/workflows/reusable-plugin-compatibility*.yml'
+      - '!.github/workflows/reusable-support-json-reader-v*.yml'
+      - '!.github/workflows/reusable-test-local-docker-environment-v*.yml'
+      - '!.github/workflows/reusable-upgrade-testing.yml'
+      - '!.github/workflows/reusable-workflow-lint.yml'
   # Run twice a month on the 1st and 15th at 00:00 UTC.
   schedule:
     - cron: '0 0 1 * *'
