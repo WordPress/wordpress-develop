@@ -26,7 +26,6 @@
 		$form,
 		originalFormContent,
 		$passwordWrapper,
-		successTimeout,
 		isMac = window.navigator.platform ? window.navigator.platform.indexOf( 'Mac' ) !== -1 : false,
 		ua = navigator.userAgent.toLowerCase(),
 		isSafari = window.safari !== 'undefined' && typeof window.safari === 'object',
@@ -479,14 +478,8 @@
 		// Clear the selection and move focus back to the trigger.
 		e.clearSelection();
 
-		// Show success visual feedback.
-		clearTimeout( successTimeout );
-		successElement.removeClass( 'hidden' );
-
-		// Hide success visual feedback after 3 seconds since last success.
-		successTimeout = setTimeout( function() {
-			successElement.addClass( 'hidden' );
-		}, 3000 );
+		// Show success visual feedback until the user moves on.
+		wp.showCopiedNotice( successElement, e.trigger );
 
 		// Handle success audible feedback.
 		wp.a11y.speak( __( 'Application password has been copied to your clipboard.' ) );

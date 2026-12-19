@@ -322,7 +322,6 @@ jQuery( function($) {
 		$postStatusSelect = $('#post-status-select'),
 		isMac = window.navigator.platform ? window.navigator.platform.indexOf( 'Mac' ) !== -1 : false,
 		copyAttachmentURLClipboard = new ClipboardJS( '.copy-attachment-url.edit-media' ),
-		copyAttachmentURLSuccessTimeout,
 		__ = wp.i18n.__, _x = wp.i18n._x;
 
 	postboxes.add_postbox_toggles(pagenow);
@@ -1315,14 +1314,8 @@ jQuery( function($) {
 		// Clear the selection and move focus back to the trigger.
 		event.clearSelection();
 
-		// Show success visual feedback.
-		clearTimeout( copyAttachmentURLSuccessTimeout );
-		successElement.removeClass( 'hidden' );
-
-		// Hide success visual feedback after 3 seconds since last success.
-		copyAttachmentURLSuccessTimeout = setTimeout( function() {
-			successElement.addClass( 'hidden' );
-		}, 3000 );
+		// Show success visual feedback until the user moves on.
+		wp.showCopiedNotice( successElement, event.trigger );
 
 		// Handle success audible feedback.
 		wp.a11y.speak( __( 'The file URL has been copied to your clipboard' ) );

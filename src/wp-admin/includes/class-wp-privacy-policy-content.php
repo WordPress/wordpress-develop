@@ -434,7 +434,7 @@ final class WP_Privacy_Policy_Content {
 				</div>
 				<?php if ( empty( $section['removed'] ) ) : ?>
 				<div class="privacy-settings-accordion-actions">
-					<span class="success" aria-hidden="true"><?php _e( 'Copied!' ); ?></span>
+					<span class="success hidden" aria-hidden="true"><?php _e( 'Copied!' ); ?></span>
 					<button type="button" class="privacy-text-copy button">
 						<span aria-hidden="true"><?php _e( 'Copy suggested policy text to clipboard' ); ?></span>
 						<span class="screen-reader-text">
