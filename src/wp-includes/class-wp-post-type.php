@@ -31,9 +31,9 @@
  *     show_in_abilities?: bool,
  *     rest_base?: string|false,
  *     rest_namespace?: string|false,
- *     rest_controller_class?: string|false,
- *     autosave_rest_controller_class?: string|false,
- *     revisions_rest_controller_class?: string|false,
+ *     rest_controller_class?: class-string<WP_REST_Controller>|false,
+ *     autosave_rest_controller_class?: class-string<WP_REST_Controller>|false,
+ *     revisions_rest_controller_class?: class-string<WP_REST_Controller>|false,
  *     late_route_registration?: bool,
  *     menu_position?: int|null,
  *     menu_icon?: string|null,
@@ -536,6 +536,7 @@ final class WP_Post_Type {
 	 *
 	 * @since 4.7.4
 	 * @var string|false $rest_controller_class
+	 * @phpstan-var class-string<WP_REST_Controller>|false $rest_controller_class
 	 */
 	public $rest_controller_class;
 
@@ -556,6 +557,7 @@ final class WP_Post_Type {
 	 *
 	 * @since 6.4.0
 	 * @var string|false $revisions_rest_controller_class
+	 * @phpstan-var class-string<WP_REST_Controller>|false $revisions_rest_controller_class
 	 */
 	public $revisions_rest_controller_class;
 
@@ -576,6 +578,7 @@ final class WP_Post_Type {
 	 *
 	 * @since 6.4.0
 	 * @var string|false $autosave_rest_controller_class
+	 * @phpstan-var class-string<WP_REST_Controller>|false $autosave_rest_controller_class
 	 */
 	public $autosave_rest_controller_class;
 

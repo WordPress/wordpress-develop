@@ -27,7 +27,7 @@
  *     show_in_abilities?: bool,
  *     rest_base?: string|false,
  *     rest_namespace?: string|false,
- *     rest_controller_class?: string|false,
+ *     rest_controller_class?: class-string<WP_REST_Controller>|false,
  *     show_tagcloud?: bool|null,
  *     show_in_quick_edit?: bool|null,
  *     show_admin_column?: bool,
@@ -344,6 +344,7 @@ final class WP_Taxonomy {
 	 *
 	 * @since 4.7.4
 	 * @var string|false $rest_controller_class
+	 * @phpstan-var class-string<WP_REST_Controller>|false $rest_controller_class
 	 */
 	public $rest_controller_class;
 
