@@ -4670,9 +4670,10 @@ function _wp_check_for_scheduled_update_comment_type() {
 }
 
 /**
- * Register initial note status meta.
+ * Register initial note meta.
  *
  * @since 6.9.0
+ * @since 7.3.0 Registers the `_wp_note_style_book_anchor` meta.
  */
 function wp_create_initial_comment_meta() {
 	register_meta(
@@ -4689,6 +4690,33 @@ function wp_create_initial_comment_meta() {
 				),
 			),
 			'auth_callback' => function ( $allowed, $meta_key, $object_id ) {
+				return current_user_can( 'edit_comment', $object_id );
+			},
+		)
+	);
+
+	/*
+	 * Notes anchor to a block through the block's own `metadata.noteId`
+	 * attribute, which only works where there is persisted block content to
+	 * write to. The Style Book has none - its examples are generated fresh on
+	 * every render - so a note there records the name of the example it is
+	 * about here instead.
+	 */
+	register_meta(
+		'comment',
+		'_wp_note_style_book_anchor',
+		array(
+			'type'              => 'string',
+			'description'       => __( 'Style Book section the note is anchored to.' ),
+			'single'            => true,
+			'sanitize_callback' => 'sanitize_text_field',
+			'show_in_rest'      => array(
+				'schema' => array(
+					'type'      => 'string',
+					'maxLength' => 100,
+				),
+			),
+			'auth_callback'     => function ( $allowed, $meta_key, $object_id ) {
 				return current_user_can( 'edit_comment', $object_id );
 			},
 		)
