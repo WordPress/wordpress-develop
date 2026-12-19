@@ -1505,4 +1505,62 @@ window.wp = window.wp || {};
 		return $( '#' + id ).val();
 	};
 
+	/**
+	 * Re-initializes the TinyMCE editors inside a meta box that was moved.
+	 *
+	 * Moving a box re-inserts its editor iframes, which resets their documents.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Event}       event   The postbox-moved event.
+	 * @param {HTMLElement} postbox The meta box that was moved.
+	 */
+	function reinitializeMovedEditors( event, postbox ) {
+		var box = $( postbox )[0],
+			mceInit = window.tinyMCEPreInit && window.tinyMCEPreInit.mceInit;
+
+		if ( ! window.tinymce || ! box ) {
+			return;
+		}
+
+		$.each( window.tinymce.editors.slice(), function( i, editor ) {
+			var id = editor.id,
+				element = editor.getElement(),
+				iframe = editor.iframeElement,
+				wasVisible = ! editor.isHidden(),
+				// A box moved again before its editor initialized has not been resized yet.
+				height = $.data( element, 'wp-editor-height' ) || ( iframe && parseInt( iframe.style.height, 10 ) ),
+				settings = $.extend( {}, ( mceInit && mceInit[ id ] ) || editor.settings );
+
+			if ( ! $.contains( box, element ) ) {
+				return;
+			}
+
+			// Editors added without tinymce.init() carry another editor's selector.
+			delete settings.selector;
+			settings.target = element;
+
+			// Removing also saves the content to the textarea.
+			editor.remove();
+
+			if ( wasVisible ) {
+				$.data( element, 'wp-editor-height', height );
+
+				window.tinymce.init( settings ).then( function( editors ) {
+					$.removeData( element, 'wp-editor-height' );
+
+					// Keeps the height the user had, also when a collapsed box hides the textarea.
+					if ( height && editors[0] ) {
+						editors[0].theme.resizeTo( null, height );
+					}
+				} );
+			} else if ( mceInit ) {
+				// Switching back to Visual initializes the editor from these settings.
+				mceInit[ id ] = settings;
+			}
+		} );
+	}
+
+	$( document ).on( 'postbox-moved', reinitializeMovedEditors );
+
 }( window.jQuery, window.wp ));
