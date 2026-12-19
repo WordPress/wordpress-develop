@@ -1656,6 +1656,45 @@ class Tests_Comment extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 65537
+	 *
+	 * @covers ::wp_notify_moderator
+	 */
+	public function test_wp_notify_moderator_pending_count_should_leave_out_default_excluded_types(): void {
+		add_filter(
+			'default_excluded_comment_types',
+			static function ( array $types ): array {
+				$types[] = 'private_type';
+				return $types;
+			}
+		);
+
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => '0',
+			)
+		);
+
+		foreach ( array( 'note', 'private_type' ) as $comment_type ) {
+			self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => self::$post_id,
+					'comment_approved' => '0',
+					'comment_type'     => $comment_type,
+				)
+			);
+		}
+
+		update_option( 'moderation_notify', 1 );
+		add_filter( 'comment_moderation_text', array( $this, 'save_comment_notification_text' ) );
+
+		$this->assertTrue( wp_notify_moderator( $comment_id ), 'The moderator notification should have been sent.' );
+		$this->assertIsString( self::$notify_message, 'The moderation text should have been captured.' );
+		$this->assertStringContainsString( 'Currently 1 comment is waiting for approval.', self::$notify_message, 'The pending count should leave out the excluded comment types.' );
+	}
+
+	/**
 	 * Callback for the `comment_notification_text` & `comment_moderation_text` filters.
 	 *
 	 * @param string $notify_message The comment notification or moderation email text.
