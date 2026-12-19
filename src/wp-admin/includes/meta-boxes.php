@@ -1559,6 +1559,9 @@ function register_and_do_post_meta_boxes( $post ) {
 	}
 
 	if ( 'attachment' === $post_type ) {
+		if ( wp_attachment_is_image( $post ) ) {
+			_wp_enqueue_media_upload_pipeline_script( 'media-upload-pipeline' );
+		}
 		wp_enqueue_script( 'image-edit' );
 		wp_enqueue_style( 'imgareaselect' );
 		add_meta_box( 'submitdiv', __( 'Save' ), 'attachment_submit_meta_box', null, 'side', 'core', array( '__back_compat_meta_box' => true ) );

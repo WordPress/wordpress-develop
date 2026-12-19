@@ -2708,7 +2708,7 @@ function wp_ajax_image_editor() {
 	}
 
 	ob_start();
-	wp_image_editor( $attachment_id, $message );
+	wp_image_editor( $attachment_id, $message, ! empty( $_POST['client_edit'] ) );
 	$html = ob_get_clean();
 
 	if ( ! empty( $message->error ) ) {

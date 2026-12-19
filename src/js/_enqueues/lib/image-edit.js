@@ -10,6 +10,67 @@
  */
 (function($) {
 	var __ = wp.i18n.__;
+	const previews = new WeakMap();
+
+	/**
+	 * Checks for a browser and queue capable of editing this attachment.
+	 *
+	 * @return {boolean} Whether local editing is available.
+	 */
+	function canEditLocally() {
+		return !! wp.mediaUploadPipeline && wp.mediaUploadPipeline.isSupported() &&
+			typeof wp.data.dispatch( wp.uploadMedia.store ).addEditedImage === 'function' &&
+			typeof window.crypto.randomUUID === 'function';
+	}
+
+	/**
+	 * Converts classic history to queue operations in the current image coordinates.
+	 *
+	 * @param {string} history Filtered history.
+	 * @param {number} width   Starting width.
+	 * @param {number} height  Starting height.
+	 * @return {Object[]} Queue modifiers.
+	 */
+	function getModifiers( history, width, height ) {
+		return JSON.parse( history ).map( function( step ) {
+			if ( step.r ) {
+				if ( step.r % 180 ) {
+					[ width, height ] = [ height, width ];
+				}
+				return { type: 'rotate', args: { angle: -step.r } };
+			}
+			if ( step.f ) {
+				return { type: 'flip', args: { flip: { horizontal: step.f === 2, vertical: step.f === 1 } } };
+			}
+			const crop = step.c;
+			const ratio = crop.r || Math.max( 1, width / 600, height / 600 );
+			const w = Math.trunc( crop.w * ratio );
+			const h = Math.trunc( crop.h * ratio );
+			const args = {
+				left: 100 * Math.trunc( crop.x * ratio ) / width,
+				top: 100 * Math.trunc( crop.y * ratio ) / height,
+				width: 100 * w / width,
+				height: 100 * h / height,
+			};
+			width = w;
+			height = h;
+			return { type: 'crop', args };
+		} );
+	}
+
+	/**
+	 * Displays an error without discarding the current edit.
+	 *
+	 * @param {number} id      Attachment ID.
+	 * @param {string} message Error message.
+	 */
+	function showEditError( id, message ) {
+		$( '#imgedit-panel-' + id ).find( '.imgedit-error' ).remove();
+		$( '<div class="notice notice-error imgedit-error" role="alert"><p></p></div>' )
+			.prependTo( '#imgedit-panel-' + id ).find( 'p' ).text( message );
+		imageEdit.toggleEditor( id, 0 );
+		wp.a11y.speak( message, 'assertive' );
+	}
 
 	/**
 	 * Contains all the methods to initialize and control the image editor.
@@ -644,8 +705,37 @@
 
 				t.toggleEditor( postid, 0, true );
 				wp.a11y.speak( errorMessage, 'assertive' );
+			} );
+
+		const panel = document.getElementById( 'imgedit-crop-' + postid );
+		if ( ! panel?.dataset.source ) {
+			img.attr( 'src', ajaxurl + '?' + $.param( data ) );
+			return;
+		}
+		$( '#imgedit-panel-' + postid ).find( '.imgedit-error' ).remove();
+		const preview = { history: data.history };
+		previews.set( panel, preview );
+		img.css( { maxWidth: '100%', maxHeight: 600, width: Math.min( 600, t.hold.w, 600 * t.hold.w / t.hold.h ) } );
+		if ( ! data.history ) {
+			img.attr( 'src', panel.dataset.source );
+			return;
+		}
+		const modifiers = getModifiers( data.history, t.hold.ow, t.hold.oh );
+		wp.mediaUploadPipeline.previewImageEdit( Number( postid ), panel.dataset.source, modifiers )
+			.then( function( file ) {
+				if ( ! panel.isConnected || previews.get( panel ) !== preview ) {
+					return;
+				}
+				preview.file = file;
+				const url = URL.createObjectURL( file );
+				img.one( 'load error', () => URL.revokeObjectURL( url ) ).attr( 'src', url );
 			} )
-			.attr('src', ajaxurl + '?' + $.param(data));
+			.catch( function() {
+				if ( panel.isConnected && previews.get( panel ) === preview ) {
+					showEditError( postid, __( 'Could not preview the edit in this browser. Undo the change and try again.' ) );
+					t.setDisabled( $( '#image-undo-' + postid ), true );
+				}
+			} );
 	},
 	/**
 	 * Performs an image edit action.
@@ -674,7 +764,8 @@
 		data = {
 			'action': 'image-editor',
 			'_ajax_nonce': nonce,
-			'postid': postid
+			'postid': postid,
+			'client_edit': canEditLocally() ? 1 : 0
 		};
 
 		if ( 'scale' === action ) {
@@ -695,34 +786,81 @@
 				return false;
 			}
 
-			data['do'] = 'scale';
 			data.fwidth = fw;
 			data.fheight = fh;
-		} else if ( 'restore' === action ) {
-			data['do'] = 'restore';
-		} else {
+		} else if ( 'restore' !== action ) {
 			return false;
 		}
 
-		t.toggleEditor(postid, 1);
-		$.post( ajaxurl, data, function( response ) {
-			$( '#image-editor-' + postid ).empty().append( response.data.html );
-			t.toggleEditor( postid, 0, true );
-			// Refresh the attachment model so that changes propagate.
-			if ( t._view ) {
-				t._view.refresh();
+		const panel = document.getElementById( 'imgedit-crop-' + postid );
+		if ( 'scale' === action && panel?.dataset.source ) {
+			if ( fw > t.hold.ow || fh > t.hold.oh ) {
+				showEditError( postid, __( 'Images cannot be scaled to a size larger than the original.' ) );
+				return false;
 			}
-		} ).done( function( response ) {
-			// Whether the executed action was `scale` or `restore`, the response does have a message.
-			if ( response && response.data.message.msg ) {
-				wp.a11y.speak( response.data.message.msg );
-				return;
+			if ( Math.round( fw / t.hold.xy_ratio ) !== fh && Math.round( fh * t.hold.xy_ratio ) !== fw ) {
+				showEditError( postid, __( 'Could not scale the image.' ) );
+				return false;
 			}
+			if ( panel.dataset.scaling ) {
+				return false;
+			}
+			panel.dataset.scaling = '1';
+			t.toggleEditor( postid, 1 );
+			wp.mediaUploadPipeline.scaleImage( Number( postid ), panel.dataset.source, panel.dataset.revision, fw, fh )
+				.then( function() {
+					if ( panel.isConnected ) {
+						// Refresh the controls and revision without scaling again in PHP.
+						refresh( 'open' );
+					}
+				} )
+				.catch( function( error ) {
+					if ( panel.isConnected ) {
+						delete panel.dataset.scaling;
+						showEditError( postid, error?.code === 'rest_image_edit_conflict' ? error.message : __( 'Could not scale the image.' ) );
+					}
+				} );
+			return;
+		}
+		t.toggleEditor( postid, 1 );
+		refresh( action );
 
-			if ( response && response.data.message.error ) {
-				wp.a11y.speak( response.data.message.error );
+		/**
+		 * Reloads the editor after a scale or restore.
+		 *
+		 * @param {string} operation Server action.
+		 */
+		function refresh( operation ) {
+			$.post( ajaxurl, { ...data, do: operation } ).done( function( response ) {
+				if ( panel && ! panel.isConnected ) {
+					return;
+				}
+				if ( ! response?.data?.html ) {
+					refreshFailed();
+					return;
+				}
+				$( '#image-editor-' + postid ).empty().append( response.data.html );
+				t.toggleEditor( postid, 0, true );
+				if ( t._view ) {
+					t._view.refresh();
+				}
+				const message = response.data.message;
+				if ( 'open' === operation ) {
+					$( '<div class="notice notice-success" role="alert"><p></p></div>' )
+						.prependTo( '#imgedit-panel-' + postid ).find( 'p' ).text( __( 'Image saved' ) );
+				}
+				wp.a11y.speak( message?.msg || message?.error || __( 'Image saved' ) );
+			} ).fail( refreshFailed );
+		}
+
+		/**
+		 * A save may already have succeeded. Ask for a reload before retrying.
+		 */
+		function refreshFailed() {
+			if ( ! panel || panel.isConnected ) {
+				showEditError( postid, __( 'Could not refresh the editor. Please reload the page.' ) );
 			}
-		} );
+		}
 	},
 
 	/**
@@ -759,8 +897,43 @@
 			'context': $('#image-edit-context').length ? $('#image-edit-context').val() : null,
 			'do': 'save'
 		};
-		// Post the image edit data to the backend.
-		$.post( ajaxurl, data, function( response ) {
+		const panel = document.getElementById( 'imgedit-crop-' + postid );
+		const preview = previews.get( panel );
+		if ( panel?.dataset.source && [ 'all', 'thumbnail', 'nothumb' ].includes( target ) ) {
+			if ( ! preview?.file || preview.history !== history || preview.saving ) {
+				if ( ! preview?.saving ) {
+					this.toggleEditor( postid, 0 );
+				}
+				return false;
+			}
+			preview.saving = true;
+			wp.mediaUploadPipeline.saveImageEdit( Number( postid ), preview.file, panel.dataset.revision, target )
+				.then( function( attachment ) {
+					if ( panel.isConnected ) {
+						finish( { data: {
+							fw: attachment.width,
+							fh: attachment.height,
+							thumbnail: attachment.sizes?.large?.url || attachment.url,
+							msg: __( 'Image saved' ),
+						} } );
+					}
+				} )
+				.catch( function( error ) {
+					preview.saving = false;
+					if ( panel.isConnected ) {
+						showEditError( postid, error?.code === 'rest_image_edit_conflict' ? error.message : __( 'Could not save the image. Please try again.' ) );
+					}
+				} );
+			return;
+		}
+		$.post( ajaxurl, data, finish );
+
+		/**
+		 * Updates the existing controls after either save path completes.
+		 *
+		 * @param {Object} response Image editor response.
+		 */
+		function finish( response ) {
 			// If a response is returned, close the editor and show an error.
 			if ( response.data.error ) {
 				$( '#imgedit-response-' + postid )
@@ -791,7 +964,7 @@
 			} else {
 				imageEdit.close(postid);
 			}
-		});
+		}
 	},
 
 	/**
@@ -831,7 +1004,8 @@
 			'action': 'image-editor',
 			'_ajax_nonce': nonce,
 			'postid': postid,
-			'do': 'open'
+			'do': 'open',
+			'client_edit': canEditLocally() ? 1 : 0
 		};
 
 		dfd = $.ajax( {
@@ -1211,7 +1385,7 @@
 			return false;
 		}
 		this.closePopup(t);
-		this.addStep({ 'r': { 'r': angle, 'fw': this.hold.h, 'fh': this.hold.w }}, postid, nonce);
+		this.addStep({ 'r': { 'r': angle, 'fw': angle % 180 ? this.hold.h : this.hold.w, 'fh': angle % 180 ? this.hold.w : this.hold.h }}, postid, nonce);
 
 		// Clear the selection fields after rotating.
 		$( '#imgedit-sel-width-' + postid ).val( '' );
