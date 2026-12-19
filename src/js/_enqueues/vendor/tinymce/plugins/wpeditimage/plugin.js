@@ -187,7 +187,7 @@ tinymce.PluginManager.add( 'wpeditimage', function( editor ) {
 				return dl.replace( /<d[ldt]( [^>]+)?>/g, '' ).replace( /<\/d[ldt]>/g, '' );
 			}
 
-			out = dl.replace( /\s*<dl ([^>]+)>\s*<dt [^>]+>([\s\S]+?)<\/dt>\s*<dd [^>]+>([\s\S]*?)<\/dd>\s*<\/dl>\s*/gi, function( a, b, c, caption ) {
+			out = dl.replace( /\s*<dl ([^>]+)>\s*<dt [^>]+>([\s\S]+?)<\/dt>\s*(?:<dd [^>]+>([\s\S]*?)<\/dd>)?\s*<\/dl>\s*/gi, function( a, b, c, caption ) {
 				var id, classes, align, width;
 
 				width = c.match( /width="([0-9]*)"/ );
@@ -199,7 +199,7 @@ tinymce.PluginManager.add( 'wpeditimage', function( editor ) {
 
 				if ( ! width || ! caption ) {
 					if ( 'alignnone' !== align[0] ) {
-						c = c.replace( /><img/, ' class="' + align[0] + '"><img' );
+						c = c.replace( /(<img [^>]*?class=")/, '$1' + align[0] + ' ' );
 					}
 					return c;
 				}
@@ -224,7 +224,7 @@ tinymce.PluginManager.add( 'wpeditimage', function( editor ) {
 				return '[caption id="' + id + '" align="' + align + '" width="' + width + '"' + classes + ']' + c + ' ' + caption + '[/caption]';
 			});
 
-			if ( out.indexOf('[caption') === -1 ) {
+			if ( out === dl ) {
 				// The caption html seems broken, try to find the image that may be wrapped in a link
 				// and may be followed by <p> with the caption text.
 				out = dl.replace( /[\s\S]*?((?:<a [^>]+>)?<img [^>]+>(?:<\/a>)?)(<p>[\s\S]*<\/p>)?[\s\S]*/gi, '<p>$1</p>$2' );
