@@ -7,7 +7,7 @@
  *
  * @covers ::wp_kses_post_deep
  */
-class Tests_Kses_wpKsesPostDeep extends WP_UnitTestCase {
+class Kses_WpKsesPostDeep_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

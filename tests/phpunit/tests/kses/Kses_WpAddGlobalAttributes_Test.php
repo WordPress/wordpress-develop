@@ -7,7 +7,7 @@
  *
  * @covers ::_wp_add_global_attributes
  */
-class Tests_Kses_wpAddGlobalAttributes extends WP_UnitTestCase {
+class Kses_WpAddGlobalAttributes_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819
