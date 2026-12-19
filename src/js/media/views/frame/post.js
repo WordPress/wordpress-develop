@@ -526,7 +526,15 @@ Post = Select.extend(/** @lends wp.media.view.MediaFrame.Post.prototype */{
 			click: function() {
 				var selection = controller.state().get('selection'),
 					edit = controller.state('gallery-edit'),
-					models = selection.where({ type: 'image' });
+					// The media types of the gallery's library, images by default.
+					types = _.flatten( [ controller.state().get('library').props.get('type') || 'image' ] ),
+					models = selection.filter( function( attachment ) {
+						var mime = attachment.get('mime') || '';
+
+						return _.some( types, function( type ) {
+							return type === attachment.get('type') || 0 === mime.indexOf( type );
+						} );
+					} );
 
 				edit.set( 'library', new wp.media.model.Selection( models, {
 					props:    selection.props.toJSON(),
