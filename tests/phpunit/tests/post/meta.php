@@ -343,7 +343,7 @@ class Tests_Post_Meta extends WP_UnitTestCase {
 		wp_cache_delete( 'last_changed', 'posts' );
 
 		$this->assertIsInt( add_metadata( 'post', $post_id, 'foo', 'bar' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'posts' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'posts' ) );
 	}
 
 	/**
@@ -352,10 +352,11 @@ class Tests_Post_Meta extends WP_UnitTestCase {
 	public function test_update_metadata_sets_posts_last_changed() {
 		$post_id = self::factory()->post->create();
 
+		update_metadata( 'post', $post_id, 'foo', 'bar' );
 		wp_cache_delete( 'last_changed', 'posts' );
 
-		$this->assertIsInt( update_metadata( 'post', $post_id, 'foo', 'bar' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'posts' ) );
+		$this->assertTrue( update_metadata( 'post', $post_id, 'foo', 'baz' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'posts' ) );
 	}
 
 	/**
@@ -368,6 +369,6 @@ class Tests_Post_Meta extends WP_UnitTestCase {
 		wp_cache_delete( 'last_changed', 'posts' );
 
 		$this->assertTrue( delete_metadata( 'post', $post_id, 'foo' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'posts' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'posts' ) );
 	}
 }
