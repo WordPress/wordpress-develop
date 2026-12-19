@@ -155,11 +155,11 @@ require_once ABSPATH . 'wp-admin/admin-header.php';
 				</label>
 			</p>
 			<p class="application-password-display">
-				<input id="new-application-password-value" type="text" class="code" readonly="readonly" value="' . esc_attr( WP_Application_Passwords::chunk_password( $new_password ) ) . '" />
+				<input id="new-application-password-value" type="text" class="code" readonly="readonly" aria-describedby="new-application-password-description" value="' . esc_attr( WP_Application_Passwords::chunk_password( $new_password ) ) . '" />
 				<button type="button" class="button copy-button" data-clipboard-text="' . esc_attr( WP_Application_Passwords::chunk_password( $new_password ) ) . '">' . esc_html__( 'Copy' ) . '</button>
 				<span class="success hidden" aria-hidden="true">' . esc_html__( 'Copied!' ) . '</span>
 			</p>
-			<p>' . __( 'Be sure to save this in a safe location. You will not be able to retrieve it.' ) . '</p>';
+			<p id="new-application-password-description">' . __( 'Be sure to save this in a safe location. You will not be able to retrieve it.' ) . '</p>';
 			$args = array(
 				'type'               => 'success',
 				'additional_classes' => array( 'notice-alt', 'below-h2' ),
