@@ -4278,6 +4278,265 @@ function wp_ajax_install_theme() {
 }
 
 /**
+ * Builds the per-item AJAX results for a batched plugin or theme installation.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global WP_Filesystem_Base $wp_filesystem WordPress filesystem subclass.
+ *
+ * @param string                     $type            Installation type, 'plugin' or 'theme'.
+ * @param array<string, array>       $statuses        Status arrays keyed by slug, in request order.
+ * @param array<string, string>      $packages        Download links keyed by slug, for the items that were installed.
+ * @param array|false                $install_results The return value of the upgrader's bulk_install() method.
+ * @param callable                   $on_success      Callback that receives a slug and its status array after a
+ *                                                    successful installation and returns the completed status.
+ * @return array {
+ *     The response data.
+ *
+ *     @type string $install      Installation type.
+ *     @type array  $results      Per-item results, each with a 'success' boolean and a 'data' status array.
+ *     @type string $errorCode    Optional. Set when the filesystem could not be reached.
+ *     @type string $errorMessage Optional. Set when the filesystem could not be reached.
+ * }
+ */
+function _wp_ajax_build_install_results( string $type, array $statuses, array $packages, $install_results, callable $on_success ): array {
+	global $wp_filesystem;
+
+	$fs_error_message = __( 'Unable to connect to the filesystem. Please confirm your credentials.' );
+	if ( $wp_filesystem instanceof WP_Filesystem_Base && is_wp_error( $wp_filesystem->errors ) && $wp_filesystem->errors->has_errors() ) {
+		$fs_error_message = esc_html( $wp_filesystem->errors->get_error_message() );
+	}
+
+	$failed_message = ( 'plugin' === $type ) ? __( 'Plugin installation failed.' ) : __( 'Theme installation failed.' );
+	$response       = array(
+		'install' => $type,
+		'results' => array(),
+	);
+	$fs_failed      = ( false === $install_results );
+
+	foreach ( $statuses as $slug => $status ) {
+		$slug = (string) $slug;
+
+		if ( ! isset( $packages[ $slug ] ) ) {
+			// The lookup already failed, the status holds the error.
+			$response['results'][] = array(
+				'success' => false,
+				'data'    => $status,
+			);
+			continue;
+		}
+
+		$has_result  = is_array( $install_results ) && array_key_exists( $slug, $install_results );
+		$item_result = $has_result ? $install_results[ $slug ] : null;
+
+		if ( $fs_failed || false === $item_result || ! $has_result ) {
+			// bulk_install() stops at the first filesystem failure, so later items have no result.
+			$fs_failed              = true;
+			$status['errorCode']    = 'unable_to_connect_to_filesystem';
+			$status['errorMessage'] = $fs_error_message;
+			$response['results'][]  = array(
+				'success' => false,
+				'data'    => $status,
+			);
+		} elseif ( is_wp_error( $item_result ) ) {
+			$status['errorCode']    = $item_result->get_error_code();
+			$status['errorMessage'] = _wp_ajax_format_upgrader_error( $item_result );
+			$response['results'][]  = array(
+				'success' => false,
+				'data'    => $status,
+			);
+		} elseif ( is_array( $item_result ) && ! empty( $item_result ) ) {
+			$response['results'][] = array(
+				'success' => true,
+				'data'    => $on_success( $slug, $status ),
+			);
+		} else {
+			$status['errorMessage'] = $failed_message;
+			$response['results'][]  = array(
+				'success' => false,
+				'data'    => $status,
+			);
+		}
+	}
+
+	if ( $fs_failed ) {
+		$response['errorCode']    = 'unable_to_connect_to_filesystem';
+		$response['errorMessage'] = $fs_error_message;
+	}
+
+	return $response;
+}
+
+/**
+ * Reads and sanitizes the slugs of a batched installation request.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return string[] Unique, sanitized slugs in request order.
+ */
+function _wp_ajax_get_install_slugs(): array {
+	$slugs = array();
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The nonce is checked by the caller.
+	if ( empty( $_POST['slugs'] ) || ! is_array( $_POST['slugs'] ) ) {
+		return $slugs;
+	}
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The nonce is checked by the caller.
+	foreach ( wp_unslash( $_POST['slugs'] ) as $raw_slug ) {
+		if ( ! is_string( $raw_slug ) ) {
+			continue;
+		}
+
+		$slug = sanitize_key( $raw_slug );
+
+		if ( '' !== $slug && ! in_array( $slug, $slugs, true ) ) {
+			$slugs[] = $slug;
+		}
+	}
+
+	return $slugs;
+}
+
+/**
+ * Handles installing multiple themes in a single AJAX request.
+ *
+ * The themes are looked up with a single themes_api() call and installed with
+ * Theme_Upgrader::bulk_install(), which downloads their packages concurrently.
+ *
+ * @since 7.3.0
+ *
+ * @see wp_ajax_install_theme()
+ * @see Theme_Upgrader::bulk_install()
+ */
+function wp_ajax_install_themes() {
+	check_ajax_referer( 'updates' );
+
+	$slugs = _wp_ajax_get_install_slugs();
+
+	if ( empty( $slugs ) ) {
+		wp_send_json_error(
+			array(
+				'install'      => 'theme',
+				'errorCode'    => 'no_theme_specified',
+				'errorMessage' => __( 'No theme specified.' ),
+			)
+		);
+	}
+
+	if ( ! current_user_can( 'install_themes' ) ) {
+		wp_send_json_error(
+			array(
+				'install'      => 'theme',
+				'errorMessage' => __( 'Sorry, you are not allowed to install themes on this site.' ),
+			)
+		);
+	}
+
+	require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+	require_once ABSPATH . 'wp-admin/includes/theme.php';
+
+	$statuses = array();
+	foreach ( $slugs as $slug ) {
+		$statuses[ $slug ] = array(
+			'install' => 'theme',
+			'slug'    => $slug,
+		);
+	}
+
+	$api = themes_api(
+		'theme_information',
+		array(
+			'slugs'  => $slugs,
+			'fields' => array( 'sections' => false ),
+		)
+	);
+
+	$packages = array();
+	foreach ( $statuses as $slug => $status ) {
+		$info = is_wp_error( $api ) ? $api : ( ( is_object( $api ) && isset( $api->{$slug} ) ) ? $api->{$slug} : null );
+
+		if ( is_wp_error( $info ) ) {
+			$statuses[ $slug ]['errorMessage'] = $info->get_error_message();
+		} elseif ( ! is_array( $info ) || isset( $info['error'] ) || empty( $info['download_link'] ) || ! is_string( $info['download_link'] ) ) {
+			$statuses[ $slug ]['errorMessage'] = is_array( $info ) && isset( $info['error'] ) && is_string( $info['error'] )
+				? $info['error']
+				: __( 'Theme installation failed.' );
+		} else {
+			$packages[ $slug ] = $info['download_link'];
+		}
+	}
+
+	$install_results = array();
+	$debug           = array();
+
+	if ( ! empty( $packages ) ) {
+		$skin            = new WP_Ajax_Upgrader_Skin();
+		$upgrader        = new Theme_Upgrader( $skin );
+		$install_results = $upgrader->bulk_install( $packages );
+		$debug           = $skin->get_upgrade_messages();
+	}
+
+	$response = _wp_ajax_build_install_results(
+		'theme',
+		$statuses,
+		$packages,
+		$install_results,
+		static function ( string $slug, array $status ): array {
+			$theme               = wp_get_theme( $slug );
+			$status['themeName'] = $theme->get( 'Name' );
+
+			if ( current_user_can( 'switch_themes' ) ) {
+				if ( is_multisite() ) {
+					$status['activateUrl'] = add_query_arg(
+						array(
+							'action'   => 'enable',
+							'_wpnonce' => wp_create_nonce( 'enable-theme_' . $slug ),
+							'theme'    => $slug,
+						),
+						network_admin_url( 'themes.php' )
+					);
+				} else {
+					$status['activateUrl'] = add_query_arg(
+						array(
+							'action'     => 'activate',
+							'_wpnonce'   => wp_create_nonce( 'switch-theme_' . $slug ),
+							'stylesheet' => $slug,
+						),
+						admin_url( 'themes.php' )
+					);
+				}
+			}
+
+			$status['blockTheme'] = $theme->is_block_theme();
+
+			if ( ! is_multisite() && current_user_can( 'edit_theme_options' ) && current_user_can( 'customize' ) ) {
+				$status['customizeUrl'] = add_query_arg(
+					array(
+						'return' => urlencode( network_admin_url( 'theme-install.php', 'relative' ) ),
+					),
+					wp_customize_url( $slug )
+				);
+			}
+
+			return $status;
+		}
+	);
+
+	if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+		$response['debug'] = $debug;
+	}
+
+	if ( isset( $response['errorCode'] ) ) {
+		wp_send_json_error( $response );
+	}
+
+	wp_send_json_success( $response );
+}
+
+/**
  * Handles updating a theme via AJAX.
  *
  * @since 4.6.0
@@ -4738,6 +4997,136 @@ function wp_ajax_install_plugin() {
 	}
 
 	wp_send_json_success( $status );
+}
+
+/**
+ * Handles installing multiple plugins in a single AJAX request.
+ *
+ * The plugins are looked up with a single plugins_api() call and installed with
+ * Plugin_Upgrader::bulk_install(), which downloads their packages concurrently.
+ *
+ * @since 7.3.0
+ *
+ * @see wp_ajax_install_plugin()
+ * @see Plugin_Upgrader::bulk_install()
+ */
+function wp_ajax_install_plugins() {
+	check_ajax_referer( 'updates' );
+
+	$slugs = _wp_ajax_get_install_slugs();
+
+	if ( empty( $slugs ) ) {
+		wp_send_json_error(
+			array(
+				'install'      => 'plugin',
+				'errorCode'    => 'no_plugin_specified',
+				'errorMessage' => __( 'No plugin specified.' ),
+			)
+		);
+	}
+
+	if ( ! current_user_can( 'install_plugins' ) ) {
+		wp_send_json_error(
+			array(
+				'install'      => 'plugin',
+				'errorMessage' => __( 'Sorry, you are not allowed to install plugins on this site.' ),
+			)
+		);
+	}
+
+	require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+	require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
+
+	$statuses = array();
+	foreach ( $slugs as $slug ) {
+		$statuses[ $slug ] = array(
+			'install' => 'plugin',
+			'slug'    => $slug,
+		);
+	}
+
+	$api = plugins_api(
+		'plugin_information',
+		array(
+			'slugs'  => $slugs,
+			'fields' => array(
+				'sections' => false,
+			),
+		)
+	);
+
+	$packages = array();
+	$infos    = array();
+	foreach ( $statuses as $slug => $status ) {
+		$info = is_wp_error( $api ) ? $api : ( ( is_object( $api ) && isset( $api->{$slug} ) ) ? $api->{$slug} : null );
+
+		if ( is_wp_error( $info ) ) {
+			$statuses[ $slug ]['errorMessage'] = $info->get_error_message();
+		} elseif ( ! is_array( $info ) || isset( $info['error'] ) || empty( $info['download_link'] ) || ! is_string( $info['download_link'] ) ) {
+			$statuses[ $slug ]['errorMessage'] = is_array( $info ) && isset( $info['error'] ) && is_string( $info['error'] )
+				? $info['error']
+				: __( 'Plugin installation failed.' );
+		} else {
+			if ( isset( $info['name'] ) && is_string( $info['name'] ) ) {
+				$statuses[ $slug ]['pluginName'] = $info['name'];
+			}
+
+			$packages[ $slug ] = $info['download_link'];
+			$infos[ $slug ]    = (object) $info;
+		}
+	}
+
+	$install_results = array();
+	$debug           = array();
+
+	if ( ! empty( $packages ) ) {
+		$skin            = new WP_Ajax_Upgrader_Skin();
+		$upgrader        = new Plugin_Upgrader( $skin );
+		$install_results = $upgrader->bulk_install( $packages );
+		$debug           = $skin->get_upgrade_messages();
+	}
+
+	$pagenow = isset( $_POST['pagenow'] ) ? sanitize_key( $_POST['pagenow'] ) : '';
+
+	// If installation request is coming from import page, do not return network activation link.
+	$plugins_url = ( 'import' === $pagenow ) ? admin_url( 'plugins.php' ) : network_admin_url( 'plugins.php' );
+
+	$response = _wp_ajax_build_install_results(
+		'plugin',
+		$statuses,
+		$packages,
+		$install_results,
+		static function ( string $slug, array $status ) use ( $infos, $pagenow, $plugins_url ): array {
+			$install_status = install_plugin_install_status( $infos[ $slug ] );
+
+			if ( ! empty( $install_status['file'] ) && current_user_can( 'activate_plugin', $install_status['file'] ) && is_plugin_inactive( $install_status['file'] ) ) {
+				$status['activateUrl'] = add_query_arg(
+					array(
+						'_wpnonce' => wp_create_nonce( 'activate-plugin_' . $install_status['file'] ),
+						'action'   => 'activate',
+						'plugin'   => $install_status['file'],
+					),
+					$plugins_url
+				);
+
+				if ( is_multisite() && current_user_can( 'manage_network_plugins' ) && 'import' !== $pagenow ) {
+					$status['activateUrl'] = add_query_arg( array( 'networkwide' => 1 ), $status['activateUrl'] );
+				}
+			}
+
+			return $status;
+		}
+	);
+
+	if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+		$response['debug'] = $debug;
+	}
+
+	if ( isset( $response['errorCode'] ) ) {
+		wp_send_json_error( $response );
+	}
+
+	wp_send_json_success( $response );
 }
 
 /**
