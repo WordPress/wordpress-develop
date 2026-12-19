@@ -16,7 +16,7 @@
  *
  * @phpstan-type Registration_Args array{
  *     label?: string,
- *     labels?: string[],
+ *     labels?: array<string, string>,
  *     description?: string,
  *     public?: bool,
  *     hierarchical?: bool,
@@ -38,7 +38,7 @@
  *     menu_position?: int|null,
  *     menu_icon?: string|null,
  *     capability_type?: string|array<mixed>,
- *     capabilities?: string[],
+ *     capabilities?: array<string, string>,
  *     map_meta_cap?: bool|null,
  *     supports?: array<mixed>|false,
  *     register_meta_box_cb?: callable|null,

@@ -35,7 +35,7 @@
  *     attributes?: array<mixed>|null,
  *     uses_context?: string[],
  *     provides_context?: string[]|null,
- *     block_hooks?: string[],
+ *     block_hooks?: array<string, 'before'|'after'|'first_child'|'last_child'>,
  *     editor_script_handles?: string[],
  *     script_handles?: string[],
  *     view_script_handles?: string[],
@@ -237,7 +237,8 @@ class WP_Block_Type {
 	 * next to the "anchor" block whenever the latter is encountered.
 	 *
 	 * @since 6.4.0
-	 * @var string[]
+	 * @var array<string, string>
+	 * @phpstan-var array<string, 'before'|'after'|'first_child'|'last_child'>
 	 */
 	public $block_hooks = array();
 
@@ -374,7 +375,8 @@ class WP_Block_Type {
 	 *     @type array|null                                  $attributes             Block type attributes property schemas.
 	 *     @type string[]                                    $uses_context           Context values inherited by blocks of this type.
 	 *     @type string[]|null                               $provides_context       Context provided by blocks of this type.
-	 *     @type string[]                                    $block_hooks            Block hooks.
+	 *     @type array<string, 'before'|'after'|'first_child'|'last_child'> $block_hooks Block hooks: relative positions keyed by
+	 *                                                                               anchor block name.
 	 *     @type string[]                                    $editor_script_handles  Block type editor only script handles.
 	 *     @type string[]                                    $script_handles         Block type front end and editor script handles.
 	 *     @type string[]                                    $view_script_handles    Block type front end only script handles.

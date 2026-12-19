@@ -1721,7 +1721,7 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  *
  *     @type string       $label                           Name of the post type shown in the menu. Usually plural.
  *                                                         Default is value of $labels['name'].
- *     @type string[]     $labels                          An array of labels for this post type. If not set, post
+ *     @type array<string, string> $labels An array of labels for this post type. If not set, post
  *                                                         labels are inherited for non-hierarchical types and page
  *                                                         labels for hierarchical ones. See get_post_type_labels() for a full
  *                                                         list of supported labels.
@@ -1784,7 +1784,7 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  *                                                         May be passed as an array to allow for alternative plurals when using
  *                                                         this argument as a base to construct the capabilities, e.g.
  *                                                         array('story', 'stories'). Default 'post'.
- *     @type string[]     $capabilities                    Array of capabilities for this post type. $capability_type is used
+ *     @type array<string, string> $capabilities Array of capabilities for this post type. $capability_type is used
  *                                                         as a base to construct capabilities by default.
  *                                                         See get_post_type_capabilities().
  *     @type bool         $map_meta_cap                    Whether to use the internal default meta capability handling.
