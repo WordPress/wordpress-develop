@@ -920,7 +920,20 @@ function wp_restore_image( $post_id ) {
 		$msg->msg = __( 'Image restored successfully.' );
 
 		if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE ) {
-			delete_post_meta( $post_id, '_wp_attachment_backup_sizes' );
+			// Sideload backups are not image edits; retain them for attachment deletion.
+			$sideload_backups = array_filter(
+				$backup_sizes,
+				static function ( $key ) {
+					return is_string( $key ) && str_starts_with( $key, 'full-sideload-' );
+				},
+				ARRAY_FILTER_USE_KEY
+			);
+
+			if ( $sideload_backups ) {
+				update_post_meta( $post_id, '_wp_attachment_backup_sizes', $sideload_backups );
+			} else {
+				delete_post_meta( $post_id, '_wp_attachment_backup_sizes' );
+			}
 		}
 	}
 
