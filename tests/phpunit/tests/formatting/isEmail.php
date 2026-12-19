@@ -38,7 +38,6 @@ class Tests_Formatting_IsEmail extends WP_UnitTestCase {
 			'kevin@many.subdomains.make.a.happy.man.edu',
 			'a@b.co',
 			'bill+ted@example.com',
-			'..@example.com',
 		);
 
 		foreach ( $valid_emails as $email ) {
@@ -124,6 +123,152 @@ class Tests_Formatting_IsEmail extends WP_UnitTestCase {
 		foreach ( $invalid_emails as $email ) {
 			yield self::invalid_utf8_as_ascii( $email ) => array( $email );
 		}
+	}
+
+	/**
+	 * Ensures that every local part RFC 5322 defines as a `dot-atom-text` is accepted.
+	 *
+	 *     dot-atom-text = 1*atext *("." 1*atext)
+	 *
+	 * @ticket 17491
+	 *
+	 * @dataProvider data_dot_atom_local_parts
+	 *
+	 * @param string $local_part Valid local part.
+	 */
+	public function test_accepts_dot_atom_local_part( $local_part ) {
+		$email = "{$local_part}@example.com";
+
+		$this->assertSame(
+			$email,
+			is_email( $email ),
+			'Should have accepted an RFC 5322 dot-atom local part.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return Generator
+	 */
+	public static function data_dot_atom_local_parts() {
+		yield 'single period'            => array( 'first.last' );
+		yield 'several periods'          => array( 'a.b.c.d' );
+		yield 'single-character atoms'   => array( 'a.b' );
+		yield 'digits around period'     => array( '1.2' );
+		yield 'hyphens next to period'   => array( 'first-.-last' );
+		yield 'period after plus suffix' => array( 'first+tag.last' );
+
+		// Every `atext` character that is neither a letter nor a digit.
+		foreach ( str_split( '!#$%&\'*+-/=?^_`{|}~' ) as $character ) {
+			yield "only {$character}"           => array( $character );
+			yield "{$character} around periods" => array( "{$character}.{$character}" );
+		}
+	}
+
+	/**
+	 * Ensures that local parts with misplaced periods are rejected.
+	 *
+	 * RFC 5322 only allows a period between two atoms, so an unquoted local part
+	 * can neither start nor end with one, nor contain two in a row.
+	 *
+	 * @ticket 17491
+	 *
+	 * @dataProvider data_misplaced_periods_in_local_part
+	 *
+	 * @param string $email Email address with misplaced periods in the local part.
+	 */
+	public function test_rejects_misplaced_periods_in_local_part( $email ) {
+		$filter = new MockAction();
+		add_filter( 'is_email', array( $filter, 'filter' ), 10, 3 );
+
+		$this->assertFalse(
+			is_email( $email ),
+			'Should have rejected the misplaced period in the local part.'
+		);
+		$this->assertSame(
+			array( array( false, $email, 'local_invalid_chars' ) ),
+			$filter->get_args(),
+			'Should have run the "is_email" filter once, with the "local_invalid_chars" context.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_misplaced_periods_in_local_part() {
+		return array(
+			'leading period'                  => array( '.toto@example.com' ),
+			'trailing period'                 => array( 'toto.@example.com' ),
+			'leading and trailing periods'    => array( '.toto.@example.com' ),
+			'two periods in a row'            => array( 'to..to@example.com' ),
+			'three periods in a row'          => array( 'to...to@example.com' ),
+			'sequence after a valid period'   => array( 'a.b..c@example.com' ),
+			'leading sequence'                => array( '..toto@example.com' ),
+			'trailing sequence'               => array( 'toto..@example.com' ),
+			'only a period'                   => array( '.@example.com' ),
+			'only periods'                    => array( '..@example.com' ),
+			'trailing period in a plus alias' => array( 'toto+tag.@example.com' ),
+		);
+	}
+
+	/**
+	 * Ensures that characters RFC 5322 does not allow in an unquoted local part are rejected.
+	 *
+	 * @ticket 17491
+	 *
+	 * @dataProvider data_non_atext_characters
+	 *
+	 * @param string $character Character which is not part of `atext`.
+	 */
+	public function test_rejects_non_atext_characters_in_local_part( $character ) {
+		$this->assertFalse( is_email( "to{$character}to@example.com" ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return Generator
+	 */
+	public static function data_non_atext_characters() {
+		foreach ( str_split( "()<>[]:;,\\\" \t\r\n\0\x7F" ) as $character ) {
+			yield sprintf( '0x%02X', ord( $character ) ) => array( $character );
+		}
+	}
+
+	/**
+	 * Ensures that the RFC 5322 forms WordPress intentionally does not support stay rejected.
+	 *
+	 * These are all valid according to RFC 5322. WordPress only supports the
+	 * `dot-atom` form for the local part, and does not support comments.
+	 *
+	 * @ticket 17491
+	 *
+	 * @dataProvider data_unsupported_rfc5322_addresses
+	 *
+	 * @param string $email Email address which is valid in RFC 5322, but unsupported.
+	 */
+	public function test_rejects_unsupported_rfc5322_addresses( $email ) {
+		$this->assertFalse( is_email( $email ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_unsupported_rfc5322_addresses() {
+		return array(
+			'quoted string'                       => array( '"toto"@example.com' ),
+			'quoted string with a space'          => array( '"to to"@example.com' ),
+			'quoted string with misplaced period' => array( '"to..to."@example.com' ),
+			'quoted string with a quoted pair'    => array( '"to\\"to"@example.com' ),
+			'comment after the local part'        => array( 'toto(comment)@example.com' ),
+			'comment after the domain'            => array( 'toto@example.com(comment)' ),
+			'new line character'                  => array( "toto\n@example.com" ),
+		);
 	}
 
 	/**
