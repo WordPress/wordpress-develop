@@ -256,6 +256,67 @@ class Tests_Auth extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 63457
+	 */
+	public function test_wp_hash_password_throws_when_bcrypt_hashing_fails() {
+		add_filter( 'wp_hash_password_options', array( $this, 'set_invalid_bcrypt_cost' ) );
+
+		$this->expect_password_hashing_failure();
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP 7.4 also raises a warning before returning null.
+		@wp_hash_password( 'password' );
+	}
+
+	/**
+	 * @ticket 63457
+	 */
+	public function test_wp_hash_password_throws_when_argon2_hashing_fails() {
+		if ( ! defined( 'PASSWORD_ARGON2ID' ) ) {
+			$this->markTestSkipped( 'Argon2id is not supported.' );
+		}
+
+		add_filter(
+			'wp_hash_password_algorithm',
+			static function () {
+				return PASSWORD_ARGON2ID;
+			}
+		);
+		add_filter(
+			'wp_hash_password_options',
+			static function () {
+				return array( 'memory_cost' => 1 );
+			}
+		);
+
+		$this->expect_password_hashing_failure();
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP 7.4 also raises a warning before returning null.
+		@wp_hash_password( 'password' );
+	}
+
+	/**
+	 * @ticket 63457
+	 */
+	public function test_failed_rehash_on_login_keeps_the_existing_password_hash() {
+		global $wpdb;
+
+		self::set_user_password_with_phpass( 'password', self::$user_id );
+		$hash_before = $wpdb->get_var( $wpdb->prepare( "SELECT user_pass FROM $wpdb->users WHERE ID = %d", self::$user_id ) );
+
+		add_filter( 'wp_hash_password_options', array( $this, 'set_invalid_bcrypt_cost' ) );
+
+		$this->expect_password_hashing_failure();
+
+		try {
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP 7.4 also raises a warning before returning null.
+			@wp_authenticate( $this->user->user_login, 'password' );
+		} finally {
+			$hash_after = $wpdb->get_var( $wpdb->prepare( "SELECT user_pass FROM $wpdb->users WHERE ID = %d", self::$user_id ) );
+			$this->assertSame( $hash_before, $hash_after, 'The stored password hash should not change when rehashing fails.' );
+		}
+	}
+
+	/**
 	 * @ticket 21022
 	 */
 	public function test_wp_check_password_supports_wp_hash_with_default_bcrypt_cost() {
@@ -1260,6 +1321,21 @@ class Tests_Auth extends WP_UnitTestCase {
 	public function increase_hash_cost( array $options ): array {
 		$options['cost'] = self::get_default_bcrypt_cost() + 1;
 		return $options;
+	}
+
+	public function set_invalid_bcrypt_cost( array $options ): array {
+		$options['cost'] = 3;
+		return $options;
+	}
+
+	private function expect_password_hashing_failure() {
+		if ( PHP_VERSION_ID >= 80000 ) {
+			$this->expectException( ValueError::class );
+			return;
+		}
+
+		$this->expectException( InvalidArgumentException::class );
+		$this->expectExceptionMessage( 'The password could not be hashed.' );
 	}
 
 	public static function data_usernames() {
