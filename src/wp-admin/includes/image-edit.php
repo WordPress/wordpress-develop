@@ -1081,7 +1081,7 @@ function wp_save_image( $post_id ) {
 		$meta['height']   = $size['height'];
 		$meta['filesize'] = $saved_image['filesize'];
 
-		if ( $success && ( 'nothumb' === $target || 'all' === $target ) ) {
+		if ( $success && ( 'nothumb' === $target || 'all' === $target || $scaled ) ) {
 			$sizes = get_intermediate_image_sizes();
 
 			if ( $edit_thumbnails_separately && 'nothumb' === $target ) {
@@ -1133,6 +1133,11 @@ function wp_save_image( $post_id ) {
 				if ( $tag ) {
 					$backup_sizes[ $tag ] = $meta['sizes'][ $size ];
 				}
+			}
+
+			// Scaling keeps the existing sub-sizes, so they are only backed up.
+			if ( $scaled ) {
+				continue;
 			}
 
 			if ( isset( $_wp_additional_image_sizes[ $size ] ) ) {
