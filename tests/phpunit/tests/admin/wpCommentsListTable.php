@@ -279,4 +279,44 @@ OPTIONS;
 			'all type requested'                 => array( 'all' ),
 		);
 	}
+
+	/**
+	 * Tests that approve and unapprove row actions use dim (not delete) on the Mine tab.
+	 *
+	 * @ticket 67055
+	 *
+	 * @covers WP_Comments_List_Table::handle_row_actions
+	 */
+	public function test_mine_tab_uses_dim_for_approve_and_unapprove_row_actions() {
+		global $comment_status;
+
+		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin_id );
+
+		$post_id    = self::factory()->post->create();
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'user_id'          => $admin_id,
+				'comment_approved' => '1',
+			)
+		);
+		$comment    = get_comment( $comment_id );
+
+		$previous_status = $comment_status;
+		$comment_status  = 'mine';
+
+		$method = new ReflectionMethod( $this->table, 'handle_row_actions' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
+
+		$actions_html = $method->invoke( $this->table, $comment, 'comment', 'comment' );
+
+		$comment_status = $previous_status;
+
+		$this->assertStringContainsString( "dim:the-comment-list:comment-{$comment_id}:unapproved:e7e7d3:e7e7d3:new=approved", $actions_html );
+		$this->assertStringContainsString( "dim:the-comment-list:comment-{$comment_id}:unapproved:e7e7d3:e7e7d3:new=unapproved", $actions_html );
+		$this->assertStringNotContainsString( "delete:the-comment-list:comment-{$comment_id}:e7e7d3:action=dim-comment", $actions_html );
+	}
 }
