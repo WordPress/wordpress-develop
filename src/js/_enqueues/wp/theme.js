@@ -1694,7 +1694,8 @@ themes.view.Installer = themes.view.Appearance.extend({
 		'click .filter-drawer .clear-filters': 'clearFilters',
 		'click .edit-filters': 'backToFilters',
 		'click .favorites-form-submit' : 'saveUsername',
-		'keyup #wporg-username-input': 'saveUsername'
+		'keyup #wporg-username-input': 'saveUsername',
+		'input #wporg-username-input': 'clearUsername'
 	},
 
 	// Initial render method.
@@ -1902,6 +1903,11 @@ themes.view.Installer = themes.view.Appearance.extend({
 			return;
 		}
 
+		// An empty username clears the saved user and any displayed favorites.
+		if ( '' === username ) {
+			return this.clearUsername();
+		}
+
 		return wp.ajax.send( 'save-wporg-username', {
 			data: {
 				_wpnonce: nonce,
@@ -1911,6 +1917,31 @@ themes.view.Installer = themes.view.Appearance.extend({
 				// Get the themes by sending Ajax POST request to api.wordpress.org/themes
 				// or searching the local cache.
 				that.collection.query( request );
+			}
+		} );
+	},
+
+	// Clear the saved username and any loaded favorite themes once the field is emptied.
+	clearUsername: function () {
+		var username = $( '#wporg-username-input' ).val(),
+			nonce = $( '#wporg-username-nonce' ).val(),
+			that = this;
+
+		// Only act once the field has actually been emptied.
+		if ( '' !== username ) {
+			return;
+		}
+
+		return wp.ajax.send( 'save-wporg-username', {
+			data: {
+				_wpnonce: nonce,
+				username: username
+			},
+			success: function () {
+				// Clear the previously loaded favorite themes.
+				that.collection.reset();
+				that.collection.trigger( 'themes:update' );
+				that.collection.trigger( 'query:empty' );
 			}
 		} );
 	},
