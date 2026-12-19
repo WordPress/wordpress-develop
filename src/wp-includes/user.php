@@ -1699,6 +1699,7 @@ function setup_userdata( $for_user_id = 0 ) {
  * @since 4.7.0 Added the 'role', 'role__in', and 'role__not_in' parameters.
  * @since 5.9.0 Added the 'capability', 'capability__in', and 'capability__not_in' parameters.
  *              Deprecated the 'who' parameter.
+ * @since 7.3.0 Added the 'autocomplete' parameter.
  *
  * @param array|string $args {
  *     Optional. Array or string of arguments to generate a drop-down of users.
@@ -1760,6 +1761,11 @@ function setup_userdata( $for_user_id = 0 ) {
  *                                                    of these capabilities will not be included in results.
  *                                                    Does NOT work for capabilities not in the database or filtered
  *                                                    via {@see 'map_meta_cap'}. Default empty array.
+ *     @type bool            $autocomplete            Whether to replace the drop-down with an autocomplete text
+ *                                                    input backed by an AJAX user search, for sites too large to
+ *                                                    list every user. The search covers the current site, requires
+ *                                                    the `list_users` capability, and honors only the 'include',
+ *                                                    'exclude', 'who', role and capability arguments. Default false.
  * }
  * @return string HTML dropdown list of users.
  */
@@ -1789,6 +1795,7 @@ function wp_dropdown_users( $args = '' ) {
 		'capability'              => '',
 		'capability__in'          => array(),
 		'capability__not_in'      => array(),
+		'autocomplete'            => false,
 	);
 
 	$defaults['selected'] = is_author() ? get_query_var( 'author' ) : 0;
@@ -1828,8 +1835,23 @@ function wp_dropdown_users( $args = '' ) {
 	$show_option_none  = $parsed_args['show_option_none'];
 	$option_none_value = $parsed_args['option_none_value'];
 
+	$use_autocomplete = (bool) $parsed_args['autocomplete'];
+
+	/**
+	 * Filters whether to replace the user drop-down with an autocomplete input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool  $use_autocomplete Whether to use autocomplete.
+	 * @param array $parsed_args      The arguments passed to wp_dropdown_users() combined with the defaults.
+	 */
+	$use_autocomplete = (bool) apply_filters( 'wp_dropdown_users_autocomplete', $use_autocomplete, $parsed_args );
+
 	/**
 	 * Filters the query arguments for the list of users in the dropdown.
+	 *
+	 * Also fires in autocomplete mode, where only the 'include', 'exclude', 'who',
+	 * role and capability arguments are passed on to the user search.
 	 *
 	 * @since 4.4.0
 	 *
@@ -1838,16 +1860,115 @@ function wp_dropdown_users( $args = '' ) {
 	 */
 	$query_args = apply_filters( 'wp_dropdown_users_args', $query_args, $parsed_args );
 
-	$users = get_users( $query_args );
+	if ( $use_autocomplete ) {
+		// Users are fetched on demand via AJAX; skip the bulk query.
+		$users = array();
+
+		/*
+		 * Honor 'hide_if_only_one_author' without loading every user: a bounded
+		 * query for up to two IDs is enough to tell whether more than one exists.
+		 * With a single author (or none), fall back to the classic rendering,
+		 * which emits nothing in that case.
+		 */
+		if ( ! empty( $parsed_args['hide_if_only_one_author'] ) ) {
+			$author_ids = get_users(
+				array_merge(
+					$query_args,
+					array(
+						'fields' => 'ID',
+						'number' => 2,
+					)
+				)
+			);
+
+			if ( count( $author_ids ) <= 1 ) {
+				$use_autocomplete = false;
+				$users            = $author_ids;
+			}
+		}
+	} else {
+		$users = get_users( $query_args );
+	}
 
 	$output = '';
-	if ( ! empty( $users ) && ( empty( $parsed_args['hide_if_only_one_author'] ) || count( $users ) > 1 ) ) {
-		$name = esc_attr( $parsed_args['name'] );
-		if ( $parsed_args['multi'] && ! $parsed_args['id'] ) {
-			$id = '';
-		} else {
-			$id = $parsed_args['id'] ? " id='" . esc_attr( $parsed_args['id'] ) . "'" : " id='$name'";
+	$name   = esc_attr( $parsed_args['name'] );
+	if ( $parsed_args['multi'] && ! $parsed_args['id'] ) {
+		$id = '';
+	} else {
+		$id = $parsed_args['id'] ? " id='" . esc_attr( $parsed_args['id'] ) . "'" : " id='$name'";
+	}
+
+	if ( $use_autocomplete ) {
+		wp_enqueue_script( 'user-suggest' );
+
+		// The user-suggest script relies on the global `ajaxurl`, which is only defined in wp-admin.
+		if ( ! str_contains( wp_scripts()->get_inline_script_data( 'user-suggest', 'before' ), 'window.ajaxurl' ) ) {
+			wp_add_inline_script(
+				'user-suggest',
+				'window.ajaxurl = window.ajaxurl || ' . wp_json_encode( admin_url( 'admin-ajax.php' ) ) . ';',
+				'before'
+			);
 		}
+
+		// Resolve the display value for the currently selected user.
+		$display = '';
+		if ( (int) $parsed_args['selected'] > 0 ) {
+			$selected_user = get_userdata( $parsed_args['selected'] );
+			if ( $selected_user ) {
+				if ( 'display_name_with_login' === $show ) {
+					/* translators: 1: User's display name, 2: User login. */
+					$display = sprintf( _x( '%1$s (%2$s)', 'user dropdown' ), $selected_user->display_name, $selected_user->user_login );
+				} elseif ( ! empty( $selected_user->$show ) ) {
+					$display = $selected_user->$show;
+				} else {
+					$display = '(' . $selected_user->user_login . ')';
+				}
+			}
+		}
+
+		$input_class = $parsed_args['class'] ? esc_attr( $parsed_args['class'] ) . ' ' : '';
+
+		/*
+		 * Map the 'show' arg to a label template so the suggestions match the
+		 * text that would have appeared as <option> labels in the <select>.
+		 */
+		$label_tokens = array(
+			'display_name_with_login' => '{{display_name}} ({{user_login}})',
+			'user_login'              => '{{user_login}}',
+			'user_email'              => '{{user_email}}',
+			'display_name'            => '{{display_name}}',
+		);
+
+		$autocomplete_label = isset( $label_tokens[ $show ] ) ? $label_tokens[ $show ] : '{{display_name}}';
+
+		// The search endpoint applies these so suggestions match what the <select> would list.
+		$autocomplete_query = array_filter(
+			wp_array_slice_assoc(
+				$query_args,
+				array( 'include', 'exclude', 'who', 'role', 'role__in', 'role__not_in', 'capability', 'capability__in', 'capability__not_in' )
+			)
+		);
+
+		$empty_value  = $show_option_none ? (string) $option_none_value : '';
+		$hidden_value = '' === $display ? $empty_value : (string) $parsed_args['selected'];
+
+		// Visible text input — drives the jQuery UI autocomplete.
+		$output  = '<input type="text"' . $id . ' class="' . $input_class . 'wp-suggest-user"';
+		$output .= ' data-autocomplete-type="site_search" data-autocomplete-field="user_id"';
+		$output .= ' data-autocomplete-label="' . esc_attr( $autocomplete_label ) . '"';
+		if ( $autocomplete_query ) {
+			$output .= ' data-autocomplete-query="' . esc_attr( wp_json_encode( $autocomplete_query ) ) . '"';
+		}
+		if ( $show_option_none ) {
+			$output .= ' placeholder="' . esc_attr( wp_strip_all_tags( $show_option_none ) ) . '"';
+		}
+		$output .= ' value="' . esc_attr( $display ) . '" />';
+
+		// Hidden input — stores the selected user ID for form submission.
+		$output .= '<input type="hidden" name="' . $name . '" class="wp-suggest-user-helper"';
+		$output .= ' data-empty-value="' . esc_attr( $empty_value ) . '"';
+		$output .= ' value="' . esc_attr( $hidden_value ) . '" />';
+	} elseif ( ! empty( $users ) && ( empty( $parsed_args['hide_if_only_one_author'] ) || count( $users ) > 1 ) ) {
 		$output = "<select name='{$name}'{$id} class='" . $parsed_args['class'] . "'>\n";
 
 		if ( $show_option_all ) {
