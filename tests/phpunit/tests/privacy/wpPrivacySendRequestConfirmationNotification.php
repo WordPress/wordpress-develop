@@ -70,13 +70,19 @@ class Tests_Privacy_wpPrivacySendRequestConfirmationNotification extends WP_Unit
 		$email      = 'export.request.from.unregistered.user@example.com';
 		$request_id = wp_create_user_request( $email, 'export_personal_data' );
 
+		$before = time();
 		_wp_privacy_account_request_confirmed( $request_id );
+		$after = time();
 
 		_wp_privacy_send_request_confirmation_notification( $request_id );
 		$mailer = tests_retrieve_phpmailer_instance();
 
+		$timestamp = get_post_meta( $request_id, '_wp_user_request_confirmed_timestamp', true );
+
 		$this->assertSame( 'request-confirmed', get_post_status( $request_id ) );
-		$this->assertTrue( (bool) get_post_meta( $request_id, '_wp_user_request_confirmed_timestamp', true ) );
+		$this->assertMatchesRegularExpression( '/\A[0-9]+\z/', $timestamp, 'The confirmation timestamp should be a Unix timestamp.' );
+		$this->assertGreaterThanOrEqual( $before, (int) $timestamp, 'The confirmation timestamp should not be before the request was confirmed.' );
+		$this->assertLessThanOrEqual( $after, (int) $timestamp, 'The confirmation timestamp should not be after the request was confirmed.' );
 		$this->assertTrue( (bool) get_post_meta( $request_id, '_wp_admin_notified', true ) );
 		$this->assertSame( get_site_option( 'admin_email' ), $mailer->get_recipient( 'to' )->address );
 		$this->assertStringContainsString( 'Action Confirmed', $mailer->get_sent()->subject );
