@@ -540,7 +540,10 @@ function is_taxonomy_hierarchical( $taxonomy ) {
  * }
  * @return WP_Taxonomy|WP_Error The registered taxonomy object on success, WP_Error object on failure.
  *
+ * @phpstan-import-type Registration_Args from WP_Taxonomy
+ *
  * @phpstan-param lowercase-string&non-falsy-string $taxonomy
+ * @phpstan-param Registration_Args|string          $args
  */
 function register_taxonomy( $taxonomy, $object_type, $args = array() ) {
 	global $wp_taxonomies;
