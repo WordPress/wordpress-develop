@@ -49,7 +49,7 @@ function wp_supports_ai(): bool {
  *
  * @since 7.0.0
  *
- * @param string|MessagePart|Message|array|list<string|MessagePart|array>|list<Message>|null $prompt Optional. Initial prompt content.
+ * @param string|MessagePart|Message|array<string, mixed>|list<string|MessagePart|array<string, mixed>>|list<Message>|null $prompt Optional. Initial prompt content.
  *                                                                                                   A string for simple text prompts,
  *                                                                                                   a MessagePart or Message object for
  *                                                                                                   structured content, an array for a
@@ -78,7 +78,7 @@ function wp_ai_client_prompt( $prompt = null ): WP_AI_Client_Prompt_Builder {
  *
  * @since 7.2.0
  *
- * @param string|MessagePart|File|array ...$input Optional. Initial input(s) to embed.
+ * @param string|MessagePart|File|array<string, mixed> ...$input Optional. Initial input(s) to embed.
  *                                                A string for simple text inputs,
  *                                                a MessagePart or File object for
  *                                                structured content, or an array for
