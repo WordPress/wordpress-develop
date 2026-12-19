@@ -30,6 +30,36 @@ window.wpWidgets = {
 			sidebars = $('div.widgets-sortables'),
 			isRTL = !! ( 'undefined' !== typeof isRtl && isRtl );
 
+		// Keep the single-widget screen link for keyboard and screen reader users only.
+		$( '#widgets-left, #widgets-right' ).find( '.widget-control-edit' )
+			.removeClass( 'hide-if-js' )
+			.addClass( 'screen-reader-text' )
+			// It appears left of the toggle on focus, so it comes before it in the tab order too.
+			.each( function() {
+				$( this ).prependTo( this.parentNode );
+			} );
+
+		// Point the link at the widget's current sidebar and position, which change without a reload.
+		$( '#widgets-left, #widgets-right' ).on( 'focusin click', '.widget-control-edit', function() {
+			var link = $( this ),
+				widget = link.closest( 'div.widget' ),
+				sidebar = widget.closest( 'div.widgets-sortables' ),
+				url = new URL( link.prop( 'href' ) );
+
+			if ( sidebar.length ) {
+				url.searchParams.set( 'editwidget', widget.find( 'input.widget-id' ).val() );
+				url.searchParams.set( 'sidebar', sidebar.attr( 'id' ) );
+				url.searchParams.set( 'key', sidebar.children( '.widget' ).index( widget ) );
+				url.searchParams.delete( 'addnew' );
+				url.searchParams.delete( 'num' );
+				url.searchParams.delete( 'base' );
+			} else if ( url.searchParams.has( 'num' ) ) {
+				url.searchParams.set( 'num', widget.find( 'input.multi_number' ).val() );
+			}
+
+			link.attr( 'href', url.toString() );
+		} );
+
 		// Handle the widgets containers in the right column.
 		$( '#widgets-right .sidebar-name' )
 			/*
@@ -117,7 +147,7 @@ window.wpWidgets = {
 				widget, inside, targetWidth, widgetWidth, margin, saveButton, widgetId,
 				toggleBtn = target.closest( '.widget' ).find( '.widget-top button.widget-action' );
 
-			if ( target.parents('.widget-top').length && ! target.parents('#available-widgets').length ) {
+			if ( target.parents('.widget-top').length && ! target.parents('#available-widgets').length && ! target.closest( '.widget-control-edit' ).length ) {
 				widget = target.closest('div.widget');
 				inside = widget.children('.widget-inside');
 				targetWidth = parseInt( widget.find('input.widget-width').val(), 10 );
@@ -441,10 +471,15 @@ window.wpWidgets = {
 			li.data( 'sidebarId', id );
 		});
 
-		$( '#available-widgets .widget .widget-top' ).on( 'click.widgets-chooser', function() {
+		$( '#available-widgets .widget .widget-top' ).on( 'click.widgets-chooser', function( event ) {
 			var $widget = $( this ).closest( '.widget' ),
 				toggleButton = $( this ).find( '.widget-action' ),
 				chooserButtons = selectSidebar.find( '.widgets-chooser-button' );
+
+			// The single-widget screen link navigates instead.
+			if ( $( event.target ).closest( '.widget-control-edit' ).length ) {
+				return;
+			}
 
 			if ( $widget.hasClass( 'widget-in-question' ) || $( '#widgets-left' ).hasClass( 'chooser' ) ) {
 				toggleButton.attr( 'aria-expanded', 'false' );
