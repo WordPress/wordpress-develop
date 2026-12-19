@@ -57,7 +57,18 @@ class Tests_Category_GetCategoryParents extends WP_UnitTestCase {
 
 	public function test_deprecated_argument_visited() {
 		$this->setExpectedDeprecated( 'get_category_parents' );
-		$found = get_category_parents( $this->c2->term_id, false, '/', false, array( $this->c1->term_id ) );
+
+		$parent = self::factory()->category->create( array( 'name' => 'Visited Parent' ) );
+		$child  = self::factory()->category->create(
+			array(
+				'name'   => 'Visited Child',
+				'parent' => $parent,
+			)
+		);
+
+		$found = get_category_parents( $child, false, '/', false, array( $parent ) );
+
+		$this->assertSame( 'Visited Parent/Visited Child/', $found, 'The deprecated $visited argument should not change the output.' );
 	}
 
 	public function test_category_without_parents() {
