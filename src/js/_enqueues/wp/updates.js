@@ -593,24 +593,27 @@
 	}
 
 	/**
-	 * Builds a fallback per-item error payload for a batched update item.
+	 * Builds a fallback per-item error payload for a batched update or installation item.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param {Object} item         Requested batch item.
-	 * @param {string} type         Update type ('plugin' or 'theme').
+	 * @param {string} type         Item type ('plugin' or 'theme').
 	 * @param {string} errorMessage Error message to display.
 	 * @param {string} [errorCode]  Optional error code.
+	 * @param {string} [kind]       Optional. Batch kind ('update' or 'install'). Default 'update'.
 	 * @return {Object} Error payload matching the single-item handler shape.
 	 */
-	function buildBatchFallbackError( item, type, errorMessage, errorCode ) {
+	function buildBatchFallbackError( item, type, errorMessage, errorCode, kind ) {
 		var payload = {
-			update:       type,
 			slug:         item.slug,
 			errorMessage: errorMessage
 		};
 
-		if ( 'plugin' === type ) {
+		kind            = kind || 'update';
+		payload[ kind ] = type;
+
+		if ( 'plugin' === type && 'update' === kind ) {
 			payload.plugin = item.plugin;
 		}
 
@@ -630,15 +633,18 @@
 	 * @param {Object} response        Response from the server.
 	 * @param {string} singleAction    Single-item Ajax action ('update-plugin' or 'update-theme').
 	 * @param {string} keyField        Primary identity field ('plugin' or 'slug').
-	 * @param {string} type            Update type ('plugin' or 'theme').
+	 * @param {string} type            Item type ('plugin' or 'theme').
 	 * @param {string} fallbackMessage Fallback error message when none is returned.
+	 * @param {string} [kind]          Optional. Batch kind ('update' or 'install'). Default 'update'.
 	 */
-	function handleBatchUpdateError( items, response, singleAction, keyField, type, fallbackMessage ) {
+	function handleBatchUpdateError( items, response, singleAction, keyField, type, fallbackMessage, kind ) {
 		var handled = {},
 			pending = [],
 			isCredentialError, i, entry, index, item, callback, firstError;
 
-		if ( ! wp.updates.isValidResponse( response, 'update' ) ) {
+		kind = kind || 'update';
+
+		if ( ! wp.updates.isValidResponse( response, kind ) ) {
 			return;
 		}
 
@@ -704,7 +710,7 @@
 		for ( i = 0; i < pending.length; i++ ) {
 			item = pending[ i ];
 			if ( 'function' === typeof item.error ) {
-				item.error( buildBatchFallbackError( item, type, response.errorMessage || fallbackMessage, response.errorCode ) );
+				item.error( buildBatchFallbackError( item, type, response.errorMessage || fallbackMessage, response.errorCode, kind ) );
 			}
 		}
 	}
@@ -718,15 +724,16 @@
 	 * @param {Object} response        Response from the server.
 	 * @param {string} singleAction    Single-item Ajax action ('update-plugin' or 'update-theme').
 	 * @param {string} keyField        Primary identity field ('plugin' or 'slug').
-	 * @param {string} type            Update type ('plugin' or 'theme').
+	 * @param {string} type            Item type ('plugin' or 'theme').
 	 * @param {string} fallbackMessage Fallback error message for missing items.
+	 * @param {string} [kind]          Optional. Batch kind ('update' or 'install'). Default 'update'.
 	 */
-	function handleBatchUpdateSuccess( items, response, singleAction, keyField, type, fallbackMessage ) {
+	function handleBatchUpdateSuccess( items, response, singleAction, keyField, type, fallbackMessage, kind ) {
 		var handled = {},
 			i, entry, index, callback;
 
 		if ( ! response || ! Array.isArray( response.results ) ) {
-			handleBatchUpdateError( items, response, singleAction, keyField, type, fallbackMessage );
+			handleBatchUpdateError( items, response, singleAction, keyField, type, fallbackMessage, kind );
 			return;
 		}
 
@@ -750,7 +757,7 @@
 
 		for ( i = 0; i < items.length; i++ ) {
 			if ( ! handled[ i ] && 'function' === typeof items[ i ].error ) {
-				items[ i ].error( buildBatchFallbackError( items[ i ], type, fallbackMessage ) );
+				items[ i ].error( buildBatchFallbackError( items[ i ], type, fallbackMessage, undefined, kind ) );
 			}
 		}
 	}
@@ -794,6 +801,62 @@
 		}
 
 		return true;
+	}
+
+	/**
+	 * Determines whether a queued installation job can be merged into a batched request.
+	 *
+	 * Jobs carrying extra payload properties, such as the importer's `pagenow`, stay on
+	 * the single-item endpoint so those parameters are not dropped.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Object} job    Queued job object.
+	 * @param {string} action Expected action ('install-plugin' or 'install-theme').
+	 * @return {boolean} True if the job can be batched.
+	 */
+	function canBatchInstallJob( job, action ) {
+		var allowedKeys = [ 'slug', 'success', 'error' ],
+			keys, i;
+
+		if ( ! job || job.action !== action || ! job.data || 'object' !== typeof job.data ) {
+			return false;
+		}
+
+		if ( 'string' !== typeof job.data.slug || ! job.data.slug ) {
+			return false;
+		}
+
+		keys = Object.keys( job.data );
+		for ( i = 0; i < keys.length; i++ ) {
+			if ( -1 === allowedKeys.indexOf( keys[ i ] ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Takes consecutive batchable jobs of the same action from the front of the queue.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Object}   job       The job that was just taken from the queue.
+	 * @param {Function} canBatch  Callback that determines whether a job can be batched.
+	 * @param {number}   batchSize Maximum number of jobs in the batch.
+	 * @return {Array} The data of the batched jobs, starting with the given job.
+	 */
+	function takeBatchFromQueue( job, canBatch, batchSize ) {
+		var batch = [ job.data ];
+
+		if ( canBatch( job, job.action ) ) {
+			while ( batch.length < batchSize && canBatch( wp.updates.queue[ 0 ], job.action ) ) {
+				batch.push( wp.updates.queue.shift().data );
+			}
+		}
+
+		return batch;
 	}
 
 	/**
@@ -1056,18 +1119,18 @@
 	};
 
 	/**
-	 * Sends an Ajax request to the server to install a plugin.
+	 * Updates the UI to reflect an in-progress plugin installation and normalizes its arguments.
 	 *
-	 * @since 4.6.0
+	 * @since 7.3.0
 	 *
-	 * @param {Object}               args         Arguments.
-	 * @param {string}               args.slug    Plugin identifier in the WordPress.org Plugin repository.
-	 * @param {installPluginSuccess} args.success Optional. Success callback. Default: wp.updates.installPluginSuccess
-	 * @param {installPluginError}   args.error   Optional. Error callback. Default: wp.updates.installPluginError
-	 * @return {$.promise} A jQuery promise that represents the request,
-	 *                     decorated with an abort() method.
+	 * @param {Object}               args           Arguments.
+	 * @param {string}               args.slug      Plugin identifier in the WordPress.org Plugin repository.
+	 * @param {installPluginSuccess} [args.success] Optional. Success callback. Default: wp.updates.installPluginSuccess.
+	 * @param {installPluginError}   [args.error]   Optional. Error callback. Default: wp.updates.installPluginError.
+	 * @param {boolean}              speak          Whether to announce the installation via wp.a11y.speak().
+	 * @return {Object} Normalized arguments.
 	 */
-	wp.updates.installPlugin = function( args ) {
+	function preparePluginInstall( args, speak ) {
 		var $card    = $( '.plugin-card-' + args.slug + ', #plugin-information-footer' ),
 			$message = $card.find( '.install-now' ),
 			buttonText = __( 'Installing...' ),
@@ -1097,7 +1160,9 @@
 			.attr( 'aria-label', ariaLabel )
 			.text( buttonText );
 
-		wp.a11y.speak( __( 'Installing... please wait.' ) );
+		if ( speak ) {
+			wp.a11y.speak( __( 'Installing... please wait.' ) );
+		}
 
 		// Remove previous error messages, if any.
 		$card.removeClass( 'plugin-card-install-failed' ).find( '.notice.notice-error' ).remove();
@@ -1116,7 +1181,73 @@
 			);
 		}
 
+		return args;
+	}
+
+	/**
+	 * Sends an Ajax request to the server to install a plugin.
+	 *
+	 * @since 4.6.0
+	 *
+	 * @param {Object}               args         Arguments.
+	 * @param {string}               args.slug    Plugin identifier in the WordPress.org Plugin repository.
+	 * @param {installPluginSuccess} args.success Optional. Success callback. Default: wp.updates.installPluginSuccess
+	 * @param {installPluginError}   args.error   Optional. Error callback. Default: wp.updates.installPluginError
+	 * @return {$.promise} A jQuery promise that represents the request,
+	 *                     decorated with an abort() method.
+	 */
+	wp.updates.installPlugin = function( args ) {
+		args = preparePluginInstall( args, true );
+
 		return wp.updates.ajax( 'install-plugin', args );
+	};
+
+	/**
+	 * Sends a single batched Ajax request to the server to install multiple plugins.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Array} items List of plugin installation argument objects accepted by wp.updates.installPlugin().
+	 * @return {$.promise} A jQuery promise that represents the request.
+	 */
+	wp.updates.installPlugins = function( items ) {
+		var prepared = [],
+			slugs = [];
+
+		if ( ! items || ! items.length ) {
+			return $.Deferred().resolve().promise();
+		}
+
+		if ( 1 === items.length ) {
+			return wp.updates.installPlugin( items[ 0 ] );
+		}
+
+		_.each( items, function( item, index ) {
+			var normalized = preparePluginInstall( item, 0 === index );
+			prepared.push( normalized );
+			slugs.push( normalized.slug );
+		} );
+
+		if ( wp.updates.ajaxLocked ) {
+			_.each( prepared, function( item ) {
+				wp.updates.queue.push( {
+					action: 'install-plugin',
+					data:   item
+				} );
+			} );
+
+			return $.Deferred();
+		}
+
+		return wp.updates.ajax( 'install-plugins', {
+			slugs:   slugs,
+			success: function( response ) {
+				handleBatchUpdateSuccess( prepared, response, 'install-plugin', 'slug', 'plugin', __( 'Plugin installation failed.' ), 'install' );
+			},
+			error: function( response ) {
+				handleBatchUpdateError( prepared, response, 'install-plugin', 'slug', 'plugin', __( 'Plugin installation failed.' ), 'install' );
+			}
+		} );
 	};
 
 	/**
@@ -2117,18 +2248,18 @@
 	};
 
 	/**
-	 * Sends an Ajax request to the server to install a theme.
+	 * Updates the UI to reflect an in-progress theme installation and normalizes its arguments.
 	 *
-	 * @since 4.6.0
+	 * @since 7.3.0
 	 *
-	 * @param {Object}              args         The arguments for the theme installation request.
-	 * @param {string}              args.slug    Theme stylesheet.
-	 * @param {installThemeSuccess} args.success Optional. Success callback. Default: wp.updates.installThemeSuccess
-	 * @param {installThemeError}   args.error   Optional. Error callback. Default: wp.updates.installThemeError
-	 * @return {$.promise} A jQuery promise that represents the request,
-	 *                     decorated with an abort() method.
+	 * @param {Object}              args           The arguments for the theme installation request.
+	 * @param {string}              args.slug      Theme stylesheet.
+	 * @param {installThemeSuccess} [args.success] Optional. Success callback. Default: wp.updates.installThemeSuccess.
+	 * @param {installThemeError}   [args.error]   Optional. Error callback. Default: wp.updates.installThemeError.
+	 * @param {boolean}             speak          Whether to announce the installation via wp.a11y.speak().
+	 * @return {Object} Normalized arguments.
 	 */
-	wp.updates.installTheme = function( args ) {
+	function prepareThemeInstall( args, speak ) {
 		var $message = $( '.theme-install[data-slug="' + args.slug + '"]' );
 
 		args = _.extend( {
@@ -2153,14 +2284,82 @@
 			)
 			.text( __( 'Installing...' ) );
 
-		wp.a11y.speak( __( 'Installing... please wait.' ) );
+		if ( speak ) {
+			wp.a11y.speak( __( 'Installing... please wait.' ) );
+		}
 
 		// Remove previous error messages, if any.
 		$( '.install-theme-info, [data-slug="' + args.slug + '"]' ).removeClass( 'theme-install-failed' ).find( '.notice.notice-error' ).remove();
 
 		$document.trigger( 'wp-theme-installing', args );
 
+		return args;
+	}
+
+	/**
+	 * Sends an Ajax request to the server to install a theme.
+	 *
+	 * @since 4.6.0
+	 *
+	 * @param {Object}              args         The arguments for the theme installation request.
+	 * @param {string}              args.slug    Theme stylesheet.
+	 * @param {installThemeSuccess} args.success Optional. Success callback. Default: wp.updates.installThemeSuccess
+	 * @param {installThemeError}   args.error   Optional. Error callback. Default: wp.updates.installThemeError
+	 * @return {$.promise} A jQuery promise that represents the request,
+	 *                     decorated with an abort() method.
+	 */
+	wp.updates.installTheme = function( args ) {
+		args = prepareThemeInstall( args, true );
+
 		return wp.updates.ajax( 'install-theme', args );
+	};
+
+	/**
+	 * Sends a single batched Ajax request to the server to install multiple themes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Array} items List of theme installation argument objects accepted by wp.updates.installTheme().
+	 * @return {$.promise} A jQuery promise that represents the request.
+	 */
+	wp.updates.installThemes = function( items ) {
+		var prepared = [],
+			slugs = [];
+
+		if ( ! items || ! items.length ) {
+			return $.Deferred().resolve().promise();
+		}
+
+		if ( 1 === items.length ) {
+			return wp.updates.installTheme( items[ 0 ] );
+		}
+
+		_.each( items, function( item, index ) {
+			var normalized = prepareThemeInstall( item, 0 === index );
+			prepared.push( normalized );
+			slugs.push( normalized.slug );
+		} );
+
+		if ( wp.updates.ajaxLocked ) {
+			_.each( prepared, function( item ) {
+				wp.updates.queue.push( {
+					action: 'install-theme',
+					data:   item
+				} );
+			} );
+
+			return $.Deferred();
+		}
+
+		return wp.updates.ajax( 'install-themes', {
+			slugs:   slugs,
+			success: function( response ) {
+				handleBatchUpdateSuccess( prepared, response, 'install-theme', 'slug', 'theme', __( 'Theme installation failed.' ), 'install' );
+			},
+			error: function( response ) {
+				handleBatchUpdateError( prepared, response, 'install-theme', 'slug', 'theme', __( 'Theme installation failed.' ), 'install' );
+			}
+		} );
 	};
 
 	/**
@@ -2514,7 +2713,7 @@
 	 *
 	 * @since 4.2.0
 	 * @since 4.6.0 Can handle multiple job types.
-	 * @since 7.3.0 Batches consecutive plugin and theme update jobs up to wp.updates.batchSize.
+	 * @since 7.3.0 Batches consecutive plugin and theme update and installation jobs up to wp.updates.batchSize.
 	 */
 	wp.updates.queueChecker = function() {
 		var job, batch, batchSize;
@@ -2529,7 +2728,12 @@
 		// Handle a queue job.
 		switch ( job.action ) {
 			case 'install-plugin':
-				wp.updates.installPlugin( job.data );
+				batch = takeBatchFromQueue( job, canBatchInstallJob, batchSize );
+				if ( batch.length > 1 ) {
+					wp.updates.installPlugins( batch );
+				} else {
+					wp.updates.installPlugin( job.data );
+				}
 				break;
 
 			case 'update-plugin':
@@ -2551,7 +2755,12 @@
 				break;
 
 			case 'install-theme':
-				wp.updates.installTheme( job.data );
+				batch = 'customize' === pagenow ? [ job.data ] : takeBatchFromQueue( job, canBatchInstallJob, batchSize );
+				if ( batch.length > 1 ) {
+					wp.updates.installThemes( batch );
+				} else {
+					wp.updates.installTheme( job.data );
+				}
 				break;
 
 			case 'update-theme':
