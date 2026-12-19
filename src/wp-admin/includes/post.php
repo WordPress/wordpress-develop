@@ -2688,3 +2688,51 @@ function _enable_content_editor_for_navigation_post_type( $post ) {
 
 	add_post_type_support( $post_type, 'editor' );
 }
+
+/**
+ * Resolves the block editor autosave setting for a post and user.
+ *
+ * Preserves an autosave when its revisioned fields differ from the current
+ * post, even if the post was saved more recently (for example after another
+ * user took over editing). Deletes the autosave when its content already
+ * matches the post.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Post $post    Post object being edited.
+ * @param int     $user_id Optional. User ID to check autosaves for. Defaults to the current user.
+ * @return array{editLink: string|null}|null Autosave setting array with 'editLink', or null if no differing autosave exists.
+ */
+function wp_get_block_editor_autosave( $post, $user_id = 0 ) {
+	if ( ! $user_id ) {
+		$user_id = get_current_user_id();
+	}
+
+	$autosave = wp_get_post_autosave( $post->ID, $user_id );
+	if ( ! $autosave ) {
+		return null;
+	}
+
+	$autosave_is_different = false;
+	$fields                = array_intersect(
+		array_keys( _wp_post_revision_fields( $post ) ),
+		array_keys( _wp_post_revision_fields( $autosave ) )
+	);
+
+	foreach ( $fields as $field ) {
+		if ( normalize_whitespace( $autosave->$field ) !== normalize_whitespace( $post->$field ) ) {
+			$autosave_is_different = true;
+			break;
+		}
+	}
+
+	if ( $autosave_is_different ) {
+		return array(
+			'editLink' => get_edit_post_link( $autosave->ID ),
+		);
+	}
+
+	wp_delete_post_revision( $autosave->ID );
+
+	return null;
+}
