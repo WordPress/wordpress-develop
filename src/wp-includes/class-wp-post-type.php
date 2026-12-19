@@ -453,15 +453,23 @@ final class WP_Post_Type {
 	public $show_in_abilities;
 
 	/**
-	 * The names of the abilities that can use this post type.
+	 * The names of the abilities that can work on the posts of this type.
+	 *
+	 * Use it to keep a post type out of the abilities that should not work on it. For example,
+	 * attachments have their own `core/media-query` ability, so the content abilities leave
+	 * them out. Listing only `core/content-query` lets the core abilities read the posts but
+	 * not change them.
 	 *
 	 * Only applies when `$show_in_abilities` is true. Default null, which lets every ability
 	 * use the post type. An empty array lets no ability use it. Ability names are matched
 	 * exactly.
 	 *
-	 * The list limits the abilities that work on the posts of this type. A post that another
-	 * item only references, such as the parent of a post, needs `$show_in_abilities` only, as
-	 * `$show_in_rest` is the only switch for the REST API.
+	 * It does not apply where a post is only referenced, such as the parent of an attachment.
+	 * There `$show_in_abilities` is enough, like `$show_in_rest` in the REST API, so limiting
+	 * a post type to some abilities does not hide it from the others.
+	 *
+	 * @see wp_get_post_types_for_ability()
+	 * @see wp_is_post_type_exposed_to_abilities()
 	 *
 	 * @since 7.3.0
 	 * @var string[]|null $allowed_abilities

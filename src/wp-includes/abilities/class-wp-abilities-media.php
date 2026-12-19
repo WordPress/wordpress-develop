@@ -14,7 +14,7 @@ declare( strict_types = 1 );
  *
  * Registers the read-only `core/media-query` ability, which queries the media attachments
  * the current user can read. It requires a logged-in user and the `attachment` post type to
- * be exposed to the ability, see wp_is_post_type_exposed_to_abilities().
+ * be exposed to the ability.
  *
  * Only register() is public. The ability callbacks are closures that call private
  * methods, so callers go through the Abilities API, such as
@@ -22,6 +22,8 @@ declare( strict_types = 1 );
  * checks permissions before running them.
  *
  * @since 7.3.0
+ *
+ * @see wp_is_post_type_exposed_to_abilities()
  *
  * @access private
  */
@@ -101,8 +103,8 @@ final class WP_Abilities_Media {
 	 */
 	public function register(): void {
 		/*
-		 * The attachment post type must be exposed to the ability before it is registered.
-		 * Otherwise, it is not registered.
+		 * The `attachment` post type must be exposed to `core/media-query` before the ability
+		 * is registered. Otherwise, the ability is not registered.
 		 */
 		if ( ! wp_is_post_type_exposed_to_abilities( 'attachment', 'core/media-query' ) ) {
 			return;
@@ -570,7 +572,10 @@ final class WP_Abilities_Media {
 		}
 
 		if ( ! isset( $this->visible_authors[ $user_id ] ) ) {
-			// Attachments are left out, as their status never counts as published.
+			/*
+			 * These post types are only referenced, so their `allowed_abilities` lists play no part.
+			 * Attachments are left out, as their status never counts as published.
+			 */
 			$post_types                        = array_diff( array_filter( get_post_types(), 'wp_is_post_type_exposed_to_abilities' ), array( 'attachment' ) );
 			$post_types                        = array_values( array_filter( $post_types, 'is_post_type_viewable' ) );
 			$this->visible_authors[ $user_id ] = (int) count_user_posts( $user_id, $post_types ) > 0;

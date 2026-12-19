@@ -140,6 +140,8 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.2.0
 	 * @since 7.3.0 Added the `core/content-create`, `core/content-update`, and `core/content-delete` abilities.
+	 *
+	 * @see wp_get_post_types_for_ability()
 	 */
 	public function register(): void {
 		// The statuses that can be set: the ones that are not internal.
@@ -148,8 +150,7 @@ final class WP_Abilities_Content {
 		/*
 		 * Post types must be registered with `show_in_abilities` before the abilities are
 		 * registered so they are included in the input schemas. Each ability lists only the
-		 * post types it can use, see wp_get_post_types_for_ability(), and an ability that can
-		 * use none is not registered.
+		 * post types it can use, and an ability that can use none is not registered.
 		 */
 		$post_types = wp_get_post_types_for_ability( 'core/content-query' );
 		if ( ! empty( $post_types ) ) {
@@ -682,10 +683,10 @@ final class WP_Abilities_Content {
 	 * Mirrors the REST posts controller's read permission, while keeping this ability
 	 * authenticated-only via {@see self::check_query_permission()}.
 	 *
-	 * Reading means reading through `core/content-query`, also when a write ability checks
-	 * the post it returns, so a post type that only the write abilities can use returns only
-	 * the ID of the written post. A parent that a post inherits from only needs a post type
-	 * exposed to abilities, as the parent of an attachment in the media abilities.
+	 * Reading goes through `core/content-query`, also when a write ability returns the post,
+	 * so a write ability never shows more than a query would. For a post type that only the
+	 * write abilities can use, they return only the ID. A parent that a post inherits its
+	 * status from is only referenced, so it only needs `show_in_abilities`.
 	 *
 	 * @since 7.2.0
 	 * @since 7.3.0 Added the `$ability_name` parameter.
@@ -2426,7 +2427,10 @@ final class WP_Abilities_Content {
 		}
 
 		if ( ! isset( $this->visible_authors[ $user_id ] ) ) {
-			// Attachments are left out, as their status never counts as published.
+			/*
+			 * These post types are only referenced, so their `allowed_abilities` lists play no part.
+			 * Attachments are left out, as their status never counts as published.
+			 */
 			$post_types                        = array_diff( array_filter( get_post_types(), 'wp_is_post_type_exposed_to_abilities' ), array( 'attachment' ) );
 			$post_types                        = array_values( array_filter( $post_types, 'is_post_type_viewable' ) );
 			$this->visible_authors[ $user_id ] = (int) count_user_posts( $user_id, $post_types ) > 0;

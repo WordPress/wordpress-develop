@@ -190,9 +190,9 @@ final class WP_Abilities_Utils {
 	/**
 	 * Normalizes the `allowed_abilities` argument of a post type or taxonomy.
 	 *
-	 * Null is kept, so every ability can use the object. An array keeps its unique string entries.
-	 * Any other value lets no ability use the object, rather than all of them, and is reported as
-	 * incorrect usage.
+	 * Null means no limit. An array keeps its unique strings. Any other value is reported as
+	 * incorrect usage and lets no ability use the object, so a mistake never exposes it to
+	 * every ability.
 	 *
 	 * @since 7.3.0
 	 *
@@ -223,14 +223,11 @@ final class WP_Abilities_Utils {
 	}
 
 	/**
-	 * Determines whether the `show_in_abilities` and `allowed_abilities` values of a post type or
-	 * taxonomy expose it to abilities, or to a given ability.
+	 * Determines whether a post type or taxonomy is exposed to abilities, or to a given ability.
 	 *
-	 * `$show_in_abilities` must be exactly true. The values come from public properties that can
-	 * change after registration, so other values, such as an array, never expose the object.
-	 * Without an ability name, that is all that is checked. With one, a null `$allowed_abilities`
-	 * lets every ability use the object, a list must include the ability name exactly, and any
-	 * other value lets no ability use it.
+	 * `$show_in_abilities` must be exactly true. With an ability name, `$allowed_abilities` must
+	 * also be null or a list that includes the name. Both values are public properties that can
+	 * change after registration, so any other value does not expose the object.
 	 *
 	 * @since 7.3.0
 	 *

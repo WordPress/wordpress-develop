@@ -262,16 +262,22 @@ final class WP_Taxonomy {
 	public $show_in_abilities;
 
 	/**
-	 * The names of the abilities that can use this taxonomy.
+	 * The names of the abilities that can work on the terms of this taxonomy.
+	 *
+	 * Use it to keep a taxonomy out of the abilities that should not work on it. For example,
+	 * listing only `core/terms-query` lets the core abilities read its terms but not change
+	 * them.
 	 *
 	 * Only applies when `$show_in_abilities` is true. Default null, which lets every ability
 	 * use the taxonomy. An empty array lets no ability use it. Ability names are matched
 	 * exactly.
 	 *
-	 * The list limits the abilities that work on the terms of this taxonomy. The terms assigned
-	 * to a post are part of the post, so the abilities that read or write the post need
-	 * `$show_in_abilities` only, as the REST API needs `$show_in_rest` only. The `assign_terms`
-	 * capability decides who can change them.
+	 * It does not apply to the terms assigned to a post. They are part of the post, so
+	 * `$show_in_abilities` is enough, like `$show_in_rest` in the REST API, and the
+	 * `assign_terms` capability decides who can change them.
+	 *
+	 * @see wp_get_taxonomies_for_ability()
+	 * @see wp_is_taxonomy_exposed_to_abilities()
 	 *
 	 * @since 7.3.0
 	 * @var string[]|null $allowed_abilities

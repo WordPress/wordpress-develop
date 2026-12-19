@@ -69,13 +69,14 @@ final class WP_Abilities_Terms {
 	 * Must run on the `wp_abilities_api_init` hook.
 	 *
 	 * @since 7.3.0
+	 *
+	 * @see wp_get_taxonomies_for_ability()
 	 */
 	public function register(): void {
 		/*
 		 * Taxonomies must be registered with `show_in_abilities` before the abilities are
 		 * registered so they are included in the input schemas. Each ability lists only the
-		 * taxonomies it can use, see wp_get_taxonomies_for_ability(), and an ability that can
-		 * use none is not registered.
+		 * taxonomies it can use, and an ability that can use none is not registered.
 		 */
 		$taxonomies = wp_get_taxonomies_for_ability( 'core/terms-query' );
 		if ( ! empty( $taxonomies ) ) {

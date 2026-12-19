@@ -911,12 +911,13 @@ function wp_get_ability_categories(): array {
 /**
  * Returns the names of the post types that an ability can use.
  *
- * An ability can use a post type registered with `show_in_abilities` set to true, unless the
- * post type's `allowed_abilities` list leaves the ability out. Abilities use this to list the
- * post types in their input schema and description when they register.
+ * A post type is listed when `show_in_abilities` is true and its `allowed_abilities` list,
+ * if set, includes the ability. For example, attachments are only listed for
+ * `core/media-query`.
  *
- * Use this instead of calling get_post_types() with `show_in_abilities`, which also returns the
- * post types that are limited to other abilities.
+ * Use it when an ability registers, for example to list the post types in its input schema.
+ * A query by `show_in_abilities` alone would also list the post types limited to other
+ * abilities.
  *
  * Example:
  *
@@ -948,15 +949,13 @@ function wp_get_post_types_for_ability( string $ability_name ): array {
 /**
  * Determines whether a post type is exposed to abilities, or to a given ability.
  *
- * With an ability name, checks that the post type is registered with `show_in_abilities` set
- * to true and that its `allowed_abilities` list, when set, includes the ability. Abilities use
- * this at run time, for example before they read or write a post by ID, because post types can
- * change after the ability registered.
+ * Pass the ability name for the posts the ability works on, for example before it reads or
+ * updates a post by ID. Check at run time, because post types can change after the ability
+ * registered.
  *
- * Without an ability name, checks `show_in_abilities` only. Use that for a post that is related
- * to the one the ability works on, such as the parent of an attachment, so that limiting a post
- * type to some abilities does not hide it from the others where it is only referenced. This
- * follows the REST API, where `show_in_rest` is the only switch.
+ * Leave the name out for a post the ability only references, such as the parent of an
+ * attachment. Then only `show_in_abilities` is checked, like `show_in_rest` in the REST API,
+ * so limiting a post type to some abilities does not hide it from the others.
  *
  * @since 7.3.0
  *
@@ -982,15 +981,13 @@ function wp_is_post_type_exposed_to_abilities( $post_type, ?string $ability_name
 /**
  * Returns the names of the taxonomies that an ability can use.
  *
- * An ability can use a taxonomy registered with `show_in_abilities` set to true, unless the
- * taxonomy's `allowed_abilities` list leaves the ability out. Abilities use this to list the
- * taxonomies in their input schema and description when they register.
+ * A taxonomy is listed when `show_in_abilities` is true and its `allowed_abilities` list,
+ * if set, includes the ability.
  *
- * Use this instead of calling get_taxonomies() with `show_in_abilities`, which also returns the
- * taxonomies that are limited to other abilities.
- *
- * It is for abilities that work on terms. For the terms assigned to a post, check each taxonomy
- * of the post type with wp_is_taxonomy_exposed_to_abilities() without an ability name.
+ * Use it when an ability that works on terms registers, for example to list the taxonomies
+ * in its input schema. A query by `show_in_abilities` alone would also list the taxonomies
+ * limited to other abilities. It is not for the terms assigned to a post, which only need
+ * `show_in_abilities`.
  *
  * @since 7.3.0
  *
@@ -1015,16 +1012,15 @@ function wp_get_taxonomies_for_ability( string $ability_name ): array {
 /**
  * Determines whether a taxonomy is exposed to abilities, or to a given ability.
  *
- * With an ability name, checks that the taxonomy is registered with `show_in_abilities` set
- * to true and that its `allowed_abilities` list, when set, includes the ability. Abilities use
- * this at run time, for example before they read or write a term by ID, because taxonomies can
- * change after the ability registered.
+ * Pass the ability name for the terms the ability works on, for example before it reads or
+ * updates a term by ID. Check at run time, because taxonomies can change after the ability
+ * registered.
  *
- * Without an ability name, checks `show_in_abilities` only. Use that for the terms related to
- * the object the ability works on, such as the terms assigned to a post, both to read and to
- * write them. Then limiting a taxonomy to some abilities does not hide its terms from the others.
- * This follows the REST API, where a post has a field for each taxonomy with `show_in_rest`. The
- * `assign_terms` capability of the taxonomy decides who can change the terms of a post.
+ * Leave the name out for terms the ability only references, such as the terms assigned to a
+ * post, both to read and to change them. Then only `show_in_abilities` is checked, like
+ * `show_in_rest` in the REST API, so limiting a taxonomy to some abilities does not hide its
+ * terms from the others. The `assign_terms` capability decides who can change the terms of
+ * a post.
  *
  * @since 7.3.0
  *
