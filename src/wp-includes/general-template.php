@@ -4237,17 +4237,15 @@ function wp_dependencies_unique_hosts() {
  * @since 2.0.0
  *
  * @global bool $wp_rich_edit Whether the user can access the visual editor.
- * @global bool $is_gecko     Whether the browser is Gecko-based.
+ * @global bool $is_lynx      Whether the browser is Lynx.
  * @global bool $is_opera     Whether the browser is Opera.
  * @global bool $is_safari    Whether the browser is Safari.
- * @global bool $is_chrome    Whether the browser is Chrome.
  * @global bool $is_IE        Whether the browser is Internet Explorer.
- * @global bool $is_edge      Whether the browser is Microsoft Edge.
  *
  * @return bool True if the user can access the visual editor, false otherwise.
  */
 function user_can_richedit() {
-	global $wp_rich_edit, $is_gecko, $is_opera, $is_safari, $is_chrome, $is_IE, $is_edge;
+	global $wp_rich_edit, $is_lynx, $is_opera, $is_safari, $is_IE;
 
 	if ( ! isset( $wp_rich_edit ) ) {
 		$wp_rich_edit = false;
@@ -4257,7 +4255,7 @@ function user_can_richedit() {
 				$wp_rich_edit = ! wp_is_mobile() || ( preg_match( '!AppleWebKit/(\d+)!', $_SERVER['HTTP_USER_AGENT'], $match ) && (int) $match[1] >= 534 );
 			} elseif ( $is_IE ) {
 				$wp_rich_edit = str_contains( $_SERVER['HTTP_USER_AGENT'], 'Trident/7.0;' );
-			} elseif ( $is_gecko || $is_chrome || $is_edge || ( $is_opera && ! wp_is_mobile() ) ) {
+			} elseif ( ! $is_lynx && ! ( $is_opera && wp_is_mobile() ) ) {
 				$wp_rich_edit = true;
 			}
 		}
