@@ -284,7 +284,7 @@ Attachment = View.extend(/** @lends wp.media.view.Attachment.prototype */{
 			if ( singleIndex < modelIndex ) {
 				models = collection.models.slice( singleIndex, modelIndex + 1 );
 			} else {
-				models = collection.models.slice( modelIndex, singleIndex + 1 );
+				models = collection.models.slice( modelIndex, singleIndex + 1 ).reverse();
 			}
 
 			selection.add( models );
