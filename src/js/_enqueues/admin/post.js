@@ -788,6 +788,8 @@ jQuery( function($) {
 
 			// Catch unexpected date problems.
 			if (
+				! /^\d{1,2}$/.test( hh ) ||
+				! /^\d{1,2}$/.test( mn ) ||
 				attemptedDate.getFullYear() != aa ||
 				(1 + attemptedDate.getMonth()) != mm ||
 				attemptedDate.getDate() != jj ||
