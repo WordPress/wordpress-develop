@@ -9924,6 +9924,80 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	 * @covers WP_Theme_JSON::sanitize
 	 * @covers WP_Theme_JSON::remove_keys_not_in_schema
 	 *
+	 * @ticket 66980
+	 */
+	public function test_sanitize_keeps_featured_image_setting() {
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'blocks' => array(
+						'core/post-featured-image' => array(
+							'featuredImage' => array(
+								'fallback'     => array(
+									'source'  => 'firstImageInContent',
+									'unknown' => true,
+								),
+								'allowEditing' => 'yes',
+								'unknownKey'   => true,
+							),
+						),
+					),
+				),
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'fallback' => array( 'source' => 'firstImageInContent' ),
+			),
+			$theme_json->get_settings()['blocks']['core/post-featured-image']['featuredImage']
+		);
+	}
+
+	/**
+	 * @covers WP_Theme_JSON::remove_insecure_properties
+	 *
+	 * @ticket 66980
+	 */
+	public function test_remove_insecure_properties_keeps_valid_featured_image_fallback_source() {
+		$actual = WP_Theme_JSON::remove_insecure_properties(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'featuredImage' => array(
+						'fallback' => array( 'source' => 'somewhereElse' ),
+					),
+					'blocks'        => array(
+						'core/post-featured-image' => array(
+							'featuredImage' => array(
+								'fallback' => array( 'source' => 'firstImageInContent' ),
+							),
+						),
+					),
+				),
+			),
+			'custom'
+		);
+
+		$this->assertSame(
+			array(
+				'blocks' => array(
+					'core/post-featured-image' => array(
+						'featuredImage' => array(
+							'fallback' => array( 'source' => 'firstImageInContent' ),
+						),
+					),
+				),
+			),
+			$actual['settings'] ?? null
+		);
+	}
+
+	/**
+	 * @covers WP_Theme_JSON::sanitize
+	 * @covers WP_Theme_JSON::remove_keys_not_in_schema
+	 *
 	 * @ticket 64280
 	 */
 	public function test_sanitize_preserves_boolean_values_in_block_settings() {

@@ -435,6 +435,7 @@ class WP_Theme_JSON {
 	 *              Added support for `background.gradient`, `dimensions.minWidth` and `blockVisibility.allowEditing`.
 	 * @since 7.2.0 Added support for `typography.textShadow`, `typography.textShadowPresets`,
 	 *              and `typography.defaultTextShadowPresets`.
+	 * @since 7.3.0 Added `featuredImage.fallback.source` and `featuredImage.allowEditing`.
 	 * @var array
 	 */
 	const VALID_SETTINGS = array(
@@ -480,6 +481,12 @@ class WP_Theme_JSON {
 			'minHeight'           => null,
 			'minWidth'            => null,
 			'width'               => null,
+		),
+		'featuredImage'                 => array(
+			'allowEditing' => true,
+			'fallback'     => array(
+				'source' => null,
+			),
 		),
 		'layout'                        => array(
 			'contentSize'                   => null,
@@ -5374,6 +5381,12 @@ class WP_Theme_JSON {
 
 		// Preserve all valid settings that have type markers in VALID_SETTINGS.
 		self::preserve_valid_typed_settings( $input, $output, static::VALID_SETTINGS );
+
+		// A string setting, so the pass above skips it.
+		$fallback_source = $input['featuredImage']['fallback']['source'] ?? null;
+		if ( in_array( $fallback_source, array( 'none', 'firstImageInContent' ), true ) ) {
+			$output['featuredImage']['fallback']['source'] = $fallback_source;
+		}
 
 		if ( $is_root && array_key_exists( 'viewport', $input ) ) {
 			$output['viewport'] = self::sanitize_viewport_settings( $input['viewport'] );
