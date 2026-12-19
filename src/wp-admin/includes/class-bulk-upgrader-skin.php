@@ -34,6 +34,14 @@ class Bulk_Upgrader_Skin extends WP_Upgrader_Skin {
 	public $error = false;
 
 	/**
+	 * Number of updates that have failed during the bulk update process.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	public $failed_update_count = 0;
+
+	/**
 	 * Constructor.
 	 *
 	 * Sets up the generic skin for the Bulk Upgrader classes.
@@ -168,9 +176,22 @@ class Bulk_Upgrader_Skin extends WP_Upgrader_Skin {
 	 * Displays the footer following the bulk update process.
 	 *
 	 * @since 3.0.0
+	 * @since 7.3.0 Displays the number of failed updates instead of the
+	 *              completion message when any update has failed.
 	 */
 	public function bulk_footer() {
-		$this->feedback( 'skin_upgrade_end' );
+		if ( ! $this->failed_update_count ) {
+			$this->feedback( 'skin_upgrade_end' );
+			return;
+		}
+
+		$this->feedback(
+			sprintf(
+				/* translators: %s: Number of failed updates. */
+				_n( '%s update failed.', '%s updates failed.', $this->failed_update_count ),
+				number_format_i18n( $this->failed_update_count )
+			)
+		);
 	}
 
 	/**
@@ -210,6 +231,8 @@ class Bulk_Upgrader_Skin extends WP_Upgrader_Skin {
 	public function after( $title = '' ) {
 		echo '</p></div>';
 		if ( $this->error || ! $this->result ) {
+			++$this->failed_update_count;
+
 			if ( $this->error ) {
 				$after_error_message = sprintf( $this->upgrader->strings['skin_update_failed_error'], $title, '<strong>' . $this->error . '</strong>' );
 			} else {
