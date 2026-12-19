@@ -1935,6 +1935,7 @@ class WP_Posts_List_Table extends WP_List_Table {
 								'show_option_none'  => __( 'Main Page (no parent)' ),
 								'option_none_value' => 0,
 								'sort_column'       => 'menu_order, post_title',
+								'fields'            => 'dropdown',
 							);
 
 							if ( $bulk ) {

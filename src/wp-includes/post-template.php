@@ -1225,7 +1225,31 @@ function wp_dropdown_pages( $args = '' ) {
 
 	$parsed_args = wp_parse_args( $args, $defaults );
 
-	$pages  = get_pages( $parsed_args );
+	$get_pages_args = $parsed_args;
+	if (
+		'dropdown' === ( $get_pages_args['fields'] ?? null ) &&
+		! in_array(
+			$get_pages_args['value_field'],
+			array(
+				'ID',
+				'post_author',
+				'post_date',
+				'post_date_gmt',
+				'post_title',
+				'post_status',
+				'post_password',
+				'post_name',
+				'post_parent',
+				'menu_order',
+				'post_type',
+			),
+			true
+		)
+	) {
+		unset( $get_pages_args['fields'] );
+	}
+
+	$pages  = get_pages( $get_pages_args );
 	$output = '';
 	// Back-compat with old system where both id and name were based on $name argument.
 	if ( empty( $parsed_args['id'] ) ) {
