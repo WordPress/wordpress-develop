@@ -123,6 +123,9 @@ function options_reading_add_js() {
 			};
 		check_disabled();
 		section.find( 'input:radio' ).on( 'change', check_disabled );
+
+		// Browsers may restore the radio state after DOM ready, for example on Back navigation.
+		$( window ).on( 'pageshow', check_disabled );
 	} );
 </script>
 	<?php
