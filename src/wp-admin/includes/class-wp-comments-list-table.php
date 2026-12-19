@@ -20,6 +20,26 @@ class WP_Comments_List_Table extends WP_List_Table {
 
 	public $pending_count = array();
 
+	/**
+	 * The current list of items.
+	 *
+	 * @since 3.1.0
+	 *
+	 * @var array<int, WP_Comment>
+	 */
+	public $items;
+
+	/**
+	 * Extra comments fetched beyond the current page.
+	 *
+	 * These are rendered in the hidden `the-extra-comment-list` table body so that
+	 * rows can be backfilled when comments are removed from the list via Ajax.
+	 *
+	 * @since 3.1.0
+	 * @since 4.2.0 Declared a previously dynamic property.
+	 *
+	 * @var array<int, WP_Comment>
+	 */
 	public $extra_items;
 
 	private $user_can;
@@ -31,7 +51,7 @@ class WP_Comments_List_Table extends WP_List_Table {
 	 *
 	 * @see WP_List_Table::__construct() for more information on default arguments.
 	 *
-	 * @global int $post_id
+	 * @global int $post_id The ID of the post to show comments for.
 	 *
 	 * @param array $args An associative array of arguments.
 	 */
@@ -49,7 +69,7 @@ class WP_Comments_List_Table extends WP_List_Table {
 				'plural'   => 'comments',
 				'singular' => 'comment',
 				'ajax'     => true,
-				'screen'   => isset( $args['screen'] ) ? $args['screen'] : null,
+				'screen'   => $args['screen'] ?? null,
 			)
 		);
 	}
@@ -62,6 +82,8 @@ class WP_Comments_List_Table extends WP_List_Table {
 	 * @param string $name       Comment author name.
 	 * @param int    $comment_id Comment ID.
 	 * @return string Avatar with the user name.
+	 *
+	 * @phpstan-return non-falsy-string
 	 */
 	public function floated_admin_avatar( $name, $comment_id ) {
 		$comment = get_comment( $comment_id );
@@ -70,18 +92,22 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
-	 * @return bool
+	 * Checks if the user can edit posts.
+	 *
+	 * @return bool Whether the user can edit posts.
 	 */
 	public function ajax_user_can() {
 		return current_user_can( 'edit_posts' );
 	}
 
 	/**
-	 * @global string $mode           List table view mode.
-	 * @global int    $post_id
-	 * @global string $comment_status
-	 * @global string $comment_type
-	 * @global string $search
+	 * Prepares the comments list items.
+	 *
+	 * @global string $mode           Current list table display mode.
+	 * @global int    $post_id        Current post ID filter.
+	 * @global string $comment_status Comment status filter.
+	 * @global string $comment_type   Comment type filter.
+	 * @global string $search         Search term.
 	 */
 	public function prepare_items() {
 		global $mode, $post_id, $comment_status, $comment_type, $search;
@@ -93,22 +119,26 @@ class WP_Comments_List_Table extends WP_List_Table {
 			$mode = get_user_setting( 'posts_list_mode', 'list' );
 		}
 
-		$comment_status = isset( $_REQUEST['comment_status'] ) ? $_REQUEST['comment_status'] : 'all';
+		$comment_status = $_REQUEST['comment_status'] ?? 'all';
 
 		if ( ! in_array( $comment_status, array( 'all', 'mine', 'moderated', 'approved', 'spam', 'trash' ), true ) ) {
 			$comment_status = 'all';
 		}
 
-		$comment_type = ! empty( $_REQUEST['comment_type'] ) ? $_REQUEST['comment_type'] : '';
+		$comment_type = '';
 
-		$search = ( isset( $_REQUEST['s'] ) ) ? $_REQUEST['s'] : '';
+		if ( ! empty( $_REQUEST['comment_type'] ) && ! in_array( $_REQUEST['comment_type'], array( 'note', 'reaction' ), true ) ) {
+			$comment_type = $_REQUEST['comment_type'];
+		}
+
+		$search = $_REQUEST['s'] ?? '';
 
 		$post_type = ( isset( $_REQUEST['post_type'] ) ) ? sanitize_key( $_REQUEST['post_type'] ) : '';
 
-		$user_id = ( isset( $_REQUEST['user_id'] ) ) ? $_REQUEST['user_id'] : '';
+		$user_id = $_REQUEST['user_id'] ?? '';
 
-		$orderby = ( isset( $_REQUEST['orderby'] ) ) ? $_REQUEST['orderby'] : '';
-		$order   = ( isset( $_REQUEST['order'] ) ) ? $_REQUEST['order'] : '';
+		$orderby = $_REQUEST['orderby'] ?? '';
+		$order   = $_REQUEST['order'] ?? '';
 
 		$comments_per_page = $this->get_per_page( $comment_status );
 
@@ -140,13 +170,14 @@ class WP_Comments_List_Table extends WP_List_Table {
 		);
 
 		$args = array(
-			'status'                    => isset( $status_map[ $comment_status ] ) ? $status_map[ $comment_status ] : $comment_status,
+			'status'                    => $status_map[ $comment_status ] ?? $comment_status,
 			'search'                    => $search,
 			'user_id'                   => $user_id,
 			'offset'                    => $start,
 			'number'                    => $number,
 			'post_id'                   => $post_id,
 			'type'                      => $comment_type,
+			'type__not_in'              => array( 'note', 'reaction' ),
 			'orderby'                   => $orderby,
 			'order'                     => $order,
 			'post_type'                 => $post_type,
@@ -194,8 +225,10 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
-	 * @param string $comment_status
-	 * @return int
+	 * Gets the number of comments to display per page.
+	 *
+	 * @param string $comment_status Comment status.
+	 * @return int Comments per page.
 	 */
 	public function get_per_page( $comment_status = 'all' ) {
 		$comments_per_page = $this->get_items_per_page( 'edit_comments_per_page' );
@@ -212,7 +245,8 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
-	 * @global string $comment_status
+	 * Displays a message when no comments are found.
+	 * @global string $comment_status The current comment status filter.
 	 */
 	public function no_items() {
 		global $comment_status;
@@ -227,9 +261,13 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
-	 * @global int $post_id
-	 * @global string $comment_status
-	 * @global string $comment_type
+	 * Returns an array of comment status links.
+	 *
+	 * @global int    $post_id        The ID of the post to show comments for.
+	 * @global string $comment_status The current comment status.
+	 * @global string $comment_type   The current comment type.
+	 *
+	 * @return array<string, string> Comment status HTML links keyed by view.
 	 */
 	protected function get_views() {
 		global $post_id, $comment_status, $comment_type;
@@ -350,9 +388,11 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
-	 * @global string $comment_status
+	 * Gets the available bulk actions for the comments list.
 	 *
-	 * @return array
+	 * @global string $comment_status Current comment status filter.
+	 *
+	 * @return array<string, string> Bulk action labels keyed by action name.
 	 */
 	protected function get_bulk_actions() {
 		global $comment_status;
@@ -391,10 +431,12 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
-	 * @global string $comment_status
-	 * @global string $comment_type
+	 * Displays extra controls between bulk actions and pagination.
 	 *
-	 * @param string $which
+	 * @global string $comment_status Current comment status.
+	 * @global string $comment_type   Current comment type.
+	 *
+	 * @param string $which The location of the extra table nav markup: Either 'top' or 'bottom'.
 	 */
 	protected function extra_tablenav( $which ) {
 		global $comment_status, $comment_type;
@@ -422,7 +464,7 @@ class WP_Comments_List_Table extends WP_List_Table {
 
 			if ( ! empty( $output ) && $this->has_items() ) {
 				echo $output;
-				submit_button( __( 'Filter' ), '', 'filter_action', false, array( 'id' => 'post-query-submit' ) );
+				submit_button( _x( 'Filter', 'verb' ), 'compact', 'filter_action', false, array( 'id' => 'post-query-submit' ) );
 			}
 		}
 
@@ -449,7 +491,9 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
-	 * @return string|false
+	 * Gets the current action selected from the bulk actions dropdown.
+	 *
+	 * @return string|false Current action or false if none.
 	 */
 	public function current_action() {
 		if ( isset( $_REQUEST['delete_all'] ) || isset( $_REQUEST['delete_all2'] ) ) {
@@ -460,7 +504,9 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
-	 * @global int $post_id
+	 * Gets the list of columns.
+	 *
+	 * @global int $post_id The ID of the post comments are being shown for.
 	 *
 	 * @return string[] Array of column titles keyed by their column name.
 	 */
@@ -543,7 +589,9 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
-	 * @return array
+	 * Gets a list of sortable columns.
+	 *
+	 * @return array<string, string|array> The sortable columns.
 	 */
 	protected function get_sortable_columns() {
 		return array(
@@ -570,6 +618,7 @@ class WP_Comments_List_Table extends WP_List_Table {
 	 * Overrides the parent display() method to render extra comments.
 	 *
 	 * @since 3.1.0
+	 * @since 7.3.0 Added a scrollable wrapper around the table.
 	 */
 	public function display() {
 		wp_nonce_field( 'fetch-list-' . get_class( $this ), '_ajax_fetch_list_nonce' );
@@ -584,60 +633,66 @@ class WP_Comments_List_Table extends WP_List_Table {
 		}
 
 		$this->screen->render_screen_reader_content( 'heading_list' );
+		$table_label = $this->screen->get_screen_reader_text( 'heading_list' );
 
+		// Keep a Tab stop for keyboard scrolling without JavaScript. The script skips it when the table fits.
 		?>
-<table class="wp-list-table <?php echo implode( ' ', $this->get_table_classes() ); ?>">
-		<?php
-		if ( ! isset( $_GET['orderby'] ) ) {
-			// In the initial view, Comments are ordered by comment's date but there's no column for that.
-			echo '<caption class="screen-reader-text">' .
-			/* translators: Hidden accessibility text. */
-			__( 'Ordered by Comment Date, descending.' ) .
-			'</caption>';
-		} else {
-			$this->print_table_description();
-		}
-		?>
-	<thead>
-	<tr>
-		<?php $this->print_column_headers(); ?>
-	</tr>
-	</thead>
+		<div class="wp-list-table-scroll" role="region" aria-label="<?php echo esc_attr( $table_label ? $table_label : __( 'Items list' ) ); ?>" tabindex="0">
+			<table class="wp-list-table <?php echo implode( ' ', $this->get_table_classes() ); ?>">
+				<?php
+				if ( ! isset( $_GET['orderby'] ) ) {
+					// In the initial view, Comments are ordered by comment's date but there's no column for that.
+					echo '<caption class="screen-reader-text">' .
+					/* translators: Hidden accessibility text. */
+					__( 'Ordered by Comment Date, descending.' ) .
+					'</caption>';
+				} else {
+					$this->print_table_description();
+				}
+				?>
+				<thead>
+					<tr>
+						<?php $this->print_column_headers(); ?>
+					</tr>
+				</thead>
 
-	<tbody id="the-comment-list" data-wp-lists="list:comment">
-		<?php $this->display_rows_or_placeholder(); ?>
-	</tbody>
+				<tbody id="the-comment-list" data-wp-lists="list:comment">
+					<?php $this->display_rows_or_placeholder(); ?>
+				</tbody>
 
-	<tbody id="the-extra-comment-list" data-wp-lists="list:comment" style="display: none;">
-		<?php
-			/*
-			 * Back up the items to restore after printing the extra items markup.
-			 * The extra items may be empty, which will prevent the table nav from displaying later.
-			 */
-			$items       = $this->items;
-			$this->items = $this->extra_items;
-			$this->display_rows_or_placeholder();
-			$this->items = $items;
-		?>
-	</tbody>
+				<tbody id="the-extra-comment-list" data-wp-lists="list:comment" style="display: none;">
+					<?php
+					/*
+					 * Back up the items to restore after printing the extra items markup.
+					 * The extra items may be empty, which will prevent the table nav from displaying later.
+					 */
+					$items       = $this->items;
+					$this->items = $this->extra_items;
+					$this->display_rows_or_placeholder();
+					$this->items = $items;
+					?>
+				</tbody>
 
-	<tfoot>
-	<tr>
-		<?php $this->print_column_headers( false ); ?>
-	</tr>
-	</tfoot>
+				<tfoot>
+					<tr>
+						<?php $this->print_column_headers( false ); ?>
+					</tr>
+				</tfoot>
 
-</table>
+			</table>
+		</div>
 		<?php
 
 		$this->display_tablenav( 'bottom' );
 	}
 
 	/**
+	 * Generates content for a single row of the table.
+	 *
 	 * @global WP_Post    $post    Global post object.
 	 * @global WP_Comment $comment Global comment object.
 	 *
-	 * @param WP_Comment $item
+	 * @param WP_Comment $item The comment object.
 	 */
 	public function single_row( $item ) {
 		global $post, $comment;
@@ -847,7 +902,8 @@ class WP_Comments_List_Table extends WP_List_Table {
 				'replyto',
 				'vim-r comment-inline',
 				esc_attr__( 'Reply to this comment' ),
-				__( 'Reply' )
+				/* translators: Comment reply button text. */
+				_x( 'Reply', 'verb' )
 			);
 		}
 
@@ -913,6 +969,8 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
+	 * Outputs the checkbox column.
+	 *
 	 * @since 5.9.0 Renamed `$comment` to `$item` to match parent class for PHP 8 named parameter support.
 	 *
 	 * @param WP_Comment $item The comment object.
@@ -937,6 +995,8 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
+	 * Outputs the comment column.
+	 *
 	 * @param WP_Comment $comment The comment object.
 	 */
 	public function column_comment( $comment ) {
@@ -976,7 +1036,9 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
-	 * @global string $comment_status
+	 * Outputs the author column.
+	 *
+	 * @global string $comment_status The current comment status.
 	 *
 	 * @param WP_Comment $comment The comment object.
 	 */
@@ -1035,6 +1097,8 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
+	 * Outputs the date column.
+	 *
 	 * @param WP_Comment $comment The comment object.
 	 */
 	public function column_date( $comment ) {
@@ -1063,6 +1127,8 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
+	 * Outputs the response column.
+	 *
 	 * @param WP_Comment $comment The comment object.
 	 */
 	public function column_response( $comment ) {
@@ -1109,6 +1175,8 @@ class WP_Comments_List_Table extends WP_List_Table {
 	}
 
 	/**
+	 * Outputs the default column.
+	 *
 	 * @since 5.9.0 Renamed `$comment` to `$item` to match parent class for PHP 8 named parameter support.
 	 *
 	 * @param WP_Comment $item        The comment object.

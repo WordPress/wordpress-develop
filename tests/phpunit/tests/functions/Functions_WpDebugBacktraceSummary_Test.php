@@ -1,0 +1,60 @@
+<?php
+
+/**
+ * Tests for the wp_debug_backtrace_summary function.
+ *
+ * @group functions.php
+ *
+ * @covers ::wp_debug_backtrace_summary
+ */
+class Functions_WpDebugBacktraceSummary_Test extends WP_UnitTestCase {
+
+	/**
+	 * Default test
+	 *
+	 * @ticket 59829
+	 */
+	public function test_wp_debug_backtrace_summary() {
+
+		$backtrace = wp_debug_backtrace_summary();
+
+		$this->assertStringContainsString( 'Functions_WpDebugBacktraceSummary_Test', $backtrace );
+	}
+
+	/**
+	 * Test we get an array back
+	 *
+	 * @ticket 59829
+	 */
+	public function test_wp_debug_backtrace_summary_returns_array() {
+
+		$backtrace = wp_debug_backtrace_summary( null, 0, false );
+
+		$this->assertIsArray( $backtrace );
+	}
+
+	/**
+	 * Test that we can skip a class
+	 *
+	 * @ticket 59829
+	 */
+	public function test_wp_debug_backtrace_summary_skips_class() {
+
+		$backtrace = wp_debug_backtrace_summary( 'Functions_WpDebugBacktraceSummary_Test' );
+
+		$this->assertStringNotContainsString( 'Functions_WpDebugBacktraceSummary_Test', $backtrace );
+	}
+
+	/**
+	 * Test that we can skip the results of functions
+	 *
+	 * @ticket 59829
+	 */
+	public function test_wp_debug_backtrace_summary_skips() {
+
+		$backtrace        = wp_debug_backtrace_summary( null, 0, false );
+		$backtrace_skiped = wp_debug_backtrace_summary( null, 2, false );
+
+		$this->assertSame( count( $backtrace ) - 2, count( $backtrace_skiped ) );
+	}
+}

@@ -13,6 +13,29 @@
  * @since 4.4.0
  *
  * @property-read object $data Sanitized term data.
+ *
+ * @phpstan-type Data_Array array{
+ *     term_id: non-negative-int,
+ *     name: string,
+ *     slug: string,
+ *     term_group: non-negative-int,
+ *     term_taxonomy_id: non-negative-int,
+ *     taxonomy: string,
+ *     description: string,
+ *     parent: non-negative-int,
+ *     count: non-negative-int,
+ *     filter: string,
+ *     ...<string, mixed>
+ * }
+ * @phpstan-type Category_Data_Array Data_Array&array{
+ *     cat_ID: non-negative-int,
+ *     category_count: non-negative-int,
+ *     category_description: string,
+ *     cat_name: string,
+ *     category_nicename: string,
+ *     category_parent: non-negative-int,
+ *     ...<string, mixed>
+ * }
  */
 #[AllowDynamicProperties]
 final class WP_Term {
@@ -47,7 +70,7 @@ final class WP_Term {
 	 * @since 4.4.0
 	 * @var int
 	 */
-	public $term_group = '';
+	public $term_group = 0;
 
 	/**
 	 * Term Taxonomy ID.
@@ -103,6 +126,7 @@ final class WP_Term {
 	 * Retrieve WP_Term instance.
 	 *
 	 * @since 4.4.0
+	 * @since 7.2.0 Cache values that are not usable as a term object are now treated as a cache miss and replaced.
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
@@ -123,8 +147,15 @@ final class WP_Term {
 
 		$_term = wp_cache_get( $term_id, 'terms' );
 
-		// If there isn't a cached version, hit the database.
-		if ( ! $_term || ( $taxonomy && $taxonomy !== $_term->taxonomy ) ) {
+		/*
+		 * If there isn't a usable cached version, hit the database. A cached value that is
+		 * not a term object, or that belongs to another taxonomy, is treated as a cache miss.
+		 */
+		if (
+			! is_object( $_term )
+			|| ! isset( $_term->term_id, $_term->taxonomy )
+			|| ( $taxonomy && $taxonomy !== $_term->taxonomy )
+		) {
 			// Any term found in the cache is not a match, so don't use it.
 			$_term = false;
 
@@ -177,7 +208,8 @@ final class WP_Term {
 
 			// Don't cache terms that are shared between taxonomies.
 			if ( 1 === count( $terms ) ) {
-				wp_cache_add( $term_id, $_term, 'terms' );
+				// Not wp_cache_add(), since an unusable cached value may still be present and must be replaced.
+				wp_cache_set( $term_id, $_term, 'terms' );
 			}
 		}
 
@@ -192,7 +224,7 @@ final class WP_Term {
 	 *
 	 * @since 4.4.0
 	 *
-	 * @param WP_Term|object $term Term object.
+	 * @param object $term Term object.
 	 */
 	public function __construct( $term ) {
 		foreach ( get_object_vars( $term ) as $key => $value ) {
@@ -216,10 +248,14 @@ final class WP_Term {
 	 *
 	 * @since 4.4.0
 	 *
-	 * @return array Object as array.
+	 * @return array<string, mixed> Object as array.
+	 *
+	 * @phpstan-return Data_Array
 	 */
 	public function to_array() {
-		return get_object_vars( $this );
+		/** @phpstan-var Data_Array $term */
+		$term = get_object_vars( $this );
+		return $term;
 	}
 
 	/**
@@ -236,7 +272,7 @@ final class WP_Term {
 				$data    = new stdClass();
 				$columns = array( 'term_id', 'name', 'slug', 'term_group', 'term_taxonomy_id', 'taxonomy', 'description', 'parent', 'count' );
 				foreach ( $columns as $column ) {
-					$data->{$column} = isset( $this->{$column} ) ? $this->{$column} : null;
+					$data->{$column} = $this->{$column} ?? null;
 				}
 
 				return sanitize_term( $data, $data->taxonomy, 'raw' );
