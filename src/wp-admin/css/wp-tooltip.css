@@ -125,3 +125,27 @@
 		border-top-color: #fff;
 	}
 }
+
+/* Point the arrow up when the bubble flips below its toggle. */
+@supports (container-type: anchored) {
+	.wp-tooltip:not(.wp-is-tooltip) .wp-tooltip__bubble:not(.wp-tooltip__hint) {
+		container-type: anchored;
+	}
+
+	@container anchored(fallback: flip-block) {
+		.wp-tooltip:not(.wp-is-tooltip) .wp-tooltip__bubble:not(.wp-tooltip__hint)::before,
+		.wp-tooltip:not(.wp-is-tooltip) .wp-tooltip__bubble:not(.wp-tooltip__hint)::after {
+			top: auto;
+			bottom: 100%;
+			border-top: 0;
+		}
+
+		.wp-tooltip:not(.wp-is-tooltip) .wp-tooltip__bubble:not(.wp-tooltip__hint)::before {
+			border-bottom: 8px solid #c3c4c7;
+		}
+
+		.wp-tooltip:not(.wp-is-tooltip) .wp-tooltip__bubble:not(.wp-tooltip__hint)::after {
+			border-bottom: 7px solid #fff;
+		}
+	}
+}
