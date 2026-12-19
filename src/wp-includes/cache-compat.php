@@ -79,14 +79,14 @@ if ( ! function_exists( 'wp_cache_get_multiple' ) ) :
 	 *
 	 * @see wp_cache_get_multiple()
 	 *
-	 * @param array  $keys  Array of keys under which the cache contents are stored.
-	 * @param string $group Optional. Where the cache contents are grouped. Default empty.
-	 * @param bool   $force Optional. Whether to force an update of the local cache
-	 *                      from the persistent cache. Default false.
-	 * @return array Array of return values, grouped by key. Each value is either
-	 *               the cache contents on success, or false on failure.
+	 * @param array<string|int> $keys  Array of keys under which the cache contents are stored.
+	 * @param string            $group Optional. Where the cache contents are grouped. Default empty.
+	 * @param bool              $force Optional. Whether to force an update of the local cache
+	 *                                 from the persistent cache. Default false.
+	 * @return array<string|int, mixed> Array of return values, grouped by key. Each value is either
+	 *                                  the cache contents on success, or false on failure.
 	 *
-	 * @phpstan-template TKey of array-key
+	 * @phpstan-template TKey of string|int
 	 * @phpstan-param array<TKey> $keys
 	 * @phpstan-return array<TKey, mixed>
 	 */
@@ -265,12 +265,12 @@ if ( ! function_exists( 'wp_cache_get_multiple_salted' ) ) :
 	 *
 	 * @since 6.9.0
 	 *
-	 * @param array           $cache_keys Array of cache keys to retrieve.
-	 * @param string          $group      The group of the cache to check.
-	 * @param string|string[] $salt       The timestamp (or multiple timestamps if an array) indicating when the cache group(s) were last updated.
-	 * @return array An associative array containing cache values. Values are `false` if they are not found or outdated.
+	 * @param array<string|int> $cache_keys Array of cache keys to retrieve.
+	 * @param string            $group      The group of the cache to check.
+	 * @param string|string[]   $salt       The timestamp (or multiple timestamps if an array) indicating when the cache group(s) were last updated.
+	 * @return array<string|int, mixed> An associative array containing cache values. Values are `false` if they are not found or outdated.
 	 *
-	 * @phpstan-template TKey of array-key
+	 * @phpstan-template TKey of string|int
 	 * @phpstan-param array<TKey> $cache_keys
 	 * @phpstan-return array<TKey, mixed>
 	 */
