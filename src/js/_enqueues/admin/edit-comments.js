@@ -1118,7 +1118,7 @@ window.commentReply = {
 	 * @return {void}
 	 */
 	show : function(xml) {
-		var t = this, r, c, id, bg, pid;
+		var t = this, r, c, id, bg, pid, wasChecked;
 
 		if ( typeof(xml) == 'string' ) {
 			t.error({'responseText': xml});
@@ -1136,8 +1136,11 @@ window.commentReply = {
 		r = r.responses[0];
 		id = '#comment-' + r.id;
 
-		if ( 'edit-comment' == t.act )
+		if ( 'edit-comment' == t.act ) {
+			// The row is replaced with freshly rendered markup, so remember whether it was selected.
+			wasChecked = $( id ).find( '.check-column input[type="checkbox"]' ).prop( 'checked' );
 			$(id).remove();
+		}
 
 		if ( r.supplemental.parent_approved ) {
 			pid = $('#comment-' + r.supplemental.parent_approved);
@@ -1165,6 +1168,12 @@ window.commentReply = {
 
 		id = $(id);
 		t.addEvents(id);
+
+		// Keep an edited comment selected, so it matches the "Select all" checkboxes.
+		if ( wasChecked ) {
+			id.find( '.check-column input[type="checkbox"]' ).prop( 'checked', true );
+		}
+
 		bg = id.hasClass('unapproved') ? '#FFFFE0' : id.closest('.widefat, .postbox').css('backgroundColor');
 
 		id.animate( { 'backgroundColor':'#CCEEBB' }, 300 )
