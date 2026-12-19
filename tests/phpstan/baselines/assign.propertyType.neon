@@ -59,11 +59,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/class-wp-user.php
 		-
-			message: '#^Property wpdb\:\:\$last_query \(string\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: ../../../src/wp-includes/class-wpdb.php
-		-
 			message: '#^Property WP_Customize_Header_Image_Control\:\:\$default_headers \(string\) does not accept array\.$#'
 			identifier: assign.propertyType
 			count: 1
