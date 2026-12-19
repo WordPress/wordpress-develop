@@ -1421,6 +1421,8 @@ function wp_random_content_pre_get_posts( $query ): void {
 	$query->set( 'random_sample_ids', wp_get_random_content_sample_ids() );
 	$query->set( 'ignore_sticky_posts', true );
 	$query->set( 'no_found_rows', true );
+	// The results are never read from the cache, as the query is always short-circuited.
+	$query->set( 'cache_results', false );
 	$query->set( 'update_post_meta_cache', false );
 	$query->set( 'update_post_term_cache', false );
 	// The order and number of posts are enforced by filters, which a suppressed query skips.
@@ -1609,7 +1611,9 @@ function wp_random_content_posts_fields( $fields, WP_Query $query ): string {
  *
  * The pool is selected without excluding password protected posts, which are skipped
  * when the post is selected from it, so the database can read the eligible posts from
- * an index rather than reading each post in full.
+ * an index rather than reading each post in full. It is selected from the request as
+ * a derived table, so callbacks adding an ORDER BY or LIMIT clause to the request do
+ * not invalidate it, and it is not stored if the query fails.
  *
  * Only one request selects the pool at a time. Once the pool is 10 minutes old, the
  * first request to need it selects the next pool and, until it has, other requests
@@ -1669,7 +1673,15 @@ function wp_random_content_posts_pre_query( $posts, WP_Query $query ) {
 	$select_post = static function ( array $post_ids ) use ( $post_types ): ?WP_Post {
 		shuffle( $post_ids );
 
-		foreach ( $post_ids as $post_id ) {
+		foreach ( $post_ids as $index => $post_id ) {
+			/*
+			 * Once a post has been skipped, as it is not eligible, load the following
+			 * posts in batches rather than with a query for each post.
+			 */
+			if ( $index > 0 && 1 === $index % 100 ) {
+				_prime_post_caches( array_map( 'intval', array_slice( $post_ids, $index, 100 ) ), false, false );
+			}
+
 			$post = get_post( (int) $post_id );
 
 			if (
@@ -1767,9 +1779,24 @@ function wp_random_content_posts_pre_query( $posts, WP_Query $query ) {
 		$request = str_replace( $password_clause, '', $request );
 	}
 
-	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- The request is prepared by WP_Query::get_posts().
-	$pool = array_map( 'intval', $wpdb->get_col( $request . ' ORDER BY RAND() LIMIT 1000' ) );
-	$post = $select_post( $pool );
+	/*
+	 * The request is selected from as a derived table, as callbacks on the
+	 * 'posts_clauses' and 'posts_request' filters may have added an ORDER BY or
+	 * LIMIT clause to it, which cannot be followed by another.
+	 */
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The request is prepared by WP_Query::get_posts().
+	$pool       = array_map( 'intval', $wpdb->get_col( "SELECT random_pool.ID FROM ( {$request} ) AS random_pool ORDER BY RAND() LIMIT 1000" ) );
+	$last_error = $wpdb->last_error;
+	$post       = $select_post( $pool );
+
+	// A failed query is not an archive without eligible posts, so it is not cached.
+	if ( '' !== $last_error ) {
+		if ( $has_lock ) {
+			wp_cache_delete( $lock_key, 'random-content' );
+		}
+
+		return null === $post ? array() : array( $post );
+	}
 
 	/*
 	 * A pool of fewer than 1,000 posts is the whole archive. If none of its posts are
