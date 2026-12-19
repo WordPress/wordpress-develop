@@ -884,6 +884,14 @@ function wp_nav_menu_item_taxonomy_meta_box( $data_object, $box ) {
 		'pad_counts'   => false,
 	);
 
+	$hierarchical = is_taxonomy_hierarchical( $taxonomy_name );
+
+	// Paginate hierarchical terms by top-level term, so children stay with their parent.
+	if ( $hierarchical ) {
+		$args['number'] = '';
+		$args['offset'] = '';
+	}
+
 	$terms = get_terms( $args );
 
 	if ( ! $terms || is_wp_error( $terms ) ) {
@@ -891,17 +899,21 @@ function wp_nav_menu_item_taxonomy_meta_box( $data_object, $box ) {
 		return;
 	}
 
-	$num_pages = (int) ceil(
-		(int) wp_count_terms(
-			array_merge(
-				$args,
-				array(
-					'number' => '',
-					'offset' => '',
+	if ( $hierarchical ) {
+		$num_pages = (int) ceil( count( wp_list_filter( $terms, array( 'parent' => 0 ) ) ) / $per_page );
+	} else {
+		$num_pages = (int) ceil(
+			(int) wp_count_terms(
+				array_merge(
+					$args,
+					array(
+						'number' => '',
+						'offset' => '',
+					)
 				)
-			)
-		) / $per_page
-	);
+			) / $per_page
+		);
+	}
 
 	$page_links = paginate_links(
 		array(
@@ -924,7 +936,7 @@ function wp_nav_menu_item_taxonomy_meta_box( $data_object, $box ) {
 	);
 
 	$db_fields = false;
-	if ( is_taxonomy_hierarchical( $taxonomy_name ) ) {
+	if ( $hierarchical ) {
 		$db_fields = array(
 			'parent' => 'parent',
 			'id'     => 'term_id',
@@ -1034,11 +1046,21 @@ function wp_nav_menu_item_taxonomy_meta_box( $data_object, $box ) {
 			>
 				<?php
 				$args['walker'] = $walker;
-				echo walk_nav_menu_tree(
-					array_map( 'wp_setup_nav_menu_item', $terms ),
-					0,
-					(object) $args
-				);
+				if ( $hierarchical ) {
+					echo $walker->paged_walk(
+						array_map( 'wp_setup_nav_menu_item', $terms ),
+						0,
+						$pagenum,
+						$per_page,
+						$args
+					);
+				} else {
+					echo walk_nav_menu_tree(
+						array_map( 'wp_setup_nav_menu_item', $terms ),
+						0,
+						(object) $args
+					);
+				}
 				?>
 			</ul>
 
