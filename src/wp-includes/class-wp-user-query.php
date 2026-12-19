@@ -153,7 +153,11 @@ class WP_User_Query {
 	 * @param string|array $query {
 	 *     Optional. Array or string of query parameters.
 	 *
-	 *     @type int             $blog_id             The site ID. Default is the current site.
+	 *     @type int             $blog_id             The site ID. Accepts 0 to not limit results to a site: users are
+	 *                                                returned regardless of which sites they belong to or whether
+	 *                                                they have a role, and the `$role`, `$capability`, and
+	 *                                                `$has_published_posts` arguments are ignored.
+	 *                                                Default is the current site.
 	 *     @type string|string[] $role                An array or a comma-separated list of role names that users
 	 *                                                must match to be included in results. Note that this is
 	 *                                                an inclusive list: users must match *each* role. Default empty.
