@@ -358,6 +358,7 @@
 				}
 			},
 			"core/accordion-heading": {
+				"css": "&:where(h1){font-size:var(--wp--preset--font-size--large);} &:where(h2){font-size:var(--wp--preset--font-size--medium);}",
 				"border": {
 					"top": {
 						"style": "dotted",
