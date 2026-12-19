@@ -1139,9 +1139,17 @@ window.commentReply = {
 		if ( 'edit-comment' == t.act )
 			$(id).remove();
 
+		if ( r.supplemental.i18n_comments_text ) {
+			updateDashboardText( r.supplemental );
+			updateInModerationText( r.supplemental );
+			updateApproved( 1, r.supplemental.parent_post_id );
+			updateCountText( 'span.all-count', 1 );
+		}
+
 		if ( r.supplemental.parent_approved ) {
 			pid = $('#comment-' + r.supplemental.parent_approved);
 			updatePending( -1, r.supplemental.parent_post_id );
+			updateApproved( 1, r.supplemental.parent_post_id );
 
 			if ( this.comments_listing == 'moderated' ) {
 				pid.animate( { 'backgroundColor':'#CCEEBB' }, 400, function(){
@@ -1149,13 +1157,6 @@ window.commentReply = {
 				});
 				return;
 			}
-		}
-
-		if ( r.supplemental.i18n_comments_text ) {
-			updateDashboardText( r.supplemental );
-			updateInModerationText( r.supplemental );
-			updateApproved( 1, r.supplemental.parent_post_id );
-			updateCountText( 'span.all-count', 1 );
 		}
 
 		r.data = r.data || '';
