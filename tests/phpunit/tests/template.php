@@ -1972,6 +1972,24 @@ class Tests_Template extends WP_UnitTestCase {
 					'BODY' => array(),
 				),
 			),
+
+			'blocks_rendered_in_wp_head_before_wp_print_styles' => array(
+				'set_up'            => static function () use ( $blocks_content ): void {
+					add_action(
+						'wp_head',
+						static function () use ( $blocks_content ): void {
+							do_blocks( $blocks_content );
+						},
+						2
+					);
+				},
+				'content'           => $blocks_content,
+				'inline_size_limit' => 0,
+				'expected_styles'   => array(
+					'HEAD' => $common_expected_head_styles,
+					'BODY' => array(),
+				),
+			),
 		);
 	}
 
