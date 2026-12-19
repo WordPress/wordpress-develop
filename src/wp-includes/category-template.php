@@ -490,6 +490,11 @@ function wp_dropdown_categories( $args = '' ) {
 /**
  * Displays or retrieves the HTML list of categories.
  *
+ * When the `style` argument is 'list', the output is a set of `<li>` elements. It does not
+ * include an outer `<ul>` element, so the caller is responsible for wrapping the output in one.
+ * The exception is when `title_li` is not empty: the items are then wrapped in a single `<li>`
+ * that contains the title and a nested `<ul>`, which also needs to be placed inside a list.
+ *
  * @since 2.1.0
  * @since 4.4.0 Introduced the `hide_title_if_empty` and `separator` arguments.
  * @since 4.4.0 The `current_category` argument was modified to optionally accept an array of values.
@@ -524,8 +529,9 @@ function wp_dropdown_categories( $args = '' ) {
  *     @type string       $show_option_none      Text to display for the 'no categories' option.
  *                                               Default 'No categories'.
  *     @type string       $style                 The style used to display the categories list. If 'list', categories
- *                                               will be output as an unordered list. If left empty or another value,
- *                                               categories will be output separated by `<br>` tags. Default 'list'.
+ *                                               will be output as `<li>` elements, without a wrapping `<ul>`.
+ *                                               If left empty or another value, categories will be output
+ *                                               separated by `<br>` tags. Default 'list'.
  *     @type string       $taxonomy              Name of the taxonomy to retrieve. Default 'category'.
  *     @type string       $title_li              Text to use for the list title `<li>` element. Pass an empty string
  *                                               to disable. Default 'Categories'.
