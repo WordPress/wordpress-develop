@@ -1694,7 +1694,8 @@ themes.view.Installer = themes.view.Appearance.extend({
 		'click .filter-drawer .clear-filters': 'clearFilters',
 		'click .edit-filters': 'backToFilters',
 		'click .favorites-form-submit' : 'saveUsername',
-		'keyup #wporg-username-input': 'saveUsername'
+		'keyup #wporg-username-input': 'saveUsername',
+		'input #wporg-username-input': 'saveUsername'
 	},
 
 	// Initial render method.
@@ -1899,6 +1900,14 @@ themes.view.Installer = themes.view.Appearance.extend({
 
 		// Save username on enter.
 		if ( event.type === 'keyup' && event.which !== 13 ) {
+			return;
+		}
+
+		/*
+		 * Clear the saved username, and its favorites, once the field is emptied,
+		 * e.g. with the search input's clear (×) button.
+		 */
+		if ( event.type === 'input' && '' !== username ) {
 			return;
 		}
 
