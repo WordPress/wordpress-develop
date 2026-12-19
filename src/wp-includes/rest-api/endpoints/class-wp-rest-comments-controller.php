@@ -174,7 +174,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 					);
 				}
 
-				if ( $post && $is_note && ! $this->check_post_type_supports_notes( $post->post_type ) ) {
+				if ( $post && $is_note && ! _wp_post_type_supports_notes( $post->post_type ) ) {
 					if ( current_user_can( 'edit_post', $post->ID ) ) {
 						return new WP_Error(
 							'rest_comment_not_supported_post_type',
@@ -656,6 +656,12 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		 * repeat what that check already did.
 		 */
 		if ( $is_note ) {
+			$post = get_post( absint( $request['post'] ) );
+
+			if ( $post instanceof WP_Post ) {
+				return $this->check_note_lock_permission( $request, $post );
+			}
+
 			return true;
 		}
 
@@ -1217,7 +1223,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			}
 		}
 
-		return true;
+		return $this->check_note_lock_for_comment( $request, $comment );
 	}
 
 	/**
@@ -1430,7 +1436,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			}
 		}
 
-		return true;
+		return $this->check_note_lock_for_comment( $request, $comment );
 	}
 
 	/**
@@ -2733,7 +2739,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			return true;
 		}
 
-		if ( ! $this->check_post_type_supports_notes( $post->post_type ) ) {
+		if ( ! _wp_post_type_supports_notes( $post->post_type ) ) {
 			return new WP_Error(
 				'rest_comment_not_supported_post_type',
 				__( 'Sorry, this post type does not support notes.' ),
@@ -2816,24 +2822,182 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 	}
 
 	/**
-	 * Check if post type supports notes.
+	 * Determines which note actions a request performs.
 	 *
-	 * @since 6.9.0
+	 * @since 7.2.0
 	 *
-	 * @param string $post_type Post type name.
-	 * @return bool True if post type supports notes, false otherwise.
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @param WP_Comment|null $comment The targeted note or reaction, or null when creating one.
+	 * @return string[] The actions the request performs.
 	 */
-	private function check_post_type_supports_notes( $post_type ) {
-		$supports = get_all_post_type_supports( $post_type );
+	private function get_note_request_actions( $request, $comment ) {
+		$is_reaction = $comment instanceof WP_Comment
+			? 'reaction' === $comment->comment_type
+			: 'reaction' === $request['type'];
 
-		if ( ! isset( $supports['editor'] ) ) {
-			return false;
+		if ( $is_reaction ) {
+			return array( 'react' );
 		}
 
-		if ( ! is_array( $supports['editor'] ) ) {
-			return false;
+		if ( 'DELETE' === $request->get_method() ) {
+			return array( 'delete' );
 		}
 
-		return array_any( $supports['editor'], fn( $item ) => ! empty( $item['notes'] ) );
+		// Creating a note: a resolution marker, a reply, or a new thread.
+		if ( ! $comment instanceof WP_Comment ) {
+			$actions = array( empty( $request['parent'] ) ? 'create' : 'reply' );
+			$meta    = $request['meta'];
+
+			if ( is_array( $meta ) && isset( $meta['_wp_note_status'] ) ) {
+				/*
+				 * An empty resolution marker only records the status change. One
+				 * with text (reopen and reply), or one starting a thread, also adds
+				 * a note.
+				 */
+				$content = is_array( $request['content'] ) ? ( $request['content']['raw'] ?? '' ) : $request['content'];
+
+				if ( ! empty( $request['parent'] ) && ( ! is_string( $content ) || '' === trim( $content ) ) ) {
+					$actions = array();
+				}
+				$actions[] = 'resolve';
+			}
+
+			return $actions;
+		}
+
+		$actions = array();
+
+		/*
+		 * Any writable field besides the status is an edit, even alongside a
+		 * status change, so resolving cannot carry an attribution change with it.
+		 */
+		$edit_fields = array(
+			'content',
+			'author',
+			'author_email',
+			'author_ip',
+			'author_name',
+			'author_url',
+			'author_user_agent',
+			'date',
+			'date_gmt',
+			'meta',
+			'parent',
+			'post',
+			'type',
+		);
+
+		foreach ( $edit_fields as $field ) {
+			if ( null !== $request[ $field ] ) {
+				$actions[] = 'edit';
+				break;
+			}
+		}
+
+		/*
+		 * A status change is the resolve/reopen toggle rather than an edit. Only a
+		 * change counts: re-sending the status the note already has mutates nothing.
+		 */
+		if ( is_string( $request['status'] ) ) {
+			$old_status = $this->prepare_status_response( $comment->comment_approved );
+			$new_status = $this->prepare_status_response( $request['status'] );
+
+			if ( $new_status !== $old_status ) {
+				// Trashing, spamming or restoring a note is a delete or its undo.
+				$is_removal = in_array( $old_status, array( 'trash', 'spam' ), true ) ||
+					in_array( $new_status, array( 'trash', 'spam' ), true );
+
+				$actions[] = $is_removal ? 'delete' : 'resolve';
+			}
+		}
+
+		// A request that changes nothing recognizable still counts as an edit.
+		return empty( $actions ) ? array( 'edit' ) : $actions;
+	}
+
+	/**
+	 * Checks whether a lock forbids what a request does to an existing comment.
+	 *
+	 * Anything that is not a note or a reaction, and any whose post has gone
+	 * missing, is left to the rest of the controller to deal with.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @param WP_Comment      $comment The targeted comment.
+	 * @return true|WP_Error True when nothing is locked, error object otherwise.
+	 */
+	private function check_note_lock_for_comment( $request, $comment ) {
+		if ( ! in_array( $comment->comment_type, array( 'note', 'reaction' ), true ) ) {
+			return true;
+		}
+
+		$post = get_post( (int) $comment->comment_post_ID );
+
+		if ( $post instanceof WP_Post ) {
+			$lock_check = $this->check_note_lock_permission( $request, $post, $comment );
+
+			if ( is_wp_error( $lock_check ) ) {
+				return $lock_check;
+			}
+		}
+
+		// Moving a note adds it to the target post, so that post's lock applies too.
+		if (
+			'DELETE' !== $request->get_method() &&
+			is_numeric( $request['post'] ) &&
+			(int) $request['post'] !== (int) $comment->comment_post_ID
+		) {
+			$target_post = get_post( (int) $request['post'] );
+
+			if ( 'reaction' === $comment->comment_type ) {
+				$target_action = 'react';
+			} else {
+					// The move can reparent the note too, so go by the parent it will have.
+				$new_parent    = is_numeric( $request['parent'] ) ? (int) $request['parent'] : (int) $comment->comment_parent;
+				$target_action = $new_parent ? 'reply' : 'create';
+			}
+
+			if ( $target_post instanceof WP_Post && wp_note_action_is_locked( $target_action, $target_post, $comment ) ) {
+				return $this->get_note_locked_error();
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Returns the error for a request a note lock forbids.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @return WP_Error The error.
+	 */
+	private function get_note_locked_error(): WP_Error {
+		return new WP_Error(
+			'rest_notes_locked',
+			__( 'Notes are locked for this post.' ),
+			array( 'status' => 403 )
+		);
+	}
+
+	/**
+	 * Checks whether a lock forbids the note actions a request performs.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @param WP_Post         $post    The post the note belongs to.
+	 * @param WP_Comment|null $comment Optional. The targeted note. Null when creating one. Default null.
+	 * @return true|WP_Error True when nothing is locked, error object otherwise.
+	 */
+	private function check_note_lock_permission( $request, $post, $comment = null ) {
+		foreach ( $this->get_note_request_actions( $request, $comment ) as $action ) {
+			if ( wp_note_action_is_locked( $action, $post, $comment ) ) {
+				return $this->get_note_locked_error();
+			}
+		}
+
+		return true;
 	}
 }

@@ -637,6 +637,35 @@ function get_block_editor_settings( array $custom_settings, $block_editor_contex
 
 	$editor_settings['canUpdateBlockBindings'] = current_user_can( 'edit_block_binding', $block_editor_context );
 
+	/*
+	 * Advertise which note actions are locked so the editor can hide affordances
+	 * the REST API will refuse. This is a courtesy: enforcement lives in
+	 * WP_REST_Comments_Controller.
+	 *
+	 * Both outcomes of the `_wp_notes_locked` meta are computed, so the editor can
+	 * follow a lock applied or lifted mid-session while still honoring the filter.
+	 * `postLocked` is the meta's value at load, for post types whose REST response
+	 * omits post meta.
+	 */
+	if ( $block_editor_context->post instanceof WP_Post ) {
+		$locked_note_actions = array(
+			'unlocked'   => array(),
+			'locked'     => array(),
+			'postLocked' => (bool) get_post_meta( $block_editor_context->post->ID, '_wp_notes_locked', true ),
+		);
+
+		foreach ( wp_get_note_lock_actions() as $note_action ) {
+			if ( _wp_filter_note_action_lock( false, $note_action, $block_editor_context->post ) ) {
+				$locked_note_actions['unlocked'][] = $note_action;
+			}
+			if ( _wp_filter_note_action_lock( true, $note_action, $block_editor_context->post ) ) {
+				$locked_note_actions['locked'][] = $note_action;
+			}
+		}
+
+		$editor_settings['lockedNoteActions'] = $locked_note_actions;
+	}
+
 	/**
 	 * Filters the settings to pass to the block editor for all editor type.
 	 *
