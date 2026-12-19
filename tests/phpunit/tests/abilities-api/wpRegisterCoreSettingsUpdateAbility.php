@@ -2226,8 +2226,15 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	public function test_reset_uses_site_locale_default_when_request_locale_differs(): void {
 		$this->become_admin();
 
-		$determine_locale_filter = static fn (): string => 'fr_FR';
-		$gettext_filter          = static function ( string $translation, string $text ): string {
+		$previous_user_locale = get_user_meta( self::$admin_id, 'locale', true );
+		$previous_get_locale  = $_GET['_locale'] ?? null;
+		$previous_http_accept = $_SERVER['HTTP_ACCEPT'] ?? null;
+
+		update_user_meta( self::$admin_id, 'locale', 'fr_FR' );
+		$_GET['_locale']        = 'user';
+		$_SERVER['HTTP_ACCEPT'] = 'application/json';
+
+		$gettext_filter         = static function ( string $translation, string $text ): string {
 			if ( 'fr_FR' !== determine_locale() ) {
 				return $translation;
 			}
@@ -2239,18 +2246,19 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			}
 			return $translation;
 		};
-		$gettext_context_filter  = static function ( string $translation, string $text, string $context ): string {
+		$gettext_context_filter = static function ( string $translation, string $text, string $context ): string {
 			if ( 'fr_FR' === determine_locale() && 'start of week' === $context && '1' === $text ) {
 				return '0';
 			}
 			return $translation;
 		};
 
-		add_filter( 'determine_locale', $determine_locale_filter );
 		add_filter( 'gettext', $gettext_filter, 10, 2 );
 		add_filter( 'gettext_with_context', $gettext_context_filter, 10, 3 );
 
 		try {
+			$this->assertSame( 'fr_FR', determine_locale(), 'The request should use the user locale before registration.' );
+
 			register_initial_settings();
 			$this->register_ability();
 
@@ -2281,12 +2289,26 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			);
 			$this->assertSame( 'F j, Y', get_option( 'date_format' ) );
 			$this->assertSame( 'g:i a', get_option( 'time_format' ) );
-			$this->assertSame( '1', get_option( 'start_of_week' ) );
+			$this->assertSame( '1', (string) get_option( 'start_of_week' ) );
 			$this->assertSame( 'fr_FR', determine_locale(), 'The request locale should be restored after the reset.' );
 		} finally {
-			remove_filter( 'determine_locale', $determine_locale_filter );
 			remove_filter( 'gettext', $gettext_filter );
 			remove_filter( 'gettext_with_context', $gettext_context_filter );
+			if ( null === $previous_http_accept ) {
+				unset( $_SERVER['HTTP_ACCEPT'] );
+			} else {
+				$_SERVER['HTTP_ACCEPT'] = $previous_http_accept;
+			}
+			if ( null === $previous_get_locale ) {
+				unset( $_GET['_locale'] );
+			} else {
+				$_GET['_locale'] = $previous_get_locale;
+			}
+			if ( '' === $previous_user_locale ) {
+				delete_user_meta( self::$admin_id, 'locale' );
+			} else {
+				update_user_meta( self::$admin_id, 'locale', $previous_user_locale );
+			}
 		}
 	}
 }
