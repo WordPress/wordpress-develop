@@ -24,11 +24,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/includes/template.php
 		-
-			message: '#^Function twentytwenty_get_color_for_area\(\) should return string but returns false\.$#'
-			identifier: return.type
-			count: 1
-			path: ../../../src/wp-content/themes/twentytwenty/functions.php
-		-
 			message: '#^Function filter_block_kses\(\) should return array but returns ArrayAccess&WP_Block_Parser_Block\.$#'
 			identifier: return.type
 			count: 1
