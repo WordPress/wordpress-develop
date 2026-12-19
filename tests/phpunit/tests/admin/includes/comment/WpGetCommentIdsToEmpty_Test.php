@@ -49,7 +49,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 	/**
 	 * Only the comments the list table shows for the same status and type are emptied.
 	 *
-	 * @ticket 65537
+	 * @ticket 67133
 	 *
 	 * @dataProvider data_listed_types
 	 *
@@ -81,7 +81,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 	}
 
 	/**
-	 * @ticket 65537
+	 * @ticket 67133
 	 */
 	public function test_skips_comments_newer_than_page(): void {
 		$older = $this->make_comment( 'trash' );
@@ -93,7 +93,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 	/**
 	 * The cutoff is GMT, so a time in the site's DST gap must not shift.
 	 *
-	 * @ticket 65537
+	 * @ticket 67133
 	 */
 	public function test_cutoff_is_not_shifted_by_site_timezone(): void {
 		update_option( 'timezone_string', 'America/New_York' );
@@ -105,7 +105,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 	}
 
 	/**
-	 * @ticket 65537
+	 * @ticket 67133
 	 *
 	 * @dataProvider data_invalid_delete_time
 	 *
@@ -131,7 +131,7 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 	}
 
 	/**
-	 * @ticket 65537
+	 * @ticket 67133
 	 *
 	 * @dataProvider data_invalid_status
 	 *

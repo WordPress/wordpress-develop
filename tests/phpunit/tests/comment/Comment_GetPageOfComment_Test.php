@@ -549,7 +549,7 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 	 * the excluded types too would send a comment permalink to a page the visitor never
 	 * sees. A type requested by name is still counted.
 	 *
-	 * @ticket 65537
+	 * @ticket 67133
 	 *
 	 * @dataProvider data_excluded_types
 	 *

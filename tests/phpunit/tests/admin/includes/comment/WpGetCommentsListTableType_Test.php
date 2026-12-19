@@ -9,7 +9,7 @@
 class Admin_Includes_Comment_WpGetCommentsListTableType_Test extends WP_UnitTestCase {
 
 	/**
-	 * @ticket 65537
+	 * @ticket 67133
 	 *
 	 * @dataProvider data_requested_types
 	 *

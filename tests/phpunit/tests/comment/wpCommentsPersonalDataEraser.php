@@ -262,7 +262,7 @@ class Tests_Comment_wpCommentsPersonalDataEraser extends WP_UnitTestCase {
 	/**
 	 * Tests that comments of default-excluded types are erased.
 	 *
-	 * @ticket 65537
+	 * @ticket 67133
 	 */
 	public function test_wp_comments_personal_data_eraser_includes_excluded_types(): void {
 		add_filter(

@@ -342,7 +342,7 @@ OPTIONS;
 	 * The type drop-down has no option for a type that is not registered with it,
 	 * or that has no approved or pending comments, so it submits an empty value.
 	 *
-	 * @ticket 65537
+	 * @ticket 67133
 	 *
 	 * @covers WP_Comments_List_Table::extra_tablenav
 	 */

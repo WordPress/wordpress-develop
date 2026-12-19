@@ -165,7 +165,7 @@ class Comment_WpCommentsPersonalDataExporter_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that comments of default-excluded types are exported.
 	 *
-	 * @ticket 65537
+	 * @ticket 67133
 	 */
 	public function test_wp_comments_personal_data_exporter_includes_excluded_types(): void {
 		add_filter(
