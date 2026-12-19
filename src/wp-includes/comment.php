@@ -3378,12 +3378,18 @@ function discover_pingback_server_uri( $url, $deprecated = '' ) {
 		return false;
 	}
 
-	if ( wp_remote_retrieve_header( $response, 'X-Pingback' ) ) {
-		return wp_remote_retrieve_header( $response, 'X-Pingback' );
+	// A header sent more than once is retrieved as an array.
+	$pingback_header = (array) wp_remote_retrieve_header( $response, 'X-Pingback' );
+	$pingback_header = reset( $pingback_header );
+
+	if ( $pingback_header ) {
+		return $pingback_header;
 	}
 
+	$content_type = implode( ', ', (array) wp_remote_retrieve_header( $response, 'Content-Type' ) );
+
 	// Not an (x)html, sgml, or xml page, no use going further.
-	if ( preg_match( '#(image|audio|video|model)/#is', wp_remote_retrieve_header( $response, 'Content-Type' ) ) ) {
+	if ( preg_match( '#(image|audio|video|model)/#is', $content_type ) ) {
 		return false;
 	}
 
