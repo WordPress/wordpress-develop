@@ -421,4 +421,89 @@ class Admin_Includes_Comment_EditComment_Test extends WP_UnitTestCase {
 			'a trashed parent' => array( 'trash' ),
 		);
 	}
+
+	/**
+	 * Calls edit_comment() with a new date, as submitted from the Edit Comment screen.
+	 *
+	 * @param int    $comment_id Comment ID.
+	 * @param string $mm         Month.
+	 * @param string $jj         Day.
+	 * @param string $hh         Hour.
+	 * @param string $mn         Minute.
+	 * @return int|WP_Error The edit_comment() return value.
+	 */
+	private function update_comment_date( $comment_id, $mm, $jj, $hh, $mn ) {
+		$_POST = array(
+			'comment_ID' => $comment_id,
+			'edit_date'  => '1',
+			'aa'         => '2026',
+			'mm'         => $mm,
+			'jj'         => $jj,
+			'hh'         => $hh,
+			'mn'         => $mn,
+			'ss'         => '00',
+		);
+
+		return edit_comment();
+	}
+
+	/**
+	 * @ticket 67092
+	 */
+	public function test_should_update_comment_date() {
+		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => self::$post_id ) );
+
+		$result = $this->update_comment_date( $comment_id, '12', '10', '9', '5' );
+
+		$this->assertSame( 1, $result );
+		$this->assertSame( '2026-12-10 09:05:00', get_comment( $comment_id )->comment_date );
+	}
+
+	/**
+	 * @ticket 67092
+	 *
+	 * @dataProvider data_should_reject_invalid_comment_date
+	 *
+	 * @param string $mm Month.
+	 * @param string $jj Day.
+	 * @param string $hh Hour.
+	 * @param string $mn Minute.
+	 */
+	public function test_should_reject_invalid_comment_date( $mm, $jj, $hh, $mn ) {
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'comment_date'    => '2026-12-10 10:30:00',
+			)
+		);
+
+		$result = $this->update_comment_date( $comment_id, $mm, $jj, $hh, $mn );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_date', $result->get_error_code() );
+		$this->assertSame( '2026-12-10 10:30:00', get_comment( $comment_id )->comment_date );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_should_reject_invalid_comment_date() {
+		return array(
+			'February 30'         => array( '02', '30', '10', '30' ),
+			'day 32'              => array( '12', '32', '10', '30' ),
+			'non-numeric day'     => array( '12', 'ab', '10', '30' ),
+			'hour 24'             => array( '12', '10', '24', '30' ),
+			'hour 99'             => array( '12', '10', '99', '30' ),
+			'negative hour'       => array( '12', '10', '-1', '30' ),
+			'decimal hour'        => array( '12', '10', '1.5', '30' ),
+			'non-numeric hour'    => array( '12', '10', 'ab', '30' ),
+			'partly numeric hour' => array( '12', '10', '1a', '30' ),
+			'empty hour'          => array( '12', '10', '', '30' ),
+			'minute 60'           => array( '12', '10', '10', '60' ),
+			'non-numeric minute'  => array( '12', '10', '10', 'ab' ),
+			'empty minute'        => array( '12', '10', '10', '' ),
+		);
+	}
 }
