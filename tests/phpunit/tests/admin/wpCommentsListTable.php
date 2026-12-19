@@ -335,5 +335,4 @@ OPTIONS;
 			'a note request is dropped with an empty set' => array( array(), 'note', array( 'comment', 'note', 'private' ) ),
 		);
 	}
-
 }
