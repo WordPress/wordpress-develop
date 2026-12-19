@@ -541,6 +541,22 @@ form#tags-filter {
 	content: "\f101" / "";
 }
 
+/*
+ * Indent the sub-items of the Publish and Save meta boxes, so they line up
+ * with the section label text instead of the icon (20px icon - 1px + 3px).
+ */
+#post-body #post-status-select,
+#post-body #post-visibility-select,
+#post-body .misc-pub-curtime #timestampdiv,
+#post-body #comment-status-radio {
+	margin-left: 22px;
+}
+
+/* Compact select padding, so the indented date and time fields fit on one line. */
+#post-body .misc-pub-curtime #timestampdiv select#mm {
+	padding-left: 8px;
+}
+
 #timestampdiv {
 	padding-top: 5px;
 	line-height: 1.76923076;
@@ -716,8 +732,6 @@ form#tags-filter {
 
 #post-visibility-select {
 	--post-visibility-control-gap: 3px;
-
-	margin-left: var(--post-visibility-control-gap);
 }
 
 #post-visibility-select input#post_password {
@@ -742,7 +756,14 @@ form#tags-filter {
 }
 
 #post-visibility-select #sticky-span {
+	display: flex;
+	align-items: flex-start;
+	column-gap: 0.25em;
 	margin-bottom: 2px;
+}
+
+#post-visibility-select #sticky-span input#sticky {
+	flex: none;
 }
 
 #post-visibility-select #password-span {
