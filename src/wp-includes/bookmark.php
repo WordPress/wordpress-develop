@@ -21,26 +21,9 @@
  * @param string       $filter   Optional. How to sanitize bookmark fields. Default 'raw'.
  * @return array|object|null Type returned depends on $output value.
  *
- * @phpstan-type Bookmark_Data_Array array{
- *     link_id: int,
- *     link_url: string,
- *     link_name: string,
- *     link_image: string,
- *     link_target: string,
- *     link_description: string,
- *     link_visible: string,
- *     link_owner: decimal-int-string,
- *     link_rating: int,
- *     link_updated: string,
- *     link_rel: string,
- *     link_notes: string,
- *     link_rss: string,
- *     link_category?: array<int, non-negative-int>,
- *     ...<string, mixed>
- * }
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return null|(
- *     $output is 'ARRAY_A' ? Bookmark_Data_Array : (
+ *     $output is 'ARRAY_A' ? array<string, mixed> : (
  *         $output is 'ARRAY_N' ? array<int, mixed> : stdClass
  *     )
  * )
@@ -81,9 +64,7 @@ function get_bookmark( $bookmark, $output = OBJECT, $filter = 'raw' ) {
 	if ( OBJECT === $output ) {
 		return $_bookmark;
 	} elseif ( ARRAY_A === $output ) {
-		/** @phpstan-var Bookmark_Data_Array $bookmark_array */
-		$bookmark_array = get_object_vars( $_bookmark );
-		return $bookmark_array;
+		return get_object_vars( $_bookmark );
 	} elseif ( ARRAY_N === $output ) {
 		return array_values( get_object_vars( $_bookmark ) );
 	} else {
