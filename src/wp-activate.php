@@ -136,7 +136,7 @@ add_action( 'wp_head', 'wpmu_activate_stylesheet' );
 add_action( 'wp_head', 'wp_strict_cross_origin_referrer' );
 add_filter( 'wp_robots', 'wp_robots_sensitive_page' );
 
-get_header( 'wp-activate' );
+wpmu_get_header( 'wp-activate' );
 
 /** @var WP_Site $blog_details */
 $blog_details = get_site();
@@ -238,4 +238,4 @@ $blog_details = get_site();
 	</div>
 </div>
 <?php
-get_footer( 'wp-activate' );
+wpmu_get_footer( 'wp-activate' );
