@@ -1265,4 +1265,36 @@ class Customize_WpCustomizeNavMenuItemSetting_Test extends WP_UnitTestCase {
 		$nav_menu_item = $setting->value_as_wp_post_nav_menu_item();
 		$this->assertSame( $original_title, $nav_menu_item->title );
 	}
+
+	/**
+	 * @ticket 67103
+	 *
+	 * @covers WP_Customize_Nav_Menu_Item_Setting::value
+	 */
+	public function test_value_should_contain_the_stored_description_and_attr_title() {
+		do_action( 'customize_register', $this->wp_customize );
+
+		$description = trim( str_repeat( 'word ', 250 ) );
+		$attr_title  = 'Say "hi"';
+
+		$item_id = wp_update_nav_menu_item(
+			wp_create_nav_menu( 'Menu' ),
+			0,
+			wp_slash(
+				array(
+					'menu-item-title'       => 'Link',
+					'menu-item-url'         => 'https://example.org/',
+					'menu-item-description' => $description,
+					'menu-item-attr-title'  => $attr_title,
+					'menu-item-status'      => 'publish',
+				)
+			)
+		);
+
+		$setting = new WP_Customize_Nav_Menu_Item_Setting( $this->wp_customize, "nav_menu_item[$item_id]" );
+		$value   = $setting->value();
+
+		$this->assertSame( $description, $value['description'] );
+		$this->assertSame( $attr_title, $value['attr_title'] );
+	}
 }
