@@ -244,7 +244,8 @@ class WP {
 							&& preg_match( '/pagename=\$matches\[([0-9]+)\]/', $query, $varmatch )
 						) {
 							// This is a verbose page match, let's check to be sure about it.
-							$page = get_page_by_path( $matches[ $varmatch[1] ] );
+							$page_post_type = preg_match( '/[?&]post_type=([^&]+)/', $query, $post_type_match ) ? $post_type_match[1] : 'page';
+							$page           = get_page_by_path( $matches[ $varmatch[1] ], OBJECT, $page_post_type );
 
 							if ( ! $page ) {
 								continue;

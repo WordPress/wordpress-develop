@@ -526,6 +526,118 @@ class Tests_Rewrite extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Registers a hierarchical post type without a query var under the verbose page rules.
+	 */
+	private function register_hierarchical_post_type_without_query_var() {
+		$this->set_permalink_structure( '/%postname%/' );
+
+		register_post_type(
+			'hier_no_qv',
+			array(
+				'public'       => true,
+				'hierarchical' => true,
+				'rewrite'      => true,
+				'query_var'    => false,
+			)
+		);
+
+		flush_rewrite_rules();
+	}
+
+	/**
+	 * @ticket 25798
+	 *
+	 * @covers WP::parse_request
+	 */
+	public function test_parse_request_hierarchical_post_type_without_query_var_with_verbose_page_rules() {
+		$this->register_hierarchical_post_type_without_query_var();
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type' => 'hier_no_qv',
+				'post_name' => 'foo',
+			)
+		);
+
+		$this->go_to( get_permalink( $post_id ) );
+
+		$this->assertFalse( is_404() );
+		$this->assertSame( 'hier_no_qv', $GLOBALS['wp']->query_vars['post_type'] );
+		$this->assertSame( $post_id, $GLOBALS['wp_query']->post->ID );
+	}
+
+	/**
+	 * @ticket 25798
+	 *
+	 * @covers WP::parse_request
+	 */
+	public function test_parse_request_child_of_hierarchical_post_type_without_query_var_with_verbose_page_rules() {
+		$this->register_hierarchical_post_type_without_query_var();
+
+		$parent_id = self::factory()->post->create(
+			array(
+				'post_type' => 'hier_no_qv',
+				'post_name' => 'parent',
+			)
+		);
+		$child_id  = self::factory()->post->create(
+			array(
+				'post_type'   => 'hier_no_qv',
+				'post_name'   => 'child',
+				'post_parent' => $parent_id,
+			)
+		);
+
+		$this->go_to( get_permalink( $child_id ) );
+
+		$this->assertFalse( is_404() );
+		$this->assertSame( $child_id, $GLOBALS['wp_query']->post->ID );
+	}
+
+	/**
+	 * @ticket 25798
+	 *
+	 * @covers ::url_to_postid
+	 */
+	public function test_url_to_postid_hierarchical_post_type_without_query_var_with_verbose_page_rules() {
+		$this->register_hierarchical_post_type_without_query_var();
+
+		$parent_id = self::factory()->post->create(
+			array(
+				'post_type' => 'hier_no_qv',
+				'post_name' => 'parent',
+			)
+		);
+		$child_id  = self::factory()->post->create(
+			array(
+				'post_type'   => 'hier_no_qv',
+				'post_name'   => 'child',
+				'post_parent' => $parent_id,
+			)
+		);
+
+		$this->assertSame( $parent_id, url_to_postid( get_permalink( $parent_id ) ) );
+		$this->assertSame( $child_id, url_to_postid( get_permalink( $child_id ) ) );
+	}
+
+	/**
+	 * @ticket 25798
+	 *
+	 * @covers WP::parse_request
+	 */
+	public function test_parse_request_page_with_verbose_page_rules_when_hierarchical_post_type_without_query_var_is_registered() {
+		$this->register_hierarchical_post_type_without_query_var();
+
+		$page_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+
+		$this->go_to( get_permalink( $page_id ) );
+
+		$this->assertFalse( is_404() );
+		$this->assertTrue( is_page() );
+		$this->assertSame( $page_id, $GLOBALS['wp_query']->post->ID );
+	}
+
+	/**
 	 * @ticket 29107
 	 */
 	public function test_flush_rules_does_not_delete_option() {
