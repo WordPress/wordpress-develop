@@ -3167,7 +3167,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$request->set_body( (string) file_get_contents( DIR_TESTDATA . '/images/test-image.webp' ) );
 		$response = rest_get_server()->dispatch( $request );
 
-		$this->assertErrorResponse( 'rest_upload_sideload_error', $response, 500 );
+		$this->assertErrorResponse( 'rest_upload_sideload_error', $response, 400 );
 		$this->assertNotContains( 'image/webp', get_allowed_mime_types(), 'The network should still not allow WebP uploads.' );
 	}
 
