@@ -49,11 +49,6 @@ parameters:
 			count: 2
 			path: ../../../src/wp-admin/edit-link-form.php
 		-
-			message: '#^Parameter \#3 \$name of function submit_button expects string, null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-admin/edit-tag-form.php
-		-
 			message: '#^Parameter \#1 \$post of function get_edit_post_link expects int\|WP_Post, string given\.$#'
 			identifier: argument.type
 			count: 1
@@ -89,16 +84,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/includes/class-automatic-upgrader-skin.php
 		-
-			message: '#^Parameter \#1 \$text of function submit_button expects string, null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-admin/includes/class-custom-background.php
-		-
-			message: '#^Parameter \#1 \$text of function submit_button expects string, null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: ../../../src/wp-admin/includes/class-custom-image-header.php
-		-
 			message: '#^Parameter \#1 \$str of function md5 expects string, int given\.$#'
 			identifier: argument.type
 			count: 1
@@ -128,11 +113,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: ../../../src/wp-admin/includes/class-wp-upgrader.php
-		-
-			message: '#^Parameter \#3 \$name of function submit_button expects string, false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: ../../../src/wp-admin/includes/dashboard.php
 		-
 			message: '#^Parameter \#1 \$callback of function array_map expects \(callable\(stdClass\)\: mixed\)\|null, ''get_comment'' given\.$#'
 			identifier: argument.type
@@ -240,11 +220,6 @@ parameters:
 			path: ../../../src/wp-admin/includes/nav-menu.php
 		-
 			message: '#^Parameter \#1 \$tags of function wp_generate_tag_cloud expects array\<WP_Term\>, array\<object\{link\: string, name\: mixed, slug\: mixed, id\: string, count\: mixed\}&stdClass\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-admin/includes/plugin-install.php
-		-
-			message: '#^Parameter \#3 \$name of function submit_button expects string, false given\.$#'
 			identifier: argument.type
 			count: 1
 			path: ../../../src/wp-admin/includes/plugin-install.php
