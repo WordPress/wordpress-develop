@@ -467,11 +467,12 @@ final class WP_Abilities_Content {
 
 			/*
 			 * A parent must be a post the current user can read. A missing post is refused the
-			 * same way, so the refusal never tells whether a post exists.
+			 * same way, so the refusal never tells whether a post exists. The parent is only
+			 * referenced, so its post type only needs `show_in_abilities`.
 			 */
 			if ( 0 !== $parent_id ) {
 				$parent = get_post( $parent_id );
-				if ( ! $parent instanceof WP_Post || ! $this->check_read_permission( $parent ) ) {
+				if ( ! $parent instanceof WP_Post || ! $this->check_read_permission( $parent, null ) ) {
 					return false;
 				}
 			}
