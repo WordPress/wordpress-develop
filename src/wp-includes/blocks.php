@@ -1876,6 +1876,9 @@ function serialize_blocks( $blocks ) {
  *                                It is called with the following arguments: &$block, $parent_block, $next_block.
  *                                Its string return value will be appended to the serialized block markup.
  * @return string Serialized block markup.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param Parsed_Block $block
  */
 function traverse_and_serialize_block( $block, $pre_callback = null, $post_callback = null ) {
 	$block_content = '';
@@ -2106,6 +2109,9 @@ function resolve_pattern_blocks( $blocks ) {
  *                                It is called with the following arguments: &$block, $parent_block, $next_block.
  *                                Its string return value will be appended to the serialized block markup.
  * @return string Serialized block markup.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param array<Parsed_Block> $blocks
  */
 function traverse_and_serialize_blocks( $blocks, $pre_callback = null, $post_callback = null ) {
 	$result       = '';
@@ -2193,13 +2199,17 @@ function _filter_block_content_callback( $matches ) {
  *
  * @since 5.3.1
  *
- * @param WP_Block_Parser_Block $block             The parsed block object.
- * @param array[]|string        $allowed_html      An array of allowed HTML elements and attributes,
- *                                                 or a context name such as 'post'. See wp_kses_allowed_html()
- *                                                 for the list of accepted context names.
- * @param string[]              $allowed_protocols Optional. Array of allowed URL protocols.
- *                                                 Defaults to the result of wp_allowed_protocols().
+ * @param array          $block             An associative array of a single parsed block object.
+ *                                          See WP_Block_Parser_Block.
+ * @param array[]|string $allowed_html      An array of allowed HTML elements and attributes,
+ *                                          or a context name such as 'post'. See wp_kses_allowed_html()
+ *                                          for the list of accepted context names.
+ * @param string[]       $allowed_protocols Optional. Array of allowed URL protocols.
+ *                                          Defaults to the result of wp_allowed_protocols().
  * @return array The filtered and sanitized block object result.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param Parsed_Block $block
  */
 function filter_block_kses( $block, $allowed_html, $allowed_protocols = array() ) {
 	$block['attrs'] = filter_block_kses_value( $block['attrs'], $allowed_html, $allowed_protocols, $block );
