@@ -1182,8 +1182,8 @@ function delete_metadata_by_mid( $meta_type, $meta_id ) {
  * @param string       $meta_type  Type of object metadata is for. Accepts 'blog', 'post', 'comment', 'term',
  *                                 'user', or any other object type with an associated meta table.
  * @param string|int[] $object_ids Array or comma delimited list of object IDs to update cache for.
- * @return array<int, array<string|int, array<string|null>>>|bool Metadata cache for the specified objects, false on failure,
- *                                                                or a boolean if the update was short-circuited by the filter.
+ * @return array<int, array<mixed>>|bool Metadata cache for the specified objects, false on failure,
+ *                                         or a boolean if the update was short-circuited by the filter.
  */
 function update_meta_cache( $meta_type, $object_ids ) {
 	global $wpdb;
@@ -1246,27 +1246,7 @@ function update_meta_cache( $meta_type, $object_ids ) {
 			$non_cached_ids[]    = $id;
 			$invalid_cache_ids[] = $id;
 		} else {
-			$object_cache = array();
-			foreach ( $cached_object as $meta_key => $meta_values ) {
-				$valid_values = is_array( $meta_values )
-					? array_filter( $meta_values, static fn ( $meta_value ) => is_string( $meta_value ) || null === $meta_value )
-					: array();
-
-				// A meta key whose values are not all strings or null is unusable, treat the object as a cache miss.
-				if ( ! is_array( $meta_values ) || count( $valid_values ) !== count( $meta_values ) ) {
-					$object_cache = null;
-					break;
-				}
-
-				$object_cache[ $meta_key ] = $valid_values;
-			}
-
-			if ( null === $object_cache ) {
-				$non_cached_ids[]    = $id;
-				$invalid_cache_ids[] = $id;
-			} else {
-				$cache[ $id ] = $object_cache;
-			}
+			$cache[ $id ] = $cached_object;
 		}
 	}
 
@@ -1292,8 +1272,8 @@ function update_meta_cache( $meta_type, $object_ids ) {
 	if ( ! empty( $meta_list ) ) {
 		foreach ( $meta_list as $metarow ) {
 			$mpid = (int) $metarow[ $column ];
-			$mkey = isset( $metarow['meta_key'] ) && is_string( $metarow['meta_key'] ) ? $metarow['meta_key'] : '';
-			$mval = isset( $metarow['meta_value'] ) && is_string( $metarow['meta_value'] ) ? $metarow['meta_value'] : null;
+			$mkey = $metarow['meta_key'];
+			$mval = $metarow['meta_value'];
 
 			// Force subkeys to be array type.
 			if ( ! isset( $cache[ $mpid ] ) || ! is_array( $cache[ $mpid ] ) ) {
