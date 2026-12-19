@@ -2526,6 +2526,10 @@ function wp_insert_user( $userdata ) {
 	 */
 	$display_name = apply_filters( 'pre_user_display_name', $display_name );
 
+	if ( mb_strlen( $display_name ) > 250 ) {
+		return new WP_Error( 'user_display_name_too_long', __( 'Display name may not be longer than 250 characters.' ) );
+	}
+
 	$description = empty( $userdata['description'] ) ? '' : $userdata['description'];
 
 	/**
@@ -2600,9 +2604,13 @@ function wp_insert_user( $userdata ) {
 		if ( $user_email !== $old_user_data->user_email || $user_pass !== $old_user_data->user_pass ) {
 			$data['user_activation_key'] = '';
 		}
-		$wpdb->update( $wpdb->users, $data, array( 'ID' => $user_id ) );
+		if ( false === $wpdb->update( $wpdb->users, $data, array( 'ID' => $user_id ) ) ) {
+			return new WP_Error( 'db_update_error', __( 'Could not update user in the database.' ), $wpdb->last_error );
+		}
 	} else {
-		$wpdb->insert( $wpdb->users, $data );
+		if ( false === $wpdb->insert( $wpdb->users, $data ) ) {
+			return new WP_Error( 'db_insert_error', __( 'Could not insert user into the database.' ), $wpdb->last_error );
+		}
 		$user_id = (int) $wpdb->insert_id;
 	}
 
@@ -3702,12 +3710,17 @@ function register_new_user( $user_login, $user_email ) {
  * @since 4.6.0 Converted the `$notify` parameter to accept 'user' for sending
  *              notifications only to the user created.
  *
- * @param int    $user_id ID of the newly created user.
- * @param string $notify  Optional. Type of notification that should happen. Accepts 'admin'
- *                        or an empty string (admin only), 'user', or 'both' (admin and user).
- *                        Default 'both'.
+ * @param int|WP_Error $user_id ID of the newly created user, or a WP_Error if the user
+ *                              could not be created, in which case nothing is sent.
+ * @param string       $notify  Optional. Type of notification that should happen. Accepts 'admin'
+ *                              or an empty string (admin only), 'user', or 'both' (admin and user).
+ *                              Default 'both'.
  */
 function wp_send_new_user_notifications( $user_id, $notify = 'both' ) {
+	if ( is_wp_error( $user_id ) ) {
+		return;
+	}
+
 	wp_new_user_notification( $user_id, null, $notify );
 }
 
