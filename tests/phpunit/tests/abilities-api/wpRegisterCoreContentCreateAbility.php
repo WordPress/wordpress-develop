@@ -464,24 +464,44 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Each role may create posts in the statuses it may set, as their own author.
+	 * Returns the statuses each role may create posts in: the role, the requested status or null
+	 * to send none, and the stored status.
 	 *
-	 * `future`, `publish`, `private`, and custom statuses that make a post visible need
-	 * `publish_posts`. A scheduled post is sent with a date in the future, and a draft or a
-	 * pending post sent without a date has a floating date.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_create_by_role_and_status
-	 *
-	 * @param string      $role     The role to create as.
-	 * @param string|null $status   The requested status, or null to send none.
-	 * @param string|null $expected The stored status, or null when the call is refused.
+	 * @return array<string, array{0: string, 1: string|null, 2: string}> The cases.
 	 */
-	public function test_create_by_role_and_status( string $role, ?string $status, ?string $expected ): void {
-		$this->register_custom_statuses();
+	public static function data_statuses_a_role_may_set(): array {
+		return array_filter(
+			self::data_create_by_role_and_status(),
+			static function ( array $test_case ): bool {
+				return null !== $test_case[2];
+			}
+		);
+	}
 
-		$this->login_as( $role );
+	/**
+	 * Returns the statuses each role may not create posts in: the role and the requested status.
+	 *
+	 * @return array<string, array{0: string, 1: string}> The cases.
+	 */
+	public static function data_statuses_a_role_may_not_set(): array {
+		$cases = array();
+		foreach ( self::data_create_by_role_and_status() as $label => $case ) {
+			if ( null === $case[2] ) {
+				$cases[ $label ] = array( $case[0], $case[1] );
+			}
+		}
 
+		return $cases;
+	}
+
+	/**
+	 * Builds the data that creates a post in a status, with a date in the future for a scheduled
+	 * post.
+	 *
+	 * @param string|null $status The requested status, or null to send none.
+	 * @return array<string, mixed> The data.
+	 */
+	private function build_data_with_status( ?string $status ): array {
 		$data = array( 'title' => 'Matrix post' );
 		if ( null !== $status ) {
 			$data['status'] = $status;
@@ -490,16 +510,30 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			$data['date'] = array( 'gmt' => self::FUTURE_GMT );
 		}
 
-		$before = self::snapshot();
-		$result = $this->create_post( $data, array( 'status' ) );
+		return $data;
+	}
 
-		if ( null === $expected ) {
-			$this->assert_refused( $result, 'Creating a post in a status the role may not set' );
-			$this->assertSame( $before, self::snapshot(), 'Nothing should be written.' );
-			return;
-		}
+	/**
+	 * Each role may create posts in the statuses it may set, as their own author.
+	 *
+	 * `future`, `publish`, `private`, and custom statuses that make a post visible need
+	 * `publish_posts`. A scheduled post is sent with a date in the future, and a draft or a
+	 * pending post sent without a date has a floating date.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_statuses_a_role_may_set
+	 *
+	 * @param string      $role     The role to create as.
+	 * @param string|null $status   The requested status, or null to send none.
+	 * @param string      $expected The stored status.
+	 */
+	public function test_role_may_create_a_post_in_a_status_it_may_set( string $role, ?string $status, string $expected ): void {
+		$this->register_custom_statuses();
 
-		$post = $this->assert_data_written( $result );
+		$this->login_as( $role );
+
+		$result = $this->create_post( $this->build_data_with_status( $status ), array( 'status' ) );
+		$post   = $this->assert_data_written( $result );
 
 		$this->assertSame( $expected, $result['status'], 'The returned status should be the stored status.' );
 		$this->assertSame( $expected, $post->post_status, 'The post should be stored in the expected status.' );
@@ -508,6 +542,25 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		if ( in_array( $expected, array( 'draft', 'pending' ), true ) ) {
 			$this->assertSame( '0000-00-00 00:00:00', $post->post_date_gmt, 'A draft or a pending post sent without a date should have no GMT date.' );
 		}
+	}
+
+	/**
+	 * Each role is refused for the statuses it may not set, and nothing is written.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_statuses_a_role_may_not_set
+	 *
+	 * @param string $role   The role to create as.
+	 * @param string $status The requested status.
+	 */
+	public function test_role_is_refused_for_a_status_it_may_not_set( string $role, string $status ): void {
+		$this->register_custom_statuses();
+
+		$this->login_as( $role );
+
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( null, $this->build_data_with_status( $status ), array( 'status' ) ) );
+
+		$this->assert_refused( $result, 'Creating a post in a status the role may not set' );
 	}
 
 	/**

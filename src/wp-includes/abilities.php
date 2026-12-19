@@ -10,7 +10,9 @@
 declare( strict_types = 1 );
 
 require_once __DIR__ . '/abilities/class-wp-abilities-content.php';
+require_once __DIR__ . '/abilities/class-wp-abilities-media.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-settings.php';
+require_once __DIR__ . '/abilities/class-wp-abilities-terms.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-users.php';
 
 /**
@@ -50,7 +52,7 @@ function wp_register_core_ability_categories(): void {
  *
  * @since 6.9.0
  * @since 7.2.0 Added the `core/content-query`, `core/settings-get`, and `core/users-query` abilities.
- * @since 7.3.0 Added the `core/content-create`, `core/content-update`, `core/content-delete`, and `core/settings-update` abilities.
+ * @since 7.3.0 Added the `core/content-create`, `core/content-update`, `core/content-delete`, `core/settings-update`, `core/user-create`, `core/user-update`, `core/user-delete`, `core/terms-query`, `core/media-query`, `core/term-create`, `core/term-update`, and `core/term-delete` abilities.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  */
@@ -159,27 +161,27 @@ function wp_register_core_abilities(): void {
 	);
 
 	$user_info_properties = array(
-		'id'            => array(
+		'id'              => array(
 			'type'        => 'integer',
 			'title'       => __( 'User ID' ),
 			'description' => __( 'Unique identifier for the user.' ),
 		),
-		'display_name'  => array(
+		'display_name'    => array(
 			'type'        => 'string',
 			'title'       => __( 'Display Name' ),
 			'description' => __( 'Public-facing name selected by the user.' ),
 		),
-		'user_nicename' => array(
+		'user_nicename'   => array(
 			'type'        => 'string',
 			'title'       => __( 'User Nicename' ),
 			'description' => __( 'URL-friendly slug for the user. Defaults to the username.' ),
 		),
-		'user_login'    => array(
+		'user_login'      => array(
 			'type'        => 'string',
 			'title'       => __( 'Username' ),
 			'description' => __( 'Login identifier for the user. Cannot be changed once set.' ),
 		),
-		'roles'         => array(
+		'roles'           => array(
 			'type'        => 'array',
 			'title'       => __( 'Roles' ),
 			'description' => __( 'Roles assigned to the user, such as administrator, editor, author, contributor, or subscriber.' ),
@@ -187,44 +189,69 @@ function wp_register_core_abilities(): void {
 				'type' => 'string',
 			),
 		),
-		'locale'        => array(
+		'locale'          => array(
 			'type'        => 'string',
 			'title'       => __( 'Language' ),
 			'description' => __( 'Locale code for the user, such as en_US.' ),
 		),
-		'first_name'    => array(
+		'first_name'      => array(
 			'type'        => 'string',
 			'title'       => __( 'First Name' ),
 			'description' => __( 'Given name.' ),
 		),
-		'last_name'     => array(
+		'last_name'       => array(
 			'type'        => 'string',
 			'title'       => __( 'Last Name' ),
 			'description' => __( 'Family name.' ),
 		),
-		'nickname'      => array(
+		'nickname'        => array(
 			'type'        => 'string',
 			'title'       => __( 'Nickname' ),
 			'description' => __( 'Informal name. Defaults to the username.' ),
 		),
-		'description'   => array(
+		'description'     => array(
 			'type'        => 'string',
 			'title'       => __( 'Biographical Info' ),
 			'description' => __( 'User-authored biography. May be empty.' ),
 		),
-		'user_url'      => array(
+		'user_url'        => array(
 			'type'        => 'string',
 			'title'       => __( 'Website' ),
 			'description' => __( 'Personal website URL.' ),
 		),
+		'user_email'      => array(
+			'type'        => 'string',
+			'title'       => __( 'Email' ),
+			'description' => __( 'Email address of the user.' ),
+		),
+		'user_registered' => array(
+			'type'                 => 'object',
+			'title'                => __( 'Registration Date' ),
+			'description'          => __( 'Date the user registered.' ),
+			'additionalProperties' => false,
+			'properties'           => array(
+				'site' => array(
+					'type'        => array( 'string', 'null' ),
+					'format'      => 'date-time',
+					'description' => __( "The registration date, in ISO 8601 format using the site's timezone. Null when the stored date is not a valid date." ),
+				),
+				'gmt'  => array(
+					'type'        => array( 'string', 'null' ),
+					'format'      => 'date-time',
+					'description' => __( 'The registration date, in ISO 8601 format as GMT. Null when the stored date is not a valid date.' ),
+				),
+			),
+		),
 	);
-	$user_info_fields     = array_keys( $user_info_properties );
+
+	// The fields that the ability has returned since WordPress 6.9. Fields added later are returned only on request.
+	$user_info_default_fields = array( 'id', 'display_name', 'user_nicename', 'user_login', 'roles', 'locale' );
 
 	wp_register_ability(
 		'core/get-user-info',
 		array(
 			'label'               => __( 'Get User Information' ),
-			'description'         => __( 'Returns profile details for the current authenticated user to support personalization, auditing, and access-aware behavior. By default returns all fields, or optionally a filtered subset.' ),
+			'description'         => __( 'Returns profile details for the current authenticated user to support personalization, auditing, and access-aware behavior. By default returns only the basic fields. Use `fields` to request others, such as the first name or the email address.' ),
 			'category'            => $category_user,
 			'input_schema'        => array(
 				'type'                 => 'object',
@@ -233,9 +260,14 @@ function wp_register_core_abilities(): void {
 						'type'        => 'array',
 						'items'       => array(
 							'type' => 'string',
-							'enum' => $user_info_fields,
+							'enum' => WP_Abilities_Utils::get_field_paths( $user_info_properties ),
 						),
-						'description' => __( 'Optional: Limit response to specific fields. If omitted, all fields are returned.' ),
+						'default'     => $user_info_default_fields,
+						'description' => sprintf(
+							/* translators: %s: The names of the default fields. */
+							__( 'Optional: The fields to return. A field such as `user_registered` returns all of its sub-fields, while a path such as `user_registered.gmt` returns only that sub-field. If omitted or empty, the default fields are returned: %s.' ),
+							'`' . implode( '`, `', $user_info_default_fields ) . '`'
+						),
 					),
 				),
 				'additionalProperties' => false,
@@ -246,30 +278,50 @@ function wp_register_core_abilities(): void {
 				'properties'           => $user_info_properties,
 				'additionalProperties' => false,
 			),
-			'execute_callback'    => static function ( $input = array() ) use ( $user_info_fields ): array {
+			'execute_callback'    => static function ( $input = array() ) use ( $user_info_default_fields ): array {
 				$input            = rest_sanitize_object( $input );
 				$requested_fields = rest_sanitize_array( $input['fields'] ?? array() );
 				if ( empty( $requested_fields ) ) {
-					$requested_fields = $user_info_fields;
+					$requested_fields = $user_info_default_fields;
 				}
 				$current_user = wp_get_current_user();
 
 				$all = array(
-					'id'            => $current_user->ID,
-					'display_name'  => $current_user->display_name,
-					'user_nicename' => $current_user->user_nicename,
-					'user_login'    => $current_user->user_login,
+					'id'              => $current_user->ID,
+					'display_name'    => $current_user->display_name,
+					'user_nicename'   => $current_user->user_nicename,
+					'user_login'      => $current_user->user_login,
 					// Ensure roles are encoded as a JSON array, regardless of their array keys.
-					'roles'         => array_values( $current_user->roles ),
-					'locale'        => get_user_locale( $current_user ),
-					'first_name'    => $current_user->first_name,
-					'last_name'     => $current_user->last_name,
-					'nickname'      => $current_user->nickname,
-					'description'   => $current_user->description,
-					'user_url'      => $current_user->user_url,
+					'roles'           => array_values( $current_user->roles ),
+					'locale'          => get_user_locale( $current_user ),
+					'first_name'      => $current_user->first_name,
+					'last_name'       => $current_user->last_name,
+					'nickname'        => $current_user->nickname,
+					'description'     => $current_user->description,
+					'user_url'        => $current_user->user_url,
+					'user_email'      => $current_user->user_email,
+					'user_registered' => array(
+						'site' => WP_Abilities_Utils::format_site_date( $current_user->user_registered ),
+						'gmt'  => WP_Abilities_Utils::format_gmt_date( $current_user->user_registered ),
+					),
 				);
 
-				return array_intersect_key( $all, array_flip( $requested_fields ) );
+				// A path such as `user_registered.gmt` returns only that sub-field.
+				$all['user_registered'] = array_filter(
+					$all['user_registered'],
+					static function ( string $key ) use ( $requested_fields ): bool {
+						return rest_is_field_included( "user_registered.{$key}", $requested_fields );
+					},
+					ARRAY_FILTER_USE_KEY
+				);
+
+				return array_filter(
+					$all,
+					static function ( string $field ) use ( $requested_fields ): bool {
+						return rest_is_field_included( $field, $requested_fields );
+					},
+					ARRAY_FILTER_USE_KEY
+				);
 			},
 			'permission_callback' => static function (): bool {
 				return is_user_logged_in();
@@ -375,9 +427,15 @@ function wp_register_core_abilities(): void {
 	// Register the settings abilities (`core/settings-get` and `core/settings-update`).
 	( new WP_Abilities_Settings() )->register();
 
-	// Register the user abilities (currently the read-only `core/users-query`).
+	// Register the user abilities: `core/users-query`, `core/user-create`, `core/user-update`, and `core/user-delete`.
 	( new WP_Abilities_Users() )->register();
 
 	// Register the content abilities (query, create, update, and delete).
 	( new WP_Abilities_Content() )->register();
+
+	// Register the term abilities (query, create, update, and delete).
+	( new WP_Abilities_Terms() )->register();
+
+	// Register the media abilities.
+	( new WP_Abilities_Media() )->register();
 }

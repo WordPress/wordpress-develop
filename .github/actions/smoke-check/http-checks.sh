@@ -1,6 +1,7 @@
 #!/bin/bash
 #
-# Checks an installed WordPress single site or the main site of a network over HTTP with curl.
+# Checks an installed WordPress single site, or the main site and the network admin of a network, over HTTP
+# with curl.
 #
 # Runs from the root of the installation, with WP-CLI available. See serve.sh for how the site is served.
 

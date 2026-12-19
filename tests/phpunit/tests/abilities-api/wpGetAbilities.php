@@ -251,6 +251,37 @@ class Tests_Abilities_API_WpGetAbilities extends WP_UnitTestCase {
 		$this->assertSame( array(), $result );
 	}
 
+	/**
+	 * Tests that an empty namespace does not filter the abilities.
+	 *
+	 * @ticket 67089
+	 *
+	 * @dataProvider data_empty_namespaces
+	 *
+	 * @param string $filter_namespace The namespace to filter by.
+	 */
+	public function test_filter_by_empty_namespace_returns_all( string $filter_namespace ): void {
+		$this->simulate_wp_abilities_init();
+
+		$this->register_test_ability( 'test/ability-one' );
+		$this->register_test_ability( 'other/ability-two', array( 'category' => 'text' ) );
+
+		$this->assertSame( wp_get_abilities(), wp_get_abilities( array( 'namespace' => $filter_namespace ) ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function data_empty_namespaces(): array {
+		return array(
+			'empty string' => array( '' ),
+			'slash only'   => array( '/' ),
+			'two slashes'  => array( '//' ),
+		);
+	}
+
 	// -------------------------------------------------------------------------
 	// Meta filter
 	// -------------------------------------------------------------------------

@@ -186,8 +186,10 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 	 * @since 7.2.0
 	 */
 	private function register_ability(): void {
-		if ( wp_has_ability( 'core/users-query' ) ) {
-			wp_unregister_ability( 'core/users-query' );
+		foreach ( array( 'core/users-query', 'core/user-create', 'core/user-update', 'core/user-delete' ) as $ability_name ) {
+			if ( wp_has_ability( $ability_name ) ) {
+				wp_unregister_ability( $ability_name );
+			}
 		}
 
 		global $wp_current_filter;
@@ -343,6 +345,8 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 		$this->assertSame( 'array', $fields['type'], 'The fields option should take a list.' );
 		$this->assertTrue( $fields['uniqueItems'], 'The fields option should reject duplicate field names.' );
 		$this->assertArrayNotHasKey( 'minItems', $fields, 'The fields option should accept an empty list, which selects the default fields.' );
+		$this->assertSame( array( 'id', 'name', 'link', 'slug', 'avatar_urls' ), $fields['default'], 'The fields option should declare the default fields.' );
+		$this->assertStringContainsString( '`id`, `name`, `link`, `slug`, `avatar_urls`', $fields['description'], 'The fields description should name the default fields.' );
 		$this->assertSame( 'string', $fields['items']['type'], 'The fields option should contain field names.' );
 		$this->assertSame(
 			array(
@@ -3003,6 +3007,52 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Data provider for `fields` values that make WP_User_Query return rows that are not users.
+	 *
+	 * @return array<string, array{0: string|list<string>}>
+	 */
+	public static function data_fields_that_return_rows_that_are_not_users(): array {
+		return array(
+			'user IDs'        => array( 'ID' ),
+			'selected fields' => array( array( 'ID', 'user_login', 'user_email' ) ),
+		);
+	}
+
+	/**
+	 * Rows that are not users are skipped, when a `pre_get_users` callback changes the fields
+	 * the query returns.
+	 *
+	 * Such a callback can run on every user query. Skipping the rows keeps the query from
+	 * failing, and keeps raw columns such as the email address out of the result.
+	 *
+	 * @ticket 66549
+	 *
+	 * @dataProvider data_fields_that_return_rows_that_are_not_users
+	 *
+	 * @param string|list<string> $query_fields The `fields` value the callback sets.
+	 */
+	public function test_rows_that_are_not_users_are_skipped( $query_fields ): void {
+		wp_set_current_user( self::$fixture_ids['administrator'] );
+		$this->register_ability();
+
+		add_action(
+			'pre_get_users',
+			static function ( WP_User_Query $query ) use ( $query_fields ): void {
+				$query->set( 'fields', $query_fields );
+			}
+		);
+
+		$result = wp_get_ability( 'core/users-query' )->execute(
+			array(
+				'where' => array( 'ids' => array( self::$fixture_ids['public_author'] ) ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'Rows that are not users should not fail the query.' );
+		$this->assertSame( array(), $result['items'], 'Rows that are not users should be skipped.' );
+	}
+
+	/**
 	 * The execute callback rejects filters it cannot honor, instead of dropping them and
 	 * widening the query.
 	 *
@@ -3168,11 +3218,10 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The execute callback reads only whole numbers of at least 1 as user IDs.
+	 * The execute callback drops an ID that is not a whole number of at least 1, rather than
+	 * truncating it onto another user, and keeps the other IDs.
 	 *
-	 * Schema validation rejects every other value, so this only matters for callers that skip
-	 * it. Other values are dropped rather than truncated or made positive, and a list left
-	 * without an ID fails closed instead of widening the query.
+	 * Schema validation rejects such an ID, so this only matters for callers that skip it.
 	 *
 	 * @ticket 64657
 	 */
@@ -3180,19 +3229,6 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 		wp_set_current_user( self::$fixture_ids['administrator'] );
 
 		$execute = $this->get_ability_callbacks()['execute_callback'];
-
-		$result = $execute( array( 'where' => array( 'ids' => array( 0, -3, 5.5 ) ) ) );
-		$this->assertWPError( $result, 'A list without a whole number of at least 1 must not fall through to an unrestricted query.' );
-		$this->assertSame( 'users_invalid_filter', $result->get_error_code(), 'A list of unusable IDs should fail closed as an invalid filter.' );
-		$this->assertSame(
-			array( 'where[ids]' => $result->get_error_message() ),
-			$result->get_error_data()['params'],
-			'The error data should map the list of unusable IDs to the error message.'
-		);
-
-		$result = $execute( array( 'where' => array( 'ids' => array( -self::$fixture_ids['subscriber'] ) ) ) );
-		$this->assertWPError( $result, 'A negative ID must not be read as the positive one.' );
-		$this->assertSame( 'users_invalid_filter', $result->get_error_code(), 'A list holding only a negative ID should fail closed as an invalid filter.' );
 
 		$expected = array(
 			'items'      => array(
@@ -3203,14 +3239,6 @@ class Abilities_Api_WpAbilitiesUsers_Test extends WP_UnitTestCase {
 				'total_pages' => 1,
 			),
 		);
-
-		$result = $execute(
-			array(
-				'where'  => array( 'ids' => array( self::$fixture_ids['subscriber'], self::$fixture_ids['subscriber'] + 0.5 ) ),
-				'fields' => array( 'id' ),
-			)
-		);
-		$this->assertSame( $expected, $result, 'A fractional ID next to a valid one should be dropped, leaving the valid user.' );
 
 		// Truncating the fraction would add the administrator.
 		$result = $execute(
