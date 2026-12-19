@@ -1046,7 +1046,7 @@ class WP {
 				// Don't 404 for these queries if they matched an object.
 				|| ( is_tag() || is_category() || is_tax() || is_post_type_archive() ) && get_queried_object()
 				// Don't 404 for these queries either.
-				|| is_home() || is_search() || is_feed()
+				|| ( is_home() && ! is_singular() ) || is_search() || is_feed()
 			) {
 				$set_404 = false;
 			}
