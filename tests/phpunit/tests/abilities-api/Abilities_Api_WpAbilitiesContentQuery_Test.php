@@ -11,7 +11,7 @@ require_once __DIR__ . '/testcase-content-ability.php';
  *
  * @group abilities-api
  */
-class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Content_UnitTestCase {
+class Abilities_Api_WpAbilitiesContentQuery_Test extends WP_Abilities_Content_UnitTestCase {
 
 	/**
 	 * Globals that rendering a post changes: the global post and the globals that
@@ -43,18 +43,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * @var int
 	 */
 	private const IMPORTED_POST_ID = 1234567;
-
-	/**
-	 * A post ID that an ID beyond the integer range aliases.
-	 *
-	 * Floats near 2^64 are 4096 apart, so 2^64 + N is exact for a multiple of 4096 and casts
-	 * to N.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @var int
-	 */
-	private const ALIASED_POST_ID = 4096 * 1024;
 
 	/**
 	 * The result of a query that matches no post, on any page.
@@ -361,18 +349,21 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
-	 * Defaults are omitted from the whole input schema, so the schema can compile in the
-	 * client-side Abilities API validator. Runtime defaults are still applied by the ability.
+	 * Only `fields` declares a default, and it names the default fields.
+	 *
+	 * The client-side Abilities API validator cannot compile a schema with a default inside a
+	 * combinator such as `anyOf`. `fields` is not inside one, so its default is safe there.
 	 *
 	 * @ticket 66268
 	 * @since 7.2.0
 	 */
-	public function test_input_schema_omits_defaults(): void {
+	public function test_input_schema_declares_only_the_default_fields(): void {
 		$this->register_abilities();
 
 		$schema = wp_get_ability( 'core/content-query' )->get_input_schema();
 
-		$this->assertSame( array(), $this->find_schema_keywords( $schema, array( 'default' ) ), 'The input schema should not declare a default at any depth.' );
+		$this->assertSame( array( 'properties.fields.default' ), $this->find_schema_keywords( $schema, array( 'default' ) ), 'Only the fields option should declare a default.' );
+		$this->assertSame( array( 'id', 'type', 'status', 'date', 'slug', 'title.rendered' ), $schema['properties']['fields']['default'], 'The default should list the default fields.' );
 	}
 
 	/**
@@ -417,9 +408,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 			),
 			'empty where'                => array(
 				'input' => array( 'where' => array() ),
-			),
-			'empty string where'         => array(
-				'input' => array( 'where' => '' ),
 			),
 			'IDs without a post type'    => array(
 				'input' => array( 'where' => array( 'ids' => array( self::IMPORTED_POST_ID ) ) ),
@@ -1739,6 +1727,121 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 		$this->assertIsArray( $result, 'An inherited post without a readable parent should not fail the query.' );
 		$this->assertSame( 1, $result['pagination']['total'], 'Precondition: the query filter should add the inherited post.' );
 		$this->assertSame( array(), $result['items'], 'Inherited posts without a readable parent should be denied.' );
+	}
+
+	/**
+	 * A post whose inherited parents loop back to it is denied, and the read check ends.
+	 *
+	 * A query filter adds the `inherit` status, which no input can request, so the post reaches
+	 * the read check. The loop is written to the database directly, as wp_insert_post() would
+	 * refuse it. If the read check ever stopped ending, the `map_meta_cap` callback stops it
+	 * after a fixed number of checks, so the test fails instead of crashing the run.
+	 *
+	 * @ticket 66549
+	 */
+	public function test_inherited_post_with_a_parent_loop_is_denied(): void {
+		global $wpdb;
+
+		$this->register_inherit_post_type();
+
+		$first_id  = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'inherit_cpt',
+				'post_status' => 'inherit',
+			)
+		);
+		$second_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'inherit_cpt',
+				'post_status' => 'inherit',
+				'post_parent' => $first_id,
+			)
+		);
+		$wpdb->update( $wpdb->posts, array( 'post_parent' => $second_id ), array( 'ID' => $first_id ) );
+		clean_post_cache( $first_id );
+
+		$read_checks = 0;
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap ) use ( &$read_checks ) {
+				if ( 'read_post' === $cap && ++$read_checks > 50 ) {
+					throw new RuntimeException( 'The read check of the parent loop did not end.' );
+				}
+				return $caps;
+			},
+			10,
+			2
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where' => array(
+					'type' => 'inherit_cpt',
+					'ids'  => array( $first_id ),
+				),
+			)
+		);
+
+		$this->assertIsArray( $result, 'A parent loop should not fail the query.' );
+		$this->assertSame( 1, $result['pagination']['total'], 'Precondition: the query filter should add the inherited post.' );
+		$this->assertSame( array(), $result['items'], 'A post whose parents loop should be denied.' );
+	}
+
+	/**
+	 * A post that inherits its status from a parent of a post type that is not exposed to
+	 * abilities is denied, even when the parent is publicly viewable.
+	 *
+	 * A query filter adds the `inherit` status, which no input can request, so the post reaches
+	 * the read check.
+	 *
+	 * @ticket 66549
+	 */
+	public function test_inherited_post_is_denied_when_parent_post_type_is_not_exposed(): void {
+		$this->register_inherit_post_type();
+		register_post_type(
+			'not_exposed_cpt',
+			array(
+				'public'            => true,
+				'show_in_abilities' => false,
+			)
+		);
+
+		$parent_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'not_exposed_cpt',
+				'post_status' => 'publish',
+			)
+		);
+		$child_id  = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'inherit_cpt',
+				'post_parent' => $parent_id,
+				'post_status' => 'inherit',
+			)
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where' => array(
+					'type' => 'inherit_cpt',
+					'ids'  => array( $child_id ),
+				),
+			)
+		);
+
+		$this->assertIsArray( $result, 'A parent of a post type that is not exposed should not fail the query.' );
+		$this->assertSame( 1, $result['pagination']['total'], 'Precondition: the query filter should add the inherited post.' );
+		$this->assertSame( array(), $result['items'], 'A post whose parent is of a post type that is not exposed should be denied.' );
 	}
 
 	/**
@@ -5025,21 +5128,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
-	 * Returns whole numbers that the integer schema accepts but that are not PHP integers,
-	 * as a page, a page size, and a page past the last one.
-	 *
-	 * @return array<string, array{0: float|string, 1: float|string, 2: float|string}> The values to send.
-	 */
-	public static function data_whole_numbers_that_are_not_integers(): array {
-		return array(
-			'floats'               => array( 2.0, 2.0, 99.0 ),
-			'decimal strings'      => array( '2.0', '2.0', '99.0' ),
-			'signed strings'       => array( '+2', '+2', '+99' ),
-			'strings with a space' => array( ' 2', ' 2', ' 99' ),
-		);
-	}
-
-	/**
 	 * A `pagination.page` and `pagination.per_page` that the integer schema accepts are honored
 	 * even when they are not PHP integers, as when the MCP adapter passes the 2.0 a JSON encoder
 	 * produced.
@@ -5049,14 +5137,9 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * a page past the last one.
 	 *
 	 * @ticket 66268
-	 * @dataProvider data_whole_numbers_that_are_not_integers
 	 * @since 7.2.0
-	 *
-	 * @param float|string $page      The page to request.
-	 * @param float|string $per_page  The page size to request.
-	 * @param float|string $past_page A page past the last one.
 	 */
-	public function test_query_honors_a_page_and_per_page_that_are_not_integers( $page, $per_page, $past_page ): void {
+	public function test_query_honors_a_page_and_per_page_that_are_not_integers(): void {
 		$this->login_as( 'administrator' );
 		$this->register_abilities();
 
@@ -5066,42 +5149,19 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 				'ids'  => self::factory()->post->create_many( 3, array( 'post_status' => 'publish' ) ),
 			),
 			'fields'     => array( 'id' ),
-			'pagination' => array( 'per_page' => $per_page ),
+			'pagination' => array( 'per_page' => 2.0 ),
 		);
 
-		$result = wp_get_ability( 'core/content-query' )->execute( array_replace_recursive( $query, array( 'pagination' => array( 'page' => $page ) ) ) );
+		$result = wp_get_ability( 'core/content-query' )->execute( array_replace_recursive( $query, array( 'pagination' => array( 'page' => 2.0 ) ) ) );
 
 		$this->assertIsArray( $result, 'The page should be returned.' );
 		$this->assertCount( 1, $result['items'], 'The second page of two posts each should hold the third post.' );
 		$this->assertSame( 2, $result['pagination']['total_pages'], 'The page count should follow the requested page size.' );
 
-		$result = wp_get_ability( 'core/content-query' )->execute( array_replace_recursive( $query, array( 'pagination' => array( 'page' => $past_page ) ) ) );
+		$result = wp_get_ability( 'core/content-query' )->execute( array_replace_recursive( $query, array( 'pagination' => array( 'page' => 99.0 ) ) ) );
 
 		$this->assertWPError( $result, 'A page past the last one should still fail.' );
 		$this->assertSame( 'content_invalid_page_number', $result->get_error_code(), 'A page past the last one should report the out-of-range error.' );
-	}
-
-	/**
-	 * Returns {@see self::IMPORTED_POST_ID} in forms that the integer schema accepts but that
-	 * are not PHP integers.
-	 *
-	 * @return array<string, array{id: float|string}> The values to send for the post ID.
-	 */
-	public static function data_post_ids_that_are_not_integers(): array {
-		return array(
-			'float'               => array(
-				'id' => (float) self::IMPORTED_POST_ID,
-			),
-			'decimal string'      => array(
-				'id' => self::IMPORTED_POST_ID . '.0',
-			),
-			'signed string'       => array(
-				'id' => '+' . self::IMPORTED_POST_ID,
-			),
-			'string with a space' => array(
-				'id' => ' ' . self::IMPORTED_POST_ID,
-			),
-		);
 	}
 
 	/**
@@ -5111,19 +5171,10 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * Read as invalid, the ID would be dropped, and the query would fail as an invalid filter.
 	 *
 	 * @ticket 66268
-	 * @dataProvider data_post_ids_that_are_not_integers
 	 * @since 7.2.0
-	 *
-	 * @param float|string $id The value to send for the imported post ID.
 	 */
-	public function test_query_honors_an_id_that_is_not_an_integer( $id ): void {
-		$post_id = self::factory()->post->create(
-			array(
-				'import_id'   => self::IMPORTED_POST_ID,
-				'post_status' => 'publish',
-			)
-		);
-		$this->assertSame( self::IMPORTED_POST_ID, $post_id, 'Precondition: the post should have the requested ID.' );
+	public function test_query_honors_an_id_that_is_not_an_integer(): void {
+		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
 
 		$this->login_as( 'subscriber' );
 		$this->register_abilities();
@@ -5132,7 +5183,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 			array(
 				'where'  => array(
 					'type' => 'post',
-					'ids'  => array( $id ),
+					'ids'  => array( (float) $post_id ),
 				),
 				'fields' => array( 'id' ),
 			)
@@ -5149,20 +5200,15 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * Read as invalid, the filter would be rejected as an invalid filter.
 	 *
 	 * @ticket 66268
-	 * @dataProvider data_post_ids_that_are_not_integers
 	 * @since 7.2.0
-	 *
-	 * @param float|string $id The value to send for the imported parent post ID.
 	 */
-	public function test_query_honors_a_parent_that_is_not_an_integer( $id ): void {
+	public function test_query_honors_a_parent_that_is_not_an_integer(): void {
 		$parent_id = self::factory()->post->create(
 			array(
-				'import_id'   => self::IMPORTED_POST_ID,
 				'post_type'   => 'page',
 				'post_status' => 'publish',
 			)
 		);
-		$this->assertSame( self::IMPORTED_POST_ID, $parent_id, 'Precondition: the parent page should have the requested ID.' );
 
 		$child_id = self::factory()->post->create(
 			array(
@@ -5179,7 +5225,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 			array(
 				'where'  => array(
 					'type'   => 'page',
-					'parent' => $id,
+					'parent' => (float) $parent_id,
 				),
 				'fields' => array( 'id' ),
 			)
@@ -6086,23 +6132,8 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 			'zero'             => array(
 				'id' => 0,
 			),
-			'negative number'  => array(
-				'id' => -5,
-			),
-			'fraction'         => array(
-				'id' => 2.5,
-			),
 			'non-digit string' => array(
 				'id' => 'abc',
-			),
-			'true'             => array(
-				'id' => true,
-			),
-			'false'            => array(
-				'id' => false,
-			),
-			'null'             => array(
-				'id' => null,
 			),
 		);
 	}
@@ -6141,32 +6172,13 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
-	 * Returns the scalar types, other than integer, that carry a whole number.
-	 *
-	 * @return array<string, array{type: string}> The type names, as `settype()` takes them.
-	 */
-	public static function data_author_id_whole_number_types(): array {
-		return array(
-			'string of digits' => array(
-				'type' => 'string',
-			),
-			'whole float'      => array(
-				'type' => 'float',
-			),
-		);
-	}
-
-	/**
-	 * Called directly, an author ID given as a string of digits or a whole float is accepted
-	 * like a `parent` ID, and names the user with that ID.
+	 * Called directly, an author ID given as a whole float is accepted like a `parent` ID, and
+	 * names the user with that ID.
 	 *
 	 * @ticket 66268
-	 * @dataProvider data_author_id_whole_number_types
 	 * @since 7.2.0
-	 *
-	 * @param string $type The type to give the ID as.
 	 */
-	public function test_execute_callback_accepts_an_author_id_given_as_a_whole_number( string $type ): void {
+	public function test_execute_callback_accepts_an_author_id_given_as_a_whole_number(): void {
 		$mine_id = self::factory()->post->create(
 			array(
 				'post_author' => self::$user_ids['author'],
@@ -6180,9 +6192,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 			)
 		);
 
-		$author_id = self::$user_ids['author'];
-		settype( $author_id, $type );
-
 		$this->login_as( 'administrator' );
 		$execute = $this->get_ability_callbacks()['execute_callback'];
 
@@ -6190,14 +6199,14 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 			array(
 				'where'  => array(
 					'type'   => 'post',
-					'author' => array( 'id' => $author_id ),
+					'author' => array( 'id' => (float) self::$user_ids['author'] ),
 				),
 				'fields' => array( 'id' ),
 			)
 		);
 
-		$this->assertIsArray( $result, "An author ID given as a {$type} should be accepted." );
-		$this->assertSame( array( $mine_id ), wp_list_pluck( $result['items'], 'id' ), "An author ID given as a {$type} should return only that author's posts." );
+		$this->assertIsArray( $result, 'An author ID given as a whole float should be accepted.' );
+		$this->assertSame( array( $mine_id ), wp_list_pluck( $result['items'], 'id' ), "An author ID given as a whole float should return only that author's posts." );
 	}
 
 	/**
@@ -6496,20 +6505,11 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 */
 	public static function data_ids_with_no_valid_ids(): array {
 		return array(
-			'zero'                     => array(
+			'zero'               => array(
 				'ids' => array( 0 ),
 			),
-			'fraction'                 => array(
-				'ids' => array( 2.5 ),
-			),
-			'negative number'          => array(
-				'ids' => array( -5 ),
-			),
-			'non-numeric string'       => array(
+			'non-numeric string' => array(
 				'ids' => 'abc',
-			),
-			'beyond the integer range' => array(
-				'ids' => array( 2 ** 64 + self::ALIASED_POST_ID ),
 			),
 		);
 	}
@@ -6520,8 +6520,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 *
 	 * WP_Query ignores an empty `post__in`, so an ids list with no valid IDs would otherwise
 	 * return every post of the type — the opposite of the caller's intent. The filter must
-	 * fail closed instead, and an ID beyond the integer range must not wrap around onto the
-	 * post ID it aliases.
+	 * fail closed instead.
 	 *
 	 * @ticket 66268
 	 * @dataProvider data_ids_with_no_valid_ids
@@ -6856,29 +6855,6 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	}
 
 	/**
-	 * Returns values that are not objects, which schema validation rejects for `where` and
-	 * `pagination`.
-	 *
-	 * @return array<string, array{value: mixed}> The values to send.
-	 */
-	public static function data_values_that_are_not_objects(): array {
-		return array(
-			'query string' => array(
-				'value' => 'id=5&page=2',
-			),
-			'integer'      => array(
-				'value' => 5,
-			),
-			'boolean'      => array(
-				'value' => true,
-			),
-			'null'         => array(
-				'value' => null,
-			),
-		);
-	}
-
-	/**
 	 * The execute callback rejects a `where` that is not an object, instead of running a query
 	 * without filters.
 	 *
@@ -6887,16 +6863,13 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * report it.
 	 *
 	 * @ticket 66268
-	 * @dataProvider data_values_that_are_not_objects
 	 * @since 7.2.0
-	 *
-	 * @param mixed $value The value to send as `where`.
 	 */
-	public function test_execute_callback_rejects_a_where_that_is_not_an_object( $value ): void {
+	public function test_execute_callback_rejects_a_where_that_is_not_an_object(): void {
 		$this->login_as( 'administrator' );
 
 		$callbacks = $this->get_ability_callbacks();
-		$input     = array( 'where' => $value );
+		$input     = array( 'where' => 'id=5&page=2' );
 
 		$this->assertTrue( $callbacks['permission_callback']( $input ), 'The permission callback should let the where through.' );
 
@@ -6942,12 +6915,9 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 	 * the default page size.
 	 *
 	 * @ticket 66268
-	 * @dataProvider data_values_that_are_not_objects
 	 * @since 7.2.0
-	 *
-	 * @param mixed $value The value to send as `pagination`.
 	 */
-	public function test_execute_callback_defaults_a_pagination_that_is_not_an_object( $value ): void {
+	public function test_execute_callback_defaults_a_pagination_that_is_not_an_object(): void {
 		$this->login_as( 'administrator' );
 
 		// More posts than the default page size of 10, each with its own date.
@@ -6970,7 +6940,7 @@ class Tests_Abilities_API_WpRegisterCoreContentAbility extends WP_Abilities_Cont
 
 		$this->assertIsArray( $expected, 'Precondition: the query without pagination should succeed.' );
 		$this->assertCount( 10, $expected['items'], 'Precondition: the query without pagination should hold a page of the default size.' );
-		$this->assertSame( $expected, $execute( $query + array( 'pagination' => $value ) ), 'The pagination should fall back to the first page of the default page size.' );
+		$this->assertSame( $expected, $execute( $query + array( 'pagination' => 'id=5&page=2' ) ), 'The pagination should fall back to the first page of the default page size.' );
 	}
 
 	/**

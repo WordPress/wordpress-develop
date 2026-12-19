@@ -726,6 +726,77 @@ class Icons_WpIconsRegistry_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Should limit icons to one collection without loading the content of other collections.
+	 *
+	 * @ticket 67106
+	 *
+	 * @covers ::get_registered_icons_by_collection
+	 */
+	public function test_get_registered_icons_by_collection_skips_other_collections() {
+		WP_Icon_Collections_Registry::get_instance()->register( 'other-collection', array( 'label' => 'Other' ) );
+
+		$this->registry->register(
+			'test-collection/dove',
+			array(
+				'label'   => 'Dove',
+				'content' => '<svg></svg>',
+			)
+		);
+		// A missing file raises an error as soon as its content is read.
+		$this->registry->register(
+			'other-collection/missing',
+			array(
+				'label'     => 'Missing',
+				'file_path' => $this->create_temp_icon_file( null ),
+			)
+		);
+
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		$errors = did_action( 'wp_trigger_error_always_run' );
+		$names  = array_column( $this->registry->get_registered_icons_by_collection( 'test-collection' ), 'name' );
+		remove_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+
+		$this->assertSame( array( 'test-collection/dove' ), $names );
+		$this->assertSame( $errors, did_action( 'wp_trigger_error_always_run' ), 'Content of other collections should not be loaded.' );
+	}
+
+	/**
+	 * Should apply the search term and the collection together.
+	 *
+	 * @ticket 67106
+	 *
+	 * @covers ::get_registered_icons_by_collection
+	 */
+	public function test_get_registered_icons_by_collection_applies_search() {
+		WP_Icon_Collections_Registry::get_instance()->register( 'other-collection', array( 'label' => 'Other' ) );
+		$this->registry->register(
+			'test-collection/dove',
+			array(
+				'label'   => 'Bird',
+				'content' => '<svg></svg>',
+			)
+		);
+		$this->registry->register(
+			'test-collection/anvil',
+			array(
+				'label'   => 'Anvil',
+				'content' => '<svg></svg>',
+			)
+		);
+		$this->registry->register(
+			'other-collection/dove',
+			array(
+				'label'   => 'Bird',
+				'content' => '<svg></svg>',
+			)
+		);
+
+		$names = array_column( $this->registry->get_registered_icons_by_collection( 'test-collection', 'Bird' ), 'name' );
+
+		$this->assertSame( array( 'test-collection/dove' ), $names );
+	}
+
+	/**
 	 * Should return the registered core-admin icon that replaces a Dashicon,
 	 * including for Dashicons other than the first one listed for the icon.
 	 *

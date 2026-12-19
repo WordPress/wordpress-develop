@@ -428,6 +428,7 @@ abstract class WP_Abilities_Media_UnitTestCase extends WP_UnitTestCase {
 	protected function assert_fields_schema( $schema ): void {
 		$this->assertTrue( $schema['uniqueItems'] ?? null, 'The fields should be unique.' );
 		$this->assertSame( self::FIELDS, $schema['items']['enum'] ?? null, 'The fields input should take every field path.' );
+		$this->assertSame( array( 'id', 'status', 'date', 'slug', 'title.rendered', 'media_type', 'mime_type', 'source_url' ), $schema['default'] ?? null, 'The fields input should declare the default fields.' );
 	}
 
 	/**
