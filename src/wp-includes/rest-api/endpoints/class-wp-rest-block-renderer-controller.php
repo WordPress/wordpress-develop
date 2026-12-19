@@ -30,6 +30,7 @@ class WP_REST_Block_Renderer_Controller extends WP_REST_Controller {
 	 * Registers the necessary REST API routes, one for each dynamic block.
 	 *
 	 * @since 5.0.0
+	 * @since 7.3.0 Added the `block_context` parameter.
 	 *
 	 * @see register_rest_route()
 	 */
@@ -49,8 +50,8 @@ class WP_REST_Block_Renderer_Controller extends WP_REST_Controller {
 					'callback'            => array( $this, 'get_item' ),
 					'permission_callback' => array( $this, 'get_item_permissions_check' ),
 					'args'                => array(
-						'context'    => $this->get_context_param( array( 'default' => 'view' ) ),
-						'attributes' => array(
+						'context'       => $this->get_context_param( array( 'default' => 'view' ) ),
+						'attributes'    => array(
 							'description'       => __( 'Attributes for the block.' ),
 							'type'              => 'object',
 							'default'           => array(),
@@ -87,7 +88,14 @@ class WP_REST_Block_Renderer_Controller extends WP_REST_Controller {
 								return rest_sanitize_value_from_schema( $value, $schema );
 							},
 						),
-						'post_id'    => array(
+						'block_context' => array(
+							'description'       => __( 'Block context values for the block, keyed by context name, as an object or a JSON-encoded object. Only the context the block uses is kept.' ),
+							'type'              => array( 'object', 'string' ),
+							'default'           => array(),
+							'validate_callback' => 'rest_validate_request_arg',
+							'sanitize_callback' => array( $this, 'sanitize_block_context' ),
+						),
+						'post_id'       => array(
 							'description' => __( 'ID of the post context.' ),
 							'type'        => 'integer',
 						),
@@ -99,9 +107,53 @@ class WP_REST_Block_Renderer_Controller extends WP_REST_Controller {
 	}
 
 	/**
+	 * Sanitizes the block context, keeping only the context the block uses.
+	 *
+	 * Accepts a JSON-encoded object, which keeps the types of the values. The
+	 * query string of a GET request would turn them into strings.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed>|string $value   The block context values, or a JSON-encoded object of them.
+	 * @param WP_REST_Request             $request Request.
+	 * @return array<string, mixed> The block context the block uses.
+	 */
+	public function sanitize_block_context( $value, $request ) {
+		if ( is_string( $value ) ) {
+			$value = json_decode( $value, true );
+		}
+
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $request['name'] );
+
+		if ( ! $block_type || ! is_array( $value ) ) {
+			return array();
+		}
+
+		$context = array_intersect_key( $value, array_flip( $block_type->get_uses_context() ) );
+
+		foreach ( array( 'postId', 'commentId' ) as $id_name ) {
+			if ( ! isset( $context[ $id_name ] ) ) {
+				continue;
+			}
+
+			$id = is_numeric( $context[ $id_name ] ) ? (int) $context[ $id_name ] : 0;
+
+			// The editor uses negative IDs for placeholders, which have no content to render.
+			if ( $id > 0 ) {
+				$context[ $id_name ] = $id;
+			} else {
+				unset( $context[ $id_name ] );
+			}
+		}
+
+		return $context;
+	}
+
+	/**
 	 * Checks if a given request has access to read blocks.
 	 *
 	 * @since 5.0.0
+	 * @since 7.3.0 Checks that the user can read the post and the comment of the block context.
 	 *
 	 * @global WP_Post $post Global post object.
 	 *
@@ -137,13 +189,59 @@ class WP_REST_Block_Renderer_Controller extends WP_REST_Controller {
 			}
 		}
 
+		// Render callbacks trust their block context, so check the content it refers to.
+		$block_context = $request['block_context'];
+
+		if ( isset( $block_context['postId'] ) && ! current_user_can( 'read_post', $block_context['postId'] ) ) {
+			return new WP_Error(
+				'block_cannot_read',
+				__( 'Sorry, you are not allowed to read the post of this block context.' ),
+				array(
+					'status' => rest_authorization_required_code(),
+				)
+			);
+		}
+
+		if ( isset( $block_context['commentId'] ) && ! $this->can_read_comment( $block_context['commentId'] ) ) {
+			return new WP_Error(
+				'block_cannot_read',
+				__( 'Sorry, you are not allowed to read the comment of this block context.' ),
+				array(
+					'status' => rest_authorization_required_code(),
+				)
+			);
+		}
+
 		return true;
+	}
+
+	/**
+	 * Checks if the current user can read a comment.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $comment_id Comment ID.
+	 * @return bool Whether the current user can read the comment.
+	 */
+	protected function can_read_comment( $comment_id ) {
+		$comment = get_comment( $comment_id );
+
+		if ( ! $comment ) {
+			return false;
+		}
+
+		if ( current_user_can( 'edit_comment', $comment->comment_ID ) ) {
+			return true;
+		}
+
+		return '1' === $comment->comment_approved && current_user_can( 'read_post', $comment->comment_post_ID );
 	}
 
 	/**
 	 * Returns block output from block's registered render_callback.
 	 *
 	 * @since 5.0.0
+	 * @since 7.3.0 Renders the block with the `block_context` of the request.
 	 *
 	 * @global WP_Post $post Global post object.
 	 *
@@ -186,10 +284,30 @@ class WP_REST_Block_Renderer_Controller extends WP_REST_Controller {
 			'innerContent' => array(),
 		);
 
+		$block_context = $request['block_context'];
+
+		/*
+		 * Only the requested block gets the context, not its inner blocks, which
+		 * inherit the context it provides.
+		 */
+		$add_block_context = static function ( $context, $parsed_block, $parent_block ) use ( $block_context, $block ) {
+			if ( null !== $parent_block || $block['blockName'] !== $parsed_block['blockName'] ) {
+				return $context;
+			}
+
+			return array_merge( $context, $block_context );
+		};
+
+		if ( ! empty( $block_context ) ) {
+			add_filter( 'render_block_context', $add_block_context, 10, 3 );
+		}
+
 		// Render using render_block to ensure all relevant filters are used.
 		$data = array(
 			'rendered' => render_block( $block ),
 		);
+
+		remove_filter( 'render_block_context', $add_block_context );
 
 		return rest_ensure_response( $data );
 	}
