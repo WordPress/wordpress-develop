@@ -483,8 +483,20 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			return $comment;
 		}
 
-		// Re-map edit context capabilities when requesting `note` or `reaction` type.
-		$edit_cap = in_array( $comment->comment_type, array( 'note', 'reaction' ), true ) ? array( 'edit_comment', $comment->comment_ID ) : array( 'moderate_comments' );
+		/*
+		 * Re-map edit context capabilities when requesting `note` or `reaction` type.
+		 * Notes can be viewed by anyone who can edit the associated post, which is
+		 * separate from the edit_comment capability that limits who can modify them.
+		 * A note whose post does not exist falls back to edit_comment, which
+		 * map_meta_cap() maps to edit_posts for orphaned comments.
+		 */
+		if ( $this->is_note_with_post( $comment ) ) {
+			$edit_cap = array( 'edit_post', $comment->comment_post_ID );
+		} elseif ( in_array( $comment->comment_type, array( 'note', 'reaction' ), true ) ) {
+			$edit_cap = array( 'edit_comment', $comment->comment_ID );
+		} else {
+			$edit_cap = array( 'moderate_comments' );
+		}
 		if ( ! empty( $request['context'] ) && 'edit' === $request['context'] && ! current_user_can( ...$edit_cap ) ) {
 			return new WP_Error(
 				'rest_forbidden_context',
@@ -1171,7 +1183,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			);
 		}
 
-		if ( ! $this->check_edit_permission( $comment ) ) {
+		if ( ! $this->check_edit_permission( $comment ) && ! $this->check_note_status_permission( $comment, $request ) ) {
 			return new WP_Error(
 				'rest_cannot_edit',
 				__( 'Sorry, you are not allowed to edit this comment.' ),
@@ -2504,6 +2516,17 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			}
 		}
 
+		/*
+		 * Notes can be read by any user who can edit the associated post.
+		 * This is separate from the edit_comment capability, which controls
+		 * whether a user can modify or delete the note. A note whose post does
+		 * not exist goes through the checks below, like any other comment
+		 * without a post.
+		 */
+		if ( $this->is_note_with_post( $comment ) ) {
+			return current_user_can( 'edit_post', $comment->comment_post_ID );
+		}
+
 		if ( 0 === get_current_user_id() ) {
 			return false;
 		}
@@ -2545,6 +2568,58 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		}
 
 		return current_user_can( 'edit_comment', $comment->comment_ID );
+	}
+
+	/**
+	 * Checks whether a comment is a note attached to an existing post.
+	 *
+	 * Access to such a note follows edit access to its post. A note without
+	 * an existing post is handled like any other comment without a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Comment $comment Comment object.
+	 * @return bool Whether the comment is a note on an existing post.
+	 */
+	private function is_note_with_post( WP_Comment $comment ): bool {
+		return 'note' === $comment->comment_type
+			&& ! empty( $comment->comment_post_ID )
+			&& get_post( $comment->comment_post_ID ) instanceof WP_Post;
+	}
+
+	/**
+	 * Checks if the current user can resolve or reopen a note thread.
+	 *
+	 * Resolving or reopening a thread only changes the status of its root note,
+	 * which leaves what the note's author wrote intact. Anyone who can edit the
+	 * note's post may do so, even if they cannot edit the note itself.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Comment      $comment Comment object.
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return bool Whether the request only resolves or reopens a thread the user can access.
+	 */
+	private function check_note_status_permission( WP_Comment $comment, WP_REST_Request $request ): bool {
+		if (
+			'note' !== strtolower( $comment->comment_type ) ||
+			0 !== (int) $comment->comment_parent ||
+			empty( $comment->comment_post_ID ) ||
+			! isset( $request['status'] ) ||
+			! in_array( $request['status'], array( 'approved', 'approve', '1', 'hold', '0' ), true )
+		) {
+			return false;
+		}
+
+		// Any other change, including meta and additional fields, needs full edit access.
+		$schema = $this->get_item_schema();
+		foreach ( array_keys( $schema['properties'] ) as $property ) {
+			if ( 'id' !== $property && 'status' !== $property && isset( $request[ $property ] ) ) {
+				return false;
+			}
+		}
+
+		return current_user_can( 'edit_post', $comment->comment_post_ID );
 	}
 
 	/**
