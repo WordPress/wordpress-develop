@@ -910,4 +910,77 @@ wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/test/v0/test-62797":
 HTML;
 		$this->assertEqualHTML( $expected, $output );
 	}
+
+	/**
+	 * Tests that the iframed editor assets are resolved without warnings when
+	 * the $wp_styles and/or $wp_scripts globals have not been initialized yet,
+	 * as happens in REST API, WP-CLI and cron contexts.
+	 *
+	 * @ticket 66921
+	 *
+	 * @covers ::get_block_editor_settings
+	 * @covers ::_wp_get_iframed_editor_assets
+	 *
+	 * @dataProvider data_uninitialized_dependency_globals
+	 *
+	 * @param string[] $globals_to_unset Names of the globals to set to null.
+	 */
+	public function test_get_block_editor_settings_resolves_assets_when_dependency_globals_are_uninitialized( array $globals_to_unset ) {
+		$context = new WP_Block_Editor_Context( array( 'name' => 'core/edit-post' ) );
+
+		// Baseline with both globals initialized (done in set_up()).
+		$expected = get_block_editor_settings( array(), $context )['__unstableResolvedAssets'];
+		$this->assertNotEmpty( $expected['scripts'], 'Baseline resolved scripts should not be empty.' );
+		$this->assertNotEmpty( $expected['styles'], 'Baseline resolved styles should not be empty.' );
+
+		foreach ( $globals_to_unset as $global_name ) {
+			$GLOBALS[ $global_name ] = null;
+		}
+
+		$errors = array();
+		set_error_handler(
+			static function ( $errno, $errstr, $errfile, $errline ) use ( &$errors ) {
+				$errors[] = "$errstr in $errfile:$errline";
+				return true;
+			}
+		);
+		try {
+			$actual = get_block_editor_settings( array(), $context )['__unstableResolvedAssets'];
+		} finally {
+			restore_error_handler();
+		}
+
+		$this->assertSame( array(), $errors, 'No PHP warnings or notices should be triggered.' );
+		$this->assertNotEmpty( $actual['scripts'], 'Resolved scripts should not be empty.' );
+		$this->assertNotEmpty( $actual['styles'], 'Resolved styles should not be empty.' );
+		$this->assertSame( $expected['scripts'], $actual['scripts'], 'Resolved scripts should match those resolved with initialized globals.' );
+		$this->assertSame( $expected['styles'], $actual['styles'], 'Resolved styles should match those resolved with initialized globals.' );
+
+		// The globals must be left either uninitialized or as a usable instance with registered handles.
+		foreach ( array(
+			'wp_styles'  => 'WP_Styles',
+			'wp_scripts' => 'WP_Scripts',
+		) as $global_name => $class_name ) {
+			$value = $GLOBALS[ $global_name ];
+			if ( null !== $value ) {
+				$this->assertInstanceOf( $class_name, $value, "\${$global_name} should be null or a {$class_name} instance." );
+				$this->assertNotEmpty( $value->registered, "\${$global_name}->registered should not be empty." );
+			}
+		}
+		$this->assertArrayHasKey( 'wp-polyfill', wp_scripts()->registered, 'wp_scripts() should be usable after the call.' );
+		$this->assertArrayHasKey( 'wp-edit-blocks', wp_styles()->registered, 'wp_styles() should be usable after the call.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string[] }>
+	 */
+	public static function data_uninitialized_dependency_globals() {
+		return array(
+			'wp_styles is null'             => array( array( 'wp_styles' ) ),
+			'wp_scripts is null'            => array( array( 'wp_scripts' ) ),
+			'wp_styles and wp_scripts null' => array( array( 'wp_styles', 'wp_scripts' ) ),
+		);
+	}
 }
