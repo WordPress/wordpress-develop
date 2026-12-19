@@ -437,6 +437,7 @@ function is_taxonomy_hierarchical( $taxonomy ) {
  * @since 5.5.0 Introduced `default_term` argument.
  * @since 5.9.0 Introduced `rest_namespace` argument.
  * @since 7.3.0 The `show_in_abilities` argument was added.
+ * @since 7.3.0 The `allowed_abilities` argument was added.
  *
  * @global WP_Taxonomy[] $wp_taxonomies Registered taxonomies.
  *
@@ -475,6 +476,12 @@ function is_taxonomy_hierarchical( $taxonomy ) {
  *                                                and `core/term-create`, `core/term-update`, and
  *                                                `core/term-delete` can write its terms, subject to the
  *                                                current user's capabilities. Default false.
+ *     @type string[]|null $allowed_abilities     The names of the abilities that can work on the terms of this
+ *                                                taxonomy when `$show_in_abilities` is true. Use it to keep the
+ *                                                taxonomy out of the abilities that should not work on it.
+ *                                                Default null, which lets every ability use it. It does not
+ *                                                apply to the terms assigned to a post, where the `assign_terms`
+ *                                                capability decides who can change them.
  *     @type string        $rest_base             To change the base url of REST API route. Default is $taxonomy.
  *     @type string        $rest_namespace        To change the namespace URL of REST API route. Default is wp/v2.
  *     @type string        $rest_controller_class REST API Controller class name. Default is 'WP_REST_Terms_Controller'.

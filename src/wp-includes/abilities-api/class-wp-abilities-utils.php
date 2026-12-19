@@ -188,6 +188,70 @@ final class WP_Abilities_Utils {
 	}
 
 	/**
+	 * Normalizes the `allowed_abilities` argument of a post type or taxonomy.
+	 *
+	 * Null means no limit. An array keeps its unique strings. Any other value is reported as
+	 * incorrect usage and lets no ability use the object, so a mistake never exposes it to
+	 * every ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed  $allowed_abilities The `allowed_abilities` argument.
+	 * @param string $function_name     The function to report incorrect usage for, such as `register_post_type`.
+	 * @return list<string>|null The normalized list of ability names, or null for no limit.
+	 */
+	public static function normalize_allowed_abilities( $allowed_abilities, string $function_name ): ?array {
+		if ( null === $allowed_abilities ) {
+			return null;
+		}
+
+		if ( ! is_array( $allowed_abilities ) ) {
+			_doing_it_wrong(
+				$function_name,
+				sprintf(
+					/* translators: %s: allowed_abilities */
+					__( 'The %s argument must be an array of ability names. No ability can use the object.' ),
+					'<code>allowed_abilities</code>'
+				),
+				'7.3.0'
+			);
+
+			return array();
+		}
+
+		return array_values( array_unique( array_filter( $allowed_abilities, 'is_string' ) ) );
+	}
+
+	/**
+	 * Determines whether a post type or taxonomy is exposed to abilities, or to a given ability.
+	 *
+	 * `$show_in_abilities` must be exactly true. With an ability name, `$allowed_abilities` must
+	 * also be null or a list that includes the name. Both values are public properties that can
+	 * change after registration, so any other value does not expose the object.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see wp_is_post_type_exposed_to_abilities()
+	 * @see wp_is_taxonomy_exposed_to_abilities()
+	 *
+	 * @param mixed       $show_in_abilities The `show_in_abilities` value.
+	 * @param mixed       $allowed_abilities The `allowed_abilities` value.
+	 * @param string|null $ability_name      The ability name, or null to check `$show_in_abilities` only.
+	 * @return bool Whether the values expose the object.
+	 */
+	public static function is_exposed_to_abilities( $show_in_abilities, $allowed_abilities, ?string $ability_name ): bool {
+		if ( true !== $show_in_abilities ) {
+			return false;
+		}
+
+		if ( null === $ability_name || null === $allowed_abilities ) {
+			return true;
+		}
+
+		return is_array( $allowed_abilities ) && in_array( $ability_name, $allowed_abilities, true );
+	}
+
+	/**
 	 * Formats a date as an ISO 8601 string that the `date-time` format accepts.
 	 *
 	 * @since 7.3.0

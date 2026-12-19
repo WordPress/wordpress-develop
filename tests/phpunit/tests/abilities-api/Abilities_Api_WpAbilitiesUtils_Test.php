@@ -215,4 +215,48 @@ class Abilities_Api_WpAbilitiesUtils_Test extends WP_UnitTestCase {
 			'no date'                     => array( 'America/New_York', false, null, null ),
 		);
 	}
+
+	/**
+	 * The `show_in_abilities` and `allowed_abilities` values expose a post type or taxonomy only
+	 * as the shared rule says.
+	 *
+	 * @ticket 66844
+	 *
+	 * @dataProvider data_is_exposed_to_abilities
+	 *
+	 * @param mixed       $show_in_abilities The `show_in_abilities` value.
+	 * @param mixed       $allowed_abilities The `allowed_abilities` value.
+	 * @param string|null $ability_name      The ability name, or null to check the gate only.
+	 * @param bool        $expected          Whether the values should expose the object.
+	 */
+	public function test_is_exposed_to_abilities( $show_in_abilities, $allowed_abilities, ?string $ability_name, bool $expected ): void {
+		$this->assertSame( $expected, WP_Abilities_Utils::is_exposed_to_abilities( $show_in_abilities, $allowed_abilities, $ability_name ) );
+	}
+
+	/**
+	 * Data provider for the shared rule.
+	 *
+	 * @return array<string, array{mixed, mixed, string|null, bool}>
+	 */
+	public static function data_is_exposed_to_abilities(): array {
+		return array(
+			'gate only, shown'             => array( true, null, null, true ),
+			'gate only, hidden'            => array( false, null, null, false ),
+			'gate only, truthy non-bool'   => array( 1, null, null, false ),
+			'gate only, array'             => array( array( 'readonly' => true ), null, null, false ),
+			'gate only, empty list'        => array( true, array(), null, true ),
+			'no list'                      => array( true, null, 'acme/query', true ),
+			'listed'                       => array( true, array( 'acme/query' ), 'acme/query', true ),
+			'not listed'                   => array( true, array( 'acme/query' ), 'acme/update', false ),
+			'empty list'                   => array( true, array(), 'acme/query', false ),
+			'listed, hidden'               => array( false, array( 'acme/query' ), 'acme/query', false ),
+			'prefix'                       => array( true, array( 'acme/query' ), 'acme', false ),
+			'longer name'                  => array( true, array( 'acme/query' ), 'acme/query-extra', false ),
+			'wildcard as the name'         => array( true, array( 'acme/query' ), '*', false ),
+			'other case'                   => array( true, array( 'acme/query' ), 'Acme/Query', false ),
+			'wildcard in the list'         => array( true, array( '*' ), 'acme/query', false ),
+			'list that is a string'        => array( true, 'acme/query', 'acme/query', false ),
+			'list with a non-string entry' => array( true, array( 1 ), '1', false ),
+		);
+	}
 }

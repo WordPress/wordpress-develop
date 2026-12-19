@@ -262,6 +262,29 @@ final class WP_Taxonomy {
 	public $show_in_abilities;
 
 	/**
+	 * The names of the abilities that can work on the terms of this taxonomy.
+	 *
+	 * Use it to keep a taxonomy out of the abilities that should not work on it. For example,
+	 * listing only `core/terms-query` lets the core abilities read its terms but not change
+	 * them.
+	 *
+	 * Only applies when `$show_in_abilities` is true. Default null, which lets every ability
+	 * use the taxonomy. An empty array lets no ability use it. Ability names are matched
+	 * exactly.
+	 *
+	 * It does not apply to the terms assigned to a post. They are part of the post, so
+	 * `$show_in_abilities` is enough, like `$show_in_rest` in the REST API, and the
+	 * `assign_terms` capability decides who can change them.
+	 *
+	 * @see wp_get_taxonomies_for_ability()
+	 * @see wp_is_taxonomy_exposed_to_abilities()
+	 *
+	 * @since 7.3.0
+	 * @var string[]|null $allowed_abilities
+	 */
+	public $allowed_abilities;
+
+	/**
 	 * The base path for this taxonomy's REST API endpoints.
 	 *
 	 * @since 4.7.4
@@ -417,6 +440,7 @@ final class WP_Taxonomy {
 			'update_count_callback' => '',
 			'show_in_rest'          => false,
 			'show_in_abilities'     => false,
+			'allowed_abilities'     => null,
 			'rest_base'             => false,
 			'rest_namespace'        => false,
 			'rest_controller_class' => false,
@@ -481,6 +505,7 @@ final class WP_Taxonomy {
 
 		// Only `true` exposes the taxonomy, so other values, such as arrays, can be given a meaning later.
 		$args['show_in_abilities'] = true === $args['show_in_abilities'];
+		$args['allowed_abilities'] = WP_Abilities_Utils::normalize_allowed_abilities( $args['allowed_abilities'], 'register_taxonomy' );
 
 		$default_caps = array(
 			'manage_terms' => 'manage_categories',

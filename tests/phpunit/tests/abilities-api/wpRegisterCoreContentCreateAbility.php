@@ -989,6 +989,33 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
+	 * A post type that only the write abilities can use is written, but only the ID of the
+	 * created post is returned, since reading goes through `core/content-query`.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_create_only_type_returns_only_the_id(): void {
+		register_post_type(
+			'cw_inbox',
+			array(
+				'public'            => true,
+				'show_in_abilities' => true,
+				'allowed_abilities' => array( 'core/content-create' ),
+				'supports'          => array( 'title' ),
+			)
+		);
+
+		$this->login_as( 'administrator' );
+
+		$result = $this->run_ability( $this->build_write_input( null, array( 'title' => 'Message' ), null, 'cw_inbox' ) );
+		$post   = $this->assert_data_written( $result );
+
+		$this->assertSame( array( 'id' => $post->ID ), $result, 'Only the ID should be returned.' );
+		$this->assertSame( 'cw_inbox', $post->post_type, 'The post should have the create only type.' );
+		$this->assertNotContains( 'cw_inbox', wp_get_post_types_for_ability( 'core/content-query' ), 'Precondition: the query should not be able to use the type.' );
+	}
+
+	/**
 	 * Registers an exposed post type whose create capability differs from its edit capability.
 	 */
 	private function register_type_with_its_own_create_capability(): void {

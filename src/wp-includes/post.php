@@ -124,6 +124,7 @@ function create_initial_post_types() {
 			'supports'              => array( 'title', 'author', 'comments' ),
 			'show_in_rest'          => true,
 			'show_in_abilities'     => true,
+			'allowed_abilities'     => array( 'core/media-query' ),
 			'rest_base'             => 'media',
 			'rest_controller_class' => 'WP_REST_Attachments_Controller',
 		)
@@ -1711,6 +1712,7 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  * @since 7.2.0 The `show_in_abilities` argument was added.
  * @since 7.3.0 Posts of post types exposed with the `show_in_abilities` argument can be created,
  *              updated, and deleted through the Abilities API.
+ * @since 7.3.0 The `allowed_abilities` argument was added.
  *
  * @global array $wp_post_types List of post types.
  *
@@ -1763,6 +1765,12 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  *                                                         core content abilities can query, create, update, and delete its
  *                                                         posts (the media abilities can query attachments), subject to the
  *                                                         current user's capabilities. Default false.
+ *     @type string[]|null $allowed_abilities              The names of the abilities that can work on the posts of this type
+ *                                                         when `$show_in_abilities` is true. Use it to keep the post type
+ *                                                         out of the abilities that should not work on it, for example when
+ *                                                         it has its own abilities. Default null, which lets every ability
+ *                                                         use it. It does not apply where a post is only referenced, such as
+ *                                                         the parent of an attachment.
  *     @type string       $rest_base                       To change the base URL of REST API route. Default is $post_type.
  *     @type string       $rest_namespace                  To change the namespace URL of REST API route. Default is wp/v2.
  *     @type string       $rest_controller_class           REST API controller class name. Default is 'WP_REST_Posts_Controller'.
