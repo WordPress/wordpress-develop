@@ -2214,4 +2214,79 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 		$expected['posts_per_page'] = '12';
 		$this->assertSameSetsWithIndex( $expected, $this->snapshot(), 'Both settings should still be written.' );
 	}
+
+	/**
+	 * Resetting a setting with a translated default stores the site locale's default
+	 * even when the request uses a different user locale.
+	 *
+	 * @ticket 67130
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_reset_uses_site_locale_default_when_request_locale_differs(): void {
+		$this->become_admin();
+
+		$determine_locale_filter = static fn (): string => 'fr_FR';
+		$gettext_filter          = static function ( string $translation, string $text ): string {
+			if ( 'fr_FR' !== determine_locale() ) {
+				return $translation;
+			}
+			if ( 'F j, Y' === $text ) {
+				return 'j F Y';
+			}
+			if ( 'g:i a' === $text ) {
+				return 'H:i';
+			}
+			return $translation;
+		};
+		$gettext_context_filter  = static function ( string $translation, string $text, string $context ): string {
+			if ( 'fr_FR' === determine_locale() && 'start of week' === $context && '1' === $text ) {
+				return '0';
+			}
+			return $translation;
+		};
+
+		add_filter( 'determine_locale', $determine_locale_filter );
+		add_filter( 'gettext', $gettext_filter, 10, 2 );
+		add_filter( 'gettext_with_context', $gettext_context_filter, 10, 3 );
+
+		try {
+			register_initial_settings();
+			$this->register_ability();
+
+			$this->update(
+				array(
+					'date_format'   => 'Y-m-d',
+					'time_format'   => 'H:i:s',
+					'start_of_week' => 3,
+				)
+			);
+
+			$result = $this->update(
+				array(
+					'date_format'   => null,
+					'time_format'   => null,
+					'start_of_week' => null,
+				)
+			);
+
+			$this->assertSame(
+				array(
+					'date_format'   => 'F j, Y',
+					'time_format'   => 'g:i a',
+					'start_of_week' => 1,
+				),
+				$result,
+				'Resetting localized settings should store and return the site locale defaults.'
+			);
+			$this->assertSame( 'F j, Y', get_option( 'date_format' ) );
+			$this->assertSame( 'g:i a', get_option( 'time_format' ) );
+			$this->assertSame( '1', get_option( 'start_of_week' ) );
+			$this->assertSame( 'fr_FR', determine_locale(), 'The request locale should be restored after the reset.' );
+		} finally {
+			remove_filter( 'determine_locale', $determine_locale_filter );
+			remove_filter( 'gettext', $gettext_filter );
+			remove_filter( 'gettext_with_context', $gettext_context_filter );
+		}
+	}
 }

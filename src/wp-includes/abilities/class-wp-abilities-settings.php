@@ -59,6 +59,14 @@ final class WP_Abilities_Settings {
 	private const READ_ONLY_OPTIONS = array( 'siteurl', 'home', 'admin_email' );
 
 	/**
+	 * Options whose registered defaults are translated and must be resolved in the site locale.
+	 *
+	 * @since 7.3.0
+	 * @var string[]
+	 */
+	private const LOCALIZED_DEFAULT_OPTIONS = array( 'date_format', 'time_format', 'start_of_week' );
+
+	/**
 	 * Settings exposed through the Abilities API, computed once at registration.
 	 *
 	 * @since 7.2.0
@@ -276,6 +284,9 @@ final class WP_Abilities_Settings {
 		$invalid_stored = array();
 		foreach ( $named as $exposed_name => $setting ) {
 			$value = $data[ $exposed_name ] ?? $setting['default'];
+			if ( null === $data[ $exposed_name ] && in_array( strtolower( $setting['option'] ), self::LOCALIZED_DEFAULT_OPTIONS, true ) ) {
+				$value = $this->get_site_locale_default( $setting['option'], $value );
+			}
 
 			/*
 			 * English is stored as an empty string. `en_US` is what the language reads as when
@@ -345,6 +356,44 @@ final class WP_Abilities_Settings {
 		}
 
 		return $this->get_setting_values( $named );
+	}
+
+	/**
+	 * Resolves the default of a localized core setting in the site locale.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $option   The option name.
+	 * @param mixed  $fallback The default captured at registration.
+	 * @return mixed The default in the site locale, or `$fallback` when the request already uses it.
+	 */
+	private function get_site_locale_default( string $option, $fallback ) {
+		if ( determine_locale() === get_locale() ) {
+			return $fallback;
+		}
+
+		$switched_locale = switch_to_locale( get_locale() );
+		if ( ! $switched_locale ) {
+			return $fallback;
+		}
+
+		try {
+			switch ( strtolower( $option ) ) {
+				case 'date_format':
+					/* translators: Default date format, see https://www.php.net/manual/datetime.format.php */
+					return __( 'F j, Y' );
+				case 'time_format':
+					/* translators: Default time format, see https://www.php.net/manual/datetime.format.php */
+					return __( 'g:i a' );
+				case 'start_of_week':
+					/* translators: Default start of the week. 0 = Sunday, 1 = Monday. */
+					return (int) _x( '1', 'start of week' );
+			}
+		} finally {
+			restore_previous_locale();
+		}
+
+		return $fallback;
 	}
 
 	/**
