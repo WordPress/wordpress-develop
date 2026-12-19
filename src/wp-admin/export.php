@@ -69,7 +69,7 @@ if ( isset( $_GET['download'] ) ) {
 	} elseif ( 'posts' === $_GET['content'] ) {
 		$args['content'] = 'post';
 
-		if ( $_GET['cat'] ) {
+		if ( ! empty( $_GET['cat'] ) ) {
 			$args['category'] = (int) $_GET['cat'];
 		}
 
@@ -194,7 +194,18 @@ function export_date_options( $post_type = 'post' ) {
 <ul id="post-filters" class="export-filters">
 	<li>
 		<label><span class="label-responsive"><?php _e( 'Categories:' ); ?></span>
-		<?php wp_dropdown_categories( array( 'show_option_all' => __( 'All' ) ) ); ?>
+		<?php
+		/*
+		 * Use the "none" option for "All": unlike 'show_option_all', it is
+		 * also output when no categories have posts, so the select is never empty.
+		 */
+		wp_dropdown_categories(
+			array(
+				'show_option_none'  => __( 'All' ),
+				'option_none_value' => '0',
+			)
+		);
+		?>
 		</label>
 	</li>
 	<li>
