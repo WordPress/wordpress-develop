@@ -301,8 +301,7 @@ final class WP_Post_Type {
 	 * array( 'story', 'stories' ). Default 'post'.
 	 *
 	 * @since 4.6.0
-	 * @var string|string[] $capability_type
-	 * @phpstan-var string|array{ 0: string, 1: string } $capability_type
+	 * @var string $capability_type
 	 */
 	public $capability_type = 'post';
 
