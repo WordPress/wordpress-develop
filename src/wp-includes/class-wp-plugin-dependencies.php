@@ -660,6 +660,7 @@ class WP_Plugin_Dependencies {
 
 		$plugins                   = self::get_plugins();
 		self::$dependency_api_data = (array) get_site_transient( 'wp_plugin_dependencies_plugin_data' );
+		$slugs_to_fetch            = array();
 		foreach ( self::$dependency_slugs as $slug ) {
 			// Set transient for individual data, remove from self::$dependency_api_data if transient expired.
 			if ( ! get_site_transient( "wp_plugin_dependencies_plugin_timeout_{$slug}" ) ) {
@@ -685,29 +686,58 @@ class WP_Plugin_Dependencies {
 				}
 			}
 
+			$slugs_to_fetch[] = $slug;
+		}
+
+		$slugs_to_fetch = array_values( array_unique( $slugs_to_fetch ) );
+
+		if ( ! empty( $slugs_to_fetch ) ) {
 			if ( ! function_exists( 'plugins_api' ) ) {
 				require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
 			}
 
-			$information = plugins_api(
-				'plugin_information',
-				array(
-					'slug'   => $slug,
-					'fields' => array(
-						'short_description' => true,
-						'icons'             => true,
-					),
-				)
+			$fields = array(
+				'short_description' => true,
+				'icons'             => true,
 			);
 
-			if ( is_wp_error( $information ) ) {
-				continue;
-			}
+			if ( 1 === count( $slugs_to_fetch ) ) {
+				$slug        = $slugs_to_fetch[0];
+				$information = plugins_api(
+					'plugin_information',
+					array(
+						'slug'   => $slug,
+						'fields' => $fields,
+					)
+				);
 
-			self::$dependency_api_data[ $slug ] = (array) $information;
-			// plugins_api() returns 'name' not 'Name'.
-			self::$dependency_api_data[ $slug ]['Name'] = self::$dependency_api_data[ $slug ]['name'];
-			set_site_transient( 'wp_plugin_dependencies_plugin_data', self::$dependency_api_data, 0 );
+				if ( ! is_wp_error( $information ) ) {
+					self::$dependency_api_data[ $slug ] = (array) $information;
+					// plugins_api() returns 'name' not 'Name'.
+					self::$dependency_api_data[ $slug ]['Name'] = self::$dependency_api_data[ $slug ]['name'];
+				}
+			} else {
+				$response = plugins_api(
+					'plugin_information',
+					array(
+						'slugs'  => $slugs_to_fetch,
+						'fields' => $fields,
+					)
+				);
+
+				if ( ! is_wp_error( $response ) && is_object( $response ) ) {
+					foreach ( $slugs_to_fetch as $slug ) {
+						$information = $response->{$slug} ?? null;
+						if ( ! is_array( $information ) || isset( $information['error'] ) ) {
+							continue;
+						}
+
+						self::$dependency_api_data[ $slug ] = $information;
+						// plugins_api() returns 'name' not 'Name'.
+						self::$dependency_api_data[ $slug ]['Name'] = $information['name'];
+					}
+				}
+			}
 		}
 
 		// Remove from self::$dependency_api_data if slug no longer a dependency.
