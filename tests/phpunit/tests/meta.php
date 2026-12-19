@@ -563,6 +563,21 @@ class Tests_Meta extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * @ticket 60355
+	 *
+	 * @requires PHP 8.1
+	 */
+	public function test_update_metadata_should_save_an_object_with_a_readonly_property() {
+		require_once DIR_TESTDATA . '/formatting/class-readonly-property-object.php';
+
+		$value = new WP_Tests_Readonly_Property_Object( 'a', 'x' );
+
+		$this->assertIsInt( update_metadata( 'user', self::$author->ID, 'readonly_object', $value ), 'The meta should be saved.' );
+		// Keep assertEquals() because the objects are intentionally compared by value.
+		$this->assertEquals( $value, get_metadata( 'user', self::$author->ID, 'readonly_object', true ), 'The saved meta should match.' );
+	}
+
 	/** Helpers */
 
 	public function updated_meta( $meta_id ) {
