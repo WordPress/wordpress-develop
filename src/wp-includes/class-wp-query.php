@@ -3292,7 +3292,7 @@ class WP_Query {
 
 				if ( $cached_results ) {
 					$cache_found = true;
-					$post_ids = array_map( 'intval', $cached_results['posts'] );
+					$post_ids    = array_map( 'intval', $cached_results['posts'] );
 
 					$this->post_count    = count( $post_ids );
 					$this->found_posts   = $cached_results['found_posts'];
