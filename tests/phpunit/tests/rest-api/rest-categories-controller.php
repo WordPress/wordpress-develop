@@ -194,6 +194,98 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 		$this->assertCount( $total_categories, $data );
 	}
 
+	/**
+	 * @ticket 66903
+	 */
+	public function test_get_items_hide_empty_counts_empty_parent_with_used_child() {
+		$post_id = self::factory()->post->create();
+		$parent  = self::factory()->category->create( array( 'name' => 'Empty Parent' ) );
+		$child   = self::factory()->category->create(
+			array(
+				'name'   => 'Used Child',
+				'parent' => $parent,
+			)
+		);
+		$other   = self::factory()->category->create( array( 'name' => 'Used Other' ) );
+
+		wp_set_object_terms( $post_id, array( $child, $other ), 'category' );
+
+		$expected_ids = array( $parent, $child, $other );
+		sort( $expected_ids );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'hide_empty', true );
+		$request->set_param( 'per_page', self::$per_page );
+		$response   = rest_get_server()->dispatch( $request );
+		$listed_ids = wp_list_pluck( $response->get_data(), 'id' );
+		sort( $listed_ids );
+
+		$this->assertSame( $expected_ids, $listed_ids, 'The empty parent of a used child should be listed.' );
+		$this->assertSame( count( $expected_ids ), $response->get_headers()['X-WP-Total'], 'X-WP-Total should count every listed term.' );
+
+		$request->set_param( 'per_page', 1 );
+		$seen_ids = array();
+		$page     = 1;
+		do {
+			$request->set_param( 'page', $page );
+			$response    = rest_get_server()->dispatch( $request );
+			$headers     = $response->get_headers();
+			$seen_ids    = array_merge( $seen_ids, wp_list_pluck( $response->get_data(), 'id' ) );
+			$total_pages = $headers['X-WP-TotalPages'];
+			++$page;
+		} while ( $page <= $total_pages );
+		sort( $seen_ids );
+
+		$this->assertSame( $expected_ids, $seen_ids, 'Walking every page should return every listed term.' );
+		$this->assertSame( count( $seen_ids ), $headers['X-WP-Total'], 'X-WP-Total should match the terms seen across pages.' );
+		$this->assertSame( count( $seen_ids ), $total_pages, 'X-WP-TotalPages should cover every listed term.' );
+
+		$head_request = new WP_REST_Request( 'HEAD', '/wp/v2/categories' );
+		$head_request->set_param( 'hide_empty', true );
+		$head_request->set_param( 'per_page', 1 );
+		$head_headers = rest_get_server()->dispatch( $head_request )->get_headers();
+
+		$this->assertSame( count( $expected_ids ), $head_headers['X-WP-Total'], 'A HEAD request should report the same total.' );
+	}
+
+	/**
+	 * @ticket 66903
+	 */
+	public function test_get_items_hide_empty_with_post_arg_counts_post_terms() {
+		$post_id = self::factory()->post->create();
+		$parent  = self::factory()->category->create( array( 'name' => 'Empty Parent' ) );
+		$child   = self::factory()->category->create(
+			array(
+				'name'   => 'Used Child',
+				'parent' => $parent,
+			)
+		);
+		$other   = self::factory()->category->create( array( 'name' => 'Used Other' ) );
+
+		wp_set_object_terms( $post_id, array( $child, $other ), 'category' );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'post', $post_id );
+		$request->set_param( 'hide_empty', true );
+		$request->set_param( 'per_page', 1 );
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+		$seen_ids = wp_list_pluck( $response->get_data(), 'id' );
+
+		$this->assertSame( 2, $headers['X-WP-Total'], 'X-WP-Total should count the terms of the post.' );
+		$this->assertSame( 2, $headers['X-WP-TotalPages'], 'X-WP-TotalPages should cover the terms of the post.' );
+
+		$request->set_param( 'page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+		$seen_ids = array_merge( $seen_ids, wp_list_pluck( $response->get_data(), 'id' ) );
+		sort( $seen_ids );
+
+		$expected_ids = array( $child, $other );
+		sort( $expected_ids );
+
+		$this->assertSame( $expected_ids, $seen_ids, 'Walking both pages should return the terms of the post.' );
+	}
+
 	public function test_get_items_parent_zero_arg() {
 		$parent1 = self::factory()->category->create( array( 'name' => 'Homer' ) );
 		$parent2 = self::factory()->category->create( array( 'name' => 'Marge' ) );
