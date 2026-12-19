@@ -1156,6 +1156,7 @@ function get_comment_pages_count( $comments = null, $per_page = null, $threaded 
  * Calculates what page number a comment will appear on for comment paging.
  *
  * @since 2.7.0
+ * @since 7.3.0 Comment types excluded by default are no longer counted when 'type' is 'all'.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -1165,7 +1166,8 @@ function get_comment_pages_count( $comments = null, $per_page = null, $threaded 
  *
  *     @type string     $type      Limit paginated comments to those matching a given type.
  *                                 Accepts 'comment', 'trackback', 'pingback', 'pings'
- *                                 (trackbacks and pingbacks), or 'all'. Default 'all'.
+ *                                 (trackbacks and pingbacks), or 'all'. 'all' leaves out the
+ *                                 comment types excluded by default. Default 'all'.
  *     @type int        $per_page  Per-page count to use when calculating pagination.
  *                                 Defaults to the value of the 'comments_per_page' option.
  *     @type int|string $max_depth If greater than 1, comment page will be determined
@@ -1243,6 +1245,11 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 			),
 		);
 
+		// 'all' disables the default exclusions, but comments_template() never renders those types.
+		if ( in_array( 'all', (array) $args['type'], true ) ) {
+			$comment_args['type__not_in'] = wp_get_default_excluded_comment_types();
+		}
+
 		if ( is_user_logged_in() ) {
 			$comment_args['include_unapproved'] = array( get_current_user_id() );
 		} else {
@@ -1257,24 +1264,27 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 * Filters the arguments used to query comments in get_page_of_comment().
 		 *
 		 * @since 5.5.0
+		 * @since 7.3.0 Added the `$type__not_in` argument.
 		 *
 		 * @see WP_Comment_Query::__construct()
 		 *
 		 * @param array $comment_args {
 		 *     Array of WP_Comment_Query arguments.
 		 *
-		 *     @type string $type               Limit paginated comments to those matching a given type.
-		 *                                      Accepts 'comment', 'trackback', 'pingback', 'pings'
-		 *                                      (trackbacks and pingbacks), or 'all'. Default 'all'.
-		 *     @type int    $post_id            ID of the post.
-		 *     @type string $fields             Comment fields to return.
-		 *     @type bool   $count              Whether to return a comment count (true) or array
-		 *                                      of comment objects (false).
-		 *     @type string $status             Comment status.
-		 *     @type int    $parent             Parent ID of comment to retrieve children of.
-		 *     @type array  $date_query         Date query clauses to limit comments by. See WP_Date_Query.
-		 *     @type array  $include_unapproved Array of IDs or email addresses whose unapproved comments
-		 *                                      will be included in paginated comments.
+		 *     @type string   $type               Limit paginated comments to those matching a given type.
+		 *                                        Accepts 'comment', 'trackback', 'pingback', 'pings'
+		 *                                        (trackbacks and pingbacks), or 'all'. Default 'all'.
+		 *     @type string[] $type__not_in       Comment types excluded by default. Only set when
+		 *                                        `$type` is 'all'.
+		 *     @type int      $post_id            ID of the post.
+		 *     @type string   $fields             Comment fields to return.
+		 *     @type bool     $count              Whether to return a comment count (true) or array
+		 *                                        of comment objects (false).
+		 *     @type string   $status             Comment status.
+		 *     @type int      $parent             Parent ID of comment to retrieve children of.
+		 *     @type array    $date_query         Date query clauses to limit comments by. See WP_Date_Query.
+		 *     @type array    $include_unapproved Array of IDs or email addresses whose unapproved comments
+		 *                                        will be included in paginated comments.
 		 * }
 		 */
 		$comment_args = apply_filters( 'get_page_of_comment_query_args', $comment_args );
