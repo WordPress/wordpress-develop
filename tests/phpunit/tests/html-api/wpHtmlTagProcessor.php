@@ -3584,4 +3584,203 @@ HTML
 			yield strtoupper( $data[0] ) => array( strtoupper( $data[0] ) );
 		}
 	}
+
+	/**
+	 * Ensures that updating a numeric attribute name preserves updates
+	 * enqueued for earlier tags.
+	 *
+	 * @ticket 66999
+	 *
+	 * @covers WP_HTML_Tag_Processor::remove_attribute
+	 * @covers WP_HTML_Tag_Processor::set_attribute
+	 * @covers WP_HTML_Tag_Processor::get_updated_html
+	 *
+	 * @dataProvider data_numeric_attribute_names
+	 *
+	 * @param string $name Numeric attribute name.
+	 */
+	public function test_updating_numeric_attribute_preserves_earlier_updates( string $name ): void {
+		// Enough earlier updates to reach any of the tested numeric names.
+		$earlier_tags = str_repeat( '<b a></b>', 200 );
+
+		$processor = new WP_HTML_Tag_Processor( "{$earlier_tags}<div {$name}></div>" );
+		for ( $i = 0; $i < 200; $i++ ) {
+			$processor->next_tag();
+			$processor->remove_attribute( 'a' );
+		}
+		$processor->next_tag();
+		$processor->remove_attribute( $name );
+		$this->assertSame(
+			str_repeat( '<b ></b>', 200 ) . '<div ></div>',
+			$processor->get_updated_html(),
+			'Should have removed the attributes from every tag.'
+		);
+
+		$processor = new WP_HTML_Tag_Processor( "{$earlier_tags}<div {$name}></div>" );
+		for ( $i = 0; $i < 200; $i++ ) {
+			$processor->next_tag();
+			$processor->set_attribute( 'a', 'x' );
+		}
+		$processor->next_tag();
+		$processor->set_attribute( $name, 'y' );
+		$this->assertSame(
+			str_repeat( '<b a="x"></b>', 200 ) . "<div {$name}=\"y\"></div>",
+			$processor->get_updated_html(),
+			'Should have updated the attributes on every tag.'
+		);
+	}
+
+	/**
+	 * Ensures that removing a numeric attribute name preserves the removal
+	 * of duplicated attributes on the same tag.
+	 *
+	 * @ticket 66999
+	 *
+	 * @covers WP_HTML_Tag_Processor::remove_attribute
+	 *
+	 * @dataProvider data_numeric_attribute_names
+	 *
+	 * @param string $name Numeric attribute name.
+	 */
+	public function test_removing_numeric_attribute_preserves_duplicate_attribute_removals( string $name ): void {
+		// Enough duplicates to reach any of the tested numeric names.
+		$processor = new WP_HTML_Tag_Processor( "<div {$name}" . str_repeat( ' a', 200 ) . '></div>' );
+		$processor->next_tag();
+		$processor->remove_attribute( 'a' );
+		$processor->remove_attribute( $name );
+		$this->assertSame(
+			'<div ' . str_repeat( ' ', 200 ) . '></div>',
+			$processor->get_updated_html(),
+			'Should have removed the numeric attribute and every copy of the duplicated attribute.'
+		);
+	}
+
+	/**
+	 * Ensures that reading a numeric attribute ignores updates enqueued
+	 * for earlier tags.
+	 *
+	 * @ticket 66999
+	 *
+	 * @covers WP_HTML_Tag_Processor::get_attribute
+	 *
+	 * @dataProvider data_numeric_attribute_names
+	 *
+	 * @param string $name Numeric attribute name.
+	 */
+	public function test_get_attribute_with_numeric_name_ignores_earlier_updates( string $name ): void {
+		// Enough earlier updates to reach any of the tested numeric names.
+		$processor = new WP_HTML_Tag_Processor( str_repeat( '<b a></b>', 200 ) . "<div {$name}=\"value\"></div>" );
+		for ( $i = 0; $i < 200; $i++ ) {
+			$processor->next_tag();
+			$processor->remove_attribute( 'a' );
+		}
+		$processor->next_tag();
+		$this->assertSame(
+			'value',
+			$processor->get_attribute( $name ),
+			'Should have read the attribute value from the second tag.'
+		);
+	}
+
+	/**
+	 * Ensures that numeric attribute names are reported as strings and
+	 * reflect enqueued updates.
+	 *
+	 * @ticket 66999
+	 *
+	 * @covers WP_HTML_Tag_Processor::get_attribute_names_with_prefix
+	 *
+	 * @dataProvider data_numeric_attribute_names
+	 *
+	 * @param string $name Numeric attribute name.
+	 */
+	public function test_get_attribute_names_with_prefix_reports_numeric_names( string $name ): void {
+		$processor = new WP_HTML_Tag_Processor( "<div {$name} a></div>" );
+		$processor->next_tag();
+		$this->assertSame(
+			array( $name, 'a' ),
+			$processor->get_attribute_names_with_prefix( '' ),
+			'Should have reported the numeric attribute name as a string.'
+		);
+
+		$processor->remove_attribute( $name );
+		$this->assertSame(
+			array( 'a' ),
+			$processor->get_attribute_names_with_prefix( '' ),
+			'Should not have reported the removed numeric attribute.'
+		);
+
+		$processor = new WP_HTML_Tag_Processor( '<div></div>' );
+		$processor->next_tag();
+		$processor->set_attribute( $name, 'value' );
+		$this->assertSame(
+			array( $name ),
+			$processor->get_attribute_names_with_prefix( '' ),
+			'Should have reported the added numeric attribute.'
+		);
+	}
+
+	/**
+	 * Ensures that updates appended by a subclass, which PHP stores under
+	 * integer keys, are not reported as numeric attribute names.
+	 *
+	 * @ticket 66999
+	 *
+	 * @covers WP_HTML_Tag_Processor::get_attribute_names_with_prefix
+	 */
+	public function test_get_attribute_names_with_prefix_ignores_appended_updates(): void {
+		$processor = new class( '<div a><p>text</p></div>' ) extends WP_HTML_Tag_Processor {
+			public function insert_before_current_tag( string $html ): void {
+				$this->set_bookmark( 'here' );
+				$this->lexical_updates[] = new WP_HTML_Text_Replacement( $this->bookmarks['here']->start, 0, $html );
+			}
+
+			public function remove_current_tag(): void {
+				$this->set_bookmark( 'here' );
+				$this->lexical_updates[] = new WP_HTML_Text_Replacement( $this->bookmarks['here']->start, $this->bookmarks['here']->length, '' );
+			}
+		};
+
+		$processor->next_tag();
+		$processor->insert_before_current_tag( '<hr>' );
+		$this->assertSame(
+			array( 'a' ),
+			$processor->get_attribute_names_with_prefix( '' ),
+			'Should not have reported an appended insertion as an attribute.'
+		);
+
+		$processor->next_tag();
+		$processor->remove_current_tag();
+		$this->assertSame(
+			array(),
+			$processor->get_attribute_names_with_prefix( '' ),
+			'Should not have reported an appended removal as an attribute.'
+		);
+
+		$processor->set_attribute( '0', 'x' );
+		$this->assertSame(
+			array( '0' ),
+			$processor->get_attribute_names_with_prefix( '' ),
+			'Should have reported the added numeric attribute.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * Numeric strings which PHP stores as integer keys in arrays,
+	 * alongside similar strings which it does not.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function data_numeric_attribute_names(): array {
+		return array(
+			'Zero'           => array( '0' ),
+			'Single digit'   => array( '5' ),
+			'Multiple digit' => array( '123' ),
+			'Negative'       => array( '-1' ),
+			'Leading zero'   => array( '0123' ),
+			'Exponent'       => array( '1e3' ),
+		);
+	}
 }
