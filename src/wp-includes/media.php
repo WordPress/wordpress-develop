@@ -6644,18 +6644,34 @@ function wp_get_chromium_major_version(): ?int {
  * Document-Isolation-Policy header.
  *
  * Document-Isolation-Policy is how WordPress makes a page cross-origin
- * isolated for client-side media processing. Chromium 137+ is the only
- * engine that implements it; other browsers ignore the header, so the
- * page never becomes isolated and the client-side pipeline cannot run.
+ * isolated for client-side media processing. Chromium 137+ and WebKit
+ * implement it; other browsers ignore the header, so the page never
+ * becomes isolated and the client-side pipeline cannot run.
+ *
+ * WebKit browsers match with no version check: WebKit only honors the
+ * header when site isolation is on, which the User-Agent does not reveal.
+ * A WebKit browser that ignores the header has no SharedArrayBuffer, so
+ * the client-side support check in the browser falls back to uploading
+ * through the server.
  *
  * @since 7.2.0
+ * @since 7.3.0 Returns true for WebKit browsers.
  *
- * @return bool True when the browser is Chromium 137 or newer.
+ * @return bool True when the browser is Chromium 137 or newer, or WebKit.
  */
 function wp_is_document_isolation_policy_supported(): bool {
 	$chromium_version = wp_get_chromium_major_version();
 
-	return null !== $chromium_version && $chromium_version >= 137;
+	if ( null !== $chromium_version ) {
+		return $chromium_version >= 137;
+	}
+
+	if ( empty( $_SERVER['HTTP_USER_AGENT'] ) || ! is_string( $_SERVER['HTTP_USER_AGENT'] ) ) {
+		return false;
+	}
+
+	// Chromium User-Agents also name AppleWebKit, but those returned above.
+	return str_contains( $_SERVER['HTTP_USER_AGENT'], 'AppleWebKit/' );
 }
 
 /**
