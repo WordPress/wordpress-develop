@@ -743,6 +743,7 @@
 	border-color: transparent;
 	background: transparent;
 	color: inherit;
+	transition-property: border, background, color, border-radius;
 }
 
 .about__header-navigation .nav-tab:hover,
