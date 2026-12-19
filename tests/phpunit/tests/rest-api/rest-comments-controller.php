@@ -2270,7 +2270,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	public function test_create_item_duplicate() {
-		wp_set_current_user( self::$subscriber_id );
+		wp_set_current_user( self::$admin_id );
 
 		self::factory()->comment->create(
 			array(
@@ -2436,7 +2436,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	 * @ticket 38477
 	 */
 	public function test_create_comment_author_name_too_long() {
-		wp_set_current_user( self::$subscriber_id );
+		wp_set_current_user( self::$admin_id );
 
 		$params = array(
 			'post'         => self::$post_id,
@@ -2460,7 +2460,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	 * @ticket 38477
 	 */
 	public function test_create_comment_author_email_too_long() {
-		wp_set_current_user( self::$subscriber_id );
+		wp_set_current_user( self::$admin_id );
 
 		$params = array(
 			'post'         => self::$post_id,
@@ -2484,7 +2484,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	 * @ticket 38477
 	 */
 	public function test_create_comment_author_url_too_long() {
-		wp_set_current_user( self::$subscriber_id );
+		wp_set_current_user( self::$admin_id );
 
 		$params = array(
 			'post'         => self::$post_id,
@@ -6975,5 +6975,122 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 
 		$this->assertSame( 201, $response->get_status() );
 		$this->assertArrayHasKey( self::HEART_REACTION_KEY, $this->get_reaction_summary( $note_id ) );
+	}
+
+	/**
+	 * @ticket 67042
+	 */
+	public function test_create_item_pins_author_details_for_non_moderator() {
+		$subscriber_id = self::factory()->user->create(
+			array(
+				'role'         => 'subscriber',
+				'display_name' => 'Regular Subscriber',
+				'user_email'   => 'subscriber@example.com',
+				'user_url'     => 'https://subscriber.example.com',
+			)
+		);
+		wp_set_current_user( $subscriber_id );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->set_param( 'post', self::$post_id );
+		$request->set_param( 'content', 'Attempted spoofed comment.' );
+		$request->set_param( 'author_name', 'Spoofed Name' );
+		$request->set_param( 'author_email', 'spoofed@example.com' );
+		$request->set_param( 'author_url', 'https://spoofed.example.com' );
+
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 201, $response->get_status(), 'Non-moderator comment creation should succeed.' );
+
+		$comment = get_comment( $response->get_data()['id'] );
+		$this->assertSame( $subscriber_id, (int) $comment->user_id, 'user_id should match the logged-in user.' );
+		$this->assertSame( 'Regular Subscriber', $comment->comment_author, 'comment_author should match the logged-in user.' );
+		$this->assertSame( 'subscriber@example.com', $comment->comment_author_email, 'comment_author_email should match the logged-in user.' );
+		$this->assertSame( 'https://subscriber.example.com', $comment->comment_author_url, 'comment_author_url should match the logged-in user.' );
+	}
+
+	/**
+	 * @ticket 67042
+	 */
+	public function test_create_note_pins_author_details_for_non_moderator() {
+		$contributor_id = self::factory()->user->create(
+			array(
+				'role'         => 'contributor',
+				'display_name' => 'Note Contributor',
+				'user_email'   => 'contributor@example.com',
+				'user_url'     => 'https://contributor.example.com',
+			)
+		);
+		$post_id        = self::factory()->post->create(
+			array(
+				'post_author' => $contributor_id,
+				'post_status' => 'draft',
+			)
+		);
+		wp_set_current_user( $contributor_id );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->set_param( 'post', $post_id );
+		$request->set_param( 'type', 'note' );
+		$request->set_param( 'content', 'Editorial note with spoofed fields.' );
+		$request->set_param( 'author_name', 'Spoofed Editor' );
+		$request->set_param( 'author_email', 'spoofed-editor@example.com' );
+		$request->set_param( 'author_url', 'https://spoofed-editor.example.com' );
+
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 201, $response->get_status(), 'Contributor note creation should succeed.' );
+
+		$note = get_comment( $response->get_data()['id'] );
+		$this->assertSame( $contributor_id, (int) $note->user_id, 'Note user_id should match the logged-in contributor.' );
+		$this->assertSame( 'Note Contributor', $note->comment_author, 'Note comment_author should match the logged-in contributor.' );
+		$this->assertSame( 'contributor@example.com', $note->comment_author_email, 'Note comment_author_email should match the logged-in contributor.' );
+		$this->assertSame( 'https://contributor.example.com', $note->comment_author_url, 'Note comment_author_url should match the logged-in contributor.' );
+	}
+
+	/**
+	 * @ticket 67042
+	 */
+	public function test_update_note_ignores_author_details_for_non_moderator() {
+		$contributor_id = self::factory()->user->create(
+			array(
+				'role'         => 'contributor',
+				'display_name' => 'Original Author',
+				'user_email'   => 'original@example.com',
+				'user_url'     => 'https://original.example.com',
+			)
+		);
+		$post_id        = self::factory()->post->create(
+			array(
+				'post_author' => $contributor_id,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id        = self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => $post_id,
+				'comment_type'         => 'note',
+				'comment_approved'     => 1,
+				'user_id'              => $contributor_id,
+				'comment_author'       => 'Original Author',
+				'comment_author_email' => 'original@example.com',
+				'comment_author_url'   => 'https://original.example.com',
+				'comment_content'      => 'Initial note text.',
+			)
+		);
+		wp_set_current_user( $contributor_id );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'content', 'Updated note text.' );
+		$request->set_param( 'author_name', 'Spoofed Name' );
+		$request->set_param( 'author_email', 'spoofed@example.com' );
+		$request->set_param( 'author_url', 'https://spoofed.example.com' );
+
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 200, $response->get_status(), 'Contributor updating own note should succeed.' );
+
+		$note = get_comment( $note_id );
+		$this->assertSame( 'Updated note text.', $note->comment_content, 'Note content should be updated.' );
+		$this->assertSame( 'Original Author', $note->comment_author, 'comment_author should remain unchanged.' );
+		$this->assertSame( 'original@example.com', $note->comment_author_email, 'comment_author_email should remain unchanged.' );
+		$this->assertSame( 'https://original.example.com', $note->comment_author_url, 'comment_author_url should remain unchanged.' );
 	}
 }
