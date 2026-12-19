@@ -14,6 +14,15 @@
  *
  * @see register_taxonomy()
  *
+ * @phpstan-type Meta_Box_Callback callable(
+ *     WP_Post,
+ *     array{
+ *         id: string,
+ *         title: string,
+ *         callback: callable,
+ *         args: array{ taxonomy: string, __back_compat_meta_box: bool },
+ *     }
+ * ): mixed
  * @phpstan-type Registration_Args array{
  *     labels?: array<string, string|null>,
  *     description?: string,
@@ -31,8 +40,8 @@
  *     show_tagcloud?: bool|null,
  *     show_in_quick_edit?: bool|null,
  *     show_admin_column?: bool,
- *     meta_box_cb?: false|(callable(WP_Post, array<string, mixed>): mixed)|null,
- *     meta_box_sanitize_cb?: (callable(string, mixed): mixed)|null,
+ *     meta_box_cb?: Meta_Box_Callback|false|null,
+ *     meta_box_sanitize_cb?: callable|null,
  *     capabilities?: array{
  *         manage_terms?: string,
  *         edit_terms?: string,
@@ -220,7 +229,7 @@ final class WP_Taxonomy {
 	 *
 	 * @since 4.7.0
 	 * @var callable|false|null
-	 * @phpstan-var false|(callable(WP_Post, array<string, mixed>): mixed)|null
+	 * @phpstan-var Meta_Box_Callback|false|null
 	 */
 	public $meta_box_cb = null;
 
@@ -229,7 +238,6 @@ final class WP_Taxonomy {
 	 *
 	 * @since 5.1.0
 	 * @var callable|null
-	 * @phpstan-var (callable(string, mixed): mixed)|null
 	 */
 	public $meta_box_sanitize_cb = null;
 
