@@ -27,7 +27,7 @@ class WP_HTTP_Response {
 	 * Response headers.
 	 *
 	 * @since 4.4.0
-	 * @var array<string, string>
+	 * @var array<string, string|int>
 	 */
 	public $headers;
 
@@ -45,9 +45,9 @@ class WP_HTTP_Response {
 	 *
 	 * @since 4.4.0
 	 *
-	 * @param mixed                 $data    Response data. Default null.
-	 * @param int                   $status  Optional. HTTP status code. Default 200.
-	 * @param array<string, string> $headers Optional. HTTP header map. Default empty array.
+	 * @param mixed                     $data    Response data. Default null.
+	 * @param int                       $status  Optional. HTTP status code. Default 200.
+	 * @param array<string, string|int> $headers Optional. HTTP header map. Default empty array.
 	 *
 	 * @phpstan-param int<100, 599> $status
 	 */
@@ -62,7 +62,7 @@ class WP_HTTP_Response {
 	 *
 	 * @since 4.4.0
 	 *
-	 * @return array<string, string> Map of header name to header value.
+	 * @return array<string, string|int> Map of header name to header value.
 	 */
 	public function get_headers() {
 		return $this->headers;
@@ -73,7 +73,7 @@ class WP_HTTP_Response {
 	 *
 	 * @since 4.4.0
 	 *
-	 * @param array<string, string> $headers Map of header name to header value.
+	 * @param array<string, string|int> $headers Map of header name to header value.
 	 */
 	public function set_headers( $headers ) {
 		$this->headers = $headers;
@@ -84,10 +84,10 @@ class WP_HTTP_Response {
 	 *
 	 * @since 4.4.0
 	 *
-	 * @param string $key     Header name.
-	 * @param string $value   Header value.
-	 * @param bool   $replace Optional. Whether to replace an existing header of the same name.
-	 *                        Default true.
+	 * @param string     $key     Header name.
+	 * @param string|int $value   Header value.
+	 * @param bool       $replace Optional. Whether to replace an existing header of the same name.
+	 *                            Default true.
 	 */
 	public function header( $key, $value, $replace = true ) {
 		if ( $replace || ! isset( $this->headers[ $key ] ) ) {

@@ -169,6 +169,52 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 		$this->assertErrorResponse( 'rest_forbidden_context', $response, 401 );
 	}
 
+	/**
+	 * @ticket 58461
+	 * @dataProvider data_readable_http_methods
+	 *
+	 * @param string $method HTTP method to use.
+	 */
+	public function test_get_items_hide_empty_with_filtered_number_zero( $method ) {
+		$parent_id = self::factory()->category->create();
+		$child_id  = self::factory()->category->create( array( 'parent' => $parent_id ) );
+		self::factory()->post->create(
+			array(
+				'post_status'   => 'publish',
+				'post_category' => array( $child_id ),
+			)
+		);
+
+		$expected_ids = array( $parent_id, $child_id );
+		$request      = new WP_REST_Request( $method, '/wp/v2/categories' );
+		$request->set_param( 'include', $expected_ids );
+		$request->set_param( 'hide_empty', true );
+		$request->set_param( 'per_page', 1 );
+		$request->set_param( 'page', 2 );
+
+		$remove_limit = static function ( $args ) {
+			$args['number'] = 0;
+			return $args;
+		};
+		add_filter( 'rest_category_query', $remove_limit );
+		try {
+			$response = rest_get_server()->dispatch( $request );
+		} finally {
+			remove_filter( 'rest_category_query', $remove_limit );
+		}
+
+		$this->assertSame( 200, $response->get_status() );
+		if ( 'HEAD' === $method ) {
+			$this->assertSame( array(), $response->get_data() );
+		} else {
+			$this->assertSameSets( $expected_ids, wp_list_pluck( $response->get_data(), 'id' ) );
+		}
+		$headers = $response->get_headers();
+		$this->assertSame( 2, $headers['X-WP-Total'] );
+		$this->assertSame( 1, $headers['X-WP-TotalPages'] );
+		$this->assertArrayNotHasKey( 'Link', $headers );
+	}
+
 	public function test_get_items_hide_empty_arg() {
 		$post_id   = self::factory()->post->create();
 		$category1 = self::factory()->category->create( array( 'name' => 'Season 5' ) );

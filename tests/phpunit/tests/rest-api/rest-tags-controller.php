@@ -711,6 +711,57 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertStringNotContainsString( 'rel="next"', $headers['Link'] );
 	}
 
+	/**
+	 * @ticket 58461
+	 * @dataProvider data_filtered_number
+	 *
+	 * @param int  $number         Filtered term query limit.
+	 * @param bool $hide_empty     Whether to hide the unused tags.
+	 * @param int  $expected_count Number of tags in the response body.
+	 * @param int  $expected_total Total number of matching tags.
+	 * @param int  $expected_pages Total number of pages.
+	 */
+	public function test_get_items_with_filtered_number( $number, $hide_empty, $expected_count, $expected_total, $expected_pages ) {
+		$tag_ids = array_slice( self::$tag_ids, 0, 3 );
+		$request = new WP_REST_Request( 'GET', '/wp/v2/tags' );
+		$request->set_param( 'include', $tag_ids );
+		$request->set_param( 'orderby', 'include' );
+		$request->set_param( 'hide_empty', $hide_empty );
+		$request->set_param( 'per_page', 1 );
+
+		$set_number = static function ( $args ) use ( $number ) {
+			$args['number'] = $number;
+			return $args;
+		};
+		add_filter( 'rest_post_tag_query', $set_number );
+		try {
+			$response = rest_get_server()->dispatch( $request );
+		} finally {
+			remove_filter( 'rest_post_tag_query', $set_number );
+		}
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array_slice( $tag_ids, 0, $expected_count ), wp_list_pluck( $response->get_data(), 'id' ) );
+		$headers = $response->get_headers();
+		$this->assertSame( $expected_total, $headers['X-WP-Total'] );
+		$this->assertSame( $expected_pages, $headers['X-WP-TotalPages'] );
+		if ( $expected_pages > 1 ) {
+			$this->assertStringEndsWith( 'page=2>; rel="next"', $headers['Link'] );
+			$this->assertStringNotContainsString( 'rel="prev"', $headers['Link'] );
+		} else {
+			$this->assertArrayNotHasKey( 'Link', $headers );
+		}
+	}
+
+	public static function data_filtered_number() {
+		return array(
+			'unbounded'           => array( 0, false, 3, 3, 1 ),
+			'unbounded and empty' => array( 0, true, 0, 0, 0 ),
+			'paged'               => array( 2, false, 2, 3, 2 ),
+			'paged and empty'     => array( 2, true, 0, 0, 0 ),
+		);
+	}
+
 	public function test_get_items_invalid_context() {
 		$request = new WP_REST_Request( 'GET', '/wp/v2/tags' );
 		$request->set_param( 'context', 'banana' );
