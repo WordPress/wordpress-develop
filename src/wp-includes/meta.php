@@ -1183,7 +1183,7 @@ function delete_metadata_by_mid( $meta_type, $meta_id ) {
  *                                 'user', or any other object type with an associated meta table.
  * @param string|int[] $object_ids Array or comma delimited list of object IDs to update cache for.
  * @return array<int, array<mixed>>|bool Metadata cache for the specified objects, false on failure,
- *                                         or a boolean if the update was short-circuited by the filter.
+ *                                       or a boolean if the update was short-circuited by the filter.
  */
 function update_meta_cache( $meta_type, $object_ids ) {
 	global $wpdb;
