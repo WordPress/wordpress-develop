@@ -484,12 +484,15 @@ class Tests_Block_Template_Utils extends WP_UnitTestCase {
 		$has_html_files = false;
 		$num_files      = $zip->numFiles;
 		for ( $i = 0; $i < $num_files; $i++ ) {
-			$filename = $zip->getNameIndex( $i );
-			if ( '.html' === substr( $filename, -5 ) ) {
+			$entry_name = $zip->getNameIndex( $i );
+			if ( '.html' === substr( $entry_name, -5 ) ) {
 				$has_html_files = true;
 				break;
 			}
 		}
 		$this->assertTrue( $has_html_files, 'contains at least one html file' );
+
+		$zip->close();
+		$this->unlink( $filename );
 	}
 }

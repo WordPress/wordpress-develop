@@ -14,6 +14,13 @@
 class Tests_Widgets_wpWidgetMedia extends WP_UnitTestCase {
 
 	/**
+	 * Directory a test copies images to, deleted after it.
+	 *
+	 * @var string
+	 */
+	private $temp_dir = '';
+
+	/**
 	 * Clean up global scope.
 	 *
 	 * @global WP_Scripts           $wp_scripts
@@ -33,6 +40,11 @@ class Tests_Widgets_wpWidgetMedia extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		$GLOBALS['wp_customize'] = null;
+
+		if ( $this->temp_dir ) {
+			$this->rmdir( $this->temp_dir );
+			$this->delete_folders( $this->temp_dir );
+		}
 
 		parent::tear_down();
 	}
@@ -154,7 +166,10 @@ class Tests_Widgets_wpWidgetMedia extends WP_UnitTestCase {
 	 */
 	public function test_is_attachment_with_mime_type() {
 
-		$test_image = get_temp_dir() . 'canola.jpg';
+		$this->temp_dir = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'tests-widget-media' );
+		$this->assertTrue( mkdir( $this->temp_dir ), 'Could not create the temporary directory.' );
+
+		$test_image = $this->temp_dir . '/canola.jpg';
 		copy( DIR_TESTDATA . '/images/canola.jpg', $test_image );
 		$attachment_id = self::factory()->attachment->create_object(
 			array(
