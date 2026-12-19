@@ -25,16 +25,16 @@
  *     description?: string,
  *     keywords?: string[],
  *     textdomain?: string|null,
- *     styles?: array<array<mixed>>,
- *     variations?: array<array<mixed>>,
+ *     styles?: array<array<string, mixed>>,
+ *     variations?: array<array<string, mixed>>,
  *     selectors?: array<string, string|array<string, string>>,
- *     supports?: array<mixed>|null,
- *     example?: array<mixed>|null,
+ *     supports?: array<string, mixed>|null,
+ *     example?: array<string, mixed>|null,
  *     render_callback?: (callable(array<string, mixed>, string, WP_Block): string)|null,
- *     variation_callback?: (callable(): array<array<mixed>>)|null,
- *     attributes?: array<mixed>|null,
+ *     variation_callback?: (callable(): array<array<string, mixed>>)|null,
+ *     attributes?: array<string, array<string, mixed>>|null,
  *     uses_context?: string[],
- *     provides_context?: string[]|null,
+ *     provides_context?: array<string, string>|null,
  *     block_hooks?: array<string, 'before'|'after'|'first_child'|'last_child'>,
  *     editor_script_handles?: string[],
  *     script_handles?: string[],
@@ -145,7 +145,7 @@ class WP_Block_Type {
 	 * Alternative block styles.
 	 *
 	 * @since 5.5.0
-	 * @var array<array<mixed>>
+	 * @var array<array<string, mixed>>
 	 */
 	public $styles = array();
 
@@ -154,7 +154,7 @@ class WP_Block_Type {
 	 *
 	 * @since 5.8.0
 	 * @since 6.5.0 Only accessible through magic getter. null by default.
-	 * @var array<array<mixed>>|null
+	 * @var array<array<string, mixed>>|null
 	 */
 	private $variations = null;
 
@@ -163,7 +163,7 @@ class WP_Block_Type {
 	 *
 	 * @since 6.5.0
 	 * @var callable|null
-	 * @phpstan-var (callable(): array<array<mixed>>)|null
+	 * @phpstan-var (callable(): array<array<string, mixed>>)|null
 	 */
 	public $variation_callback = null;
 
@@ -227,7 +227,7 @@ class WP_Block_Type {
 	 * Context provided by blocks of this type.
 	 *
 	 * @since 5.5.0
-	 * @var string[]|null
+	 * @var array<string, string>|null
 	 */
 	public $provides_context = null;
 
@@ -367,16 +367,16 @@ class WP_Block_Type {
 	 *     @type string[]                                                   $keywords               Additional keywords to produce block type as
 	 *                                                                                              result in search interfaces.
 	 *     @type string|null                                                $textdomain             The translation textdomain.
-	 *     @type array[]                                                    $styles                 Alternative block styles.
-	 *     @type array[]                                                    $variations             Block variations.
+	 *     @type array<array<string, mixed>>                                $styles                 Alternative block styles.
+	 *     @type array<array<string, mixed>>                                $variations             Block variations.
 	 *     @type array<string, string|array<string, string>>                $selectors              Custom CSS selectors for theme.json style generation.
-	 *     @type array|null                                                 $supports               Supported features.
-	 *     @type array|null                                                 $example                Structured data for the block preview.
+	 *     @type array<string, mixed>|null                                  $supports               Supported features.
+	 *     @type array<string, mixed>|null                                  $example                Structured data for the block preview.
 	 *     @type callable|null                                              $render_callback        Block type render callback.
 	 *     @type callable|null                                              $variation_callback     Block type variations callback.
-	 *     @type array|null                                                 $attributes             Block type attributes property schemas.
+	 *     @type array<string, array<string, mixed>>|null                   $attributes             Block type attributes property schemas.
 	 *     @type string[]                                                   $uses_context           Context values inherited by blocks of this type.
-	 *     @type string[]|null                                              $provides_context       Context provided by blocks of this type.
+	 *     @type array<string, string>|null                                 $provides_context       Context provided by blocks of this type.
 	 *     @type array<string, 'before'|'after'|'first_child'|'last_child'> $block_hooks            Block hooks: relative positions keyed by anchor block name.
 	 *     @type string[]                                                   $editor_script_handles  Block type editor only script handles.
 	 *     @type string[]                                                   $script_handles         Block type front end and editor script handles.
