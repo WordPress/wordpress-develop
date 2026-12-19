@@ -641,6 +641,140 @@ class Tests_Query_Search extends WP_UnitTestCase {
 		$this->assertEmpty( $q->posts );
 	}
 
+	/**
+	 * Data provider for apostrophe search variants.
+	 *
+	 * @return array[]
+	 */
+	public static function data_search_apostrophe_variants() {
+		return array(
+			'straight apostrophe query' => array( "don't" ),
+			'curly apostrophe query'    => array( 'don’t' ),
+		);
+	}
+
+	/**
+	 * @ticket 56520
+	 *
+	 * @dataProvider data_search_apostrophe_variants
+	 *
+	 * @param string $search_term Search term with straight or curly apostrophe.
+	 */
+	public function test_search_matches_straight_and_curly_apostrophes( $search_term ) {
+		$straight_post_id = self::factory()->post->create(
+			array(
+				'post_title' => "Please don't break",
+				'post_type'  => $this->post_type,
+			)
+		);
+		$curly_post_id    = self::factory()->post->create(
+			array(
+				'post_title' => 'Please don’t break',
+				'post_type'  => $this->post_type,
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_title' => 'Unrelated post',
+				'post_type'  => $this->post_type,
+			)
+		);
+
+		$found_ids = wp_list_pluck( $this->get_search_results( $search_term ), 'ID' );
+
+		$this->assertSameSets(
+			array( $straight_post_id, $curly_post_id ),
+			$found_ids,
+			'Search should match both straight and curly apostrophe variants.'
+		);
+	}
+
+	/**
+	 * @ticket 56520
+	 *
+	 * @dataProvider data_search_apostrophe_variants
+	 *
+	 * @param string $search_term Search term with straight or curly apostrophe.
+	 */
+	public function test_search_exclusion_excludes_straight_and_curly_apostrophes( $search_term ) {
+		self::factory()->post->create(
+			array(
+				'post_title' => "Article don't match",
+				'post_type'  => $this->post_type,
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_title' => 'Article don’t match',
+				'post_type'  => $this->post_type,
+			)
+		);
+		$keep_post_id = self::factory()->post->create(
+			array(
+				'post_title' => 'Article should match',
+				'post_type'  => $this->post_type,
+			)
+		);
+
+		$found_ids = wp_list_pluck( $this->get_search_results( 'Article -' . $search_term ), 'ID' );
+
+		$this->assertSame(
+			array( $keep_post_id ),
+			$found_ids,
+			'Exclusion search should exclude both straight and curly apostrophe variants.'
+		);
+	}
+
+	/**
+	 * @ticket 56520
+	 */
+	public function test_search_order_prioritizes_title_with_apostrophe_variant() {
+		self::factory()->post->create(
+			array(
+				'post_title'   => 'General post',
+				'post_content' => "We don't stop here",
+				'post_type'    => $this->post_type,
+			)
+		);
+		$title_post_id = self::factory()->post->create(
+			array(
+				'post_title'   => 'We don’t stop',
+				'post_content' => 'Body copy',
+				'post_type'    => $this->post_type,
+			)
+		);
+
+		$posts = $this->get_search_results( "We don't stop" );
+
+		$this->assertSame(
+			$title_post_id,
+			reset( $posts )->ID,
+			'Title match with a curly apostrophe should rank above a content match with a straight apostrophe.'
+		);
+	}
+
+	/**
+	 * @ticket 56520
+	 */
+	public function test_search_without_apostrophes_does_not_add_variant_clauses() {
+		$sql = '';
+		add_filter(
+			'posts_search',
+			static function ( $search ) use ( &$sql ) {
+				$sql = $search;
+				return $search;
+			}
+		);
+
+		$this->get_search_results( 'plainword' );
+
+		$this->assertSame(
+			3,
+			substr_count( $sql, 'LIKE' ),
+			'Terms without apostrophes should keep exactly one LIKE clause per default search column.'
+		);
+	}
+
 	public function filter_posts_search( $sql ) {
 		return $sql . ' /* posts_search */';
 	}
