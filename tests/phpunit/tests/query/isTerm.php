@@ -11,16 +11,40 @@
  * @group taxonomy
  */
 class Tests_Query_IsTerm extends WP_UnitTestCase {
-	protected $tag_id;
-	protected $cat_id;
-	protected $tax_id;
-	protected $tax_id2;
-	protected $post_id;
+	protected static $tag_id;
+	protected static $cat_id;
+	protected static $tax_id;
+	protected static $tax_id2;
+	protected static $post_id;
 
 	protected $cat;
 	protected $uncat;
 	protected $tag;
 	protected $tax;
+
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+		register_taxonomy( 'testtax', 'post', array( 'public' => true ) );
+
+		self::$tag_id  = $factory->tag->create( array( 'slug' => 'tag-slug' ) );
+		self::$cat_id  = $factory->category->create( array( 'slug' => 'cat-slug' ) );
+		self::$tax_id  = $factory->term->create(
+			array(
+				'taxonomy' => 'testtax',
+				'slug'     => 'tax-slug',
+			)
+		);
+		self::$tax_id2 = $factory->term->create(
+			array(
+				'taxonomy' => 'testtax',
+				'slug'     => 'tax-slug2',
+			)
+		);
+		self::$post_id = $factory->post->create();
+		wp_set_object_terms( self::$post_id, self::$cat_id, 'category' );
+		wp_set_object_terms( self::$post_id, array( self::$tax_id, self::$tax_id2 ), 'testtax' );
+
+		unregister_taxonomy( 'testtax' );
+	}
 
 	public function set_up() {
 		parent::set_up();
@@ -30,27 +54,9 @@ class Tests_Query_IsTerm extends WP_UnitTestCase {
 
 		flush_rewrite_rules();
 
-		$this->tag_id  = self::factory()->tag->create( array( 'slug' => 'tag-slug' ) );
-		$this->cat_id  = self::factory()->category->create( array( 'slug' => 'cat-slug' ) );
-		$this->tax_id  = self::factory()->term->create(
-			array(
-				'taxonomy' => 'testtax',
-				'slug'     => 'tax-slug',
-			)
-		);
-		$this->tax_id2 = self::factory()->term->create(
-			array(
-				'taxonomy' => 'testtax',
-				'slug'     => 'tax-slug2',
-			)
-		);
-		$this->post_id = self::factory()->post->create();
-		wp_set_object_terms( $this->post_id, $this->cat_id, 'category' );
-		wp_set_object_terms( $this->post_id, array( $this->tax_id, $this->tax_id2 ), 'testtax' );
-
-		$this->cat = get_term( $this->cat_id, 'category' );
+		$this->cat = get_term( self::$cat_id, 'category' );
 		_make_cat_compat( $this->cat );
-		$this->tag = get_term( $this->tag_id, 'post_tag' );
+		$this->tag = get_term( self::$tag_id, 'post_tag' );
 
 		$this->uncat = get_term_by( 'slug', 'uncategorized', 'category' );
 		_make_cat_compat( $this->uncat );
@@ -72,7 +78,7 @@ class Tests_Query_IsTerm extends WP_UnitTestCase {
 
 	public function test_tag_query_cat_action_tax() {
 		// Tag + category with taxonomy added.
-		$this->go_to( home_url( "/tag/tag-slug/?cat=$this->cat_id" ) );
+		$this->go_to( home_url( '/tag/tag-slug/?cat=' . self::$cat_id ) );
 		$this->assertQueryTrue( 'is_category', 'is_tag', 'is_archive' );
 		$this->assertNotEmpty( get_query_var( 'tax_query' ) );
 		$this->assertNotEmpty( get_query_var( 'taxonomy' ) );
@@ -85,7 +91,7 @@ class Tests_Query_IsTerm extends WP_UnitTestCase {
 
 	public function test_tag_query_cat_query_tax_action_tax() {
 		// Tag + category + tax with taxonomy added.
-		$this->go_to( home_url( "/tag/tag-slug/?cat=$this->cat_id&testtax=tax-slug2" ) );
+		$this->go_to( home_url( '/tag/tag-slug/?cat=' . self::$cat_id . '&testtax=tax-slug2' ) );
 		$this->assertQueryTrue( 'is_category', 'is_tag', 'is_tax', 'is_archive' );
 		$this->assertNotEmpty( get_query_var( 'tax_query' ) );
 		$this->assertNotEmpty( get_query_var( 'taxonomy' ) );
@@ -148,12 +154,12 @@ class Tests_Query_IsTerm extends WP_UnitTestCase {
 		$this->assertNotEmpty( get_query_var( 'taxonomy' ) );
 		$this->assertNotEmpty( get_query_var( 'term_id' ) );
 		// Keep assertEquals() because the objects are intentionally compared by value.
-		$this->assertEquals( get_queried_object(), get_term( $this->tax_id, 'testtax' ) );
+		$this->assertEquals( get_queried_object(), get_term( self::$tax_id, 'testtax' ) );
 	}
 
 	public function test_tax_query_tag_action_tax() {
 		// Taxonomy + tag with taxonomy added.
-		$this->go_to( home_url( "/testtax/tax-slug2/?tag_id=$this->tag_id" ) );
+		$this->go_to( home_url( '/testtax/tax-slug2/?tag_id=' . self::$tag_id ) );
 		$this->assertQueryTrue( 'is_tag', 'is_tax', 'is_archive' );
 		$this->assertNotEmpty( get_query_var( 'tax_query' ) );
 		$this->assertNotEmpty( get_query_var( 'taxonomy' ) );
@@ -165,7 +171,7 @@ class Tests_Query_IsTerm extends WP_UnitTestCase {
 
 	public function test_tax_query_cat_action_tax() {
 		// Taxonomy + category with taxonomy added.
-		$this->go_to( home_url( "/testtax/tax-slug2/?cat=$this->cat_id" ) );
+		$this->go_to( home_url( '/testtax/tax-slug2/?cat=' . self::$cat_id ) );
 		$this->assertQueryTrue( 'is_category', 'is_tax', 'is_archive' );
 		$this->assertNotEmpty( get_query_var( 'tax_query' ) );
 		$this->assertNotEmpty( get_query_var( 'taxonomy' ) );
@@ -182,7 +188,7 @@ class Tests_Query_IsTerm extends WP_UnitTestCase {
 				array(
 					'taxonomy' => 'testtax',
 					'field'    => 'term_id',
-					'terms'    => $this->tax_id,
+					'terms'    => self::$tax_id,
 				),
 			)
 		);
@@ -202,7 +208,7 @@ class Tests_Query_IsTerm extends WP_UnitTestCase {
 					'taxonomy' => 'testtax',
 					'field'    => 'term_id',
 					'terms'    => array(
-						$this->tax_id,
+						self::$tax_id,
 					),
 				),
 			),
@@ -211,7 +217,7 @@ class Tests_Query_IsTerm extends WP_UnitTestCase {
 		$q      = new WP_Query( $args );
 		$object = $q->get_queried_object();
 
-		$expected = get_term( $this->tax_id, 'testtax' );
+		$expected = get_term( self::$tax_id, 'testtax' );
 
 		// Keep assertEquals() because the objects are intentionally compared by value.
 		$this->assertEquals( $expected, $object );
@@ -240,7 +246,7 @@ class Tests_Query_IsTerm extends WP_UnitTestCase {
 		$q      = new WP_Query( $args );
 		$object = $q->get_queried_object();
 
-		$expected = get_term( $this->tax_id, 'testtax' );
+		$expected = get_term( self::$tax_id, 'testtax' );
 
 		// Only compare term_id because object_id may or may not be part of either value.
 		$this->assertSame( $expected->term_id, $object->term_id );
@@ -284,7 +290,7 @@ class Tests_Query_IsTerm extends WP_UnitTestCase {
 		$q      = new WP_Query( $args );
 		$object = $q->get_queried_object();
 
-		$expected = get_term( $this->tax_id, 'testtax' );
+		$expected = get_term( self::$tax_id, 'testtax' );
 
 		// Only compare term_id because object_id may or may not be part of either value.
 		$this->assertSame( $expected->term_id, $object->term_id );
