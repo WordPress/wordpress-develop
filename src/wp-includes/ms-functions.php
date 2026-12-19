@@ -802,7 +802,7 @@ function wpmu_validate_blog_signup( $blogname, $blog_title, $user = '' ) {
 function wpmu_signup_blog( $domain, $path, $title, $user, $user_email, $meta = array() ) {
 	global $wpdb;
 
-	$key = substr( md5( time() . wp_rand() . $domain ), 0, 16 );
+	$key = wp_generate_password( 20, false );
 
 	/**
 	 * Filters the metadata for a site signup.
@@ -830,7 +830,7 @@ function wpmu_signup_blog( $domain, $path, $title, $user, $user_email, $meta = a
 			'user_login'     => $user,
 			'user_email'     => $user_email,
 			'registered'     => current_time( 'mysql', true ),
-			'activation_key' => $key,
+			'activation_key' => wp_fast_hash( $key ),
 			'meta'           => serialize( $meta ),
 		)
 	);
@@ -839,6 +839,7 @@ function wpmu_signup_blog( $domain, $path, $title, $user, $user_email, $meta = a
 	 * Fires after site signup information has been written to the database.
 	 *
 	 * @since 4.4.0
+	 * @since 7.3.0 The activation key is no longer stored in the database in plain text.
 	 *
 	 * @param string $domain     The requested domain.
 	 * @param string $path       The requested path.
@@ -871,7 +872,7 @@ function wpmu_signup_user( $user, $user_email, $meta = array() ) {
 	// Format data.
 	$user       = preg_replace( '/\s+/', '', sanitize_user( $user, true ) );
 	$user_email = sanitize_email( $user_email );
-	$key        = substr( md5( time() . wp_rand() . $user_email ), 0, 16 );
+	$key        = wp_generate_password( 20, false );
 
 	/**
 	 * Filters the metadata for a user signup.
@@ -896,7 +897,7 @@ function wpmu_signup_user( $user, $user_email, $meta = array() ) {
 			'user_login'     => $user,
 			'user_email'     => $user_email,
 			'registered'     => current_time( 'mysql', true ),
-			'activation_key' => $key,
+			'activation_key' => wp_fast_hash( $key ),
 			'meta'           => serialize( $meta ),
 		)
 	);
@@ -905,6 +906,7 @@ function wpmu_signup_user( $user, $user_email, $meta = array() ) {
 	 * Fires after a user's signup information has been written to the database.
 	 *
 	 * @since 4.4.0
+	 * @since 7.3.0 The activation key is no longer stored in the database in plain text.
 	 *
 	 * @param string $user       The user's requested login name.
 	 * @param string $user_email The user's email address.
@@ -1208,8 +1210,20 @@ function wpmu_activate_signup(
 ) {
 	global $wpdb;
 
+	if ( ! is_string( $key ) || '' === $key ) {
+		return new WP_Error( 'invalid_key', __( 'Invalid activation key.' ) );
+	}
+
 	/** @var object{ signup_id: string, domain: string, path: string, title: string, user_login: string, user_email: string, registered: string, activated: string, active: string, activation_key: string, meta: string|null }|null $signup */
-	$signup = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $wpdb->signups WHERE activation_key = %s", $key ) );
+	$signup = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $wpdb->signups WHERE activation_key = %s", wp_fast_hash( $key ) ) );
+
+	/*
+	 * Signups created before 7.3.0 store the plain 16-character hex key. The format check
+	 * stops a hash read from the database being used as a key.
+	 */
+	if ( empty( $signup ) && preg_match( '/^[0-9a-f]{16}$/', $key ) ) {
+		$signup = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $wpdb->signups WHERE activation_key = %s", $key ) );
+	}
 
 	if ( empty( $signup ) ) {
 		return new WP_Error( 'invalid_key', __( 'Invalid activation key.' ) );
@@ -1252,7 +1266,7 @@ function wpmu_activate_signup(
 				'active'    => 1,
 				'activated' => $now,
 			),
-			array( 'activation_key' => $key )
+			array( 'activation_key' => $signup->activation_key )
 		);
 
 		if ( isset( $user_already_exists ) ) {
@@ -1294,7 +1308,7 @@ function wpmu_activate_signup(
 					'active'    => 1,
 					'activated' => $now,
 				),
-				array( 'activation_key' => $key )
+				array( 'activation_key' => $signup->activation_key )
 			);
 		}
 		return $blog_id;
@@ -1306,7 +1320,7 @@ function wpmu_activate_signup(
 			'active'    => 1,
 			'activated' => $now,
 		),
-		array( 'activation_key' => $key )
+		array( 'signup_id' => $signup->signup_id )
 	);
 
 	/**

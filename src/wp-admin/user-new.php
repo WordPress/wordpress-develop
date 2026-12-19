@@ -236,6 +236,13 @@ Please click the following link to confirm the invite:
 
 			wp_ensure_editable_role( $_REQUEST['role'] );
 
+			// Only a hash of the key is stored, so capture the plain key in case it's needed for immediate activation.
+			$activation_key = null;
+			$capture_key    = static function ( $user, $user_email, $key ) use ( &$activation_key ) {
+				$activation_key = $key;
+			};
+			add_action( 'after_signup_user', $capture_key, 10, 3 );
+
 			wpmu_signup_user(
 				$new_user_login,
 				$new_user_email,
@@ -245,9 +252,10 @@ Please click the following link to confirm the invite:
 				)
 			);
 
+			remove_action( 'after_signup_user', $capture_key, 10 );
+
 			if ( isset( $_POST['noconfirmation'] ) && current_user_can( 'manage_network_users' ) ) {
-				$key      = $wpdb->get_var( $wpdb->prepare( "SELECT activation_key FROM {$wpdb->signups} WHERE user_login = %s AND user_email = %s", $new_user_login, $new_user_email ) );
-				$new_user = wpmu_activate_signup( $key );
+				$new_user = wpmu_activate_signup( $activation_key );
 				if ( is_wp_error( $new_user ) ) {
 					$redirect = add_query_arg( array( 'update' => 'addnoconfirmation' ), 'user-new.php' );
 				} elseif ( ! is_user_member_of_blog( $new_user['user_id'] ) ) {
