@@ -1412,6 +1412,11 @@ if ( 'upgrade-core' === $action ) {
 	$upgrader = new Language_Pack_Upgrader( new Language_Pack_Upgrader_Skin( compact( 'url', 'nonce', 'title', 'context' ) ) );
 	$result   = $upgrader->bulk_upgrade( array_values( $selected_translation_updates ) );
 
+	// Refresh the update caches cleared by the translation upgrader.
+	wp_version_check();
+	wp_update_plugins();
+	wp_update_themes();
+
 	wp_localize_script(
 		'updates',
 		'_wpUpdatesItemCounts',
