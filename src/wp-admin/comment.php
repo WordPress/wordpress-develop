@@ -107,7 +107,14 @@ switch ( $action ) {
 			die();
 		}
 
-		if ( ! current_user_can( 'edit_comment', $comment->comment_ID ) ) {
+		$moderation_caps = array(
+			'delete'  => 'delete_comment',
+			'approve' => 'approve_comment',
+			'trash'   => 'delete_comment',
+			'spam'    => 'spam_comment',
+		);
+
+		if ( ! current_user_can( $moderation_caps[ $action ], $comment->comment_ID ) ) {
 			wp_redirect( admin_url( 'edit-comments.php?error=2' ) );
 			die();
 		}
@@ -292,7 +299,17 @@ switch ( $action ) {
 		if ( ! $comment ) {
 			comment_footer_die( __( 'Invalid comment ID.' ) . sprintf( ' <a href="%s">' . __( 'Go back' ) . '</a>.', 'edit-comments.php' ) );
 		}
-		if ( ! current_user_can( 'edit_comment', $comment->comment_ID ) ) {
+		$moderation_caps = array(
+			'deletecomment'    => 'delete_comment',
+			'trashcomment'     => 'delete_comment',
+			'untrashcomment'   => 'delete_comment',
+			'spamcomment'      => 'spam_comment',
+			'unspamcomment'    => 'unspam_comment',
+			'approvecomment'   => 'approve_comment',
+			'unapprovecomment' => 'unapprove_comment',
+		);
+
+		if ( ! current_user_can( $moderation_caps[ $action ], $comment->comment_ID ) ) {
 			comment_footer_die( __( 'Sorry, you are not allowed to edit comments on this post.' ) );
 		}
 

@@ -74,10 +74,22 @@ if ( $doaction ) {
 	);
 	$redirect_to = add_query_arg( 'paged', $pagenum, $redirect_to );
 
+	$bulk_action_caps = array(
+		'approve'   => 'approve_comment',
+		'unapprove' => 'unapprove_comment',
+		'spam'      => 'spam_comment',
+		'unspam'    => 'unspam_comment',
+		'trash'     => 'delete_comment',
+		'untrash'   => 'delete_comment',
+		'delete'    => 'delete_comment',
+	);
+
+	$bulk_action_cap = isset( $bulk_action_caps[ $doaction ] ) ? $bulk_action_caps[ $doaction ] : 'edit_comment';
+
 	wp_defer_comment_counting( true );
 
 	foreach ( $comment_ids as $comment_id ) { // Check the permissions on each.
-		if ( ! current_user_can( 'edit_comment', $comment_id ) ) {
+		if ( ! current_user_can( $bulk_action_cap, $comment_id ) ) {
 			continue;
 		}
 

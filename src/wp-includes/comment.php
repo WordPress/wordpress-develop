@@ -2067,6 +2067,80 @@ function wp_get_comment_status( $comment_id ) {
 }
 
 /**
+ * Retrieves the meta capabilities required to move a comment to a new status.
+ *
+ * Every capability in the returned list must be granted for the change to be
+ * allowed. Moving a comment out of the spam or the Trash requires the
+ * `unspam_comment` or `delete_comment` capability respectively, in addition
+ * to the capability for the status it is moving to.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int|WP_Comment $comment    Comment ID or WP_Comment object.
+ * @param string|int     $new_status New comment status. Accepts 'approve', 'approved', '1',
+ *                                   'hold', 'unapproved', '0', 'spam', 'unspam', 'trash',
+ *                                   and 'untrash'.
+ * @return string[] Meta capabilities to check against the comment. Empty if the status
+ *                  does not change, or if either status is not recognized.
+ */
+function _wp_get_comment_status_change_caps( $comment, $new_status ) {
+	$old_status = wp_get_comment_status( $comment );
+
+	if ( false === $old_status ) {
+		return array();
+	}
+
+	switch ( (string) $new_status ) {
+		case 'approve':
+		case 'approved':
+		case '1':
+			$new_status = 'approved';
+			break;
+		case 'hold':
+		case 'unapproved':
+		case '0':
+			$new_status = 'unapproved';
+			break;
+		case 'spam':
+		case 'unspam':
+		case 'trash':
+		case 'untrash':
+			$new_status = (string) $new_status;
+			break;
+		default:
+			return array();
+	}
+
+	if ( $new_status === $old_status ) {
+		return array();
+	}
+
+	switch ( $new_status ) {
+		case 'spam':
+			return array( 'spam_comment' );
+		case 'trash':
+			return array( 'delete_comment' );
+		case 'unspam':
+			return ( 'spam' === $old_status ) ? array( 'unspam_comment' ) : array();
+		case 'untrash':
+			return ( 'trash' === $old_status ) ? array( 'delete_comment' ) : array();
+	}
+
+	$caps = array();
+
+	if ( 'spam' === $old_status ) {
+		$caps[] = 'unspam_comment';
+	} elseif ( 'trash' === $old_status ) {
+		$caps[] = 'delete_comment';
+	}
+
+	$caps[] = ( 'approved' === $new_status ) ? 'approve_comment' : 'unapprove_comment';
+
+	return $caps;
+}
+
+/**
  * Calls hooks for when a comment status transition occurs.
  *
  * Calls hooks for comment status transitions. If the new comment status is not the same

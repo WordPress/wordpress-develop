@@ -34,6 +34,8 @@
  *              `edit_app_password`, `delete_app_passwords`, `delete_app_password`,
  *              and `update_https` capabilities.
  * @since 6.7.0 Added the `edit_block_binding` capability.
+ * @since 7.3.0 Added the `approve_comment`, `unapprove_comment`, `spam_comment`,
+ *              `unspam_comment`, and `delete_comment` capabilities.
  *
  * @global array $post_type_meta_caps Used to get post type meta capabilities.
  *
@@ -552,6 +554,11 @@ function map_meta_cap( $cap, $user_id, ...$args ) {
 			}
 			break;
 		case 'edit_comment':
+		case 'approve_comment':
+		case 'unapprove_comment':
+		case 'spam_comment':
+		case 'unspam_comment':
+		case 'delete_comment':
 			if ( ! isset( $args[0] ) ) {
 				/* translators: %s: Capability name. */
 				$message = __( 'When checking for the %s capability, you must always check it against a specific comment.' );
@@ -569,6 +576,17 @@ function map_meta_cap( $cap, $user_id, ...$args ) {
 			$comment = get_comment( $args[0] );
 			if ( ! $comment ) {
 				$caps[] = 'do_not_allow';
+				break;
+			}
+
+			/*
+			 * Moderating or deleting a single comment requires the same capabilities
+			 * as editing it. Mapping through 'edit_comment' keeps any filtering of
+			 * that capability in effect, while allowing each action to be granted
+			 * or denied separately via the 'map_meta_cap' filter.
+			 */
+			if ( 'edit_comment' !== $cap ) {
+				$caps = map_meta_cap( 'edit_comment', $user_id, (int) $comment->comment_ID );
 				break;
 			}
 

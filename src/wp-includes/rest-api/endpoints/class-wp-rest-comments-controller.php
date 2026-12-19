@@ -1179,6 +1179,19 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			);
 		}
 
+		if ( isset( $request['status'] ) ) {
+			foreach ( _wp_get_comment_status_change_caps( $comment, $request['status'] ) as $status_cap ) {
+				if ( ! $this->check_moderation_permission( $comment, $status_cap ) ) {
+					return new WP_Error(
+						'rest_comment_invalid_status',
+						/* translators: %s: Request parameter. */
+						sprintf( __( "Sorry, you are not allowed to edit '%s' for comments." ), 'status' ),
+						array( 'status' => rest_authorization_required_code() )
+					);
+				}
+			}
+		}
+
 		/*
 		 * Reassigning a comment copies the new author's email address onto it,
 		 * which is then returned in the response.
@@ -1401,7 +1414,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			return $comment;
 		}
 
-		if ( ! $this->check_edit_permission( $comment ) ) {
+		if ( ! $this->check_moderation_permission( $comment, 'delete_comment' ) ) {
 			return new WP_Error(
 				'rest_cannot_delete',
 				__( 'Sorry, you are not allowed to delete this comment.' ),
@@ -2545,6 +2558,38 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		}
 
 		return current_user_can( 'edit_comment', $comment->comment_ID );
+	}
+
+	/**
+	 * Checks if the current user can perform a moderation action on a comment.
+	 *
+	 * Follows the same rules as check_edit_permission(): users with the
+	 * `moderate_comments` capability may moderate any comment other than notes
+	 * and reactions, and all other users need the given meta capability for the
+	 * comment.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Comment $comment Comment object.
+	 * @param string     $cap     Meta capability for the action, such as 'approve_comment',
+	 *                            'unapprove_comment', 'spam_comment', 'unspam_comment',
+	 *                            or 'delete_comment'.
+	 * @return bool Whether the current user can perform the action.
+	 */
+	protected function check_moderation_permission( $comment, $cap ) {
+		if ( 0 === (int) get_current_user_id() ) {
+			return false;
+		}
+
+		if ( in_array( strtolower( $comment->comment_type ), array( 'note', 'reaction' ), true ) ) {
+			return current_user_can( $cap, $comment->comment_ID );
+		}
+
+		if ( current_user_can( 'moderate_comments' ) ) {
+			return true;
+		}
+
+		return current_user_can( $cap, $comment->comment_ID );
 	}
 
 	/**

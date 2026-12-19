@@ -239,4 +239,105 @@ class Tests_Ajax_wpAjaxDimComment extends WP_Ajax_UnitTestCase {
 		$comment = array_pop( $this->_comments );
 		$this->_test_with_bad_nonce( $comment );
 	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[] {
+	 *     @type string $initial_status  Value of the comment_approved field.
+	 *     @type string $required_cap    Capability the change requires.
+	 *     @type string $expected_status Status after the change succeeds.
+	 * }
+	 */
+	public static function data_dim_comment_caps() {
+		return array(
+			'approve'   => array( '0', 'approve_comment', 'approved' ),
+			'unapprove' => array( '1', 'unapprove_comment', 'unapproved' ),
+		);
+	}
+
+	/**
+	 * Sets up a dim-comment request as the author of the post the comment is on.
+	 *
+	 * Authors can moderate comments on their own posts without the
+	 * moderate_comments capability, so the singular capability decides.
+	 *
+	 * @param string $initial_status Value of the comment_approved field.
+	 * @return int Comment ID.
+	 */
+	protected function set_up_author_request( $initial_status ) {
+		$author_id  = self::factory()->user->create( array( 'role' => 'author' ) );
+		$post_id    = self::factory()->post->create( array( 'post_author' => $author_id ) );
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_approved' => $initial_status,
+			)
+		);
+
+		$this->_clear_post_action();
+		wp_set_current_user( $author_id );
+
+		$_POST['id']          = $comment_id;
+		$_POST['_ajax_nonce'] = wp_create_nonce( 'approve-comment_' . $comment_id );
+		$_POST['_total']      = 1;
+		$_POST['_per_page']   = 100;
+		$_POST['_page']       = 1;
+		$_POST['_url']        = admin_url( 'edit-comments.php' );
+
+		return $comment_id;
+	}
+
+	/**
+	 * @ticket 39084
+	 *
+	 * @dataProvider data_dim_comment_caps
+	 *
+	 * @param string $initial_status  Value of the comment_approved field.
+	 * @param string $required_cap    Capability the change requires.
+	 * @param string $expected_status Status after the change succeeds.
+	 */
+	public function test_dim_comment_succeeds_for_post_author( $initial_status, $required_cap, $expected_status ) {
+		$comment_id = $this->set_up_author_request( $initial_status );
+
+		try {
+			$this->_handleAjax( 'dim-comment' );
+		} catch ( WPAjaxDieContinueException $e ) {
+			unset( $e );
+		}
+
+		$this->assertSame( $expected_status, wp_get_comment_status( $comment_id ) );
+	}
+
+	/**
+	 * @ticket 39084
+	 *
+	 * @dataProvider data_dim_comment_caps
+	 *
+	 * @param string $initial_status  Value of the comment_approved field.
+	 * @param string $required_cap    Capability the change requires.
+	 * @param string $expected_status Status after the change succeeds.
+	 */
+	public function test_dim_comment_requires_singular_capability( $initial_status, $required_cap, $expected_status ) {
+		$comment_id    = $this->set_up_author_request( $initial_status );
+		$status_before = wp_get_comment_status( $comment_id );
+
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap ) use ( $required_cap ) {
+				return ( $required_cap === $cap ) ? array( 'do_not_allow' ) : $caps;
+			},
+			10,
+			2
+		);
+
+		$this->expectException( 'WPAjaxDieStopException' );
+		$this->expectExceptionMessage( '-1' );
+
+		try {
+			$this->_handleAjax( 'dim-comment' );
+		} finally {
+			$this->assertSame( $status_before, wp_get_comment_status( $comment_id ) );
+		}
+	}
 }

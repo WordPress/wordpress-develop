@@ -3907,7 +3907,7 @@ class wp_xmlrpc_server extends IXR_Server {
 			return new IXR_Error( 404, __( 'Invalid comment ID.' ) );
 		}
 
-		if ( ! current_user_can( 'edit_comment', $comment_id ) ) {
+		if ( ! current_user_can( 'delete_comment', $comment_id ) ) {
 			return new IXR_Error( 403, __( 'Sorry, you are not allowed to delete this comment.' ) );
 		}
 
@@ -3998,6 +3998,12 @@ class wp_xmlrpc_server extends IXR_Server {
 
 			if ( ! in_array( $content_struct['status'], $statuses, true ) ) {
 				return new IXR_Error( 401, __( 'Invalid comment status.' ) );
+			}
+
+			foreach ( _wp_get_comment_status_change_caps( $existing_comment, $content_struct['status'] ) as $status_cap ) {
+				if ( ! current_user_can( $status_cap, $comment_id ) ) {
+					return new IXR_Error( 403, __( 'Sorry, you are not allowed to moderate or edit this comment.' ) );
+				}
 			}
 
 			$comment['comment_approved'] = $content_struct['status'];

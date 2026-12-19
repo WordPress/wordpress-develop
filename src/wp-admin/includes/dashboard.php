@@ -732,7 +732,14 @@ function _wp_dashboard_recent_comments_row( &$comment, $show_date = true ) {
 	}
 
 	$actions_string = '';
-	if ( current_user_can( 'edit_comment', $comment->comment_ID ) ) {
+
+	$can_edit      = current_user_can( 'edit_comment', $comment->comment_ID );
+	$can_approve   = current_user_can( 'approve_comment', $comment->comment_ID );
+	$can_unapprove = current_user_can( 'unapprove_comment', $comment->comment_ID );
+	$can_spam      = current_user_can( 'spam_comment', $comment->comment_ID );
+	$can_delete    = current_user_can( 'delete_comment', $comment->comment_ID );
+
+	if ( $can_edit || $can_approve || $can_unapprove || $can_spam || $can_delete ) {
 		// Pre-order it: Approve | Reply | Edit | Spam | Trash.
 		$actions = array(
 			'approve'   => '',
@@ -756,63 +763,73 @@ function _wp_dashboard_recent_comments_row( &$comment, $show_date = true ) {
 		$trash_url     = sprintf( $action_string, 'trashcomment', $del_nonce );
 		$delete_url    = sprintf( $action_string, 'deletecomment', $del_nonce );
 
-		$actions['approve'] = sprintf(
-			'<a href="%s" data-wp-lists="%s" class="vim-a aria-button-if-js" aria-label="%s">%s</a>',
-			esc_url( $approve_url ),
-			"dim:the-comment-list:comment-{$comment->comment_ID}:unapproved:e7e7d3:e7e7d3:new=approved",
-			esc_attr__( 'Approve this comment' ),
-			__( 'Approve' )
-		);
-
-		$actions['unapprove'] = sprintf(
-			'<a href="%s" data-wp-lists="%s" class="vim-u aria-button-if-js" aria-label="%s">%s</a>',
-			esc_url( $unapprove_url ),
-			"dim:the-comment-list:comment-{$comment->comment_ID}:unapproved:e7e7d3:e7e7d3:new=unapproved",
-			esc_attr__( 'Unapprove this comment' ),
-			__( 'Unapprove' )
-		);
-
-		$actions['edit'] = sprintf(
-			'<a href="%s" aria-label="%s">%s</a>',
-			"comment.php?action=editcomment&amp;c={$comment->comment_ID}",
-			esc_attr__( 'Edit this comment' ),
-			__( 'Edit' )
-		);
-
-		$actions['reply'] = sprintf(
-			'<button type="button" onclick="window.commentReply && commentReply.open(\'%s\',\'%s\');" class="vim-r button-link hide-if-no-js" aria-label="%s">%s</button>',
-			$comment->comment_ID,
-			$comment->comment_post_ID,
-			esc_attr__( 'Reply to this comment' ),
-			/* translators: Comment reply button text. */
-			_x( 'Reply', 'verb' )
-		);
-
-		$actions['spam'] = sprintf(
-			'<a href="%s" data-wp-lists="%s" class="vim-s vim-destructive aria-button-if-js" aria-label="%s">%s</a>',
-			esc_url( $spam_url ),
-			"delete:the-comment-list:comment-{$comment->comment_ID}::spam=1",
-			esc_attr__( 'Mark this comment as spam' ),
-			/* translators: "Mark as spam" link. */
-			_x( 'Spam', 'verb' )
-		);
-
-		if ( ! EMPTY_TRASH_DAYS ) {
-			$actions['delete'] = sprintf(
-				'<a href="%s" data-wp-lists="%s" class="delete vim-d vim-destructive aria-button-if-js" aria-label="%s">%s</a>',
-				esc_url( $delete_url ),
-				"delete:the-comment-list:comment-{$comment->comment_ID}::trash=1",
-				esc_attr__( 'Delete this comment permanently' ),
-				__( 'Delete Permanently' )
+		if ( $can_approve ) {
+			$actions['approve'] = sprintf(
+				'<a href="%s" data-wp-lists="%s" class="vim-a aria-button-if-js" aria-label="%s">%s</a>',
+				esc_url( $approve_url ),
+				"dim:the-comment-list:comment-{$comment->comment_ID}:unapproved:e7e7d3:e7e7d3:new=approved",
+				esc_attr__( 'Approve this comment' ),
+				__( 'Approve' )
 			);
-		} else {
-			$actions['trash'] = sprintf(
-				'<a href="%s" data-wp-lists="%s" class="delete vim-d vim-destructive aria-button-if-js" aria-label="%s">%s</a>',
-				esc_url( $trash_url ),
-				"delete:the-comment-list:comment-{$comment->comment_ID}::trash=1",
-				esc_attr__( 'Move this comment to the Trash' ),
-				_x( 'Trash', 'verb' )
+		}
+
+		if ( $can_unapprove ) {
+			$actions['unapprove'] = sprintf(
+				'<a href="%s" data-wp-lists="%s" class="vim-u aria-button-if-js" aria-label="%s">%s</a>',
+				esc_url( $unapprove_url ),
+				"dim:the-comment-list:comment-{$comment->comment_ID}:unapproved:e7e7d3:e7e7d3:new=unapproved",
+				esc_attr__( 'Unapprove this comment' ),
+				__( 'Unapprove' )
 			);
+		}
+
+		if ( $can_edit ) {
+			$actions['edit'] = sprintf(
+				'<a href="%s" aria-label="%s">%s</a>',
+				"comment.php?action=editcomment&amp;c={$comment->comment_ID}",
+				esc_attr__( 'Edit this comment' ),
+				__( 'Edit' )
+			);
+
+			$actions['reply'] = sprintf(
+				'<button type="button" onclick="window.commentReply && commentReply.open(\'%s\',\'%s\');" class="vim-r button-link hide-if-no-js" aria-label="%s">%s</button>',
+				$comment->comment_ID,
+				$comment->comment_post_ID,
+				esc_attr__( 'Reply to this comment' ),
+				/* translators: Comment reply button text. */
+				_x( 'Reply', 'verb' )
+			);
+		}
+
+		if ( $can_spam ) {
+			$actions['spam'] = sprintf(
+				'<a href="%s" data-wp-lists="%s" class="vim-s vim-destructive aria-button-if-js" aria-label="%s">%s</a>',
+				esc_url( $spam_url ),
+				"delete:the-comment-list:comment-{$comment->comment_ID}::spam=1",
+				esc_attr__( 'Mark this comment as spam' ),
+				/* translators: "Mark as spam" link. */
+				_x( 'Spam', 'verb' )
+			);
+		}
+
+		if ( $can_delete ) {
+			if ( ! EMPTY_TRASH_DAYS ) {
+				$actions['delete'] = sprintf(
+					'<a href="%s" data-wp-lists="%s" class="delete vim-d vim-destructive aria-button-if-js" aria-label="%s">%s</a>',
+					esc_url( $delete_url ),
+					"delete:the-comment-list:comment-{$comment->comment_ID}::trash=1",
+					esc_attr__( 'Delete this comment permanently' ),
+					__( 'Delete Permanently' )
+				);
+			} else {
+				$actions['trash'] = sprintf(
+					'<a href="%s" data-wp-lists="%s" class="delete vim-d vim-destructive aria-button-if-js" aria-label="%s">%s</a>',
+					esc_url( $trash_url ),
+					"delete:the-comment-list:comment-{$comment->comment_ID}::trash=1",
+					esc_attr__( 'Move this comment to the Trash' ),
+					_x( 'Trash', 'verb' )
+				);
+			}
 		}
 
 		$actions['view'] = sprintf(

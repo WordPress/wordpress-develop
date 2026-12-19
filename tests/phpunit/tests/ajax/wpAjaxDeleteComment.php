@@ -349,4 +349,175 @@ class Tests_Ajax_wpAjaxDeleteComment extends WP_Ajax_UnitTestCase {
 		// Test delete.
 		$this->_test_double_action( self::$comments[2], 'delete' );
 	}
+
+	/**
+	 * Sets up a delete-comment request for the given comment and action as an administrator.
+	 *
+	 * @param int    $comment_id Comment ID.
+	 * @param string $action     Action: 'trash', 'untrash', etc.
+	 */
+	protected function set_up_moderation_request( $comment_id, $action ) {
+		$this->_clear_post_action();
+		$this->_setRole( 'administrator' );
+
+		$_POST['id']          = $comment_id;
+		$_POST['_ajax_nonce'] = wp_create_nonce( 'delete-comment_' . $comment_id );
+		$_POST[ $action ]     = '1';
+		$_POST['_total']      = count( self::$comments );
+		$_POST['_per_page']   = '100';
+		$_POST['_page']       = '1';
+		$_POST['_url']        = admin_url( 'edit-comments.php' );
+	}
+
+	/**
+	 * Records the status a trashed or spammed comment is restored to, as
+	 * wp_trash_comment() and wp_spam_comment() would.
+	 *
+	 * @param int    $comment_id     Comment ID.
+	 * @param string $initial_status Status the comment was created with.
+	 */
+	protected function record_status_to_restore( $comment_id, $initial_status ) {
+		if ( 'trash' === $initial_status || 'spam' === $initial_status ) {
+			add_comment_meta( $comment_id, '_wp_trash_meta_status', '1' );
+		}
+	}
+
+	/**
+	 * Denies a single meta capability via the 'map_meta_cap' filter.
+	 *
+	 * @param string $denied_cap Capability to deny.
+	 */
+	protected function deny_cap( $denied_cap ) {
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap ) use ( $denied_cap ) {
+				return ( $denied_cap === $cap ) ? array( 'do_not_allow' ) : $caps;
+			},
+			10,
+			2
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[] {
+	 *     @type string $action          Request action.
+	 *     @type string $initial_status  Status the comment starts in.
+	 *     @type string $required_cap    Capability the action requires.
+	 *     @type string $expected_status Status after the action succeeds.
+	 * }
+	 */
+	public static function data_moderation_actions() {
+		return array(
+			'trash'   => array( 'trash', '1', 'delete_comment', 'trash' ),
+			'untrash' => array( 'untrash', 'trash', 'delete_comment', 'approved' ),
+			'spam'    => array( 'spam', '1', 'spam_comment', 'spam' ),
+			'unspam'  => array( 'unspam', 'spam', 'unspam_comment', 'approved' ),
+			'delete'  => array( 'delete', 'spam', 'delete_comment', false ),
+		);
+	}
+
+	/**
+	 * @ticket 39084
+	 *
+	 * @dataProvider data_moderation_actions
+	 *
+	 * @param string       $action          Request action.
+	 * @param string       $initial_status  Status the comment starts in.
+	 * @param string       $required_cap    Capability the action requires.
+	 * @param string|false $expected_status Status after the action succeeds.
+	 */
+	public function test_ajax_moderation_action_requires_its_capability( $action, $initial_status, $required_cap, $expected_status ) {
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => $initial_status,
+			)
+		);
+		$this->record_status_to_restore( $comment_id, $initial_status );
+
+		$status_before = wp_get_comment_status( $comment_id );
+
+		$this->deny_cap( $required_cap );
+		$this->set_up_moderation_request( $comment_id, $action );
+
+		$this->expectException( 'WPAjaxDieStopException' );
+		$this->expectExceptionMessage( '-1' );
+
+		try {
+			$this->_handleAjax( 'delete-comment' );
+		} finally {
+			$this->assertSame( $status_before, wp_get_comment_status( $comment_id ), 'The comment status should not have changed.' );
+		}
+	}
+
+	/**
+	 * @ticket 39084
+	 *
+	 * @dataProvider data_moderation_actions
+	 *
+	 * @param string       $action          Request action.
+	 * @param string       $initial_status  Status the comment starts in.
+	 * @param string       $required_cap    Capability the action requires.
+	 * @param string|false $expected_status Status after the action succeeds.
+	 */
+	public function test_ajax_moderation_action_is_not_affected_by_other_capabilities( $action, $initial_status, $required_cap, $expected_status ) {
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => $initial_status,
+			)
+		);
+		$this->record_status_to_restore( $comment_id, $initial_status );
+
+		foreach ( array( 'edit_comment', 'approve_comment', 'unapprove_comment', 'spam_comment', 'unspam_comment', 'delete_comment' ) as $cap ) {
+			if ( $cap !== $required_cap ) {
+				$this->deny_cap( $cap );
+			}
+		}
+
+		// Denying 'edit_comment' would also deny the required capability, so grant it directly.
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap ) use ( $required_cap ) {
+				return ( $required_cap === $cap ) ? array( 'moderate_comments' ) : $caps;
+			},
+			20,
+			2
+		);
+
+		$this->set_up_moderation_request( $comment_id, $action );
+
+		try {
+			$this->_handleAjax( 'delete-comment' );
+		} catch ( WPAjaxDieContinueException $e ) {
+			unset( $e );
+		}
+
+		$this->assertSame( $expected_status, wp_get_comment_status( $comment_id ) );
+	}
+
+	/**
+	 * The capability check follows the action that is actually performed when
+	 * more than one action is requested.
+	 *
+	 * @ticket 39084
+	 */
+	public function test_ajax_spam_capability_is_not_checked_when_trash_is_also_requested() {
+		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => self::$post_id ) );
+
+		$this->deny_cap( 'delete_comment' );
+		$this->set_up_moderation_request( $comment_id, 'spam' );
+		$_POST['trash'] = '1';
+
+		$this->expectException( 'WPAjaxDieStopException' );
+		$this->expectExceptionMessage( '-1' );
+
+		try {
+			$this->_handleAjax( 'delete-comment' );
+		} finally {
+			$this->assertSame( 'approved', wp_get_comment_status( $comment_id ) );
+		}
+	}
 }

@@ -369,4 +369,79 @@ class Tests_Ajax_wpAjaxReplytoComment extends WP_Ajax_UnitTestCase {
 		$this->assertSame( (string) $post_id, $comment->comment_post_ID );
 		$this->assertSame( '0', $comment->comment_parent, 'A parent on another post should be dropped.' );
 	}
+
+	/**
+	 * @ticket 39084
+	 */
+	public function test_approve_parent_requires_approve_comment_capability() {
+		$this->_setRole( 'administrator' );
+
+		$parent_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$comment_post->ID,
+				'comment_approved' => '0',
+			)
+		);
+
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap ) {
+				return ( 'approve_comment' === $cap ) ? array( 'do_not_allow' ) : $caps;
+			},
+			10,
+			2
+		);
+
+		$_POST['_ajax_nonce-replyto-comment'] = wp_create_nonce( 'replyto-comment' );
+		$_POST['comment_ID']                  = $parent_id;
+		$_POST['content']                     = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.';
+		$_POST['comment_post_ID']             = self::$comment_post->ID;
+		$_POST['approve_parent']              = '1';
+
+		$this->expectException( 'WPAjaxDieStopException' );
+		$this->expectExceptionMessage( '-1' );
+
+		try {
+			$this->_handleAjax( 'replyto-comment' );
+		} finally {
+			$this->assertSame( 'unapproved', wp_get_comment_status( $parent_id ) );
+		}
+	}
+
+	/**
+	 * @ticket 39084
+	 */
+	public function test_approve_parent_ignores_other_moderation_caps() {
+		$this->_setRole( 'administrator' );
+
+		$parent_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$comment_post->ID,
+				'comment_approved' => '0',
+			)
+		);
+
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap ) {
+				return in_array( $cap, array( 'spam_comment', 'delete_comment', 'unapprove_comment' ), true ) ? array( 'do_not_allow' ) : $caps;
+			},
+			10,
+			2
+		);
+
+		$_POST['_ajax_nonce-replyto-comment'] = wp_create_nonce( 'replyto-comment' );
+		$_POST['comment_ID']                  = $parent_id;
+		$_POST['content']                     = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.';
+		$_POST['comment_post_ID']             = self::$comment_post->ID;
+		$_POST['approve_parent']              = '1';
+
+		try {
+			$this->_handleAjax( 'replyto-comment' );
+		} catch ( WPAjaxDieContinueException $e ) {
+			unset( $e );
+		}
+
+		$this->assertSame( 'approved', wp_get_comment_status( $parent_id ) );
+	}
 }
