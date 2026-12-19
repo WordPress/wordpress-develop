@@ -2307,9 +2307,6 @@ function wp_insert_user( $userdata ) {
 			return new WP_Error( 'invalid_user_id', __( 'Invalid user ID.' ) );
 		}
 
-		// Slash current user email to compare it later with slashed new user email.
-		$old_user_data->user_email = wp_slash( $old_user_data->user_email );
-
 		// Hashed in wp_update_user(), plaintext if called directly.
 		$user_pass = ! empty( $userdata['user_pass'] ) ? $userdata['user_pass'] : $old_user_data->user_pass;
 	} else {
@@ -2423,14 +2420,16 @@ function wp_insert_user( $userdata ) {
 	 */
 	$user_email = apply_filters( 'pre_user_email', $raw_user_email );
 
+	$unslashed_user_email = wp_unslash( $user_email );
+
 	/*
 	 * If there is no update, just check for `email_exists`. If there is an update,
 	 * check if current email and new email are the same, and check `email_exists`
 	 * accordingly.
 	 */
-	if ( ( ! $update || 0 !== strcasecmp( $user_email, $old_user_data->user_email ) )
+	if ( ( ! $update || 0 !== strcasecmp( $unslashed_user_email, $old_user_data->user_email ) )
 		&& ! defined( 'WP_IMPORTING' )
-		&& email_exists( $user_email )
+		&& email_exists( $unslashed_user_email )
 	) {
 		return new WP_Error( 'existing_user_email', __( 'Sorry, that email address is already used!' ) );
 	}
@@ -2597,7 +2596,7 @@ function wp_insert_user( $userdata ) {
 	}
 
 	if ( $update ) {
-		if ( $user_email !== $old_user_data->user_email || $user_pass !== $old_user_data->user_pass ) {
+		if ( $unslashed_user_email !== $old_user_data->user_email || $user_pass !== $old_user_data->user_pass ) {
 			$data['user_activation_key'] = '';
 		}
 		$wpdb->update( $wpdb->users, $data, array( 'ID' => $user_id ) );
@@ -2813,7 +2812,7 @@ function wp_update_user( $userdata ) {
 		$send_password_change_email = apply_filters( 'send_password_change_email', true, $user, $userdata );
 	}
 
-	if ( isset( $userdata['user_email'] ) && $user['user_email'] !== $userdata['user_email'] ) {
+	if ( isset( $userdata['user_email'] ) && wp_unslash( $userdata['user_email'] ) !== $user_obj->user_email ) {
 		/**
 		 * Filters whether to send the email change email.
 		 *
@@ -2863,7 +2862,7 @@ All at ###SITENAME###
 		);
 
 		$pass_change_email = array(
-			'to'      => $user['user_email'],
+			'to'      => $user_obj->user_email,
 			/* translators: Password change notification email subject. %s: Site title. */
 			'subject' => __( '[%s] Password Changed' ),
 			'message' => $pass_change_text,
@@ -2896,7 +2895,7 @@ All at ###SITENAME###
 
 		$pass_change_email['message'] = str_replace( '###USERNAME###', $user['user_login'], $pass_change_email['message'] );
 		$pass_change_email['message'] = str_replace( '###ADMIN_EMAIL###', get_option( 'admin_email' ), $pass_change_email['message'] );
-		$pass_change_email['message'] = str_replace( '###EMAIL###', $user['user_email'], $pass_change_email['message'] );
+		$pass_change_email['message'] = str_replace( '###EMAIL###', $user_obj->user_email, $pass_change_email['message'] );
 		$pass_change_email['message'] = str_replace( '###SITENAME###', $blog_name, $pass_change_email['message'] );
 		$pass_change_email['message'] = str_replace( '###SITEURL###', home_url(), $pass_change_email['message'] );
 
@@ -2921,7 +2920,7 @@ All at ###SITENAME###
 		);
 
 		$email_change_email = array(
-			'to'      => $user['user_email'],
+			'to'      => $user_obj->user_email,
 			/* translators: Email change notification email subject. %s: Site title. */
 			'subject' => __( '[%s] Email Changed' ),
 			'message' => $email_change_text,
@@ -2955,8 +2954,8 @@ All at ###SITENAME###
 
 		$email_change_email['message'] = str_replace( '###USERNAME###', $user['user_login'], $email_change_email['message'] );
 		$email_change_email['message'] = str_replace( '###ADMIN_EMAIL###', get_option( 'admin_email' ), $email_change_email['message'] );
-		$email_change_email['message'] = str_replace( '###NEW_EMAIL###', $userdata['user_email'], $email_change_email['message'] );
-		$email_change_email['message'] = str_replace( '###EMAIL###', $user['user_email'], $email_change_email['message'] );
+		$email_change_email['message'] = str_replace( '###NEW_EMAIL###', wp_unslash( $userdata['user_email'] ), $email_change_email['message'] );
+		$email_change_email['message'] = str_replace( '###EMAIL###', $user_obj->user_email, $email_change_email['message'] );
 		$email_change_email['message'] = str_replace( '###SITENAME###', $blog_name, $email_change_email['message'] );
 		$email_change_email['message'] = str_replace( '###SITEURL###', home_url(), $email_change_email['message'] );
 
