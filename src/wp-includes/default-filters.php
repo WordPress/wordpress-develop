@@ -558,14 +558,17 @@ add_action( 'edit_user_created_user', 'wp_send_new_user_notifications', 10, 2 );
 // REST API actions.
 add_action( 'init', 'rest_api_init' );
 add_action( 'rest_api_init', 'rest_api_default_filters', 10, 1 );
-add_action( 'rest_api_init', 'register_initial_settings', 10 );
+add_action( 'rest_api_init', 'wp_settings_api_init', 10 );
 add_filter( 'rest_pre_update_setting', 'rest_restrict_privacy_policy_page_setting_update', 10, 2 );
 add_action( 'rest_api_init', 'create_initial_rest_routes', 99 );
 add_action( 'parse_request', 'rest_api_loaded' );
 
+// Settings API.
+add_action( 'admin_init', 'wp_settings_api_init' );
+add_action( 'wp_settings_api_init', 'register_initial_settings' );
+
 // Abilities API.
 add_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories' );
-add_action( 'wp_abilities_api_init', '_wp_register_initial_settings_for_abilities', 1 );
 add_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
 
 // Connectors API.

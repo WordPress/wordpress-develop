@@ -6,6 +6,112 @@
 class Tests_Option_Registration extends WP_UnitTestCase {
 
 	/**
+	 * Settings exposed to abilities must be registered on `wp_settings_api_init`, or on `init` or earlier.
+	 *
+	 * Later registrations must warn developers because abilities may already have read the
+	 * settings, or read them on other requests. Settings not exposed to abilities have no
+	 * such restriction.
+	 *
+	 * @ticket 67122
+	 * @covers ::register_setting
+	 * @dataProvider data_ability_setting_registration_timing
+	 *
+	 * @param bool       $init_fired     Whether `init` has fired.
+	 * @param string     $current_action The action running during the registration, or an empty string.
+	 * @param bool       $settings_ready Whether the Settings API has initialized.
+	 * @param bool|array $exposure       The show_in_abilities argument.
+	 * @param bool       $expect_notice  Whether an incorrect usage notice is expected.
+	 */
+	public function test_ability_setting_registration_timing( $init_fired, $current_action, $settings_ready, $exposure, $expect_notice ) {
+		global $wp_actions, $wp_current_filter;
+
+		if ( $expect_notice ) {
+			$this->setExpectedIncorrectUsage( 'register_setting' );
+		}
+
+		unset( $wp_actions['init'], $wp_actions['wp_settings_api_init'] );
+		if ( $init_fired ) {
+			$wp_actions['init'] = 1;
+		}
+		if ( $settings_ready ) {
+			$wp_actions['wp_settings_api_init'] = 1;
+		}
+		if ( $current_action ) {
+			$wp_current_filter[] = $current_action;
+		}
+
+		register_setting( 'test_group', 'test_option', array( 'show_in_abilities' => $exposure ) );
+
+		// The notice must not prevent other code from using the setting.
+		$this->assertSame( $exposure, get_registered_settings()['test_option']['show_in_abilities'] );
+
+		unregister_setting( 'test_group', 'test_option' );
+	}
+
+	/**
+	 * Provides registration times and exposure options covered by the notice.
+	 *
+	 * @return array[] Whether `init` fired, the running action, whether the Settings API initialized,
+	 *                 the exposure, and whether a notice is expected.
+	 */
+	public static function data_ability_setting_registration_timing() {
+		return array(
+			'before init'                               => array( false, '', false, true, false ),
+			'during init'                               => array( true, 'init', false, true, false ),
+			'on wp_settings_api_init'                   => array( true, 'wp_settings_api_init', true, true, false ),
+			'after init, Settings API not initialized'  => array( true, 'admin_init', false, true, true ),
+			'after the Settings API initialized'        => array( true, 'rest_api_init', true, true, true ),
+			'during init, after the Settings API'       => array( true, 'init', true, true, true ),
+			'custom public name after the Settings API' => array( true, '', true, array( 'name' => 'public_name' ), true ),
+			'not exposed after the Settings API'        => array( true, 'rest_api_init', true, false, false ),
+		);
+	}
+
+	/**
+	 * The late-registration notice must use the exposure value set by filters.
+	 *
+	 * Filters can enable or disable exposure, regardless of the original arguments.
+	 *
+	 * @ticket 67122
+	 * @covers ::register_setting
+	 * @dataProvider data_filtered_ability_exposure
+	 *
+	 * @param bool $exposed Whether the filter exposes the setting to abilities.
+	 */
+	public function test_late_registration_checks_filtered_exposure( $exposed ) {
+		// The test bootstrap has already completed init.
+		if ( $exposed ) {
+			$this->setExpectedIncorrectUsage( 'register_setting' );
+		}
+		$filter = static function ( $args ) use ( $exposed ) {
+			$args['show_in_abilities'] = $exposed;
+			return $args;
+		};
+
+		add_filter( 'register_setting_args', $filter );
+		try {
+			register_setting( 'test_group', 'test_option', array( 'show_in_abilities' => ! $exposed ) );
+
+			$this->assertSame( $exposed, get_registered_settings()['test_option']['show_in_abilities'] );
+		} finally {
+			remove_filter( 'register_setting_args', $filter );
+			unregister_setting( 'test_group', 'test_option' );
+		}
+	}
+
+	/**
+	 * Provides filters that enable or disable exposure to abilities.
+	 *
+	 * @return array Exposure values set by the filter.
+	 */
+	public static function data_filtered_ability_exposure() {
+		return array(
+			'filter enables exposure'  => array( true ),
+			'filter disables exposure' => array( false ),
+		);
+	}
+
+	/**
 	 * @covers ::register_setting
 	 */
 	public function test_register() {

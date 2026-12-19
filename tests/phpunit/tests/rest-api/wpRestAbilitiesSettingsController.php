@@ -50,9 +50,9 @@ class Tests_REST_API_WpRestAbilitiesSettingsController extends WP_UnitTestCase {
 	/**
 	 * Sets up users and registers the core abilities.
 	 *
-	 * The abilities are registered as on a request that uses the Abilities API before
-	 * the REST server loads, so core must register its initial settings when abilities
-	 * initialize (see _wp_register_initial_settings_for_abilities()).
+	 * The abilities are registered with the Settings API not initialized yet, as on a
+	 * request that uses the Abilities API before the REST server loads, so registering
+	 * them must initialize it and register the core settings (see wp_settings_api_init()).
 	 *
 	 * @since 7.2.0
 	 *
@@ -64,8 +64,8 @@ class Tests_REST_API_WpRestAbilitiesSettingsController extends WP_UnitTestCase {
 		self::$admin_id      = $factory->user->create( array( 'role' => 'administrator' ) );
 		self::$subscriber_id = $factory->user->create( array( 'role' => 'subscriber' ) );
 
-		$rest_api_init_count = $wp_actions['rest_api_init'] ?? null;
-		unset( $wp_actions['rest_api_init'] );
+		$settings_api_init_count = $wp_actions['wp_settings_api_init'] ?? null;
+		unset( $wp_actions['wp_settings_api_init'] );
 
 		remove_action( 'wp_abilities_api_categories_init', '_unhook_core_ability_categories_registration', 1 );
 		remove_action( 'wp_abilities_api_init', '_unhook_core_abilities_registration', 1 );
@@ -83,8 +83,8 @@ class Tests_REST_API_WpRestAbilitiesSettingsController extends WP_UnitTestCase {
 		do_action( 'wp_abilities_api_init' );
 
 		/*
-		 * Restore the hooks and the `rest_api_init` count right away instead of after the
-		 * class. The first test of a run snapshots the hooks and every test resets them to
+		 * Restore the hooks and the `wp_settings_api_init` count right away instead of after
+		 * the class. The first test of a run snapshots the hooks and every test resets them to
 		 * that snapshot, so changes left here would leak into every later test whenever this
 		 * class runs first.
 		 */
@@ -92,8 +92,10 @@ class Tests_REST_API_WpRestAbilitiesSettingsController extends WP_UnitTestCase {
 		remove_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
 		add_action( 'wp_abilities_api_categories_init', '_unhook_core_ability_categories_registration', 1 );
 		add_action( 'wp_abilities_api_init', '_unhook_core_abilities_registration', 1 );
-		if ( null !== $rest_api_init_count ) {
-			$wp_actions['rest_api_init'] = $rest_api_init_count;
+		if ( null === $settings_api_init_count ) {
+			unset( $wp_actions['wp_settings_api_init'] );
+		} else {
+			$wp_actions['wp_settings_api_init'] = $settings_api_init_count;
 		}
 	}
 
