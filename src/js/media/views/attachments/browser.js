@@ -107,7 +107,7 @@ AttachmentsBrowser = View.extend(/** @lends wp.media.view.AttachmentsBrowser.pro
 		this.collection.on( 'add remove reset', this.updateContent, this );
 
 		if ( ! infiniteScrolling ) {
-			this.collection.on( 'add remove reset', this.updateLoadMoreView, this );
+			this.collection.on( 'add remove reset attachments:received', this.updateLoadMoreView, this );
 		}
 
 		// The non-cached or cached attachments query has completed.
@@ -116,8 +116,8 @@ AttachmentsBrowser = View.extend(/** @lends wp.media.view.AttachmentsBrowser.pro
 
 	/**
 	 * Updates the `wp.a11y.speak()` ARIA live region with a message to communicate
-	 * the number of search results to screen reader users. This function is
-	 * debounced because the collection updates multiple times.
+	 * the number of search and filter results to screen reader users. This
+	 * function is debounced because the collection updates multiple times.
 	 *
 	 * @since 5.3.0
 	 *
@@ -125,6 +125,7 @@ AttachmentsBrowser = View.extend(/** @lends wp.media.view.AttachmentsBrowser.pro
 	 */
 	announceSearchResults: _.debounce( function() {
 		var count,
+			query = this.collection.mirroring,
 			/* translators: Accessibility text. %d: Number of attachments found in a search. */
 			mediaFoundHasMoreResultsMessage = __( 'Number of media items displayed: %d. Click load more for more results.' );
 
@@ -133,16 +134,17 @@ AttachmentsBrowser = View.extend(/** @lends wp.media.view.AttachmentsBrowser.pro
 			mediaFoundHasMoreResultsMessage = __( 'Number of media items displayed: %d. Scroll the page for more results.' );
 		}
 
-		if ( this.collection.mirroring && this.collection.mirroring.args.s ) {
+		// Wait for the current query to finish before announcing its results.
+		if ( query && query._more && 'resolved' === query._more.state() ) {
 			count = this.collection.length;
-
-			if ( 0 === count ) {
-				wp.a11y.speak( l10n.noMediaTryNewSearch );
-				return;
-			}
 
 			if ( this.collection.hasMore() ) {
 				wp.a11y.speak( mediaFoundHasMoreResultsMessage.replace( '%d', count ) );
+				return;
+			}
+
+			if ( 0 === count ) {
+				wp.a11y.speak( query.args.s ? l10n.noMediaTryNewSearch : l10n.noMedia );
 				return;
 			}
 
