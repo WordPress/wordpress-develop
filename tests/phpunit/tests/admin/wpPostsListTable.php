@@ -737,6 +737,16 @@ class Tests_Admin_wpPostsListTable extends WP_UnitTestCase {
 		$table->set_hierarchical_display( false );
 		$table->prepare_items();
 
+		/*
+		 * Set the columns directly, as get_column_headers() caches them per screen,
+		 * and an earlier test may have cached an empty list for this screen.
+		 */
+		$column_headers = new ReflectionProperty( $table, '_column_headers' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$column_headers->setAccessible( true );
+		}
+		$column_headers->setValue( $table, array( $table->get_columns(), array(), array(), 'title' ) );
+
 		ob_start();
 		$table->single_row( $post );
 		return ob_get_clean();
