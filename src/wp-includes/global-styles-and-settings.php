@@ -10,6 +10,7 @@
  *
  * @since 5.9.0
  * @since 7.2.0 Removed the per-request cache; WP_Theme_JSON_Resolver::get_merged_data() caches the merged data.
+ * @since 7.3.0 Added the `$strict` parameter.
  *
  * @param array $path    Path to the specific setting to retrieve. Optional.
  *                       If empty, will return all settings.
@@ -22,9 +23,13 @@
  *                              Valid values are 'all' (core, theme, and user) or 'base' (core and theme).
  *                              If empty or unknown, 'all' is used.
  * }
- * @return mixed The settings array or individual setting value to retrieve.
+ * @param bool  $strict  Optional. Whether to return null when `$path` (or the block given in `$context`)
+ *                       is not found, instead of the whole settings array. Has no effect when all
+ *                       settings are requested. Default false.
+ * @return mixed The settings array or individual setting value to retrieve. If not found, null when
+ *               `$strict` is true, the whole settings array otherwise.
  */
-function wp_get_global_settings( $path = array(), $context = array() ) {
+function wp_get_global_settings( $path = array(), $context = array(), $strict = false ) {
 	if ( ! empty( $context['block_name'] ) ) {
 		$new_path = array( 'blocks', $context['block_name'] );
 		foreach ( $path as $subpath ) {
@@ -41,7 +46,10 @@ function wp_get_global_settings( $path = array(), $context = array() ) {
 
 	$settings = WP_Theme_JSON_Resolver::get_merged_data( $origin )->get_settings();
 
-	return _wp_array_get( $settings, $path, $settings );
+	// An empty path requests all settings, so there is nothing that could be missing.
+	$default_value = ( $strict && ! empty( $path ) ) ? null : $settings;
+
+	return _wp_array_get( $settings, $path, $default_value );
 }
 
 /**
@@ -74,6 +82,7 @@ function wp_get_viewport_media_queries( $viewport_settings = null, $options = ar
  *              to "var(--wp--preset--font-size--small)" so consumers don't have to.
  * @since 6.3.0 `transforms` is now usable in the `context` parameter. In case [`transforms`]['resolve_variables']
  *              is defined, variables are resolved to their value in the styles.
+ * @since 7.3.0 Added the `$strict` parameter.
  *
  * @param array $path    Path to the specific style to retrieve. Optional.
  *                       If empty, will return all styles.
@@ -89,9 +98,13 @@ function wp_get_viewport_media_queries( $viewport_settings = null, $options = ar
  *                              Valid value is array( 'resolve-variables' ).
  *                              If defined, variables are resolved to their value in the styles.
  * }
- * @return mixed The styles array or individual style value to retrieve.
+ * @param bool  $strict  Optional. Whether to return null when `$path` (or the block given in `$context`)
+ *                       is not found, instead of the whole styles array. Has no effect when all
+ *                       styles are requested. Default false.
+ * @return mixed The styles array or individual style value to retrieve. If not found, null when
+ *               `$strict` is true, the whole styles array otherwise.
  */
-function wp_get_global_styles( $path = array(), $context = array() ) {
+function wp_get_global_styles( $path = array(), $context = array(), $strict = false ) {
 	if ( ! empty( $context['block_name'] ) ) {
 		$path = array_merge( array( 'blocks', $context['block_name'] ), $path );
 	}
@@ -110,7 +123,11 @@ function wp_get_global_styles( $path = array(), $context = array() ) {
 		$merged_data = WP_Theme_JSON::resolve_variables( $merged_data );
 	}
 	$styles = $merged_data->get_raw_data()['styles'];
-	return _wp_array_get( $styles, $path, $styles );
+
+	// An empty path requests all styles, so there is nothing that could be missing.
+	$default_value = ( $strict && ! empty( $path ) ) ? null : $styles;
+
+	return _wp_array_get( $styles, $path, $default_value );
 }
 
 
