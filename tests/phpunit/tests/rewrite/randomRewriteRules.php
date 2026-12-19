@@ -908,6 +908,23 @@ class Tests_Rewrite_RandomRewriteRules extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An unattached file named "random" does not take over the random rule.
+	 *
+	 * @ticket 67126
+	 */
+	public function test_random_root_rule_is_kept_when_an_attachment_named_random_exists(): void {
+		self::factory()->attachment->create_object(
+			array(
+				'file'           => 'random.jpg',
+				'post_name'      => 'random',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+
+		$this->assertArrayHasKey( 'random/?$', $this->get_random_rewrite_rules(), 'An attachment should not take precedence over the random rule.' );
+	}
+
+	/**
 	 * Disabling random redirects returns the URL to the page named "random".
 	 */
 	public function test_page_named_random_is_reachable_when_disabled(): void {

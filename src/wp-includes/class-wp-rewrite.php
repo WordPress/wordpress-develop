@@ -1590,9 +1590,15 @@ class WP_Rewrite {
 			$random_base_posts[] = get_page_by_path( $random_slug, OBJECT, 'post' );
 		}
 
+		/*
+		 * get_page_by_path() also returns attachments, and an unattached one counts as
+		 * published, so a file named after the base would otherwise take it over.
+		 */
 		$random_base_is_taken = array_any(
 			$random_base_posts,
-			fn( $random_base_post ) => $random_base_post instanceof WP_Post && is_post_publicly_viewable( $random_base_post )
+			fn( $random_base_post ) => $random_base_post instanceof WP_Post
+				&& 'attachment' !== $random_base_post->post_type
+				&& is_post_publicly_viewable( $random_base_post )
 		);
 
 		if ( ! $random_base_is_taken ) {
