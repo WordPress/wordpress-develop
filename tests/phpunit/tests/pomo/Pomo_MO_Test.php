@@ -1,5 +1,7 @@
 <?php
 
+require_once DIR_TESTROOT . '/includes/class-wp-test-stream.php';
+
 /**
  * @group pomo
  */
@@ -193,5 +195,130 @@ class Pomo_MO_Test extends WP_UnitTestCase {
 	public function test_load_pot_file() {
 		$mo = new MO();
 		$this->assertFalse( $mo->import_from_file( DIR_TESTDATA . '/pomo/mo.pot' ) );
+	}
+
+	/**
+	 * Tests that exporting to a stream reports success when all data is written.
+	 *
+	 * @ticket 66974
+	 *
+	 * @covers MO::export_to_file
+	 * @covers MO::export_to_file_handle
+	 */
+	public function test_export_to_file_should_return_true_when_stream_write_succeeds() {
+		$mo     = $this->get_mo_for_export();
+		$actual = $this->export_mo_to_stream( $mo, 'WP_Test_Stream' );
+
+		$this->assertTrue( $actual['result'], 'The export should succeed.' );
+		$this->assertSame( $mo->export(), $actual['contents'], 'The stream contents should match the exported MO data.' );
+	}
+
+	/**
+	 * Tests that an incomplete stream write is reported as a failure.
+	 *
+	 * @ticket 66974
+	 *
+	 * @covers MO::export_to_file
+	 * @covers MO::export_to_file_handle
+	 */
+	public function test_export_to_file_should_return_false_when_stream_write_is_short() {
+		$mo     = $this->get_mo_for_export();
+		$actual = $this->export_mo_to_stream( $mo, 'WP_Test_Stream_MO_Short_Write' );
+
+		$this->assertFalse( $actual['result'], 'The export should fail.' );
+		$this->assertNotSame( $mo->export(), $actual['contents'], 'The stream should not have accepted all of the MO data.' );
+	}
+
+	/**
+	 * Tests that a stream flush failure is reported even when all bytes were written.
+	 *
+	 * PHP 8.6 is the first version where fclose() reports flush and close failures.
+	 *
+	 * @ticket 66974
+	 *
+	 * @requires PHP >= 8.6
+	 *
+	 * @covers MO::export_to_file
+	 */
+	public function test_export_to_file_should_return_false_when_stream_flush_fails() {
+		$mo     = $this->get_mo_for_export();
+		$actual = $this->export_mo_to_stream( $mo, 'WP_Test_Stream_MO_Flush_Failure' );
+
+		$this->assertFalse( $actual['result'], 'The export should fail.' );
+		$this->assertSame( $mo->export(), $actual['contents'], 'The failure should occur after all bytes were written.' );
+	}
+
+	/**
+	 * Creates an MO object with entries to export.
+	 *
+	 * @return MO The MO object.
+	 */
+	private function get_mo_for_export() {
+		$mo = new MO();
+		$mo->set_header( 'Project-Id-Version', 'WordPress' );
+		$mo->add_entry(
+			array(
+				'singular'     => 'baba',
+				'translations' => array( 'dyado' ),
+			)
+		);
+		$mo->add_entry(
+			array(
+				'singular'     => 'pink',
+				'translations' => array( 'rozov' ),
+			)
+		);
+
+		return $mo;
+	}
+
+	/**
+	 * Exports an MO object to a file handled by a stream wrapper.
+	 *
+	 * @param MO     $mo            The MO object to export.
+	 * @param string $wrapper_class The stream wrapper class.
+	 * @return array The result and the contents accepted by the stream.
+	 */
+	private function export_mo_to_stream( $mo, $wrapper_class ) {
+		$protocol = 'wptestmo';
+
+		stream_wrapper_register( $protocol, $wrapper_class );
+		WP_Test_Stream::$data = array();
+
+		try {
+			$result = $mo->export_to_file( $protocol . '://MO/export.mo' );
+
+			return array(
+				'result'   => $result,
+				'contents' => WP_Test_Stream::$data['MO']['/export.mo'] ?? '',
+			);
+		} finally {
+			stream_wrapper_unregister( $protocol );
+			WP_Test_Stream::$data = array();
+		}
+	}
+}
+
+/**
+ * A stream wrapper that stops accepting data after the MO file header.
+ */
+class WP_Test_Stream_MO_Short_Write extends WP_Test_Stream {
+	public function stream_write( $data ) {
+		$accepted = max( 0, 32 - $this->position );
+
+		if ( 0 === $accepted ) {
+			return 0;
+		}
+
+		return parent::stream_write( substr( $data, 0, $accepted ) );
+	}
+}
+
+/**
+ * A stream wrapper that accepts data but cannot flush it.
+ */
+class WP_Test_Stream_MO_Flush_Failure extends WP_Test_Stream {
+	public function stream_flush() {
+		return false;
 	}
 }
