@@ -1971,17 +1971,11 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 			$emails = array_flip( $emails );
 		}
 
-		$comment_author_domain = '';
-		if ( WP_Http::is_ip_address( $comment->comment_author_IP ) ) {
-			$comment_author_domain = gethostbyaddr( $comment->comment_author_IP );
-		}
-
 		/*
 		 * The blogname option is escaped with esc_html() on the way into the database in sanitize_option().
 		 * We want to reverse this for the plain text arena of emails.
 		 */
-		$blogname        = wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES );
-		$comment_content = wp_specialchars_decode( $comment->comment_content );
+		$blogname = wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES );
 
 		/*
 		 * Line breaks in the comment author fields would end the header or line they
@@ -1994,7 +1988,6 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 		};
 		$comment_author       = $isolate_header_value( $comment->comment_author );
 		$comment_author_email = $isolate_header_value( $comment->comment_author_email );
-		$comment_author_url   = $isolate_header_value( $comment->comment_author_url );
 
 		$wp_email = 'wordpress@' . preg_replace( '#^www\.#', '', wp_parse_url( network_home_url(), PHP_URL_HOST ) );
 
@@ -2040,13 +2033,7 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 				case 'trackback':
 					/* translators: %s: Post title. */
 					$notify_message = sprintf( __( 'New trackback on your post "%s"' ), $post->post_title ) . "\r\n";
-					/* translators: 1: Trackback/pingback website name, 2: Website IP address, 3: Website hostname. */
-					$notify_message .= sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
-					/* translators: %s: Trackback/pingback/comment author URL. */
-					$notify_message .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
-					/* translators: %s: Comment text. */
-					$notify_message .= sprintf( __( 'Comment: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
-					$notify_message .= __( 'You can see all trackbacks on this post here:' ) . "\r\n";
+					$view_all_text  = __( 'You can see all trackbacks on this post here:' );
 					/* translators: Trackback notification email subject. 1: Site title, 2: Post title. */
 					$subject = sprintf( __( '[%1$s] Trackback: "%2$s"' ), $blogname, $post->post_title );
 					break;
@@ -2054,13 +2041,7 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 				case 'pingback':
 					/* translators: %s: Post title. */
 					$notify_message = sprintf( __( 'New pingback on your post "%s"' ), $post->post_title ) . "\r\n";
-					/* translators: 1: Trackback/pingback website name, 2: Website IP address, 3: Website hostname. */
-					$notify_message .= sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
-					/* translators: %s: Trackback/pingback/comment author URL. */
-					$notify_message .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
-					/* translators: %s: Comment text. */
-					$notify_message .= sprintf( __( 'Comment: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
-					$notify_message .= __( 'You can see all pingbacks on this post here:' ) . "\r\n";
+					$view_all_text  = __( 'You can see all pingbacks on this post here:' );
 					/* translators: Pingback notification email subject. 1: Site title, 2: Post title. */
 					$subject = sprintf( __( '[%1$s] Pingback: "%2$s"' ), $blogname, $post->post_title );
 					break;
@@ -2068,16 +2049,7 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 				case 'note':
 					/* translators: %s: Post title. */
 					$notify_message = sprintf( __( 'New note on your post "%s"' ), $post->post_title ) . "\r\n";
-					/* translators: 1: Note author's name, 2: Note author's IP address, 3: Note author's hostname. */
-					$notify_message .= sprintf( __( 'Author: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
-					/* translators: %s: Note author email. */
-					$notify_message .= sprintf( __( 'Email: %s' ), $comment_author_email ) . "\r\n";
-					$notify_message .= sprintf(
-						/* translators: %s: Note text. */
-						__( 'Note: %s' ),
-						"\r\n" . ( empty( $comment_content ) ? __( 'resolved/reopened' ) : $comment_content )
-					) . "\r\n\r\n";
-					$notify_message .= __( 'You can see all notes on this post here:' ) . "\r\n";
+					$view_all_text  = __( 'You can see all notes on this post here:' );
 					/* translators: Note notification email subject. 1: Site title, 2: Post title. */
 					$subject = sprintf( __( '[%1$s] Note: "%2$s"' ), $blogname, $post->post_title );
 					break;
@@ -2085,25 +2057,16 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 				default: // Comments.
 					/* translators: %s: Post title. */
 					$notify_message = sprintf( __( 'New comment on your post "%s"' ), $post->post_title ) . "\r\n";
-					/* translators: 1: Comment author's name, 2: Comment author's IP address, 3: Comment author's hostname. */
-					$notify_message .= sprintf( __( 'Author: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
-					/* translators: %s: Comment author email. */
-					$notify_message .= sprintf( __( 'Email: %s' ), $comment_author_email ) . "\r\n";
-					/* translators: %s: Trackback/pingback/comment author URL. */
-					$notify_message .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
-
-					if ( $comment->comment_parent && user_can( $post->post_author, 'edit_comment', $comment->comment_parent ) ) {
-						/* translators: Comment moderation. %s: Parent comment edit URL. */
-						$notify_message .= sprintf( __( 'In reply to: %s' ), admin_url( "comment.php?action=editcomment&c={$comment->comment_parent}#wpbody-content" ) ) . "\r\n";
-					}
-
-					/* translators: %s: Comment text. */
-					$notify_message .= sprintf( __( 'Comment: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
-					$notify_message .= __( 'You can see all comments on this post here:' ) . "\r\n";
+					$view_all_text  = __( 'You can see all comments on this post here:' );
 					/* translators: Comment notification email subject. 1: Site title, 2: Post title. */
 					$subject = sprintf( __( '[%1$s] Comment: "%2$s"' ), $blogname, $post->post_title );
 					break;
 			}
+
+			$show_parent_link = $comment->comment_parent && user_can( $post->post_author, 'edit_comment', $comment->comment_parent );
+
+			$notify_message .= _wp_get_comment_notify_summary( $comment, $show_parent_link );
+			$notify_message .= $view_all_text . "\r\n";
 
 			if ( 'note' === $comment->comment_type ) {
 				$notify_message .= get_edit_post_link( $comment->comment_post_ID, 'url' ) . "\r\n";
@@ -2200,32 +2163,13 @@ if ( ! function_exists( 'wp_notify_moderator' ) ) :
 			}
 		}
 
-		$comment_author_domain = '';
-		if ( WP_Http::is_ip_address( $comment->comment_author_IP ) ) {
-			$comment_author_domain = gethostbyaddr( $comment->comment_author_IP );
-		}
-
 		$comments_waiting = $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->comments WHERE comment_approved = '0'" );
 
 		/*
 		 * The blogname option is escaped with esc_html() on the way into the database in sanitize_option().
 		 * We want to reverse this for the plain text arena of emails.
 		 */
-		$blogname        = wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES );
-		$comment_content = wp_specialchars_decode( $comment->comment_content );
-
-		/*
-		 * Line breaks in the comment author fields would end the header or line they
-		 * are placed in, letting the comment author add email headers or lines of their own.
-		 */
-		$isolate_header_value = static function ( $value ): string {
-			$is_stringy = is_string( $value ) || ( is_object( $value ) && method_exists( $value, '__toString' ) );
-			$value      = $is_stringy ? (string) $value : '';
-			return trim( (string) preg_replace( '/[\r\n]+/', ' ', $value ) );
-		};
-		$comment_author       = $isolate_header_value( $comment->comment_author );
-		$comment_author_email = $isolate_header_value( $comment->comment_author_email );
-		$comment_author_url   = $isolate_header_value( $comment->comment_author_url );
+		$blogname = wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES );
 
 		$message_headers = '';
 
@@ -2261,48 +2205,22 @@ if ( ! function_exists( 'wp_notify_moderator' ) ) :
 			switch ( $comment->comment_type ) {
 				case 'trackback':
 					/* translators: %s: Post title. */
-					$notify_message  = sprintf( __( 'A new trackback on the post "%s" is waiting for your approval' ), $post->post_title ) . "\r\n";
-					$notify_message .= get_permalink( $comment->comment_post_ID ) . "\r\n\r\n";
-					/* translators: 1: Trackback/pingback website name, 2: Website IP address, 3: Website hostname. */
-					$notify_message .= sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
-					/* translators: %s: Trackback/pingback/comment author URL. */
-					$notify_message .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
-					/* translators: %s: Trackback excerpt text. */
-					$notify_message .= sprintf( __( 'Trackback excerpt: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
+					$notify_message = sprintf( __( 'A new trackback on the post "%s" is waiting for your approval' ), $post->post_title ) . "\r\n";
 					break;
 
 				case 'pingback':
 					/* translators: %s: Post title. */
-					$notify_message  = sprintf( __( 'A new pingback on the post "%s" is waiting for your approval' ), $post->post_title ) . "\r\n";
-					$notify_message .= get_permalink( $comment->comment_post_ID ) . "\r\n\r\n";
-					/* translators: 1: Trackback/pingback website name, 2: Website IP address, 3: Website hostname. */
-					$notify_message .= sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
-					/* translators: %s: Trackback/pingback/comment author URL. */
-					$notify_message .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
-					/* translators: %s: Pingback excerpt text. */
-					$notify_message .= sprintf( __( 'Pingback excerpt: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
+					$notify_message = sprintf( __( 'A new pingback on the post "%s" is waiting for your approval' ), $post->post_title ) . "\r\n";
 					break;
 
 				default: // Comments.
 					/* translators: %s: Post title. */
-					$notify_message  = sprintf( __( 'A new comment on the post "%s" is waiting for your approval' ), $post->post_title ) . "\r\n";
-					$notify_message .= get_permalink( $comment->comment_post_ID ) . "\r\n\r\n";
-					/* translators: 1: Comment author's name, 2: Comment author's IP address, 3: Comment author's hostname. */
-					$notify_message .= sprintf( __( 'Author: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment->comment_author_IP, $comment_author_domain ) . "\r\n";
-					/* translators: %s: Comment author email. */
-					$notify_message .= sprintf( __( 'Email: %s' ), $comment_author_email ) . "\r\n";
-					/* translators: %s: Trackback/pingback/comment author URL. */
-					$notify_message .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
-
-					if ( $comment->comment_parent ) {
-						/* translators: Comment moderation. %s: Parent comment edit URL. */
-						$notify_message .= sprintf( __( 'In reply to: %s' ), admin_url( "comment.php?action=editcomment&c={$comment->comment_parent}#wpbody-content" ) ) . "\r\n";
-					}
-
-					/* translators: %s: Comment text. */
-					$notify_message .= sprintf( __( 'Comment: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
+					$notify_message = sprintf( __( 'A new comment on the post "%s" is waiting for your approval' ), $post->post_title ) . "\r\n";
 					break;
 			}
+
+			$notify_message .= get_permalink( $comment->comment_post_ID ) . "\r\n\r\n";
+			$notify_message .= _wp_get_comment_notify_summary( $comment );
 
 			/* translators: Comment moderation. %s: Comment action URL. */
 			$notify_message .= sprintf( __( 'Approve it: %s' ), admin_url( "comment.php?action=approve&c={$comment_id}#wpbody-content" ) ) . "\r\n";

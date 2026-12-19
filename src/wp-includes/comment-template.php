@@ -2940,3 +2940,105 @@ function comment_form( $args = array(), $post = null ) {
 	 */
 	do_action( 'comment_form_after' );
 }
+
+/**
+ * Retrieves the comment details used in comment notification emails.
+ *
+ * Builds the part of the post author and moderator notifications that describes
+ * the comment itself: its author, their contact details and the comment text.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int|WP_Comment $comment          Comment ID or WP_Comment object.
+ * @param bool           $show_parent_link Optional. Whether to include a link to edit the parent comment,
+ *                                         if the comment is a reply. Default true.
+ * @return string The comment summary, or an empty string if the comment does not exist.
+ */
+function _wp_get_comment_notify_summary( $comment, $show_parent_link = true ) {
+	$comment = get_comment( $comment );
+	if ( empty( $comment ) || empty( $comment->comment_post_ID ) ) {
+		return '';
+	}
+
+	/*
+	 * Line breaks in the comment author fields would end the line they are placed in,
+	 * letting the comment author add lines of their own to the notification.
+	 */
+	$isolate_line_value = static function ( $value ): string {
+		$is_stringy = is_string( $value ) || ( is_object( $value ) && method_exists( $value, '__toString' ) );
+		$value      = $is_stringy ? (string) $value : '';
+		return trim( (string) preg_replace( '/[\r\n]+/', ' ', $value ) );
+	};
+
+	$comment_author_domain = '';
+	if ( WP_Http::is_ip_address( $comment->comment_author_IP ) ) {
+		$comment_author_domain = gethostbyaddr( $comment->comment_author_IP );
+	}
+
+	$comment_author       = $isolate_line_value( get_comment_author( $comment ) );
+	$comment_author_email = $isolate_line_value( get_comment_author_email( $comment ) );
+	$comment_author_url   = $isolate_line_value( wp_specialchars_decode( get_comment_author_url( $comment ) ) );
+	$comment_author_ip    = get_comment_author_IP( $comment );
+	$comment_content      = wp_specialchars_decode( get_comment_text( $comment ) );
+
+	switch ( $comment->comment_type ) {
+		case 'trackback':
+		case 'pingback':
+			/* translators: 1: Trackback/pingback website name, 2: Website IP address, 3: Website hostname. */
+			$summary = sprintf( __( 'Website: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment_author_ip, $comment_author_domain ) . "\r\n";
+			/* translators: %s: Trackback/pingback/comment author URL. */
+			$summary .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
+
+			if ( 'trackback' === $comment->comment_type ) {
+				/* translators: %s: Trackback excerpt text. */
+				$summary .= sprintf( __( 'Trackback excerpt: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
+			} else {
+				/* translators: %s: Pingback excerpt text. */
+				$summary .= sprintf( __( 'Pingback excerpt: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
+			}
+			break;
+
+		case 'note':
+			/* translators: 1: Note author's name, 2: Note author's IP address, 3: Note author's hostname. */
+			$summary = sprintf( __( 'Author: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment_author_ip, $comment_author_domain ) . "\r\n";
+			/* translators: %s: Note author email. */
+			$summary .= sprintf( __( 'Email: %s' ), $comment_author_email ) . "\r\n";
+			$summary .= sprintf(
+				/* translators: %s: Note text. */
+				__( 'Note: %s' ),
+				"\r\n" . ( '' === $comment_content ? __( 'resolved/reopened' ) : $comment_content )
+			) . "\r\n\r\n";
+			break;
+
+		default: // Comments.
+			/* translators: 1: Comment author's name, 2: Comment author's IP address, 3: Comment author's hostname. */
+			$summary = sprintf( __( 'Author: %1$s (IP address: %2$s, %3$s)' ), $comment_author, $comment_author_ip, $comment_author_domain ) . "\r\n";
+			/* translators: %s: Comment author email. */
+			$summary .= sprintf( __( 'Email: %s' ), $comment_author_email ) . "\r\n";
+			/* translators: %s: Trackback/pingback/comment author URL. */
+			$summary .= sprintf( __( 'URL: %s' ), $comment_author_url ) . "\r\n";
+
+			if ( $show_parent_link && $comment->comment_parent ) {
+				/* translators: Comment moderation. %s: Parent comment edit URL. */
+				$summary .= sprintf( __( 'In reply to: %s' ), admin_url( "comment.php?action=editcomment&c={$comment->comment_parent}#wpbody-content" ) ) . "\r\n";
+			}
+
+			/* translators: %s: Comment text. */
+			$summary .= sprintf( __( 'Comment: %s' ), "\r\n" . $comment_content ) . "\r\n\r\n";
+			break;
+	}
+
+	/**
+	 * Filters the comment details used in comment notification emails.
+	 *
+	 * The summary is used in both the post author notification and the
+	 * comment moderation notification.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string     $summary The comment summary.
+	 * @param WP_Comment $comment The comment object.
+	 */
+	return (string) apply_filters( 'comment_notify_summary', $summary, $comment );
+}
