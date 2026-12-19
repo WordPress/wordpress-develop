@@ -3626,6 +3626,9 @@ function wp_ajax_query_themes() {
 		wp_send_json_error();
 	}
 
+	// Populates $themes_allowedtags and $theme_field_defaults.
+	require_once ABSPATH . 'wp-admin/includes/theme-install.php';
+
 	$args = wp_parse_args(
 		wp_unslash( $_REQUEST['request'] ),
 		array(
