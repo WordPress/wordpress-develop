@@ -1255,7 +1255,7 @@ function download_url( $url, $timeout = 300, $signature_verification = false ) {
 
 		if ( ! empty( $disposition_ext ) ) {
 			$new_extension = $disposition_ext;
-		} elseif ( $mime_type ) {
+		} elseif ( is_string( $mime_type ) && '' !== $mime_type ) {
 			$valid_mime_types = array_flip( get_allowed_mime_types() );
 			if ( ! empty( $valid_mime_types[ $mime_type ] ) ) {
 				$extensions    = explode( '|', $valid_mime_types[ $mime_type ] );
