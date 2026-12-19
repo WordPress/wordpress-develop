@@ -472,6 +472,7 @@ function wp_get_post_revision( &$post, $output = OBJECT, $filter = 'raw' ) {
  * Can restore a past revision using all fields of the post revision, or only selected fields.
  *
  * @since 2.6.0
+ * @since 7.3.0 The `wp_after_insert_post` action fires after the `wp_restore_post_revision` action.
  *
  * @param int|WP_Post $revision Revision ID or revision object.
  * @param array       $fields   Optional. What fields to restore from. Defaults to all.
@@ -501,7 +502,13 @@ function wp_restore_post_revision( $revision, $fields = null ) {
 
 	$update = wp_slash( $update ); // Since data is from DB.
 
-	$post_id = wp_update_post( $update );
+	$post_before = is_int( $revision['post_parent'] ) ? get_post( $revision['post_parent'] ) : null;
+
+	/*
+	 * The after-insert hooks are fired below, once the meta is restored, so that
+	 * the revision stored for this update holds the restored meta.
+	 */
+	$post_id = wp_update_post( $update, false, false );
 
 	if ( ! $post_id || is_wp_error( $post_id ) ) {
 		return $post_id;
@@ -519,6 +526,8 @@ function wp_restore_post_revision( $revision, $fields = null ) {
 	 * @param int $revision_id Post revision ID.
 	 */
 	do_action( 'wp_restore_post_revision', $post_id, $revision['ID'] );
+
+	wp_after_insert_post( $post_id, true, $post_before );
 
 	return $post_id;
 }
