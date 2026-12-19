@@ -125,7 +125,11 @@ class WP_Comments_List_Table extends WP_List_Table {
 			$comment_status = 'all';
 		}
 
-		$comment_type = wp_get_comments_list_table_type( $_REQUEST['comment_type'] ?? '' );
+		$comment_type = '';
+
+		if ( ! empty( $_REQUEST['comment_type'] ) && ! in_array( $_REQUEST['comment_type'], array( 'note', 'reaction' ), true ) ) {
+			$comment_type = $_REQUEST['comment_type'];
+		}
 
 		/*
 		 * WP_Comment_Query drops its default exclusions for an 'all' request, so they are
@@ -443,8 +447,11 @@ class WP_Comments_List_Table extends WP_List_Table {
 	 */
 	protected function extra_tablenav( $which ) {
 		global $comment_status, $comment_type;
+		static $has_items;
 
-		$has_items = $this->has_items();
+		if ( ! isset( $has_items ) ) {
+			$has_items = $this->has_items();
+		}
 
 		echo '<div class="alignleft actions">';
 
@@ -462,7 +469,7 @@ class WP_Comments_List_Table extends WP_List_Table {
 
 			$output = ob_get_clean();
 
-			if ( ! empty( $output ) && $has_items ) {
+			if ( ! empty( $output ) && $this->has_items() ) {
 				echo $output;
 				submit_button( _x( 'Filter', 'verb' ), 'compact', 'filter_action', false, array( 'id' => 'post-query-submit' ) );
 			}
@@ -472,13 +479,6 @@ class WP_Comments_List_Table extends WP_List_Table {
 			&& current_user_can( 'moderate_comments' )
 		) {
 			wp_nonce_field( 'bulk-destroy', '_destroy_nonce' );
-
-			/*
-			 * The type drop-down cannot be relied on for the listed type: it may have
-			 * no option for it, or may have been changed without filtering the list.
-			 */
-			printf( '<input type="hidden" name="listed_comment_type" value="%s" />', esc_attr( $comment_type ) );
-
 			$title = ( 'spam' === $comment_status ) ? esc_attr__( 'Empty Spam' ) : esc_attr__( 'Empty Trash' );
 			submit_button( $title, 'apply', 'delete_all', false );
 		}
