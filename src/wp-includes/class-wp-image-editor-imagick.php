@@ -17,7 +17,7 @@ class WP_Image_Editor_Imagick extends WP_Image_Editor {
 	/**
 	 * Imagick object.
 	 *
-	 * @var Imagick
+	 * @var Imagick|null
 	 */
 	protected $image;
 
@@ -508,7 +508,7 @@ class WP_Image_Editor_Imagick extends WP_Image_Editor {
 	 * @since 6.2.0
 	 * @deprecated 6.3.0 No longer used in core.
 	 *
-	 * @return int|null The new limit on success, null on failure.
+	 * @return float|null The new limit on success, null on failure.
 	 */
 	public static function set_imagick_time_limit() {
 		_deprecated_function( __METHOD__, '6.3.0' );
@@ -1184,7 +1184,7 @@ class WP_Image_Editor_Imagick extends WP_Image_Editor {
 	 *
 	 * @param Imagick $image
 	 * @param string  $filename The destination filename or stream URL.
-	 * @return true|WP_Error
+	 * @return bool|WP_Error
 	 */
 	private function write_image( $image, $filename ) {
 		if ( wp_is_stream( $filename ) ) {
