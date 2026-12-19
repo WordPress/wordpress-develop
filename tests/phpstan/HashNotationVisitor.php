@@ -709,6 +709,11 @@ final class HashNotationVisitor extends NodeVisitorAbstract {
 					return null;
 				}
 			} elseif ( 0 === $depth && ( ' ' === $character || "\t" === $character ) ) {
+				// The return type of `callable(): void` follows a space outside the parentheses.
+				if ( str_ends_with( rtrim( substr( $text, 0, $position ) ), '):' ) ) {
+					continue;
+				}
+
 				$offset = $position;
 				break;
 			}
