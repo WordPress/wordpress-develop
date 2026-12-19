@@ -545,9 +545,11 @@ class WP_Block_Type {
 	/**
 	 * Renders the block type output for given attributes.
 	 *
+	 * This is a legacy method: blocks are rendered with {@see WP_Block::render()}, and core
+	 * uses this method only for legacy rendering, such as the legacy widget block preview.
 	 * The render callback is passed only the attributes and content, not the block, so a block
-	 * whose callback requires the `WP_Block` argument, as most core blocks' callbacks do, must be
-	 * rendered with {@see WP_Block::render()} instead.
+	 * whose callback requires the `WP_Block` argument, as most core blocks' callbacks do, cannot
+	 * be rendered with this method.
 	 *
 	 * @since 5.0.0
 	 *
