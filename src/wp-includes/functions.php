@@ -8738,7 +8738,13 @@ function wp_privacy_anonymize_ip( $ip_addr, $ipv6_fallback = false ) {
 
 		// Partially anonymize the IP by reducing it to the corresponding network ID.
 		if ( function_exists( 'inet_pton' ) && function_exists( 'inet_ntop' ) ) {
-			$ip_addr = inet_ntop( inet_pton( $ip_addr ) & inet_pton( $netmask ) );
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$packed_ip = @inet_pton( $ip_addr );
+			if ( false === $packed_ip ) {
+				return '::';
+			}
+
+			$ip_addr = inet_ntop( $packed_ip & inet_pton( $netmask ) );
 			if ( false === $ip_addr ) {
 				return '::';
 			}
