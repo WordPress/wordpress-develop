@@ -1803,7 +1803,7 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  *                                                                                   Example: `array( 'my_feature', array( 'field' => 'value' ) )`.
  *                                                                                   If false, no features will be added.
  *                                                                                   Default is an array containing 'title' and 'editor'.
- *     @type callable                               $register_meta_box_cb            Provide a callback function that sets up the meta boxes for the
+ *     @type callable(WP_Post): mixed               $register_meta_box_cb            Provide a callback function that sets up the meta boxes for the
  *                                                                                   edit form. Do remove_meta_box() and add_meta_box() calls in the
  *                                                                                   callback. Default null.
  *     @type string[]                               $taxonomies                      An array of taxonomy identifiers that will be registered for the
