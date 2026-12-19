@@ -141,6 +141,8 @@ $core_actions_post = array(
 	'health-check-get-sizes',
 	'toggle-auto-updates',
 	'send-password-reset',
+	'dashboard-on-this-day-hide',
+	'dashboard-on-this-day-restore',
 );
 
 // Deprecated.

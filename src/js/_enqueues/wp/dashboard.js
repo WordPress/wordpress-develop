@@ -68,7 +68,7 @@ jQuery( function($) {
 	 *
 	 * @global
 	 */
-	window.ajaxWidgets = ['dashboard_primary'];
+	window.ajaxWidgets = ['dashboard_primary', 'dashboard_on_this_day'];
 
 	/**
 	 * Triggers widget updates via Ajax.
@@ -845,3 +845,102 @@ window.communityEventsData.l10n = window.communityEventsData.l10n || {
 };
 
 window.communityEventsData.l10n = window.wp.deprecateL10nObject( 'communityEventsData.l10n', window.communityEventsData.l10n, '5.6.0' );
+
+/**
+ * Hides posts from the On This Day widget, with an undo, and asks for
+ * confirmation before restoring the day's hidden posts.
+ *
+ * @since 7.3.0
+ */
+jQuery( function( $ ) {
+	var $widget = $( '#dashboard_on_this_day' ),
+		__ = wp.i18n.__,
+		_n = wp.i18n._n,
+		sprintf = wp.i18n.sprintf;
+
+	/*
+	 * The widget's content may be loaded over Ajax after the page loads, so
+	 * events are delegated from the postbox and the nonce is read on use.
+	 */
+
+	/**
+	 * Sends an On This Day request.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {string} action Ajax action.
+	 * @param {number} postId Post ID.
+	 *
+	 * @return {jQuery.Promise} The request.
+	 */
+	function request( action, postId ) {
+		return wp.ajax.post( action, {
+			post_id: postId,
+			_ajax_nonce: $widget.find( '.on-this-day' ).data( 'nonce' )
+		} );
+	}
+
+	$widget.on( 'click', '.on-this-day-restore a', function( event ) {
+		var count = parseInt( $( this ).data( 'count' ), 10 ) || 0;
+
+		var message = sprintf(
+			/* translators: %d: Number of hidden posts. */
+			_n(
+				'Restore %d hidden post from this day?',
+				'Restore %d hidden posts from this day?',
+				count
+			),
+			count
+		);
+
+		if ( ! window.confirm( message ) ) {
+			event.preventDefault();
+		}
+	} );
+
+	$widget.on( 'click', '.on-this-day-hide', function() {
+		var $button = $( this ),
+			$row = $button.closest( '.on-this-day-post' ),
+			$content = $row.find( '.on-this-day-post-content' ),
+			postId = $button.data( 'post-id' );
+
+		$button.prop( 'disabled', true );
+
+		request( 'dashboard-on-this-day-hide', postId )
+			.done( function() {
+				var $notice = $( '<span class="on-this-day-hidden-notice"></span>' ),
+					$undo = $( '<button type="button" class="button-link on-this-day-undo"></button>' );
+
+				$button.prop( 'disabled', false );
+				$content.prop( 'hidden', true );
+
+				$notice.text( __( 'Hidden from On This Day.' ) + ' ' );
+				$undo.text( __( 'Undo' ) );
+				$notice.append( $undo );
+				$row.append( $notice );
+
+				$undo.on( 'click', function() {
+					$undo.prop( 'disabled', true );
+
+					request( 'dashboard-on-this-day-restore', postId )
+						.done( function() {
+							$notice.remove();
+							$content.prop( 'hidden', false );
+							$button.trigger( 'focus' );
+							wp.a11y.speak( __( 'Post restored to On This Day.' ) );
+						} )
+						.fail( function() {
+							$undo.prop( 'disabled', false );
+							wp.a11y.speak( __( 'The post could not be restored. Please try again.' ), 'assertive' );
+						} );
+				} );
+
+				$undo.trigger( 'focus' );
+				wp.a11y.speak( __( 'Hidden from On This Day.' ) );
+			} )
+			.fail( function() {
+				$button.prop( 'disabled', false );
+				wp.a11y.speak( __( 'The post could not be hidden. Please try again.' ), 'assertive' );
+			} );
+	} );
+} );

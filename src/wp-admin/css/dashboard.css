@@ -1010,6 +1010,117 @@ body #dashboard-widgets .postbox form .submit {
 	top: 0;
 }
 
+/* On This Day widget */
+
+#dashboard_on_this_day .on-this-day-scope {
+	margin: 0 0 12px;
+}
+
+#dashboard_on_this_day .on-this-day-scope .button.on-this-day-scope-current {
+	background: #f0f0f1;
+	border-color: #8c8f94;
+	color: #1d2327;
+	font-weight: 600;
+	z-index: 1;
+}
+
+#dashboard_on_this_day .on-this-day-year h3 {
+	margin: 0 0 8px;
+	font-size: 14px;
+	color: #1d2327;
+}
+
+#dashboard_on_this_day .on-this-day-year-number {
+	margin-left: 4px;
+	color: #646970;
+	font-weight: 400;
+}
+
+#dashboard_on_this_day .on-this-day-year ul {
+	margin: 0;
+}
+
+#dashboard_on_this_day .on-this-day-post {
+	margin: 0 -12px;
+	padding: 4px 12px;
+	line-height: 1.5;
+}
+
+#dashboard_on_this_day .on-this-day-post:hover,
+#dashboard_on_this_day .on-this-day-post:focus-within {
+	background: #f6f7f7;
+}
+
+#dashboard_on_this_day .on-this-day-post a {
+	text-decoration: none;
+}
+
+#dashboard_on_this_day .on-this-day-post-author {
+	margin-left: 4px;
+	color: #646970;
+}
+
+/*
+ * The "Hide" button is revealed when the row is hovered or has focus, and is
+ * always visible on devices without hover, such as touch screens.
+ */
+#dashboard_on_this_day .on-this-day-hide {
+	margin-left: 8px;
+	color: #646970;
+	opacity: 0;
+	transition: opacity 0.1s ease-in-out;
+}
+
+#dashboard_on_this_day .on-this-day-post:hover .on-this-day-hide,
+#dashboard_on_this_day .on-this-day-post:focus-within .on-this-day-hide {
+	opacity: 1;
+}
+
+#dashboard_on_this_day .on-this-day-hide:hover,
+#dashboard_on_this_day .on-this-day-hide:focus {
+	color: #d63638;
+}
+
+@media (hover: none) {
+	#dashboard_on_this_day .on-this-day-hide {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#dashboard_on_this_day .on-this-day-hide {
+		transition: none;
+	}
+}
+
+#dashboard_on_this_day .on-this-day-hidden-notice {
+	color: #646970;
+	font-style: italic;
+}
+
+#dashboard_on_this_day .on-this-day-undo {
+	font-style: normal;
+}
+
+#dashboard_on_this_day .on-this-day-empty {
+	margin: 0;
+	color: #646970;
+}
+
+#dashboard_on_this_day .on-this-day-note {
+	margin: 0 0 12px;
+	color: #646970;
+}
+
+#dashboard_on_this_day .on-this-day-restore {
+	margin: 12px 0 0;
+	font-size: 12px;
+}
+
+#dashboard_on_this_day .on-this-day-restore a {
+	color: #646970;
+}
+
 /* Browse happy box */
 
 #dashboard-widgets #dashboard_browser_nag.postbox .inside {
