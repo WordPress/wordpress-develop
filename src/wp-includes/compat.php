@@ -253,6 +253,120 @@ function _mb_ord( $string, $encoding = null ) {
 	return false;
 }
 
+if ( ! function_exists( 'mb_encode_numericentity' ) ) :
+	/**
+	 * Compat function to mimic mb_encode_numericentity().
+	 *
+	 * @ignore
+	 * @since 7.3.0
+	 *
+	 * @see _mb_encode_numericentity()
+	 *
+	 * @param string       $string   The string being encoded.
+	 * @param int[]        $map      Array of 4-element tuples specifying code point ranges, offsets, and masks.
+	 * @param "UTF-8"|null $encoding Must be 'UTF-8' or null.
+	 * @param bool         $hex      Whether to output hexadecimal entity references instead of decimal.
+	 * @return string|false The converted string, or false on unsupported encoding.
+	 */
+	function mb_encode_numericentity( $string, $map, $encoding = null, $hex = false ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.stringFound
+		return _mb_encode_numericentity( $string, $map, $encoding, $hex );
+	}
+endif;
+
+/**
+ * Internal compat function to mimic mb_encode_numericentity().
+ *
+ * @ignore
+ * @since 7.3.0
+ *
+ * @param string       $string   The string being encoded.
+ * @param int[]        $map      Array of 4-element tuples specifying code point ranges, offsets, and masks.
+ * @param "UTF-8"|null $encoding Must be 'UTF-8' or null.
+ * @param bool         $hex      Whether to output hexadecimal entity references instead of decimal.
+ * @return string|false The converted string, or false on unsupported encoding.
+ */
+function _mb_encode_numericentity( $string, $map, $encoding = null, $hex = false ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.stringFound
+	if ( ! is_string( $string ) || ! is_array( $map ) || ( isset( $encoding ) && 'UTF-8' !== $encoding ) ) {
+		return false;
+	}
+
+	if ( '' === $string ) {
+		return '';
+	}
+
+	$map_count = count( $map );
+	$output    = '';
+	$length    = strlen( $string );
+	$at        = 0;
+
+	while ( $at < $length ) {
+		$next_at        = $at;
+		$invalid_length = 0;
+		$found          = _wp_scan_utf8( $string, $next_at, $invalid_length, null, 1 );
+
+		if ( 1 !== $found ) {
+			if ( $invalid_length > 0 ) {
+				$output .= '?';
+				$at      = $next_at + $invalid_length;
+				continue;
+			}
+			break;
+		}
+
+		$char_length = $next_at - $at;
+		$b0          = ord( $string[ $at ] );
+
+		switch ( $char_length ) {
+			case 1:
+				$codepoint = $b0;
+				break;
+
+			case 2:
+				$codepoint = (
+					( ( $b0 & 0x1F ) << 6 ) |
+					( ord( $string[ $at + 1 ] ) & 0x3F )
+				);
+				break;
+
+			case 3:
+				$codepoint = (
+					( ( $b0 & 0x0F ) << 12 ) |
+					( ( ord( $string[ $at + 1 ] ) & 0x3F ) << 6 ) |
+					( ord( $string[ $at + 2 ] ) & 0x3F )
+				);
+				break;
+
+			case 4:
+				$codepoint = (
+					( ( $b0 & 0x07 ) << 18 ) |
+					( ( ord( $string[ $at + 1 ] ) & 0x3F ) << 12 ) |
+					( ( ord( $string[ $at + 2 ] ) & 0x3F ) << 6 ) |
+					( ord( $string[ $at + 3 ] ) & 0x3F )
+				);
+				break;
+
+			default:
+				$codepoint = null;
+		}
+
+		$encoded_char = null;
+		if ( null !== $codepoint ) {
+			for ( $m = 0; $m + 3 < $map_count; $m += 4 ) {
+				if ( $codepoint >= $map[ $m ] && $codepoint <= $map[ $m + 1 ] ) {
+					$value        = ( $codepoint + $map[ $m + 2 ] ) & $map[ $m + 3 ];
+					$encoded_char = $hex ? sprintf( '&#x%X;', $value ) : "&#{$value};";
+					break;
+				}
+			}
+		}
+
+		$output .= null !== $encoded_char ? $encoded_char : substr( $string, $at, $char_length );
+		$at      = $next_at;
+	}
+
+	return $output;
+}
+
 if ( ! function_exists( 'mb_substr' ) ) :
 	/**
 	 * Compat function to mimic mb_substr().
