@@ -41,6 +41,29 @@ class Tests_oEmbed_wpOembed extends WP_UnitTestCase {
 		self::touch( ABSPATH . WPINC . '/js/wp-embed.js' );
 	}
 
+	/**
+	 * @ticket 43713
+	 *
+	 * @covers ::get_default_provider_id
+	 */
+	public function test_default_provider_id_respects_the_registered_provider() {
+		$oembed = new WP_oEmbed();
+		$url    = 'https://youtu.be/example';
+		$this->assertSame( 'youtube', $oembed->get_default_provider_id( $url ) );
+		$this->assertSame( 'youtube', $oembed->get_default_provider_id( 'https://www.youtube.com/watch?v=example' ) );
+
+		// A plugin may register its own endpoint ahead of the built-in rule.
+		$oembed->providers = array( 'https://youtu.be/*' => array( 'https://example.org/oembed' ) ) + $oembed->providers;
+		$this->assertNull( $oembed->get_default_provider_id( $url ) );
+		$this->assertSame( 'https://example.org/oembed', $oembed->get_provider( $url, array( 'discover' => false ) ) );
+
+		// Replacing the endpoint on the built-in rule also makes it a custom provider.
+		unset( $oembed->providers['https://youtu.be/*'] );
+		$oembed->providers['#https?://youtu\.be/.*#i'][0] = 'https://example.org/oembed';
+		$this->assertNull( $oembed->get_default_provider_id( $url ) );
+		$this->assertNull( $oembed->get_default_provider_id( 'https://example.org/unregistered' ) );
+	}
+
 	public function _filter_pre_oembed_result( $result ) {
 		// If this is not null, the oEmbed result has been filtered before any HTTP requests were made.
 		$this->pre_oembed_result_filtered = $result;
