@@ -123,6 +123,7 @@ function create_initial_post_types() {
 			'delete_with_user'      => true,
 			'supports'              => array( 'title', 'author', 'comments' ),
 			'show_in_rest'          => true,
+			'show_in_abilities'     => true,
 			'rest_base'             => 'media',
 			'rest_controller_class' => 'WP_REST_Attachments_Controller',
 		)
@@ -995,10 +996,11 @@ function _wp_relative_upload_path( $path ) {
  *                       respectively. Default OBJECT.
  * @return WP_Post[]|array[]|int[] Array of post objects, arrays, or IDs, depending on `$output`.
  *
+ * @phpstan-import-type Object_Vars_Array from WP_Post as Post_Object_Vars_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
  *     $args is array{ fields: 'ids', ... } ? int[] : (
- *         $output is 'ARRAY_A' ? array<int, non-empty-array<string, mixed>> : (
+ *         $output is 'ARRAY_A' ? array<int, Post_Object_Vars_Array> : (
  *             $output is 'ARRAY_N' ? array<int, non-empty-array<int, mixed>> : WP_Post[]
  *         )
  *     )
@@ -1048,7 +1050,7 @@ function get_children( $args = '', $output = OBJECT ) {
 	} elseif ( ARRAY_A === $output ) {
 		$weeuns = array();
 		foreach ( (array) $kids as $kid ) {
-			/** @var non-empty-array<string, mixed> $vars */
+			/** @phpstan-var Post_Object_Vars_Array $vars */
 			$vars               = get_object_vars( $kids[ $kid->ID ] );
 			$weeuns[ $kid->ID ] = $vars;
 		}
@@ -1132,11 +1134,12 @@ function get_extended( $post ) {
  * @return WP_Post|array|null Type corresponding to $output on success or null on failure.
  *                            When $output is OBJECT, a `WP_Post` instance is returned.
  *
+ * @phpstan-import-type Data_Array from WP_Post as Post_Data_Array
  * @phpstan-param int|decimal-int-string|WP_Post|null $post
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-param 'raw'|'edit'|'db'|'display' $filter
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Post_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-array<int, mixed>|null : (
  *             WP_Post|null
  *         )
@@ -1758,7 +1761,8 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  *                                                         for the post type to be available in the block editor.
  *     @type bool         $show_in_abilities               Whether to expose this post type through the Abilities API, so the
  *                                                         core content abilities can query, create, update, and delete its
- *                                                         posts, subject to the current user's capabilities. Default false.
+ *                                                         posts (the media abilities can query attachments), subject to the
+ *                                                         current user's capabilities. Default false.
  *     @type string       $rest_base                       To change the base URL of REST API route. Default is $post_type.
  *     @type string       $rest_namespace                  To change the namespace URL of REST API route. Default is wp/v2.
  *     @type string       $rest_controller_class           REST API controller class name. Default is 'WP_REST_Posts_Controller'.
@@ -4738,6 +4742,7 @@ function wp_get_post_terms( $post_id = 0, $taxonomy = 'post_tag', $args = array(
  * @return array|false Array of recent posts, where the type of each element is determined
  *                     by the `$output` parameter. Empty array on failure.
  *
+ * @phpstan-import-type Object_Vars_Array from WP_Post as Post_Object_Vars_Array
  * @phpstan-param positive-int|array{
  *     numberposts?: int,
  *     offset?: int,
@@ -4752,7 +4757,7 @@ function wp_get_post_terms( $post_id = 0, $taxonomy = 'post_tag', $args = array(
  * } $args
  * @phpstan-param 'OBJECT'|'ARRAY_A' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? array<int, non-empty-array<string, mixed>> : WP_Post[]|false
+ *     $output is 'ARRAY_A' ? array<int, Post_Object_Vars_Array> : WP_Post[]|false
  * )
  */
 function wp_get_recent_posts( $args = array(), $output = ARRAY_A ) {
@@ -4787,7 +4792,7 @@ function wp_get_recent_posts( $args = array(), $output = ARRAY_A ) {
 	if ( ARRAY_A === $output ) {
 		$posts = array();
 		foreach ( $results as $key => $result ) {
-			/** @var non-empty-array<string, mixed> $object_vars */
+			/** @phpstan-var Post_Object_Vars_Array $object_vars */
 			$object_vars   = get_object_vars( $result );
 			$posts[ $key ] = $object_vars;
 		}
@@ -6490,11 +6495,12 @@ function get_all_page_ids() {
  *                            'edit', 'db', 'display'. Default 'raw'.
  * @return WP_Post|array|null WP_Post or array on success, null on failure.
  *
+ * @phpstan-import-type Data_Array from WP_Post as Post_Data_Array
  * @phpstan-param int|decimal-int-string|WP_Post|null $page
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-param 'raw'|'edit'|'db'|'display' $filter
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Post_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-array<int, mixed>|null : (
  *             WP_Post|null
  *         )
@@ -6519,10 +6525,11 @@ function get_page( $page, $output = OBJECT, $filter = 'raw' ) {
  * @param string|array $post_type Optional. Post type or array of post types. Default 'page'.
  * @return WP_Post|array|null WP_Post (or array) on success, or null on failure.
  *
+ * @phpstan-import-type Data_Array from WP_Post as Post_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-param string|string[]              $post_type
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Post_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-array<int, mixed>|null : (
  *             WP_Post|null
  *         )

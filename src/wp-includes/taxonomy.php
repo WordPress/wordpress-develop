@@ -471,8 +471,10 @@ function is_taxonomy_hierarchical( $taxonomy ) {
  *                                                for the taxonomy to be available in the block editor.
  *     @type bool          $show_in_abilities     Whether to expose this taxonomy through the Abilities API. If true,
  *                                                any logged-in user can list the taxonomy's terms with
- *                                                `core/terms-query`, even when the taxonomy is not public.
- *                                                Default false.
+ *                                                `core/terms-query`, even when the taxonomy is not public,
+ *                                                and `core/term-create`, `core/term-update`, and
+ *                                                `core/term-delete` can write its terms, subject to the
+ *                                                current user's capabilities. Default false.
  *     @type string        $rest_base             To change the base url of REST API route. Default is $taxonomy.
  *     @type string        $rest_namespace        To change the namespace URL of REST API route. Default is wp/v2.
  *     @type string        $rest_controller_class REST API Controller class name. Default is 'WP_REST_Terms_Controller'.
@@ -995,9 +997,10 @@ function get_tax_sql( $tax_query, $primary_table, $primary_id_column ) {
  * @return WP_Term|array|WP_Error|null WP_Term instance (or array) on success, depending on the `$output` value.
  *                                     WP_Error if `$taxonomy` does not exist. Null for miscellaneous failure.
  *
+ * @phpstan-import-type Data_Array from WP_Term as Term_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? array<string, mixed>|WP_Error|null : (
+ *     $output is 'ARRAY_A' ? Term_Data_Array|WP_Error|null : (
  *         $output is 'ARRAY_N' ? list<mixed>|WP_Error|null : WP_Term|WP_Error|null
  *     )
  * )
@@ -1124,9 +1127,10 @@ function get_term( $term, $taxonomy = '', $output = OBJECT, $filter = 'raw' ) {
  * @return WP_Term|array|false WP_Term instance (or array) on success, depending on the `$output` value.
  *                             False if `$taxonomy` does not exist or `$term` was not found.
  *
+ * @phpstan-import-type Data_Array from WP_Term as Term_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? array<string, mixed>|false : (
+ *     $output is 'ARRAY_A' ? Term_Data_Array|false : (
  *         $output is 'ARRAY_N' ? list<mixed>|false : WP_Term|false
  *     )
  * )

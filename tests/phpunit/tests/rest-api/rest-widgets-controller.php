@@ -453,12 +453,9 @@ class WP_Test_REST_Widgets_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	/**
-	 * @dataProvider data_readable_http_methods
 	 * @ticket 56481
-	 *
-	 * @param string $method The HTTP method to use.
 	 */
-	public function test_get_items_with_head_request_should_not_prepare_widget_data( $method ) {
+	public function test_get_items_with_head_request_should_not_prepare_widget_data() {
 		$block_content = '<!-- wp:paragraph --><p>Block test</p><!-- /wp:paragraph -->';
 
 		$this->setup_widget(
@@ -486,7 +483,7 @@ class WP_Test_REST_Widgets_Controller extends WP_Test_REST_Controller_Testcase {
 
 		$request = new WP_REST_Request( 'HEAD', '/wp/v2/widgets' );
 
-		$hook_name = 'rest_prepare_post';
+		$hook_name = 'rest_prepare_widget';
 		$filter    = new MockAction();
 		$callback  = array( $filter, 'filter' );
 
