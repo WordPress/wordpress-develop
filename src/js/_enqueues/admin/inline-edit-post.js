@@ -250,7 +250,7 @@ window.wp = window.wp || {};
 		} );
 
 		// Compute initial states.
-		$( '.inline-edit-categories input[name="post_category[]"]' ).each( function() {
+		$( '#bulk-edit .inline-edit-categories input[name="post_category[]"]' ).each( function() {
 			if ( categories[ $( this ).val() ] == checkedPosts.length ) {
 				// If the number of checked categories matches the number of selected posts, then all posts are in this category.
 				$( this ).prop( 'checked', true );
@@ -266,13 +266,13 @@ window.wp = window.wp || {};
 			}
 		} );
 
-		$( '.inline-edit-categories input[name="post_category[]"]:indeterminate' ).on( 'change', function() {
+		$( '#bulk-edit .inline-edit-categories input[name="post_category[]"]:indeterminate' ).on( 'change', function() {
 			// Remove accessible label text. Remove the indeterminate flags as there was a specific state change.
 			$( this ).removeAttr( 'aria-label' ).parent().find( 'input[name="indeterminate_post_category[]"]' ).remove();
 		} );
 
-		$( '.inline-edit-save button' ).on( 'click', function() {
-			$( '.inline-edit-categories input[name="post_category[]"]' ).prop( 'indeterminate', false );
+		$( '#bulk-edit .inline-edit-save button' ).on( 'click', function() {
+			$( '#bulk-edit .inline-edit-categories input[name="post_category[]"]' ).prop( 'indeterminate', false );
 		} );
 
 		/**
@@ -573,6 +573,10 @@ window.wp = window.wp || {};
 				// Hide the bulk editor.
 				$( '#bulk-edit', $tableWideFat ).removeClass( 'inline-editor' ).hide().siblings( '.hidden' ).remove();
 				$('#bulk-titles').empty();
+				$( '#bulk-edit .inline-edit-categories input[name="post_category[]"]' )
+					.prop( 'indeterminate', false )
+					.removeAttr( 'aria-label' );
+				$( '#bulk-edit .inline-edit-categories input[name="indeterminate_post_category[]"]' ).remove();
 
 				// Store the empty bulk editor in a hidden element.
 				$('#inlineedit').append( $('#bulk-edit') );
