@@ -218,7 +218,10 @@ if ( $comment->comment_parent ) {
 // The parent can only be changed when threaded comments are enabled.
 $comment_threading_enabled = get_option( 'thread_comments' );
 
-if ( $comment_threading_enabled ) {
+// Only regular comments can be threaded. Pingbacks and trackbacks cannot reply to comments, or be replied to.
+$comment_parent_editable = $comment_threading_enabled && 'comment' === $comment->comment_type;
+
+if ( $comment_parent_editable ) {
 	$max_thread_depth = (int) get_option( 'thread_comments_depth' );
 
 	// Pending comments may be nested under pending parents, but approved comments require publicly visible parents.
@@ -298,7 +301,7 @@ printf(
 );
 ?>
 </span>
-<?php if ( $comment_threading_enabled ) : ?>
+<?php if ( $comment_parent_editable ) : ?>
 <a href="#edit_comment_parent" class="edit-comment-parent hide-if-no-js"><span aria-hidden="true"><?php _e( 'Edit' ); ?></span> <span class="screen-reader-text">
 	<?php
 	/* translators: Hidden accessibility text. */
@@ -346,10 +349,25 @@ printf(
 			wp_html_excerpt( get_comment_excerpt( $post_comment ), 50, '…' )
 		);
 
+		/*
+		 * Pending comments cannot be the parent of an approved comment. They are labeled,
+		 * and the script disables them while the Approved status is selected.
+		 */
+		$is_pending_comment = '0' === (string) $post_comment->comment_approved;
+
+		if ( $is_pending_comment ) {
+			$option_label = sprintf(
+				/* translators: %s: Parent comment option label, as author and comment excerpt. */
+				__( '%s (Pending)' ),
+				$option_label
+			);
+		}
+
 		printf(
-			"\t<option value='%d' data-author='%s'%s>%s</option>\n",
+			"\t<option value='%d' data-author='%s'%s%s>%s</option>\n",
 			$post_comment_id,
 			esc_attr( get_comment_author( $post_comment ) ),
+			$is_pending_comment ? " data-pending='1'" : '',
 			selected( $post_comment_id, (int) $comment->comment_parent, false ),
 			esc_html( $option_label )
 		);
