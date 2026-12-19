@@ -186,7 +186,7 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public function data_download_url_should_keep_extension_from_content_disposition_header() {
+	public static function data_download_url_should_keep_extension_from_content_disposition_header() {
 		return array(
 			'PDF sent as application/octet-stream' => array( 'report.pdf', 'application/octet-stream', 'pdf' ),
 			'ZIP sent as application/octet-stream' => array( 'my-plugin.zip', 'application/octet-stream', 'zip' ),
