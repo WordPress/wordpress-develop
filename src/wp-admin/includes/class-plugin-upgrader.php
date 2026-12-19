@@ -176,6 +176,154 @@ class Plugin_Upgrader extends WP_Upgrader {
 	}
 
 	/**
+	 * Installs several plugin packages at once.
+	 *
+	 * Remote packages are downloaded concurrently when installing two or more
+	 * HTTP(S) packages. The {@see 'upgrader_process_complete'} action fires once
+	 * per package that reaches installation so listeners calling
+	 * {@see Plugin_Upgrader::plugin_info()} inspect the current plugin, while
+	 * the default update-check and language-pack actions are deferred and run
+	 * once after the loop.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $packages Array of full local paths or URIs of the packages to install.
+	 * @param array    $args {
+	 *     Optional. Other arguments for installing several plugins at once. Default empty array.
+	 *
+	 *     @type bool $clear_update_cache Whether to clear the plugin updates cache after installation.
+	 *                                    Default true.
+	 *     @type bool $overwrite_package  Whether to overwrite an existing plugin directory.
+	 *                                    Default false.
+	 * }
+	 * @return array|false An array of results indexed by the keys of `$packages`, or false if unable
+	 *                     to connect to the filesystem. Each entry is the return value of
+	 *                     {@see WP_Upgrader::run()} (an installation result array, WP_Error, or false).
+	 *
+	 * @phpstan-return array<array-key, array<string, mixed>|false|WP_Error>|false
+	 */
+	public function bulk_install( $packages, $args = array() ) {
+		$defaults    = array(
+			'clear_update_cache' => true,
+			'overwrite_package'  => false, // Do not overwrite files.
+		);
+		$parsed_args = wp_parse_args( $args, $defaults );
+
+		$this->init();
+		$this->bulk = true;
+		$this->install_strings();
+
+		$this->skin->header();
+
+		// Connect to the filesystem first.
+		$connected = $this->fs_connect( array( WP_CONTENT_DIR, WP_PLUGIN_DIR ) );
+		if ( ! $connected ) {
+			$this->skin->footer();
+			return false;
+		}
+
+		$this->skin->bulk_header();
+
+		$results            = array();
+		$this->update_count = count( $packages );
+		$run_options        = array();
+		$update_numbers     = array();
+		$update_number      = 0;
+		$overwrite_package  = (bool) $parsed_args['overwrite_package'];
+
+		foreach ( $packages as $key => $package ) {
+			++$update_number;
+			$update_numbers[ $key ] = $update_number;
+			$run_options[ $key ]    = array(
+				'package'                     => $package,
+				'destination'                 => WP_PLUGIN_DIR,
+				'clear_destination'           => $overwrite_package,
+				'abort_if_destination_exists' => ! $overwrite_package,
+				'clear_working'               => true,
+				'is_multi'                    => true,
+				'hook_extra'                  => array(
+					'type'   => 'plugin',
+					'action' => 'install',
+				),
+			);
+		}
+
+		$prepared_options = $this->prefetch_packages(
+			$run_options,
+			function ( $key ) use ( $update_numbers ): void {
+				$this->update_current = $update_numbers[ $key ];
+			}
+		);
+
+		$deferred_actions     = $this->defer_default_process_complete_actions();
+		$any_completed        = false;
+		$this->update_current = 0;
+
+		foreach ( $packages as $key => $package ) {
+			++$this->update_current;
+			$this->result          = null;
+			$this->new_plugin_data = array();
+
+			$completed_hook_extra = null;
+			$capture_install      = static function ( $install_result, $hook_extra ) use ( &$completed_hook_extra ) {
+				$completed_hook_extra = $hook_extra;
+				return $install_result;
+			};
+
+			add_filter( 'upgrader_source_selection', array( $this, 'check_package' ) );
+			add_filter( 'upgrader_install_package_result', $capture_install, 10, 2 );
+
+			if ( isset( $prepared_options[ $key ] ) ) {
+				$result = $this->run_prepared_package( $prepared_options[ $key ] );
+			} else {
+				$result = $this->run( $run_options[ $key ] );
+			}
+
+			remove_filter( 'upgrader_install_package_result', $capture_install, 10 );
+			remove_filter( 'upgrader_source_selection', array( $this, 'check_package' ) );
+
+			$results[ $key ] = $result;
+
+			// Prevent credentials auth screen from displaying multiple times.
+			if ( false === $result ) {
+				break;
+			}
+
+			/*
+			 * Fire per item once install_package() has been reached, matching WP_Upgrader::run(),
+			 * so listeners calling plugin_info() inspect the current plugin.
+			 */
+			if ( null !== $completed_hook_extra ) {
+				if ( is_array( $result ) ) {
+					// Refresh the plugin list cache for listeners; defer clearing update_plugins.
+					wp_clean_plugins_cache( false );
+				}
+
+				/** This action is documented in wp-admin/includes/class-wp-upgrader.php */
+				do_action( 'upgrader_process_complete', $this, $completed_hook_extra );
+				$any_completed = true;
+			}
+
+			if ( $overwrite_package && is_array( $result ) ) {
+				/** This action is documented in wp-admin/includes/class-plugin-upgrader.php */
+				do_action( 'upgrader_overwrote_package', $package, $this->new_plugin_data, 'plugin' );
+			}
+		}
+
+		$this->cleanup_prefetched_packages();
+
+		// Force refresh of plugin update information before running deferred default hooks.
+		wp_clean_plugins_cache( (bool) $parsed_args['clear_update_cache'] );
+
+		$this->restore_default_process_complete_actions( $deferred_actions, $any_completed );
+
+		$this->skin->bulk_footer();
+		$this->skin->footer();
+
+		return $results;
+	}
+
+	/**
 	 * Upgrades a plugin.
 	 *
 	 * @since 2.8.0
@@ -278,6 +426,7 @@ class Plugin_Upgrader extends WP_Upgrader {
 	 *
 	 * @since 2.8.0
 	 * @since 3.7.0 The `$args` parameter was added, making clearing the plugin update cache optional.
+	 * @since 7.3.0 Remote packages are downloaded concurrently when updating multiple plugins.
 	 *
 	 * @param string[] $plugins Array of paths to plugin files relative to the plugins directory.
 	 * @param array    $args {
@@ -330,11 +479,64 @@ class Plugin_Upgrader extends WP_Upgrader {
 
 		$results = array();
 
-		$this->update_count   = count( $plugins );
-		$this->update_current = 0;
-		foreach ( $plugins as $plugin ) {
-			++$this->update_current;
+		$this->update_count = count( $plugins );
+		$run_options        = array();
+		$update_numbers     = array();
+		$update_number      = 0;
+		foreach ( $plugins as $key => $plugin ) {
+			++$update_number;
+
+			if ( ! isset( $current->response[ $plugin ] ) ) {
+				continue;
+			}
+
+			$upgrade_data = $current->response[ $plugin ];
+
+			if ( isset( $upgrade_data->requires ) && ! is_wp_version_compatible( $upgrade_data->requires ) ) {
+				continue;
+			}
+
+			if ( isset( $upgrade_data->requires_php ) && ! is_php_version_compatible( $upgrade_data->requires_php ) ) {
+				continue;
+			}
+
+			$update_numbers[ $key ] = $update_number;
+			$run_options[ $key ]    = array(
+				'package'           => $upgrade_data->package,
+				'destination'       => WP_PLUGIN_DIR,
+				'clear_destination' => true,
+				'clear_working'     => true,
+				'is_multi'          => true,
+				'hook_extra'        => array(
+					'plugin'      => $plugin,
+					'temp_backup' => array(
+						'slug' => dirname( $plugin ),
+						'src'  => WP_PLUGIN_DIR,
+						'dir'  => 'plugins',
+					),
+				),
+			);
+		}
+
+		$set_skin_plugin = function ( string $plugin, bool $set_active ): void {
 			$this->skin->plugin_info = get_plugin_data( WP_PLUGIN_DIR . '/' . $plugin, false, true );
+			if ( $set_active ) {
+				$this->skin->plugin_active = is_plugin_active( $plugin );
+			}
+		};
+
+		$prepared_options = $this->prefetch_packages(
+			$run_options,
+			function ( $key ) use ( $plugins, $update_numbers, $set_skin_plugin ): void {
+				$this->update_current = $update_numbers[ $key ];
+				$set_skin_plugin( $plugins[ $key ], true );
+			}
+		);
+
+		$this->update_current = 0;
+		foreach ( $plugins as $key => $plugin ) {
+			++$this->update_current;
+			$set_skin_plugin( $plugin, isset( $current->response[ $plugin ] ) );
 
 			if ( ! isset( $current->response[ $plugin ] ) ) {
 				$this->skin->set_result( 'up_to_date' );
@@ -347,8 +549,6 @@ class Plugin_Upgrader extends WP_Upgrader {
 
 			// Get the URL to the zip file.
 			$upgrade_data = $current->response[ $plugin ];
-
-			$this->skin->plugin_active = is_plugin_active( $plugin );
 
 			if ( isset( $upgrade_data->requires ) && ! is_wp_version_compatible( $upgrade_data->requires ) ) {
 				$result = new WP_Error(
@@ -380,23 +580,11 @@ class Plugin_Upgrader extends WP_Upgrader {
 				$this->skin->after();
 			} else {
 				add_filter( 'upgrader_source_selection', array( $this, 'check_package' ) );
-				$result = $this->run(
-					array(
-						'package'           => $upgrade_data->package,
-						'destination'       => WP_PLUGIN_DIR,
-						'clear_destination' => true,
-						'clear_working'     => true,
-						'is_multi'          => true,
-						'hook_extra'        => array(
-							'plugin'      => $plugin,
-							'temp_backup' => array(
-								'slug' => dirname( $plugin ),
-								'src'  => WP_PLUGIN_DIR,
-								'dir'  => 'plugins',
-							),
-						),
-					)
-				);
+				if ( isset( $prepared_options[ $key ] ) ) {
+					$result = $this->run_prepared_package( $prepared_options[ $key ] );
+				} else {
+					$result = $this->run( $run_options[ $key ] );
+				}
 				remove_filter( 'upgrader_source_selection', array( $this, 'check_package' ) );
 			}
 
@@ -407,6 +595,8 @@ class Plugin_Upgrader extends WP_Upgrader {
 				break;
 			}
 		} // End foreach $plugins.
+
+		$this->cleanup_prefetched_packages();
 
 		$this->maintenance_mode( false );
 
