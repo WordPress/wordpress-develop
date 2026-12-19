@@ -49,6 +49,7 @@ function comment_exists( $comment_author, $comment_date, $timezone = 'blog' ) {
  * @since 7.1.0 The comment parent can be updated via `$_POST['comment_parent']`.
  * @since 7.1.5 Moving a comment to another post is checked against the user's capabilities,
  *              and the comment type can no longer be changed.
+ * @since 7.3.0 A comment can no longer be approved while its parent comment is not approved.
  *
  * @return int|WP_Error The value 1 if the comment was updated, 0 if not updated.
  *                      A WP_Error object on failure.
@@ -197,6 +198,22 @@ function edit_comment() {
 				if ( $parent_depth + $subtree_height > $max_thread_depth ) {
 					return new WP_Error( 'comment_parent_invalid', __( 'The comment cannot be moved there because it or its replies would exceed the maximum threading depth.' ) );
 				}
+			}
+		}
+	}
+
+	/*
+	 * The checks above only run when the parent changes. Approving a comment that keeps
+	 * an unapproved parent would also leave it out of the public comment list.
+	 */
+	if ( $comment && '1' !== $comment->comment_approved && isset( $_POST['comment_approved'] ) && in_array( $_POST['comment_approved'], array( 1, '1', 'approve' ), true ) ) {
+		$kept_parent = (int) ( $_POST['comment_parent'] ?? $comment->comment_parent );
+
+		if ( $kept_parent && (int) $comment->comment_parent === $kept_parent ) {
+			$parent = get_comment( $kept_parent );
+
+			if ( $parent && 'approved' !== wp_get_comment_status( $parent ) ) {
+				return new WP_Error( 'comment_parent_invalid', __( 'The comment cannot be approved while its parent comment is not approved.' ) );
 			}
 		}
 	}

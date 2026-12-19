@@ -144,6 +144,80 @@ class Admin_Includes_Comment_EditComment_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 66962
+	 */
+	public function test_should_reject_approving_comment_that_keeps_unapproved_parent() {
+		$parent_id  = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => '0',
+			)
+		);
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => '0',
+				'comment_parent'   => $parent_id,
+			)
+		);
+
+		$result = $this->update_comment_parent( $comment_id, $parent_id, '1' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'comment_parent_invalid', $result->get_error_code() );
+		$this->assertSame( '0', get_comment( $comment_id )->comment_approved, 'The comment should not be approved.' );
+	}
+
+	/**
+	 * @ticket 66962
+	 */
+	public function test_should_allow_approving_comment_that_keeps_approved_parent() {
+		$parent_id  = self::factory()->comment->create( array( 'comment_post_ID' => self::$post_id ) );
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => '0',
+				'comment_parent'   => $parent_id,
+			)
+		);
+
+		$result = $this->update_comment_parent( $comment_id, $parent_id, '1' );
+
+		$this->assertSame( 1, $result );
+		$this->assertSame( '1', get_comment( $comment_id )->comment_approved );
+	}
+
+	/**
+	 * @ticket 66962
+	 */
+	public function test_should_allow_editing_comment_with_unapproved_parent_when_status_is_not_submitted() {
+		$parent_id  = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => '0',
+			)
+		);
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => '0',
+				'comment_parent'   => $parent_id,
+			)
+		);
+
+		// Quick Edit in the comments list submits the content without a status.
+		$_POST = array(
+			'comment_ID'      => $comment_id,
+			'comment_content' => 'Updated content',
+		);
+
+		$result = edit_comment();
+
+		$this->assertSame( 1, $result );
+		$this->assertSame( 'Updated content', get_comment( $comment_id )->comment_content );
+	}
+
+	/**
 	 * @ticket 65570
 	 */
 	public function test_should_allow_clearing_comment_parent() {
