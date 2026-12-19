@@ -3375,7 +3375,11 @@ function _wp_filter_post_meta_footnotes( $footnotes ) {
 	}
 	$footnotes_sanitized = array();
 	foreach ( $footnotes_decoded as $footnote ) {
-		if ( ! empty( $footnote['content'] ) && ! empty( $footnote['id'] ) ) {
+		if (
+			is_array( $footnote ) &&
+			! empty( $footnote['content'] ) && is_string( $footnote['content'] ) &&
+			! empty( $footnote['id'] )
+		) {
 			$footnotes_sanitized[] = array(
 				'id'      => sanitize_key( $footnote['id'] ),
 				'content' => wp_unslash( wp_filter_post_kses( wp_slash( $footnote['content'] ) ) ),
