@@ -31,8 +31,8 @@
  *     show_tagcloud?: bool|null,
  *     show_in_quick_edit?: bool|null,
  *     show_admin_column?: bool,
- *     meta_box_cb?: bool|callable|null,
- *     meta_box_sanitize_cb?: callable|null,
+ *     meta_box_cb?: false|(callable(WP_Post, array<string, mixed>): mixed)|null,
+ *     meta_box_sanitize_cb?: (callable(string, mixed): mixed)|null,
  *     capabilities?: array{
  *         manage_terms?: string,
  *         edit_terms?: string,
@@ -48,7 +48,7 @@
  *         ...
  *     },
  *     query_var?: string|bool,
- *     update_count_callback?: callable|'',
+ *     update_count_callback?: (callable(int[], WP_Taxonomy): mixed)|'',
  *     default_term?: string|array{
  *         name?: string,
  *         slug?: string,
@@ -56,7 +56,7 @@
  *         ...
  *     }|null,
  *     sort?: bool|null,
- *     args?: array<mixed>|null,
+ *     args?: array<string, mixed>|null,
  *     _builtin?: bool,
  *     ...
  * }
@@ -219,7 +219,8 @@ final class WP_Taxonomy {
 	 * The callback function for the meta box display.
 	 *
 	 * @since 4.7.0
-	 * @var bool|callable
+	 * @var callable|false|null
+	 * @phpstan-var false|(callable(WP_Post, array<string, mixed>): mixed)|null
 	 */
 	public $meta_box_cb = null;
 
@@ -227,7 +228,8 @@ final class WP_Taxonomy {
 	 * The callback function for sanitizing taxonomy data saved from a meta box.
 	 *
 	 * @since 5.1.0
-	 * @var callable
+	 * @var callable|null
+	 * @phpstan-var (callable(string, mixed): mixed)|null
 	 */
 	public $meta_box_sanitize_cb = null;
 
@@ -293,7 +295,8 @@ final class WP_Taxonomy {
 	 * Function that will be called when the count is updated.
 	 *
 	 * @since 4.7.0
-	 * @var callable
+	 * @var callable|string
+	 * @phpstan-var (callable(int[], WP_Taxonomy): mixed)|''
 	 */
 	public $update_count_callback;
 

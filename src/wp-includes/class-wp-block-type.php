@@ -30,6 +30,11 @@
  *     1?: array<string, mixed>,
  *     2?: array<Inner_Block_Template>
  * }
+ * @phpstan-type Block_Tuple array{
+ *     0: string,
+ *     1?: array<string, mixed>,
+ *     2?: array<Block_Tuple>
+ * }
  * @phpstan-type Block_Example array{
  *     attributes?: array<string, mixed>,
  *     innerBlocks?: array<Inner_Block_Template>,

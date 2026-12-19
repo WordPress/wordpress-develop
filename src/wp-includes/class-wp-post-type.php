@@ -14,6 +14,8 @@
  *
  * @see register_post_type()
  *
+ * @phpstan-import-type Block_Tuple from WP_Block_Type
+ *
  * @phpstan-type Registration_Args array{
  *     label?: string,
  *     labels?: array<string, string>,
@@ -37,11 +39,11 @@
  *     late_route_registration?: bool,
  *     menu_position?: int|null,
  *     menu_icon?: string|null,
- *     capability_type?: string|array<mixed>,
+ *     capability_type?: string|array{ 0: string, 1: string },
  *     capabilities?: array<string, string>,
  *     map_meta_cap?: bool|null,
- *     supports?: array<mixed>|false,
- *     register_meta_box_cb?: callable|null,
+ *     supports?: array<int|string, string|array<mixed>>|false,
+ *     register_meta_box_cb?: (callable(WP_Post): mixed)|null,
  *     taxonomies?: string[],
  *     has_archive?: bool|string,
  *     rewrite?: bool|array{
@@ -55,8 +57,8 @@
  *     query_var?: string|bool,
  *     can_export?: bool,
  *     delete_with_user?: bool|null,
- *     template?: array<mixed>,
- *     template_lock?: string|false,
+ *     template?: array<Block_Tuple>,
+ *     template_lock?: 'all'|'insert'|'contentOnly'|false,
  *     _builtin?: bool,
  *     _edit_link?: string,
  *     ...
@@ -299,7 +301,8 @@ final class WP_Post_Type {
 	 * array( 'story', 'stories' ). Default 'post'.
 	 *
 	 * @since 4.6.0
-	 * @var string $capability_type
+	 * @var string|string[] $capability_type
+	 * @phpstan-var string|array{ 0: string, 1: string } $capability_type
 	 */
 	public $capability_type = 'post';
 
@@ -319,7 +322,8 @@ final class WP_Post_Type {
 	 * Do `remove_meta_box()` and `add_meta_box()` calls in the callback. Default null.
 	 *
 	 * @since 4.6.0
-	 * @var callable $register_meta_box_cb
+	 * @var callable|null $register_meta_box_cb
+	 * @phpstan-var (callable(WP_Post): mixed)|null $register_meta_box_cb
 	 */
 	public $register_meta_box_cb = null;
 
@@ -392,6 +396,7 @@ final class WP_Post_Type {
 	 *
 	 * @since 5.0.0
 	 * @var array<array<mixed>>|null $template
+	 * @phpstan-var array<Block_Tuple>|null $template
 	 */
 	public $template = array();
 
@@ -410,6 +415,7 @@ final class WP_Post_Type {
 	 *
 	 * @since 5.0.0
 	 * @var string|false $template_lock
+	 * @phpstan-var 'all'|'insert'|'contentOnly'|false $template_lock
 	 */
 	public $template_lock = false;
 
