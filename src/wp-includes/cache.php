@@ -168,6 +168,10 @@ function wp_cache_get( $key, $group = '', $force = false, &$found = null ) {
  *                      from the persistent cache. Default false.
  * @return array Array of return values, grouped by key. Each value is either
  *               the cache contents on success, or false on failure.
+ *
+ * @phpstan-template TKey of array-key
+ * @phpstan-param array<TKey> $keys
+ * @phpstan-return array<TKey, mixed>
  */
 function wp_cache_get_multiple( $keys, $group = '', $force = false ) {
 	global $wp_object_cache;

@@ -1238,7 +1238,6 @@ function update_meta_cache( $meta_type, $object_ids ) {
 	$cache_values      = wp_cache_get_multiple( $object_ids, $cache_group );
 
 	foreach ( $cache_values as $id => $cached_object ) {
-		$id = (int) $id;
 		if ( false === $cached_object ) {
 			$non_cached_ids[] = $id;
 		} elseif ( ! is_array( $cached_object ) ) {

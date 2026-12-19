@@ -405,6 +405,10 @@ class WP_Object_Cache {
 	 *                      from the persistent cache. Default false.
 	 * @return array Array of return values, grouped by key. Each value is either
 	 *               the cache contents on success, or false on failure.
+	 *
+	 * @phpstan-template TKey of array-key
+	 * @phpstan-param array<TKey> $keys
+	 * @phpstan-return array<TKey, mixed>
 	 */
 	public function get_multiple( $keys, $group = 'default', $force = false ) {
 		$values = array();
