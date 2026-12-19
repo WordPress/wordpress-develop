@@ -709,7 +709,11 @@ final class HashNotationVisitor extends NodeVisitorAbstract {
 					return null;
 				}
 			} elseif ( 0 === $depth && ( ' ' === $character || "\t" === $character ) ) {
-				// The return type of `callable(): void` follows a space outside the parentheses.
+				/*
+				 * A space after the colon of a callable is not the end of the type, because the
+				 * return type follows it: `callable(WP_Post): mixed $cb` would otherwise be cut
+				 * to `callable(WP_Post):`.
+				 */
 				if ( str_ends_with( rtrim( substr( $text, 0, $position ) ), '):' ) ) {
 					continue;
 				}
