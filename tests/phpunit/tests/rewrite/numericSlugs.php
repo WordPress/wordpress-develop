@@ -461,6 +461,31 @@ class Tests_Rewrite_NumericSlugs extends WP_UnitTestCase {
 		$this->assertFalse( is_date() );
 	}
 
+	/**
+	 * A date/slug collision without a page segment in the URL should not
+	 * be treated as a request for page 0.
+	 *
+	 * @ticket 53362
+	 */
+	public function test_date_slug_collision_without_page_segment_should_not_set_page_query_var() {
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$id = self::factory()->post->create(
+			array(
+				'post_author'  => $this->author_id,
+				'post_status'  => 'publish',
+				'post_content' => 'content',
+				'post_name'    => '2015',
+				'post_date'    => '2015-02-01 01:00:00',
+			)
+		);
+
+		$query_vars = wp_resolve_numeric_slug_conflicts( array( 'year' => '2015' ) );
+
+		$this->assertSame( '2015', $query_vars['name'], 'The year should be resolved to the post slug.' );
+		$this->assertArrayNotHasKey( 'page', $query_vars, 'The page query var should not be set.' );
+	}
+
 	public function test_date_slug_collision_should_be_ignored_when_pagination_var_is_present_but_post_does_not_have_multiple_pages() {
 		$this->set_permalink_structure( '/%year%/%postname%/' );
 

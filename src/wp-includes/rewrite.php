@@ -468,22 +468,30 @@ function wp_resolve_numeric_slug_conflicts( $query_vars = array() ) {
 		$maybe_page = $query_vars['day'];
 	}
 	// Bug found in #11694 - 'page' was returning '/4'.
-	$maybe_page = (int) trim( $maybe_page, '/' );
+	$maybe_page  = trim( $maybe_page, '/' );
+	$page_number = (int) $maybe_page;
 
 	$post_page_count = substr_count( $post->post_content, '<!--nextpage-->' ) + 1;
 
 	// If the post doesn't have multiple pages, but a 'page' candidate is found, resolve to the date archive.
-	if ( 1 === $post_page_count && $maybe_page ) {
+	if ( 1 === $post_page_count && $page_number ) {
 		return $query_vars;
 	}
 
 	// If the post has multiple pages and the 'page' number isn't valid, resolve to the date archive.
-	if ( $post_page_count > 1 && $maybe_page > $post_page_count ) {
+	if ( $post_page_count > 1 && $page_number > $post_page_count ) {
 		return $query_vars;
 	}
 
-	// If we've gotten to this point, we have a slug/date clash. First, adjust for nextpage.
-	$query_vars['page'] = $maybe_page;
+	/*
+	 * If we've gotten to this point, we have a slug/date clash. First, adjust for nextpage.
+	 *
+	 * Only set the 'page' query var if the URL actually contains a page segment,
+	 * so that a missing page is not mistaken for an explicit request for page 0.
+	 */
+	if ( '' !== $maybe_page ) {
+		$query_vars['page'] = $page_number;
+	}
 
 	// Next, unset autodetected date-related query vars.
 	unset( $query_vars['year'] );
