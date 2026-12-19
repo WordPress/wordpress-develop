@@ -2549,6 +2549,103 @@ class Ai_Client_WpAiClientPromptBuilder_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that calling using_abilities() more than once keeps the abilities from every call.
+	 *
+	 * @ticket 67063
+	 */
+	public function test_using_abilities_called_twice_keeps_abilities_from_both_calls() {
+		$builder = new WP_AI_Client_Prompt_Builder( $this->registry );
+		$builder
+			->using_abilities( 'wpaiclienttests/simple' )
+			->using_abilities( 'wpaiclienttests/with-params' );
+
+		$declarations = $this->get_function_declarations( $builder );
+
+		$this->assertNotNull( $declarations );
+		$this->assertSame(
+			array( 'wpab__wpaiclienttests__simple', 'wpab__wpaiclienttests__with-params' ),
+			array_map(
+				static function ( FunctionDeclaration $declaration ) {
+					return $declaration->getName();
+				},
+				$declarations
+			)
+		);
+	}
+
+	/**
+	 * Tests that using_abilities() keeps function declarations that were set before it.
+	 *
+	 * @ticket 67063
+	 */
+	public function test_using_abilities_keeps_previous_function_declarations() {
+		$custom = new FunctionDeclaration( 'custom_function', 'A custom function.' );
+
+		$builder = new WP_AI_Client_Prompt_Builder( $this->registry );
+		$builder
+			->using_function_declarations( $custom )
+			->using_abilities( 'wpaiclienttests/simple' );
+
+		$declarations = $this->get_function_declarations( $builder );
+
+		$this->assertNotNull( $declarations );
+		$this->assertCount( 2, $declarations );
+		$this->assertSame( $custom, $declarations[0] );
+		$this->assertSame( 'wpab__wpaiclienttests__simple', $declarations[1]->getName() );
+	}
+
+	/**
+	 * Tests that an ability passed to using_abilities() more than once is declared once.
+	 *
+	 * @ticket 67063
+	 */
+	public function test_using_abilities_declares_a_repeated_ability_once() {
+		$builder = new WP_AI_Client_Prompt_Builder( $this->registry );
+		$builder
+			->using_abilities( 'wpaiclienttests/simple', 'wpaiclienttests/with-params' )
+			->using_abilities( 'wpaiclienttests/simple' );
+
+		$declarations = $this->get_function_declarations( $builder );
+
+		$this->assertNotNull( $declarations );
+		$this->assertCount( 2, $declarations );
+		$this->assertSame( 'wpab__wpaiclienttests__simple', $declarations[0]->getName() );
+		$this->assertSame( 'wpab__wpaiclienttests__with-params', $declarations[1]->getName() );
+	}
+
+	/**
+	 * Tests that using_function_declarations() still replaces the declarations set before it.
+	 *
+	 * @ticket 67063
+	 */
+	public function test_using_function_declarations_replaces_previous_declarations() {
+		$custom = new FunctionDeclaration( 'custom_function', 'A custom function.' );
+
+		$builder = new WP_AI_Client_Prompt_Builder( $this->registry );
+		$result  = $builder
+			->using_abilities( 'wpaiclienttests/simple' )
+			->using_function_declarations( $custom );
+
+		$this->assertSame( $builder, $result );
+		$this->assertSame( array( $custom ), $this->get_function_declarations( $builder ) );
+	}
+
+	/**
+	 * Tests that using_function_declarations() is a no-op once the builder is in an error state.
+	 *
+	 * @ticket 67063
+	 */
+	public function test_using_function_declarations_in_error_state_returns_self() {
+		$builder = new WP_AI_Client_Prompt_Builder( $this->registry );
+		$builder->using_temperature( 'not a number' );
+
+		$result = $builder->using_function_declarations( new FunctionDeclaration( 'custom_function', 'A custom function.' ) );
+
+		$this->assertSame( $builder, $result );
+		$this->assertWPError( $builder->generate_text() );
+	}
+
+	/**
 	 * Tests that is_supported returns false when prevent prompt filter returns true.
 	 *
 	 * @ticket 64591
