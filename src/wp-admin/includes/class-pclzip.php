@@ -3890,7 +3890,7 @@
 
             // ----- Read the compressed file in a buffer (one shot)
             if ($p_entry['compressed_size'] > 0) {
-              $v_buffer = @fread($this->zip_fd, $p_entry['compressed_size']);
+              $v_buffer = $this->privReadBytes($this->zip_fd, $p_entry['compressed_size']);
             }
             else {
               $v_buffer = '';
@@ -4044,6 +4044,40 @@
   // --------------------------------------------------------------------------------
 
   // --------------------------------------------------------------------------------
+  // Function : privReadBytes()
+  // Description :
+  //   Reads up to $p_size bytes from a stream, retrying short reads.
+  // Parameters :
+  //   $p_fd : Stream resource to read from.
+  //   $p_size : Number of bytes to read.
+  // Return Values :
+  //   The bytes read (can be shorter only on EOF/error).
+  // --------------------------------------------------------------------------------
+  function privReadBytes($p_fd, $p_size)
+  {
+    if ($p_size <= 0) {
+      return '';
+    }
+
+    if (is_resource($p_fd) && (get_resource_type($p_fd) == 'stream') && function_exists('stream_set_chunk_size')) {
+      $v_previous_chunk_size = @stream_set_chunk_size($p_fd, $p_size);
+      $v_data = @fread($p_fd, $p_size);
+      if ($v_previous_chunk_size !== false) {
+        @stream_set_chunk_size($p_fd, $v_previous_chunk_size);
+      }
+
+      if ($v_data === false) {
+        return '';
+      }
+
+      return $v_data;
+    }
+
+    return @fread($p_fd, $p_size);
+  }
+  // --------------------------------------------------------------------------------
+
+  // --------------------------------------------------------------------------------
   // Function : privExtractFileInOutput()
   // Description :
   // Parameters :
@@ -4106,7 +4140,7 @@
 
           // ----- Read the file in a buffer (one shot)
           if ($p_entry['compressed_size'] > 0) {
-            $v_buffer = @fread($this->zip_fd, $p_entry['compressed_size']);
+            $v_buffer = $this->privReadBytes($this->zip_fd, $p_entry['compressed_size']);
           }
           else {
             $v_buffer = '';
@@ -4120,7 +4154,7 @@
 
           // ----- Read the compressed file in a buffer (one shot)
           if ($p_entry['compressed_size'] > 0) {
-            $v_buffer = @fread($this->zip_fd, $p_entry['compressed_size']);
+            $v_buffer = $this->privReadBytes($this->zip_fd, $p_entry['compressed_size']);
           }
           else {
             $v_buffer = '';
@@ -4229,7 +4263,7 @@
 
           // ----- Reading the file
           if ($p_entry['compressed_size'] > 0) {
-            $p_string = @fread($this->zip_fd, $p_entry['compressed_size']);
+            $p_string = $this->privReadBytes($this->zip_fd, $p_entry['compressed_size']);
           }
           else {
             $p_string = '';
@@ -4239,7 +4273,7 @@
 
           // ----- Reading the file
           if ($p_entry['compressed_size'] > 0) {
-            $v_data = @fread($this->zip_fd, $p_entry['compressed_size']);
+            $v_data = $this->privReadBytes($this->zip_fd, $p_entry['compressed_size']);
           }
           else {
             $v_data = '';
