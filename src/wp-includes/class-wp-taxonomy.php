@@ -19,10 +19,11 @@
  *     array{
  *         id: string,
  *         title: string,
- *         callback: callable,
+ *         callback: Meta_Box_Callback,
  *         args: array{ taxonomy: string, __back_compat_meta_box: bool },
  *     }
  * ): mixed
+ * @phpstan-type Meta_Box_Sanitize_Callback (callable(string, array<mixed>): mixed)|(callable(string, string): mixed)
  * @phpstan-type Registration_Args array{
  *     labels?: array<string, string|null>,
  *     description?: string,
@@ -41,7 +42,7 @@
  *     show_in_quick_edit?: bool|null,
  *     show_admin_column?: bool,
  *     meta_box_cb?: Meta_Box_Callback|false|null,
- *     meta_box_sanitize_cb?: callable|null,
+ *     meta_box_sanitize_cb?: Meta_Box_Sanitize_Callback|null,
  *     capabilities?: array{
  *         manage_terms?: string,
  *         edit_terms?: string,
@@ -238,6 +239,7 @@ final class WP_Taxonomy {
 	 *
 	 * @since 5.1.0
 	 * @var callable|null
+	 * @phpstan-var Meta_Box_Sanitize_Callback|null
 	 */
 	public $meta_box_sanitize_cb = null;
 
