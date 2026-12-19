@@ -512,15 +512,13 @@ function wp_nav_menu_item_post_type_meta_box( $data_object, $box ) {
 		}
 	}
 
-	$get_posts = new WP_Query();
-	$posts     = $get_posts->query( $args );
+	list( $posts, $num_pages ) = _wp_nav_menu_meta_box_query_posts( $args, $pagenum );
 
 	// Only suppress and insert when more than just suppression pages available.
-	if ( ! $get_posts->post_count ) {
+	if ( ! $posts ) {
 		if ( ! empty( $suppress_page_ids ) ) {
 			unset( $args['post__not_in'] );
-			$get_posts = new WP_Query();
-			$posts     = $get_posts->query( $args );
+			list( $posts, $num_pages ) = _wp_nav_menu_meta_box_query_posts( $args, $pagenum );
 		} else {
 			echo '<p>' . __( 'No items.' ) . '</p>';
 			return;
@@ -528,8 +526,6 @@ function wp_nav_menu_item_post_type_meta_box( $data_object, $box ) {
 	} elseif ( ! empty( $important_pages ) ) {
 		$posts = array_merge( $important_pages, $posts );
 	}
-
-	$num_pages = $get_posts->max_num_pages;
 
 	$page_links = paginate_links(
 		array(
@@ -634,7 +630,7 @@ function wp_nav_menu_item_post_type_meta_box( $data_object, $box ) {
 						'posts_per_page' => 15,
 					)
 				);
-				$most_recent = $get_posts->query( $recent_args );
+				$most_recent = ( new WP_Query() )->query( $recent_args );
 
 				$args['walker'] = $walker;
 
@@ -884,24 +880,52 @@ function wp_nav_menu_item_taxonomy_meta_box( $data_object, $box ) {
 		'pad_counts'   => false,
 	);
 
-	$terms = get_terms( $args );
+	if ( is_taxonomy_hierarchical( $taxonomy_name ) ) {
+		/*
+		 * Paginate in PHP, so that a parent and its children are not split
+		 * across pages. See WP_Terms_List_Table::display_rows_or_placeholder().
+		 */
+		$all_args = array_merge(
+			$args,
+			array(
+				'number' => '',
+				'offset' => '',
+			)
+		);
+
+		$parents   = get_terms( array_merge( $all_args, array( 'fields' => 'id=>parent' ) ) );
+		$parents   = is_wp_error( $parents ) ? array() : $parents;
+		$page_ids  = _wp_nav_menu_meta_box_hierarchical_page_ids( $parents, $pagenum, $per_page );
+		$terms     = $page_ids ? get_terms(
+			array_merge(
+				$all_args,
+				array(
+					'include' => $page_ids,
+					'orderby' => 'include',
+				)
+			)
+		) : array();
+		$num_pages = (int) ceil( count( $parents ) / $per_page );
+	} else {
+		$terms = get_terms( $args );
+
+		$num_pages = (int) ceil(
+			(int) wp_count_terms(
+				array_merge(
+					$args,
+					array(
+						'number' => '',
+						'offset' => '',
+					)
+				)
+			) / $per_page
+		);
+	}
 
 	if ( ! $terms || is_wp_error( $terms ) ) {
 		echo '<p>' . __( 'No items.' ) . '</p>';
 		return;
 	}
-
-	$num_pages = (int) ceil(
-		(int) wp_count_terms(
-			array_merge(
-				$args,
-				array(
-					'number' => '',
-					'offset' => '',
-				)
-			)
-		) / $per_page
-	);
 
 	$page_links = paginate_links(
 		array(
@@ -1204,6 +1228,126 @@ function wp_save_nav_menu_items( $menu_id = 0, $menu_data = array() ) {
 	}
 
 	return $items_saved;
+}
+
+/**
+ * Queries the posts for one page of a post type menu items meta box.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $args    Arguments for WP_Query.
+ * @param int   $pagenum The page number.
+ * @return array {
+ *     @type WP_Post[] $0 The posts for the page.
+ *     @type int       $1 The number of pages.
+ * }
+ */
+function _wp_nav_menu_meta_box_query_posts( $args, $pagenum ) {
+	$query = new WP_Query();
+
+	if ( ! is_post_type_hierarchical( $args['post_type'] ) ) {
+		$posts = $query->query( $args );
+
+		return array( $posts, $query->max_num_pages );
+	}
+
+	/*
+	 * Paginate in PHP, so that a parent and its children are not split
+	 * across pages. See WP_Posts_List_Table::_display_rows_hierarchical().
+	 */
+	$per_page = (int) $args['posts_per_page'];
+	$parents  = $query->query(
+		array_merge(
+			$args,
+			array(
+				'fields'         => 'id=>parent',
+				'posts_per_page' => -1,
+				'no_found_rows'  => true,
+			)
+		)
+	);
+	$page_ids = _wp_nav_menu_meta_box_hierarchical_page_ids( $parents, $pagenum, $per_page );
+
+	if ( ! $page_ids ) {
+		return array( array(), 0 );
+	}
+
+	$query = new WP_Query();
+	$posts = $query->query(
+		array_merge(
+			$args,
+			array(
+				'post__in'       => $page_ids,
+				'orderby'        => 'post__in',
+				'offset'         => 0,
+				'posts_per_page' => count( $page_ids ),
+				'no_found_rows'  => true,
+			)
+		)
+	);
+
+	return array( $posts, 0 < $per_page ? (int) ceil( count( $parents ) / $per_page ) : 1 );
+}
+
+/**
+ * Returns the IDs of the items to show on one page of a hierarchical menu items meta box.
+ *
+ * Orders the items so that each item comes directly after its parent, takes
+ * the items for the requested page, and adds the ancestors of the first item
+ * to the start of the page. This keeps the hierarchy visible on every page.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int[] $parents  Parent IDs, keyed by item ID, in display order.
+ * @param int   $pagenum  The page number.
+ * @param int   $per_page The number of items per page. A value less than 1 shows all items.
+ * @return int[] The item IDs for the page, in display order.
+ */
+function _wp_nav_menu_meta_box_hierarchical_page_ids( $parents, $pagenum, $per_page ) {
+	$children = array();
+
+	foreach ( $parents as $id => $parent_id ) {
+		// An item whose parent is not in the list is shown at the top level.
+		$children[ isset( $parents[ $parent_id ] ) ? $parent_id : 0 ][] = $id;
+	}
+
+	// Depth-first, so each item comes directly after its parent.
+	$ordered = array();
+	$stack   = array_reverse( $children[0] ?? array() );
+
+	while ( $stack ) {
+		$id        = array_pop( $stack );
+		$ordered[] = $id;
+
+		if ( isset( $children[ $id ] ) ) {
+			array_push( $stack, ...array_reverse( $children[ $id ] ) );
+		}
+	}
+
+	// Items in a parent loop cannot be reached from the top level, so add them at the end, like Walker::walk().
+	array_push( $ordered, ...array_keys( array_diff_key( $parents, array_flip( $ordered ) ) ) );
+
+	if ( $per_page < 1 ) {
+		return $ordered;
+	}
+
+	$page_ids = array_slice( $ordered, ( max( 1, $pagenum ) - 1 ) * $per_page, $per_page );
+
+	if ( ! $page_ids ) {
+		return array();
+	}
+
+	// If the page starts inside a subtree, show the ancestors of the first item.
+	$parent_id = $parents[ $page_ids[0] ];
+
+	while ( isset( $parents[ $parent_id ] ) && ! in_array( $parent_id, $page_ids, true ) ) {
+		array_unshift( $page_ids, $parent_id );
+		$parent_id = $parents[ $parent_id ];
+	}
+
+	return $page_ids;
 }
 
 /**
