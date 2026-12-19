@@ -1,9 +1,8 @@
 /**
  * Image Optimization Task
  *
- * Losslessly optimizes the images matched by the `imagemin` task configuration,
- * in place. It replaces grunt-contrib-imagemin, last released in 2020, which
- * pins versions of its image binaries that were published in 2018.
+ * Losslessly optimizes the PNG, JPEG, GIF, and still WebP images matched by
+ * the `imagemin` task configuration, in place.
  *
  * @package WordPress
  */
@@ -11,7 +10,8 @@
 const os = require( 'os' );
 const path = require( 'path' );
 const { spawnSync } = require( 'child_process' );
-const { compressJpeg, losslessCompressPng } = require( '@napi-rs/image' );
+const { Transformer, compressJpeg, losslessCompressPng } = require( '@napi-rs/image' );
+const canOptimizeWebp = require( './webp' );
 
 /**
  * Builds the imagemin task.
@@ -74,6 +74,14 @@ module.exports = ( grunt ) => function() {
 			 * Huffman tables, leaving the decoded pixels untouched.
 			 */
 			return compressJpeg( contents, { quality: 100 } );
+		}
+
+		if ( '.webp' === extension ) {
+			if ( ! canOptimizeWebp( contents ) ) {
+				return contents;
+			}
+
+			return new Transformer( contents ).webpLossless();
 		}
 
 		const binary = await resolveGifsicle();
@@ -147,7 +155,7 @@ module.exports = ( grunt ) => function() {
 		const total = files.length;
 		const workers = Math.min( Math.max( os.cpus().length, 1 ), total );
 
-		// Several images at a time, as grunt-contrib-imagemin also did.
+		// Process several images at a time.
 		const results = await Promise.allSettled( Array.from( { length: workers }, work ) );
 		const failure = results.find( ( result ) => 'rejected' === result.status );
 
