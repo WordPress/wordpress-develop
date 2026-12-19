@@ -548,7 +548,7 @@ class WP_Block_Type {
 	 *
 	 * @return bool Whether block type is dynamic.
 	 *
-	 * @phpstan-assert-if-true !null $this->render_callback
+	 * @phpstan-assert-if-true callable $this->render_callback
 	 */
 	public function is_dynamic() {
 		return is_callable( $this->render_callback );
