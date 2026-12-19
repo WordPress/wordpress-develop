@@ -402,6 +402,78 @@ class Tests_HTTP_Functions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Verifies WP_Http passes the default connection timeout to Requests.
+	 *
+	 * @ticket 66701
+	 *
+	 * @covers WP_Http::request
+	 */
+	public function test_default_connect_timeout_is_passed_to_requests() {
+		$this->use_mock_transport();
+
+		$res = wp_remote_get( 'https://s.w.org/screenshots/3.9/dashboard.png' );
+
+		$this->assertNotWPError( $res );
+		$this->assertIsArray( $this->captured_requests_options );
+		$this->assertArrayHasKey( 'connect_timeout', $this->captured_requests_options );
+		$this->assertSame( 10, $this->captured_requests_options['connect_timeout'] );
+	}
+
+	/**
+	 * Verifies the `connect_timeout` argument is passed to Requests separately
+	 * from `timeout`.
+	 *
+	 * @ticket 66701
+	 *
+	 * @covers WP_Http::request
+	 */
+	public function test_connect_timeout_arg_is_passed_to_requests() {
+		$this->use_mock_transport();
+
+		$res = wp_remote_get(
+			'https://s.w.org/screenshots/3.9/dashboard.png',
+			array(
+				'timeout'         => 30,
+				'connect_timeout' => 2.5,
+			)
+		);
+
+		$this->assertNotWPError( $res );
+		$this->assertIsArray( $this->captured_requests_options );
+		$this->assertSame( 2.5, $this->captured_requests_options['connect_timeout'] );
+		$this->assertSame( 30, $this->captured_requests_options['timeout'] );
+	}
+
+	/**
+	 * Verifies the `http_request_connect_timeout` filter sets the default
+	 * connection timeout and receives the request URL.
+	 *
+	 * @ticket 66701
+	 *
+	 * @covers WP_Http::request
+	 */
+	public function test_http_request_connect_timeout_filter() {
+		$this->use_mock_transport();
+
+		$filtered_url = null;
+		add_filter(
+			'http_request_connect_timeout',
+			static function ( $connect_timeout, $url ) use ( &$filtered_url ) {
+				$filtered_url = $url;
+				return 3;
+			},
+			10,
+			2
+		);
+
+		$res = wp_remote_get( 'https://s.w.org/screenshots/3.9/dashboard.png' );
+
+		$this->assertNotWPError( $res );
+		$this->assertSame( 'https://s.w.org/screenshots/3.9/dashboard.png', $filtered_url );
+		$this->assertSame( 3, $this->captured_requests_options['connect_timeout'] );
+	}
+
+	/**
 	 * @ticket 43231
 	 *
 	 * @covers WP_HTTP_Requests_Response::__construct
