@@ -545,11 +545,11 @@ class WP_Block_Type {
 	/**
 	 * Renders the block type output for given attributes.
 	 *
+	 * The render callback is passed only the attributes and content, not the block, so a block
+	 * whose callback requires the `WP_Block` argument, as most core blocks' callbacks do, must be
+	 * rendered with {@see WP_Block::render()} instead.
+	 *
 	 * @since 5.0.0
-	 * @deprecated 7.3.0 Use WP_Block::render() instead. Core has not called this method since 5.5.0.
-	 *                   It passes the render callback only the attributes and content, so a callback
-	 *                   that requires the `WP_Block` argument, as core blocks' callbacks do, causes
-	 *                   a fatal error.
 	 *
 	 * @param array  $attributes Optional. Block attributes. Default empty array.
 	 * @param string $content    Optional. Block content. Default empty string.
@@ -562,7 +562,7 @@ class WP_Block_Type {
 
 		$attributes = $this->prepare_attributes_for_render( $attributes );
 
-		// @phpstan-ignore arguments.count (The block is not passed, as documented in the deprecation notice.)
+		// @phpstan-ignore arguments.count (The block is not passed, as documented above.)
 		return (string) call_user_func( $this->render_callback, $attributes, $content );
 	}
 
