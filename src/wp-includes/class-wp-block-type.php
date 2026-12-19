@@ -30,8 +30,8 @@
  *     selectors?: array<string, string|array<string, string>>,
  *     supports?: array<mixed>|null,
  *     example?: array<mixed>|null,
- *     render_callback?: callable|null,
- *     variation_callback?: callable|null,
+ *     render_callback?: (callable(array<string, mixed>, string, WP_Block): string)|null,
+ *     variation_callback?: (callable(): array<array<mixed>>)|null,
  *     attributes?: array<mixed>|null,
  *     uses_context?: string[],
  *     provides_context?: string[]|null,
@@ -163,6 +163,7 @@ class WP_Block_Type {
 	 *
 	 * @since 6.5.0
 	 * @var callable|null
+	 * @phpstan-var (callable(): array<array<mixed>>)|null
 	 */
 	public $variation_callback = null;
 
@@ -201,7 +202,8 @@ class WP_Block_Type {
 	 * Block type render callback.
 	 *
 	 * @since 5.0.0
-	 * @var callable
+	 * @var callable|null
+	 * @phpstan-var (callable(array<string, mixed>, string, WP_Block): string)|null
 	 */
 	public $render_callback = null;
 
@@ -384,6 +386,8 @@ class WP_Block_Type {
 	 *     @type string[]                                                   $style_handles          Block type front end and editor style handles.
 	 *     @type string[]                                                   $view_style_handles     Block type front end only style handles.
 	 * }
+	 *
+	 * @phpstan-param Registration_Args|string $args
 	 */
 	public function __construct( $block_type, $args = array() ) {
 		$this->name = $block_type;
@@ -520,6 +524,8 @@ class WP_Block_Type {
 	 * @since 5.0.0
 	 *
 	 * @return bool Whether block type is dynamic.
+	 *
+	 * @phpstan-assert-if-true !null $this->render_callback
 	 */
 	public function is_dynamic() {
 		return is_callable( $this->render_callback );
