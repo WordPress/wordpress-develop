@@ -99,6 +99,65 @@
 	}
 
 	/**
+	 * Traps keyboard focus within an open off-canvas mobile menu and closes on Escape.
+	 *
+	 * @param {KeyboardEvent} event
+	 */
+	function handleMenuKeydown( event ) {
+		'use strict';
+
+		var activeOffCanvas = document.querySelector( '.main-navigation .off-canvas' );
+		var focusable, firstFocusable, lastFocusable, activeSubMenu, toggleButton;
+
+		if ( ! activeOffCanvas ) {
+			document.removeEventListener( 'keydown', handleMenuKeydown );
+			return;
+		}
+
+		if ( 27 === event.keyCode || 'Escape' === event.key ) {
+			event.preventDefault();
+			activeSubMenu = activeOffCanvas.querySelector( '.sub-menu.expanded-true' );
+			toggleButton  = activeOffCanvas.querySelector( '.submenu-expand' );
+			if ( activeSubMenu ) {
+				closeSubMenu( activeSubMenu );
+			}
+			if ( toggleButton ) {
+				toggleButton.focus();
+			}
+			return;
+		}
+
+		if ( 9 !== event.keyCode && 'Tab' !== event.key ) {
+			return;
+		}
+
+		focusable = Array.prototype.slice.call(
+			activeOffCanvas.querySelectorAll( 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])' )
+		).filter( function( el ) {
+			var parentSubMenu = getCurrentParent( el, '.sub-menu' );
+			if ( parentSubMenu && ! hasClass( parentSubMenu, 'expanded-true' ) ) {
+				return false;
+			}
+			return el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0;
+		} );
+
+		if ( ! focusable.length ) {
+			return;
+		}
+
+		firstFocusable = focusable[0];
+		lastFocusable  = focusable[ focusable.length - 1 ];
+
+		if ( event.shiftKey && document.activeElement === firstFocusable ) {
+			event.preventDefault();
+			lastFocusable.focus();
+		} else if ( ! event.shiftKey && document.activeElement === lastFocusable ) {
+			event.preventDefault();
+			firstFocusable.focus();
+		}
+	}
+
+	/**
 	 * Opens sub-menu.
 	 *
 	 * @param {Object} currentSubMenu
@@ -113,6 +172,8 @@
 
 		// Update aria-expanded state.
 		toggleAriaExpandedState( currentSubMenu );
+
+		document.addEventListener( 'keydown', handleMenuKeydown );
 	}
 
 	/**
@@ -148,6 +209,10 @@
 
 			// Update aria-expanded and :focus states.
 			toggleAriaExpandedState( menuItemAria );
+		}
+
+		if ( ! document.querySelector( '.main-navigation .off-canvas' ) ) {
+			document.removeEventListener( 'keydown', handleMenuKeydown );
 		}
 	}
 
