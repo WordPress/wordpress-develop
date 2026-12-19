@@ -395,30 +395,16 @@ class Language_Pack_Upgrader extends WP_Upgrader {
 	 * Gets the name of an item being updated.
 	 *
 	 * @since 3.7.0
+	 * @since 7.3.0 Uses wp_get_translation_update_name(), so plugins outside a folder
+	 *              named after their slug are named, and unknown items fall back to their slug.
 	 *
 	 * @param object $update The data for an update.
 	 * @return string The name of the item being updated.
 	 */
 	public function get_name_for_update( $update ) {
-		switch ( $update->type ) {
-			case 'core':
-				return 'WordPress'; // Not translated.
+		require_once ABSPATH . 'wp-admin/includes/update.php';
 
-			case 'theme':
-				$theme = wp_get_theme( $update->slug );
-				if ( $theme->exists() ) {
-					return $theme->get( 'Name' );
-				}
-				break;
-			case 'plugin':
-				$plugin_data = get_plugins( '/' . $update->slug );
-				$plugin_data = reset( $plugin_data );
-				if ( $plugin_data ) {
-					return $plugin_data['Name'];
-				}
-				break;
-		}
-		return '';
+		return wp_get_translation_update_name( $update );
 	}
 
 	/**
