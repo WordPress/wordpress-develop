@@ -20,6 +20,21 @@
  *     isDefault?: bool,
  *     ...<string, mixed>
  * }
+ * @phpstan-type Inner_Block_Template array{
+ *     name: string,
+ *     attributes?: array<string, mixed>,
+ *     innerBlocks?: array<Inner_Block_Template>,
+ *     ...<string, mixed>
+ * }|array{
+ *     0: string,
+ *     1?: array<string, mixed>,
+ *     2?: array<Inner_Block_Template>
+ * }
+ * @phpstan-type Block_Example array{
+ *     attributes?: array<string, mixed>,
+ *     innerBlocks?: array<Inner_Block_Template>,
+ *     ...<string, mixed>
+ * }
  * @phpstan-type Block_Variation array{
  *     name: string,
  *     title: string,
@@ -28,8 +43,8 @@
  *     icon?: string|null,
  *     isDefault?: bool,
  *     attributes?: array<string, mixed>,
- *     innerBlocks?: array<mixed>,
- *     example?: array<string, mixed>|null,
+ *     innerBlocks?: array<Inner_Block_Template>,
+ *     example?: Block_Example|null,
  *     scope?: array<'block'|'inserter'|'transform'>|null,
  *     keywords?: string[],
  *     isActive?: string[],
@@ -50,7 +65,7 @@
  *     variations?: array<Block_Variation>,
  *     selectors?: array<string, string|array<string, string>>,
  *     supports?: array<string, mixed>|null,
- *     example?: array<string, mixed>|null,
+ *     example?: Block_Example|null,
  *     render_callback?: (callable(array<string, mixed>, string, WP_Block): string)|null,
  *     variation_callback?: (callable(): array<Block_Variation>)|null,
  *     attributes?: array<string, array<string, mixed>>|null,
@@ -218,6 +233,7 @@ class WP_Block_Type {
 	 *
 	 * @since 5.5.0
 	 * @var array<string, mixed>|null
+	 * @phpstan-var Block_Example|null
 	 */
 	public $example = null;
 
