@@ -194,10 +194,58 @@ window.wp = window.wp || {};
 	 *
 	 * @return {void|false} Returns false if no checkboxes are checked, otherwise does not return anything.
 	 */
+	updateBulkCategoryStates : function() {
+		var checkedPosts = $( 'tbody .check-column input[type="checkbox"]:checked' ),
+			categories = {};
+
+		$( '#bulk-edit .inline-edit-categories input[name="post_category[]"]' )
+			.prop( 'checked', false )
+			.prop( 'indeterminate', false )
+			.removeAttr( 'aria-label' );
+		$( '#bulk-edit .inline-edit-categories input[name="indeterminate_post_category[]"]' ).remove();
+
+		// Gather up some statistics on which of these checked posts are in which categories.
+		checkedPosts.each( function() {
+			var id      = $( this ).val();
+			var checked = $( '#category_' + id ).text().split( ',' );
+
+			checked.map( function( cid ) {
+				categories[ cid ] || ( categories[ cid ] = 0 );
+				// Just record that this category is checked.
+				categories[ cid ]++;
+			} );
+		} );
+
+		// Compute initial states.
+		$( '#bulk-edit .inline-edit-categories input[name="post_category[]"]' ).each( function() {
+			if ( categories[ $( this ).val() ] == checkedPosts.length ) {
+				// If the number of checked categories matches the number of selected posts, then all posts are in this category.
+				$( this ).prop( 'checked', true );
+			} else if ( categories[ $( this ).val() ] > 0 ) {
+				// If the number is less than the number of selected posts, then it's indeterminate.
+				$( this ).prop( 'indeterminate', true );
+				if ( ! $( this ).parent().find( 'input[name="indeterminate_post_category[]"]' ).length ) {
+					// Get the term label text.
+					var label = $( this ).parent().text();
+					// Set indeterminate states for the backend. Add accessible text for indeterminate inputs.
+					$( this ).after( '<input type="hidden" name="indeterminate_post_category[]" value="' + $( this ).val() + '">' ).attr( 'aria-label', label.trim() + ': ' + wp.i18n.__( 'Some selected posts have this category' ) );
+				}
+			}
+		} );
+
+		$( '#bulk-edit .inline-edit-categories input[name="post_category[]"]' )
+			.off( 'change.inlineEditPost' )
+			.filter( function() {
+				return this.indeterminate;
+			} )
+			.on( 'change.inlineEditPost', function() {
+				// Remove accessible label text. Remove the indeterminate flags as there was a specific state change.
+				$( this ).removeAttr( 'aria-label' ).parent().find( 'input[name="indeterminate_post_category[]"]' ).remove();
+			} );
+	},
+
 	setBulk : function(){
 		var te = '', type = this.type, c = true;
-		var checkedPosts = $( 'tbody .check-column input[type="checkbox"]:checked' );
-		var categories = {};
 		this.revert();
 
 		$( '#bulk-edit td' ).attr( 'colspan', $( 'th:visible, td:visible', '.widefat:first thead' ).length );
@@ -237,42 +285,10 @@ window.wp = window.wp || {};
 		// Populate the list of items to bulk edit.
 		$( '#bulk-titles' ).html( '<ul id="bulk-titles-list" role="list">' + te + '</ul>' );
 
-		// Gather up some statistics on which of these checked posts are in which categories.
-		checkedPosts.each( function() {
-			var id      = $( this ).val();
-			var checked = $( '#category_' + id ).text().split( ',' );
+		this.updateBulkCategoryStates();
 
-			checked.map( function( cid ) {
-				categories[ cid ] || ( categories[ cid ] = 0 );
-				// Just record that this category is checked.
-				categories[ cid ]++;
-			} );
-		} );
-
-		// Compute initial states.
-		$( '.inline-edit-categories input[name="post_category[]"]' ).each( function() {
-			if ( categories[ $( this ).val() ] == checkedPosts.length ) {
-				// If the number of checked categories matches the number of selected posts, then all posts are in this category.
-				$( this ).prop( 'checked', true );
-			} else if ( categories[ $( this ).val() ] > 0 ) {
-				// If the number is less than the number of selected posts, then it's indeterminate.
-				$( this ).prop( 'indeterminate', true );
-				if ( ! $( this ).parent().find( 'input[name="indeterminate_post_category[]"]' ).length ) {
-					// Get the term label text.
-					var label = $( this ).parent().text();
-					// Set indeterminate states for the backend. Add accessible text for indeterminate inputs.
-					$( this ).after( '<input type="hidden" name="indeterminate_post_category[]" value="' + $( this ).val() + '">' ).attr( 'aria-label', label.trim() + ': ' + wp.i18n.__( 'Some selected posts have this category' ) );
-				}
-			}
-		} );
-
-		$( '.inline-edit-categories input[name="post_category[]"]:indeterminate' ).on( 'change', function() {
-			// Remove accessible label text. Remove the indeterminate flags as there was a specific state change.
-			$( this ).removeAttr( 'aria-label' ).parent().find( 'input[name="indeterminate_post_category[]"]' ).remove();
-		} );
-
-		$( '.inline-edit-save button' ).on( 'click', function() {
-			$( '.inline-edit-categories input[name="post_category[]"]' ).prop( 'indeterminate', false );
+		$( '#bulk-edit .inline-edit-save button' ).on( 'click', function() {
+			$( '#bulk-edit .inline-edit-categories input[name="post_category[]"]' ).prop( 'indeterminate', false );
 		} );
 
 		/**
@@ -294,8 +310,10 @@ window.wp = window.wp || {};
 			// Move focus to a proper place when items are removed.
 			if ( $next.length ) {
 				$next.focus();
+				inlineEditPost.updateBulkCategoryStates();
 			} else if ( $prev.length ) {
 				$prev.focus();
+				inlineEditPost.updateBulkCategoryStates();
 			} else {
 				$( '#bulk-titles-list' ).remove();
 				inlineEditPost.revert();
