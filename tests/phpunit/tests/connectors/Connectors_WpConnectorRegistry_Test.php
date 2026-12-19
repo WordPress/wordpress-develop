@@ -667,7 +667,11 @@ class Connectors_WpConnectorRegistry_Test extends WP_UnitTestCase {
 	public function test_set_instance_rejects_after_init() {
 		$this->setExpectedIncorrectUsage( 'WP_Connector_Registry::set_instance' );
 
+		$original = WP_Connector_Registry::get_instance();
+
 		WP_Connector_Registry::set_instance( new WP_Connector_Registry() );
+
+		$this->assertSame( $original, WP_Connector_Registry::get_instance(), 'The registry instance should not be replaced outside the init action.' );
 	}
 
 	/**
