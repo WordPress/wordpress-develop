@@ -961,8 +961,39 @@ function update_option( $option, $value, $autoload = null ) {
 	}
 
 	$result = $wpdb->update( $wpdb->options, $update_args, array( 'option_name' => $option ) );
-	if ( ! $result ) {
+	if ( false === $result ) {
 		return false;
+	}
+
+	if ( 0 === $result ) {
+		/*
+		 * A zero-row update is ambiguous: the row may exist with the value
+		 * already stored, or the row may be absent while a stale cache
+		 * entry keeps serving an old value. Only the second case must heal.
+		 * When the row exists, the value is unchanged and the historical
+		 * false is preserved. When the row is absent, purge the stale
+		 * cache entry first (otherwise add_option() would refuse on the
+		 * stale value) and delegate to add_option(), so this path fires
+		 * the add_option hooks rather than updated_option, mirroring the
+		 * existing delegation above for a nonexistent option.
+		 */
+		$row_exists = $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM $wpdb->options WHERE option_name = %s LIMIT 1", $option ) );
+		if ( null !== $row_exists ) {
+			return false;
+		}
+
+		if ( ! wp_installing() ) {
+			$alloptions = wp_load_alloptions( true );
+
+			if ( is_array( $alloptions ) && isset( $alloptions[ $option ] ) ) {
+				unset( $alloptions[ $option ] );
+				wp_cache_set( 'alloptions', $alloptions, 'options' );
+			}
+
+			wp_cache_delete( $option, 'options' );
+		}
+
+		return add_option( $option, $value, '', $autoload );
 	}
 
 	$notoptions = wp_cache_get( 'notoptions', 'options' );
@@ -1213,10 +1244,31 @@ function delete_option( $option ) {
 
 	wp_protect_special_option( $option );
 
-	// Get the ID, if no ID then return.
-	$row = $wpdb->get_row( $wpdb->prepare( "SELECT autoload FROM $wpdb->options WHERE option_name = %s", $option ) );
+	// Get the ID. When the row is absent, a stale cache entry may still be
+	// serving this option (for example when an earlier delete was killed
+	// after its database delete, or its cache invalidation was refused), so
+	// check both cache locations before returning; the absent row makes the
+	// autoload value unknowable. With no row and no cache entry, nothing
+	// was deleted. The hooks and cache tail below are shared with the
+	// normal delete path, so a healed delete fires `delete_option` before
+	// the purge and the after-delete actions after it, just like a normal
+	// delete.
+	$row           = $wpdb->get_row( $wpdb->prepare( "SELECT autoload FROM $wpdb->options WHERE option_name = %s", $option ) );
+	$in_alloptions = false;
+	$in_individual = false;
 	if ( is_null( $row ) ) {
-		return false;
+		if ( wp_installing() ) {
+			return false;
+		}
+
+		$alloptions    = wp_load_alloptions( true );
+		$in_alloptions = is_array( $alloptions ) && array_key_exists( $option, $alloptions );
+
+		wp_cache_get( $option, 'options', false, $in_individual );
+
+		if ( ! $in_alloptions && ! $in_individual ) {
+			return false;
+		}
 	}
 
 	/**
@@ -1228,10 +1280,24 @@ function delete_option( $option ) {
 	 */
 	do_action( 'delete_option', $option );
 
-	$result = $wpdb->delete( $wpdb->options, array( 'option_name' => $option ) );
+	if ( is_null( $row ) ) {
+		// Healed delete: there is no row to remove; purging the stale cache below is the deletion.
+		$result = true;
+	} else {
+		$result = $wpdb->delete( $wpdb->options, array( 'option_name' => $option ) );
+	}
 
 	if ( ! wp_installing() ) {
-		if ( in_array( $row->autoload, wp_autoload_values_to_autoload(), true ) ) {
+		if ( is_null( $row ) ) {
+			if ( $in_alloptions ) {
+				unset( $alloptions[ $option ] );
+				wp_cache_set( 'alloptions', $alloptions, 'options' );
+			}
+
+			if ( $in_individual ) {
+				wp_cache_delete( $option, 'options' );
+			}
+		} elseif ( in_array( $row->autoload, wp_autoload_values_to_autoload(), true ) ) {
 			$alloptions = wp_load_alloptions( true );
 
 			if ( is_array( $alloptions ) && isset( $alloptions[ $option ] ) ) {
