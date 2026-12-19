@@ -1927,6 +1927,11 @@ p.auto-update-status {
 	padding: 0;
 }
 
+.wrap #screen-meta,
+.wrap #screen-meta-links {
+	margin-right: 0;
+}
+
 #screen-meta-links {
 	float: right;
 	margin: 0 20px 0 0;

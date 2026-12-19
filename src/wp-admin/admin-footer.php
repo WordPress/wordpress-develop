@@ -17,6 +17,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 global $hook_suffix;
 ?>
 
+<?php
+if ( ! did_action( 'wp_after_admin_page_title' ) && isset( $current_screen ) ) {
+	$current_screen->render_screen_meta();
+}
+?>
+
 <div class="clear"></div></div><!-- wpbody-content -->
 <div class="clear"></div></div><!-- wpbody -->
 <div class="clear"></div></div><!-- wpcontent -->

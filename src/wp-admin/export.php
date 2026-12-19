@@ -172,6 +172,10 @@ function export_date_options( $post_type = 'post' ) {
 
 <div class="wrap">
 <h1><?php echo esc_html( $title ); ?></h1>
+<?php
+/** This action is documented in wp-admin/_index.php */
+do_action( 'wp_after_admin_page_title' );
+?>
 
 <p><?php _e( 'When you click the button below WordPress will create an XML file for you to save to your computer.' ); ?></p>
 <p><?php _e( 'This format, which is called WordPress eXtended RSS or WXR, will contain your posts, pages, comments, custom fields, categories, and tags.' ); ?></p>
