@@ -38,6 +38,54 @@ class Admin_Includes_Update_WpGetAutoUpdateMessage_Test extends WP_UnitTestCase 
 	}
 
 	/**
+	 * Tests that an update WP-Cron has not yet had a chance to run is not reported as overdue.
+	 *
+	 * @ticket 50437
+	 *
+	 * @dataProvider data_update_due_before_wp_cron_has_missed_it
+	 *
+	 * @param int $seconds_overdue How long ago the update became due.
+	 */
+	public function test_should_not_report_an_update_as_overdue_before_wp_cron_has_missed_it( $seconds_overdue ) {
+		add_filter( 'automatic_updates_is_vcs_checkout', '__return_false' );
+
+		wp_clear_scheduled_hook( 'wp_version_check' );
+		wp_schedule_event( time() - $seconds_overdue, 'twicedaily', 'wp_version_check' );
+
+		$this->assertSame( 'Automatic update scheduled to run shortly.', wp_get_auto_update_message( 'plugin' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * The test bootstrap defines DISABLE_WP_CRON, so the threshold is one hour
+	 * rather than the five minutes used when WP-Cron runs on page loads.
+	 *
+	 * @return array[]
+	 */
+	public static function data_update_due_before_wp_cron_has_missed_it() {
+		return array(
+			'one second'         => array( 1 ),
+			'thirty minutes'     => array( 30 * MINUTE_IN_SECONDS ),
+			'fifty-nine minutes' => array( 59 * MINUTE_IN_SECONDS ),
+		);
+	}
+
+	/**
+	 * Tests that an update WP-Cron has missed is still reported as overdue.
+	 *
+	 * @ticket 50437
+	 */
+	public function test_should_report_an_update_as_overdue_once_wp_cron_has_missed_it() {
+		add_filter( 'automatic_updates_is_vcs_checkout', '__return_false' );
+
+		wp_clear_scheduled_hook( 'wp_version_check' );
+		wp_schedule_event( time() - 2 * HOUR_IN_SECONDS, 'twicedaily', 'wp_version_check' );
+
+		$this->assertSame( 'Automatic update overdue by 2 hours. There may be a problem with WP-Cron.', wp_get_auto_update_message( 'plugin' ) );
+	}
+
+	/**
 	 * Tests that the schedule is replaced when the site is under version control.
 	 *
 	 * @ticket 27814
