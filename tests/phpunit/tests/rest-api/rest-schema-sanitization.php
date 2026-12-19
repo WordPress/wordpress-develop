@@ -31,6 +31,34 @@ class WP_Test_REST_Schema_Sanitization extends WP_UnitTestCase {
 		$this->assertSame( 0, rest_sanitize_value_from_schema( array(), $schema ) );
 	}
 
+	/**
+	 * @ticket 67094
+	 *
+	 * @dataProvider data_type_integer_float_beyond_integer_range
+	 *
+	 * @param float $value    The float to sanitize.
+	 * @param int   $expected The expected integer.
+	 */
+	public function test_type_integer_caps_float_beyond_integer_range( float $value, int $expected ) {
+		$this->assertSame( $expected, rest_sanitize_value_from_schema( $value, array( 'type' => 'integer' ) ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: float, 1: int}>
+	 */
+	public static function data_type_integer_float_beyond_integer_range(): array {
+		return array(
+			'2 ** 53'                     => array( 2.0 ** 53, 2 ** 53 ),
+			'largest float below 2 ** 63' => array( 2.0 ** 63 - 1024, PHP_INT_MAX - 1023 ),
+			'2 ** 63'                     => array( 2.0 ** 63, PHP_INT_MAX ),
+			'2 ** 64 + 4096'              => array( 2.0 ** 64 + 4096, PHP_INT_MAX ),
+			'largest float'               => array( PHP_FLOAT_MAX, PHP_INT_MAX ),
+			'next float below -(2 ** 63)' => array( -( 2.0 ** 63 ) - 2048, PHP_INT_MIN ),
+		);
+	}
+
 	public function test_type_string() {
 		$schema = array(
 			'type' => 'string',
