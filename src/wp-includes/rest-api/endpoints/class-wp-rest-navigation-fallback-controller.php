@@ -63,6 +63,8 @@ class WP_REST_Navigation_Fallback_Controller extends WP_REST_Controller {
 	 * Checks if a given request has access to read fallbacks.
 	 *
 	 * @since 6.3.0
+	 * @since 7.3.0 Checks the `wp_navigation` post type's `publish_posts` capability
+	 *              instead of `edit_theme_options` and `edit_posts`.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return true|WP_Error True if the request has read access, WP_Error object otherwise.
@@ -71,8 +73,11 @@ class WP_REST_Navigation_Fallback_Controller extends WP_REST_Controller {
 
 		$post_type = get_post_type_object( $this->post_type );
 
-		// Getting fallbacks requires creating and reading `wp_navigation` posts.
-		if ( ! current_user_can( $post_type->cap->create_posts ) || ! current_user_can( 'edit_theme_options' ) || ! current_user_can( 'edit_posts' ) ) {
+		/*
+		 * Getting a fallback can create a published `wp_navigation` post, so
+		 * both the create and publish capabilities are required.
+		 */
+		if ( ! current_user_can( $post_type->cap->create_posts ) || ! current_user_can( $post_type->cap->publish_posts ) ) {
 			return new WP_Error(
 				'rest_cannot_create',
 				__( 'Sorry, you are not allowed to create Navigation Menus as this user.' ),
