@@ -3025,7 +3025,7 @@
 
 			data = {
 				_ajax_nonce: wp.updates.ajaxNonce,
-				s:           encodeURIComponent( event.target.value ),
+				s:           event.target.value,
 				tab:         'search',
 				type:        $( '#typeselector' ).val(),
 				pagenow:     pagenow
