@@ -45,6 +45,13 @@ services:
 		tags:
 			- phpstan.broker.dynamicFunctionReturnTypeExtension
 
+	# Types the return value of get_option() for the options core sanitizes, from the
+	# type each is read back as. See tests/phpstan/GetOptionDynamicFunctionReturnTypeExtension.php.
+	-
+		class: WordPress\PHPStan\GetOptionDynamicFunctionReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
 	# Enforces that every hook invocation is preceded by a documenting docblock or
 	# a valid "This filter is documented in <file>" reference comment.
 	-
@@ -304,6 +311,7 @@ parameters:
 		- HookDocsVisitor.php
 		- HookDocBlock.php
 		- ApplyFiltersDynamicFunctionReturnTypeExtension.php
+		- GetOptionDynamicFunctionReturnTypeExtension.php
 		- HookDocumentationRule.php
 		- HookParamCountRule.php
 		- Tests

@@ -197,6 +197,12 @@ Calls whose hook name contains no literal text, such as the `apply_filters_ref_a
 
 One consequence worth knowing: because a hook's documentation may live in a different file than the call inheriting it, editing a hook docblock in a file that reference comments point at discards PHPStan's result cache. Every call site inheriting that docblock has to be analyzed again, and PHPStan cannot infer that dependency on its own.
 
+### Option values
+
+`get_option()` is declared to return `mixed`. `GetOptionDynamicFunctionReturnTypeExtension` types it for the options core sanitizes in `sanitize_option()` or registers in `register_initial_settings()`, so that `get_option( 'page_on_front' )` is `int<0, max>|decimal-int-string|false` rather than `mixed`. The type is the one the option is read back as, not the one it is saved as: the database returns strings, so an option sanitized to an integer is read back as a decimal integer string unless a cache still holds the integer. The default returned for a missing option, `false` or the second argument, is added at the call.
+
+The map of option types is maintained by hand in the extension. Its test fails when `sanitize_option()` or `register_initial_settings()` gains an option the map does not list, so a new option has to be given a type, or excluded deliberately, when it is added. Like the hook extensions, this assumes that callbacks on an option's filters honor its type.
+
 ### Errors these rules report
 
 These identifiers are specific to WordPress, and can be ignored or baselined like any other error, as described [below](#ignoring-and-baselining-errors).
