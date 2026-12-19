@@ -11,6 +11,15 @@
  * Holds the block structure in memory
  *
  * @since 5.0.0
+ *
+ * @phpstan-type Parsed_Block array{
+ *     blockName: string|null,
+ *     attrs: array<mixed>,
+ *     innerBlocks: array<Parsed_Block>,
+ *     innerHTML: string,
+ *     innerContent: array<string|null>,
+ *     ...
+ * }
  */
 class WP_Block_Parser_Block {
 	/**

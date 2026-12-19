@@ -12,6 +12,8 @@
  *
  * @since 5.0.0
  * @since 4.0.0 returns arrays not objects, all attributes are arrays
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
  */
 class WP_Block_Parser {
 	/**
@@ -88,6 +90,8 @@ class WP_Block_Parser {
 	 *                                         inner blocks were found.
 	 *     }
 	 * }
+	 *
+	 * @phpstan-return array<Parsed_Block>
 	 */
 	public function parse( $document ) {
 		if ( is_object( $document ) && method_exists( $document, '__toString' ) ) {

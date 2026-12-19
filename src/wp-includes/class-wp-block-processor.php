@@ -263,6 +263,8 @@
  *    with a reimplementation of {@see static::get_attributes()}.
  *
  * @since 6.9.0
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
  */
 class WP_Block_Processor {
 	/**
@@ -1288,6 +1290,8 @@ class WP_Block_Processor {
 	 *     @type array       $innerContent List of string fragments and null markers where
 	 *                                     inner blocks were found.
 	 * }
+	 *
+	 * @phpstan-return Parsed_Block|null
 	 */
 	public function extract_full_block_and_advance(): ?array {
 		if ( $this->is_html() ) {

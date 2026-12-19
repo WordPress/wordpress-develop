@@ -1790,6 +1790,9 @@ function get_comment_delimited_block_content( $block_name, $block_attributes, $b
  *                                     inner blocks were found.
  * }
  * @return string String of rendered HTML.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param Parsed_Block $block
  */
 function serialize_block( $block ) {
 	$block_content = '';
@@ -1832,6 +1835,9 @@ function serialize_block( $block ) {
  *     }
  * }
  * @return string String of rendered HTML.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param array<Parsed_Block> $blocks
  */
 function serialize_blocks( $blocks ) {
 	return implode( '', array_map( 'serialize_block', $blocks ) );
@@ -1961,6 +1967,10 @@ function traverse_and_serialize_block( $block, $pre_callback = null, $post_callb
  *                                         recursive.
  *     }
  * }
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param array<Parsed_Block> $blocks
+ * @phpstan-return array<Parsed_Block>
  */
 function resolve_pattern_blocks( $blocks ) {
 	static $inner_content;
@@ -2563,6 +2573,9 @@ function _excerpt_render_inner_blocks( $parsed_block, $allowed_blocks ) {
  *                                     inner blocks were found.
  * }
  * @return string String of rendered HTML.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param Parsed_Block $parsed_block
  */
 function render_block( $parsed_block ) {
 	global $post;
@@ -2587,6 +2600,8 @@ function render_block( $parsed_block ) {
 	 *                                     inner blocks were found.
 	 * }
 	 * @param WP_Block|null $parent_block If this is a nested block, a reference to the parent block.
+	 *
+	 * @phpstan-param Parsed_Block $parsed_block
 	 */
 	$pre_render = apply_filters( 'pre_render_block', null, $parsed_block, $parent_block );
 	if ( ! is_null( $pre_render ) ) {
@@ -2625,6 +2640,9 @@ function render_block( $parsed_block ) {
 	 *                                     inner blocks were found.
 	 * }
 	 * @param WP_Block|null $parent_block If this is a nested block, a reference to the parent block.
+	 *
+	 * @phpstan-param Parsed_Block $parsed_block
+	 * @phpstan-param Parsed_Block $source_block
 	 */
 	$parsed_block = apply_filters( 'render_block_data', $parsed_block, $source_block, $parent_block );
 
@@ -2661,6 +2679,8 @@ function render_block( $parsed_block ) {
 	 *                                     inner blocks were found.
 	 * }
 	 * @param WP_Block|null $parent_block If this is a nested block, a reference to the parent block.
+	 *
+	 * @phpstan-param Parsed_Block $parsed_block
 	 */
 	$context = apply_filters( 'render_block_context', $context, $parsed_block, $parent_block );
 
@@ -2701,6 +2721,9 @@ function render_block( $parsed_block ) {
  *                                         inner blocks were found.
  *     }
  * }
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-return array<Parsed_Block>
  */
 function parse_blocks( $content ) {
 	/**
