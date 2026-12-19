@@ -2328,7 +2328,7 @@ function _get_custom_object_labels( $data_object, $nohier_vs_hier_defaults ) {
  * @since 3.1.0
  */
 function _add_post_type_submenus() {
-	foreach ( get_post_types( array( 'show_ui' => true ) ) as $ptype ) {
+	foreach ( wp_list_pluck( wp_list_sort( get_post_types( array( 'show_ui' => true ), 'objects' ), 'menu_position' ), 'name' ) as $ptype ) {
 		$ptype_obj = get_post_type_object( $ptype );
 		// Sub-menus only.
 		if ( ! $ptype_obj->show_in_menu || true === $ptype_obj->show_in_menu ) {
