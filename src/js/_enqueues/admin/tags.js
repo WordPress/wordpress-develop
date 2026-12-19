@@ -62,6 +62,8 @@ jQuery( function($) {
 							nextFocus = prevFocus;
 						}
 					}
+					refreshDescendantRows( data.match( /tag_ID=(\d+)/ )[1] );
+
 					tr.fadeOut('normal', function() {
 						tr.remove();
 						updateTableNavCount();
@@ -95,6 +97,60 @@ jQuery( function($) {
 
 		return false;
 	});
+
+	/**
+	 * Refreshes the rows of the descendants of a deleted term.
+	 *
+	 * Deleting a term re-parents its children, which changes their hierarchy
+	 * prefix, View link and inline parent ID. Those are rendered by PHP, so the
+	 * current list is re-fetched and the affected rows are swapped in place.
+	 *
+	 * @param {string} termId ID of the deleted term.
+	 *
+	 * @return {void}
+	 */
+	function refreshDescendantRows( termId ) {
+		var $list = $( '#the-list' ),
+			rows = [],
+			ids = [],
+			queue = [ termId ],
+			current, i;
+
+		// Map each row to its parent term ID.
+		$list.find( 'tr[id^="tag-"]' ).each( function() {
+			rows.push( {
+				id: this.id,
+				parent: $( this ).find( 'div.hidden[id^="inline_"] .parent' ).text()
+			} );
+		} );
+
+		// Collect all descendants currently in the table (children, grandchildren, ...).
+		while ( queue.length ) {
+			current = String( queue.shift() );
+			for ( i = 0; i < rows.length; i++ ) {
+				if ( rows[ i ].parent === current && -1 === ids.indexOf( rows[ i ].id ) ) {
+					ids.push( rows[ i ].id );
+					queue.push( rows[ i ].id.replace( /^tag-/, '' ) );
+				}
+			}
+		}
+
+		if ( ! ids.length ) {
+			return;
+		}
+
+		$.get( window.location.href, function( html ) {
+			var $fresh = $( $.parseHTML( html ) ).find( '#the-list' );
+
+			ids.forEach( function( id ) {
+				var $new = $fresh.find( '#' + id );
+
+				if ( $new.length ) {
+					$list.find( '#' + id ).replaceWith( $new );
+				}
+			} );
+		} );
+	}
 
 	/**
 	 * Restores the original UI state of a table row after an AJAX failure.
