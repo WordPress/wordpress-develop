@@ -3868,7 +3868,14 @@ function iso8601_timezone_to_offset( $timezone ) {
 function iso8601_to_datetime( $date_string, $timezone = 'user' ) {
 	$timezone    = strtolower( $timezone );
 	$wp_timezone = wp_timezone();
-	$datetime    = date_create( $date_string, $wp_timezone ); // Timezone is ignored if input has one.
+
+	/*
+	 * Drop fractional seconds, which the returned format does not include. PHP cannot parse them
+	 * in the basic format or with a comma as the decimal sign, though ISO 8601 allows both.
+	 */
+	$date_string = preg_replace( '/(T\d{2}:?\d{2}:?\d{2})[.,]\d+/i', '$1', $date_string );
+
+	$datetime = date_create( $date_string, $wp_timezone ); // Timezone is ignored if input has one.
 
 	if ( false === $datetime ) {
 		return false;
