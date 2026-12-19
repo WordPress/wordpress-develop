@@ -396,6 +396,28 @@ class Tests_User_Multisite extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * Checking the current user by ID should not load that user again.
+	 *
+	 * WP_User::has_cap() calls is_super_admin( $this->ID ) on every capability check.
+	 */
+	public function test_is_super_admin_reuses_the_current_user_object() {
+		$user_id = self::factory()->user->create();
+		grant_super_admin( $user_id );
+		wp_set_current_user( $user_id );
+
+		$loads = new MockAction();
+		add_filter( 'get_user_metadata', array( $loads, 'filter' ) );
+
+		$this->assertTrue( is_super_admin( $user_id ), 'Checking by ID.' );
+		$this->assertTrue( is_super_admin( (string) $user_id ), 'Checking by numeric string ID.' );
+		$this->assertTrue( current_user_can( 'manage_network' ), 'Checking a capability.' );
+		$this->assertSame( 0, $loads->get_call_count(), 'The current user should not be loaded again.' );
+
+		revoke_super_admin( $user_id );
+		$this->assertFalse( is_super_admin( $user_id ), 'A revoked super admin should no longer be one.' );
+	}
+
 	public function test_numeric_string_user_id() {
 		$u = self::factory()->user->create();
 
