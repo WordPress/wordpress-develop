@@ -532,6 +532,104 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		);
 	}
 
+	/**
+	 * @ticket 66914
+	 */
+	public function test_get_items_custom_tax_post_arg_counts_with_tax_query_args() {
+		register_taxonomy( 'batman', 'post', array( 'show_in_rest' => true ) );
+		$term1   = self::factory()->term->create(
+			array(
+				'name'     => 'Cave',
+				'taxonomy' => 'batman',
+			)
+		);
+		$term2   = self::factory()->term->create(
+			array(
+				'name'     => 'Cycle',
+				'taxonomy' => 'batman',
+			)
+		);
+		$term3   = self::factory()->term->create(
+			array(
+				'name'     => 'Pod',
+				'taxonomy' => 'batman',
+			)
+		);
+		$post_id = self::factory()->post->create();
+
+		wp_set_object_terms( $post_id, array( $term1, $term2, $term3 ), 'batman' );
+
+		register_taxonomy(
+			'batman',
+			'post',
+			array(
+				'show_in_rest' => true,
+				'args'         => array( 'exclude' => array( $term3 ) ),
+			)
+		);
+		$controller = new WP_REST_Terms_Controller( 'batman' );
+		$controller->register_routes();
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/batman' );
+		$request->set_param( 'post', $post_id );
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( array( 'Cave', 'Cycle' ), array_column( $response->get_data(), 'name' ), 'The excluded term should not be listed.' );
+		$this->assertSame( 2, $headers['X-WP-Total'], 'X-WP-Total should not count the excluded term.' );
+		$this->assertSame( 1, $headers['X-WP-TotalPages'], 'X-WP-TotalPages should not count the excluded term.' );
+	}
+
+	/**
+	 * @ticket 66914
+	 */
+	public function test_get_items_custom_tax_post_arg_keeps_requested_page_with_tax_query_args() {
+		register_taxonomy(
+			'batman',
+			'post',
+			array(
+				'show_in_rest' => true,
+				'args'         => array(
+					'number' => 1,
+					'offset' => 5,
+					'fields' => 'ids',
+				),
+			)
+		);
+		$controller = new WP_REST_Terms_Controller( 'batman' );
+		$controller->register_routes();
+		$term_ids = array();
+		foreach ( array( 'Cave', 'Cycle', 'Pod' ) as $name ) {
+			$term_ids[] = self::factory()->term->create(
+				array(
+					'name'     => $name,
+					'taxonomy' => 'batman',
+				)
+			);
+		}
+		$post_id = self::factory()->post->create();
+
+		wp_set_object_terms( $post_id, $term_ids, 'batman' );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/batman' );
+		$request->set_param( 'post', $post_id );
+		$request->set_param( 'per_page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status(), 'The first page should be returned.' );
+		$this->assertSame( array( 'Cave', 'Cycle' ), array_column( $response->get_data(), 'name' ), 'The first page should hold the requested number of terms.' );
+		$this->assertSame( 3, $headers['X-WP-Total'], 'X-WP-Total should count every term of the post.' );
+		$this->assertSame( 2, $headers['X-WP-TotalPages'], 'X-WP-TotalPages should cover every term of the post.' );
+
+		$request->set_param( 'page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The second page should be returned.' );
+		$this->assertSame( array( 'Pod' ), array_column( $response->get_data(), 'name' ), 'The second page should hold the remaining term.' );
+	}
+
 	public function test_get_items_search_args() {
 		$tag1 = self::factory()->tag->create( array( 'name' => 'Apple' ) );
 		$tag2 = self::factory()->tag->create( array( 'name' => 'Banana' ) );
