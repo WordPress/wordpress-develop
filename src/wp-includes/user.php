@@ -222,7 +222,17 @@ function wp_authenticate_username_password(
 	}
 
 	if ( wp_password_needs_rehash( $user->user_pass, $user->ID ) ) {
-		wp_set_password( $password, $user->ID );
+		// Do not update password_last_changed when transparently rehashing an existing password.
+		$prevent_timestamp_update = static function () {
+			return false;
+		};
+		add_filter( 'wp_should_update_password_last_changed', $prevent_timestamp_update );
+
+		try {
+			wp_set_password( $password, $user->ID );
+		} finally {
+			remove_filter( 'wp_should_update_password_last_changed', $prevent_timestamp_update );
+		}
 	}
 
 	return $user;
@@ -305,7 +315,17 @@ function wp_authenticate_email_password(
 	}
 
 	if ( wp_password_needs_rehash( $user->user_pass, $user->ID ) ) {
-		wp_set_password( $password, $user->ID );
+		// Do not update password_last_changed when transparently rehashing an existing password.
+		$prevent_timestamp_update = static function () {
+			return false;
+		};
+		add_filter( 'wp_should_update_password_last_changed', $prevent_timestamp_update );
+
+		try {
+			wp_set_password( $password, $user->ID );
+		} finally {
+			remove_filter( 'wp_should_update_password_last_changed', $prevent_timestamp_update );
+		}
 	}
 
 	return $user;
@@ -2198,6 +2218,7 @@ function validate_username( $username ) {
  * @since 5.3.0 The `user_activation_key` field can be passed to `$userdata`.
  * @since 5.3.0 The `spam` field can be passed to `$userdata` (Multisite only).
  * @since 5.9.0 The `meta_input` field can be passed to `$userdata` to allow addition of user meta data.
+ * @since 7.3.0 Records the `password_last_changed` user meta timestamp when a password is created or changed.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -2600,10 +2621,16 @@ function wp_insert_user( $userdata ) {
 		if ( $user_email !== $old_user_data->user_email || $user_pass !== $old_user_data->user_pass ) {
 			$data['user_activation_key'] = '';
 		}
-		$wpdb->update( $wpdb->users, $data, array( 'ID' => $user_id ) );
+		$updated = $wpdb->update( $wpdb->users, $data, array( 'ID' => $user_id ) );
+		if ( false !== $updated && ! empty( $data['user_pass'] ) && is_string( $data['user_pass'] ) && $data['user_pass'] !== $old_user_data->user_pass ) {
+			wp_update_password_last_changed( $user_id );
+		}
 	} else {
-		$wpdb->insert( $wpdb->users, $data );
-		$user_id = (int) $wpdb->insert_id;
+		$inserted = $wpdb->insert( $wpdb->users, $data );
+		$user_id  = (int) $wpdb->insert_id;
+		if ( false !== $inserted && $user_id > 0 && ! empty( $data['user_pass'] ) && is_string( $data['user_pass'] ) && '' !== $userdata['user_pass'] ) {
+			wp_update_password_last_changed( $user_id );
+		}
 	}
 
 	$user = new WP_User( $user_id );
@@ -3569,6 +3596,37 @@ function reset_password(
 }
 
 /**
+ * Records the UTC Unix timestamp when a user's password is set or changed.
+ *
+ * @since 7.3.0
+ *
+ * @param int $user_id The ID of the user whose password was saved.
+ * @return int|bool Meta ID if the key didn't exist, true on successful update,
+ *                  false on failure or if `$user_id` is invalid.
+ */
+function wp_update_password_last_changed( $user_id ) {
+	$user_id = (int) $user_id;
+
+	if ( $user_id <= 0 ) {
+		return false;
+	}
+
+	/**
+	 * Filters whether to update the `password_last_changed` user meta timestamp.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $should_update Whether to record the timestamp. Default true.
+	 * @param int  $user_id       The ID of the user whose password was saved.
+	 */
+	if ( ! apply_filters( 'wp_should_update_password_last_changed', true, $user_id ) ) {
+		return false;
+	}
+
+	return update_user_meta( $user_id, 'password_last_changed', time() );
+}
+
+/**
  * Handles registering a new user.
  *
  * @since 2.5.0
@@ -4078,6 +4136,7 @@ function wp_register_user_personal_data_exporter( $exporters ) {
  * @since 4.9.6
  * @since 5.4.0 Added 'Community Events Location' group to the export data.
  * @since 5.4.0 Added 'Session Tokens' group to the export data.
+ * @since 7.3.0 Added 'User Password Last Changed' to the 'User' group export data.
  *
  * @param string $email_address  The user's email address.
  * @return array {
@@ -4104,17 +4163,18 @@ function wp_user_personal_data_exporter( $email_address ) {
 	$user_meta = get_user_meta( $user->ID );
 
 	$user_props_to_export = array(
-		'ID'              => __( 'User ID' ),
-		'user_login'      => __( 'User Login Name' ),
-		'user_nicename'   => __( 'User Nice Name' ),
-		'user_email'      => __( 'User Email' ),
-		'user_url'        => __( 'User URL' ),
-		'user_registered' => __( 'User Registration Date' ),
-		'display_name'    => __( 'User Display Name' ),
-		'nickname'        => __( 'User Nickname' ),
-		'first_name'      => __( 'User First Name' ),
-		'last_name'       => __( 'User Last Name' ),
-		'description'     => __( 'User Description' ),
+		'ID'                    => __( 'User ID' ),
+		'user_login'            => __( 'User Login Name' ),
+		'user_nicename'         => __( 'User Nice Name' ),
+		'user_email'            => __( 'User Email' ),
+		'user_url'              => __( 'User URL' ),
+		'user_registered'       => __( 'User Registration Date' ),
+		'password_last_changed' => __( 'User Password Last Changed' ),
+		'display_name'          => __( 'User Display Name' ),
+		'nickname'              => __( 'User Nickname' ),
+		'first_name'            => __( 'User First Name' ),
+		'last_name'             => __( 'User Last Name' ),
+		'description'           => __( 'User Description' ),
 	);
 
 	$user_data_to_export = array();
@@ -4137,6 +4197,11 @@ function wp_user_personal_data_exporter( $email_address ) {
 			case 'last_name':
 			case 'description':
 				$value = $user_meta[ $key ][0];
+				break;
+			case 'password_last_changed':
+				if ( ! empty( $user_meta[ $key ][0] ) && is_numeric( $user_meta[ $key ][0] ) && (int) $user_meta[ $key ][0] > 0 ) {
+					$value = gmdate( 'Y-m-d H:i:s', (int) $user_meta[ $key ][0] );
+				}
 				break;
 		}
 
