@@ -441,4 +441,56 @@ class Tests_Widgets_wpWidgetBlock extends WP_UnitTestCase {
 			'non-block widget when wide is false' => array( false, 'custom_html-3', false ),
 		);
 	}
+
+	/**
+	 * Tests that widget() adds sanitized custom classes from a core/widget-group block to the container.
+	 *
+	 * @ticket 67097
+	 *
+	 * @covers WP_Widget_Block::widget
+	 *
+	 * @dataProvider data_widget_group_classname
+	 *
+	 * @param string $content         Widget block content.
+	 * @param string $expected_prefix Expected opening widget markup.
+	 */
+	public function test_widget_adds_widget_group_classname( $content, $expected_prefix ) {
+		$output = $this->render(
+			array(
+				'content' => $content,
+			)
+		);
+
+		$this->assertStringStartsWith( $expected_prefix, $output );
+	}
+
+	/**
+	 * Data provider for test_widget_adds_widget_group_classname.
+	 *
+	 * @return array[]
+	 */
+	public static function data_widget_group_classname() {
+		return array(
+			'single class on widget group'       => array(
+				'<!-- wp:widget-group {"className":"my-group"} --><h2 class="widget-title">Title</h2><div class="wp-widget-group__inner-blocks"></div><!-- /wp:widget-group -->',
+				'<section id="block-2" class="widget widget_block my-group">',
+			),
+			'multiple classes on widget group'   => array(
+				'<!-- wp:widget-group {"className":"my-group  second-class"} --><h2 class="widget-title">Title</h2><div class="wp-widget-group__inner-blocks"></div><!-- /wp:widget-group -->',
+				'<section id="block-2" class="widget widget_block my-group second-class">',
+			),
+			'widget group without className'     => array(
+				'<!-- wp:widget-group --><h2 class="widget-title">Title</h2><div class="wp-widget-group__inner-blocks"></div><!-- /wp:widget-group -->',
+				'<section id="block-2" class="widget widget_block">',
+			),
+			'non-widget-group block with class'  => array(
+				'<!-- wp:paragraph {"className":"para-class"} --><p class="para-class">Hello</p><!-- /wp:paragraph -->',
+				'<section id="block-2" class="widget widget_block widget_text">',
+			),
+			'widget group with non-string class' => array(
+				'<!-- wp:widget-group {"className":["array-class"]} --><h2 class="widget-title">Title</h2><div class="wp-widget-group__inner-blocks"></div><!-- /wp:widget-group -->',
+				'<section id="block-2" class="widget widget_block">',
+			),
+		);
+	}
 }
