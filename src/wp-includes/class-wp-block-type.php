@@ -14,6 +14,27 @@
  *
  * @see register_block_type()
  *
+ * @phpstan-type Block_Style array{
+ *     name: string,
+ *     label?: string,
+ *     isDefault?: bool,
+ *     ...<string, mixed>
+ * }
+ * @phpstan-type Block_Variation array{
+ *     name: string,
+ *     title: string,
+ *     description?: string,
+ *     category?: string|null,
+ *     icon?: string|null,
+ *     isDefault?: bool,
+ *     attributes?: array<string, mixed>,
+ *     innerBlocks?: array<mixed>,
+ *     example?: array<string, mixed>|null,
+ *     scope?: array<'block'|'inserter'|'transform'>|null,
+ *     keywords?: string[],
+ *     isActive?: string[],
+ *     ...<string, mixed>
+ * }
  * @phpstan-type Registration_Args array{
  *     api_version?: int,
  *     title?: string,
@@ -25,13 +46,13 @@
  *     description?: string,
  *     keywords?: string[],
  *     textdomain?: string|null,
- *     styles?: array<array<string, mixed>>,
- *     variations?: array<array<string, mixed>>,
+ *     styles?: array<Block_Style>,
+ *     variations?: array<Block_Variation>,
  *     selectors?: array<string, string|array<string, string>>,
  *     supports?: array<string, mixed>|null,
  *     example?: array<string, mixed>|null,
  *     render_callback?: (callable(array<string, mixed>, string, WP_Block): string)|null,
- *     variation_callback?: (callable(): array<array<string, mixed>>)|null,
+ *     variation_callback?: (callable(): array<Block_Variation>)|null,
  *     attributes?: array<string, array<string, mixed>>|null,
  *     uses_context?: string[],
  *     provides_context?: array<string, string>|null,
@@ -146,6 +167,7 @@ class WP_Block_Type {
 	 *
 	 * @since 5.5.0
 	 * @var array<array<string, mixed>>
+	 * @phpstan-var array<Block_Style>
 	 */
 	public $styles = array();
 
@@ -155,6 +177,7 @@ class WP_Block_Type {
 	 * @since 5.8.0
 	 * @since 6.5.0 Only accessible through magic getter. null by default.
 	 * @var array<array<string, mixed>>|null
+	 * @phpstan-var array<Block_Variation>|null
 	 */
 	private $variations = null;
 
@@ -163,7 +186,7 @@ class WP_Block_Type {
 	 *
 	 * @since 6.5.0
 	 * @var callable|null
-	 * @phpstan-var (callable(): array<array<string, mixed>>)|null
+	 * @phpstan-var (callable(): array<Block_Variation>)|null
 	 */
 	public $variation_callback = null;
 
@@ -646,6 +669,8 @@ class WP_Block_Type {
 	 * @since 6.5.0
 	 *
 	 * @return array[]
+	 *
+	 * @phpstan-return array<Block_Variation>
 	 */
 	public function get_variations() {
 		if ( ! isset( $this->variations ) ) {
@@ -662,6 +687,8 @@ class WP_Block_Type {
 		 *
 		 * @param array         $variations Array of registered variations for a block type.
 		 * @param WP_Block_Type $block_type The full block type object.
+		 *
+		 * @phpstan-param array<Block_Variation> $variations
 		 */
 		return apply_filters( 'get_block_type_variations', $this->variations, $this );
 	}
