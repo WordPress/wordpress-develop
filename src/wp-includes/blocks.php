@@ -2231,14 +2231,18 @@ function filter_block_kses( $block, $allowed_html, $allowed_protocols = array() 
  * @since 5.3.1
  * @since 6.5.5 Added the `$block_context` parameter.
  *
- * @param string[]|string $value             The attribute value to filter.
- * @param array[]|string  $allowed_html      An array of allowed HTML elements and attributes,
- *                                           or a context name such as 'post'. See wp_kses_allowed_html()
- *                                           for the list of accepted context names.
- * @param string[]        $allowed_protocols Optional. Array of allowed URL protocols.
- *                                           Defaults to the result of wp_allowed_protocols().
- * @param array           $block_context     Optional. The block the attribute belongs to, in parsed block array format.
- * @return string[]|string The filtered and sanitized result.
+ * @param string|int|float|bool|array|null $value             The attribute value to filter: a scalar, null,
+ *                                                            or an array of such values, nested to any depth.
+ *                                                            Only strings are sanitized; other scalars and null
+ *                                                            are returned unchanged.
+ * @param array[]|string                   $allowed_html      An array of allowed HTML elements and attributes,
+ *                                                            or a context name such as 'post'. See wp_kses_allowed_html()
+ *                                                            for the list of accepted context names.
+ * @param string[]                         $allowed_protocols Optional. Array of allowed URL protocols.
+ *                                                            Defaults to the result of wp_allowed_protocols().
+ * @param array|null                       $block_context     Optional. The block the attribute belongs to, in parsed block
+ *                                                            array format. Default null.
+ * @return string|int|float|bool|array|null The filtered and sanitized value, of the same type as `$value`.
  *
  * @phpstan-import-type Block_Attribute_Value from WP_Block_Parser_Block
  * @phpstan-param Block_Attribute_Value $value
