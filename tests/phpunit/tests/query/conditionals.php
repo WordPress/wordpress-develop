@@ -811,6 +811,37 @@ class Tests_Query_Conditionals extends WP_UnitTestCase {
 		$this->assertQueryTrue( 'is_404' );
 	}
 
+	/**
+	 * Out-of-range date values in the request URL should return a 404
+	 * without triggering a WP_Date_Query incorrect usage notice.
+	 *
+	 * @ticket 56311
+	 *
+	 * @dataProvider data_out_of_range_date_query_vars
+	 *
+	 * @param string $url Request URL.
+	 */
+	public function test_out_of_range_date_query_vars_in_url_return_404_without_notice( $url ) {
+		$this->go_to( $url );
+
+		$this->assertQueryTrue( 'is_404' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function data_out_of_range_date_query_vars() {
+		return array(
+			'week'   => array( '/?w=1234' ),
+			'day'    => array( '/?day=1234' ),
+			'hour'   => array( '/?hour=99' ),
+			'minute' => array( '/?minute=60' ),
+			'second' => array( '/?second=60' ),
+		);
+	}
+
 	public function test_post_type_archive_with_tax_query() {
 		delete_option( 'rewrite_rules' );
 
