@@ -22,6 +22,14 @@ class Automatic_Upgrader_Skin extends WP_Upgrader_Skin {
 	protected $messages = array();
 
 	/**
+	 * Number of open output buffers started by header().
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private $buffer_count = 0;
+
+	/**
 	 * Determines whether the upgrader needs FTP/SSH details in order to connect
 	 * to the filesystem.
 	 *
@@ -140,15 +148,24 @@ class Automatic_Upgrader_Skin extends WP_Upgrader_Skin {
 	 * @since 3.7.0
 	 */
 	public function header() {
-		ob_start();
+		if ( ob_start() ) {
+			++$this->buffer_count;
+		}
 	}
 
 	/**
 	 * Retrieves the buffered content, deletes the buffer, and processes the output.
 	 *
 	 * @since 3.7.0
+	 * @since 7.3.0 Does nothing if no matching output buffer was opened by `header()`.
 	 */
 	public function footer() {
+		if ( $this->buffer_count < 1 ) {
+			return;
+		}
+
+		--$this->buffer_count;
+
 		$output = ob_get_clean();
 		if ( ! empty( $output ) ) {
 			$this->feedback( $output );

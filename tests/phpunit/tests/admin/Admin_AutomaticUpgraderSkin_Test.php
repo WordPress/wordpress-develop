@@ -75,6 +75,70 @@ class Admin_AutomaticUpgraderSkin_Test extends WP_UnitTestCase {
 	 * @ticket 67120
 	 *
 	 * @covers Automatic_Upgrader_Skin::error
+	 * @covers Automatic_Upgrader_Skin::footer
+	 */
+	public function test_error_and_footer_without_header_does_not_close_caller_output_buffer() {
+		$skin = new Automatic_Upgrader_Skin();
+
+		ob_start();
+		echo 'caller-output';
+		$skin->error( 'x' );
+		$skin->footer();
+
+		$this->assertSame( $this->initial_ob_level + 1, ob_get_level(), 'Caller output buffer should remain open.' );
+		$this->assertSame( 'caller-output', ob_get_clean(), 'Caller output buffer contents should be preserved.' );
+		$this->assertSame( array( 'x' ), $skin->get_upgrade_messages() );
+	}
+
+	/**
+	 * @ticket 67120
+	 *
+	 * @covers Automatic_Upgrader_Skin::footer
+	 */
+	public function test_footer_without_header_does_not_close_caller_output_buffer() {
+		$skin = new Automatic_Upgrader_Skin();
+
+		ob_start();
+		echo 'caller-output';
+		$skin->footer();
+
+		$this->assertSame( $this->initial_ob_level + 1, ob_get_level(), 'Caller output buffer should remain open.' );
+		$this->assertSame( 'caller-output', ob_get_clean(), 'Caller output buffer contents should be preserved.' );
+		$this->assertSame( array(), $skin->get_upgrade_messages() );
+	}
+
+	/**
+	 * @ticket 67120
+	 *
+	 * @covers Automatic_Upgrader_Skin::error
+	 * @covers Automatic_Upgrader_Skin::header
+	 * @covers Automatic_Upgrader_Skin::footer
+	 */
+	public function test_extra_footer_does_not_close_caller_output_buffer_or_break_reuse() {
+		$skin = new Automatic_Upgrader_Skin();
+
+		ob_start();
+		echo 'caller-output';
+
+		$skin->header();
+		echo 'first';
+		$skin->error( 'Some error' );
+		$skin->footer();
+		$skin->footer();
+
+		$skin->header();
+		echo 'second';
+		$skin->footer();
+
+		$this->assertSame( $this->initial_ob_level + 1, ob_get_level(), 'Caller output buffer should remain open.' );
+		$this->assertSame( 'caller-output', ob_get_clean(), 'Caller output buffer contents should be preserved.' );
+		$this->assertSame( array( 'Some error', 'first', 'second' ), $skin->get_upgrade_messages() );
+	}
+
+	/**
+	 * @ticket 67120
+	 *
+	 * @covers Automatic_Upgrader_Skin::error
 	 */
 	public function test_error_with_wp_error_and_string_data() {
 		$skin  = new Automatic_Upgrader_Skin();
