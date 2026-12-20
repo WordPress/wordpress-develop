@@ -67,6 +67,11 @@ function wp_script_modules(): WP_Script_Modules {
  *     @type bool                $in_footer     Whether to print the script module in the footer. Only relevant to block themes. Default 'false'. Optional.
  *     @type 'auto'|'low'|'high' $fetchpriority Fetch priority. Default 'auto'. Optional.
  * }
+ *
+ * @phpstan-import-type Script_Module_Dependency from WP_Script_Modules
+ * @phpstan-import-type Script_Module_Args from WP_Script_Modules
+ * @phpstan-param array<Script_Module_Dependency> $deps
+ * @phpstan-param Script_Module_Args $args
  */
 function wp_register_script_module( string $id, string $src, array $deps = array(), $version = false, array $args = array() ) {
 	wp_script_modules()->register( $id, $src, $deps, $version, $args );
@@ -111,6 +116,11 @@ function wp_register_script_module( string $id, string $src, array $deps = array
  *     @type bool                $in_footer     Whether to print the script module in the footer. Only relevant to block themes. Default 'false'. Optional.
  *     @type 'auto'|'low'|'high' $fetchpriority Fetch priority. Default 'auto'. Optional.
  * }
+ *
+ * @phpstan-import-type Script_Module_Dependency from WP_Script_Modules
+ * @phpstan-import-type Script_Module_Args from WP_Script_Modules
+ * @phpstan-param array<Script_Module_Dependency> $deps
+ * @phpstan-param Script_Module_Args $args
  */
 function wp_enqueue_script_module( string $id, string $src = '', array $deps = array(), $version = false, array $args = array() ) {
 	wp_script_modules()->enqueue( $id, $src, $deps, $version, $args );
@@ -211,9 +221,10 @@ function wp_default_script_modules() {
 			wp_interactivity()->add_client_navigation_support_to_script_module( $script_module_id );
 		}
 
-		// VIPS files are always minified — the non-minified versions are not
-		// shipped because they are ~10MB of inlined WASM with no debugging value.
-		if ( str_starts_with( $file_name, 'vips/' ) ) {
+		// VIPS files and the video-conversion worker are always minified — the
+		// non-minified versions are not shipped because they consist of large
+		// inlined WASM/worker code with no debugging value.
+		if ( str_starts_with( $file_name, 'vips/' ) || 'video-conversion/worker.js' === $file_name ) {
 			$file_name = str_replace( '.js', '.min.js', $file_name );
 		} elseif ( '' !== $suffix ) {
 			$file_name = str_replace( '.js', $suffix . '.js', $file_name );

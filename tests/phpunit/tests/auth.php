@@ -143,7 +143,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$this->assertSame( $this->user->ID, $authed_user->ID );
 	}
 
-	public function data_passwords_for_trimming() {
+	public static function data_passwords_for_trimming() {
 		return array(
 			'no spaces'                => array( 'a password with no trailing or leading spaces' ),
 			'trailing space'           => array( 'a password with trailing spaces ' ),
@@ -189,7 +189,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$this->assertTrue( wp_check_password( $expected_password, wp_hash_password( $password_with_whitespace ) ) );
 	}
 
-	public function data_passwords_with_whitespace() {
+	public static function data_passwords_with_whitespace() {
 		return array(
 			'leading whitespace'  => array( ' pass with leading whitespace', 'pass with leading whitespace' ),
 			'trailing whitespace' => array( 'pass with trailing whitespace ', 'pass with trailing whitespace' ),
@@ -212,7 +212,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	/**
 	 * Ensure wp_check_password() remains compatible with an increase to the default bcrypt cost.
 	 *
-	 * The test verifies this by reducing the cost used to generate the hash, therefore mimicing a hash
+	 * The test verifies this by reducing the cost used to generate the hash, therefore mimicking a hash
 	 * which was generated prior to the default cost being increased.
 	 *
 	 * Notably the bcrypt cost was increased in PHP 8.4: https://wiki.php.net/rfc/bcrypt_cost_2023 .
@@ -235,7 +235,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	/**
 	 * Ensure wp_check_password() remains compatible with a reduction of the default bcrypt cost.
 	 *
-	 * The test verifies this by increasing the cost used to generate the hash, therefore mimicing a hash
+	 * The test verifies this by increasing the cost used to generate the hash, therefore mimicking a hash
 	 * which was generated prior to the default cost being reduced.
 	 *
 	 * A reduction of the cost is unlikely to occur but is fully supported.
@@ -361,7 +361,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$this->assertSame( 1, did_filter( 'check_password' ) );
 	}
 
-	public function data_empty_values() {
+	public static function data_empty_values() {
 		return array(
 			// String zero:
 			array( '0' ),
@@ -473,7 +473,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$this->assertSame( self::$user_id, $user->ID );
 	}
 
-	public function data_passwords(): array {
+	public static function data_passwords(): array {
 		return array(
 			array( 'a' ),
 			array( 'password' ),
@@ -669,17 +669,17 @@ class Tests_Auth extends WP_UnitTestCase {
 
 		// Password is not accepted.
 		$user = wp_authenticate( $this->user->user_login, $beyond_limit );
-		$this->assertInstanceOf( 'WP_Error', $user );
+		$this->assertWPError( $user );
 		$this->assertSame( 'incorrect_password', $user->get_error_code() );
 
 		// Placeholder is not accepted.
 		$user = wp_authenticate( $this->user->user_login, '*' );
-		$this->assertInstanceOf( 'WP_Error', $user );
+		$this->assertWPError( $user );
 		$this->assertSame( 'incorrect_password', $user->get_error_code() );
 	}
 
 	/**
-	 * @see https://core.trac.wordpress.org/changeset/30466
+	 * @link https://core.trac.wordpress.org/changeset/30466
 	 */
 	public function test_invalid_password_at_phpass_length_limit_is_rejected() {
 		$limit = str_repeat( 'a', self::$phpass_length_limit );
@@ -691,7 +691,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$user = wp_authenticate( $this->user->user_login, 'aaaaaaaa' );
 
 		// Wrong password.
-		$this->assertInstanceOf( 'WP_Error', $user );
+		$this->assertWPError( $user );
 		$this->assertSame( 'incorrect_password', $user->get_error_code() );
 	}
 
@@ -720,7 +720,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$user = wp_authenticate( $this->user->user_login, $limit . 'a' );
 
 		// Wrong password.
-		$this->assertInstanceOf( 'WP_Error', $user );
+		$this->assertWPError( $user );
 		$this->assertSame( 'incorrect_password', $user->get_error_code() );
 	}
 
@@ -737,7 +737,7 @@ class Tests_Auth extends WP_UnitTestCase {
 
 		// Password is not accepted.
 		$user = wp_authenticate( $this->user->user_login, '*' );
-		$this->assertInstanceOf( 'WP_Error', $user );
+		$this->assertWPError( $user );
 		$this->assertSame( 'incorrect_password', $user->get_error_code() );
 	}
 
@@ -750,7 +750,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		wp_set_password( 'password', self::$user_id );
 
 		$user = wp_authenticate( $this->user->user_login, $value );
-		$this->assertInstanceOf( 'WP_Error', $user );
+		$this->assertWPError( $user );
 	}
 
 	/**
@@ -762,7 +762,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		self::set_user_password_with_phpass( 'password', self::$user_id );
 
 		$user = wp_authenticate( $this->user->user_login, $value );
-		$this->assertInstanceOf( 'WP_Error', $user );
+		$this->assertWPError( $user );
 	}
 
 	public function test_incorrect_password_is_rejected_by_phpass() {
@@ -772,7 +772,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$user = wp_authenticate( $this->user->user_login, 'aaaaaaaa' );
 
 		// Wrong password.
-		$this->assertInstanceOf( 'WP_Error', $user );
+		$this->assertWPError( $user );
 		$this->assertSame( 'incorrect_password', $user->get_error_code() );
 	}
 
@@ -785,7 +785,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$user = wp_authenticate( $this->user->user_login, $limit . 'a' );
 
 		// Password broken by setting it to be too long.
-		$this->assertInstanceOf( 'WP_Error', $user );
+		$this->assertWPError( $user );
 		$this->assertSame( 'incorrect_password', $user->get_error_code() );
 	}
 
@@ -829,16 +829,16 @@ class Tests_Auth extends WP_UnitTestCase {
 
 		// An invalid key should be rejected.
 		$check = check_password_reset_key( 'key', $this->user->user_login );
-		$this->assertInstanceOf( 'WP_Error', $check );
+		$this->assertWPError( $check );
 
 		// An empty key should be rejected.
 		$check = check_password_reset_key( '', $this->user->user_login );
-		$this->assertInstanceOf( 'WP_Error', $check );
+		$this->assertWPError( $check );
 
 		// A truncated key should be rejected.
 		$partial = substr( $key, 0, 10 );
 		$check   = check_password_reset_key( $partial, $this->user->user_login );
-		$this->assertInstanceOf( 'WP_Error', $check );
+		$this->assertWPError( $check );
 	}
 
 	/**
@@ -861,7 +861,7 @@ class Tests_Auth extends WP_UnitTestCase {
 
 		// An expired but otherwise valid key should be rejected.
 		$check = check_password_reset_key( $key, $this->user->user_login );
-		$this->assertInstanceOf( 'WP_Error', $check );
+		$this->assertWPError( $check );
 		$this->assertSame( 'expired_key', $check->get_error_code() );
 	}
 
@@ -871,11 +871,11 @@ class Tests_Auth extends WP_UnitTestCase {
 	public function test_empty_user_activation_key_fails_key_check() {
 		// An empty user_activation_key should not allow any key to be accepted.
 		$check = check_password_reset_key( 'key', $this->user->user_login );
-		$this->assertInstanceOf( 'WP_Error', $check );
+		$this->assertWPError( $check );
 
 		// An empty user_activation_key should not allow an empty key to be accepted.
 		$check = check_password_reset_key( '', $this->user->user_login );
-		$this->assertInstanceOf( 'WP_Error', $check );
+		$this->assertWPError( $check );
 	}
 
 	/**
@@ -900,12 +900,12 @@ class Tests_Auth extends WP_UnitTestCase {
 
 		// A legacy user_activation_key should not be accepted.
 		$check = check_password_reset_key( $key, $this->user->user_login );
-		$this->assertInstanceOf( 'WP_Error', $check );
+		$this->assertWPError( $check );
 		$this->assertSame( 'expired_key', $check->get_error_code() );
 
 		// An empty key with a legacy user_activation_key should be rejected.
 		$check = check_password_reset_key( '', $this->user->user_login );
-		$this->assertInstanceOf( 'WP_Error', $check );
+		$this->assertWPError( $check );
 		$this->assertSame( 'invalid_key', $check->get_error_code() );
 	}
 
@@ -973,6 +973,23 @@ class Tests_Auth extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensures an ID that does not belong to a user request is rejected without warnings.
+	 *
+	 * @ticket 66389
+	 */
+	public function test_user_request_key_handling_for_missing_request() {
+		$post_id = self::factory()->post->create();
+
+		$check = wp_validate_user_request_key( $post_id, 'invalid' );
+		$this->assertWPError( $check );
+		$this->assertSame( 'invalid_request', $check->get_error_code() );
+
+		$check = wp_validate_user_request_key( PHP_INT_MAX, 'invalid' );
+		$this->assertWPError( $check );
+		$this->assertSame( 'invalid_request', $check->get_error_code() );
+	}
+
+	/**
 	 * @ticket 21022
 	 */
 	public function test_user_request_key_handling() {
@@ -1023,39 +1040,6 @@ class Tests_Auth extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The `wp_password_needs_rehash()` function is just a wrapper around `password_needs_rehash()`, but this ensures
-	 * that it works as expected.
-	 *
-	 * Notably the bcrypt cost was increased in PHP 8.4: https://wiki.php.net/rfc/bcrypt_cost_2023 .
-	 *
-	 * @ticket 21022
-	 */
-	public function check_password_needs_rehashing() {
-		$password = 'password';
-
-		// Current password hashing algorithm.
-		$hash = wp_hash_password( $password );
-		$this->assertFalse( wp_password_needs_rehash( $hash ) );
-
-		// A future upgrade from a previously lower cost.
-		$default = self::get_default_bcrypt_cost();
-		$opts    = array(
-			// Reducing the cost mimics an increase in the default cost.
-			'cost' => $default - 1,
-		);
-		$hash    = password_hash( $password, PASSWORD_BCRYPT, $opts );
-		$this->assertTrue( wp_password_needs_rehash( $hash ) );
-
-		// Previous phpass algorithm.
-		$hash = self::$wp_hasher->HashPassword( $password );
-		$this->assertTrue( wp_password_needs_rehash( $hash ) );
-
-		// o_O md5.
-		$hash = md5( $password );
-		$this->assertTrue( wp_password_needs_rehash( $hash ) );
-	}
-
-	/**
 	 * @ticket 32429
 	 * @ticket 24783
 	 */
@@ -1078,11 +1062,11 @@ class Tests_Auth extends WP_UnitTestCase {
 
 		// A plaintext user_activation_key should not allow an otherwise valid key to be accepted.
 		$check = check_password_reset_key( $key, $this->user->user_login );
-		$this->assertInstanceOf( 'WP_Error', $check );
+		$this->assertWPError( $check );
 
 		// A plaintext user_activation_key should not allow an empty key to be accepted.
 		$check = check_password_reset_key( '', $this->user->user_login );
-		$this->assertInstanceOf( 'WP_Error', $check );
+		$this->assertWPError( $check );
 	}
 
 	/**
@@ -1278,7 +1262,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		return $options;
 	}
 
-	public function data_usernames() {
+	public static function data_usernames() {
 		return array(
 			array(
 				self::USER_LOGIN,
@@ -1387,9 +1371,9 @@ class Tests_Auth extends WP_UnitTestCase {
 	 */
 	public function test_authenticate_filter() {
 		add_filter( 'authenticate', '__return_null', 20 );
-		$this->assertInstanceOf( 'WP_Error', wp_authenticate( self::USER_LOGIN, self::USER_PASS ) );
+		$this->assertWPError( wp_authenticate( self::USER_LOGIN, self::USER_PASS ) );
 		add_filter( 'authenticate', '__return_false', 20 );
-		$this->assertInstanceOf( 'WP_Error', wp_authenticate( self::USER_LOGIN, self::USER_PASS ) );
+		$this->assertWPError( wp_authenticate( self::USER_LOGIN, self::USER_PASS ) );
 	}
 
 	/**
@@ -1413,7 +1397,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	 */
 	public function test_wp_authenticate_username_password_with_null_password() {
 		$result = wp_authenticate_username_password( null, self::USER_LOGIN, null );
-		$this->assertInstanceOf( 'WP_Error', $result );
+		$this->assertWPError( $result );
 	}
 
 	/**
@@ -1421,7 +1405,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	 */
 	public function test_wp_authenticate_username_password_with_null_login() {
 		$result = wp_authenticate_username_password( null, null, self::USER_PASS );
-		$this->assertInstanceOf( 'WP_Error', $result );
+		$this->assertWPError( $result );
 	}
 
 	/**
@@ -1429,7 +1413,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	 */
 	public function test_wp_authenticate_username_password_with_invalid_login() {
 		$result = wp_authenticate_username_password( null, 'invalidlogin', self::USER_PASS );
-		$this->assertInstanceOf( 'WP_Error', $result );
+		$this->assertWPError( $result );
 	}
 
 	/**
@@ -1437,7 +1421,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	 */
 	public function test_wp_authenticate_username_password_with_invalid_password() {
 		$result = wp_authenticate_username_password( null, self::USER_LOGIN, 'invalidpassword' );
-		$this->assertInstanceOf( 'WP_Error', $result );
+		$this->assertWPError( $result );
 	}
 
 	/**
@@ -1461,7 +1445,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	 */
 	public function test_wp_authenticate_email_password_with_null_password() {
 		$result = wp_authenticate_email_password( null, self::USER_EMAIL, null );
-		$this->assertInstanceOf( 'WP_Error', $result );
+		$this->assertWPError( $result );
 	}
 
 	/**
@@ -1469,7 +1453,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	 */
 	public function test_wp_authenticate_email_password_with_null_email() {
 		$result = wp_authenticate_email_password( null, null, self::USER_PASS );
-		$this->assertInstanceOf( 'WP_Error', $result );
+		$this->assertWPError( $result );
 	}
 
 	/**
@@ -1477,7 +1461,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	 */
 	public function test_wp_authenticate_email_password_with_invalid_email() {
 		$result = wp_authenticate_email_password( null, 'invalid@example.com', self::USER_PASS );
-		$this->assertInstanceOf( 'WP_Error', $result );
+		$this->assertWPError( $result );
 	}
 
 	/**
@@ -1485,7 +1469,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	 */
 	public function test_wp_authenticate_email_password_with_invalid_password() {
 		$result = wp_authenticate_email_password( null, self::USER_EMAIL, 'invalidpassword' );
-		$this->assertInstanceOf( 'WP_Error', $result );
+		$this->assertWPError( $result );
 	}
 
 	/**
@@ -1512,7 +1496,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$_COOKIE[ SECURE_AUTH_COOKIE ] = 'secure_invalid_cookie';
 
 		$result = wp_authenticate_cookie( null, null, null );
-		$this->assertInstanceOf( 'WP_Error', $result );
+		$this->assertWPError( $result );
 	}
 
 	/**
@@ -1520,7 +1504,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	 */
 	public function test_wp_signon_using_email_with_an_apostrophe() {
 		$user_args = array(
-			'user_email' => "mail'@example.com",
+			'user_email' => "mail\'@example.com",
 			'user_pass'  => 'password',
 		);
 		self::factory()->user->create( $user_args );
@@ -1833,7 +1817,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	 */
 	public function test_reset_password_with_apostrophe_in_email() {
 		$user_args = array(
-			'user_email' => "jo\'hn@example.com",
+			'user_email' => "jo'hn@example.com",
 			'user_pass'  => 'password',
 		);
 
@@ -1850,7 +1834,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$this->assertSame( $user_id, $check->ID );
 	}
 
-	public function data_application_passwords_can_use_capability_checks_to_determine_feature_availability() {
+	public static function data_application_passwords_can_use_capability_checks_to_determine_feature_availability() {
 		return array(
 			'allowed'     => array( 'editor', true ),
 			'not allowed' => array( 'subscriber', false ),

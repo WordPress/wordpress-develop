@@ -12,7 +12,7 @@
  * @since 2.5.0
  *
  * @see WP_Filesystem_Base
- * @phpstan-import-type FileListing from WP_Filesystem_Base
+ * @phpstan-import-type File_Listing from WP_Filesystem_Base
  */
 class WP_Filesystem_Direct extends WP_Filesystem_Base {
 
@@ -176,7 +176,7 @@ class WP_Filesystem_Direct extends WP_Filesystem_Base {
 		}
 
 		if ( ! $recursive || ! $this->is_dir( $file ) ) {
-			$current_mode = fileperms( $file ) & 0777 | 0644;
+			$current_mode = fileperms( $file ) & 0777;
 
 			/*
 			 * fileperms() populates the stat cache, so have to clear it
@@ -648,7 +648,7 @@ class WP_Filesystem_Direct extends WP_Filesystem_Base {
 	 *                                             files. False if unable to list directory contents.
 	 *     }
 	 * }
-	 * @phpstan-return array<string, FileListing>|false
+	 * @phpstan-return array<string, File_Listing>|false
 	 */
 	public function dirlist( $path, $include_hidden = true, $recursive = false ) {
 		if ( $this->is_file( $path ) ) {
