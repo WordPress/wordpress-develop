@@ -2154,8 +2154,17 @@ class WP_Query {
 		}
 
 		if ( $date_parameters ) {
-			$date_query = new WP_Date_Query( array( $date_parameters ) );
-			$where     .= $date_query->get_sql();
+			if ( $this->is_main_query() && $this->has_impossible_date_parameters( $date_parameters ) ) {
+				/*
+				 * The main query's date values come from the request URL, so an impossible
+				 * value is not a developer error. Return no results, as the date query would,
+				 * without triggering its _doing_it_wrong() notice.
+				 */
+				$where .= ' AND 1=0';
+			} else {
+				$date_query = new WP_Date_Query( array( $date_parameters ) );
+				$where     .= $date_query->get_sql();
+			}
 		}
 		unset( $date_parameters, $date_query );
 
@@ -3688,6 +3697,57 @@ class WP_Query {
 		}
 
 		return $this->posts;
+	}
+
+	/**
+	 * Checks whether any individual date parameter has a value no post date can match.
+	 *
+	 * The ranges are those of the MySQL functions WP_Date_Query compares each value
+	 * against, so a query with an impossible value would return no results.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $date_parameters Individual date parameters, keyed by WP_Date_Query argument name.
+	 * @return bool Whether any date parameter has an impossible value.
+	 */
+	private function has_impossible_date_parameters( array $date_parameters ): bool {
+		$ranges = array(
+			'week'   => array(
+				'min' => 0,
+				'max' => 53,
+			),
+			'day'    => array(
+				'min' => 0,
+				'max' => 31,
+			),
+			'hour'   => array(
+				'min' => 0,
+				'max' => 23,
+			),
+			'minute' => array(
+				'min' => 0,
+				'max' => 59,
+			),
+			'second' => array(
+				'min' => 0,
+				'max' => 59,
+			),
+		);
+
+		foreach ( $ranges as $key => $range ) {
+			// Non-numeric values are left for WP_Date_Query to handle.
+			if ( ! isset( $date_parameters[ $key ] ) || ! is_numeric( $date_parameters[ $key ] ) ) {
+				continue;
+			}
+
+			$value = (int) $date_parameters[ $key ];
+
+			if ( $value < $range['min'] || $value > $range['max'] ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
