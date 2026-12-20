@@ -5269,6 +5269,7 @@ function sanitize_option( $option, $value ) {
  * This is similar to `array_walk_recursive()` but acts upon objects too.
  *
  * @since 4.4.0
+ * @since 7.3.0 Readonly properties of objects are skipped.
  *
  * @param mixed    $value    The array, object, or scalar.
  * @param callable $callback The function to map onto $value.
