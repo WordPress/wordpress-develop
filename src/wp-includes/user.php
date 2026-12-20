@@ -2846,13 +2846,14 @@ function wp_update_user( $userdata ) {
 	}
 
 	if ( ! empty( $send_password_change_email ) ) {
-		/* translators: Do not translate USERNAME, EMAIL, SITENAME, SITEURL: those are placeholders. */
+		/* translators: Do not translate USERNAME, ADMIN_EMAIL, EMAIL, SITENAME, SITEURL: those are placeholders. */
 		$pass_change_text = __(
 			'Hi ###USERNAME###,
 
 This notice confirms that your password was changed on ###SITENAME###.
 
-If you did not change your password, please contact the Site Administrator.
+If you did not change your password, please contact the Site Administrator at
+###ADMIN_EMAIL###
 
 This email has been sent to ###EMAIL###
 
@@ -2873,6 +2874,8 @@ All at ###SITENAME###
 		 * Filters the contents of the email sent when the user's password is changed.
 		 *
 		 * @since 4.3.0
+		 * @since 7.3.0 The `###ADMIN_EMAIL###` placeholder is replaced with the user-facing
+		 *              contact email address instead of the Administration Email Address.
 		 *
 		 * @param array $pass_change_email {
 		 *     Used to build wp_mail().
@@ -2882,6 +2885,8 @@ All at ###SITENAME###
 		 *     @type string $message The content of the email.
 		 *         The following strings have a special meaning and will get replaced dynamically:
 		 *          - `###USERNAME###`    The current user's username.
+		 *          - `###ADMIN_EMAIL###` The user-facing contact email address in case this was unexpected.
+		 *                                See wp_get_user_contact_email().
 		 *          - `###EMAIL###`       The user's email address.
 		 *          - `###SITENAME###`    The name of the site.
 		 *          - `###SITEURL###`     The URL to the site.
@@ -2893,6 +2898,7 @@ All at ###SITENAME###
 		$pass_change_email = apply_filters( 'password_change_email', $pass_change_email, $user, $userdata );
 
 		$pass_change_email['message'] = str_replace( '###USERNAME###', $user['user_login'], $pass_change_email['message'] );
+		$pass_change_email['message'] = str_replace( '###ADMIN_EMAIL###', wp_get_user_contact_email(), $pass_change_email['message'] );
 		$pass_change_email['message'] = str_replace( '###EMAIL###', $user['user_email'], $pass_change_email['message'] );
 		$pass_change_email['message'] = str_replace( '###SITENAME###', $blog_name, $pass_change_email['message'] );
 		$pass_change_email['message'] = str_replace( '###SITEURL###', home_url(), $pass_change_email['message'] );
@@ -2901,13 +2907,14 @@ All at ###SITENAME###
 	}
 
 	if ( ! empty( $send_email_change_email ) ) {
-		/* translators: Do not translate USERNAME, NEW_EMAIL, EMAIL, SITENAME, SITEURL: those are placeholders. */
+		/* translators: Do not translate USERNAME, ADMIN_EMAIL, NEW_EMAIL, EMAIL, SITENAME, SITEURL: those are placeholders. */
 		$email_change_text = __(
 			'Hi ###USERNAME###,
 
 This notice confirms that your email address on ###SITENAME### was changed to ###NEW_EMAIL###.
 
-If you did not change your email, please contact the Site Administrator.
+If you did not change your email, please contact the Site Administrator at
+###ADMIN_EMAIL###
 
 This email has been sent to ###EMAIL###
 
@@ -2928,6 +2935,8 @@ All at ###SITENAME###
 		 * Filters the contents of the email sent when the user's email is changed.
 		 *
 		 * @since 4.3.0
+		 * @since 7.3.0 The `###ADMIN_EMAIL###` placeholder is replaced with the user-facing
+		 *              contact email address instead of the Administration Email Address.
 		 *
 		 * @param array $email_change_email {
 		 *     Used to build wp_mail().
@@ -2937,6 +2946,8 @@ All at ###SITENAME###
 		 *     @type string $message The content of the email.
 		 *         The following strings have a special meaning and will get replaced dynamically:
 		 *          - `###USERNAME###`    The current user's username.
+		 *          - `###ADMIN_EMAIL###` The user-facing contact email address in case this was unexpected.
+		 *                                See wp_get_user_contact_email().
 		 *          - `###NEW_EMAIL###`   The new email address.
 		 *          - `###EMAIL###`       The old email address.
 		 *          - `###SITENAME###`    The name of the site.
@@ -2949,6 +2960,7 @@ All at ###SITENAME###
 		$email_change_email = apply_filters( 'email_change_email', $email_change_email, $user, $userdata );
 
 		$email_change_email['message'] = str_replace( '###USERNAME###', $user['user_login'], $email_change_email['message'] );
+		$email_change_email['message'] = str_replace( '###ADMIN_EMAIL###', wp_get_user_contact_email(), $email_change_email['message'] );
 		$email_change_email['message'] = str_replace( '###NEW_EMAIL###', $userdata['user_email'], $email_change_email['message'] );
 		$email_change_email['message'] = str_replace( '###EMAIL###', $user['user_email'], $email_change_email['message'] );
 		$email_change_email['message'] = str_replace( '###SITENAME###', $blog_name, $email_change_email['message'] );
@@ -5340,4 +5352,36 @@ function wp_is_password_reset_allowed_for_user( $user ) {
 	 * @param int           $user_id The ID of the user attempting to reset a password.
 	 */
 	return apply_filters( 'allow_password_reset', $allow, $user->ID );
+}
+
+/**
+ * Retrieves the email address shown to users in account notification emails.
+ *
+ * Notifications about account changes, such as a changed password, email address,
+ * or a new application password, are sent to users of every role, including users
+ * who registered themselves. Site owners can set a dedicated, user-facing contact
+ * email address so that the Administration Email Address is not disclosed to them.
+ * When no valid contact email address is set, the Administration Email Address is used.
+ *
+ * @since 7.3.0
+ *
+ * @return string The user-facing contact email address.
+ */
+function wp_get_user_contact_email() {
+	$contact_email = get_option( 'user_contact_email', '' );
+
+	if ( ! is_string( $contact_email ) || ! is_email( $contact_email ) ) {
+		$contact_email = (string) get_option( 'admin_email' );
+	}
+
+	/**
+	 * Filters the email address shown to users in account notification emails.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $contact_email The user-facing contact email address. This is the
+	 *                              Contact Email for Users setting when it is set,
+	 *                              otherwise the Administration Email Address.
+	 */
+	return apply_filters( 'wp_user_contact_email', $contact_email );
 }

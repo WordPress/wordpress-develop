@@ -105,6 +105,7 @@ $allowed_options            = array(
 		'timezone_string',
 		'WPLANG',
 		'new_admin_email',
+		'user_contact_email',
 	),
 	'discussion' => array(
 		'default_pingback_flag',
