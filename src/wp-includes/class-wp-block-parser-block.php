@@ -12,9 +12,10 @@
  *
  * @since 5.0.0
  *
+ * @phpstan-type Block_Attribute_Value scalar|null|array<array-key, Block_Attribute_Value>
  * @phpstan-type Parsed_Block array{
  *     blockName: string|null,
- *     attrs: array<mixed>,
+ *     attrs: array<array-key, Block_Attribute_Value>,
  *     innerBlocks: array<Parsed_Block>,
  *     innerHTML: string,
  *     innerContent: array<string|null>,

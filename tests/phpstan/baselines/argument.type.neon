@@ -909,6 +909,11 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/load.php
 		-
+			message: '#^Parameter \#2 \$array of function implode expects array\<string\>, array\<array\<Block_Attribute_Value\>\|bool\|float\|int\|string\|null\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/media.php
+		-
 			message: '#^Parameter \#5 \$text of function wp_get_attachment_link expects string\|false, bool given\.$#'
 			identifier: argument.type
 			count: 1

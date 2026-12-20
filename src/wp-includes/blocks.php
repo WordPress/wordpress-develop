@@ -2210,6 +2210,7 @@ function _filter_block_content_callback( $matches ) {
  *
  * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
  * @phpstan-param Parsed_Block $block
+ * @phpstan-return Parsed_Block
  */
 function filter_block_kses( $block, $allowed_html, $allowed_protocols = array() ) {
 	$block['attrs'] = filter_block_kses_value( $block['attrs'], $allowed_html, $allowed_protocols, $block );
@@ -2238,6 +2239,10 @@ function filter_block_kses( $block, $allowed_html, $allowed_protocols = array() 
  *                                           Defaults to the result of wp_allowed_protocols().
  * @param array           $block_context     Optional. The block the attribute belongs to, in parsed block array format.
  * @return string[]|string The filtered and sanitized result.
+ *
+ * @phpstan-import-type Block_Attribute_Value from WP_Block_Parser_Block
+ * @phpstan-param Block_Attribute_Value $value
+ * @phpstan-return Block_Attribute_Value
  */
 function filter_block_kses_value( $value, $allowed_html, $allowed_protocols = array(), $block_context = null ) {
 	if ( is_array( $value ) ) {

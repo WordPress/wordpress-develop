@@ -265,6 +265,7 @@
  * @since 6.9.0
  *
  * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-import-type Block_Attribute_Value from WP_Block_Parser_Block
  */
 class WP_Block_Processor {
 	/**
@@ -1902,6 +1903,8 @@ class WP_Block_Processor {
 	 * @since 6.9.0
 	 *
 	 * @return array|null Parsed JSON attributes, if present and valid, otherwise `null`.
+	 *
+	 * @phpstan-return array<array-key, Block_Attribute_Value>|null
 	 */
 	public function allocate_and_return_parsed_attributes(): ?array {
 		$this->last_json_error = JSON_ERROR_NONE;
