@@ -23,11 +23,14 @@ class Tests_Admin_WpPluginClosedRow extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
-		set_current_screen( 'plugins' );
+
+		// On multisite, the notice is only shown in the network admin.
+		set_current_screen( is_multisite() ? 'plugins-network' : 'plugins' );
 	}
 
 	public function tear_down() {
 		delete_site_transient( 'update_plugins' );
+		set_current_screen( 'front' );
 		parent::tear_down();
 	}
 
@@ -304,5 +307,25 @@ class Tests_Admin_WpPluginClosedRow extends WP_UnitTestCase {
 		$this->assertSame( 1, $action->get_call_count() );
 		$this->assertSame( 'shop', $action->get_args()[0][1]->slug, 'The closure data should be passed.' );
 		$this->assertStringEndsWith( '</p></div></td></tr>', $output );
+	}
+
+	/**
+	 * @ticket 30465
+	 *
+	 * @group ms-required
+	 */
+	public function test_row_is_not_shown_on_a_site_plugins_screen_in_multisite() {
+		$this->set_closed(
+			array(
+				'hello.php' => array(
+					'closed_on'     => '2020-04-15',
+					'closed_reason' => 'unused',
+				),
+			)
+		);
+
+		set_current_screen( 'plugins' );
+
+		$this->assertSame( '', get_echo( 'wp_plugin_closed_row', array( 'hello.php', array( 'Name' => 'Hello Dolly' ) ) ) );
 	}
 }
