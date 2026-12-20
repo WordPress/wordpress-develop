@@ -3670,9 +3670,9 @@ function register_new_user( $user_login, $user_email ) {
 		$errors->add(
 			'registerfail',
 			sprintf(
-				/* translators: %s: Admin email address. */
+				/* translators: %s: Contact email address. */
 				__( '<strong>Error:</strong> Could not register you&hellip; please contact the <a href="mailto:%s">site admin</a>!' ),
-				esc_attr( get_option( 'admin_email' ) )
+				esc_attr( wp_get_user_contact_email() )
 			)
 		);
 		return $errors;
@@ -5361,6 +5361,7 @@ function wp_is_password_reset_allowed_for_user( $user ) {
  * or a new application password, are sent to users of every role, including users
  * who registered themselves. Site owners can set a dedicated, user-facing contact
  * email address so that the Administration Email Address is not disclosed to them.
+ * The address is also shown to visitors when registration fails.
  * When no valid contact email address is set, the Administration Email Address is used.
  *
  * @since 7.3.0

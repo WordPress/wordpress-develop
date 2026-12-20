@@ -9,6 +9,7 @@
  * @covers ::wp_get_user_contact_email
  * @covers ::wp_update_user
  * @covers ::wp_application_password_created_notification
+ * @covers ::register_new_user
  */
 class User_WpGetUserContactEmail_Test extends WP_UnitTestCase {
 
@@ -260,6 +261,30 @@ class User_WpGetUserContactEmail_Test extends WP_UnitTestCase {
 			'email change'                 => array( 'email_change', 'email_change_email' ),
 			'application password created' => array( 'application_password_created', 'wp_application_password_created_email' ),
 		);
+	}
+
+	/**
+	 * The error shown to visitors when registration fails links to the contact email.
+	 *
+	 * @ticket 57639
+	 *
+	 * @covers ::register_new_user
+	 */
+	public function test_registration_failure_message_uses_contact_email() {
+		update_option( 'user_contact_email', self::CONTACT_EMAIL );
+
+		// Make wp_insert_user() fail after register_new_user() has validated the input.
+		add_filter( 'pre_user_login', '__return_empty_string' );
+
+		$errors = register_new_user( 'new-visitor', 'new-visitor@example.org' );
+
+		$this->assertWPError( $errors, 'Registration should fail.' );
+		$this->assertContains( 'registerfail', $errors->get_error_codes(), 'The registration failure error should be added.' );
+
+		$message = $errors->get_error_message( 'registerfail' );
+
+		$this->assertStringContainsString( 'mailto:' . self::CONTACT_EMAIL, $message, 'The contact email should be linked.' );
+		$this->assertStringNotContainsString( self::ADMIN_EMAIL, $message, 'The admin email must not be shown.' );
 	}
 
 	/**
