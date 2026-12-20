@@ -44,6 +44,8 @@
  * | `$fields`            | Yes           |  Yes               | No       |
  *
  * @since 2.7.0
+ * @since 7.3.0 A plugin closed on WordPress.org returns a WP_Error whose error data
+ *              holds the closure details (`closed`, `closed_date`, `reason`).
  *
  * @param string       $action API action to perform: 'query_plugins', 'plugin_information',
  *                             or 'hot_tags'.
@@ -204,7 +206,23 @@ function plugins_api( $action, $args = array() ) {
 			}
 
 			if ( isset( $res->error ) ) {
-				$res = new WP_Error( 'plugins_api_failed', $res->error );
+				if ( 'closed' === $res->error ) {
+					/*
+					 * The plugin was closed on WordPress.org. Keep the closure data
+					 * (closed, closed_date, reason) as error data, so that callers
+					 * can tell a closed plugin apart from other failures.
+					 */
+					$closure_data = (array) $res;
+					unset( $closure_data['error'] );
+
+					$res = new WP_Error(
+						'plugins_api_failed',
+						__( 'This plugin has been closed and is no longer available for download.' ),
+						$closure_data
+					);
+				} else {
+					$res = new WP_Error( 'plugins_api_failed', $res->error );
+				}
 			}
 		}
 	} elseif ( ! is_wp_error( $res ) ) {

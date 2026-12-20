@@ -423,21 +423,243 @@ function get_plugin_updates() {
  * Adds a callback to display update information for plugins with updates available.
  *
  * @since 2.9.0
+ * @since 7.3.0 Also adds a notice for plugins that were closed on WordPress.org.
  */
 function wp_plugin_update_rows() {
 	if ( ! current_user_can( 'update_plugins' ) ) {
 		return;
 	}
 
-	$plugins = get_site_transient( 'update_plugins' );
+	$current = get_site_transient( 'update_plugins' );
 
-	if ( isset( $plugins->response ) && is_array( $plugins->response ) ) {
-		$plugins = array_keys( $plugins->response );
-
-		foreach ( $plugins as $plugin_file ) {
+	if ( isset( $current->response ) && is_array( $current->response ) ) {
+		foreach ( array_keys( $current->response ) as $plugin_file ) {
 			add_action( "after_plugin_row_{$plugin_file}", 'wp_plugin_update_row', 10, 2 );
 		}
 	}
+
+	if ( isset( $current->closed ) && is_array( $current->closed ) ) {
+		foreach ( array_keys( $current->closed ) as $plugin_file ) {
+			add_action( "after_plugin_row_{$plugin_file}", 'wp_plugin_closed_row', 10, 2 );
+		}
+	}
+}
+
+/**
+ * Retrieves the labels for the reasons a plugin can be closed on WordPress.org.
+ *
+ * The labels match the ones the Plugin Directory shows on the page of a closed plugin.
+ *
+ * @since 7.3.0
+ *
+ * @return string[] Closure reason labels, keyed by reason code.
+ */
+function wp_get_plugin_closure_reasons() {
+	$reasons = array(
+		'security-issue'                => _x( 'Security Issue', 'plugin closure reason' ),
+		'author-request'                => _x( 'Author Request', 'plugin closure reason' ),
+		'guideline-violation'           => _x( 'Guideline Violation', 'plugin closure reason' ),
+		'licensing-trademark-violation' => _x( 'Licensing/Trademark Violation', 'plugin closure reason' ),
+		'merged-into-core'              => _x( 'Merged into Core', 'plugin closure reason' ),
+		'unused'                        => _x( 'Unused', 'plugin closure reason' ),
+		'unknown'                       => _x( 'Unknown', 'plugin closure reason' ),
+	);
+
+	/**
+	 * Filters the labels for the reasons a plugin can be closed.
+	 *
+	 * Allows update servers other than WordPress.org, which report closures through the
+	 * {@see 'update_plugins_$hostname'} filter, to add labels for their own reason codes.
+	 * A closure whose reason code has no label is shown without a reason.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $reasons Closure reason labels, keyed by reason code.
+	 */
+	return (array) apply_filters( 'plugin_closure_reasons', $reasons );
+}
+
+/**
+ * Retrieves the closure details of a plugin that was closed on WordPress.org.
+ *
+ * Details are only returned once a closure reason is known. WordPress.org only sends
+ * the reason once the Plugin Directory has made it public, for most reasons 60 days
+ * after the plugin was closed. Until then, this function returns false, so that no
+ * notice is shown while a closure may still be temporary.
+ *
+ * @since 7.3.0
+ *
+ * @param string $plugin_file Path to the plugin file relative to the plugins directory.
+ * @return object|false {
+ *     Closure details, or false if the plugin is not closed or the closure is not public yet.
+ *
+ *     @type string       $slug      Plugin slug.
+ *     @type string       $reason    Closure reason code, for example `author-request`.
+ *     @type string|false $closed_on Date the plugin was closed, in `Y-m-d` format, or false if unknown.
+ *     @type bool         $is_wporg  Whether the plugin was closed on WordPress.org, rather than
+ *                                   reported as closed by its own update server.
+ * }
+ */
+function wp_get_plugin_closure( $plugin_file ) {
+	$current = get_site_transient( 'update_plugins' );
+
+	if ( ! isset( $current->closed[ $plugin_file ] ) ) {
+		return false;
+	}
+
+	$closure = (object) $current->closed[ $plugin_file ];
+
+	if ( empty( $closure->closed_reason ) || ! is_string( $closure->closed_reason ) ) {
+		return false;
+	}
+
+	$closed_on = $closure->closed_on ?? false;
+
+	if ( ! is_string( $closed_on ) || false === strtotime( $closed_on ) ) {
+		$closed_on = false;
+	}
+
+	if ( ! empty( $closure->slug ) && is_string( $closure->slug ) ) {
+		$slug = $closure->slug;
+	} elseif ( str_contains( $plugin_file, '/' ) ) {
+		$slug = dirname( $plugin_file );
+	} else {
+		$slug = basename( $plugin_file, '.php' );
+	}
+
+	/*
+	 * WordPress.org identifies plugins as `w.org/plugins/{slug}`. For a closure reported
+	 * through the `update_plugins_{$hostname}` filter, the ID is the `Update URI` header.
+	 */
+	$is_wporg = empty( $closure->id ) || str_starts_with( (string) $closure->id, 'w.org/' );
+
+	return (object) array(
+		'slug'      => $slug,
+		'reason'    => $closure->closed_reason,
+		'closed_on' => $closed_on,
+		'is_wporg'  => $is_wporg,
+	);
+}
+
+/**
+ * Displays a notice for a plugin that was closed on WordPress.org.
+ *
+ * @since 7.3.0
+ *
+ * @param string $file        Plugin basename.
+ * @param array  $plugin_data Plugin information.
+ * @return void|false Void on success, false if there is no public closure for the plugin.
+ */
+function wp_plugin_closed_row( $file, $plugin_data ) {
+	$closure = wp_get_plugin_closure( $file );
+
+	if ( ! $closure ) {
+		return false;
+	}
+
+	if ( is_multisite() && ! is_network_admin() ) {
+		return;
+	}
+
+	$plugin_name = wp_kses(
+		$plugin_data['Name'],
+		array(
+			'abbr'    => array( 'title' => array() ),
+			'acronym' => array( 'title' => array() ),
+			'code'    => array(),
+			'em'      => array(),
+			'strong'  => array(),
+		)
+	);
+
+	/** @var WP_Plugins_List_Table $wp_list_table */
+	$wp_list_table = _get_list_table(
+		'WP_Plugins_List_Table',
+		array(
+			'screen' => get_current_screen(),
+		)
+	);
+
+	if ( is_network_admin() ) {
+		$active_class = is_plugin_active_for_network( $file ) ? ' active' : '';
+	} else {
+		$active_class = is_plugin_active( $file ) ? ' active' : '';
+	}
+
+	if ( $closure->closed_on ) {
+		$message = sprintf(
+			/* translators: 1: Plugin name, 2: Date the plugin was closed. */
+			__( '%1$s has been closed as of %2$s and is no longer available for new installs.' ),
+			$plugin_name,
+			date_i18n( get_option( 'date_format' ), strtotime( $closure->closed_on ) )
+		);
+	} else {
+		$message = sprintf(
+			/* translators: %s: Plugin name. */
+			__( '%s has been closed and is no longer available for new installs.' ),
+			$plugin_name
+		);
+	}
+
+	$reasons = wp_get_plugin_closure_reasons();
+
+	if ( isset( $reasons[ $closure->reason ] ) ) {
+		$message .= ' ' . sprintf(
+			/* translators: %s: Reason the plugin was closed, for example "Author Request". */
+			__( 'Reason: %s.' ),
+			esc_html( $reasons[ $closure->reason ] )
+		);
+	}
+
+	if ( $closure->is_wporg ) {
+		$message .= ' ' . sprintf(
+			'<a href="%s">%s</a>',
+			/* translators: Link to the documentation about plugins that were closed on WordPress.org. */
+			esc_url( __( 'https://developer.wordpress.org/plugins/wordpress-org/alerts-and-warnings/' ) ),
+			__( 'Learn more about closed plugins.' )
+		);
+	}
+
+	printf(
+		'<tr class="plugin-update-tr plugin-closed-tr%s" id="%s" data-slug="%s" data-plugin="%s">' .
+		'<td colspan="%s" class="plugin-update colspanchange">' .
+		'<div class="closed-message notice inline notice-warning notice-alt"><p>%s',
+		$active_class,
+		esc_attr( $closure->slug . '-closed' ),
+		esc_attr( $closure->slug ),
+		esc_attr( $file ),
+		esc_attr( $wp_list_table->get_column_count() ),
+		$message
+	);
+
+	$current = get_site_transient( 'update_plugins' );
+
+	/**
+	 * Fires at the end of the closed message container in each
+	 * row of the plugins list table.
+	 *
+	 * The dynamic portion of the hook name, `$file`, refers to the path
+	 * of the plugin's primary file relative to the plugins directory.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array  $plugin_data An array of plugin metadata. See get_plugin_data()
+	 *                            and the {@see 'plugin_row_meta'} filter for the list
+	 *                            of possible values.
+	 * @param object $response {
+	 *     An object of metadata about the closed plugin.
+	 *
+	 *     @type string $id            Plugin ID, e.g. `w.org/plugins/[plugin-name]`.
+	 *     @type string $slug          Plugin slug.
+	 *     @type string $plugin        Plugin basename.
+	 *     @type string $url           Plugin URL.
+	 *     @type string $closed_on     The date of which the plugin was closed.
+	 *     @type string $closed_reason A code which represents the reason the plugin was closed.
+	 * }
+	 */
+	do_action( "in_plugin_closed_message-{$file}", $plugin_data, (object) $current->closed[ $file ] ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores
+
+	echo '</p></div></td></tr>';
 }
 
 /**

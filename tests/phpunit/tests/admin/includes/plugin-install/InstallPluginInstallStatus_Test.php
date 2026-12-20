@@ -364,7 +364,7 @@ class Admin_Includes_Plugin_Install_InstallPluginInstallStatus_Test extends WP_U
 			'The status should come from the refreshed update check.'
 		);
 		$this->assertCount( 1, $this->update_check_requests, 'One update check should be made.' );
-		$this->assertStringEndsWith( '://api.wordpress.org/plugins/update-check/1.1/', $this->update_check_requests[0], 'The plugins update check should be requested.' );
+		$this->assertStringEndsWith( '://api.wordpress.org/plugins/update-check/1.2/', $this->update_check_requests[0], 'The plugins update check should be requested.' );
 	}
 
 	/**
