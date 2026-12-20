@@ -698,8 +698,8 @@ $('.contextual-help-tabs').on( 'click', 'a', function(e) {
 	panel = $( link.attr('href') );
 
 	// Panels.
-	$('.help-tab-content').not( panel ).removeClass('active').hide();
-	panel.addClass('active').show();
+	$('.help-tab-content').not( panel ).removeClass('active');
+	panel.addClass('active');
 });
 
 /**
