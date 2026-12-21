@@ -139,7 +139,7 @@ function _wp_translate_postdata( $update = false, $post_data = null ) {
 	$post_id         = $post_data['ID'] ?? false;
 	$previous_status = $post_id ? get_post_field( 'post_status', $post_id ) : false;
 
-	if ( isset( $post_data['post_status'] ) && 'private' === $post_data['post_status'] && ! current_user_can( $ptype->cap->publish_posts ) ) {
+	if ( isset( $post_data['post_status'] ) && 'private' === $post_data['post_status'] && ! current_user_can( $post_id ? 'publish_post' : $ptype->cap->publish_posts, $post_id ) ) {
 		$post_data['post_status'] = $previous_status ? $previous_status : 'pending';
 	}
 
@@ -151,7 +151,7 @@ function _wp_translate_postdata( $update = false, $post_data = null ) {
 	 */
 	if ( isset( $post_data['post_status'] )
 		&& ( in_array( $post_data['post_status'], $published_statuses, true )
-		&& ! current_user_can( $ptype->cap->publish_posts ) )
+		&& ! current_user_can( $post_id ? 'publish_post' : $ptype->cap->publish_posts, $post_id ) )
 	) {
 		if ( ! in_array( $previous_status, $published_statuses, true ) || ! current_user_can( 'edit_post', $post_id ) ) {
 			$post_data['post_status'] = 'pending';
@@ -162,7 +162,7 @@ function _wp_translate_postdata( $update = false, $post_data = null ) {
 		$post_data['post_status'] = 'auto-draft' === $previous_status ? 'draft' : $previous_status;
 	}
 
-	if ( isset( $post_data['post_password'] ) && ! current_user_can( $ptype->cap->publish_posts ) ) {
+	if ( isset( $post_data['post_password'] ) && ! current_user_can( $post_id ? 'publish_post' : $ptype->cap->publish_posts, $post_id ) ) {
 		unset( $post_data['post_password'] );
 	}
 
@@ -480,7 +480,7 @@ function edit_post( $post_data = null ) {
 
 	wp_set_post_lock( $post_id );
 
-	if ( current_user_can( $ptype->cap->edit_others_posts ) && current_user_can( $ptype->cap->publish_posts ) ) {
+	if ( current_user_can( $ptype->cap->edit_others_posts ) && current_user_can( 'publish_post', $post_id ) ) {
 		if ( ! empty( $post_data['sticky'] ) ) {
 			stick_post( $post_id );
 		} else {
