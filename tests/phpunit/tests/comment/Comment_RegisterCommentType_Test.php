@@ -5,7 +5,7 @@
  *
  * @group comment
  */
-class Tests_Comment_Types extends WP_UnitTestCase {
+class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 
 	/**
 	 * Gets a registered comment type object, failing the test if it is missing.

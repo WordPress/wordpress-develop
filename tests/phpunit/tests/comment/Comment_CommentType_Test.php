@@ -7,7 +7,7 @@
  *
  * @covers ::comment_type
  */
-class Tests_Comment_CommentType extends WP_UnitTestCase {
+class Comment_CommentType_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post to attach comments to.

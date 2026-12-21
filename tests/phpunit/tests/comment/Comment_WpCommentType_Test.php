@@ -7,7 +7,7 @@
  *
  * @coversDefaultClass WP_Comment_Type
  */
-class Tests_Comment_WpCommentType extends WP_UnitTestCase {
+class Comment_WpCommentType_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 35214
