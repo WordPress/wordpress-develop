@@ -191,11 +191,13 @@ class Tests_Abilities_API_WpRegisterCoreCommentsQueryAbility extends WP_UnitTest
 	}
 
 	/**
-	 * Unregisters the ability under test when it is registered.
+	 * Unregisters the comment abilities, which are registered together, when they are registered.
 	 */
 	private function unregister_ability(): void {
-		if ( wp_has_ability( self::ABILITY ) ) {
-			wp_unregister_ability( self::ABILITY );
+		foreach ( array( self::ABILITY, 'core/comment-create', 'core/comment-update', 'core/comment-delete' ) as $name ) {
+			if ( wp_has_ability( $name ) ) {
+				wp_unregister_ability( $name );
+			}
 		}
 	}
 

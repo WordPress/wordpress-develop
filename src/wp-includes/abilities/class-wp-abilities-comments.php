@@ -12,7 +12,8 @@ declare( strict_types = 1 );
 /**
  * Core class used to register comment-related abilities.
  *
- * Registers the read-only `core/comments-query` ability, which lists the reader comments on
+ * Registers the `core/comment-create`, `core/comment-update`, and `core/comment-delete` abilities,
+ * which write reader comments, and the read-only `core/comments-query` ability, which lists the reader comments on
  * the content items of the post types exposed to abilities via `show_in_abilities`, filtered
  * by any of comment IDs, content item, parent comment, and status. Editorial notes,
  * reactions, pingbacks, and trackbacks are left out, and so are the comments on attachments,
@@ -83,6 +84,17 @@ final class WP_Abilities_Comments {
 	);
 
 	/**
+	 * The statuses `core/comment-update` can set.
+	 *
+	 * `unspam` and `untrash` put a comment in spam or in the trash back to the status it had
+	 * before. Moving a comment to the trash is the job of `core/comment-delete`.
+	 *
+	 * @since 7.3.0
+	 * @var list<string>
+	 */
+	private const SETTABLE_STATUSES = array( 'approved', 'hold', 'spam', 'unspam', 'untrash' );
+
+	/**
 	 * Registers the comment abilities.
 	 *
 	 * Must run on the `wp_abilities_api_init` hook.
@@ -99,6 +111,7 @@ final class WP_Abilities_Comments {
 		}
 
 		$this->register_comments_query();
+		$this->register_comment_write_abilities();
 	}
 
 	/**
@@ -131,6 +144,421 @@ final class WP_Abilities_Comments {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Registers the `core/comment-create`, `core/comment-update`, and `core/comment-delete` abilities.
+	 *
+	 * @since 7.3.0
+	 */
+	private function register_comment_write_abilities(): void {
+		wp_register_ability(
+			'core/comment-create',
+			array(
+				'label'               => __( 'Create Comment' ),
+				'description'         => __( 'Adds a reader comment, or a reply to one, on a content item that `core/content-query` supports. The comment is added as the current user, who must be logged in and able to read the item. WordPress sets the author and the moderation status, and applies its usual checks for duplicate comments and comments that come too fast. A comment that needs moderation is returned with the `hold` status.' ),
+				'category'            => self::CATEGORY,
+				'input_schema'        => $this->get_comment_create_input_schema(),
+				'output_schema'       => $this->get_comment_output_schema(),
+				'execute_callback'    => function ( $input ) {
+					return $this->execute_comment_create( rest_sanitize_object( $input ) );
+				},
+				'permission_callback' => function ( $input ) {
+					return $this->check_comment_create_permission( $input );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => false,
+						'idempotent'  => false,
+						'open_world'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
+
+		wp_register_ability(
+			'core/comment-update',
+			array(
+				'label'               => __( 'Update Comment' ),
+				'description'         => __( 'Changes the text of a reader comment, or moderates it with `status`: `approved`, `hold` or `spam`. The statuses `unspam` and `untrash` put a comment in spam or in the Trash back to the status it had before, as Not Spam and Restore do on the Comments screen. To move a comment to the Trash, use `core/comment-delete`. Changing the text requires the capability to edit the comment. Changing the status requires that capability or the capability to moderate comments. The comment must be on a content item the current user can read.' ),
+				'category'            => self::CATEGORY,
+				'input_schema'        => $this->get_comment_update_input_schema(),
+				'output_schema'       => $this->get_comment_output_schema(),
+				'execute_callback'    => function ( $input ) {
+					return $this->execute_comment_update( rest_sanitize_object( $input ) );
+				},
+				'permission_callback' => function ( $input ) {
+					return $this->check_comment_write_permission( $input, true );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => false,
+						'idempotent'  => true,
+						'open_world'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
+
+		wp_register_ability(
+			'core/comment-delete',
+			array(
+				'label'               => __( 'Delete Comment' ),
+				'description'         => __( 'Moves a reader comment to the Trash, where it keeps the status it had, so `core/comment-update` can restore it with `untrash`. Set `permanent` to true to delete the comment for good instead, which cannot be undone and also works on a comment in the Trash or in spam. When the Trash is turned off, a comment can only be deleted permanently. Requires the capability to edit the comment or to moderate comments.' ),
+				'category'            => self::CATEGORY,
+				'input_schema'        => $this->get_comment_delete_input_schema(),
+				'output_schema'       => $this->get_comment_delete_output_schema(),
+				'execute_callback'    => function ( $input ) {
+					return $this->execute_comment_delete( rest_sanitize_object( $input ) );
+				},
+				'permission_callback' => function ( $input ) {
+					return $this->check_comment_write_permission( $input, false );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => true,
+						'idempotent'  => true,
+						'open_world'  => false,
+					),
+					'public'      => true,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Permission callback for the `core/comment-create` ability.
+	 *
+	 * Requires a logged-in user who can read the content item that `data.post` names. Whether
+	 * the item accepts comments is left to {@see wp_handle_comment_submission()}.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The ability input, which is not prepared when
+	 *                     WP_Ability::check_permissions() is called directly.
+	 * @return bool Whether the request may proceed.
+	 */
+	private function check_comment_create_permission( $input ): bool {
+		if ( ! is_user_logged_in() ) {
+			return false;
+		}
+
+		$data    = WP_Abilities_Utils::get_input_object( rest_sanitize_object( $input ), 'data' ) ?? array();
+		$post_id = WP_Abilities_Utils::parse_filter_int( $data['post'] ?? null, 1 );
+		$post    = null !== $post_id ? get_post( $post_id ) : null;
+
+		return $post instanceof WP_Post && $this->can_read_post( $post );
+	}
+
+	/**
+	 * Permission callback for the `core/comment-update` and `core/comment-delete` abilities.
+	 *
+	 * Requires a logged-in user and a readable comment. Changing the text needs `edit_comment`.
+	 * Changing the status, or deleting, needs `edit_comment` or `moderate_comments`, as in the
+	 * REST comments controller. When `where` names no readable comment, callers who can edit
+	 * posts or moderate comments get the not found error, and everyone else gets false.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input     The ability input, which is not prepared when
+	 *                         WP_Ability::check_permissions() is called directly.
+	 * @param bool  $is_update Whether the ability is `core/comment-update`, which sends `data`,
+	 *                         rather than `core/comment-delete`.
+	 * @return bool|WP_Error True if the request may proceed, false or the not found error otherwise.
+	 */
+	private function check_comment_write_permission( $input, bool $is_update ) {
+		if ( ! is_user_logged_in() ) {
+			return false;
+		}
+
+		$input   = rest_sanitize_object( $input );
+		$comment = $this->get_requested_comment( WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array() );
+		if ( ! $comment ) {
+			return current_user_can( 'moderate_comments' ) || current_user_can( 'edit_posts' ) ? $this->get_comment_not_found_error() : false;
+		}
+
+		$can_edit = current_user_can( 'edit_comment', (int) $comment->comment_ID );
+		$data     = $is_update ? WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array() : array();
+
+		if ( isset( $data['content'] ) && ! $can_edit ) {
+			return false;
+		}
+
+		if ( ! $is_update || isset( $data['status'] ) ) {
+			return $can_edit || current_user_can( 'moderate_comments' );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Executes the `core/comment-create` ability.
+	 *
+	 * The comment is added with wp_handle_comment_submission(), as when a comment is posted
+	 * from the front end, so the usual checks apply: comments open, duplicate and flood checks,
+	 * the author and the moderation status. The errors it returns get an HTTP status.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
+	 * @return array<string, mixed>|WP_Error The created comment, or a WP_Error on failure.
+	 */
+	private function execute_comment_create( array $input ) {
+		$data = WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array();
+		$post = get_post( (int) ( $data['post'] ?? 0 ) );
+		if ( ! $post instanceof WP_Post || ! $this->can_read_post( $post ) ) {
+			return new WP_Error(
+				'comment_post_not_found',
+				__( 'The requested content item was not found.' ),
+				array( 'status' => 404 )
+			);
+		}
+
+		$parent_id = (int) ( $data['parent'] ?? 0 );
+		if ( $parent_id > 0 ) {
+			$parent = get_comment( $parent_id );
+			if ( ! $parent instanceof WP_Comment || (int) $parent->comment_post_ID !== $post->ID || ! $this->can_read_comment( $parent ) ) {
+				return new WP_Error(
+					'comment_invalid_parent',
+					__( 'The parent comment must be a readable comment on the same content item.' ),
+					array( 'status' => 400 )
+				);
+			}
+		}
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => $post->ID,
+				'comment'         => (string) ( $data['content'] ?? '' ),
+				'comment_parent'  => $parent_id,
+			)
+		);
+		if ( is_wp_error( $comment ) ) {
+			return $this->get_submission_error( $comment );
+		}
+
+		return $this->format_comment( $comment, $this->normalize_fields( $input ) );
+	}
+
+	/**
+	 * Executes the `core/comment-update` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
+	 * @return array<string, mixed>|WP_Error The updated comment, or a WP_Error on failure.
+	 */
+	private function execute_comment_update( array $input ) {
+		$comment = $this->get_requested_comment( WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array() );
+		if ( ! $comment ) {
+			return $this->get_comment_not_found_error();
+		}
+
+		$comment_id = (int) $comment->comment_ID;
+		$data       = WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array();
+
+		if ( isset( $data['content'] ) ) {
+			$updated = wp_update_comment(
+				array(
+					'comment_ID'      => $comment_id,
+					'comment_content' => wp_slash( (string) $data['content'] ),
+				),
+				true
+			);
+			if ( is_wp_error( $updated ) || false === $updated ) {
+				return is_wp_error( $updated ) ? $updated : $this->get_comment_write_failed_error( __( 'The comment could not be updated.' ) );
+			}
+		}
+
+		if ( isset( $data['status'] ) ) {
+			$result = $this->set_comment_status( $comment, (string) $data['status'] );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+		}
+
+		$comment = get_comment( $comment_id );
+
+		return $comment instanceof WP_Comment
+			? $this->format_comment( $comment, $this->normalize_fields( $input ) )
+			: $this->get_comment_write_failed_error( __( 'The comment could not be updated.' ) );
+	}
+
+	/**
+	 * Executes the `core/comment-delete` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
+	 * @return array{ outcome: string }|WP_Error The outcome, or a WP_Error on failure.
+	 */
+	private function execute_comment_delete( array $input ) {
+		$comment = $this->get_requested_comment( WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array() );
+		if ( ! $comment ) {
+			return $this->get_comment_not_found_error();
+		}
+
+		$comment_id = (int) $comment->comment_ID;
+
+		if ( ! empty( $input['permanent'] ) ) {
+			return wp_delete_comment( $comment_id, true ) && null === get_comment( $comment_id )
+				? array( 'outcome' => 'deleted' )
+				: $this->get_comment_write_failed_error( __( 'The comment could not be deleted.' ) );
+		}
+
+		/*
+		 * Checked before wp_trash_comment() is called: without a Trash, it deletes the comment
+		 * permanently instead.
+		 */
+		if ( EMPTY_TRASH_DAYS <= 0 ) {
+			return new WP_Error(
+				'comment_trash_not_supported',
+				__( 'The Trash is disabled on this site. Set `permanent` to true to delete the comment.' ),
+				array( 'status' => 501 )
+			);
+		}
+
+		if ( 'trash' === $this->get_comment_status( $comment ) ) {
+			return new WP_Error(
+				'comment_already_trashed',
+				__( 'The comment is already in the Trash. Set `permanent` to true to delete it.' ),
+				array( 'status' => 410 )
+			);
+		}
+
+		$fresh = wp_trash_comment( $comment_id ) ? get_comment( $comment_id ) : null;
+
+		return $fresh instanceof WP_Comment && 'trash' === $this->get_comment_status( $fresh )
+			? array( 'outcome' => 'trashed' )
+			: $this->get_comment_write_failed_error( __( 'The comment could not be moved to the Trash.' ) );
+	}
+
+	/**
+	 * Returns the comment that `where` names, when the current user can read it.
+	 *
+	 * The comment must be a reader comment in one of the supported statuses, on a content item
+	 * the current user can read that is not in the Trash. The permission callback and the
+	 * execute callback each call this method, and both read the ID with
+	 * {@see WP_Abilities_Utils::parse_filter_int()}, so they resolve the same comment.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $where The `where` input.
+	 * @return WP_Comment|null The comment, or null when `where` names no readable comment.
+	 */
+	private function get_requested_comment( array $where ): ?WP_Comment {
+		$comment_id = WP_Abilities_Utils::parse_filter_int( $where['id'] ?? null, 1 );
+		if ( 'comment' !== ( $where['type'] ?? 'comment' ) || null === $comment_id ) {
+			return null;
+		}
+
+		$comment = get_comment( $comment_id );
+		if ( ! $comment instanceof WP_Comment || ! $this->can_read_comment( $comment ) ) {
+			return null;
+		}
+
+		return 'trash' === get_post_status( (int) $comment->comment_post_ID ) ? null : $comment;
+	}
+
+	/**
+	 * Gives a comment a status.
+	 *
+	 * `unspam` and `untrash` only change a comment in spam or in the Trash, which goes back to
+	 * the status it had. A comment in spam or in the Trash that is given `approved`, `hold` or
+	 * `spam` is restored first, so the restore hooks run, and then given that status.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Comment $comment The comment.
+	 * @param string     $status  One of {@see self::SETTABLE_STATUSES}.
+	 * @return true|WP_Error True on success, or a WP_Error on failure.
+	 */
+	private function set_comment_status( WP_Comment $comment, string $status ) {
+		$comment_id = (int) $comment->comment_ID;
+		$current    = $this->get_comment_status( $comment );
+
+		if ( 'trash' === $current && 'unspam' !== $status && ! wp_untrash_comment( $comment_id ) ) {
+			return $this->get_comment_write_failed_error( __( 'The comment could not be restored from the Trash.' ) );
+		}
+
+		if ( 'spam' === $current && 'spam' !== $status && 'untrash' !== $status && ! wp_unspam_comment( $comment_id ) ) {
+			return $this->get_comment_write_failed_error( __( 'The comment could not be restored from spam.' ) );
+		}
+
+		if ( 'unspam' === $status || 'untrash' === $status ) {
+			return true;
+		}
+
+		$restored = get_comment( $comment_id );
+		if ( $restored instanceof WP_Comment && $status === $this->get_comment_status( $restored ) ) {
+			return true;
+		}
+
+		$set = wp_set_comment_status( $comment_id, 'approved' === $status ? 'approve' : $status, true );
+
+		return true === $set ? true : ( is_wp_error( $set ) ? $set : $this->get_comment_write_failed_error( __( 'The comment status could not be changed.' ) ) );
+	}
+
+	/**
+	 * Gives an error from wp_handle_comment_submission() an HTTP status.
+	 *
+	 * Some of its errors carry the status as their data, and some carry none or a status that
+	 * is not an error, such as 200 for a missing comment text.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Error $error The error.
+	 * @return WP_Error The error with a `status`.
+	 */
+	private function get_submission_error( WP_Error $error ): WP_Error {
+		$code    = $error->get_error_code();
+		$data    = $error->get_error_data( $code );
+		$default = array(
+			'comment_id_not_found'          => 404,
+			'comment_on_trash'              => 404,
+			'comment_on_draft'              => 403,
+			'comment_on_password_protected' => 403,
+		);
+		$status  = is_int( $data ) && $data >= 400 ? $data : ( $default[ $code ] ?? 400 );
+		$message = $error->get_error_message();
+
+		return new WP_Error(
+			$code,
+			'' !== $message ? $message : __( 'The comment could not be added.' ),
+			array( 'status' => $status )
+		);
+	}
+
+	/**
+	 * Builds the error for a comment that does not exist, or that the caller cannot read.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_Error The not found error.
+	 */
+	private function get_comment_not_found_error(): WP_Error {
+		return new WP_Error(
+			'comment_not_found',
+			__( 'The requested comment was not found.' ),
+			array( 'status' => 404 )
+		);
+	}
+
+	/**
+	 * Builds the error for a write that WordPress did not complete.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $message The error message.
+	 * @return WP_Error The error.
+	 */
+	private function get_comment_write_failed_error( string $message ): WP_Error {
+		return new WP_Error( 'comment_write_failed', $message, array( 'status' => 500 ) );
 	}
 
 	/**
@@ -966,6 +1394,193 @@ final class WP_Abilities_Comments {
 						),
 					),
 					'description'          => __( 'The totals of the request, across all pages.' ),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Builds the output schema of the abilities that return one comment.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The output JSON Schema.
+	 */
+	private function get_comment_output_schema(): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'id' ),
+			'properties'           => $this->get_comment_properties(),
+		);
+	}
+
+	/**
+	 * Builds the `fields` input schema of the abilities that return one comment.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The `fields` JSON Schema.
+	 */
+	private function get_comment_fields_input_schema(): array {
+		return WP_Abilities_Utils::get_fields_input_schema(
+			$this->get_comment_properties(),
+			self::DEFAULT_FIELDS,
+			/* translators: %s: Comma-separated list of field paths. */
+			__( 'Limit the returned comment to these fields. A field such as `content` returns all of its sub-fields the current user can see, while a path such as `content.rendered` returns only that sub-field. The `id` is always included. If omitted or empty, the default fields are returned: %s. `content.raw` is left out for comments the current user cannot edit.' )
+		);
+	}
+
+	/**
+	 * Builds the `where` input schema of the abilities that act on one comment.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The `where` JSON Schema.
+	 */
+	private function get_comment_where_input_schema(): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'id' ),
+			'properties'           => array(
+				'type' => array(
+					'type'        => 'string',
+					'enum'        => array( 'comment' ),
+					'description' => __( 'The type of the comment. Defaults to `comment`, the reader comments, which leaves out notes, reactions, pingbacks, and trackbacks.' ),
+				),
+				'id'   => array(
+					'type'        => 'integer',
+					'minimum'     => 1,
+					'description' => __( 'The ID of the comment.' ),
+				),
+			),
+			'description'          => __( 'Selects the comment. It must be a comment the current user can read, on a content item that is not in the Trash.' ),
+		);
+	}
+
+	/**
+	 * Builds the input schema for the `core/comment-create` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The input JSON Schema.
+	 */
+	private function get_comment_create_input_schema(): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'data' ),
+			'properties'           => array(
+				'data'   => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'post', 'content' ),
+					'properties'           => array(
+						'type'    => array(
+							'type'        => 'string',
+							'enum'        => array( 'comment' ),
+							'description' => __( 'The type of the comment. Defaults to `comment`, the only type that can be created.' ),
+						),
+						'post'    => array(
+							'type'        => 'integer',
+							'minimum'     => 1,
+							'description' => __( 'The ID of the content item to comment on. It must be readable, accept comments, and be of a type that `core/content-query` supports.' ),
+						),
+						'parent'  => array(
+							'type'        => 'integer',
+							'minimum'     => 0,
+							'description' => __( 'The ID of the comment to reply to. It must be a readable comment on the same content item. Omit it, or use 0, for a top-level comment.' ),
+						),
+						'content' => array(
+							'type'        => 'string',
+							'minLength'   => 1,
+							'description' => __( 'The text of the comment. WordPress filters it as it does for any comment, and rejects an empty comment.' ),
+						),
+					),
+					'description'          => __( 'The comment to add.' ),
+				),
+				'fields' => $this->get_comment_fields_input_schema(),
+			),
+		);
+	}
+
+	/**
+	 * Builds the input schema for the `core/comment-update` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The input JSON Schema.
+	 */
+	private function get_comment_update_input_schema(): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'where', 'data' ),
+			'properties'           => array(
+				'where'  => $this->get_comment_where_input_schema(),
+				'data'   => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'minProperties'        => 1,
+					'properties'           => array(
+						'content' => array(
+							'type'        => 'string',
+							'minLength'   => 1,
+							'description' => __( 'The new text of the comment. Requires the capability to edit the comment.' ),
+						),
+						'status'  => array(
+							'type'        => 'string',
+							'enum'        => self::SETTABLE_STATUSES,
+							'description' => __( 'The status to give the comment. `unspam` and `untrash` put a comment in spam or in the Trash back to the status it had before, and leave any other comment as it is. `approved`, `hold` and `spam` first restore a comment in spam or in the Trash. Requires the capability to edit the comment or to moderate comments.' ),
+						),
+					),
+					'description'          => __( 'The attributes to change. The author, content item, and parent of the comment cannot change.' ),
+				),
+				'fields' => $this->get_comment_fields_input_schema(),
+			),
+		);
+	}
+
+	/**
+	 * Builds the input schema for the `core/comment-delete` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The input JSON Schema.
+	 */
+	private function get_comment_delete_input_schema(): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'where' ),
+			'properties'           => array(
+				'where'     => $this->get_comment_where_input_schema(),
+				'permanent' => array(
+					'type'        => 'boolean',
+					'description' => __( 'Whether to delete the comment permanently instead of moving it to the Trash. Defaults to false. Its direct replies then move up to its parent comment.' ),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Builds the output schema for the `core/comment-delete` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The output JSON Schema.
+	 */
+	private function get_comment_delete_output_schema(): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'outcome' ),
+			'properties'           => array(
+				'outcome' => array(
+					'type'        => 'string',
+					'enum'        => array( 'trashed', 'deleted' ),
+					'description' => __( 'Whether the comment was moved to the Trash or deleted permanently.' ),
 				),
 			),
 		);
