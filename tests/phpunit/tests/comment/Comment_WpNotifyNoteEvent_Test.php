@@ -8,7 +8,7 @@
  *
  * @covers ::wp_notify_note_event
  */
-class Tests_Comment_WpNotifyNoteEvent extends WP_UnitTestCase {
+class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post the notes are attached to.
