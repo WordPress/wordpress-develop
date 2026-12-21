@@ -161,11 +161,14 @@ class Tests_Query_DateWeek extends WP_UnitTestCase {
 		update_option( 'start_of_week', $start_of_week );
 
 		$week_sql = _wp_mysql_week( 'post_date' );
-		$post_ids = implode( ',', array_map( 'intval', self::$post_ids ) );
 
 		// Group the posts by the year and week that MySQL assigns to them.
 		$rows = $wpdb->get_results(
-			"SELECT post_date, YEAR( post_date ) AS yr, $week_sql AS week FROM $wpdb->posts WHERE ID IN ( $post_ids ) ORDER BY post_date ASC"
+			$wpdb->prepare(
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The WEEK() expression comes from _wp_mysql_week().
+				"SELECT post_date, YEAR( post_date ) AS yr, $week_sql AS week FROM $wpdb->posts WHERE ID IN ( " . implode( ',', array_fill( 0, count( self::$post_ids ), '%d' ) ) . ' ) ORDER BY post_date ASC',
+				array_values( self::$post_ids )
+			)
 		);
 
 		$weeks = array();
@@ -226,11 +229,11 @@ class Tests_Query_DateWeek extends WP_UnitTestCase {
 	 */
 	public function data_empty_query_var_w() {
 		return array(
-			'empty string'   => array( '' ),
-			'null'           => array( null ),
-			'non-numeric'    => array( 'abc' ),
-			'array'          => array( array( 1 ) ),
-			'boolean false'  => array( false ),
+			'empty string'  => array( '' ),
+			'null'          => array( null ),
+			'non-numeric'   => array( 'abc' ),
+			'array'         => array( array( 1 ) ),
+			'boolean false' => array( false ),
 		);
 	}
 
