@@ -2586,4 +2586,69 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 		$this->assertSameSetsWithIndex( $emcee_caps, $sally_caps, 'Emcee and Sally roles should have the same capabilities after update.' );
 		$this->assertLessThan( $emcee_queries, $sally_queries, 'Updating roles via update_option should be more efficient than WP_Roles using the database.' );
 	}
+
+	/**
+	 * @ticket 40197
+	 */
+	public function test_publish_post_meta_cap_respects_map_meta_cap_false() {
+		register_post_type(
+			'wptests_pt40197',
+			array(
+				'public'          => true,
+				'map_meta_cap'    => false,
+				'capability_type' => 'book',
+			)
+		);
+
+		$plural_user = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$plural      = new WP_User( $plural_user );
+		$plural->add_cap( 'publish_books' );
+
+		$singular_user = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$singular      = new WP_User( $singular_user );
+		$singular->add_cap( 'publish_book' );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'wptests_pt40197',
+				'post_author' => $plural_user,
+			)
+		);
+
+		// Without meta cap mapping publish_post resolves to the type's
+		// plural primitive, keeping the slug behavior of #42464 intact.
+		wp_set_current_user( $plural_user );
+		$this->assertTrue( current_user_can( 'publish_post', $post_id ) );
+
+		// The type-specific singular meta cap alone must not grant it.
+		wp_set_current_user( $singular_user );
+		$this->assertFalse( current_user_can( 'publish_post', $post_id ) );
+
+		_unregister_post_type( 'wptests_pt40197' );
+	}
+
+	/**
+	 * @ticket 40197
+	 */
+	public function test_publish_post_meta_cap_is_filterable() {
+		$u       = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $u ) );
+
+		wp_set_current_user( $u );
+		$this->assertTrue( current_user_can( 'publish_post', $post_id ) );
+
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $post_id ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === $post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+		$result = current_user_can( 'publish_post', $post_id );
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertFalse( $result );
+	}
 }
