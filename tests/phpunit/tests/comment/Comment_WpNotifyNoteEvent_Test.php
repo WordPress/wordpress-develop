@@ -47,7 +47,7 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 	 *
 	 * @param WP_UnitTest_Factory $factory Factory.
 	 */
-	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
 		self::$post_author = $factory->user->create_and_get( array( 'role' => 'editor' ) );
 		self::$commenter   = $factory->user->create_and_get( array( 'role' => 'editor' ) );
 		self::$follower    = $factory->user->create_and_get( array( 'role' => 'editor' ) );
@@ -144,7 +144,9 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertSame( 201, $response->get_status(), 'Failed to create the thread root.' );
 
-		$data    = $response->get_data();
+		$data = $response->get_data();
+		$this->assertIsArray( $data );
+		$this->assertIsInt( $data['id'] );
 		$comment = get_comment( $data['id'] );
 		$this->assertInstanceOf( WP_Comment::class, $comment );
 
@@ -177,7 +179,9 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertSame( 201, $response->get_status(), 'Failed to create the system note.' );
 
-		$data    = $response->get_data();
+		$data = $response->get_data();
+		$this->assertIsArray( $data );
+		$this->assertIsInt( $data['id'] );
 		$comment = get_comment( $data['id'] );
 		$this->assertInstanceOf( WP_Comment::class, $comment );
 
@@ -192,7 +196,7 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 	 */
 	public function test_resolving_notifies_followers_about_the_event(): void {
 		$root = $this->start_thread( 'Please look at this', self::$commenter->ID );
-		wp_add_note_followers( $root->comment_ID, array( self::$follower->ID ) );
+		wp_add_note_followers( (int) $root->comment_ID, array( self::$follower->ID ) );
 
 		$this->post_event( $root, self::$resolver->ID, 'resolved' );
 
@@ -208,7 +212,7 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 	 */
 	public function test_reopening_notifies_followers_and_carries_the_message(): void {
 		$root = $this->start_thread( 'Please look at this', self::$commenter->ID );
-		wp_add_note_followers( $root->comment_ID, array( self::$follower->ID ) );
+		wp_add_note_followers( (int) $root->comment_ID, array( self::$follower->ID ) );
 
 		$this->post_event( $root, self::$resolver->ID, 'reopen', 'Still broken on mobile' );
 
@@ -242,7 +246,7 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 	 */
 	public function test_plain_replies_still_notify_the_post_author_and_followers(): void {
 		$root = $this->start_thread( 'Please look at this', self::$commenter->ID );
-		wp_add_note_followers( $root->comment_ID, array( self::$follower->ID ) );
+		wp_add_note_followers( (int) $root->comment_ID, array( self::$follower->ID ) );
 
 		$this->post_event( $root, self::$resolver->ID, 'resolved' );
 		$this->sent = array();
@@ -268,7 +272,7 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 	 */
 	public function test_the_actor_is_not_emailed_about_their_own_action(): void {
 		$root = $this->start_thread( 'Please look at this', self::$commenter->ID );
-		wp_add_note_followers( $root->comment_ID, array( self::$resolver->ID ) );
+		wp_add_note_followers( (int) $root->comment_ID, array( self::$resolver->ID ) );
 
 		$this->post_event( $root, self::$resolver->ID, 'resolved' );
 
@@ -282,7 +286,7 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 	 */
 	public function test_a_following_post_author_receives_exactly_one_email(): void {
 		$root = $this->start_thread( 'Please look at this', self::$commenter->ID );
-		wp_add_note_followers( $root->comment_ID, array( self::$post_author->ID ) );
+		wp_add_note_followers( (int) $root->comment_ID, array( self::$post_author->ID ) );
 
 		$this->post_event( $root, self::$resolver->ID, 'resolved' );
 
@@ -299,7 +303,7 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 		$mentioned = self::create_user( 'editor' );
 
 		$root = $this->start_thread( 'Please look at this', self::$commenter->ID );
-		wp_add_note_followers( $root->comment_ID, array( $mentioned->ID ) );
+		wp_add_note_followers( (int) $root->comment_ID, array( $mentioned->ID ) );
 
 		$this->post_event(
 			$root,
@@ -323,7 +327,7 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 		$subscriber = self::create_user( 'subscriber' );
 
 		$root = $this->start_thread( 'Please look at this', self::$commenter->ID );
-		wp_add_note_followers( $root->comment_ID, array( $subscriber->ID ) );
+		wp_add_note_followers( (int) $root->comment_ID, array( $subscriber->ID ) );
 
 		$this->post_event( $root, self::$resolver->ID, 'resolved' );
 
@@ -337,7 +341,7 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 	 */
 	public function test_no_event_emails_while_notes_notifications_are_off(): void {
 		$root = $this->start_thread( 'Please look at this', self::$commenter->ID );
-		wp_add_note_followers( $root->comment_ID, array( self::$follower->ID ) );
+		wp_add_note_followers( (int) $root->comment_ID, array( self::$follower->ID ) );
 
 		update_option( 'wp_notes_notify', 0 );
 		$this->post_event( $root, self::$resolver->ID, 'resolved' );
@@ -353,13 +357,13 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 		$outsider = self::create_user( 'editor' );
 
 		$root = $this->start_thread( 'Please look at this', self::$commenter->ID );
-		wp_add_note_followers( $root->comment_ID, array( self::$follower->ID ) );
+		wp_add_note_followers( (int) $root->comment_ID, array( self::$follower->ID ) );
 
 		$follower_id = self::$follower->ID;
 		add_filter(
 			'wp_note_event_notification_recipients',
-			static function ( $recipients ) use ( $outsider, $follower_id ) {
-				$recipients   = array_values( array_diff( $recipients, array( $follower_id ) ) );
+			static function ( array $recipients ) use ( $outsider, $follower_id ): array {
+				$recipients   = array_values( array_filter( $recipients, static fn ( $id ) => $follower_id !== $id ) );
 				$recipients[] = $outsider->ID;
 				return $recipients;
 			}
@@ -376,17 +380,17 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 	 */
 	public function test_event_emails_can_be_rewritten_by_filters(): void {
 		$root = $this->start_thread( 'Please look at this', self::$commenter->ID );
-		wp_add_note_followers( $root->comment_ID, array( self::$follower->ID ) );
+		wp_add_note_followers( (int) $root->comment_ID, array( self::$follower->ID ) );
 
 		add_filter(
 			'wp_note_event_notification_subject',
-			static fn ( $subject, $user, $comment, $event ) => "[{$event}] rewritten",
+			static fn ( string $subject, WP_User $user, WP_Comment $comment, string $event ): string => "[{$event}] rewritten",
 			10,
 			4
 		);
 		add_filter(
 			'wp_note_event_notification_text',
-			static fn ( $body, $user, $comment, $event ) => "body for {$event}",
+			static fn ( string $body, WP_User $user, WP_Comment $comment, string $event ): string => "body for {$event}",
 			10,
 			4
 		);
@@ -407,7 +411,7 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 	 */
 	public function test_only_followers_are_offered_the_unfollow_link(): void {
 		$root = $this->start_thread( 'Please look at this', self::$commenter->ID );
-		wp_add_note_followers( $root->comment_ID, array( self::$follower->ID ) );
+		wp_add_note_followers( (int) $root->comment_ID, array( self::$follower->ID ) );
 
 		$this->post_event( $root, self::$resolver->ID, 'resolved' );
 
@@ -440,7 +444,7 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 		);
 
 		$root = $this->start_thread( 'Please look at this', self::$commenter->ID );
-		wp_add_note_followers( $root->comment_ID, array( self::$follower->ID ) );
+		wp_add_note_followers( (int) $root->comment_ID, array( self::$follower->ID ) );
 
 		$this->post_event( $root, self::$resolver->ID, 'reopen', 'Once more' );
 
@@ -472,6 +476,7 @@ class Comment_WpNotifyNoteEvent_Test extends WP_UnitTestCase {
 		$this->assertInstanceOf( WP_Comment::class, $comment );
 		update_comment_meta( $comment_id, '_wp_note_status', 'resolved' );
 
+		/** This action is documented in wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php */
 		do_action( 'rest_after_insert_comment', $comment, null, true );
 
 		$this->assertEmpty( $this->sent );

@@ -448,6 +448,7 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 		 * wp_notify_new_mentions_on_note_update() tells a mention added by an
 		 * edit from one that was already delivered.
 		 */
+		/** This action is documented in wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php */
 		do_action( 'rest_insert_comment', $note, null, true );
 		$this->sent    = array();
 		$this->sent_to = array();

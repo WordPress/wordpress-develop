@@ -53,7 +53,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 *
 	 * @param WP_UnitTest_Factory $factory Factory.
 	 */
-	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
 		self::$post_author = $factory->user->create_and_get( array( 'role' => 'editor' ) );
 		self::$commenter   = $factory->user->create_and_get( array( 'role' => 'editor' ) );
 		self::$mentioned   = $factory->user->create_and_get( array( 'role' => 'editor' ) );
@@ -61,7 +61,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 		self::$post = $factory->post->create_and_get( array( 'post_author' => self::$post_author->ID ) );
 	}
 
-	public function set_up() {
+	public function set_up(): void {
 		parent::set_up();
 		$this->sent    = array();
 		$this->sent_to = array();
@@ -104,7 +104,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 * Returns the captured emails sent to the given address.
 	 *
 	 * @param string $email Recipient address.
-	 * @return array The captured emails.
+	 * @return list<array{to: list<non-falsy-string>, subject: string, message: string}> The captured emails.
 	 */
 	private function emails_to( string $email ): array {
 		return array_values(
@@ -179,6 +179,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 * @param bool       $creating Whether to simulate a create or an update.
 	 */
 	private function fire_rest_insert( WP_Comment $comment, bool $creating = true ): void {
+		/** This action is documented in wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php */
 		do_action( 'rest_insert_comment', $comment, null, $creating );
 	}
 
@@ -198,7 +199,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 * @covers ::wp_get_note_followers
 	 * @covers ::wp_remove_note_followers
 	 */
-	public function test_followers_can_be_added_and_removed() {
+	public function test_followers_can_be_added_and_removed(): void {
 		$note = $this->insert_note( 'Top level', self::$commenter->ID );
 
 		wp_add_note_followers(
@@ -225,7 +226,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_create_initial_comment_meta
 	 */
-	public function test_followers_meta_is_registered_for_rest() {
+	public function test_followers_meta_is_registered_for_rest(): void {
 		// The test case unregisters every meta key, so register them again here.
 		wp_create_initial_comment_meta();
 
@@ -238,7 +239,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_maintain_note_followers
 	 */
-	public function test_author_and_mentioned_users_follow_a_new_thread() {
+	public function test_author_and_mentioned_users_follow_a_new_thread(): void {
 		$note = $this->insert_note(
 			'Ping ' . $this->get_mention_markup( self::$mentioned->ID ),
 			self::$commenter->ID
@@ -254,7 +255,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_maintain_note_followers
 	 */
-	public function test_replying_subscribes_the_replier_to_the_thread_root() {
+	public function test_replying_subscribes_the_replier_to_the_thread_root(): void {
 		$root = $this->insert_note( 'Top level', self::$commenter->ID );
 		$this->fire_rest_insert( $root );
 
@@ -276,7 +277,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::wp_maintain_note_followers
 	 */
-	public function test_subscriptions_are_maintained_while_notifications_are_disabled() {
+	public function test_subscriptions_are_maintained_while_notifications_are_disabled(): void {
 		update_option( 'wp_notes_notify', 0 );
 
 		$note = $this->insert_note(
@@ -296,7 +297,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_notify_note_followers
 	 */
-	public function test_followers_are_notified_of_replies() {
+	public function test_followers_are_notified_of_replies(): void {
 		$root = $this->insert_note(
 			'Start ' . $this->get_mention_markup( self::$mentioned->ID ),
 			self::$commenter->ID
@@ -329,7 +330,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::wp_notify_note_followers
 	 */
-	public function test_mentioned_followers_are_not_double_notified() {
+	public function test_mentioned_followers_are_not_double_notified(): void {
 		$root = $this->insert_note(
 			'Start ' . $this->get_mention_markup( self::$mentioned->ID ),
 			self::$commenter->ID
@@ -355,7 +356,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 * @covers ::wp_notify_new_mentions_on_note_update
 	 * @covers ::wp_maintain_note_followers
 	 */
-	public function test_edit_that_adds_a_mention_notifies_and_subscribes_the_new_user() {
+	public function test_edit_that_adds_a_mention_notifies_and_subscribes_the_new_user(): void {
 		$note = $this->insert_note( 'No mentions yet', self::$commenter->ID );
 		$this->fire_rest_insert( $note );
 		$this->assertEmpty( $this->emails_to( self::$mentioned->user_email ) );
@@ -381,7 +382,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::wp_notify_new_mentions_on_note_update
 	 */
-	public function test_edit_does_not_renotify_existing_followers() {
+	public function test_edit_does_not_renotify_existing_followers(): void {
 		$note = $this->insert_note(
 			'Ping ' . $this->get_mention_markup( self::$mentioned->ID ),
 			self::$commenter->ID
@@ -406,7 +407,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::wp_route_post_author_mention_notification
 	 */
-	public function test_mentioned_post_author_gets_the_mention_email_not_the_generic_one() {
+	public function test_mentioned_post_author_gets_the_mention_email_not_the_generic_one(): void {
 		$note = $this->insert_note(
 			'Hey ' . $this->get_mention_markup( self::$post_author->ID, '@Author' ),
 			self::$commenter->ID
@@ -424,7 +425,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::wp_route_post_author_mention_notification
 	 */
-	public function test_unmentioned_post_author_still_gets_the_generic_email() {
+	public function test_unmentioned_post_author_still_gets_the_generic_email(): void {
 		$note = $this->insert_note( 'Just a note', self::$commenter->ID );
 
 		$this->fire_rest_insert( $note );
@@ -437,7 +438,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_add_note_unfollow_link_to_email
 	 */
-	public function test_mention_email_carries_the_unfollow_link() {
+	public function test_mention_email_carries_the_unfollow_link(): void {
 		$note = $this->insert_note(
 			'Ping ' . $this->get_mention_markup( self::$mentioned->ID ),
 			self::$commenter->ID
@@ -456,7 +457,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_handle_note_unfollow
 	 */
-	public function test_unfollow_link_removes_the_follower() {
+	public function test_unfollow_link_removes_the_follower(): void {
 		$note = $this->insert_note( 'Top level', self::$commenter->ID );
 		wp_add_note_followers( (int) $note->comment_ID, array( self::$mentioned->ID ) );
 
@@ -482,7 +483,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_handle_note_unfollow
 	 */
-	public function test_unfollow_link_rejects_a_bad_token() {
+	public function test_unfollow_link_rejects_a_bad_token(): void {
 		$note = $this->insert_note( 'Top level', self::$commenter->ID );
 		wp_add_note_followers( (int) $note->comment_ID, array( self::$mentioned->ID ) );
 
@@ -511,7 +512,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::wp_notify_note_followers
 	 */
-	public function test_followers_without_note_access_are_not_emailed() {
+	public function test_followers_without_note_access_are_not_emailed(): void {
 		$subscriber = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
 
 		$root = $this->insert_note( 'Top level', self::$commenter->ID );
@@ -535,7 +536,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 * @covers ::wp_notify_note_followers
 	 * @covers ::wp_get_note_status_event
 	 */
-	public function test_system_notes_do_not_send_the_follower_email() {
+	public function test_system_notes_do_not_send_the_follower_email(): void {
 		$root = $this->insert_note(
 			'Start ' . $this->get_mention_markup( self::$mentioned->ID ),
 			self::$commenter->ID
@@ -547,7 +548,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 
 		$resolver = self::factory()->user->create_and_get( array( 'role' => 'editor' ) );
 		$system   = $this->insert_note( '', $resolver->ID, (int) $root->comment_ID );
-		update_comment_meta( $system->comment_ID, '_wp_note_status', 'resolved' );
+		update_comment_meta( (int) $system->comment_ID, '_wp_note_status', 'resolved' );
 		$this->fire_rest_insert( $system );
 
 		$this->assertEmpty( $this->emails_to( self::$mentioned->user_email ) );
@@ -559,7 +560,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::wp_get_note_status_event
 	 */
-	public function test_system_notes_are_recognized_before_their_meta_is_saved() {
+	public function test_system_notes_are_recognized_before_their_meta_is_saved(): void {
 		$root = $this->insert_note(
 			'Start ' . $this->get_mention_markup( self::$mentioned->ID ),
 			self::$commenter->ID
@@ -579,6 +580,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 		$this->assertSame( '', get_comment_meta( $system->comment_ID, '_wp_note_status', true ) );
 		$this->assertSame( 'reopen', wp_get_note_status_event( $system, $request ) );
 
+		/** This action is documented in wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php */
 		do_action( 'rest_insert_comment', $system, $request, true );
 
 		$this->assertEmpty( $this->emails_to( self::$mentioned->user_email ) );
@@ -589,7 +591,7 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::wp_get_note_status_event
 	 */
-	public function test_regular_notes_record_no_thread_event() {
+	public function test_regular_notes_record_no_thread_event(): void {
 		$note = $this->insert_note( 'Just a note', self::$commenter->ID );
 
 		$this->assertNull( wp_get_note_status_event( $note ) );
@@ -603,11 +605,11 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 * @covers ::wp_send_note_notification
 	 * @covers ::wp_send_note_follower_notification
 	 */
-	public function test_notification_sent_action_reports_every_recipient() {
+	public function test_notification_sent_action_reports_every_recipient(): void {
 		$fired = array();
 		add_action(
 			'wp_note_notification_sent',
-			static function ( $user_id, $comment, $context, $sent ) use ( &$fired ) {
+			static function ( int $user_id, WP_Comment $comment, string $context, bool $sent ) use ( &$fired ): void {
 				$fired[] = array(
 					'user_id' => $user_id,
 					'context' => $context,
@@ -657,11 +659,11 @@ class Comment_WpNotifyNoteFollowers_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::wp_route_post_author_mention_notification
 	 */
-	public function test_notification_sent_action_reports_the_routed_post_author_mention() {
+	public function test_notification_sent_action_reports_the_routed_post_author_mention(): void {
 		$contexts = array();
 		add_action(
 			'wp_note_notification_sent',
-			static function ( $user_id, $comment, $context ) use ( &$contexts ) {
+			static function ( int $user_id, WP_Comment $comment, string $context ) use ( &$contexts ): void {
 				$contexts[ $user_id ] = $context;
 			},
 			10,
