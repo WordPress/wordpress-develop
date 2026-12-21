@@ -364,7 +364,7 @@ class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{ return_type: string|null }>
 	 */
-	public function data_media_sideload_image_return_types() {
+	public static function data_media_sideload_image_return_types() {
 		return array(
 			'no return type'   => array( 'return_type' => null ),
 			'"html"'           => array( 'return_type' => 'html' ),
@@ -429,7 +429,7 @@ class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{ url: string }>
 	 */
-	public function data_media_sideload_image_invalid_urls() {
+	public static function data_media_sideload_image_invalid_urls() {
 		return array(
 			'a disallowed extension' => array( 'url' => 'http://' . WP_TESTS_DOMAIN . '/external/source/canola.txt' ),
 			'an executable file'     => array( 'url' => 'http://' . WP_TESTS_DOMAIN . '/external/source/canola.php' ),
@@ -572,7 +572,7 @@ class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{ response: array|WP_Error, error_code: string }>
 	 */
-	public function data_media_sideload_image_download_failures() {
+	public static function data_media_sideload_image_download_failures() {
 		return array(
 			'a transport error' => array(
 				'response'   => new WP_Error( 'http_request_failed', 'A valid URL was not provided.' ),
