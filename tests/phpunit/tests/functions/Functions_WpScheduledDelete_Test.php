@@ -100,6 +100,29 @@ class Functions_WpScheduledDelete_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a post trashed again after it left the Trash through an update
+	 * is not deleted because of its earlier trash time.
+	 *
+	 * @ticket 66809
+	 */
+	public function test_wp_scheduled_delete_post_trashed_again_after_update() {
+		$post_id = self::factory()->post->create();
+		wp_trash_post( $post_id );
+		update_post_meta( $post_id, '_wp_trash_meta_time', time() - ( DAY_IN_SECONDS * EMPTY_TRASH_DAYS + 1 ) );
+		wp_update_post(
+			array(
+				'ID'          => $post_id,
+				'post_status' => 'publish',
+			)
+		);
+		wp_trash_post( $post_id );
+
+		wp_scheduled_delete();
+
+		$this->assertSame( 'trash', get_post_status( $post_id ), 'The post should stay in the Trash.' );
+	}
+
+	/**
 	 * Tests that old trashed comments are deleted.
 	 *
 	 * @ticket 59938
