@@ -426,7 +426,7 @@ function get_lastcommentmodified( $timezone = 'server' ) {
 		return $comment_modified_date;
 	}
 
-	$type_not_in = wp_get_excluded_comment_types_clause();
+	$type_not_in = wp_get_excluded_comment_types_where_clause();
 
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $type_not_in is prepared.
 	switch ( $timezone ) {
@@ -3323,21 +3323,21 @@ function wp_get_default_excluded_comment_types(): array {
 }
 
 /**
- * Builds the SQL condition that excludes the default-excluded comment types.
+ * Builds the SQL WHERE clause that excludes the default-excluded comment types.
  *
  * For comment queries built without WP_Comment_Query.
  *
  * @since 7.3.0
+ * @access private
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
- * @param string $column Optional. The `comment_type` column to filter on, qualified with a
- *                       table name where the query joins other tables, for example
- *                       'wp_comments.comment_type'. Default 'comment_type'.
- * @return string Prepared ` AND <column> NOT IN (...)` condition, or an empty string when
- *                no comment types are excluded.
+ * @param string|null $table_alias Optional. The table for the `comment_type` column to filter on.
+ *                                 Default null, which uses the comments table name.
+ * @return string Prepared ` AND <table>.comment_type NOT IN (...)` condition, or an empty
+ *                string when no comment types are excluded.
  */
-function wp_get_excluded_comment_types_clause( string $column = 'comment_type' ): string {
+function wp_get_excluded_comment_types_where_clause( ?string $table_alias = null ): string {
 	global $wpdb;
 
 	$excluded_types = wp_get_default_excluded_comment_types();
@@ -3346,13 +3346,10 @@ function wp_get_excluded_comment_types_clause( string $column = 'comment_type' )
 		return '';
 	}
 
-	// Quotes each part of a qualified name as its own identifier.
-	$column_parts = explode( '.', $column );
-	$column_sql   = implode( '.', array_fill( 0, count( $column_parts ), '%i' ) );
 	$placeholders = implode( ', ', array_fill( 0, count( $excluded_types ), '%s' ) );
 
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Both hold placeholders only.
-	return (string) $wpdb->prepare( " AND $column_sql NOT IN ( $placeholders )", array_merge( $column_parts, $excluded_types ) );
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds placeholders only.
+	return (string) $wpdb->prepare( " AND %i.comment_type NOT IN ( $placeholders )", $table_alias ?? $wpdb->comments, ...$excluded_types );
 }
 
 /**
@@ -3399,7 +3396,7 @@ function wp_update_comment_count_now( $post_id ) {
 	$new = apply_filters( 'pre_wp_update_comment_count_now', null, $old, $post_id );
 
 	if ( is_null( $new ) ) {
-		$type_not_in = wp_get_excluded_comment_types_clause();
+		$type_not_in = wp_get_excluded_comment_types_where_clause();
 
 		$new = (int) $wpdb->get_var(
 			$wpdb->prepare(

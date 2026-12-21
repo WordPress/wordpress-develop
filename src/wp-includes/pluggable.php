@@ -2206,7 +2206,7 @@ if ( ! function_exists( 'wp_notify_moderator' ) ) :
 			$comment_author_domain = gethostbyaddr( $comment->comment_author_IP );
 		}
 
-		$type_not_in = wp_get_excluded_comment_types_clause();
+		$type_not_in = wp_get_excluded_comment_types_where_clause();
 
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $type_not_in is prepared.
 		$comments_waiting = $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->comments WHERE comment_approved = '0'$type_not_in" );
