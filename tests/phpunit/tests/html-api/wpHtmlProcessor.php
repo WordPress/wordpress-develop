@@ -1251,25 +1251,26 @@ class Tests_HtmlApi_WpHtmlProcessor extends WP_UnitTestCase {
 	 *
 	 * @ticket 65967
 	 *
-	 * @dataProvider data_integration_points_after_body
+	 * @dataProvider data_comment_placement_after_body
 	 *
-	 * @param string $closers End tags that select the insertion mode while the SVG element is open.
+	 * @param string $closers      End tags that select the insertion mode while SVG is open.
+	 * @param array  $comment_path Expected breadcrumbs for the trailing comment.
 	 */
-	public function test_whitespace_character_token_at_integration_point_after_body_keeps_insertion_mode( string $closers ) {
+	public function test_whitespace_character_token_at_integration_point_after_body_keeps_insertion_mode( string $closers, array $comment_path ) {
 		$cdata = WP_HTML_Processor::create_full_parser( "<svg><g>{$closers}<title><![CDATA[ ]]></title></g></svg><!--c-->" );
 		$text  = WP_HTML_Processor::create_full_parser( "<svg><g>{$closers}<title> </title></g></svg><!--c-->" );
 
-		$this->assertTrue( $text->next_tag( 'TITLE' ) );
-		$this->assertTrue( $text->next_token() );
-		$this->assertSame( '#text', $text->get_token_name() );
-		$this->assertSame( ' ', $text->get_modifiable_text() );
+		$this->assertTrue( $text->next_tag( 'TITLE' ), 'Expected TITLE in the document with text.' );
+		$this->assertTrue( $text->next_token(), 'Expected a token inside TITLE in the document with text.' );
+		$this->assertSame( '#text', $text->get_token_name(), 'Unexpected token type for text inside TITLE.' );
+		$this->assertSame( ' ', $text->get_modifiable_text(), 'Expected a single space in the text token.' );
 
-		$this->assertTrue( $cdata->next_tag( 'TITLE' ) );
-		$this->assertTrue( $cdata->next_token() );
-		$this->assertSame( '#cdata-section', $cdata->get_token_name() );
-		$this->assertSame( ' ', $cdata->get_modifiable_text() );
+		$this->assertTrue( $cdata->next_tag( 'TITLE' ), 'Expected TITLE in the document with CDATA.' );
+		$this->assertTrue( $cdata->next_token(), 'Expected a token inside TITLE in the document with CDATA.' );
+		$this->assertSame( '#cdata-section', $cdata->get_token_name(), 'Unexpected token type for CDATA inside TITLE.' );
+		$this->assertSame( ' ', $cdata->get_modifiable_text(), 'Expected a single space in the CDATA token.' );
 
-		$this->assert_same_remaining_tokens( $text, $cdata );
+		$this->assert_same_tokens_and_comment_placement( $text, $cdata, $comment_path );
 	}
 
 	/**
@@ -1277,36 +1278,53 @@ class Tests_HtmlApi_WpHtmlProcessor extends WP_UnitTestCase {
 	 *
 	 * @ticket 65967
 	 *
-	 * @dataProvider data_integration_points_after_body
+	 * @dataProvider data_comment_placement_after_body
 	 *
-	 * @param string $closers End tags that select the insertion mode while the SVG element is open.
+	 * @param string $closers      End tags that select the insertion mode while SVG is open.
+	 * @param array  $comment_path Expected breadcrumbs for the trailing comment.
 	 */
-	public function test_empty_cdata_section_at_integration_point_after_body_keeps_insertion_mode( string $closers ) {
+	public function test_empty_cdata_section_at_integration_point_after_body_keeps_insertion_mode( string $closers, array $comment_path ) {
 		$cdata   = WP_HTML_Processor::create_full_parser( "<svg><g>{$closers}<title><![CDATA[]]></title></g></svg><!--c-->" );
 		$control = WP_HTML_Processor::create_full_parser( "<svg><g>{$closers}<title></title></g></svg><!--c-->" );
 
-		$this->assert_same_remaining_tokens( $control, $cdata );
+		$this->assert_same_tokens_and_comment_placement( $control, $cdata, $comment_path );
 	}
 
 	/**
-	 * The insertion mode determines where the parser places the trailing comment.
+	 * Compares the remaining tokens and errors and checks where the parser inserts the trailing comment.
 	 *
-	 * @param WP_HTML_Processor $control Document without CDATA.
-	 * @param WP_HTML_Processor $cdata   Document with CDATA.
+	 * @param WP_HTML_Processor $control      Document without CDATA.
+	 * @param WP_HTML_Processor $cdata        Document with CDATA.
+	 * @param array             $comment_path Expected breadcrumbs for the trailing comment.
 	 */
-	private function assert_same_remaining_tokens( WP_HTML_Processor $control, WP_HTML_Processor $cdata ) {
+	private function assert_same_tokens_and_comment_placement( WP_HTML_Processor $control, WP_HTML_Processor $cdata, array $comment_path ) {
+		$closed_svg  = false;
+		$saw_comment = false;
 		while ( $control->next_token() ) {
 			$this->assertTrue( $cdata->next_token(), 'Expected another token in the document with CDATA.' );
-			$this->assertSame( $control->get_token_name(), $cdata->get_token_name() );
-			$this->assertSame( $control->get_breadcrumbs(), $cdata->get_breadcrumbs() );
+			$this->assertSame( $control->get_token_name(), $cdata->get_token_name(), 'CDATA changed the token order.' );
+			$this->assertSame( $control->is_tag_closer(), $cdata->is_tag_closer(), 'The parsers disagree on a closing tag.' );
+			$this->assertSame( $control->get_breadcrumbs(), $cdata->get_breadcrumbs(), 'CDATA changed the token placement.' );
+
+			if ( 'SVG' === $control->get_tag() && $control->is_tag_closer() ) {
+				$closed_svg = true;
+			} elseif ( '#comment' === $control->get_token_name() ) {
+				$saw_comment = true;
+				$this->assertSame( $comment_path, $control->get_breadcrumbs(), 'The trailing comment is in the wrong place.' );
+			}
+		}
+
+		$this->assertTrue( $closed_svg, 'The parser stopped before the SVG closer.' );
+		if ( ! $saw_comment ) {
+			$this->assertNotNull( $control->get_last_error(), 'The parser skipped the trailing comment without reporting an error.' );
 		}
 
 		$this->assertFalse( $cdata->next_token(), 'Found an extra token in the document with CDATA.' );
-		$this->assertSame( $control->get_last_error(), $cdata->get_last_error() );
+		$this->assertSame( $control->get_last_error(), $cdata->get_last_error(), 'CDATA changed the parser error.' );
 
 		$expected = $control->get_unsupported_exception();
 		$actual   = $cdata->get_unsupported_exception();
-		$this->assertSame( $expected ? $expected->getMessage() : null, $actual ? $actual->getMessage() : null );
+		$this->assertSame( $expected ? $expected->getMessage() : null, $actual ? $actual->getMessage() : null, 'The parsers stopped for different reasons.' );
 	}
 
 	/**
@@ -1314,10 +1332,10 @@ class Tests_HtmlApi_WpHtmlProcessor extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public static function data_integration_points_after_body() {
+	public static function data_comment_placement_after_body() {
 		return array(
-			'After body'       => array( '</body>' ),
-			'After after body' => array( '</body></html>' ),
+			'After body'       => array( '</body>', array( 'HTML', '#comment' ) ),
+			'After after body' => array( '</body></html>', array( '#comment' ) ),
 		);
 	}
 
@@ -1326,7 +1344,8 @@ class Tests_HtmlApi_WpHtmlProcessor extends WP_UnitTestCase {
 	 *
 	 * In "after body" and "after after body", a NULL character switches the
 	 * insertion mode to "in body" before the parser ignores the character.
-	 * The parser should then insert the trailing comment into BODY.
+	 * Plain text splits whitespace and NULL bytes into separate runs. A CDATA
+	 * section groups them in one token. Both must place the comment in BODY.
 	 *
 	 * @ticket 65967
 	 *
