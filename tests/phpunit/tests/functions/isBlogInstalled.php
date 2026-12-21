@@ -28,7 +28,7 @@ class Tests_Functions_IsBlogInstalled extends WP_UnitTestCase {
 		 * `is_blog_installed()` should still return true as it then looks at the value in the options table.
 		 */
 		wp_cache_set( 'is_blog_installed', false );
-		$this->assertTrue( is_blog_installed(), 'Did not respect the cached value of false' );
+		$this->assertTrue( is_blog_installed(), 'A cached false should fall through to checking the installation state' );
 
 		// Check the database fallback when siteurl is absent from alloptions.
 		$options = wp_cache_get( 'alloptions', 'options' );
@@ -39,30 +39,29 @@ class Tests_Functions_IsBlogInstalled extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests whether if is_blog_installed is set false in the cache.
+	 * Tests that an existing table triggers an exception when the options lookup fails.
 	 *
 	 * @ticket 54754
 	 */
-	public function test_is_blog_installed_should_return_false_when_a_table_does_not_exist() {
-		//set cache
+	public function test_is_blog_installed_should_throw_when_a_table_exists_but_options_are_missing() {
+		// Set cache.
 		wp_cache_set( 'is_blog_installed', false );
-		// set siteurl to empty
+		// Set siteurl to empty.
 		$options            = wp_cache_get( 'alloptions', 'options' );
 		$options['siteurl'] = '';
 		wp_cache_set( 'alloptions', $options, 'options' );
 
 		/**
 		 * Now we have a broken blog set the cache to true
-		 * And check the function  shortcut works.
+		 * And check the function shortcut works.
 		 */
 		wp_cache_set( 'is_blog_installed', true );
 		$this->assertTrue( is_blog_installed(), 'Did not respect the cached value of true' );
 		wp_cache_set( 'is_blog_installed', '' );
 
-		// the table checking throws an expected exception if a table is not found
+		// An existing table triggers an exception after the options lookup fails.
 		$this->expectException( 'WPDieException' );
-		// and we get a false result
-		$this->assertFalse( is_blog_installed(), 'Did not find a blog return false' );
+		is_blog_installed();
 	}
 
 }
