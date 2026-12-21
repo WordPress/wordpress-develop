@@ -2742,7 +2742,7 @@ function render_block( $parsed_block ) {
  * }
  *
  * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
- * @phpstan-return array<Parsed_Block>
+ * @phpstan-return list<Parsed_Block>
  */
 function parse_blocks( $content ) {
 	/**

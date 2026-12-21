@@ -41,6 +41,7 @@ class WP_Block_Parser {
 	 *
 	 * @since 5.0.0
 	 * @var array[]
+	 * @phpstan-var list<Parsed_Block>
 	 */
 	public $output;
 
@@ -91,7 +92,7 @@ class WP_Block_Parser {
 	 *     }
 	 * }
 	 *
-	 * @phpstan-return array<Parsed_Block>
+	 * @phpstan-return list<Parsed_Block>
 	 */
 	public function parse( $document ) {
 		if ( is_object( $document ) && method_exists( $document, '__toString' ) ) {
