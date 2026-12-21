@@ -736,7 +736,11 @@ function get_comment_type_labels( $comment_type_object ): stdClass {
 	 */
 	$labels = apply_filters( "comment_type_labels_{$comment_type}", $labels );
 
-	// Ensure that the filtered labels contain all required default values.
+	/**
+	 * Ensure that the filtered labels contain all required default values.
+	 *
+	 * @var object{name: string, singular_name: string, menu_name: string}&stdClass $labels
+	 */
 	$labels = (object) array_merge( (array) $default_labels, array_filter( (array) $labels, 'is_string' ) );
 
 	return $labels;
