@@ -5325,8 +5325,8 @@ function wp_parse_slug_list( $input_list ): array {
  *
  * @since 3.1.0
  *
- * @param mixed[]  $input_array The original array.
- * @param string[] $keys        The list of keys.
+ * @param array<int|string, mixed> $input_array The original array.
+ * @param string[]                 $keys        The list of keys.
  * @return array<string, mixed> The array slice.
  *
  * @phpstan-template TKey of string
