@@ -150,7 +150,8 @@ jQuery( function($) {
 			$( 'p.search-box' ).hide();
 		} else {
 			$( '#the-list' ).find( 'tr.no-items' ).remove();
-			$( '.tablenav > *' ).show();
+			// Removing the class lets the stylesheet show bulk actions in its own layout.
+			$( '.tablenav > *' ).removeClass( 'hidden' ).show();
 			$( 'p.search-box' ).show();
 		}
 	}
