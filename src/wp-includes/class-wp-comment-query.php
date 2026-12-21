@@ -250,6 +250,11 @@ class WP_Comment_Query {
 	 *                                                      Default empty.
 	 *     @type string          $search                    Search term(s) to retrieve matching comments for.
 	 *                                                      Default empty.
+	 *     @type string[]        $search_columns            Array of column names to be searched. Accepts
+	 *                                                      'comment_author', 'comment_author_email',
+	 *                                                      'comment_author_url', 'comment_author_IP',
+	 *                                                      'comment_content'. Names not in this list are
+	 *                                                      ignored. Default empty, meaning all of the above.
 	 *     @type string|array    $status                    Comment statuses to limit results by. Accepts an array
 	 *                                                      or space/comma-separated list of 'hold' (`comment_status=0`),
 	 *                                                      'approve' (`comment_status=1`), 'all', or a custom
@@ -317,6 +322,7 @@ class WP_Comment_Query {
 			'type__not_in'              => '',
 			'user_id'                   => '',
 			'search'                    => '',
+			'search_columns'            => array(),
 			'count'                     => false,
 			'meta_key'                  => '',
 			'meta_value'                => '',
@@ -337,6 +343,7 @@ class WP_Comment_Query {
 	 * Parse arguments passed to the comment query with default query parameters.
 	 *
 	 * @since 4.2.0 Extracted from WP_Comment_Query::query().
+	 * @since 7.3.0 Added the `search_columns` argument.
 	 *
 	 * @param string|array $query WP_Comment_Query arguments. See WP_Comment_Query::__construct() for accepted arguments.
 	 */
@@ -848,9 +855,26 @@ class WP_Comment_Query {
 
 		// Falsey search strings are ignored.
 		if ( isset( $this->query_vars['search'] ) && strlen( $this->query_vars['search'] ) ) {
+			$default_search_columns = array( 'comment_author', 'comment_author_email', 'comment_author_url', 'comment_author_IP', 'comment_content' );
+			$search_columns         = $this->query_vars['search_columns'];
+
+			if ( empty( $search_columns ) ) {
+				$search_columns = $default_search_columns;
+			} else {
+				/*
+				 * Keep only known column names: they are interpolated into
+				 * the SQL query below, so anything else must be dropped.
+				 */
+				$search_columns = array_values( array_intersect( (array) $search_columns, $default_search_columns ) );
+
+				if ( empty( $search_columns ) ) {
+					$search_columns = $default_search_columns;
+				}
+			}
+
 			$search_sql = $this->get_search_sql(
 				$this->query_vars['search'],
-				array( 'comment_author', 'comment_author_email', 'comment_author_url', 'comment_author_IP', 'comment_content' )
+				$search_columns
 			);
 
 			// Strip leading 'AND'.
