@@ -446,8 +446,8 @@ function wp_get_comments_list_table_type( $comment_type ) {
  * Retrieves the IDs of the comments that Empty Trash or Empty Spam deletes.
  *
  * Matches the comments the Comments list table shows for the same status, type,
- * post and search, so default-excluded types are only deleted when they are the
- * listed type.
+ * post, search, author and post type, so default-excluded types are only deleted
+ * when they are the listed type.
  * Scheduled trash cleanup in wp_scheduled_delete() does not use this.
  *
  * @since 7.3.0
@@ -459,9 +459,11 @@ function wp_get_comments_list_table_type( $comment_type ) {
  * @param mixed $comment_type   Optional. Requested comment type. Default empty.
  * @param mixed $post_id        Optional. Listed post ID. Default 0 (all posts).
  * @param mixed $search         Optional. Listed search term. Default empty.
+ * @param mixed $user_id        Optional. Listed author's user ID. Default empty (all authors).
+ * @param mixed $post_type      Optional. Listed post type. Default empty (all post types).
  * @return int[] Comment IDs.
  */
-function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_type = '', $post_id = 0, $search = '' ) {
+function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_type = '', $post_id = 0, $search = '', $user_id = '', $post_type = '' ) {
 	if (
 		! in_array( $comment_status, array( 'trash', 'spam' ), true )
 		|| ! is_string( $delete_time )
@@ -481,6 +483,9 @@ function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_ty
 			'status'                    => $comment_status,
 			'post_id'                   => absint( $post_id ),
 			'search'                    => is_string( $search ) ? $search : '',
+			// An empty string, not 0, so logged-out comments are not the only match.
+			'user_id'                   => is_scalar( $user_id ) && '' !== $user_id ? absint( $user_id ) : '',
+			'post_type'                 => is_string( $post_type ) ? sanitize_key( $post_type ) : '',
 			'type'                      => $comment_type,
 			'type__not_in'              => 'all' === $comment_type ? wp_get_default_excluded_comment_types() : array(),
 			'date_query'                => array(

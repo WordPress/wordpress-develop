@@ -125,6 +125,55 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 	}
 
 	/**
+	 * With an author filter, comments by other users are kept.
+	 *
+	 * @ticket 67133
+	 */
+	public function test_empties_only_comments_by_the_listed_user(): void {
+		$user_id = self::factory()->user->create();
+		$listed  = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $this->post_id,
+				'comment_approved' => 'trash',
+				'comment_date_gmt' => '2020-01-01 00:00:00',
+				'user_id'          => $user_id,
+			)
+		);
+		$this->make_comment( 'trash' );
+
+		$this->assertSame( array( $listed ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', '', 0, '', (string) $user_id ) );
+	}
+
+	/**
+	 * Without an author filter, logged-out comments are emptied too.
+	 *
+	 * @ticket 67133
+	 */
+	public function test_empties_logged_out_comments_without_user_filter(): void {
+		$comment_id = $this->make_comment( 'trash' );
+
+		$this->assertSame( array( $comment_id ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', '', 0, '', '' ) );
+	}
+
+	/**
+	 * With a post type filter, comments on other post types are kept.
+	 *
+	 * @ticket 67133
+	 */
+	public function test_empties_only_comments_on_the_listed_post_type(): void {
+		$listed = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::factory()->post->create( array( 'post_type' => 'page' ) ),
+				'comment_approved' => 'trash',
+				'comment_date_gmt' => '2020-01-01 00:00:00',
+			)
+		);
+		$this->make_comment( 'trash' );
+
+		$this->assertSame( array( $listed ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', '', 0, '', '', 'page' ) );
+	}
+
+	/**
 	 * @ticket 67133
 	 */
 	public function test_skips_comments_newer_than_page(): void {

@@ -30,7 +30,9 @@ if ( $doaction ) {
 			wp_unslash( $_REQUEST['pagegen_timestamp'] ),
 			wp_unslash( $_REQUEST['listed_comment_type'] ?? $_REQUEST['comment_type'] ?? '' ),
 			$_REQUEST['p'] ?? 0,
-			$_REQUEST['s'] ?? '' // Slashed, as the list table queries it.
+			$_REQUEST['s'] ?? '', // Slashed, as the list table queries it.
+			$_REQUEST['user_id'] ?? '',
+			$_REQUEST['post_type'] ?? ''
 		);
 		$doaction    = 'delete';
 	} elseif ( isset( $_REQUEST['delete_comments'] ) ) {
@@ -429,6 +431,12 @@ if ( isset( $_REQUEST['approved'] )
 
 <?php if ( $post_id ) : ?>
 <input type="hidden" name="p" value="<?php echo esc_attr( (int) $post_id ); ?>" />
+<?php endif; ?>
+<?php if ( ! empty( $_REQUEST['user_id'] ) && is_scalar( $_REQUEST['user_id'] ) ) : ?>
+<input type="hidden" name="user_id" value="<?php echo esc_attr( absint( $_REQUEST['user_id'] ) ); ?>" />
+<?php endif; ?>
+<?php if ( ! empty( $_REQUEST['post_type'] ) && is_string( $_REQUEST['post_type'] ) ) : ?>
+<input type="hidden" name="post_type" value="<?php echo esc_attr( sanitize_key( $_REQUEST['post_type'] ) ); ?>" />
 <?php endif; ?>
 <input type="hidden" name="comment_status" value="<?php echo esc_attr( $comment_status ); ?>" />
 <input type="hidden" name="pagegen_timestamp" value="<?php echo esc_attr( current_time( 'mysql', true ) ); ?>" />
