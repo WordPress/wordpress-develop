@@ -1377,7 +1377,7 @@ class Tests_Admin_IncludesPost extends WP_UnitTestCase {
 	/**
 	 * An autosave that no longer differs from the post is deleted.
 	 *
-	 * @ticket 65819
+	 * @ticket 67143
 	 *
 	 * @covers ::wp_create_post_autosave
 	 */
@@ -1404,7 +1404,7 @@ class Tests_Admin_IncludesPost extends WP_UnitTestCase {
 	/**
 	 * An existing autosave is updated when the new autosave differs from the post.
 	 *
-	 * @ticket 65819
+	 * @ticket 67143
 	 *
 	 * @covers ::wp_create_post_autosave
 	 */
