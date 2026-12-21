@@ -16,16 +16,19 @@ class Media_WpMaybeGenerateAttachmentMetadata_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Creates an image attachment and removes its generated metadata.
+	 * Uploads an image and creates its attachment without generating metadata.
 	 *
 	 * @return int Attachment ID.
 	 */
 	private function create_attachment_without_metadata() {
-		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$upload = wp_upload_bits( 'canola.jpg', null, file_get_contents( DIR_TESTDATA . '/images/canola.jpg' ) );
 
-		delete_post_meta( $attachment_id, '_wp_attachment_metadata' );
-
-		return $attachment_id;
+		return self::factory()->attachment->create_object(
+			array(
+				'file'           => $upload['file'],
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
 	}
 
 	/**
@@ -89,7 +92,7 @@ class Media_WpMaybeGenerateAttachmentMetadata_Test extends WP_UnitTestCase {
 	 * @ticket 66960
 	 */
 	public function test_should_not_regenerate_existing_metadata() {
-		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$attachment_id = $this->create_attachment_without_metadata();
 		$metadata      = array(
 			'width'  => 1,
 			'height' => 1,
