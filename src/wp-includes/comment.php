@@ -3277,6 +3277,7 @@ function wp_update_comment_count( $post_id, $do_deferred = false ) {
  * @since 7.3.0
  *
  * @return string[] Comment types excluded by default.
+ * @phpstan-return list<non-empty-string>
  */
 function wp_get_default_excluded_comment_types(): array {
 	/**
