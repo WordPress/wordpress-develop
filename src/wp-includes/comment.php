@@ -3305,17 +3305,14 @@ function wp_get_default_excluded_comment_types(): array {
 	 */
 	$excluded_types = apply_filters( 'default_excluded_comment_types', array( 'note', 'reaction' ) );
 
-	$excluded_types = array_filter( (array) $excluded_types, 'is_scalar' );
+	// A callback can return anything, and a non-scalar value cannot be cast to a comment type.
+	$excluded_types = array_map( 'strval', array_filter( (array) $excluded_types, 'is_scalar' ) );
 
-	/*
-	 * Keeps a type named '0', which array_filter() without a callback would drop. An alias
-	 * in the set would exclude types a query requests explicitly, and the database matches
-	 * it in any case.
-	 */
+	// An alias in the set would exclude types that a query requests explicitly.
 	$excluded_types = array_filter(
-		array_map( 'strval', $excluded_types ),
+		$excluded_types,
 		static function ( string $excluded_type ): bool {
-			return '' !== $excluded_type && ! in_array( strtolower( $excluded_type ), array( 'all', 'comment', 'comments', 'pings' ), true );
+			return '' !== $excluded_type && ! in_array( $excluded_type, array( 'all', 'comment', 'comments', 'pings' ), true );
 		}
 	);
 

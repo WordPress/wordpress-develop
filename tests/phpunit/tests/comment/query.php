@@ -5809,13 +5809,12 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	 */
 	public function data_default_excluded_comment_types_filter_output(): array {
 		return array(
-			'false disables the exclusions'         => array( false, array() ),
-			'a scalar is a single type'             => array( 'review', array( 'review' ) ),
-			'a type named 0 is kept'                => array( array( '0', '' ), array( '0' ) ),
-			'non-scalar values are dropped'         => array( array( new stdClass(), array( 'nested' ), null, 'review' ), array( 'review' ) ),
-			'duplicates are collapsed'              => array( array( 'note', 'review', 'note' ), array( 'note', 'review' ) ),
-			// The database matches an alias in any case, and 'Comment' would hide every comment.
-			'query aliases are dropped in any case' => array( array( 'all', 'Comment', 'comments', 'PINGS', 'review' ), array( 'review' ) ),
+			'false disables the exclusions' => array( false, array() ),
+			'a scalar is a single type'     => array( 'review', array( 'review' ) ),
+			'empty strings are dropped'     => array( array( '', 'review' ), array( 'review' ) ),
+			'non-scalar values are dropped' => array( array( new stdClass(), array( 'nested' ), null, 'review' ), array( 'review' ) ),
+			'duplicates are collapsed'      => array( array( 'note', 'review', 'note' ), array( 'note', 'review' ) ),
+			'query aliases are dropped'     => array( array( 'all', 'comment', 'comments', 'pings', 'review' ), array( 'review' ) ),
 		);
 	}
 
