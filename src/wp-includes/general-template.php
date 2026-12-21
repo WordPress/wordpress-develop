@@ -2447,17 +2447,26 @@ function wp_get_archives( $args = '' ) {
 			wp_cache_set_salted( $key, $results, 'post-queries', $last_changed );
 		}
 		$arc_w_last = '';
+		$arc_year   = '';
 		if ( $results ) {
 			$after         = $parsed_args['after'];
 			$start_of_week = get_option( 'start_of_week' );
 			$date_format   = get_option( 'date_format' );
 			foreach ( (array) $results as $result ) {
-				if ( $result->week !== $arc_w_last ) {
-					$arc_year       = $result->yr;
-					$arc_w_last     = $result->week;
-					$arc_week       = get_weekstartend( $result->yyyymmdd, $start_of_week );
-					$arc_week_start = date_i18n( $date_format, $arc_week['start'] );
-					$arc_week_end   = date_i18n( $date_format, $arc_week['end'] );
+				if ( $result->week !== $arc_w_last || $result->yr !== $arc_year ) {
+					$arc_year   = $result->yr;
+					$arc_w_last = $result->week;
+					$arc_week   = get_weekstartend( $result->yyyymmdd, $start_of_week );
+
+					/*
+					 * Weekly archives are queried by year and week, so a week that spans
+					 * the new year is split into two archives. Limit the label to the
+					 * days of the week that fall within the archive's year.
+					 */
+					$arc_year_start = gmmktime( 0, 0, 0, 1, 1, (int) $arc_year );
+					$arc_year_end   = gmmktime( 23, 59, 59, 12, 31, (int) $arc_year );
+					$arc_week_start = date_i18n( $date_format, max( $arc_week['start'], $arc_year_start ) );
+					$arc_week_end   = date_i18n( $date_format, min( $arc_week['end'], $arc_year_end ) );
 					$url            = add_query_arg(
 						array(
 							'm' => $arc_year,
