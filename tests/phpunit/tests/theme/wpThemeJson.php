@@ -7829,6 +7829,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	 * Tests generating the spacing presets array based on the spacing scale provided.
 	 *
 	 * @ticket 56467
+	 * @ticket 67136
 	 *
 	 * @dataProvider data_set_spacing_sizes_when_invalid
 	 *
@@ -7855,6 +7856,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	 * Data provider for spacing scale tests.
 	 *
 	 * @ticket 56467
+	 * @ticket 67136
 	 *
 	 * @return array
 	 */
