@@ -2743,7 +2743,7 @@ function wp_new_comment_notify_postauthor( $comment_id ) {
  * @param mixed      $request  The REST request, used to recognize system notes.
  * @param bool       $creating Whether this is a create (true) or update (false).
  */
-function wp_new_comment_via_rest_notify_postauthor( $comment, $request = null, $creating = true ) {
+function wp_new_comment_via_rest_notify_postauthor( $comment, $request = null, $creating = true ): void {
 	if ( ! $comment instanceof WP_Comment || 'note' !== $comment->comment_type ) {
 		return;
 	}
@@ -2954,7 +2954,7 @@ function wp_send_note_notification( WP_User $user, WP_Comment $comment, ?WP_Post
 	$body = apply_filters( 'wp_note_notification_text', $body, $user, $comment );
 
 	// Declared explicitly so a filtered default cannot turn the message into HTML.
-	$headers = 'Content-Type: text/plain; charset="' . get_option( 'blog_charset' ) . '"';
+	$headers = 'Content-Type: text/plain; charset="' . get_bloginfo( 'charset' ) . '"';
 
 	$sent = wp_mail( $user->user_email, $subject, $body, $headers );
 
@@ -3060,7 +3060,12 @@ function wp_get_note_followers( int $root_id ): array {
 	}
 
 	$followers = array_filter(
-		array_map( 'intval', $followers ),
+		array_map(
+			static function ( $user_id ): int {
+				return is_numeric( $user_id ) ? (int) $user_id : 0;
+			},
+			$followers
+		),
 		static function ( $user_id ) {
 			return $user_id > 0;
 		}
@@ -3108,6 +3113,10 @@ function wp_add_note_followers( int $root_id, array $user_ids ): array {
  * @phpstan-return list<positive-int>
  */
 function wp_remove_note_followers( int $root_id, array $user_ids ): array {
+	if ( $root_id <= 0 ) {
+		return array();
+	}
+
 	foreach ( $user_ids as $user_id ) {
 		$user_id = (int) $user_id;
 		if ( $user_id > 0 ) {
@@ -3167,9 +3176,9 @@ function wp_get_note_unfollow_url( int $root_id, int $user_id ): string {
  * @since 7.2.0
  */
 function wp_handle_note_unfollow(): void {
-	$root_id = isset( $_GET['comment'] ) ? (int) $_GET['comment'] : 0;
-	$user_id = isset( $_GET['uid'] ) ? (int) $_GET['uid'] : 0;
-	$token   = isset( $_GET['token'] ) ? (string) wp_unslash( $_GET['token'] ) : '';
+	$root_id = isset( $_GET['comment'] ) ? absint( $_GET['comment'] ) : 0;
+	$user_id = isset( $_GET['uid'] ) ? absint( $_GET['uid'] ) : 0;
+	$token   = isset( $_GET['token'] ) && is_string( $_GET['token'] ) ? wp_unslash( $_GET['token'] ) : '';
 
 	if (
 		$root_id <= 0 ||
@@ -3276,7 +3285,7 @@ function wp_route_post_author_mention_notification( ?WP_Comment $comment, $reque
 	add_filter(
 		'notify_post_author',
 		static function ( $maybe_notify, $comment_id ) use ( $target_id ) {
-			return (int) $comment_id === $target_id ? false : $maybe_notify;
+			return absint( $comment_id ) === $target_id ? false : $maybe_notify;
 		},
 		10,
 		2
@@ -3550,7 +3559,7 @@ function wp_send_note_follower_notification( WP_User $user, WP_Comment $comment,
 	$body = apply_filters( 'wp_note_follower_notification_text', $body, $user, $comment );
 
 	// Declared explicitly so a filtered default cannot turn the message into HTML.
-	$headers = 'Content-Type: text/plain; charset="' . get_option( 'blog_charset' ) . '"';
+	$headers = 'Content-Type: text/plain; charset="' . get_bloginfo( 'charset' ) . '"';
 
 	$sent = wp_mail( $user->user_email, $subject, $body, $headers );
 
@@ -3761,7 +3770,7 @@ function wp_send_note_event_notification( WP_User $user, WP_Comment $comment, ?W
 	$body = apply_filters( 'wp_note_event_notification_text', $body, $user, $comment, $event );
 
 	// Declared explicitly so a filtered default cannot turn the message into HTML.
-	$headers = 'Content-Type: text/plain; charset="' . get_option( 'blog_charset' ) . '"';
+	$headers = 'Content-Type: text/plain; charset="' . get_bloginfo( 'charset' ) . '"';
 
 	$sent = wp_mail( $user->user_email, $subject, $body, $headers );
 
