@@ -1107,19 +1107,11 @@ class WP_HTML_Processor extends WP_HTML_Tag_Processor {
 			)
 		);
 
-		/*
-		 * A CDATA section is a run of character tokens, one per byte of its
-		 * data, so an empty section emits no character token at all. Where
-		 * it is processed in the current insertion mode there is nothing to
-		 * process: no token to ignore, no active formatting elements to
-		 * reconstruct, and nothing to switch the "after body" and "after
-		 * after body" insertion modes back to "in body". In foreign content
-		 * the empty section is still inserted as a node.
-		 */
+		// Only an empty CDATA section emits no character tokens. Even a NULL byte can change the insertion mode.
 		if (
 			$parse_in_current_insertion_mode &&
 			'#cdata-section' === $token_name &&
-			'' === $this->get_modifiable_text()
+			strlen( '<![CDATA[]]>' ) === $this->bookmarks[ $this->state->current_token->bookmark_name ]->length
 		) {
 			return $this->step();
 		}

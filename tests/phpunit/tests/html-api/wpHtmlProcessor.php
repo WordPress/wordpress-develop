@@ -1302,7 +1302,7 @@ class Tests_HtmlApi_WpHtmlProcessor extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Ensures that a CDATA section of whitespace and NULL bytes at an integration point switches the insertion mode after the body.
+	 * Ensures that a NULL byte in CDATA at an integration point switches the insertion mode after the body.
 	 *
 	 * In the "after body" and "after after body" insertion modes only
 	 * whitespace character tokens keep the insertion mode; a NULL character
@@ -1327,13 +1327,16 @@ class Tests_HtmlApi_WpHtmlProcessor extends WP_UnitTestCase {
 		$text  = WP_HTML_Processor::create_full_parser( "<svg><g>{$closers}<title>{$content}</title></g></svg><!--c-->" );
 
 		$this->assertTrue( $cdata->next_tag( 'TITLE' ), 'Failed to find the TITLE element under test.' );
-		$this->assertTrue( $cdata->next_token(), 'Failed to find the expected CDATA section.' );
-		$this->assertSame( '#cdata-section', $cdata->get_token_name(), 'Found the wrong token after the TITLE element.' );
-		$this->assertSame(
-			str_replace( array( "\0", "\r" ), array( '', "\n" ), $content ),
-			$cdata->get_modifiable_text(),
-			'Should have removed the NULL bytes from the CDATA section and normalized its newlines.'
-		);
+		$this->assertTrue( $cdata->next_token(), 'Failed to find the token after the TITLE start tag.' );
+
+		$expected_text = str_replace( array( "\0", "\r" ), array( '', "\n" ), $content );
+		if ( '' === $expected_text ) {
+			$this->assertSame( 'TITLE', $cdata->get_tag(), 'Should have ignored a CDATA section containing only NULL bytes.' );
+			$this->assertTrue( $cdata->is_tag_closer(), 'Expected to stop on the TITLE element closer.' );
+		} else {
+			$this->assertSame( '#cdata-section', $cdata->get_token_name(), 'Found the wrong token after the TITLE element.' );
+			$this->assertSame( $expected_text, $cdata->get_modifiable_text(), 'Should have removed the NULL bytes from the CDATA section and normalized its newlines.' );
+		}
 
 		$comment_breadcrumbs = null;
 		while ( $cdata->next_token() ) {
@@ -1367,6 +1370,7 @@ class Tests_HtmlApi_WpHtmlProcessor extends WP_UnitTestCase {
 			'After after body' => '</body></html>',
 		) as $mode => $closers ) {
 			foreach ( array(
+				'NULL only'       => "\0",
 				'leading NULL'    => "\0 ",
 				'trailing NULL'   => " \0",
 				'surrounded NULL' => " \0 ",
