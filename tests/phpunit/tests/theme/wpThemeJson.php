@@ -7909,6 +7909,16 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 				),
 				'expected_output' => array(),
 			),
+			'zero multiplier'         => array(
+				'spacing_scale'   => array(
+					'operator'   => '*',
+					'increment'  => 0,
+					'steps'      => 7,
+					'mediumStep' => 1.5,
+					'unit'       => 'rem',
+				),
+				'expected_output' => array(),
+			),
 		);
 	}
 
