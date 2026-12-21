@@ -60,7 +60,17 @@ class Tests_Functions_IsBlogInstalled extends WP_UnitTestCase {
 		wp_cache_set( 'is_blog_installed', '' );
 
 		// An existing table triggers an exception after the options lookup fails.
+		global $wpdb;
+
+		$original_suppress_errors = $wpdb->suppress_errors;
+		$original_error           = $wpdb->error;
+
 		$this->expectException( 'WPDieException' );
-		is_blog_installed();
+		try {
+			is_blog_installed();
+		} finally {
+			$wpdb->suppress_errors( $original_suppress_errors );
+			$wpdb->error = $original_error;
+		}
 	}
 }
