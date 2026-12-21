@@ -261,9 +261,11 @@ function get_approved_comments( $post_id, $args = array() ) {
  *                                       correspond to a WP_Comment object, an associative array, or a numeric array,
  *                                       respectively. Default OBJECT.
  * @return WP_Comment|array|null Depends on $output value.
+ *
+ * @phpstan-import-type Data_Array from WP_Comment as Comment_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Comment_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-list<mixed>|null : WP_Comment|null
  *     )
  * )
@@ -424,7 +426,7 @@ function get_lastcommentmodified( $timezone = 'server' ) {
 		return $comment_modified_date;
 	}
 
-	$type_not_in = wp_get_excluded_comment_types_clause();
+	$type_not_in = wp_get_excluded_comment_types_where_clause();
 
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $type_not_in is prepared.
 	switch ( $timezone ) {
@@ -1156,7 +1158,6 @@ function get_comment_pages_count( $comments = null, $per_page = null, $threaded 
  * Calculates what page number a comment will appear on for comment paging.
  *
  * @since 2.7.0
- * @since 7.3.0 Comment types excluded by default are no longer counted when 'type' is 'all'.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -1166,8 +1167,7 @@ function get_comment_pages_count( $comments = null, $per_page = null, $threaded 
  *
  *     @type string     $type      Limit paginated comments to those matching a given type.
  *                                 Accepts 'comment', 'trackback', 'pingback', 'pings'
- *                                 (trackbacks and pingbacks), or 'all'. 'all' leaves out the
- *                                 comment types excluded by default. Default 'all'.
+ *                                 (trackbacks and pingbacks), or 'all'. Default 'all'.
  *     @type int        $per_page  Per-page count to use when calculating pagination.
  *                                 Defaults to the value of the 'comments_per_page' option.
  *     @type int|string $max_depth If greater than 1, comment page will be determined
@@ -1245,11 +1245,6 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 			),
 		);
 
-		// 'all' disables the default exclusions, but comments_template() never renders those types.
-		if ( in_array( 'all', (array) $args['type'], true ) ) {
-			$comment_args['type__not_in'] = wp_get_default_excluded_comment_types();
-		}
-
 		if ( is_user_logged_in() ) {
 			$comment_args['include_unapproved'] = array( get_current_user_id() );
 		} else {
@@ -1264,27 +1259,24 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 * Filters the arguments used to query comments in get_page_of_comment().
 		 *
 		 * @since 5.5.0
-		 * @since 7.3.0 Added the `$type__not_in` argument.
 		 *
 		 * @see WP_Comment_Query::__construct()
 		 *
 		 * @param array $comment_args {
 		 *     Array of WP_Comment_Query arguments.
 		 *
-		 *     @type string   $type               Limit paginated comments to those matching a given type.
-		 *                                        Accepts 'comment', 'trackback', 'pingback', 'pings'
-		 *                                        (trackbacks and pingbacks), or 'all'. Default 'all'.
-		 *     @type string[] $type__not_in       Comment types excluded by default. Only set when
-		 *                                        `$type` is 'all'.
-		 *     @type int      $post_id            ID of the post.
-		 *     @type string   $fields             Comment fields to return.
-		 *     @type bool     $count              Whether to return a comment count (true) or array
-		 *                                        of comment objects (false).
-		 *     @type string   $status             Comment status.
-		 *     @type int      $parent             Parent ID of comment to retrieve children of.
-		 *     @type array    $date_query         Date query clauses to limit comments by. See WP_Date_Query.
-		 *     @type array    $include_unapproved Array of IDs or email addresses whose unapproved comments
-		 *                                        will be included in paginated comments.
+		 *     @type string $type               Limit paginated comments to those matching a given type.
+		 *                                      Accepts 'comment', 'trackback', 'pingback', 'pings'
+		 *                                      (trackbacks and pingbacks), or 'all'. Default 'all'.
+		 *     @type int    $post_id            ID of the post.
+		 *     @type string $fields             Comment fields to return.
+		 *     @type bool   $count              Whether to return a comment count (true) or array
+		 *                                      of comment objects (false).
+		 *     @type string $status             Comment status.
+		 *     @type int    $parent             Parent ID of comment to retrieve children of.
+		 *     @type array  $date_query         Date query clauses to limit comments by. See WP_Date_Query.
+		 *     @type array  $include_unapproved Array of IDs or email addresses whose unapproved comments
+		 *                                      will be included in paginated comments.
 		 * }
 		 */
 		$comment_args = apply_filters( 'get_page_of_comment_query_args', $comment_args );
@@ -3072,7 +3064,7 @@ function wp_update_comment( $commentarr, $wp_error = false ) {
 
 	$filter_comment = false;
 	if ( ! has_filter( 'pre_comment_content', 'wp_filter_kses' ) ) {
-		$filter_comment = ! user_can( $comment['user_id'] ?? 0, 'unfiltered_html' );
+		$filter_comment = ! user_can( (int) $comment['user_id'], 'unfiltered_html' );
 	}
 
 	if ( $filter_comment ) {
@@ -3285,6 +3277,7 @@ function wp_update_comment_count( $post_id, $do_deferred = false ) {
  * @since 7.3.0
  *
  * @return string[] Comment types excluded by default.
+ * @phpstan-return list<non-empty-string>
  */
 function wp_get_default_excluded_comment_types(): array {
 	/**
@@ -3303,7 +3296,8 @@ function wp_get_default_excluded_comment_types(): array {
 	 * wp_update_comment_counts().
 	 *
 	 * This is a default-visibility setting, not access control: excluded types can still
-	 * be queried explicitly.
+	 * be queried explicitly, and a single comment of an excluded type is still readable
+	 * wherever its post's comments are, such as `GET /wp/v2/comments/<id>`.
 	 *
 	 * @since 7.3.0
 	 *
@@ -3311,17 +3305,14 @@ function wp_get_default_excluded_comment_types(): array {
 	 */
 	$excluded_types = apply_filters( 'default_excluded_comment_types', array( 'note', 'reaction' ) );
 
-	$excluded_types = array_filter( (array) $excluded_types, 'is_scalar' );
+	// A callback can return anything, and a non-scalar value cannot be cast to a comment type.
+	$excluded_types = array_map( 'strval', array_filter( (array) $excluded_types, 'is_scalar' ) );
 
-	/*
-	 * Keeps a type named '0', which array_filter() without a callback would drop. An alias
-	 * in the set would exclude types a query requests explicitly, and the database matches
-	 * it in any case.
-	 */
+	// An alias in the set would exclude types that a query requests explicitly.
 	$excluded_types = array_filter(
-		array_map( 'strval', $excluded_types ),
+		$excluded_types,
 		static function ( string $excluded_type ): bool {
-			return '' !== $excluded_type && ! in_array( strtolower( $excluded_type ), array( 'all', 'comment', 'comments', 'pings' ), true );
+			return '' !== $excluded_type && ! in_array( $excluded_type, array( 'all', 'comment', 'comments', 'pings' ), true );
 		}
 	);
 
@@ -3329,21 +3320,21 @@ function wp_get_default_excluded_comment_types(): array {
 }
 
 /**
- * Builds the SQL condition that excludes the default-excluded comment types.
+ * Builds the SQL WHERE clause that excludes the default-excluded comment types.
  *
  * For comment queries built without WP_Comment_Query.
  *
  * @since 7.3.0
+ * @access private
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
- * @param string $column Optional. The `comment_type` column to filter on, qualified with a
- *                       table name where the query joins other tables, for example
- *                       'wp_comments.comment_type'. Default 'comment_type'.
- * @return string Prepared ` AND <column> NOT IN (...)` condition, or an empty string when
- *                no comment types are excluded.
+ * @param string|null $table_alias Optional. The table for the `comment_type` column to filter on.
+ *                                 Default null, which uses the comments table name.
+ * @return string Prepared ` AND <table>.comment_type NOT IN (...)` condition, or an empty
+ *                string when no comment types are excluded.
  */
-function wp_get_excluded_comment_types_clause( string $column = 'comment_type' ): string {
+function wp_get_excluded_comment_types_where_clause( ?string $table_alias = null ): string {
 	global $wpdb;
 
 	$excluded_types = wp_get_default_excluded_comment_types();
@@ -3352,13 +3343,10 @@ function wp_get_excluded_comment_types_clause( string $column = 'comment_type' )
 		return '';
 	}
 
-	// Quotes each part of a qualified name as its own identifier.
-	$column_parts = explode( '.', $column );
-	$column_sql   = implode( '.', array_fill( 0, count( $column_parts ), '%i' ) );
 	$placeholders = implode( ', ', array_fill( 0, count( $excluded_types ), '%s' ) );
 
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Both hold placeholders only.
-	return (string) $wpdb->prepare( " AND $column_sql NOT IN ( $placeholders )", array_merge( $column_parts, $excluded_types ) );
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds placeholders only.
+	return (string) $wpdb->prepare( " AND %i.comment_type NOT IN ( $placeholders )", $table_alias ?? $wpdb->comments, ...$excluded_types );
 }
 
 /**
@@ -3405,7 +3393,7 @@ function wp_update_comment_count_now( $post_id ) {
 	$new = apply_filters( 'pre_wp_update_comment_count_now', null, $old, $post_id );
 
 	if ( is_null( $new ) ) {
-		$type_not_in = wp_get_excluded_comment_types_clause();
+		$type_not_in = wp_get_excluded_comment_types_where_clause();
 
 		$new = (int) $wpdb->get_var(
 			$wpdb->prepare(
@@ -4561,11 +4549,7 @@ function wp_register_comment_personal_data_exporter( $exporters ) {
 /**
  * Finds and exports personal data associated with an email address from the comments table.
  *
- * Comments of every type are exported, including types excluded from queries
- * by default such as notes and reactions.
- *
  * @since 4.9.6
- * @since 7.3.0 Comments of default-excluded types are included.
  *
  * @param string $email_address The comment author email address.
  * @param int    $page          Comment page number.
@@ -4586,7 +4570,6 @@ function wp_comments_personal_data_exporter( $email_address, $page = 1 ) {
 	$comments = get_comments(
 		array(
 			'author_email'              => $email_address,
-			'type'                      => 'all',
 			'number'                    => $number,
 			'paged'                     => $page,
 			'orderby'                   => 'comment_ID',
@@ -4681,11 +4664,7 @@ function wp_register_comment_personal_data_eraser( $erasers ) {
 /**
  * Erases personal data associated with an email address from the comments table.
  *
- * Comments of every type are anonymized, including types excluded from queries
- * by default such as notes and reactions.
- *
  * @since 4.9.6
- * @since 7.3.0 Comments of default-excluded types are included.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -4721,7 +4700,6 @@ function wp_comments_personal_data_eraser( $email_address, $page = 1 ) {
 	$comments = get_comments(
 		array(
 			'author_email'       => $email_address,
-			'type'               => 'all',
 			'number'             => $number,
 			'paged'              => $page,
 			'orderby'            => 'comment_ID',

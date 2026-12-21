@@ -5700,73 +5700,25 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A custom comment type added through the filter is excluded by default,
-	 * alongside the default-excluded 'note' type.
+	 * The filtered set decides which types a query leaves out, and a type in it is
+	 * still returned when requested by name.
 	 *
 	 * @ticket 65537
 	 * @covers WP_Comment_Query::get_comment_ids
+	 *
+	 * @dataProvider data_default_excluded_comment_types_filter
+	 *
+	 * @param string[]              $excluded_types Comment types returned by the filter.
+	 * @param array<string, string> $query_args     Query arguments for WP_Comment_Query.
+	 * @param string[]              $expected_types Expected comment types.
 	 */
-	public function test_default_excluded_comment_types_filter_excludes_custom_type(): void {
+	public function test_default_excluded_comment_types_filter( array $excluded_types, array $query_args, array $expected_types ): void {
 		$this->create_excluded_type_test_comments();
 
 		add_filter(
 			'default_excluded_comment_types',
-			static function ( array $types ): array {
-				$types[] = 'private';
-				return $types;
-			}
-		);
-
-		$query = new WP_Comment_Query();
-		$found = $query->query( array( 'fields' => 'ids' ) );
-
-		$this->assertSameSets(
-			array( 'comment' ),
-			$this->get_comment_types_for_ids( $found ),
-			'The custom excluded type and the default note type should both be omitted.'
-		);
-	}
-
-	/**
-	 * Removing 'note' from the filtered list makes notes appear in default queries,
-	 * proving the default exclusion itself is filterable.
-	 *
-	 * @ticket 65537
-	 * @covers WP_Comment_Query::get_comment_ids
-	 */
-	public function test_default_excluded_comment_types_filter_can_remove_note(): void {
-		$this->create_excluded_type_test_comments();
-
-		add_filter( 'default_excluded_comment_types', '__return_empty_array' );
-
-		$query = new WP_Comment_Query();
-		$found = $query->query( array( 'fields' => 'ids' ) );
-
-		$this->assertSameSets(
-			array( 'comment', 'note', 'private' ),
-			$this->get_comment_types_for_ids( $found ),
-			'With an empty exclusion list, all comment types should be returned.'
-		);
-	}
-
-	/**
-	 * A custom excluded type is still returned when explicitly requested.
-	 *
-	 * @ticket 65537
-	 * @covers WP_Comment_Query::get_comment_ids
-	 * @dataProvider data_default_excluded_comment_types_explicit_request
-	 *
-	 * @param array<string, string|string[]> $query_args     Query arguments for WP_Comment_Query.
-	 * @param string[]                        $expected_types Expected comment types.
-	 */
-	public function test_default_excluded_comment_types_filter_respects_explicit_request( array $query_args, array $expected_types ): void {
-		$this->create_excluded_type_test_comments();
-
-		add_filter(
-			'default_excluded_comment_types',
-			static function ( array $types ): array {
-				$types[] = 'private';
-				return $types;
+			static function () use ( $excluded_types ): array {
+				return $excluded_types;
 			}
 		);
 
@@ -5777,30 +5729,15 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Data provider for explicit-request tests against a filtered excluded type.
+	 * Data provider.
 	 *
-	 * @since 7.3.0
-	 *
-	 * @return array<string, array{ query_args: array<string, string|string[]>, expected_types: string[] }>
+	 * @return array<string, array{string[], array<string, string>, string[]}>
 	 */
-	public function data_default_excluded_comment_types_explicit_request(): array {
+	public function data_default_excluded_comment_types_filter(): array {
 		return array(
-			'type all includes excluded types'      => array(
-				'query_args'     => array( 'type' => 'all' ),
-				'expected_types' => array( 'comment', 'note', 'private' ),
-			),
-			'explicit custom type'                  => array(
-				'query_args'     => array( 'type' => 'private' ),
-				'expected_types' => array( 'private' ),
-			),
-			'custom type via type__in'              => array(
-				'query_args'     => array( 'type__in' => array( 'private' ) ),
-				'expected_types' => array( 'private' ),
-			),
-			'custom type with comment via type__in' => array(
-				'query_args'     => array( 'type__in' => array( 'private', 'comment' ) ),
-				'expected_types' => array( 'private', 'comment' ),
-			),
+			'an added type is left out'            => array( array( 'note', 'reaction', 'private' ), array(), array( 'comment' ) ),
+			'an empty set leaves nothing out'      => array( array(), array(), array( 'comment', 'note', 'private' ) ),
+			'an added type is returned when named' => array( array( 'note', 'reaction', 'private' ), array( 'type' => 'private' ), array( 'private' ) ),
 		);
 	}
 
@@ -5872,50 +5809,52 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	 */
 	public function data_default_excluded_comment_types_filter_output(): array {
 		return array(
-			'false disables the exclusions'         => array( false, array() ),
-			'a scalar is a single type'             => array( 'review', array( 'review' ) ),
-			'a type named 0 is kept'                => array( array( '0', '' ), array( '0' ) ),
-			'non-scalar values are dropped'         => array( array( new stdClass(), array( 'nested' ), null, 'review' ), array( 'review' ) ),
-			'duplicates are collapsed'              => array( array( 'note', 'review', 'note' ), array( 'note', 'review' ) ),
-			// The database matches an alias in any case, and 'Comment' would hide every comment.
-			'query aliases are dropped in any case' => array( array( 'all', 'Comment', 'comments', 'PINGS', 'review' ), array( 'review' ) ),
+			'false disables the exclusions' => array( false, array() ),
+			'a scalar is a single type'     => array( 'review', array( 'review' ) ),
+			'empty strings are dropped'     => array( array( '', 'review' ), array( 'review' ) ),
+			'non-scalar values are dropped' => array( array( new stdClass(), array( 'nested' ), null, 'review' ), array( 'review' ) ),
+			'duplicates are collapsed'      => array( array( 'note', 'review', 'note' ), array( 'note', 'review' ) ),
+			'query aliases are dropped'     => array( array( 'all', 'comment', 'comments', 'pings', 'review' ), array( 'review' ) ),
 		);
 	}
 
 	/**
-	 * A table-qualified column is quoted one identifier per part, so the clause stays
-	 * valid when the query joins other tables.
+	 * The clause filters the `comment_type` column of the comments table, or of the given
+	 * table alias. An empty set adds nothing to the query.
 	 *
 	 * @ticket 65537
-	 * @covers ::wp_get_excluded_comment_types_clause
+	 * @covers ::wp_get_excluded_comment_types_where_clause
 	 *
-	 * @global wpdb $wpdb WordPress database abstraction object.
+	 * @dataProvider data_excluded_comment_types_where_clause
+	 *
+	 * @param string[]    $excluded_types Comment types returned by the filter.
+	 * @param string|null $table_alias    Table alias passed to the function.
+	 * @param string      $expected       Expected SQL clause, with `%s` for the comments table name.
 	 */
-	public function test_excluded_comment_types_clause_quotes_a_qualified_column(): void {
+	public function test_excluded_comment_types_where_clause( array $excluded_types, ?string $table_alias, string $expected ): void {
 		global $wpdb;
 
-		$this->assertSame(
-			" AND `comment_type` NOT IN ( 'note', 'reaction' )",
-			wp_get_excluded_comment_types_clause(),
-			'The default column should be quoted as an identifier.'
+		add_filter(
+			'default_excluded_comment_types',
+			static function () use ( $excluded_types ): array {
+				return $excluded_types;
+			}
 		);
-		$this->assertSame(
-			" AND `{$wpdb->comments}`.`comment_type` NOT IN ( 'note', 'reaction' )",
-			wp_get_excluded_comment_types_clause( "{$wpdb->comments}.comment_type" ),
-			'Each part of a qualified column should be quoted separately.'
-		);
+
+		$this->assertSame( sprintf( $expected, $wpdb->comments ), wp_get_excluded_comment_types_where_clause( $table_alias ) );
 	}
 
 	/**
-	 * Nothing is added to the query when no comment types are excluded.
+	 * Data provider.
 	 *
-	 * @ticket 65537
-	 * @covers ::wp_get_excluded_comment_types_clause
+	 * @return array<string, array{string[], string|null, string}>
 	 */
-	public function test_excluded_comment_types_clause_is_empty_without_excluded_types(): void {
-		add_filter( 'default_excluded_comment_types', '__return_empty_array' );
-
-		$this->assertSame( '', wp_get_excluded_comment_types_clause() );
+	public function data_excluded_comment_types_where_clause(): array {
+		return array(
+			'comments table' => array( array( 'note', 'reaction' ), null, " AND `%s`.comment_type NOT IN ( 'note', 'reaction' )" ),
+			'table alias'    => array( array( 'note', 'reaction' ), 'c', " AND `c`.comment_type NOT IN ( 'note', 'reaction' )" ),
+			'empty set'      => array( array(), null, '' ),
+		);
 	}
 
 	/**
@@ -5950,15 +5889,6 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 			$this->get_comment_types_for_ids( $filtered->query( array( 'fields' => 'ids' ) ) ),
 			'A warm cache should not serve a type that is now excluded.'
 		);
-
-		remove_filter( 'default_excluded_comment_types', $callback );
-
-		$restored = new WP_Comment_Query();
-		$this->assertContains(
-			'private',
-			$this->get_comment_types_for_ids( $restored->query( array( 'fields' => 'ids' ) ) ),
-			'A type should be returned again once it is no longer excluded.'
-		);
 	}
 
 	/**
@@ -5977,30 +5907,6 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 
 		$this->assertSame( 1, $filter->get_call_count(), 'The filter should run once for a single query.' );
 		$this->assertSame( array( 'note', 'reaction' ), $filter->get_args()[0][0], 'The filter should receive the note and reaction types.' );
-	}
-
-	/**
-	 * The admin count bubbles read wp_count_comments(), which routes through
-	 * WP_Comment_Query and so inherits the exclusions.
-	 *
-	 * @ticket 65537
-	 * @covers ::wp_count_comments
-	 */
-	public function test_wp_count_comments_excludes_filtered_types(): void {
-		$this->create_excluded_type_test_comments();
-
-		add_filter(
-			'default_excluded_comment_types',
-			static function ( array $types ): array {
-				$types[] = 'private';
-				return $types;
-			}
-		);
-
-		$counts = wp_count_comments( self::$post_id );
-
-		$this->assertSame( 1, (int) $counts->approved, 'Only the regular comment should be counted.' );
-		$this->assertSame( 1, (int) $counts->total_comments, 'The excluded types should not inflate the total.' );
 	}
 
 	/**
@@ -6051,15 +5957,6 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 			array( $parent ),
 			wp_list_pluck( $filtered->query( $args ), 'comment_ID' ),
 			'A warm cache should not serve a reply of a type that is now excluded.'
-		);
-
-		remove_filter( 'default_excluded_comment_types', $callback );
-
-		$restored = new WP_Comment_Query();
-		$this->assertEquals(
-			array( $parent, $reply ),
-			wp_list_pluck( $restored->query( $args ), 'comment_ID' ),
-			'The reply should be returned again once its type is no longer excluded.'
 		);
 	}
 

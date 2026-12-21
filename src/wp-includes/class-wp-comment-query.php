@@ -74,7 +74,7 @@ class WP_Comment_Query {
 	 * @since 7.3.0
 	 * @var string[]|null
 	 */
-	protected $default_excluded_comment_types = null;
+	protected ?array $default_excluded_comment_types = null;
 
 	/**
 	 * Date query container

@@ -2822,6 +2822,35 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 	}
 
 	/**
+	 * Tests that the largest integer excerpt length returns the full excerpt.
+	 *
+	 * @ticket 67129
+	 *
+	 * @covers WP_REST_Posts_Controller::get_items
+	 */
+	public function test_get_items_php_int_max_excerpt_length() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_excerpt' => '',
+				'post_content' => 'one two three',
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts' );
+		$request->set_param( 'include', array( $post_id ) );
+		$request->set_param( 'excerpt_length', (string) PHP_INT_MAX );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame(
+			'one two three',
+			trim( wp_strip_all_tags( $data[0]['excerpt']['rendered'] ) ),
+			'The excerpt should contain the whole post content.'
+		);
+	}
+
+	/**
 	 * @ticket 59043
 	 *
 	 * @covers WP_REST_Posts_Controller::prepare_item_for_response

@@ -125,7 +125,11 @@ class WP_Comments_List_Table extends WP_List_Table {
 			$comment_status = 'all';
 		}
 
-		$comment_type = _wp_get_comments_list_table_type( $_REQUEST['comment_type'] ?? '' );
+		$comment_type = '';
+
+		if ( ! empty( $_REQUEST['comment_type'] ) && ! in_array( $_REQUEST['comment_type'], array( 'note', 'reaction' ), true ) ) {
+			$comment_type = $_REQUEST['comment_type'];
+		}
 
 		/*
 		 * WP_Comment_Query drops its default exclusions for an 'all' request, so they are

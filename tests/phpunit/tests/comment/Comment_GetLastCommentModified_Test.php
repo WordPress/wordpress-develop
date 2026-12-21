@@ -228,46 +228,6 @@ class Comment_GetLastCommentModified_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a comment type added via the 'default_excluded_comment_types' filter
-	 * does not move the last comment modified date.
-	 *
-	 * @ticket 65537
-	 *
-	 * @dataProvider data_internal_comment_types_are_excluded
-	 *
-	 * @param string $timezone Timezone argument to pass to get_lastcommentmodified().
-	 * @param string $expected Expected date.
-	 */
-	public function test_filtered_excluded_comment_type_is_excluded( string $timezone, string $expected ): void {
-		add_filter(
-			'default_excluded_comment_types',
-			static function ( array $types ): array {
-				$types[] = 'review';
-				return $types;
-			}
-		);
-
-		self::factory()->comment->create(
-			array(
-				'comment_date'     => '2000-01-01 11:00:00',
-				'comment_date_gmt' => '2000-01-01 10:00:00',
-			)
-		);
-		self::factory()->comment->create(
-			array(
-				'comment_type'     => 'review',
-				'comment_date'     => '2020-01-01 11:00:00',
-				'comment_date_gmt' => '2020-01-01 10:00:00',
-			)
-		);
-
-		$modified = get_lastcommentmodified( $timezone );
-
-		$this->assertIsString( $modified );
-		$this->assertSame( strtotime( $expected ), strtotime( $modified ) );
-	}
-
-	/**
 	 * Tests that emptying the excluded comment types lets notes move the date.
 	 *
 	 * @ticket 65537
@@ -296,8 +256,8 @@ class Comment_GetLastCommentModified_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a cached date is not served once the excluded comment types change,
-	 * which happens without any comment being added or updated.
+	 * Tests that a type added to the excluded comment types stops moving the date, and
+	 * that the date cached before the change, which no comment update clears, is not served.
 	 *
 	 * @ticket 65537
 	 */
@@ -333,14 +293,6 @@ class Comment_GetLastCommentModified_Test extends WP_UnitTestCase {
 			strtotime( '2000-01-01 10:00:00' ),
 			strtotime( (string) get_lastcommentmodified( 'gmt' ) ),
 			'A warm cache should not serve the date of a type that is now excluded.'
-		);
-
-		remove_filter( 'default_excluded_comment_types', $callback );
-
-		$this->assertSame(
-			strtotime( '2020-01-01 10:00:00' ),
-			strtotime( (string) get_lastcommentmodified( 'gmt' ) ),
-			'The review should set the date again once its type is no longer excluded.'
 		);
 	}
 

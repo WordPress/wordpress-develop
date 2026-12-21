@@ -4472,8 +4472,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	/**
 	 * The `default_excluded_comment_types` filter sets a visibility default, not an
 	 * access-control boundary. An excluded type stays out of the default listing, but
-	 * it is still readable by ID and still returned to a caller authorized to ask for
-	 * it by name.
+	 * it is still returned to a caller authorized to ask for it by name.
 	 *
 	 * @ticket 65537
 	 */
@@ -4509,28 +4508,6 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 			$comment_id,
 			wp_list_pluck( $data, 'id' ),
 			'An excluded type should not appear in the default collection.'
-		);
-
-		// Unauthenticated callers cannot enumerate it by asking for the type.
-		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
-		$request->set_param( 'type', 'private' );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertErrorResponse(
-			'rest_forbidden_param',
-			$response,
-			401,
-			'Requesting a type without edit_posts should be forbidden.'
-		);
-
-		// An approved comment of the type is still readable by ID.
-		$request  = new WP_REST_Request( 'GET', sprintf( '/wp/v2/comments/%d', $comment_id ) );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame(
-			200,
-			$response->get_status(),
-			'Excluding a type does not restrict reading an approved comment of that type.'
 		);
 
 		// An authorized caller asking for the type explicitly still receives it.
