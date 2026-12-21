@@ -229,11 +229,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/includes/media.php
 		-
-			message: '#^Variable \$network_current might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: ../../../src/wp-admin/includes/plugin.php
-		-
 			message: '#^Variable \$revision might not be defined\.$#'
 			identifier: variable.undefined
 			count: 2
@@ -554,54 +549,14 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/class-walker-category.php
 		-
-			message: '#^Variable \$comment_closing_at might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: ../../../src/wp-includes/class-wp-block-processor.php
-		-
-			message: '#^Variable \$has_closer might not be defined\.$#'
-			identifier: variable.undefined
-			count: 2
-			path: ../../../src/wp-includes/class-wp-block-processor.php
-		-
-			message: '#^Variable \$has_void_flag might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: ../../../src/wp-includes/class-wp-block-processor.php
-		-
-			message: '#^Variable \$json_at might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: ../../../src/wp-includes/class-wp-block-processor.php
-		-
 			message: '#^Variable \$json_length might not be defined\.$#'
 			identifier: variable.undefined
 			count: 1
 			path: ../../../src/wp-includes/class-wp-block-processor.php
 		-
-			message: '#^Variable \$name_at might not be defined\.$#'
-			identifier: variable.undefined
-			count: 3
-			path: ../../../src/wp-includes/class-wp-block-processor.php
-		-
-			message: '#^Variable \$name_length might not be defined\.$#'
-			identifier: variable.undefined
-			count: 3
-			path: ../../../src/wp-includes/class-wp-block-processor.php
-		-
-			message: '#^Variable \$namespace_at might not be defined\.$#'
-			identifier: variable.undefined
-			count: 5
-			path: ../../../src/wp-includes/class-wp-block-processor.php
-		-
 			message: '#^Variable \$processed_response might not be defined\.$#'
 			identifier: variable.undefined
 			count: 5
-			path: ../../../src/wp-includes/class-wp-http-streams.php
-		-
-			message: '#^Variable \$response might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
 			path: ../../../src/wp-includes/class-wp-http-streams.php
 		-
 			message: '#^Variable \$result might not be defined\.$#'
