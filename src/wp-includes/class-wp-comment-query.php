@@ -153,6 +153,7 @@ class WP_Comment_Query {
 	 * @since 4.9.0 Introduced the `$paged` argument.
 	 * @since 5.1.0 Introduced the `$meta_compare_key` argument.
 	 * @since 5.3.0 Introduced the `$meta_type_key` argument.
+	 * @since 7.3.0 Introduced the `$search_columns` argument.
 	 *
 	 * @param string|array $query {
 	 *     Optional. Array or query string of comment query parameters. Default empty.
@@ -254,7 +255,9 @@ class WP_Comment_Query {
 	 *                                                      'comment_author', 'comment_author_email',
 	 *                                                      'comment_author_url', 'comment_author_IP',
 	 *                                                      'comment_content'. Names not in this list are
-	 *                                                      ignored. Default empty, meaning all of the above.
+	 *                                                      ignored; a list containing no valid names
+	 *                                                      falls back to all of them. Default empty,
+	 *                                                      meaning all of them.
 	 *     @type string|array    $status                    Comment statuses to limit results by. Accepts an array
 	 *                                                      or space/comma-separated list of 'hold' (`comment_status=0`),
 	 *                                                      'approve' (`comment_status=1`), 'all', or a custom
@@ -343,7 +346,6 @@ class WP_Comment_Query {
 	 * Parse arguments passed to the comment query with default query parameters.
 	 *
 	 * @since 4.2.0 Extracted from WP_Comment_Query::query().
-	 * @since 7.3.0 Added the `search_columns` argument.
 	 *
 	 * @param string|array $query WP_Comment_Query arguments. See WP_Comment_Query::__construct() for accepted arguments.
 	 */
@@ -855,7 +857,13 @@ class WP_Comment_Query {
 
 		// Falsey search strings are ignored.
 		if ( isset( $this->query_vars['search'] ) && strlen( $this->query_vars['search'] ) ) {
-			$default_search_columns = array( 'comment_author', 'comment_author_email', 'comment_author_url', 'comment_author_IP', 'comment_content' );
+			$default_search_columns = array(
+				'comment_author',
+				'comment_author_email',
+				'comment_author_url',
+				'comment_author_IP',
+				'comment_content',
+			);
 			$search_columns         = $this->query_vars['search_columns'];
 
 			if ( empty( $search_columns ) ) {
