@@ -125,10 +125,13 @@ CAP;
 	 * @return string Path to the directory.
 	 */
 	private function make_temp_dir() {
-		$this->temp_dir = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'tests-media' );
-		$this->assertTrue( mkdir( $this->temp_dir ), 'Could not create the temporary directory.' );
+		$temp_dir = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'tests-media' );
+		$this->assertTrue( mkdir( $temp_dir ), 'Could not create the temporary directory.' );
 
-		return $this->temp_dir;
+		// Set only once created: tear_down() deletes it.
+		$this->temp_dir = $temp_dir;
+
+		return $temp_dir;
 	}
 
 	public function test_img_caption_shortcode_added() {

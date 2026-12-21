@@ -166,10 +166,13 @@ class Tests_Widgets_wpWidgetMedia extends WP_UnitTestCase {
 	 */
 	public function test_is_attachment_with_mime_type() {
 
-		$this->temp_dir = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'tests-widget-media' );
-		$this->assertTrue( mkdir( $this->temp_dir ), 'Could not create the temporary directory.' );
+		$temp_dir = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'tests-widget-media' );
+		$this->assertTrue( mkdir( $temp_dir ), 'Could not create the temporary directory.' );
 
-		$test_image = $this->temp_dir . '/canola.jpg';
+		// Set only once created: tear_down() deletes it.
+		$this->temp_dir = $temp_dir;
+
+		$test_image = $temp_dir . '/canola.jpg';
 		copy( DIR_TESTDATA . '/images/canola.jpg', $test_image );
 		$attachment_id = self::factory()->attachment->create_object(
 			array(

@@ -66,11 +66,14 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	/**
 	 * @var string The directory the test files are copied to, deleted after the class.
 	 */
-	private static string $temp_dir;
+	private static string $temp_dir = '';
 
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
-		self::$temp_dir = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'tests-rest-attachments' ) . '/';
-		self::assertTrue( mkdir( self::$temp_dir ), 'Could not create the temporary directory.' );
+		$temp_dir = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'tests-rest-attachments' ) . '/';
+		self::assertTrue( mkdir( $temp_dir ), 'Could not create the temporary directory.' );
+
+		// Set only once created: wpTearDownAfterClass() deletes it.
+		self::$temp_dir = $temp_dir;
 
 		self::$superadmin_id  = $factory->user->create(
 			array(
@@ -105,11 +108,13 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	public static function wpTearDownAfterClass() {
-		$files = glob( self::$temp_dir . '*' );
-		if ( $files ) {
-			array_map( 'unlink', $files );
+		if ( self::$temp_dir ) {
+			$files = glob( self::$temp_dir . '*' );
+			if ( $files ) {
+				array_map( 'unlink', $files );
+			}
+			rmdir( self::$temp_dir );
 		}
-		rmdir( self::$temp_dir );
 
 		self::delete_user( self::$editor_id );
 		self::delete_user( self::$author_id );
