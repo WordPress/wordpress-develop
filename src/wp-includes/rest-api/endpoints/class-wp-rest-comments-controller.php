@@ -1892,16 +1892,26 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			}
 		}
 
-		if ( isset( $request['author_name'] ) ) {
-			$prepared_comment['comment_author'] = $request['author_name'];
-		}
+		/*
+		 * A logged-in user who cannot moderate comments is identified by their
+		 * account, so ignore any author details they send. Otherwise they could
+		 * create or edit a comment under another name and email address.
+		 * Anonymous commenters still supply their own details.
+		 */
+		$can_set_author_details = ! is_user_logged_in() || current_user_can( 'moderate_comments' );
 
-		if ( isset( $request['author_email'] ) ) {
-			$prepared_comment['comment_author_email'] = $request['author_email'];
-		}
+		if ( $can_set_author_details ) {
+			if ( isset( $request['author_name'] ) ) {
+				$prepared_comment['comment_author'] = $request['author_name'];
+			}
 
-		if ( isset( $request['author_url'] ) ) {
-			$prepared_comment['comment_author_url'] = $request['author_url'];
+			if ( isset( $request['author_email'] ) ) {
+				$prepared_comment['comment_author_email'] = $request['author_email'];
+			}
+
+			if ( isset( $request['author_url'] ) ) {
+				$prepared_comment['comment_author_url'] = $request['author_url'];
+			}
 		}
 
 		if ( isset( $request['author_ip'] ) && current_user_can( 'moderate_comments' ) ) {
