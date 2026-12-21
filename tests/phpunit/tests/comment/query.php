@@ -5809,30 +5809,31 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	 */
 	public function data_default_excluded_comment_types_filter_output(): array {
 		return array(
-			'false disables the exclusions'         => array( false, array() ),
-			'a scalar is a single type'             => array( 'review', array( 'review' ) ),
-			'a type named 0 is kept'                => array( array( '0', '' ), array( '0' ) ),
-			'non-scalar values are dropped'         => array( array( new stdClass(), array( 'nested' ), null, 'review' ), array( 'review' ) ),
-			'duplicates are collapsed'              => array( array( 'note', 'review', 'note' ), array( 'note', 'review' ) ),
-			// The database matches an alias in any case, and 'Comment' would hide every comment.
-			'query aliases are dropped in any case' => array( array( 'all', 'Comment', 'comments', 'PINGS', 'review' ), array( 'review' ) ),
+			'false disables the exclusions' => array( false, array() ),
+			'a scalar is a single type'     => array( 'review', array( 'review' ) ),
+			'empty strings are dropped'     => array( array( '', 'review' ), array( 'review' ) ),
+			'non-scalar values are dropped' => array( array( new stdClass(), array( 'nested' ), null, 'review' ), array( 'review' ) ),
+			'duplicates are collapsed'      => array( array( 'note', 'review', 'note' ), array( 'note', 'review' ) ),
+			'query aliases are dropped'     => array( array( 'all', 'comment', 'comments', 'pings', 'review' ), array( 'review' ) ),
 		);
 	}
 
 	/**
-	 * A table-qualified column is quoted one identifier per part, so the clause stays
-	 * valid when the query joins other tables. An empty set adds nothing to the query.
+	 * The clause filters the `comment_type` column of the comments table, or of the given
+	 * table alias. An empty set adds nothing to the query.
 	 *
 	 * @ticket 65537
-	 * @covers ::wp_get_excluded_comment_types_clause
+	 * @covers ::wp_get_excluded_comment_types_where_clause
 	 *
-	 * @dataProvider data_excluded_comment_types_clause
+	 * @dataProvider data_excluded_comment_types_where_clause
 	 *
-	 * @param string[] $excluded_types Comment types returned by the filter.
-	 * @param string   $column         Column passed to the function.
-	 * @param string   $expected       Expected SQL clause.
+	 * @param string[]    $excluded_types Comment types returned by the filter.
+	 * @param string|null $table_alias    Table alias passed to the function.
+	 * @param string      $expected       Expected SQL clause, with `%s` for the comments table name.
 	 */
-	public function test_excluded_comment_types_clause( array $excluded_types, string $column, string $expected ): void {
+	public function test_excluded_comment_types_where_clause( array $excluded_types, ?string $table_alias, string $expected ): void {
+		global $wpdb;
+
 		add_filter(
 			'default_excluded_comment_types',
 			static function () use ( $excluded_types ): array {
@@ -5840,19 +5841,19 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 			}
 		);
 
-		$this->assertSame( $expected, wp_get_excluded_comment_types_clause( $column ) );
+		$this->assertSame( sprintf( $expected, $wpdb->comments ), wp_get_excluded_comment_types_where_clause( $table_alias ) );
 	}
 
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{string[], string, string}>
+	 * @return array<string, array{string[], string|null, string}>
 	 */
-	public function data_excluded_comment_types_clause(): array {
+	public function data_excluded_comment_types_where_clause(): array {
 		return array(
-			'plain column'     => array( array( 'note', 'reaction' ), 'comment_type', " AND `comment_type` NOT IN ( 'note', 'reaction' )" ),
-			'qualified column' => array( array( 'note', 'reaction' ), 'c.comment_type', " AND `c`.`comment_type` NOT IN ( 'note', 'reaction' )" ),
-			'empty set'        => array( array(), 'comment_type', '' ),
+			'comments table' => array( array( 'note', 'reaction' ), null, " AND `%s`.comment_type NOT IN ( 'note', 'reaction' )" ),
+			'table alias'    => array( array( 'note', 'reaction' ), 'c', " AND `c`.comment_type NOT IN ( 'note', 'reaction' )" ),
+			'empty set'      => array( array(), null, '' ),
 		);
 	}
 

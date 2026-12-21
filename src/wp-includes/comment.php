@@ -261,9 +261,11 @@ function get_approved_comments( $post_id, $args = array() ) {
  *                                       correspond to a WP_Comment object, an associative array, or a numeric array,
  *                                       respectively. Default OBJECT.
  * @return WP_Comment|array|null Depends on $output value.
+ *
+ * @phpstan-import-type Data_Array from WP_Comment as Comment_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Comment_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-list<mixed>|null : WP_Comment|null
  *     )
  * )
@@ -424,7 +426,7 @@ function get_lastcommentmodified( $timezone = 'server' ) {
 		return $comment_modified_date;
 	}
 
-	$type_not_in = wp_get_excluded_comment_types_clause();
+	$type_not_in = wp_get_excluded_comment_types_where_clause();
 
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $type_not_in is prepared.
 	switch ( $timezone ) {
@@ -3072,7 +3074,7 @@ function wp_update_comment( $commentarr, $wp_error = false ) {
 
 	$filter_comment = false;
 	if ( ! has_filter( 'pre_comment_content', 'wp_filter_kses' ) ) {
-		$filter_comment = ! user_can( $comment['user_id'] ?? 0, 'unfiltered_html' );
+		$filter_comment = ! user_can( (int) $comment['user_id'], 'unfiltered_html' );
 	}
 
 	if ( $filter_comment ) {
@@ -3285,6 +3287,7 @@ function wp_update_comment_count( $post_id, $do_deferred = false ) {
  * @since 7.3.0
  *
  * @return string[] Comment types excluded by default.
+ * @phpstan-return list<non-empty-string>
  */
 function wp_get_default_excluded_comment_types(): array {
 	/**
@@ -3312,17 +3315,14 @@ function wp_get_default_excluded_comment_types(): array {
 	 */
 	$excluded_types = apply_filters( 'default_excluded_comment_types', array( 'note', 'reaction' ) );
 
-	$excluded_types = array_filter( (array) $excluded_types, 'is_scalar' );
+	// A callback can return anything, and a non-scalar value cannot be cast to a comment type.
+	$excluded_types = array_map( 'strval', array_filter( (array) $excluded_types, 'is_scalar' ) );
 
-	/*
-	 * Keeps a type named '0', which array_filter() without a callback would drop. An alias
-	 * in the set would exclude types a query requests explicitly, and the database matches
-	 * it in any case.
-	 */
+	// An alias in the set would exclude types that a query requests explicitly.
 	$excluded_types = array_filter(
-		array_map( 'strval', $excluded_types ),
+		$excluded_types,
 		static function ( string $excluded_type ): bool {
-			return '' !== $excluded_type && ! in_array( strtolower( $excluded_type ), array( 'all', 'comment', 'comments', 'pings' ), true );
+			return '' !== $excluded_type && ! in_array( $excluded_type, array( 'all', 'comment', 'comments', 'pings' ), true );
 		}
 	);
 
@@ -3330,21 +3330,21 @@ function wp_get_default_excluded_comment_types(): array {
 }
 
 /**
- * Builds the SQL condition that excludes the default-excluded comment types.
+ * Builds the SQL WHERE clause that excludes the default-excluded comment types.
  *
  * For comment queries built without WP_Comment_Query.
  *
  * @since 7.3.0
+ * @access private
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
- * @param string $column Optional. The `comment_type` column to filter on, qualified with a
- *                       table name where the query joins other tables, for example
- *                       'wp_comments.comment_type'. Default 'comment_type'.
- * @return string Prepared ` AND <column> NOT IN (...)` condition, or an empty string when
- *                no comment types are excluded.
+ * @param string|null $table_alias Optional. The table for the `comment_type` column to filter on.
+ *                                 Default null, which uses the comments table name.
+ * @return string Prepared ` AND <table>.comment_type NOT IN (...)` condition, or an empty
+ *                string when no comment types are excluded.
  */
-function wp_get_excluded_comment_types_clause( string $column = 'comment_type' ): string {
+function wp_get_excluded_comment_types_where_clause( ?string $table_alias = null ): string {
 	global $wpdb;
 
 	$excluded_types = wp_get_default_excluded_comment_types();
@@ -3353,13 +3353,10 @@ function wp_get_excluded_comment_types_clause( string $column = 'comment_type' )
 		return '';
 	}
 
-	// Quotes each part of a qualified name as its own identifier.
-	$column_parts = explode( '.', $column );
-	$column_sql   = implode( '.', array_fill( 0, count( $column_parts ), '%i' ) );
 	$placeholders = implode( ', ', array_fill( 0, count( $excluded_types ), '%s' ) );
 
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Both hold placeholders only.
-	return (string) $wpdb->prepare( " AND $column_sql NOT IN ( $placeholders )", array_merge( $column_parts, $excluded_types ) );
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds placeholders only.
+	return (string) $wpdb->prepare( " AND %i.comment_type NOT IN ( $placeholders )", $table_alias ?? $wpdb->comments, ...$excluded_types );
 }
 
 /**
@@ -3406,7 +3403,7 @@ function wp_update_comment_count_now( $post_id ) {
 	$new = apply_filters( 'pre_wp_update_comment_count_now', null, $old, $post_id );
 
 	if ( is_null( $new ) ) {
-		$type_not_in = wp_get_excluded_comment_types_clause();
+		$type_not_in = wp_get_excluded_comment_types_where_clause();
 
 		$new = (int) $wpdb->get_var(
 			$wpdb->prepare(
