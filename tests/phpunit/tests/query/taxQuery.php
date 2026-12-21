@@ -830,9 +830,6 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 			)
 		);
 
-		_unregister_taxonomy( 'foo' );
-		_unregister_taxonomy( 'bar' );
-
 		$this->assertSameSets( array( $p1, $p2 ), $q->posts );
 	}
 
@@ -903,9 +900,6 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 				),
 			)
 		);
-
-		_unregister_taxonomy( 'foo' );
-		_unregister_taxonomy( 'bar' );
 
 		$this->assertSameSets( array( $p1, $p2 ), $q->posts );
 	}
@@ -986,9 +980,6 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 				),
 			)
 		);
-
-		_unregister_taxonomy( 'foo' );
-		_unregister_taxonomy( 'bar' );
 
 		$this->assertSameSets( array( $p1, $p2, $p3 ), $q->posts );
 	}
@@ -1413,8 +1404,6 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 'foo', $q->get( 'taxonomy' ) );
-
-		_unregister_taxonomy( 'foo' );
 	}
 
 	public function test_populate_taxonomy_query_var_from_tax_query_taxonomy_already_set() {
@@ -1439,9 +1428,6 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 'bar', $q->get( 'taxonomy' ) );
-
-		_unregister_taxonomy( 'foo' );
-		_unregister_taxonomy( 'foo1' );
 	}
 
 	public function test_populate_term_query_var_from_tax_query() {
@@ -1466,8 +1452,6 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 'bar', $q->get( 'term' ) );
-
-		_unregister_taxonomy( 'foo' );
 	}
 
 	public function test_populate_term_id_query_var_from_tax_query() {
@@ -1492,8 +1476,6 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( $t, $q->get( 'term_id' ) );
-
-		_unregister_taxonomy( 'foo' );
 	}
 
 	/**
@@ -1539,8 +1521,6 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 
 		$this->assertSame( $c, $q->get( 'cat' ) );
 		$this->assertSame( 'bar', $q->get( 'category_name' ) );
-
-		_unregister_taxonomy( 'foo' );
 	}
 
 	/**
@@ -1585,8 +1565,6 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( $tag, $q->get( 'tag_id' ) );
-
-		_unregister_taxonomy( 'foo' );
 	}
 
 	/**
@@ -1628,8 +1606,6 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 	 * @covers WP_Tax_Query::transform_query
 	 */
 	public function test_tax_terms_should_limit_query() {
-		$filter = new MockAction();
-		add_filter( 'terms_pre_query', array( $filter, 'filter' ), 10, 2 );
 		register_taxonomy( 'wptests_tax', 'post' );
 		$name = 'foobar';
 		$t    = self::factory()->term->create(
@@ -1641,6 +1617,9 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 
 		$p = self::factory()->post->create();
 		wp_set_object_terms( $p, array( $t ), 'wptests_tax' );
+
+		$filter = new MockAction();
+		add_filter( 'terms_pre_query', array( $filter, 'filter' ), 10, 2 );
 
 		$q = new WP_Query(
 			array(
@@ -1656,7 +1635,7 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 		);
 
 		$filter_args = $filter->get_args();
-		$query       = $filter_args[1][1]->request;
+		$query       = $filter_args[0][1]->request;
 
 		$this->assertSameSets( array( $p ), $q->posts );
 		$this->assertStringContainsString( 'LIMIT 1', $query );
@@ -1668,8 +1647,6 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 	 * @covers WP_Tax_Query::transform_query
 	 */
 	public function test_tax_terms_should_limit_query_to_one() {
-		$filter = new MockAction();
-		add_filter( 'terms_pre_query', array( $filter, 'filter' ), 10, 2 );
 		register_taxonomy( 'wptests_tax', 'post' );
 		$name = 'foobar';
 		$t    = self::factory()->term->create(
@@ -1681,6 +1658,9 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 
 		$p = self::factory()->post->create();
 		wp_set_object_terms( $p, array( $t ), 'wptests_tax' );
+
+		$filter = new MockAction();
+		add_filter( 'terms_pre_query', array( $filter, 'filter' ), 10, 2 );
 
 		$q = new WP_Query(
 			array(
@@ -1696,7 +1676,7 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 		);
 
 		$filter_args = $filter->get_args();
-		$query       = $filter_args[1][1]->request;
+		$query       = $filter_args[0][1]->request;
 
 		$this->assertSameSets( array( $p ), $q->posts );
 		$this->assertStringContainsString( 'LIMIT 1', $query );
@@ -1708,8 +1688,6 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 	 * @covers WP_Tax_Query::transform_query
 	 */
 	public function test_hierarchical_taxonomies_do_not_limit_query() {
-		$filter = new MockAction();
-		add_filter( 'terms_pre_query', array( $filter, 'filter' ), 10, 2 );
 		register_taxonomy( 'wptests_tax', 'post', array( 'hierarchical' => true ) );
 		$name = 'foobar';
 		$t    = self::factory()->term->create(
@@ -1721,6 +1699,9 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 
 		$p = self::factory()->post->create();
 		wp_set_object_terms( $p, array( $t ), 'wptests_tax' );
+
+		$filter = new MockAction();
+		add_filter( 'terms_pre_query', array( $filter, 'filter' ), 10, 2 );
 
 		$q = new WP_Query(
 			array(

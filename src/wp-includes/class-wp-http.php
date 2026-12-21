@@ -7,11 +7,16 @@
  * @since 2.7.0
  */
 
-if ( ! class_exists( 'Requests' ) ) {
-	require ABSPATH . WPINC . '/class-requests.php';
+// Don't load directly.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
-	Requests::register_autoloader();
-	Requests::set_certificate_path( ABSPATH . WPINC . '/certificates/ca-bundle.crt' );
+if ( ! class_exists( 'WpOrg\Requests\Autoload' ) ) {
+	require ABSPATH . WPINC . '/Requests/src/Autoload.php';
+
+	WpOrg\Requests\Autoload::register();
+	WpOrg\Requests\Requests::set_certificate_path( ABSPATH . WPINC . '/certificates/ca-bundle.crt' );
 }
 
 /**
@@ -24,6 +29,64 @@ if ( ! class_exists( 'Requests' ) ) {
  * Debugging includes several actions, which pass different variables for debugging the HTTP API.
  *
  * @since 2.7.0
+ *
+ * @phpstan-type HTTP_Response array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }
+ * @phpstan-type HTTP_Request_Args array{
+ *     method?: string,
+ *     timeout?: float|int,
+ *     redirection?: int,
+ *     httpversion?: string,
+ *     'user-agent'?: string,
+ *     reject_unsafe_urls?: bool,
+ *     blocking?: bool,
+ *     headers?: string|mixed[]|null,
+ *     cookies?: mixed[],
+ *     body?: string|mixed[]|null,
+ *     compress?: bool,
+ *     decompress?: bool,
+ *     sslverify?: bool,
+ *     sslcertificates?: string,
+ *     stream?: bool,
+ *     filename?: string|null,
+ *     limit_response_size?: int|null,
+ *     ...
+ * }
+ * @phpstan-type Parsed_HTTP_Request_Args array{
+ *     method: string,
+ *     timeout: float|int,
+ *     redirection: int,
+ *     httpversion: string,
+ *     'user-agent': string,
+ *     reject_unsafe_urls: bool,
+ *     blocking: bool,
+ *     headers: string|mixed[]|null,
+ *     cookies: mixed[],
+ *     body: string|mixed[]|null,
+ *     compress: bool,
+ *     decompress: bool,
+ *     sslverify: bool,
+ *     sslcertificates: string,
+ *     stream: bool,
+ *     filename: string|null,
+ *     limit_response_size: int|null,
+ *     _redirection: int,
+ *     ...
+ * }
+ * @phpstan-type Prepared_Request array{
+ *     url: string,
+ *     headers: mixed[],
+ *     data: mixed,
+ *     type: mixed,
+ *     options: array<string, mixed>,
+ *     args: Parsed_HTTP_Request_Args,
+ * }
  */
 #[AllowDynamicProperties]
 class WP_Http {
@@ -77,6 +140,7 @@ class WP_Http {
 	const UNPROCESSABLE_ENTITY            = 422;
 	const LOCKED                          = 423;
 	const FAILED_DEPENDENCY               = 424;
+	const TOO_EARLY                       = 425;
 	const UPGRADE_REQUIRED                = 426;
 	const PRECONDITION_REQUIRED           = 428;
 	const TOO_MANY_REQUESTS               = 429;
@@ -144,10 +208,572 @@ class WP_Http {
 	 *     @type int          $limit_response_size Size in bytes to limit the response to. Default null.
 	 *
 	 * }
-	 * @return array|WP_Error Array containing 'headers', 'body', 'response', 'cookies', 'filename'.
-	 *                        A WP_Error instance upon error.
+	 * @return array|WP_Error {
+	 *     Array of response data, or a WP_Error instance upon error.
+	 *
+	 *     @type \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array $headers       Response headers keyed by name.
+	 *                                                                                  An empty array for a non-blocking request.
+	 *     @type string                                                 $body          Response body.
+	 *     @type array                                                  $response      {
+	 *         Array of HTTP response data.
+	 *
+	 *         @type int|false    $code    HTTP response status code.
+	 *         @type string|false $message HTTP response message.
+	 *     }
+	 *     @type WP_Http_Cookie[]                                       $cookies       Array of cookies set by the server.
+	 *     @type string|null                                            $filename      Optional. Filename of the response.
+	 *     @type WP_HTTP_Requests_Response|null                         $http_response Response object.
+	 * }
+	 *
+	 * @phpstan-param string|HTTP_Request_Args $args
+	 * @phpstan-return HTTP_Response|WP_Error
 	 */
 	public function request( $url, $args = array() ) {
+		if ( ! is_array( $args ) ) {
+			$args = wp_parse_args( $args );
+		}
+
+		$prepared = $this->prepare_request( $url, $args );
+
+		if ( is_wp_error( $prepared ) ) {
+			return $prepared;
+		}
+
+		// The request was short-circuited by the 'pre_http_request' filter.
+		if ( array_key_exists( 'response', $prepared ) ) {
+			return $prepared['response'];
+		}
+
+		// Avoid issues where mbstring.func_overload is enabled.
+		mbstring_binary_safe_encoding();
+
+		try {
+			$response = WpOrg\Requests\Requests::request(
+				$prepared['url'],
+				$prepared['headers'],
+				$prepared['data'],
+				$prepared['type'],
+				$prepared['options']
+			);
+		} catch ( WpOrg\Requests\Exception $e ) {
+			$response = new WP_Error( 'http_request_failed', $e->getMessage() );
+		} finally {
+			reset_mbstring_encoding();
+		}
+
+		return $this->finalize_response( $response, $prepared['args'], $prepared['url'] );
+	}
+
+	/**
+	 * Sends multiple HTTP requests concurrently and returns their responses.
+	 *
+	 * Every request is prepared, and its response processed, like a request sent through
+	 * WP_Http::request(): the 'http_request_args', 'pre_http_request' and 'http_response'
+	 * filters and the 'http_api_debug' action apply to each request individually, and a
+	 * request that fails does not affect the others.
+	 *
+	 * The requests that were not short-circuited are then sent in groups of at most
+	 * $concurrency requests. The requests of a group are sent side by side with the cURL
+	 * transport, and the next group is sent once all requests of the group have finished.
+	 * Without cURL, the requests are sent one after the other.
+	 *
+	 * Non-blocking requests are not supported: every request is performed in full.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Http::request() For the accepted request arguments and the response format.
+	 *
+	 * @param array $requests Requests to send, keyed by an identifier of the caller's choosing.
+	 *                        Each request is either a URL string, for a GET request with the
+	 *                        default arguments, or an array with the request URL under 'url'
+	 *                        and, optionally, the request arguments under 'args'.
+	 *                        See {@see WP_Http::request()} for the accepted request arguments.
+	 * @param array $options {
+	 *     Optional. Options that apply to the batch of requests.
+	 *
+	 *     @type int $concurrency Maximum number of requests to send at once. Default 6. Minimum 1.
+	 * }
+	 * @return array Responses keyed like $requests. Each is a response array, or a WP_Error
+	 *               on failure. See {@see WP_Http::request()} for the response format.
+	 *               A value returned by the {@see 'pre_http_request'} filter to short-circuit
+	 *               a request is passed through unchanged.
+	 * @phpstan-param array<string|array{ url?: string, args?: string|HTTP_Request_Args }> $requests
+	 * @phpstan-return array<HTTP_Response|WP_Error>
+	 */
+	public function request_multiple( array $requests, array $options = array() ): array {
+		$responses = array();
+		$pending   = array();
+
+		foreach ( $requests as $id => $request ) {
+			if ( ! is_array( $request ) ) {
+				$request = array( 'url' => $request );
+			}
+
+			$url  = $request['url'] ?? '';
+			$args = $request['args'] ?? array();
+
+			if ( ! is_array( $args ) ) {
+				$args = wp_parse_args( $args );
+			}
+
+			// Batches cannot send non-blocking requests, each request is performed in full.
+			$args['blocking'] = true;
+
+			$prepared = $this->prepare_request( $url, $args, true );
+
+			if ( is_wp_error( $prepared ) ) {
+				$responses[ $id ] = $prepared;
+			} elseif ( array_key_exists( 'response', $prepared ) ) {
+				// The request was short-circuited by the 'pre_http_request' filter.
+				$responses[ $id ] = $prepared['response'];
+			} else {
+				$pending[ $id ] = $prepared;
+			}
+		}
+
+		if ( ! empty( $pending ) ) {
+			$concurrency = max( 1, (int) ( $options['concurrency'] ?? 6 ) );
+
+			/**
+			 * Filters the maximum number of HTTP requests that WP_Http::request_multiple() sends at once.
+			 *
+			 * @since 7.3.0
+			 *
+			 * @param int   $concurrency Maximum number of requests to send at once. Default 6. Minimum 1.
+			 * @param array $requests    The requests to send. See WP_Http::request_multiple().
+			 * @phpstan-param positive-int $concurrency
+			 * @phpstan-param array<string|array{ url?: string, args?: string|HTTP_Request_Args }> $requests
+			 */
+			$concurrency = (int) apply_filters( 'http_request_multiple_concurrency', $concurrency, $requests );
+			$concurrency = max( 1, $concurrency );
+
+			foreach ( array_chunk( $pending, $concurrency, true ) as $batch ) {
+				$results        = array();
+				$batch_requests = array();
+
+				// Avoid issues where mbstring.func_overload is enabled.
+				mbstring_binary_safe_encoding();
+
+				try {
+					$stream_files = array();
+
+					foreach ( $batch as $id => $prepared ) {
+						try {
+							$batch_request = $this->prepare_batch_request( $prepared, $stream_files );
+						} catch ( WpOrg\Requests\Exception $e ) {
+							// Fail this request only, as Requests::request() would.
+							$results[ $id ] = $e;
+							continue;
+						}
+
+						$batch_requests[ $id ] = $batch_request;
+					}
+
+					if ( ! empty( $batch_requests ) ) {
+						/** @var array<\WpOrg\Requests\Response|\WpOrg\Requests\Exception> $batch_results */
+						$batch_results = WpOrg\Requests\Requests::request_multiple( $batch_requests );
+						$results       = $batch_results + $results;
+
+						foreach ( $batch_results as $id => $result ) {
+							if ( self::should_retry_batch_request( $result ) ) {
+								$results[ $id ] = self::retry_batch_request( $batch_requests[ $id ] );
+							}
+						}
+					}
+				} catch ( WpOrg\Requests\Exception $e ) {
+					/*
+					 * The batch failed as a whole. Its requests may already have been sent,
+					 * so do not send them again: report the error for each of them instead.
+					 */
+					foreach ( $batch as $id => $prepared ) {
+						if ( ! isset( $results[ $id ] ) ) {
+							$results[ $id ] = $e;
+						}
+					}
+				} finally {
+					reset_mbstring_encoding();
+
+					/*
+					 * The cURL handles of a batch and the objects of the Requests library that
+					 * own them reference each other, so they, and the files that failed requests
+					 * were streaming to, are only released by the cycle collector.
+					 */
+					gc_collect_cycles();
+				}
+
+				foreach ( $batch as $id => $prepared ) {
+					if ( isset( $results[ $id ] ) ) {
+						$result = $results[ $id ];
+					} else {
+						$result = new WP_Error( 'http_request_failed', __( 'No response was received.' ) );
+					}
+
+					$responses[ $id ] = $this->finalize_response( $result, $prepared['args'], $prepared['url'] );
+				}
+			}
+		}
+
+		// Return the responses in the order the requests were given.
+		$ordered = array();
+
+		foreach ( $requests as $id => $request ) {
+			$ordered[ $id ] = $responses[ $id ];
+		}
+
+		return $ordered;
+	}
+
+	/**
+	 * Prepares a request of a batch for Requests::request_multiple().
+	 *
+	 * Requests::request() normalizes a single request, lets its cookie jar add the Cookie
+	 * header and fires the 'requests.before_request' hook before sending it, but
+	 * Requests::request_multiple() only normalizes the requests of a batch, all at once,
+	 * and fails the whole batch if one of them cannot be. Do the same as Requests::request()
+	 * here, for each request on its own, so that the requests of a batch are sent like
+	 * requests sent on their own, and that a request that cannot be sent fails on its own.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array    $prepared     The prepared request, see {@see WP_Http::prepare_request()}.
+	 * @param string[] $stream_files Identifiers of the files that other requests of the batch stream to.
+	 *                               The identifiers of the file of this request are added to it.
+	 * @return array {
+	 *     The request, for Requests::request_multiple().
+	 *
+	 *     @type string $url     The request URL.
+	 *     @type array  $headers Request headers.
+	 *     @type mixed  $data    Request body.
+	 *     @type string $type    Request method.
+	 *     @type array  $options Options for the Requests library.
+	 * }
+	 * @phpstan-param Prepared_Request $prepared
+	 * @phpstan-return array{ url: string, headers: mixed[], data: mixed, type: string, options: array<string, mixed> }
+	 *
+	 * @throws WpOrg\Requests\Exception When the request cannot be sent.
+	 */
+	private function prepare_batch_request( array $prepared, array &$stream_files ): array {
+		$url     = $prepared['url'];
+		$headers = $prepared['headers'];
+		$data    = $prepared['data'];
+		$type    = (string) $prepared['type'];
+		$options = $prepared['options'];
+
+		// Mirror WpOrg\Requests\Requests::request() and Requests::set_defaults().
+		if ( empty( $options['type'] ) ) {
+			$options['type'] = $type;
+		}
+
+		$options = array_merge( WpOrg\Requests\Requests::OPTION_DEFAULTS, $options );
+		$url     = self::normalize_batch_url( $url, $options );
+		$type    = strtoupper( $type );
+
+		if ( ! isset( $options['data_format'] ) ) {
+			$options['data_format'] = in_array( $type, array( WpOrg\Requests\Requests::HEAD, WpOrg\Requests\Requests::GET, WpOrg\Requests\Requests::DELETE ), true ) ? 'query' : 'body';
+		}
+
+		if ( $options['cookies'] instanceof WpOrg\Requests\Cookie\Jar ) {
+			$options['cookies']->before_request( $url, $headers, $data, $type, $options );
+		}
+
+		$options['hooks']->dispatch( 'requests.before_request', array( &$url, &$headers, &$data, &$type, &$options ) );
+
+		/*
+		 * Requests::request_multiple() normalizes the URL again, and would fail the whole
+		 * batch if the hook changed it into one that cannot be normalized.
+		 */
+		$url = self::normalize_batch_url( $url, $options );
+
+		if ( ! empty( $options['filename'] ) ) {
+			$stream_files = array_merge( $stream_files, self::check_batch_stream_file( $options['filename'], $stream_files ) );
+		}
+
+		$this->register_batch_hooks( $options );
+
+		return array(
+			'url'     => $url,
+			'headers' => $headers,
+			'data'    => $data,
+			'type'    => $type,
+			'options' => $options,
+		);
+	}
+
+	/**
+	 * Normalizes the URL of a request of a batch like Requests::set_defaults() does.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed                $url     The request URL.
+	 * @param array<string, mixed> $options Options for the Requests library.
+	 * @return string The normalized URL.
+	 *
+	 * @throws WpOrg\Requests\Exception When the URL is not an HTTP(S) URL, or its host cannot be encoded.
+	 */
+	private static function normalize_batch_url( $url, array $options ): string {
+		if ( WpOrg\Requests\Utility\InputValidator::is_stringable_object( $url ) ) {
+			$url = (string) $url;
+		}
+
+		if ( ! is_string( $url ) || ! preg_match( '/^http(s)?:\/\//i', $url ) ) {
+			throw new WpOrg\Requests\Exception( 'Only HTTP(S) requests are handled.', 'nonhttp', $url );
+		}
+
+		if ( false !== $options['idn'] ) {
+			$iri       = new WpOrg\Requests\Iri( $url );
+			$iri->host = WpOrg\Requests\IdnaEncoder::encode( $iri->ihost );
+			$url       = (string) $iri->uri;
+		}
+
+		return $url;
+	}
+
+	/**
+	 * Checks that a request of a batch can stream its response to a file.
+	 *
+	 * The Requests library does not check whether it could open the file for the requests of
+	 * a batch, and would report success without writing the file. Check it here instead, with
+	 * the same error that Requests::request() would throw. Requests of the same batch that
+	 * stream to the same file would also corrupt it, as they are written at the same time.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string   $filename     The file to stream the response to.
+	 * @param string[] $stream_files Identifiers of the files that other requests of the batch stream to.
+	 * @return string[] Identifiers of the file: its resolved path and, for an existing file,
+	 *                  its device and inode numbers, which also identify it through hard links.
+	 *
+	 * @throws WpOrg\Requests\Exception When the file cannot be used.
+	 */
+	private static function check_batch_stream_file( string $filename, array $stream_files ): array {
+		// Resolve symbolic links to an existing file, or the directory of a file that does not exist yet.
+		$path = realpath( $filename );
+
+		if ( false === $path ) {
+			$directory = realpath( dirname( $filename ) );
+			$path      = ( false === $directory ) ? $filename : $directory . DIRECTORY_SEPARATOR . basename( $filename );
+		}
+
+		/*
+		 * Create the file only if it does not exist, so that only a file created here is deleted
+		 * below, and not one that another process creates in the meantime. Otherwise, open the
+		 * existing file without truncating it, as the request may still fail before it is sent.
+		 */
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failing is expected if the file exists.
+		$handle  = @fopen( $filename, 'xb' );
+		$created = ( false !== $handle );
+
+		if ( ! $created ) {
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The error is thrown instead.
+			$handle = @fopen( $filename, 'ab' );
+		}
+
+		if ( false === $handle ) {
+			$error = error_get_last();
+
+			throw new WpOrg\Requests\Exception( $error['message'] ?? sprintf( 'Could not open %s for writing.', $filename ), 'fopen' );
+		}
+
+		$stat = fstat( $handle );
+
+		fclose( $handle );
+
+		if ( $created ) {
+			unlink( $filename );
+		}
+
+		$identifiers = array( $path );
+
+		// The inode of a file created and deleted here may be reused, so only use it for existing files.
+		if ( ! $created && false !== $stat && ! empty( $stat['ino'] ) ) {
+			$identifiers[] = sprintf( 'inode:%d:%d', $stat['dev'], $stat['ino'] );
+		}
+
+		if ( array_intersect( $identifiers, $stream_files ) ) {
+			throw new WpOrg\Requests\Exception(
+				sprintf( 'Another request of the batch streams to the same file: %s', $filename ),
+				'fopen'
+			);
+		}
+
+		return $identifiers;
+	}
+
+	/**
+	 * Registers the hooks that make up for the differences between sending a request
+	 * on its own and as part of a batch.
+	 *
+	 * For a single request, the cURL transport of the Requests library fires the
+	 * 'curl.before_send' hook, through which the proxy settings are applied and the
+	 * {@see 'http_api_curl'} action fires, applies the SSL verification settings, and
+	 * fires the 'curl.after_send' hook. Requests::request() then fires the
+	 * 'requests.before_parse' hook. For the requests of a batch, none of that happens.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $options Options for the Requests library, see {@see WP_Http::prepare_request()}.
+	 */
+	private function register_batch_hooks( array $options ): void {
+		$hooks = $options['hooks'];
+
+		if ( ! $hooks instanceof WpOrg\Requests\HookManager ) {
+			return;
+		}
+
+		/*
+		 * A later version of the Requests library may fire 'curl.before_send' for the requests
+		 * of a batch, before 'curl.before_multi_add'. Only fire it here if it has not fired yet.
+		 */
+		$before_send_fired = false;
+		$sent_with_curl    = false;
+
+		$hooks->register(
+			'curl.before_send',
+			static function () use ( &$before_send_fired ) {
+				$before_send_fired = true;
+			}
+		);
+
+		$hooks->register(
+			'curl.before_multi_add',
+			static function ( &$handle ) use ( &$before_send_fired, &$sent_with_curl, $hooks, $options ) {
+				$sent_with_curl = true;
+
+				if ( ! $before_send_fired ) {
+					$hooks->dispatch( 'curl.before_send', array( &$handle ) );
+				}
+
+				// Mirror WpOrg\Requests\Transport\Curl::request().
+				if ( isset( $options['verify'] ) ) {
+					if ( false === $options['verify'] ) {
+						curl_setopt( $handle, CURLOPT_SSL_VERIFYHOST, 0 );
+						curl_setopt( $handle, CURLOPT_SSL_VERIFYPEER, false );
+					} elseif ( is_string( $options['verify'] ) ) {
+						curl_setopt( $handle, CURLOPT_CAINFO, $options['verify'] );
+					}
+				}
+
+				if ( isset( $options['verifyname'] ) && false === $options['verifyname'] ) {
+					curl_setopt( $handle, CURLOPT_SSL_VERIFYHOST, 0 );
+				}
+			}
+		);
+
+		// The cURL transport fires 'curl.after_send' for a single request whether or not the transfer failed.
+		$hooks->register(
+			'transport.internal.parse_error',
+			static function () use ( &$sent_with_curl, $hooks ) {
+				if ( $sent_with_curl ) {
+					$hooks->dispatch( 'curl.after_send', array() );
+				}
+			}
+		);
+
+		/*
+		 * Requests::request_multiple() parses the response in this hook. Registered before it,
+		 * at the same priority, this callback runs first, with the raw response.
+		 */
+		$hooks->register(
+			'transport.internal.parse_response',
+			static function ( &$response, $request ) use ( &$sent_with_curl, $hooks ) {
+				if ( $sent_with_curl ) {
+					$hooks->dispatch( 'curl.after_send', array() );
+				}
+
+				$hooks->dispatch(
+					'requests.before_parse',
+					array( &$response, $request['url'], $request['headers'], $request['data'], $request['type'], $request['options'] )
+				);
+			}
+		);
+	}
+
+	/**
+	 * Determines whether a request of a batch should be sent again.
+	 *
+	 * For a single request, the cURL transport of the Requests library sends the request
+	 * again without compression when the response cannot be decompressed or written, but
+	 * not for the requests of a batch. Those are sent again on their own, without compression.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $result The result of the request.
+	 * @return bool Whether to send the request again.
+	 */
+	private static function should_retry_batch_request( $result ): bool {
+		return $result instanceof WpOrg\Requests\Exception\Transport\Curl
+			&& WpOrg\Requests\Exception\Transport\Curl::EASY === $result->getType()
+			&& in_array( $result->getCode(), array( CURLE_WRITE_ERROR, CURLE_BAD_CONTENT_ENCODING ), true );
+	}
+
+	/**
+	 * Sends a request of a batch again, on its own.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $request The request, as sent to Requests::request_multiple().
+	 * @return WpOrg\Requests\Response|WpOrg\Requests\Exception The response, or the error the request failed with.
+	 * @phpstan-param array{ url: string, headers: mixed[], data: mixed, type: string, options: array<string, mixed> } $request
+	 */
+	private static function retry_batch_request( array $request ) {
+		$hooks = $request['options']['hooks'];
+
+		if ( $hooks instanceof WpOrg\Requests\HookManager ) {
+			/*
+			 * The request was already sent with compression, so start without it,
+			 * as the cURL transport does when it sends a single request again.
+			 */
+			$hooks->register(
+				'curl.before_send',
+				static function ( &$handle ) {
+					curl_setopt( $handle, CURLOPT_ENCODING, 'none' );
+				}
+			);
+		}
+
+		try {
+			return WpOrg\Requests\Requests::request(
+				$request['url'],
+				$request['headers'],
+				$request['data'],
+				$request['type'],
+				$request['options']
+			);
+		} catch ( WpOrg\Requests\Exception $e ) {
+			return $e;
+		}
+	}
+
+	/**
+	 * Prepares a request for the Requests library.
+	 *
+	 * Parses and filters the request arguments, lets the 'pre_http_request' filter
+	 * short-circuit the request, validates the URL, checks whether the request is
+	 * blocked, and translates the arguments into options for the Requests library.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string               $url  The request URL.
+	 * @param array<string, mixed> $args           Optional. Request arguments. See {@see WP_Http::request()}.
+	 * @param bool                 $force_blocking Optional. Whether to make the request blocking even if
+	 *                                             the {@see 'http_request_args'} filter turned it off.
+	 *                                             Default false.
+	 * @return array|WP_Error {
+	 *     The prepared request, or a WP_Error if the request cannot be sent. If the request was
+	 *     short-circuited by the 'pre_http_request' filter, only the 'response' key is present.
+	 *
+	 *     @type string         $url      The validated request URL.
+	 *     @type array          $headers  Request headers.
+	 *     @type mixed          $data     Request body.
+	 *     @type string         $type     Request method.
+	 *     @type array          $options  Options for the Requests library.
+	 *     @type array          $args     The parsed request arguments, after the 'http_request_args' filter.
+	 *     @type array|WP_Error $response Optional. The response returned by the 'pre_http_request' filter.
+	 * }
+	 * @phpstan-param HTTP_Request_Args $args
+	 * @phpstan-return Prepared_Request|array{ response: HTTP_Response|WP_Error }|WP_Error
+	 */
+	private function prepare_request( $url, array $args = array(), bool $force_blocking = false ) {
 		$defaults = array(
 			'method'              => 'GET',
 			/**
@@ -213,9 +839,6 @@ class WP_Http {
 			'limit_response_size' => null,
 		);
 
-		// Pre-parse for the HEAD checks.
-		$args = wp_parse_args( $args );
-
 		// By default, HEAD requests do not cause redirections.
 		if ( isset( $args['method'] ) && 'HEAD' === $args['method'] ) {
 			$defaults['redirection'] = 0;
@@ -232,6 +855,10 @@ class WP_Http {
 		 */
 		$parsed_args = apply_filters( 'http_request_args', $parsed_args, $url );
 
+		if ( $force_blocking ) {
+			$parsed_args['blocking'] = true;
+		}
+
 		// The transports decrement this, store a copy of the original value for loop purposes.
 		if ( ! isset( $parsed_args['_redirection'] ) ) {
 			$parsed_args['_redirection'] = $parsed_args['redirection'];
@@ -245,20 +872,23 @@ class WP_Http {
 		 *
 		 *  - An array containing 'headers', 'body', 'response', 'cookies', and 'filename' elements
 		 *  - A WP_Error instance
-		 *  - boolean false to avoid short-circuiting the response
+		 *  - Boolean false to avoid short-circuiting the response
 		 *
-		 * Returning any other value may result in unexpected behaviour.
+		 * Returning any other value may result in unexpected behavior.
 		 *
 		 * @since 2.9.0
 		 *
-		 * @param false|array|WP_Error $preempt     A preemptive return value of an HTTP request. Default false.
+		 * @param false|array|WP_Error $response    A preemptive return value of an HTTP request. Default false.
 		 * @param array                $parsed_args HTTP request arguments.
 		 * @param string               $url         The request URL.
+		 * @phpstan-param false|HTTP_Response|WP_Error $response
 		 */
 		$pre = apply_filters( 'pre_http_request', false, $parsed_args, $url );
 
 		if ( false !== $pre ) {
-			return $pre;
+			return array(
+				'response' => $pre,
+			);
 		}
 
 		if ( function_exists( 'wp_kses_bad_protocol' ) ) {
@@ -275,14 +905,15 @@ class WP_Http {
 		if ( empty( $url ) || empty( $parsed_url['scheme'] ) ) {
 			$response = new WP_Error( 'http_request_failed', __( 'A valid URL was not provided.' ) );
 			/** This action is documented in wp-includes/class-wp-http.php */
-			do_action( 'http_api_debug', $response, 'response', 'Requests', $parsed_args, $url );
+			do_action( 'http_api_debug', $response, 'response', 'WpOrg\Requests\Requests', $parsed_args, $url );
 			return $response;
 		}
 
 		if ( $this->block_request( $url ) ) {
-			$response = new WP_Error( 'http_request_not_executed', __( 'User has blocked requests through HTTP.' ) );
+			/* translators: %s: URL to which the HTTP request was blocked. */
+			$response = new WP_Error( 'http_request_not_executed', sprintf( __( 'User has blocked requests through HTTP to the URL: %s.' ), $url ) );
 			/** This action is documented in wp-includes/class-wp-http.php */
-			do_action( 'http_api_debug', $response, 'response', 'Requests', $parsed_args, $url );
+			do_action( 'http_api_debug', $response, 'response', 'WpOrg\Requests\Requests', $parsed_args, $url );
 			return $response;
 		}
 
@@ -299,7 +930,7 @@ class WP_Http {
 			if ( ! wp_is_writable( dirname( $parsed_args['filename'] ) ) ) {
 				$response = new WP_Error( 'http_request_failed', __( 'Destination directory for file streaming does not exist or is not writable.' ) );
 				/** This action is documented in wp-includes/class-wp-http.php */
-				do_action( 'http_api_debug', $response, 'response', 'Requests', $parsed_args, $url );
+				do_action( 'http_api_debug', $response, 'response', 'WpOrg\Requests\Requests', $parsed_args, $url );
 				return $response;
 			}
 		}
@@ -310,7 +941,7 @@ class WP_Http {
 
 		// WP allows passing in headers as a string, weirdly.
 		if ( ! is_array( $parsed_args['headers'] ) ) {
-			$processed_headers      = WP_Http::processHeaders( $parsed_args['headers'] );
+			$processed_headers      = self::processHeaders( $parsed_args['headers'] );
 			$parsed_args['headers'] = $processed_headers['headers'];
 		}
 
@@ -325,12 +956,12 @@ class WP_Http {
 			'hooks'     => new WP_HTTP_Requests_Hooks( $url, $parsed_args ),
 		);
 
-		// Ensure redirects follow browser behaviour.
-		$options['hooks']->register( 'requests.before_redirect', array( get_class(), 'browser_redirect_compatibility' ) );
+		// Ensure redirects follow browser behavior.
+		$options['hooks']->register( 'requests.before_redirect', array( static::class, 'browser_redirect_compatibility' ) );
 
 		// Validate redirected URLs.
 		if ( function_exists( 'wp_kses_bad_protocol' ) && $parsed_args['reject_unsafe_urls'] ) {
-			$options['hooks']->register( 'requests.before_redirect', array( get_class(), 'validate_redirects' ) );
+			$options['hooks']->register( 'requests.before_redirect', array( static::class, 'validate_redirects' ) );
 		}
 
 		if ( $parsed_args['stream'] ) {
@@ -347,9 +978,9 @@ class WP_Http {
 			$options['max_bytes'] = $parsed_args['limit_response_size'];
 		}
 
-		// If we've got cookies, use and convert them to Requests_Cookie.
+		// If we've got cookies, use and convert them to WpOrg\Requests\Cookie.
 		if ( ! empty( $parsed_args['cookies'] ) ) {
-			$options['cookies'] = WP_Http::normalize_cookies( $parsed_args['cookies'] );
+			$options['cookies'] = self::normalize_cookies( $parsed_args['cookies'] );
 		}
 
 		// SSL certificate handling.
@@ -371,15 +1002,16 @@ class WP_Http {
 		 * @since 2.8.0
 		 * @since 5.1.0 The `$url` parameter was added.
 		 *
-		 * @param bool   $ssl_verify Whether to verify the SSL connection. Default true.
-		 * @param string $url        The request URL.
+		 * @param bool|string $ssl_verify Boolean to control whether to verify the SSL connection
+		 *                                or path to an SSL certificate.
+		 * @param string      $url        The request URL.
 		 */
 		$options['verify'] = apply_filters( 'https_ssl_verify', $options['verify'], $url );
 
 		// Check for proxies.
 		$proxy = new WP_HTTP_Proxy();
 		if ( $proxy->is_enabled() && $proxy->send_through_proxy( $url ) ) {
-			$options['proxy'] = new Requests_Proxy_HTTP( $proxy->host() . ':' . $proxy->port() );
+			$options['proxy'] = new WpOrg\Requests\Proxy\Http( $proxy->host() . ':' . $proxy->port() );
 
 			if ( $proxy->use_authentication() ) {
 				$options['proxy']->use_authentication = true;
@@ -388,23 +1020,55 @@ class WP_Http {
 			}
 		}
 
-		// Avoid issues where mbstring.func_overload is enabled.
-		mbstring_binary_safe_encoding();
+		return array(
+			'url'     => $url,
+			'headers' => $headers,
+			'data'    => $data,
+			'type'    => $type,
+			'options' => $options,
+			'args'    => $parsed_args,
+		);
+	}
 
-		try {
-			$requests_response = Requests::request( $url, $headers, $data, $type, $options );
+	/**
+	 * Turns the result of a request into a WP_Http response array.
+	 *
+	 * Fires the 'http_api_debug' action and applies the 'http_response' filter.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param \WpOrg\Requests\Response|\WpOrg\Requests\Exception|WP_Error $response    The response, or the error the
+	 *                                                                                 request failed with.
+	 * @param mixed[]                                                     $parsed_args The parsed request arguments, as
+	 *                                                                                 returned by {@see WP_Http::prepare_request()}.
+	 * @param string                                                      $url         The request URL.
+	 * @return array|WP_Error The response array, or a WP_Error on failure. See {@see WP_Http::request()}.
+	 * @phpstan-param Parsed_HTTP_Request_Args $parsed_args
+	 * @phpstan-return HTTP_Response|WP_Error
+	 */
+	private function finalize_response( $response, array $parsed_args, string $url ) {
+		if ( $response instanceof WpOrg\Requests\Exception\Transport\Curl && WpOrg\Requests\Exception\Transport\Curl::EASY === $response->getType() ) {
+			/*
+			 * The cURL transport reports the errors of the requests of a batch as
+			 * "28 Operation timed out", but those of a single request as
+			 * "cURL error 28: Operation timed out". Use the latter for both.
+			 */
+			$response = new WP_Error(
+				'http_request_failed',
+				sprintf( 'cURL error %d: %s', $response->getCode(), $response->getReason() )
+			);
+		} elseif ( $response instanceof WpOrg\Requests\Exception ) {
+			$response = new WP_Error( 'http_request_failed', $response->getMessage() );
+		}
 
+		if ( ! is_wp_error( $response ) ) {
 			// Convert the response into an array.
-			$http_response = new WP_HTTP_Requests_Response( $requests_response, $parsed_args['filename'] );
+			$http_response = new WP_HTTP_Requests_Response( $response, $parsed_args['filename'] );
 			$response      = $http_response->to_array();
 
 			// Add the original object to the array.
 			$response['http_response'] = $http_response;
-		} catch ( Requests_Exception $e ) {
-			$response = new WP_Error( 'http_request_failed', $e->getMessage() );
 		}
-
-		reset_mbstring_encoding();
 
 		/**
 		 * Fires after an HTTP API response is received and before the response is returned.
@@ -417,7 +1081,7 @@ class WP_Http {
 		 * @param array          $parsed_args HTTP request arguments.
 		 * @param string         $url         The request URL.
 		 */
-		do_action( 'http_api_debug', $response, 'response', 'Requests', $parsed_args, $url );
+		do_action( 'http_api_debug', $response, 'response', 'WpOrg\Requests\Requests', $parsed_args, $url );
 		if ( is_wp_error( $response ) ) {
 			return $response;
 		}
@@ -452,31 +1116,45 @@ class WP_Http {
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param array $cookies Array of cookies to send with the request.
-	 * @return Requests_Cookie_Jar Cookie holder object.
+	 * @param array<int|string, WP_Http_Cookie|scalar> $cookies Array of cookies to send with the request,
+	 *                                                          as WP_Http_Cookie objects or name/value pairs.
+	 *                                                          Cookies without a scalar value are ignored.
+	 * @return WpOrg\Requests\Cookie\Jar Cookie holder object.
 	 */
 	public static function normalize_cookies( $cookies ) {
-		$cookie_jar = new Requests_Cookie_Jar();
+		$cookie_jar = new WpOrg\Requests\Cookie\Jar();
 
 		foreach ( $cookies as $name => $value ) {
 			if ( $value instanceof WP_Http_Cookie ) {
-				$attributes                 = array_filter(
+				$cookie_name  = (string) $value->name;
+				$cookie_value = $value->value;
+				$attributes   = array_filter(
 					$value->get_attributes(),
-					static function( $attr ) {
+					static function ( $attr ) {
 						return null !== $attr;
 					}
 				);
-				$cookie_jar[ $value->name ] = new Requests_Cookie( $value->name, $value->value, $attributes, array( 'host-only' => $value->host_only ) );
-			} elseif ( is_scalar( $value ) ) {
-				$cookie_jar[ $name ] = new Requests_Cookie( $name, $value );
+				$flags        = array( 'host-only' => $value->host_only );
+			} else {
+				$cookie_name  = (string) $name;
+				$cookie_value = $value;
+				$attributes   = array();
+				$flags        = array();
 			}
+
+			// A cookie without a value is not sent by WP_Http_Cookie::getHeaderValue() either, and a non-scalar value cannot be represented.
+			if ( ! is_scalar( $cookie_value ) ) {
+				continue;
+			}
+
+			$cookie_jar[ $cookie_name ] = new WpOrg\Requests\Cookie( $cookie_name, (string) $cookie_value, $attributes, $flags );
 		}
 
 		return $cookie_jar;
 	}
 
 	/**
-	 * Match redirect behaviour to browser handling.
+	 * Match redirect behavior to browser handling.
 	 *
 	 * Changes 302 redirects from POST to GET to match browser handling. Per
 	 * RFC 7231, user agents can deviate from the strict reading of the
@@ -484,16 +1162,16 @@ class WP_Http {
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param string            $location URL to redirect to.
-	 * @param array             $headers  Headers for the redirect.
-	 * @param string|array      $data     Body to send with the request.
-	 * @param array             $options  Redirect request options.
-	 * @param Requests_Response $original Response object.
+	 * @param string                  $location URL to redirect to.
+	 * @param array                   $headers  Headers for the redirect.
+	 * @param string|array            $data     Body to send with the request.
+	 * @param array                   $options  Redirect request options.
+	 * @param WpOrg\Requests\Response $original Response object.
 	 */
 	public static function browser_redirect_compatibility( $location, $headers, $data, &$options, $original ) {
 		// Browser compatibility.
 		if ( 302 === $original->status_code ) {
-			$options['type'] = Requests::GET;
+			$options['type'] = WpOrg\Requests\Requests::GET;
 		}
 	}
 
@@ -502,12 +1180,12 @@ class WP_Http {
 	 *
 	 * @since 4.7.5
 	 *
-	 * @throws Requests_Exception On unsuccessful URL validation.
+	 * @throws WpOrg\Requests\Exception On unsuccessful URL validation.
 	 * @param string $location URL to redirect to.
 	 */
 	public static function validate_redirects( $location ) {
 		if ( ! wp_http_validate_url( $location ) ) {
-			throw new Requests_Exception( __( 'A valid URL was not provided.' ), 'wp_http.redirect_failed_validation' );
+			throw new WpOrg\Requests\Exception( __( 'A valid URL was not provided.' ), 'wp_http.redirect_failed_validation' );
 		}
 	}
 
@@ -515,6 +1193,8 @@ class WP_Http {
 	 * Tests which transports are capable of supporting the request.
 	 *
 	 * @since 3.2.0
+	 * @deprecated 6.4.0 Use WpOrg\Requests\Requests::get_transport_class()
+	 * @see WpOrg\Requests\Requests::get_transport_class()
 	 *
 	 * @param array  $args Request arguments.
 	 * @param string $url  URL to request.
@@ -528,13 +1208,14 @@ class WP_Http {
 		 * Filters which HTTP transports are available and in what order.
 		 *
 		 * @since 3.7.0
+		 * @deprecated 6.4.0 Use WpOrg\Requests\Requests::get_transport_class()
 		 *
 		 * @param string[] $transports Array of HTTP transports to check. Default array contains
 		 *                             'curl' and 'streams', in that order.
 		 * @param array    $args       HTTP request arguments.
 		 * @param string   $url        The URL to request.
 		 */
-		$request_order = apply_filters( 'http_api_transports', $transports, $args, $url );
+		$request_order = apply_filters_deprecated( 'http_api_transports', array( $transports, $args, $url ), '6.4.0' );
 
 		// Loop over each transport on each HTTP request looking for one which will serve this request's needs.
 		foreach ( $request_order as $transport ) {
@@ -570,6 +1251,8 @@ class WP_Http {
 	 * @param array  $args Request arguments.
 	 * @return array|WP_Error Array containing 'headers', 'body', 'response', 'cookies', 'filename'.
 	 *                        A WP_Error instance upon error.
+	 *
+	 * @phpstan-ignore method.unused (Deprecated in 5.1.0. Core does not remove deprecated methods.)
 	 */
 	private function _dispatch_request( $url, $args ) {
 		static $transports = array();
@@ -581,7 +1264,7 @@ class WP_Http {
 
 		// Transport claims to support request, instantiate it and give it a whirl.
 		if ( empty( $transports[ $class ] ) ) {
-			$transports[ $class ] = new $class;
+			$transports[ $class ] = new $class();
 		}
 
 		$response = $transports[ $class ]->request( $url, $args );
@@ -607,7 +1290,9 @@ class WP_Http {
 	 * @param string       $url  The request URL.
 	 * @param string|array $args Optional. Override the defaults.
 	 * @return array|WP_Error Array containing 'headers', 'body', 'response', 'cookies', 'filename'.
-	 *                        A WP_Error instance upon error.
+	 *                        A WP_Error instance upon error. See WP_Http::response() for details.
+	 *
+	 * @phpstan-return HTTP_Response|WP_Error
 	 */
 	public function post( $url, $args = array() ) {
 		$defaults    = array( 'method' => 'POST' );
@@ -625,7 +1310,9 @@ class WP_Http {
 	 * @param string       $url  The request URL.
 	 * @param string|array $args Optional. Override the defaults.
 	 * @return array|WP_Error Array containing 'headers', 'body', 'response', 'cookies', 'filename'.
-	 *                        A WP_Error instance upon error.
+	 *                        A WP_Error instance upon error. See WP_Http::response() for details.
+	 *
+	 * @phpstan-return HTTP_Response|WP_Error
 	 */
 	public function get( $url, $args = array() ) {
 		$defaults    = array( 'method' => 'GET' );
@@ -643,7 +1330,9 @@ class WP_Http {
 	 * @param string       $url  The request URL.
 	 * @param string|array $args Optional. Override the defaults.
 	 * @return array|WP_Error Array containing 'headers', 'body', 'response', 'cookies', 'filename'.
-	 *                        A WP_Error instance upon error.
+	 *                        A WP_Error instance upon error. See WP_Http::response() for details.
+	 *
+	 * @phpstan-return HTTP_Response|WP_Error
 	 */
 	public function head( $url, $args = array() ) {
 		$defaults    = array( 'method' => 'HEAD' );
@@ -669,7 +1358,7 @@ class WP_Http {
 
 		return array(
 			'headers' => $response[0],
-			'body'    => isset( $response[1] ) ? $response[1] : '',
+			'body'    => $response[1] ?? '',
 		);
 	}
 
@@ -687,13 +1376,13 @@ class WP_Http {
 	 *     Processed string headers. If duplicate headers are encountered,
 	 *     then a numbered array is returned as the value of that header-key.
 	 *
-	 *     @type array            $response {
+	 *     @type array                         $response {
 	 *         @type int    $code    The response status code. Default 0.
 	 *         @type string $message The response message. Default empty.
 	 *     }
-	 *     @type array            $newheaders The processed header data as a multidimensional array.
-	 *     @type WP_Http_Cookie[] $cookies    If the original headers contain the 'Set-Cookie' key,
-	 *                                        an array containing `WP_Http_Cookie` objects is returned.
+	 *     @type array<string, string|string[]> $headers  The processed header data, keyed by lowercased header name.
+	 *     @type WP_Http_Cookie[]               $cookies  If the original headers contain the 'Set-Cookie' key,
+	 *                                                    an array containing `WP_Http_Cookie` objects is returned.
 	 * }
 	 */
 	public static function processHeaders( $headers, $url = '' ) { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid
@@ -720,7 +1409,7 @@ class WP_Http {
 		 * In this case, determine the final HTTP header and parse from there.
 		 */
 		for ( $i = count( $headers ) - 1; $i >= 0; $i-- ) {
-			if ( ! empty( $headers[ $i ] ) && false === strpos( $headers[ $i ], ':' ) ) {
+			if ( ! empty( $headers[ $i ] ) && ! str_contains( $headers[ $i ], ':' ) ) {
 				$headers = array_splice( $headers, $i );
 				break;
 			}
@@ -733,7 +1422,7 @@ class WP_Http {
 				continue;
 			}
 
-			if ( false === strpos( $tempheader, ':' ) ) {
+			if ( ! str_contains( $tempheader, ':' ) ) {
 				$stack   = explode( ' ', $tempheader, 3 );
 				$stack[] = '';
 				list( , $response['code'], $response['message']) = $stack;
@@ -781,7 +1470,7 @@ class WP_Http {
 	 */
 	public static function buildCookieHeader( &$r ) { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid
 		if ( ! empty( $r['cookies'] ) ) {
-			// Upgrade any name => value cookie pairs to WP_HTTP_Cookie instances.
+			// Upgrade any name => value cookie pairs to WP_Http_Cookie instances.
 			foreach ( $r['cookies'] as $name => $value ) {
 				if ( ! is_object( $value ) ) {
 					$r['cookies'][ $name ] = new WP_Http_Cookie(
@@ -904,7 +1593,7 @@ class WP_Http {
 		if ( null === $accessible_hosts ) {
 			$accessible_hosts = preg_split( '|,\s*|', WP_ACCESSIBLE_HOSTS );
 
-			if ( false !== strpos( WP_ACCESSIBLE_HOSTS, '*' ) ) {
+			if ( str_contains( WP_ACCESSIBLE_HOSTS, '*' ) ) {
 				$wildcard_regex = array();
 				foreach ( $accessible_hosts as $host ) {
 					$wildcard_regex[] = str_replace( '\*', '.+', preg_quote( $host, '/' ) );
@@ -918,7 +1607,6 @@ class WP_Http {
 		} else {
 			return ! in_array( $check['host'], $accessible_hosts, true ); // Inverse logic, if it's in the array, then don't block it.
 		}
-
 	}
 
 	/**
@@ -1000,7 +1688,10 @@ class WP_Http {
 
 			// Strip all /path/../ out of the path.
 			while ( strpos( $path, '../' ) > 1 ) {
-				$path = preg_replace( '![^/]+/\.\./!', '', $path );
+				$path = preg_replace( '![^/]+/\.\./!', '', $path, -1, $segment_replacement_count );
+				if ( 0 === $segment_replacement_count ) {
+					break;
+				}
 			}
 
 			// Strip any final leading ../ from the path.
@@ -1010,6 +1701,11 @@ class WP_Http {
 		// Add the query string.
 		if ( ! empty( $relative_url_parts['query'] ) ) {
 			$path .= '?' . $relative_url_parts['query'];
+		}
+
+		// Add the fragment.
+		if ( ! empty( $relative_url_parts['fragment'] ) ) {
+			$path .= '#' . $relative_url_parts['fragment'];
 		}
 
 		return $absolute_path . '/' . ltrim( $path, '/' );
@@ -1049,7 +1745,7 @@ class WP_Http {
 			$redirect_location = array_pop( $redirect_location );
 		}
 
-		$redirect_location = WP_Http::make_absolute_url( $redirect_location, $url );
+		$redirect_location = self::make_absolute_url( $redirect_location, $url );
 
 		// POST requests should not POST to a redirected location.
 		if ( 'POST' === $args['method'] ) {
@@ -1074,7 +1770,7 @@ class WP_Http {
 	 * Determines if a specified string represents an IP address or not.
 	 *
 	 * This function also detects the type of the IP address, returning either
-	 * '4' or '6' to represent a IPv4 and IPv6 address respectively.
+	 * '4' or '6' to represent an IPv4 and IPv6 address respectively.
 	 * This does not verify if the IP is a valid IP, only that it appears to be
 	 * an IP address.
 	 *
@@ -1083,18 +1779,17 @@ class WP_Http {
 	 * @since 3.7.0
 	 *
 	 * @param string $maybe_ip A suspected IP address.
-	 * @return int|false Upon success, '4' or '6' to represent a IPv4 or IPv6 address, false upon failure
+	 * @return int|false Upon success, '4' or '6' to represent an IPv4 or IPv6 address, false upon failure.
 	 */
 	public static function is_ip_address( $maybe_ip ) {
 		if ( preg_match( '/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/', $maybe_ip ) ) {
 			return 4;
 		}
 
-		if ( false !== strpos( $maybe_ip, ':' ) && preg_match( '/^(((?=.*(::))(?!.*\3.+\3))\3?|([\dA-F]{1,4}(\3|:\b|$)|\2))(?4){5}((?4){2}|(((2[0-4]|1\d|[1-9])?\d|25[0-5])\.?\b){4})$/i', trim( $maybe_ip, ' []' ) ) ) {
+		if ( str_contains( $maybe_ip, ':' ) && preg_match( '/^(((?=.*(::))(?!.*\3.+\3))\3?|([\dA-F]{1,4}(\3|:\b|$)|\2))(?4){5}((?4){2}|(((2[0-4]|1\d|[1-9])?\d|25[0-5])\.?\b){4})$/i', trim( $maybe_ip, ' []' ) ) ) {
 			return 6;
 		}
 
 		return false;
 	}
-
 }

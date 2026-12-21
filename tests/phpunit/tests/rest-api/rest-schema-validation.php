@@ -4,9 +4,7 @@
  *
  * @package    WordPress
  * @subpackage REST API
- */
-
-/**
+ *
  * @group restapi
  */
 class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
@@ -22,6 +20,52 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 		$this->assertWPError( rest_validate_value_from_schema( 0.9, $schema ) );
 		$this->assertWPError( rest_validate_value_from_schema( 3, $schema ) );
 		$this->assertWPError( rest_validate_value_from_schema( true, $schema ) );
+	}
+
+	/**
+	 * @ticket 66995
+	 *
+	 * @dataProvider data_non_finite_numbers
+	 *
+	 * @param mixed  $value The value to validate.
+	 * @param string $type  The schema type.
+	 */
+	public function test_non_finite_number_is_invalid( $value, $type ) {
+		$schema = array(
+			'type'    => $type,
+			'minimum' => 1,
+		);
+
+		$this->assertWPError( rest_validate_value_from_schema( $value, $schema, 'param' ) );
+		$this->assertSame( 'rest_invalid_type', rest_validate_value_from_schema( $value, $schema, 'param' )->get_error_code() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_non_finite_numbers() {
+		$data = array();
+
+		foreach ( array( 'integer', 'number' ) as $type ) {
+			$data[ "$type: a string beyond the float range" ]          = array( '1e400', $type );
+			$data[ "$type: a negative string beyond the float range" ] = array( '-1e400', $type );
+			$data[ "$type: infinity" ]                                 = array( INF, $type );
+			$data[ "$type: not a number" ]                             = array( NAN, $type );
+		}
+
+		return $data;
+	}
+
+	/**
+	 * @ticket 66995
+	 */
+	public function test_large_finite_numbers_are_still_valid() {
+		$this->assertTrue( rest_validate_value_from_schema( '1e30', array( 'type' => 'number' ), 'param' ) );
+		$this->assertTrue( rest_validate_value_from_schema( '1e30', array( 'type' => 'integer' ), 'param' ) );
+		$this->assertTrue( rest_validate_value_from_schema( '99999999999999999999999', array( 'type' => 'integer' ), 'param' ) );
+		$this->assertTrue( rest_validate_value_from_schema( PHP_FLOAT_MAX, array( 'type' => 'number' ), 'param' ) );
 	}
 
 	public function test_type_integer() {
@@ -270,7 +314,7 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 	/**
 	 * @return array
 	 */
-	public function data_different_types_of_value_and_enum_elements() {
+	public static function data_different_types_of_value_and_enum_elements() {
 		return array(
 			// enum with integers
 			array(
@@ -840,7 +884,7 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 	/**
 	 * @return array
 	 */
-	public function data_type_object_pattern_properties() {
+	public static function data_type_object_pattern_properties() {
 		return array(
 			array( array(), array(), true ),
 			array( array(), array( 'propA' => 'a' ), true ),
@@ -1022,6 +1066,17 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 		$this->assertSame( 'Invalid date.', $error->get_error_message() );
 	}
 
+	/**
+	 * @ticket 60184
+	 */
+	public function test_epoch() {
+		$schema = array(
+			'type'   => 'string',
+			'format' => 'date-time',
+		);
+		$this->assertTrue( rest_validate_value_from_schema( '1970-01-01T00:00:00Z', $schema ) );
+	}
+
 	public function test_object_or_string() {
 		$schema = array(
 			'type'       => array( 'object', 'string' ),
@@ -1083,7 +1138,7 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 		}
 	}
 
-	public function data_multiply_of() {
+	public static function data_multiply_of() {
 		return array(
 			array( 0, 2, true ),
 			array( 4, 2, true ),
@@ -1227,7 +1282,7 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 		}
 	}
 
-	public function data_required_property() {
+	public static function data_required_property() {
 		return array(
 			array(
 				array(
@@ -1307,7 +1362,7 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 		}
 	}
 
-	public function data_required_nested_property() {
+	public static function data_required_nested_property() {
 		return array(
 			array(
 				array(
@@ -1453,7 +1508,7 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 		}
 	}
 
-	public function data_required_deeply_nested_property() {
+	public static function data_required_deeply_nested_property() {
 		return array(
 			array(
 				array(),
@@ -1494,6 +1549,31 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 				true,
 			),
 		);
+	}
+
+	/**
+	 * A draft-04 `required` array takes precedence over per-property
+	 * `required` booleans on the same object node: the booleans are ignored.
+	 *
+	 * @ticket 64955
+	 */
+	public function test_required_v4_array_takes_precedence_over_v3_booleans() {
+		$schema = array(
+			'type'       => 'object',
+			'required'   => array( 'listed' ),
+			'properties' => array(
+				'listed'  => array( 'type' => 'string' ),
+				'flagged' => array(
+					'type'     => 'string',
+					'required' => true, // Ignored because the array is present.
+				),
+			),
+		);
+
+		// Missing the array-listed prop fails.
+		$this->assertWPError( rest_validate_value_from_schema( array( 'flagged' => 'x' ), $schema ) );
+		// Missing only the boolean-flagged prop passes — the boolean is not enforced.
+		$this->assertTrue( rest_validate_value_from_schema( array( 'listed' => 'x' ), $schema ) );
 	}
 
 	/**
@@ -1644,7 +1724,7 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 		}
 	}
 
-	public function data_unique_items() {
+	public static function data_unique_items() {
 		$all_types = array( 'object', 'array', 'null', 'number', 'integer', 'boolean', 'string' );
 
 		// the following test suites is not supported at the moment
@@ -1663,18 +1743,14 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 				continue;
 			}
 			// type is required for our implementation
-			if ( ! isset( $suite['schema']['type'] ) ) {
-				$suite['schema']['type'] = 'array';
-			}
+			$suite['schema']['type'] ??= 'array';
 			// items is required for our implementation
-			if ( ! isset( $suite['schema']['items'] ) ) {
-				$suite['schema']['items'] = array(
-					'type'  => $all_types,
-					'items' => array(
-						'type' => $all_types,
-					),
-				);
-			}
+			$suite['schema']['items'] ??= array(
+				'type'  => $all_types,
+				'items' => array(
+					'type' => $all_types,
+				),
+			);
 			foreach ( $suite['tests'] as $test ) {
 				$tests[] = array( $test, $suite );
 			}
@@ -1798,7 +1874,7 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 	/**
 	 * @return array
 	 */
-	public function data_any_of() {
+	public static function data_any_of() {
 		$suites = json_decode( file_get_contents( __DIR__ . '/json_schema_test_suite/anyof.json' ), true );
 		$skip   = array(
 			'anyOf with boolean schemas, all true',
@@ -1849,7 +1925,7 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 	/**
 	 * @return array
 	 */
-	public function data_one_of() {
+	public static function data_one_of() {
 		$suites = json_decode( file_get_contents( __DIR__ . '/json_schema_test_suite/oneof.json' ), true );
 		$skip   = array(
 			'oneOf with boolean schemas, all true',
@@ -1898,7 +1974,7 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 	/**
 	 * @return array
 	 */
-	public function data_combining_operation_error_message() {
+	public static function data_combining_operation_error_message() {
 		return array(
 			array(
 				10,

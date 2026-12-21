@@ -1,7 +1,7 @@
 <?php
 /**
  * Spacing block support flag.
-
+ *
  * For backwards compatibility, this remains separate to the dimensions.php
  * block support despite both belonging under a single panel in the editor.
  *
@@ -18,7 +18,7 @@
  * @param WP_Block_Type $block_type Block Type.
  */
 function wp_register_spacing_support( $block_type ) {
-	$has_spacing_support = block_has_support( $block_type, array( 'spacing' ), false );
+	$has_spacing_support = block_has_support( $block_type, 'spacing', false );
 
 	// Setup attributes and styles within that if needed.
 	if ( ! $block_type->attributes ) {
@@ -33,7 +33,7 @@ function wp_register_spacing_support( $block_type ) {
 }
 
 /**
- * Add CSS classes for block spacing to the incoming attributes array.
+ * Adds CSS classes for block spacing to the incoming attributes array.
  * This will be applied to the block markup in the front-end.
  *
  * @since 5.8.0
@@ -49,21 +49,62 @@ function wp_apply_spacing_support( $block_type, $block_attributes ) {
 		return array();
 	}
 
-	$attributes          = array();
-	$has_padding_support = block_has_support( $block_type, array( 'spacing', 'padding' ), false );
-	$has_margin_support  = block_has_support( $block_type, array( 'spacing', 'margin' ), false );
-	$block_styles        = isset( $block_attributes['style'] ) ? $block_attributes['style'] : null;
-
-	if ( ! $block_styles ) {
-		return $attributes;
+	if ( ! isset( $block_attributes['style']['spacing'] ) || ! is_array( $block_attributes['style']['spacing'] ) ) {
+		return array();
 	}
 
-	$skip_padding                    = wp_should_skip_block_supports_serialization( $block_type, 'spacing', 'padding' );
-	$skip_margin                     = wp_should_skip_block_supports_serialization( $block_type, 'spacing', 'margin' );
-	$spacing_block_styles            = array();
-	$spacing_block_styles['padding'] = $has_padding_support && ! $skip_padding ? _wp_array_get( $block_styles, array( 'spacing', 'padding' ), null ) : null;
-	$spacing_block_styles['margin']  = $has_margin_support && ! $skip_margin ? _wp_array_get( $block_styles, array( 'spacing', 'margin' ), null ) : null;
-	$styles                          = wp_style_engine_get_styles( array( 'spacing' => $spacing_block_styles ) );
+	$has_padding_support = block_has_support( $block_type, array( 'spacing', 'padding' ), false );
+	$has_margin_support  = block_has_support( $block_type, array( 'spacing', 'margin' ), false );
+	$skip_padding        = wp_should_skip_block_supports_serialization( $block_type, 'spacing', 'padding' );
+	$skip_margin         = wp_should_skip_block_supports_serialization( $block_type, 'spacing', 'margin' );
+
+	if ( ! $has_padding_support || $skip_padding ) {
+		unset( $block_attributes['style']['spacing']['padding'] );
+	}
+
+	if ( ! $has_margin_support || $skip_margin ) {
+		unset( $block_attributes['style']['spacing']['margin'] );
+	}
+
+	return wp_get_spacing_classes_and_styles( $block_attributes );
+}
+
+/**
+ * Returns spacing classes and inline styles for block attributes, like the JS
+ * `getSpacingClassesAndStyles()`. Does not check block support or skipped
+ * serialization.
+ *
+ * @since 7.3.0
+ *
+ * @param array<string, mixed> $block_attributes Block attributes.
+ * @return array<string, string> Array with `class` and `style` keys, each present only when non-empty.
+ *
+ * @phpstan-param array{ style?: array<string, mixed>, ...<string, mixed> } $block_attributes
+ * @phpstan-return array{ class?: non-empty-string, style?: non-empty-string }
+ */
+function wp_get_spacing_classes_and_styles( $block_attributes ) {
+	if ( ! is_array( $block_attributes ) ) {
+		return array();
+	}
+
+	$spacing = $block_attributes['style']['spacing'] ?? null;
+	if ( ! is_array( $spacing ) ) {
+		return array();
+	}
+
+	$styles     = wp_style_engine_get_styles(
+		array(
+			'spacing' => array(
+				'padding' => $spacing['padding'] ?? null,
+				'margin'  => $spacing['margin'] ?? null,
+			),
+		)
+	);
+	$attributes = array();
+
+	if ( ! empty( $styles['classnames'] ) ) {
+		$attributes['class'] = $styles['classnames'];
+	}
 
 	if ( ! empty( $styles['css'] ) ) {
 		$attributes['style'] = $styles['css'];

@@ -1,4 +1,6 @@
 {
+	"$schema": "https://schemas.wp.org/wp/6.5/theme.json",
+	"version": 2,
 	"title": "Pitch",
 	"settings": {
 		"color": {
@@ -118,7 +120,7 @@
 					"size": "3.2rem",
 					"fluid": {
 						"min": "3.2rem",
-						"max": "5.653rem"
+						"max": "5.2rem"
 					},
 					"slug": "xx-large",
 					"name": "2X Large"
@@ -194,6 +196,11 @@
 						"background": "var(--wp--preset--color--contrast)",
 						"text": "var(--wp--preset--color--tertiary)"
 					}
+				},
+				":visited": {
+					"color": {
+						"text": "var(--wp--preset--color--base)"
+					}
 				}
 			},
 			"h1": {
@@ -231,7 +238,5 @@
 			"fontSize": "var(--wp--preset--font-size--medium)",
 			"lineHeight": "1.7"
 		}
-	},
-	"version": 2,
-	"$schema": "https://schemas.wp.org/trunk/theme.json"
+	}
 }

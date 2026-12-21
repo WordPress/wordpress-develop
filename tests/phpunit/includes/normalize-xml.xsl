@@ -3,7 +3,7 @@
 	Normalize an XML document to make it easier to compare whether 2 documents will
 	be seen as "equal" to an XML processor.
 
-	The normalization is similiar, in spirit, to {@link https://www.w3.org/TR/xml-c14n11/ Canonical XML},
+	The normalization is similar, in spirit, to {@link https://www.w3.org/TR/xml-c14n11/ Canonical XML},
 	but without some aspects of C14N that make the kinds of assertions we need difficult.
 
 	For example, the following XML documents will be interpreted the same by an XML processor,
@@ -23,7 +23,7 @@
 	>
 
 	<!--
-		Output UTF-8 XML, no indendation and all CDATA sections replaced with their character content. 
+		Output UTF-8 XML, no indentation and all CDATA sections replaced with their character content.
 	  -->
 	<xsl:output
 		method='xml'
@@ -37,7 +37,7 @@
 	<xsl:strip-space elements='*' />
 
 	<!--
-		Noramlize elements by not relying on the prefix used in the input document
+		Normalize elements by not relying on the prefix used in the input document
 		and ordering attributes first by namespace-uri and then by local-name.
 	  -->
 	<xsl:template match='*' priority='10'>
@@ -52,7 +52,7 @@
 	</xsl:template>
 
 	<!--
-		Noramlize attributes by not relying on the prefix used in the input document.
+		Normalize attributes by not relying on the prefix used in the input document.
 	  -->
 	<xsl:template match='@*'>
 		<xsl:attribute name='{local-name()}' namespace='{namespace-uri()}'>
@@ -61,12 +61,12 @@
 	</xsl:template>
 
 	<!--
-		Strip comments. 
+		Strip comments.
 	  -->
 	<xsl:template match='comment()' priority='10' />
 
 	<!--
-		Pass all other nodes through unchanged.  
+		Pass all other nodes through unchanged.
 	  -->
 	<xsl:template match='node()'>
 		<xsl:copy>

@@ -20,6 +20,8 @@
  * exists, then this file will not be included.
  *
  * @since 2.0.0
+ *
+ * @property array<string, true> $global_groups Global cache groups, keyed by group name.
  */
 #[AllowDynamicProperties]
 class WP_Object_Cache {
@@ -49,10 +51,10 @@ class WP_Object_Cache {
 	public $cache_misses = 0;
 
 	/**
-	 * List of global cache groups.
+	 * Global cache groups, keyed by group name.
 	 *
 	 * @since 3.0.0
-	 * @var string[]
+	 * @var array<string, true>
 	 */
 	protected $global_groups = array();
 
@@ -73,7 +75,7 @@ class WP_Object_Cache {
 	private $multisite;
 
 	/**
-	 * Sets up object properties; PHP 5 style constructor.
+	 * Sets up object properties.
 	 *
 	 * @since 2.0.8
 	 */
@@ -101,10 +103,9 @@ class WP_Object_Cache {
 	 *
 	 * @param string $name  Property to set.
 	 * @param mixed  $value Property value.
-	 * @return mixed Newly-set property.
 	 */
 	public function __set( $name, $value ) {
-		return $this->$name = $value;
+		$this->$name = $value;
 	}
 
 	/**
@@ -153,10 +154,15 @@ class WP_Object_Cache {
 			wp_load_translations_early();
 		}
 
-		$message = is_string( $key )
-			? __( 'Cache key must not be an empty string.' )
-			/* translators: %s: The type of the given cache key. */
-			: sprintf( __( 'Cache key must be integer or non-empty string, %s given.' ), $type );
+		if ( is_string( $key ) ) {
+			$message = __( 'Cache key must not be an empty string.' );
+		} else {
+			$message = sprintf(
+				/* translators: %s: The type of the given cache key. */
+				__( 'Cache key must be an integer or a non-empty string, %s given.' ),
+				$type
+			);
+		}
 
 		_doing_it_wrong(
 			sprintf( '%s::%s', __CLASS__, debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 2 )[1]['function'] ),
@@ -356,7 +362,7 @@ class WP_Object_Cache {
 	 * @param string     $group Optional. Where the cache contents are grouped. Default 'default'.
 	 * @param bool       $force Optional. Unused. Whether to force an update of the local cache
 	 *                          from the persistent cache. Default false.
-	 * @param bool       $found Optional. Whether the key was found in the cache (passed by reference).
+	 * @param bool|null  $found Optional. Whether the key was found in the cache (passed by reference).
 	 *                          Disambiguates a return of false, a storable value. Default null.
 	 * @return mixed|false The cache contents on success, false on failure to retrieve contents.
 	 */
@@ -393,12 +399,16 @@ class WP_Object_Cache {
 	 *
 	 * @since 5.5.0
 	 *
-	 * @param array  $keys  Array of keys under which the cache contents are stored.
-	 * @param string $group Optional. Where the cache contents are grouped. Default 'default'.
-	 * @param bool   $force Optional. Whether to force an update of the local cache
-	 *                      from the persistent cache. Default false.
-	 * @return array Array of return values, grouped by key. Each value is either
-	 *               the cache contents on success, or false on failure.
+	 * @param array<string|int> $keys  Array of keys under which the cache contents are stored.
+	 * @param string            $group Optional. Where the cache contents are grouped. Default 'default'.
+	 * @param bool              $force Optional. Whether to force an update of the local cache
+	 *                                 from the persistent cache. Default false.
+	 * @return array<string|int, mixed> Array of return values, grouped by key. Each value is either
+	 *                                  the cache contents on success, or false on failure.
+	 *
+	 * @phpstan-template TKey of string|int
+	 * @phpstan-param array<TKey> $keys
+	 * @phpstan-return array<TKey, mixed>
 	 */
 	public function get_multiple( $keys, $group = 'default', $force = false ) {
 		$values = array();
@@ -421,6 +431,8 @@ class WP_Object_Cache {
 	 * @param string     $group      Optional. Where the cache contents are grouped. Default 'default'.
 	 * @param bool       $deprecated Optional. Unused. Default false.
 	 * @return bool True on success, false if the contents were not deleted.
+	 *
+	 * @phpstan-param false $deprecated
 	 */
 	public function delete( $key, $group = 'default', $deprecated = false ) {
 		if ( ! $this->is_valid_key( $key ) ) {
