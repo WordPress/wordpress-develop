@@ -309,8 +309,9 @@ final class WP_Abilities_Comments {
 	 * @return array<string, mixed>|WP_Error The created comment, or a WP_Error on failure.
 	 */
 	private function execute_comment_create( array $input ) {
-		$data = WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array();
-		$post = get_post( (int) ( $data['post'] ?? 0 ) );
+		$data    = WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array();
+		$post_id = WP_Abilities_Utils::parse_filter_int( $data['post'] ?? null, 1 );
+		$post    = null !== $post_id ? get_post( $post_id ) : null;
 		if ( ! $post instanceof WP_Post || ! $this->can_read_post( $post ) ) {
 			return new WP_Error(
 				'comment_post_not_found',
@@ -319,7 +320,7 @@ final class WP_Abilities_Comments {
 			);
 		}
 
-		$parent_id = (int) ( $data['parent'] ?? 0 );
+		$parent_id = WP_Abilities_Utils::parse_filter_int( $data['parent'] ?? 0, 0 ) ?? 0;
 		if ( $parent_id > 0 ) {
 			$parent = get_comment( $parent_id );
 			if ( ! $parent instanceof WP_Comment || (int) $parent->comment_post_ID !== $post->ID || ! $this->can_read_comment( $parent ) ) {
@@ -334,7 +335,7 @@ final class WP_Abilities_Comments {
 		$comment = wp_handle_comment_submission(
 			array(
 				'comment_post_ID' => $post->ID,
-				'comment'         => (string) ( $data['content'] ?? '' ),
+				'comment'         => is_string( $data['content'] ?? null ) ? $data['content'] : '',
 				'comment_parent'  => $parent_id,
 			)
 		);
@@ -362,21 +363,21 @@ final class WP_Abilities_Comments {
 		$comment_id = (int) $comment->comment_ID;
 		$data       = WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array();
 
-		if ( isset( $data['content'] ) ) {
+		if ( is_string( $data['content'] ?? null ) ) {
 			$updated = wp_update_comment(
 				array(
 					'comment_ID'      => $comment_id,
-					'comment_content' => wp_slash( (string) $data['content'] ),
+					'comment_content' => wp_slash( $data['content'] ),
 				),
 				true
 			);
-			if ( is_wp_error( $updated ) || false === $updated ) {
-				return is_wp_error( $updated ) ? $updated : $this->get_comment_write_failed_error( __( 'The comment could not be updated.' ) );
+			if ( is_wp_error( $updated ) ) {
+				return $updated;
 			}
 		}
 
-		if ( isset( $data['status'] ) ) {
-			$result = $this->set_comment_status( $comment, (string) $data['status'] );
+		if ( is_string( $data['status'] ?? null ) ) {
+			$result = $this->set_comment_status( $comment, $data['status'] );
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
