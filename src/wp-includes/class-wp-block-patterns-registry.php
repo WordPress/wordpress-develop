@@ -130,13 +130,14 @@ final class WP_Block_Patterns_Registry {
 		);
 
 		$this->registered_patterns[ $pattern_name ] = $pattern;
-		unset( $this->content_locales[0][ $pattern_name ], $this->content_locales[1][ $pattern_name ] );
+		unset( $this->content_locales[0][ $pattern_name ] );
 
 		// If the pattern is registered inside an action other than `init`, store it
 		// also to a dedicated array. Used to detect deprecated registrations inside
 		// `admin_init` or `current_screen`.
 		if ( current_action() && 'init' !== current_action() ) {
 			$this->registered_patterns_outside_init[ $pattern_name ] = $pattern;
+			unset( $this->content_locales[1][ $pattern_name ] );
 		}
 
 		return true;
@@ -186,12 +187,12 @@ final class WP_Block_Patterns_Registry {
 		}
 
 		$list      = (int) $outside_init_only;
-		$locale    = determine_locale();
-		$loaded_in = $this->content_locales[ $list ][ $pattern_name ] ?? $locale;
-		if ( isset( $patterns[ $pattern_name ]['content'] ) && $locale === $loaded_in ) {
+		$loaded_in = $this->content_locales[ $list ][ $pattern_name ] ?? null;
+		if ( isset( $patterns[ $pattern_name ]['content'] ) && ( null === $loaded_in || determine_locale() === $loaded_in ) ) {
 			return $patterns[ $pattern_name ]['content'];
 		}
 
+		$locale       = determine_locale();
 		$file_path    = $patterns[ $pattern_name ]['filePath'] ?? '';
 		$is_stringy   = is_string( $file_path ) || ( is_object( $file_path ) && method_exists( $file_path, '__toString' ) );
 		$pattern_path = $is_stringy ? realpath( (string) $file_path ) : null;
