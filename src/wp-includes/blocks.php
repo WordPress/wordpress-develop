@@ -2111,7 +2111,7 @@ function resolve_pattern_blocks( $blocks ) {
  * @return string Serialized block markup.
  *
  * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
- * @phpstan-param array<Parsed_Block> $blocks
+ * @phpstan-param list<Parsed_Block> $blocks
  */
 function traverse_and_serialize_blocks( $blocks, $pre_callback = null, $post_callback = null ) {
 	$result       = '';
