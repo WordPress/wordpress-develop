@@ -266,35 +266,12 @@ class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the URL an image was sideloaded from is stored in the `_source_url` post meta.
-	 *
-	 * @ticket 49631
-	 * @ticket 48164
-	 *
-	 * @covers ::media_sideload_image
-	 */
-	public function test_media_sideload_image_stores_the_source_url_in_post_meta() {
-		$this->mock_image_downloads();
-
-		$post_id = self::factory()->post->create();
-		$url     = 'http://' . WP_TESTS_DOMAIN . '/external/source/canola.jpg';
-
-		$attachment_id = media_sideload_image( $url, $post_id, null, 'id' );
-
-		$this->assertNotWPError( $attachment_id, 'The image should have been sideloaded.' );
-		$this->assertSame(
-			$url,
-			get_post_meta( $attachment_id, '_source_url', true ),
-			'The original URL should have been stored in the `_source_url` post meta.'
-		);
-	}
-
-	/**
 	 * Tests that the `_source_url` post meta records the URL that was requested, query string included.
 	 *
 	 * The file name is derived from the path, but the meta should store the URL as it was passed in.
 	 *
 	 * @ticket 49631
+	 * @ticket 48164
 	 *
 	 * @covers ::media_sideload_image
 	 */
