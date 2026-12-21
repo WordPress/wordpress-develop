@@ -378,7 +378,10 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 
 		// Store pagination values for headers.
 		$per_page = (int) $prepared_args['number'];
-		$page     = (int) ceil( ( ( (int) $prepared_args['offset'] ) / $per_page ) + 1 );
+
+		// The page of a very large offset may not fit in an integer.
+		$page = ceil( (float) $prepared_args['offset'] / $per_page ) + 1;
+		$page = $page < PHP_INT_MAX ? (int) $page : PHP_INT_MAX;
 
 		$response->header( 'X-WP-Total', (int) $total_terms );
 
