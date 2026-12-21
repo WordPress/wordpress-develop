@@ -63,5 +63,4 @@ class Tests_Functions_IsBlogInstalled extends WP_UnitTestCase {
 		$this->expectException( 'WPDieException' );
 		is_blog_installed();
 	}
-
 }
