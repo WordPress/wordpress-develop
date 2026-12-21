@@ -140,7 +140,7 @@ class WP_REST_View_Config_Controller extends WP_REST_Controller {
 	 * Returns the default view configuration for the given entity type.
 	 *
 	 * @since 7.1.0
-	 * @since 7.3.0 Added the item count of each view in the `page` view list.
+	 * @since 7.3.0 Added an item count to each view list entry.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
@@ -163,18 +163,19 @@ class WP_REST_View_Config_Controller extends WP_REST_Controller {
 		);
 
 		/*
-		 * The counts are added here rather than through the view config filter,
-		 * so that they are computed from the view list after every filter has
-		 * changed it. The counting is skipped when the request leaves out the
-		 * view list, such as the editor's request for the form alone.
+		 * Each view list entry gets an item count, or `null` when the view's
+		 * total cannot be counted. The counts are added here, after every
+		 * `get_entity_view_config_{$kind}_{$name}` callback has run, so a
+		 * callback that changes a view can't leave it with a stale count. The
+		 * counting is skipped when the request leaves out the view list, such as
+		 * the editor's request for the form alone.
 		 */
 		if (
-			'postType' === $kind &&
-			'page' === $name &&
 			rest_is_field_included( 'view_list', $this->get_fields_for_response( $request ) ) &&
 			is_array( $response['view_list'] )
 		) {
-			$response['view_list'] = $this->add_counts_to_view_list( 'page', $response['view_list'], $response['default_view'], $response['default_layouts'] );
+			$post_type             = 'postType' === $kind && is_string( $name ) ? $name : '';
+			$response['view_list'] = $this->add_counts_to_view_list( $post_type, $response['view_list'], $response['default_view'], $response['default_layouts'] );
 		}
 
 		return rest_ensure_response( $response );
@@ -333,8 +334,8 @@ class WP_REST_View_Config_Controller extends WP_REST_Controller {
 								),
 							),
 							'count' => array(
-								'description' => __( 'Number of items the view holds.' ),
-								'type'        => 'integer',
+								'description' => __( 'Number of items the view holds, or null when it cannot be counted.' ),
+								'type'        => array( 'integer', 'null' ),
 								'readonly'    => true,
 							),
 						),
@@ -818,14 +819,37 @@ class WP_REST_View_Config_Controller extends WP_REST_Controller {
 	}
 
 	/**
-	 * Adds the item count of each view to a post type's view list.
+	 * Checks whether the views of a post type can be counted.
+	 *
+	 * A post type served by `WP_REST_Posts_Controller` lists only the posts
+	 * stored in the database, which `wp_count_posts()` counts. Post types with
+	 * their own controller, such as patterns and templates, can also list items
+	 * that themes and plugins register, which no post count holds.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $post_type The post type name.
+	 * @return bool Whether the post type's views can be counted.
+	 */
+	protected function is_countable_post_type( $post_type ) {
+		$post_type_object = get_post_type_object( $post_type );
+		$controller       = $post_type_object ? $post_type_object->get_rest_controller() : null;
+
+		// Not `instanceof`: a subclass can list items that the post counts don't hold.
+		return $controller && WP_REST_Posts_Controller::class === get_class( $controller );
+	}
+
+	/**
+	 * Adds the item count of each view to a view list.
 	 *
 	 * Runs on the view list as the client receives it, after every view config
-	 * filter, so a count always describes the view it sits on. Only a view whose
-	 * total a status count answers gets one: a view without filters, which lists
-	 * every status but trash, and a view whose only filter is on the status. A view
-	 * narrowed by anything else, such as a date filter a plugin added, is left
-	 * without a count rather than showing a total it does not hold. That includes
+	 * filter, so a count always describes the view it sits on. Every entry gets a
+	 * `count`, so that the field is present whatever the entity. It is `null`
+	 * unless a status count answers the view's total: the post type must be
+	 * countable (see is_countable_post_type()), and the view must have no
+	 * filters, which lists every status but trash, or a single filter on the
+	 * status. A view narrowed by anything else, such as a date filter a plugin
+	 * added, gets `null` rather than a total it does not hold. That includes
 	 * filters a view inherits from the default view or from the defaults of any
 	 * layout it can be shown in.
 	 *
@@ -835,30 +859,30 @@ class WP_REST_View_Config_Controller extends WP_REST_Controller {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string       $post_type       The post type the view list belongs to.
+	 * @param string       $post_type       The post type the view list belongs to,
+	 *                                      or an empty string for another entity.
 	 * @param array<mixed> $view_list       The view list.
 	 * @param mixed        $default_view    The default view the views inherit from.
 	 * @param mixed        $default_layouts The default view properties of each layout.
-	 * @return array<mixed> The view list, with a count on each view a status total answers.
+	 * @return array<mixed> The view list, with a count, or `null`, on each entry.
 	 */
 	protected function add_counts_to_view_list( $post_type, $view_list, $default_view = array(), $default_layouts = array() ) {
-		$counts = (array) wp_count_posts( $post_type, 'readable' );
+		$counts = $this->is_countable_post_type( $post_type ) ? (array) wp_count_posts( $post_type, 'readable' ) : null;
 
 		foreach ( $view_list as $index => $entry ) {
 			if ( ! is_array( $entry ) ) {
 				continue;
 			}
 
-			$statuses = $this->get_view_list_entry_statuses( $entry, $default_view, $default_layouts );
-			if ( null === $statuses ) {
-				continue;
-			}
-
-			$count = 0;
-			foreach ( $statuses as $status ) {
-				// wp_count_posts() can give numeric strings, and its filter anything.
-				if ( isset( $counts[ $status ] ) && is_numeric( $counts[ $status ] ) ) {
-					$count += (int) $counts[ $status ];
+			$statuses = null === $counts ? null : $this->get_view_list_entry_statuses( $entry, $default_view, $default_layouts );
+			$count    = null;
+			if ( null !== $statuses ) {
+				$count = 0;
+				foreach ( $statuses as $status ) {
+					// wp_count_posts() can give numeric strings, and its filter anything.
+					if ( isset( $counts[ $status ] ) && is_numeric( $counts[ $status ] ) ) {
+						$count += (int) $counts[ $status ];
+					}
 				}
 			}
 			$entry['count']      = $count;
@@ -875,7 +899,7 @@ class WP_REST_View_Config_Controller extends WP_REST_Controller {
 	 * The user can switch a view to any layout on offer, and each layout's defaults
 	 * can bring filters of their own. The server cannot see which layout the user
 	 * picked, so a count has to hold in all of them: when the layouts disagree, the
-	 * entry gets none.
+	 * entry has no count.
 	 *
 	 * The entry and defaults come from view config filters, so their shape is not
 	 * trusted.
