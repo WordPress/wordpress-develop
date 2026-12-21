@@ -2358,8 +2358,8 @@ function wp_insert_user( $userdata ) {
 		return new WP_Error( 'existing_user_login', __( 'Sorry, that username already exists!' ) );
 	}
 
-	// Username must not match an existing user email.
-	if ( email_exists( $user_login ) ) {
+	// A new username must not match an existing user's email address.
+	if ( ! $update && email_exists( $user_login ) ) {
 		return new WP_Error( 'existing_user_login_as_email', __( 'Sorry, that username is not available.' ) );
 	}
 
