@@ -777,6 +777,24 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 		$this->assertNotNull( get_option( $setting, null ), 'The default should be stored.' );
 	}
 
+	/**
+	 * A value the option rejects is not stored when no value is stored yet.
+	 *
+	 * @ticket 67139
+	 *
+	 * @covers WP_REST_Settings_Controller::update_item
+	 */
+	public function test_update_item_with_rejected_value_leaves_missing_option_unset() {
+		delete_option( 'timezone_string' );
+
+		wp_set_current_user( self::$administrator );
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
+		$request->set_param( 'timezone', 'Not/A_TimeZone' );
+		rest_get_server()->dispatch( $request );
+
+		$this->assertNull( get_option( 'timezone_string', null ), 'The rejected value should not be stored.' );
+	}
+
 	public function test_update_item_with_invalid_enum() {
 		wp_set_current_user( self::$administrator );
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
