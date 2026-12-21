@@ -369,4 +369,48 @@ class Tests_Ajax_wpAjaxReplytoComment extends WP_Ajax_UnitTestCase {
 		$this->assertSame( (string) $post_id, $comment->comment_post_ID );
 		$this->assertSame( '0', $comment->comment_parent, 'A parent on another post should be dropped.' );
 	}
+
+	/**
+	 * Supplemental parent_post_id and pagination totals are returned when replying to an approved comment.
+	 *
+	 * @ticket 67140
+	 */
+	public function test_reply_to_approved_comment_returns_post_id_and_pagination_totals(): void {
+		$this->_setRole( 'administrator' );
+
+		$post_id        = self::factory()->post->create();
+		$parent_comment = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_approved' => 1,
+			)
+		);
+
+		$_POST = wp_slash(
+			array(
+				'_ajax_nonce-replyto-comment' => wp_create_nonce( 'replyto-comment' ),
+				'comment_ID'                  => (string) $parent_comment,
+				'content'                     => 'Reply to approved comment',
+				'comment_post_ID'             => (string) $post_id,
+				'_total'                      => '2',
+				'_per_page'                   => '20',
+			)
+		);
+
+		try {
+			$this->_handleAjax( 'replyto-comment' );
+		} catch ( WPAjaxDieContinueException $e ) {
+			unset( $e );
+		}
+
+		$xml = simplexml_load_string( $this->_last_response, 'SimpleXMLElement', LIBXML_NOCDATA );
+		$this->assertInstanceOf( SimpleXMLElement::class, $xml );
+
+		$supplemental = $xml->response[0]->comment->supplemental;
+		$this->assertSame( (string) $post_id, (string) $supplemental->parent_post_id );
+		$this->assertSame( '3', (string) $supplemental->total );
+		$this->assertSame( '3 items', (string) $supplemental->total_items_i18n );
+		$this->assertSame( '1', (string) $supplemental->total_pages );
+		$this->assertSame( '1', (string) $supplemental->total_pages_i18n );
+	}
 }
