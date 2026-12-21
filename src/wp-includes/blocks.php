@@ -1972,8 +1972,8 @@ function traverse_and_serialize_block( $block, $pre_callback = null, $post_callb
  * }
  *
  * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
- * @phpstan-param array<Parsed_Block> $blocks
- * @phpstan-return array<Parsed_Block>
+ * @phpstan-param list<Parsed_Block> $blocks
+ * @phpstan-return list<Parsed_Block>
  */
 function resolve_pattern_blocks( $blocks ) {
 	static $inner_content;

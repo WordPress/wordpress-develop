@@ -16,7 +16,7 @@
  * @phpstan-type Parsed_Block array{
  *     blockName: string|null,
  *     attrs: array<array-key, Block_Attribute_Value>|null,
- *     innerBlocks: array<Parsed_Block>,
+ *     innerBlocks: list<Parsed_Block>,
  *     innerHTML: string,
  *     innerContent: array<string|null>,
  *     ...
