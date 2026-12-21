@@ -53,11 +53,14 @@ class StreamPreviewImage extends WP_UnitTestCase {
 		add_filter( 'load_image_to_edit_path', $filter, 10, 1 );
 
 		$output_level = ob_get_level();
+		$error_level  = error_reporting();
+		error_reporting( $error_level & ~E_WARNING );
 		ob_start();
 		try {
 			$result = stream_preview_image( self::$attachment_id );
 			$output = ob_get_clean();
 		} finally {
+			error_reporting( $error_level );
 			remove_filter( 'load_image_to_edit_path', $filter, 10 );
 			while ( ob_get_level() > $output_level ) {
 				ob_end_clean();
