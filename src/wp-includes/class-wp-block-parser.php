@@ -83,7 +83,8 @@ class WP_Block_Parser {
 	 *
 	 *         @type string|null $blockName    Name of block, or `null` when the block is
 	 *                                         top-level freeform HTML content.
-	 *         @type array       $attrs        Attributes from block comment delimiters.
+	 *         @type array|null  $attrs        Attributes from block comment delimiters, or `null`
+	 *                                         when they are not valid JSON.
 	 *         @type array[]     $innerBlocks  List of inner blocks. An array of arrays that
 	 *                                         have the same structure as this one.
 	 *         @type string      $innerHTML    HTML from inside block comment delimiters.
