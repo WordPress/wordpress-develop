@@ -81,6 +81,50 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 	}
 
 	/**
+	 * With a post filter, comments on other posts are kept.
+	 *
+	 * @ticket 67133
+	 */
+	public function test_empties_only_comments_on_the_listed_post(): void {
+		$listed = $this->make_comment( 'trash' );
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::factory()->post->create(),
+				'comment_approved' => 'trash',
+				'comment_date_gmt' => '2020-01-01 00:00:00',
+			)
+		);
+
+		$this->assertSame( array( $listed ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', '', $this->post_id ) );
+	}
+
+	/**
+	 * With a search term, comments that do not match it are kept.
+	 *
+	 * @ticket 67133
+	 */
+	public function test_empties_only_comments_matching_the_search(): void {
+		$matching = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $this->post_id,
+				'comment_approved' => 'spam',
+				'comment_content'  => 'Buy cheap widgets now',
+				'comment_date_gmt' => '2020-01-01 00:00:00',
+			)
+		);
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $this->post_id,
+				'comment_approved' => 'spam',
+				'comment_content'  => 'Unrelated spam',
+				'comment_date_gmt' => '2020-01-01 00:00:00',
+			)
+		);
+
+		$this->assertSame( array( $matching ), wp_get_comment_ids_to_empty( 'spam', '2021-01-01 00:00:00', '', 0, 'widgets' ) );
+	}
+
+	/**
 	 * @ticket 67133
 	 */
 	public function test_skips_comments_newer_than_page(): void {

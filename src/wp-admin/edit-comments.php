@@ -28,7 +28,9 @@ if ( $doaction ) {
 		$comment_ids = wp_get_comment_ids_to_empty(
 			wp_unslash( $_REQUEST['comment_status'] ?? '' ),
 			wp_unslash( $_REQUEST['pagegen_timestamp'] ),
-			wp_unslash( $_REQUEST['listed_comment_type'] ?? $_REQUEST['comment_type'] ?? '' )
+			wp_unslash( $_REQUEST['listed_comment_type'] ?? $_REQUEST['comment_type'] ?? '' ),
+			$_REQUEST['p'] ?? 0,
+			$_REQUEST['s'] ?? '' // Slashed, as the list table queries it.
 		);
 		$doaction    = 'delete';
 	} elseif ( isset( $_REQUEST['delete_comments'] ) ) {

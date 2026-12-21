@@ -445,8 +445,9 @@ function wp_get_comments_list_table_type( $comment_type ) {
 /**
  * Retrieves the IDs of the comments that Empty Trash or Empty Spam deletes.
  *
- * Matches the comments the Comments list table shows for the same status and
- * type, so default-excluded types are only deleted when they are the listed type.
+ * Matches the comments the Comments list table shows for the same status, type,
+ * post and search, so default-excluded types are only deleted when they are the
+ * listed type.
  * Scheduled trash cleanup in wp_scheduled_delete() does not use this.
  *
  * @since 7.3.0
@@ -456,9 +457,11 @@ function wp_get_comments_list_table_type( $comment_type ) {
  * @param mixed $delete_time    GMT date the list was generated, in 'Y-m-d H:i:s' format.
  *                              Newer comments are kept.
  * @param mixed $comment_type   Optional. Requested comment type. Default empty.
+ * @param mixed $post_id        Optional. Listed post ID. Default 0 (all posts).
+ * @param mixed $search         Optional. Listed search term. Default empty.
  * @return int[] Comment IDs.
  */
-function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_type = '' ) {
+function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_type = '', $post_id = 0, $search = '' ) {
 	if (
 		! in_array( $comment_status, array( 'trash', 'spam' ), true )
 		|| ! is_string( $delete_time )
@@ -476,6 +479,8 @@ function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_ty
 		array(
 			'fields'                    => 'ids',
 			'status'                    => $comment_status,
+			'post_id'                   => absint( $post_id ),
+			'search'                    => is_string( $search ) ? $search : '',
 			'type'                      => $comment_type,
 			'type__not_in'              => 'all' === $comment_type ? wp_get_default_excluded_comment_types() : array(),
 			'date_query'                => array(
