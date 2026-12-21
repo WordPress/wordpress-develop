@@ -508,13 +508,15 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		}
 
 		$stored = get_post( $post_id )->$field;
+		$value  = is_numeric( $stored ) ? (int) $stored : $stored;
 
 		$this->login_as( $role );
 
 		$result = $this->update_post(
 			$post_id,
 			array(
-				$attribute => is_numeric( $stored ) ? (int) $stored : $stored,
+				// The author is sent as the object the `author` field returns.
+				$attribute => 'author' === $attribute ? array( 'id' => $value ) : $value,
 				'title'    => 'Unchanged',
 			)
 		);
@@ -608,7 +610,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$this->login_as( 'editor' );
 
-		$result = $this->update_post( $post_id, array( 'author' => self::$user_ids['author'] ), array( 'author.id' ) );
+		$result = $this->update_post( $post_id, array( 'author' => array( 'id' => self::$user_ids['author'] ) ), array( 'author.id' ) );
 
 		$this->assertSame( self::$user_ids['author'], (int) $this->assert_data_written( $result, $post_id )->post_author, 'The new author should be stored.' );
 		$this->assertSame( array( 'id' => self::$user_ids['author'] ), $result['author'], 'The new author should be returned.' );
