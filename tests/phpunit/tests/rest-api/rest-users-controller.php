@@ -481,6 +481,55 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertStringContainsString( '<' . $prev_link . '>; rel="prev"', $headers['Link'] );
 	}
 
+	/**
+	 * @ticket 66994
+	 *
+	 * @dataProvider data_get_items_page_too_large_for_an_integer_offset
+	 *
+	 * @param int|string $page Page number.
+	 */
+	public function test_get_items_page_too_large_for_an_integer_offset( $page ) {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', 1 );
+		$first_page = rest_get_server()->dispatch( $request )->get_headers();
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', $page );
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data(), 'A page beyond the last one should have no users.' );
+		$this->assertSame( $first_page['X-WP-Total'], $headers['X-WP-Total'] );
+		$this->assertSame( $first_page['X-WP-TotalPages'], $headers['X-WP-TotalPages'] );
+
+		$prev_link = add_query_arg(
+			array(
+				'per_page' => 2,
+				'page'     => $headers['X-WP-TotalPages'],
+			),
+			rest_url( 'wp/v2/users' )
+		);
+		$this->assertSame( '<' . $prev_link . '>; rel="prev"', $headers['Link'], 'The only link should be to the last page.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_get_items_page_too_large_for_an_integer_offset() {
+		return array(
+			'a page whose offset is just too large' => array( intdiv( PHP_INT_MAX, 2 ) + 2 ),
+			'the largest page number'               => array( PHP_INT_MAX ),
+			'a longer numeric string'               => array( '99999999999999999999999' ),
+		);
+	}
+
 	public function test_get_items_orderby_name() {
 		wp_set_current_user( self::$user );
 
@@ -1407,6 +1456,103 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 			$this->assertIsString( $errors['username'] );
 			$this->assertSame( 'This username is invalid because it uses illegal characters. Please enter a valid username.', $errors['username'] );
 		}
+	}
+
+	/**
+	 * Multisite refuses these usernames earlier, in wpmu_validate_user_signup().
+	 *
+	 * @ticket 66907
+	 *
+	 * @group ms-excluded
+	 *
+	 * @dataProvider data_usernames_without_slug_characters
+	 *
+	 * @param string $username Username made only of characters that sanitize_title() strips.
+	 */
+	public function test_create_item_username_without_slug_characters( $username ) {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => $username,
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame(
+			array( 'username' ),
+			array_keys( $response->get_data()['data']['params'] ),
+			'The error should name the username parameter.'
+		);
+		$this->assertFalse( username_exists( $username ), 'The user should not be created.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function data_usernames_without_slug_characters() {
+		return array(
+			'at signs' => array( '@@@' ),
+			'dots'     => array( '...' ),
+			'dashes'   => array( '---' ),
+		);
+	}
+
+	/**
+	 * @ticket 66907
+	 *
+	 * @group ms-excluded
+	 */
+	public function test_create_item_username_without_slug_characters_and_slug() {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => '@@@',
+				'slug'     => 'at-signs',
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status(), 'The user should be created.' );
+		$this->assertSame( 'at-signs', $response->get_data()['slug'], 'The user should have the slug that was sent.' );
+	}
+
+	/**
+	 * @ticket 66907
+	 *
+	 * @group ms-excluded
+	 */
+	public function test_create_item_slug_without_slug_characters() {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => 'testuser',
+				'slug'     => '日本',
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame(
+			array( 'slug' ),
+			array_keys( $response->get_data()['data']['params'] ),
+			'The error should name the slug parameter.'
+		);
+		$this->assertFalse( username_exists( 'testuser' ), 'The user should not be created.' );
 	}
 
 	public function get_illegal_user_logins() {
@@ -2768,6 +2914,36 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 
 		$test_post = get_post( $test_post );
 		$this->assertSame( 'trash', $test_post->post_status );
+	}
+
+	/**
+	 * @ticket 66906
+	 */
+	public function test_delete_user_reassign_passed_as_boolean_false_deletes_links() {
+		$user_id = self::factory()->user->create();
+		$link_id = self::factory()->bookmark->create(
+			array(
+				'link_owner' => $user_id,
+			)
+		);
+
+		$this->allow_user_to_manage_multisite();
+
+		wp_set_current_user( self::$user );
+
+		$request          = new WP_REST_Request( 'DELETE', sprintf( '/wp/v2/users/%d', $user_id ) );
+		$request['force'] = true;
+		$request->set_param( 'reassign', false );
+		$response = rest_get_server()->dispatch( $request );
+
+		// Not implemented in multisite.
+		if ( is_multisite() ) {
+			$this->assertErrorResponse( 'rest_cannot_delete', $response, 501 );
+			return;
+		}
+
+		$this->assertSame( 200, $response->get_status(), 'The user should be deleted.' );
+		$this->assertNull( get_bookmark( $link_id ), 'The link owned by the deleted user should be deleted.' );
 	}
 
 	public function test_delete_user_reassign_passed_as_0_reassigns_author() {
