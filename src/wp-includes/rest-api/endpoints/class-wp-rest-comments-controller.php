@@ -308,7 +308,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			}
 		}
 
-		if ( isset( $prepared_args['search'] ) && strlen( $prepared_args['search'] ) && ! current_user_can( 'edit_posts' ) ) {
+		if ( strlen( $prepared_args['search'] ) && ! current_user_can( 'edit_posts' ) ) {
 			/*
 			 * Comment author email addresses and IP addresses are private.
 			 * Without this restriction, the search parameter could be used to
