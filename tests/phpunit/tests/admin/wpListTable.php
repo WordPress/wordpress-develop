@@ -98,7 +98,7 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_should_only_add_primary_column_when_needed() {
+	public static function data_should_only_add_primary_column_when_needed() {
 		/*
 		 * `WP_Post_Comments_List_Table` overrides `get_column_info()` rather than
 		 * use the default `WP_List_Table::get_column_info()`. Therefore it is
@@ -187,7 +187,7 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_get_views_links() {
+	public static function data_get_views_links() {
 		return array(
 			'one "current" link'                           => array(
 				'link_data' => array(
@@ -287,13 +287,16 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 	 *     @type string $label   The link label.
 	 *     @type bool   $current Optional. Whether this is the currently selected view.
 	 * }
+	 * @param array $expected  The expected views links.
 	 */
-	public function test_get_views_links_doing_it_wrong( $link_data ) {
+	public function test_get_views_links_doing_it_wrong( $link_data, $expected ) {
 		$get_views_links = new ReflectionMethod( $this->list_table, 'get_views_links' );
 		if ( PHP_VERSION_ID < 80100 ) {
 			$get_views_links->setAccessible( true );
 		}
-		$get_views_links->invokeArgs( $this->list_table, array( $link_data ) );
+		$actual = $get_views_links->invokeArgs( $this->list_table, array( $link_data ) );
+
+		$this->assertSame( $expected, $actual, 'Invalid link data should not produce a views link.' );
 	}
 
 	/**
@@ -301,10 +304,11 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_get_views_links_doing_it_wrong() {
+	public static function data_get_views_links_doing_it_wrong() {
 		return array(
 			'non-array $link_data'               => array(
 				'link_data' => 'https://example.org, All, class="current" aria-current="page"',
+				'expected'  => array( '' ),
 			),
 			'a link with no URL'                 => array(
 				'link_data' => array(
@@ -313,6 +317,7 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 						'current' => true,
 					),
 				),
+				'expected'  => array(),
 			),
 			'a link with an empty URL'           => array(
 				'link_data' => array(
@@ -322,6 +327,7 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 						'current' => true,
 					),
 				),
+				'expected'  => array(),
 			),
 			'a link with a URL of only spaces'   => array(
 				'link_data' => array(
@@ -331,6 +337,7 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 						'current' => true,
 					),
 				),
+				'expected'  => array(),
 			),
 			'a link with a non-string URL'       => array(
 				'link_data' => array(
@@ -340,6 +347,7 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 						'current' => true,
 					),
 				),
+				'expected'  => array(),
 			),
 			'a link with no label'               => array(
 				'link_data' => array(
@@ -348,6 +356,7 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 						'current' => true,
 					),
 				),
+				'expected'  => array(),
 			),
 			'a link with an empty label'         => array(
 				'link_data' => array(
@@ -357,6 +366,7 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 						'current' => true,
 					),
 				),
+				'expected'  => array(),
 			),
 			'a link with a label of only spaces' => array(
 				'link_data' => array(
@@ -366,6 +376,7 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 						'current' => true,
 					),
 				),
+				'expected'  => array(),
 			),
 			'a link with a non-string label'     => array(
 				'link_data' => array(
@@ -375,6 +386,7 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 						'current' => true,
 					),
 				),
+				'expected'  => array(),
 			),
 		);
 	}
@@ -509,7 +521,7 @@ class Tests_Admin_WpListTable extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_compat_fields() {
+	public static function data_compat_fields() {
 		return array(
 			'_args'            => array(
 				'property_name' => '_args',

@@ -15,6 +15,9 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
+
+		// These tests inspect the complete registry, independently of bootstrap registrations.
+		$this->unregister_all_meta_keys();
 		register_taxonomy( 'wptests_tax', 'post' );
 	}
 
@@ -491,7 +494,7 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 		$this->assertSame( $args, $this->last_register_meta_call['args'] );
 	}
 
-	public function data_register_term_meta() {
+	public static function data_register_term_meta() {
 		return array(
 			array( 'wptests_tax', 'registered_key1', array( 'single' => true ) ),
 			array( 'category', 'registered_key2', array() ),
@@ -525,7 +528,7 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 		$this->assertEmpty( $actual );
 	}
 
-	public function data_unregister_term_meta() {
+	public static function data_unregister_term_meta() {
 		return array(
 			array( 'wptests_tax', 'registered_key1' ),
 			array( 'category', 'registered_key2' ),
@@ -542,7 +545,7 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 		wp_cache_delete( 'last_changed', 'terms' );
 
 		$this->assertIsInt( add_metadata( 'term', $term_id, 'foo', 'bar' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'terms' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'terms' ) );
 	}
 
 	/**
@@ -551,10 +554,11 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 	public function test_update_metadata_sets_terms_last_changed() {
 		$term_id = self::factory()->term->create();
 
+		update_metadata( 'term', $term_id, 'foo', 'bar' );
 		wp_cache_delete( 'last_changed', 'terms' );
 
-		$this->assertIsInt( update_metadata( 'term', $term_id, 'foo', 'bar' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'terms' ) );
+		$this->assertTrue( update_metadata( 'term', $term_id, 'foo', 'baz' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'terms' ) );
 	}
 
 	/**
@@ -567,7 +571,7 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 		wp_cache_delete( 'last_changed', 'terms' );
 
 		$this->assertTrue( delete_metadata( 'term', $term_id, 'foo' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'terms' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'terms' ) );
 	}
 
 	/**

@@ -14,7 +14,7 @@ on:
         description: 'Operating system to run tests on'
         required: false
         type: 'string'
-        default: 'ubuntu-24.04'
+        default: 'ubuntu-26.04'
       repository:
         description: 'The repository to check out and test. Defaults to the repository calling this workflow.'
         required: false
@@ -104,6 +104,7 @@ jobs:
   # - Logs debug information from inside the WordPress Docker container.
   # - Install WordPress within the Docker container.
   # - Run the PHPUnit tests.
+  # - Uploads the JUnit reports as an artifact, when the calling repository and pull request opt in.
   # - Ensures version-controlled files are not modified or deleted.
   test-php:
     name: PHP ${{ inputs.php }} / ${{ inputs.multisite && ' Multisite' || 'Single Site' }}${{ inputs.split_slow && ' slow tests' || '' }}${{ inputs.memcached && ' with memcached' || '' }}
@@ -111,6 +112,11 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    # Uploads the JUnit reports when the calling repository sets the `UPLOAD_PHPUNIT_JUNIT` variable to `true`
+    # and the pull request has the `Upload PHPUnit Reports` label. Every PHPUnit run then runs once WordPress
+    # is installed, even after an earlier run fails, so the reports hold every run's results. The job still fails.
+    env:
+      UPLOAD_JUNIT_REPORTS: ${{ vars.UPLOAD_PHPUNIT_JUNIT == 'true' && contains( github.event.pull_request.labels.*.name, 'Upload PHPUnit Reports' ) }}
 
     steps:
       # `ref` otherwise falls back to checkout's own default, which for another repository is
@@ -154,6 +160,11 @@ jobs:
           name: ${{ inputs.overlay-artifact }}
           path: .
           digest-mismatch: error
+
+      # Stage the overlay so the diff check flags only what the job changes.
+      - name: Stage overlay files
+        if: inputs.overlay-artifact != ''
+        run: git add --all
 
       - name: Install Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -224,42 +235,110 @@ jobs:
           docker compose run --rm php locale -a
 
       - name: Install WordPress
+        id: install-wordpress
         run: npm run env:install
 
+      # Each PHPUnit run writes its own JUnit report so junit.xml keeps the main suite's results.
       - name: Run slow PHPUnit tests
+        id: slow-tests
         if: ${{ inputs.split_slow && ! inputs.phpunit-test-groups }}
-        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c "${PHPUNIT_CONFIG}" --group "${SLOW_TESTS}"
+        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c "${PHPUNIT_CONFIG}" --group "${SLOW_TESTS}" --log-junit tests/phpunit/build/logs/junit-slow.xml
 
       - name: Run PHPUnit tests for single site excluding slow tests
-        if: ${{ inputs.php < '7.0' && ! inputs.split_slow && ! inputs.multisite && ! inputs.phpunit-test-groups }}
-        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c "${PHPUNIT_CONFIG}" --exclude-group "${SLOW_TESTS},ajax,ms-files,ms-required"
+        id: single-site-tests
+        if: ${{ ! cancelled() && ( success() || ( env.UPLOAD_JUNIT_REPORTS == 'true' && steps.install-wordpress.outcome == 'success' ) ) && inputs.php < '7.0' && ! inputs.split_slow && ! inputs.multisite && ! inputs.phpunit-test-groups }}
+        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c "${PHPUNIT_CONFIG}" --exclude-group "${SLOW_TESTS},ajax,ms-files,ms-required" --log-junit tests/phpunit/build/logs/junit.xml
 
       - name: Run PHPUnit tests for Multisite excluding slow tests
-        if: ${{ inputs.php < '7.0' && ! inputs.split_slow && inputs.multisite && ! inputs.phpunit-test-groups }}
-        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c "${PHPUNIT_CONFIG}" --exclude-group "${SLOW_TESTS},ajax,ms-files,ms-excluded,oembed-headers"
+        id: multisite-tests
+        if: ${{ ! cancelled() && ( success() || ( env.UPLOAD_JUNIT_REPORTS == 'true' && steps.install-wordpress.outcome == 'success' ) ) && inputs.php < '7.0' && ! inputs.split_slow && inputs.multisite && ! inputs.phpunit-test-groups }}
+        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c "${PHPUNIT_CONFIG}" --exclude-group "${SLOW_TESTS},ajax,ms-files,ms-excluded,oembed-headers" --log-junit tests/phpunit/build/logs/junit.xml
 
       - name: Run PHPUnit tests
-        if: ${{ inputs.php >= '7.0' || inputs.phpunit-test-groups }}
-        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c "${PHPUNIT_CONFIG}" ${{ inputs.phpunit-test-groups && '--group "${TEST_GROUPS}"' || '' }}
+        id: phpunit-tests
+        if: ${{ ! cancelled() && ( success() || ( env.UPLOAD_JUNIT_REPORTS == 'true' && steps.install-wordpress.outcome == 'success' ) ) && ( inputs.php >= '7.0' || inputs.phpunit-test-groups ) }}
+        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c "${PHPUNIT_CONFIG}" --log-junit tests/phpunit/build/logs/junit.xml ${{ inputs.phpunit-test-groups && '--group "${TEST_GROUPS}"' || '' }}
         env:
           TEST_GROUPS: ${{ inputs.phpunit-test-groups }}
 
       - name: Run AJAX tests
-        if: ${{ ! inputs.split_slow&& inputs.test_ajax && ! inputs.phpunit-test-groups }}
-        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c "${PHPUNIT_CONFIG}" --group ajax
+        id: ajax-tests
+        if: ${{ ! cancelled() && ( success() || ( env.UPLOAD_JUNIT_REPORTS == 'true' && steps.install-wordpress.outcome == 'success' ) ) && ! inputs.split_slow&& inputs.test_ajax && ! inputs.phpunit-test-groups }}
+        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c "${PHPUNIT_CONFIG}" --group ajax --log-junit tests/phpunit/build/logs/junit-ajax.xml
 
       - name: Run ms-files tests as a multisite install
-        if: ${{ inputs.multisite && ! inputs.split_slow && ! inputs.phpunit-test-groups }}
-        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c "${PHPUNIT_CONFIG}" --group ms-files
+        id: ms-files-tests
+        if: ${{ ! cancelled() && ( success() || ( env.UPLOAD_JUNIT_REPORTS == 'true' && steps.install-wordpress.outcome == 'success' ) ) && inputs.multisite && ! inputs.split_slow && ! inputs.phpunit-test-groups }}
+        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c "${PHPUNIT_CONFIG}" --group ms-files --log-junit tests/phpunit/build/logs/junit-ms-files.xml
 
       - name: Run external HTTP tests
-        if: ${{ ! inputs.multisite && ! inputs.split_slow && ! inputs.phpunit-test-groups }}
-        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c phpunit.xml.dist --group external-http
+        id: external-http-tests
+        if: ${{ ! cancelled() && ( success() || ( env.UPLOAD_JUNIT_REPORTS == 'true' && steps.install-wordpress.outcome == 'success' ) ) && ! inputs.multisite && ! inputs.split_slow && ! inputs.phpunit-test-groups }}
+        run: npm run "test:${PHPUNIT_SCRIPT}" -- --verbose -c phpunit.xml.dist --group external-http --log-junit tests/phpunit/build/logs/junit-external-http.xml
 
       # __fakegroup__ is excluded to force PHPUnit to ignore the <exclude> settings in phpunit.xml.dist.
       - name: Run (xDebug) tests
-        if: ${{ ! inputs.split_slow && ! inputs.phpunit-test-groups }}
-        run: LOCAL_PHP_XDEBUG=true npm run "test:${PHPUNIT_SCRIPT}" -- -v --group xdebug --exclude-group __fakegroup__
+        id: xdebug-tests
+        if: ${{ ! cancelled() && ( success() || ( env.UPLOAD_JUNIT_REPORTS == 'true' && steps.install-wordpress.outcome == 'success' ) ) && ! inputs.split_slow && ! inputs.phpunit-test-groups }}
+        run: LOCAL_PHP_XDEBUG=true npm run "test:${PHPUNIT_SCRIPT}" -- -v --group xdebug --exclude-group __fakegroup__ --log-junit tests/phpunit/build/logs/junit-xdebug.xml
+
+      # Keeps the JUnit reports when `UPLOAD_JUNIT_REPORTS` is `true`, e.g. to compare test outcomes across branches.
+      # The artifact name is keyed on a hash of `CELL_INPUTS`, the inputs that identify this job's test configuration:
+      # each job of a matrix gets its own artifact, and a configuration keeps its key across commits, re-runs and
+      # changes to the other inputs. Editing the `CELL_INPUTS` lines changes every key. inputs.json holds every input.
+      # The reports are copied to a directory the runner owns: a container running PHPUnit as root
+      # can own tests/phpunit/build/logs, so the runner cannot write inputs.json next to them.
+      # A job that wrote no report, e.g. one that failed before the tests ran, uploads inputs.json and an empty
+      # reports.txt, so consumers can tell that the job ran no tests. reports.txt names the report of each PHPUnit
+      # run the job started, so consumers can tell a run that crashed before writing its report from one that never ran.
+      # Neither step fails the job, because the reports are diagnostic only.
+      - name: Prepare JUnit reports for upload
+        id: junit-reports
+        if: ${{ ! cancelled() && env.UPLOAD_JUNIT_REPORTS == 'true' }}
+        continue-on-error: true
+        env:
+          INPUTS_JSON: ${{ toJSON( inputs ) }}
+          CELL_INPUTS: |-
+            repository=${{ inputs.repository }}
+            ref=${{ inputs.ref }}
+            php=${{ inputs.php }}
+            multisite=${{ inputs.multisite }}
+            split_slow=${{ inputs.split_slow }}
+            test_ajax=${{ inputs.test_ajax }}
+            memcached=${{ inputs.memcached }}
+            phpunit-config=${{ inputs.phpunit-config }}
+            phpunit-test-groups=${{ inputs.phpunit-test-groups }}
+            report=${{ inputs.report }}
+          EXPECTED_REPORTS: |-
+            ${{ steps.slow-tests.outcome != 'skipped' && 'junit-slow.xml' || '' }}
+            ${{ steps.single-site-tests.outcome != 'skipped' && 'junit.xml' || '' }}
+            ${{ steps.multisite-tests.outcome != 'skipped' && 'junit.xml' || '' }}
+            ${{ steps.phpunit-tests.outcome != 'skipped' && 'junit.xml' || '' }}
+            ${{ steps.ajax-tests.outcome != 'skipped' && 'junit-ajax.xml' || '' }}
+            ${{ steps.ms-files-tests.outcome != 'skipped' && 'junit-ms-files.xml' || '' }}
+            ${{ steps.external-http-tests.outcome != 'skipped' && 'junit-external-http.xml' || '' }}
+            ${{ steps.xdebug-tests.outcome != 'skipped' && 'junit-xdebug.xml' || '' }}
+          REPORTS_DIR: ${{ runner.temp }}/phpunit-junit
+        run: |
+          shopt -s nullglob
+          reports=( tests/phpunit/build/logs/junit*.xml )
+          mkdir -p "$REPORTS_DIR"
+          if [ "${#reports[@]}" -gt 0 ]; then
+            cp "${reports[@]}" "$REPORTS_DIR"
+          fi
+          printf '%s' "$INPUTS_JSON" > "$REPORTS_DIR/inputs.json"
+          printf '%s\n' "$EXPECTED_REPORTS" | sed '/^$/d' > "$REPORTS_DIR/reports.txt"
+          printf 'Cell inputs:\n%s\n' "$CELL_INPUTS"
+          echo "cell=$(printf '%s' "$CELL_INPUTS" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload JUnit reports
+        if: ${{ ! cancelled() && steps.junit-reports.outputs.cell != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: phpunit-junit-${{ steps.junit-reports.outputs.cell }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/phpunit-junit
+          retention-days: 7
 
       - name: Ensure version-controlled files are not modified or deleted
         run: git diff --exit-code

@@ -44,6 +44,10 @@ final class WP_Block_Type_Registry {
 	 *                                   of `WP_Block_Type`. See WP_Block_Type::__construct() for information
 	 *                                   on accepted arguments. Default empty array.
 	 * @return WP_Block_Type|false The registered block type on success, or false on failure.
+	 *
+	 * @phpstan-import-type Registration_Args from WP_Block_Type as Block_Type_Registration_Args
+	 * @phpstan-param (lowercase-string&non-falsy-string)|WP_Block_Type $name
+	 * @phpstan-param Block_Type_Registration_Args $args
 	 */
 	public function register( $name, $args = array() ) {
 		$block_type = null;
