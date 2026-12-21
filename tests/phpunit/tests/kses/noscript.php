@@ -86,7 +86,7 @@ class Tests_Kses_Noscript extends WP_UnitTestCase {
 				'<p>Before</p><noscript><!-- fallback --><style>.lazy { display: none; }</style></noscript><p>After</p>',
 				'<p>Before</p><p>After</p>',
 			),
-			'Last A element closed'                 => array(
+			'A elements inside'                     => array(
 				'<p>Before</p><noscript><a href="a">One<a href="b">Two</a></noscript><p>After</p>',
 				'<p>Before</p><p>After</p>',
 			),
@@ -94,20 +94,21 @@ class Tests_Kses_Noscript extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that content is not kept after a NOSCRIPT element that could end in different
-	 * places, depending on whether a browser has scripting enabled.
+	 * Tests that the contents of a NOSCRIPT element are read as plain text up to the first
+	 * `</noscript`, as a browser with scripting enabled reads them, and that sanitizing
+	 * resumes right after that closing tag.
 	 *
-	 * With scripting enabled, a browser reads the contents of a NOSCRIPT element as plain
-	 * text up to the first `</noscript`. With scripting disabled, it parses them as HTML.
+	 * The element never reaches the output, so a browser cannot read the output differently
+	 * whether scripting is enabled or not.
 	 *
 	 * @ticket 66674
 	 *
-	 * @dataProvider data_noscript_elements_that_could_end_in_different_places
+	 * @dataProvider data_noscript_contents_read_as_text
 	 *
 	 * @param string $content  Content to sanitize.
 	 * @param string $expected Expected sanitized content.
 	 */
-	public function test_stops_at_ambiguous_noscript( $content, $expected ) {
+	public function test_resumes_after_first_noscript_closing_tag( $content, $expected ) {
 		$this->assertEqualHTML( $expected, wp_kses_post( $content ) );
 	}
 
@@ -116,85 +117,139 @@ class Tests_Kses_Noscript extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public static function data_noscript_elements_that_could_end_in_different_places() {
+	public static function data_noscript_contents_read_as_text() {
 		return array(
+			'Unclosed P element inside'             => array(
+				'<noscript><p>1</noscript><p>2</p>',
+				'<p>2</p>',
+			),
+			'Closing tag inside a STYLE comment'    => array(
+				'<noscript><style><!--</noscript>after',
+				'after',
+			),
+			'Closing tag inside an attribute value' => array(
+				'<noscript><div class="</noscript>">after',
+				'"&gt;after',
+			),
 			'Closing tag inside a SCRIPT element'   => array(
 				'a<noscript>b<script>c</noscript>d</script>e<h1>site</h1>',
-				'a',
+				'ade<h1>site</h1>',
 			),
 			'Closing tag inside a comment'          => array(
 				'<p>Before</p><noscript><!--</noscript><p>Inside</p>--></noscript><p>After</p>',
-				'<p>Before</p>',
+				'<p>Before</p><p>Inside</p>--&gt;<p>After</p>',
 			),
-			'Closing tag inside an attribute value' => array(
+			'Closing tag inside an IMG attribute'   => array(
 				'<p>Before</p><noscript><img alt="</noscript><p>Inside</p>"></noscript><p>After</p>',
-				'<p>Before</p>',
+				'<p>Before</p><p>Inside</p>"&gt;<p>After</p>',
 			),
 			'Closing tag inside a TEXTAREA element' => array(
 				'<p>Before</p><noscript><textarea></noscript><p>Inside</p></textarea></noscript><p>After</p>',
-				'<p>Before</p>',
+				'<p>Before</p><p>Inside</p></textarea><p>After</p>',
 			),
 			'Nested NOSCRIPT element'               => array(
 				'<p>Before</p><noscript><noscript></noscript><p>Inside</p></noscript><p>After</p>',
-				'<p>Before</p>',
-			),
-			'Unclosed NOSCRIPT element'             => array(
-				'<p>Before</p><noscript><p>Inside</p>',
-				'<p>Before</p>',
-			),
-			'Unclosed P element inside'             => array(
-				'<p>Before</p><noscript><p>Inside</noscript><p>After</p>',
-				'<p>Before</p>',
+				'<p>Before</p><p>Inside</p><p>After</p>',
 			),
 			'Unclosed DIV element inside'           => array(
 				'<p>Before</p><noscript><div></noscript><p>Inside</p></div></noscript><p>After</p>',
-				'<p>Before</p>',
+				'<p>Before</p><p>Inside</p></div><p>After</p>',
 			),
 			'Unmatched closing tag inside'          => array(
 				'<p>Before</p><noscript></span></noscript><p>After</p>',
-				'<p>Before</p>',
+				'<p>Before</p><p>After</p>',
 			),
 			'Closing tag for an element outside'    => array(
 				'<div><p>Before</p><noscript></div><p>Inside</p></noscript><p>After</p></div>',
-				'<div><p>Before</p></div>',
+				'<div><p>Before</p><p>After</p></div>',
 			),
 			'SVG element inside'                    => array(
 				'<p>Before</p><noscript><svg><![CDATA[ > </noscript> ]]></svg></noscript><p>After</p>',
-				'<p>Before</p>',
+				'<p>Before</p> ]]&gt;<p>After</p>',
 			),
 			'PLAINTEXT element inside'              => array(
 				'<p>Before</p><noscript><plaintext></noscript><p>After</p>',
-				'<p>Before</p>',
+				'<p>Before</p><p>After</p>',
 			),
-			'Block delimiter inside'                => array(
-				'<p>Before</p><noscript><!-- wp:paragraph --></noscript><p>After</p>',
-				'<p>Before</p>',
-			),
-			'Closed elements outside the list'      => array(
+			'Elements of any kind inside'           => array(
 				'<p>Before</p><noscript><p>Enable <b>JavaScript</b>.</p><div><span>Thanks</span></div></noscript><p>After</p>',
-				'<p>Before</p>',
+				'<p>Before</p><p>After</p>',
 			),
 			'Unclosed B element inside'             => array(
 				'<p>Before</p><noscript><b>Inside</noscript><p>After</p>',
-				'<p>Before</p>',
+				'<p>Before</p><p>After</p>',
 			),
 			'Unclosed A element inside'             => array(
 				'<p>Before</p><noscript><a href="a">Inside</noscript><p>After</p>',
-				'<p>Before</p>',
-			),
-			'Last A element unclosed'               => array(
-				'<p>Before</p><noscript><a href="a">One</a><a href="b">Two</noscript><p>After</p>',
-				'<p>Before</p>',
+				'<p>Before</p><p>After</p>',
 			),
 			'A closing tag without an opener'       => array(
 				'<p><a href="a">Before<noscript></a></noscript>After</a></p>',
-				'<p><a href="a">Before</a></p>',
+				'<p><a href="a">BeforeAfter</a></p>',
 			),
 			'Whole page inside'                     => array(
 				'<p>Before</p><noscript><html><head><title>Embed</title></head><body><p>Fallback</p></body></html></noscript><p>After</p>',
+				'<p>Before</p><p>After</p>',
+			),
+		);
+	}
+
+	/**
+	 * Tests that sanitizing stops at a NOSCRIPT element with no closing tag, or with block
+	 * delimiters inside, since removing those would leave the blocks unbalanced.
+	 *
+	 * @ticket 66674
+	 *
+	 * @dataProvider data_noscript_elements_that_stop_sanitizing
+	 *
+	 * @param string $content  Content to sanitize.
+	 * @param string $expected Expected sanitized content.
+	 */
+	public function test_stops_at_noscript_without_end_or_with_block_delimiters( $content, $expected ) {
+		$this->assertEqualHTML( $expected, wp_kses_post( $content ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_noscript_elements_that_stop_sanitizing() {
+		return array(
+			'Unclosed NOSCRIPT element' => array(
+				'<p>Before</p><noscript><p>Inside</p>',
+				'<p>Before</p>',
+			),
+			'Similar closing tag only'  => array(
+				'<p>Before</p><noscript>Inside</noscriptx><p>After</p>',
+				'<p>Before</p>',
+			),
+			'Block opener inside'       => array(
+				'<p>Before</p><noscript><!-- wp:paragraph --></noscript><p>After</p>',
+				'<p>Before</p>',
+			),
+			'Block closer inside'       => array(
+				'<p>Before</p><noscript><!-- /wp:paragraph --></noscript><p>After</p>',
+				'<p>Before</p>',
+			),
+			'Void block inside'         => array(
+				'<p>Before</p><noscript><!-- wp:separator /--></noscript><p>After</p>',
 				'<p>Before</p>',
 			),
 		);
+	}
+
+	/**
+	 * Tests that the content after every NOSCRIPT element is kept in a document with more
+	 * NOSCRIPT elements than the Tag Processor allows seeks.
+	 *
+	 * @ticket 66674
+	 */
+	public function test_keeps_content_after_many_noscript_elements() {
+		$count  = WP_HTML_Tag_Processor::MAX_SEEK_OPS + 5;
+		$output = wp_kses_post( str_repeat( '<noscript>x</noscript><p>k</p>', $count ) );
+
+		$this->assertSame( str_repeat( '<p>k</p>', $count ), $output );
 	}
 
 	/**
