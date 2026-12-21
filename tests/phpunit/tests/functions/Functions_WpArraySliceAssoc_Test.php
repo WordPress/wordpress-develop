@@ -125,6 +125,38 @@ class Functions_WpArraySliceAssoc_Test extends WP_UnitTestCase {
 				array( '1' ),
 				array( 1 => 1 ),
 			),
+			'string keys'                      => array(
+				array(
+					'orderby' => 'name',
+					'order'   => 'ASC',
+					'number'  => 10,
+				),
+				array( 'orderby', 'number', 'missing' ),
+				array(
+					'orderby' => 'name',
+					'number'  => 10,
+				),
+			),
+			'string key from mixed input keys' => array(
+				array(
+					'a' => 1,
+					5   => 2,
+				),
+				array( 'a' ),
+				array( 'a' => 1 ),
+			),
+			'mixed keys from mixed input keys' => array(
+				array(
+					'a' => 1,
+					'b' => 2,
+					5   => 3,
+				),
+				array( 5, 'a' ),
+				array(
+					5   => 3,
+					'a' => 1,
+				),
+			),
 		);
 	}
 }
