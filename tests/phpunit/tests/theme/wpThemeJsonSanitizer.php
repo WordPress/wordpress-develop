@@ -280,6 +280,49 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 	/**
 	 * @ticket 66837
 	 */
+	public function test_numeric_variation_beside_an_unregistered_name_keeps_the_same_sanitized_output() {
+		$theme_json = array(
+			'version' => WP_Theme_JSON::LATEST_SCHEMA,
+			'styles'  => array(
+				'blocks' => array(
+					'core/button' => array(
+						'variations' => array(
+							'2026'            => array(
+								'color'     => array( 'text' => 'red' ),
+								'invention' => true,
+							),
+							'not-a-variation' => array(),
+						),
+					),
+				),
+			),
+		);
+		// Numeric style names become integer keys in block metadata before array_keys() collects them.
+		$valid_variations = array( 'core/button' => array( 2026 ) );
+		$not_collecting   = WP_Theme_JSON_Sanitizer::sanitize( $theme_json, array( 'core/button' ), array(), $valid_variations );
+		$while_collecting = null;
+		$diagnostics      = WP_Theme_JSON_Sanitizer::collect(
+			static function () use ( &$while_collecting, $theme_json, $valid_variations ) {
+				$while_collecting = WP_Theme_JSON_Sanitizer::sanitize( $theme_json, array( 'core/button' ), array(), $valid_variations );
+			}
+		);
+
+		$expected = $theme_json;
+		unset(
+			$expected['styles']['blocks']['core/button']['variations']['2026']['invention'],
+			$expected['styles']['blocks']['core/button']['variations']['not-a-variation']
+		);
+		$this->assertSame( $expected, $not_collecting );
+		$this->assertSame( $not_collecting, $while_collecting );
+		$this->assertCount( 2, $diagnostics );
+		$paths = array_column( $diagnostics, 'path', 'code' );
+		$this->assertSame( array( 'styles', 'blocks', 'core/button', 'variations', 2026, 'invention' ), $paths['theme_json_unknown_key'] );
+		$this->assertSame( array( 'styles', 'blocks', 'core/button', 'variations', 'not-a-variation' ), $paths['theme_json_unregistered_variation'] );
+	}
+
+	/**
+	 * @ticket 66837
+	 */
 	public function test_nothing_is_collected_outside_collect() {
 		$outside = WP_Theme_JSON_Sanitizer::sanitize( array( 'invention' => true ), array(), array(), array() );
 		$inside  = WP_Theme_JSON_Sanitizer::collect( static function () {} );
@@ -323,13 +366,90 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 66837
+	 *
+	 * @dataProvider data_non_array_input
+	 *
+	 * @param mixed $input Input that is not an associative array.
 	 */
-	public function test_non_object_input_is_reported_and_nothing_else() {
-		$diagnostics = self::collect_diagnostics( 'not a structure' );
+	public function test_non_object_input_is_reported_and_nothing_else( $input ) {
+		$diagnostics = self::collect_diagnostics( $input );
 
 		$this->assertCount( 1, $diagnostics );
 		$this->assertSame( 'theme_json_expected_object', $diagnostics[0]['code'] );
 		$this->assertSame( array(), $diagnostics[0]['path'] );
+	}
+
+	/**
+	 * @return array[]
+	 */
+	public function data_non_array_input() {
+		return array(
+			'string'  => array( 'not a structure' ),
+			'null'    => array( null ),
+			'boolean' => array( false ),
+			'number'  => array( 1 ),
+		);
+	}
+
+	/**
+	 * @ticket 66837
+	 *
+	 * @dataProvider data_empty_shared_variations
+	 *
+	 * @param array $styles Styles with an absent, empty or invalid shared variation container.
+	 * @param array $codes  Expected diagnostic codes.
+	 */
+	public function test_empty_shared_variations_are_reported_by_type( $styles, $codes ) {
+		$kept_styles = array(
+			'color'  => array( 'text' => 'red' ),
+			'blocks' => array(
+				'core/button' => array( 'variations' => array( 'outline' => array( 'color' => array( 'text' => 'blue' ) ) ) ),
+			),
+		);
+		$theme_json  = array(
+			'version' => WP_Theme_JSON::LATEST_SCHEMA,
+			'styles'  => array_merge( $kept_styles, $styles ),
+		);
+		$diagnostics = self::collect_diagnostics( $theme_json );
+
+		$this->assertSame( $codes, array_column( $diagnostics, 'code' ) );
+		foreach ( $diagnostics as $diagnostic ) {
+			$this->assertSame( array( 'styles', 'variations' ), $diagnostic['path'] );
+		}
+
+		$not_collecting   = new WP_Theme_JSON( $theme_json );
+		$while_collecting = null;
+		WP_Theme_JSON_Sanitizer::collect(
+			static function () use ( &$while_collecting, $theme_json ) {
+				$while_collecting = ( new WP_Theme_JSON( $theme_json ) )->get_raw_data();
+			}
+		);
+
+		$this->assertSame(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => $kept_styles,
+			),
+			$not_collecting->get_raw_data()
+		);
+		$this->assertSame( $not_collecting->get_raw_data(), $while_collecting );
+	}
+
+	/**
+	 * @return array[]
+	 */
+	public function data_empty_shared_variations() {
+		$invalid = array( 'theme_json_expected_object' );
+
+		return array(
+			'absent'       => array( array(), array() ),
+			'empty object' => array( array( 'variations' => array() ), array() ),
+			'false'        => array( array( 'variations' => false ), $invalid ),
+			'empty string' => array( array( 'variations' => '' ), $invalid ),
+			'null'         => array( array( 'variations' => null ), $invalid ),
+			'zero'         => array( array( 'variations' => 0 ), $invalid ),
+			'zero string'  => array( array( 'variations' => '0' ), $invalid ),
+		);
 	}
 
 	/**
