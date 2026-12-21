@@ -1,6 +1,6 @@
 {
 	"name": "twentytwentyfive",
-	"version": "1.5.0",
+	"version": "1.6.0",
 	"description": "Default WP Theme",
 	"author": "The WordPress Contributors",
 	"license": "GPL-2.0-or-later",
@@ -15,6 +15,17 @@
 	"engines": {
 		"node": ">=24.18.0",
 		"npm": ">=11.16.0"
+	},
+	"devEngines": {
+		"runtime": {
+			"name": "node",
+			"version": ">=24.18.0"
+		},
+		"packageManager": {
+			"name": "npm",
+			"version": ">=11.16.0",
+			"onFail": "error"
+		}
 	},
 	"devDependencies": {
 		"@wordpress/browserslist-config": "^6.34.0",

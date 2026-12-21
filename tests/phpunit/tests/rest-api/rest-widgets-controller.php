@@ -90,6 +90,17 @@ class WP_Test_REST_Widgets_Controller extends WP_Test_REST_Controller_Testcase {
 		);
 	}
 
+	public static function wpTearDownAfterClass() {
+		global $wp_widget_factory, $wp_registered_widgets, $wp_registered_widget_controls, $wp_registered_widget_updates;
+
+		// Clear existing registrations so rebuilding does not discard default widget objects.
+		$wp_widget_factory->widgets    = array();
+		$wp_registered_widgets         = array();
+		$wp_registered_widget_controls = array();
+		$wp_registered_widget_updates  = array();
+		wp_widgets_init();
+	}
+
 	public function set_up() {
 		global $wp_widget_factory;
 
@@ -210,10 +221,24 @@ class WP_Test_REST_Widgets_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	/**
-	 * @doesNotPerformAssertions
+	 * @ticket 40538
 	 */
 	public function test_context_param() {
-		// Controller does not use get_context_param().
+		$request  = new WP_REST_Request( 'OPTIONS', '/wp/v2/widgets' );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 200, $response->get_status() );
+		$data = $response->get_data();
+
+		$this->assertSame( 'view', $data['endpoints'][0]['args']['context']['default'], 'The collection context default should be view.' );
+		$this->assertSame( array( 'view', 'embed', 'edit' ), $data['endpoints'][0]['args']['context']['enum'], 'The collection context enum should be view, embed, and edit.' );
+
+		$request  = new WP_REST_Request( 'OPTIONS', '/wp/v2/widgets/text-1' );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 200, $response->get_status() );
+		$data = $response->get_data();
+
+		$this->assertSame( 'view', $data['endpoints'][0]['args']['context']['default'], 'The single widget context default should be view.' );
+		$this->assertSame( array( 'view', 'embed', 'edit' ), $data['endpoints'][0]['args']['context']['enum'], 'The single widget context enum should be view, embed, and edit.' );
 	}
 
 	/**
@@ -428,12 +453,9 @@ class WP_Test_REST_Widgets_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	/**
-	 * @dataProvider data_readable_http_methods
 	 * @ticket 56481
-	 *
-	 * @param string $method The HTTP method to use.
 	 */
-	public function test_get_items_with_head_request_should_not_prepare_widget_data( $method ) {
+	public function test_get_items_with_head_request_should_not_prepare_widget_data() {
 		$block_content = '<!-- wp:paragraph --><p>Block test</p><!-- /wp:paragraph -->';
 
 		$this->setup_widget(
@@ -461,7 +483,7 @@ class WP_Test_REST_Widgets_Controller extends WP_Test_REST_Controller_Testcase {
 
 		$request = new WP_REST_Request( 'HEAD', '/wp/v2/widgets' );
 
-		$hook_name = 'rest_prepare_post';
+		$hook_name = 'rest_prepare_widget';
 		$filter    = new MockAction();
 		$callback  = array( $filter, 'filter' );
 
@@ -1254,7 +1276,7 @@ class WP_Test_REST_Widgets_Controller extends WP_Test_REST_Controller_Testcase {
 	public function test_store_html_as_admin() {
 		if ( is_multisite() ) {
 			$this->assertSame(
-				'<div class="textwidget">alert(1)</div>',
+				'<div class="textwidget"></div>',
 				$this->update_text_widget_with_raw_html( '<script>alert(1)</script>' )
 			);
 		} else {
@@ -1694,12 +1716,53 @@ class WP_Test_REST_Widgets_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	/**
-	 * The prepare_item() method does not exist for sidebar.
+	 * @ticket 40538
 	 *
-	 * @doesNotPerformAssertions
+	 * @covers WP_REST_Widgets_Controller::prepare_item_for_response
 	 */
 	public function test_prepare_item() {
-		// Controller does not implement prepare_item().
+		$this->setup_widget(
+			'text',
+			1,
+			array(
+				'text' => 'Custom text test',
+			)
+		);
+		$this->setup_sidebar(
+			'sidebar-1',
+			array(
+				'name' => 'Test sidebar',
+			),
+			array( 'text-1' )
+		);
+
+		$controller = new WP_REST_Widgets_Controller();
+		$request    = new WP_REST_Request( 'GET', '/wp/v2/widgets/text-1' );
+
+		$response = $controller->prepare_item_for_response(
+			array(
+				'widget_id'  => 'text-1',
+				'sidebar_id' => 'sidebar-1',
+			),
+			$request
+		);
+
+		$this->assertInstanceOf( WP_REST_Response::class, $response );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSameSetsWithIndex(
+			array(
+				'id'       => 'text-1',
+				'id_base'  => 'text',
+				'sidebar'  => 'sidebar-1',
+				'rendered' => '<div class="textwidget">Custom text test</div>',
+			),
+			$response->get_data()
+		);
+
+		$links = test_rest_expand_compact_links( $response->get_links() );
+		$this->assertSame( rest_url( 'wp/v2/widgets/text-1' ), $links['self'][0]['href'] );
+		$this->assertSame( rest_url( 'wp/v2/widgets' ), $links['collection'][0]['href'] );
+		$this->assertSame( rest_url( 'wp/v2/widget-types/text' ), $links['about'][0]['href'] );
 	}
 
 	/**

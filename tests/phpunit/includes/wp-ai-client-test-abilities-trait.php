@@ -85,6 +85,24 @@ trait WP_AI_Client_Test_Abilities_Trait {
 		);
 
 		wp_register_ability(
+			'wpaiclienttests/empty-object',
+			array(
+				'label'               => 'Empty Object Test Ability',
+				'description'         => 'An ability that returns an empty object.',
+				'category'            => 'wpaiclienttests',
+				'output_schema'       => array(
+					'type' => 'object',
+				),
+				'execute_callback'    => static function () {
+					return array();
+				},
+				'permission_callback' => static function () {
+					return true;
+				},
+			)
+		);
+
+		wp_register_ability(
 			'wpaiclienttests/returns-error',
 			array(
 				'label'               => 'Test Ability That Returns Error',
@@ -114,6 +132,71 @@ trait WP_AI_Client_Test_Abilities_Trait {
 			)
 		);
 
+		wp_register_ability(
+			'wpaiclienttests/optional-params',
+			array(
+				'label'               => 'Test Ability With Optional Parameters',
+				'description'         => 'A test ability whose input properties are all optional.',
+				'category'            => 'wpaiclienttests',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'limit' => array( 'type' => 'integer' ),
+					),
+				),
+				'execute_callback'    => static function ( array $input ) {
+					return array(
+						'success' => true,
+						'input'   => $input,
+					);
+				},
+				'permission_callback' => static function () {
+					return true;
+				},
+			)
+		);
+
+		wp_register_ability(
+			'wpaiclienttests/default-params',
+			array(
+				'label'               => 'Test Ability With Default Input',
+				'description'         => 'A test ability whose input schema declares a default.',
+				'category'            => 'wpaiclienttests',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'limit' => array( 'type' => 'integer' ),
+					),
+					'default'    => array( 'limit' => 5 ),
+				),
+				'execute_callback'    => static function ( array $input ) {
+					return array(
+						'success' => true,
+						'input'   => $input,
+					);
+				},
+				'permission_callback' => static function () {
+					return true;
+				},
+			)
+		);
+
+		wp_register_ability(
+			'wpaiclienttests/scalar-input',
+			array(
+				'label'               => 'Test Ability With Scalar Input',
+				'description'         => 'A test ability that takes an integer.',
+				'category'            => 'wpaiclienttests',
+				'input_schema'        => array( 'type' => 'integer' ),
+				'execute_callback'    => static function ( int $input ) {
+					return array( 'received' => $input );
+				},
+				'permission_callback' => static function () {
+					return true;
+				},
+			)
+		);
+
 		array_pop( $wp_current_filter );
 	}
 
@@ -127,8 +210,12 @@ trait WP_AI_Client_Test_Abilities_Trait {
 		// Unregister test abilities.
 		wp_unregister_ability( 'wpaiclienttests/simple' );
 		wp_unregister_ability( 'wpaiclienttests/with-params' );
+		wp_unregister_ability( 'wpaiclienttests/empty-object' );
 		wp_unregister_ability( 'wpaiclienttests/returns-error' );
 		wp_unregister_ability( 'wpaiclienttests/hyphen-test' );
+		wp_unregister_ability( 'wpaiclienttests/optional-params' );
+		wp_unregister_ability( 'wpaiclienttests/default-params' );
+		wp_unregister_ability( 'wpaiclienttests/scalar-input' );
 
 		// Unregister test ability category.
 		wp_unregister_ability_category( 'wpaiclienttests' );

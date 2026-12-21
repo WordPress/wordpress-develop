@@ -41,7 +41,8 @@ final class WP_Abilities_Registry {
 	 *
 	 * @since 6.9.0
 	 * @since 7.1.0 Added the `public` meta argument.
-	 * @since 7.2.0 The `category` argument is now optional and defaults to `uncategorized`.
+	 * @since 7.2.0 Added the `required_capabilities` argument.
+	 * @since 7.3.0 Added the `open_world` annotation.
 	 *
 	 * @see wp_register_ability()
 	 *
@@ -53,12 +54,15 @@ final class WP_Abilities_Registry {
 	 *
 	 *     @type string               $label                 The human-readable label for the ability.
 	 *     @type string               $description           A detailed description of what the ability does.
-	 *     @type string               $category              Optional. The ability category slug this ability belongs to.
-	 *                                                       Defaults to `uncategorized`.
+	 *     @type string               $category              The registered ability category slug this ability belongs to.
 	 *     @type callable             $execute_callback      A callback function to execute when the ability is invoked.
 	 *                                                       Receives optional mixed input and returns mixed result or WP_Error.
 	 *     @type callable             $permission_callback   A callback function to check permissions before execution.
 	 *                                                       Receives optional mixed input and returns bool or WP_Error.
+	 *                                                       Required unless `$required_capabilities` lists at least one capability.
+	 *     @type list<string>         $required_capabilities Optional. Minimum capabilities required for every execution of the
+	 *                                                       ability, regardless of input. They are checked before
+	 *                                                       `$permission_callback`, which handles input-dependent requirements.
 	 *     @type array<string, mixed> $input_schema          Optional. JSON Schema definition for the ability's input.
 	 *     @type array<string, mixed> $output_schema         Optional. JSON Schema definition for the ability's output.
 	 *     @type array<string, mixed> $meta                  {
@@ -73,6 +77,9 @@ final class WP_Abilities_Registry {
 	 *                                          If false, the ability performs only additive updates.
 	 *             @type bool|null $idempotent  Optional. If true, calling the ability repeatedly with the same arguments
 	 *                                          will have no additional effect on its environment.
+	 *             @type bool|null $open_world  Optional. If true, the ability may interact with systems outside of the site,
+	 *                                          such as remote HTTP services or email recipients. If false, the ability
+	 *                                          only interacts with the site itself.
 	 *         }
 	 *         @type bool                     $public       Optional. Whether the ability is meant to be available
 	 *                                                      to clients such as the REST API, MCP, or AI agents.
@@ -84,6 +91,8 @@ final class WP_Abilities_Registry {
 	 *     @type string               $ability_class         Optional. Custom class to instantiate instead of WP_Ability.
 	 * }
 	 * @return WP_Ability|null The registered ability instance on success, null on failure.
+	 *
+	 * @phpstan-param lowercase-string&non-falsy-string $name
 	 */
 	public function register( string $name, array $args ): ?WP_Ability {
 		if ( ! preg_match( '/^[a-z0-9-]+\/[a-z0-9-]+$/', $name ) ) {
@@ -112,19 +121,23 @@ final class WP_Abilities_Registry {
 		 *
 		 * @since 6.9.0
 		 * @since 7.1.0 Added the `public` meta argument.
-		 * @since 7.2.0 The `category` argument is now optional and defaults to `uncategorized`.
+		 * @since 7.2.0 Added the `required_capabilities` argument.
+		 * @since 7.3.0 Added the `open_world` annotation.
 		 *
 		 * @param array<string, mixed> $args {
 		 *     An associative array of arguments for the ability.
 		 *
 		 *     @type string               $label                 The human-readable label for the ability.
 		 *     @type string               $description           A detailed description of what the ability does.
-		 *     @type string               $category              Optional. The ability category slug this ability belongs to.
-		 *                                                       Defaults to `uncategorized`.
+		 *     @type string               $category              The registered ability category slug this ability belongs to.
 		 *     @type callable             $execute_callback      A callback function to execute when the ability is invoked.
 		 *                                                       Receives optional mixed input and returns mixed result or WP_Error.
 		 *     @type callable             $permission_callback   A callback function to check permissions before execution.
 		 *                                                       Receives optional mixed input and returns bool or WP_Error.
+		 *                                                       Required unless `$required_capabilities` lists at least one capability.
+		 *     @type list<string>         $required_capabilities Optional. Minimum capabilities required for every execution of the
+		 *                                                       ability, regardless of input. They are checked before
+		 *                                                       `$permission_callback`, which handles input-dependent requirements.
 		 *     @type array<string, mixed> $input_schema          Optional. JSON Schema definition for the ability's input.
 		 *     @type array<string, mixed> $output_schema         Optional. JSON Schema definition for the ability's output.
 		 *     @type array<string, mixed> $meta                  {
@@ -144,14 +157,10 @@ final class WP_Abilities_Registry {
 		 */
 		$args = apply_filters( 'wp_register_ability_args', $args, $name );
 
-		if ( ! array_key_exists( 'category', $args ) ) {
-			$args['category'] = 'uncategorized';
-		}
-
-		if ( ! is_string( $args['category'] ) ) {
+		if ( ! isset( $args['category'] ) || ! is_string( $args['category'] ) ) {
 			_doing_it_wrong(
 				__METHOD__,
-				__( 'Ability category must be a string.' ),
+				__( 'The ability properties must contain a `category` string.' ),
 				'6.9.0'
 			);
 			return null;
