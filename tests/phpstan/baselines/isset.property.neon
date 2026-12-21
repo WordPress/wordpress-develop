@@ -34,11 +34,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/includes/class-wp-screen.php
 		-
-			message: '#^Property WP_Taxonomy\:\:\$meta_box_sanitize_cb \(callable\) in isset\(\) is not nullable\.$#'
-			identifier: isset.property
-			count: 1
-			path: ../../../src/wp-admin/includes/post.php
-		-
 			message: '#^Property WP_Site\:\:\$domain \(string\) in isset\(\) is not nullable\.$#'
 			identifier: isset.property
 			count: 1
