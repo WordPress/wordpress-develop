@@ -462,7 +462,8 @@ function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_ty
 	if (
 		! in_array( $comment_status, array( 'trash', 'spam' ), true )
 		|| ! is_string( $delete_time )
-		|| ! preg_match( '/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\z/', $delete_time, $cutoff )
+		|| ! preg_match( '/^(\d{4})-(\d{2})-(\d{2}) ([01]\d|2[0-3]):([0-5]\d):([0-5]\d)\z/', $delete_time, $cutoff )
+		|| ! wp_checkdate( (int) $cutoff[2], (int) $cutoff[3], (int) $cutoff[1], $delete_time )
 	) {
 		return array();
 	}

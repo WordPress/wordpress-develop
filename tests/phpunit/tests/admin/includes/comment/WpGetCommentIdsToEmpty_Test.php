@@ -127,6 +127,9 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 			'no seconds'    => array( '2099-01-01 00:00' ),
 			'trailing text' => array( '2099-01-01 00:00:00 +5 years' ),
 			'newline'       => array( "2099-01-01 00:00:00\n" ),
+			'invalid date'  => array( '2099-02-30 00:00:00' ),
+			'invalid time'  => array( '2099-01-01 24:00:00' ),
+			'out of range'  => array( '9999-99-99 99:99:99' ),
 		);
 	}
 
