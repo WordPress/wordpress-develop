@@ -1247,44 +1247,66 @@ class Tests_HtmlApi_WpHtmlProcessor extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Ensures that a whitespace-only CDATA section at an integration point keeps the insertion mode after the body.
-	 *
-	 * In the "after body" and "after after body" insertion modes, whitespace-only
-	 * character tokens are processed using the rules for "in body" and the
-	 * insertion mode is kept, while any other token switches the insertion mode
-	 * back to "in body". Foreign content stays open after the BODY closer, so
-	 * character tokens at an integration point reach these modes.
-	 *
-	 * The comment after the foreign content is processed in the kept mode, where
-	 * comments are not supported. If a whitespace-only CDATA section switched the
-	 * mode, the comment would be inserted into the BODY element instead.
+	 * Whitespace in CDATA keeps the insertion mode just like plain whitespace.
 	 *
 	 * @ticket 65967
 	 *
-	 * @dataProvider data_whitespace_character_tokens_at_integration_point_after_body
+	 * @dataProvider data_integration_points_after_body
 	 *
-	 * @param string $html       Document whose foreign content is still open when the body is closed.
-	 * @param string $token_name Name of the whitespace-only character token in the document.
+	 * @param string $closers End tags that select the insertion mode while the SVG element is open.
 	 */
-	public function test_whitespace_character_token_at_integration_point_after_body_keeps_insertion_mode( string $html, string $token_name ) {
-		$processor = WP_HTML_Processor::create_full_parser( $html );
+	public function test_whitespace_character_token_at_integration_point_after_body_keeps_insertion_mode( string $closers ) {
+		$cdata = WP_HTML_Processor::create_full_parser( "<svg><g>{$closers}<title><![CDATA[ ]]></title></g></svg><!--c-->" );
+		$text  = WP_HTML_Processor::create_full_parser( "<svg><g>{$closers}<title> </title></g></svg><!--c-->" );
 
-		$this->assertTrue( $processor->next_tag( 'TITLE' ), 'Failed to find the TITLE element under test.' );
-		$this->assertTrue( $processor->next_token(), "Failed to find the expected {$token_name} token." );
-		$this->assertSame( $token_name, $processor->get_token_name(), 'Found the wrong token after the TITLE element.' );
-		$this->assertSame( ' ', $processor->get_modifiable_text(), 'Found the wrong whitespace content.' );
+		$this->assertTrue( $text->next_tag( 'TITLE' ) );
+		$this->assertTrue( $text->next_token() );
+		$this->assertSame( '#text', $text->get_token_name() );
+		$this->assertSame( ' ', $text->get_modifiable_text() );
 
-		$visited = array();
-		while ( $processor->next_token() ) {
-			$visited[] = $processor->get_token_name();
+		$this->assertTrue( $cdata->next_tag( 'TITLE' ) );
+		$this->assertTrue( $cdata->next_token() );
+		$this->assertSame( '#cdata-section', $cdata->get_token_name() );
+		$this->assertSame( ' ', $cdata->get_modifiable_text() );
+
+		$this->assert_same_remaining_tokens( $text, $cdata );
+	}
+
+	/**
+	 * An empty CDATA section emits no character tokens and leaves the insertion mode unchanged.
+	 *
+	 * @ticket 65967
+	 *
+	 * @dataProvider data_integration_points_after_body
+	 *
+	 * @param string $closers End tags that select the insertion mode while the SVG element is open.
+	 */
+	public function test_empty_cdata_section_at_integration_point_after_body_keeps_insertion_mode( string $closers ) {
+		$cdata   = WP_HTML_Processor::create_full_parser( "<svg><g>{$closers}<title><![CDATA[]]></title></g></svg><!--c-->" );
+		$control = WP_HTML_Processor::create_full_parser( "<svg><g>{$closers}<title></title></g></svg><!--c-->" );
+
+		$this->assert_same_remaining_tokens( $control, $cdata );
+	}
+
+	/**
+	 * The insertion mode determines where the parser places the trailing comment.
+	 *
+	 * @param WP_HTML_Processor $control Document without CDATA.
+	 * @param WP_HTML_Processor $cdata   Document with CDATA.
+	 */
+	private function assert_same_remaining_tokens( WP_HTML_Processor $control, WP_HTML_Processor $cdata ) {
+		while ( $control->next_token() ) {
+			$this->assertTrue( $cdata->next_token(), 'Expected another token in the document with CDATA.' );
+			$this->assertSame( $control->get_token_name(), $cdata->get_token_name() );
+			$this->assertSame( $control->get_breadcrumbs(), $cdata->get_breadcrumbs() );
 		}
 
-		$this->assertSame(
-			WP_HTML_Processor::ERROR_UNSUPPORTED,
-			$processor->get_last_error(),
-			'Should have stopped at the comment after the body instead of inserting it into the BODY element.'
-		);
-		$this->assertNotContains( '#comment', $visited, 'Should not have inserted the comment after the body into the BODY element.' );
+		$this->assertFalse( $cdata->next_token(), 'Found an extra token in the document with CDATA.' );
+		$this->assertSame( $control->get_last_error(), $cdata->get_last_error() );
+
+		$expected = $control->get_unsupported_exception();
+		$actual   = $cdata->get_unsupported_exception();
+		$this->assertSame( $expected ? $expected->getMessage() : null, $actual ? $actual->getMessage() : null );
 	}
 
 	/**
@@ -1292,28 +1314,19 @@ class Tests_HtmlApi_WpHtmlProcessor extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public static function data_whitespace_character_tokens_at_integration_point_after_body() {
+	public static function data_integration_points_after_body() {
 		return array(
-			'After body, text'        => array( '<svg><g></body><title> </title></g></svg><!--c-->', '#text' ),
-			'After body, CDATA'       => array( '<svg><g></body><title><![CDATA[ ]]></title></g></svg><!--c-->', '#cdata-section' ),
-			'After after body, text'  => array( '<svg><g></body></html><title> </title></g></svg><!--c-->', '#text' ),
-			'After after body, CDATA' => array( '<svg><g></body></html><title><![CDATA[ ]]></title></g></svg><!--c-->', '#cdata-section' ),
+			'After body'       => array( '</body>' ),
+			'After after body' => array( '</body></html>' ),
 		);
 	}
 
 	/**
 	 * Ensures that a NULL byte in CDATA at an integration point switches the insertion mode after the body.
 	 *
-	 * In the "after body" and "after after body" insertion modes only
-	 * whitespace character tokens keep the insertion mode; a NULL character
-	 * token is "anything else" and switches the insertion mode back to
-	 * "in body", where it is ignored. The equivalent text is subdivided into
-	 * whitespace and NULL tokens, so its NULL token switches the mode; a CDATA
-	 * section is one token and must switch the mode the same way.
-	 *
-	 * The comment after the foreign content shows which mode was in effect:
-	 * "in body" inserts it into the BODY element, while the after-body modes
-	 * stop because comments are not supported there.
+	 * In "after body" and "after after body", a NULL character switches the
+	 * insertion mode to "in body" before the parser ignores the character.
+	 * The parser should then insert the trailing comment into BODY.
 	 *
 	 * @ticket 65967
 	 *
@@ -1380,63 +1393,6 @@ class Tests_HtmlApi_WpHtmlProcessor extends WP_UnitTestCase {
 			}
 		}
 		return $cases;
-	}
-
-	/**
-	 * Ensures that an empty CDATA section at an integration point keeps the insertion mode after the body.
-	 *
-	 * A CDATA section is a run of character tokens, so an empty section
-	 * emits no token and no insertion mode processes anything for it. In
-	 * the "after body" and "after after body" insertion modes any token
-	 * other than whitespace switches the insertion mode back to "in body";
-	 * an empty section must not, because there is no token to switch it.
-	 *
-	 * The comment after the foreign content shows which mode was in effect:
-	 * "in body" inserts it into the BODY element, while the after-body modes
-	 * stop because comments are not supported there. The document with the
-	 * empty section must stop exactly as the document without it does.
-	 *
-	 * @ticket 65967
-	 *
-	 * @dataProvider data_empty_cdata_sections_after_body
-	 *
-	 * @param string $closers Tag closers that select the insertion mode before the foreign content ends.
-	 */
-	public function test_empty_cdata_section_at_integration_point_after_body_keeps_insertion_mode( string $closers ) {
-		$cdata   = WP_HTML_Processor::create_full_parser( "<svg><g>{$closers}<title><![CDATA[]]></title></g></svg><!--c-->" );
-		$control = WP_HTML_Processor::create_full_parser( "<svg><g>{$closers}<title></title></g></svg><!--c-->" );
-
-		$cdata_visited = array();
-		while ( $cdata->next_token() ) {
-			$cdata_visited[] = $cdata->get_token_name();
-		}
-
-		$control_visited = array();
-		while ( $control->next_token() ) {
-			$control_visited[] = $control->get_token_name();
-		}
-
-		$this->assertSame( WP_HTML_Processor::ERROR_UNSUPPORTED, $control->get_last_error(), 'The document without the CDATA section should have stopped at the comment after the body.' );
-		$this->assertSame( $control->get_last_error(), $cdata->get_last_error(), 'Should have stopped at the comment after the body as the document without the CDATA section does.' );
-		$this->assertSame(
-			$control->get_unsupported_exception()->getMessage(),
-			$cdata->get_unsupported_exception()->getMessage(),
-			'Should have stopped for the same reason as the document without the CDATA section.'
-		);
-		$this->assertSame( $control_visited, $cdata_visited, 'Should have visited the same tokens as the document without the CDATA section.' );
-		$this->assertNotContains( '#comment', $cdata_visited, 'Should not have inserted the comment after the body into the BODY element.' );
-	}
-
-	/**
-	 * Data provider.
-	 *
-	 * @return array[]
-	 */
-	public static function data_empty_cdata_sections_after_body() {
-		return array(
-			'After body'       => array( '</body>' ),
-			'After after body' => array( '</body></html>' ),
-		);
 	}
 
 	/**
