@@ -99,7 +99,15 @@ foreach ( $popular_importers as $pop_importer => $pop_data ) {
 }
 
 if ( empty( $importers ) ) {
-	echo '<p>' . __( 'No importers are available.' ) . '</p>'; // TODO: Make more helpful.
+	if ( current_user_can( 'install_plugins' ) ) {
+		echo '<p>' . sprintf(
+			/* translators: %s: URL to the plugin search screen for importers. */
+			__( 'No importers are currently available. <a href="%s">Search the plugin directory for importers</a>.' ),
+			esc_url( network_admin_url( 'plugin-install.php?tab=search&type=tag&s=importer' ) )
+		) . '</p>';
+	} else {
+		echo '<p>' . __( 'No importers are currently available. Please ask a site administrator to install an importer.' ) . '</p>';
+	}
 } else {
 	uasort( $importers, '_usort_by_first_member' );
 	?>
@@ -227,7 +235,7 @@ if ( empty( $importers ) ) {
 	<?php
 }
 
-if ( current_user_can( 'install_plugins' ) ) {
+if ( ! empty( $importers ) && current_user_can( 'install_plugins' ) ) {
 	echo '<p>' . sprintf(
 		/* translators: %s: URL to Add Plugins screen. */
 		__( 'If the importer you need is not listed, <a href="%s">search the plugin directory</a> to see if an importer is available.' ),
