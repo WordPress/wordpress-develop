@@ -1058,7 +1058,11 @@ window.wp = window.wp || {};
 			} else {
 				value = decodeURIComponent( parts[1].replace( /\+/g, ' ' ) );
 			}
-			queryParams[ key ] = value;
+			if ( '[]' === key.slice( -2 ) ) {
+				queryParams[ key ] = ( queryParams[ key ] || [] ).concat( value );
+			} else {
+				queryParams[ key ] = value;
+			}
 		} );
 		return queryParams;
 	};
