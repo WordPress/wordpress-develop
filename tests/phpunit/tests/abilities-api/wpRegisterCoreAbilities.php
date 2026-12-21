@@ -194,18 +194,156 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 
 		$this->assertTrue( $ability->check_permissions() );
 
-		$result = $ability->execute();
+		$result = $ability->execute(
+			array(
+				'fields' => array( 'id', 'display_name', 'roles', 'locale', 'first_name', 'last_name', 'nickname', 'description', 'user_url' ),
+			)
+		);
 		$this->assertSame( $user_id, $result['id'] );
 		$this->assertSame( 'fr_FR', $result['locale'] );
 		$this->assertSame( 'subscriber', $result['roles'][0] );
 		$this->assertSame( get_userdata( $user_id )->display_name, $result['display_name'] );
-
-		// New profile fields should be present by default.
 		$this->assertSame( 'Jane', $result['first_name'] );
 		$this->assertSame( 'Doe', $result['last_name'] );
 		$this->assertSame( 'janed', $result['nickname'] );
 		$this->assertSame( 'Site contributor.', $result['description'] );
 		$this->assertSame( 'https://example.com', $result['user_url'] );
+	}
+
+	/**
+	 * Tests that the current user info ability returns only the basic fields by default.
+	 *
+	 * @ticket 67033
+	 *
+	 * @dataProvider data_core_get_user_info_input_without_fields
+	 *
+	 * @param array<string, mixed>|null $input The ability input.
+	 */
+	public function test_core_get_user_info_returns_basic_fields_by_default( ?array $input ): void {
+		$user_id = self::factory()->user->create(
+			array(
+				'role'          => 'subscriber',
+				'user_login'    => 'jane',
+				'display_name'  => 'Jane Doe',
+				'user_nicename' => 'jane-doe',
+				'locale'        => 'fr_FR',
+			)
+		);
+		wp_set_current_user( $user_id );
+
+		$result = wp_get_ability( 'core/get-user-info' )->execute( $input );
+
+		$this->assertSame(
+			array(
+				'id'            => $user_id,
+				'display_name'  => 'Jane Doe',
+				'user_nicename' => 'jane-doe',
+				'user_login'    => 'jane',
+				'roles'         => array( 'subscriber' ),
+				'locale'        => 'fr_FR',
+			),
+			$result
+		);
+	}
+
+	/**
+	 * Data provider for the input of the current user info ability that does not name any field.
+	 *
+	 * @return array<string, array{array<string, mixed>|null}>
+	 */
+	public static function data_core_get_user_info_input_without_fields(): array {
+		return array(
+			'no input'    => array( null ),
+			'empty input' => array( array() ),
+			'no fields'   => array( array( 'fields' => array() ) ),
+		);
+	}
+
+	/**
+	 * Tests that the current user info ability returns every field that its schema lists when all are requested.
+	 *
+	 * @ticket 67033
+	 */
+	public function test_core_get_user_info_returns_all_requested_fields(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$ability = wp_get_ability( 'core/get-user-info' );
+		$fields  = array_keys( $ability->get_output_schema()['properties'] );
+		$result  = $ability->execute( array( 'fields' => $fields ) );
+
+		$this->assertIsArray( $result );
+		$this->assertSame( $fields, array_keys( $result ) );
+	}
+
+	/**
+	 * Tests that a sub-field of the registration date can be requested on its own.
+	 *
+	 * @ticket 67033
+	 */
+	public function test_core_get_user_info_returns_requested_sub_field(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'user_registered' => '2024-01-15 12:00:00' ) ) );
+
+		$this->assertSame(
+			array( 'user_registered' => array( 'gmt' => '2024-01-15T12:00:00+00:00' ) ),
+			wp_get_ability( 'core/get-user-info' )->execute( array( 'fields' => array( 'user_registered.gmt' ) ) )
+		);
+	}
+
+	/**
+	 * Tests that the current user info ability returns the email and registration date.
+	 *
+	 * @ticket 67033
+	 */
+	public function test_core_get_user_info_returns_email_and_registration_date(): void {
+		update_option( 'timezone_string', 'America/New_York' );
+
+		$user_id = self::factory()->user->create(
+			array(
+				'role'            => 'subscriber',
+				'user_email'      => 'jane@example.com',
+				'user_registered' => '2024-01-15 12:00:00',
+			)
+		);
+		wp_set_current_user( $user_id );
+
+		$result = wp_get_ability( 'core/get-user-info' )->execute(
+			array( 'fields' => array( 'user_email', 'user_registered' ) )
+		);
+
+		$this->assertSame(
+			array(
+				'user_email'      => 'jane@example.com',
+				'user_registered' => array(
+					'site' => '2024-01-15T07:00:00-05:00',
+					'gmt'  => '2024-01-15T12:00:00+00:00',
+				),
+			),
+			$result
+		);
+	}
+
+	/**
+	 * Tests that an invalid stored registration date is returned as null.
+	 *
+	 * @ticket 67033
+	 */
+	public function test_core_get_user_info_returns_null_for_invalid_registration_date(): void {
+		global $wpdb;
+
+		$user_id = self::factory()->user->create();
+		$wpdb->update( $wpdb->users, array( 'user_registered' => '0000-00-00 00:00:00' ), array( 'ID' => $user_id ) );
+		clean_user_cache( $user_id );
+		wp_set_current_user( $user_id );
+
+		$result = wp_get_ability( 'core/get-user-info' )->execute( array( 'fields' => array( 'user_registered' ) ) );
+
+		$this->assertSame(
+			array(
+				'site' => null,
+				'gmt'  => null,
+			),
+			$result['user_registered']
+		);
 	}
 
 	/**
@@ -228,9 +366,14 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'fields', $input_schema['properties'] );
 		$this->assertSame( 'array', $input_schema['properties']['fields']['type'] );
 
-		$expected_fields = array( 'id', 'display_name', 'user_nicename', 'user_login', 'roles', 'locale', 'first_name', 'last_name', 'nickname', 'description', 'user_url' );
+		$expected_fields = array( 'id', 'display_name', 'user_nicename', 'user_login', 'roles', 'locale', 'first_name', 'last_name', 'nickname', 'description', 'user_url', 'user_email', 'user_registered' );
 
-		$this->assertSame( $expected_fields, $input_schema['properties']['fields']['items']['enum'] );
+		$this->assertSame(
+			array_merge( $expected_fields, array( 'user_registered.site', 'user_registered.gmt' ) ),
+			$input_schema['properties']['fields']['items']['enum']
+		);
+		$this->assertSame( array( 'id', 'display_name', 'user_nicename', 'user_login', 'roles', 'locale' ), $input_schema['properties']['fields']['default'] );
+		$this->assertStringContainsString( '`id`, `display_name`, `user_nicename`, `user_login`, `roles`, `locale`', $input_schema['properties']['fields']['description'] );
 		$this->assertSame( $expected_fields, array_keys( $output_schema['properties'] ) );
 
 		foreach ( $expected_fields as $field ) {

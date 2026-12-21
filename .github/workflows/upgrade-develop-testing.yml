@@ -13,10 +13,13 @@ on:
       # Any change to a source PHP file should run checks.
       - 'src/**.php'
       - '*.php' # PHP files in the root, like wp-config-sample.php.
+      # Contains the Gutenberg version. A change can remove built files that upgrades must delete.
+      - 'package.json'
       # Confirm any changes to relevant workflow files.
       - '.github/actions/setup-wp-cli/**'
       - '.github/actions/run-with-retry/**'
       - '.github/actions/smoke-check/**'
+      - '.github/actions/background-update/**'
       - '.github/actions/setup-npm/**'
       - '.github/workflows/upgrade-develop-testing.yml'
       - '.github/workflows/reusable-upgrade-testing.yml'
@@ -29,10 +32,14 @@ on:
       # Any change to a source PHP file should run checks.
       - 'src/**.php'
       - '*.php' # PHP files in the root, like wp-config-sample.php.
+      # Contains the Gutenberg version. A change can remove built files that upgrades must delete.
+      - 'package.json'
       # Confirm any changes to relevant workflow files.
       - '.github/actions/setup-npm/**'
       - '.github/actions/setup-wp-cli/**'
       - '.github/actions/run-with-retry/**'
+      - '.github/actions/smoke-check/**'
+      - '.github/actions/background-update/**'
       - '.github/workflows/upgrade-develop-testing.yml'
       - '.github/workflows/reusable-upgrade-testing.yml'
   schedule:
@@ -92,7 +99,7 @@ jobs:
         db-type: [ 'mysql' ]
         db-version: [ '5.7', '8.4' ]
         # WordPress 5.3 is the oldest version that supports PHP 7.4.
-        wp: [ '5.3', '7.0', '7.1' ]
+        wp: [ '5.3', '7.1', '7.2' ]
         multisite: [ false, true ]
     with:
       os: ${{ matrix.os }}
@@ -126,7 +133,7 @@ jobs:
         php: [ '7.4', '8.4' ]
         db-type: [ 'mysql' ]
         db-version: [ '8.4' ]
-        wp: [ '7.0', '7.1' ]
+        wp: [ '7.1', '7.2' ]
         multisite: [ false, true ]
     with:
       os: ${{ matrix.os }}
@@ -137,13 +144,32 @@ jobs:
       new-version: develop
       multisite: ${{ matrix.multisite }}
 
+  # Let a site update itself to the current branch, the way most sites receive a release.
+  #
+  # This runs wherever the build job runs, so it needs no condition of its own.
+  background-update:
+    name: Background update from 7.1
+    uses: $/.github/workflows/reusable-upgrade-testing.yml
+    needs: [ build ]
+    permissions:
+      contents: read
+    with:
+      php: '8.4'
+      db-type: mysql
+      db-version: '8.4'
+      # Use a version with an older `$wp_db_version` than the current branch, so that the update also upgrades the database.
+      # It must be 5.6 or newer, because older versions do not install major versions in the background by default.
+      wp: '7.1'
+      new-version: develop
+      background-update: true
+
   slack-notifications:
     name: Slack Notifications
     uses: ./.github/workflows/slack-notifications.yml
     permissions:
       actions: read
       contents: read
-    needs: [ upgrade-tests-develop ]
+    needs: [ upgrade-tests-develop, background-update ]
     if: ${{ github.repository == 'WordPress/wordpress-develop' && github.event_name != 'pull_request' && always() }}
     with:
       calling_status: ${{ contains( needs.*.result, 'cancelled' ) && 'cancelled' || contains( needs.*.result, 'failure' ) && 'failure' || 'success' }}
