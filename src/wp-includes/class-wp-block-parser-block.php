@@ -18,7 +18,7 @@
  *     attrs: array<array-key, Block_Attribute_Value>|null,
  *     innerBlocks: list<Parsed_Block>,
  *     innerHTML: string,
- *     innerContent: array<string|null>,
+ *     innerContent: list<string|null>,
  *     ...
  * }
  */
