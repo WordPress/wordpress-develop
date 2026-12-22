@@ -139,7 +139,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$authed_user = wp_authenticate( $this->user->user_login, $password_to_test );
 
 		$this->assertNotWPError( $authed_user );
-		$this->assertInstanceOf( 'WP_User', $authed_user );
+		$this->assertInstanceOf( WP_User::class, $authed_user );
 		$this->assertSame( $this->user->ID, $authed_user->ID );
 	}
 
@@ -915,7 +915,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		clean_user_cache( $this->user );
 
 		$check = check_password_reset_key( $key, $this->user->user_login );
-		$this->assertInstanceOf( 'WP_User', $check );
+		$this->assertInstanceOf( WP_User::class, $check );
 		$this->assertSame( $this->user->ID, $check->ID );
 	}
 
@@ -964,7 +964,7 @@ class Tests_Auth extends WP_UnitTestCase {
 			}
 		}
 
-		$this->assertInstanceOf( 'WP_User', $check );
+		$this->assertInstanceOf( WP_User::class, $check );
 		$this->assertSame( $this->user->ID, $check->ID );
 	}
 
