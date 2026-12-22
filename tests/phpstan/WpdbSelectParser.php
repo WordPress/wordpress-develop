@@ -95,6 +95,11 @@ final class WpdbSelectParser {
 	private const OPERAND_KEYWORDS = array( 'AND', 'BETWEEN', 'BINARY', 'CASE', 'COLLATE', 'DIV', 'ELSE', 'ESCAPE', 'IN', 'INTERVAL', 'IS', 'LIKE', 'MOD', 'NOT', 'OR', 'REGEXP', 'RLIKE', 'THEN', 'WHEN', 'XOR' );
 
 	/**
+	 * Keywords which a string follows for a date or time literal, like `DATE '2020-01-01'`.
+	 */
+	private const TEMPORAL_KEYWORDS = array( 'DATE', 'TIME', 'TIMESTAMP' );
+
+	/**
 	 * Units of an `INTERVAL`, as in `post_date + INTERVAL 1 DAY`, which are not an alias there.
 	 */
 	private const INTERVAL_UNITS = array( 'MICROSECOND', 'SECOND', 'MINUTE', 'HOUR', 'DAY', 'WEEK', 'MONTH', 'QUARTER', 'YEAR', 'SECOND_MICROSECOND', 'MINUTE_MICROSECOND', 'MINUTE_SECOND', 'HOUR_MICROSECOND', 'HOUR_SECOND', 'HOUR_MINUTE', 'DAY_MICROSECOND', 'DAY_SECOND', 'DAY_MINUTE', 'DAY_HOUR', 'YEAR_MONTH' );
@@ -583,8 +588,20 @@ final class WpdbSelectParser {
 			&& ! in_array( strtoupper( $previous ), self::OPERAND_KEYWORDS, true )
 			&& ! ( in_array( strtoupper( $last_text ), self::INTERVAL_UNITS, true ) && self::has_top_level_token( $item, 'INTERVAL' ) )
 			&& (
-				// A string following a character string literal is not an alias, but is joined to it.
-				( self::is_quoted_string( $last_text ) && ( ')' === $previous || self::is_identifier( $previous ) || self::is_numeric_literal( $previous ) ) )
+				/*
+				 * A string following a character string literal is not an alias, but is joined to it. Nor is one following
+				 * `DATE`, `TIME`, or `TIMESTAMP`, which is that type's literal, like `DATE '2020-01-01'`.
+				 */
+				(
+					self::is_quoted_string( $last_text )
+					&& ! in_array( strtoupper( $previous ), self::TEMPORAL_KEYWORDS, true )
+					&& (
+						')' === $previous
+						|| self::is_identifier( $previous )
+						|| self::is_numeric_literal( $previous )
+						|| ( self::is_quoted_string( $previous ) && in_array( strtoupper( $item[ $count - 3 ]['text'] ?? '' ), self::TEMPORAL_KEYWORDS, true ) )
+					)
+				)
 				|| (
 					self::is_identifier( $last_text )
 					&& ! in_array( strtoupper( $last_text ), self::NON_ALIAS_KEYWORDS, true )
