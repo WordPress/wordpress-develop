@@ -201,11 +201,11 @@ class Tests_Admin_IncludesPost extends WP_UnitTestCase {
 
 		edit_post(
 			array(
-				'post_ID'        => $post_id,
-				'post_author'    => self::$contributor_id,
-				'post_type'      => 'post',
-				'post_status'    => 'publish',
-				'post_password'  => 'secret',
+				'post_ID'       => $post_id,
+				'post_author'   => self::$contributor_id,
+				'post_type'     => 'post',
+				'post_status'   => 'publish',
+				'post_password' => 'secret',
 			)
 		);
 
