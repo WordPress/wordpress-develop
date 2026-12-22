@@ -27,6 +27,9 @@ class Admin_Includes_Comment_WpGetCommentsListTableType_Test extends WP_UnitTest
 		return array(
 			'custom type'              => array( 'private', 'private' ),
 			'type with a capital'      => array( 'Review', 'Review' ),
+			'type with a dot'          => array( 'acme.review', 'acme.review' ),
+			'type with a colon'        => array( 'acme:review', 'acme:review' ),
+			'type with a space inside' => array( 'acme review', 'acme review' ),
 			'surrounding spaces'       => array( ' private ', 'private' ),
 			'query alias'              => array( 'pings', 'pings' ),
 			'no type'                  => array( '', '' ),
@@ -37,6 +40,8 @@ class Admin_Includes_Comment_WpGetCommentsListTableType_Test extends WP_UnitTest
 			'note in another case'     => array( 'Note', '' ),
 			'note with a space'        => array( 'note ', '' ),
 			'note with an accent'      => array( 'nóte', '' ),
+			// The database ignores control characters when comparing.
+			'note with a control byte' => array( "no\x01te", '' ),
 			'reaction in another case' => array( 'REACTION', '' ),
 		);
 	}

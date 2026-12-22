@@ -415,7 +415,7 @@ function get_pending_comments_num( $post_id ) {
  * Notes and reactions cannot be requested as a type there, unlike other
  * default-excluded types. The REST API only shows them to their author and to
  * users who can edit the comment, while the list table shows any comment on a
- * post the user can read. The ASCII limit and the lowercase comparison also
+ * post the user can read. The printable ASCII limit and the lowercase comparison also
  * catch spellings the case- and accent-insensitive collation would match.
  * Any other request falls back to the default view.
  *
@@ -433,7 +433,7 @@ function wp_get_comments_list_table_type( $comment_type ) {
 	$comment_type = trim( $comment_type );
 
 	if (
-		! preg_match( '/^[a-z0-9_-]+\z/i', $comment_type ) ||
+		! preg_match( '/^[\x20-\x7E]+\z/', $comment_type ) ||
 		in_array( strtolower( $comment_type ), array( 'note', 'reaction' ), true )
 	) {
 		return '';
