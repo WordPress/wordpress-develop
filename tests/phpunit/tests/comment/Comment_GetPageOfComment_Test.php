@@ -553,7 +553,7 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 	 *
 	 * @param callable $filter Callback for the `get_page_of_comment_query_args` filter.
 	 */
-	public function test_query_args_filter_cannot_break_the_count( $filter ): void {
+	public function test_query_args_filter_cannot_break_the_count( callable $filter ): void {
 		$p        = self::factory()->post->create();
 		$comments = array();
 		foreach ( array( '2013-09-14', '2013-09-15', '2013-09-16' ) as $date ) {
@@ -573,7 +573,7 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{0: callable}>
+	 * @return array<non-falsy-string, array{0: callable}>
 	 */
 	public static function data_query_args_filters(): array {
 		return array(

@@ -892,8 +892,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A key with a fractional request time, such as one built with `microtime( true )`,
-	 * is accepted until it expires.
+	 * A key with a fractional request time, such as one built with `microtime( true )`, is accepted.
 	 *
 	 * @ticket 66739
 	 *
@@ -906,7 +905,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$wpdb->update(
 			$wpdb->users,
 			array(
-				'user_activation_key' => microtime( true ) . ':' . wp_fast_hash( $key ),
+				'user_activation_key' => ( time() - HOUR_IN_SECONDS + 0.5 ) . ':' . wp_fast_hash( $key ),
 			),
 			array(
 				'ID' => $this->user->ID,
@@ -915,6 +914,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		clean_user_cache( $this->user );
 
 		$check = check_password_reset_key( $key, $this->user->user_login );
+		$this->assertNotWPError( $check );
 		$this->assertInstanceOf( WP_User::class, $check );
 		$this->assertSame( $this->user->ID, $check->ID );
 	}
