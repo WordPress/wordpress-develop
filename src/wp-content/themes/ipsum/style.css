@@ -357,12 +357,17 @@ header.wp-block-template-part:has(> .is-position-sticky):has(.wp-block-navigatio
 	box-sizing: border-box;
 	flex: 1 1 10rem;
 	min-inline-size: 0;
-	padding: var(--wp--preset--spacing--30) var(--wp--preset--spacing--40);
+	padding: calc(0.667em + 2px);
 	border: 1px solid var(--wp--preset--color--contrast);
-	border-radius: 10px;
+	border-radius: 5px;
+	background-color: var(--wp--preset--color--base);
+	color: var(--wp--preset--color--contrast);
 	font-family: inherit;
-	font-size: var(--wp--preset--font-size--small);
-	line-height: inherit;
+	font-size: 1em;
+}
+
+.wp-block-post-content .post-password-form p input[type="password"]:hover {
+	border-color: var(--wp--preset--color--accent-3);
 }
 
 .wp-block-post-content .post-password-form p .wp-block-button {
@@ -387,9 +392,7 @@ header.wp-block-template-part:has(> .is-position-sticky):has(.wp-block-navigatio
 		inline-size: 100%;
 	}
 
-	.wp-block-post-content .post-password-form p .wp-block-button,
-	.wp-block-post-content .post-password-form p .wp-block-button__link {
-		inline-size: 100%;
-		justify-content: center;
+	.wp-block-post-content .post-password-form p .wp-block-button {
+		align-self: flex-start;
 	}
 }
