@@ -491,7 +491,7 @@ OPTIONS;
 		$this->table->prepare_items();
 
 		ob_start();
-		$this->table->display();
+		$this->table->__call( 'extra_tablenav', array( 'top' ) );
 		$output = (string) ob_get_clean();
 
 		$this->assertStringContainsString( 'id="delete_all"', $output, 'The Empty Trash button should be shown.' );
