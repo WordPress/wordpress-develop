@@ -1225,6 +1225,44 @@ class WP_Test_REST_Autosaves_Controller extends WP_Test_REST_Post_Type_Controlle
 	}
 
 	/**
+	 * Tests that author IDs sent as a query string value are converted to an array.
+	 *
+	 * @ticket 62057
+	 *
+	 * @dataProvider data_get_items_author_as_string
+	 *
+	 * @param positive-int $author_count Number of authors to request.
+	 */
+	public function test_get_items_accepts_author_as_string( int $author_count ): void {
+		$autosave_ids = $this->create_autosaves_for_extra_users();
+		$author_ids   = array_slice( self::$extra_users, 0, $author_count );
+
+		wp_set_current_user( self::$editor_id );
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts/' . self::$post_id . '/autosaves' );
+		$request->set_query_params( array( 'author' => implode( ',', $author_ids ) ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $author_ids, $request['author'], 'The string should be converted to an array of integers.' );
+		$this->assertSameSets(
+			array_values( array_intersect_key( $autosave_ids, array_flip( $author_ids ) ) ),
+			$this->get_collection_field( $response )
+		);
+	}
+
+	/**
+	 * Data provider for test_get_items_accepts_author_as_string().
+	 *
+	 * @return array<non-falsy-string, array{ positive-int }>
+	 */
+	public static function data_get_items_author_as_string(): array {
+		return array(
+			'one ID'              => array( 1 ),
+			'comma-separated IDs' => array( 2 ),
+		);
+	}
+
+	/**
 	 * Tests that an author without an autosave gets an empty collection rather
 	 * than somebody else's record.
 	 *
