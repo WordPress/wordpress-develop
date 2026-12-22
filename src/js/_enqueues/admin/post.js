@@ -1118,6 +1118,24 @@ jQuery( function($) {
 		editPermalink();
 	});
 
+	// Show the shortlink in a prompt so that it can be copied.
+	$( '#titlediv' ).on( 'click', '.get-shortlink', function() {
+		window.prompt( 'URL:', $( '#shortlink' ).val() );
+	});
+
+	// Move focus into the visual editor when using the "Skip to Editor" link.
+	$( '#titlewrap' ).on( 'click', '.skiplink', function() {
+		if ( window.tinymce ) {
+			window.tinymce.execCommand( 'mceFocus', false, 'content' );
+		}
+	});
+
+	// Load the next batch of comments in the Comments meta box.
+	$( '#show-comments' ).on( 'click', 'a', function( event ) {
+		event.preventDefault();
+		commentsBox.load( $( this ).data( 'total' ) );
+	});
+
 	/**
 	 * Adds screen reader text to the title label when needed.
 	 *

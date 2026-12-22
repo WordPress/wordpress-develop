@@ -561,6 +561,36 @@ window.showNotice = {
 	}
 };
 
+/*
+ * Ask for confirmation before following a delete link.
+ *
+ * The message is read from the `data-confirm` attribute. When the attribute is
+ * empty, the generic warning about permanently deleting items is shown.
+ */
+$( document ).on( 'click', 'a.submitdelete[data-confirm]', function( event ) {
+	var message = $( this ).attr( 'data-confirm' );
+
+	if ( message ? ! window.confirm( message ) : ! window.showNotice.warn() ) {
+		event.preventDefault();
+	}
+} );
+
+/*
+ * Switch between selecting an existing custom field name and entering a new one.
+ *
+ * This is not part of post.js because the Custom Fields meta box is also
+ * available in the block editor, where that script is not loaded.
+ */
+$( document ).on( 'click', '#newmeta-button', function() {
+	$( '#metakeyinput, #metakeyselect, #enternew, #cancelnew' ).toggleClass( 'hidden' );
+	$( '#metakeyinput, #metakeyselect' ).filter( ':visible' ).trigger( 'focus' );
+} );
+
+// The block editor saves meta boxes with Ajax, so their forms must never be submitted.
+$( document ).on( 'submit', 'form[class^="metabox-location-"]', function( event ) {
+	event.preventDefault();
+} );
+
 /**
  * Represents the functions for the meta screen options panel.
  *

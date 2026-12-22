@@ -473,7 +473,7 @@ function attachment_submit_meta_box( $post ) {
 				__( 'Move to Trash' )
 			);
 		} else {
-			$show_confirmation = ! MEDIA_TRASH ? " onclick='return showNotice.warn();'" : '';
+			$show_confirmation = ! MEDIA_TRASH ? ' data-confirm' : '';
 
 			printf(
 				'<a class="submitdelete deletion"%1$s href="%2$s">%3$s</a>',
@@ -894,7 +894,7 @@ function post_comment_meta_box_thead( $result ) {
 function post_comment_meta_box( $post ) {
 	wp_nonce_field( 'get-comments', 'add_comment_nonce', false );
 	?>
-	<p class="hide-if-no-js" id="add-new-comment"><button type="button" class="button" onclick="window.commentReply && commentReply.addcomment(<?php echo $post->ID; ?>);"><?php _e( 'Add Comment' ); ?></button></p>
+	<p class="hide-if-no-js" id="add-new-comment"><button type="button" class="button" data-post-id="<?php echo $post->ID; ?>"><?php _e( 'Add Comment' ); ?></button></p>
 	<?php
 
 	$total         = get_comments(
@@ -918,7 +918,7 @@ function post_comment_meta_box( $post ) {
 		}
 
 		?>
-		<p class="hide-if-no-js" id="show-comments"><a href="#commentstatusdiv" onclick="commentsBox.load(<?php echo $total; ?>);return false;"><?php _e( 'Show comments' ); ?></a> <span class="spinner"></span></p>
+		<p class="hide-if-no-js" id="show-comments"><a href="#commentstatusdiv" data-total="<?php echo $total; ?>"><?php _e( 'Show comments' ); ?></a> <span class="spinner"></span></p>
 		<?php
 	}
 
@@ -1132,10 +1132,10 @@ function link_submit_meta_box( $link ) {
 	<?php
 	if ( ! empty( $_GET['action'] ) && 'edit' === $_GET['action'] && current_user_can( 'manage_links' ) ) {
 		printf(
-			'<a class="submitdelete deletion" href="%s" onclick="return confirm( \'%s\' );">%s</a>',
+			'<a class="submitdelete deletion" href="%s" data-confirm="%s">%s</a>',
 			wp_nonce_url( "link.php?action=delete&amp;link_id=$link->link_id", 'delete-bookmark_' . $link->link_id ),
 			/* translators: %s: Link name. */
-			esc_js( sprintf( __( "You are about to delete this link '%s'\n  'Cancel' to stop, 'OK' to delete." ), $link->link_name ) ),
+			esc_attr( sprintf( __( "You are about to delete this link '%s'\n  'Cancel' to stop, 'OK' to delete." ), $link->link_name ) ),
 			__( 'Delete' )
 		);
 	}

@@ -424,6 +424,10 @@ class Custom_Image_Header {
 			}
 		});
 		$('#display-header-text').click( toggle_text );
+		// The site title in the preview must not navigate away from the screen.
+		$('#headimg').on( 'click', '#name', function( event ) {
+			event.preventDefault();
+		} );
 		<?php if ( ! display_header_text() ) : ?>
 		toggle_text();
 		<?php endif; ?>
@@ -590,7 +594,7 @@ class Custom_Image_Header {
 					$style = ' style="display:none;"';
 				}
 				?>
-		<h1><a id="name" class="displaying-header-text" <?php echo $style; ?> onclick="return false;" href="<?php bloginfo( 'url' ); ?>" tabindex="-1"><?php bloginfo( 'name' ); ?></a></h1>
+		<h1><a id="name" class="displaying-header-text" <?php echo $style; ?> href="<?php bloginfo( 'url' ); ?>" tabindex="-1"><?php bloginfo( 'name' ); ?></a></h1>
 		<div id="desc" class="displaying-header-text" <?php echo $style; ?>><?php bloginfo( 'description' ); ?></div>
 	</div>
 			<?php } ?>
