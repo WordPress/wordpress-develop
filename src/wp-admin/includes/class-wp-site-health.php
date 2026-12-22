@@ -3444,7 +3444,7 @@ class WP_Site_Health {
 	 *
 	 * @since 5.4.0
 	 * @since 7.3.0 Compact verified test results are saved with the counts in the same
-	 *              transient via WP_Site_Health::update_site_status_detail().
+	 *              transient via WP_Site_Health::update_site_status_summary().
 	 */
 	public function wp_cron_scheduled_check() {
 		// Bootstrap wp-admin, as WP_Cron doesn't do this for us.
@@ -3563,7 +3563,7 @@ class WP_Site_Health {
 		 * An unavailable test affects this run's counts but must not replace a
 		 * previously verified result, so only verified results are merged into details.
 		 */
-		self::update_site_status_detail( $results_to_store, $counts );
+		self::update_site_status_summary( $counts, $results_to_store );
 	}
 
 	/**
@@ -3622,49 +3622,34 @@ class WP_Site_Health {
 	}
 
 	/**
-	 * Caches the aggregate Site Health status counts.
+	 * Updates the cached Site Health counts, test results, or both in a single write.
 	 *
-	 * Preserves unexpired verified results and their collection timestamps.
-	 * These stored counts are retained for backward compatibility; readers derive
-	 * counts from valid detailed results when available.
+	 * Results are merged into the cached ones by test identifier, and each gets the current
+	 * time as its timestamp. Results that have not been refreshed within a month are dropped,
+	 * for example when the plugin that registered a test has been deactivated. At most 500
+	 * results are kept. When there are more, critical results are kept first, then
+	 * recommended, then good, and the newest results within each status.
 	 *
-	 * @since 7.3.0
-	 *
-	 * @param mixed[] $counts Aggregate counts.
-	 * @return true|WP_Error True when the counts were saved, or WP_Error on failure.
-	 */
-	public static function set_site_status_counts( array $counts ) {
-		$validity = rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA );
-		if ( is_wp_error( $validity ) ) {
-			return $validity;
-		}
-
-		return self::save_site_status_cache(
-			array_merge( self::normalize_status_counts( $counts ), self::normalize_site_status_detail( self::read_site_status_cache() ) )
-		);
-	}
-
-	/**
-	 * Updates the detailed Site Health results cache.
-	 *
-	 * Results are normalized and sanitized, then stored keyed by test name with a
-	 * per-result timestamp. Entries that have not been refreshed within a month are
-	 * dropped, for example when the plugin that registered a test has been deactivated.
-	 * At most 500 results are kept. When there are more, critical results are kept
-	 * first, then recommended, then good, and the newest results within each status.
-	 * Optional latest-run counts are validated and saved in the same write for
-	 * consumers that read the transient directly. When omitted, the stored counts
-	 * are preserved. Core readers calculate counts from the retained, unexpired
-	 * results instead, so expiry and the storage limit also affect those counts.
+	 * Updating only the counts keeps the unexpired results and the last update time, and
+	 * updating only the results keeps the stored counts. The stored counts are for older
+	 * caches and for code that reads the transient directly.
+	 * WP_Site_Health::get_site_status_summary() calculates the counts from the cached
+	 * results when they are available.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<string, mixed[]> $results Map of raw Site Health test result arrays,
-	 *                                        keyed by test name.
-	 * @param mixed[]|null          $counts  Optional latest-run counts to save with the results.
+	 * @param mixed[]|null                $counts  Counts from the latest run keyed by status (`good`, `recommended`,
+	 *                                             and `critical`), or null to keep the stored counts.
+	 * @param array<string, mixed[]>|null $results Optional. Raw test results keyed by test identifier. An empty
+	 *                                             array still refreshes the last update time. Default null, keep
+	 *                                             the cached results and the last update time.
 	 * @return true|WP_Error True on success, WP_Error on failure.
 	 */
-	public static function update_site_status_detail( array $results, ?array $counts = null ) {
+	public static function update_site_status_summary( ?array $counts, ?array $results = null ) {
+		if ( null === $counts && null === $results ) {
+			return new WP_Error( 'missing_site_status', __( 'No Site Health counts or results were provided.' ) );
+		}
+
 		if ( null !== $counts ) {
 			$validity = rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA );
 			if ( is_wp_error( $validity ) ) {
@@ -3672,51 +3657,45 @@ class WP_Site_Health {
 			}
 		}
 
-		$now = time();
-
 		$stored = self::read_site_status_cache();
 		$cached = self::normalize_site_status_detail( $stored );
 		if ( null === $counts ) {
 			$counts = is_wp_error( rest_validate_value_from_schema( $stored, self::STATUS_COUNTS_SCHEMA ) ) ? array() : $stored;
 		}
 
-		foreach ( $results as $test => $result ) {
-			$test = sanitize_text_field( $test );
-			if ( '' === $test ) {
-				return new WP_Error( 'invalid_test', __( 'The Site Health test identifier is invalid.' ) );
+		if ( null !== $results ) {
+			$cached['timestamp'] = time();
+
+			foreach ( $results as $test => $result ) {
+				$test = sanitize_text_field( $test );
+				if ( '' === $test ) {
+					return new WP_Error( 'invalid_test', __( 'The Site Health test identifier is invalid.' ) );
+				}
+
+				if ( is_array( $result ) ) {
+					$result['timestamp'] = $cached['timestamp'];
+				}
+
+				$validity = rest_validate_value_from_schema( $result, self::STORED_STATUS_SCHEMA['properties']['results']['additionalProperties'] );
+				if ( is_wp_error( $validity ) ) {
+					return $validity;
+				}
+				/** @var Stored_Test_Result $result */
+
+				$cached['results'][ $test ] = $result;
 			}
 
-			if ( is_array( $result ) ) {
-				$result['timestamp'] = $now;
+			/*
+			 * Keep the autoloaded transient small. When over the limit, drop the least useful
+			 * results first: good before recommended before critical, and older before newer.
+			 * The original order breaks ties, so the outcome does not depend on the sort algorithm.
+			 */
+			if ( count( $cached['results'] ) > self::MAX_STORED_RESULTS ) {
+				$cached['results'] = self::prioritize_site_status_results( $cached['results'], self::MAX_STORED_RESULTS );
 			}
-
-			$validity = rest_validate_value_from_schema( $result, self::STORED_STATUS_SCHEMA['properties']['results']['additionalProperties'] );
-			if ( is_wp_error( $validity ) ) {
-				return $validity;
-			}
-			/** @var Stored_Test_Result $result */
-
-			$cached['results'][ $test ] = $result;
 		}
 
-		/*
-		 * Keep the autoloaded transient small. When over the limit, drop the least useful
-		 * results first: good before recommended before critical, and older before newer.
-		 * The original order breaks ties, so the outcome does not depend on the sort algorithm.
-		 */
-		if ( count( $cached['results'] ) > self::MAX_STORED_RESULTS ) {
-			$cached['results'] = self::prioritize_site_status_results( $cached['results'], self::MAX_STORED_RESULTS );
-		}
-
-		return self::save_site_status_cache(
-			array_merge(
-				self::normalize_status_counts( $counts ),
-				array(
-					'results'   => $cached['results'],
-					'timestamp' => $now,
-				)
-			)
-		);
+		return self::save_site_status_cache( array_merge( self::normalize_status_counts( $counts ), $cached ) );
 	}
 
 	/**
