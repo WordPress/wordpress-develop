@@ -563,4 +563,101 @@ class Tests_WP_Interactivity_API_WP_Context extends WP_UnitTestCase {
 			);
 		}
 	}
+
+	/**
+	 * Tests that a nested `data-wp-context` replaces an inherited array or
+	 * object it redeclares instead of merging with it, as the client does.
+	 *
+	 * @ticket 67155
+	 *
+	 * @covers ::process_directives
+	 */
+	public function test_wp_context_directive_replaces_redeclared_arrays_and_objects() {
+		$html    = '
+			<div data-wp-context=\'myPlugin::{ "list": [ 1, 2, 3 ], "obj": { "a": 1, "b": 2 } }\'>
+				<div data-wp-context=\'myPlugin::{ "list": [ 1, 2 ], "obj": { "b": 3 } }\'>
+					<div
+						class="test"
+						data-wp-bind--data-list-1="myPlugin::context.list.1"
+						data-wp-bind--data-list-2="myPlugin::context.list.2"
+						data-wp-bind--data-obj-a="myPlugin::context.obj.a"
+						data-wp-bind--data-obj-b="myPlugin::context.obj.b"
+					>Text</div>
+				</div>
+			</div>
+		';
+		list($p) = $this->process_directives( $html );
+		$this->assertSame( '2', $p->get_attribute( 'data-list-1' ) );
+		$this->assertNull( $p->get_attribute( 'data-list-2' ), 'The redeclared list should not keep the third inherited item.' );
+		$this->assertNull( $p->get_attribute( 'data-obj-a' ), 'The redeclared object should not keep the inherited "a" property.' );
+		$this->assertSame( '3', $p->get_attribute( 'data-obj-b' ) );
+	}
+
+	/**
+	 * Tests that a nested `data-wp-context` keeps the inherited properties it
+	 * doesn't redeclare, including objects and arrays.
+	 *
+	 * @ticket 67155
+	 *
+	 * @covers ::process_directives
+	 */
+	public function test_wp_context_directive_keeps_inherited_properties_that_are_not_redeclared() {
+		$html    = '
+			<div data-wp-context=\'myPlugin::{ "prop": "parent", "obj": { "a": 1 } }\'>
+				<div data-wp-context=\'myPlugin::{ "other": "child" }\'>
+					<div
+						class="test"
+						data-wp-bind--data-prop="myPlugin::context.prop"
+						data-wp-bind--data-obj-a="myPlugin::context.obj.a"
+						data-wp-bind--data-other="myPlugin::context.other"
+					>Text</div>
+				</div>
+			</div>
+		';
+		list($p) = $this->process_directives( $html );
+		$this->assertSame( 'parent', $p->get_attribute( 'data-prop' ) );
+		$this->assertSame( '1', $p->get_attribute( 'data-obj-a' ) );
+		$this->assertSame( 'child', $p->get_attribute( 'data-other' ) );
+	}
+
+	/**
+	 * Tests that derived state reading the context with
+	 * `wp_interactivity_get_context()` gets the redeclared array instead of a
+	 * merge of the inherited and redeclared ones.
+	 *
+	 * @ticket 67155
+	 *
+	 * @covers ::process_directives
+	 * @covers wp_interactivity_get_context
+	 */
+	public function test_wp_context_derived_state_gets_the_redeclared_array() {
+		global $wp_interactivity;
+
+		// wp_interactivity_get_context() reads the global instance, so it has to be the one processing the HTML.
+		$original_wp_interactivity = $wp_interactivity;
+		$wp_interactivity          = $this->interactivity;
+
+		$this->interactivity->state(
+			'myPlugin',
+			array(
+				'listJson' => function () {
+					$context = wp_interactivity_get_context();
+					return wp_json_encode( $context['list'] );
+				},
+			)
+		);
+		$html = '
+			<div data-wp-interactive="myPlugin" data-wp-context=\'{ "list": [ 1, 2, 3 ] }\'>
+				<div data-wp-context=\'{ "list": [ 1, 2 ] }\'>
+					<div class="test" data-wp-bind--data-list="state.listJson">Text</div>
+				</div>
+			</div>
+		';
+		try {
+			list($p) = $this->process_directives( $html );
+		} finally {
+			$wp_interactivity = $original_wp_interactivity;
+		}
+		$this->assertSame( '[1,2]', $p->get_attribute( 'data-list' ) );
+	}
 }

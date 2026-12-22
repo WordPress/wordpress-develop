@@ -1217,9 +1217,13 @@ final class WP_Interactivity_API {
 				continue;
 			}
 
-			$context = array_replace_recursive(
-				$context,
-				array( $entry['namespace'] => is_array( $entry['value'] ) ? $entry['value'] : array() )
+			/*
+			 * Like the client, a nested context only replaces the first-level properties of the namespace. A property
+			 * redeclared with an object or array replaces the inherited one instead of being merged with it.
+			 */
+			$context[ $entry['namespace'] ] = array_replace(
+				$context[ $entry['namespace'] ] ?? array(),
+				is_array( $entry['value'] ) ? $entry['value'] : array()
 			);
 		}
 		$this->context_stack[] = $context;
@@ -1994,11 +1998,17 @@ HTML;
 			// Processes the inner content for each item of the array.
 			$processed_content = '';
 			foreach ( $result as $item ) {
-				// Creates a new context that includes the current item of the array.
-				$this->context_stack[] = array_replace_recursive(
-					end( $this->context_stack ) !== false ? end( $this->context_stack ) : array(),
-					array( $entry['namespace'] => array( $item_name => $item ) )
+				/*
+				 * Creates a new context that includes the current item of the array. Like the client, the item replaces
+				 * an inherited property with the same name instead of being merged with it.
+				 */
+				$item_context                        = end( $this->context_stack ) !== false ? end( $this->context_stack ) : array();
+				$item_context[ $entry['namespace'] ] = array_replace(
+					$item_context[ $entry['namespace'] ] ?? array(),
+					array( $item_name => $item )
 				);
+
+				$this->context_stack[] = $item_context;
 
 				// Processes the inner content with the new context.
 				$processed_item = $this->_process_directives( $inner_content );
