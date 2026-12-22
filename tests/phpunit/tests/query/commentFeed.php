@@ -9,9 +9,9 @@ class Tests_Query_CommentFeed extends WP_UnitTestCase {
 	public static string $post_type = 'post';
 
 	/**
-	 * @var int[]
+	 * @var non-empty-list<positive-int>
 	 */
-	protected static array $post_ids = array();
+	protected static array $post_ids;
 
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
 		self::$post_ids = $factory->post->create_many(
