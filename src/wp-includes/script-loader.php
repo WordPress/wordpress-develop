@@ -3974,8 +3974,8 @@ function wp_enqueue_command_palette_assets() {
 			'window.wpTeletype = %s;',
 			wp_json_encode(
 				array(
-					'script_src' => wp_scripts()->get_src( 'wp-teletype' ),
 					'name'       => wp_get_current_user()->display_name,
+					'script_src' => wp_scripts()->get_src( 'wp-teletype' ),
 					'style_src'  => wp_styles()->get_src( 'wp-teletype' ),
 					/*
 					 * The teletype is an easter egg: typing the trigger phrase into the
