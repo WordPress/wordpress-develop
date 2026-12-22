@@ -40,7 +40,10 @@ class Fonts_Font_Library_WpFontLibrary_UnregisterFontCollection_Test extends WP_
 		$this->assertEmpty( $collections, 'Font collections were not unregistered.' );
 	}
 
-	public function unregister_non_existing_collection() {
+	/**
+	 * @expectedIncorrectUsage WP_Font_Library::unregister_font_collection
+	 */
+	public function test_unregister_non_existing_collection() {
 		// Unregisters non-existing font collection.
 		WP_Font_Library::get_instance()->unregister_font_collection( 'non-existing-collection' );
 		$collections = WP_Font_Library::get_instance()->get_font_collections();
