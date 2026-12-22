@@ -53,15 +53,13 @@ class Tests_Comment_WpNewCommentViaRestNotifyPostauthor extends WP_UnitTestCase 
 	/**
 	 * Records wp_mail() recipients and short-circuits delivery.
 	 *
-	 * @param null|bool            $short_circuit Short-circuit value.
-	 * @param array<string, mixed> $atts          wp_mail() arguments.
+	 * @param null|bool                         $short_circuit Short-circuit value.
+	 * @param array{ to: string[]|string, ... } $atts          wp_mail() arguments.
 	 * @return bool Always true.
 	 */
 	public function capture_mail( ?bool $short_circuit, array $atts ): bool {
 		foreach ( (array) $atts['to'] as $to ) {
-			if ( is_string( $to ) ) {
-				$this->sent_to[] = $to;
-			}
+			$this->sent_to[] = $to;
 		}
 		return true;
 	}
