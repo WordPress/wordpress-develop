@@ -156,6 +156,30 @@ class Tests_Widgets_wpWidgetRss extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Ensures that saving a newly added widget with an empty feed URL returns.
+	 *
+	 * @ticket 62341
+	 * @covers WP_Widget_RSS::update
+	 * @covers ::wp_widget_rss_process
+	 */
+	public function test_update_new_widget_with_empty_url() {
+		$widget = new WP_Widget_RSS();
+
+		$result = $widget->update(
+			array(
+				'title' => '',
+				'url'   => '',
+				'items' => 10,
+			),
+			array()
+		);
+
+		$this->assertSame( '', $result['url'], 'The URL should be empty.' );
+		$this->assertSame( '', $result['link'], 'The link should be empty.' );
+		$this->assertFalse( $result['error'], 'There should be no error.' );
+	}
+
 	public function mocked_rss_response() {
 		$single_value_headers = array(
 			'Content-Type' => 'application/rss+xml; charset=UTF-8',
