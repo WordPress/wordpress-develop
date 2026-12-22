@@ -5827,6 +5827,8 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_excluded_comment_types_where_clause
 	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
 	 * @param string[]    $excluded_types Comment types returned by the filter.
 	 * @param string|null $table_alias    Table alias passed to the function.
 	 * @param string      $expected       Expected SQL clause, with `%s` for the comments table name.
