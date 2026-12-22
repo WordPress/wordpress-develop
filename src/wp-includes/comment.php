@@ -3459,8 +3459,9 @@ function wp_update_comment_count_now( $post_id ) {
  * @param int[]|int|null $post_ids Optional. Post ID or array of post IDs to recalculate.
  *                                 Default null, which recalculates every post that has
  *                                 at least one comment or a nonzero stored count.
- * @return int Number of posts whose comment count was recalculated. Nonexistent
- *             post IDs are skipped.
+ * @return int|false Number of posts whose comment count was recalculated. Nonexistent
+ *                   post IDs are skipped. False if looking up the posts failed, in
+ *                   which case some may not have been recalculated.
  */
 function wp_update_comment_counts( $post_ids = null ) {
 	global $wpdb;
@@ -3524,6 +3525,11 @@ function wp_update_comment_counts( $post_ids = null ) {
 		do {
 			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Both queries are static strings with placeholders.
 			$batch = $wpdb->get_col( $wpdb->prepare( $query, $last_post_id, $batch_size ) );
+
+			// A failed query also returns no rows, which would look like the end of the pass.
+			if ( $wpdb->last_error ) {
+				return false;
+			}
 
 			foreach ( $batch as $post_id ) {
 				if ( wp_update_comment_count_now( (int) $post_id ) ) {

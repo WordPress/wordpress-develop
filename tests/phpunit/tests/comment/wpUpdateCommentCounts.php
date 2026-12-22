@@ -291,6 +291,64 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A failed lookup returns no rows, which must not be mistaken for the end of a pass.
+	 *
+	 * @ticket 66730
+	 *
+	 * @dataProvider data_batch_lookups
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $lookup         Start of the lookup query to break.
+	 * @param int    $failing_lookup Which run of that query fails, counted from 1.
+	 */
+	public function test_returns_false_when_a_batch_lookup_fails( string $lookup, int $failing_lookup ): void {
+		global $wpdb;
+
+		foreach ( self::factory()->post->create_many( 3 ) as $post_id ) {
+			self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+		}
+
+		add_filter(
+			'wp_update_comment_counts_batch_size',
+			static function (): int {
+				return 2;
+			}
+		);
+
+		$lookups = 0;
+		add_filter(
+			'query',
+			static function ( string $query ) use ( $lookup, $failing_lookup, &$lookups ): string {
+				if ( str_starts_with( $query, $lookup ) && ++$lookups === $failing_lookup ) {
+					return 'SELECT invalid_column FROM invalid_table';
+				}
+				return $query;
+			}
+		);
+
+		$suppress     = $wpdb->suppress_errors();
+		$recalculated = wp_update_comment_counts();
+		$wpdb->suppress_errors( $suppress );
+
+		$this->assertSame( $failing_lookup, $lookups, 'The run should stop at the failed lookup.' );
+		$this->assertFalse( $recalculated );
+	}
+
+	/**
+	 * Data provider for test_returns_false_when_a_batch_lookup_fails().
+	 *
+	 * @return array<string, array{string, int}>
+	 */
+	public function data_batch_lookups(): array {
+		return array(
+			'first batch of posts with comments'  => array( 'SELECT DISTINCT comment_post_ID', 1 ),
+			'second batch of posts with comments' => array( 'SELECT DISTINCT comment_post_ID', 2 ),
+			'posts without comments'              => array( 'SELECT p.ID FROM', 1 ),
+		);
+	}
+
+	/**
 	 * The headline scenario: a type that joins the excluded set after comments
 	 * already exist must not keep inflating a previously stored count.
 	 *
