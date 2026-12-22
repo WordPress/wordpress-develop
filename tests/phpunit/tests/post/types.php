@@ -796,6 +796,72 @@ class Tests_Post_Types extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 14077
+	 */
+	public function test_remove_post_type_support_accepts_array_of_features() {
+		register_post_type(
+			'foo',
+			array(
+				'supports' => array( 'editor', 'title', 'thumbnail', 'autosave' ),
+			)
+		);
+
+		remove_post_type_support( 'foo', array( 'editor', 'title', 'thumbnail' ) );
+
+		$this->assertFalse( post_type_supports( 'foo', 'editor' ), 'Post type should not support editor.' );
+		$this->assertFalse( post_type_supports( 'foo', 'title' ), 'Post type should not support title.' );
+		$this->assertFalse( post_type_supports( 'foo', 'thumbnail' ), 'Post type should not support thumbnail.' );
+		$this->assertTrue( post_type_supports( 'foo', 'autosave' ), 'Post type should still support autosave.' );
+
+		$supports = get_all_post_type_supports( 'foo' );
+		$this->assertArrayNotHasKey( 'editor', $supports );
+		$this->assertArrayNotHasKey( 'title', $supports );
+		$this->assertArrayNotHasKey( 'thumbnail', $supports );
+		$this->assertArrayHasKey( 'autosave', $supports );
+
+		_unregister_post_type( 'foo' );
+	}
+
+	/**
+	 * @ticket 14077
+	 */
+	public function test_remove_post_type_support_accepts_single_string_feature() {
+		register_post_type(
+			'foo',
+			array(
+				'supports' => array( 'editor', 'title' ),
+			)
+		);
+
+		remove_post_type_support( 'foo', 'editor' );
+
+		$this->assertFalse( post_type_supports( 'foo', 'editor' ), 'Post type should not support editor.' );
+		$this->assertTrue( post_type_supports( 'foo', 'title' ), 'Post type should still support title.' );
+
+		_unregister_post_type( 'foo' );
+	}
+
+	/**
+	 * @ticket 14077
+	 */
+	public function test_remove_post_type_support_ignores_unsupported_features_in_array() {
+		register_post_type(
+			'foo',
+			array(
+				'supports' => array( 'editor', 'title' ),
+			)
+		);
+
+		remove_post_type_support( 'foo', array( 'editor', 'nonexistent_feature' ) );
+
+		$this->assertFalse( post_type_supports( 'foo', 'editor' ), 'Post type should not support editor.' );
+		$this->assertFalse( post_type_supports( 'foo', 'nonexistent_feature' ), 'Post type should not support nonexistent_feature.' );
+		$this->assertTrue( post_type_supports( 'foo', 'title' ), 'Post type should still support title.' );
+
+		_unregister_post_type( 'foo' );
+	}
+
+	/**
 	 * @group oembed
 	 * @ticket 35567
 	 */
