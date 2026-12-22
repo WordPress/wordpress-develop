@@ -261,9 +261,11 @@ function get_approved_comments( $post_id, $args = array() ) {
  *                                       correspond to a WP_Comment object, an associative array, or a numeric array,
  *                                       respectively. Default OBJECT.
  * @return WP_Comment|array|null Depends on $output value.
+ *
+ * @phpstan-import-type Data_Array from WP_Comment as Comment_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Comment_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-list<mixed>|null : WP_Comment|null
  *     )
  * )
@@ -659,10 +661,27 @@ function wp_set_comment_cookies( $comment, $user, $cookies_consent = true ) {
 
 	if ( false === $cookies_consent ) {
 		// Remove any existing cookies.
-		$past = time() - YEAR_IN_SECONDS;
-		setcookie( 'comment_author_' . COOKIEHASH, ' ', $past, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( 'comment_author_email_' . COOKIEHASH, ' ', $past, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( 'comment_author_url_' . COOKIEHASH, ' ', $past, COOKIEPATH, COOKIE_DOMAIN );
+		wp_remove_cookie(
+			'comment_author_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			'comment_author_email_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			'comment_author_url_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
 
 		return;
 	}
@@ -679,9 +698,39 @@ function wp_set_comment_cookies( $comment, $user, $cookies_consent = true ) {
 
 	$secure = ( 'https' === parse_url( home_url(), PHP_URL_SCHEME ) );
 
-	setcookie( 'comment_author_' . COOKIEHASH, $comment->comment_author, $comment_cookie_lifetime, COOKIEPATH, COOKIE_DOMAIN, $secure );
-	setcookie( 'comment_author_email_' . COOKIEHASH, $comment->comment_author_email, $comment_cookie_lifetime, COOKIEPATH, COOKIE_DOMAIN, $secure );
-	setcookie( 'comment_author_url_' . COOKIEHASH, esc_url( $comment->comment_author_url ), $comment_cookie_lifetime, COOKIEPATH, COOKIE_DOMAIN, $secure );
+	wp_set_cookie(
+		'comment_author_' . COOKIEHASH,
+		$comment->comment_author,
+		array(
+			'expires'  => $comment_cookie_lifetime,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
+	wp_set_cookie(
+		'comment_author_email_' . COOKIEHASH,
+		$comment->comment_author_email,
+		array(
+			'expires'  => $comment_cookie_lifetime,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
+	wp_set_cookie(
+		'comment_author_url_' . COOKIEHASH,
+		esc_url( $comment->comment_author_url ),
+		array(
+			'expires'  => $comment_cookie_lifetime,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
 }
 
 /**
@@ -1212,8 +1261,8 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 *                                      (trackbacks and pingbacks), or 'all'. Default 'all'.
 		 *     @type int    $post_id            ID of the post.
 		 *     @type string $fields             Comment fields to return.
-		 *     @type bool   $count              Whether to return a comment count (true) or array
-		 *                                      of comment objects (false).
+		 *     @type true   $count              Required. Whether to return a comment count. Must be
+		 *                                      true, because the page number is calculated from it.
 		 *     @type string $status             Comment status.
 		 *     @type int    $parent             Parent ID of comment to retrieve children of.
 		 *     @type array  $date_query         Date query clauses to limit comments by. See WP_Date_Query.
@@ -1222,6 +1271,9 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 * }
 		 */
 		$comment_args = apply_filters( 'get_page_of_comment_query_args', $comment_args );
+
+		// The page number is calculated from a count, whatever the filter returned.
+		$comment_args['count'] = true;
 
 		$comment_query       = new WP_Comment_Query();
 		$older_comment_count = $comment_query->query( $comment_args );
@@ -3006,7 +3058,7 @@ function wp_update_comment( $commentarr, $wp_error = false ) {
 
 	$filter_comment = false;
 	if ( ! has_filter( 'pre_comment_content', 'wp_filter_kses' ) ) {
-		$filter_comment = ! user_can( $comment['user_id'] ?? 0, 'unfiltered_html' );
+		$filter_comment = ! user_can( (int) $comment['user_id'], 'unfiltered_html' );
 	}
 
 	if ( $filter_comment ) {
