@@ -4500,10 +4500,19 @@ function wp_trash_post_comments( $post = null ) {
 		return null;
 	}
 
+	$previous_statuses = get_post_meta( $post_id, '_wp_trash_meta_comments_status', true );
+
 	// Cache current status for each comment.
 	$statuses = array();
 	foreach ( $comments as $comment ) {
-		$statuses[ $comment->comment_ID ] = $comment->comment_approved;
+		$status = $comment->comment_approved;
+
+		// A comment left in the Trash by an earlier trashing of the post keeps the status stored then.
+		if ( 'post-trashed' === $status && isset( $previous_statuses[ $comment->comment_ID ] ) ) {
+			$status = $previous_statuses[ $comment->comment_ID ];
+		}
+
+		$statuses[ $comment->comment_ID ] = $status;
 	}
 	update_post_meta( $post_id, '_wp_trash_meta_comments_status', $statuses );
 
@@ -4577,6 +4586,7 @@ function wp_untrash_post_comments( $post = null ) {
 	}
 
 	clean_comment_cache( array_keys( $statuses ) );
+	wp_update_comment_count( $post_id );
 
 	delete_post_meta( $post_id, '_wp_trash_meta_comments_status' );
 
