@@ -97,9 +97,16 @@ function options_general_add_js() {
 			 * Don't show a spinner for English and installed languages,
 			 * as there is nothing to download.
 			 */
-			if ( ! languageSelect.find( 'option:selected' ).data( 'installed' ) ) {
-				$( '#submit', this ).after( '<span class="spinner language-install-spinner is-active" />' );
+			if ( languageSelect.find( 'option:selected' ).data( 'installed' ) ) {
+				return;
 			}
+
+			// Avoid stacking spinners when the form is submitted more than once.
+			if ( $( this ).find( '.language-install-spinner' ).length ) {
+				return;
+			}
+
+			$( '#submit', this ).after( '<span class="spinner language-install-spinner is-active" />' );
 		});
 	} );
 </script>
