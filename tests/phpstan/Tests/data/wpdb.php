@@ -456,7 +456,8 @@ function wp_tests_wpdb_identifier_placeholders( wpdb $wpdb, string $column, stri
 	assertType( 'array<stdClass>|null', $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title AS %i FROM $wpdb->posts", $column ), OBJECT_K ) );
 
 	// A column alone is in the first position, whatever its name.
-	assertType( 'non-empty-string|null', $wpdb->get_var( $wpdb->prepare( "SELECT %i FROM $wpdb->posts", $column ) ) );
+	assertType( 'non-falsy-string|null', $wpdb->get_var( "SELECT post_date AS `{$column}` FROM $wpdb->posts" ) );
+	assertType( 'array{string|null}|null', $wpdb->get_row( $wpdb->prepare( "SELECT %i FROM $wpdb->posts", $column ), ARRAY_N ) );
 
 	// A table, which is not a core table.
 	assertType( 'array{ID: string|null}|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID FROM %i", $table ), ARRAY_A ) );
