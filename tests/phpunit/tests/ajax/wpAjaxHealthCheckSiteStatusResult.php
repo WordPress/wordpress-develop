@@ -103,8 +103,8 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 		$this->assertSame( 1, did_action( 'set_transient_' . WP_Site_Health::STATUS_RESULT_TRANSIENT ) - $writes_before );
 		$stored = json_decode( get_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT ), true );
 		$this->assertSame( $_POST['counts'], array_intersect_key( $stored, $_POST['counts'] ) );
-		$this->assertSame( WP_Site_Health::get_site_status_detail()['counts'], WP_Site_Health::get_site_status_counts() );
 		$detail = WP_Site_Health::get_site_status_detail();
+		$this->assertSame( $detail['counts'], WP_Site_Health::get_site_status_summary()['counts'] );
 		$this->assertSame( array( 'a' ), array_keys( $detail['results'] ) );
 		$this->assertSame( 'critical', $detail['results']['a']['status'] );
 		$this->assertSame(
@@ -144,7 +144,7 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 				'recommended' => 0,
 				'critical'    => 1,
 			),
-			WP_Site_Health::get_site_status_counts()
+			WP_Site_Health::get_site_status_summary()['counts']
 		);
 	}
 
@@ -175,7 +175,7 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 				'recommended' => 0,
 				'critical'    => 0,
 			),
-			WP_Site_Health::get_site_status_counts()
+			WP_Site_Health::get_site_status_summary()['counts']
 		);
 
 		$this->assertSame( $detail, WP_Site_Health::get_site_status_detail(), 'Verified results and timestamps should be untouched.' );

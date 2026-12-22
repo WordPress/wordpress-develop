@@ -191,7 +191,7 @@ class WP_Site_Health {
 			'site_status' => array(
 				'direct'  => array(),
 				'async'   => array(),
-				'issues'  => self::get_site_status_counts(),
+				'issues'  => self::get_site_status_summary()['counts'],
 				'results' => new stdClass(),
 			),
 		);
@@ -3566,35 +3566,24 @@ class WP_Site_Health {
 	}
 
 	/**
-	 * Calculates Site Health status counts from unexpired cached results.
+	 * Returns Site Health counts, optional issues, and the last update time from one cache snapshot.
 	 *
-	 * Stored aggregate counts are only used for caches without valid detailed results,
-	 * including legacy counts-only values. An empty or fully expired set of valid
-	 * detailed results returns zero counts instead of falling back to stored counts.
-	 * The fallback preserves compatibility; it does not imply that stored counts
-	 * are newer or more accurate than the detailed results.
+	 * Counts include all unexpired results, regardless of the issue limit. Stored counts
+	 * are used only when the cache lacks valid details, as in older counts-only caches.
+	 * An empty or fully expired set of valid detailed results returns zero counts.
 	 *
 	 * @since 7.3.0
-	 *
-	 * @return array Aggregate counts. Each value is `0` when no result has been cached.
-	 * @phpstan-return Test_Status_Counts
-	 */
-	public static function get_site_status_counts(): array {
-		return self::get_site_status_summary()['counts'];
-	}
-
-	/**
-	 * Reads the Site Health counts, last update time, and optional issues from one cache snapshot.
-	 *
-	 * Unlike get_site_status_detail(), this also reports counts from older caches that
-	 * have no individual results. Only requests for issues need to sort the results.
-	 *
-	 * @since 7.3.0
-	 * @access private
 	 *
 	 * @param int $max_issues Optional. Maximum number of issues to return, ordered by severity
 	 *                        and then by most recently checked. Default 0, skip issue collection.
-	 * @return array The counts, issues keyed by test identifier, and last detail update time.
+	 * @return array {
+	 *     Summary of cached Site Health results.
+	 *
+	 *     @type int[]   $counts    Counts keyed by status. Each count is zero when no results are available.
+	 *     @type array[] $issues    Critical and recommended results keyed by test identifier. Empty when
+	 *                              no issues were requested or the cache has only counts.
+	 *     @type int     $timestamp Unix timestamp of the last detail update, or zero if none is available.
+	 * }
 	 * @phpstan-return array{counts: Test_Status_Counts, issues: array<non-empty-string, Stored_Test_Result>, timestamp: non-negative-int}
 	 */
 	public static function get_site_status_summary( int $max_issues = 0 ): array {
@@ -3652,7 +3641,7 @@ class WP_Site_Health {
 	 * Returns the cached detailed Site Health test results.
 	 *
 	 * The `counts` are derived from the cached `results`, so the two are always
-	 * internally consistent. WP_Site_Health::get_site_status_counts() uses the same
+	 * internally consistent. WP_Site_Health::get_site_status_summary() uses the same
 	 * calculation when valid detailed results are available, falling back to stored
 	 * counts only for caches without valid details, including legacy counts-only values.
 	 * Results older than a month are excluded even when no writer has refreshed

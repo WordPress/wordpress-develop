@@ -975,7 +975,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 			),
 			$detail['counts']
 		);
-		$this->assertSame( $detail['counts'], WP_Site_Health::get_site_status_counts() );
+		$this->assertSame( $detail['counts'], WP_Site_Health::get_site_status_summary()['counts'] );
 
 		$result = WP_Site_Health::update_site_status_detail(
 			array(
@@ -1041,8 +1041,9 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'my_async', $results_by_id );
 		$this->assertSame( 'good', $results_by_id['my_async']['status'] );
 		$this->assertSame( $cached_at, $results_by_id['my_async']['timestamp'] );
-		$this->assertSame( 0, WP_Site_Health::get_site_status_counts()['recommended'] );
-		$this->assertSame( $detail['counts'], WP_Site_Health::get_site_status_counts() );
+		$summary = WP_Site_Health::get_site_status_summary();
+		$this->assertSame( 0, $summary['counts']['recommended'] );
+		$this->assertSame( $detail['counts'], $summary['counts'] );
 		$stored = json_decode( get_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT ), true );
 		$this->assertSame( 1, $stored['recommended'], 'Unavailable tests remain in the stored counts for compatibility.' );
 	}
@@ -1089,7 +1090,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 	 * @ticket 65232
 	 *
 	 * @covers ::get_site_status_detail
-	 * @covers ::get_site_status_counts
+	 * @covers ::get_site_status_summary
 	 * @covers ::update_site_status_detail
 	 */
 	public function test_get_site_status_detail_distinguishes_empty_from_missing_or_malformed_cache(): void {
@@ -1100,7 +1101,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 				'recommended' => 0,
 				'critical'    => 0,
 			),
-			WP_Site_Health::get_site_status_counts()
+			WP_Site_Health::get_site_status_summary()['counts']
 		);
 
 		$detail = WP_Site_Health::get_site_status_detail();
@@ -1172,7 +1173,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 	 * An empty detailed cache must not revive stored counts.
 	 *
 	 * @ticket 65232
-	 * @covers ::get_site_status_counts
+	 * @covers ::get_site_status_summary
 	 */
 	public function test_empty_details_override_stored_counts(): void {
 		$this->assertTrue(
@@ -1191,7 +1192,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 				'recommended' => 0,
 				'critical'    => 0,
 			),
-			WP_Site_Health::get_site_status_counts()
+			WP_Site_Health::get_site_status_summary()['counts']
 		);
 	}
 
@@ -1199,7 +1200,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 	 * The Dashboard counts verified results and treats expired results as unavailable.
 	 *
 	 * @ticket 65232
-	 * @covers ::get_site_status_counts
+	 * @covers ::get_site_status_summary
 	 * @covers ::get_site_status_detail
 	 * @covers \wp_dashboard_site_health
 	 */
@@ -1235,7 +1236,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 	 * @ticket 65232
 	 * @covers ::update_site_status_detail
 	 * @covers ::set_site_status_counts
-	 * @covers ::get_site_status_counts
+	 * @covers ::get_site_status_summary
 	 * @covers ::get_site_status_detail
 	 * @covers \wp_dashboard_site_health
 	 */
@@ -1248,7 +1249,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 			'critical'    => 1,
 		);
 		set_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT, wp_json_encode( $counts ) );
-		$this->assertSame( $counts, WP_Site_Health::get_site_status_counts() );
+		$this->assertSame( $counts, WP_Site_Health::get_site_status_summary()['counts'] );
 		$this->assertStringContainsString( 'Your site has a critical issue', get_echo( 'wp_dashboard_site_health' ) );
 
 		$detail = WP_Site_Health::get_site_status_detail();
@@ -1283,12 +1284,12 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 			),
 			$detail['counts']
 		);
-		$this->assertSame( $detail['counts'], WP_Site_Health::get_site_status_counts() );
+		$this->assertSame( $detail['counts'], WP_Site_Health::get_site_status_summary()['counts'] );
 
 		$counts['critical'] = 3;
 		$this->assertTrue( WP_Site_Health::set_site_status_counts( $counts ) );
 		$this->assertSame( $detail, WP_Site_Health::get_site_status_detail() );
-		$this->assertSame( $detail['counts'], WP_Site_Health::get_site_status_counts() );
+		$this->assertSame( $detail['counts'], WP_Site_Health::get_site_status_summary()['counts'] );
 		$stored = json_decode( get_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT ), true );
 		$this->assertSame( $counts, array_intersect_key( $stored, $counts ) );
 	}
@@ -1329,7 +1330,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 		$this->assertSame( array( 'new' ), array_keys( $detail['results'] ) );
 		$this->assertSame( 1, $detail['counts']['good'] );
 		$this->assertSame( 0, $detail['counts']['critical'] );
-		$this->assertSame( $detail['counts'], WP_Site_Health::get_site_status_counts() );
+		$this->assertSame( $detail['counts'], WP_Site_Health::get_site_status_summary()['counts'] );
 
 		$this->assertTrue( WP_Site_Health::update_site_status_detail( array() ) );
 		$stored = json_decode( get_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT ), true );
@@ -1346,7 +1347,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 				'recommended' => 0,
 				'critical'    => 0,
 			),
-			WP_Site_Health::get_site_status_counts()
+			WP_Site_Health::get_site_status_summary()['counts']
 		);
 
 		// A counts-only update must prune expired details without refreshing their age.
@@ -1438,7 +1439,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 				'recommended' => 2,
 				'critical'    => 1,
 			),
-			WP_Site_Health::get_site_status_counts()
+			WP_Site_Health::get_site_status_summary()['counts']
 		);
 
 		$submitted = array();
