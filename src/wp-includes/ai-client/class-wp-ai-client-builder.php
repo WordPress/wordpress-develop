@@ -222,31 +222,16 @@ abstract class WP_AI_Client_Builder {
 
 		// Check if execution should be prevented for support check and generating methods.
 		if ( $this->is_support_check_method( $name ) || $this->is_generating_method( $name ) ) {
-			// If AI is not supported, then there's no need to apply the filter as execution will be prevented anyway.
-			$is_ai_disabled = ! wp_supports_ai();
-			$prevent        = $is_ai_disabled;
-			if ( ! $prevent ) {
-				$prevent = $this->is_prevented_by_filter();
-			}
+			$prevented = $this->get_prevented_error();
 
-			if ( $prevent ) {
+			if ( null !== $prevented ) {
 				// For support check methods, return false.
 				if ( $this->is_support_check_method( $name ) ) {
 					return false;
 				}
 
-				$error_message = $is_ai_disabled
-					? __( 'AI features are not supported in this environment.' )
-					: $this->get_prevented_error_message();
-
-				// For generating methods, create a WP_Error.
-				$this->error = new WP_Error(
-					$this->get_error_code_prefix() . '_prevented',
-					$error_message,
-					array(
-						'status' => 503,
-					)
-				);
+				// For generating methods, store the WP_Error.
+				$this->error = $prevented;
 
 				if ( $this->is_generating_method( $name ) ) {
 					return $this->error;
@@ -279,6 +264,36 @@ abstract class WP_AI_Client_Builder {
 	}
 
 	/**
+	 * Checks whether execution is prevented.
+	 *
+	 * Execution is prevented when AI is not supported in the environment, or
+	 * when the builder's prevent filter prevents it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_Error|null The error to return when execution is prevented, null otherwise.
+	 */
+	protected function get_prevented_error(): ?WP_Error {
+		// If AI is not supported, then there's no need to apply the filter as execution will be prevented anyway.
+		$is_ai_disabled = ! wp_supports_ai();
+		if ( ! $is_ai_disabled && ! $this->is_prevented_by_filter() ) {
+			return null;
+		}
+
+		$error_message = $is_ai_disabled
+			? __( 'AI features are not supported in this environment.' )
+			: $this->get_prevented_error_message();
+
+		return new WP_Error(
+			$this->get_error_code_prefix() . '_prevented',
+			$error_message,
+			array(
+				'status' => 503,
+			)
+		);
+	}
+
+	/**
 	 * Converts a throwable into a WP_Error with a structured error code and message.
 	 *
 	 * This method maps different throwable types to specific WP_Error codes and HTTP status codes.
@@ -287,11 +302,12 @@ abstract class WP_AI_Client_Builder {
 	 *
 	 * @since 7.0.0
 	 * @since 7.2.0 Moved from `WP_AI_Client_Prompt_Builder` to the `WP_AI_Client_Builder` base class.
+	 * @since 7.3.0 Changed the visibility from private to protected.
 	 *
 	 * @param Throwable $throwable The throwable to convert.
 	 * @return WP_Error The resulting WP_Error object.
 	 */
-	private function throwable_to_wp_error( Throwable $throwable ): WP_Error {
+	protected function throwable_to_wp_error( Throwable $throwable ): WP_Error {
 		$prefix = $this->get_error_code_prefix();
 
 		if ( $throwable instanceof NetworkException ) {
