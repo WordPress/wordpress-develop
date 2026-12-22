@@ -35,7 +35,7 @@ $credits = wp_credits();
 		<a href="about.php" class="nav-tab"><?php _e( 'What&#8217;s New' ); ?></a>
 		<a href="credits.php" class="nav-tab nav-tab-active" aria-current="page"><?php _e( 'Credits' ); ?></a>
 		<a href="freedoms.php" class="nav-tab"><?php _e( 'Freedoms' ); ?></a>
-		<a href="privacy.php" class="nav-tab"><?php _e( 'Privacy' ); ?></a>
+		<a href="privacy.php" class="nav-tab"><?php _ex( 'Privacy', 'about screen' ); ?></a>
 		<a href="contribute.php" class="nav-tab"><?php _e( 'Get Involved' ); ?></a>
 	</nav>
 
