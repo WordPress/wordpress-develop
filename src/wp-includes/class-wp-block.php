@@ -648,7 +648,7 @@ class WP_Block {
 
 		try {
 			$value = $source->get_value( $args, $this, 'innerBlocks' );
-			if ( is_string( $value ) && _block_bindings_is_inner_blocks_value( $value ) ) {
+			if ( is_string( $value ) ) {
 				if ( isset( $options['excerpt'] ) ) {
 					// The supplied markup wasn't present when wp_trim_excerpt() stripped shortcodes.
 					$value = strip_shortcodes( $value );

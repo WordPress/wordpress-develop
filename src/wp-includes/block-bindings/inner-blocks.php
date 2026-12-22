@@ -1,38 +1,14 @@
 <?php
 /**
  * A block bindings source can supply the inner blocks of a Group or Column.
- * Block markup replaces the saved children, an empty string removes them,
- * and any other value keeps them.
+ * A string replaces the saved children with its blocks, an empty one removes
+ * them, and any other value keeps them. HTML outside blocks is a Classic block,
+ * as in post content.
  *
  * @since 7.3.0
  * @package WordPress
  * @subpackage Block Bindings
  */
-
-/**
- * Determines whether a source value supplies inner blocks: an empty string, or
- * markup whose first block delimiter, after any whitespace, opens a block.
- *
- * @since 7.3.0
- * @access private
- *
- * @param string $value The value of the source.
- * @return bool Whether the value supplies inner blocks.
- */
-function _block_bindings_is_inner_blocks_value( $value ) {
-	if ( '' === $value ) {
-		return true;
-	}
-
-	$processor = new WP_Block_Processor( $value );
-	while ( $processor->next_token() ) {
-		if ( $processor->is_html() && ! $processor->is_non_whitespace_html() ) {
-			continue;
-		}
-		return ! $processor->is_html() && $processor->opens_block();
-	}
-	return false;
-}
 
 /**
  * Parses the inner blocks a source supplies.
