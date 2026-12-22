@@ -21,6 +21,7 @@ use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\BinaryOp\Concat;
 use PhpParser\Node\ClosureUse;
 use PhpParser\Node\Expr\Closure;
+use PhpParser\Node\Expr\Eval_;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\MethodCall;
@@ -545,8 +546,9 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	 * Determines whether a node may write to a variable.
 	 *
 	 * Besides assignments, a write may be made through a reference to the variable, a variable variable, `extract()`,
-	 * an included file, or a by-reference argument of one of `BY_REFERENCE_FUNCTIONS`. A by-reference argument of
-	 * any other function is not detected, since which parameters are by reference is not known before analysis.
+	 * `eval()`, an included file, or a by-reference argument of one of `BY_REFERENCE_FUNCTIONS`. A by-reference
+	 * argument of any other function is not detected, since which parameters are by reference is not known before
+	 * analysis.
 	 *
 	 * @param Node   $node            Node to search.
 	 * @param string $name            Variable name.
@@ -567,8 +569,8 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 				if ( $node instanceof ClosureUse ) {
 					return $node->byRef && $this->is_variable( $node->var, $name );
 				}
-				// A variable variable, or an included file, may write to any variable.
-				if ( ( $node instanceof Variable && ! is_string( $node->name ) ) || $node instanceof Include_ ) {
+				// A variable variable, an included file, or evaluated code may write to any variable.
+				if ( ( $node instanceof Variable && ! is_string( $node->name ) ) || $node instanceof Include_ || $node instanceof Eval_ ) {
 					return true;
 				}
 				if ( $node instanceof FuncCall && $node->name instanceof Name ) {

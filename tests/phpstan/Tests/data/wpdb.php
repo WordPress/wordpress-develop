@@ -412,6 +412,10 @@ function wp_tests_wpdb_indirect_writes( wpdb $wpdb, string $unknown, array $valu
 	$query = "SELECT ID FROM $wpdb->posts";
 	include $unknown;
 	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+
+	$query = "SELECT ID FROM $wpdb->posts";
+	eval( $unknown ); // phpcs:ignore Squiz.PHP.Eval.Discouraged
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
 }
 
 /**
