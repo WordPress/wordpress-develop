@@ -135,7 +135,7 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 
 	// Literals. Only an integer written as MySQL gives it back is typed as a constant.
 	assertType( "array{abc: 'abc', a: string|null, day: '1', 42: '42', '007': string|null, '1.5': string|null, '0x41': string|null, '1e3': string|null}|null", $wpdb->get_row( "SELECT 'abc', 'a' 'b', 1 day, 42, 007, 1.5, 0x41, 1e3 FROM $wpdb->posts", ARRAY_A ) );
-	assertType( 'array{string|null, string|null}|null', $wpdb->get_row( "SELECT x'41', _utf8mb4'abc' FROM $wpdb->posts", ARRAY_N ) );
+	assertType( 'list<mixed>|null', $wpdb->get_row( "SELECT x'41', _utf8mb4'abc' FROM $wpdb->posts", ARRAY_N ) );
 
 	// Operators, which are not followed by an alias.
 	assertType( "array{'post_date + INTERVAL 1 DAY': string|null, 'post_title COLLATE utf8mb4_bin': string|null, 'BINARY post_name': string|null, 'NOT ID': string|null}|null", $wpdb->get_row( "SELECT post_date + INTERVAL 1 DAY, post_title COLLATE utf8mb4_bin, BINARY post_name, NOT ID FROM $wpdb->posts", ARRAY_A ) );
@@ -162,7 +162,10 @@ function wp_tests_wpdb_joins( wpdb $wpdb ): void {
  */
 function wp_tests_wpdb_unknown( wpdb $wpdb, string $unknown ): void {
 	assertType( 'list<stdClass>|null', $wpdb->get_results( "SELECT $unknown FROM $wpdb->posts" ) );
-	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT ID, $unknown FROM $wpdb->posts" ) );
+	// The unknown text could be `post_title AS ID`, which replaces the value of `ID` in the first position.
+	assertType( 'non-empty-string|null', $wpdb->get_var( "SELECT ID, $unknown FROM $wpdb->posts" ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID, $unknown FROM $wpdb->posts" ) );
+	assertType( 'array<stdClass>', $wpdb->get_results( "SELECT ID, $unknown FROM $wpdb->posts", OBJECT_K ) );
 	assertType( 'stdClass|null', $wpdb->get_row( "SELECT `$unknown`, ID FROM $wpdb->posts" ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT '$unknown', ID FROM $wpdb->posts", ARRAY_A ) );
 	assertType( 'list<stdClass>|null', $wpdb->get_results( $unknown ) );
@@ -173,9 +176,12 @@ function wp_tests_wpdb_unknown( wpdb $wpdb, string $unknown ): void {
 	assertType( 'list<stdClass>|null', $wpdb->get_results( sprintf( "SELECT ID, %s FROM $wpdb->posts", $unknown ) ) );
 	assertType( '(object{ID: decimal-int-string, 100%: string|null}&stdClass)|null', $wpdb->get_row( sprintf( "SELECT ID, '100%%' FROM $wpdb->posts" ) ) );
 
-	// A `prepare()` placeholder is a single unknown value.
+	/*
+	 * A `prepare()` placeholder is a single unknown value. Without an alias, a string value names its column, so it
+	 * could be named `ID`, and the positions of the values are not known.
+	 */
 	assertType( '(object{ID: decimal-int-string, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %s AS x FROM $wpdb->posts WHERE post_title LIKE '100%%'", 'a' ) ) );
-	assertType( 'array{decimal-int-string, string|null, string|null}|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d x, %s FROM $wpdb->posts", 1, 'a' ), ARRAY_N ) );
+	assertType( 'list<mixed>|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d x, %s FROM $wpdb->posts", 1, 'a' ), ARRAY_N ) );
 }
 
 /**
@@ -297,9 +303,19 @@ function wp_tests_wpdb_subqueries( wpdb $wpdb ): void {
  * A `%i` placeholder is an identifier which is not known.
  */
 function wp_tests_wpdb_identifier_placeholders( wpdb $wpdb, string $column, string $table, string $value ): void {
-	// A column, whose name is not known, though its position is.
+	/*
+	 * A column whose name is not known. It could be `ID`, which would make one value of the two columns, so the
+	 * position of each value is not known either.
+	 */
 	assertType( 'array<mixed>|null', $wpdb->get_row( $wpdb->prepare( "SELECT %i, ID FROM $wpdb->posts", $column ), ARRAY_A ) );
-	assertType( 'array{string|null, decimal-int-string}|null', $wpdb->get_row( $wpdb->prepare( "SELECT %i, ID FROM $wpdb->posts", $column ), ARRAY_N ) );
+	assertType( 'list<mixed>|null', $wpdb->get_row( $wpdb->prepare( "SELECT %i, ID FROM $wpdb->posts", $column ), ARRAY_N ) );
+	assertType( 'non-empty-string|null', $wpdb->get_var( $wpdb->prepare( "SELECT %i, ID FROM $wpdb->posts", $column ), 1 ) );
+	assertType( 'non-empty-string|null', $wpdb->get_var( $wpdb->prepare( "SELECT ID, post_title AS %i FROM $wpdb->posts", $column ) ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( $wpdb->prepare( "SELECT ID, post_title AS %i FROM $wpdb->posts", $column ) ) );
+	assertType( 'array<stdClass>|null', $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title AS %i FROM $wpdb->posts", $column ), OBJECT_K ) );
+
+	// A column alone is in the first position, whatever its name.
+	assertType( 'non-empty-string|null', $wpdb->get_var( $wpdb->prepare( "SELECT %i FROM $wpdb->posts", $column ) ) );
 
 	// A table, which is not a core table.
 	assertType( 'array{ID: string|null}|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID FROM %i", $table ), ARRAY_A ) );
@@ -369,7 +385,7 @@ function wp_tests_wpdb_show( wpdb $wpdb, string $table, string $name ): void {
 	assertType( 'list<non-empty-string>', $wpdb->get_col( 'SHOW TABLES' ) );
 	assertType( 'non-empty-string|null', $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $name ) ) );
 	assertType( 'non-empty-string|null', $wpdb->get_var( "SHOW TABLES LIKE '{$wpdb->termmeta}'" ) );
-	assertType( 'array{non-empty-string, non-empty-string}|null', $wpdb->get_row( 'SHOW FULL TABLES', ARRAY_N ) );
+	assertType( 'list<mixed>|null', $wpdb->get_row( 'SHOW FULL TABLES', ARRAY_N ) );
 	// The name of the column holds the name of the database.
 	assertType( 'stdClass|null', $wpdb->get_row( 'SHOW TABLES' ) );
 

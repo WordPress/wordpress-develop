@@ -269,6 +269,9 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	 * @return Type|null Type, or null if unknown.
 	 */
 	private function get_positional_value_type( array $columns, bool $complete, ?\PhpParser\Node\Expr $x, Scope $scope ): ?Type {
+		if ( ! self::are_positions_known( $columns, $complete ) ) {
+			return null;
+		}
 		$variants = self::get_row_variants( $columns );
 
 		$types   = array();
@@ -312,6 +315,33 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 		}
 
 		return TypeCombinator::union( ...$types );
+	}
+
+	/**
+	 * Determines whether the position of each value in a row is known.
+	 *
+	 * A later column with the name of an earlier one replaces its value, in its position. So a column whose name is
+	 * not known, like that of a `%i` placeholder, could replace the value of any column with a known name, or have its
+	 * own replaced, and unknown text in the select list could hold such a column. Either way the position of each
+	 * value, and so the value at each position, is not known.
+	 *
+	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string> }> $columns  Columns.
+	 * @param bool                                                         $complete Whether the columns are all known.
+	 * @return bool Whether the positions are known.
+	 */
+	private static function are_positions_known( array $columns, bool $complete ): bool {
+		if ( ! $complete ) {
+			return false;
+		}
+		if ( count( $columns ) < 2 ) {
+			return true;
+		}
+		foreach ( $columns as $column ) {
+			if ( null === $column['name'] ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -411,8 +441,10 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 			$assoc_row  = $builder->getArray();
 		}
 
+		$positions_known = self::are_positions_known( $columns, $complete );
+
 		$list_row = null;
-		if ( $complete ) {
+		if ( $positions_known ) {
 			$list_rows = array();
 			foreach ( self::get_row_variants( $columns ) as $variant ) {
 				$builder = ConstantArrayTypeBuilder::createEmpty();
@@ -429,7 +461,7 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 		 * last column with the first column's name, and on some sites, of another column if the first is not there.
 		 */
 		$keys = array();
-		foreach ( self::get_row_variants( $columns ) as $variant ) {
+		foreach ( $positions_known ? self::get_row_variants( $columns ) : array() as $variant ) {
 			if ( ! isset( $variant[0] ) ) {
 				$keys = array();
 				break;
