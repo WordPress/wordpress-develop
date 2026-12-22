@@ -583,8 +583,8 @@ final class WpdbSelectParser {
 			&& ! in_array( strtoupper( $previous ), self::OPERAND_KEYWORDS, true )
 			&& ! ( in_array( strtoupper( $last_text ), self::INTERVAL_UNITS, true ) && self::has_top_level_token( $item, 'INTERVAL' ) )
 			&& (
-				// A string following a string literal is not an alias, but is joined to it.
-				( self::is_quoted_string( $last_text ) && ( ')' === $previous || self::is_identifier( $previous ) ) )
+				// A string following a character string literal is not an alias, but is joined to it.
+				( self::is_quoted_string( $last_text ) && ( ')' === $previous || self::is_identifier( $previous ) || self::is_numeric_literal( $previous ) ) )
 				|| (
 					self::is_identifier( $last_text )
 					&& ! in_array( strtoupper( $last_text ), self::NON_ALIAS_KEYWORDS, true )
@@ -909,6 +909,19 @@ final class WpdbSelectParser {
 	 */
 	private static function is_literal( string $text ): bool {
 		return WpdbQueryVisitor::VALUE === $text || (bool) preg_match( '/^(?:\d|\'|"|(?:[xXbBnN]|_[A-Za-z0-9]+)\')/', $text );
+	}
+
+	/**
+	 * Determines whether a token is a number, or a hexadecimal or bit-value literal, like `x'41'` or `b'1'`.
+	 *
+	 * Unlike a character string, none of these is joined to a string following it, which is then its alias, as in
+	 * `42 'answer'`.
+	 *
+	 * @param string $text Token.
+	 * @return bool
+	 */
+	private static function is_numeric_literal( string $text ): bool {
+		return (bool) preg_match( '/^(?:\d|[xXbB]\')/', $text );
 	}
 
 	/**
