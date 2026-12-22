@@ -35,6 +35,7 @@
  *     show_in_nav_menus?: bool|null,
  *     show_in_rest?: bool,
  *     show_in_abilities?: bool,
+ *     allowed_abilities?: string[]|null,
  *     rest_base?: string|false,
  *     rest_namespace?: string|false,
  *     rest_controller_class?: class-string<WP_REST_Controller>|false,
