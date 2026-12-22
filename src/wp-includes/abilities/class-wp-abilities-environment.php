@@ -56,7 +56,16 @@ final class WP_Abilities_Environment {
 	 * @since 7.3.0
 	 */
 	public function register(): void {
-		$properties = $this->get_properties();
+		$properties    = $this->get_properties();
+		$fields_schema = WP_Abilities_Utils::get_fields_input_schema(
+			$properties,
+			self::DEFAULT_FIELDS,
+			/* translators: %s: Comma-separated list of default field paths. */
+			__( 'Request `site_health` for all Site Health fields or a path such as `site_health.highest_severity` for one field. Omitting `fields` or passing an empty list returns %s.' )
+		);
+
+		// Preserve support for duplicate field names accepted in WordPress 7.2.
+		unset( $fields_schema['uniqueItems'] );
 
 		wp_register_ability(
 			'core/get-environment-info',
@@ -67,23 +76,7 @@ final class WP_Abilities_Environment {
 				'input_schema'          => array(
 					'type'                 => 'object',
 					'properties'           => array(
-						/*
-						 * WP_Abilities_Utils::get_fields_input_schema() is not used here. It adds `uniqueItems`,
-						 * which would reject duplicate field names that this ability accepted in 7.2.
-						 */
-						'fields' => array(
-							'type'        => 'array',
-							'items'       => array(
-								'type' => 'string',
-								'enum' => WP_Abilities_Utils::get_field_paths( $properties ),
-							),
-							'default'     => self::DEFAULT_FIELDS,
-							'description' => sprintf(
-								/* translators: %s: Comma-separated list of default field paths. */
-								__( 'Request `site_health` for all Site Health fields or a path such as `site_health.highest_severity` for one field. Omitting `fields` or passing an empty list returns %s.' ),
-								'`' . implode( '`, `', self::DEFAULT_FIELDS ) . '`'
-							),
-						),
+						'fields' => $fields_schema,
 					),
 					'additionalProperties' => false,
 					'default'              => array(),
@@ -355,7 +348,7 @@ final class WP_Abilities_Environment {
 						'title'       => __( 'Truncated' ),
 						'description' => __( 'Whether more issues have cached details than fit in the issues list.' ),
 					),
-					'last_checked'     => $this->get_check_time_schema( __( 'When the cache of individual test results was last updated. Individual tests may have run earlier. Both times are null when only counts or no results have been saved.' ) ),
+					'last_checked'     => $this->get_check_time_schema( __( 'When the cache of individual test results was last updated. Individual tests may have run earlier. Both times are null if the cache has never recorded a results update.' ) ),
 				),
 				'additionalProperties' => false,
 			),

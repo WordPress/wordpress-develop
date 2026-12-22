@@ -1427,6 +1427,32 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An object can pass the result schema with its own timestamp, but the cache requires arrays.
+	 *
+	 * @ticket 65232
+	 * @covers ::update_site_status_cache
+	 */
+	public function test_update_site_status_cache_rejects_non_array_results(): void {
+		$this->seed_site_status_detail( array( 'existing' => array( 'status' => 'good' ) ), time() );
+		$before = get_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT );
+
+		$error = WP_Site_Health::update_site_status_cache(
+			array( 'critical' => 1 ),
+			array(
+				'existing' => array( 'status' => 'recommended' ),
+				'invalid'  => (object) array(
+					'status'    => 'critical',
+					'timestamp' => time() - MONTH_IN_SECONDS - 1,
+				),
+			)
+		);
+
+		$this->assertWPError( $error );
+		$this->assertSame( 'invalid_test_result', $error->get_error_code() );
+		$this->assertSame( $before, get_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT ) );
+	}
+
+	/**
 	 * When over the limit, the least useful results are dropped first.
 	 *
 	 * Critical results are kept before recommended ones, and recommended before good.

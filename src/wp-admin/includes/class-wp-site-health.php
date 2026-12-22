@@ -3646,7 +3646,7 @@ class WP_Site_Health {
 	 *                                             `critical`. Omitted statuses count as zero. Pass null to keep
 	 *                                             the stored counts.
 	 * @param array<string, mixed[]>|null $results Optional. Compact results keyed by test identifier. Each entry
-	 *                                             must contain a `status` of `good`, `recommended`, or `critical`.
+	 *                                             must be an array with a `status` of `good`, `recommended`, or `critical`.
 	 *                                             The only other accepted key is `timestamp`, which is overwritten.
 	 *                                             An empty array refreshes the last update time. Default null,
 	 *                                             keep the cached results and the last update time.
@@ -3681,11 +3681,12 @@ class WP_Site_Health {
 					return new WP_Error( 'invalid_test', __( 'The Site Health test identifier is invalid.' ) );
 				}
 
-				if ( is_array( $result ) ) {
-					$result['timestamp'] = $cached['timestamp'];
+				if ( ! is_array( $result ) ) {
+					return new WP_Error( 'invalid_test_result', __( 'Each Site Health test result must be an array.' ) );
 				}
 
-				$validity = rest_validate_value_from_schema( $result, self::STORED_STATUS_SCHEMA['properties']['results']['additionalProperties'] );
+				$result['timestamp'] = $cached['timestamp'];
+				$validity            = rest_validate_value_from_schema( $result, self::STORED_STATUS_SCHEMA['properties']['results']['additionalProperties'] );
 				if ( is_wp_error( $validity ) ) {
 					return $validity;
 				}
