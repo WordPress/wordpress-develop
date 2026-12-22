@@ -1361,6 +1361,60 @@ function wp_maybe_grant_site_health_caps( $allcaps, $caps, $args, $user ) {
 	return $allcaps;
 }
 
+/**
+ * Filters the user capabilities to grant the Navigation Menu capabilities as necessary.
+ *
+ * Navigation Menus (`wp_navigation` posts) have their own capabilities, which
+ * a user with `edit_theme_options` qualifies for. This keeps the access those
+ * users had before the capabilities were split out, without writing the new
+ * capabilities to roles in the database.
+ *
+ * Only capabilities that have no value for the user are granted. A capability
+ * stored as `false` on one of the user's roles, or on the user, is how role
+ * editors record a denial, and is kept.
+ *
+ * The capabilities of Classic Menus are unchanged, and still require
+ * `edit_theme_options`.
+ *
+ * @since 7.3.0
+ *
+ * @param bool[]   $allcaps An array of all the user's capabilities.
+ * @param string[] $caps    Required primitive capabilities for the requested capability.
+ * @return bool[] Filtered array of the user's capabilities.
+ */
+function wp_maybe_grant_navigation_menu_caps( $allcaps, $caps ) {
+	if ( empty( $allcaps['edit_theme_options'] ) ) {
+		return $allcaps;
+	}
+
+	$navigation_menu_caps = array(
+		'create_navigation_menus',
+		'edit_navigation_menus',
+		'edit_others_navigation_menus',
+		'edit_published_navigation_menus',
+		'edit_private_navigation_menus',
+		'publish_navigation_menus',
+		'delete_navigation_menus',
+		'delete_others_navigation_menus',
+		'delete_published_navigation_menus',
+		'delete_private_navigation_menus',
+		'read_private_navigation_menus',
+	);
+
+	// Most checks don't involve Navigation Menus, so skip them cheaply.
+	if ( ! array_intersect( (array) $caps, $navigation_menu_caps ) ) {
+		return $allcaps;
+	}
+
+	foreach ( $navigation_menu_caps as $capability ) {
+		if ( ! array_key_exists( $capability, $allcaps ) ) {
+			$allcaps[ $capability ] = true;
+		}
+	}
+
+	return $allcaps;
+}
+
 return;
 
 // Dummy gettext calls to get strings in the catalog.
