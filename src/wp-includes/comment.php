@@ -1247,11 +1247,6 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 			),
 		);
 
-		// 'all' disables the default exclusions, but comments_template() never renders those types.
-		if ( in_array( 'all', (array) $args['type'], true ) ) {
-			$comment_args['type__not_in'] = wp_get_default_excluded_comment_types();
-		}
-
 		if ( is_user_logged_in() ) {
 			$comment_args['include_unapproved'] = array( get_current_user_id() );
 		} else {
@@ -1266,30 +1261,39 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 * Filters the arguments used to query comments in get_page_of_comment().
 		 *
 		 * @since 5.5.0
-		 * @since 7.3.0 Added the `$type__not_in` argument.
 		 *
 		 * @see WP_Comment_Query::__construct()
 		 *
 		 * @param array $comment_args {
 		 *     Array of WP_Comment_Query arguments.
 		 *
-		 *     @type string   $type               Limit paginated comments to those matching a given type.
-		 *                                        Accepts 'comment', 'trackback', 'pingback', 'pings'
-		 *                                        (trackbacks and pingbacks), or 'all'. Default 'all'.
-		 *     @type string[] $type__not_in       Comment types excluded by default. Only set when
-		 *                                        `$type` is 'all'.
-		 *     @type int      $post_id            ID of the post.
-		 *     @type string   $fields             Comment fields to return.
-		 *     @type true     $count              Required. Whether to return a comment count. Must be
-		 *                                        true, because the page number is calculated from it.
-		 *     @type string   $status             Comment status.
-		 *     @type int      $parent             Parent ID of comment to retrieve children of.
-		 *     @type array    $date_query         Date query clauses to limit comments by. See WP_Date_Query.
-		 *     @type array    $include_unapproved Array of IDs or email addresses whose unapproved comments
-		 *                                        will be included in paginated comments.
+		 *     @type string $type               Limit paginated comments to those matching a given type.
+		 *                                      Accepts 'comment', 'trackback', 'pingback', 'pings'
+		 *                                      (trackbacks and pingbacks), or 'all'. Default 'all'.
+		 *     @type int    $post_id            ID of the post.
+		 *     @type string $fields             Comment fields to return.
+		 *     @type true   $count              Required. Whether to return a comment count. Must be
+		 *                                      true, because the page number is calculated from it.
+		 *     @type string $status             Comment status.
+		 *     @type int    $parent             Parent ID of comment to retrieve children of.
+		 *     @type array  $date_query         Date query clauses to limit comments by. See WP_Date_Query.
+		 *     @type array  $include_unapproved Array of IDs or email addresses whose unapproved comments
+		 *                                      will be included in paginated comments.
 		 * }
 		 */
 		$comment_args = apply_filters( 'get_page_of_comment_query_args', $comment_args );
+
+		/*
+		 * 'all' disables the default exclusions, but comments_template() never renders those
+		 * types. Types requested through the filter are still counted.
+		 */
+		if (
+			in_array( 'all', (array) ( $comment_args['type'] ?? '' ), true ) &&
+			empty( $comment_args['type__in'] ) &&
+			! isset( $comment_args['type__not_in'] )
+		) {
+			$comment_args['type__not_in'] = wp_get_default_excluded_comment_types();
+		}
 
 		// The page number is calculated from a count, whatever the filter returned.
 		$comment_args['count'] = true;

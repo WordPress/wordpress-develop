@@ -608,6 +608,53 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Default-excluded types are counted when the query args filter requests them.
+	 *
+	 * @ticket 67133
+	 *
+	 * @dataProvider data_filters_requesting_notes
+	 *
+	 * @param array<string, string|string[]> $filtered_args Query args set by the filter.
+	 */
+	public function test_query_args_filter_can_request_excluded_types( array $filtered_args ): void {
+		$post_id = self::factory()->post->create();
+
+		foreach ( array( 'note', 'note', 'comment' ) as $index => $comment_type ) {
+			$last_comment = self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => $post_id,
+					'comment_type'     => $comment_type,
+					'comment_approved' => '1',
+					'comment_date'     => sprintf( '2024-01-01 10:0%d:00', $index ),
+					'comment_date_gmt' => sprintf( '2024-01-01 10:0%d:00', $index ),
+				)
+			);
+		}
+
+		add_filter(
+			'get_page_of_comment_query_args',
+			static function ( array $args ) use ( $filtered_args ): array {
+				return array_merge( $args, $filtered_args );
+			}
+		);
+
+		$this->assertSame( 3, get_page_of_comment( $last_comment, array( 'per_page' => 1 ) ) );
+	}
+
+	/**
+	 * Data provider for test_query_args_filter_can_request_excluded_types().
+	 *
+	 * @return array<string, array{array<string, string|string[]>}>
+	 */
+	public function data_filters_requesting_notes(): array {
+		return array(
+			'type'               => array( array( 'type' => 'note' ) ),
+			'type__in'           => array( array( 'type__in' => array( 'note' ) ) ),
+			'empty type__not_in' => array( array( 'type__not_in' => array() ) ),
+		);
+	}
+
+	/**
 	 * The page is still calculated from a count when the query args filter turns off `count`,
 	 * and the other query args it returns still apply.
 	 *
