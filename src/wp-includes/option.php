@@ -3054,9 +3054,17 @@ function register_initial_settings() {
 	/*
 	 * Core settings screens define which options their forms may save. Registering metadata
 	 * must preserve those lists. For example, the email form submits new_admin_email so that
-	 * the address can be confirmed before admin_email changes.
+	 * the address can be confirmed before admin_email changes. Only the lists of the core
+	 * screens are restored, so settings that other code registers meanwhile, such as from a
+	 * `register_setting_args` filter, stay allowed on their own screens.
 	 */
-	$new_allowed_options = $allowed_options;
+	foreach ( array( 'general', 'writing', 'reading', 'discussion' ) as $option_group ) {
+		if ( isset( $allowed_options[ $option_group ] ) ) {
+			$new_allowed_options[ $option_group ] = $allowed_options[ $option_group ];
+		} else {
+			unset( $new_allowed_options[ $option_group ] );
+		}
+	}
 }
 
 /**

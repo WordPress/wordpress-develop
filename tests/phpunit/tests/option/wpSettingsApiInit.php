@@ -114,6 +114,37 @@ class Tests_Option_WpSettingsApiInit extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Settings that other code registers while core registers its settings stay allowed on
+	 * their own settings screens.
+	 *
+	 * @ticket 67122
+	 *
+	 * @covers ::register_initial_settings
+	 * @covers ::option_update_filter
+	 */
+	public function test_settings_registered_during_core_registration_stay_allowed() {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+		add_filter(
+			'register_setting_args',
+			static function ( $args, $defaults, $group, $name ) {
+				if ( 'blogname' === $name ) {
+					register_setting( 'test_group', 'test_option' );
+				}
+				return $args;
+			},
+			10,
+			4
+		);
+
+		wp_settings_api_init();
+		$allowed_options = option_update_filter( array() );
+
+		$this->assertSame( array( 'test_option' ), $allowed_options['test_group'] ?? null, 'The setting should stay allowed on its screen.' );
+		$this->assertArrayNotHasKey( 'general', $allowed_options, 'Core settings should not change what the core settings forms save.' );
+	}
+
+	/**
 	 * Settings registered on the action can be exposed to abilities without a notice.
 	 *
 	 * @ticket 67122
