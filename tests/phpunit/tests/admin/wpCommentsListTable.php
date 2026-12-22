@@ -417,7 +417,7 @@ OPTIONS;
 
 		$this->assertStringContainsString( 'id="delete_all"', $output, 'The Empty Spam button should be shown.' );
 		$this->assertStringContainsString(
-			'<input type="hidden" name="listed_search" value="' . esc_attr( $search ) . '" />',
+			'<input type="hidden" name="listed_search" value="' . htmlspecialchars( $search, ENT_QUOTES ) . '" />',
 			$output,
 			'The listed search term should be submitted unslashed in its own field.'
 		);
@@ -433,6 +433,7 @@ OPTIONS;
 			'a term'                  => array( 'widgets' ),
 			'no search'               => array( '' ),
 			'a quote and a backslash' => array( 'O\'Br\\ien "x"' ),
+			'an HTML entity'          => array( '&amp;' ),
 		);
 	}
 }

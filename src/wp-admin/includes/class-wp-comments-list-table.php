@@ -480,7 +480,12 @@ class WP_Comments_List_Table extends WP_List_Table {
 			 * The search box may likewise have been edited without searching.
 			 */
 			printf( '<input type="hidden" name="listed_comment_type" value="%s" />', esc_attr( $comment_type ) );
-			printf( '<input type="hidden" name="listed_search" value="%s" />', esc_attr( is_string( $search ) ? wp_unslash( $search ) : '' ) );
+
+			// esc_attr() leaves entities alone, so a search for '&amp;' would be submitted as '&'.
+			printf(
+				'<input type="hidden" name="listed_search" value="%s" />',
+				_wp_specialchars( is_string( $search ) ? wp_unslash( $search ) : '', ENT_QUOTES, false, true )
+			);
 
 			$title = ( 'spam' === $comment_status ) ? esc_attr__( 'Empty Spam' ) : esc_attr__( 'Empty Trash' );
 			submit_button( $title, 'apply', 'delete_all', false );
