@@ -83,9 +83,10 @@ use PhpParser\NodeVisitorAbstract;
  * The text is only used to read the select list and the tables in the query,
  * or the statement it begins with, so an unknown part elsewhere, like in the
  * `WHERE` clause, does no harm. The exception is a clause which may change the
- * columns of the result, like a `UNION`: where the strings of a statement that
- * a variable is not followed past hold one, its value is `{!}` instead, and
- * the result is not read.
+ * columns of the result, like a `UNION`: where the strings of an expression
+ * that is not followed, like a ternary, a call, or the arguments of a
+ * conversion, or of a statement that a variable is not followed past, hold
+ * one, that part is `{!}` instead, and the result is not read.
  *
  * Registered as `phpstan.parser.richParserNodeVisitor` in `base.neon`.
  */
@@ -340,12 +341,13 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 			 * are read without them, as in `%d'%s'`, where the `%s` is right after the `%d`.
 			 */
 			$query    = str_replace( array( "'%s'", '"%s"' ), '%s', $this->evaluate( $expr->args[0]->value, $position, $depth ) );
+			$unknown  = $this->get_unknown( array_slice( $expr->args, 1 ) );
 			$last_end = -1;
 			$skipped  = false;
 			return (string) preg_replace_callback(
 				// The format is the `$allowed_format` of `prepare()`.
 				'/%(?:%|((?:[1-9][0-9]*[$])?[-+0-9]*(?: |0|\'.)?[-+0-9]*(?:\.[0-9]+)?)([dfFsi]))/',
-				static function ( array $matches ) use ( $query, &$last_end, &$skipped ): string {
+				static function ( array $matches ) use ( $query, $unknown, &$last_end, &$skipped ): string {
 					// The format and the type, which a `%%` has neither of.
 					if ( ! isset( $matches[1], $matches[2] ) ) {
 						return '%';
@@ -360,13 +362,13 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 					 */
 					if ( $start === $last_end || $skipped ) {
 						$skipped = $skipped || $start === $last_end;
-						return $is_number ? self::VALUE : self::UNKNOWN;
+						return $is_number ? self::VALUE : $unknown;
 					}
 					$last_end = $start + strlen( $matches[0][0] );
 
 					$is_string = ! $is_number && 'i' !== $matches[2][0];
 					if ( $is_string && ( '' !== $matches[1][0] || ( $start > 0 && '%' === $query[ $start - 1 ] ) ) ) {
-						return self::UNKNOWN;
+						return $unknown;
 					}
 					return self::VALUE;
 				},
@@ -388,9 +390,10 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 			 * Each conversion is text which is not known. Unlike a placeholder of `prepare()`, it is not quoted,
 			 * so it may be any number of values, like the list in `IN (%s)`.
 			 */
+			$unknown = $this->get_unknown( array_slice( $expr->args, 1 ) );
 			return (string) preg_replace_callback(
 				'/%(?:%|(?:\d+\$)?[-+ 0]*(?:\'.)?[-+ 0]*\d*(?:\.\d+)?[bcdeEfFgGhHosuxX])/',
-				static fn ( array $matches ): string => '%%' === $matches[0] ? '%' : self::UNKNOWN,
+				static fn ( array $matches ): string => '%%' === $matches[0] ? '%' : $unknown,
 				$this->evaluate( $expr->args[0]->value, $position, $depth )
 			);
 		}
@@ -405,7 +408,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 			return $this->resolve_variable( $expr->name, $position, $depth + 1 );
 		}
 
-		return self::UNKNOWN;
+		return $this->get_unknown( $expr );
 	}
 
 	/**
@@ -470,19 +473,21 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	}
 
 	/**
-	 * Gets the placeholder for the value of a variable which is not followed through a statement that writes to it.
+	 * Gets the placeholder for text which is not followed: the value of a variable through a statement that writes to
+	 * it, an expression like a ternary or a call, or the arguments filling a conversion of `sprintf()`.
 	 *
 	 * Unknown text after the `FROM` clause is taken not to change the columns of the result, since it is nearly always a
-	 * condition, or an order or limit. But where the strings in the statement hold a clause which may, like the `UNION`
-	 * of `if ( $all ) { $query .= " UNION SELECT ..."; }`, that has been seen, and the result is unknown instead.
+	 * condition, or an order or limit. But where the strings in the nodes hold a clause which may, like the `UNION` of
+	 * `if ( $all ) { $query .= " UNION SELECT ..."; }` or of `$all ? " UNION SELECT ..." : ''`, that has been seen,
+	 * and the result is unknown instead.
 	 *
-	 * @param Node $stmt Statement which writes to the variable.
-	 * @return string `{!}` if the statement's strings hold a clause which may change the columns of the result, or
+	 * @param Node|Node[] $nodes Statement which writes to the variable, expression, or arguments.
+	 * @return string `{!}` if the strings of the nodes hold a clause which may change the columns of the result, or
 	 *                else `{?}`.
 	 */
-	private function get_unknown( Node $stmt ): string {
+	private function get_unknown( $nodes ): string {
 		$found = $this->node_finder->findFirst(
-			$stmt,
+			$nodes,
 			static function ( Node $node ): bool {
 				return ( $node instanceof String_ || $node instanceof InterpolatedStringPart ) && 1 === preg_match( self::RESULT_CLAUSE_PATTERN, $node->value );
 			}

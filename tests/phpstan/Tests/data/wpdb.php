@@ -472,6 +472,15 @@ function wp_tests_wpdb_result_clauses( wpdb $wpdb, bool $flag, int $author ): vo
 	}
 	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts $comment" ) );
 
+	// So does an expression that is not followed, like a ternary or a call, or the arguments of a conversion.
+	$query  = "SELECT ID FROM $wpdb->posts ";
+	$query .= $flag ? "UNION SELECT post_title FROM $wpdb->posts" : '';
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( $query ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts " . implode( ' UNION ', array( 'WHERE 1=1', "SELECT post_title FROM $wpdb->posts" ) ) ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( sprintf( "SELECT ID FROM $wpdb->posts %s", "UNION SELECT post_title FROM $wpdb->posts" ) ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts %1\$s", "UNION SELECT post_title FROM $wpdb->posts" ) ) );
+	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts " . ( $flag ? 'ORDER BY ID' : '' ) ) );
+
 	$conditions = 'WHERE 1=1';
 	if ( $flag ) {
 		$conditions .= $wpdb->prepare( ' AND post_author = %d', $author );
