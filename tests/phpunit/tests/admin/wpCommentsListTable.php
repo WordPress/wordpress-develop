@@ -345,12 +345,16 @@ OPTIONS;
 	 * @ticket 67133
 	 *
 	 * @covers WP_Comments_List_Table::extra_tablenav
+	 *
+	 * @dataProvider data_listed_comment_types
+	 *
+	 * @param string $comment_type Listed comment type.
 	 */
-	public function test_empty_trash_form_submits_the_listed_comment_type(): void {
+	public function test_empty_trash_form_submits_the_listed_comment_type( string $comment_type ): void {
 		self::factory()->comment->create(
 			array(
 				'comment_post_ID'  => self::factory()->post->create(),
-				'comment_type'     => 'private',
+				'comment_type'     => $comment_type,
 				'comment_approved' => 'trash',
 			)
 		);
@@ -358,7 +362,7 @@ OPTIONS;
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 
 		$_REQUEST['comment_status'] = 'trash';
-		$_REQUEST['comment_type']   = 'private';
+		$_REQUEST['comment_type']   = wp_slash( $comment_type );
 		$this->table->prepare_items();
 
 		ob_start();
@@ -366,11 +370,23 @@ OPTIONS;
 		$output = (string) ob_get_clean();
 
 		$this->assertStringContainsString( 'id="delete_all"', $output, 'The Empty Trash button should be shown.' );
-		$this->assertStringNotContainsString( "<option value='private'", $output, 'The type drop-down should have no option for the listed type.' );
+		$this->assertStringNotContainsString( "<option value='" . htmlspecialchars( $comment_type, ENT_QUOTES ) . "'", $output, 'The type drop-down should have no option for the listed type.' );
 		$this->assertStringContainsString(
-			'<input type="hidden" name="listed_comment_type" value="private" />',
+			'<input type="hidden" name="listed_comment_type" value="' . htmlspecialchars( $comment_type, ENT_QUOTES ) . '" />',
 			$output,
 			'The listed comment type should be submitted in its own field.'
+		);
+	}
+
+	/**
+	 * Data provider for test_empty_trash_form_submits_the_listed_comment_type().
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public function data_listed_comment_types(): array {
+		return array(
+			'a type'                     => array( 'private' ),
+			'a type with an HTML entity' => array( 'acme&amp;review' ),
 		);
 	}
 

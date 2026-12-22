@@ -478,10 +478,13 @@ class WP_Comments_List_Table extends WP_List_Table {
 			 * The type drop-down cannot be relied on for the listed type: it may have
 			 * no option for it, or may have been changed without filtering the list.
 			 * The search box may likewise have been edited without searching.
+			 *
+			 * esc_attr() leaves entities alone, so '&amp;' in either would be submitted as '&'.
 			 */
-			printf( '<input type="hidden" name="listed_comment_type" value="%s" />', esc_attr( $comment_type ) );
-
-			// esc_attr() leaves entities alone, so a search for '&amp;' would be submitted as '&'.
+			printf(
+				'<input type="hidden" name="listed_comment_type" value="%s" />',
+				_wp_specialchars( $comment_type, ENT_QUOTES, false, true )
+			);
 			printf(
 				'<input type="hidden" name="listed_search" value="%s" />',
 				_wp_specialchars( is_string( $search ) ? wp_unslash( $search ) : '', ENT_QUOTES, false, true )
