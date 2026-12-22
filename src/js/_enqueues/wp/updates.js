@@ -502,7 +502,7 @@
 			$message   = $updateRow.find( '.update-message' ).removeClass( 'notice-error' ).addClass( 'updating-message notice-warning' ).find( 'p' );
 			message    = sprintf(
 				/* translators: %s: Plugin name and version. */
- 				_x( 'Updating %s...', 'plugin' ),
+				_x( 'Updating %s...', 'plugin' ),
 				$updateRow.find( '.plugin-title strong' ).text()
 			);
 		} else if ( isPluginInstall ) {
@@ -510,7 +510,7 @@
 			$message = $card.find( '.update-now' ).addClass( 'updating-message' );
 			message    = sprintf(
 				/* translators: %s: Plugin name and version. */
- 				_x( 'Updating %s...', 'plugin' ),
+				_x( 'Updating %s...', 'plugin' ),
 				$message.data( 'name' )
 			);
 

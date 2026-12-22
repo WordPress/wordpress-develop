@@ -475,7 +475,7 @@ twentytwenty.primaryMenu = {
 					el.classList.remove( 'focus' );
 				}
 			});
-			
+
 			// Set focus on current `a` element's parent `li`.
 			self.parentElement.classList.add( 'focus' );
 			// If current element is inside sub-menu find main parent li and add focus.

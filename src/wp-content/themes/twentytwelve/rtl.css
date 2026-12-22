@@ -216,7 +216,7 @@ label ~ span.required {
 		margin: 0 1.714285714rem 0;
 	}
 	.main-navigation ul.nav-menu,
- 	.main-navigation div.nav-menu > ul {
+	.main-navigation div.nav-menu > ul {
 		text-align: right;
 	}
 	.main-navigation li {
