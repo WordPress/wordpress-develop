@@ -20,6 +20,7 @@ use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\BinaryOp\Concat;
 use PhpParser\Node\ClosureUse;
+use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\MethodCall;
@@ -129,6 +130,13 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	private array $shadowed = array();
 
 	/**
+	 * Function whose scope the node being walked is in, other than an arrow function, or null at the top level.
+	 *
+	 * @var FunctionLike|null
+	 */
+	private ?FunctionLike $function = null;
+
+	/**
 	 * Whether the node being walked is in the `wpdb` class, in which `$this` is `wpdb`.
 	 *
 	 * @var bool
@@ -189,6 +197,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 		$shadowed     = $this->shadowed;
 		$in_wpdb      = $this->in_wpdb;
 		$in_namespace = $this->in_namespace;
+		$function     = $this->function;
 		if ( $node instanceof Stmt\Namespace_ ) {
 			$this->in_namespace = null !== $node->name;
 		}
@@ -212,6 +221,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 				}
 			} else {
 				$this->shadowed = array();
+				$this->function = $node;
 			}
 		}
 
@@ -236,6 +246,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 		$this->shadowed     = $shadowed;
 		$this->in_wpdb      = $in_wpdb;
 		$this->in_namespace = $in_namespace;
+		$this->function     = $function;
 
 		if (
 			$node instanceof MethodCall
@@ -547,32 +558,70 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	}
 
 	/**
-	 * Determines whether statements bind a variable by reference, so that it may be written through another variable.
+	 * Determines whether a scope binds a variable by reference, so that it may be written through another variable.
+	 *
+	 * That is a reference to it made in the scope's statements, a by-reference parameter or `use` of the function
+	 * whose scope it is, or a `global` statement, after which it may be written through `$GLOBALS`, or by any function
+	 * that is called. A variable variable bound by reference could be any variable.
 	 *
 	 * @param list<Node> $stmts Statements of the scope, which is a function body or the top level of the file.
 	 * @param string     $name  Variable name.
 	 * @return bool
 	 */
 	private function is_referenced( array $stmts, string $name ): bool {
+		if ( null !== $this->function ) {
+			foreach ( $this->function->getParams() as $param ) {
+				if ( $param->byRef && $this->is_variable( $param->var, $name ) ) {
+					return true;
+				}
+			}
+			if ( $this->function instanceof Closure ) {
+				foreach ( $this->function->uses as $use ) {
+					if ( $use->byRef && $this->is_variable( $use->var, $name ) ) {
+						return true;
+					}
+				}
+			}
+		}
+
 		$found = $this->node_finder->findFirst(
 			$stmts,
 			function ( Node $node ) use ( $name ): bool {
 				if ( $node instanceof AssignRef ) {
-					return $this->contains_variable( $node->var, $name ) || $this->contains_variable( $node->expr, $name );
+					return $this->may_contain_variable( $node->var, $name ) || $this->may_contain_variable( $node->expr, $name );
 				}
 				if ( $node instanceof ClosureUse ) {
 					return $node->byRef && $this->is_variable( $node->var, $name );
 				}
 				if ( $node instanceof Stmt\Foreach_ ) {
-					return $node->byRef && $this->contains_variable( $node->valueVar, $name );
+					return $node->byRef && $this->may_contain_variable( $node->valueVar, $name );
 				}
 				if ( $node instanceof ArrayItem ) {
-					return $node->byRef && $this->is_variable( $node->value, $name );
+					return $node->byRef && $this->may_contain_variable( $node->value, $name );
+				}
+				if ( $node instanceof Stmt\Global_ ) {
+					return $this->may_contain_variable( $node, $name );
 				}
 				return false;
 			}
 		);
 		return null !== $found;
+	}
+
+	/**
+	 * Determines whether a node is or contains a variable, or a variable variable, which may be any variable.
+	 *
+	 * @param Node   $node Node.
+	 * @param string $name Variable name.
+	 * @return bool
+	 */
+	private function may_contain_variable( Node $node, string $name ): bool {
+		return null !== $this->node_finder->findFirst(
+			$node,
+			function ( Node $node ) use ( $name ): bool {
+				return $this->is_variable( $node, $name ) || ( $node instanceof Variable && ! is_string( $node->name ) );
+			}
+		);
 	}
 
 	/**

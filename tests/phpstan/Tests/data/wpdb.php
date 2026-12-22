@@ -307,6 +307,60 @@ function wp_tests_wpdb_earlier_reference_forms( wpdb $wpdb, array $queries ): vo
 	$references = array( &$other );
 	$other      = "SELECT ID FROM $wpdb->posts";
 	assertType( 'non-empty-string|null', $wpdb->get_var( $other ) );
+
+	$closure  = function () use ( &$captured ): void {};
+	$captured = "SELECT ID FROM $wpdb->posts";
+	assertType( 'non-empty-string|null', $wpdb->get_var( $captured ) );
+}
+
+/**
+ * A variable which a closure uses by reference may be written through the variable it was taken from.
+ */
+function wp_tests_wpdb_closure_reference( wpdb $wpdb ): void {
+	$alias   = &$query;
+	$closure = function () use ( &$query, &$alias, $wpdb ): void {
+		$query = "SELECT ID FROM $wpdb->posts";
+		$alias = "SELECT post_title FROM $wpdb->posts";
+		assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+	};
+}
+
+/**
+ * A by-reference parameter may be passed the same variable as another.
+ */
+function wp_tests_wpdb_reference_parameter( wpdb $wpdb, ?string &$query, ?string &$alias ): void {
+	$query = "SELECT ID FROM $wpdb->posts";
+	$alias = "SELECT post_title FROM $wpdb->posts";
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+}
+
+/**
+ * A global variable may be written through `$GLOBALS`, or by any function called.
+ */
+function wp_tests_wpdb_global_query( wpdb $wpdb ): void {
+	global $query;
+	$query            = "SELECT ID FROM $wpdb->posts";
+	$GLOBALS['query'] = "SELECT post_title FROM $wpdb->posts";
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+}
+
+/**
+ * A variable variable bound by reference may be any variable.
+ */
+function wp_tests_wpdb_variable_variable_reference( wpdb $wpdb, string $name ): void {
+	$alias = &$$name;
+	$query = "SELECT ID FROM $wpdb->posts";
+	$alias = "SELECT post_title FROM $wpdb->posts";
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+}
+
+/**
+ * A variable which no reference binds is still followed, beside one which is bound.
+ */
+function wp_tests_wpdb_unreferenced( wpdb $wpdb, ?string &$other ): void {
+	$alias = &$other;
+	$query = "SELECT ID FROM $wpdb->posts";
+	assertType( 'decimal-int-string|null', $wpdb->get_var( $query ) );
 }
 
 /**
