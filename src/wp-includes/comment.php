@@ -3450,6 +3450,9 @@ function wp_update_comment_count_now( $post_id ) {
  * deactivation needs to remove its filter callback first, as the plugin is
  * still loaded at that point and its types would stay excluded.
  *
+ * The returned number is of posts processed, as wp_update_comment_count_now()
+ * does not report a failed database write.
+ *
  * Performs no capability checks.
  *
  * @since 7.3.0
