@@ -457,6 +457,13 @@ final class WpdbSelectParser {
 		$expect_table = true;
 		$outer_join   = null;
 		$depth        = 0;
+		/*
+		 * The number of `ON` or `USING` conditions yet to come for the joins from the table on the outer side of a
+		 * `LEFT JOIN` on. A join before its condition nests on that side, as `b JOIN c ON ...` does in
+		 * `a LEFT JOIN b JOIN c ON ... ON ...`, so its tables may have no row to match either. A join without a
+		 * condition leaves the count higher, so that the tables after it are taken to be nullable as well.
+		 */
+		$pending_conditions = 0;
 		for ( ++$i; $i < $count; $i++ ) {
 			$text  = $tokens[ $i ]['text'];
 			$upper = strtoupper( $text );
@@ -482,12 +489,17 @@ final class WpdbSelectParser {
 				);
 			}
 
+			if ( 0 === $depth && ( 'ON' === $upper || 'USING' === $upper ) && $pending_conditions > 0 ) {
+				--$pending_conditions;
+			}
+
 			if ( 0 === $depth && ( ',' === $text || in_array( $upper, self::JOIN_KEYWORDS, true ) ) ) {
 				$expect_table = true;
 				if ( 'LEFT' === $upper || 'RIGHT' === $upper ) {
 					$outer_join = $upper;
 				} elseif ( ',' === $text ) {
-					$outer_join = null;
+					$outer_join         = null;
+					$pending_conditions = 0;
 				}
 				continue;
 			}
@@ -538,9 +550,13 @@ final class WpdbSelectParser {
 						$tables[ $table_key ]['nullable'] = true;
 					}
 				}
+				$nullable = 'LEFT' === $outer_join || $pending_conditions > 0;
+				if ( $nullable ) {
+					++$pending_conditions;
+				}
 				$tables[ $key ] = array(
 					'name'     => $name,
-					'nullable' => 'LEFT' === $outer_join,
+					'nullable' => $nullable,
 				);
 				$outer_join     = null;
 				continue;
