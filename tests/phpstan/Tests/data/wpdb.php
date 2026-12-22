@@ -197,6 +197,12 @@ function wp_tests_wpdb_unknown( wpdb $wpdb, string $unknown ): void {
 	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT 100%%%s AS chosen FROM $wpdb->posts", 'post_title, ID' ) ) );
 	assertType( '(object{chosen: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT %1\$d AS chosen FROM $wpdb->posts", 1 ) ) );
 	assertType( '(object{chosen: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT %s AS chosen FROM $wpdb->posts WHERE post_title LIKE '%%%s%%'", 'a', 'b' ) ) );
+
+	// One right after another placeholder is left for `vsprintf()` to fill in as is, though the one after that is not.
+	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d%s AS x FROM $wpdb->posts", 1, ', post_title' ) ) );
+	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %s%s AS x FROM $wpdb->posts", 'a', ', post_title' ) ) );
+	assertType( '(object{ID: decimal-int-string, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d%d AS x FROM $wpdb->posts", 1, 2 ) ) );
+	assertType( '(object{ID: decimal-int-string, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d%d%s AS x FROM $wpdb->posts", 1, 2, 'a' ) ) );
 }
 
 /**

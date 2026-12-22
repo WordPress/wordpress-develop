@@ -302,17 +302,29 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 			 * Each placeholder is a value, or for `%i` an identifier, which is not known. But a string placeholder that
 			 * is numbered or formatted, like `%1$s` or `%5s`, or that follows a `%`, like the `%s` in `%%%s`, is left
 			 * unquoted for backward compatibility, so it is text which may be any number of values.
+			 *
+			 * So is one right after another placeholder, like the `%s` of `%d%s`, other than a number. `prepare()`
+			 * finds each placeholder with the character before it, which the one before has already taken, so it
+			 * leaves the second in the query for `vsprintf()` to fill in as is. The one after that is found again.
 			 */
-			$query = $this->evaluate( $expr->args[0]->value, $position, $depth );
+			$query    = $this->evaluate( $expr->args[0]->value, $position, $depth );
+			$last_end = -1;
 			return (string) preg_replace_callback(
 				'/%(?:%|((?:\d+\$)?[-+0 ]*(?:\'.)?\d*(?:\.\d+)?)([dfFsi]))/',
-				static function ( array $matches ) use ( $query ): string {
+				static function ( array $matches ) use ( $query, &$last_end ): string {
 					// The format and the type, which a `%%` has neither of.
 					if ( ! isset( $matches[1], $matches[2] ) ) {
 						return '%';
 					}
-					$is_string = ! in_array( $matches[2][0], array( 'd', 'f', 'F', 'i' ), true );
-					if ( $is_string && ( '' !== $matches[1][0] || ( $matches[0][1] > 0 && '%' === $query[ $matches[0][1] - 1 ] ) ) ) {
+					$start     = $matches[0][1];
+					$is_number = in_array( $matches[2][0], array( 'd', 'f', 'F' ), true );
+					if ( $start === $last_end ) {
+						return $is_number ? self::VALUE : self::UNKNOWN;
+					}
+					$last_end = $start + strlen( $matches[0][0] );
+
+					$is_string = ! $is_number && 'i' !== $matches[2][0];
+					if ( $is_string && ( '' !== $matches[1][0] || ( $start > 0 && '%' === $query[ $start - 1 ] ) ) ) {
 						return self::UNKNOWN;
 					}
 					return self::VALUE;
