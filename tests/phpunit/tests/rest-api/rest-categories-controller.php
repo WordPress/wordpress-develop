@@ -286,6 +286,57 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 		$this->assertSame( $expected_ids, $seen_ids, 'Walking both pages should return the terms of the post.' );
 	}
 
+	/**
+	 * @ticket 66903
+	 */
+	public function test_get_items_hide_empty_queues_term_meta_of_requested_page_only() {
+		$post_id      = self::factory()->post->create();
+		$category_ids = array(
+			self::factory()->category->create( array( 'name' => 'Used A' ) ),
+			self::factory()->category->create( array( 'name' => 'Used B' ) ),
+			self::factory()->category->create( array( 'name' => 'Used C' ) ),
+		);
+
+		wp_set_object_terms( $post_id, $category_ids, 'category' );
+
+		$queued = array();
+		add_action(
+			'metadata_lazyloader_queued_objects',
+			static function ( $object_ids, $object_type ) use ( &$queued ) {
+				if ( 'term' === $object_type ) {
+					$queued = array_merge( $queued, $object_ids );
+				}
+			},
+			10,
+			2
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'hide_empty', true );
+		$request->set_param( 'per_page', 1 );
+		$request->set_param( 'page', 2 );
+
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( array( $category_ids[1] ), wp_list_pluck( $response->get_data(), 'id' ), 'The second page should list the second category.' );
+		$this->assertSame( array( $category_ids[1] ), $queued, 'Only the term meta of the requested page should be queued.' );
+
+		$queued = array();
+		rest_get_server()->dispatch( $request );
+		$this->assertSame( array( $category_ids[1] ), $queued, 'Only the term meta of the requested page should be queued when the term query is cached.' );
+
+		add_filter(
+			'rest_category_query',
+			static function ( $prepared_args ) {
+				$prepared_args['update_term_meta_cache'] = false;
+				return $prepared_args;
+			}
+		);
+
+		$queued = array();
+		rest_get_server()->dispatch( $request );
+		$this->assertSame( array(), $queued, 'No term meta should be queued when a filter turns it off.' );
+	}
+
 	public function test_get_items_parent_zero_arg() {
 		$parent1 = self::factory()->category->create( array( 'name' => 'Homer' ) );
 		$parent2 = self::factory()->category->create( array( 'name' => 'Marge' ) );

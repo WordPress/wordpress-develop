@@ -360,14 +360,26 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 				array_merge(
 					$prepared_args,
 					array(
-						'number' => 0,
-						'offset' => 0,
+						'number'                 => 0,
+						'offset'                 => 0,
+						'update_term_meta_cache' => false,
 					)
 				)
 			);
 			$query_result = is_array( $query_result ) ? array_values( $query_result ) : array();
 			$total_terms  = count( $query_result );
 			$query_result = array_slice( $query_result, (int) $prepared_args['offset'], (int) $prepared_args['number'] );
+
+			// Queue the term meta of the requested page only, not of every term read above.
+			if ( $prepared_args['update_term_meta_cache'] ?? true ) {
+				$page_terms = array_filter(
+					$query_result,
+					static function ( $term ) {
+						return $term instanceof WP_Term;
+					}
+				);
+				wp_lazyload_term_meta( wp_list_pluck( $page_terms, 'term_id' ) );
+			}
 		} else {
 			$query_result = get_terms( $prepared_args );
 		}
