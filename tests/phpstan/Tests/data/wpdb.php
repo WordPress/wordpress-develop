@@ -105,6 +105,13 @@ function wp_tests_wpdb_schema( wpdb $wpdb, string $unknown ): void {
 	assertType( 'array{ID: string|null, post_title: string|null}|null', $wpdb->get_row( "SELECT wordpress.{$wpdb->posts}.ID, `wordpress`.`{$wpdb->posts}`.`post_title` FROM wordpress.$wpdb->posts", ARRAY_A ) );
 	assertType( 'array{ID: string|null}|null', $wpdb->get_row( 'SELECT mydb.wp_posts.ID FROM mydb.wp_posts', ARRAY_A ) );
 
+	// MySQL 8 names a column of `information_schema` in uppercase, however it is referred to, unless it has an alias.
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT table_name, COUNT(*) AS c FROM information_schema.tables WHERE table_schema = 'wp'", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT t.table_name FROM information_schema.tables AS t WHERE table_schema = 'wp'", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT information_schema.tables.table_name FROM information_schema.tables WHERE table_schema = 'wp'", ARRAY_A ) );
+	assertType( 'array{string|null}|null', $wpdb->get_row( "SELECT table_name FROM information_schema.tables WHERE table_schema = 'wp'", ARRAY_N ) );
+	assertType( 'array{name: string|null, ID: decimal-int-string}|null', $wpdb->get_row( "SELECT t.table_name AS name, p.ID FROM $wpdb->posts p JOIN information_schema.tables t ON t.table_name = p.post_name", ARRAY_A ) );
+
 	// Unknown text in the `FROM` clause may join more tables, whose columns `*` would include.
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT * FROM $wpdb->terms $unknown WHERE 1=1", ARRAY_A ) );
 	assertType( 'array{term_id: decimal-int-string, name: string, slug: string, term_group: decimal-int-string}|null', $wpdb->get_row( "SELECT t.* FROM $wpdb->terms t $unknown WHERE 1=1", ARRAY_A ) );
