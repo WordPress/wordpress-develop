@@ -13,13 +13,13 @@
 ( ( wp, settings ) => {
 	'use strict';
 
-	const TYPE_SPEED  = 100,  // Milliseconds per character.
-		LINE_PAUSE  = 2000, // Between lines.
-		START_DELAY = 3000, // Before the first line.
-		FADE_TIME   = 3000, // Cursor fade-in, once the lights go out.
-		ACT_PAUSE   = 4000, // Between the two acts, and before the exit.
-		RAIN_SIZE   = 16,   // Glyph size of the falling rain, in pixels.
-		RAIN_SPEED  = 60;   // Milliseconds between rain rows.
+	const TYPE_SPEED  = 100;  // Milliseconds per character.
+	const LINE_PAUSE  = 2000; // Between lines.
+	const START_DELAY = 3000; // Before the first line.
+	const FADE_TIME   = 3000; // Cursor fade-in, once the lights go out.
+	const ACT_PAUSE   = 4000; // Between the two acts, and before the exit.
+	const RAIN_SIZE   = 16;   // Glyph size of the falling rain, in pixels.
+	const RAIN_SPEED  = 60;   // Milliseconds between rain rows.
 
 	// Katakana and digits.
 	const GLYPHS = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789';
