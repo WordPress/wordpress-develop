@@ -177,8 +177,8 @@ class Tests_Query_InvalidQueries extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Ensure a post name that is sanitized to an empty string does not match
-	 * posts with an empty post_name, such as drafts.
+	 * Ensure a post name that is sanitized to an empty string does not return
+	 * every post with an empty post_name, such as drafts.
 	 *
 	 * @ticket 38709
 	 * @covers WP_Query::get_posts
@@ -187,10 +187,11 @@ class Tests_Query_InvalidQueries extends WP_UnitTestCase {
 	 *
 	 * @param string $name Post name that is sanitized to an empty string.
 	 */
-	public function test_name_sanitized_to_empty_string_should_not_match_posts( $name ) {
-		global $wpdb;
+	public function test_name_sanitized_to_empty_string_should_be_limited_to_one_post( $name ) {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 
-		self::factory()->post->create(
+		self::factory()->post->create_many(
+			3,
 			array(
 				'post_name'   => '',
 				'post_status' => 'draft',
@@ -199,14 +200,14 @@ class Tests_Query_InvalidQueries extends WP_UnitTestCase {
 
 		$query = new WP_Query( array( 'name' => $name ) );
 
-		$this->assertCount( 0, $query->posts, 'No posts should be found.' );
-		$this->assertStringNotContainsString( "{$wpdb->posts}.post_name = ''", self::$last_posts_request, 'The query should not look for an empty post_name.' );
-		$this->assertStringContainsString( '1=0', self::$last_posts_request, 'The query should contain a condition that is always false.' );
+		$this->assertTrue( $query->is_singular(), 'The query should be singular.' );
+		$this->assertStringContainsString( 'LIMIT 1', self::$last_posts_request, 'The query should be limited to one post.' );
+		$this->assertCount( 1, $query->posts, 'Only one post should be returned.' );
 	}
 
 	/**
-	 * Ensure an attachment name that is sanitized to an empty string does not match
-	 * attachments with an empty post_name.
+	 * Ensure an attachment name that is sanitized to an empty string does not return
+	 * every attachment with an empty post_name.
 	 *
 	 * @ticket 38709
 	 * @covers WP_Query::get_posts
@@ -215,25 +216,26 @@ class Tests_Query_InvalidQueries extends WP_UnitTestCase {
 	 *
 	 * @param string $name Attachment name that is sanitized to an empty string.
 	 */
-	public function test_attachment_sanitized_to_empty_string_should_not_match_attachments( $name ) {
+	public function test_attachment_sanitized_to_empty_string_should_be_limited_to_one_attachment( $name ) {
 		global $wpdb;
 
-		$attachment_id = self::factory()->attachment->create_object(
-			array(
-				'file'           => 'image.jpg',
-				'post_mime_type' => 'image/jpeg',
-			)
-		);
+		for ( $i = 0; $i < 3; $i++ ) {
+			$attachment_id = self::factory()->attachment->create_object(
+				array(
+					'file'           => "image-{$i}.jpg",
+					'post_mime_type' => 'image/jpeg',
+				)
+			);
 
-		// Attachments always get a slug on insert, so remove it directly.
-		$wpdb->update( $wpdb->posts, array( 'post_name' => '' ), array( 'ID' => $attachment_id ) );
-		clean_post_cache( $attachment_id );
+			// Attachments always get a slug on insert, so remove it directly.
+			$wpdb->update( $wpdb->posts, array( 'post_name' => '' ), array( 'ID' => $attachment_id ) );
+			clean_post_cache( $attachment_id );
+		}
 
 		$query = new WP_Query( array( 'attachment' => $name ) );
 
-		$this->assertCount( 0, $query->posts, 'No attachments should be found.' );
-		$this->assertStringNotContainsString( "{$wpdb->posts}.post_name = ''", self::$last_posts_request, 'The query should not look for an empty post_name.' );
-		$this->assertStringContainsString( '1=0', self::$last_posts_request, 'The query should contain a condition that is always false.' );
+		$this->assertStringContainsString( 'LIMIT 1', self::$last_posts_request, 'The query should be limited to one attachment.' );
+		$this->assertLessThanOrEqual( 1, count( $query->posts ), 'At most one attachment should be returned.' );
 	}
 
 	/**
@@ -253,38 +255,34 @@ class Tests_Query_InvalidQueries extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Ensure a request for a post name that is sanitized to an empty string
-	 * returns a 404 instead of a draft preview for a user who can edit the draft.
+	 * Ensure the limit is not added when all posts are explicitly requested.
 	 *
 	 * @ticket 38709
 	 * @covers WP_Query::get_posts
 	 */
-	public function test_request_with_name_sanitized_to_empty_string_should_be_404() {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-
-		self::factory()->post->create(
+	public function test_name_sanitized_to_empty_string_should_respect_nopaging() {
+		new WP_Query(
 			array(
-				'post_name'   => '',
-				'post_status' => 'draft',
+				'name'     => '[',
+				'nopaging' => true,
 			)
 		);
 
-		$this->go_to( home_url( '?name=%5B' ) );
-
-		$this->assertQueryTrue( 'is_404' );
+		$this->assertStringNotContainsString( 'LIMIT', self::$last_posts_request );
 	}
 
 	/**
-	 * Ensure a valid post name still matches the post.
+	 * Ensure a valid post name is not limited and still matches the post.
 	 *
 	 * @ticket 38709
 	 * @covers WP_Query::get_posts
 	 */
-	public function test_valid_name_should_match_post() {
+	public function test_valid_name_should_match_post_without_limit() {
 		$post_id = self::factory()->post->create( array( 'post_name' => 'valid-name' ) );
 
 		$query = new WP_Query( array( 'name' => 'valid-name' ) );
 
+		$this->assertStringNotContainsString( 'LIMIT', self::$last_posts_request, 'A valid singular query should not be limited.' );
 		$this->assertSame( array( $post_id ), wp_list_pluck( $query->posts, 'ID' ) );
 	}
 

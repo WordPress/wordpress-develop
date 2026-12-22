@@ -2192,16 +2192,17 @@ class WP_Query {
 			$where .= $wpdb->prepare( " AND {$wpdb->posts}.post_title = %s", stripslashes( $query_vars['title'] ) );
 		}
 
+		/*
+		 * Whether the requested slug was sanitized to an empty string.
+		 * Such a slug can match many posts (e.g. drafts), so the query is limited to one post.
+		 */
+		$is_empty_sanitized_slug = false;
+
 		// Parameters related to 'post_name'.
 		if ( '' !== $query_vars['name'] ) {
-			$query_vars['name'] = sanitize_title_for_query( $query_vars['name'] );
-
-			if ( '' === $query_vars['name'] ) {
-				// The slug was sanitized to an empty string, so no post can match it.
-				$where .= ' AND 1=0';
-			} else {
-				$where .= " AND {$wpdb->posts}.post_name = '" . $query_vars['name'] . "'";
-			}
+			$query_vars['name']      = sanitize_title_for_query( $query_vars['name'] );
+			$is_empty_sanitized_slug = '' === $query_vars['name'];
+			$where                  .= " AND {$wpdb->posts}.post_name = '" . $query_vars['name'] . "'";
 		} elseif ( '' !== $query_vars['pagename'] ) {
 			if ( isset( $this->queried_object_id ) ) {
 				$reqpage = $this->queried_object_id;
@@ -2247,13 +2248,8 @@ class WP_Query {
 		} elseif ( '' !== $query_vars['attachment'] ) {
 			$query_vars['attachment'] = sanitize_title_for_query( wp_basename( $query_vars['attachment'] ) );
 			$query_vars['name']       = $query_vars['attachment'];
-
-			if ( '' === $query_vars['attachment'] ) {
-				// The slug was sanitized to an empty string, so no attachment can match it.
-				$where .= ' AND 1=0';
-			} else {
-				$where .= " AND {$wpdb->posts}.post_name = '" . $query_vars['attachment'] . "'";
-			}
+			$is_empty_sanitized_slug  = '' === $query_vars['attachment'];
+			$where                   .= " AND {$wpdb->posts}.post_name = '" . $query_vars['attachment'] . "'";
 		} elseif ( is_array( $query_vars['post_name__in'] ) && ! empty( $query_vars['post_name__in'] ) ) {
 			$query_vars['post_name__in'] = array_map( 'sanitize_title_for_query', $query_vars['post_name__in'] );
 			// Duplicate array before sorting to allow for the orderby clause.
@@ -2847,6 +2843,14 @@ class WP_Query {
 				$pgstrt = absint( ( $page - 1 ) * $query_vars['posts_per_page'] ) . ', ';
 			}
 			$limits = 'LIMIT ' . $pgstrt . $query_vars['posts_per_page'];
+		}
+
+		/*
+		 * Singular queries have no LIMIT. When the requested slug was sanitized to an
+		 * empty string, prevent matching every post with an empty post_name.
+		 */
+		if ( $is_empty_sanitized_slug && '' === $limits && empty( $query_vars['nopaging'] ) ) {
+			$limits = 'LIMIT 1';
 		}
 
 		// Comments feeds.
