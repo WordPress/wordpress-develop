@@ -42,7 +42,7 @@
 		let last      = 0;
 
 		canvas.className = 'rain';
-		canvas.setAttribute( 'aria-hidden', 'true' );
+		canvas.ariaHidden = 'true';
 
 		/**
 		 * Sizes the canvas to its parent and adds or drops columns to fit.
@@ -150,20 +150,20 @@
 
 		const overlay = document.createElement( 'div' );
 		overlay.className = 'wp-teletype';
-		overlay.setAttribute( 'role', 'dialog' );
-		overlay.setAttribute( 'aria-modal', 'true' );
-		overlay.setAttribute( 'aria-label', i18n.label );
-		overlay.setAttribute( 'tabindex', '-1' );
+		overlay.role = 'dialog';
+		overlay.ariaModal = 'true';
+		overlay.ariaLabel = i18n.label;
+		overlay.tabIndex = -1;
 		overlay.style.setProperty( '--wp-teletype-transition-duration', `${ FADE_TIME / 1000 }s` );
 
 		// Hidden from screen readers, which get whole lines from the live region.
 		const line = document.createElement( 'p' );
-		line.setAttribute( 'aria-hidden', 'true' );
+		line.ariaHidden = 'true';
 
 		const narration = document.createElement( 'div' );
 		narration.className = 'narration';
-		narration.setAttribute( 'aria-live', 'polite' );
-		narration.setAttribute( 'aria-atomic', 'true' );
+		narration.ariaLive = 'polite';
+		narration.ariaAtomic = 'true';
 
 		const exit = document.createElement( 'button' );
 		exit.type = 'button';
