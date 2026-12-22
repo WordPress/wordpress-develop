@@ -64,7 +64,7 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/edit.php
 		-
-			message: '#^Parameter \#1 \$attachment of function wp_get_attachment_id3_keys expects WP_Post, stdClass given\.$#'
+			message: '#^Parameter \#1 \$attachment of function wp_get_attachment_id3_keys expects WP_Post, object\{ancestors\: list\<int\>, page_template\: string, post_category\: list\<int\>, tags_input\: list\<string\>, ID\: int, post_author\: string, post_date\: string, post_date_gmt\: string, post_content\: mixed, post_title\: mixed, post_excerpt\: mixed, post_status\: mixed, comment_status\: string, ping_status\: string, post_password\: string, post_name\: string, to_ping\: string, pinged\: string, post_modified\: string, post_modified_gmt\: string, post_content_filtered\: string, post_parent\: mixed, guid\: string, menu_order\: int, post_type\: string, post_mime_type\: string, comment_count\: string, filter\: string\|null\}&stdClass given\.$#'
 			identifier: argument.type
 			count: 1
 			path: ../../../src/wp-admin/includes/ajax-actions.php
@@ -644,16 +644,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/author-template.php
 		-
-			message: '#^Parameter \#1 \$block of function filter_block_kses expects WP_Block_Parser_Block, array\<string, array\|string\|null\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/blocks.php
-		-
-			message: '#^Parameter \#4 \$block_context of function filter_block_kses_value expects array\|null, WP_Block_Parser_Block given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/blocks.php
-		-
 			message: '#^Parameter \#2 \$callback of function preg_replace_callback expects callable\(array\<string\>\)\: string, ''lowercase_octets'' given\.$#'
 			identifier: argument.type
 			count: 1
@@ -739,7 +729,7 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/class-wp-theme.php
 		-
-			message: '#^Parameter \#1 \$str of function strtoupper expects string, bool given\.$#'
+			message: '#^Parameter \#1 \$str of function strtoupper expects string, true given\.$#'
 			identifier: argument.type
 			count: 1
 			path: ../../../src/wp-includes/class-wp-token-map.php
@@ -919,6 +909,11 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/load.php
 		-
+			message: '#^Parameter \#2 \$array of function implode expects array\<string\>, array\<array\<Block_Attribute_Value\>\|bool\|float\|int\|string\|null\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/media.php
+		-
 			message: '#^Parameter \#5 \$text of function wp_get_attachment_link expects string\|false, bool given\.$#'
 			identifier: argument.type
 			count: 1
@@ -953,11 +948,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: ../../../src/wp-includes/nav-menu.php
-		-
-			message: '#^Parameter \#2 \$value of function setcookie expects string, int\<1, max\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/option.php
 		-
 			message: '#^Parameter \#1 \$engine of class Text_Diff constructor expects string, list\<string\> given\.$#'
 			identifier: argument.type
@@ -1248,11 +1238,6 @@ parameters:
 			identifier: argument.type
 			count: 2
 			path: ../../../src/wp-includes/user.php
-		-
-			message: '#^Parameter \#1 \$args of function register_sidebar expects array\{name\?\: string, id\?\: string, description\?\: string, class\?\: string, before_widget\?\: string, after_widget\?\: string, before_title\?\: string, after_title\?\: string, \.\.\., \.\.\.\}\|string, non\-empty\-array\<int\|string, array\<mixed\>\|string\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/widgets.php
 		-
 			message: '#^Parameter \#3 \$control_callback of function wp_register_widget_control expects callable\(\)\: mixed, '''' given\.$#'
 			identifier: argument.type
