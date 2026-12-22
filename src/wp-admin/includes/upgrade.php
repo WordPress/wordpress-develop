@@ -655,6 +655,7 @@ if ( ! function_exists( 'wp_upgrade' ) ) :
 	 * Upgrades the database if needed during a site update.
 	 *
 	 * @since 2.1.0
+	 * @since 7.3.0 Added the `wp_upgrade_should_flush_cache` filter to control cache flushing.
 	 *
 	 * @global int $wp_current_db_version The old (current) database version.
 	 * @global int $wp_db_version         The new database version.
@@ -674,14 +675,37 @@ if ( ! function_exists( 'wp_upgrade' ) ) :
 		}
 
 		wp_check_mysql_version();
-		wp_cache_flush();
+
+		/**
+		 * Filters whether `wp_upgrade()` should flush the entire object cache.
+		 *
+		 * On large multisite networks using a persistent object cache, flushing the
+		 * full cache twice per site during a database upgrade can cause severe cache
+		 * churn across unrelated sites. Returning `false` skips the flush so networks
+		 * can perform targeted flushing or flush once after upgrading completes.
+		 *
+		 * @since 7.3.0
+		 *
+		 * @param bool   $should_flush          Whether to flush the object cache. Default true.
+		 * @param string $context               When the flush occurs: `'before'` or `'after'` the upgrade.
+		 * @param int    $wp_db_version         The new database version.
+		 * @param int    $wp_current_db_version The old (current) database version.
+		 */
+		if ( apply_filters( 'wp_upgrade_should_flush_cache', true, 'before', $wp_db_version, $wp_current_db_version ) ) {
+			wp_cache_flush();
+		}
+
 		pre_schema_upgrade();
 		make_db_current_silent();
 		upgrade_all();
 		if ( is_multisite() && is_main_site() ) {
 			upgrade_network();
 		}
-		wp_cache_flush();
+
+		/** This filter is documented in wp-admin/includes/upgrade.php */
+		if ( apply_filters( 'wp_upgrade_should_flush_cache', true, 'after', $wp_db_version, $wp_current_db_version ) ) {
+			wp_cache_flush();
+		}
 
 		if ( is_multisite() ) {
 			update_site_meta( get_current_blog_id(), 'db_version', $wp_db_version );
