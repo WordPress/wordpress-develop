@@ -3223,6 +3223,10 @@ HTML;
 				"<textarea>one&#xD;\r\ntwo</textarea>",
 				"<textarea>one&#xD;\ntwo</textarea>",
 			),
+			'NUL byte before CRLF'          => array(
+				"<textarea>one\x00\r\ntwo</textarea>",
+				"<textarea>one\u{FFFD}\ntwo</textarea>",
+			),
 		);
 	}
 
