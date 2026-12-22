@@ -207,7 +207,7 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 		$this->assertFileExists( $results['item'] );
 		$this->test_files[] = $results['item'];
 		$this->assertStringStartsWith( 'custom-name-', basename( $results['item'] ) );
-		$this->assertStringEndsWith( '.tmp', $results['item'] );
+		$this->assertStringEndsWith( '.zip', $results['item'] );
 	}
 
 	/**
@@ -305,7 +305,7 @@ class Admin_DownloadUrlMultiple_Test extends WP_UnitTestCase {
 		$this->test_files[] = $results['item'];
 		$this->assertNotSame( $existing_path, $results['item'] );
 		$this->assertStringStartsWith( $shared_stem . '-', basename( $results['item'] ) );
-		$this->assertStringEndsWith( '.tmp', $results['item'] );
+		$this->assertStringEndsWith( '.zip', $results['item'] );
 		$this->assertSame( 'Pre-existing content', file_get_contents( $existing_path ) );
 		$this->assertSame( 'Downloaded content', file_get_contents( $results['item'] ) );
 	}
