@@ -145,6 +145,25 @@ class Tests_Option_WpSettingsApiInit extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Saving a missing core setting through its form stores a value equal to its registered
+	 * default, so the front end, which does not apply that default, reads the same value.
+	 *
+	 * @ticket 67122
+	 *
+	 * @covers ::update_option
+	 */
+	public function test_saving_a_missing_core_setting_equal_to_its_default_stores_it() {
+		global $wpdb;
+
+		delete_option( 'start_of_week' );
+		wp_settings_api_init();
+
+		$this->assertSame( 1, get_option( 'start_of_week' ), 'The registered default should apply.' );
+		$this->assertTrue( update_option( 'start_of_week', '1' ), 'Saving the value should add the option.' );
+		$this->assertSame( '1', $wpdb->get_var( "SELECT option_value FROM $wpdb->options WHERE option_name = 'start_of_week'" ), 'The value should be stored.' );
+	}
+
+	/**
 	 * Settings registered on the action can be exposed to abilities without a notice.
 	 *
 	 * @ticket 67122

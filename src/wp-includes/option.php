@@ -921,7 +921,17 @@ function update_option( $option, $value, $autoload = null ) {
 	 * See https://core.trac.wordpress.org/ticket/38903
 	 */
 	if ( $value === $old_value || maybe_serialize( $value ) === maybe_serialize( $old_value ) ) {
-		return false;
+		/*
+		 * When the option does not exist, the old value can be a default, such as the default
+		 * of a registered setting. Store the new value anyway, so requests that do not apply
+		 * that default read the same value.
+		 */
+		$notoptions = wp_cache_get( 'notoptions', 'options' );
+		if ( false === $old_value || ! is_array( $notoptions ) || ! isset( $notoptions[ $option ] ) ) {
+			return false;
+		}
+
+		return add_option( $option, $value, '', $autoload );
 	}
 
 	/** This filter is documented in wp-includes/option.php */

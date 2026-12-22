@@ -21,6 +21,54 @@ class Tests_Option_UpdateOption extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A value equal to the default of a missing option is stored, so code that does not apply
+	 * that default reads the same value.
+	 *
+	 * @ticket 67122
+	 *
+	 * @covers ::update_option
+	 */
+	public function test_should_add_value_equal_to_default_when_option_does_not_yet_exist_in_database() {
+		add_filter( 'default_option_doesnotexist', array( $this, '__return_foo' ) );
+		$added = update_option( 'doesnotexist', 'foo' );
+		remove_filter( 'default_option_doesnotexist', array( $this, '__return_foo' ) );
+
+		$this->assertTrue( $added, 'The option should be added.' );
+		$this->assertSame( 'foo', get_option( 'doesnotexist' ), 'The stored value should be read without the default.' );
+	}
+
+	/**
+	 * A value equal to the default of an existing option is not written again.
+	 *
+	 * @ticket 67122
+	 *
+	 * @covers ::update_option
+	 */
+	public function test_should_not_update_existing_option_with_value_equal_to_default() {
+		add_option( 'doesnotexist', 'foo' );
+		add_filter( 'default_option_doesnotexist', array( $this, '__return_foo' ) );
+
+		$num_queries = get_num_queries();
+		$updated     = update_option( 'doesnotexist', 'foo' );
+		remove_filter( 'default_option_doesnotexist', array( $this, '__return_foo' ) );
+
+		$this->assertFalse( $updated, 'The option should not be updated.' );
+		$this->assertSame( $num_queries, get_num_queries(), 'No database query should run.' );
+	}
+
+	/**
+	 * A false value for a missing option without a default is still not stored.
+	 *
+	 * @ticket 67122
+	 *
+	 * @covers ::update_option
+	 */
+	public function test_should_not_add_false_when_option_does_not_yet_exist_in_database() {
+		$this->assertFalse( update_option( 'doesnotexist', false ), 'The option should not be added.' );
+		$this->assertFalse( get_option( 'doesnotexist' ), 'The option should still not exist.' );
+	}
+
+	/**
 	 * @ticket 26394
 	 *
 	 * @covers ::update_option
@@ -220,7 +268,7 @@ class Tests_Option_UpdateOption extends WP_UnitTestCase {
 	}
 
 	/**
-	 * `add_filter()` callback for test_should_respect_default_option_filter_when_option_does_not_yet_exist_in_database().
+	 * `add_filter()` callback for the tests of an option with a default.
 	 */
 	public function __return_foo() {
 		return 'foo';
