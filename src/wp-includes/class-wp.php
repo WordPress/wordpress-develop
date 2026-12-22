@@ -722,6 +722,7 @@ class WP {
 	 * - {@see wp_random_content_posts_orderby()} on the {@see 'posts_orderby'} filter.
 	 * - {@see wp_random_content_post_limits()} on the {@see 'post_limits'} filter.
 	 * - {@see wp_random_content_posts_fields()} on the {@see 'posts_fields'} filter.
+	 * - {@see wp_random_content_posts_clauses()} on the {@see 'posts_clauses'} filter.
 	 * - {@see wp_random_content_posts_pre_query()} on the {@see 'posts_pre_query'} filter.
 	 *
 	 * If a post is selected, the redirect is sent by {@see wp_random_content_redirect()}
@@ -784,6 +785,7 @@ class WP {
 		add_filter( 'posts_orderby', 'wp_random_content_posts_orderby', 20, 2 );
 		add_filter( 'post_limits', 'wp_random_content_post_limits', 20, 2 );
 		add_filter( 'posts_fields', 'wp_random_content_posts_fields', 20, 2 );
+		add_filter( 'posts_clauses', 'wp_random_content_posts_clauses', 20, 2 );
 		add_filter( 'posts_pre_query', 'wp_random_content_posts_pre_query', 20, 2 );
 
 		$this->query_posts();
@@ -793,6 +795,7 @@ class WP {
 		remove_filter( 'posts_orderby', 'wp_random_content_posts_orderby', 20 );
 		remove_filter( 'post_limits', 'wp_random_content_post_limits', 20 );
 		remove_filter( 'posts_fields', 'wp_random_content_posts_fields', 20 );
+		remove_filter( 'posts_clauses', 'wp_random_content_posts_clauses', 20 );
 		remove_filter( 'posts_pre_query', 'wp_random_content_posts_pre_query', 20 );
 
 		if ( ! wp_is_random_content_query( $wp_the_query ) ) {

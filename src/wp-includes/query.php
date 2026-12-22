@@ -1396,9 +1396,9 @@ function wp_get_random_content_post_types( WP_Query $query ): array {
  *     );
  *
  * Only randomable post types and published posts without a password are eligible.
- * The number and order of posts are enforced by {@see wp_random_content_post_limits()} and
- * {@see wp_random_content_posts_orderby()}, so callbacks modifying them on archives do not
- * affect the selection.
+ * The number and order of posts are enforced by {@see wp_random_content_post_limits()},
+ * {@see wp_random_content_posts_orderby()} and {@see wp_random_content_posts_clauses()}, so
+ * callbacks modifying them on archives do not affect the selection.
  *
  * The random post IDs the post is selected from are stored in the `random_sample_ids`
  * query variable, see {@see wp_get_random_content_sample_ids()}.
@@ -1568,6 +1568,34 @@ function wp_random_content_post_limits( $limits, WP_Query $query ): string {
 }
 
 /**
+ * Removes the order and limit added to the clauses of the random content query.
+ *
+ * The {@see 'posts_clauses'} filter runs after the {@see 'posts_orderby'} and
+ * {@see 'post_limits'} filters, so its callbacks can add an order or limit again. Either
+ * would make the query selecting a pool of posts invalid, as it adds its own, see
+ * {@see wp_random_content_posts_pre_query()}.
+ *
+ * Added to the {@see 'posts_clauses'} filter by {@see WP::handle_random()} while the random
+ * content query runs.
+ *
+ * @since 7.2.1
+ *
+ * @param string[] $clauses The clauses of the query.
+ * @param WP_Query $query   The WP_Query instance.
+ * @return string[] The clauses of the query.
+ */
+function wp_random_content_posts_clauses( $clauses, WP_Query $query ): array {
+	$clauses = (array) $clauses;
+
+	if ( wp_is_random_content_query( $query ) ) {
+		$clauses['orderby'] = '';
+		$clauses['limits']  = '';
+	}
+
+	return $clauses;
+}
+
+/**
  * Limits the random content query to selecting post IDs.
  *
  * Added to the {@see 'posts_fields'} filter by {@see WP::handle_random()} while the random
@@ -1611,9 +1639,7 @@ function wp_random_content_posts_fields( $fields, WP_Query $query ): string {
  *
  * The pool is selected without excluding password protected posts, which are skipped
  * when the post is selected from it, so the database can read the eligible posts from
- * an index rather than reading each post in full. It is selected from the request as
- * a derived table, so callbacks adding an ORDER BY or LIMIT clause to the request do
- * not invalidate it, and it is not stored if the query fails.
+ * an index rather than reading each post in full. It is not stored if the query fails.
  *
  * Only one request selects the pool at a time. Once the pool is 10 minutes old, the
  * first request to need it selects the next pool and, until it has, other requests
@@ -1779,13 +1805,8 @@ function wp_random_content_posts_pre_query( $posts, WP_Query $query ) {
 		$request = str_replace( $password_clause, '', $request );
 	}
 
-	/*
-	 * The request is selected from as a derived table, as callbacks on the
-	 * 'posts_clauses' and 'posts_request' filters may have added an ORDER BY or
-	 * LIMIT clause to it, which cannot be followed by another.
-	 */
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The request is prepared by WP_Query::get_posts().
-	$pool       = array_map( 'intval', $wpdb->get_col( "SELECT random_pool.ID FROM ( {$request} ) AS random_pool ORDER BY RAND() LIMIT 1000" ) );
+	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- The request is prepared by WP_Query::get_posts().
+	$pool       = array_map( 'intval', $wpdb->get_col( $request . ' ORDER BY RAND() LIMIT 1000' ) );
 	$last_error = $wpdb->last_error;
 	$post       = $select_post( $pool );
 
@@ -1793,6 +1814,10 @@ function wp_random_content_posts_pre_query( $posts, WP_Query $query ) {
 	if ( '' !== $last_error ) {
 		if ( $has_lock ) {
 			wp_cache_delete( $lock_key, 'random-content' );
+		}
+
+		if ( null === $post && null !== $stale_pool ) {
+			$post = $select_post( $stale_pool );
 		}
 
 		return null === $post ? array() : array( $post );

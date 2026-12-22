@@ -15,6 +15,7 @@
  * @covers ::wp_random_content_post_limits
  * @covers ::wp_random_content_posts_where
  * @covers ::wp_random_content_posts_fields
+ * @covers ::wp_random_content_posts_clauses
  * @covers ::wp_random_content_posts_pre_query
  * @covers ::wp_get_random_content_sample_ids
  * @covers ::_wp_random_content_sample_clause
@@ -2818,8 +2819,8 @@ class Tests_Query_RandomContentRedirect extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Ensure a pool of posts is selected when a `posts_clauses` callback adds fields, an
-	 * ORDER BY or a LIMIT to the request.
+	 * Ensure the pool has every eligible post when a `posts_clauses` callback adds fields,
+	 * an ORDER BY or a LIMIT to the request.
 	 *
 	 * @ticket 67125
 	 *
@@ -2829,7 +2830,7 @@ class Tests_Query_RandomContentRedirect extends WP_UnitTestCase {
 	 *
 	 * @param array<string, string> $additions Clauses to add and the SQL to add to each.
 	 */
-	public function test_pool_is_selected_when_posts_clauses_add_orderby_or_limit( array $additions ): void {
+	public function test_pool_has_every_post_when_posts_clauses_add_to_the_request( array $additions ): void {
 		global $wpdb;
 
 		add_filter(
@@ -2855,28 +2856,30 @@ class Tests_Query_RandomContentRedirect extends WP_UnitTestCase {
 		$this->assertCount( 1, $pool_queries, 'A pool of posts should be selected once.' );
 
 		$wpdb->suppress_errors( true );
-		$wpdb->get_col( $pool_queries[0] ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- The query was recorded from the request.
+		$pool = array_map( 'intval', $wpdb->get_col( $pool_queries[0] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- The query was recorded from the request.
 		$wpdb->suppress_errors( false );
 
 		$this->assertSame( '', $wpdb->last_error, "The pool query should be valid SQL:\n" . $pool_queries[0] );
+		$this->assertSameSets( array( self::$arts_post, self::$sport_post ), $pool, 'The pool should have every eligible post.' );
 		$this->assertFalse( is_404(), 'An archive with posts should not be a 404.' );
 		$this->assertRedirectedToOneOf( array( self::$arts_post, self::$sport_post ), 'A post should be selected from the pool.' );
 	}
 
 	/**
-	 * Data provider for {@see self::test_pool_is_selected_when_posts_clauses_add_orderby_or_limit()}.
+	 * Data provider for {@see self::test_pool_has_every_post_when_posts_clauses_add_to_the_request()}.
 	 *
 	 * @return array<string, array{ 0: array<string, string> }>
 	 */
 	public static function data_posts_clauses_callbacks(): array {
 		return array(
 			'orderby'                  => array( array( 'orderby' => '{posts}.post_date DESC, {posts}.ID DESC' ) ),
-			'limit'                    => array( array( 'limits' => 'LIMIT 0, 12' ) ),
+			'limit'                    => array( array( 'limits' => 'LIMIT 0, 1' ) ),
+			'all fields'               => array( array( 'fields' => ', {posts}.*' ) ),
 			'field, orderby and limit' => array(
 				array(
 					'fields'  => ', {posts}.post_date AS random_pool_date',
 					'orderby' => 'random_pool_date DESC',
-					'limits'  => 'LIMIT 0, 12',
+					'limits'  => 'LIMIT 0, 1',
 				),
 			),
 		);
@@ -2918,6 +2921,58 @@ class Tests_Query_RandomContentRedirect extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( array(), array_values( $keys ), 'A failed query should not be cached as an archive without eligible posts, and the lock should be released.' );
+	}
+
+	/**
+	 * Ensure a post is selected from the previous pool when the query selecting the next
+	 * pool fails.
+	 *
+	 * @ticket 67125
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 */
+	public function test_previous_pool_is_used_when_the_query_fails(): void {
+		global $wpdb;
+
+		// WP_UnitTestCase_Base::go_to() flushes the cache, so store the expired pool during the request.
+		add_filter(
+			'posts_pre_query',
+			static function ( $posts, WP_Query $query ) use ( $wpdb ) {
+				if ( wp_is_random_content_query( $query ) ) {
+					$sample_clause = _wp_random_content_sample_clause( $query->get( 'random_sample_ids' ) );
+					$request       = str_replace( $sample_clause, '', $wpdb->remove_placeholder_escape( $query->request ) );
+
+					wp_cache_set(
+						'pool:' . md5( $request ),
+						array(
+							'post_ids' => array( self::$arts_post ),
+							'expires'  => time() - MINUTE_IN_SECONDS,
+						),
+						'random-content'
+					);
+				}
+
+				return $posts;
+			},
+			10,
+			2
+		);
+		add_filter(
+			'query',
+			static function ( string $query ): string {
+				return str_ends_with( $query, 'ORDER BY RAND() LIMIT 1000' ) ? 'INVALID SQL ' . $query : $query;
+			},
+			5
+		);
+
+		$this->set_highest_post_id( 4000000000 );
+
+		$wpdb->suppress_errors( true );
+		$this->go_to_and_record_queries( home_url( '/random/' ) );
+		$wpdb->suppress_errors( false );
+
+		$this->assertCount( 1, $this->get_recorded_pool_queries(), 'The next pool should be queried once.' );
+		$this->assertSame( get_permalink( self::$arts_post ), $this->redirect_location, 'A post should be selected from the previous pool.' );
 	}
 
 	/**
@@ -3744,6 +3799,7 @@ class Tests_Query_RandomContentRedirect extends WP_UnitTestCase {
 		$this->assertFalse( has_filter( 'post_limits', 'wp_random_content_post_limits' ), 'The post_limits callback should be removed after the main query.' );
 		$this->assertFalse( has_filter( 'posts_where', 'wp_random_content_posts_where' ), 'The posts_where callback should be removed after the main query.' );
 		$this->assertFalse( has_filter( 'posts_fields', 'wp_random_content_posts_fields' ), 'The posts_fields callback should be removed after the main query.' );
+		$this->assertFalse( has_filter( 'posts_clauses', 'wp_random_content_posts_clauses' ), 'The posts_clauses callback should be removed after the main query.' );
 		$this->assertFalse( has_filter( 'posts_pre_query', 'wp_random_content_posts_pre_query' ), 'The posts_pre_query callback should be removed after the main query.' );
 	}
 
