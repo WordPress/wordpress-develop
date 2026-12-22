@@ -296,14 +296,18 @@ function wp_tests_wpdb_indirect_writes( wpdb $wpdb, string $unknown, array $valu
 	preg_match( '/x/', $unknown, $query );
 	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
 
-	$query     = "SELECT ID FROM $wpdb->posts";
-	$reference = &$query;
+	/*
+	 * A reference makes the whole function not follow the variable, so these use variables of their own, which leaves
+	 * each other case here to its own detection.
+	 */
+	$aliased   = "SELECT ID FROM $wpdb->posts";
+	$reference = &$aliased;
 	$reference = $unknown;
-	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+	assertType( 'non-empty-string|null', $wpdb->get_var( $aliased ) );
 
-	$query   = "SELECT ID FROM $wpdb->posts";
-	$closure = function () use ( &$query ): void {};
-	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+	$captured = "SELECT ID FROM $wpdb->posts";
+	$closure  = function () use ( &$captured ): void {};
+	assertType( 'non-empty-string|null', $wpdb->get_var( $captured ) );
 
 	$query = "SELECT ID FROM $wpdb->posts";
 	extract( $values );
