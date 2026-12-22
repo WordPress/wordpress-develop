@@ -312,16 +312,25 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 			 */
 			$query    = str_replace( array( "'%s'", '"%s"' ), '%s', $this->evaluate( $expr->args[0]->value, $position, $depth ) );
 			$last_end = -1;
+			$skipped  = false;
 			return (string) preg_replace_callback(
-				'/%(?:%|((?:\d+\$)?[-+0 ]*(?:\'.)?\d*(?:\.\d+)?)([dfFsi]))/',
-				static function ( array $matches ) use ( $query, &$last_end ): string {
+				// The format is the `$allowed_format` of `prepare()`.
+				'/%(?:%|((?:[1-9][0-9]*[$])?[-+0-9]*(?: |0|\'.)?[-+0-9]*(?:\.[0-9]+)?)([dfFsi]))/',
+				static function ( array $matches ) use ( $query, &$last_end, &$skipped ): string {
 					// The format and the type, which a `%%` has neither of.
 					if ( ! isset( $matches[1], $matches[2] ) ) {
 						return '%';
 					}
 					$start     = $matches[0][1];
 					$is_number = in_array( $matches[2][0], array( 'd', 'f', 'F' ), true );
-					if ( $start === $last_end ) {
+
+					/*
+					 * After a placeholder that `prepare()` does not find, it escapes and quotes the arguments of those
+					 * after it by their order among the ones it found, while `vsprintf()` fills them in by position, so
+					 * any but a number may be an argument that is not escaped as it is placed.
+					 */
+					if ( $start === $last_end || $skipped ) {
+						$skipped = $skipped || $start === $last_end;
 						return $is_number ? self::VALUE : self::UNKNOWN;
 					}
 					$last_end = $start + strlen( $matches[0][0] );
