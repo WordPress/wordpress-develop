@@ -10,6 +10,7 @@
 declare( strict_types = 1 );
 
 require_once __DIR__ . '/abilities/class-wp-abilities-content.php';
+require_once __DIR__ . '/abilities/class-wp-abilities-environment.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-media.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-settings.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-terms.php';
@@ -53,8 +54,7 @@ function wp_register_core_ability_categories(): void {
  * @since 6.9.0
  * @since 7.2.0 Added the `core/content-query`, `core/settings-get`, and `core/users-query` abilities.
  * @since 7.3.0 Added the `core/content-create`, `core/content-update`, `core/content-delete`, `core/settings-update`, `core/user-create`, `core/user-update`, `core/user-delete`, `core/terms-query`, `core/media-query`, `core/term-create`, `core/term-update`, and `core/term-delete` abilities.
- *
- * @global wpdb $wpdb WordPress database abstraction object.
+ *              Added the `site_health` field to the `core/get-environment-info` ability.
  */
 function wp_register_core_abilities(): void {
 	$category_site = 'site';
@@ -337,92 +337,8 @@ function wp_register_core_abilities(): void {
 		)
 	);
 
-	$environment_info_properties = array(
-		'environment'    => array(
-			'type'        => 'string',
-			'title'       => __( 'Environment Type' ),
-			'description' => __( 'The site\'s runtime environment classification.' ),
-			'enum'        => array( 'production', 'staging', 'development', 'local' ),
-		),
-		'php_version'    => array(
-			'type'        => 'string',
-			'title'       => __( 'PHP Version' ),
-			'description' => __( 'The PHP runtime version executing WordPress.' ),
-		),
-		'db_server_info' => array(
-			'type'        => 'string',
-			'title'       => __( 'Database Server Info' ),
-			'description' => __( 'The database server vendor and version string reported by the driver.' ),
-		),
-		'wp_version'     => array(
-			'type'        => 'string',
-			'title'       => __( 'WordPress Version' ),
-			'description' => __( 'The WordPress core version running on this site.' ),
-		),
-	);
-	$environment_info_fields     = array_keys( $environment_info_properties );
-
-	wp_register_ability(
-		'core/get-environment-info',
-		array(
-			'label'                 => __( 'Get Environment Info' ),
-			'description'           => __( 'Returns core details about the site\'s runtime context for diagnostics and compatibility (environment, PHP runtime, database server info, WordPress version). By default returns all fields, or optionally a filtered subset.' ),
-			'category'              => $category_site,
-			'input_schema'          => array(
-				'type'                 => 'object',
-				'properties'           => array(
-					'fields' => array(
-						'type'        => 'array',
-						'items'       => array(
-							'type' => 'string',
-							'enum' => $environment_info_fields,
-						),
-						'description' => __( 'Optional: Limit response to specific fields. If omitted, all fields are returned.' ),
-					),
-				),
-				'additionalProperties' => false,
-				'default'              => array(),
-			),
-			'output_schema'         => array(
-				'type'                 => 'object',
-				'properties'           => $environment_info_properties,
-				'additionalProperties' => false,
-			),
-			'execute_callback'      => static function ( $input = array() ) use ( $environment_info_fields ): array {
-				global $wpdb;
-
-				$input = rest_sanitize_object( $input );
-				/** @var array{ fields?: string[]|string } $input */
-				$requested_fields = rest_sanitize_array( $input['fields'] ?? array() );
-				if ( empty( $requested_fields ) ) {
-					$requested_fields = $environment_info_fields;
-				}
-
-				$db_server_info = '';
-				if ( method_exists( $wpdb, 'db_server_info' ) ) {
-					$db_server_info = $wpdb->db_server_info() ?? '';
-				}
-
-				$all = array(
-					'environment'    => wp_get_environment_type(),
-					'php_version'    => phpversion(),
-					'db_server_info' => $db_server_info,
-					'wp_version'     => get_bloginfo( 'version' ),
-				);
-
-				return array_intersect_key( $all, array_flip( $requested_fields ) );
-			},
-			'required_capabilities' => array( 'view_site_health_checks' ),
-			'meta'                  => array(
-				'annotations' => array(
-					'readonly'    => true,
-					'destructive' => false,
-					'idempotent'  => true,
-				),
-				'public'      => true,
-			),
-		)
-	);
+	// Register the environment information ability.
+	( new WP_Abilities_Environment() )->register();
 
 	// Register the settings abilities (`core/settings-get` and `core/settings-update`).
 	( new WP_Abilities_Settings() )->register();

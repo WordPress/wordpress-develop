@@ -103,17 +103,16 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 		$this->assertSame( 1, did_action( 'set_transient_' . WP_Site_Health::STATUS_RESULT_TRANSIENT ) - $writes_before );
 		$stored = json_decode( get_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT ), true );
 		$this->assertSame( $_POST['counts'], array_intersect_key( $stored, $_POST['counts'] ) );
-		$this->assertSame( WP_Site_Health::get_site_status_detail()['counts'], WP_Site_Health::get_site_status_counts() );
-		$detail = WP_Site_Health::get_site_status_detail();
-		$this->assertSame( array( 'a' ), array_keys( $detail['results'] ) );
-		$this->assertSame( 'critical', $detail['results']['a']['status'] );
+		$summary = WP_Site_Health::get_site_status_summary();
+		$this->assertSame( array( 'a' ), array_keys( $summary['results'] ) );
+		$this->assertSame( 'critical', $summary['results']['a']['status'] );
 		$this->assertSame(
 			array(
 				'good'        => 0,
 				'recommended' => 0,
 				'critical'    => 1,
 			),
-			$detail['counts']
+			$summary['counts']
 		);
 	}
 
@@ -134,8 +133,8 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 		$this->assertTrue( $response['success'] );
 
 		// The detailed cache is updated.
-		$results = WP_Site_Health::get_site_status_detail()['results'];
-		$this->assertSame( array( 'a' ), array_keys( $results ) );
+		$summary = WP_Site_Health::get_site_status_summary();
+		$this->assertSame( array( 'a' ), array_keys( $summary['results'] ) );
 
 		// Readers calculate counts from the posted results.
 		$this->assertSame(
@@ -144,7 +143,7 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 				'recommended' => 0,
 				'critical'    => 1,
 			),
-			WP_Site_Health::get_site_status_counts()
+			$summary['counts']
 		);
 	}
 
@@ -154,8 +153,8 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 	 * @ticket 65232
 	 */
 	public function test_posting_counts_only_leaves_detail_intact(): void {
-		WP_Site_Health::update_site_status_detail( array( 'seeded' => array( 'status' => 'good' ) ) );
-		$detail = WP_Site_Health::get_site_status_detail();
+		WP_Site_Health::update_site_status_cache( null, array( 'seeded' => array( 'status' => 'good' ) ) );
+		$before = WP_Site_Health::get_site_status_summary();
 
 		$this->set_user_with_site_health_capability();
 		$_POST['_wpnonce'] = wp_create_nonce( self::ACTION );
@@ -175,10 +174,10 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 				'recommended' => 0,
 				'critical'    => 0,
 			),
-			WP_Site_Health::get_site_status_counts()
+			$before['counts']
 		);
 
-		$this->assertSame( $detail, WP_Site_Health::get_site_status_detail(), 'Verified results and timestamps should be untouched.' );
+		$this->assertSame( $before, WP_Site_Health::get_site_status_summary(), 'Verified results and timestamps should be untouched.' );
 	}
 
 	/**
@@ -215,13 +214,13 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 	 */
 	public function test_invalid_request_preserves_existing_cache( array $request, ?string $error_code ): void {
 		$this->set_user_with_site_health_capability();
-		WP_Site_Health::update_site_status_detail(
-			array( 'existing' => array( 'status' => 'good' ) ),
+		WP_Site_Health::update_site_status_cache(
 			array(
 				'good'        => 1,
 				'recommended' => 0,
 				'critical'    => 0,
-			)
+			),
+			array( 'existing' => array( 'status' => 'good' ) )
 		);
 		$before            = get_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT );
 		$_POST             = wp_slash( $request );
@@ -239,7 +238,17 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 	 */
 	public static function data_invalid_cache_requests(): array {
 		return array(
-			'no fields'                         => array( array(), null ),
+			'no fields'                         => array( array(), 'missing_site_status' ),
+			'unknown status in counts'          => array(
+				array(
+					'counts'  => array(
+						'good'    => 2,
+						'warning' => 1,
+					),
+					'results' => '{"new":{"status":"critical"}}',
+				),
+				'rest_additional_properties_forbidden',
+			),
 			'invalid counts with valid results' => array(
 				array(
 					'counts'  => array( 'good' => -1 ),

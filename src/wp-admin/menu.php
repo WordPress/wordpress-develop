@@ -373,7 +373,7 @@ if ( ! is_multisite() && current_user_can( 'view_site_health_checks' ) ) {
 	if ( ! class_exists( 'WP_Site_Health' ) ) {
 		require_once ABSPATH . 'wp-admin/includes/class-wp-site-health.php';
 	}
-	$issue_counts = WP_Site_Health::get_site_status_counts();
+	$issue_counts = WP_Site_Health::get_site_status_summary()['counts'];
 
 	$site_health_count = sprintf(
 		'<span class="menu-counter site-health-counter count-%s"><span class="count">%s</span></span>',

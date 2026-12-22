@@ -5502,14 +5502,7 @@ function wp_ajax_health_check_site_status_result() {
 		}
 	}
 
-	if ( null !== $results ) {
-		$saved = WP_Site_Health::update_site_status_detail( $results, $counts );
-	} elseif ( null !== $counts ) {
-		$saved = WP_Site_Health::set_site_status_counts( $counts );
-	} else {
-		wp_send_json_error();
-	}
-
+	$saved = WP_Site_Health::update_site_status_cache( $counts, $results );
 	if ( is_wp_error( $saved ) ) {
 		wp_send_json_error( $saved );
 	}

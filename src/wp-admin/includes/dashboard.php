@@ -1980,7 +1980,7 @@ function wp_dashboard_site_health() {
 	if ( ! class_exists( 'WP_Site_Health' ) ) {
 		require_once ABSPATH . 'wp-admin/includes/class-wp-site-health.php';
 	}
-	$issue_counts = WP_Site_Health::get_site_status_counts();
+	$issue_counts = WP_Site_Health::get_site_status_summary()['counts'];
 
 	$has_results  = array_sum( $issue_counts ) > 0;
 	$issues_total = $issue_counts['recommended'] + $issue_counts['critical'];

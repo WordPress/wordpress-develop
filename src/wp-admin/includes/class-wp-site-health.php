@@ -21,10 +21,11 @@
  *     results: array<non-empty-string, Stored_Test_Result>,
  *     timestamp: non-negative-int,
  * }
- * @phpstan-type Site_Status_Detail array{
- *     results: array<non-empty-string, Stored_Test_Result>,
+ * @phpstan-type Site_Status_Summary array{
  *     counts: Test_Status_Counts,
- *     timestamp: non-negative-int,
+ *     results: array<non-empty-string, Stored_Test_Result>,
+ *     issues: array<non-empty-string, Stored_Test_Result>,
+ *     last_updated: non-negative-int,
  * }
  */
 #[AllowDynamicProperties]
@@ -52,7 +53,7 @@ class WP_Site_Health {
 	private const VALID_STATUS_VALUES = array( 'good', 'recommended', 'critical' );
 
 	/*
-	 * Maximum number of detailed results kept in the autoloaded transient. Core
+	 * Maximum number of results kept in the autoloaded transient. Core
 	 * registers about 30 tests. This limits growth in the number of entries, but
 	 * does not impose a byte-size limit: the payload also depends on the length
 	 * of test identifiers.
@@ -191,7 +192,7 @@ class WP_Site_Health {
 			'site_status' => array(
 				'direct'  => array(),
 				'async'   => array(),
-				'issues'  => self::get_site_status_counts(),
+				'issues'  => self::get_site_status_summary()['counts'],
 				'results' => new stdClass(),
 			),
 		);
@@ -3443,7 +3444,7 @@ class WP_Site_Health {
 	 *
 	 * @since 5.4.0
 	 * @since 7.3.0 Compact verified test results are saved with the counts in the same
-	 *              transient via WP_Site_Health::update_site_status_detail().
+	 *              transient via WP_Site_Health::update_site_status_cache().
 	 */
 	public function wp_cron_scheduled_check() {
 		// Bootstrap wp-admin, as WP_Cron doesn't do this for us.
@@ -3537,7 +3538,7 @@ class WP_Site_Health {
 		$counts           = self::normalize_status_counts( array() );
 		$results_to_store = array();
 		foreach ( $results as $result ) {
-			// Filters may return unexpected values, so require the fields used by counts and details.
+			// Filters may return unexpected values, so require the fields used by the counts and results.
 			if ( ! is_array( $result ) ) {
 				continue;
 			}
@@ -3560,182 +3561,185 @@ class WP_Site_Health {
 
 		/*
 		 * An unavailable test affects this run's counts but must not replace a
-		 * previously verified result, so only verified results are merged into details.
+		 * previously verified result, so only verified results are merged into the cached results.
 		 */
-		self::update_site_status_detail( $results_to_store, $counts );
+		self::update_site_status_cache( $counts, $results_to_store );
 	}
 
 	/**
-	 * Calculates Site Health status counts from unexpired cached results.
+	 * Returns the cached Site Health counts, test results, optional issues, and last update time.
 	 *
-	 * Stored aggregate counts are only used for caches without valid detailed results,
-	 * including legacy counts-only values. An empty or fully expired set of valid
-	 * detailed results returns zero counts instead of falling back to stored counts.
-	 * The fallback preserves compatibility; it does not imply that stored counts
-	 * are newer or more accurate than the detailed results.
+	 * The counts include all unexpired results, regardless of the issue limit. Results older
+	 * than a month are excluded. If all results have expired, the counts are zero and
+	 * the last update time is preserved.
 	 *
-	 * @since 7.3.0
-	 *
-	 * @return array Aggregate counts. Each value is `0` when no result has been cached.
-	 * @phpstan-return Test_Status_Counts
-	 */
-	public static function get_site_status_counts(): array {
-		$counts = self::read_site_status_cache();
-		$detail = self::normalize_site_status_detail( $counts );
-		if ( $detail['timestamp'] > 0 ) {
-			return self::count_site_status_results( $detail['results'] );
-		}
-
-		if ( is_wp_error( rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA ) ) ) {
-			$counts = array();
-		}
-
-		return self::normalize_status_counts( $counts );
-	}
-
-	/**
-	 * Caches the aggregate Site Health status counts.
-	 *
-	 * Preserves unexpired verified results and their collection timestamps.
-	 * These stored counts are retained for backward compatibility; readers derive
-	 * counts from valid detailed results when available.
+	 * When the cache lacks valid result data, as in older counts-only caches, the summary
+	 * uses the stored counts and returns empty results and issues with `last_updated` set to zero.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed[] $counts Aggregate counts.
-	 * @return true|WP_Error True when the counts were saved, or WP_Error on failure.
+	 * @see WP_Site_Health::update_site_status_cache()
+	 *
+	 * @param int $max_issues Optional. Maximum number of issues to return, ordered by severity
+	 *                        and then by most recently checked. Default 0, skip issue collection.
+	 * @return array {
+	 *     Summary of the cached Site Health status.
+	 *
+	 *     @type int[]   $counts       Counts keyed by status (`good`, `recommended`, and `critical`).
+	 *     @type array[] $results      All unexpired results keyed by test identifier, including passed tests.
+	 *                                 Each result contains its `status` and the Unix `timestamp` of the check.
+	 *     @type array[] $issues       Critical and recommended results keyed by test identifier. Empty when
+	 *                                 no issues were requested or the cache has only counts.
+	 *     @type int     $last_updated Unix timestamp of the last results update, or zero if none is available.
+	 * }
+	 * @phpstan-return Site_Status_Summary
 	 */
-	public static function set_site_status_counts( array $counts ) {
-		$validity = rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA );
-		if ( is_wp_error( $validity ) ) {
-			return $validity;
+	public static function get_site_status_summary( int $max_issues = 0 ): array {
+		$stored = self::read_site_status_cache();
+		$cached = self::normalize_site_status_results( $stored );
+		$issues = array();
+
+		if ( $cached['timestamp'] > 0 ) {
+			$counts = self::count_site_status_results( $cached['results'] );
+			if ( $max_issues > 0 && $counts['critical'] + $counts['recommended'] > 0 ) {
+				$issues = array_filter(
+					$cached['results'],
+					static function ( array $result ): bool {
+						return 'good' !== $result['status'];
+					}
+				);
+				$issues = self::prioritize_site_status_results( $issues, $max_issues );
+			}
+		} else {
+			$counts = is_wp_error( rest_validate_value_from_schema( $stored, self::STATUS_COUNTS_SCHEMA ) ) ? array() : $stored;
+			$counts = self::normalize_status_counts( $counts );
 		}
-
-		return self::save_site_status_cache(
-			array_merge( self::normalize_status_counts( $counts ), self::normalize_site_status_detail( self::read_site_status_cache() ) )
-		);
-	}
-
-	/**
-	 * Returns the cached detailed Site Health test results.
-	 *
-	 * The `counts` are derived from the cached `results`, so the two are always
-	 * internally consistent. WP_Site_Health::get_site_status_counts() uses the same
-	 * calculation when valid detailed results are available, falling back to stored
-	 * counts only for caches without valid details, including legacy counts-only values.
-	 * Results older than a month are excluded even when no writer has refreshed
-	 * the autoloaded transient.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @return array The cached results as a map keyed by test name, aggregate counts derived
-	 *               from those same results, and the time of the most recent update. `results`
-	 *               is empty and all counts are `0` when no unexpired results remain. The
-	 *               timestamp records the last detail update, or `0` if none is available.
-	 * @phpstan-return Site_Status_Detail
-	 */
-	public static function get_site_status_detail(): array {
-		$cached = self::normalize_site_status_detail( self::read_site_status_cache() );
 
 		return array(
-			'results'   => $cached['results'],
-			'counts'    => self::count_site_status_results( $cached['results'] ),
-			'timestamp' => $cached['timestamp'],
+			'counts'       => $counts,
+			'results'      => $cached['results'],
+			'issues'       => $issues,
+			'last_updated' => $cached['timestamp'],
 		);
 	}
 
 	/**
-	 * Updates the detailed Site Health results cache.
+	 * Updates the cached Site Health counts, test results, or both in a single write.
 	 *
-	 * Results are normalized and sanitized, then stored keyed by test name with a
-	 * per-result timestamp. Entries that have not been refreshed within a month are
-	 * dropped, for example when the plugin that registered a test has been deactivated.
-	 * At most 500 results are kept. When there are more, critical results are kept
-	 * first, then recommended, then good, and the newest results within each status.
-	 * Optional latest-run counts are validated and saved in the same write for
-	 * consumers that read the transient directly. When omitted, the stored counts
-	 * are preserved. Core readers calculate counts from the retained, unexpired
-	 * results instead, so expiry and the storage limit also affect those counts.
+	 * Results are merged into the cached ones by test identifier, and each gets the current
+	 * time as its timestamp. Results that have not been refreshed within a month are dropped,
+	 * for example when the plugin that registered a test has been deactivated. At most 500
+	 * results are kept. When there are more, critical results are kept first, then
+	 * recommended, then good, and the newest results within each status.
+	 *
+	 * Updating only the counts keeps the unexpired results and the last update time, and
+	 * updating only the results keeps the stored counts. The stored counts are for older
+	 * caches and for code that reads the transient directly.
+	 * WP_Site_Health::get_site_status_summary() calculates the counts from the cached
+	 * results when they are available.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<string, mixed[]> $results Map of raw Site Health test result arrays,
-	 *                                        keyed by test name.
-	 * @param mixed[]|null          $counts  Optional latest-run counts to save with the results.
+	 * @see WP_Site_Health::get_site_status_summary()
+	 *
+	 * @param mixed[]|null                $counts  Counts from the latest run keyed by `good`, `recommended`, or
+	 *                                             `critical`. Omitted statuses count as zero. Pass null to keep
+	 *                                             the stored counts.
+	 * @param array<string, mixed[]>|null $results Optional. Compact results keyed by test identifier. Each entry
+	 *                                             must be an array with a `status` of `good`, `recommended`, or `critical`.
+	 *                                             The only other accepted key is `timestamp`, which is overwritten.
+	 *                                             An empty array refreshes the last update time. Default null,
+	 *                                             keep the cached results and the last update time.
 	 * @return true|WP_Error True on success, WP_Error on failure.
 	 */
-	public static function update_site_status_detail( array $results, ?array $counts = null ) {
+	public static function update_site_status_cache( ?array $counts, ?array $results = null ) {
+		if ( null === $counts && null === $results ) {
+			return new WP_Error( 'missing_site_status', __( 'No Site Health counts or results were provided.' ) );
+		}
+
 		if ( null !== $counts ) {
-			$validity = rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA );
+			// Only the stored counts can have other cache fields alongside them.
+			$schema   = self::STATUS_COUNTS_SCHEMA + array( 'additionalProperties' => false );
+			$validity = rest_validate_value_from_schema( $counts, $schema );
 			if ( is_wp_error( $validity ) ) {
 				return $validity;
 			}
 		}
 
-		$now = time();
-
 		$stored = self::read_site_status_cache();
-		$cached = self::normalize_site_status_detail( $stored );
+		$cached = self::normalize_site_status_results( $stored );
 		if ( null === $counts ) {
 			$counts = is_wp_error( rest_validate_value_from_schema( $stored, self::STATUS_COUNTS_SCHEMA ) ) ? array() : $stored;
 		}
 
-		foreach ( $results as $test => $result ) {
-			$test = sanitize_text_field( $test );
-			if ( '' === $test ) {
-				return new WP_Error( 'invalid_test', __( 'The Site Health test identifier is invalid.' ) );
-			}
+		if ( null !== $results ) {
+			$cached['timestamp'] = time();
 
-			if ( is_array( $result ) ) {
-				$result['timestamp'] = $now;
-			}
-
-			$validity = rest_validate_value_from_schema( $result, self::STORED_STATUS_SCHEMA['properties']['results']['additionalProperties'] );
-			if ( is_wp_error( $validity ) ) {
-				return $validity;
-			}
-			/** @var Stored_Test_Result $result */
-
-			$cached['results'][ $test ] = $result;
-		}
-
-		/*
-		 * Keep the autoloaded transient small. When over the limit, drop the least useful
-		 * results first: good before recommended before critical, and older before newer.
-		 * The original order breaks ties, so the outcome does not depend on the sort algorithm.
-		 */
-		if ( count( $cached['results'] ) > self::MAX_STORED_RESULTS ) {
-			$unsorted = $cached['results'];
-			$priority = array_flip( array( 'critical', 'recommended', 'good' ) );
-			$position = array_flip( array_keys( $unsorted ) );
-			uksort(
-				$cached['results'],
-				static function ( $a, $b ) use ( $unsorted, $priority, $position ) {
-					$status_order = $priority[ $unsorted[ $a ]['status'] ] <=> $priority[ $unsorted[ $b ]['status'] ];
-					if ( 0 !== $status_order ) {
-						return $status_order;
-					}
-
-					$newest_first = $unsorted[ $b ]['timestamp'] <=> $unsorted[ $a ]['timestamp'];
-					if ( 0 !== $newest_first ) {
-						return $newest_first;
-					}
-
-					return $position[ $a ] <=> $position[ $b ];
+			foreach ( $results as $test => $result ) {
+				$test = sanitize_text_field( $test );
+				if ( '' === $test ) {
+					return new WP_Error( 'invalid_test', __( 'The Site Health test identifier is invalid.' ) );
 				}
-			);
-			$cached['results'] = array_slice( $cached['results'], 0, self::MAX_STORED_RESULTS, true );
+
+				if ( ! is_array( $result ) ) {
+					return new WP_Error( 'invalid_test_result', __( 'Each Site Health test result must be an array.' ) );
+				}
+
+				$result['timestamp'] = $cached['timestamp'];
+				$validity            = rest_validate_value_from_schema( $result, self::STORED_STATUS_SCHEMA['properties']['results']['additionalProperties'] );
+				if ( is_wp_error( $validity ) ) {
+					return $validity;
+				}
+				/** @var Stored_Test_Result $result */
+
+				$cached['results'][ $test ] = $result;
+			}
+
+			/*
+			 * Keep the autoloaded transient small. When over the limit, drop the least useful
+			 * results first: good before recommended before critical, and older before newer.
+			 * The original order breaks ties, so the outcome does not depend on the sort algorithm.
+			 */
+			if ( count( $cached['results'] ) > self::MAX_STORED_RESULTS ) {
+				$cached['results'] = self::prioritize_site_status_results( $cached['results'], self::MAX_STORED_RESULTS );
+			}
 		}
 
-		return self::save_site_status_cache(
-			array_merge(
-				self::normalize_status_counts( $counts ),
-				array(
-					'results'   => $cached['results'],
-					'timestamp' => $now,
-				)
-			)
+		return self::save_site_status_cache( array_merge( self::normalize_status_counts( $counts ), $cached ) );
+	}
+
+	/**
+	 * Selects the most severe results first, newest within each status, preserving the original order for ties.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $results Test results keyed by identifier.
+	 * @param int   $limit   Maximum number of results to keep.
+	 * @return array The prioritized results with their original keys.
+	 * @phpstan-param array<non-empty-string, Stored_Test_Result> $results
+	 * @phpstan-return array<non-empty-string, Stored_Test_Result>
+	 */
+	private static function prioritize_site_status_results( array $results, int $limit ): array {
+		$priority = array_flip( array( 'critical', 'recommended', 'good' ) );
+		$position = array_flip( array_keys( $results ) );
+		uksort(
+			$results,
+			static function ( $a, $b ) use ( $results, $priority, $position ) {
+				$status_order = $priority[ $results[ $a ]['status'] ] <=> $priority[ $results[ $b ]['status'] ];
+				if ( 0 !== $status_order ) {
+					return $status_order;
+				}
+
+				$newest_first = $results[ $b ]['timestamp'] <=> $results[ $a ]['timestamp'];
+				if ( 0 !== $newest_first ) {
+					return $newest_first;
+				}
+
+				return $position[ $a ] <=> $position[ $b ];
+			}
 		);
+
+		return array_slice( $results, 0, $limit, true );
 	}
 
 	/**
@@ -3743,7 +3747,7 @@ class WP_Site_Health {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array $status Combined counts and detailed results.
+	 * @param array $status Combined counts, results, and last update time.
 	 * @return true|WP_Error True on success, WP_Error on failure.
 	 */
 	private static function save_site_status_cache( array $status ) {
@@ -3775,15 +3779,15 @@ class WP_Site_Health {
 	}
 
 	/**
-	 * Validates detailed results and excludes expired entries from a cache snapshot.
+	 * Validates the cached results and excludes expired entries from a cache snapshot.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed[] $cached The decoded cache.
-	 * @return array The unexpired results and the last detail-update timestamp.
+	 * @return array The unexpired results and the timestamp of the last results update.
 	 * @phpstan-return Stored_Test_Results
 	 */
-	private static function normalize_site_status_detail( array $cached ): array {
+	private static function normalize_site_status_results( array $cached ): array {
 		// The schema validation accepts an empty string as an empty object, so check the type too.
 		if (
 			is_wp_error( rest_validate_value_from_schema( $cached, self::STORED_STATUS_SCHEMA ) )
@@ -3800,12 +3804,15 @@ class WP_Site_Health {
 		foreach ( $cached['results'] as $test => $result ) {
 			if ( $result['timestamp'] < $expires_before ) {
 				unset( $cached['results'][ $test ] );
+			} elseif ( ! is_int( $result['timestamp'] ) ) {
+				// Integer schema validation also accepts numeric strings.
+				$cached['results'][ $test ]['timestamp'] = (int) $result['timestamp'];
 			}
 		}
 
 		return array(
 			'results'   => $cached['results'],
-			'timestamp' => $cached['timestamp'],
+			'timestamp' => (int) $cached['timestamp'],
 		);
 	}
 
