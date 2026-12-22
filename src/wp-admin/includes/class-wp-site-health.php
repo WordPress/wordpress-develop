@@ -21,9 +21,10 @@
  *     results: array<non-empty-string, Stored_Test_Result>,
  *     timestamp: non-negative-int,
  * }
- * @phpstan-type Site_Status_Detail array{
- *     results: array<non-empty-string, Stored_Test_Result>,
+ * @phpstan-type Site_Status_Summary array{
  *     counts: Test_Status_Counts,
+ *     results: array<non-empty-string, Stored_Test_Result>,
+ *     issues: array<non-empty-string, Stored_Test_Result>,
  *     timestamp: non-negative-int,
  * }
  */
@@ -3566,11 +3567,14 @@ class WP_Site_Health {
 	}
 
 	/**
-	 * Returns Site Health counts, optional issues, and the last update time from one cache snapshot.
+	 * Returns the cached Site Health test results, counts, optional issues, and last update time.
 	 *
-	 * Counts include all unexpired results, regardless of the issue limit. Stored counts
-	 * are used only when the cache lacks valid details, as in older counts-only caches.
-	 * An empty or fully expired set of valid detailed results returns zero counts.
+	 * Counts include all unexpired results, regardless of the issue limit. Results older
+	 * than a month are excluded. If all results have expired, the counts are zero and
+	 * the last update time is preserved.
+	 *
+	 * When the cache lacks valid details, as in older counts-only caches, the summary
+	 * uses the stored counts and returns empty results and issues with a timestamp of zero.
 	 *
 	 * @since 7.3.0
 	 *
@@ -3579,12 +3583,14 @@ class WP_Site_Health {
 	 * @return array {
 	 *     Summary of cached Site Health results.
 	 *
-	 *     @type int[]   $counts    Counts keyed by status. Each count is zero when no results are available.
+	 *     @type int[]   $counts    Counts keyed by status (`good`, `recommended`, and `critical`).
+	 *     @type array[] $results   All unexpired results keyed by test identifier, including passed tests.
+	 *                              Each result contains its `status` and the Unix `timestamp` of the check.
 	 *     @type array[] $issues    Critical and recommended results keyed by test identifier. Empty when
 	 *                              no issues were requested or the cache has only counts.
 	 *     @type int     $timestamp Unix timestamp of the last detail update, or zero if none is available.
 	 * }
-	 * @phpstan-return array{counts: Test_Status_Counts, issues: array<non-empty-string, Stored_Test_Result>, timestamp: non-negative-int}
+	 * @phpstan-return Site_Status_Summary
 	 */
 	public static function get_site_status_summary( int $max_issues = 0 ): array {
 		$cached = self::read_site_status_cache();
@@ -3609,6 +3615,7 @@ class WP_Site_Health {
 
 		return array(
 			'counts'    => $counts,
+			'results'   => $detail['results'],
 			'issues'    => $issues,
 			'timestamp' => $detail['timestamp'],
 		);
@@ -3634,34 +3641,6 @@ class WP_Site_Health {
 
 		return self::save_site_status_cache(
 			array_merge( self::normalize_status_counts( $counts ), self::normalize_site_status_detail( self::read_site_status_cache() ) )
-		);
-	}
-
-	/**
-	 * Returns the cached detailed Site Health test results.
-	 *
-	 * The `counts` are derived from the cached `results`, so the two are always
-	 * internally consistent. WP_Site_Health::get_site_status_summary() uses the same
-	 * calculation when valid detailed results are available, falling back to stored
-	 * counts only for caches without valid details, including legacy counts-only values.
-	 * Results older than a month are excluded even when no writer has refreshed
-	 * the autoloaded transient.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @return array The cached results as a map keyed by test name, aggregate counts derived
-	 *               from those same results, and the time of the most recent update. `results`
-	 *               is empty and all counts are `0` when no unexpired results remain. The
-	 *               timestamp records the last detail update, or `0` if none is available.
-	 * @phpstan-return Site_Status_Detail
-	 */
-	public static function get_site_status_detail(): array {
-		$cached = self::normalize_site_status_detail( self::read_site_status_cache() );
-
-		return array(
-			'results'   => $cached['results'],
-			'counts'    => self::count_site_status_results( $cached['results'] ),
-			'timestamp' => $cached['timestamp'],
 		);
 	}
 
