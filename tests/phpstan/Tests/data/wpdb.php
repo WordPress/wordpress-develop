@@ -138,8 +138,8 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 	assertType( 'list<mixed>|null', $wpdb->get_row( 'SHOW /*!50000 FULL */ TABLES', ARRAY_N ) );
 	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts /* ! UNION ALL SELECT post_title FROM $wpdb->posts */" ) );
 
-	// The subtotal rows of `WITH ROLLUP` have NULL for the columns grouped by.
-	assertType( 'array{post_type: string|null, c: decimal-int-string|null}|null', $wpdb->get_row( "SELECT post_type, COUNT(*) AS c FROM $wpdb->posts GROUP BY post_type WITH ROLLUP", ARRAY_A ) );
+	// The subtotal rows of `WITH ROLLUP` have NULL for the columns grouped by, so the query is left as declared.
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT post_type, COUNT(*) AS c FROM $wpdb->posts GROUP BY post_type WITH ROLLUP", ARRAY_A ) );
 
 	// Quoted aliases.
 	assertType( 'array{id: decimal-int-string, title: string, name: string}|null', $wpdb->get_row( "SELECT ID AS 'id', post_title AS \"title\", post_name `name` FROM $wpdb->posts", ARRAY_A ) );

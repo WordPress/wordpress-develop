@@ -42,8 +42,6 @@ namespace WordPress\PHPStan;
  *   time column which is `NOT NULL`.
  * - `DATE_ADD()`, `DATE_SUB()`, `ADDDATE()`, and `SUBDATE()` are a
  *   `non-falsy-string` or null, and `VERSION()` is a `non-empty-string`.
- * - With `WITH ROLLUP`, every column is nullable as well, since the subtotal
- *   rows it adds have NULL for the columns grouped by.
  * - A number or string literal is that constant string.
  * - Anything else is `string|null`, which is every value `wpdb` can return.
  *
@@ -321,17 +319,6 @@ final class WpdbSelectParser {
 			return null;
 		}
 
-		// The rows `WITH ROLLUP` adds for the subtotals have NULL for the columns grouped by, which may be any of them.
-		$rollup = false;
-		$depth  = 0;
-		for ( $j = $i; $j < $count; $j++ ) {
-			$depth += self::get_depth_change( $tokens[ $j ]['text'] );
-			if ( 0 === $depth && 'ROLLUP' === strtoupper( $tokens[ $j ]['text'] ) ) {
-				$rollup = true;
-				break;
-			}
-		}
-
 		$columns  = array();
 		$complete = true;
 		foreach ( $items as $item ) {
@@ -341,9 +328,6 @@ final class WpdbSelectParser {
 				break;
 			}
 			foreach ( $item_columns as $column ) {
-				if ( $rollup ) {
-					$column['type'] = self::add_null( $column['type'] );
-				}
 				$columns[] = $column;
 			}
 		}
@@ -430,18 +414,19 @@ final class WpdbSelectParser {
 	 *                                                                    `wpdb` property name, or null if not a core
 	 *                                                                    table, and whether its columns may be null
 	 *                                                                    from an outer join. Null if the query is a
-	 *                                                                    union, whose column types this does not read.
+	 *                                                                    union or has a rollup, whose column types this
+	 *                                                                    does not read.
 	 * @phpstan-param list<Token> $tokens
 	 * @phpstan-return array<string, Table>|null
 	 */
 	private function parse_from( array $tokens, int $i ): ?array {
 		$count = count( $tokens );
 
-		// A union's columns may take their values from any of its queries.
+		// A union's columns may take their values from any of its queries, and those of a rollup's subtotal rows may be NULL.
 		$depth = 0;
-		for ( $j = $i; $j < $count; $j++ ) {
-			$depth += self::get_depth_change( $tokens[ $j ]['text'] );
-			if ( 0 === $depth && in_array( strtoupper( $tokens[ $j ]['text'] ), array( 'UNION', 'EXCEPT', 'INTERSECT' ), true ) ) {
+		foreach ( array_slice( $tokens, $i ) as $token ) {
+			$depth += self::get_depth_change( $token['text'] );
+			if ( 0 === $depth && in_array( strtoupper( $token['text'] ), array( 'UNION', 'EXCEPT', 'INTERSECT', 'ROLLUP' ), true ) ) {
 				return null;
 			}
 		}
