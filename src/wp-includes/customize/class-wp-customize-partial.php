@@ -103,9 +103,9 @@ class WP_Customize_Partial {
 	 * @var callable|null Callback is called with two arguments, the instance of
 	 *                    WP_Customize_Partial and the array of container context
 	 *                    data, or null if there is no container context. The callback
-	 *                    can either echo the partial or return the partial as a string,
-	 *                    or return false if error.
-	 * @phpstan-var (callable( WP_Customize_Partial, array<string, mixed[]>|null ): string|false)|null
+	 *                    can either echo the partial or return the partial as a string
+	 *                    or data array, or return false if error.
+	 * @phpstan-var (callable( WP_Customize_Partial, array<string, mixed>|null ): (string|array<mixed>|false|null|void))|null
 	 */
 	public $render_callback;
 
@@ -212,8 +212,9 @@ class WP_Customize_Partial {
 	 *
 	 * @since 4.5.0
 	 *
-	 * @param array|null $container_context Optional. Array of context data associated with the target container
-	 *                                      (placement), or null if there is none. Default empty array.
+	 * @param array<string, mixed>|null $container_context Optional. Array of context data associated with the target
+	 *                                                     container (placement), or null if there is none.
+	 *                                                     Default empty array.
 	 * @return string|array|false The rendered partial as a string, raw data array (for client-side JS template),
 	 *                            or false if no render applied.
 	 */
@@ -242,10 +243,10 @@ class WP_Customize_Partial {
 		 *
 		 * @since 4.5.0
 		 *
-		 * @param string|array|false   $rendered          The partial value. Default false.
-		 * @param WP_Customize_Partial $partial           WP_Customize_Setting instance.
-		 * @param array|null           $container_context Optional array of context data associated with
-		 *                                                the target container, or null if there is none.
+		 * @param string|array|false        $rendered          The partial value. Default false.
+		 * @param WP_Customize_Partial      $partial           WP_Customize_Setting instance.
+		 * @param array<string, mixed>|null $container_context Optional array of context data associated with
+		 *                                                     the target container, or null if there is none.
 		 */
 		$rendered = apply_filters( 'customize_partial_render', $rendered, $partial, $container_context );
 
@@ -256,10 +257,10 @@ class WP_Customize_Partial {
 		 *
 		 * @since 4.5.0
 		 *
-		 * @param string|array|false   $rendered          The partial value. Default false.
-		 * @param WP_Customize_Partial $partial           WP_Customize_Setting instance.
-		 * @param array|null           $container_context Optional array of context data associated with
-		 *                                                the target container, or null if there is none.
+		 * @param string|array|false        $rendered          The partial value. Default false.
+		 * @param WP_Customize_Partial      $partial           WP_Customize_Setting instance.
+		 * @param array<string, mixed>|null $container_context Optional array of context data associated with
+		 *                                                     the target container, or null if there is none.
 		 */
 		$rendered = apply_filters( "customize_partial_render_{$partial->id}", $rendered, $partial, $container_context );
 
@@ -280,8 +281,9 @@ class WP_Customize_Partial {
 	 *
 	 * @since 4.5.0
 	 *
-	 * @param WP_Customize_Partial $partial Partial.
-	 * @param array                $context Context.
+	 * @param WP_Customize_Partial      $partial Partial.
+	 * @param array<string, mixed>|null $context Optional. Array of context data associated with the target
+	 *                                           container, or null if there is none. Default empty array.
 	 * @return string|array|false
 	 */
 	public function render_callback( WP_Customize_Partial $partial, $context = array() ) {
