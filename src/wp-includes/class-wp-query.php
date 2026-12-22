@@ -3556,7 +3556,7 @@ class WP_Query {
 			}
 		}
 
-		if ( ! empty( $this->posts ) && $this->is_comment_feed && $this->is_singular ) {
+		if ( isset( $this->posts[0] ) && $this->is_comment_feed && $this->is_singular ) {
 			$ctype_not_in = wp_get_excluded_comment_types_where_clause();
 
 			/** This filter is documented in wp-includes/class-wp-query.php */
