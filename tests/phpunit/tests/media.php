@@ -1631,6 +1631,59 @@ VIDEO;
 	}
 
 	/**
+	 * Tests that the video shortcode outputs the `controls` attribute unless it is disabled.
+	 *
+	 * @ticket 40590
+	 *
+	 * @dataProvider data_wp_video_shortcode_controls
+	 *
+	 * @param array $attr     Shortcode attributes to add to the video source.
+	 * @param bool  $expected Whether the `controls` attribute is expected.
+	 */
+	public function test_wp_video_shortcode_controls( $attr, $expected ) {
+		$actual = wp_video_shortcode( array_merge( array( 'src' => 'https://example.com/foo.mp4' ), $attr ) );
+
+		if ( $expected ) {
+			$this->assertStringContainsString( ' controls="controls">', $actual );
+			$this->assertStringNotContainsString( 'wp-video-no-controls', $actual );
+		} else {
+			$this->assertStringNotContainsString( 'controls="controls"', $actual );
+			$this->assertStringContainsString( 'class="wp-video-shortcode wp-video-no-controls"', $actual );
+		}
+	}
+
+	/**
+	 * Data provider for test_wp_video_shortcode_controls().
+	 *
+	 * @return array[]
+	 */
+	public static function data_wp_video_shortcode_controls() {
+		return array(
+			'not set'        => array( array(), true ),
+			'boolean true'   => array( array( 'controls' => true ), true ),
+			'string "true"'  => array( array( 'controls' => 'true' ), true ),
+			'boolean false'  => array( array( 'controls' => false ), false ),
+			'string "false"' => array( array( 'controls' => 'false' ), false ),
+			'string "0"'     => array( array( 'controls' => '0' ), false ),
+		);
+	}
+
+	/**
+	 * Tests that disabling controls also disables the controls of the Vimeo player.
+	 *
+	 * @ticket 40590
+	 */
+	public function test_wp_video_shortcode_vimeo_controls() {
+		$attr = array( 'src' => 'https://vimeo.com/76979871' );
+
+		$this->assertStringNotContainsString( 'controls=0', wp_video_shortcode( $attr ) );
+
+		$attr['controls'] = 'false';
+
+		$this->assertStringContainsString( 'controls=0', wp_video_shortcode( $attr ) );
+	}
+
+	/**
 	 * @ticket 40866
 	 * @depends test_video_shortcode_body
 	 */
