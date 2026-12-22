@@ -444,6 +444,42 @@ function wp_tests_wpdb_unions( wpdb $wpdb ): void {
 }
 
 /**
+ * Unknown text after the `FROM` clause is taken not to change the columns, unless what is written to the variable
+ * holding it is seen to have a clause which may, like a `UNION`.
+ */
+function wp_tests_wpdb_result_clauses( wpdb $wpdb, bool $flag, int $author ): void {
+	$query = "SELECT ID FROM $wpdb->posts WHERE 1=1";
+	if ( $flag ) {
+		$query .= " UNION SELECT post_title FROM $wpdb->posts";
+	}
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( $query ) );
+
+	$where = 'WHERE 1=1';
+	if ( $flag ) {
+		$where = "WHERE 1=0 UNION SELECT post_title FROM $wpdb->posts";
+	}
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts $where" ) );
+
+	$group = '';
+	if ( $flag ) {
+		$group .= ' GROUP BY post_author WITH ROLLUP';
+	}
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT post_author FROM $wpdb->posts $group" ) );
+
+	$comment = '';
+	if ( $flag ) {
+		$comment .= "/*! UNION SELECT post_title FROM $wpdb->posts */";
+	}
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts $comment" ) );
+
+	$conditions = 'WHERE 1=1';
+	if ( $flag ) {
+		$conditions .= $wpdb->prepare( ' AND post_author = %d', $author );
+	}
+	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts $conditions" ) );
+}
+
+/**
  * The columns of a derived table are not known, and the tables in a subquery are not those of the outer query.
  */
 function wp_tests_wpdb_subqueries( wpdb $wpdb ): void {

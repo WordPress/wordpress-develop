@@ -82,7 +82,10 @@ use PhpParser\NodeVisitorAbstract;
  *
  * The text is only used to read the select list and the tables in the query,
  * or the statement it begins with, so an unknown part elsewhere, like in the
- * `WHERE` clause, does no harm.
+ * `WHERE` clause, does no harm. The exception is a clause which may change the
+ * columns of the result, like a `UNION`: where the strings of a statement that
+ * a variable is not followed past hold one, its value is `{!}` instead, and
+ * the result is not read.
  *
  * Registered as `phpstan.parser.richParserNodeVisitor` in `base.neon`.
  */
@@ -97,6 +100,18 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	 * Placeholder for a part of the query whose text is unknown.
 	 */
 	public const UNKNOWN = '{?}';
+
+	/**
+	 * Placeholder for a part of the query whose text is unknown, but which is seen to hold a clause that may change the
+	 * columns of the result, like a `UNION` appended in a branch.
+	 */
+	public const UNKNOWN_RESULT = '{!}';
+
+	/**
+	 * Pattern for a clause which may change the columns of a query's result, when it follows the `FROM` clause: a
+	 * `UNION`, `EXCEPT`, or `INTERSECT`, a `WITH ROLLUP`, or an executable comment, which may hold either.
+	 */
+	private const RESULT_CLAUSE_PATTERN = '/\b(?:UNION|EXCEPT|INTERSECT|ROLLUP)\b|\/\*M?!/i';
 
 	/**
 	 * Placeholder for a single value or identifier whose text is unknown, from a placeholder in a prepared query.
@@ -416,8 +431,9 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 		for ( $level = count( $position ) - 1; $level >= 0; $level-- ) {
 			list( $stmts, $index ) = $position[ $level ];
 
-			if ( $this->may_write_before( $stmts[ $index ], $name, count( $position ) - 1 === $level ) ) {
-				return self::UNKNOWN;
+			$enclosing = $stmts[ $index ] ?? null;
+			if ( null !== $enclosing && $this->may_write_before( $enclosing, $name, count( $position ) - 1 === $level ) ) {
+				return $this->get_unknown( $enclosing );
 			}
 
 			for ( $i = $index - 1; $i >= 0; $i-- ) {
@@ -439,18 +455,39 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 
 				if ( $this->writes_variable( $stmt, $name, true ) ) {
 					// Something other than an append, which may replace the value.
-					return self::UNKNOWN;
+					return $this->get_unknown( $stmt );
 				}
 
 				if ( $this->writes_variable( $stmt, $name, false ) ) {
 					// A nested append, which may or may not have run.
-					$appended = self::UNKNOWN . $appended;
+					$appended = $this->get_unknown( $stmt ) . $appended;
 				}
 			}
 		}
 
 		// The variable is not assigned in the function, so it is a parameter, global or the like.
 		return self::UNKNOWN;
+	}
+
+	/**
+	 * Gets the placeholder for the value of a variable which is not followed through a statement that writes to it.
+	 *
+	 * Unknown text after the `FROM` clause is taken not to change the columns of the result, since it is nearly always a
+	 * condition, or an order or limit. But where the strings in the statement hold a clause which may, like the `UNION`
+	 * of `if ( $all ) { $query .= " UNION SELECT ..."; }`, that has been seen, and the result is unknown instead.
+	 *
+	 * @param Node $stmt Statement which writes to the variable.
+	 * @return string `{!}` if the statement's strings hold a clause which may change the columns of the result, or
+	 *                else `{?}`.
+	 */
+	private function get_unknown( Node $stmt ): string {
+		$found = $this->node_finder->findFirst(
+			$stmt,
+			static function ( Node $node ): bool {
+				return ( $node instanceof String_ || $node instanceof InterpolatedStringPart ) && 1 === preg_match( self::RESULT_CLAUSE_PATTERN, $node->value );
+			}
+		);
+		return null !== $found ? self::UNKNOWN_RESULT : self::UNKNOWN;
 	}
 
 	/**

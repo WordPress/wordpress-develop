@@ -20,7 +20,9 @@ namespace WordPress\PHPStan;
  * the select list, and the tables named in the `FROM` clause with their
  * aliases. The query text is as reconstructed by `WpdbQueryVisitor`, where a
  * core table is `{wpdb:<table>}`, an unknown part is `{?}`, and an unknown
- * single value, from a placeholder, is `{value}`.
+ * single value, from a placeholder, is `{value}`. A query with `{!}`, for an
+ * unknown part seen to hold a clause which may change the columns, like a
+ * `UNION`, is not read, nor is one with an executable comment.
  *
  * A known table is a core table, or one declared to `WpdbSchema`, named by its
  * `wpdb` property, as `{wpdb:<table>}`, or by its name after the prefix, as
@@ -272,6 +274,11 @@ final class WpdbSelectParser {
 	 * @phpstan-return Columns|null
 	 */
 	private function parse_uncached( string $query ): ?array {
+		// Unknown text which is seen to hold a clause like a `UNION`, which may change the columns.
+		if ( false !== strpos( $query, WpdbQueryVisitor::UNKNOWN_RESULT ) ) {
+			return null;
+		}
+
 		$tokens = self::tokenize( $query );
 		if ( null === $tokens ) {
 			return null;
