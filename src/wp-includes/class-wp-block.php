@@ -608,9 +608,10 @@ class WP_Block {
 	private function render_with_bindings( $options ) {
 		static $rendering = array();
 		static $spent     = 0;
+		static $started   = 0;
 
 		$supported = get_block_bindings_supported_attributes( $this->name );
-		if ( ! in_array( $this->name, array( 'core/group', 'core/column' ), true ) || ! in_array( 'innerBlocks', $supported, true ) ) {
+		if ( ! in_array( $this->name, array( 'core/group', 'core/column' ), true ) || ! is_array( $supported ) || ! in_array( 'innerBlocks', $supported, true ) ) {
 			return $this->render_block( $options, $supported );
 		}
 
@@ -640,6 +641,7 @@ class WP_Block {
 
 		$nested      = ! empty( $rendering );
 		$rendering[] = $call;
+		$start       = ++$started;
 		if ( $nested ) {
 			++$spent;
 		}
@@ -676,7 +678,8 @@ class WP_Block {
 			if ( isset( $saved ) ) {
 				list( $own, $this->inner_blocks, $this->inner_html, $this->inner_content ) = $saved;
 				$this->parsed_block = array_merge( $this->parsed_block, $own );
-			} elseif ( $nested ) {
+			} elseif ( $nested && $started === $start ) {
+				// Sources that rendered other bindings spend the budget, whatever they return.
 				--$spent;
 			}
 		}
