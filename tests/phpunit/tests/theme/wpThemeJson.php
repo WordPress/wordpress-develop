@@ -8201,10 +8201,11 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_update_button_width_declarations_preset_lookup
 	 *
-	 * @param array  $settings    Theme JSON settings.
-	 * @param string $width_style The button width style value.
+	 * @param array      $settings       Theme JSON settings.
+	 * @param string     $width_style    The button width style value.
+	 * @param array|null $theme_settings Optional. Theme JSON settings merged in from the theme origin.
 	 */
-	public function test_update_button_width_declarations_preset_lookup( $settings, $width_style ) {
+	public function test_update_button_width_declarations_preset_lookup( $settings, $width_style, $theme_settings = null ) {
 		$theme_json = new WP_Theme_JSON(
 			array(
 				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
@@ -8221,6 +8222,18 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 			),
 			'default'
 		);
+
+		if ( null !== $theme_settings ) {
+			$theme_json->merge(
+				new WP_Theme_JSON(
+					array(
+						'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+						'settings' => $theme_settings,
+					),
+					'theme'
+				)
+			);
+		}
 
 		$button_node = array(
 			'name'       => 'core/button',
@@ -8294,6 +8307,34 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 					)
 				),
 				'width_style' => 'var:preset|dimension|quarter',
+			),
+			'theme preset overriding a default preset with the same slug' => array(
+				'settings'       => array(
+					'dimensions' => array(
+						'dimensionSizes' => array(
+							array(
+								'slug' => 'quarter',
+								'name' => 'Half',
+								'size' => '50%',
+							),
+						),
+					),
+					'blocks'     => array(
+						'core/button' => array(
+							'dimensions' => array(
+								'dimensionSizes' => array(
+									array(
+										'slug' => 'wide',
+										'name' => 'Wide',
+										'size' => '400px',
+									),
+								),
+							),
+						),
+					),
+				),
+				'width_style'    => 'var:preset|dimension|quarter',
+				'theme_settings' => $quarter_preset( 'quarter' ),
 			),
 		);
 	}
