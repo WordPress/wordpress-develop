@@ -866,7 +866,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket 65817
+	 * @ticket 66739
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 */
@@ -895,7 +895,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	 * A key with a fractional request time, such as one built with `microtime( true )`,
 	 * is accepted until it expires.
 	 *
-	 * @ticket 65817
+	 * @ticket 66739
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 */

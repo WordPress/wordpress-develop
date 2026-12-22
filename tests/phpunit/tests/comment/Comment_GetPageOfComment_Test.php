@@ -547,7 +547,7 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 	/**
 	 * The page is calculated from a count, whatever the query args filter returns.
 	 *
-	 * @ticket 65817
+	 * @ticket 66739
 	 *
 	 * @dataProvider data_query_args_filters
 	 *
