@@ -25,8 +25,8 @@ declare( strict_types = 1 );
  * registry is used in a request. Settings registered later in that request are not exposed.
  * Core registers its own settings in time, see _wp_register_initial_settings_for_abilities().
  *
- * The ability callbacks are closures that call private methods, so callers
- * go through the Abilities API, such as
+ * Only register() is public. The ability callbacks are closures that call private
+ * methods, so callers go through the Abilities API, such as
  * `wp_get_ability( 'core/settings-get' )->execute()`, which validates the input and
  * checks permissions before running them.
  *
@@ -78,17 +78,16 @@ final class WP_Abilities_Settings {
 
 	/**
 	 * Options captured by the settings abilities or already reported as late on this request.
-	 * Null before capture. An empty array means no settings were exposed.
 	 *
 	 * @since 7.3.0
-	 * @var array<string, true>|null
+	 * @var array<string, true>
 	 */
-	private static $known_options;
+	private $known_options = array();
 
 	/**
 	 * Registers all settings abilities.
 	 *
-	 * Must run on the `wp_abilities_api_init` hook. Registers nothing when no setting is
+	 * Must run on the `wp_abilities_api_init` hook. Registers no abilities when no setting is
 	 * exposed to abilities.
 	 *
 	 * @since 7.2.0
@@ -98,7 +97,19 @@ final class WP_Abilities_Settings {
 		$this->exposed_settings = $this->get_exposed_settings();
 
 		// Track the underlying options because a setting can be registered again under a different name.
-		self::$known_options = array_fill_keys( array_column( $this->exposed_settings, 'option' ), true );
+		$this->known_options = array_fill_keys( array_column( $this->exposed_settings, 'option' ), true );
+
+		// Even an empty set of exposed settings is final for this request.
+		add_action(
+			'wp_registered_setting',
+			function ( $option_group, $option_name, array $args ): void {
+				if ( ! empty( $args['show_in_abilities'] ) && is_scalar( $option_name ) ) {
+					$this->check_late_registration( (string) $option_name );
+				}
+			},
+			10,
+			3
+		);
 
 		if ( empty( $this->exposed_settings ) ) {
 			return;
@@ -122,25 +133,25 @@ final class WP_Abilities_Settings {
 	}
 
 	/**
-	 * Warns once for each option missing from the captured settings that opts in late.
+	 * Warns once per option registered for abilities but missing from the captured settings.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param string $option_name The option name passed to register_setting().
 	 */
-	public static function check_late_registration( string $option_name ): void {
+	private function check_late_registration( string $option_name ): void {
 		$option_name = trim( $option_name );
-		if ( null === self::$known_options || isset( self::$known_options[ $option_name ] ) ) {
+		if ( isset( $this->known_options[ $option_name ] ) ) {
 			return;
 		}
 
-		self::$known_options[ $option_name ] = true;
+		$this->known_options[ $option_name ] = true;
 
 		_doing_it_wrong(
 			'register_setting',
 			sprintf(
 				/* translators: %s: Option name. */
-				__( 'The "%s" setting was registered too late to be included in the settings abilities on this request. Register it before the first use of the Abilities API.' ),
+				__( 'The settings abilities have already captured their schemas for this request. The "%s" setting is not included.' ),
 				esc_html( $option_name )
 			),
 			'7.3.0'

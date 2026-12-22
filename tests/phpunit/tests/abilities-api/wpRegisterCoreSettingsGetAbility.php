@@ -240,7 +240,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 			'register_setting',
 			function () {
 				$this->register_ability();
-			}
+			},
+			PHP_INT_MAX
 		);
 
 		register_setting( 'general', $option, array( 'show_in_abilities' => true ) );
@@ -249,6 +250,27 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 		$this->assertArrayHasKey( $option, get_registered_settings() );
 		$this->assertArrayNotHasKey( $option, wp_get_ability( 'core/settings-get' )->get_output_schema()['properties'] );
 		$this->assertArrayNotHasKey( $option, wp_get_ability( 'core/settings-update' )->get_input_schema()['properties']['data']['properties'] );
+	}
+
+	/**
+	 * Initializing the abilities on wp_registered_setting captures the newly stored option.
+	 *
+	 * @ticket 67122
+	 * @covers ::register_setting
+	 */
+	public function test_abilities_initialized_on_wp_registered_setting(): void {
+		$option = 'settings_registration_complete';
+		add_action(
+			'wp_registered_setting',
+			function () {
+				$this->register_ability();
+			}
+		);
+
+		register_setting( 'general', $option, array( 'show_in_abilities' => true ) );
+
+		$this->assertArrayHasKey( $option, wp_get_ability( 'core/settings-get' )->get_output_schema()['properties'] );
+		$this->assertArrayHasKey( $option, wp_get_ability( 'core/settings-update' )->get_input_schema()['properties']['data']['properties'] );
 	}
 
 	/**
@@ -306,6 +328,25 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 		$this->register_ability();
 
 		$this->assertFalse( wp_has_ability( 'core/settings-get' ), 'The settings ability should not be registered when no setting is exposed.' );
+	}
+
+	/**
+	 * The registration check still applies when the initial set of exposed options is empty.
+	 *
+	 * @ticket 67122
+	 * @covers ::register_setting
+	 * @expectedIncorrectUsage register_setting
+	 */
+	public function test_late_setting_after_empty_capture(): void {
+		global $wp_registered_settings;
+
+		$wp_registered_settings = array();
+		$this->register_ability();
+		register_setting( 'general', 'late_option', array( 'show_in_abilities' => true ) );
+
+		$this->assertStringContainsString( 'late_option', $this->caught_doing_it_wrong['register_setting'] ?? '' );
+		$this->assertFalse( wp_has_ability( 'core/settings-get' ) );
+		$this->assertFalse( wp_has_ability( 'core/settings-update' ) );
 	}
 
 	/**
@@ -415,6 +456,37 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 		$properties = wp_get_ability( 'core/settings-get' )->get_output_schema()['properties'];
 
 		$this->assertSame( 'integer', $properties['core_settings_get_ability_duplicate_name']['type'], 'The setting registered later should be the one exposed under the shared name.' );
+	}
+
+	/**
+	 * A setting displaced by a duplicate public name was registered in time but is absent from the schemas.
+	 *
+	 * @ticket 67122
+	 * @covers ::register_setting
+	 * @expectedIncorrectUsage WP_Abilities_Settings::get_exposed_settings
+	 * @expectedIncorrectUsage register_setting
+	 */
+	public function test_repeated_registration_after_a_public_name_collision(): void {
+		$args = array( 'show_in_abilities' => array( 'name' => 'shared_name' ) );
+		register_setting( 'general', 'displaced_option', $args );
+		register_setting( 'general', 'winning_option', array( 'type' => 'integer' ) + $args );
+		$this->register_ability();
+
+		$notices = new MockAction();
+		add_action( 'doing_it_wrong_run', array( $notices, 'action' ), 10, 2 );
+		register_setting( 'general', 'displaced_option', $args );
+		register_setting( 'general', 'displaced_option', $args );
+		register_setting( 'general', 'winning_option', $args );
+
+		$this->assertSame( 1, $notices->get_call_count() );
+		$this->assertSame(
+			'The settings abilities have already captured their schemas for this request. The "displaced_option" setting is not included.',
+			$notices->get_args()[0][1]
+		);
+		$get    = wp_get_ability( 'core/settings-get' )->get_output_schema()['properties'];
+		$update = wp_get_ability( 'core/settings-update' )->get_input_schema()['properties']['data']['properties'];
+		$this->assertSame( 'integer', $get['shared_name']['type'] );
+		$this->assertSame( array( 'integer', 'null' ), $update['shared_name']['type'] );
 	}
 
 	/**

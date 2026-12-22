@@ -3223,10 +3223,18 @@ function register_setting( $option_group, $option_name, $args = array() ) {
 
 	$wp_registered_settings[ $option_name ] = $args;
 
-	// A callback on the register_setting action can initialize the abilities before this setting is stored.
-	if ( ! empty( $args['show_in_abilities'] ) && class_exists( 'WP_Abilities_Settings', false ) ) {
-		WP_Abilities_Settings::check_late_registration( $option_name );
-	}
+	/**
+	 * Fires after a setting has been registered.
+	 *
+	 * The setting is available through get_registered_settings() when this action fires.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $option_group Setting group.
+	 * @param string $option_name  Setting name.
+	 * @param array  $args         Registered setting arguments, including defaults and filtered values.
+	 */
+	do_action( 'wp_registered_setting', $option_group, $option_name, $args );
 }
 
 /**

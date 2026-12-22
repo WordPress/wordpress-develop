@@ -25,6 +25,43 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The registration actions bracket the registry update and receive the final arguments.
+	 *
+	 * @ticket 67122
+	 * @covers ::register_setting
+	 */
+	public function test_wp_registered_setting_fires_after_the_setting_is_stored() {
+		$option = 'test_registered_setting';
+		$events = array();
+
+		add_filter(
+			'register_setting_args',
+			static function ( $args ) {
+				$args['label'] = 'Filtered label';
+				return $args;
+			}
+		);
+		$record = static function ( $group, $name, $args ) use ( &$events ) {
+			$events[] = array( current_action(), $group, $name, $args, get_registered_settings()[ $name ] ?? null );
+		};
+		add_action( 'register_setting', $record, 10, 3 );
+		add_action( 'wp_registered_setting', $record, 10, 3 );
+
+		register_setting( 'test_group', $option );
+		$registered = get_registered_settings()[ $option ];
+		unregister_setting( 'test_group', $option );
+
+		$this->assertSame( 'Filtered label', $registered['label'] );
+		$this->assertSame(
+			array(
+				array( 'register_setting', 'test_group', $option, $registered, null ),
+				array( 'wp_registered_setting', 'test_group', $option, $registered, $registered ),
+			),
+			$events
+		);
+	}
+
+	/**
 	 * @covers ::register_setting
 	 * @covers ::apply_filters
 	 */
