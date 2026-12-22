@@ -72,7 +72,7 @@ abstract class WP_Abilities_Settings_UnitTestCase extends WP_UnitTestCase {
 
 		$wp_registered_settings = array();
 		unset( $wp_actions['rest_api_init'] );
-		remove_action( 'register_setting', '_wp_check_late_setting_registration' );
+		self::reset_known_options();
 		static::register_test_settings();
 
 		// Temporarily remove the unhook functions so we can register core abilities.
@@ -91,8 +91,6 @@ abstract class WP_Abilities_Settings_UnitTestCase extends WP_UnitTestCase {
 		 */
 		remove_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories' );
 		remove_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
-		// Tests can add settings before calling register_ability() to capture them.
-		remove_action( 'register_setting', '_wp_check_late_setting_registration' );
 		add_action( 'wp_abilities_api_categories_init', '_unhook_core_ability_categories_registration', 1 );
 		add_action( 'wp_abilities_api_init', '_unhook_core_abilities_registration', 1 );
 		if ( null !== $rest_api_init_count ) {
@@ -121,6 +119,26 @@ abstract class WP_Abilities_Settings_UnitTestCase extends WP_UnitTestCase {
 		global $wp_registered_settings, $new_allowed_options;
 		$wp_registered_settings = self::$registered_settings_backup;
 		$new_allowed_options    = self::$allowed_options_backup;
+		self::reset_known_options();
+	}
+
+	/**
+	 * Lets tests add settings before calling register_ability() to capture them.
+	 */
+	public function set_up(): void {
+		parent::set_up();
+		self::reset_known_options();
+	}
+
+	/**
+	 * Simulates the start of a request before the settings abilities capture their schemas.
+	 */
+	private static function reset_known_options(): void {
+		$options = new ReflectionProperty( WP_Abilities_Settings::class, 'known_options' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$options->setAccessible( true );
+		}
+		$options->setValue( null, null );
 	}
 
 	/**

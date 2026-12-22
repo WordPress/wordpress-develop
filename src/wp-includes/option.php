@@ -3075,33 +3075,6 @@ function _wp_register_initial_settings_for_abilities(): void {
 }
 
 /**
- * Warns when a setting is registered too late to be exposed through the Abilities API.
- *
- * @since 7.3.0
- * @access private
- *
- * @param string $option_group The setting group.
- * @param string $option_name  The option name.
- * @param array  $args         The filtered registration arguments.
- */
-function _wp_check_late_setting_registration( $option_group, $option_name, $args ) {
-	// Core registers its settings again when the REST API loads after the Abilities API.
-	if ( empty( $args['show_in_abilities'] ) || ! empty( get_registered_settings()[ $option_name ]['show_in_abilities'] ) ) {
-		return;
-	}
-
-	_doing_it_wrong(
-		'register_setting',
-		sprintf(
-			/* translators: %s: Option name. */
-			__( 'The "%s" setting was registered too late to be included in the settings abilities on this request. Register it before the first use of the Abilities API.' ),
-			esc_html( $option_name )
-		),
-		'7.3.0'
-	);
-}
-
-/**
  * Registers a setting and its data.
  *
  * @since 2.7.0
@@ -3147,9 +3120,9 @@ function _wp_check_late_setting_registration( $option_group, $option_name, $args
  *                                            A setting whose schema sets 'readonly' to true can be read but
  *                                            not updated. Only 'readonly' at the top level of the schema
  *                                            counts, not inside the properties of an object setting.
- *                                            Settings registered after the settings abilities capture their
- *                                            schemas trigger an incorrect usage notice and are not exposed
- *                                            through those abilities on the current request.
+ *                                            If the settings abilities have already captured their schemas
+ *                                            without this option, opting in triggers an incorrect usage
+ *                                            notice once per option per request. The schemas stay unchanged.
  *     @type mixed         $default           Default value when calling `get_option()`.
  * }
  */
@@ -3249,6 +3222,11 @@ function register_setting( $option_group, $option_name, $args = array() ) {
 	do_action( 'register_setting', $option_group, $option_name, $args );
 
 	$wp_registered_settings[ $option_name ] = $args;
+
+	// A callback on the register_setting action can initialize the abilities before this setting is stored.
+	if ( ! empty( $args['show_in_abilities'] ) && class_exists( 'WP_Abilities_Settings', false ) ) {
+		WP_Abilities_Settings::check_late_registration( $option_name );
+	}
 }
 
 /**

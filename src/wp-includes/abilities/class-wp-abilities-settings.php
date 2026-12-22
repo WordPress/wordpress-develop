@@ -25,8 +25,8 @@ declare( strict_types = 1 );
  * registry is used in a request. Settings registered later in that request are not exposed.
  * Core registers its own settings in time, see _wp_register_initial_settings_for_abilities().
  *
- * Only register() is public. The ability callbacks are closures that call private
- * methods, so callers go through the Abilities API, such as
+ * The ability callbacks are closures that call private methods, so callers
+ * go through the Abilities API, such as
  * `wp_get_ability( 'core/settings-get' )->execute()`, which validates the input and
  * checks permissions before running them.
  *
@@ -77,6 +77,15 @@ final class WP_Abilities_Settings {
 	private $writable_settings = array();
 
 	/**
+	 * Options captured by the settings abilities or already reported as late on this request.
+	 * Null before capture. An empty array means no settings were exposed.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, true>|null
+	 */
+	private static $known_options;
+
+	/**
 	 * Registers all settings abilities.
 	 *
 	 * Must run on the `wp_abilities_api_init` hook. Registers nothing when no setting is
@@ -88,8 +97,8 @@ final class WP_Abilities_Settings {
 	public function register(): void {
 		$this->exposed_settings = $this->get_exposed_settings();
 
-		// From this point on, new settings cannot be included in either ability's schema.
-		add_action( 'register_setting', '_wp_check_late_setting_registration', 10, 3 );
+		// Track the underlying options because a setting can be registered again under a different name.
+		self::$known_options = array_fill_keys( array_column( $this->exposed_settings, 'option' ), true );
 
 		if ( empty( $this->exposed_settings ) ) {
 			return;
@@ -110,6 +119,32 @@ final class WP_Abilities_Settings {
 
 		$this->register_settings_get();
 		$this->register_settings_update();
+	}
+
+	/**
+	 * Warns once for each option missing from the captured settings that opts in late.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $option_name The option name passed to register_setting().
+	 */
+	public static function check_late_registration( string $option_name ): void {
+		$option_name = trim( $option_name );
+		if ( null === self::$known_options || isset( self::$known_options[ $option_name ] ) ) {
+			return;
+		}
+
+		self::$known_options[ $option_name ] = true;
+
+		_doing_it_wrong(
+			'register_setting',
+			sprintf(
+				/* translators: %s: Option name. */
+				__( 'The "%s" setting was registered too late to be included in the settings abilities on this request. Register it before the first use of the Abilities API.' ),
+				esc_html( $option_name )
+			),
+			'7.3.0'
+		);
 	}
 
 	/**

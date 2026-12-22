@@ -42,7 +42,6 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	 *
 	 * @ticket 67122
 	 * @covers ::register_setting
-	 * @covers ::_wp_check_late_setting_registration
 	 * @dataProvider data_setting_registration_order
 	 *
 	 * @param bool       $abilities_first Whether to register the abilities before REST initializes.
@@ -127,6 +126,129 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 			'abilities first, custom name' => array( true, array( 'name' => 'public_setting' ) ),
 			'abilities first, REST only'   => array( true, false ),
 		);
+	}
+
+	/**
+	 * Re-registering a captured option should stay silent even if its registration was removed or replaced.
+	 *
+	 * @ticket 67122
+	 * @covers ::register_setting
+	 * @dataProvider data_captured_setting_registered_again
+	 *
+	 * @param bool|array $exposure The original show_in_abilities argument.
+	 * @param array|null $interim  Arguments for an intervening registration, or null to unregister.
+	 */
+	public function test_captured_setting_registered_again( $exposure, ?array $interim ): void {
+		$option = 'settings_registered_again';
+		$name   = $exposure['name'] ?? $option;
+		$args   = array( 'show_in_abilities' => $exposure );
+
+		register_setting( 'general', $option, $args );
+		$this->register_ability();
+
+		if ( null === $interim ) {
+			unregister_setting( 'general', $option );
+		} else {
+			register_setting( 'general', $option, $interim );
+		}
+		register_setting( 'general', $option, $args );
+
+		$this->assertArrayHasKey( $name, wp_get_ability( 'core/settings-get' )->get_output_schema()['properties'] );
+		$this->assertArrayHasKey( $name, wp_get_ability( 'core/settings-update' )->get_input_schema()['properties']['data']['properties'] );
+	}
+
+	/**
+	 * @return array[] Exposure arguments and intervening registrations.
+	 */
+	public static function data_captured_setting_registered_again(): array {
+		$alias = array( 'name' => 'public_setting' );
+
+		return array(
+			'identical registration'        => array( true, array( 'show_in_abilities' => true ) ),
+			'identical custom name'         => array( $alias, array( 'show_in_abilities' => $alias ) ),
+			'unregistered'                  => array( true, null ),
+			'unregistered with custom name' => array( $alias, null ),
+			'temporarily disabled'          => array( true, array( 'show_in_abilities' => false ) ),
+		);
+	}
+
+	/**
+	 * Core can register blogname again for REST after another registration temporarily omits the opt-in.
+	 *
+	 * @ticket 67122
+	 * @covers ::register_setting
+	 */
+	public function test_core_setting_registered_again_after_rest_only_registration(): void {
+		$this->register_ability();
+		register_setting( 'general', 'blogname', array( 'show_in_rest' => true ) );
+		register_initial_settings();
+
+		$this->become_admin();
+		$data = array( 'title' => 'Updated title' );
+		wp_get_ability( 'core/settings-update' )->execute( array( 'data' => $data ) );
+		$read = wp_get_ability( 'core/settings-get' )->execute( array( 'fields' => array( 'title' ) ) );
+
+		$this->assertSame( $data['title'], get_option( 'blogname' ) );
+		$this->assertSame( $data, $read );
+	}
+
+	/**
+	 * Only the first late opt-in for each missing option should warn.
+	 *
+	 * @ticket 67122
+	 * @covers ::register_setting
+	 * @expectedIncorrectUsage register_setting
+	 */
+	public function test_late_setting_warns_once_per_option(): void {
+		$first  = 'settings_late_first';
+		$second = 'settings_late_second';
+		$args   = array( 'show_in_abilities' => true );
+
+		register_setting( 'general', $first, array( 'show_in_abilities' => false ) );
+		$this->register_ability();
+
+		$notices = new MockAction();
+		add_action( 'doing_it_wrong_run', array( $notices, 'action' ), 10, 2 );
+
+		register_setting( 'general', $first, $args );
+		$this->assertSame( 1, $notices->get_call_count(), 'The first opt-in after capture should warn.' );
+		register_setting( 'general', $first, $args );
+		register_setting( 'general', $first, array( 'show_in_abilities' => false ) );
+		register_setting( 'general', $first, $args );
+
+		register_setting( 'general', $second, array( 'show_in_abilities' => array( 'name' => 'public_setting' ) ) );
+		$this->assertSame( 2, $notices->get_call_count(), 'A different option should get its own notice.' );
+		unregister_setting( 'general', $second );
+		register_setting( 'general', $second, $args );
+
+		$warnings = $notices->get_args();
+		$this->assertCount( 2, $warnings );
+		$this->assertStringContainsString( $first, $warnings[0][1] );
+		$this->assertStringContainsString( $second, $warnings[1][1] );
+	}
+
+	/**
+	 * The register_setting action can initialize the abilities before the setting enters the registry.
+	 *
+	 * @ticket 67122
+	 * @covers ::register_setting
+	 * @expectedIncorrectUsage register_setting
+	 */
+	public function test_abilities_initialized_during_setting_registration(): void {
+		$option = 'settings_registration_in_progress';
+		add_action(
+			'register_setting',
+			function () {
+				$this->register_ability();
+			}
+		);
+
+		register_setting( 'general', $option, array( 'show_in_abilities' => true ) );
+
+		$this->assertStringContainsString( $option, $this->caught_doing_it_wrong['register_setting'] ?? '' );
+		$this->assertArrayHasKey( $option, get_registered_settings() );
+		$this->assertArrayNotHasKey( $option, wp_get_ability( 'core/settings-get' )->get_output_schema()['properties'] );
+		$this->assertArrayNotHasKey( $option, wp_get_ability( 'core/settings-update' )->get_input_schema()['properties']['data']['properties'] );
 	}
 
 	/**
