@@ -618,9 +618,10 @@ class WP_Test_REST_Widget_Types_Controller extends WP_Test_REST_Controller_Testc
 	public function test_encode_form_data_sets_pagenow_to_widgets_screen() {
 		global $pagenow;
 
-		$pagenow_in_update = null;
-		$pagenow_in_form   = null;
-		$original_pagenow  = $pagenow;
+		$pagenow_in_update  = null;
+		$pagenow_in_form    = null;
+		$pagenow_in_preview = null;
+		$original_pagenow   = $pagenow;
 
 		add_filter(
 			'widget_update_callback',
@@ -636,6 +637,13 @@ class WP_Test_REST_Widget_Types_Controller extends WP_Test_REST_Controller_Testc
 				return $instance;
 			}
 		);
+		add_filter(
+			'widget_display_callback',
+			static function ( $instance ) use ( &$pagenow_in_preview ) {
+				$pagenow_in_preview = $GLOBALS['pagenow'];
+				return $instance;
+			}
+		);
 
 		wp_set_current_user( self::$admin_id );
 		$request = new WP_REST_Request( 'POST', '/wp/v2/widget-types/search/encode' );
@@ -645,6 +653,7 @@ class WP_Test_REST_Widget_Types_Controller extends WP_Test_REST_Controller_Testc
 		$this->assertSame( 200, $response->get_status(), 'The response status should be 200.' );
 		$this->assertSame( 'widgets.php', $pagenow_in_update, 'The widget should be updated with $pagenow set to widgets.php.' );
 		$this->assertSame( 'widgets.php', $pagenow_in_form, 'The widget form should be rendered with $pagenow set to widgets.php.' );
+		$this->assertSame( $original_pagenow, $pagenow_in_preview, 'The widget preview should be rendered with the original $pagenow.' );
 		$this->assertSame( $original_pagenow, $pagenow, 'The $pagenow global should be restored.' );
 	}
 
