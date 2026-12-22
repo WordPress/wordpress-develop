@@ -52,7 +52,9 @@ namespace WordPress\PHPStan;
  * `*` over a table that is not known, or over a core table unless the core
  * tables are taken to have only the columns of the schema, or a
  * select expression with an unknown part outside any parentheses, since that
- * part could hold several columns.
+ * part could hold several columns. An unqualified `*` is not known with a
+ * `USING` or `NATURAL` join either, since that puts the columns it joins on
+ * ahead of the others.
  *
  * @phpstan-type Column array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string>, distinct?: true }
  * @phpstan-type Columns array{ columns: list<Column>, complete: bool }

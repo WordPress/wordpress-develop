@@ -56,7 +56,8 @@ use PhpParser\NodeVisitorAbstract;
  *   `{$wpdb->get_blog_prefix( $blog_id )}posts` is the `posts` table.
  * - `$wpdb->prepare( $query, ... )` is replaced by its query, with the
  *   placeholder `{value}` for each of its placeholders, like `%d` or `%i`, and
- *   `%` for each `%%`.
+ *   `%` for each `%%`. A placeholder `prepare()` leaves unquoted, or which may
+ *   be filled with an argument that was not escaped for it, is `{?}` instead.
  * - `sprintf( $format, ... )` is replaced by its format, with the placeholder
  *   `{?}` for each of its conversions, like `%s`, since the text inserted is
  *   neither quoted nor known, and `%` for each `%%`.
@@ -75,7 +76,9 @@ use PhpParser\NodeVisitorAbstract;
  * (other than an `if`) which the call is in. A nested statement which only
  * appends to the variable is the exception: since text it appends can only
  * follow what came before, it is taken as an unknown suffix, and the start of
- * the query, which holds its select list, stays known.
+ * the query, which holds its select list, stays known. It is not followed at
+ * all where its scope binds it by reference, or declares it `global`, since it
+ * may then be written through another variable after its assignment.
  *
  * The text is only used to read the select list and the tables in the query,
  * or the statement it begins with, so an unknown part elsewhere, like in the

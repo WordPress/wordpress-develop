@@ -287,9 +287,6 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 			}
 			if ( array() === $indexes ) {
 				// Any column.
-				if ( ! $complete ) {
-					return null;
-				}
 				$indexes = range( 0, max( array_map( 'count', $variants ) ) - 1 );
 				// Or an index past the last column, for which the value is null.
 				$types[] = new NullType();
@@ -299,10 +296,7 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 		foreach ( $indexes as $index ) {
 			foreach ( $variants as $variant ) {
 				if ( ! isset( $variant[ $index ] ) ) {
-					// Past the known columns, or an index with no column, for which the value is null.
-					if ( ! $complete ) {
-						return null;
-					}
+					// An index past the last column, for which the value is null.
 					$types[] = new NullType();
 					continue;
 				}
