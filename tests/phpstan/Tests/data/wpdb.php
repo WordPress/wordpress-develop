@@ -246,6 +246,33 @@ function wp_tests_wpdb_variables( wpdb $wpdb, int $id, string $unknown, bool $fl
 }
 
 /**
+ * A reference made before an assignment still lets the variable be written through the other variable after it.
+ */
+function wp_tests_wpdb_earlier_reference( wpdb $wpdb ): void {
+	$alias = &$query;
+	$query = "SELECT ID FROM $wpdb->posts";
+	$alias = "SELECT post_title FROM $wpdb->posts";
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+}
+
+/**
+ * A variable bound by reference in a `foreach`, or in an array, is not followed either.
+ *
+ * @param list<string> $queries Queries.
+ */
+function wp_tests_wpdb_earlier_reference_forms( wpdb $wpdb, array $queries ): void {
+	foreach ( $queries as &$query ) {
+		break;
+	}
+	$query = "SELECT ID FROM $wpdb->posts";
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+
+	$references = array( &$other );
+	$other      = "SELECT ID FROM $wpdb->posts";
+	assertType( 'non-empty-string|null', $wpdb->get_var( $other ) );
+}
+
+/**
  * A variable is not followed past a write which is not an assignment.
  *
  * @param array<string, string> $values Variables to extract.
@@ -275,8 +302,12 @@ function wp_tests_wpdb_indirect_writes( wpdb $wpdb, string $unknown, array $valu
 	$query = "SELECT ID FROM $wpdb->posts";
 	include $unknown;
 	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+}
 
-	// A call which only reads the variable.
+/**
+ * A call which only reads the variable does not write to it.
+ */
+function wp_tests_wpdb_reads( wpdb $wpdb ): void {
 	$query = "SELECT ID FROM $wpdb->posts";
 	$key   = md5( $query );
 	assertType( 'decimal-int-string|null', $wpdb->get_var( $query ) );

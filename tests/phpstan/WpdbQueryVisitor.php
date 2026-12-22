@@ -12,6 +12,7 @@ namespace WordPress\PHPStan;
 
 use PhpParser\Node;
 use PhpParser\Node\Arg;
+use PhpParser\Node\ArrayItem;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Assign;
@@ -363,6 +364,14 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	 * @return string Text, with `{wpdb:<table>}` for a table and `{?}` for each unknown part.
 	 */
 	private function resolve_variable( string $name, array $position, int $depth ): string {
+		/*
+		 * A reference made before the assignment lets the variable be written through another one after it, as in
+		 * `$alias = &$query; $query = '...'; $alias = '...';`, so it is not followed where its scope has one at all.
+		 */
+		if ( isset( $position[0] ) && $this->is_referenced( $position[0][0], $name ) ) {
+			return self::UNKNOWN;
+		}
+
 		// Text appended to the variable between its assignment and the position.
 		$appended = '';
 
@@ -506,6 +515,35 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 				}
 				if ( $node instanceof Node\StaticVar ) {
 					return $this->is_variable( $node->var, $name );
+				}
+				return false;
+			}
+		);
+		return null !== $found;
+	}
+
+	/**
+	 * Determines whether statements bind a variable by reference, so that it may be written through another variable.
+	 *
+	 * @param list<Node> $stmts Statements of the scope, which is a function body or the top level of the file.
+	 * @param string     $name  Variable name.
+	 * @return bool
+	 */
+	private function is_referenced( array $stmts, string $name ): bool {
+		$found = $this->node_finder->findFirst(
+			$stmts,
+			function ( Node $node ) use ( $name ): bool {
+				if ( $node instanceof AssignRef ) {
+					return $this->contains_variable( $node->var, $name ) || $this->contains_variable( $node->expr, $name );
+				}
+				if ( $node instanceof ClosureUse ) {
+					return $node->byRef && $this->is_variable( $node->var, $name );
+				}
+				if ( $node instanceof Stmt\Foreach_ ) {
+					return $node->byRef && $this->contains_variable( $node->valueVar, $name );
+				}
+				if ( $node instanceof ArrayItem ) {
+					return $node->byRef && $this->is_variable( $node->value, $name );
 				}
 				return false;
 			}
