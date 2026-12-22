@@ -1414,6 +1414,90 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->check_add_edit_user_response( $response );
 	}
 
+	/**
+	 * Tests the display name of a new user created with or without a name.
+	 *
+	 * @ticket 67064
+	 *
+	 * @dataProvider data_create_item_display_name
+	 *
+	 * @param array  $params                Name parameters to send.
+	 * @param string $expected_display_name Expected display name.
+	 */
+	public function test_create_item_display_name( $params, $expected_display_name ) {
+		$this->allow_user_to_manage_multisite();
+
+		wp_set_current_user( self::$user );
+
+		$params = array_merge(
+			array(
+				'username' => 'testuser',
+				'password' => 'testpassword',
+				'email'    => 'test@example.com',
+			),
+			$params
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params( $params );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status(), 'The user should be created.' );
+
+		$data = $response->get_data();
+		$this->assertSame( $expected_display_name, $data['name'], 'The response should contain the expected name.' );
+		$this->assertSame( $expected_display_name, get_userdata( $data['id'] )->display_name, 'The expected display name should be stored.' );
+	}
+
+	/**
+	 * Data provider for test_create_item_display_name().
+	 *
+	 * @return array[]
+	 */
+	public function data_create_item_display_name() {
+		return array(
+			'first and last name'           => array(
+				'params'                => array(
+					'first_name' => 'Maya',
+					'last_name'  => 'Carter',
+				),
+				'expected_display_name' => 'Maya Carter',
+			),
+			'first name only'               => array(
+				'params'                => array(
+					'first_name' => 'Maya',
+				),
+				'expected_display_name' => 'Maya',
+			),
+			'last name only'                => array(
+				'params'                => array(
+					'last_name' => 'Carter',
+				),
+				'expected_display_name' => 'Carter',
+			),
+			'empty name'                    => array(
+				'params'                => array(
+					'name'       => '',
+					'first_name' => 'Maya',
+					'last_name'  => 'Carter',
+				),
+				'expected_display_name' => 'Maya Carter',
+			),
+			'name with first and last name' => array(
+				'params'                => array(
+					'name'       => 'Maya C.',
+					'first_name' => 'Maya',
+					'last_name'  => 'Carter',
+				),
+				'expected_display_name' => 'Maya C.',
+			),
+			'no names'                      => array(
+				'params'                => array(),
+				'expected_display_name' => 'testuser',
+			),
+		);
+	}
+
 	public function test_create_item_invalid_username() {
 		$this->allow_user_to_manage_multisite();
 
