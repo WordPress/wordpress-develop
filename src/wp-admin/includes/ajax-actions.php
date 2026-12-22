@@ -4801,13 +4801,17 @@ function wp_ajax_delete_plugin() {
  *
  * @since 4.6.0
  *
- * @global string $s Search term.
+ * @global string $s       Search term.
+ * @global string $pagenow The filename of the current screen.
  */
 function wp_ajax_search_plugins() {
 	check_ajax_referer( 'updates' );
 
 	// Ensure after_plugin_row_{$plugin_file} gets hooked.
 	wp_plugin_update_rows();
+
+	// Ensure WP_Plugin_Dependencies::get_dependency_api_data() runs as on plugins.php.
+	$GLOBALS['pagenow'] = 'plugins.php';
 
 	WP_Plugin_Dependencies::initialize();
 
