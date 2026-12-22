@@ -458,12 +458,13 @@ class WP_REST_Widget_Types_Controller extends WP_REST_Controller {
 	 * @since 5.8.0
 	 *
 	 * @global WP_Widget_Factory $wp_widget_factory
+	 * @global string            $pagenow           The filename of the current screen.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
 	 */
 	public function encode_form_data( $request ) {
-		global $wp_widget_factory;
+		global $wp_widget_factory, $pagenow;
 
 		$id            = $request['id'];
 		$widget_object = $wp_widget_factory->get_widget_object( $id );
@@ -500,6 +501,13 @@ class WP_REST_Widget_Types_Controller extends WP_REST_Controller {
 			$instance = array();
 		}
 
+		/*
+		 * Legacy widgets expect to be updated and rendered from the Widgets screen.
+		 * Restore the global before the front-end preview is rendered.
+		 */
+		$original_pagenow = $pagenow;
+		$pagenow          = 'widgets.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
 		if (
 			isset( $request['form_data'][ "widget-$id" ] ) &&
 			is_array( $request['form_data'][ "widget-$id" ] )
@@ -521,14 +529,12 @@ class WP_REST_Widget_Types_Controller extends WP_REST_Controller {
 
 		$serialized_instance = serialize( $instance );
 		$widget_key          = $wp_widget_factory->get_widget_key( $id );
+		$form                = trim( $this->get_widget_form( $widget_object, $instance ) );
+
+		$pagenow = $original_pagenow; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 
 		$response = array(
-			'form'     => trim(
-				$this->get_widget_form(
-					$widget_object,
-					$instance
-				)
-			),
+			'form'     => $form,
 			'preview'  => trim(
 				$this->get_widget_preview(
 					$widget_key,
