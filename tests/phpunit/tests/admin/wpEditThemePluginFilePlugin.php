@@ -377,7 +377,7 @@ class Tests_Admin_wpEditThemePluginFilePlugin extends WP_UnitTestCase {
 		$this->assertSame( self::EDITED_PHP, $this->get_contents( self::SLUG . '.php' ), 'The new content should be written.' );
 		$this->assertSame(
 			array(
-				wp_parse_url( admin_url( 'plugin-editor.php' ), PHP_URL_PATH ),
+				wp_parse_url( network_admin_url( 'plugin-editor.php' ), PHP_URL_PATH ),
 				wp_parse_url( home_url( '/' ), PHP_URL_PATH ),
 			),
 			$this->get_loopback_paths(),
@@ -436,13 +436,50 @@ class Tests_Admin_wpEditThemePluginFilePlugin extends WP_UnitTestCase {
 		$this->assertSame( self::EDITED_PHP, $this->get_contents( self::SLUG . '.php' ), 'The new content should be written.' );
 		$this->assertSame(
 			array(
-				wp_parse_url( admin_url( 'plugin-editor.php' ), PHP_URL_PATH ),
+				wp_parse_url( network_admin_url( 'plugin-editor.php' ), PHP_URL_PATH ),
 				wp_parse_url( home_url( '/' ), PHP_URL_PATH ),
 			),
 			$this->get_loopback_paths(),
 			'The editor and the home page should be checked.'
 		);
 		$this->assert_scrape_key_deleted();
+	}
+
+	/**
+	 * Tests that the editor loopback is sent to the network admin plugin editor on multisite.
+	 *
+	 * The site admin plugin editor redirects to the network admin without the query string,
+	 * which drops the scrape key, so the loopback must not be sent there.
+	 *
+	 * @ticket 55515
+	 * @group ms-required
+	 */
+	public function test_should_send_editor_loopback_to_network_admin_on_multisite() {
+		update_site_option( 'active_sitewide_plugins', array( $this->get_plugin() => time() ) );
+		$this->scrape_results = array( 'true', 'true' );
+
+		$this->assertTrue( wp_edit_theme_plugin_file( $this->get_request( self::SLUG . '.php', self::EDITED_PHP ) ), 'The file should be saved.' );
+		$this->assertNotEmpty( $this->loopback_requests, 'A loopback request should be made.' );
+
+		$editor_url = strtok( $this->loopback_requests[0], '?' );
+
+		$this->assertSame( network_admin_url( 'plugin-editor.php' ), $editor_url, 'The editor loopback should target the network admin plugin editor.' );
+		$this->assertNotSame( admin_url( 'plugin-editor.php' ), $editor_url, 'The editor loopback should not target the site admin plugin editor, which redirects.' );
+	}
+
+	/**
+	 * Tests that the editor loopback is sent to the site admin plugin editor on single site.
+	 *
+	 * @ticket 55515
+	 * @group ms-excluded
+	 */
+	public function test_should_send_editor_loopback_to_site_admin_on_single_site() {
+		update_option( 'active_plugins', array( $this->get_plugin() ) );
+		$this->scrape_results = array( 'true', 'true' );
+
+		$this->assertTrue( wp_edit_theme_plugin_file( $this->get_request( self::SLUG . '.php', self::EDITED_PHP ) ), 'The file should be saved.' );
+		$this->assertNotEmpty( $this->loopback_requests, 'A loopback request should be made.' );
+		$this->assertSame( admin_url( 'plugin-editor.php' ), strtok( $this->loopback_requests[0], '?' ), 'The editor loopback should target the plugin editor.' );
 	}
 
 	/**
@@ -480,7 +517,7 @@ class Tests_Admin_wpEditThemePluginFilePlugin extends WP_UnitTestCase {
 	 */
 	public static function data_failed_loopbacks() {
 		$loopback_failed = 'Unable to communicate back with site to check for fatal errors, so the PHP change was reverted. You will need to upload your PHP file change by some other means, such as by using SFTP.';
-		$editor_path     = wp_parse_url( admin_url( 'plugin-editor.php' ), PHP_URL_PATH );
+		$editor_path     = wp_parse_url( network_admin_url( 'plugin-editor.php' ), PHP_URL_PATH );
 		$home_path       = wp_parse_url( home_url( '/' ), PHP_URL_PATH );
 
 		return array(
@@ -545,7 +582,7 @@ class Tests_Admin_wpEditThemePluginFilePlugin extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'wp_scrape_key', $query, 'The loopback should include the scrape key.' );
 		$this->assertArrayHasKey( 'wp_scrape_nonce', $query, 'The loopback should include the scrape nonce.' );
 
-		$editor_path = wp_parse_url( admin_url( 'plugin-editor.php' ), PHP_URL_PATH );
+		$editor_path = wp_parse_url( network_admin_url( 'plugin-editor.php' ), PHP_URL_PATH );
 		if ( wp_parse_url( $url, PHP_URL_PATH ) === $editor_path ) {
 			$this->assertArrayHasKey( 'plugin', $query, 'The editor loopback should include the plugin query arg.' );
 			$this->assertSame( $this->get_plugin(), $query['plugin'], 'The editor loopback should specify the edited plugin.' );
