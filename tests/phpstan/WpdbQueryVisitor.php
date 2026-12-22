@@ -297,11 +297,29 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 			&& isset( $expr->args[0] )
 			&& $expr->args[0] instanceof Arg
 		) {
-			// Each placeholder is a value, or for `%i` an identifier, which is not known.
+			/*
+			 * Each placeholder is a value, or for `%i` an identifier, which is not known. But a string placeholder that
+			 * is numbered or formatted, like `%1$s` or `%5s`, or that follows a `%`, like the `%s` in `%%%s`, is left
+			 * unquoted for backward compatibility, so it is text which may be any number of values.
+			 */
+			$query = $this->evaluate( $expr->args[0]->value, $position, $depth );
 			return (string) preg_replace_callback(
-				'/%(?:%|(?:\d+\$)?[-+0 ]*(?:\'.)?\d*(?:\.\d+)?[dfFsi])/',
-				static fn ( array $matches ): string => '%%' === $matches[0] ? '%' : self::VALUE,
-				$this->evaluate( $expr->args[0]->value, $position, $depth )
+				'/%(?:%|((?:\d+\$)?[-+0 ]*(?:\'.)?\d*(?:\.\d+)?)([dfFsi]))/',
+				static function ( array $matches ) use ( $query ): string {
+					// The format and the type, which a `%%` has neither of.
+					if ( ! isset( $matches[1], $matches[2] ) ) {
+						return '%';
+					}
+					$is_string = ! in_array( $matches[2][0], array( 'd', 'f', 'F', 'i' ), true );
+					if ( $is_string && ( '' !== $matches[1][0] || ( $matches[0][1] > 0 && '%' === $query[ $matches[0][1] - 1 ] ) ) ) {
+						return self::UNKNOWN;
+					}
+					return self::VALUE;
+				},
+				$query,
+				-1,
+				$count,
+				PREG_OFFSET_CAPTURE
 			);
 		}
 

@@ -187,6 +187,16 @@ function wp_tests_wpdb_unknown( wpdb $wpdb, string $unknown ): void {
 	 */
 	assertType( '(object{ID: decimal-int-string, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %s AS x FROM $wpdb->posts WHERE post_title LIKE '100%%'", 'a' ) ) );
 	assertType( 'list<mixed>|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d x, %s FROM $wpdb->posts", 1, 'a' ), ARRAY_N ) );
+
+	/*
+	 * A string placeholder which is numbered or formatted, or which follows a `%`, is not quoted, so it is unknown text,
+	 * which may be any number of values. Others still are a single value.
+	 */
+	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT %1\$s AS chosen FROM $wpdb->posts", 'post_title, ID' ) ) );
+	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT %5s AS chosen FROM $wpdb->posts", 'post_title, ID' ) ) );
+	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT 100%%%s AS chosen FROM $wpdb->posts", 'post_title, ID' ) ) );
+	assertType( '(object{chosen: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT %1\$d AS chosen FROM $wpdb->posts", 1 ) ) );
+	assertType( '(object{chosen: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT %s AS chosen FROM $wpdb->posts WHERE post_title LIKE '%%%s%%'", 'a', 'b' ) ) );
 }
 
 /**
