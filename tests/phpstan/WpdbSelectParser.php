@@ -32,7 +32,8 @@ namespace WordPress\PHPStan;
  *
  * - A column of a known table, including each one a `*` or `alias.*` expands
  *   to, has the type `WpdbSchema` gives it, or null as well for a table on the
- *   outer side of a `LEFT JOIN` or `RIGHT JOIN`, which has no row to match.
+ *   outer side of a `LEFT JOIN` or `RIGHT JOIN`, which may have no row to
+ *   match. Every table after a `LEFT JOIN` is taken to be on its outer side.
  * - `COUNT()` is a `decimal-int-string`, `SUM()` and `AVG()` are a
  *   `numeric-string` or null, and `MIN()` and `MAX()` of a core column are the
  *   column's type or null.
@@ -455,15 +456,13 @@ final class WpdbSelectParser {
 		}
 
 		$expect_table = true;
-		$outer_join   = null;
+		$right_join   = false;
 		$depth        = 0;
 		/*
-		 * The number of `ON` or `USING` conditions yet to come for the joins from the table on the outer side of a
-		 * `LEFT JOIN` on. A join before its condition nests on that side, as `b JOIN c ON ...` does in
-		 * `a LEFT JOIN b JOIN c ON ... ON ...`, so its tables may have no row to match either. A join without a
-		 * condition leaves the count higher, so that the tables after it are taken to be nullable as well.
+		 * Every table after a `LEFT JOIN` is taken to be nullable, not only the one it joins, since a later table may
+		 * be nested on its outer side, as `c` is in `a LEFT JOIN b JOIN c ON ... ON ...`.
 		 */
-		$pending_conditions = 0;
+		$after_left_join = false;
 		for ( ++$i; $i < $count; $i++ ) {
 			$text  = $tokens[ $i ]['text'];
 			$upper = strtoupper( $text );
@@ -489,17 +488,12 @@ final class WpdbSelectParser {
 				);
 			}
 
-			if ( 0 === $depth && ( 'ON' === $upper || 'USING' === $upper ) && $pending_conditions > 0 ) {
-				--$pending_conditions;
-			}
-
 			if ( 0 === $depth && ( ',' === $text || in_array( $upper, self::JOIN_KEYWORDS, true ) ) ) {
 				$expect_table = true;
-				if ( 'LEFT' === $upper || 'RIGHT' === $upper ) {
-					$outer_join = $upper;
-				} elseif ( ',' === $text ) {
-					$outer_join         = null;
-					$pending_conditions = 0;
+				if ( 'LEFT' === $upper ) {
+					$after_left_join = true;
+				} elseif ( 'RIGHT' === $upper ) {
+					$right_join = true;
 				}
 				continue;
 			}
@@ -545,20 +539,16 @@ final class WpdbSelectParser {
 				}
 
 				// The table on the outer side of a join may have no row to match, which makes its columns null.
-				if ( 'RIGHT' === $outer_join ) {
+				if ( $right_join ) {
 					foreach ( array_keys( $tables ) as $table_key ) {
 						$tables[ $table_key ]['nullable'] = true;
 					}
 				}
-				$nullable = 'LEFT' === $outer_join || $pending_conditions > 0;
-				if ( $nullable ) {
-					++$pending_conditions;
-				}
 				$tables[ $key ] = array(
 					'name'     => $name,
-					'nullable' => $nullable,
+					'nullable' => $after_left_join,
 				);
-				$outer_join     = null;
+				$right_join     = false;
 				continue;
 			}
 

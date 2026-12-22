@@ -175,12 +175,9 @@ function wp_tests_wpdb_joins( wpdb $wpdb ): void {
 	assertType( '(object{term_id: decimal-int-string|null, meta_id: decimal-int-string|null, meta_key: string|null, meta_value: string|null}&stdClass)|null', $wpdb->get_row( "SELECT t.term_id, tm.* FROM $wpdb->terms t LEFT OUTER JOIN $wpdb->termmeta tm ON t.term_id = tm.term_id" ) );
 	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT meta_id FROM $wpdb->posts p LEFT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
 
-	// A join before the condition of a `LEFT JOIN` nests on its outer side, and so do joins until its condition.
+	// Every table after a `LEFT JOIN` is taken to be nullable, since it may be nested on its outer side, as in the first.
 	assertType( 'array{ID: decimal-int-string, object_id: decimal-int-string|null, name: string|null}|null', $wpdb->get_row( "SELECT p.ID, tr.object_id, t.name FROM $wpdb->posts p LEFT JOIN $wpdb->term_relationships tr INNER JOIN $wpdb->terms t ON t.term_id = tr.term_taxonomy_id ON tr.object_id = p.ID", ARRAY_A ) );
-	assertType( 'array{ID: decimal-int-string, name: string|null, taxonomy: string|null, user_login: string}|null', $wpdb->get_row( "SELECT p.ID, t.name, tt.taxonomy, u.user_login FROM $wpdb->posts p LEFT JOIN $wpdb->term_relationships tr JOIN $wpdb->terms t ON t.term_id = tr.term_taxonomy_id JOIN $wpdb->term_taxonomy tt ON tt.term_id = t.term_id ON tr.object_id = p.ID JOIN $wpdb->users u ON u.ID = p.post_author", ARRAY_A ) );
-	// A join without a condition, like a `NATURAL JOIN`, leaves the joins after it taken to be nested as well.
-	assertType( 'array{ID: decimal-int-string, name: string|null, user_login: string|null}|null', $wpdb->get_row( "SELECT p.ID, t.name, u.user_login FROM $wpdb->posts p LEFT JOIN $wpdb->term_relationships tr NATURAL JOIN $wpdb->terms t ON tr.object_id = p.ID JOIN $wpdb->users u ON u.ID = p.post_author", ARRAY_A ) );
-	assertType( 'array{ID: decimal-int-string, object_id: decimal-int-string|null, name: string}|null', $wpdb->get_row( "SELECT p.ID, tr.object_id, t.name FROM $wpdb->posts p LEFT JOIN $wpdb->term_relationships tr ON tr.object_id = p.ID JOIN $wpdb->terms t ON t.term_id = tr.term_taxonomy_id", ARRAY_A ) );
+	assertType( 'array{ID: decimal-int-string, object_id: decimal-int-string|null, name: string|null}|null', $wpdb->get_row( "SELECT p.ID, tr.object_id, t.name FROM $wpdb->posts p LEFT JOIN $wpdb->term_relationships tr ON tr.object_id = p.ID JOIN $wpdb->terms t ON t.term_id = tr.term_taxonomy_id", ARRAY_A ) );
 
 	// A `USING` or `NATURAL` join puts the columns it joins on first in an unqualified `*`, though not in `t.*`.
 	assertType( 'non-empty-string|null', $wpdb->get_var( "SELECT * FROM $wpdb->postmeta p JOIN $wpdb->termmeta t USING (meta_key)" ) );
