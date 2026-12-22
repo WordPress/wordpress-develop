@@ -5554,6 +5554,40 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 		remove_filter( 'map_meta_cap', $deny, 10, 4 );
 
 		$this->assertErrorResponse( 'rest_cannot_publish', $response, 403 );
+		$this->assertSame( 'draft', get_post( $post_id )->post_status );
+	}
+
+	/**
+	 * @ticket 40197
+	 */
+	public function test_update_post_private_status_respects_filter() {
+		wp_set_current_user( self::$editor_id );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$author_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $post_id ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === $post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$request = new WP_REST_Request( 'PUT', sprintf( '/wp/v2/posts/%d', $post_id ) );
+		$params  = $this->set_post_data( array( 'status' => 'private' ) );
+		$request->set_body_params( $params );
+		$response = rest_get_server()->dispatch( $request );
+
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertErrorResponse( 'rest_cannot_publish', $response, 403 );
+		$this->assertSame( 'draft', get_post( $post_id )->post_status );
 	}
 
 	/**
