@@ -477,6 +477,15 @@ class WP_Upgrader {
 		// Only batch-download when at least two remote packages remain; a single one downloads in-loop.
 		$downloads = array();
 		if ( count( $urls_to_download ) >= 2 ) {
+			/*
+			 * Give the batch download 300 seconds (5 minutes), matching the default
+			 * download timeout and WP_Upgrader::install_package(), so prefetching
+			 * large packages does not hit the script execution time limit upfront.
+			 */
+			if ( function_exists( 'set_time_limit' ) ) {
+				set_time_limit( 300 );
+			}
+
 			$downloads = download_url_multiple( $urls_to_download );
 		}
 
