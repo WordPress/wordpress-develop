@@ -3702,8 +3702,9 @@ class WP_Query {
 	/**
 	 * Checks whether any individual date parameter has a value no post date can match.
 	 *
-	 * The ranges are those of the MySQL functions WP_Date_Query compares each value
-	 * against, so a query with an impossible value would return no results.
+	 * The ranges match those in WP_Date_Query::validate_date_values(), except that the
+	 * maximum week is always 53. MySQL's WEEK() can return 53 for a year in which
+	 * validate_date_values() only allows 52.
 	 *
 	 * @since 7.3.0
 	 *
@@ -3713,11 +3714,11 @@ class WP_Query {
 	private function has_impossible_date_parameters( array $date_parameters ): bool {
 		$ranges = array(
 			'week'   => array(
-				'min' => 0,
+				'min' => 1,
 				'max' => 53,
 			),
 			'day'    => array(
-				'min' => 0,
+				'min' => 1,
 				'max' => 31,
 			),
 			'hour'   => array(
