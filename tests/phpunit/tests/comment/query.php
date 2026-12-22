@@ -5445,7 +5445,12 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	 * @since 6.9.0
 	 * @since 7.2.0 A 'reaction' comment is created alongside the 'note'.
 	 *
-	 * @return array<'comment'|'pingback'|'note'|'reaction', int> Array of comments created.
+	 * @return array{
+	 *     comment: positive-int,
+	 *     pingback: positive-int,
+	 *     note: positive-int,
+	 *     reaction: postitive-int,
+	 * } Array of comments created.
 	 */
 	protected function create_internal_comment_type_test_comments(): array {
 		return array(
@@ -5827,6 +5832,8 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_excluded_comment_types_where_clause
 	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
 	 * @param string[]    $excluded_types Comment types returned by the filter.
 	 * @param string|null $table_alias    Table alias passed to the function.
 	 * @param string      $expected       Expected SQL clause, with `%s` for the comments table name.
@@ -5906,7 +5913,7 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 		$query->query( array( 'fields' => 'ids' ) );
 
 		$this->assertSame( 1, $filter->get_call_count(), 'The filter should run once for a single query.' );
-		$this->assertSame( array( 'note', 'reaction' ), $filter->get_args()[0][0], 'The filter should receive the note and reaction types.' );
+		$this->assertSame( array( array( array( 'note', 'reaction' ) ) ), $filter->get_args(), 'The filter should receive the note and reaction types.' );
 	}
 
 	/**
