@@ -1483,6 +1483,9 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$this->assertSame( $attachment_id, $data['id'] );
 	}
 
+	/**
+	 * @ticket 67161
+	 */
 	public function test_get_item_inherit_status_with_self_parent() {
 		global $wpdb;
 
