@@ -54,7 +54,7 @@ namespace WordPress\PHPStan;
  * select expression with an unknown part outside any parentheses, since that
  * part could hold several columns.
  *
- * @phpstan-type Column array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string> }
+ * @phpstan-type Column array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string>, distinct?: true }
  * @phpstan-type Columns array{ columns: list<Column>, complete: bool }
  * @phpstan-type Token array{ text: string, offset: int }
  * @phpstan-type Table array{ name: string|null, nullable: bool }
@@ -209,7 +209,7 @@ final class WpdbSelectParser {
 	/**
 	 * Parsed queries, keyed by query.
 	 *
-	 * @var array<string, array{ columns: list<array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string> }>, complete: bool }|null>
+	 * @var array<string, array{ columns: list<array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string>, distinct?: true }>, complete: bool }|null>
 	 * @phpstan-var array<string, Columns|null>
 	 */
 	private array $cache = array();
@@ -231,7 +231,7 @@ final class WpdbSelectParser {
 	 * Gets the columns a query returns.
 	 *
 	 * @param string $query Query, as reconstructed by `WpdbQueryVisitor`.
-	 * @return array{ columns: list<array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string> }>, complete: bool }|null {
+	 * @return array{ columns: list<array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string>, distinct?: true }>, complete: bool }|null {
 	 *     Columns, or null if the query is not a `SELECT`, `SHOW`, or `DESCRIBE` query this can read.
 	 *
 	 *     @type list<array> $columns  {
@@ -243,6 +243,8 @@ final class WpdbSelectParser {
 	 *         @type string[]         $variants Optional. Names of the variants of the row an optional column is
 	 *                                          present in, where columns of different variants are not present
 	 *                                          together. Optional columns without them are present together.
+	 *         @type bool             $distinct Optional. Whether a column whose name is unknown is known to have a
+	 *                                          name of its own, which no other column has.
 	 *     }
 	 *     @type bool        $complete Whether the columns are all known. If not, more follow.
 	 * }
@@ -393,7 +395,9 @@ final class WpdbSelectParser {
 				'name'     => $column[0],
 				'type'     => $column[1],
 				'optional' => isset( $column[2] ),
-			) + ( isset( $column[2] ) ? array( 'variants' => $column[2] ) : array() );
+			) + ( isset( $column[2] ) ? array( 'variants' => $column[2] ) : array() )
+				// The name which is not known, like the `Tables_in_<database>` of `SHOW TABLES`, is none of the others.
+				+ ( null === $column[0] ? array( 'distinct' => true ) : array() );
 		}
 
 		return array(
@@ -545,7 +549,7 @@ final class WpdbSelectParser {
 	 * @param list<array{ text: string, offset: int }>                  $item   Tokens of the expression, with its alias.
 	 * @param array<string, array{ name: string|null, nullable: bool }> $tables Tables in the `FROM` clause.
 	 * @param string                                                    $query  Query.
-	 * @return list<array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string> }>|null Columns, or null if unknown.
+	 * @return list<array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string>, distinct?: true }>|null Columns, or null if unknown.
 	 * @phpstan-param list<Token> $item
 	 * @phpstan-param array<string, Table> $tables
 	 * @phpstan-return list<Column>|null

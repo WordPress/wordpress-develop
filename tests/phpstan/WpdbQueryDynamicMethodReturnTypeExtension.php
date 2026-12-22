@@ -191,6 +191,7 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 				'type'     => $this->resolve_type( $column['type'] ),
 				'optional' => $column['optional'],
 				'variants' => $column['variants'] ?? array(),
+				'distinct' => $column['distinct'] ?? false,
 			);
 		}
 
@@ -262,7 +263,7 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	 *
 	 * Both return null for an empty string as well as for SQL NULL, since `get_col()` uses `get_var()`.
 	 *
-	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string> }> $columns  Columns.
+	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string>, distinct: bool }> $columns  Columns.
 	 * @param bool                                                         $complete Whether the columns are all known.
 	 * @param \PhpParser\Node\Expr|null                                    $x        The column index argument, if any.
 	 * @param Scope                                                        $scope    Analysis scope.
@@ -323,9 +324,10 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	 * A later column with the name of an earlier one replaces its value, in its position. So a column whose name is
 	 * not known, like that of a `%i` placeholder, could replace the value of any column with a known name, or have its
 	 * own replaced, and unknown text in the select list could hold such a column. Either way the position of each
-	 * value, and so the value at each position, is not known.
+	 * value, and so the value at each position, is not known. The exception is a column whose name, though unknown, is
+	 * known to be none of the others, like the `Tables_in_<database>` of `SHOW FULL TABLES`.
 	 *
-	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string> }> $columns  Columns.
+	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string>, distinct: bool }> $columns  Columns.
 	 * @param bool                                                         $complete Whether the columns are all known.
 	 * @return bool Whether the positions are known.
 	 */
@@ -337,7 +339,7 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 			return true;
 		}
 		foreach ( $columns as $column ) {
-			if ( null === $column['name'] ) {
+			if ( null === $column['name'] && ! $column['distinct'] ) {
 				return false;
 			}
 		}
@@ -356,7 +358,7 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	 * The values are those of the row object's properties, so there is one for each column name: a later column with
 	 * the name of an earlier one replaces its value, in its position.
 	 *
-	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string> }> $columns Columns.
+	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string>, distinct: bool }> $columns Columns.
 	 * @return non-empty-list<list<Type>> Types of the values, in each variant of the row.
 	 */
 	private static function get_row_variants( array $columns ): array {
@@ -390,7 +392,7 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	 *
 	 * A column whose name is unknown is taken to have a name of its own.
 	 *
-	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string> }> $columns Columns present in the row.
+	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string>, distinct: bool }> $columns Columns present in the row.
 	 * @return list<Type> Types of the values.
 	 */
 	private static function get_row_values( array $columns ): array {
@@ -415,7 +417,7 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	 * Refines the rows in a declared return type of `get_row()` or `get_results()`.
 	 *
 	 * @param Type                                                         $declared Declared return type.
-	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string> }> $columns  Columns.
+	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string>, distinct: bool }> $columns  Columns.
 	 * @param bool                                                         $complete Whether the columns are all known.
 	 * @return Type
 	 */
@@ -539,7 +541,7 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	 *
 	 * A later column replaces an earlier one with the same name, as in the row object.
 	 *
-	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string> }> $columns Columns.
+	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string>, distinct: bool }> $columns Columns.
 	 * @return array<string, array{ type: Type, optional: bool }>|null Properties, or null if a column's name is unknown.
 	 */
 	private function get_properties( array $columns ): ?array {

@@ -526,7 +526,10 @@ function wp_tests_wpdb_show( wpdb $wpdb, string $table, string $name ): void {
 	assertType( 'list<non-empty-string>', $wpdb->get_col( 'SHOW TABLES' ) );
 	assertType( 'non-empty-string|null', $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $name ) ) );
 	assertType( 'non-empty-string|null', $wpdb->get_var( "SHOW TABLES LIKE '{$wpdb->termmeta}'" ) );
-	assertType( 'list<mixed>|null', $wpdb->get_row( 'SHOW FULL TABLES', ARRAY_N ) );
+	// The name of the first column is not known, but it is not `Table_type`, so the positions are.
+	assertType( 'array{non-empty-string, non-empty-string}|null', $wpdb->get_row( 'SHOW FULL TABLES', ARRAY_N ) );
+	assertType( 'null', $wpdb->get_var( 'SHOW FULL TABLES', 2 ) );
+	assertType( 'list<null>', $wpdb->get_col( 'SHOW FULL TABLES', 2 ) );
 	// The name of the column holds the name of the database.
 	assertType( 'stdClass|null', $wpdb->get_row( 'SHOW TABLES' ) );
 
