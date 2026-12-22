@@ -6911,7 +6911,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	 *
 	 * @return array<string, array{string}>
 	 */
-	public function data_note_child_types(): array {
+	public static function data_note_child_types(): array {
 		return array(
 			'a reaction' => array( 'reaction' ),
 			'a reply'    => array( 'note' ),

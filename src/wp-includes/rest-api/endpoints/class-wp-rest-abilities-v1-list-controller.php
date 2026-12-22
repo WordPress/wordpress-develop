@@ -111,7 +111,6 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 
 		$page     = $request['page'];
 		$per_page = $request['per_page'];
-		$offset   = ( $page - 1 ) * $per_page;
 
 		$total_abilities = count( $abilities );
 		$max_pages       = (int) ceil( $total_abilities / $per_page );
@@ -119,7 +118,8 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 		if ( $request->get_method() === 'HEAD' ) {
 			$response = new WP_REST_Response( array() );
 		} else {
-			$abilities = array_slice( $abilities, $offset, $per_page );
+			// A page beyond the last one has no items, and its offset may be too large for an integer.
+			$abilities = $page > $max_pages ? array() : array_slice( $abilities, ( $page - 1 ) * $per_page, $per_page );
 
 			$data = array();
 			foreach ( $abilities as $ability ) {
@@ -138,6 +138,12 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 
 		if ( $page > 1 ) {
 			$prev_page = $page - 1;
+
+			if ( $prev_page > $max_pages ) {
+				// With no items there are no pages, and page 1 is the only valid one.
+				$prev_page = max( 1, $max_pages );
+			}
+
 			$prev_link = add_query_arg( 'page', $prev_page, $base );
 			$response->link_header( 'prev', $prev_link );
 		}
@@ -251,6 +257,7 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 	 * @since 6.9.0
 	 * @since 7.1.0 Added the `meta.public` property.
 	 * @since 7.2.0 Added the `required_capabilities` property.
+	 * @since 7.3.0 Added the `meta.annotations.open_world` property.
 	 *
 	 * @return array<string, mixed> Item schema data.
 	 */
@@ -325,6 +332,10 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 									'description' => __( 'Whether repeated calls with the same arguments have no additional effect.' ),
 									'type'        => array( 'boolean', 'null' ),
 								),
+								'open_world'  => array(
+									'description' => __( 'Whether the ability may interact with systems outside of the site, such as remote HTTP services or email recipients.' ),
+									'type'        => array( 'boolean', 'null' ),
+								),
 							),
 							'additionalProperties' => true,
 						),
@@ -348,6 +359,7 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 	 * @since 6.9.0
 	 * @since 7.1.0 Added the `namespace` and `meta` parameters and the `rest_abilities_collection_params` filter.
 	 * @since 7.2.0 Added the `has_required_capabilities` parameter.
+	 * @since 7.3.0 Added the `open_world` annotation filter.
 	 *
 	 * @return array<string, mixed> Collection parameters.
 	 */
@@ -398,6 +410,10 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 							),
 							'idempotent'  => array(
 								'description' => __( 'Whether repeated calls with the same arguments have no additional effect.' ),
+								'type'        => array( 'boolean', 'null' ),
+							),
+							'open_world'  => array(
+								'description' => __( 'Whether the ability may interact with systems outside of the site, such as remote HTTP services or email recipients.' ),
 								'type'        => array( 'boolean', 'null' ),
 							),
 						),

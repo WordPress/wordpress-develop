@@ -322,7 +322,7 @@ class Tests_Ajax_wpAjaxReplytoComment extends WP_Ajax_UnitTestCase {
 	 *
 	 * @return array<non-falsy-string, array{ non-falsy-string }>
 	 */
-	public function data_restricted_comment_types(): array {
+	public static function data_restricted_comment_types(): array {
 		return array(
 			'reaction'              => array( 'reaction' ),
 			'reaction, capitalized' => array( 'Reaction' ),
