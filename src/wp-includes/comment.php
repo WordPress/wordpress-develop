@@ -2697,6 +2697,8 @@ function wp_new_comment_notify_postauthor( $comment_id ) {
  *                                       Default true.
  */
 function wp_new_comment_via_rest_notify_postauthor( $comment, $request = null, bool $creating = true ): void {
+	unset( $request );
+
 	if ( ! $creating ) {
 		return;
 	}
