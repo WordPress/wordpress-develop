@@ -591,4 +591,45 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 			),
 		);
 	}
+
+	/**
+	 * The other query args returned by the filter still apply when it turns off the count.
+	 *
+	 * @ticket 66739
+	 */
+	public function test_query_args_filter_can_change_which_comments_are_counted(): void {
+		$p = self::factory()->post->create();
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $p,
+				'comment_date'    => '2013-09-14 00:00:00',
+				'comment_type'    => 'pingback',
+			)
+		);
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $p,
+				'comment_date'    => '2013-09-15 00:00:00',
+			)
+		);
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $p,
+				'comment_date'    => '2013-09-16 00:00:00',
+			)
+		);
+
+		$this->assertSame( 3, get_page_of_comment( $comment_id, array( 'per_page' => 1 ) ), 'Both older comments should be counted without the filter.' );
+
+		add_filter(
+			'get_page_of_comment_query_args',
+			static function ( array $args ): array {
+				$args['type']  = 'comment';
+				$args['count'] = false;
+				return $args;
+			}
+		);
+
+		$this->assertSame( 2, get_page_of_comment( $comment_id, array( 'per_page' => 1 ) ), 'The older pingback should not be counted with the filter.' );
+	}
 }
