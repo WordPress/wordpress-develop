@@ -203,8 +203,7 @@ jQuery( function( $ ) {
 	} );
 
 	QUnit.test( 'Dismissing a failed plugin update should restore the Update Now button label', function( assert ) {
-		var clock = sinon.useFakeTimers(),
-			$button;
+		var $button;
 
 		window.pagenow = 'plugin-install';
 
@@ -228,16 +227,13 @@ jQuery( function( $ ) {
 		// The dismiss button is normally added by common.js.
 		$( '.plugin-card-test .notice' ).append( '<button type="button" class="notice-dismiss"></button>' );
 		$( '.plugin-card-test .notice-dismiss' ).trigger( 'click' );
-		clock.tick( 200 );
-		clock.restore();
+		this.clock.tick( 200 );
 
 		assert.equal( $button.text(), 'Update Now', 'The button text should be restored.' );
 		assert.equal( $button.attr( 'aria-label' ), 'Update Test Plugin now', 'The button label should be restored.' );
 	} );
 
 	QUnit.test( 'Dismissing a failed plugin update should remove the button label when the plugin name is unknown', function( assert ) {
-		var clock = sinon.useFakeTimers();
-
 		window.pagenow = 'plugin-install';
 
 		$( '#qunit-fixture' ).append(
@@ -256,8 +252,7 @@ jQuery( function( $ ) {
 		// The dismiss button is normally added by common.js.
 		$( '.plugin-card-test .notice' ).append( '<button type="button" class="notice-dismiss"></button>' );
 		$( '.plugin-card-test .notice-dismiss' ).trigger( 'click' );
-		clock.tick( 200 );
-		clock.restore();
+		this.clock.tick( 200 );
 
 		assert.strictEqual( $( '.plugin-card-test .update-now' ).attr( 'aria-label' ), undefined, 'The button should have no aria-label attribute.' );
 	} );
