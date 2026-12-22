@@ -164,6 +164,8 @@ abstract class WP_Sitemaps_Provider {
 
 		if ( ! $wp_rewrite->using_permalinks() ) {
 			$basename = '/?' . http_build_query( $params, '', '&' );
+		} elseif ( $wp_rewrite->using_index_permalinks() ) {
+			$basename = '/' . $wp_rewrite->index . $basename;
 		}
 
 		return home_url( $basename );
