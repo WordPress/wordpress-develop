@@ -53,7 +53,7 @@ class WP_Site_Health {
 	private const VALID_STATUS_VALUES = array( 'good', 'recommended', 'critical' );
 
 	/*
-	 * Maximum number of detailed results kept in the autoloaded transient. Core
+	 * Maximum number of results kept in the autoloaded transient. Core
 	 * registers about 30 tests. This limits growth in the number of entries, but
 	 * does not impose a byte-size limit: the payload also depends on the length
 	 * of test identifiers.
@@ -192,7 +192,7 @@ class WP_Site_Health {
 			'site_status' => array(
 				'direct'  => array(),
 				'async'   => array(),
-				'issues'  => self::get_site_status_summary()['counts'],
+				'issues'  => self::get_site_status_summary( 'counts' ),
 				'results' => new stdClass(),
 			),
 		);
@@ -3538,7 +3538,7 @@ class WP_Site_Health {
 		$counts           = self::normalize_status_counts( array() );
 		$results_to_store = array();
 		foreach ( $results as $result ) {
-			// Filters may return unexpected values, so require the fields used by counts and details.
+			// Filters may return unexpected values, so require the fields used by the counts and results.
 			if ( ! is_array( $result ) ) {
 				continue;
 			}
@@ -3561,47 +3561,60 @@ class WP_Site_Health {
 
 		/*
 		 * An unavailable test affects this run's counts but must not replace a
-		 * previously verified result, so only verified results are merged into details.
+		 * previously verified result, so only verified results are merged into the cached results.
 		 */
 		self::update_site_status_summary( $counts, $results_to_store );
 	}
 
 	/**
-	 * Returns the cached Site Health test results, counts, optional issues, and last update time.
+	 * Returns the cached Site Health counts, test results, issues, and last update time, or one of them.
 	 *
-	 * Counts include all unexpired results, regardless of the issue limit. Results older
+	 * The counts include all unexpired results, regardless of the issue limit. Results older
 	 * than a month are excluded. If all results have expired, the counts are zero and
 	 * the last update time is preserved.
 	 *
-	 * When the cache lacks valid details, as in older counts-only caches, the summary
+	 * When the cache lacks valid results, as in older counts-only caches, the summary
 	 * uses the stored counts and returns empty results and issues with a timestamp of zero.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param int $max_issues Optional. Maximum number of issues to return, ordered by severity
-	 *                        and then by most recently checked. Default 0, skip issue collection.
-	 * @return array {
-	 *     Summary of cached Site Health results.
+	 * @see WP_Site_Health::update_site_status_summary()
+	 *
+	 * @param string|null $key        Optional. Key of the summary to return: `counts`, `results`, `issues`,
+	 *                                or `timestamp`. Default null, return the whole summary.
+	 * @param int         $max_issues Optional. Maximum number of issues to return, ordered by severity
+	 *                                and then by most recently checked. Default 0, skip issue collection.
+	 * @return array|int|null {
+	 *     Summary of the cached Site Health status. When `$key` is given, only the value of that key,
+	 *     or null if the summary has no such key.
 	 *
 	 *     @type int[]   $counts    Counts keyed by status (`good`, `recommended`, and `critical`).
 	 *     @type array[] $results   All unexpired results keyed by test identifier, including passed tests.
 	 *                              Each result contains its `status` and the Unix `timestamp` of the check.
 	 *     @type array[] $issues    Critical and recommended results keyed by test identifier. Empty when
 	 *                              no issues were requested or the cache has only counts.
-	 *     @type int     $timestamp Unix timestamp of the last detail update, or zero if none is available.
+	 *     @type int     $timestamp Unix timestamp of the last results update, or zero if none is available.
 	 * }
-	 * @phpstan-return Site_Status_Summary
+	 * @phpstan-return (
+	 *     $key is null ? Site_Status_Summary : (
+	 *         $key is 'counts' ? Test_Status_Counts : (
+	 *             $key is 'timestamp' ? non-negative-int : (
+	 *                 $key is 'results'|'issues' ? array<non-empty-string, Stored_Test_Result> : null
+	 *             )
+	 *         )
+	 *     )
+	 * )
 	 */
-	public static function get_site_status_summary( int $max_issues = 0 ): array {
-		$cached = self::read_site_status_cache();
-		$detail = self::normalize_site_status_detail( $cached );
+	public static function get_site_status_summary( ?string $key = null, int $max_issues = 0 ) {
+		$stored = self::read_site_status_cache();
+		$cached = self::normalize_site_status_results( $stored );
 		$issues = array();
 
-		if ( $detail['timestamp'] > 0 ) {
-			$counts = self::count_site_status_results( $detail['results'] );
+		if ( $cached['timestamp'] > 0 ) {
+			$counts = self::count_site_status_results( $cached['results'] );
 			if ( $max_issues > 0 && $counts['critical'] + $counts['recommended'] > 0 ) {
 				$issues = array_filter(
-					$detail['results'],
+					$cached['results'],
 					static function ( array $result ): bool {
 						return 'good' !== $result['status'];
 					}
@@ -3609,16 +3622,18 @@ class WP_Site_Health {
 				$issues = self::prioritize_site_status_results( $issues, $max_issues );
 			}
 		} else {
-			$counts = is_wp_error( rest_validate_value_from_schema( $cached, self::STATUS_COUNTS_SCHEMA ) ) ? array() : $cached;
+			$counts = is_wp_error( rest_validate_value_from_schema( $stored, self::STATUS_COUNTS_SCHEMA ) ) ? array() : $stored;
 			$counts = self::normalize_status_counts( $counts );
 		}
 
-		return array(
+		$summary = array(
 			'counts'    => $counts,
-			'results'   => $detail['results'],
+			'results'   => $cached['results'],
 			'issues'    => $issues,
-			'timestamp' => $detail['timestamp'],
+			'timestamp' => $cached['timestamp'],
 		);
+
+		return null === $key ? $summary : ( $summary[ $key ] ?? null );
 	}
 
 	/**
@@ -3637,6 +3652,8 @@ class WP_Site_Health {
 	 * results when they are available.
 	 *
 	 * @since 7.3.0
+	 *
+	 * @see WP_Site_Health::get_site_status_summary()
 	 *
 	 * @param mixed[]|null                $counts  Counts from the latest run keyed by status (`good`, `recommended`,
 	 *                                             and `critical`), or null to keep the stored counts.
@@ -3658,7 +3675,7 @@ class WP_Site_Health {
 		}
 
 		$stored = self::read_site_status_cache();
-		$cached = self::normalize_site_status_detail( $stored );
+		$cached = self::normalize_site_status_results( $stored );
 		if ( null === $counts ) {
 			$counts = is_wp_error( rest_validate_value_from_schema( $stored, self::STATUS_COUNTS_SCHEMA ) ) ? array() : $stored;
 		}
@@ -3737,7 +3754,7 @@ class WP_Site_Health {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array $status Combined counts and detailed results.
+	 * @param array $status Combined counts, results, and last update time.
 	 * @return true|WP_Error True on success, WP_Error on failure.
 	 */
 	private static function save_site_status_cache( array $status ) {
@@ -3769,15 +3786,15 @@ class WP_Site_Health {
 	}
 
 	/**
-	 * Validates detailed results and excludes expired entries from a cache snapshot.
+	 * Validates the cached results and excludes expired entries from a cache snapshot.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed[] $cached The decoded cache.
-	 * @return array The unexpired results and the last detail-update timestamp.
+	 * @return array The unexpired results and the timestamp of the last results update.
 	 * @phpstan-return Stored_Test_Results
 	 */
-	private static function normalize_site_status_detail( array $cached ): array {
+	private static function normalize_site_status_results( array $cached ): array {
 		// The schema validation accepts an empty string as an empty object, so check the type too.
 		if (
 			is_wp_error( rest_validate_value_from_schema( $cached, self::STORED_STATUS_SCHEMA ) )

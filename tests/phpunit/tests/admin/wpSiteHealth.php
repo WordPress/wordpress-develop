@@ -988,7 +988,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'invalid_test', $result->get_error_code() );
 		$this->assertNotSame( '', $result->get_error_message() );
-		$this->assertSame( array( 'valid_result' ), array_keys( WP_Site_Health::get_site_status_summary()['results'] ) );
+		$this->assertSame( array( 'valid_result' ), array_keys( WP_Site_Health::get_site_status_summary( 'results' ) ) );
 	}
 
 	/**
@@ -1188,7 +1188,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 				'recommended' => 0,
 				'critical'    => 0,
 			),
-			WP_Site_Health::get_site_status_summary()['counts']
+			WP_Site_Health::get_site_status_summary( 'counts' )
 		);
 	}
 
@@ -1242,7 +1242,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 			'critical'    => 1,
 		);
 		set_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT, wp_json_encode( $counts ) );
-		$summary = WP_Site_Health::get_site_status_summary( 10 );
+		$summary = WP_Site_Health::get_site_status_summary( null, 10 );
 		$this->assertSame( $counts, $summary['counts'] );
 		$this->assertSame( array(), $summary['results'] );
 		$this->assertSame( array(), $summary['issues'] );
@@ -1320,7 +1320,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 		$status['results']['new']['timestamp'] = $old;
 		$status['timestamp']                   = $old;
 		set_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT, wp_json_encode( $status ) );
-		$summary = WP_Site_Health::get_site_status_summary( 10 );
+		$summary = WP_Site_Health::get_site_status_summary( null, 10 );
 		$this->assertSame( array(), $summary['results'] );
 		$this->assertSame( array(), $summary['issues'] );
 		$this->assertSame( $old, $summary['timestamp'] );
@@ -1371,10 +1371,37 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 			$summary['counts']
 		);
 
-		$limited = WP_Site_Health::get_site_status_summary( 2 );
+		$limited = WP_Site_Health::get_site_status_summary( null, 2 );
 		$this->assertSame( $summary['results'], $limited['results'], 'Limiting issues should preserve the full results and their order.' );
 		$this->assertSame( $summary['counts'], $limited['counts'] );
 		$this->assertSame( array( 'critical', 'first' ), array_keys( $limited['issues'] ), 'The cached order should break ties.' );
+	}
+
+	/**
+	 * A key returns only that value of the summary, and the issue limit still applies.
+	 *
+	 * @ticket 65232
+	 * @covers ::get_site_status_summary
+	 */
+	public function test_get_site_status_summary_returns_requested_key(): void {
+		$this->seed_site_status_detail(
+			array(
+				'passed'   => array( 'status' => 'good' ),
+				'first'    => array( 'status' => 'recommended' ),
+				'critical' => array( 'status' => 'critical' ),
+			),
+			time()
+		);
+
+		$summary = WP_Site_Health::get_site_status_summary( null, 1 );
+		$this->assertSame( array( 'counts', 'results', 'issues', 'timestamp' ), array_keys( $summary ) );
+		$this->assertSame( array( 'critical' ), array_keys( $summary['issues'] ) );
+		foreach ( $summary as $key => $value ) {
+			$this->assertSame( $value, WP_Site_Health::get_site_status_summary( $key, 1 ), "The `$key` key should return the same value as the whole summary." );
+		}
+
+		$this->assertSame( array(), WP_Site_Health::get_site_status_summary( 'issues' ), 'Issues should be skipped without a limit.' );
+		$this->assertNull( WP_Site_Health::get_site_status_summary( 'unknown' ) );
 	}
 
 	/**
@@ -1440,7 +1467,7 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 			array( 'submitted_critical', 'cached_0', 'cached_2', 'submitted' ),
 			array_slice( array_keys( $submitted ), 0, 496 )
 		);
-		$this->assertSame( $expected, array_keys( WP_Site_Health::get_site_status_summary()['results'] ) );
+		$this->assertSame( $expected, array_keys( WP_Site_Health::get_site_status_summary( 'results' ) ) );
 	}
 
 	/**

@@ -159,7 +159,7 @@ final class WP_Abilities_Environment {
 		}
 
 		$include_issues = rest_is_field_included( 'site_health.issues', $fields );
-		$cached         = WP_Site_Health::get_site_status_summary( $include_issues ? self::MAX_ISSUES : 0 );
+		$cached         = WP_Site_Health::get_site_status_summary( null, $include_issues ? self::MAX_ISSUES : 0 );
 		$counts         = $cached['counts'];
 		$summary        = array();
 
