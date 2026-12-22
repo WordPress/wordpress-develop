@@ -48,8 +48,7 @@ namespace WordPress\PHPStan;
  *
  * A column's name is its alias, or else its name for a column reference, or
  * else the text of its expression, as MySQL names them. A name holding a part
- * whose text is not known is itself unknown, as is the name of a column of
- * `information_schema` without an alias, which MySQL 8 gives in uppercase.
+ * whose text is not known is itself unknown.
  *
  * The columns are incomplete from the first one whose count is not known: a
  * `*` over a table that is not known, or over a core table unless the core
@@ -76,14 +75,6 @@ final class WpdbSelectParser {
 	 * Key of the stand-in table for the columns coalesced by a `USING` or `NATURAL` join, which no alias can have.
 	 */
 	private const COALESCED = ' coalesced';
-
-	/**
-	 * Key of the stand-in table for the tables of `information_schema`, which no alias can have.
-	 *
-	 * Those are views on MySQL 8, which name their columns themselves, in uppercase, however a query refers to them, as
-	 * `TABLE_NAME` for `table_name`. So the name of a column of one is not known, unless it has an alias.
-	 */
-	private const INFORMATION_SCHEMA = ' information_schema';
 
 	/**
 	 * Keywords which start a join in the `FROM` clause.
@@ -515,7 +506,6 @@ final class WpdbSelectParser {
 
 			if ( 0 === $depth && $expect_table ) {
 				$expect_table = false;
-				$database     = null;
 
 				if ( '(' === $text ) {
 					// A derived table, or a parenthesized join. Its columns are unknown, unless they are qualified.
@@ -531,16 +521,10 @@ final class WpdbSelectParser {
 				} else {
 					$name = null;
 					/*
-					 * A table in a database, like `information_schema.tables`, which is not a known table. Or else a
-					 * known table, by its `wpdb` property, or by its name after the prefix, as in
+					 * A known table, by its `wpdb` property, or by its name after the prefix, as in
 					 * `{wpdb:prefix}wc_orders`. Either may be quoted, as in `` `{wpdb:options}` ``.
 					 */
-					$table_text = $tokens[ $i + 2 ]['text'] ?? '';
-					if ( '.' === ( $tokens[ $i + 1 ]['text'] ?? '' ) && self::is_identifier( $table_text ) ) {
-						$database = strtolower( self::unquote( $text ) );
-						$text     = $table_text;
-						$i       += 2;
-					} elseif ( preg_match( '/^(?:\{wpdb:(\w+)\}|\{wpdb:(?:base_)?prefix\}(\w+))$/', self::unquote( $text ), $match ) ) {
+					if ( preg_match( '/^(?:\{wpdb:(\w+)\}|\{wpdb:(?:base_)?prefix\}(\w+))$/', self::unquote( $text ), $match ) ) {
 						$table = $match[1] . ( $match[2] ?? '' );
 						if ( $this->schema->has_table( $table ) ) {
 							$name = $table;
@@ -575,13 +559,6 @@ final class WpdbSelectParser {
 					'nullable' => $nullable,
 				);
 				$outer_join     = null;
-
-				if ( 'information_schema' === $database ) {
-					$tables[ self::INFORMATION_SCHEMA ] = array(
-						'name'     => null,
-						'nullable' => false,
-					);
-				}
 				continue;
 			}
 
@@ -689,11 +666,6 @@ final class WpdbSelectParser {
 		if ( null !== $column_ref ) {
 			list( $qualifier, $name ) = $column_ref;
 			$column                   = $this->find_column( $tables, $qualifier, $name );
-
-			// A column of `information_schema` is named as its view names it, not as it is referred to.
-			if ( null === $column && isset( $tables[ self::INFORMATION_SCHEMA ] ) ) {
-				$name = null;
-			}
 			return array(
 				array(
 					'name'     => self::get_known_name( $alias ?? $name ),
