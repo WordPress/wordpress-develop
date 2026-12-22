@@ -1280,8 +1280,8 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 *                                        `$type` is 'all'.
 		 *     @type int      $post_id            ID of the post.
 		 *     @type string   $fields             Comment fields to return.
-		 *     @type bool     $count              Whether to return a comment count (true) or array
-		 *                                        of comment objects (false).
+		 *     @type true     $count              Required. Whether to return a comment count. Must be
+		 *                                        true, because the page number is calculated from it.
 		 *     @type string   $status             Comment status.
 		 *     @type int      $parent             Parent ID of comment to retrieve children of.
 		 *     @type array    $date_query         Date query clauses to limit comments by. See WP_Date_Query.
@@ -1290,6 +1290,9 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 * }
 		 */
 		$comment_args = apply_filters( 'get_page_of_comment_query_args', $comment_args );
+
+		// The page number is calculated from a count, whatever the filter returned.
+		$comment_args['count'] = true;
 
 		$comment_query       = new WP_Comment_Query();
 		$older_comment_count = $comment_query->query( $comment_args );
@@ -3355,7 +3358,7 @@ function wp_get_excluded_comment_types_where_clause( ?string $table_alias = null
 
 	$placeholders = implode( ', ', array_fill( 0, count( $excluded_types ), '%s' ) );
 
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds placeholders only.
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders holds placeholders only.
 	return (string) $wpdb->prepare( " AND %i.comment_type NOT IN ( $placeholders )", $table_alias ?? $wpdb->comments, ...$excluded_types );
 }
 
