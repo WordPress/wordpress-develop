@@ -647,8 +647,8 @@ class WP_Term_Query {
 		$number = $args['number'];
 		$offset = $args['offset'];
 
-		// Don't limit the query results when we have to descend the family tree.
-		if ( $number && ! $hierarchical && ! $child_of && '' === $parent ) {
+		// Don't limit the query results when we have to descend the family tree, or when counting them.
+		if ( $number && ! $hierarchical && ! $child_of && 'count' !== $args['fields'] ) {
 			if ( $offset ) {
 				$limits = 'LIMIT ' . $offset . ',' . $number;
 			} else {
@@ -886,8 +886,8 @@ class WP_Term_Query {
 			}
 		}
 
-		// Hierarchical queries are not limited, so 'offset' and 'number' must be handled now.
-		if ( $hierarchical && $number && is_array( $term_objects ) ) {
+		// Hierarchical and 'child_of' queries are not limited, so 'offset' and 'number' must be handled now.
+		if ( ( $hierarchical || $child_of ) && $number && is_array( $term_objects ) ) {
 			if ( $offset >= count( $term_objects ) ) {
 				$term_objects = array();
 			} else {
