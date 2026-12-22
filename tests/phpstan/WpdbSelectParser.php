@@ -49,7 +49,8 @@ namespace WordPress\PHPStan;
  *
  * A column's name is its alias, or else its name for a column reference, or
  * else the text of its expression, as MySQL names them. A name holding a part
- * whose text is not known is itself unknown.
+ * whose text is not known is itself unknown, as is that of an expression
+ * ending in a string, like `42 'answer'`, where `AS` would tell an alias.
  *
  * The columns are incomplete from the first one whose count is not known: a
  * `*` over a table that is not known, or over a core table unless the core
@@ -96,11 +97,6 @@ final class WpdbSelectParser {
 	 * Keywords which an operand follows, so that a name following one is not an alias.
 	 */
 	private const OPERAND_KEYWORDS = array( 'AND', 'BETWEEN', 'BINARY', 'CASE', 'COLLATE', 'DIV', 'ELSE', 'ESCAPE', 'IN', 'INTERVAL', 'IS', 'LIKE', 'MOD', 'NOT', 'OR', 'REGEXP', 'RLIKE', 'THEN', 'WHEN', 'XOR' );
-
-	/**
-	 * Keywords which a string follows for a date or time literal, like `DATE '2020-01-01'`.
-	 */
-	private const TEMPORAL_KEYWORDS = array( 'DATE', 'TIME', 'TIMESTAMP' );
 
 	/**
 	 * Units of an `INTERVAL`, as in `post_date + INTERVAL 1 DAY`, which are not an alias there.
@@ -592,7 +588,7 @@ final class WpdbSelectParser {
 			$depth += self::get_depth_change( $token['text'] );
 		}
 
-		// The alias, if any, which may be a name or a quoted string.
+		// The alias, if any, which may be a name, or after `AS` a quoted string.
 		$alias     = null;
 		$last_text = $item[ $count - 1 ]['text'];
 		$previous  = $count >= 2 ? $item[ $count - 2 ]['text'] : '';
@@ -603,27 +599,9 @@ final class WpdbSelectParser {
 			$count >= 2
 			&& ! in_array( strtoupper( $previous ), self::OPERAND_KEYWORDS, true )
 			&& ! ( in_array( strtoupper( $last_text ), self::INTERVAL_UNITS, true ) && self::has_top_level_token( $item, 'INTERVAL' ) )
-			&& (
-				/*
-				 * A string following a character string literal is not an alias, but is joined to it. Nor is one following
-				 * `DATE`, `TIME`, or `TIMESTAMP`, which is that type's literal, like `DATE '2020-01-01'`.
-				 */
-				(
-					self::is_quoted_string( $last_text )
-					&& ! in_array( strtoupper( $previous ), self::TEMPORAL_KEYWORDS, true )
-					&& (
-						')' === $previous
-						|| self::is_identifier( $previous )
-						|| self::is_numeric_literal( $previous )
-						|| ( self::is_quoted_string( $previous ) && in_array( strtoupper( $item[ $count - 3 ]['text'] ?? '' ), self::TEMPORAL_KEYWORDS, true ) )
-					)
-				)
-				|| (
-					self::is_identifier( $last_text )
-					&& ! in_array( strtoupper( $last_text ), self::NON_ALIAS_KEYWORDS, true )
-					&& ( ')' === $previous || self::is_identifier( $previous ) || self::is_literal( $previous ) )
-				)
-			)
+			&& self::is_identifier( $last_text )
+			&& ! in_array( strtoupper( $last_text ), self::NON_ALIAS_KEYWORDS, true )
+			&& ( ')' === $previous || self::is_identifier( $previous ) || self::is_literal( $previous ) )
 		) {
 			$alias = self::unquote( $last_text );
 			$item  = array_slice( $item, 0, $count - 1 );
@@ -666,22 +644,19 @@ final class WpdbSelectParser {
 		}
 
 		/*
-		 * Otherwise MySQL names the column by the value of a string, or the first of adjacent strings it joins, or else
-		 * by the text of its expression. The name of a string with a prefix, like `_utf8mb4'text'`, is not followed,
-		 * alone or with the strings joined to it.
+		 * Otherwise MySQL names the column by the value of a string, or else by the text of its expression. But any
+		 * other expression ending in a string is left unnamed, since the string may be an alias without `AS`, as in
+		 * `42 'answer'`, or be joined to a string before it, as in `'a' 'b'`, or be part of a literal, as in
+		 * `DATE '2020-01-01'` or `_utf8mb4'text'`.
 		 */
 		$name = $alias;
-		if ( null === $name && array() === array_filter( $texts, static fn ( string $text ): bool => ! self::is_quoted_string( $text ) ) ) {
-			$name = self::unquote( $texts[0] );
-		} elseif (
-			null === $name
-			&& ! (
-				preg_match( '/^(?:[xXbBnN]|_[A-Za-z0-9]+)\'/', $texts[0] )
-				&& array() === array_filter( array_slice( $texts, 1 ), static fn ( string $text ): bool => ! self::is_quoted_string( $text ) )
-			)
-		) {
+		if ( null === $name ) {
 			$last = end( $item );
-			$name = (string) substr( $query, $item[0]['offset'], $last['offset'] + strlen( $last['text'] ) - $item[0]['offset'] );
+			if ( 1 === $count && self::is_quoted_string( $last['text'] ) ) {
+				$name = self::unquote( $last['text'] );
+			} elseif ( ! in_array( substr( $last['text'], -1 ), array( "'", '"' ), true ) ) {
+				$name = (string) substr( $query, $item[0]['offset'], $last['offset'] + strlen( $last['text'] ) - $item[0]['offset'] );
+			}
 		}
 
 		return array(
@@ -963,19 +938,6 @@ final class WpdbSelectParser {
 	 */
 	private static function is_literal( string $text ): bool {
 		return WpdbQueryVisitor::VALUE === $text || (bool) preg_match( '/^(?:\d|\'|"|(?:[xXbBnN]|_[A-Za-z0-9]+)\')/', $text );
-	}
-
-	/**
-	 * Determines whether a token is a number, or a hexadecimal or bit-value literal, like `x'41'` or `b'1'`.
-	 *
-	 * Unlike a character string, none of these is joined to a string following it, which is then its alias, as in
-	 * `42 'answer'`.
-	 *
-	 * @param string $text Token.
-	 * @return bool
-	 */
-	private static function is_numeric_literal( string $text ): bool {
-		return (bool) preg_match( '/^(?:\d|[xXbB]\')/', $text );
 	}
 
 	/**

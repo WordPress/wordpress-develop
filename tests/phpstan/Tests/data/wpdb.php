@@ -142,16 +142,17 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 	assertType( 'array{post_type: string|null, c: decimal-int-string|null}|null', $wpdb->get_row( "SELECT post_type, COUNT(*) AS c FROM $wpdb->posts GROUP BY post_type WITH ROLLUP", ARRAY_A ) );
 
 	// Quoted aliases.
-	assertType( 'array{id: decimal-int-string, title: string, name: string}|null', $wpdb->get_row( "SELECT ID AS 'id', post_title \"title\", post_name `name` FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array{id: decimal-int-string, title: string, name: string}|null', $wpdb->get_row( "SELECT ID AS 'id', post_title AS \"title\", post_name `name` FROM $wpdb->posts", ARRAY_A ) );
+	assertType( "array{answer: '42', t: string|null}|null", $wpdb->get_row( "SELECT 42 AS 'answer', TIME '10:00:00' AS t FROM $wpdb->posts", ARRAY_A ) );
 
-	// A quoted alias may follow a number, or a hexadecimal or bit-value literal, which a string is not joined to.
-	assertType( "array{answer: '42', x: string|null, y: string|null, z: string|null, f: string|null, n: string|null}|null", $wpdb->get_row( "SELECT 42 'answer', 0x41 \"x\", x'41' 'y', b'1' 'z', 1.5 'f', -1 'n' FROM $wpdb->posts", ARRAY_A ) );
-
-	// A string after `DATE`, `TIME`, or `TIMESTAMP` is a literal of that type, which a quoted alias may follow.
-	assertType( "array{\"DATE '2020-01-01'\": string|null, t: string|null, ts: string|null}|null", $wpdb->get_row( "SELECT DATE '2020-01-01', time '10:00:00' AS t, TIMESTAMP '2020-01-01 00:00:00' 'ts' FROM $wpdb->posts", ARRAY_A ) );
+	// Without `AS`, a string may be an alias, or be joined to a string before it, or be part of a literal.
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT 42 'answer' FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT post_title \"title\" FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT 'a' 'b' FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT DATE '2020-01-01' FROM $wpdb->posts", ARRAY_A ) );
 
 	// Literals. Only an integer written as MySQL gives it back is typed as a constant.
-	assertType( "array{abc: 'abc', a: string|null, day: '1', 42: '42', '007': string|null, '1.5': string|null, '0x41': string|null, '1e3': string|null}|null", $wpdb->get_row( "SELECT 'abc', 'a' 'b', 1 day, 42, 007, 1.5, 0x41, 1e3 FROM $wpdb->posts", ARRAY_A ) );
+	assertType( "array{abc: 'abc', day: '1', 42: '42', '007': string|null, '1.5': string|null, '0x41': string|null, '1e3': string|null}|null", $wpdb->get_row( "SELECT 'abc', 1 day, 42, 007, 1.5, 0x41, 1e3 FROM $wpdb->posts", ARRAY_A ) );
 	assertType( 'list<mixed>|null', $wpdb->get_row( "SELECT x'41', _utf8mb4'abc' FROM $wpdb->posts", ARRAY_N ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT _utf8mb4'a' 'b' FROM $wpdb->posts", ARRAY_A ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT N'a' 'b' FROM $wpdb->posts", ARRAY_A ) );
