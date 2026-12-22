@@ -127,6 +127,13 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 	// Comments, and a `--` which is not one.
 	assertType( "array{ID: decimal-int-string, '5--3': string|null, post_title: string}|null", $wpdb->get_row( "SELECT ID, # post_name,\n 5--3, -- post_date,\n post_title /* , post_type */ FROM $wpdb->posts", ARRAY_A ) );
 
+	// An executable comment is run, by servers of the versions it names, so its text may change the result.
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts /*! UNION ALL SELECT post_title FROM $wpdb->posts */" ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts /*M!100000 UNION ALL SELECT post_title FROM $wpdb->posts */" ) );
+	assertType( 'stdClass|null', $wpdb->get_row( "SELECT ID /*!50700 , post_title */ FROM $wpdb->posts" ) );
+	assertType( 'list<mixed>|null', $wpdb->get_row( 'SHOW /*!50000 FULL */ TABLES', ARRAY_N ) );
+	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts /* ! UNION ALL SELECT post_title FROM $wpdb->posts */" ) );
+
 	// The subtotal rows of `WITH ROLLUP` have NULL for the columns grouped by.
 	assertType( 'array{post_type: string|null, c: decimal-int-string|null}|null', $wpdb->get_row( "SELECT post_type, COUNT(*) AS c FROM $wpdb->posts GROUP BY post_type WITH ROLLUP", ARRAY_A ) );
 

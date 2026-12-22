@@ -273,7 +273,10 @@ final class WpdbSelectParser {
 	 */
 	private function parse_uncached( string $query ): ?array {
 		$tokens = self::tokenize( $query );
-		$count  = count( $tokens );
+		if ( null === $tokens ) {
+			return null;
+		}
+		$count = count( $tokens );
 
 		if ( 0 === $count ) {
 			return null;
@@ -862,6 +865,8 @@ final class WpdbSelectParser {
 	 *
 	 * The comments are those of MySQL: from `#`, or from `--` followed by whitespace or a control character, to the
 	 * end of the line, and between `/*` and `*\/`. A `--` followed by anything else is two minus signs, as in `5--3`.
+	 * An executable comment, `/*! ... *\/` of MySQL or `/*M! ... *\/` of MariaDB, is not one, since the server runs
+	 * what is in it, perhaps only from some version on, as in `/*!50700 ... *\/`. So the tokens are not known then.
 	 *
 	 * A table placeholder with name characters or other placeholders on either side of it, as in
 	 * `{wpdb:posts}_archive` or `{wpdb:posts}{?}`, is one token with them, since together they may name some other
@@ -871,10 +876,10 @@ final class WpdbSelectParser {
 	 * `_utf8mb4'text'`. A name may start with digits, as in `1st`, but not be all digits.
 	 *
 	 * @param string $query Query.
-	 * @return list<array{ text: string, offset: int }>
-	 * @phpstan-return list<Token>
+	 * @return list<array{ text: string, offset: int }>|null Tokens, or null if the query has an executable comment.
+	 * @phpstan-return list<Token>|null
 	 */
-	private static function tokenize( string $query ): array {
+	private static function tokenize( string $query ): ?array {
 		preg_match_all(
 			'/\s+|--(?:[\s\x00-\x1f][^\n]*|$)|#[^\n]*|\/\*.*?\*\/|\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"|`[^`]*`|(?:[\w$]|\{[^{}]*\})*\{wpdb:\w+\}(?:[\w$]|\{[^{}]*\})*|\{[^{}]*\}|(?:[xXbBnN]|_[A-Za-z0-9]+)\'(?:[^\'\\\\]|\\\\.|\'\')*\'|0x[0-9a-fA-F]+(?![\w$])|\d+(?:\.\d+)?(?:[eE][-+]?\d+)?(?![\w$])|[\w$]+|<=>|[<>!]=|<>|\|\||&&|./s',
 			$query,
@@ -885,6 +890,9 @@ final class WpdbSelectParser {
 		$tokens = array();
 		foreach ( $matches[0] as $match ) {
 			list( $text, $offset ) = $match;
+			if ( 0 === strpos( $text, '/*!' ) || 0 === strpos( $text, '/*M!' ) ) {
+				return null;
+			}
 			if ( '' === trim( $text ) || 0 === strpos( $text, '--' ) || 0 === strpos( $text, '#' ) || 0 === strpos( $text, '/*' ) ) {
 				continue;
 			}
