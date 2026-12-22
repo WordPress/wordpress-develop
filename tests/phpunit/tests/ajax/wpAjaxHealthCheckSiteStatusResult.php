@@ -153,7 +153,7 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 	 * @ticket 65232
 	 */
 	public function test_posting_counts_only_leaves_detail_intact(): void {
-		WP_Site_Health::update_site_status_summary( null, array( 'seeded' => array( 'status' => 'good' ) ) );
+		WP_Site_Health::update_site_status_cache( null, array( 'seeded' => array( 'status' => 'good' ) ) );
 		$before = WP_Site_Health::get_site_status_summary();
 
 		$this->set_user_with_site_health_capability();
@@ -214,7 +214,7 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 	 */
 	public function test_invalid_request_preserves_existing_cache( array $request, ?string $error_code ): void {
 		$this->set_user_with_site_health_capability();
-		WP_Site_Health::update_site_status_summary(
+		WP_Site_Health::update_site_status_cache(
 			array(
 				'good'        => 1,
 				'recommended' => 0,
@@ -239,6 +239,16 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 	public static function data_invalid_cache_requests(): array {
 		return array(
 			'no fields'                         => array( array(), 'missing_site_status' ),
+			'unknown status in counts'          => array(
+				array(
+					'counts'  => array(
+						'good'    => 2,
+						'warning' => 1,
+					),
+					'results' => '{"new":{"status":"critical"}}',
+				),
+				'rest_additional_properties_forbidden',
+			),
 			'invalid counts with valid results' => array(
 				array(
 					'counts'  => array( 'good' => -1 ),

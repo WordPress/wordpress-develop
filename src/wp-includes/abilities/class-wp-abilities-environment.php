@@ -159,7 +159,7 @@ final class WP_Abilities_Environment {
 		}
 
 		$include_issues = rest_is_field_included( 'site_health.issues', $fields );
-		$cached         = WP_Site_Health::get_site_status_summary( null, $include_issues ? self::MAX_ISSUES : 0 );
+		$cached         = WP_Site_Health::get_site_status_summary( $include_issues ? self::MAX_ISSUES : 0 );
 		$counts         = $cached['counts'];
 		$summary        = array();
 
@@ -192,11 +192,11 @@ final class WP_Abilities_Environment {
 
 		if ( rest_is_field_included( 'site_health.truncated', $fields ) ) {
 			// A counts-only cache has no issue details to truncate.
-			$summary['truncated'] = $cached['timestamp'] > 0 && $counts['critical'] + $counts['recommended'] > self::MAX_ISSUES;
+			$summary['truncated'] = $cached['last_updated'] > 0 && $counts['critical'] + $counts['recommended'] > self::MAX_ISSUES;
 		}
 
 		if ( rest_is_field_included( 'site_health.last_checked', $fields ) ) {
-			$summary['last_checked'] = $this->format_check_time( $cached['timestamp'] );
+			$summary['last_checked'] = $this->format_check_time( $cached['last_updated'] );
 		}
 
 		return $summary;

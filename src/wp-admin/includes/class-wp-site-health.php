@@ -25,7 +25,7 @@
  *     counts: Test_Status_Counts,
  *     results: array<non-empty-string, Stored_Test_Result>,
  *     issues: array<non-empty-string, Stored_Test_Result>,
- *     timestamp: non-negative-int,
+ *     last_updated: non-negative-int,
  * }
  */
 #[AllowDynamicProperties]
@@ -192,7 +192,7 @@ class WP_Site_Health {
 			'site_status' => array(
 				'direct'  => array(),
 				'async'   => array(),
-				'issues'  => self::get_site_status_summary( 'counts' ),
+				'issues'  => self::get_site_status_summary()['counts'],
 				'results' => new stdClass(),
 			),
 		);
@@ -3444,7 +3444,7 @@ class WP_Site_Health {
 	 *
 	 * @since 5.4.0
 	 * @since 7.3.0 Compact verified test results are saved with the counts in the same
-	 *              transient via WP_Site_Health::update_site_status_summary().
+	 *              transient via WP_Site_Health::update_site_status_cache().
 	 */
 	public function wp_cron_scheduled_check() {
 		// Bootstrap wp-admin, as WP_Cron doesn't do this for us.
@@ -3563,49 +3563,38 @@ class WP_Site_Health {
 		 * An unavailable test affects this run's counts but must not replace a
 		 * previously verified result, so only verified results are merged into the cached results.
 		 */
-		self::update_site_status_summary( $counts, $results_to_store );
+		self::update_site_status_cache( $counts, $results_to_store );
 	}
 
 	/**
-	 * Returns the cached Site Health counts, test results, issues, and last update time, or one of them.
+	 * Returns the cached Site Health counts, test results, optional issues, and last update time.
 	 *
 	 * The counts include all unexpired results, regardless of the issue limit. Results older
 	 * than a month are excluded. If all results have expired, the counts are zero and
 	 * the last update time is preserved.
 	 *
-	 * When the cache lacks valid results, as in older counts-only caches, the summary
-	 * uses the stored counts and returns empty results and issues with a timestamp of zero.
+	 * When the cache lacks valid result data, as in older counts-only caches, the summary
+	 * uses the stored counts and returns empty results and issues with `last_updated` set to zero.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @see WP_Site_Health::update_site_status_summary()
+	 * @see WP_Site_Health::update_site_status_cache()
 	 *
-	 * @param string|null $key        Optional. Key of the summary to return: `counts`, `results`, `issues`,
-	 *                                or `timestamp`. Default null, return the whole summary.
-	 * @param int         $max_issues Optional. Maximum number of issues to return, ordered by severity
-	 *                                and then by most recently checked. Default 0, skip issue collection.
-	 * @return array|int|null {
-	 *     Summary of the cached Site Health status. When `$key` is given, only the value of that key,
-	 *     or null if the summary has no such key.
+	 * @param int $max_issues Optional. Maximum number of issues to return, ordered by severity
+	 *                        and then by most recently checked. Default 0, skip issue collection.
+	 * @return array {
+	 *     Summary of the cached Site Health status.
 	 *
-	 *     @type int[]   $counts    Counts keyed by status (`good`, `recommended`, and `critical`).
-	 *     @type array[] $results   All unexpired results keyed by test identifier, including passed tests.
-	 *                              Each result contains its `status` and the Unix `timestamp` of the check.
-	 *     @type array[] $issues    Critical and recommended results keyed by test identifier. Empty when
-	 *                              no issues were requested or the cache has only counts.
-	 *     @type int     $timestamp Unix timestamp of the last results update, or zero if none is available.
+	 *     @type int[]   $counts       Counts keyed by status (`good`, `recommended`, and `critical`).
+	 *     @type array[] $results      All unexpired results keyed by test identifier, including passed tests.
+	 *                                 Each result contains its `status` and the Unix `timestamp` of the check.
+	 *     @type array[] $issues       Critical and recommended results keyed by test identifier. Empty when
+	 *                                 no issues were requested or the cache has only counts.
+	 *     @type int     $last_updated Unix timestamp of the last results update, or zero if none is available.
 	 * }
-	 * @phpstan-return (
-	 *     $key is null ? Site_Status_Summary : (
-	 *         $key is 'counts' ? Test_Status_Counts : (
-	 *             $key is 'timestamp' ? non-negative-int : (
-	 *                 $key is 'results'|'issues' ? array<non-empty-string, Stored_Test_Result> : null
-	 *             )
-	 *         )
-	 *     )
-	 * )
+	 * @phpstan-return Site_Status_Summary
 	 */
-	public static function get_site_status_summary( ?string $key = null, int $max_issues = 0 ) {
+	public static function get_site_status_summary( int $max_issues = 0 ): array {
 		$stored = self::read_site_status_cache();
 		$cached = self::normalize_site_status_results( $stored );
 		$issues = array();
@@ -3626,14 +3615,12 @@ class WP_Site_Health {
 			$counts = self::normalize_status_counts( $counts );
 		}
 
-		$summary = array(
-			'counts'    => $counts,
-			'results'   => $cached['results'],
-			'issues'    => $issues,
-			'timestamp' => $cached['timestamp'],
+		return array(
+			'counts'       => $counts,
+			'results'      => $cached['results'],
+			'issues'       => $issues,
+			'last_updated' => $cached['timestamp'],
 		);
-
-		return null === $key ? $summary : ( $summary[ $key ] ?? null );
 	}
 
 	/**
@@ -3655,20 +3642,25 @@ class WP_Site_Health {
 	 *
 	 * @see WP_Site_Health::get_site_status_summary()
 	 *
-	 * @param mixed[]|null                $counts  Counts from the latest run keyed by status (`good`, `recommended`,
-	 *                                             and `critical`), or null to keep the stored counts.
-	 * @param array<string, mixed[]>|null $results Optional. Raw test results keyed by test identifier. An empty
-	 *                                             array still refreshes the last update time. Default null, keep
-	 *                                             the cached results and the last update time.
+	 * @param mixed[]|null                $counts  Counts from the latest run keyed by `good`, `recommended`, or
+	 *                                             `critical`. Omitted statuses count as zero. Pass null to keep
+	 *                                             the stored counts.
+	 * @param array<string, mixed[]>|null $results Optional. Compact results keyed by test identifier. Each entry
+	 *                                             must contain a `status` of `good`, `recommended`, or `critical`.
+	 *                                             The only other accepted key is `timestamp`, which is overwritten.
+	 *                                             An empty array refreshes the last update time. Default null,
+	 *                                             keep the cached results and the last update time.
 	 * @return true|WP_Error True on success, WP_Error on failure.
 	 */
-	public static function update_site_status_summary( ?array $counts, ?array $results = null ) {
+	public static function update_site_status_cache( ?array $counts, ?array $results = null ) {
 		if ( null === $counts && null === $results ) {
 			return new WP_Error( 'missing_site_status', __( 'No Site Health counts or results were provided.' ) );
 		}
 
 		if ( null !== $counts ) {
-			$validity = rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA );
+			// Only the stored counts can have other cache fields alongside them.
+			$schema   = self::STATUS_COUNTS_SCHEMA + array( 'additionalProperties' => false );
+			$validity = rest_validate_value_from_schema( $counts, $schema );
 			if ( is_wp_error( $validity ) ) {
 				return $validity;
 			}

@@ -5502,7 +5502,7 @@ function wp_ajax_health_check_site_status_result() {
 		}
 	}
 
-	$saved = WP_Site_Health::update_site_status_summary( $counts, $results );
+	$saved = WP_Site_Health::update_site_status_cache( $counts, $results );
 	if ( is_wp_error( $saved ) ) {
 		wp_send_json_error( $saved );
 	}
