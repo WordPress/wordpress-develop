@@ -7855,9 +7855,6 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	/**
 	 * Data provider for spacing scale tests.
 	 *
-	 * @ticket 56467
-	 * @ticket 67136
-	 *
 	 * @return array
 	 */
 	public static function data_set_spacing_sizes_when_invalid() {
