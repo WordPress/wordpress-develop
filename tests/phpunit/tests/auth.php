@@ -139,7 +139,7 @@ class Tests_Auth extends WP_UnitTestCase {
 		$authed_user = wp_authenticate( $this->user->user_login, $password_to_test );
 
 		$this->assertNotWPError( $authed_user );
-		$this->assertInstanceOf( 'WP_User', $authed_user );
+		$this->assertInstanceOf( WP_User::class, $authed_user );
 		$this->assertSame( $this->user->ID, $authed_user->ID );
 	}
 
@@ -863,6 +863,32 @@ class Tests_Auth extends WP_UnitTestCase {
 		$check = check_password_reset_key( $key, $this->user->user_login );
 		$this->assertWPError( $check );
 		$this->assertSame( 'expired_key', $check->get_error_code() );
+	}
+
+	/**
+	 * @ticket 66739
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 */
+	public function test_user_activation_key_with_non_numeric_timestamp_is_rejected() {
+		global $wpdb;
+
+		$key = wp_generate_password( 20, false );
+		$wpdb->update(
+			$wpdb->users,
+			array(
+				'user_activation_key' => 'not-a-timestamp:' . wp_fast_hash( $key ),
+			),
+			array(
+				'ID' => $this->user->ID,
+			)
+		);
+		clean_user_cache( $this->user );
+
+		// A key with a valid hash but a malformed timestamp should be rejected as invalid.
+		$check = check_password_reset_key( $key, $this->user->user_login );
+		$this->assertWPError( $check );
+		$this->assertSame( 'invalid_key', $check->get_error_code() );
 	}
 
 	/**
