@@ -648,9 +648,10 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 	 */
 	public function data_filters_requesting_notes(): array {
 		return array(
-			'type'               => array( array( 'type' => 'note' ) ),
-			'type__in'           => array( array( 'type__in' => array( 'note' ) ) ),
-			'empty type__not_in' => array( array( 'type__not_in' => array() ) ),
+			'type'                    => array( array( 'type' => 'note' ) ),
+			'type listed after "all"' => array( array( 'type' => array( 'all', 'note' ) ) ),
+			'type__in'                => array( array( 'type__in' => array( 'note' ) ) ),
+			'empty type__not_in'      => array( array( 'type__not_in' => array() ) ),
 		);
 	}
 

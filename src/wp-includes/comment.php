@@ -1285,10 +1285,13 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 
 		/*
 		 * 'all' disables the default exclusions, but comments_template() never renders those
-		 * types. Types requested through the filter are still counted.
+		 * types. Types requested through the filter are still counted, also alongside 'all'.
 		 */
+		$requested_types = (array) ( $comment_args['type'] ?? '' );
+
 		if (
-			in_array( 'all', (array) ( $comment_args['type'] ?? '' ), true ) &&
+			in_array( 'all', $requested_types, true ) &&
+			! array_diff( $requested_types, array( 'all', '' ) ) &&
 			empty( $comment_args['type__in'] ) &&
 			! isset( $comment_args['type__not_in'] )
 		) {
