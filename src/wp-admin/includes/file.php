@@ -1314,6 +1314,7 @@ function _wp_handle_download_response( $response, $tmpfname, $url, $signature_ve
 	}
 
 	$content_disposition = wp_remote_retrieve_header( $response, 'Content-Disposition' );
+	$disposition_ext     = '';
 
 	if ( is_string( $content_disposition ) && '' !== $content_disposition ) {
 		$content_disposition = strtolower( $content_disposition );
@@ -1328,6 +1329,10 @@ function _wp_handle_download_response( $response, $tmpfname, $url, $signature_ve
 		if ( $tmpfname_disposition && is_string( $tmpfname_disposition )
 			&& ( 0 === validate_file( $tmpfname_disposition ) )
 		) {
+			// Keep the extension of the Content-Disposition file name if it is an allowed file type.
+			$disposition_filetype = wp_check_filetype( $tmpfname_disposition );
+			$disposition_ext      = $disposition_filetype['ext'];
+
 			$tmpfname_disposition = wp_tempnam( $tmpfname_disposition, trailingslashit( dirname( $tmpfname ) ) );
 
 			if ( rename( $tmpfname, $tmpfname_disposition ) ) {
@@ -1341,11 +1346,21 @@ function _wp_handle_download_response( $response, $tmpfname, $url, $signature_ve
 	}
 
 	$mime_type = wp_remote_retrieve_header( $response, 'content-type' );
-	if ( $mime_type && 'tmp' === pathinfo( $tmpfname, PATHINFO_EXTENSION ) ) {
-		$valid_mime_types = array_flip( get_allowed_mime_types() );
-		if ( ! empty( $valid_mime_types[ $mime_type ] ) ) {
-			$extensions     = explode( '|', $valid_mime_types[ $mime_type ] );
-			$new_image_name = substr( $tmpfname, 0, -4 ) . ".{$extensions[0]}";
+	if ( 'tmp' === pathinfo( $tmpfname, PATHINFO_EXTENSION ) ) {
+		$new_extension = '';
+
+		if ( ! empty( $disposition_ext ) ) {
+			$new_extension = $disposition_ext;
+		} elseif ( is_string( $mime_type ) && '' !== $mime_type ) {
+			$valid_mime_types = array_flip( get_allowed_mime_types() );
+			if ( ! empty( $valid_mime_types[ $mime_type ] ) ) {
+				$extensions    = explode( '|', $valid_mime_types[ $mime_type ] );
+				$new_extension = $extensions[0];
+			}
+		}
+
+		if ( '' !== $new_extension ) {
+			$new_image_name = substr( $tmpfname, 0, -4 ) . ".{$new_extension}";
 			if ( 0 === validate_file( $new_image_name ) ) {
 				if ( rename( $tmpfname, $new_image_name ) ) {
 					$tmpfname = $new_image_name;

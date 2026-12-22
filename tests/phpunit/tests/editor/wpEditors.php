@@ -105,4 +105,107 @@ class Tests_Editor_wpEditors extends WP_UnitTestCase {
 			)
 		);
 	}
+
+	/**
+	 * Tests that the editor height is kept between 50 and 5000 pixels.
+	 *
+	 * @ticket 64898
+	 *
+	 * @covers ::parse_settings
+	 *
+	 * @dataProvider data_parse_settings_editor_height
+	 *
+	 * @param int $editor_height The requested editor height.
+	 * @param int $expected      The expected editor height.
+	 */
+	public function test_parse_settings_should_limit_the_editor_height( $editor_height, $expected ) {
+		$settings = _WP_Editors::parse_settings( 'wptests_editor', array( 'editor_height' => $editor_height ) );
+
+		$this->assertSame( $expected, $settings['editor_height'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ editor_height: int, expected: int }>
+	 */
+	public static function data_parse_settings_editor_height() {
+		return array(
+			'below the minimum' => array(
+				'editor_height' => 10,
+				'expected'      => 50,
+			),
+			'the minimum'       => array(
+				'editor_height' => 50,
+				'expected'      => 50,
+			),
+			'within the range'  => array(
+				'editor_height' => 300,
+				'expected'      => 300,
+			),
+			'the maximum'       => array(
+				'editor_height' => 5000,
+				'expected'      => 5000,
+			),
+			'above the maximum' => array(
+				'editor_height' => 9000,
+				'expected'      => 5000,
+			),
+		);
+	}
+
+	/**
+	 * Tests that the editor height saved by the user for the content editor is kept between 50 and 5000 pixels.
+	 *
+	 * @ticket 64898
+	 *
+	 * @covers ::parse_settings
+	 *
+	 * @dataProvider data_parse_settings_saved_editor_height
+	 *
+	 * @param string $saved_height The editor height saved in the user settings.
+	 * @param int    $expected     The expected editor height.
+	 */
+	public function test_parse_settings_should_limit_the_saved_editor_height( $saved_height, $expected ) {
+		global $_updated_user_settings;
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		// get_all_user_settings() reads this global before the cookie and the user option.
+		$_updated_user_settings = array( 'ed_size' => $saved_height );
+
+		$settings = _WP_Editors::parse_settings(
+			'content',
+			array(
+				'editor_height' => 300,
+				'tinymce'       => array( 'wp_autoresize_on' => false ),
+			)
+		);
+
+		$_updated_user_settings = null;
+
+		$this->assertSame( $expected, $settings['editor_height'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ saved_height: string, expected: int }>
+	 */
+	public static function data_parse_settings_saved_editor_height() {
+		return array(
+			'below the minimum' => array(
+				'saved_height' => '10',
+				'expected'     => 50,
+			),
+			'within the range'  => array(
+				'saved_height' => '600',
+				'expected'     => 600,
+			),
+			'above the maximum' => array(
+				'saved_height' => '9000',
+				'expected'     => 5000,
+			),
+		);
+	}
 }

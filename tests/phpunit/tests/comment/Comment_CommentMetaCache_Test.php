@@ -343,7 +343,7 @@ class Comment_CommentMetaCache_Test extends WP_UnitTestCase {
 		wp_cache_delete( 'last_changed', 'comment' );
 
 		$this->assertIsInt( add_metadata( 'comment', $comment_id, 'foo', 'bar' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'comment' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'comment' ) );
 	}
 
 	/**
@@ -354,10 +354,11 @@ class Comment_CommentMetaCache_Test extends WP_UnitTestCase {
 	public function test_update_metadata_sets_comments_last_changed() {
 		$comment_id = self::factory()->comment->create();
 
+		update_metadata( 'comment', $comment_id, 'foo', 'bar' );
 		wp_cache_delete( 'last_changed', 'comment' );
 
-		$this->assertIsInt( update_metadata( 'comment', $comment_id, 'foo', 'bar' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'comment' ) );
+		$this->assertTrue( update_metadata( 'comment', $comment_id, 'foo', 'baz' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'comment' ) );
 	}
 
 	/**
@@ -372,6 +373,6 @@ class Comment_CommentMetaCache_Test extends WP_UnitTestCase {
 		wp_cache_delete( 'last_changed', 'comment' );
 
 		$this->assertTrue( delete_metadata( 'comment', $comment_id, 'foo' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'comment' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'comment' ) );
 	}
 }

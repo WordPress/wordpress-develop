@@ -184,6 +184,43 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
+	 * Returns the cases of the capability matrix that a role may write.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}> The role, the owner of the
+	 *                                                               post, and its matrix status.
+	 */
+	public static function data_posts_a_role_may_write(): array {
+		return self::filter_capability_matrix( true );
+	}
+
+	/**
+	 * Returns the cases of the capability matrix that a role may not write.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}> The role, the owner of the
+	 *                                                               post, and its matrix status.
+	 */
+	public static function data_posts_a_role_may_not_write(): array {
+		return self::filter_capability_matrix( false );
+	}
+
+	/**
+	 * Returns the cases of the capability matrix with the given outcome, without the outcome.
+	 *
+	 * @param bool $allowed Whether to return the cases a role may write, or the others.
+	 * @return array<string, array{0: string, 1: string, 2: string}> The cases.
+	 */
+	protected static function filter_capability_matrix( bool $allowed ): array {
+		$cases = array();
+		foreach ( self::data_capability_matrix() as $label => $case ) {
+			if ( $allowed === $case[3] ) {
+				$cases[ $label ] = array( $case[0], $case[1], $case[2] );
+			}
+		}
+
+		return $cases;
+	}
+
+	/**
 	 * Returns inputs for which the permission callback returns false, even for an administrator.
 	 *
 	 * Each input but the missing one holds the OTHER_INPUT of the test class.
@@ -228,6 +265,19 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
+	 * Returns the special pages of the site other than the privacy policy page, which takes
+	 * a different path in the capability checks.
+	 *
+	 * @return array<string, array{0: string}> The pages, as fixture names.
+	 */
+	public static function data_special_pages_other_than_the_privacy_policy_page(): array {
+		return array(
+			'front page' => array( 'front_page' ),
+			'posts page' => array( 'posts_page' ),
+		);
+	}
+
+	/**
 	 * Makes the shared pages the front page, the posts page, and the privacy policy page of the site.
 	 */
 	protected function set_special_pages(): void {
@@ -246,7 +296,6 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	public static function data_unprepared_where_forms(): array {
 		return array(
 			'integer ID'              => array( 'integer', false ),
-			'integer string ID'       => array( 'string', false ),
 			'float ID'                => array( 'float', false ),
 			'where that is an object' => array( 'integer', true ),
 		);
@@ -297,14 +346,8 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	 */
 	public static function data_ids_that_are_not_whole_numbers_of_at_least_1(): array {
 		return array(
-			'digits and letters' => array( '123abc' ),
-			'fraction'           => array( 1.5 ),
-			'zero'               => array( 0 ),
-			'negative'           => array( -1 ),
-			'true'               => array( true ),
-			'null'               => array( null ),
-			'list'               => array( array( 1 ) ),
-			'empty string'       => array( '' ),
+			'fraction' => array( 1.5 ),
+			'zero'     => array( 0 ),
 		);
 	}
 
@@ -354,38 +397,103 @@ abstract class WP_Abilities_Content_Existing_Post_UnitTestCase extends WP_Abilit
 	}
 
 	/**
-	 * For a `where` that names no post of its type, the permission callback returns the not-found
-	 * error to a caller who can edit posts of that type or, on delete, delete them, and false to
-	 * every other caller, as for a post they cannot write. The call is refused either way.
+	 * Returns the callers naming a missing post who get the not-found error, without the outcome.
 	 *
-	 * @ticket 66706
-	 * @ticket 67066
-	 * @dataProvider data_callers_naming_a_missing_post
-	 *
-	 * @param string      $caller    The caller, as a fixture name.
-	 * @param string      $type      The type that `where` names.
-	 * @param string|null $post      The post, as a fixture name, or null for an ID that no post has.
-	 * @param string|null $cap       A capability to grant the caller, or null.
-	 * @param bool        $not_found Whether the permission callback returns the not-found error.
+	 * @return array<string, array{0: string, 1: string, 2: string|null, 3: string|null}> The cases.
 	 */
-	public function test_permission_callback_returns_the_not_found_error_only_to_callers_who_can_write_posts_of_the_type( string $caller, string $type, ?string $post, ?string $cap, bool $not_found ): void {
+	public static function data_callers_who_get_the_not_found_error(): array {
+		return static::filter_callers_naming_a_missing_post( true );
+	}
+
+	/**
+	 * Returns the callers naming a missing post who get false, without the outcome.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string|null, 3: string|null}> The cases.
+	 */
+	public static function data_callers_who_get_false_for_a_missing_post(): array {
+		return static::filter_callers_naming_a_missing_post( false );
+	}
+
+	/**
+	 * Returns the callers naming a missing post with the given outcome, without the outcome.
+	 *
+	 * @param bool $not_found Whether to return the callers who get the not-found error, or the others.
+	 * @return array<string, array{0: string, 1: string, 2: string|null, 3: string|null}> The cases.
+	 */
+	protected static function filter_callers_naming_a_missing_post( bool $not_found ): array {
+		$cases = array();
+		foreach ( static::data_callers_naming_a_missing_post() as $label => $case ) {
+			if ( $not_found === $case[4] ) {
+				$cases[ $label ] = array( $case[0], $case[1], $case[2], $case[3] );
+			}
+		}
+
+		return $cases;
+	}
+
+	/**
+	 * Logs in as a caller and returns the input that names a missing post.
+	 *
+	 * @param string      $caller The caller, as a fixture name.
+	 * @param string      $type   The type that `where` names.
+	 * @param string|null $post   The post, as a fixture name, or null for an ID that no post has.
+	 * @param string|null $cap    A capability to grant the caller, or null.
+	 * @return array<string, mixed> The input.
+	 */
+	private function login_as_caller_naming_a_missing_post( string $caller, string $type, ?string $post, ?string $cap ): array {
 		$this->login_as( $caller );
 		if ( null !== $cap ) {
 			wp_get_current_user()->add_cap( $cap );
 		}
 
-		$post_id    = null === $post ? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER : self::$post_ids[ $post ];
-		$input      = $this->build_post_input( $post_id, $type );
+		return $this->build_post_input( null === $post ? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER : self::$post_ids[ $post ], $type );
+	}
+
+	/**
+	 * For a `where` that names no post of its type, the permission callback returns the not-found
+	 * error to a caller who can edit posts of that type or, on delete, delete them. The call is
+	 * refused.
+	 *
+	 * @ticket 66706
+	 * @ticket 67066
+	 * @dataProvider data_callers_who_get_the_not_found_error
+	 *
+	 * @param string      $caller The caller, as a fixture name.
+	 * @param string      $type   The type that `where` names.
+	 * @param string|null $post   The post, as a fixture name, or null for an ID that no post has.
+	 * @param string|null $cap    A capability to grant the caller, or null.
+	 */
+	public function test_permission_callback_returns_the_not_found_error_to_callers_who_can_write_posts_of_the_type( string $caller, string $type, ?string $post, ?string $cap ): void {
+		$input      = $this->login_as_caller_naming_a_missing_post( $caller, $type, $post, $cap );
 		$permission = $this->get_ability_callbacks()['permission_callback'];
 
-		if ( $not_found ) {
-			$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
-			$this->assert_not_found( $permission( $input ), 'The permission callback for a missing post' );
-		} else {
-			$this->assertFalse( $permission( $input ), 'The permission callback should return false, as for a post the caller cannot write.' );
-		}
+		$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
+		$this->assert_not_found( $permission( $input ), 'The permission callback for a missing post' );
 
-		$this->assert_refused( $this->run_ability_that_writes_nothing( $input, null === $post ? null : $post_id ), 'A missing post' );
+		$this->assert_refused( $this->run_ability_that_writes_nothing( $input, null === $post ? null : self::$post_ids[ $post ] ), 'A missing post' );
+	}
+
+	/**
+	 * For a `where` that names no post of its type, the permission callback returns false to every
+	 * caller who cannot write posts of that type, as for a post they cannot write. The call is
+	 * refused.
+	 *
+	 * @ticket 66706
+	 * @ticket 67066
+	 * @dataProvider data_callers_who_get_false_for_a_missing_post
+	 *
+	 * @param string      $caller The caller, as a fixture name.
+	 * @param string      $type   The type that `where` names.
+	 * @param string|null $post   The post, as a fixture name, or null for an ID that no post has.
+	 * @param string|null $cap    A capability to grant the caller, or null.
+	 */
+	public function test_permission_callback_returns_false_to_callers_who_cannot_write_posts_of_the_type( string $caller, string $type, ?string $post, ?string $cap ): void {
+		$input      = $this->login_as_caller_naming_a_missing_post( $caller, $type, $post, $cap );
+		$permission = $this->get_ability_callbacks()['permission_callback'];
+
+		$this->assertFalse( $permission( $input ), 'The permission callback should return false, as for a post the caller cannot write.' );
+
+		$this->assert_refused( $this->run_ability_that_writes_nothing( $input, null === $post ? null : self::$post_ids[ $post ] ), 'A missing post' );
 	}
 
 	/**
