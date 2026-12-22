@@ -1357,6 +1357,41 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The summary counts every current result and only collects issues on request.
+	 *
+	 * @ticket 65232
+	 * @covers ::get_site_status_summary
+	 */
+	public function test_get_site_status_summary_limits_issues_without_changing_counts(): void {
+		$now = time();
+		$this->seed_site_status_detail(
+			array(
+				'passed'   => array( 'status' => 'good' ),
+				'first'    => array( 'status' => 'recommended' ),
+				'second'   => array( 'status' => 'recommended' ),
+				'critical' => array( 'status' => 'critical' ),
+			),
+			$now
+		);
+
+		$summary = WP_Site_Health::get_site_status_summary();
+		$this->assertSame( $now, $summary['timestamp'] );
+		$this->assertSame( array(), $summary['issues'] );
+		$this->assertSame(
+			array(
+				'good'        => 1,
+				'recommended' => 2,
+				'critical'    => 1,
+			),
+			$summary['counts']
+		);
+
+		$limited = WP_Site_Health::get_site_status_summary( 2 );
+		$this->assertSame( $summary['counts'], $limited['counts'] );
+		$this->assertSame( array( 'critical', 'first' ), array_keys( $limited['issues'] ), 'The cached order should break ties.' );
+	}
+
+	/**
 	 * When over the limit, the least useful results are dropped first.
 	 *
 	 * Critical results are kept before recommended ones, and recommended before good.

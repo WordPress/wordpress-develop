@@ -3580,17 +3580,49 @@ class WP_Site_Health {
 	 * @phpstan-return Test_Status_Counts
 	 */
 	public static function get_site_status_counts(): array {
-		$counts = self::read_site_status_cache();
-		$detail = self::normalize_site_status_detail( $counts );
+		return self::get_site_status_summary()['counts'];
+	}
+
+	/**
+	 * Reads the Site Health counts, last update time, and optional issues from one cache snapshot.
+	 *
+	 * Unlike get_site_status_detail(), this also reports counts from older caches that
+	 * have no individual results. Only requests for issues need to sort the results.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param int $max_issues Optional. Maximum number of issues to return, ordered by severity
+	 *                        and then by most recently checked. Default 0, skip issue collection.
+	 * @return array The counts, issues keyed by test identifier, and last detail update time.
+	 * @phpstan-return array{counts: Test_Status_Counts, issues: array<non-empty-string, Stored_Test_Result>, timestamp: non-negative-int}
+	 */
+	public static function get_site_status_summary( int $max_issues = 0 ): array {
+		$cached = self::read_site_status_cache();
+		$detail = self::normalize_site_status_detail( $cached );
+		$issues = array();
+
 		if ( $detail['timestamp'] > 0 ) {
-			return self::count_site_status_results( $detail['results'] );
+			$counts = self::count_site_status_results( $detail['results'] );
+			if ( $max_issues > 0 && $counts['critical'] + $counts['recommended'] > 0 ) {
+				$issues = array_filter(
+					$detail['results'],
+					static function ( $result ) {
+						return 'good' !== $result['status'];
+					}
+				);
+				$issues = self::prioritize_site_status_results( $issues, $max_issues );
+			}
+		} else {
+			$counts = is_wp_error( rest_validate_value_from_schema( $cached, self::STATUS_COUNTS_SCHEMA ) ) ? array() : $cached;
+			$counts = self::normalize_status_counts( $counts );
 		}
 
-		if ( is_wp_error( rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA ) ) ) {
-			$counts = array();
-		}
-
-		return self::normalize_status_counts( $counts );
+		return array(
+			'counts'    => $counts,
+			'issues'    => $issues,
+			'timestamp' => $detail['timestamp'],
+		);
 	}
 
 	/**
@@ -3705,26 +3737,7 @@ class WP_Site_Health {
 		 * The original order breaks ties, so the outcome does not depend on the sort algorithm.
 		 */
 		if ( count( $cached['results'] ) > self::MAX_STORED_RESULTS ) {
-			$unsorted = $cached['results'];
-			$priority = array_flip( array( 'critical', 'recommended', 'good' ) );
-			$position = array_flip( array_keys( $unsorted ) );
-			uksort(
-				$cached['results'],
-				static function ( $a, $b ) use ( $unsorted, $priority, $position ) {
-					$status_order = $priority[ $unsorted[ $a ]['status'] ] <=> $priority[ $unsorted[ $b ]['status'] ];
-					if ( 0 !== $status_order ) {
-						return $status_order;
-					}
-
-					$newest_first = $unsorted[ $b ]['timestamp'] <=> $unsorted[ $a ]['timestamp'];
-					if ( 0 !== $newest_first ) {
-						return $newest_first;
-					}
-
-					return $position[ $a ] <=> $position[ $b ];
-				}
-			);
-			$cached['results'] = array_slice( $cached['results'], 0, self::MAX_STORED_RESULTS, true );
+			$cached['results'] = self::prioritize_site_status_results( $cached['results'], self::MAX_STORED_RESULTS );
 		}
 
 		return self::save_site_status_cache(
@@ -3736,6 +3749,40 @@ class WP_Site_Health {
 				)
 			)
 		);
+	}
+
+	/**
+	 * Selects the most severe results first, newest within each status, preserving the original order for ties.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $results Test results keyed by identifier.
+	 * @param int   $limit   Maximum number of results to keep.
+	 * @return array The prioritized results with their original keys.
+	 * @phpstan-param array<non-empty-string, Stored_Test_Result> $results
+	 * @phpstan-return array<non-empty-string, Stored_Test_Result>
+	 */
+	private static function prioritize_site_status_results( array $results, int $limit ): array {
+		$priority = array_flip( array( 'critical', 'recommended', 'good' ) );
+		$position = array_flip( array_keys( $results ) );
+		uksort(
+			$results,
+			static function ( $a, $b ) use ( $results, $priority, $position ) {
+				$status_order = $priority[ $results[ $a ]['status'] ] <=> $priority[ $results[ $b ]['status'] ];
+				if ( 0 !== $status_order ) {
+					return $status_order;
+				}
+
+				$newest_first = $results[ $b ]['timestamp'] <=> $results[ $a ]['timestamp'];
+				if ( 0 !== $newest_first ) {
+					return $newest_first;
+				}
+
+				return $position[ $a ] <=> $position[ $b ];
+			}
+		);
+
+		return array_slice( $results, 0, $limit, true );
 	}
 
 	/**
@@ -3800,12 +3847,15 @@ class WP_Site_Health {
 		foreach ( $cached['results'] as $test => $result ) {
 			if ( $result['timestamp'] < $expires_before ) {
 				unset( $cached['results'][ $test ] );
+			} elseif ( ! is_int( $result['timestamp'] ) ) {
+				// Integer schema validation also accepts numeric strings.
+				$cached['results'][ $test ]['timestamp'] = (int) $result['timestamp'];
 			}
 		}
 
 		return array(
 			'results'   => $cached['results'],
-			'timestamp' => $cached['timestamp'],
+			'timestamp' => (int) $cached['timestamp'],
 		);
 	}
 
