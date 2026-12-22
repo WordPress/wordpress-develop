@@ -28,8 +28,3 @@ parameters:
 			identifier: binaryOp.invalid
 			count: 1
 			path: ../../../src/wp-includes/comment.php
-		-
-			message: '#^Binary operation "\+" between string and int results in an error\.$#'
-			identifier: binaryOp.invalid
-			count: 1
-			path: ../../../src/wp-includes/user.php
