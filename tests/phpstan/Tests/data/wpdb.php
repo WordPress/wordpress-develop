@@ -155,6 +155,11 @@ function wp_tests_wpdb_joins( wpdb $wpdb ): void {
 	assertType( '(object{ID: decimal-int-string|null, meta_id: decimal-int-string}&stdClass)|null', $wpdb->get_row( "SELECT p.ID, pm.meta_id FROM $wpdb->posts p RIGHT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
 	assertType( '(object{term_id: decimal-int-string|null, meta_id: decimal-int-string|null, meta_key: string|null, meta_value: string|null}&stdClass)|null', $wpdb->get_row( "SELECT t.term_id, tm.* FROM $wpdb->terms t LEFT OUTER JOIN $wpdb->termmeta tm ON t.term_id = tm.term_id" ) );
 	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT meta_id FROM $wpdb->posts p LEFT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
+
+	// A `USING` or `NATURAL` join puts the columns it joins on first in an unqualified `*`, though not in `t.*`.
+	assertType( 'non-empty-string|null', $wpdb->get_var( "SELECT * FROM $wpdb->postmeta p JOIN $wpdb->termmeta t USING (meta_key)" ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT * FROM $wpdb->postmeta p NATURAL JOIN $wpdb->termmeta t", ARRAY_A ) );
+	assertType( 'array{meta_id: decimal-int-string, term_id: decimal-int-string, meta_key: string|null, meta_value: string|null}|null', $wpdb->get_row( "SELECT t.* FROM $wpdb->postmeta p JOIN $wpdb->termmeta t USING (meta_key)", ARRAY_A ) );
 }
 
 /**

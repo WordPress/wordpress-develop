@@ -68,6 +68,11 @@ final class WpdbSelectParser {
 	private const CLAUSE_KEYWORDS = array( 'FROM', 'WHERE', 'GROUP', 'HAVING', 'WINDOW', 'ORDER', 'LIMIT', 'FOR', 'INTO', 'LOCK', 'UNION', 'EXCEPT', 'INTERSECT', ';' );
 
 	/**
+	 * Key of the stand-in table for the columns coalesced by a `USING` or `NATURAL` join, which no alias can have.
+	 */
+	private const COALESCED = ' coalesced';
+
+	/**
 	 * Keywords which start a join in the `FROM` clause.
 	 */
 	private const JOIN_KEYWORDS = array( 'JOIN', 'INNER', 'CROSS', 'LEFT', 'RIGHT', 'OUTER', 'NATURAL', 'STRAIGHT_JOIN' );
@@ -443,6 +448,17 @@ final class WpdbSelectParser {
 			if ( ( 'LEFT' === $upper || 'RIGHT' === $upper ) && ! in_array( strtoupper( $tokens[ $i + 1 ]['text'] ?? '' ), array( 'JOIN', 'OUTER' ), true ) ) {
 				$depth += self::get_depth_change( $text );
 				continue;
+			}
+
+			/*
+			 * A `USING` or `NATURAL` join puts the columns it joins on first in an unqualified `*`, ahead of the
+			 * others, which a table of unknown columns leaves as declared.
+			 */
+			if ( 0 === $depth && ( 'USING' === $upper || 'NATURAL' === $upper ) ) {
+				$tables[ self::COALESCED ] = array(
+					'name'     => null,
+					'nullable' => false,
+				);
 			}
 
 			if ( 0 === $depth && ( ',' === $text || in_array( $upper, self::JOIN_KEYWORDS, true ) ) ) {
