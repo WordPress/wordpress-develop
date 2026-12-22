@@ -19,37 +19,37 @@ class Tests_Link_GetAdjacentPostLink extends WP_UnitTestCase {
 		self::$post_ids   = array();
 		self::$post_ids[] = $factory->post->create(
 			array(
-				'post_type'   => 'post',
-				'post_date'   => '2014-10-26 05:32:29',
-				'category_id' => 1,
+				'post_type'     => 'post',
+				'post_date'     => '2014-10-26 05:32:29',
+				'post_category' => array( 1 ),
 			)
 		);
 		self::$post_ids[] = $factory->post->create(
 			array(
-				'post_type'   => 'post',
-				'post_date'   => '2014-10-26 04:32:29',
-				'category_id' => self::$cat_id,
+				'post_type'     => 'post',
+				'post_date'     => '2014-10-26 04:32:29',
+				'post_category' => array( self::$cat_id ),
 			)
 		);
 		self::$post_ids[] = $factory->post->create(
 			array(
-				'post_type'   => 'post',
-				'post_date'   => '2014-10-26 03:32:29',
-				'category_id' => 1,
+				'post_type'     => 'post',
+				'post_date'     => '2014-10-26 03:32:29',
+				'post_category' => array( 1 ),
 			)
 		);
 		self::$post_ids[] = $factory->post->create(
 			array(
-				'post_type'   => 'post',
-				'post_date'   => '2014-10-26 02:32:29',
-				'category_id' => self::$cat_id,
+				'post_type'     => 'post',
+				'post_date'     => '2014-10-26 02:32:29',
+				'post_category' => array( self::$cat_id ),
 			)
 		);
 		self::$post_ids[] = $factory->post->create(
 			array(
-				'post_type'   => 'post',
-				'post_date'   => '2014-10-26 01:32:29',
-				'category_id' => 1,
+				'post_type'     => 'post',
+				'post_date'     => '2014-10-26 01:32:29',
+				'post_category' => array( 1 ),
 			)
 		);
 	}
@@ -80,29 +80,29 @@ class Tests_Link_GetAdjacentPostLink extends WP_UnitTestCase {
 
 	public function test_get_next_post_link_same_category() {
 		$actual   = get_next_post_link( '%link &raquo;', '%title', true );
-		$title    = get_post( self::$post_ids[1] )->post_title;
-		$expected = '<a href="' . home_url( '?p=' . self::$post_ids[1] ) . '" rel="next">' . $title . '</a> &raquo;';
+		$title    = get_post( self::$post_ids[0] )->post_title;
+		$expected = '<a href="' . home_url( '?p=' . self::$post_ids[0] ) . '" rel="next">' . $title . '</a> &raquo;';
 		$this->assertSame( $expected, $actual );
 	}
 
 	public function test_get_previous_post_link_same_category() {
 		$actual   = get_previous_post_link( '&laquo; %link', '%title', true );
-		$title    = get_post( self::$post_ids[3] )->post_title;
-		$expected = '&laquo; <a href="' . home_url( '?p=' . self::$post_ids[3] ) . '" rel="prev">' . $title . '</a>';
+		$title    = get_post( self::$post_ids[4] )->post_title;
+		$expected = '&laquo; <a href="' . home_url( '?p=' . self::$post_ids[4] ) . '" rel="prev">' . $title . '</a>';
 		$this->assertSame( $expected, $actual );
 	}
 
 	public function test_get_next_post_link_exclude_category() {
 		$actual   = get_next_post_link( '%link &raquo;', '%title', false, self::$cat_id );
-		$title    = get_post( self::$post_ids[1] )->post_title;
-		$expected = '<a href="' . home_url( '?p=' . self::$post_ids[1] ) . '" rel="next">' . $title . '</a> &raquo;';
+		$title    = get_post( self::$post_ids[0] )->post_title;
+		$expected = '<a href="' . home_url( '?p=' . self::$post_ids[0] ) . '" rel="next">' . $title . '</a> &raquo;';
 		$this->assertSame( $expected, $actual );
 	}
 
 	public function test_get_previous_post_link_exclude_category() {
 		$actual   = get_previous_post_link( '&laquo; %link', '%title', false, self::$cat_id );
-		$title    = get_post( self::$post_ids[3] )->post_title;
-		$expected = '&laquo; <a href="' . home_url( '?p=' . self::$post_ids[3] ) . '" rel="prev">' . $title . '</a>';
+		$title    = get_post( self::$post_ids[4] )->post_title;
+		$expected = '&laquo; <a href="' . home_url( '?p=' . self::$post_ids[4] ) . '" rel="prev">' . $title . '</a>';
 		$this->assertSame( $expected, $actual );
 	}
 
