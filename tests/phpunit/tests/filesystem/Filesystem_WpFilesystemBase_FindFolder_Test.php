@@ -110,4 +110,35 @@ class Filesystem_WpFilesystemBase_FindFolder_Test extends WP_Filesystem_UnitTest
 		$path = $fs->find_folder( '/var/www/example.com/sub/wp-content/plugins/' );
 		$this->assertSame( '/example.com/sub/wp-content/plugins/', $path );
 	}
+
+	/**
+	 * Tests that a folder inside ABSPATH is mapped to the matching folder inside FTP_BASE.
+	 *
+	 * @ticket 28300
+	 *
+	 * @covers WP_Filesystem_Base::find_folder
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_find_folder_maps_subfolder_of_ftp_base() {
+		global $wp_filesystem;
+
+		define( 'FTP_BASE', '/htdocs/' );
+
+		$fs         = $wp_filesystem;
+		$fs->method = 'ftpext';
+		$fs->init(
+			'
+			/htdocs/
+			/htdocs/index.php
+			/htdocs/wp-includes/
+			/htdocs/wp-content/
+			/htdocs/wp-content/plugins/
+		'
+		);
+
+		$path = $fs->find_folder( ABSPATH . 'wp-content/plugins/' );
+		$this->assertSame( '/htdocs/wp-content/plugins/', $path, 'The folder should be mapped to the same folder inside FTP_BASE.' );
+	}
 }

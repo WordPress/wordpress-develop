@@ -227,7 +227,7 @@ class WP_Filesystem_Base {
 				if ( 0 === stripos( $folder, $dir ) ) { // $folder starts with $dir.
 					/** @var string $constant_value */
 					$constant_value   = constant( $constant );
-					$potential_folder = (string) preg_replace( '#^' . preg_quote( $dir, '#' ) . '/#i', trailingslashit( $constant_value ), $folder );
+					$potential_folder = (string) preg_replace( '#^' . preg_quote( trailingslashit( $dir ), '#' ) . '#i', trailingslashit( $constant_value ), $folder );
 					$potential_folder = trailingslashit( $potential_folder );
 
 					if ( $this->is_dir( $potential_folder ) ) {
