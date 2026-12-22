@@ -412,7 +412,7 @@ OPTIONS;
 		$this->table->prepare_items();
 
 		ob_start();
-		$this->table->extra_tablenav( 'top' );
+		$this->table->display();
 		$output = (string) ob_get_clean();
 
 		$this->assertStringContainsString( 'id="delete_all"', $output, 'The Empty Spam button should be shown.' );
