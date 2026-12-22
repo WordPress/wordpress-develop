@@ -246,6 +246,20 @@ function wp_tests_wpdb_variables( wpdb $wpdb, int $id, string $unknown, bool $fl
 }
 
 /**
+ * With a null query, the methods return a value of the last query's result, so a query which may be null is not
+ * followed.
+ */
+function wp_tests_wpdb_nullable_query( wpdb $wpdb, bool $run ): void {
+	$query = $run ? "SELECT ID FROM $wpdb->posts" : null;
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( $run ? "SELECT ID FROM $wpdb->posts" : null ) );
+	assertType( 'stdClass|null', $wpdb->get_row( $run ? "SELECT ID FROM $wpdb->posts" : null ) );
+	assertType( 'non-empty-string|null', $wpdb->get_var( $run ? 'SELECT 42' : null ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( $run ? 'SELECT 42' : null ) );
+	assertType( '\'42\'|null', $wpdb->get_var( 'SELECT 42' ) );
+}
+
+/**
  * A reference made before an assignment still lets the variable be written through the other variable after it.
  */
 function wp_tests_wpdb_earlier_reference( wpdb $wpdb ): void {
