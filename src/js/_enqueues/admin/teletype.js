@@ -146,7 +146,7 @@
 
 		const stylesheet = document.createElement( 'link' );
 		stylesheet.rel  = 'stylesheet';
-		stylesheet.href = settings?.styles ?? '';
+		stylesheet.href = settings?.style_src ?? '';
 
 		const overlay = document.createElement( 'div' );
 		overlay.className = 'wp-teletype';

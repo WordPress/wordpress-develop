@@ -26,7 +26,7 @@
 	const normalize = ( value ) =>
 		value.normalize( 'NFKC' ).toLowerCase().replace( /[\s\p{P}]/gu, '' );
 
-	const { name, src, i18n } = settings;
+	const { name, script_src: src, i18n } = settings;
 	const trigger = normalize( i18n.trigger || '' );
 
 	/**

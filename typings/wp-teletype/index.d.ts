@@ -31,11 +31,11 @@ interface WPTeletypeI18n {
  */
 interface WPTeletypeSettings {
 	/** URL of the teletype script, loaded on demand. */
-	src: string;
+	script_src: string;
 	/** The current user's display name. */
 	name: string;
 	/** URL of the teletype stylesheet, loaded on demand. */
-	styles: string;
+	style_src: string;
 	/** Translated strings. */
 	i18n: WPTeletypeI18n;
 }
