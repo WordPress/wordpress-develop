@@ -141,4 +141,38 @@ class Filesystem_WpFilesystemBase_FindFolder_Test extends WP_Filesystem_UnitTest
 		$path = $fs->find_folder( ABSPATH . 'wp-content/plugins/' );
 		$this->assertSame( '/htdocs/wp-content/plugins/', $path, 'The folder should be mapped to the same folder inside FTP_BASE.' );
 	}
+
+	/**
+	 * Tests that FTP_CONTENT_DIR takes precedence over FTP_BASE for folders inside WP_CONTENT_DIR.
+	 *
+	 * @ticket 28300
+	 *
+	 * @covers WP_Filesystem_Base::find_folder
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_find_folder_prefers_ftp_content_dir_over_ftp_base() {
+		global $wp_filesystem;
+
+		define( 'FTP_BASE', '/htdocs/' );
+		define( 'FTP_CONTENT_DIR', '/shared-content/' );
+
+		$fs         = $wp_filesystem;
+		$fs->method = 'ftpext';
+		$fs->init(
+			'
+			/htdocs/
+			/htdocs/index.php
+			/htdocs/wp-includes/
+			/htdocs/wp-content/
+			/htdocs/wp-content/themes/
+			/shared-content/
+			/shared-content/themes/
+		'
+		);
+
+		$path = $fs->find_folder( WP_CONTENT_DIR . '/themes/' );
+		$this->assertSame( '/shared-content/themes/', $path, 'The folder should be mapped to the same folder inside FTP_CONTENT_DIR.' );
+	}
 }
