@@ -373,4 +373,66 @@ OPTIONS;
 			'The listed comment type should be submitted in its own field.'
 		);
 	}
+
+	/**
+	 * The Empty Spam form carries the listed search term in its own field.
+	 *
+	 * The search box can be edited without searching again, so it may not hold
+	 * the term that produced the list.
+	 *
+	 * @ticket 67133
+	 *
+	 * @covers WP_Comments_List_Table::extra_tablenav
+	 *
+	 * @dataProvider data_listed_search_terms
+	 *
+	 * @param string $search Search term.
+	 */
+	public function test_empty_spam_form_submits_the_listed_search( string $search ): void {
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::factory()->post->create(),
+				'comment_approved' => 'spam',
+			)
+		);
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		// Show the comment whatever the term, as the button needs a listed comment.
+		add_filter(
+			'comments_list_table_query_args',
+			static function ( array $args ): array {
+				$args['search'] = '';
+				return $args;
+			}
+		);
+
+		$_REQUEST['comment_status'] = 'spam';
+		$_REQUEST['s']              = wp_slash( $search );
+		$this->table->prepare_items();
+
+		ob_start();
+		$this->table->extra_tablenav( 'top' );
+		$output = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'id="delete_all"', $output, 'The Empty Spam button should be shown.' );
+		$this->assertStringContainsString(
+			'<input type="hidden" name="listed_search" value="' . esc_attr( $search ) . '" />',
+			$output,
+			'The listed search term should be submitted unslashed in its own field.'
+		);
+	}
+
+	/**
+	 * Data provider for test_empty_spam_form_submits_the_listed_search().
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public function data_listed_search_terms(): array {
+		return array(
+			'a term'                  => array( 'widgets' ),
+			'no search'               => array( '' ),
+			'a quote and a backslash' => array( 'O\'Br\\ien "x"' ),
+		);
+	}
 }

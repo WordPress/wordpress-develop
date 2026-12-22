@@ -438,11 +438,12 @@ class WP_Comments_List_Table extends WP_List_Table {
 	 *
 	 * @global string $comment_status Current comment status.
 	 * @global string $comment_type   Current comment type.
+	 * @global string $search         Search term.
 	 *
 	 * @param string $which The location of the extra table nav markup: Either 'top' or 'bottom'.
 	 */
 	protected function extra_tablenav( $which ) {
-		global $comment_status, $comment_type;
+		global $comment_status, $comment_type, $search;
 
 		$has_items = $this->has_items();
 
@@ -476,8 +477,10 @@ class WP_Comments_List_Table extends WP_List_Table {
 			/*
 			 * The type drop-down cannot be relied on for the listed type: it may have
 			 * no option for it, or may have been changed without filtering the list.
+			 * The search box may likewise have been edited without searching.
 			 */
 			printf( '<input type="hidden" name="listed_comment_type" value="%s" />', esc_attr( $comment_type ) );
+			printf( '<input type="hidden" name="listed_search" value="%s" />', esc_attr( is_string( $search ) ? wp_unslash( $search ) : '' ) );
 
 			$title = ( 'spam' === $comment_status ) ? esc_attr__( 'Empty Spam' ) : esc_attr__( 'Empty Trash' );
 			submit_button( $title, 'apply', 'delete_all', false );
