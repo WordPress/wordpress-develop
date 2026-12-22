@@ -543,4 +543,67 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 
 		wp_set_current_user( $current_user );
 	}
+
+	/**
+	 * The page is still calculated from a count when the query args filter turns off `count`,
+	 * and the other query args it returns still apply.
+	 *
+	 * @ticket 66739
+	 *
+	 * @dataProvider data_query_args_filters
+	 *
+	 * @param callable $filter Callback for the `get_page_of_comment_query_args` filter.
+	 */
+	public function test_query_args_filter_cannot_break_the_count( callable $filter ): void {
+		$p = self::factory()->post->create();
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $p,
+				'comment_date'    => '2013-09-14 00:00:00',
+				'comment_type'    => 'pingback',
+			)
+		);
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $p,
+				'comment_date'    => '2013-09-15 00:00:00',
+			)
+		);
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $p,
+				'comment_date'    => '2013-09-16 00:00:00',
+			)
+		);
+
+		$this->assertSame( 3, get_page_of_comment( $comment_id, array( 'per_page' => 1 ) ), 'Both older comments should be counted without the filter.' );
+
+		add_filter( 'get_page_of_comment_query_args', $filter );
+
+		$this->assertSame( 2, get_page_of_comment( $comment_id, array( 'per_page' => 1 ) ), 'The older pingback should not be counted with the filter.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{0: callable}>
+	 */
+	public static function data_query_args_filters(): array {
+		return array(
+			'count set to false' => array(
+				static function ( array $args ): array {
+					$args['type']  = 'comment';
+					$args['count'] = false;
+					return $args;
+				},
+			),
+			'count removed'      => array(
+				static function ( array $args ): array {
+					$args['type'] = 'comment';
+					unset( $args['count'] );
+					return $args;
+				},
+			),
+		);
+	}
 }
