@@ -1620,19 +1620,24 @@
 				isPrimaryMenuItem = ( 0 === depth ),
 				itemName = $this.closest( '.menu-item-handle' ).find( '.menu-item-title' ).text(),
 				menuItemType = $this.closest( '.menu-item-handle' ).find( '.item-type' ).text(),
-				totalMenuItems = $( '#menu-to-edit li' ).length;
+				totalMenuItems,
+				isActiveMenuItem = function() {
+					var match = this.id ? this.id.match( /^customize-control-nav_menu_item-(-?\d+)$/ ) : null,
+						itemControl = match ? api.control( 'nav_menu_item[' + match[1] + ']' ) : null;
+					return ! itemControl || false !== itemControl.setting();
+				};
 
 			if ( isPrimaryMenuItem ) {
-				primaryItems = $( '.menu-item-depth-0' ),
+				primaryItems = $( '#menu-to-edit .menu-item-depth-0' ).filter( isActiveMenuItem ),
 				itemPosition = primaryItems.index( menuItem ) + 1,
 				totalMenuItems = primaryItems.length,
 				// String together help text for primary menu items.
 				title = menus.menuFocus.replace( '%1$s', itemName ).replace( '%2$s', menuItemType ).replace( '%3$d', itemPosition ).replace( '%4$d', totalMenuItems );
 			} else {
-				parentItem = menuItem.prevAll( '.menu-item-depth-' + parseInt( depth - 1, 10 ) ).first(),
+				parentItem = menuItem.prevAll( '.menu-item-depth-' + parseInt( depth - 1, 10 ) ).filter( isActiveMenuItem ).first(),
 				parentItemId = parentItem.find( '.menu-item-data-db-id' ).val(),
 				parentItemName = parentItem.find( '.menu-item-title' ).text(),
-				subItems = $( '.menu-item .menu-item-data-parent-id[value="' + parentItemId + '"]' ),
+				subItems = $( '#menu-to-edit .menu-item' ).filter( isActiveMenuItem ).find( '.menu-item-data-parent-id[value="' + parentItemId + '"]' ),
 				totalSubItems = subItems.length,
 				itemPosition = $( subItems.parents( '.menu-item' ).get().reverse() ).index( menuItem ) + 1;
 
@@ -3068,6 +3073,12 @@
 
 			menuControl.updateInvitationVisibility( menuItemControls );
 			menuControl.container.find( '.reorder-toggle' ).toggle( menuItemControls.length > 1 );
+
+			_.each( menuItemControls, function( menuItemControl ) {
+				var $editButton = menuItemControl.container.find( 'button.item-edit' );
+				$editButton.data( 'needs_accessibility_refresh', true );
+				menuItemControl.refreshAdvancedAccessibilityOfItem( $editButton );
+			} );
 		},
 
 		/**
