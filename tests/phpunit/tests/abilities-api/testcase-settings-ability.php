@@ -62,7 +62,7 @@ abstract class WP_Abilities_Settings_UnitTestCase extends WP_UnitTestCase {
 	 * @param WP_UnitTest_Factory $factory The unit test factory.
 	 */
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
-		global $wp_registered_settings, $new_allowed_options, $wp_actions, $wp_filter;
+		global $wp_registered_settings, $new_allowed_options, $wp_actions;
 		self::$registered_settings_backup = $wp_registered_settings;
 		self::$allowed_options_backup     = $new_allowed_options;
 		$rest_api_init_count              = $wp_actions['rest_api_init'] ?? null;
@@ -70,9 +70,9 @@ abstract class WP_Abilities_Settings_UnitTestCase extends WP_UnitTestCase {
 		// Initialize the registries before manually firing their registration actions.
 		wp_get_abilities();
 
-		$wp_registered_settings  = array();
-		$registered_setting_hook = $wp_filter['wp_registered_setting'] ?? null;
-		unset( $wp_actions['rest_api_init'], $wp_filter['wp_registered_setting'] );
+		$wp_registered_settings = array();
+		unset( $wp_actions['rest_api_init'] );
+		remove_action( 'wp_registered_setting', array( WP_Abilities_Settings::class, 'check_late_registration' ) );
 		static::register_test_settings();
 
 		// Temporarily remove the unhook functions so we can register core abilities.
@@ -91,14 +91,11 @@ abstract class WP_Abilities_Settings_UnitTestCase extends WP_UnitTestCase {
 		 */
 		remove_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories' );
 		remove_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
+		remove_action( 'wp_registered_setting', array( WP_Abilities_Settings::class, 'check_late_registration' ) );
 		add_action( 'wp_abilities_api_categories_init', '_unhook_core_ability_categories_registration', 1 );
 		add_action( 'wp_abilities_api_init', '_unhook_core_abilities_registration', 1 );
 		if ( null !== $rest_api_init_count ) {
 			$wp_actions['rest_api_init'] = $rest_api_init_count;
-		}
-		remove_all_actions( 'wp_registered_setting' );
-		if ( null !== $registered_setting_hook ) {
-			$wp_filter['wp_registered_setting'] = $registered_setting_hook;
 		}
 
 		self::$class_registered_settings = $wp_registered_settings;
@@ -130,7 +127,7 @@ abstract class WP_Abilities_Settings_UnitTestCase extends WP_UnitTestCase {
 	 */
 	public function set_up(): void {
 		parent::set_up();
-		remove_all_actions( 'wp_registered_setting' );
+		remove_action( 'wp_registered_setting', array( WP_Abilities_Settings::class, 'check_late_registration' ) );
 	}
 
 	/**

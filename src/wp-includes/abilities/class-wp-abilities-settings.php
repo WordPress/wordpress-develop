@@ -25,8 +25,8 @@ declare( strict_types = 1 );
  * registry is used in a request. Settings registered later in that request are not exposed.
  * Core registers its own settings in time, see _wp_register_initial_settings_for_abilities().
  *
- * Only register() is public. The ability callbacks are closures that call private
- * methods, so callers go through the Abilities API, such as
+ * The ability callbacks are closures that call private methods, so callers
+ * go through the Abilities API, such as
  * `wp_get_ability( 'core/settings-get' )->execute()`, which validates the input and
  * checks permissions before running them.
  *
@@ -82,7 +82,7 @@ final class WP_Abilities_Settings {
 	 * @since 7.3.0
 	 * @var array<string, true>
 	 */
-	private $known_options = array();
+	private static $known_options = array();
 
 	/**
 	 * Registers all settings abilities.
@@ -97,19 +97,10 @@ final class WP_Abilities_Settings {
 		$this->exposed_settings = $this->get_exposed_settings();
 
 		// Track the underlying options because a setting can be registered again under a different name.
-		$this->known_options = array_fill_keys( array_column( $this->exposed_settings, 'option' ), true );
+		self::$known_options = array_fill_keys( array_column( $this->exposed_settings, 'option' ), true );
 
 		// Even an empty set of exposed settings is final for this request.
-		add_action(
-			'wp_registered_setting',
-			function ( $option_group, $option_name, array $args ): void {
-				if ( ! empty( $args['show_in_abilities'] ) && is_scalar( $option_name ) ) {
-					$this->check_late_registration( (string) $option_name );
-				}
-			},
-			10,
-			3
-		);
+		add_action( 'wp_registered_setting', array( self::class, 'check_late_registration' ), 10, 3 );
 
 		if ( empty( $this->exposed_settings ) ) {
 			return;
@@ -137,21 +128,27 @@ final class WP_Abilities_Settings {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $option_name The option name passed to register_setting().
+	 * @param string               $option_group Setting group. Unused.
+	 * @param string               $option_name  Option name.
+	 * @param array<string, mixed> $args         Registered setting arguments.
 	 */
-	private function check_late_registration( string $option_name ): void {
-		$option_name = trim( $option_name );
-		if ( isset( $this->known_options[ $option_name ] ) ) {
+	public static function check_late_registration( $option_group, $option_name, array $args ): void {
+		if ( empty( $args['show_in_abilities'] ) || ! is_scalar( $option_name ) ) {
 			return;
 		}
 
-		$this->known_options[ $option_name ] = true;
+		$option_name = trim( (string) $option_name );
+		if ( isset( self::$known_options[ $option_name ] ) ) {
+			return;
+		}
+
+		self::$known_options[ $option_name ] = true;
 
 		_doing_it_wrong(
 			'register_setting',
 			sprintf(
 				/* translators: %s: Option name. */
-				__( 'The settings abilities have already captured their schemas for this request. The "%s" setting is not included.' ),
+				__( 'The "%s" setting is not included in the settings abilities for this request.' ),
 				esc_html( $option_name )
 			),
 			'7.3.0'
