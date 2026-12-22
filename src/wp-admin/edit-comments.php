@@ -432,7 +432,7 @@ if ( isset( $_REQUEST['approved'] )
 <?php if ( $post_id ) : ?>
 <input type="hidden" name="p" value="<?php echo esc_attr( (int) $post_id ); ?>" />
 <?php endif; ?>
-<?php if ( ! empty( $_REQUEST['user_id'] ) && is_scalar( $_REQUEST['user_id'] ) ) : ?>
+<?php if ( isset( $_REQUEST['user_id'] ) && is_scalar( $_REQUEST['user_id'] ) && '' !== (string) $_REQUEST['user_id'] ) : // 0 lists logged-out authors. ?>
 <input type="hidden" name="user_id" value="<?php echo esc_attr( absint( $_REQUEST['user_id'] ) ); ?>" />
 <?php endif; ?>
 <?php if ( ! empty( $_REQUEST['post_type'] ) && is_string( $_REQUEST['post_type'] ) ) : ?>
