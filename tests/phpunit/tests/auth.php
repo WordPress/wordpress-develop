@@ -867,6 +867,8 @@ class Tests_Auth extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65817
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
 	 */
 	public function test_user_activation_key_with_non_numeric_timestamp_is_rejected() {
 		global $wpdb;
@@ -894,6 +896,8 @@ class Tests_Auth extends WP_UnitTestCase {
 	 * is accepted until it expires.
 	 *
 	 * @ticket 65817
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
 	 */
 	public function test_user_activation_key_with_fractional_timestamp_is_accepted() {
 		global $wpdb;
@@ -920,6 +924,8 @@ class Tests_Auth extends WP_UnitTestCase {
 	 * so it is still valid during the last second before it expires.
 	 *
 	 * @ticket 65817
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
 	 */
 	public function test_user_activation_key_with_fractional_timestamp_expires_at_its_exact_time() {
 		global $wpdb;
