@@ -3602,7 +3602,7 @@ class WP_Site_Health {
 			if ( $max_issues > 0 && $counts['critical'] + $counts['recommended'] > 0 ) {
 				$issues = array_filter(
 					$detail['results'],
-					static function ( $result ) {
+					static function ( array $result ): bool {
 						return 'good' !== $result['status'];
 					}
 				);

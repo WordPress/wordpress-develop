@@ -217,6 +217,22 @@ class Tests_Abilities_API_WpRegisterCoreGetEnvironmentInfoAbility extends WP_Uni
 	}
 
 	/**
+	 * Tests that duplicate field names are still accepted, as they were in WordPress 7.2.
+	 *
+	 * @ticket 65232
+	 */
+	public function test_core_get_environment_info_accepts_duplicate_fields(): void {
+		$result = wp_get_ability( self::ABILITY )->execute(
+			array(
+				'fields' => array( 'php_version', 'php_version' ),
+			)
+		);
+
+		$this->assertIsArray( $result );
+		$this->assertSame( array( 'php_version' ), array_keys( $result ) );
+	}
+
+	/**
 	 * Tests that the `core/get-environment-info` ability rejects unknown field names via schema validation.
 	 *
 	 * @ticket 65355

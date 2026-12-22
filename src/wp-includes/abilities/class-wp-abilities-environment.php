@@ -19,6 +19,14 @@ declare( strict_types = 1 );
 final class WP_Abilities_Environment {
 
 	/**
+	 * The ability category used for the environment ability.
+	 *
+	 * @since 7.3.0
+	 * @var string
+	 */
+	private const CATEGORY = 'site';
+
+	/**
 	 * The original runtime fields and a compact summary of cached Site Health results.
 	 *
 	 * @since 7.3.0
@@ -55,10 +63,14 @@ final class WP_Abilities_Environment {
 			array(
 				'label'                 => __( 'Get Environment Info' ),
 				'description'           => __( 'Returns the environment, PHP version, database server information, WordPress version, and a cached Site Health summary. Request `site_health` in `fields` to include individual issues.' ),
-				'category'              => 'site',
+				'category'              => self::CATEGORY,
 				'input_schema'          => array(
 					'type'                 => 'object',
 					'properties'           => array(
+						/*
+						 * WP_Abilities_Utils::get_fields_input_schema() is not used here. It adds `uniqueItems`,
+						 * which would reject duplicate field names that this ability accepted in 7.2.
+						 */
 						'fields' => array(
 							'type'        => 'array',
 							'items'       => array(
@@ -114,16 +126,16 @@ final class WP_Abilities_Environment {
 		global $wpdb;
 
 		$info = array();
-		if ( in_array( 'environment', $fields, true ) ) {
+		if ( rest_is_field_included( 'environment', $fields ) ) {
 			$info['environment'] = wp_get_environment_type();
 		}
-		if ( in_array( 'php_version', $fields, true ) ) {
+		if ( rest_is_field_included( 'php_version', $fields ) ) {
 			$info['php_version'] = phpversion();
 		}
-		if ( in_array( 'db_server_info', $fields, true ) ) {
+		if ( rest_is_field_included( 'db_server_info', $fields ) ) {
 			$info['db_server_info'] = method_exists( $wpdb, 'db_server_info' ) ? ( $wpdb->db_server_info() ?? '' ) : '';
 		}
-		if ( in_array( 'wp_version', $fields, true ) ) {
+		if ( rest_is_field_included( 'wp_version', $fields ) ) {
 			$info['wp_version'] = get_bloginfo( 'version' );
 		}
 		if ( rest_is_field_included( 'site_health', $fields ) ) {
