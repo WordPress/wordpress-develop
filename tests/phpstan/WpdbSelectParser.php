@@ -651,12 +651,19 @@ final class WpdbSelectParser {
 
 		/*
 		 * Otherwise MySQL names the column by the value of a string, or the first of adjacent strings it joins, or else
-		 * by the text of its expression. The name of a string with a prefix, like `_utf8mb4'text'`, is not followed.
+		 * by the text of its expression. The name of a string with a prefix, like `_utf8mb4'text'`, is not followed,
+		 * alone or with the strings joined to it.
 		 */
 		$name = $alias;
 		if ( null === $name && array() === array_filter( $texts, static fn ( string $text ): bool => ! self::is_quoted_string( $text ) ) ) {
 			$name = self::unquote( $texts[0] );
-		} elseif ( null === $name && ! ( 1 === $count && preg_match( '/^(?:[xXbBnN]|_[A-Za-z0-9]+)\'/', $texts[0] ) ) ) {
+		} elseif (
+			null === $name
+			&& ! (
+				preg_match( '/^(?:[xXbBnN]|_[A-Za-z0-9]+)\'/', $texts[0] )
+				&& array() === array_filter( array_slice( $texts, 1 ), static fn ( string $text ): bool => ! self::is_quoted_string( $text ) )
+			)
+		) {
 			$last = end( $item );
 			$name = (string) substr( $query, $item[0]['offset'], $last['offset'] + strlen( $last['text'] ) - $item[0]['offset'] );
 		}
