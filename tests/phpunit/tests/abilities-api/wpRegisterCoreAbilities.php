@@ -7,6 +7,7 @@ declare( strict_types=1 );
  *
  * @covers wp_register_core_ability_categories
  * @covers wp_register_core_abilities
+ * @covers WP_Abilities_Environment
  *
  * @group abilities-api
  */
@@ -547,11 +548,14 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 		$expected_fields = array( 'environment', 'php_version', 'db_server_info', 'wp_version', 'site_health' );
 		$expected_paths  = array_merge(
 			$expected_fields,
-			array( 'site_health.status', 'site_health.counts', 'site_health.issues', 'site_health.truncated', 'site_health.last_checked' )
+			array( 'site_health.highest_severity', 'site_health.counts', 'site_health.issues', 'site_health.truncated', 'site_health.last_checked' )
 		);
 
 		$this->assertSame( $expected_paths, $input_schema['properties']['fields']['items']['enum'] );
-		$this->assertSame( $expected_fields, $input_schema['properties']['fields']['default'] );
+		$this->assertSame(
+			array( 'environment', 'php_version', 'db_server_info', 'wp_version', 'site_health.highest_severity', 'site_health.counts', 'site_health.last_checked' ),
+			$input_schema['properties']['fields']['default']
+		);
 		$this->assertSame( $expected_fields, array_keys( $output_schema['properties'] ) );
 
 		foreach ( $expected_fields as $field ) {
@@ -609,6 +613,94 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the default summary includes the highest severity, counts, and check time only.
+	 *
+	 * @ticket 65232
+	 */
+	public function test_core_get_environment_info_site_health_default_fields(): void {
+		// With two passed tests and one recommendation, the Dashboard rates the site as good.
+		$now = time();
+		$this->set_site_status_cache(
+			array(
+				'wordpress_version' => array(
+					'status'    => 'good',
+					'timestamp' => $now,
+				),
+				'theme_version'     => array(
+					'status'    => 'good',
+					'timestamp' => $now,
+				),
+				'php_version'       => array(
+					'status'    => 'recommended',
+					'timestamp' => $now,
+				),
+			),
+			$now
+		);
+
+		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$user     = wp_set_current_user( $admin_id );
+		$user->add_cap( 'view_site_health_checks' );
+		$ability = wp_get_ability( 'core/get-environment-info' );
+
+		$registrations = did_filter( 'site_status_tests' );
+		$result        = $ability->execute();
+
+		$this->assertSame( array( 'environment', 'php_version', 'db_server_info', 'wp_version', 'site_health' ), array_keys( $result ) );
+		$this->assertSame(
+			array(
+				'highest_severity' => 'recommended',
+				'counts'           => array(
+					'good'        => 2,
+					'recommended' => 1,
+					'critical'    => 0,
+				),
+				'last_checked'     => $this->get_check_time( $now ),
+			),
+			$result['site_health']
+		);
+		$this->assertSame( $result, $ability->execute( array( 'fields' => array() ) ) );
+		$this->assertSame( $registrations, did_filter( 'site_status_tests' ), 'Default fields should not require the test registry.' );
+	}
+
+	/**
+	 * Tests that counts and issues come from the same cache read, even during a refresh.
+	 *
+	 * @ticket 65232
+	 */
+	public function test_core_get_environment_info_site_health_reads_cache_once(): void {
+		$now   = time();
+		$reads = 0;
+		// The cache schema also accepts integers encoded as strings.
+		add_filter(
+			'pre_transient_' . WP_Site_Health::STATUS_RESULT_TRANSIENT,
+			static function () use ( &$reads, $now ) {
+				++$reads;
+				return wp_json_encode(
+					array(
+						'results'   => array(
+							'php_version' => array(
+								'status'    => 1 === $reads ? 'recommended' : 'critical',
+								'timestamp' => (string) $now,
+							),
+						),
+						'timestamp' => (string) $now,
+					)
+				);
+			}
+		);
+
+		$summary = $this->get_site_health_summary();
+
+		$this->assertSame( 1, $reads );
+		$this->assertSame( 'recommended', $summary['highest_severity'] );
+		$this->assertSame( 0, $summary['counts']['critical'] );
+		$this->assertSame( 'recommended', $summary['issues'][0]['severity'] );
+		$this->assertSame( $this->get_check_time( $now ), $summary['last_checked'] );
+		$this->assertSame( $summary['last_checked'], $summary['issues'][0]['last_checked'] );
+	}
+
+	/**
 	 * Tests that the Site Health summary is unknown when no test results are cached.
 	 *
 	 * @ticket 65232
@@ -616,15 +708,15 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 	public function test_core_get_environment_info_site_health_is_unknown_without_cache(): void {
 		$this->assertSame(
 			array(
-				'status'       => 'unknown',
-				'counts'       => array(
+				'highest_severity' => 'unknown',
+				'counts'           => array(
 					'good'        => 0,
 					'recommended' => 0,
 					'critical'    => 0,
 				),
-				'issues'       => array(),
-				'truncated'    => false,
-				'last_checked' => array(
+				'issues'           => array(),
+				'truncated'        => false,
+				'last_checked'     => array(
 					'site' => null,
 					'gmt'  => null,
 				),
@@ -656,7 +748,7 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 
 		$summary = $this->get_site_health_summary();
 
-		$this->assertSame( 'good', $summary['status'] );
+		$this->assertSame( 'good', $summary['highest_severity'] );
 		$this->assertSame(
 			array(
 				'good'        => 2,
@@ -704,13 +796,13 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 
 		$this->assertSame(
 			array(
-				'status'       => 'critical',
-				'counts'       => array(
+				'highest_severity' => 'critical',
+				'counts'           => array(
 					'good'        => 1,
 					'recommended' => 2,
 					'critical'    => 1,
 				),
-				'issues'       => array(
+				'issues'           => array(
 					array(
 						'test'         => 'https_status',
 						'label'        => 'HTTPS status',
@@ -731,8 +823,8 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 						'last_checked' => $this->get_check_time( $now - 300 ),
 					),
 				),
-				'truncated'    => false,
-				'last_checked' => $this->get_check_time( $now ),
+				'truncated'        => false,
+				'last_checked'     => $this->get_check_time( $now ),
 			),
 			$this->get_site_health_summary()
 		);
@@ -750,7 +842,7 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 			wp_json_encode(
 				array(
 					'good'        => 5,
-					'recommended' => 1,
+					'recommended' => 11,
 					'critical'    => 1,
 				)
 			)
@@ -758,15 +850,15 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 
 		$this->assertSame(
 			array(
-				'status'       => 'critical',
-				'counts'       => array(
+				'highest_severity' => 'critical',
+				'counts'           => array(
 					'good'        => 5,
-					'recommended' => 1,
+					'recommended' => 11,
 					'critical'    => 1,
 				),
-				'issues'       => array(),
-				'truncated'    => false,
-				'last_checked' => array(
+				'issues'           => array(),
+				'truncated'        => false,
+				'last_checked'     => array(
 					'site' => null,
 					'gmt'  => null,
 				),
@@ -866,9 +958,11 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 		$user     = wp_set_current_user( $admin_id );
 		$user->add_cap( 'view_site_health_checks' );
 
+		$reads  = did_filter( 'pre_transient_' . WP_Site_Health::STATUS_RESULT_TRANSIENT );
 		$result = wp_get_ability( 'core/get-environment-info' )->execute( array( 'fields' => array( 'php_version' ) ) );
 
 		$this->assertSame( array( 'php_version' ), array_keys( $result ) );
+		$this->assertSame( $reads, did_filter( 'pre_transient_' . WP_Site_Health::STATUS_RESULT_TRANSIENT ) );
 		$this->assertSame( 0, $tests_filter->get_call_count() );
 	}
 
@@ -896,13 +990,13 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 		$user->add_cap( 'view_site_health_checks' );
 		$ability = wp_get_ability( 'core/get-environment-info' );
 
-		$result = $ability->execute( array( 'fields' => array( 'site_health.status', 'site_health.counts' ) ) );
+		$result = $ability->execute( array( 'fields' => array( 'site_health.highest_severity', 'site_health.counts' ) ) );
 
 		$this->assertSame(
 			array(
 				'site_health' => array(
-					'status' => 'critical',
-					'counts' => array(
+					'highest_severity' => 'critical',
+					'counts'           => array(
 						'good'        => 0,
 						'recommended' => 0,
 						'critical'    => 1,
@@ -912,6 +1006,13 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 			$result
 		);
 		$this->assertSame( 0, $tests_filter->get_call_count(), 'The registered tests should not be read without `issues`.' );
+
+		$result = $ability->execute( array( 'fields' => array( 'site_health.highest_severity' ) ) );
+		$this->assertSame( array( 'site_health' => array( 'highest_severity' => 'critical' ) ), $result );
+
+		$result = $ability->execute( array( 'fields' => array( 'site_health.truncated' ) ) );
+		$this->assertSame( array( 'site_health' => array( 'truncated' => false ) ), $result );
+		$this->assertSame( 0, $tests_filter->get_call_count() );
 
 		$result = $ability->execute( array( 'fields' => array( 'site_health.issues' ) ) );
 
