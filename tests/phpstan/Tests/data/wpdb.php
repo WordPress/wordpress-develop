@@ -203,6 +203,13 @@ function wp_tests_wpdb_unknown( wpdb $wpdb, string $unknown ): void {
 	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %s%s AS x FROM $wpdb->posts", 'a', ', post_title' ) ) );
 	assertType( '(object{ID: decimal-int-string, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d%d AS x FROM $wpdb->posts", 1, 2 ) ) );
 	assertType( '(object{ID: decimal-int-string, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d%d%s AS x FROM $wpdb->posts", 1, 2, 'a' ) ) );
+
+	// The quotes around a `'%s'` or `"%s"` are stripped first, so they do not keep it apart from what is before it.
+	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d'%s' AS x FROM $wpdb->posts", 1, ', post_title' ) ) );
+	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d\"%s\" AS x FROM $wpdb->posts", 1, ', post_title' ) ) );
+	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, '%s'%s AS x FROM $wpdb->posts", 'a', ', post_title' ) ) );
+	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, 100%%'%s' AS x FROM $wpdb->posts", '2, post_title' ) ) );
+	assertType( '(object{ID: decimal-int-string, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, '%s' AS x FROM $wpdb->posts", 'a' ) ) );
 }
 
 /**

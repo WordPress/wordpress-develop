@@ -306,8 +306,11 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 			 * So is one right after another placeholder, like the `%s` of `%d%s`, other than a number. `prepare()`
 			 * finds each placeholder with the character before it, which the one before has already taken, so it
 			 * leaves the second in the query for `vsprintf()` to fill in as is. The one after that is found again.
+			 *
+			 * Before either, `prepare()` strips the quotes around a `'%s'` or `"%s"`, quoting it again itself, so these
+			 * are read without them, as in `%d'%s'`, where the `%s` is right after the `%d`.
 			 */
-			$query    = $this->evaluate( $expr->args[0]->value, $position, $depth );
+			$query    = str_replace( array( "'%s'", '"%s"' ), '%s', $this->evaluate( $expr->args[0]->value, $position, $depth ) );
 			$last_end = -1;
 			return (string) preg_replace_callback(
 				'/%(?:%|((?:\d+\$)?[-+0 ]*(?:\'.)?\d*(?:\.\d+)?)([dfFsi]))/',
