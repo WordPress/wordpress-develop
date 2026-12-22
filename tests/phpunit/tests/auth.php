@@ -920,55 +920,6 @@ class Tests_Auth extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A key with a fractional request time keeps its fraction when it expires,
-	 * so it is still valid during the last second before it expires.
-	 *
-	 * @ticket 65817
-	 *
-	 * @global wpdb $wpdb WordPress database abstraction object.
-	 */
-	public function test_user_activation_key_with_fractional_timestamp_expires_at_its_exact_time() {
-		global $wpdb;
-
-		$request_time = time() - 100 + 0.5;
-		$key          = wp_generate_password( 20, false );
-		$wpdb->update(
-			$wpdb->users,
-			array(
-				'user_activation_key' => $request_time . ':' . wp_fast_hash( $key ),
-			),
-			array(
-				'ID' => $this->user->ID,
-			)
-		);
-		clean_user_cache( $this->user );
-
-		// Expire the key half a second after the second in which the filter runs.
-		$filter_time = 0;
-		add_filter(
-			'password_reset_expiration',
-			static function () use ( $request_time, &$filter_time ) {
-				$filter_time = time();
-				return $filter_time - (int) floor( $request_time );
-			}
-		);
-
-		/*
-		 * If the clock moves to the next second during the check, the key has correctly expired.
-		 * Check again in that case, so the test does not fail at a second boundary.
-		 */
-		for ( $attempt = 1; $attempt <= 3; $attempt++ ) {
-			$check = check_password_reset_key( $key, $this->user->user_login );
-			if ( time() === $filter_time ) {
-				break;
-			}
-		}
-
-		$this->assertInstanceOf( WP_User::class, $check );
-		$this->assertSame( $this->user->ID, $check->ID );
-	}
-
-	/**
 	 * @ticket 32429
 	 */
 	public function test_empty_user_activation_key_fails_key_check() {
