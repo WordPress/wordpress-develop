@@ -145,6 +145,31 @@ class Admin_Includes_Comment_WpGetCommentIdsToEmpty_Test extends WP_UnitTestCase
 	}
 
 	/**
+	 * With several listed authors, comments by other users are kept.
+	 *
+	 * @ticket 67133
+	 */
+	public function test_empties_only_comments_by_the_listed_users(): void {
+		$user_ids = self::factory()->user->create_many( 3 );
+		$comments = array();
+
+		foreach ( $user_ids as $user_id ) {
+			$comments[] = self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => $this->post_id,
+					'comment_approved' => 'trash',
+					'comment_date_gmt' => '2020-01-01 00:00:00',
+					'user_id'          => $user_id,
+				)
+			);
+		}
+
+		$listed_users = array( (string) $user_ids[0], (string) $user_ids[1] );
+
+		$this->assertSame( array( $comments[0], $comments[1] ), wp_get_comment_ids_to_empty( 'trash', '2021-01-01 00:00:00', '', 0, '', $listed_users ) );
+	}
+
+	/**
 	 * Without an author filter, logged-out comments are emptied too.
 	 *
 	 * @ticket 67133

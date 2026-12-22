@@ -487,6 +487,16 @@ class WP_Comments_List_Table extends WP_List_Table {
 				_wp_specialchars( is_string( $search ) ? wp_unslash( $search ) : '', ENT_QUOTES, false, true )
 			);
 
+			$user_id = $_REQUEST['user_id'] ?? '';
+
+			if ( is_array( $user_id ) ) {
+				foreach ( $user_id as $listed_user_id ) {
+					printf( '<input type="hidden" name="listed_user_id[]" value="%d" />', absint( $listed_user_id ) );
+				}
+			} elseif ( '' !== $user_id ) {
+				printf( '<input type="hidden" name="listed_user_id" value="%d" />', absint( $user_id ) );
+			}
+
 			$title = ( 'spam' === $comment_status ) ? esc_attr__( 'Empty Spam' ) : esc_attr__( 'Empty Trash' );
 			submit_button( $title, 'apply', 'delete_all', false );
 		}

@@ -459,7 +459,8 @@ function wp_get_comments_list_table_type( $comment_type ) {
  * @param mixed $comment_type   Optional. Requested comment type. Default empty.
  * @param mixed $post_id        Optional. Listed post ID. Default 0 (all posts).
  * @param mixed $search         Optional. Listed search term. Default empty.
- * @param mixed $user_id        Optional. Listed author's user ID. Default empty (all authors).
+ * @param mixed $user_id        Optional. Listed author's user ID, or an array of them.
+ *                              Default empty (all authors).
  * @param mixed $post_type      Optional. Listed post type. Default empty (all post types).
  * @return int[] Comment IDs.
  */
@@ -475,6 +476,13 @@ function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_ty
 
 	$comment_type = wp_get_comments_list_table_type( $comment_type );
 
+	if ( is_array( $user_id ) ) {
+		$user_id = array_map( 'absint', $user_id );
+	} else {
+		// An empty string, not 0, so logged-out comments are not the only match.
+		$user_id = is_scalar( $user_id ) && '' !== $user_id ? absint( $user_id ) : '';
+	}
+
 	$query = new WP_Comment_Query();
 
 	$comment_ids = $query->query(
@@ -483,8 +491,7 @@ function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_ty
 			'status'                    => $comment_status,
 			'post_id'                   => absint( $post_id ),
 			'search'                    => is_string( $search ) ? $search : '',
-			// An empty string, not 0, so logged-out comments are not the only match.
-			'user_id'                   => is_scalar( $user_id ) && '' !== $user_id ? absint( $user_id ) : '',
+			'user_id'                   => $user_id,
 			'post_type'                 => is_string( $post_type ) ? sanitize_key( $post_type ) : '',
 			'type'                      => $comment_type,
 			'type__not_in'              => 'all' === $comment_type ? wp_get_default_excluded_comment_types() : array(),

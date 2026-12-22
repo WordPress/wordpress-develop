@@ -31,7 +31,7 @@ if ( $doaction ) {
 			wp_unslash( $_REQUEST['listed_comment_type'] ?? $_REQUEST['comment_type'] ?? '' ),
 			$_REQUEST['p'] ?? 0,
 			$_REQUEST['listed_search'] ?? $_REQUEST['s'] ?? '', // Slashed, as the list table queries it.
-			$_REQUEST['user_id'] ?? '',
+			$_REQUEST['listed_user_id'] ?? $_REQUEST['user_id'] ?? '',
 			$_REQUEST['post_type'] ?? ''
 		);
 		$doaction    = 'delete';
