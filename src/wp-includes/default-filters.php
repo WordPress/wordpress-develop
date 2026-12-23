@@ -250,12 +250,12 @@ add_filter( 'widget_block_content', 'do_shortcode', 11 );
 add_filter( 'widget_block_content', 'wp_filter_content_tags', 12 ); // Runs after do_shortcode().
 
 // Shortcodes in text by users without the 'unfiltered_html' capability.
-foreach ( array( 'the_content', 'the_title', 'get_the_excerpt', 'comment_text', 'get_comment_text', 'get_comment_excerpt', 'get_comment_author', 'get_the_author_display_name', 'get_the_author_description', 'get_the_author_user_description', 'widget_text', 'widget_text_content', 'widget_block_content' ) as $filter ) {
-	add_filter( $filter, '_wp_start_shortcode_text', PHP_INT_MIN, 3 );
+foreach ( array( 'the_content', 'the_title', 'get_the_excerpt', 'comment_text', 'get_comment_text', 'get_comment_excerpt', 'get_comment_author', 'get_the_author_display_name', 'get_the_author_description', 'get_the_author_user_description' ) as $filter ) {
+	add_filter( $filter, '_wp_start_shortcode_text', PHP_INT_MIN, 2 );
 	add_filter( $filter, '_wp_end_shortcode_text', PHP_INT_MAX );
 }
 foreach ( array( 'block', 'footnotes', 'post-terms' ) as $block_name ) {
-	add_filter( "render_block_core/$block_name", '_wp_mark_shortcodes_in_block', 10, 3 );
+	add_filter( "render_block_core/$block_name", '_wp_mark_untrusted_shortcodes_in_block', 10, 3 );
 }
 
 add_filter( 'block_type_metadata', 'wp_migrate_old_typography_shape' );

@@ -5392,10 +5392,7 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 		}
 	}
 
-	/*
-	 * Remember that KSES filtered this text, so that shortcodes in it are encoded when they run.
-	 * A scheduled task that updates a post is no other author.
-	 */
+	// Remember that KSES filtered this text, for the shortcodes in it. A scheduled task isn't another author.
 	if ( 'revision' !== $post_type
 		&& has_filter( 'content_save_pre', 'wp_filter_post_kses' )
 		&& ( ! $update

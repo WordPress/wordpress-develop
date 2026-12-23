@@ -2846,9 +2846,22 @@ function _restore_wpautop_hook( $content ) {
  * @return string The processed content.
  */
 function _wp_apply_block_content_filters( $content, $context = '', &$seen_ids = null, $id = null ) {
+	global $wp_current_filter, $_wp_shortcode_texts;
+
+	// A template part belongs to the site, whatever the current post is.
+	$untrusted = 'latest-posts' === $context && _wp_is_untrusted_post( get_post() );
+	$level     = count( $wp_current_filter );
+	$outer     = $_wp_shortcode_texts[ $level ] ?? null;
+
+	$_wp_shortcode_texts[ $level ] = array(
+		'untrusted' => $untrusted,
+		'post'      => get_post(),
+	);
+
 	$content = shortcode_unautop( $content );
-	$untrusted = 'latest-posts' === $context ? _wp_is_untrusted_post( get_post() ) : null;
-	$content   = _wp_do_shortcode_in_text( $content, $untrusted );
+	$content = do_shortcode( $content );
+
+	$_wp_shortcode_texts[ $level ] = $outer;
 
 	if ( null !== $seen_ids && null !== $id ) {
 		$seen_ids[ $id ] = true;
@@ -2869,7 +2882,7 @@ function _wp_apply_block_content_filters( $content, $context = '', &$seen_ids = 
 	global $wp_embed;
 	$content = $wp_embed->autoembed( $content );
 
-	return $untrusted ? _wp_mark_shortcodes_for_outer_text( $content ) : $content;
+	return $untrusted ? _wp_mark_untrusted_shortcodes( $content, $wp_current_filter ) : $content;
 }
 
 /**
