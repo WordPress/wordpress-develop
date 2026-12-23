@@ -51,7 +51,7 @@
  * Basic iteration:
  *
  * ```php interactive
- * $processor = new WP_CSS_Token_Processor( 'width: 10px;' );
+ * $processor = WP_CSS_Token_Processor::create( 'width: 10px;' );
  * while ( $processor->next_token() ) {
  *     echo $processor->get_token_type() . "\n";
  * }
@@ -67,7 +67,7 @@
  *
  * ```php interactive
  * $css       = "color: red;\ncolor: \"re\nd\";";
- * $processor = new WP_CSS_Token_Processor( $css );
+ * $processor = WP_CSS_Token_Processor::create( $css );
  * while ( $processor->next_token() ) {
  *     if ( WP_CSS_Token_Processor::TOKEN_BAD_STRING === $processor->get_token_type() ) {
  *         echo "Bad string at byte {$processor->get_token_start()}, {$processor->get_token_length()} bytes long.\n";
@@ -81,7 +81,7 @@
  * @link https://www.w3.org/TR/css-syntax-3/#tokenization
  * @link https://www.unicode.org/versions/Unicode18.0.0/core-spec/chapter-3/#G66453
  */
-class WP_CSS_Token_Processor {
+final class WP_CSS_Token_Processor {
 	/**
 	 * Token type constants matching the CSS Syntax Level 3 specification.
 	 *
@@ -135,8 +135,8 @@ class WP_CSS_Token_Processor {
 	 *
 	 * A hash token has an "id" or "unrestricted" type flag.
 	 *
-	 * @see WP_CSS_Token_Processor::HASH_TOKEN_ID
-	 * @see WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED
+	 * @see WP_CSS_Token_Processor::FLAG_HASH_ID
+	 * @see WP_CSS_Token_Processor::FLAG_HASH_UNRESTRICTED
 	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-hash-token
 	 */
 	public const TOKEN_HASH = 'hash-token';
@@ -144,16 +144,44 @@ class WP_CSS_Token_Processor {
 	/**
 	 * Type flag of a hash token whose name would start an identifier, such as `#header`.
 	 *
+	 * @since 7.3.0
+	 *
 	 * @see WP_CSS_Token_Processor::TOKEN_HASH
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-token
 	 */
-	public const HASH_TOKEN_ID = 'id';
+	public const FLAG_HASH_ID = 'id';
 
 	/**
 	 * Type flag of a hash token whose name would not start an identifier, such as `#123`.
 	 *
+	 * @since 7.3.0
+	 *
 	 * @see WP_CSS_Token_Processor::TOKEN_HASH
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-token
 	 */
-	public const HASH_TOKEN_UNRESTRICTED = 'unrestricted';
+	public const FLAG_HASH_UNRESTRICTED = 'unrestricted';
+
+	/**
+	 * Type flag of a number or dimension written as an integer, such as `12` or `-3px`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_CSS_Token_Processor::TOKEN_NUMBER
+	 * @see WP_CSS_Token_Processor::TOKEN_DIMENSION
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-number
+	 */
+	public const FLAG_NUMBER_INTEGER = 'integer';
+
+	/**
+	 * Type flag of a number or dimension written with a decimal point or exponent, such as `12.0` or `1e2px`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_CSS_Token_Processor::TOKEN_NUMBER
+	 * @see WP_CSS_Token_Processor::TOKEN_DIMENSION
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-number
+	 */
+	public const FLAG_NUMBER_NUMBER = 'number';
 
 	public const TOKEN_DELIM         = 'delim-token';
 	public const TOKEN_NUMBER        = 'number-token';
@@ -269,6 +297,32 @@ class WP_CSS_Token_Processor {
 	private $at = 0;
 
 	/**
+	 * Byte offset of the first token in the processor's range.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 * @ignore
+	 *
+	 * @var int
+	 */
+	private $range_start = 0;
+
+	/**
+	 * Byte offset at which the processor's range ends.
+	 *
+	 * The processor produces no token that starts at or after this offset.
+	 * A token that starts before it is produced whole, even when it ends
+	 * after it.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 * @ignore
+	 *
+	 * @var int
+	 */
+	private $range_end = 0;
+
+	/**
 	 * The type of the current token. One of the self::TOKEN_* constants.
 	 *
 	 * @since 7.3.0
@@ -293,7 +347,7 @@ class WP_CSS_Token_Processor {
 	 * @ignore
 	 *
 	 * @var string|null
-	 * @phpstan-var 'id'|'unrestricted'|'integer'|'number'|null
+	 * @phpstan-var self::FLAG_*|null
 	 */
 	private $token_type_flag = null;
 
@@ -388,8 +442,8 @@ class WP_CSS_Token_Processor {
 	 * Whether the current token ended at its closing delimiter.
 	 *
 	 * Comment, string, url and bad-url tokens end at `*` `/`, the matching
-	 * quote or `)`. When the input ends first, the token is complete but this
-	 * flag is false. Every other token type is always terminated.
+	 * quote or `)`. If the input ends first, the tokenizer emits the token
+	 * with this flag set to false. Other token types have no closing delimiter.
 	 *
 	 *     color: "red
 	 *            ╰─┬╯
@@ -405,15 +459,123 @@ class WP_CSS_Token_Processor {
 	/**
 	 * Constructor.
 	 *
+	 * Use create() or create_range_processor() to create a processor.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 * @ignore
+	 *
+	 * @see WP_CSS_Token_Processor::create()
+	 * @see WP_CSS_Token_Processor::create_range_processor()
+	 *
+	 * @param string $css CSS source to tokenize.
+	 */
+	private function __construct( string $css ) {
+		$this->css       = $css;
+		$this->length    = strlen( $css );
+		$this->range_end = $this->length;
+	}
+
+	/**
+	 * Creates a processor over a string of CSS.
+	 *
 	 * The CSS is read as UTF-8. Convert CSS in another encoding to UTF-8 first.
+	 *
+	 * Example:
+	 *
+	 * ```php interactive
+	 * $processor = WP_CSS_Token_Processor::create( 'width: 10px;' );
+	 * $processor->next_token();
+	 * echo $processor->get_token_type();
+	 * // Outputs: ident-token
+	 * ```
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param string $css CSS source to tokenize.
+	 * @return self The created processor.
 	 */
-	public function __construct( string $css ) {
-		$this->css    = $css;
-		$this->length = strlen( $css );
+	public static function create( string $css ): self {
+		return new self( $css );
+	}
+
+	/**
+	 * Creates a processor over a byte range of this processor's CSS.
+	 *
+	 * The new processor reads the same string as this one. Token offsets
+	 * index the whole string. The range must lie inside this processor's
+	 * range. A processor from create() has the whole string as its range.
+	 *
+	 * The same bytes tokenized as a string of their own can differ. A `\`
+	 * followed by a newline is a delim token, but a `\` at the end of the
+	 * input starts an escape:
+	 *
+	 * ```php interactive
+	 * $css       = "--x: a\\\n;";
+	 * $processor = WP_CSS_Token_Processor::create( $css );
+	 *
+	 * // The range covers the bytes `a\`.
+	 * $value = $processor->create_range_processor( 5, 2 );
+	 * while ( $value->next_token() ) {
+	 *     echo $value->get_token_type() . ' at byte ' . $value->get_token_start() . "\n";
+	 * }
+	 * // Outputs:
+	 * // ident-token at byte 5
+	 * // delim-token at byte 6
+	 *
+	 * $alone = WP_CSS_Token_Processor::create( substr( $css, 5, 2 ) );
+	 * while ( $alone->next_token() ) {
+	 *     echo $alone->get_token_type() . ' at byte ' . $alone->get_token_start() . "\n";
+	 * }
+	 * // Outputs:
+	 * // ident-token at byte 0
+	 * ```
+	 *
+	 * A range of whole component values returns the tokens that start there
+	 * when the original string is tokenized. In `f(x)`, both `f(x)` and `x`
+	 * are whole component values.
+	 *
+	 * If a range within the byte bounds breaks these rules, its tokens are
+	 * unspecified. Iteration still ends. Each token starts within the range
+	 * and ends at or before the end of the string.
+	 *
+	 * Two ranges that split component values:
+	 *
+	 *     content: "a;b"; color: red;
+	 *                ╰┬╯
+	 *     Starts inside the string `"a;b"`. The range reads `;` as a
+	 *     semicolon, and its `"` opens a new string through the end of
+	 *     the input.
+	 *
+	 *     width: calc( 1px + 2px );
+	 *            ╰───┬───╯
+	 *     Ends inside `calc()`. The range includes the function token
+	 *     and omits its closing `)`.
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#component-value
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $start  Byte offset where the range begins.
+	 * @param int $length Byte length of the range.
+	 * @return self|null The created processor, or null when the range is not
+	 *                     inside this processor's range.
+	 */
+	public function create_range_processor( int $start, int $length ): ?self {
+		if ( $start < $this->range_start || $length < 0 || $length > $this->range_end - $start ) {
+			_doing_it_wrong(
+				__METHOD__,
+				'The range must lie inside the CSS string and inside the range of the processor that creates it.',
+				'7.3.0'
+			);
+			return null;
+		}
+
+		$processor              = new self( $this->css );
+		$processor->at          = $start;
+		$processor->range_start = $start;
+		$processor->range_end   = $start + $length;
+		return $processor;
 	}
 
 	/**
@@ -432,8 +594,8 @@ class WP_CSS_Token_Processor {
 	public function next_token(): bool {
 		$this->after_token();
 
-		// Stop at the end of the input.
-		if ( $this->at >= $this->length ) {
+		// Stop at a token that starts at or after the end of the range.
+		if ( $this->at >= $this->range_end ) {
 			return false;
 		}
 
@@ -519,8 +681,8 @@ class WP_CSS_Token_Processor {
 					// > If the next 3 input code points would start an ident sequence,
 					// > set the <hash-token>'s type flag to "id".
 					$this->token_type_flag = $this->check_if_3_code_points_start_an_ident_sequence( $this->at )
-						? self::HASH_TOKEN_ID
-						: self::HASH_TOKEN_UNRESTRICTED;
+						? self::FLAG_HASH_ID
+						: self::FLAG_HASH_UNRESTRICTED;
 
 					// Consume an ident sequence, and set the <hash-token>'s value to the returned string.
 					$this->consume_ident_sequence();
@@ -716,7 +878,7 @@ class WP_CSS_Token_Processor {
 	 * Example:
 	 *
 	 * ```php interactive
-	 * $processor = new WP_CSS_Token_Processor( 'a "b"' );
+	 * $processor = WP_CSS_Token_Processor::create( 'a "b"' );
 	 * $tokens    = array();
 	 * while ( $processor->next_token() ) {
 	 *     $tokens[] = $processor->get_token();
@@ -934,7 +1096,7 @@ class WP_CSS_Token_Processor {
 	private function consume_numeric(): bool {
 		// Consume a number and let number be the result.
 		// The type flag defaults to "integer".
-		$number_type = 'integer';
+		$number_type = self::FLAG_NUMBER_INTEGER;
 
 		// If the next input code point is U+002B PLUS SIGN (+) or U+002D HYPHEN-MINUS (-),
 		// consume it and append it to repr.
@@ -958,7 +1120,7 @@ class WP_CSS_Token_Processor {
 			// Consume them.
 			++$this->at;
 			// Set type to "number".
-			$number_type = 'number';
+			$number_type = self::FLAG_NUMBER_NUMBER;
 			// While the next input code point is a digit, consume it and append it to repr.
 			$digits = strspn( $this->css, '0123456789', $this->at );
 			if ( $digits > 0 ) {
@@ -990,7 +1152,7 @@ class WP_CSS_Token_Processor {
 
 				if ( $has_exp ) {
 					// Set type to "number".
-					$number_type = 'number';
+					$number_type = self::FLAG_NUMBER_NUMBER;
 					// While the next input code point is a digit, consume it and append it to repr.
 					$digits = strspn( $this->css, '0123456789', $this->at );
 					if ( $digits > 0 ) {
@@ -1057,11 +1219,14 @@ class WP_CSS_Token_Processor {
 		// Consume an ident sequence, and let string be the result.
 		$ident_start = $this->at;
 		$this->consume_ident_sequence();
-		$string = self::decode_range( $this->css, $ident_start, $this->at - $ident_start );
 
 		// If string's value is an ASCII case-insensitive match for "url",
 		// and the next input code point is U+0028 LEFT PARENTHESIS (().
-		if ( 0 === strcasecmp( $string, 'url' ) && $this->at < $this->length && '(' === $this->css[ $this->at ] ) {
+		if (
+			$this->at < $this->length &&
+			'(' === $this->css[ $this->at ] &&
+			0 === strcasecmp( self::decode_range( $this->css, $ident_start, $this->at - $ident_start ), 'url' )
+		) {
 			// Consume it.
 			++$this->at;
 
@@ -1125,18 +1290,12 @@ class WP_CSS_Token_Processor {
 
 		// Repeatedly consume the next input code point from the stream.
 		while ( $this->at < $this->length ) {
-			// Scan runs such as https://example.com/photo.png in native code rather
-			// than one PHP iteration per byte. These ASCII bytes need no special
-			// handling in an unquoted URL. Quotes, parentheses, whitespace, escapes,
-			// and non-ASCII bytes fall through to the rules below.
-			// Only the cursor advances; source bytes stay unchanged.
-			// This set only selects the fast path; it does not validate the URL or
-			// reject other bytes, which still reach the CSS token rules below.
-			$plain = strspn( $this->css, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?#[]@!$&*+,;=%', $this->at );
-			if ( $plain > 0 ) {
-				$this->at += $plain;
-				continue;
+			// These ASCII bytes need no special handling in an unquoted URL.
+			$this->at += strspn( $this->css, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?#[]@!$&*+,;=%', $this->at );
+			if ( $this->at >= $this->length ) {
+				break;
 			}
+
 			// U+0029 RIGHT PARENTHESIS ())
 			// Return the <url-token>.
 			if ( ')' === $this->css[ $this->at ] ) {
@@ -1303,17 +1462,12 @@ class WP_CSS_Token_Processor {
 	 */
 	private function consume_ident_sequence(): void {
 		while ( $this->at < $this->length ) {
-			// Scan ASCII name characters, as in margin-top or item_2, in native
-			// code rather than one PHP iteration per byte. Letters, digits, "-",
-			// and "_" can continue a name; deciding whether an identifier may
-			// start here is a separate check, not the purpose of this byte list.
-			// Non-ASCII bytes, NULL, and escapes use the rules below. Advancing
-			// only the cursor preserves the source spelling for later decoding.
-			$plain = strspn( $this->css, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_', $this->at );
-			if ( $plain > 0 ) {
-				$this->at += $plain;
-				continue;
+			// Digits can continue an identifier even when they cannot start one.
+			$this->at += strspn( $this->css, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_', $this->at );
+			if ( $this->at >= $this->length ) {
+				break;
 			}
+
 			$codepoint_bytes = $this->consume_ident_codepoint( $this->at );
 			if ( $codepoint_bytes > 0 ) {
 				$this->at += $codepoint_bytes;
@@ -1385,6 +1539,11 @@ class WP_CSS_Token_Processor {
 		// Special case for null bytes – they are replaced with U+FFFD during preprocessing.
 		if ( "\x00" === $this->css[ $at ] ) {
 			return 1;
+		}
+
+		// Other ASCII code points do not start an identifier.
+		if ( $this->css[ $at ] < "\x80" ) {
+			return 0;
 		}
 
 		$new_at         = $at;

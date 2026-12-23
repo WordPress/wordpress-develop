@@ -17,7 +17,7 @@ class Tests_CssApi_WpCssToken extends WP_UnitTestCase {
 	 * @covers WP_CSS_Token_Processor::get_token
 	 */
 	public function test_get_token_matches_spec( string $css, array $expected_tokens ): void {
-		$processor = new WP_CSS_Token_Processor( $css );
+		$processor = WP_CSS_Token_Processor::create( $css );
 		$tokens    = array();
 		while ( $processor->next_token() ) {
 			$tokens[] = $processor->get_token();
@@ -71,7 +71,7 @@ class Tests_CssApi_WpCssToken extends WP_UnitTestCase {
 	 * @covers WP_CSS_Token_Processor::get_token
 	 */
 	public function test_get_token_returns_null_without_a_current_token(): void {
-		$processor = new WP_CSS_Token_Processor( 'a' );
+		$processor = WP_CSS_Token_Processor::create( 'a' );
 		$this->assertNull( $processor->get_token(), 'There is no token before next_token().' );
 
 		$this->assertTrue( $processor->next_token() );
@@ -89,7 +89,7 @@ class Tests_CssApi_WpCssToken extends WP_UnitTestCase {
 	 * @covers ::get_value
 	 */
 	public function test_value_decodes_after_the_processor_moves_on(): void {
-		$processor = new WP_CSS_Token_Processor( '\\66 oo "b\\61 r" url(b\\61 z) #\\31 a 1\\70 x' );
+		$processor = WP_CSS_Token_Processor::create( '\\66 oo "b\\61 r" url(b\\61 z) #\\31 a 1\\70 x' );
 		$tokens    = array();
 		while ( $processor->next_token() ) {
 			$tokens[] = $processor->get_token();
@@ -118,64 +118,96 @@ class Tests_CssApi_WpCssToken extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a token reports the type flag of the token it was read from.
+	 * Tests whether the input ends inside a token or an escape.
 	 *
 	 * @ticket 65738
-	 * @dataProvider data_flag
+	 * @dataProvider data_is_complete_token
 	 *
-	 * @covers ::get_flag
+	 * @covers ::is_complete_token
 	 */
-	public function test_flag( string $css, string $expected_type, ?string $expected_flag ): void {
-		$processor = new WP_CSS_Token_Processor( $css );
-		$this->assertTrue( $processor->next_token() );
+	public function test_is_complete_token( string $css, string $expected_type, bool $expected ): void {
+		$processor = WP_CSS_Token_Processor::create( $css );
+		$token     = null;
+		while ( $processor->next_token() ) {
+			$token = $processor->get_token();
+		}
 
-		$token = $processor->get_token();
-		$this->assertSame( $expected_type, $token->get_type() );
-		$this->assertSame( $expected_flag, $token->get_flag() );
+		$this->assertSame( $expected_type, $token->get_type(), 'The last token type did not match.' );
+		$this->assertSame( $expected, $token->is_complete_token() );
 	}
 
 	/**
-	 * Data provider for test_flag().
+	 * Data provider for test_is_complete_token().
 	 *
 	 * @return array[]
 	 */
-	public static function data_flag(): array {
+	public static function data_is_complete_token(): array {
 		return array(
-			'hash id'            => array( '#a1', WP_CSS_Token_Processor::TOKEN_HASH, WP_CSS_Token_Processor::HASH_TOKEN_ID ),
-			'hash escaped digit' => array( '#\\31 a', WP_CSS_Token_Processor::TOKEN_HASH, WP_CSS_Token_Processor::HASH_TOKEN_ID ),
-			'hash unrestricted'  => array( '#1a', WP_CSS_Token_Processor::TOKEN_HASH, WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED ),
-			'integer'            => array( '12', WP_CSS_Token_Processor::TOKEN_NUMBER, 'integer' ),
-			'number'             => array( '1.5', WP_CSS_Token_Processor::TOKEN_NUMBER, 'number' ),
-			'integer dimension'  => array( '1px', WP_CSS_Token_Processor::TOKEN_DIMENSION, 'integer' ),
-			'number dimension'   => array( '1e2px', WP_CSS_Token_Processor::TOKEN_DIMENSION, 'number' ),
-			'percentage'         => array( '50%', WP_CSS_Token_Processor::TOKEN_PERCENTAGE, null ),
-			'ident'              => array( 'a', WP_CSS_Token_Processor::TOKEN_IDENT, null ),
+			'ident with an escape at the end'    => array( 'Inter\\', WP_CSS_Token_Processor::TOKEN_IDENT, false ),
+			'ident of only an escape'            => array( '\\', WP_CSS_Token_Processor::TOKEN_IDENT, false ),
+			'ident with an escaped backslash'    => array( 'Inter\\\\', WP_CSS_Token_Processor::TOKEN_IDENT, true ),
+			'ident with three backslashes'       => array( 'Inter\\\\\\', WP_CSS_Token_Processor::TOKEN_IDENT, false ),
+			'ident after a hex escape'           => array( '\\5c\\', WP_CSS_Token_Processor::TOKEN_IDENT, false ),
+			'ident at the end without an escape' => array( 'a Inter', WP_CSS_Token_Processor::TOKEN_IDENT, true ),
+			'ident ending in an escaped space'   => array( 'Inter\\ ', WP_CSS_Token_Processor::TOKEN_IDENT, true ),
+			'hash'                               => array( '#a\\', WP_CSS_Token_Processor::TOKEN_HASH, false ),
+			'at-keyword'                         => array( '@a\\', WP_CSS_Token_Processor::TOKEN_AT_KEYWORD, false ),
+			'dimension'                          => array( '1a\\', WP_CSS_Token_Processor::TOKEN_DIMENSION, false ),
+			'string'                             => array( '"a\\', WP_CSS_Token_Processor::TOKEN_STRING, false ),
+			'string with an escaped backslash'   => array( '"a\\\\', WP_CSS_Token_Processor::TOKEN_STRING, false ),
+			'url'                                => array( 'url(a\\', WP_CSS_Token_Processor::TOKEN_URL, false ),
+			'comment ending in a backslash'      => array( '/* a \\', WP_CSS_Token_Processor::TOKEN_COMMENT, false ),
+			'terminated comment'                 => array( '/* a */', WP_CSS_Token_Processor::TOKEN_COMMENT, true ),
+			'unterminated comment'               => array( '/* a', WP_CSS_Token_Processor::TOKEN_COMMENT, false ),
+			'terminated string'                  => array( '"a"', WP_CSS_Token_Processor::TOKEN_STRING, true ),
+			'unterminated string'                => array( '"a', WP_CSS_Token_Processor::TOKEN_STRING, false ),
+			'terminated url'                     => array( 'url(a)', WP_CSS_Token_Processor::TOKEN_URL, true ),
+			'unterminated url'                   => array( 'url(a', WP_CSS_Token_Processor::TOKEN_URL, false ),
+			'terminated bad url'                 => array( 'url(a b)', WP_CSS_Token_Processor::TOKEN_BAD_URL, true ),
+			'unterminated bad url'               => array( 'url(a b', WP_CSS_Token_Processor::TOKEN_BAD_URL, false ),
+			'function token'                     => array( 'calc(', WP_CSS_Token_Processor::TOKEN_FUNCTION, true ),
 		);
 	}
 
 	/**
-	 * Tests that a token reports whether it ended at its closing delimiter.
+	 * Tests that a backslash before a newline is a delimiter even at the end of a range.
 	 *
 	 * @ticket 65738
-	 * @dataProvider data_is_terminated
 	 *
-	 * @covers ::is_terminated
+	 * @covers ::is_complete_token
 	 */
-	public function test_is_terminated( string $css, bool $expected ): void {
-		$processor = new WP_CSS_Token_Processor( $css );
+	public function test_is_complete_token_at_end_of_range(): void {
+		$processor = WP_CSS_Token_Processor::create( "a\\\n" )->create_range_processor( 1, 1 );
 		$this->assertTrue( $processor->next_token() );
-
 		$token = $processor->get_token();
-		$processor->next_token();
-		$this->assertSame( $expected, $token->is_terminated(), 'The flag must not change when the processor moves on.' );
+		$this->assertSame( WP_CSS_Token_Processor::TOKEN_DELIM, $token->get_type() );
+		$this->assertTrue( $token->is_complete_token() );
 	}
 
 	/**
-	 * Data provider for test_is_terminated().
+	 * Tests that token completeness stays the same when the processor advances.
+	 *
+	 * @ticket 65738
+	 * @dataProvider data_token_after_advance
+	 *
+	 * @covers ::is_complete_token
+	 */
+	public function test_token_after_advance( string $css, bool $expected ): void {
+		$processor = WP_CSS_Token_Processor::create( $css );
+		$this->assertTrue( $processor->next_token() );
+
+		$token = $processor->get_token();
+		$this->assertSame( $expected, $token->is_complete_token() );
+		$processor->next_token();
+		$this->assertSame( $expected, $token->is_complete_token(), 'The result must not change when the processor moves on.' );
+	}
+
+	/**
+	 * Data provider for test_token_after_advance().
 	 *
 	 * @return array[]
 	 */
-	public static function data_is_terminated(): array {
+	public static function data_token_after_advance(): array {
 		return array(
 			'string terminated'    => array( '"a" b', true ),
 			'string unterminated'  => array( '"a', false ),
@@ -184,6 +216,7 @@ class Tests_CssApi_WpCssToken extends WP_UnitTestCase {
 			'comment terminated'   => array( '/* a */ b', true ),
 			'comment unterminated' => array( '/* a', false ),
 			'ident'                => array( 'a b', true ),
+			'incomplete escape'    => array( 'a\\', false ),
 		);
 	}
 
@@ -196,7 +229,7 @@ class Tests_CssApi_WpCssToken extends WP_UnitTestCase {
 	 * @covers ::get_value
 	 */
 	public function test_comment_value( string $css, string $expected ): void {
-		$processor = new WP_CSS_Token_Processor( $css );
+		$processor = WP_CSS_Token_Processor::create( $css );
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_COMMENT, $processor->get_token_type() );
 

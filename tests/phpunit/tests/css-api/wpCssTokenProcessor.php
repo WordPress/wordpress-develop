@@ -4,6 +4,8 @@
  * Comprehensive CSS processor tests based on the CSS Syntax Level 3 specification.
  *
  * @group css-api
+ *
+ * @coversDefaultClass WP_CSS_Token_Processor
  */
 class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	/**
@@ -34,7 +36,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	 * @return array Array of tokens with type, raw, startIndex, endIndex, value, unit and numberType.
 	 */
 	public static function collect_tokens( string $css, ?array $keys = null ): array {
-		$processor = new WP_CSS_Token_Processor( $css );
+		$processor = WP_CSS_Token_Processor::create( $css );
 		$tokens    = array();
 
 		while ( $processor->next_token() ) {
@@ -77,7 +79,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	 * @dataProvider data_string_backslash_newline
 	 */
 	public function test_string_backslash_newline( string $css, string $expected_value ): void {
-		$processor = new WP_CSS_Token_Processor( $css );
+		$processor = WP_CSS_Token_Processor::create( $css );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_STRING, $processor->get_token_type() );
@@ -104,7 +106,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	 * @ticket 65738
 	 */
 	public function test_string_backslash_eof(): void {
-		$processor = new WP_CSS_Token_Processor( "'string\\" );
+		$processor = WP_CSS_Token_Processor::create( "'string\\" );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_STRING, $processor->get_token_type() );
@@ -118,7 +120,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	 * @dataProvider data_url_backslash_newline
 	 */
 	public function test_url_backslash_newline( string $css ): void {
-		$processor = new WP_CSS_Token_Processor( $css );
+		$processor = WP_CSS_Token_Processor::create( $css );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_BAD_URL, $processor->get_token_type() );
@@ -144,7 +146,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	 * @ticket 65738
 	 */
 	public function test_url_backslash_eof(): void {
-		$processor = new WP_CSS_Token_Processor( 'url(string\\' );
+		$processor = WP_CSS_Token_Processor::create( 'url(string\\' );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_URL, $processor->get_token_type() );
@@ -161,7 +163,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	 * @dataProvider data_preprocessed_token_keeps_source_bytes
 	 */
 	public function test_preprocessed_token_keeps_source_bytes( string $css, string $expected_type, ?string $expected_value ): void {
-		$processor = new WP_CSS_Token_Processor( $css );
+		$processor = WP_CSS_Token_Processor::create( $css );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( $expected_type, $processor->get_token_type() );
@@ -208,7 +210,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	 * @dataProvider data_ident_backslash_newline
 	 */
 	public function test_ident_backslash_newline( string $css ): void {
-		$processor = new WP_CSS_Token_Processor( $css );
+		$processor = WP_CSS_Token_Processor::create( $css );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_IDENT, $processor->get_token_type() );
@@ -235,7 +237,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	 * @ticket 65738
 	 */
 	public function test_ident_backslash_eof(): void {
-		$processor = new WP_CSS_Token_Processor( 'abc\\' );
+		$processor = WP_CSS_Token_Processor::create( 'abc\\' );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_IDENT, $processor->get_token_type() );
@@ -248,7 +250,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	 * @ticket 65738
 	 */
 	public function test_bad_string_token_value_is_null(): void {
-		$processor = new WP_CSS_Token_Processor( "'str\ning'" );
+		$processor = WP_CSS_Token_Processor::create( "'str\ning'" );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_BAD_STRING, $processor->get_token_type() );
@@ -256,32 +258,32 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that WP_CSS_Token::is_terminated() reports whether the last token ended at its closing delimiter.
+	 * Tests whether the last token is complete.
 	 *
 	 * @ticket 65738
-	 * @dataProvider data_is_terminated
+	 * @dataProvider data_is_complete_token
 	 */
-	public function test_is_terminated( string $css, string $expected_type, bool $expected ): void {
-		$processor = new WP_CSS_Token_Processor( $css );
+	public function test_is_complete_token( string $css, string $expected_type, bool $expected ): void {
+		$processor = WP_CSS_Token_Processor::create( $css );
 
 		$this->assertNull( $processor->get_token(), 'Before the first token there is nothing to report.' );
 
 		$type = null;
 		while ( $processor->next_token() ) {
-			$type       = $processor->get_token_type();
-			$terminated = $processor->get_token()->is_terminated();
+			$type     = $processor->get_token_type();
+			$complete = $processor->get_token()->is_complete_token();
 		}
 
 		$this->assertSame( $expected_type, $type, 'The last token type did not match.' );
-		$this->assertSame( $expected, $terminated, 'The last token termination flag did not match.' );
+		$this->assertSame( $expected, $complete, 'The last token completeness did not match.' );
 	}
 
 	/**
-	 * Data provider for test_is_terminated().
+	 * Data provider for test_is_complete_token().
 	 *
 	 * @return array[]
 	 */
-	public static function data_is_terminated(): array {
+	public static function data_is_complete_token(): array {
 		return array(
 			'comment terminated'                 => array( '/* a */', WP_CSS_Token_Processor::TOKEN_COMMENT, true ),
 			'comment empty terminated'           => array( '/**/', WP_CSS_Token_Processor::TOKEN_COMMENT, true ),
@@ -305,30 +307,30 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 			'bad url terminated'                 => array( 'url(a b)', WP_CSS_Token_Processor::TOKEN_BAD_URL, true ),
 			'bad url unterminated'               => array( 'url(a b', WP_CSS_Token_Processor::TOKEN_BAD_URL, false ),
 			'ident at end of input'              => array( 'color: red', WP_CSS_Token_Processor::TOKEN_IDENT, true ),
-			'ident backslash at end of input'    => array( 'abc\\', WP_CSS_Token_Processor::TOKEN_IDENT, true ),
+			'ident backslash at end of input'    => array( 'abc\\', WP_CSS_Token_Processor::TOKEN_IDENT, false ),
 			'function at end of input'           => array( 'calc(', WP_CSS_Token_Processor::TOKEN_FUNCTION, true ),
 		);
 	}
 
 	/**
-	 * Tests that WP_CSS_Token::is_terminated() is reset for the token after an unterminated one.
+	 * Tests that a bad string ending at a newline and the following tokens are complete.
 	 *
 	 * @ticket 65738
 	 */
-	public function test_is_terminated_resets_between_tokens(): void {
-		$processor = new WP_CSS_Token_Processor( "'a\nb" );
+	public function test_complete_tokens_after_bad_string(): void {
+		$processor = WP_CSS_Token_Processor::create( "'a\nb" );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_BAD_STRING, $processor->get_token_type() );
-		$this->assertTrue( $processor->get_token()->is_terminated() );
+		$this->assertTrue( $processor->get_token()->is_complete_token() );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_WHITESPACE, $processor->get_token_type() );
-		$this->assertTrue( $processor->get_token()->is_terminated() );
+		$this->assertTrue( $processor->get_token()->is_complete_token() );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_IDENT, $processor->get_token_type() );
-		$this->assertTrue( $processor->get_token()->is_terminated() );
+		$this->assertTrue( $processor->get_token()->is_complete_token() );
 	}
 
 	/**
@@ -338,7 +340,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	 * @dataProvider data_hash_tokens_expose_type_flags
 	 */
 	public function test_hash_tokens_expose_type_flags( string $css, array $expected_tokens ): void {
-		$processor = new WP_CSS_Token_Processor( $css );
+		$processor = WP_CSS_Token_Processor::create( $css );
 
 		foreach ( $expected_tokens as $expected_token ) {
 			$this->assertTrue( $processor->next_token() );
@@ -364,7 +366,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_HASH,
 						'raw'       => '#id',
-						'type_flag' => WP_CSS_Token_Processor::HASH_TOKEN_ID,
+						'type_flag' => 'id',
 					),
 				),
 			),
@@ -374,7 +376,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_HASH,
 						'raw'       => '#1id',
-						'type_flag' => WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED,
+						'type_flag' => 'unrestricted',
 					),
 				),
 			),
@@ -384,7 +386,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_HASH,
 						'raw'       => '#-id',
-						'type_flag' => WP_CSS_Token_Processor::HASH_TOKEN_ID,
+						'type_flag' => 'id',
 					),
 				),
 			),
@@ -394,7 +396,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_HASH,
 						'raw'       => '#-1id',
-						'type_flag' => WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED,
+						'type_flag' => 'unrestricted',
 					),
 				),
 			),
@@ -404,7 +406,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_HASH,
 						'raw'       => '#\\@special',
-						'type_flag' => WP_CSS_Token_Processor::HASH_TOKEN_ID,
+						'type_flag' => 'id',
 					),
 				),
 			),
@@ -424,7 +426,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_HASH,
 						'raw'       => '#id',
-						'type_flag' => WP_CSS_Token_Processor::HASH_TOKEN_ID,
+						'type_flag' => 'id',
 					),
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_WHITESPACE,
@@ -447,7 +449,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	 * @dataProvider data_token_type_flag
 	 */
 	public function test_token_type_flag( string $css, ?string $expected_type ): void {
-		$processor = new WP_CSS_Token_Processor( $css );
+		$processor = WP_CSS_Token_Processor::create( $css );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( $expected_type, $processor->get_token()->get_flag() );
@@ -2183,7 +2185,7 @@ CSS;
 	 * @dataProvider data_comment_value
 	 */
 	public function test_comment_value_keeps_escapes( string $css, string $expected ): void {
-		$processor = new WP_CSS_Token_Processor( $css );
+		$processor = WP_CSS_Token_Processor::create( $css );
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_COMMENT, $processor->get_token_type() );
 
@@ -2586,7 +2588,7 @@ CSS;
 	 * the closing quote must not appear in the token value.
 	 */
 	public function test_decode_range_respects_length_boundary(): void {
-		$processor = new WP_CSS_Token_Processor( '"hello\\41 world"; color: red;' );
+		$processor = WP_CSS_Token_Processor::create( '"hello\\41 world"; color: red;' );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_STRING, $processor->get_token_type() );
@@ -2599,7 +2601,7 @@ CSS;
 	 * @link https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point
 	 */
 	public function test_decode_escape_at_hex_limit_is_six_digits(): void {
-		$processor = new WP_CSS_Token_Processor( '"\\0000411rest"' );
+		$processor = WP_CSS_Token_Processor::create( '"\\0000411rest"' );
 
 		$this->assertTrue( $processor->next_token() );
 		$this->assertSame( WP_CSS_Token_Processor::TOKEN_STRING, $processor->get_token_type() );
@@ -2618,5 +2620,442 @@ CSS;
 			),
 		);
 		$this->assertSame( $expected_tokens, $actual_tokens );
+	}
+
+	/**
+	 * Tests that create() returns a processor positioned before the first token.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::create
+	 */
+	public function test_create_returns_processor_before_first_token(): void {
+		$processor = WP_CSS_Token_Processor::create( 'a' );
+
+		$this->assertInstanceOf( WP_CSS_Token_Processor::class, $processor );
+		$this->assertNull( $processor->get_token_type() );
+		$this->assertTrue( $processor->next_token() );
+		$this->assertSame( 0, $processor->get_token_start() );
+	}
+
+	/**
+	 * Tests that the constructor cannot be called from outside the class.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::__construct
+	 */
+	public function test_constructor_is_not_public(): void {
+		$this->expectException( Error::class );
+		$this->expectExceptionMessage( 'private' );
+
+		new WP_CSS_Token_Processor( 'a' );
+	}
+
+	/**
+	 * Collects the type, raw text, start and length of every remaining token.
+	 *
+	 * @param string                 $css       CSS the processor reads.
+	 * @param WP_CSS_Token_Processor $processor Processor to read.
+	 * @return array[] Token descriptions.
+	 */
+	private static function collect_range_tokens( string $css, WP_CSS_Token_Processor $processor ): array {
+		$tokens = array();
+		while ( $processor->next_token() ) {
+			$token    = $processor->get_token();
+			$tokens[] = array(
+				'type'   => $token->get_type(),
+				'raw'    => substr( $css, $token->get_start(), $token->get_length() ),
+				'start'  => $token->get_start(),
+				'length' => $token->get_length(),
+			);
+		}
+		return $tokens;
+	}
+
+	/**
+	 * Asserts that iteration ends and that tokens respect the byte bounds.
+	 *
+	 * Each token starts within the range and ends at or before the end of
+	 * the original string.
+	 *
+	 * @param string                      $css   CSS the processor reads.
+	 * @param WP_CSS_Token_Processor|null $range Processor from create_range_processor().
+	 * @param int                         $start Range start.
+	 * @param int                         $end   Range end.
+	 */
+	private function assert_range_ends_within_bounds( string $css, ?WP_CSS_Token_Processor $range, int $start, int $end ): void {
+		$this->assertInstanceOf( WP_CSS_Token_Processor::class, $range );
+
+		$max_calls = strlen( $css ) - $start + 1;
+		$ended     = false;
+		for ( $calls = 0; $calls < $max_calls; $calls++ ) {
+			if ( ! $range->next_token() ) {
+				$ended = true;
+				break;
+			}
+
+			$token_start = $range->get_token_start();
+			$this->assertGreaterThanOrEqual( $start, $token_start, 'A token should not start before the range.' );
+			$this->assertLessThan( $end, $token_start, 'A token should start before the range end.' );
+			$this->assertLessThanOrEqual( strlen( $css ), $token_start + $range->get_token_length(), 'A token should end at or before the end of the string.' );
+		}
+
+		$this->assertTrue( $ended, "next_token() should return false within {$max_calls} calls." );
+	}
+
+	/**
+	 * Tests that token offsets in a range index the whole string.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::create_range_processor
+	 */
+	public function test_offsets_index_the_whole_string(): void {
+		$css       = 'color: red; width: 10px';
+		$processor = WP_CSS_Token_Processor::create( $css );
+		$range     = $processor->create_range_processor( 7, 3 );
+
+		$this->assertTrue( $range->next_token() );
+		$this->assertSame( WP_CSS_Token_Processor::TOKEN_IDENT, $range->get_token_type() );
+		$this->assertSame( 7, $range->get_token_start() );
+		$this->assertSame( 3, $range->get_token_length() );
+		$this->assertSame( 7, $range->get_token()->get_start() );
+		$this->assertSame( 'red', $range->get_token()->get_value() );
+		$this->assertFalse( $range->next_token() );
+	}
+
+	/**
+	 * Tests that a range ending in `\` before a newline gives a delim token.
+	 *
+	 * In `--x: a\` followed by a newline, the range covers `a\`. The `\` is
+	 * followed by a newline in the string, so it is a delim token, as in the
+	 * whole string. Tokenized alone, `a\` is one ident token.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::create_range_processor
+	 */
+	public function test_backslash_before_newline_at_range_end(): void {
+		$css       = "--x: a\\\n;";
+		$processor = WP_CSS_Token_Processor::create( $css );
+
+		$expected = array(
+			array(
+				'type'   => WP_CSS_Token_Processor::TOKEN_IDENT,
+				'raw'    => 'a',
+				'start'  => 5,
+				'length' => 1,
+			),
+			array(
+				'type'   => WP_CSS_Token_Processor::TOKEN_DELIM,
+				'raw'    => '\\',
+				'start'  => 6,
+				'length' => 1,
+			),
+		);
+		$this->assertSame( $expected, self::collect_range_tokens( $css, $processor->create_range_processor( 5, 2 ) ) );
+
+		$alone = self::collect_range_tokens( 'a\\', WP_CSS_Token_Processor::create( 'a\\' ) );
+		$this->assertCount( 1, $alone, 'The bytes `a\\` tokenized alone should form one token.' );
+		$this->assertSame( WP_CSS_Token_Processor::TOKEN_IDENT, $alone[0]['type'] );
+	}
+
+	/**
+	 * Tests that next_token() returns false at a token that starts at the range end.
+	 *
+	 * The range covers `a` of `a b`; the whitespace token starts at the range end.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::create_range_processor
+	 * @covers ::next_token
+	 */
+	public function test_stops_at_token_starting_at_range_end(): void {
+		$processor = WP_CSS_Token_Processor::create( 'a b' );
+		$range     = $processor->create_range_processor( 0, 1 );
+
+		$this->assertTrue( $range->next_token() );
+		$this->assertSame( 0, $range->get_token_start() );
+		$this->assertSame( 1, $range->get_token_length() );
+		$this->assertFalse( $range->next_token() );
+		$this->assertNull( $range->get_token_type() );
+		$this->assertNull( $range->get_token() );
+		$this->assertFalse( $range->next_token(), 'next_token() should keep returning false after the range end.' );
+	}
+
+	/**
+	 * Tests that an empty range produces no tokens.
+	 *
+	 * @ticket 65738
+	 * @dataProvider data_empty_ranges
+	 *
+	 * @covers ::create_range_processor
+	 *
+	 * @param string $css   CSS to tokenize.
+	 * @param int    $start Start of the empty range.
+	 */
+	public function test_empty_range_produces_no_tokens( string $css, int $start ): void {
+		$range = WP_CSS_Token_Processor::create( $css )->create_range_processor( $start, 0 );
+
+		$this->assertInstanceOf( WP_CSS_Token_Processor::class, $range );
+		$this->assertFalse( $range->next_token() );
+		$this->assertNull( $range->get_token_type() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_empty_ranges(): array {
+		return array(
+			'Empty string'          => array( '', 0 ),
+			'Start of the string'   => array( 'a b', 0 ),
+			'Inside the string'     => array( 'a b', 1 ),
+			'At the end of string'  => array( 'a b', 3 ),
+			'Before a long comment' => array( 'a /* b */', 2 ),
+		);
+	}
+
+	/**
+	 * Tests that a range of a range uses offsets in the whole string.
+	 *
+	 * The outer range covers `b c d` of `a b c d e`; the inner range covers `c`.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::create_range_processor
+	 */
+	public function test_range_of_a_range(): void {
+		$css       = 'a b c d e';
+		$processor = WP_CSS_Token_Processor::create( $css );
+		$outer     = $processor->create_range_processor( 2, 5 );
+		$inner     = $outer->create_range_processor( 4, 1 );
+
+		$expected = array(
+			array(
+				'type'   => WP_CSS_Token_Processor::TOKEN_IDENT,
+				'raw'    => 'c',
+				'start'  => 4,
+				'length' => 1,
+			),
+		);
+		$this->assertSame( $expected, self::collect_range_tokens( $css, $inner ) );
+
+		$this->assertSame(
+			array( 'b', ' ', 'c', ' ', 'd' ),
+			array_column( self::collect_range_tokens( $css, $outer ), 'raw' ),
+			'Creating an inner range should not move the outer range.'
+		);
+	}
+
+	/**
+	 * Tests that a range of a range may end where its outer range ends.
+	 *
+	 * Both ranges cover `"a` of `"abc" x`. Iteration must end and obey the
+	 * byte bounds when the range ends inside the string token.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::create_range_processor
+	 */
+	public function test_range_of_a_range_can_end_at_outer_end(): void {
+		$css   = '"abc" x';
+		$outer = WP_CSS_Token_Processor::create( $css )->create_range_processor( 0, 2 );
+		$inner = $outer->create_range_processor( 0, 2 );
+
+		$this->assert_range_ends_within_bounds( $css, $inner, 0, 2 );
+		$this->assert_range_ends_within_bounds( $css, $outer, 0, 2 );
+	}
+
+	/**
+	 * Tests that a range from an advanced processor matches one from a fresh processor.
+	 *
+	 * Creating the range does not move the processor that creates it.
+	 *
+	 * @ticket 65738
+	 *
+	 * @covers ::create_range_processor
+	 */
+	public function test_range_from_advanced_processor(): void {
+		$css       = 'color: red; width: 10px';
+		$processor = WP_CSS_Token_Processor::create( $css );
+		$processor->next_token();
+		$processor->next_token();
+
+		$expected = self::collect_range_tokens( $css, WP_CSS_Token_Processor::create( $css )->create_range_processor( 12, 11 ) );
+		$this->assertNotEmpty( $expected );
+		$this->assertSame( $expected, self::collect_range_tokens( $css, $processor->create_range_processor( 12, 11 ) ) );
+
+		$this->assertTrue( $processor->next_token() );
+		$this->assertSame( WP_CSS_Token_Processor::TOKEN_WHITESPACE, $processor->get_token_type() );
+		$this->assertSame( 6, $processor->get_token_start() );
+	}
+
+	/**
+	 * Reports whether a range of a string holds whole component values.
+	 *
+	 * The range starts and ends at token boundaries. A function or block
+	 * whose opener or matching closer is in the range must fit entirely
+	 * in the range. An unclosed function or block ends at the end of the string.
+	 *
+	 * @param array[] $all    Every token of the string, from collect_range_tokens().
+	 * @param int     $length Length of the string.
+	 * @param int     $start  Range start.
+	 * @param int     $end    Range end.
+	 * @return bool Whether the range holds whole component values.
+	 */
+	private static function holds_whole_component_values( array $all, int $length, int $start, int $end ): bool {
+		$starts = array_column( $all, 'start' );
+		if ( ( ! in_array( $start, $starts, true ) && $length !== $start ) || ( ! in_array( $end, $starts, true ) && $length !== $end ) ) {
+			return false;
+		}
+
+		$closers = array(
+			WP_CSS_Token_Processor::TOKEN_FUNCTION     => WP_CSS_Token_Processor::TOKEN_RIGHT_PAREN,
+			WP_CSS_Token_Processor::TOKEN_LEFT_PAREN   => WP_CSS_Token_Processor::TOKEN_RIGHT_PAREN,
+			WP_CSS_Token_Processor::TOKEN_LEFT_BRACKET => WP_CSS_Token_Processor::TOKEN_RIGHT_BRACKET,
+			WP_CSS_Token_Processor::TOKEN_LEFT_BRACE   => WP_CSS_Token_Processor::TOKEN_RIGHT_BRACE,
+		);
+
+		// Map each opener to the end of its value and each matched closer to its opener.
+		$ends_at   = array();
+		$starts_at = array();
+		$open      = array();
+		foreach ( $all as $token ) {
+			if ( isset( $closers[ $token['type'] ] ) ) {
+				$open[] = $token;
+			} elseif ( array() !== $open && $closers[ end( $open )['type'] ] === $token['type'] ) {
+				$opener                       = array_pop( $open );
+				$ends_at[ $opener['start'] ]  = $token['start'] + $token['length'];
+				$starts_at[ $token['start'] ] = $opener['start'];
+			}
+		}
+		foreach ( $open as $opener ) {
+			$ends_at[ $opener['start'] ] = $length;
+		}
+
+		foreach ( $all as $token ) {
+			if ( $token['start'] < $start || $token['start'] >= $end ) {
+				continue;
+			}
+			if ( isset( $ends_at[ $token['start'] ] ) && $ends_at[ $token['start'] ] > $end ) {
+				return false;
+			}
+			if ( isset( $starts_at[ $token['start'] ] ) && $starts_at[ $token['start'] ] < $start ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Tests tokenization of every byte range in the original string.
+	 *
+	 * A range of whole component values returns the tokens that start there
+	 * when the whole string is tokenized. For other ranges, assert that
+	 * iteration ends and that tokens respect the byte bounds.
+	 *
+	 * @ticket 65738
+	 * @dataProvider data_css_for_ranges
+	 *
+	 * @covers ::create_range_processor
+	 *
+	 * @param string $css CSS to tokenize.
+	 */
+	public function test_range_matches_whole_string_tokens( string $css ): void {
+		$all       = self::collect_range_tokens( $css, WP_CSS_Token_Processor::create( $css ) );
+		$processor = WP_CSS_Token_Processor::create( $css );
+		$length    = strlen( $css );
+		for ( $start = 0; $start <= $length; $start++ ) {
+			for ( $end = $start; $end <= $length; $end++ ) {
+				$range = $processor->create_range_processor( $start, $end - $start );
+
+				if ( ! self::holds_whole_component_values( $all, $length, $start, $end ) ) {
+					$this->assert_range_ends_within_bounds( $css, $range, $start, $end );
+					continue;
+				}
+
+				$expected = array();
+				foreach ( $all as $token ) {
+					if ( $token['start'] >= $start && $token['start'] < $end ) {
+						$expected[] = $token;
+					}
+				}
+
+				$this->assertSame(
+					$expected,
+					self::collect_range_tokens( $css, $range ),
+					"Range from byte {$start} to byte {$end} of " . var_export( $css, true ) . ' should produce the tokens that start in it.'
+				);
+			}
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_css_for_ranges(): array {
+		return array(
+			'Declarations'                  => array( 'color: red; width: calc(1px + 2px)' ),
+			'Backslash before a newline'    => array( "--x: a\\\n; b: c\\" ),
+			'Backslash before CR LF'        => array( "a\\\r\nb \\\r c\r\n" ),
+			'Backslash before a form feed'  => array( "a\\\fb \\\f" ),
+			'String with a semicolon'       => array( '"a;b" c' ),
+			'Strings and comments'          => array( "a: 'x;y' /* z */ \"w" ),
+			'URL and bad URL'               => array( 'a: url( b.png ) url(c d) e' ),
+			'Escapes and numbers'           => array( '\\66 oo #\\31 a 1\\70 x -1.5e3% --y' ),
+			'Non-ASCII and invalid UTF-8'   => array( "ü \xFF \xE2\x82 é" ),
+			'CDO and CDC'                   => array( '<!-- a --> b' ),
+			'Unterminated comment at end'   => array( 'a /* b' ),
+			'Whitespace run across the end' => array( "a \t\n b" ),
+		);
+	}
+
+	/**
+	 * Tests that a range outside the processor's range is rejected.
+	 *
+	 * @ticket 65738
+	 * @dataProvider data_bad_ranges
+	 *
+	 * @covers ::create_range_processor
+	 *
+	 * @expectedIncorrectUsage WP_CSS_Token_Processor::create_range_processor
+	 *
+	 * @param int[]|null $outer Start and length of a first range, or null for the whole string.
+	 * @param int        $start Start of the requested range.
+	 * @param int        $length Length of the requested range.
+	 */
+	public function test_rejects_range_outside_processor_range( ?array $outer, int $start, int $length ): void {
+		$processor = WP_CSS_Token_Processor::create( 'a b c d e' );
+		if ( null !== $outer ) {
+			$processor = $processor->create_range_processor( $outer[0], $outer[1] );
+		}
+
+		$this->assertNull( $processor->create_range_processor( $start, $length ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * The string is `a b c d e`, 9 bytes long.
+	 *
+	 * @return array[]
+	 */
+	public static function data_bad_ranges(): array {
+		return array(
+			'Negative start'                    => array( null, -1, 1 ),
+			'Negative length'                   => array( null, 2, -1 ),
+			'Start past the end of the string'  => array( null, 10, 0 ),
+			'End past the end of the string'    => array( null, 8, 2 ),
+			'Length near PHP_INT_MAX'           => array( null, 2, PHP_INT_MAX ),
+			'Start before the outer range'      => array( array( 2, 5 ), 0, 3 ),
+			'End past the outer range'          => array( array( 2, 5 ), 6, 2 ),
+			'Start past the end of outer range' => array( array( 2, 5 ), 8, 0 ),
+		);
 	}
 }
