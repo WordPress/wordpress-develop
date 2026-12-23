@@ -519,7 +519,7 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * A setting whose schema uses a keyword that WordPress does not validate, but that a client can
 	 * apply to null, lists a null schema next to its own and can be reset.
 	 *
-	 * @ticket 64616
+	 * @ticket 67182
 	 *
 	 * @since 7.3.0
 	 *
