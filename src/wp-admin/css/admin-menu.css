@@ -266,6 +266,11 @@
 	hyphens: auto;
 }
 
+/* Count descriptions are referenced by aria-describedby; plugin styles must not reveal them. */
+#adminmenu a [hidden] {
+	display: none;
+}
+
 #adminmenu div.wp-menu-image {
 	float: left;
 	width: 36px;
