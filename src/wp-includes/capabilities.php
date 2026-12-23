@@ -1171,12 +1171,19 @@ function get_super_admins() {
  *
  * @since 3.0.0
  *
+ * @global WP_User $current_user The current user object.
+ *
  * @param int|false $user_id Optional. The ID of a user. Defaults to false, to check the current user.
  * @return bool Whether the user is a site admin.
  */
 function is_super_admin( $user_id = false ) {
+	global $current_user;
+
 	if ( ! $user_id ) {
 		$user = wp_get_current_user();
+	} elseif ( $current_user instanceof WP_User && is_numeric( $user_id ) && $current_user->ID === (int) $user_id ) {
+		// Reuse the loaded current user. WP_User::has_cap() passes its own ID on every capability check.
+		$user = $current_user;
 	} else {
 		$user = get_userdata( $user_id );
 	}
