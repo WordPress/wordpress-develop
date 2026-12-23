@@ -260,7 +260,8 @@ final class WP_Abilities_Settings {
 		 * Intentionally strict: every value is checked before the first write, so a call refused
 		 * here changes nothing. A value is refused when the validate callback of its setting refuses
 		 * it, instead of being saved as sent or silently replaced with the stored value. The callback
-		 * does not check a null value, which resets the setting. A null value is refused while
+		 * does not check a null value, which resets the setting, or the value the setting already
+		 * has, so the output of `core/settings-get` can be sent back. A null value is refused while
 		 * the setting has a stored value that `core/settings-get` leaves out, because the value does
 		 * not match the setting's schema: the caller cannot see what would be replaced or deleted.
 		 * Unusable values are reported first.
@@ -288,7 +289,7 @@ final class WP_Abilities_Settings {
 
 			if ( null !== $data[ $exposed_name ] ) {
 				$validity = true;
-				if ( ! empty( $setting['validate_callback'] ) ) {
+				if ( ! empty( $setting['validate_callback'] ) && ! $this->is_current_value( $data[ $exposed_name ], $setting ) ) {
 					// A callback that cannot be called refuses every value, instead of letting any value through.
 					$validity = is_callable( $setting['validate_callback'] ) ? call_user_func( $setting['validate_callback'], $value, $setting['option'] ) : false;
 				}
@@ -351,6 +352,24 @@ final class WP_Abilities_Settings {
 		}
 
 		return $this->get_setting_values( $named );
+	}
+
+	/**
+	 * Checks whether a value is the one `core/settings-get` returns for a setting.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed                $value   The value sent for the setting.
+	 * @param array<string, mixed> $setting The exposed setting.
+	 * @return bool Whether the setting already has the value.
+	 *
+	 * @phpstan-param Exposed_Setting $setting
+	 */
+	private function is_current_value( $value, array $setting ): bool {
+		$current = $this->get_setting_values( array( 'current' => $setting ) )['current'] ?? null;
+
+		// An object value is read as an object, and sent as an array.
+		return rest_are_values_equal( $value, is_object( $current ) ? (array) $current : $current );
 	}
 
 	/**

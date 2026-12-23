@@ -3237,8 +3237,9 @@ function _wp_validate_page_setting( $value, $option ) {
  *                                            message says why it cannot. Any other return value also refuses the
  *                                            value. It is not called when the option is saved with update_option():
  *                                            the Abilities API calls it before updating a setting exposed with
- *                                            `$show_in_abilities`. Registering the setting again without one keeps
- *                                            the existing callback. Default null.
+ *                                            `$show_in_abilities` to a value other than its current one.
+ *                                            Registering the setting again without one keeps the existing callback.
+ *                                            Default null.
  *     @type bool|array    $show_in_rest      Whether data associated with this setting should be included in the
  *                                            REST API. When registering complex settings, this argument may
  *                                            optionally be an array with a 'schema' key.

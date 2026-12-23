@@ -1553,6 +1553,71 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	}
 
 	/**
+	 * A stored value that the setting could no longer be updated to can be sent back, with a change
+	 * to another setting. Another value the setting cannot use is still refused.
+	 *
+	 * @ticket 66900
+	 *
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_stored_values_that_cannot_be_used
+	 *
+	 * @param string     $name    The exposed setting name.
+	 * @param string     $option  The option name.
+	 * @param string|int $stored  The stored value.
+	 * @param string|int $refused Another value the setting cannot use.
+	 */
+	public function test_accepts_the_stored_value_of_a_setting_that_cannot_use_it( string $name, string $option, $stored, $refused ): void {
+		if ( 'private page' === $stored ) {
+			$stored = self::factory()->post->create(
+				array(
+					'post_type'   => 'page',
+					'post_status' => 'private',
+				)
+			);
+		}
+		$this->store_raw( $option, $stored );
+		$this->become_admin_for( $name );
+		$expected             = $this->snapshot();
+		$expected['blogname'] = 'Changed title';
+
+		$result = $this->update(
+			array(
+				'title' => 'Changed title',
+				$name   => $stored,
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'title' => 'Changed title',
+				$name   => $stored,
+			),
+			$result,
+			'The output should show the new title and the stored value.'
+		);
+		$this->assertSameSetsWithIndex( $expected, $this->snapshot(), 'Only the title should change.' );
+		$this->assert_invalid_value_error( $this->update( array( $name => $refused ) ), $name );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string|int, 3: string|int}> Setting names, option names, stored values the settings cannot use, and other values they cannot use.
+	 */
+	public static function data_stored_values_that_cannot_be_used(): array {
+		return array(
+			'a front page made private'          => array( 'page_on_front', 'page_on_front', 'private page', 999999 ),
+			'a page for posts made private'      => array( 'page_for_posts', 'page_for_posts', 'private page', 999999 ),
+			'a privacy policy page made private' => array( 'page_for_privacy_policy', 'wp_page_for_privacy_policy', 'private page', 999999 ),
+			'a deleted default category'         => array( 'default_category', 'default_category', 999998, 999999 ),
+			'an unknown post format'             => array( 'default_post_format', 'default_post_format', 'banana', 'apple' ),
+			'an unknown timezone'                => array( 'timezone', 'timezone_string', 'Mars/Olympus', 'Mars/Gale' ),
+			'a language no longer installed'     => array( 'language', 'WPLANG', 'xx_XX', 'yy_YY' ),
+		);
+	}
+
+	/**
 	 * A draft page can be the privacy policy page, as Settings > Privacy offers drafts.
 	 *
 	 * @ticket 64616
@@ -1777,6 +1842,54 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 
 		$this->assertSame( array(), $result, 'The setting should have no value after the reset.' );
 		$this->assertSame( 0, $calls, 'The callback should not be called.' );
+	}
+
+	/**
+	 * The validate callback is not called for an object that matches the stored one, whatever the
+	 * order of its properties, and is called for another object.
+	 *
+	 * @ticket 66900
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_validate_callback_is_not_called_for_the_stored_object(): void {
+		$calls  = array();
+		$option = 'settings_update_test_object';
+		register_setting(
+			'general',
+			$option,
+			array(
+				'validate_callback' => static function ( $value ) use ( &$calls ) {
+					$calls[] = $value;
+					return true;
+				},
+			) + get_registered_settings()[ $option ]
+		);
+		$this->register_ability();
+		$this->store_raw(
+			$option,
+			array(
+				'a' => 1,
+				'n' => array( 'b' => 2 ),
+			)
+		);
+		$this->become_admin();
+
+		$same = $this->update(
+			array(
+				$option => array(
+					'n' => array( 'b' => 2 ),
+					'a' => 1,
+				),
+			)
+		);
+
+		$this->assertNotWPError( $same, 'The stored value should be accepted.' );
+		$this->assertSame( array(), $calls, 'The callback should not be called for the stored value.' );
+
+		$this->update( array( $option => array( 'a' => 2 ) ) );
+
+		$this->assertSame( array( array( 'a' => 2 ) ), $calls, 'The callback should be called for another value.' );
 	}
 
 	/**

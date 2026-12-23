@@ -152,6 +152,10 @@ class Tests_Option_RegisterInitialSettingsValidateCallbacks extends WP_UnitTestC
 	 * @param bool   $is_fixture Whether the value is the key of a fixture.
 	 */
 	public function test_accepts_a_usable_value( string $option, $value, bool $is_fixture = false ) {
+		if ( 'US/Pacific' === $value ) {
+			$this->skipWithoutTimezone( $value );
+		}
+
 		$this->assertTrue( $this->validate( $option, $is_fixture ? self::$ids[ $value ] : $value ) );
 	}
 
