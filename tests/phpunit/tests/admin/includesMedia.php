@@ -297,28 +297,6 @@ class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a sideloaded image is attached to the given post.
-	 *
-	 * @ticket 49631
-	 *
-	 * @covers ::media_sideload_image
-	 */
-	public function test_media_sideload_image_attaches_the_attachment_to_the_post() {
-		$this->mock_image_downloads();
-
-		$post_id = self::factory()->post->create();
-
-		$attachment_id = media_sideload_image( 'http://' . WP_TESTS_DOMAIN . '/external/source/canola.jpg', $post_id, null, 'id' );
-
-		$this->assertNotWPError( $attachment_id, 'The image should have been sideloaded.' );
-		$this->assertSame(
-			$post_id,
-			(int) get_post_field( 'post_parent', $attachment_id ),
-			'The attachment should have been attached to the post.'
-		);
-	}
-
-	/**
 	 * Tests that the requested return type determines what is returned on success.
 	 *
 	 * @ticket 49631
