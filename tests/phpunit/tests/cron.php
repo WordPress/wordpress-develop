@@ -350,14 +350,16 @@ class Tests_Cron extends WP_UnitTestCase {
 		$this->assertGreaterThan( 0, wp_next_scheduled( $hook, $args ) );
 
 		// Clear the schedule for the no args events and make sure it's gone.
-		wp_clear_scheduled_hook( $hook );
+		$hook_unscheduled = wp_clear_scheduled_hook( $hook );
+		$this->assertSame( 2, $hook_unscheduled );
 		$this->assertFalse( wp_next_scheduled( $hook ) );
 		// The args events should still be there.
 		$this->assertGreaterThan( 0, wp_next_scheduled( $hook, $args ) );
 
 		// Clear the schedule for the args events and make sure they're gone too.
 		// Note: wp_clear_scheduled_hook() used to expect args passed directly, rather than as an array pre WP 3.0.
-		wp_clear_scheduled_hook( $hook, $args );
+		$args_unscheduled = wp_clear_scheduled_hook( $hook, $args );
+		$this->assertSame( 2, $args_unscheduled );
 		$this->assertFalse( wp_next_scheduled( $hook, $args ) );
 	}
 
@@ -385,19 +387,22 @@ class Tests_Cron extends WP_UnitTestCase {
 		$this->assertGreaterThan( 0, wp_next_scheduled( $hook, $args ) );
 
 		// Clear the schedule for the no args events and make sure it's gone.
-		wp_clear_scheduled_hook( $hook );
+		$hook_unscheduled = wp_clear_scheduled_hook( $hook );
+		$this->assertSame( 2, $hook_unscheduled );
 		$this->assertFalse( wp_next_scheduled( $hook ) );
 		// The args events should still be there.
 		$this->assertGreaterThan( 0, wp_next_scheduled( $hook, $args ) );
 
 		// Clear the schedule for the args events and make sure they're gone too.
 		// wp_clear_scheduled_hook() should take args as an array like the other functions.
-		wp_clear_scheduled_hook( $hook, $args );
+		$args_unscheduled = wp_clear_scheduled_hook( $hook, $args );
+		$this->assertSame( 2, $args_unscheduled );
 		$this->assertFalse( wp_next_scheduled( $hook, $args ) );
 
 		// Clear the schedule for the args events and make sure they're gone too.
 		// wp_clear_scheduled_hook() should take args as an array like the other functions and does from WP 3.0.
-		wp_clear_scheduled_hook( $multi_hook, $multi_args );
+		$multi_args_unscheduled = wp_clear_scheduled_hook( $multi_hook, $multi_args );
+		$this->assertSame( 2, $multi_args_unscheduled );
 		$this->assertFalse( wp_next_scheduled( $multi_hook, $multi_args ) );
 	}
 
