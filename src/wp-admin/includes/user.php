@@ -601,6 +601,14 @@ function admin_created_user_email( $text ) {
 		$site_title = parse_url( home_url(), PHP_URL_HOST );
 	}
 
+	$role_name = wp_specialchars_decode( translate_user_role( $role['name'] ) );
+
+	/*
+	 * wpmu_signup_user_notification() uses the returned text as a format string to add
+	 * the activation URL, so literal percent signs in the inserted values must be escaped.
+	 */
+	list( $site_title, $site_url, $role_name ) = str_replace( '%', '%%', array( $site_title, home_url(), $role_name ) );
+
 	return sprintf(
 		/* translators: 1: Site title, 2: Site URL, 3: User role. */
 		__(
@@ -614,8 +622,8 @@ Please click the following link to activate your user account:
 %%s'
 		),
 		$site_title,
-		home_url(),
-		wp_specialchars_decode( translate_user_role( $role['name'] ) )
+		$site_url,
+		$role_name
 	);
 }
 
