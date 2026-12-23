@@ -627,6 +627,87 @@ class Tests_Actions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that removing all callbacks at the running priority does not skip the next priority.
+	 *
+	 * @ticket 61263
+	 *
+	 * @covers ::remove_all_actions
+	 */
+	public function test_remove_all_actions_at_running_priority_should_not_skip_next_priority() {
+		$hook_name = __FUNCTION__;
+		$a         = new MockAction();
+		$b         = new MockAction();
+
+		add_action( $hook_name, array( $a, 'action' ), 10 );
+		add_action( $hook_name, array( $this, 'action_that_removes_all_actions_at_priority_20' ), 20 );
+		add_action( $hook_name, array( $b, 'action' ), 30 );
+
+		do_action( $hook_name );
+
+		$this->assertSame( 1, $a->get_call_count(), 'The callback at an earlier priority should be called.' );
+		$this->assertSame( 1, $b->get_call_count(), 'The callback at a later priority should be called.' );
+	}
+
+	public function action_that_removes_all_actions_at_priority_20() {
+		remove_all_actions( current_action(), 20 );
+	}
+
+	/**
+	 * Tests that a callback removing itself as the only one at its priority does not skip the next priority.
+	 *
+	 * @ticket 61263
+	 *
+	 * @covers ::remove_action
+	 */
+	public function test_remove_action_of_only_callback_at_running_priority_should_not_skip_next_priority() {
+		$hook_name = __FUNCTION__;
+		$a         = new MockAction();
+		$b         = new MockAction();
+
+		add_action( $hook_name, array( $a, 'action' ), 10 );
+		add_action( $hook_name, array( $this, 'action_that_removes_itself_at_priority_20' ), 20 );
+		add_action( $hook_name, array( $b, 'action' ), 30 );
+
+		do_action( $hook_name );
+
+		$this->assertSame( 1, $a->get_call_count(), 'The callback at an earlier priority should be called.' );
+		$this->assertSame( 1, $b->get_call_count(), 'The callback at a later priority should be called.' );
+	}
+
+	public function action_that_removes_itself_at_priority_20() {
+		remove_action( current_action(), array( $this, 'action_that_removes_itself_at_priority_20' ), 20 );
+	}
+
+	/**
+	 * Tests that a callback removing and re-adding its own priority is called once and the next priority still runs.
+	 *
+	 * @ticket 61263
+	 *
+	 * @covers ::remove_all_actions
+	 * @covers ::add_action
+	 */
+	public function test_remove_and_re_add_running_priority_should_call_callback_once() {
+		$hook_name = __FUNCTION__;
+		$a         = new MockAction();
+		$b         = new MockAction();
+
+		add_action( $hook_name, array( $this, 'action_that_removes_and_re_adds_itself_at_priority_20' ), 20 );
+		add_action( $hook_name, array( $b, 'action' ), 30 );
+
+		do_action( $hook_name, $a );
+
+		$this->assertSame( 1, $a->get_call_count(), 'The re-added callback should be called once.' );
+		$this->assertSame( 1, $b->get_call_count(), 'The callback at a later priority should be called.' );
+	}
+
+	public function action_that_removes_and_re_adds_itself_at_priority_20( $mock ) {
+		$mock->action( $mock );
+
+		remove_all_actions( current_action(), 20 );
+		add_action( current_action(), array( $this, 'action_that_removes_and_re_adds_itself_at_priority_20' ), 20 );
+	}
+
+	/**
 	 * @ticket 17817
 	 *
 	 * This specifically addresses the concern raised at
