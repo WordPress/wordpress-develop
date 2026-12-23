@@ -30,12 +30,12 @@ interface JQueryUIWidgetConstructor {
 }
 
 /**
- * jQuery UI widget factory and the WordPress dialog widget built on it.
+ * jQuery with the widget factory and WordPress dialog widget used by `dialog.js`.
  *
  * Present when `jquery-ui-dialog` and `wpdialogs` are enqueued.
  * Only the surface `dialog.js` relies on is described.
  */
-interface JQueryStatic {
+interface JQueryDialogStatic extends JQueryStatic {
 	widget(
 		name: string,
 		base: object,
