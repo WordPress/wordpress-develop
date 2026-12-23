@@ -82,7 +82,7 @@ final class WP_CSS_Token {
 	 * @ignore
 	 *
 	 * @var string|null
-	 * @phpstan-var 'id'|'unrestricted'|'integer'|'number'|null
+	 * @phpstan-var WP_CSS_Token_Processor::FLAG_*|null
 	 */
 	private $flag;
 
@@ -192,13 +192,16 @@ final class WP_CSS_Token {
 	/**
 	 * Gets the type flag.
 	 *
-	 * Hash tokens have an "id" or "unrestricted" flag. Number and dimension
-	 * tokens have an "integer" or "number" flag. Other tokens have none.
+	 * Hash tokens have the `FLAG_HASH_ID` or `FLAG_HASH_UNRESTRICTED` flag.
+	 * Number and dimension tokens have the `FLAG_NUMBER_INTEGER` or
+	 * `FLAG_NUMBER_NUMBER` flag. Other tokens, including percentages, have none.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @return string|null The type flag, or null.
-	 * @phpstan-return 'id'|'unrestricted'|'integer'|'number'|null
+	 * @link https://www.w3.org/TR/css-syntax-3/#tokenization
+	 *
+	 * @return string|null One of the WP_CSS_Token_Processor::FLAG_* constants, or null.
+	 * @phpstan-return WP_CSS_Token_Processor::FLAG_*|null
 	 */
 	public function get_flag(): ?string {
 		return $this->flag;

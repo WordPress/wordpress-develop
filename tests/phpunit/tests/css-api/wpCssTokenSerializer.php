@@ -475,12 +475,12 @@ class Tests_CssApi_WpCssTokenSerializer extends WP_UnitTestCase {
 	 */
 	public static function data_hash_flag_round_trips(): array {
 		return array(
-			'id with an escaped digit' => array( '#\\31 a', WP_CSS_Token_Processor::HASH_TOKEN_ID ),
-			'id'                       => array( '#a1', WP_CSS_Token_Processor::HASH_TOKEN_ID ),
-			'id starting with --'      => array( '#--', WP_CSS_Token_Processor::HASH_TOKEN_ID ),
-			'unrestricted digit'       => array( '#1a', WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED ),
-			'unrestricted - and digit' => array( '#-1', WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED ),
-			'unrestricted lone -'      => array( '#-', WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED ),
+			'id with an escaped digit' => array( '#\\31 a', WP_CSS_Token_Processor::FLAG_HASH_ID ),
+			'id'                       => array( '#a1', WP_CSS_Token_Processor::FLAG_HASH_ID ),
+			'id starting with --'      => array( '#--', WP_CSS_Token_Processor::FLAG_HASH_ID ),
+			'unrestricted digit'       => array( '#1a', WP_CSS_Token_Processor::FLAG_HASH_UNRESTRICTED ),
+			'unrestricted - and digit' => array( '#-1', WP_CSS_Token_Processor::FLAG_HASH_UNRESTRICTED ),
+			'unrestricted lone -'      => array( '#-', WP_CSS_Token_Processor::FLAG_HASH_UNRESTRICTED ),
 		);
 	}
 

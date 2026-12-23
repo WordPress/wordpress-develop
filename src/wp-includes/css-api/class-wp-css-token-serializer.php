@@ -342,7 +342,7 @@ class WP_CSS_Token_Serializer {
 				return '@' . self::escape_ident( $value );
 
 			case WP_CSS_Token_Processor::TOKEN_HASH:
-				return WP_CSS_Token_Processor::HASH_TOKEN_ID === $token->get_flag()
+				return WP_CSS_Token_Processor::FLAG_HASH_ID === $token->get_flag()
 					? '#' . self::escape_ident( $value )
 					: '#' . self::escape_name( $value );
 
