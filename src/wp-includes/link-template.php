@@ -4094,11 +4094,15 @@ function get_edit_profile_url( $user_id = 0, $scheme = 'admin' ) {
  *
  * @since 4.6.0
  *
+ * @global WP_Rewrite $wp_rewrite WordPress rewrite component.
+ *
  * @param int|WP_Post $post Optional. Post ID or object. Default is global `$post`.
  * @return string|false The canonical URL. False if the post does not exist
  *                      or has not been published yet.
  */
 function wp_get_canonical_url( $post = null ) {
+	global $wp_rewrite;
+
 	$post = get_post( $post );
 
 	if ( ! $post ) {
@@ -4117,6 +4121,9 @@ function wp_get_canonical_url( $post = null ) {
 		if ( $page >= 2 ) {
 			if ( ! get_option( 'permalink_structure' ) ) {
 				$canonical_url = add_query_arg( 'page', $page, $canonical_url );
+			} elseif ( 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) === $post->ID ) {
+				// The static front page is paginated at /page/2/, see _wp_link_page().
+				$canonical_url = trailingslashit( $canonical_url ) . user_trailingslashit( "$wp_rewrite->pagination_base/" . $page, 'single_paged' );
 			} else {
 				$canonical_url = trailingslashit( $canonical_url ) . user_trailingslashit( $page, 'single_paged' );
 			}
