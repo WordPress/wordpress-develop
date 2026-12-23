@@ -419,6 +419,30 @@ class Tests_Block_Supports_WpRenderBackgroundSupport extends WP_UnitTestCase {
 				'expected_wrapper'    => '<div class="wp-block-test" style="color: red;background-clip:content-box;-webkit-text-fill-color:currentColor;">Content</div>',
 				'wrapper'             => '<div class="wp-block-test" style="color: red">Content</div>',
 			),
+			'background style is appended after a style attribute with an unclosed value' => array(
+				'theme_name'          => 'block-theme-child-with-fluid-typography',
+				'block_name'          => 'test/background-clip-appends-styles',
+				'background_settings' => array(
+					'backgroundClip' => true,
+				),
+				'background_style'    => array(
+					'backgroundClip' => 'content-box',
+				),
+				'expected_wrapper'    => '<div style="color:var(--x);background-clip:content-box;-webkit-text-fill-color:currentColor;">Content</div>',
+				'wrapper'             => '<div style="color:var(--x">Content</div>',
+			),
+			'background style keeps its priority' => array(
+				'theme_name'          => 'block-theme-child-with-fluid-typography',
+				'block_name'          => 'test/background-gradient-rules-are-output',
+				'background_settings' => array(
+					'gradient' => true,
+				),
+				'background_style'    => array(
+					'gradient' => 'linear-gradient(red,blue) !important',
+				),
+				'expected_wrapper'    => '<div class="has-background" style="background-image:linear-gradient(red,blue) !important;">Content</div>',
+				'wrapper'             => '<div>Content</div>',
+			),
 		);
 	}
 

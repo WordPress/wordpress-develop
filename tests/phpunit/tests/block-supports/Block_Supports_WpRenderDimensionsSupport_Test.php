@@ -161,6 +161,18 @@ class Block_Supports_WpRenderDimensionsSupport_Test extends WP_UnitTestCase {
 				'expected_wrapper'    => '<div class="wp-block-test has-aspect-ratio" style="color:red;aspect-ratio:16/9;height:unset;min-height:unset;">Content</div>',
 				'wrapper'             => '<div class="wp-block-test" style="color:red;">Content</div>',
 			),
+			'dimensions style is appended after a style attribute with an unclosed value' => array(
+				'theme_name'          => 'block-theme-child-with-fluid-typography',
+				'block_name'          => 'test/dimensions-rules-are-output',
+				'dimensions_settings' => array(
+					'aspectRatio' => true,
+				),
+				'dimensions_style'    => array(
+					'aspectRatio' => '16/9',
+				),
+				'expected_wrapper'    => '<div class="has-aspect-ratio" style="color:var(--x);aspect-ratio:16/9;height:unset;min-height:unset;">Content</div>',
+				'wrapper'             => '<div style="color:var(--x">Content</div>',
+			),
 			'aspect ratio style is unset if block has min-height set' => array(
 				'theme_name'          => 'block-theme-child-with-fluid-typography',
 				'block_name'          => 'test/dimensions-rules-are-output',
