@@ -2864,7 +2864,8 @@ function wp_unwrap_note_mentions( string $content ): string {
 			continue;
 		}
 
-		$unwrapped .= $processor->serialize_token();
+		// Attributes are written in double quotes, so an apostrophe in a link address can stay as typed.
+		$unwrapped .= str_replace( '&apos;', "'", $processor->serialize_token() );
 	}
 
 	// Cut short by markup the processor does not support, or by an incomplete tag.

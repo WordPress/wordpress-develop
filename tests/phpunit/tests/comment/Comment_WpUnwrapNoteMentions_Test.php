@@ -16,7 +16,7 @@ class Comment_WpUnwrapNoteMentions_Test extends WP_UnitTestCase {
 	 * @param string $content  Note content, as stored.
 	 * @param string $expected The content with the mention chips unwrapped.
 	 */
-	public function test_unwrap_note_mentions( string $content, string $expected ) {
+	public function test_unwrap_note_mentions( string $content, string $expected ): void {
 		$this->assertSame( $expected, wp_unwrap_note_mentions( $content ) );
 	}
 
@@ -25,7 +25,7 @@ class Comment_WpUnwrapNoteMentions_Test extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{string, string}>
 	 */
-	public function data_unwrap_note_mentions() {
+	public static function data_unwrap_note_mentions(): array {
 		return array(
 			'a mention chip'                               => array(
 				'Hi <span class="wp-note-mention user-7">@Reviewer</span>!',
@@ -78,6 +78,10 @@ class Comment_WpUnwrapNoteMentions_Test extends WP_UnitTestCase {
 			'text comes back with the entities the email decodes' => array(
 				'Ana &amp; Rui&#8217;s "draft" <span class="wp-note-mention user-7">@Reviewer</span>',
 				'Ana &amp; Rui’s "draft" @Reviewer',
+			),
+			'an apostrophe in a link address is kept'      => array(
+				'<span class="wp-note-mention user-7">@Reviewer</span> <a href="https://example.com/?a=1&amp;b=it\'s">it\'s</a>',
+				'@Reviewer <a href="https://example.com/?a=1&amp;b=it\'s">it\'s</a>',
 			),
 		);
 	}
