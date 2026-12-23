@@ -4437,6 +4437,43 @@ function wp_enqueue_code_editor( $args ) {
 }
 
 /**
+ * Adds a link rel=feed element to the home page when a static front page is set in Settings > Reading.
+ *
+ * See {@see 'wp_head'}.
+ *
+ * @since 7.3.0
+ */
+function rel_feed_for_posts() {
+	if ( ! is_front_page() || is_home() ) {
+		return;
+	}
+
+	$page_for_posts = (int) get_option( 'page_for_posts' );
+	$posts_page     = $page_for_posts ? get_post( $page_for_posts ) : null;
+
+	if ( ! $posts_page ) {
+		return;
+	}
+
+	$permalink = get_permalink( $posts_page );
+
+	if ( ! $permalink ) {
+		return;
+	}
+
+	printf(
+		'<link rel="feed" type="text/html" href="%s" title="%s" />' . "\n",
+		esc_url( $permalink ),
+		the_title_attribute(
+			array(
+				'echo' => false,
+				'post' => $posts_page,
+			)
+		)
+	);
+}
+
+/**
  * Generates and returns code editor settings.
  *
  * @since 5.0.0
