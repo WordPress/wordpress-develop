@@ -59,12 +59,19 @@ if ( $wp_customize->changeset_post_id() ) {
 			'customize_changeset_status' => 'publish',
 		);
 		ob_start();
-		?>
-		<?php wp_print_scripts( array( 'wp-util' ) ); ?>
-		<script>
-			wp.ajax.post( 'customize_save', <?php echo wp_json_encode( $request_args, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ); ?> );
-		</script>
-		<?php
+		wp_print_scripts( array( 'wp-util' ) );
+		$js_function = <<<'JS'
+			( requestArgs ) => {
+				wp.ajax.post( 'customize_save', requestArgs );
+			}
+			JS;
+		wp_print_inline_script_tag(
+			sprintf(
+				'( %s )( %s );',
+				$js_function,
+				wp_json_encode( $request_args, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
+			)
+		);
 		$script = ob_get_clean();
 
 		wp_die(
@@ -159,10 +166,14 @@ $admin_title = sprintf( $wp_customize->get_document_title_template(), __( 'Loadi
 ?>
 <title><?php echo esc_html( $admin_title ); ?></title>
 
-<script>
-var ajaxurl = <?php echo wp_json_encode( admin_url( 'admin-ajax.php', 'relative' ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ); ?>,
-	pagenow = 'customize';
-</script>
+<?php
+wp_print_inline_script_tag(
+	sprintf(
+		"var ajaxurl = %s,\n\tpagenow = 'customize';",
+		wp_json_encode( admin_url( 'admin-ajax.php', 'relative' ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
+	)
+);
+?>
 
 <?php
 /**
