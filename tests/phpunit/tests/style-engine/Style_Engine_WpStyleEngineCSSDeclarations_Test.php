@@ -175,6 +175,8 @@ class Style_Engine_WpStyleEngineCSSDeclarations_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that declarations whose values contain curly braces are removed.
 	 *
+	 * @ticket 67191
+	 *
 	 * @covers ::get_declarations_string
 	 * @covers ::filter_declaration
 	 */
