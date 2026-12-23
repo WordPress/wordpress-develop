@@ -773,15 +773,8 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 				wp_delete_file( $tmp_file );
 			}
 
-			/*
-			 * Content that does not match an allowed type is a client error, not a server one.
-			 * A custom error handler may return no code, so fall back to the message.
-			 */
-			$is_invalid_type = isset( $sideloaded['error_code'] )
-				? 'upload_invalid_file_type' === $sideloaded['error_code']
-				: __( 'Sorry, you are not allowed to upload this file type.' ) === $sideloaded['error'];
-
-			if ( $is_invalid_type ) {
+			// Content that does not match an allowed type is a client error, not a server one.
+			if ( __( 'Sorry, you are not allowed to upload this file type.' ) === $sideloaded['error'] ) {
 				return new WP_Error(
 					'rest_upload_invalid_file_type',
 					$sideloaded['error'],
@@ -792,7 +785,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			return new WP_Error(
 				'rest_upload_sideload_error',
 				$sideloaded['error'],
-				array( 'status' => $this->get_upload_error_status( $sideloaded ) )
+				array( 'status' => 500 )
 			);
 		}
 
@@ -2035,19 +2028,8 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			);
 		}
 
-		$written = fwrite( $fp, $data );
+		fwrite( $fp, $data );
 		fclose( $fp );
-
-		// An empty body is rejected above, so a short write is a server fault such as a full disk.
-		if ( strlen( $data ) !== $written ) {
-			wp_delete_file( $tmpfname );
-
-			return new WP_Error(
-				'rest_upload_file_error',
-				__( 'Failed to write file to disk.' ),
-				array( 'status' => 500 )
-			);
-		}
 
 		// Now, sideload it in.
 		$file_data = array(
@@ -2071,10 +2053,13 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		if ( isset( $sideloaded['error'] ) ) {
 			@unlink( $tmpfname );
 
+			// A file type that is not allowed is a client error, not a server one.
+			$status = __( 'Sorry, you are not allowed to upload this file type.' ) === $sideloaded['error'] ? 400 : 500;
+
 			return new WP_Error(
 				'rest_upload_sideload_error',
 				$sideloaded['error'],
-				array( 'status' => $this->get_upload_error_status( $sideloaded ) )
+				array( 'status' => $status )
 			);
 		}
 
@@ -2188,38 +2173,6 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	}
 
 	/**
-	 * Gets the HTTP status for an upload that wp_handle_upload() or wp_handle_sideload() rejected.
-	 *
-	 * Rejections caused by the request are client errors: a file type the site does not
-	 * allow, an empty or partial file, a file over the size limit, or a file a plugin
-	 * rejected through a prefilter. Anything else, such as an uploads directory that
-	 * cannot be created or a file that cannot be moved into it, is a server error.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @param array $file Data returned by wp_handle_upload() or wp_handle_sideload().
-	 * @return int HTTP status code.
-	 */
-	protected function get_upload_error_status( $file ) {
-		$client_errors = array(
-			'upload_prefilter_error',
-			'upload_invalid_form',
-			'upload_err_ini_size',
-			'upload_err_form_size',
-			'upload_err_partial',
-			'upload_err_no_file',
-			'upload_empty_file',
-			'upload_invalid_file_type',
-		);
-
-		if ( isset( $file['error_code'] ) && in_array( $file['error_code'], $client_errors, true ) ) {
-			return 400;
-		}
-
-		return 500;
-	}
-
-	/**
 	 * Handles an upload via multipart/form-data ($_FILES).
 	 *
 	 * @since 4.7.0
@@ -2275,10 +2228,13 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		$file = wp_handle_upload( $files['file'], $overrides, $time );
 
 		if ( isset( $file['error'] ) ) {
+			// A file type that is not allowed is a client error, not a server one.
+			$status = __( 'Sorry, you are not allowed to upload this file type.' ) === $file['error'] ? 400 : 500;
+
 			return new WP_Error(
 				'rest_upload_unknown_error',
 				$file['error'],
-				array( 'status' => $this->get_upload_error_status( $file ) )
+				array( 'status' => $status )
 			);
 		}
 
