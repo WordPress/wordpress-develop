@@ -15,7 +15,7 @@ parameters:
 		max: 80600
 	treatPhpDocTypesAsCertain: false
 
-	# The hook functions are reflected from core itself, so the tests see the same
+	# The hook functions and get_option() are reflected from core itself, so the tests see the same
 	# signatures the analysis does. The helpers are declared for the fixtures that
 	# pass a filtered value through another call.
 	#
@@ -24,6 +24,7 @@ parameters:
 	# or already declared in the process.
 	bootstrapFiles:
 		- ../../../src/wp-includes/plugin.php
+		- ../../../src/wp-includes/option.php
 		- data/functions.php
 		- data/hash-notation.php
 
@@ -52,5 +53,10 @@ services:
 
 	-
 		class: WordPress\PHPStan\ApplyFiltersDynamicFunctionReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
+	-
+		class: WordPress\PHPStan\GetOptionDynamicFunctionReturnTypeExtension
 		tags:
 			- phpstan.broker.dynamicFunctionReturnTypeExtension
