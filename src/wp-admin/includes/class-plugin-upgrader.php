@@ -257,65 +257,70 @@ class Plugin_Upgrader extends WP_Upgrader {
 
 		$deferred_actions     = $this->defer_default_process_complete_actions();
 		$any_completed        = false;
+		$completed_normally   = false;
 		$this->update_current = 0;
 
-		foreach ( $packages as $key => $package ) {
-			++$this->update_current;
-			$this->result          = null;
-			$this->new_plugin_data = array();
+		try {
+			foreach ( $packages as $key => $package ) {
+				++$this->update_current;
+				$this->result          = null;
+				$this->new_plugin_data = array();
 
-			$completed_hook_extra = null;
-			$capture_install      = static function ( $install_result, $hook_extra ) use ( &$completed_hook_extra ) {
-				$completed_hook_extra = $hook_extra;
-				return $install_result;
-			};
+				$completed_hook_extra = null;
+				$capture_install      = static function ( $install_result, $hook_extra ) use ( &$completed_hook_extra ) {
+					$completed_hook_extra = $hook_extra;
+					return $install_result;
+				};
 
-			add_filter( 'upgrader_source_selection', array( $this, 'check_package' ) );
-			add_filter( 'upgrader_install_package_result', $capture_install, 10, 2 );
+				add_filter( 'upgrader_source_selection', array( $this, 'check_package' ) );
+				add_filter( 'upgrader_install_package_result', $capture_install, 10, 2 );
 
-			if ( isset( $prepared_options[ $key ] ) ) {
-				$result = $this->run_prepared_package( $prepared_options[ $key ] );
-			} else {
-				$result = $this->run( $run_options[ $key ] );
-			}
-
-			remove_filter( 'upgrader_install_package_result', $capture_install, 10 );
-			remove_filter( 'upgrader_source_selection', array( $this, 'check_package' ) );
-
-			$results[ $key ] = $result;
-
-			// Prevent credentials auth screen from displaying multiple times.
-			if ( false === $result ) {
-				break;
-			}
-
-			/*
-			 * Fire per item once install_package() has been reached, matching WP_Upgrader::run(),
-			 * so listeners calling plugin_info() inspect the current plugin.
-			 */
-			if ( null !== $completed_hook_extra ) {
-				if ( is_array( $result ) ) {
-					// Refresh the plugin list cache for listeners; defer clearing update_plugins.
-					wp_clean_plugins_cache( false );
+				if ( isset( $prepared_options[ $key ] ) ) {
+					$result = $this->run_prepared_package( $prepared_options[ $key ] );
+				} else {
+					$result = $this->run( $run_options[ $key ] );
 				}
 
-				/** This action is documented in wp-admin/includes/class-wp-upgrader.php */
-				do_action( 'upgrader_process_complete', $this, $completed_hook_extra );
-				$any_completed = true;
+				remove_filter( 'upgrader_install_package_result', $capture_install, 10 );
+				remove_filter( 'upgrader_source_selection', array( $this, 'check_package' ) );
+
+				$results[ $key ] = $result;
+
+				// Prevent credentials auth screen from displaying multiple times.
+				if ( false === $result ) {
+					break;
+				}
+
+				/*
+				 * Fire per item once install_package() has been reached, matching WP_Upgrader::run(),
+				 * so listeners calling plugin_info() inspect the current plugin.
+				 */
+				if ( null !== $completed_hook_extra ) {
+					if ( is_array( $result ) ) {
+						// Refresh the plugin list cache for listeners; defer clearing update_plugins.
+						wp_clean_plugins_cache( false );
+					}
+
+					/** This action is documented in wp-admin/includes/class-wp-upgrader.php */
+					do_action( 'upgrader_process_complete', $this, $completed_hook_extra );
+					$any_completed = true;
+				}
+
+				if ( $overwrite_package && is_array( $result ) ) {
+					/** This action is documented in wp-admin/includes/class-plugin-upgrader.php */
+					do_action( 'upgrader_overwrote_package', $package, $this->new_plugin_data, 'plugin' );
+				}
 			}
 
-			if ( $overwrite_package && is_array( $result ) ) {
-				/** This action is documented in wp-admin/includes/class-plugin-upgrader.php */
-				do_action( 'upgrader_overwrote_package', $package, $this->new_plugin_data, 'plugin' );
-			}
+			$this->cleanup_prefetched_packages();
+
+			// Force refresh of plugin update information before running deferred default hooks.
+			wp_clean_plugins_cache( (bool) $parsed_args['clear_update_cache'] );
+			$completed_normally = true;
+		} finally {
+			$this->cleanup_prefetched_packages();
+			$this->restore_default_process_complete_actions( $deferred_actions, $completed_normally && $any_completed );
 		}
-
-		$this->cleanup_prefetched_packages();
-
-		// Force refresh of plugin update information before running deferred default hooks.
-		wp_clean_plugins_cache( (bool) $parsed_args['clear_update_cache'] );
-
-		$this->restore_default_process_complete_actions( $deferred_actions, $any_completed );
 
 		$this->skin->bulk_footer();
 		$this->skin->footer();

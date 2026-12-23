@@ -602,12 +602,16 @@ class WP_Upgrader {
 	 *
 	 * @since 7.3.0
 	 *
+	 * @global string[] $wp_current_filter Stores the list of current filters with the current one last.
+	 *
 	 * @param array $deferred Actions returned by {@see WP_Upgrader::defer_default_process_complete_actions()}.
 	 * @param bool  $invoke   Whether to invoke the restored actions once.
 	 *
 	 * @phpstan-param list<array{callback: callable, priority: int, accepted_args: int}> $deferred
 	 */
 	protected function restore_default_process_complete_actions( array $deferred, bool $invoke ): void {
+		global $wp_current_filter;
+
 		if ( empty( $deferred ) ) {
 			return;
 		}
@@ -636,13 +640,25 @@ class WP_Upgrader {
 			return;
 		}
 
-		foreach ( $indexed as $entry ) {
-			$action = $entry['action'];
-			if ( 0 === $action['accepted_args'] ) {
-				call_user_func( $action['callback'] );
-			} else {
-				call_user_func( $action['callback'], $this );
+		/*
+		 * Push 'upgrader_process_complete' onto the current filter stack so callbacks
+		 * inspecting current_filter() (such as wp_update_plugins(), wp_update_themes(),
+		 * and Language_Pack_Upgrader::bulk_upgrade()) behave as they do when invoked
+		 * via do_action(), without re-firing third-party listeners.
+		 */
+		$wp_current_filter[] = 'upgrader_process_complete';
+
+		try {
+			foreach ( $indexed as $entry ) {
+				$action = $entry['action'];
+				if ( 0 === $action['accepted_args'] ) {
+					call_user_func( $action['callback'] );
+				} else {
+					call_user_func( $action['callback'], $this );
+				}
 			}
+		} finally {
+			array_pop( $wp_current_filter );
 		}
 	}
 
