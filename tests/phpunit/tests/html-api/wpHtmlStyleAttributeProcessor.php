@@ -644,7 +644,7 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 
 		do {
 			$this->assertSame(
-				WP_CSS_Token_Serializer::escape_ident( $processor->get_property_name() ) . ': ' . $processor->get_value() . ( $processor->is_important() ? ' !important' : '' ) . ';',
+				WP_CSS_Builder::ident( $processor->get_property_name() ) . ': ' . $processor->get_value() . ( $processor->is_important() ? ' !important' : '' ) . ';',
 				$processor->serialize_declaration()
 			);
 		} while ( $processor->next_declaration() );
@@ -2494,6 +2494,7 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 			'custom property bang'            => array( '--x: a ! b; color: red;' ),
 			'block mixed with other tokens'   => array( 'width: 1px { x }; color: red;' ),
 			'block before other tokens'       => array( 'width: { x } 1px; color: red;' ),
+			'block before another block'      => array( 'width: { x } { y }; color: red;' ),
 		);
 	}
 

@@ -548,7 +548,7 @@ class WP_HTML_Style_Attribute_Processor {
 
 		$is_important = $important ?? ( null !== $declaration['important_start'] );
 		$serialized   = $this->serialize_value( $value );
-		$text         = $this->format_declaration( WP_CSS_Token_Serializer::escape_ident( $declaration['name'] ), $serialized, $is_important );
+		$text         = $this->format_declaration( WP_CSS_Builder::ident( $declaration['name'] ), $serialized, $is_important );
 		$updated      = $this->parse_declaration_text( $text );
 		if (
 			null === $updated ||
@@ -672,7 +672,7 @@ class WP_HTML_Style_Attribute_Processor {
 
 		$name       = $this->is_custom_property_name( $property_name ) ? $property_name : strtolower( $property_name );
 		$serialized = $this->serialize_value( $value );
-		$text       = $this->format_declaration( WP_CSS_Token_Serializer::escape_ident( $name ), $serialized, $important );
+		$text       = $this->format_declaration( WP_CSS_Builder::ident( $name ), $serialized, $important );
 		$parsed     = $this->parse_declaration_text( $text );
 		if (
 			null === $parsed ||
@@ -927,7 +927,7 @@ class WP_HTML_Style_Attribute_Processor {
 		$value_closer           = '';
 		$is_valid               = true;
 		$has_block              = false;
-		$other_count            = 0;
+		$component_count        = 0;
 		$bang_count             = 0;
 		$bang_start             = null;
 		$bang_value_end         = null;
@@ -976,7 +976,7 @@ class WP_HTML_Style_Attribute_Processor {
 						$value_closer    = '';
 						$is_valid        = true;
 						$has_block       = false;
-						$other_count     = 0;
+						$component_count = 0;
 						$bang_count      = 0;
 						$bang_start      = null;
 						$important_start = null;
@@ -994,10 +994,9 @@ class WP_HTML_Style_Attribute_Processor {
 						}
 
 						if ( 0 === $depth ) {
+							++$component_count;
 							if ( WP_CSS_Token_Processor::TOKEN_LEFT_BRACE === $type ) {
 								$has_block = true;
-							} else {
-								++$other_count;
 							}
 
 							$important_start = null;
@@ -1063,9 +1062,9 @@ class WP_HTML_Style_Attribute_Processor {
 			// A semicolon at depth 0 or the end of the input ends a declaration or an at-rule.
 			if ( 'value' === $state ) {
 				if ( null !== $important_start ) {
-					$value_end    = $important_value_end;
-					$value_closer = $important_value_closer;
-					$other_count -= 2;
+					$value_end        = $important_value_end;
+					$value_closer     = $important_value_closer;
+					$component_count -= 2;
 					--$bang_count;
 				}
 
@@ -1080,7 +1079,7 @@ class WP_HTML_Style_Attribute_Processor {
 				 * except in a custom property, for a `{}` block that is not the
 				 * whole value.
 				 */
-				if ( $is_valid && 0 === $bang_count && ( ! $has_block || 0 === $other_count || $is_custom ) ) {
+				if ( $is_valid && 0 === $bang_count && ( ! $has_block || 1 === $component_count || $is_custom ) ) {
 					$text_end = $important_end ?? $value_end;
 					$closer   = null === $important_start ? $value_closer : '';
 
@@ -1230,7 +1229,7 @@ class WP_HTML_Style_Attribute_Processor {
 	 */
 	private function serialize_declaration_from_tokens( array $declaration, string $text ): string {
 		return $this->format_declaration(
-			WP_CSS_Token_Serializer::escape_ident( $declaration['name'] ),
+			WP_CSS_Builder::ident( $declaration['name'] ),
 			$this->get_serialized_value( $declaration, $text ),
 			null !== $declaration['important_start']
 		);
