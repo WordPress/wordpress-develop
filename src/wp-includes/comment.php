@@ -2819,6 +2819,7 @@ function wp_get_note_mentioned_user_ids( string $content ): array {
  * included, rather than cut short.
  *
  * @since 7.3.0
+ * @access private
  *
  * @param string $content Note content, as stored.
  * @return string The content with the mention chips unwrapped.
