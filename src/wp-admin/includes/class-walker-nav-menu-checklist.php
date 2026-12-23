@@ -73,7 +73,7 @@ class Walker_Nav_Menu_Checklist extends Walker_Nav_Menu {
 	 * @param stdClass|array|null $args              Not used.
 	 * @param int                 $current_object_id Optional. ID of the current menu item. Default 0.
 	 *
-	 * @phpstan-param stdClass|object{
+	 * @phpstan-param object{
 	 *     ID: int|string,
 	 *     title: string,
 	 *     classes?: string[],
@@ -82,6 +82,14 @@ class Walker_Nav_Menu_Checklist extends Walker_Nav_Menu {
 	 *     url?: string|false,
 	 *     attr_title?: string,
 	 *     current?: bool,
+	 *     object_id?: int|string,
+	 *     object?: string,
+	 *     menu_item_parent?: int|string,
+	 *     type?: string,
+	 *     post_type?: string,
+	 *     post_title?: string,
+	 *     front_or_home?: bool,
+	 *     label?: string,
 	 * } $data_object
 	 */
 	public function start_el( &$output, $data_object, $depth = 0, $args = null, $current_object_id = 0 ) {
@@ -115,9 +123,9 @@ class Walker_Nav_Menu_Checklist extends Walker_Nav_Menu {
 
 		$output .= isset( $title ) ? esc_html( $title ) : esc_html( $menu_item->title );
 
-		if ( empty( $menu_item->label ) && $menu_item instanceof WP_Post && 'page' === $menu_item->post_type ) {
+		if ( empty( $menu_item->label ) && isset( $menu_item->post_type ) && 'page' === $menu_item->post_type ) {
 			// Append post states.
-			$output .= _post_states( $menu_item, false );
+			$output .= _post_states( $menu_item, false ); // @phpstan-ignore argument.type (get_post_states() handles non-WP_Post objects, while _post_states() still runs post_states_html.)
 		}
 
 		$output .= '</label>';
