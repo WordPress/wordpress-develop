@@ -15,6 +15,12 @@ parameters:
 		max: 80600
 	treatPhpDocTypesAsCertain: false
 
+	# The fixtures declaring REST controllers, which RestControllerSubclassIndex scans
+	# for their subclasses, as it scans the paths analyzed in core.
+	paths:
+		- data/RestRequestParamsTestController.php
+		- data/RestRequestParamsSubclasses.php
+
 	# The hook functions are reflected from core itself, so the tests see the same
 	# signatures the analysis does. The helpers are declared for the fixtures that
 	# pass a filtered value through another call.
@@ -24,6 +30,13 @@ parameters:
 	# or already declared in the process.
 	bootstrapFiles:
 		- ../../../src/wp-includes/plugin.php
+		- ../../../src/wp-includes/formatting.php
+		- ../../../src/wp-includes/rest-api/class-wp-rest-request.php
+		- ../../../src/wp-includes/rest-api/class-wp-rest-server.php
+		- ../../../src/wp-includes/rest-api/endpoints/class-wp-rest-controller.php
+		# Declares several classes, so none of them is autoloadable, and the subclass
+		# index only sees subclasses that reflection does.
+		- data/RestRequestParamsSubclasses.php
 		- data/functions.php
 		- data/hash-notation.php
 
@@ -54,3 +67,24 @@ services:
 		class: WordPress\PHPStan\ApplyFiltersDynamicFunctionReturnTypeExtension
 		tags:
 			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
+	-
+		class: WordPress\PHPStan\RestControllerSubclassIndex
+		arguments:
+			paths: %paths%
+			exclude_paths: %excludePaths%
+
+	-
+		class: WordPress\PHPStan\RestControllerSubclassIndexValueExtension
+		tags:
+			- phpstan.resultCacheValueExtension
+
+	-
+		class: WordPress\PHPStan\RestRouteArgsResolver
+		arguments:
+			parser: @currentPhpVersionRichParser
+
+	-
+		class: WordPress\PHPStan\RestRequestParamExpressionTypeResolverExtension
+		tags:
+			- phpstan.broker.expressionTypeResolverExtension
