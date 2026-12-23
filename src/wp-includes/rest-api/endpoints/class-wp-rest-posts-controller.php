@@ -590,9 +590,14 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 			);
 		}
 
-		if ( $post && ! empty( $request->get_query_params()['password'] ) ) {
+		/*
+		 * Only a string can be a password. The `password` argument is validated as a string, but this check
+		 * also runs for the `Allow` header after a request with another type of value has been rejected.
+		 */
+		$password = $request->get_query_params()['password'] ?? '';
+		if ( $post && is_string( $password ) && ! empty( $password ) ) {
 			// Check post password, and return error if invalid.
-			if ( ! hash_equals( $post->post_password, $request->get_query_params()['password'] ) ) {
+			if ( ! hash_equals( $post->post_password, $password ) ) {
 				return new WP_Error(
 					'rest_post_incorrect_password',
 					__( 'Incorrect post password.' ),
@@ -642,8 +647,8 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 			return true;
 		}
 
-		// No password, no auth.
-		if ( empty( $request['password'] ) ) {
+		// No password, no auth. Only a string can be a password.
+		if ( empty( $request['password'] ) || ! is_string( $request['password'] ) ) {
 			return false;
 		}
 
