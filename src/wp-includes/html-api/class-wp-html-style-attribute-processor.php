@@ -927,7 +927,7 @@ class WP_HTML_Style_Attribute_Processor {
 		$value_closer           = '';
 		$is_valid               = true;
 		$has_block              = false;
-		$other_count            = 0;
+		$component_count        = 0;
 		$bang_count             = 0;
 		$bang_start             = null;
 		$bang_value_end         = null;
@@ -976,7 +976,7 @@ class WP_HTML_Style_Attribute_Processor {
 						$value_closer    = '';
 						$is_valid        = true;
 						$has_block       = false;
-						$other_count     = 0;
+						$component_count = 0;
 						$bang_count      = 0;
 						$bang_start      = null;
 						$important_start = null;
@@ -994,10 +994,9 @@ class WP_HTML_Style_Attribute_Processor {
 						}
 
 						if ( 0 === $depth ) {
+							++$component_count;
 							if ( WP_CSS_Token_Processor::TOKEN_LEFT_BRACE === $type ) {
 								$has_block = true;
-							} else {
-								++$other_count;
 							}
 
 							$important_start = null;
@@ -1063,9 +1062,9 @@ class WP_HTML_Style_Attribute_Processor {
 			// A semicolon at depth 0 or the end of the input ends a declaration or an at-rule.
 			if ( 'value' === $state ) {
 				if ( null !== $important_start ) {
-					$value_end    = $important_value_end;
-					$value_closer = $important_value_closer;
-					$other_count -= 2;
+					$value_end        = $important_value_end;
+					$value_closer     = $important_value_closer;
+					$component_count -= 2;
 					--$bang_count;
 				}
 
@@ -1080,7 +1079,7 @@ class WP_HTML_Style_Attribute_Processor {
 				 * except in a custom property, for a `{}` block that is not the
 				 * whole value.
 				 */
-				if ( $is_valid && 0 === $bang_count && ( ! $has_block || 0 === $other_count || $is_custom ) ) {
+				if ( $is_valid && 0 === $bang_count && ( ! $has_block || 1 === $component_count || $is_custom ) ) {
 					$text_end = $important_end ?? $value_end;
 					$closer   = null === $important_start ? $value_closer : '';
 
