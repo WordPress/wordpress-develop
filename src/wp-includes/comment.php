@@ -2899,9 +2899,13 @@ function wp_send_note_notification( WP_User $user, WP_Comment $comment, ?WP_Post
 	 * and note content is stored as HTML. Both are reversed once here for the
 	 * plain text arena of emails. Decoding a second time would go too far and
 	 * resolve entities the author meant to be read literally.
+	 *
+	 * The titles also go through wptexturize(), which writes curly quotes and
+	 * dashes as numeric entities that wp_specialchars_decode() leaves in place.
 	 */
-	$blogname    = wp_specialchars_decode( get_bloginfo( 'name', 'display' ), ENT_QUOTES );
-	$post_title  = $post ? wp_specialchars_decode( get_the_title( $post ), ENT_QUOTES ) : '';
+	$charset     = get_bloginfo( 'charset' );
+	$blogname    = html_entity_decode( get_bloginfo( 'name', 'display' ), ENT_QUOTES, $charset );
+	$post_title  = $post ? html_entity_decode( get_the_title( $post ), ENT_QUOTES, $charset ) : '';
 	$author_name = $comment->comment_author ? $comment->comment_author : __( 'Someone' );
 	$content     = wp_specialchars_decode( wp_strip_all_tags( $comment->comment_content ) );
 

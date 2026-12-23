@@ -291,6 +291,99 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The title filters write curly quotes and dashes as numeric entities, which
+	 * have to be decoded for the plain text email.
+	 *
+	 * @ticket 65639
+	 *
+	 * @covers ::wp_send_note_notification
+	 *
+	 * @dataProvider data_email_shows_the_post_title_without_entities
+	 *
+	 * @param array<string, string> $post_data Post fields to set on the shared post.
+	 * @param string                $expected  The title expected in the email.
+	 */
+	public function test_email_shows_the_post_title_without_entities( array $post_data, string $expected ) {
+		wp_update_post( wp_slash( array( 'ID' => self::$post->ID ) + $post_data ) );
+
+		$note = $this->insert_note(
+			$this->get_mention_markup( self::$mentioned->ID ),
+			self::$commenter->ID
+		);
+
+		wp_notify_note_mentions( $note );
+
+		$this->assertCount( 1, $this->sent, 'Exactly one email should be sent.' );
+		$this->assertStringEndsWith( 'You were mentioned in a note on "' . $expected . '"', $this->sent[0]['subject'], 'The subject should show the title without entities.' );
+		$this->assertStringContainsString( 'mentioned you in a note on "' . $expected . '".', $this->sent[0]['message'], 'The message should show the title without entities.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: array<string, string>, 1: string }>
+	 */
+	public static function data_email_shows_the_post_title_without_entities(): array {
+		return array(
+			'apostrophe'         => array(
+				array( 'post_title' => "Tom's post" ),
+				'Tom’s post',
+			),
+			'double quotes'      => array(
+				array( 'post_title' => 'The "best" post' ),
+				'The “best” post',
+			),
+			'dash'               => array(
+				array( 'post_title' => 'Before -- after' ),
+				'Before — after',
+			),
+			'ampersand'          => array(
+				array( 'post_title' => 'Tom & Jerry' ),
+				'Tom & Jerry',
+			),
+			'literal entity'     => array(
+				array( 'post_title' => 'How to &amp;copy; Tom\'s HTML' ),
+				'How to &copy; Tom’s HTML',
+			),
+			'private post'       => array(
+				array(
+					'post_title'  => "Tom's post",
+					'post_status' => 'private',
+				),
+				'Private: Tom’s post',
+			),
+			'password protected' => array(
+				array(
+					'post_title'    => "Tom's post",
+					'post_password' => 'password',
+				),
+				'Protected: Tom’s post',
+			),
+		);
+	}
+
+	/**
+	 * The site title goes through the same formatting filters as the post title.
+	 *
+	 * @ticket 65639
+	 *
+	 * @covers ::wp_send_note_notification
+	 */
+	public function test_email_subject_shows_the_site_title_without_entities() {
+		update_option( 'blogname', "Tom's News -- Daily" );
+
+		$note = $this->insert_note(
+			$this->get_mention_markup( self::$mentioned->ID ),
+			self::$commenter->ID
+		);
+
+		wp_notify_note_mentions( $note );
+
+		$this->assertCount( 1, $this->sent, 'Exactly one email should be sent.' );
+		$this->assertStringStartsWith( "[Tom's News — Daily] ", $this->sent[0]['subject'], 'The subject should show the site title without entities.' );
+	}
+
+	/**
 	 * Note content is stored as HTML, so markup is stripped before entities are
 	 * decoded. Decoding first would turn escaped text into tags and strip it.
 	 *
