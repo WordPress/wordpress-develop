@@ -2533,12 +2533,13 @@ function get_media_states( $post ) {
  *
  * @see get_submit_button()
  *
- * @param string       $text             Optional. The text of the button. Defaults to 'Save Changes'.
+ * @param string|null  $text             Optional. The text of the button. Defaults to 'Save Changes'.
  * @param string       $type             Optional. The type and CSS class(es) of the button. Core values
  *                                       include 'primary', 'small', 'compact' and 'large'. Default 'primary'.
- * @param string       $name             Optional. The HTML name of the submit button. If no `id` attribute
+ * @param string|false $name             Optional. The HTML name of the submit button. If no `id` attribute
  *                                       is given in the `$other_attributes` parameter, `$name` will be used
- *                                       as the button's `id`. Default 'submit'.
+ *                                       as the button's `id`. Pass false to omit the `name` and `id`
+ *                                       attributes. Default 'submit'.
  * @param bool         $wrap             Optional. True if the output button should be wrapped in a paragraph tag,
  *                                       false otherwise. Default true.
  * @param array|string $other_attributes Optional. Other attributes that should be output with the button,
@@ -2557,12 +2558,13 @@ function submit_button( $text = '', $type = 'primary', $name = 'submit', $wrap =
  *
  * @since 3.1.0
  *
- * @param string       $text             Optional. The text of the button. Defaults to 'Save Changes'.
+ * @param string|null  $text             Optional. The text of the button. Defaults to 'Save Changes'.
  * @param string       $type             Optional. The type and CSS class(es) of the button. Core values
  *                                       include 'primary', 'small', 'compact' and 'large'. Default 'primary large'.
- * @param string       $name             Optional. The HTML name of the submit button. If no `id` attribute
+ * @param string|false $name             Optional. The HTML name of the submit button. If no `id` attribute
  *                                       is given in the `$other_attributes` parameter, `$name` will be used
- *                                       as the button's `id`. Default 'submit'.
+ *                                       as the button's `id`. Pass false to omit the `name` and `id`
+ *                                       attributes. Default 'submit'.
  * @param bool         $wrap             Optional. True if the output button should be wrapped in a paragraph tag,
  *                                       false otherwise. Default true.
  * @param array|string $other_attributes Optional. Other attributes that should be output with the button,
