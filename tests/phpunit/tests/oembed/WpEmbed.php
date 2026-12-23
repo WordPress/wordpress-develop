@@ -168,6 +168,83 @@ class Tests_oEmbed_WpEmbed extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 43713
+	 *
+	 * @covers ::autoembed
+	 * @covers ::shortcode
+	 */
+	public function test_provider_choice_applies_to_fresh_and_cached_embeds() {
+		$this->wp_embed->post_ID = self::factory()->post->create();
+		$url                     = 'https://youtu.be/example?v=1&start=10';
+		$link                    = '<a href="' . esc_url( $url ) . '">' . esc_html( $url ) . '</a>';
+		$html                    = '<b>Embedded content</b>';
+		$fetches                 = 0;
+		$get_html                = static function () use ( &$fetches, $html ) {
+			++$fetches;
+			return $html;
+		};
+
+		add_filter( 'pre_oembed_result', $get_html );
+		try {
+			update_option( 'disabled_oembed_providers', array( 'youtube' ) );
+			$this->assertSame( $link, $this->wp_embed->autoembed( $url ) );
+			$this->assertSame( 0, $fetches );
+
+			// Another provider can still populate the cache.
+			$this->assertSame( $html, $this->wp_embed->shortcode( array(), 'https://vimeo.com/123' ) );
+			$this->assertSame( 1, $fetches );
+
+			delete_option( 'disabled_oembed_providers' );
+			$this->assertSame( $html, $this->wp_embed->shortcode( array(), $url ) );
+			$this->assertSame( 2, $fetches );
+
+			update_option( 'disabled_oembed_providers', array( 'youtube' ) );
+			$this->assertSame( $link, $this->wp_embed->run_shortcode( '[embed]' . $url . '[/embed]' ) );
+			$this->assertSame( 2, $fetches );
+
+			// Restoring the provider reuses the original cached HTML.
+			update_option( 'disabled_oembed_providers', array() );
+			$this->assertSame( $html, $this->wp_embed->autoembed( $url ) );
+			$this->assertSame( 2, $fetches );
+		} finally {
+			remove_filter( 'pre_oembed_result', $get_html );
+		}
+	}
+
+	/**
+	 * @ticket 43713
+	 *
+	 * @covers ::shortcode
+	 */
+	public function test_disabled_provider_respects_return_false_on_fail() {
+		update_option( 'disabled_oembed_providers', array( 'youtube' ) );
+		$this->wp_embed->return_false_on_fail = true;
+		add_filter( 'pre_oembed_result', array( $this, '_pre_oembed_result_callback' ) );
+		$this->assertFalse( $this->wp_embed->shortcode( array(), 'https://www.youtube.com/watch?v=example' ) );
+	}
+
+	/**
+	 * @ticket 43713
+	 * @group ms-required
+	 *
+	 * @covers ::shortcode
+	 */
+	public function test_provider_choice_follows_the_current_site() {
+		$url = 'https://youtu.be/example';
+		update_option( 'disabled_oembed_providers', array( 'youtube' ) );
+		add_filter( 'pre_oembed_result', array( $this, '_pre_oembed_result_callback' ) );
+
+		switch_to_blog( self::factory()->blog->create() );
+		try {
+			$this->assertSame( '<b>Embedded content</b>', $this->wp_embed->shortcode( array(), $url ) );
+		} finally {
+			restore_current_blog();
+		}
+
+		$this->assertSame( '<a href="' . $url . '">' . $url . '</a>', $this->wp_embed->shortcode( array(), $url ) );
+	}
+
+	/**
 	 * @covers ::delete_oembed_caches
 	 */
 	public function test_delete_oembed_caches() {

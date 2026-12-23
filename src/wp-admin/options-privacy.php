@@ -88,6 +88,9 @@ if ( ! empty( $action ) ) {
 		}
 
 		add_settings_error( 'page_for_privacy_policy', 'page_for_privacy_policy', $privacy_page_updated_message, $privacy_page_message_type );
+	} elseif ( 'set-embed-providers' === $action && isset( $_POST['disabled_oembed_providers'] ) && is_array( $_POST['disabled_oembed_providers'] ) ) {
+		update_option( 'disabled_oembed_providers', wp_unslash( $_POST['disabled_oembed_providers'] ) );
+		add_settings_error( 'disabled_oembed_providers', 'disabled_oembed_providers', __( 'Embed settings saved.' ), 'success' );
 	} elseif ( 'create-privacy-page' === $action ) {
 
 		if ( ! class_exists( 'WP_Privacy_Policy_Content' ) ) {
@@ -325,6 +328,27 @@ wp_admin_notice(
 		</tr>
 		<?php endif; ?>
 	</table>
+
+	<hr>
+	<h2><?php _e( 'Embedded content' ); ?></h2>
+	<p><?php _e( 'Embedded content can send information about your visitors to a provider. Select providers to show links for URLs on their own line and for URLs in [embed] shortcodes.' ); ?></p>
+	<p><?php _e( 'Other content, including Cover block backgrounds, video widgets, and custom HTML, may still load external media.' ); ?></p>
+	<form method="post">
+		<input type="hidden" name="action" value="set-embed-providers" />
+		<input type="hidden" name="disabled_oembed_providers[]" value="" />
+		<?php wp_nonce_field( 'set-embed-providers' ); ?>
+		<fieldset>
+			<legend><?php _e( 'Show links for these providers' ); ?></legend>
+			<?php $disabled_providers = (array) get_option( 'disabled_oembed_providers', array() ); ?>
+			<?php foreach ( WP_oEmbed::get_default_provider_names() as $provider_id => $provider_name ) : ?>
+				<label>
+					<input type="checkbox" name="disabled_oembed_providers[]" value="<?php echo esc_attr( $provider_id ); ?>" <?php checked( in_array( $provider_id, $disabled_providers, true ) ); ?> />
+					<?php echo esc_html( $provider_name ); ?>
+				</label><br />
+			<?php endforeach; ?>
+		</fieldset>
+		<?php submit_button( __( 'Save Embed Settings' ), 'primary', 'save-embed-settings' ); ?>
+	</form>
 </div>
 <?php
 
