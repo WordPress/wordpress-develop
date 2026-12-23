@@ -4134,6 +4134,7 @@ function wp_ajax_nopriv_generate_password() {
  * Handles saving the user's WordPress.org username via AJAX.
  *
  * @since 4.4.0
+ * @since 7.3.0 An empty username now clears the saved username.
  */
 function wp_ajax_save_wporg_username() {
 	if ( ! current_user_can( 'install_themes' ) && ! current_user_can( 'install_plugins' ) ) {
@@ -4142,10 +4143,15 @@ function wp_ajax_save_wporg_username() {
 
 	check_ajax_referer( 'save_wporg_username_' . get_current_user_id() );
 
-	$username = isset( $_REQUEST['username'] ) ? wp_unslash( $_REQUEST['username'] ) : false;
-
-	if ( ! $username ) {
+	if ( ! isset( $_REQUEST['username'] ) ) {
 		wp_send_json_error();
+	}
+
+	$username = wp_unslash( $_REQUEST['username'] );
+
+	// An empty username clears the saved one, so its favorites are no longer shown.
+	if ( '' === $username ) {
+		wp_send_json_success( delete_user_meta( get_current_user_id(), 'wporg_favorites' ) );
 	}
 
 	wp_send_json_success( update_user_meta( get_current_user_id(), 'wporg_favorites', $username ) );
