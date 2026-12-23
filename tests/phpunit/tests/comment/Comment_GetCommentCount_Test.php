@@ -172,4 +172,30 @@ class Comment_GetCommentCount_Test extends WP_UnitTestCase {
 		$this->assertSame( 1, $count['trash'] );
 		$this->assertSame( 0, $count['total_comments'] );
 	}
+
+	/**
+	 * @ticket 67174
+	 */
+	public function test_get_comment_count_by_type() {
+		self::factory()->comment->create( array( 'comment_approved' => '1' ) );
+		self::factory()->comment->create(
+			array(
+				'comment_approved' => '1',
+				'comment_type'     => 'review',
+			)
+		);
+		self::factory()->comment->create(
+			array(
+				'comment_approved' => '0',
+				'comment_type'     => 'review',
+			)
+		);
+
+		$count = get_comment_count( 0, 'review' );
+
+		$this->assertSame( 1, $count['approved'] );
+		$this->assertSame( 1, $count['awaiting_moderation'] );
+		$this->assertSame( 2, $count['all'] );
+		$this->assertSame( 2, get_comment_count()['approved'], 'Counts without a type include every type that is not excluded.' );
+	}
 }

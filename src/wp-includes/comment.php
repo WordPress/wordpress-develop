@@ -457,9 +457,13 @@ function get_lastcommentmodified( $timezone = 'server' ) {
  * Retrieves the total comment counts for the whole site or a single post.
  *
  * @since 2.0.0
+ * @since 7.3.0 Added the `$comment_type` parameter.
  *
- * @param int $post_id Optional. Restrict the comment counts to the given post. Default 0, which indicates that
- *                     comment counts for the whole site will be retrieved.
+ * @param int    $post_id      Optional. Restrict the comment counts to the given post. Default 0, which indicates that
+ *                             comment counts for the whole site will be retrieved.
+ * @param string $comment_type Optional. Restrict the comment counts to the given comment type. A type that is
+ *                             excluded by default is counted when requested by name. Default empty, which counts
+ *                             the comment types that are not excluded by default.
  * @return int[] {
  *     The number of comments keyed by their status.
  *
@@ -472,7 +476,7 @@ function get_lastcommentmodified( $timezone = 'server' ) {
  *     @type int $all                 The total number of pending or approved comments.
  * }
  */
-function get_comment_count( $post_id = 0 ) {
+function get_comment_count( $post_id = 0, $comment_type = '' ) {
 	$post_id = (int) $post_id;
 
 	$comment_count = array(
@@ -492,6 +496,9 @@ function get_comment_count( $post_id = 0 ) {
 	);
 	if ( $post_id > 0 ) {
 		$args['post_id'] = $post_id;
+	}
+	if ( '' !== $comment_type ) {
+		$args['type'] = $comment_type;
 	}
 	$mapping       = array(
 		'approved'            => 'approve',
@@ -1575,9 +1582,13 @@ function wp_check_comment_disallowed_list( $author, $email, $url, $comment, $use
  * @see get_comment_count() Which handles fetching the live comment counts.
  *
  * @since 2.5.0
+ * @since 7.3.0 Added the `$comment_type` parameter.
  *
- * @param int $post_id Optional. Restrict the comment counts to the given post. Default 0, which indicates that
- *                     comment counts for the whole site will be retrieved.
+ * @param int    $post_id      Optional. Restrict the comment counts to the given post. Default 0, which indicates that
+ *                             comment counts for the whole site will be retrieved.
+ * @param string $comment_type Optional. Restrict the comment counts to the given comment type. A type that is
+ *                             excluded by default is counted when requested by name. Default empty, which counts
+ *                             the comment types that are not excluded by default.
  * @return stdClass {
  *     The number of comments keyed by their status.
  *
@@ -1590,33 +1601,50 @@ function wp_check_comment_disallowed_list( $author, $email, $url, $comment, $use
  *     @type int $all            The total number of pending or approved comments.
  * }
  */
-function wp_count_comments( $post_id = 0 ) {
+function wp_count_comments( $post_id = 0, $comment_type = '' ) {
 	$post_id = (int) $post_id;
 
 	/**
 	 * Filters the comments count for a given post or the whole site.
 	 *
 	 * @since 2.7.0
+	 * @since 7.3.0 Added the `$comment_type` parameter.
 	 *
-	 * @param array|stdClass $count   An empty array or an object containing comment counts.
-	 * @param int            $post_id The post ID. Can be 0 to represent the whole site.
+	 * @param array|stdClass $count        An empty array or an object containing comment counts.
+	 * @param int            $post_id      The post ID. Can be 0 to represent the whole site.
+	 * @param string         $comment_type The comment type being counted. Empty for the default set of types.
 	 */
-	$filtered = apply_filters( 'wp_count_comments', array(), $post_id );
+	$filtered = apply_filters( 'wp_count_comments', array(), $post_id, $comment_type );
 	if ( ! empty( $filtered ) ) {
 		return $filtered;
 	}
 
-	$count = wp_cache_get( "comments-{$post_id}", 'counts' );
+	/*
+	 * Counts for a named type are salted with the comments cache's last changed time,
+	 * as only the counts for the default set of types are deleted when a comment changes.
+	 */
+	$cache_key = "comments-{$post_id}";
+	if ( '' !== $comment_type ) {
+		$cache_key .= ":{$comment_type}";
+		$salt       = wp_cache_get_last_changed( 'comment' );
+		$count      = wp_cache_get_salted( $cache_key, 'counts', $salt );
+	} else {
+		$count = wp_cache_get( $cache_key, 'counts' );
+	}
 	if ( false !== $count ) {
 		return $count;
 	}
 
-	$stats              = get_comment_count( $post_id );
+	$stats              = get_comment_count( $post_id, $comment_type );
 	$stats['moderated'] = $stats['awaiting_moderation'];
 	unset( $stats['awaiting_moderation'] );
 
 	$stats_object = (object) $stats;
-	wp_cache_set( "comments-{$post_id}", $stats_object, 'counts' );
+	if ( '' !== $comment_type ) {
+		wp_cache_set_salted( $cache_key, $stats_object, 'counts', $salt );
+	} else {
+		wp_cache_set( $cache_key, $stats_object, 'counts' );
+	}
 
 	return $stats_object;
 }
