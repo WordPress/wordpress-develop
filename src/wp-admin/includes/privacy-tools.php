@@ -809,7 +809,7 @@ function wp_privacy_process_personal_data_export_page( $response, $exporter_inde
 
 	// First exporter, first page? Reset the report data accumulation array.
 	if ( 1 === $exporter_index && 1 === $page ) {
-		update_post_meta( $request_id, '_export_data_raw', $export_data );
+		update_post_meta( $request_id, '_export_data_raw', wp_slash( $export_data ) );
 	} else {
 		$accumulated_data = get_post_meta( $request_id, '_export_data_raw', true );
 
@@ -820,7 +820,7 @@ function wp_privacy_process_personal_data_export_page( $response, $exporter_inde
 
 	// Now, merge the data from the exporter response into the data we have accumulated already.
 	$export_data = array_merge( $export_data, $response['data'] );
-	update_post_meta( $request_id, '_export_data_raw', $export_data );
+	update_post_meta( $request_id, '_export_data_raw', wp_slash( $export_data ) );
 
 	// If we are not yet on the last page of the last exporter, return now.
 	/** This filter is documented in wp-admin/includes/ajax-actions.php */
@@ -864,7 +864,7 @@ function wp_privacy_process_personal_data_export_page( $response, $exporter_inde
 
 	// Then save the grouped data into the request.
 	delete_post_meta( $request_id, '_export_data_raw' );
-	update_post_meta( $request_id, '_export_data_grouped', $groups );
+	update_post_meta( $request_id, '_export_data_grouped', wp_slash( $groups ) );
 
 	/**
 	 * Generate the export file from the collected, grouped personal data.

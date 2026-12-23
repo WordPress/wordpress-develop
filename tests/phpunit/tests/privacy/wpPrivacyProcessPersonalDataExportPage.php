@@ -501,6 +501,52 @@ class Tests_Privacy_wpPrivacyProcessPersonalDataExportPage extends WP_UnitTestCa
 	}
 
 	/**
+	 * The function should keep backslashes in the exported data.
+	 *
+	 * The data is saved in post meta between pages, and `update_post_meta()` expects slashed data.
+	 *
+	 * @ticket 67184
+	 */
+	public function test_should_preserve_backslashes_in_exported_data() {
+		$value = 'C:\\Users\\new and \\\\server\\share';
+
+		$response_first_page                                = self::$response_first_page;
+		$response_first_page['data'][0]['item_id']          = 'first-page-item';
+		$response_first_page['data'][0]['data'][0]['value'] = $value;
+
+		$response_last_page                                = self::$response_last_page;
+		$response_last_page['data'][0]['item_id']          = 'last-page-item';
+		$response_last_page['data'][0]['data'][0]['value'] = $value;
+
+		add_action( 'wp_privacy_personal_data_export_file', array( $this, 'action_callback_to_get_export_groups_data' ) );
+
+		wp_privacy_process_personal_data_export_page(
+			$response_first_page,
+			self::$exporter_index_first,
+			self::$requester_email,
+			self::$page_index_first,
+			self::$request_id,
+			true,
+			self::$exporter_key_first
+		);
+
+		wp_privacy_process_personal_data_export_page(
+			$response_last_page,
+			self::$exporter_index_last,
+			self::$requester_email,
+			self::$page_index_last,
+			self::$request_id,
+			true,
+			self::$exporter_key_last
+		);
+
+		$items = $this->_export_data_grouped_fetched_within_callback['custom-exporter-group-id']['items'];
+
+		$this->assertSame( $value, $items['first-page-item'][0]['value'], 'Backslashes should be kept in data from the first page.' );
+		$this->assertSame( $value, $items['last-page-item'][0]['value'], 'Backslashes should be kept in data from the last page.' );
+	}
+
+	/**
 	 * When mail delivery fails, the function should send a JSON error on the last page of the last exporter.
 	 *
 	 * @ticket 44233
