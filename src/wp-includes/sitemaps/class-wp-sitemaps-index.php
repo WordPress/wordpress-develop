@@ -91,6 +91,10 @@ class WP_Sitemaps_Index {
 			return home_url( '/?sitemap=index' );
 		}
 
+		if ( $wp_rewrite->using_index_permalinks() ) {
+			return home_url( '/' . $wp_rewrite->index . '/wp-sitemap.xml' );
+		}
+
 		return home_url( '/wp-sitemap.xml' );
 	}
 }
