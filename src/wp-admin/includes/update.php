@@ -1313,6 +1313,7 @@ function wp_is_auto_update_forced_for_item( $type, $update, $item ) {
  * @since 7.2.0 Added the `$type` parameter. A message is now returned when
  *              automatic updates cannot run because the filesystem requires
  *              credentials or the site appears to be under version control.
+ * @since 7.3.0 An update that has just become due is no longer reported as overdue.
  *
  * @param string $type Optional. The type of update the message is for: 'plugin' or 'theme'.
  *                     Determines which directory is checked. Default empty, which checks ABSPATH.
@@ -1371,15 +1372,19 @@ function wp_get_auto_update_message( $type = '' ) {
 	} else {
 		$time_to_next_update = human_time_diff( (int) $next_update_time );
 
-		// See if cron is overdue.
-		$overdue = ( time() - $next_update_time ) > 0;
+		$seconds_overdue = time() - $next_update_time;
 
-		if ( $overdue ) {
+		// Match Site Health's missed-event thresholds, so an update WP-Cron has yet to reach is not reported as a problem.
+		$overdue_threshold = ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ) ? HOUR_IN_SECONDS : 5 * MINUTE_IN_SECONDS;
+
+		if ( $seconds_overdue > $overdue_threshold ) {
 			$message = sprintf(
 				/* translators: %s: Duration that WP-Cron has been overdue. */
 				__( 'Automatic update check overdue by %s. There may be a problem with WP-Cron.' ),
 				$time_to_next_update
 			);
+		} elseif ( $seconds_overdue > 0 ) {
+			$message = __( 'Automatic update scheduled to run shortly.' );
 		} else {
 			$message = sprintf(
 				/* translators: %s: Time until the next update check. */
