@@ -7136,7 +7136,7 @@ function wp_timezone_choice( $selected_zone, $locale = null ) {
 
 	// Do manual UTC offsets.
 	$structure[] = '<optgroup label="' . esc_attr__( 'Manual Offsets' ) . '" dir="auto">';
-	foreach ( wp_get_timezone_offset_choices() as $offset_value ) {
+	foreach ( _wp_get_timezone_offset_choices() as $offset_value ) {
 		$offset_name = str_replace( array( '.25', '.5', '.75' ), array( ':15', ':30', ':45' ), $offset_value );
 		$selected    = '';
 		if ( $offset_value === $selected_zone ) {
@@ -7157,10 +7157,11 @@ function wp_timezone_choice( $selected_zone, $locale = null ) {
  * `gmt_offset` option and empties the `timezone_string` option.
  *
  * @since 7.3.0
+ * @access private
  *
  * @return string[] The manual UTC offsets, from `UTC-12` to `UTC+14`.
  */
-function wp_get_timezone_offset_choices() {
+function _wp_get_timezone_offset_choices() {
 	$offsets = array(
 		-12,
 		-11.5,
@@ -7219,7 +7220,7 @@ function wp_get_timezone_offset_choices() {
 		14,
 	);
 
-	return array_map( 'wp_get_timezone_offset_choice', $offsets );
+	return array_map( '_wp_get_timezone_offset_choice', $offsets );
 }
 
 /**
@@ -7230,12 +7231,13 @@ function wp_get_timezone_offset_choices() {
  * Settings > General selects this value for a site without a timezone string.
  *
  * @since 7.3.0
+ * @access private
  *
  * @param mixed $offset The UTC offset in hours, as stored in the `gmt_offset` option. A value that
  *                      is not numeric, such as an empty string, is read as no offset.
  * @return string The timezone list value of the offset.
  */
-function wp_get_timezone_offset_choice( $offset ) {
+function _wp_get_timezone_offset_choice( $offset ) {
 	$offset = is_numeric( $offset ) ? (float) $offset : 0.0;
 
 	// Also matches -0.0, which would read as `UTC+-0`.
@@ -7255,14 +7257,15 @@ function wp_get_timezone_offset_choice( $offset ) {
  * option instead.
  *
  * The value is not checked against the offsets that the timezone list offers,
- * see wp_get_timezone_offset_choices().
+ * see _wp_get_timezone_offset_choices().
  *
  * @since 7.3.0
+ * @access private
  *
  * @param mixed $choice The timezone value, such as `UTC+2` or `Europe/Lisbon`.
  * @return string|null The UTC offset, or null when the value is not a manual offset.
  */
-function wp_parse_timezone_offset_choice( $choice ) {
+function _wp_parse_timezone_offset_choice( $choice ) {
 	if ( ! is_string( $choice ) || ! preg_match( '/^UTC[+-]/', $choice ) ) {
 		return null;
 	}

@@ -417,7 +417,7 @@ if ( str_contains( $tzstring, 'Etc/GMT' ) ) {
 
 if ( empty( $tzstring ) ) { // Create a UTC+- zone if no timezone string exists.
 	$check_zone_info = false;
-	$tzstring        = wp_get_timezone_offset_choice( $current_offset );
+	$tzstring        = _wp_get_timezone_offset_choice( $current_offset );
 }
 
 ?>

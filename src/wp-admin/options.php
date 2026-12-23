@@ -286,7 +286,7 @@ if ( 'update' === $action ) { // We are saving settings sent from a settings pag
 		}
 
 		// Map UTC+- timezones to gmt_offsets and set timezone_string to empty.
-		$gmt_offset = isset( $_POST['timezone_string'] ) ? wp_parse_timezone_offset_choice( $_POST['timezone_string'] ) : null;
+		$gmt_offset = isset( $_POST['timezone_string'] ) ? _wp_parse_timezone_offset_choice( $_POST['timezone_string'] ) : null;
 		if ( null !== $gmt_offset ) {
 			$_POST['gmt_offset']      = $gmt_offset;
 			$_POST['timezone_string'] = '';

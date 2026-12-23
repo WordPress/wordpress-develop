@@ -338,7 +338,7 @@ final class WP_Abilities_Settings {
 			 * overrides it until it is emptied, so a call stopped between the two writes leaves the
 			 * site on its current timezone.
 			 */
-			$gmt_offset = 'timezone_string' === strtolower( $option ) ? wp_parse_timezone_offset_choice( $value ) : null;
+			$gmt_offset = 'timezone_string' === strtolower( $option ) ? _wp_parse_timezone_offset_choice( $value ) : null;
 			if ( null !== $gmt_offset ) {
 				update_option( 'gmt_offset', $gmt_offset );
 				$value = '';
@@ -418,7 +418,7 @@ final class WP_Abilities_Settings {
 				if (
 					'' !== $value
 					&& ! in_array( $value, timezone_identifiers_list( DateTimeZone::ALL_WITH_BC ), true )
-					&& ! in_array( $value, wp_get_timezone_offset_choices(), true )
+					&& ! in_array( $value, _wp_get_timezone_offset_choices(), true )
 				) {
 					return __( 'The timezone you have entered is not valid. Please select a valid timezone.' );
 				}
@@ -500,7 +500,7 @@ final class WP_Abilities_Settings {
 			 * read as the value of the timezone list that sets it, such as `UTC+2`.
 			 */
 			if ( 'timezone_string' === strtolower( $setting['option'] ) && ( '' === $value || null === $value ) ) {
-				$value = wp_get_timezone_offset_choice( get_option( 'gmt_offset' ) );
+				$value = _wp_get_timezone_offset_choice( get_option( 'gmt_offset' ) );
 			}
 
 			if ( null === $value ) {

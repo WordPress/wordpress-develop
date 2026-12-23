@@ -1,12 +1,12 @@
 <?php
 
 /**
- * Tests for the wp_get_timezone_offset_choices() function.
+ * Tests for the _wp_get_timezone_offset_choices() function.
  *
  * @group functions
  * @group date
  *
- * @covers ::wp_get_timezone_offset_choices
+ * @covers ::_wp_get_timezone_offset_choices
  */
 class Tests_Functions_WpGetTimezoneOffsetChoices extends WP_UnitTestCase {
 
@@ -18,7 +18,7 @@ class Tests_Functions_WpGetTimezoneOffsetChoices extends WP_UnitTestCase {
 	 * @since 7.3.0
 	 */
 	public function test_returns_the_manual_utc_offsets(): void {
-		$choices = wp_get_timezone_offset_choices();
+		$choices = _wp_get_timezone_offset_choices();
 
 		$this->assertCount( 55, $choices, 'There should be 55 manual UTC offsets.' );
 		$this->assertSame( 'UTC-12', reset( $choices ), 'The first offset should be UTC-12.' );
@@ -37,7 +37,7 @@ class Tests_Functions_WpGetTimezoneOffsetChoices extends WP_UnitTestCase {
 	public function test_each_offset_is_offered_by_the_timezone_list(): void {
 		$list = wp_timezone_choice( '' );
 
-		foreach ( wp_get_timezone_offset_choices() as $choice ) {
+		foreach ( _wp_get_timezone_offset_choices() as $choice ) {
 			$this->assertStringContainsString( 'value="' . $choice . '"', $list, "The timezone list should offer {$choice}." );
 		}
 	}
@@ -50,8 +50,8 @@ class Tests_Functions_WpGetTimezoneOffsetChoices extends WP_UnitTestCase {
 	 * @since 7.3.0
 	 */
 	public function test_each_offset_is_parsed_into_the_offset_that_builds_it(): void {
-		foreach ( wp_get_timezone_offset_choices() as $choice ) {
-			$this->assertSame( $choice, wp_get_timezone_offset_choice( wp_parse_timezone_offset_choice( $choice ) ), "{$choice} should be built again from its offset." );
+		foreach ( _wp_get_timezone_offset_choices() as $choice ) {
+			$this->assertSame( $choice, _wp_get_timezone_offset_choice( _wp_parse_timezone_offset_choice( $choice ) ), "{$choice} should be built again from its offset." );
 		}
 	}
 }

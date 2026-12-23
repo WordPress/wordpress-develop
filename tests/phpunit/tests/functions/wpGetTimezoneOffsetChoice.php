@@ -1,12 +1,12 @@
 <?php
 
 /**
- * Tests for the wp_get_timezone_offset_choice() function.
+ * Tests for the _wp_get_timezone_offset_choice() function.
  *
  * @group functions
  * @group date
  *
- * @covers ::wp_get_timezone_offset_choice
+ * @covers ::_wp_get_timezone_offset_choice
  */
 class Tests_Functions_WpGetTimezoneOffsetChoice extends WP_UnitTestCase {
 
@@ -23,7 +23,7 @@ class Tests_Functions_WpGetTimezoneOffsetChoice extends WP_UnitTestCase {
 	 * @param string $expected The expected value.
 	 */
 	public function test_returns_the_timezone_list_value( $offset, string $expected ): void {
-		$this->assertSame( $expected, wp_get_timezone_offset_choice( $offset ) );
+		$this->assertSame( $expected, _wp_get_timezone_offset_choice( $offset ) );
 	}
 
 	/**
