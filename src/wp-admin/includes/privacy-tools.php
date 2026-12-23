@@ -430,18 +430,6 @@ function wp_privacy_generate_personal_data_export_file( $request_id ) {
 	}
 
 	/*
-	 * Tracks whether a report was written in full. A write can be incomplete
-	 * without raising an error, for example when the disk is full.
-	 */
-	$write_failed = false;
-
-	$write = static function ( $handle, $data ) use ( &$write_failed ) {
-		if ( strlen( $data ) !== fwrite( $handle, $data ) ) {
-			$write_failed = true;
-		}
-	};
-
-	/*
 	 * Handle the JSON export.
 	 */
 	$file = fopen( $json_report_pathname, 'w' );
@@ -450,12 +438,14 @@ function wp_privacy_generate_personal_data_export_file( $request_id ) {
 		wp_send_json_error( __( 'Unable to open personal data export file (JSON report) for writing.' ) );
 	}
 
-	$write( $file, '{' );
-	$write( $file, '"' . $title . '":' );
-	$write( $file, $groups_json );
-	$write( $file, '}' );
+	/*
+	 * Write each report in one call, so an incomplete write can be detected.
+	 * A write can be incomplete without raising an error, for example when the disk is full.
+	 */
+	$json_report = '{"' . $title . '":' . $groups_json . '}';
+	$written     = strlen( $json_report ) === fwrite( $file, $json_report );
 
-	if ( ! fclose( $file ) || $write_failed ) {
+	if ( ! fclose( $file ) || ! $written ) {
 		unlink( $json_report_pathname );
 
 		wp_send_json_error( __( 'Unable to write personal data export file (JSON report).' ) );
@@ -467,33 +457,35 @@ function wp_privacy_generate_personal_data_export_file( $request_id ) {
 	$file = fopen( $html_report_pathname, 'w' );
 
 	if ( false === $file ) {
+		unlink( $json_report_pathname );
+
 		wp_send_json_error( __( 'Unable to open personal data export (HTML report) for writing.' ) );
 	}
 
-	$write( $file, "<!DOCTYPE html>\n" );
-	$write( $file, "<html>\n" );
-	$write( $file, "<head>\n" );
-	$write( $file, "<meta http-equiv='Content-Type' content='text/html; charset=UTF-8' />\n" );
-	$write( $file, '<style>' );
-	$write( $file, 'body { color: black; font-family: Arial, sans-serif; font-size: 11pt; margin: 15px auto; width: 860px; }' );
-	$write( $file, 'table { background: #f0f0f0; border: 1px solid #ddd; margin-bottom: 20px; width: 100%; }' );
-	$write( $file, 'th { padding: 5px; text-align: left; width: 20%; }' );
-	$write( $file, 'td { padding: 5px; }' );
-	$write( $file, 'tr:nth-child(odd) { background-color: #fafafa; }' );
-	$write( $file, '.return-to-top { text-align: right; }' );
-	$write( $file, '</style>' );
-	$write( $file, '<title>' );
-	$write( $file, esc_html( $title ) );
-	$write( $file, '</title>' );
-	$write( $file, "</head>\n" );
-	$write( $file, "<body>\n" );
-	$write( $file, '<h1 id="top">' . esc_html__( 'Personal Data Export' ) . '</h1>' );
+	$html_report  = "<!DOCTYPE html>\n";
+	$html_report .= "<html>\n";
+	$html_report .= "<head>\n";
+	$html_report .= "<meta http-equiv='Content-Type' content='text/html; charset=UTF-8' />\n";
+	$html_report .= '<style>';
+	$html_report .= 'body { color: black; font-family: Arial, sans-serif; font-size: 11pt; margin: 15px auto; width: 860px; }';
+	$html_report .= 'table { background: #f0f0f0; border: 1px solid #ddd; margin-bottom: 20px; width: 100%; }';
+	$html_report .= 'th { padding: 5px; text-align: left; width: 20%; }';
+	$html_report .= 'td { padding: 5px; }';
+	$html_report .= 'tr:nth-child(odd) { background-color: #fafafa; }';
+	$html_report .= '.return-to-top { text-align: right; }';
+	$html_report .= '</style>';
+	$html_report .= '<title>';
+	$html_report .= esc_html( $title );
+	$html_report .= '</title>';
+	$html_report .= "</head>\n";
+	$html_report .= "<body>\n";
+	$html_report .= '<h1 id="top">' . esc_html__( 'Personal Data Export' ) . '</h1>';
 
 	// Create TOC.
 	if ( $groups_count > 1 ) {
-		$write( $file, '<div id="table_of_contents">' );
-		$write( $file, '<h2>' . esc_html__( 'Table of Contents' ) . '</h2>' );
-		$write( $file, '<ul>' );
+		$html_report .= '<div id="table_of_contents">';
+		$html_report .= '<h2>' . esc_html__( 'Table of Contents' ) . '</h2>';
+		$html_report .= '<ul>';
 		foreach ( (array) $groups as $group_id => $group_data ) {
 			$group_label       = esc_html( $group_data['group_label'] );
 			$group_id_attr     = sanitize_title_with_dashes( $group_data['group_label'] . '-' . $group_id );
@@ -501,23 +493,25 @@ function wp_privacy_generate_personal_data_export_file( $request_id ) {
 			if ( $group_items_count > 1 ) {
 				$group_label .= sprintf( ' <span class="count">(%d)</span>', $group_items_count );
 			}
-			$write( $file, '<li>' );
-			$write( $file, '<a href="#' . esc_attr( $group_id_attr ) . '">' . $group_label . '</a>' );
-			$write( $file, '</li>' );
+			$html_report .= '<li>';
+			$html_report .= '<a href="#' . esc_attr( $group_id_attr ) . '">' . $group_label . '</a>';
+			$html_report .= '</li>';
 		}
-		$write( $file, '</ul>' );
-		$write( $file, '</div>' );
+		$html_report .= '</ul>';
+		$html_report .= '</div>';
 	}
 
 	// Now, iterate over every group in $groups and have the formatter render it in HTML.
 	foreach ( (array) $groups as $group_id => $group_data ) {
-		$write( $file, wp_privacy_generate_personal_data_export_group_html( $group_data, $group_id, $groups_count ) );
+		$html_report .= wp_privacy_generate_personal_data_export_group_html( $group_data, $group_id, $groups_count );
 	}
 
-	$write( $file, "</body>\n" );
-	$write( $file, "</html>\n" );
+	$html_report .= "</body>\n";
+	$html_report .= "</html>\n";
 
-	if ( ! fclose( $file ) || $write_failed ) {
+	$written = strlen( $html_report ) === fwrite( $file, $html_report );
+
+	if ( ! fclose( $file ) || ! $written ) {
 		unlink( $json_report_pathname );
 		unlink( $html_report_pathname );
 
@@ -574,7 +568,9 @@ function wp_privacy_generate_personal_data_export_file( $request_id ) {
 			$error = __( 'Unable to archive the personal data export file (HTML format).' );
 		}
 
-		$zip->close();
+		if ( ! $zip->close() && ! $error ) {
+			$error = __( 'Unable to write personal data export file (archive).' );
+		}
 
 		if ( ! $error ) {
 			/**

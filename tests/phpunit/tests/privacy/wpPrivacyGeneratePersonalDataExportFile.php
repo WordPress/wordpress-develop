@@ -680,7 +680,7 @@ class Tests_Privacy_wpPrivacyGeneratePersonalDataExportFile extends WP_UnitTestC
 				20,
 				'Unable to write personal data export file (HTML report).',
 			),
-			'HTML report, last write is short' => array(
+			'HTML report, last byte missing'   => array(
 				'.html',
 				-1,
 				'Unable to write personal data export file (HTML report).',
@@ -724,6 +724,44 @@ class Tests_Privacy_wpPrivacyGeneratePersonalDataExportFile extends WP_UnitTestC
 	}
 
 	/**
+	 * Tests that the JSON report is removed when the HTML report cannot be opened.
+	 *
+	 * @ticket 66977
+	 */
+	public function test_should_remove_json_report_when_html_report_cannot_be_opened() {
+		WP_Test_Stream_Privacy_Export::$open_failures = array( '.html' );
+
+		$files = $this->generate_export_file_in_stream( 'Unable to open personal data export (HTML report) for writing.' );
+
+		$this->assertSame( array( '/index.php' ), $files, 'Only the index file should remain in the exports directory.' );
+	}
+
+	/**
+	 * Tests that an archive which cannot be written on close is reported.
+	 *
+	 * ZipArchive::addFile() only queues the files, and the archive is written by ZipArchive::close().
+	 *
+	 * @ticket 66977
+	 */
+	public function test_should_generate_json_error_when_archive_cannot_be_written() {
+		// The archive directory does not exist, so the archive can be opened but not written.
+		update_post_meta( self::$export_request_id, '_export_file_name', 'missing-directory/archive.zip' );
+
+		$died = false;
+
+		try {
+			wp_privacy_generate_personal_data_export_file( self::$export_request_id );
+		} catch ( WPDieException $e ) {
+			$died = true;
+		}
+
+		$this->assertTrue( $died, 'The export should stop with an error.' );
+		$this->expectOutputString( '{"success":false,"data":"Unable to write personal data export file (archive)."}' );
+		$this->assertSame( '', $this->export_file_name, 'The file created action should not fire.' );
+		$this->assertSame( array( self::$exports_dir . 'index.php' ), list_files( self::$exports_dir ), 'Only the index file should remain in the exports directory.' );
+	}
+
+	/**
 	 * Generates the export file in an in-memory exports directory, expecting a JSON error.
 	 *
 	 * @param string $expected_error The expected error message.
@@ -756,6 +794,7 @@ class Tests_Privacy_wpPrivacyGeneratePersonalDataExportFile extends WP_UnitTestC
 			WP_Test_Stream::$data                          = array();
 			WP_Test_Stream_Privacy_Export::$write_limits   = array();
 			WP_Test_Stream_Privacy_Export::$flush_failures = array();
+			WP_Test_Stream_Privacy_Export::$open_failures  = array();
 		}
 
 		$this->assertTrue( $died, 'The export should stop with an error.' );
@@ -815,7 +854,7 @@ class WP_Test_Stream_Privacy_Export extends WP_Test_Stream {
 	/**
 	 * The number of bytes accepted per file, keyed by file extension.
 	 *
-	 * A negative limit accepts everything except that many trailing bytes of the closing HTML tag.
+	 * A negative limit accepts everything except that many trailing bytes.
 	 *
 	 * @var int[]
 	 */
@@ -829,11 +868,28 @@ class WP_Test_Stream_Privacy_Export extends WP_Test_Stream {
 	public static $flush_failures = array();
 
 	/**
+	 * The file extensions that cannot be opened for writing.
+	 *
+	 * @var string[]
+	 */
+	public static $open_failures = array();
+
+	/**
 	 * Whether this stream has stopped accepting data.
 	 *
 	 * @var bool
 	 */
 	private $is_full = false;
+
+	public function stream_open( $path, $mode, $options, &$opened_path ) {
+		foreach ( self::$open_failures as $extension ) {
+			if ( str_ends_with( $path, $extension ) ) {
+				return false;
+			}
+		}
+
+		return parent::stream_open( $path, $mode, $options, $opened_path );
+	}
 
 	public function stream_write( $data ) {
 		if ( $this->is_full ) {
@@ -846,10 +902,6 @@ class WP_Test_Stream_Privacy_Export extends WP_Test_Stream {
 			}
 
 			if ( $limit < 0 ) {
-				if ( "</html>\n" !== $data ) {
-					break;
-				}
-
 				$limit = $this->position + strlen( $data ) + $limit;
 			}
 
