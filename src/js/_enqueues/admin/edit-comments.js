@@ -1080,7 +1080,7 @@ window.commentReply = {
 		$errorNotice.addClass( 'hidden' );
 		$( '#replysubmit .spinner' ).addClass( 'is-active' );
 
-		$('#replyrow input').not(':button').each(function() {
+		$( '#replyrow input' ).not( ':button, [type="radio"]:not(:checked), [type="checkbox"]:not(:checked)' ).each( function() {
 			var t = $(this);
 			post[ t.attr('name') ] = t.val();
 		});
