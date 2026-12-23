@@ -154,7 +154,7 @@ class WP_Customize_Partial {
 	 *                                           Callback is called with two arguments, the instance of WP_Customize_Partial
 	 *                                           and the array of container context data, or null if there is no container
 	 *                                           context. The callback can either echo the partial or return the partial as a
-	 *                                           string, or return false if error.
+	 *                                           string or data array, or return false if error.
 	 *     @type bool     $container_inclusive   Whether the container element is included in the partial, or if only
 	 *                                           the contents are rendered.
 	 *     @type bool     $fallback_refresh      Whether to refresh the entire preview in case a partial cannot be refreshed.
