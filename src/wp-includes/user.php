@@ -2622,7 +2622,7 @@ function wp_insert_user( $userdata ) {
 			$data['user_activation_key'] = '';
 		}
 		$updated = $wpdb->update( $wpdb->users, $data, array( 'ID' => $user_id ) );
-		if ( false !== $updated && ! empty( $data['user_pass'] ) && is_string( $data['user_pass'] ) && $data['user_pass'] !== $old_user_data->user_pass ) {
+		if ( is_int( $updated ) && $updated > 0 && ! empty( $data['user_pass'] ) && is_string( $data['user_pass'] ) && $data['user_pass'] !== $old_user_data->user_pass ) {
 			wp_update_password_last_changed( $user_id );
 		}
 	} else {

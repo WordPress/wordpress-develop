@@ -43,6 +43,8 @@ class Tests_User_WpUpdatePasswordLastChanged extends WP_UnitTestCase {
 	 * @covers ::wp_update_password_last_changed
 	 */
 	public function test_empty_password_or_invalid_user_does_not_record_timestamp() {
+		global $wpdb;
+
 		$user_id = self::factory()->user->create();
 		delete_user_meta( $user_id, 'password_last_changed' );
 
@@ -50,6 +52,22 @@ class Tests_User_WpUpdatePasswordLastChanged extends WP_UnitTestCase {
 		$this->assertFalse( wp_update_password_last_changed( 0 ) );
 
 		$this->assertSame( '', get_user_meta( $user_id, 'password_last_changed', true ) );
+
+		$non_existent_user_id = $user_id + 999999;
+		wp_set_password( 'non-existent-user-password', $non_existent_user_id );
+
+		$this->assertSame( '', get_user_meta( $non_existent_user_id, 'password_last_changed', true ) );
+		$orphan_meta_rows = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->usermeta} WHERE user_id = %d",
+				$non_existent_user_id
+			)
+		);
+		$this->assertSame(
+			0,
+			$orphan_meta_rows,
+			'Calling wp_set_password() for a non-existent user ID must not insert orphan usermeta rows.'
+		);
 	}
 
 	/**

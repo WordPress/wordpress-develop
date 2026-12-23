@@ -3167,7 +3167,7 @@ if ( ! function_exists( 'wp_set_password' ) ) :
 
 		clean_user_cache( $user_id );
 
-		if ( false !== $updated && '' !== $password ) {
+		if ( $old_user_data instanceof WP_User && is_int( $updated ) && $updated > 0 && '' !== $password ) {
 			wp_update_password_last_changed( $user_id );
 		}
 
