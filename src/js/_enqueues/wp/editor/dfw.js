@@ -15,7 +15,77 @@
 	var $window = $( window ),
 		$document = $( document ),
 		$adminBar = $( '#wpadminbar' ),
-		$footer = $( '#wpfooter' );
+		$footer = $( '#wpfooter' ),
+		_isActive = window.getUserSetting( 'editor_expand', 'on' ) === 'on',
+		_isOn = _isActive ? window.getUserSetting( 'post_dfw' ) === 'on' : false,
+		dfwToggle = null;
+
+	/**
+	 * Toggles distraction free writing mode once it has been set up on DOM ready.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return {void}
+	 */
+	function toggleDFW() {
+		if ( dfwToggle ) {
+			dfwToggle();
+		}
+	}
+
+	/**
+	 * Adds the distraction free writing button when setting up TinyMCE.
+	 *
+	 * This is bound when the script loads instead of on DOM ready, because TinyMCE
+	 * can set up the editor before the DOM ready callbacks run. The button would
+	 * then be missing.
+	 *
+	 * @since 4.1.0
+	 * @since 7.3.0 Bound when the script loads instead of on DOM ready.
+	 *
+	 * @param {event}  event  The TinyMCE editor setup event.
+	 * @param {Object} editor The editor to add the button to.
+	 *
+	 * @return {void}
+	 */
+	$document.on( 'tinymce-editor-setup.focus', function( event, editor ) {
+		editor.addButton( 'dfw', {
+			active: _isOn,
+			classes: 'wp-dfw btn widget',
+			disabled: ! _isActive,
+			onclick: toggleDFW,
+			onPostRender: function() {
+				var button = this;
+
+				editor.on( 'init', function() {
+					if ( button.disabled() ) {
+						button.hide();
+					}
+				} );
+
+				$document
+				.on( 'dfw-activate.focus', function() {
+					button.disabled( false );
+					button.show();
+				} )
+				.on( 'dfw-deactivate.focus', function() {
+					button.disabled( true );
+					button.hide();
+				} )
+				.on( 'dfw-on.focus', function() {
+					button.active( true );
+				} )
+				.on( 'dfw-off.focus', function() {
+					button.active( false );
+				} );
+			},
+			tooltip: 'Distraction-free writing mode',
+			shortcut: 'Alt+Shift+W'
+		} );
+
+		editor.addCommand( 'wpToggleDFW', toggleDFW );
+		editor.addShortcut( 'access+w', '', 'wpToggleDFW' );
+	} );
 
 	/**
 	 * Handles the resizing of the editor.
@@ -999,8 +1069,6 @@
 			$menuWrap = $( '#adminmenuwrap' ),
 			$editorWindow = $(),
 			$editorIframe = $(),
-			_isActive = window.getUserSetting( 'editor_expand', 'on' ) === 'on',
-			_isOn = _isActive ? window.getUserSetting( 'post_dfw' ) === 'on' : false,
 			traveledX = 0,
 			traveledY = 0,
 			buffer = 20,
@@ -1468,54 +1536,7 @@
 			$content.on( 'keydown.focus-shortcut', toggleViaKeyboard );
 		}
 
-		/**
-		 * Adds the distraction free writing button when setting up TinyMCE.
-		 *
-		 * @since 4.1.0
-		 *
-		 * @param {event}  event  The TinyMCE editor setup event.
-		 * @param {Object} editor The editor to add the button to.
-		 *
-		 * @return {void}
-		 */
-		$document.on( 'tinymce-editor-setup.focus', function( event, editor ) {
-			editor.addButton( 'dfw', {
-				active: _isOn,
-				classes: 'wp-dfw btn widget',
-				disabled: ! _isActive,
-				onclick: toggle,
-				onPostRender: function() {
-					var button = this;
-
-					editor.on( 'init', function() {
-						if ( button.disabled() ) {
-							button.hide();
-						}
-					} );
-
-					$document
-					.on( 'dfw-activate.focus', function() {
-						button.disabled( false );
-						button.show();
-					} )
-					.on( 'dfw-deactivate.focus', function() {
-						button.disabled( true );
-						button.hide();
-					} )
-					.on( 'dfw-on.focus', function() {
-						button.active( true );
-					} )
-					.on( 'dfw-off.focus', function() {
-						button.active( false );
-					} );
-				},
-				tooltip: 'Distraction-free writing mode',
-				shortcut: 'Alt+Shift+W'
-			} );
-
-			editor.addCommand( 'wpToggleDFW', toggle );
-			editor.addShortcut( 'access+w', '', 'wpToggleDFW' );
-		} );
+		dfwToggle = toggle;
 
 		/**
 		 * Binds and unbinds events on the editor.
