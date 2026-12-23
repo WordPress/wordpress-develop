@@ -17,6 +17,22 @@ if ( ! defined( 'WP_ADMIN' ) ) {
 /** Load WordPress Bootstrap */
 require_once dirname( __DIR__ ) . '/wp-load.php';
 
+if ( isset( $_REQUEST['action'] ) && 'upload-attachment' === $_REQUEST['action'] && ! wp_validate_auth_cookie() ) {
+	// Return an upload error before the admin bootstrap redirects to the login page.
+	header( 'Content-Type: text/plain; charset=' . get_option( 'blog_charset' ) );
+	send_nosniff_header();
+	nocache_headers();
+
+	echo wp_json_encode(
+		array(
+			'success' => false,
+			'data'    => array( 'message' => __( 'Please log in again.' ) ),
+		)
+	);
+
+	exit;
+}
+
 require_once ABSPATH . 'wp-admin/admin.php';
 
 header( 'Content-Type: text/plain; charset=' . get_option( 'blog_charset' ) );
