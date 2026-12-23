@@ -97,7 +97,7 @@ class Comment_WpNotifyPostauthor_Test extends WP_UnitTestCase {
 				'comment_author_email' => self::$commenter->user_email,
 			)
 		);
-		$this->assertIsInt( $comment_id );
+		$this->assertIsInt( $comment_id, 'The comment should have been created.' );
 		return $comment_id;
 	}
 
@@ -109,9 +109,9 @@ class Comment_WpNotifyPostauthor_Test extends WP_UnitTestCase {
 	 * @return string The email message.
 	 */
 	private function notify_post_author( string $content, string $type = 'comment' ): string {
-		$this->assertTrue( wp_notify_postauthor( $this->insert_comment( $content, $type ) ) );
-		$this->assertCount( 1, $this->sent );
-		$this->assertSame( array( self::$post_author->user_email ), $this->sent[0]['to'] );
+		$this->assertTrue( wp_notify_postauthor( $this->insert_comment( $content, $type ) ), 'The notification should have been sent.' );
+		$this->assertCount( 1, $this->sent, 'One email should have been sent.' );
+		$this->assertSame( array( self::$post_author->user_email ), $this->sent[0]['to'], 'The email should be sent to the post author.' );
 
 		return $this->sent[0]['message'];
 	}
@@ -123,8 +123,8 @@ class Comment_WpNotifyPostauthor_Test extends WP_UnitTestCase {
 	public function test_note_email_drops_the_markup_around_a_mention() {
 		$message = $this->notify_post_author( 'Hi <span class="wp-note-mention user-7">@Reviewer</span>, please check the intro.', 'note' );
 
-		$this->assertStringContainsString( "Note: \r\nHi @Reviewer, please check the intro.", $message );
-		$this->assertStringNotContainsString( '<span', $message );
+		$this->assertStringContainsString( "Note: \r\nHi @Reviewer, please check the intro.", $message, 'The mention should read as the name.' );
+		$this->assertStringNotContainsString( '<span', $message, 'The email should not contain the mention markup.' );
 	}
 
 	/**

@@ -1982,12 +1982,14 @@ if ( ! function_exists( 'wp_notify_postauthor' ) ) :
 		 * We want to reverse this for the plain text arena of emails.
 		 */
 		$blogname        = wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES );
-		$comment_content = wp_specialchars_decode( $comment->comment_content );
+		$comment_content = $comment->comment_content;
 
-		// An @mention in note content is a `<span class="wp-note-mention user-N">` chip; the email keeps the name and drops the markup.
+		// The email is plain text, so an @mention in a note is reduced to the name.
 		if ( 'note' === $comment->comment_type ) {
-			$comment_content = wp_specialchars_decode( wp_unwrap_note_mentions( $comment->comment_content ) );
+			$comment_content = wp_unwrap_note_mentions( $comment_content );
 		}
+
+		$comment_content = wp_specialchars_decode( $comment_content );
 
 		/*
 		 * Line breaks in the comment author fields would end the header or line they
