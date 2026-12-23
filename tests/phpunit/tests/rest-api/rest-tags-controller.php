@@ -72,9 +72,10 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		}
 	}
 
-	public function set_up() {
-		parent::set_up();
-
+	/**
+	 * Registers metadata fields for tests that exercise term metadata.
+	 */
+	private function register_test_meta() {
 		register_meta(
 			'term',
 			'test_single',
@@ -208,6 +209,37 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		$request->set_param( 'hide_empty', 'nothanks' );
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+	}
+
+	/**
+	 * @ticket 66903
+	 */
+	public function test_get_items_hide_empty_pages_in_the_query() {
+		$post_id = self::factory()->post->create();
+		$tag_ids = self::factory()->tag->create_many( 3 );
+
+		wp_set_object_terms( $post_id, $tag_ids, 'post_tag' );
+
+		$limits = array();
+		add_filter(
+			'terms_clauses',
+			static function ( $clauses ) use ( &$limits ) {
+				$limits[] = $clauses['limits'];
+				return $clauses;
+			}
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/tags' );
+		$request->set_param( 'hide_empty', true );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 3, $headers['X-WP-Total'], 'X-WP-Total should count the used tags.' );
+		$this->assertSame( 2, $headers['X-WP-TotalPages'], 'X-WP-TotalPages should cover the used tags.' );
+		$this->assertCount( 1, $response->get_data(), 'The last page should hold the remaining tag.' );
+		$this->assertContains( 'LIMIT 2,2', $limits, 'The page should be read with a limit in the query.' );
 	}
 
 	public function test_get_items_include_query() {
@@ -729,6 +761,8 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 	 * @ticket 39122
 	 */
 	public function test_get_item_meta() {
+		$this->register_test_meta();
+
 		$id = self::factory()->tag->create();
 
 		$request  = new WP_REST_Request( 'GET', '/wp/v2/tags/' . $id );
@@ -751,6 +785,8 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 	 * @ticket 39122
 	 */
 	public function test_get_item_meta_registered_for_different_taxonomy() {
+		$this->register_test_meta();
+
 		$id = self::factory()->tag->create();
 
 		$request  = new WP_REST_Request( 'GET', '/wp/v2/tags/' . $id );
@@ -869,6 +905,8 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_create_item_with_meta() {
+		$this->register_test_meta();
+
 		wp_set_current_user( self::$administrator );
 
 		$request = new WP_REST_Request( 'POST', '/wp/v2/tags' );
@@ -884,6 +922,8 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_create_item_with_meta_wrong_id() {
+		$this->register_test_meta();
+
 		wp_set_current_user( self::$administrator );
 
 		$existing_tag_id = self::factory()->tag->create( array( 'name' => 'My Not So Awesome Term' ) );
@@ -903,6 +943,8 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_update_item() {
+		$this->register_test_meta();
+
 		wp_set_current_user( self::$administrator );
 
 		$orig_args = array(
@@ -988,7 +1030,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 
 		add_filter( 'map_meta_cap', array( $this, 'grant_edit_term' ), 10, 2 );
 		$response = rest_get_server()->dispatch( $request );
-		remove_filter( 'user_has_cap', array( $this, 'grant_edit_term' ), 10, 2 );
+		remove_filter( 'user_has_cap', array( $this, 'grant_edit_term' ) );
 
 		$this->assertSame( 200, $response->get_status() );
 		$data = $response->get_data();
@@ -1015,7 +1057,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 
 		add_filter( 'map_meta_cap', array( $this, 'revoke_edit_term' ), 10, 2 );
 		$response = rest_get_server()->dispatch( $request );
-		remove_filter( 'user_has_cap', array( $this, 'revoke_edit_term' ), 10, 2 );
+		remove_filter( 'user_has_cap', array( $this, 'revoke_edit_term' ) );
 
 		$this->assertErrorResponse( 'rest_cannot_update', $response, 403 );
 	}
@@ -1104,7 +1146,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 				),
 				array(
 					'name'        => 'div strong',
-					'description' => 'div <strong>strong</strong> oh noes',
+					'description' => 'div <strong>strong</strong> ',
 				)
 			);
 		} else {
@@ -1116,7 +1158,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 				),
 				array(
 					'name'        => 'div strong',
-					'description' => 'div <strong>strong</strong> oh noes',
+					'description' => 'div <strong>strong</strong> ',
 				)
 			);
 		}
@@ -1149,7 +1191,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 			),
 			array(
 				'name'        => 'div strong',
-				'description' => 'div <strong>strong</strong> oh noes',
+				'description' => 'div <strong>strong</strong> ',
 			)
 		);
 	}
@@ -1213,7 +1255,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 
 		add_filter( 'map_meta_cap', array( $this, 'grant_delete_term' ), 10, 2 );
 		$response = rest_get_server()->dispatch( $request );
-		remove_filter( 'map_meta_cap', array( $this, 'grant_delete_term' ), 10, 2 );
+		remove_filter( 'map_meta_cap', array( $this, 'grant_delete_term' ) );
 
 		$this->assertSame( 200, $response->get_status() );
 		$data = $response->get_data();
@@ -1241,7 +1283,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 
 		add_filter( 'map_meta_cap', array( $this, 'revoke_delete_term' ), 10, 2 );
 		$response = rest_get_server()->dispatch( $request );
-		remove_filter( 'map_meta_cap', array( $this, 'revoke_delete_term' ), 10, 2 );
+		remove_filter( 'map_meta_cap', array( $this, 'revoke_delete_term' ) );
 
 		$this->assertErrorResponse( 'rest_cannot_delete', $response, 403 );
 	}

@@ -44,7 +44,7 @@ class Tests_Date_wpTimezone extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_should_convert_gmt_offset() {
+	public static function data_should_convert_gmt_offset() {
 		return array(
 			array( -12, '-12:00' ),
 			array( -11.5, '-11:30' ),
@@ -127,6 +127,8 @@ class Tests_Date_wpTimezone extends WP_UnitTestCase {
 	 */
 	public function test_should_return_deprecated_timezone_string() {
 		$tz_string = 'America/Buenos_Aires'; // This timezone was deprecated pre-PHP 5.6.
+		$this->skipWithoutTimezone( $tz_string );
+
 		update_option( 'timezone_string', $tz_string );
 
 		$this->assertSame( $tz_string, wp_timezone_string() );

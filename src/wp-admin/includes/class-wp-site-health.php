@@ -7,6 +7,26 @@
  * @since 5.2.0
  */
 
+/**
+ * @phpstan-type Test_Status_Counts array{
+ *     good: non-negative-int,
+ *     recommended: non-negative-int,
+ *     critical: non-negative-int,
+ * }
+ * @phpstan-type Stored_Test_Result array{
+ *     status: 'good'|'recommended'|'critical',
+ *     timestamp: non-negative-int,
+ * }
+ * @phpstan-type Stored_Test_Results array{
+ *     results: array<non-empty-string, Stored_Test_Result>,
+ *     timestamp: non-negative-int,
+ * }
+ * @phpstan-type Site_Status_Detail array{
+ *     results: array<non-empty-string, Stored_Test_Result>,
+ *     counts: Test_Status_Counts,
+ *     timestamp: non-negative-int,
+ * }
+ */
 #[AllowDynamicProperties]
 class WP_Site_Health {
 	private static $instance = null;
@@ -17,8 +37,8 @@ class WP_Site_Health {
 	public $is_mariadb                   = false;
 	private $mysql_server_version        = '';
 	private $mysql_required_version      = '5.5';
-	private $mysql_recommended_version   = '8.0';
-	private $mariadb_recommended_version = '10.6';
+	private $mysql_recommended_version   = '8.4';
+	private $mariadb_recommended_version = '10.11';
 
 	public $php_memory_limit;
 
@@ -28,6 +48,75 @@ class WP_Site_Health {
 	public $last_late_cron       = null;
 	private $timeout_missed_cron = null;
 	private $timeout_late_cron   = null;
+
+	private const VALID_STATUS_VALUES = array( 'good', 'recommended', 'critical' );
+
+	/*
+	 * Maximum number of detailed results kept in the autoloaded transient. Core
+	 * registers about 30 tests. This limits growth in the number of entries, but
+	 * does not impose a byte-size limit: the payload also depends on the length
+	 * of test identifiers.
+	 */
+	private const MAX_STORED_RESULTS = 500;
+
+	private const STATUS_COUNTS_SCHEMA = array(
+		'type'       => 'object',
+		'properties' => array(
+			'good'        => array(
+				'type'    => 'integer',
+				'minimum' => 0,
+			),
+			'recommended' => array(
+				'type'    => 'integer',
+				'minimum' => 0,
+			),
+			'critical'    => array(
+				'type'    => 'integer',
+				'minimum' => 0,
+			),
+		),
+	);
+
+	private const STORED_STATUS_SCHEMA = array(
+		'type'       => 'object',
+		'properties' => array(
+			'results'   => array(
+				'type'                 => 'object',
+				'additionalProperties' => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'status'    => array(
+							'type' => 'string',
+							'enum' => self::VALID_STATUS_VALUES,
+						),
+						'timestamp' => array(
+							'type'    => 'integer',
+							'minimum' => 1,
+						),
+					),
+					'required'             => array( 'status', 'timestamp' ),
+					'additionalProperties' => false,
+				),
+			),
+			'timestamp' => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+			),
+		),
+		'required'   => array( 'results', 'timestamp' ),
+	);
+
+	/**
+	 * Transient name for the cached Site Health counts and verified test results.
+	 *
+	 * The top-level counts describe the latest run, including unavailable tests,
+	 * and remain stored for consumers that read the transient directly. Core readers derive counts from
+	 * the compact, locale-independent results, which retain each test's latest verified
+	 * status. This transient remains autoloaded for the admin menu and Dashboard.
+	 *
+	 * @since 7.3.0
+	 */
+	const STATUS_RESULT_TRANSIENT = 'health-check-site-status-result';
 
 	/**
 	 * WP_Site_Health constructor.
@@ -74,12 +163,10 @@ class WP_Site_Health {
 	 *
 	 * @since 5.4.0
 	 *
-	 * @return WP_Site_Health|null
+	 * @return WP_Site_Health
 	 */
 	public static function get_instance() {
-		if ( null === self::$instance ) {
-			self::$instance = new WP_Site_Health();
-		}
+		self::$instance ??= new WP_Site_Health();
 
 		return self::$instance;
 	}
@@ -102,23 +189,12 @@ class WP_Site_Health {
 				'site_status_result' => wp_create_nonce( 'health-check-site-status-result' ),
 			),
 			'site_status' => array(
-				'direct' => array(),
-				'async'  => array(),
-				'issues' => array(
-					'good'        => 0,
-					'recommended' => 0,
-					'critical'    => 0,
-				),
+				'direct'  => array(),
+				'async'   => array(),
+				'issues'  => self::get_site_status_counts(),
+				'results' => new stdClass(),
 			),
 		);
-
-		$issue_counts = get_transient( 'health-check-site-status-result' );
-
-		if ( false !== $issue_counts ) {
-			$issue_counts = json_decode( $issue_counts );
-
-			$health_check_js_variables['site_status']['issues'] = $issue_counts;
-		}
 
 		if ( 'site-health' === $screen->id && ( ! isset( $_GET['tab'] ) || empty( $_GET['tab'] ) ) ) {
 			$tests = WP_Site_Health::get_tests();
@@ -150,9 +226,9 @@ class WP_Site_Health {
 				if ( is_string( $test['test'] ) ) {
 					$health_check_js_variables['site_status']['async'][] = array(
 						'test'      => $test['test'],
-						'has_rest'  => ( isset( $test['has_rest'] ) ? $test['has_rest'] : false ),
+						'has_rest'  => $test['has_rest'] ?? false,
 						'completed' => false,
-						'headers'   => isset( $test['headers'] ) ? $test['headers'] : array(),
+						'headers'   => $test['headers'] ?? array(),
 					);
 				}
 			}
@@ -167,7 +243,17 @@ class WP_Site_Health {
 	 * @since 5.4.0
 	 *
 	 * @param callable $callback
-	 * @return mixed|void
+	 * @return array{
+	 *     label: string,
+	 *     status: 'good'|'recommended'|'critical',
+	 *     badge: array{
+	 *         label: string,
+	 *         color: string,
+	 *     },
+	 *     description: string,
+	 *     actions: string,
+	 *     test: string,
+	 * }
 	 */
 	private function perform_test( $callback ) {
 		/**
@@ -517,7 +603,6 @@ class WP_Site_Health {
 
 		$has_default_theme   = false;
 		$has_unused_themes   = false;
-		$show_unused_themes  = true;
 		$using_default_theme = false;
 
 		// Populate a list of all themes available in the install.
@@ -611,7 +696,7 @@ class WP_Site_Health {
 			}
 		}
 
-		if ( $has_unused_themes && $show_unused_themes && ! is_multisite() ) {
+		if ( $has_unused_themes && ! is_multisite() ) {
 
 			// This is a child theme, so we want to be a bit more explicit in our messages.
 			if ( $active_theme->parent() ) {
@@ -728,8 +813,8 @@ class WP_Site_Health {
 
 		$result = array(
 			'label'       => sprintf(
-				/* translators: %s: The recommended PHP version. */
-				__( 'Your site is running a recommended version of PHP (%s)' ),
+				/* translators: %s: The server PHP version. */
+				__( 'Your site is running PHP %s' ),
 				PHP_VERSION
 			),
 			'status'      => 'good',
@@ -739,11 +824,7 @@ class WP_Site_Health {
 			),
 			'description' => sprintf(
 				'<p>%s</p>',
-				sprintf(
-					/* translators: %s: The minimum recommended PHP version. */
-					__( 'PHP is one of the programming languages used to build WordPress. Newer versions of PHP receive regular security updates and may increase your site&#8217;s performance. The minimum recommended version of PHP is %s.' ),
-					$response ? $response['recommended_version'] : ''
-				)
+				__( 'PHP is one of the programming languages used to build WordPress. Newer versions of PHP receive regular security updates and may increase your site&#8217;s performance.' )
 			),
 			'actions'     => sprintf(
 				'<p><a href="%s" target="_blank">%s<span class="screen-reader-text"> %s</span><span aria-hidden="true" class="dashicons dashicons-external"></span></a></p>',
@@ -755,8 +836,36 @@ class WP_Site_Health {
 			'test'        => 'php_version',
 		);
 
+		if ( ! $response ) {
+			$result['label'] = sprintf(
+				/* translators: %s: The server PHP version. */
+				__( 'Unable to determine the status of the current PHP version (%s)' ),
+				PHP_VERSION
+			);
+			$result['status']      = 'recommended';
+			$result['description'] = '<p><em>' . sprintf(
+				/* translators: %s is the URL to the Serve Happy docs page. */
+				__( 'Unable to access the WordPress.org API for <a href="%s">Serve Happy</a>.' ),
+				'https://codex.wordpress.org/WordPress.org_API#Serve_Happy'
+			) . '</em></p>' . $result['description'];
+			return $result;
+		}
+
+		$result['description'] .= '<p>' . sprintf(
+			/* translators: %s: The minimum recommended PHP version. */
+			__( 'The minimum recommended version of PHP is %s.' ),
+			$response['recommended_version']
+		) . '</p>';
+
 		// PHP is up to date.
-		if ( ! $response || version_compare( PHP_VERSION, $response['recommended_version'], '>=' ) ) {
+		if ( version_compare( PHP_VERSION, $response['recommended_version'], '>=' ) ) {
+			$result['label'] = sprintf(
+				/* translators: %s: The server PHP version. */
+				__( 'Your site is running a recommended version of PHP (%s)' ),
+				PHP_VERSION
+			);
+			$result['status'] = 'good';
+
 			return $result;
 		}
 
@@ -941,6 +1050,7 @@ class WP_Site_Health {
 				'function' => 'mysqli_connect',
 				'required' => false,
 			),
+			// Sodium was introduced in PHP 7.2, but the extension may not be enabled.
 			'libsodium' => array(
 				'constant'            => 'SODIUM_LIBRARY_VERSION',
 				'required'            => false,
@@ -1028,10 +1138,10 @@ class WP_Site_Health {
 		$failures = array();
 
 		foreach ( $modules as $library => $module ) {
-			$extension_name = ( isset( $module['extension'] ) ? $module['extension'] : null );
-			$function_name  = ( isset( $module['function'] ) ? $module['function'] : null );
-			$constant_name  = ( isset( $module['constant'] ) ? $module['constant'] : null );
-			$class_name     = ( isset( $module['class'] ) ? $module['class'] : null );
+			$extension_name = $module['extension'] ?? null;
+			$function_name  = $module['function'] ?? null;
+			$constant_name  = $module['constant'] ?? null;
+			$class_name     = $module['class'] ?? null;
 
 			// If this module is a fallback for another function, check if that other function passed.
 			if ( isset( $module['fallback_for'] ) ) {
@@ -1076,7 +1186,7 @@ class WP_Site_Health {
 					$result['status'] = 'recommended';
 				}
 
-				$failures[ $library ] = "<span class='dashicons $class'><span class='screen-reader-text'>$screen_reader</span></span> $message";
+				$failures[ $library ] = "<span class='dashicons $class' aria-hidden='true'></span><span class='screen-reader-text'>$screen_reader</span> $message";
 			}
 		}
 
@@ -1322,7 +1432,7 @@ class WP_Site_Health {
 			$result['description'] .= sprintf(
 				'<p>%s</p>',
 				sprintf(
-					'<span class="error"><span class="screen-reader-text">%s</span></span> %s',
+					'<span class="dashicons error" aria-hidden="true"></span><span class="screen-reader-text">%s</span> %s',
 					/* translators: Hidden accessibility text. */
 					__( 'Error' ),
 					sprintf(
@@ -1858,6 +1968,43 @@ class WP_Site_Health {
 	}
 
 	/**
+	 * Tests if registration is open to everyone and the default role is privileged.
+	 *
+	 * @since 7.0.0
+	 *
+	 * @return array The test results.
+	 */
+	public function get_test_insecure_registration() {
+		$users_can_register = get_option( 'users_can_register' );
+		$default_role       = get_option( 'default_role' );
+
+		$result = array(
+			'label'       => __( 'New users are not given a privileged role' ),
+			'status'      => 'good',
+			'badge'       => array(
+				'label' => __( 'Security' ),
+				'color' => 'blue',
+			),
+			'description' => '<p>' . __( 'The combination of open registration setting and the default user role may lead to security issues.' ) . '</p>',
+			'actions'     => '',
+			'test'        => 'insecure_registration',
+		);
+
+		if ( $users_can_register && in_array( $default_role, array( 'editor', 'administrator' ), true ) ) {
+			$result['label']       = __( 'Open registration with a privileged default role' );
+			$result['description'] = '<p>' . __( 'Registration is open to anyone, and the default role is set to a privileged role.' ) . '</p>';
+			$result['status']      = 'critical';
+			$result['actions']     = sprintf(
+				'<p><a href="%s">%s</a></p>',
+				esc_url( admin_url( 'options-general.php' ) ),
+				__( 'Change these settings' )
+			);
+		}
+
+		return $result;
+	}
+
+	/**
 	 * Tests if plugin and theme temporary backup directories are writable or can be created.
 	 *
 	 * @since 6.3.0
@@ -2141,9 +2288,6 @@ class WP_Site_Health {
 			'Cache-Control' => 'no-cache',
 			'X-WP-Nonce'    => wp_create_nonce( 'wp_rest' ),
 		);
-		/** This filter is documented in wp-includes/class-wp-http-streams.php */
-		$sslverify = apply_filters( 'https_local_ssl_verify', false );
-
 		// Include Basic auth in loopback requests.
 		if ( isset( $_SERVER['PHP_AUTH_USER'] ) && isset( $_SERVER['PHP_AUTH_PW'] ) ) {
 			$headers['Authorization'] = 'Basic ' . base64_encode( wp_unslash( $_SERVER['PHP_AUTH_USER'] ) . ':' . wp_unslash( $_SERVER['PHP_AUTH_PW'] ) );
@@ -2158,6 +2302,9 @@ class WP_Site_Health {
 			),
 			$url
 		);
+
+		/** This filter is documented in wp-includes/class-wp-http-streams.php */
+		$sslverify = apply_filters( 'https_local_ssl_verify', false, $url );
 
 		$r = wp_remote_get( $url, compact( 'cookies', 'headers', 'timeout', 'sslverify' ) );
 
@@ -2250,16 +2397,6 @@ class WP_Site_Health {
 			'actions'     => '',
 			'test'        => 'file_uploads',
 		);
-
-		if ( ! function_exists( 'ini_get' ) ) {
-			$result['status']       = 'critical';
-			$result['description'] .= sprintf(
-				/* translators: %s: ini_get() */
-				__( 'The %s function has been disabled, some media settings are unavailable because of this.' ),
-				'<code>ini_get()</code>'
-			);
-			return $result;
-		}
 
 		if ( empty( ini_get( 'file_uploads' ) ) ) {
 			$result['status']       = 'critical';
@@ -2440,19 +2577,19 @@ class WP_Site_Health {
 		$page_cache_test_summary = array();
 
 		if ( empty( $page_cache_detail['response_time'] ) ) {
-			$page_cache_test_summary[] = '<span class="dashicons dashicons-dismiss"></span> ' . __( 'Server response time could not be determined. Verify that loopback requests are working.' );
+			$page_cache_test_summary[] = '<span class="dashicons dashicons-dismiss" aria-hidden="true"></span> ' . __( 'Server response time could not be determined. Verify that loopback requests are working.' );
 		} else {
 
 			$threshold = $this->get_good_response_time_threshold();
 			if ( $page_cache_detail['response_time'] < $threshold ) {
-				$page_cache_test_summary[] = '<span class="dashicons dashicons-yes-alt"></span> ' . sprintf(
+				$page_cache_test_summary[] = '<span class="dashicons dashicons-yes-alt" aria-hidden="true"></span> ' . sprintf(
 					/* translators: 1: The response time in milliseconds, 2: The recommended threshold in milliseconds. */
 					__( 'Median server response time was %1$s milliseconds. This is less than the recommended %2$s milliseconds threshold.' ),
 					number_format_i18n( $page_cache_detail['response_time'] ),
 					number_format_i18n( $threshold )
 				);
 			} else {
-				$page_cache_test_summary[] = '<span class="dashicons dashicons-warning"></span> ' . sprintf(
+				$page_cache_test_summary[] = '<span class="dashicons dashicons-warning" aria-hidden="true"></span> ' . sprintf(
 					/* translators: 1: The response time in milliseconds, 2: The recommended threshold in milliseconds. */
 					__( 'Median server response time was %1$s milliseconds. It should be less than the recommended %2$s milliseconds threshold.' ),
 					number_format_i18n( $page_cache_detail['response_time'] ),
@@ -2461,9 +2598,9 @@ class WP_Site_Health {
 			}
 
 			if ( empty( $page_cache_detail['headers'] ) ) {
-				$page_cache_test_summary[] = '<span class="dashicons dashicons-warning"></span> ' . __( 'No client caching response headers were detected.' );
+				$page_cache_test_summary[] = '<span class="dashicons dashicons-warning" aria-hidden="true"></span> ' . __( 'No client caching response headers were detected.' );
 			} else {
-				$headers_summary  = '<span class="dashicons dashicons-yes-alt"></span>';
+				$headers_summary  = '<span class="dashicons dashicons-yes-alt" aria-hidden="true"></span>';
 				$headers_summary .= ' ' . sprintf(
 					/* translators: %d: Number of caching headers. */
 					_n(
@@ -2479,10 +2616,10 @@ class WP_Site_Health {
 		}
 
 		if ( $page_cache_detail['advanced_cache_present'] ) {
-			$page_cache_test_summary[] = '<span class="dashicons dashicons-yes-alt"></span> ' . __( 'A page cache plugin was detected.' );
+			$page_cache_test_summary[] = '<span class="dashicons dashicons-yes-alt" aria-hidden="true"></span> ' . __( 'A page cache plugin was detected.' );
 		} elseif ( ! ( is_array( $page_cache_detail ) && ! empty( $page_cache_detail['headers'] ) ) ) {
 			// Note: This message is not shown if client caching response headers were present since an external caching layer may be employed.
-			$page_cache_test_summary[] = '<span class="dashicons dashicons-warning"></span> ' . __( 'A page cache plugin was not detected.' );
+			$page_cache_test_summary[] = '<span class="dashicons dashicons-warning" aria-hidden="true"></span> ' . __( 'A page cache plugin was not detected.' );
 		}
 
 		$result['description'] .= '<ul><li>' . implode( '</li><li>', $page_cache_test_summary ) . '</li></ul>';
@@ -2507,7 +2644,7 @@ class WP_Site_Health {
 		$action_url = apply_filters(
 			'site_status_persistent_object_cache_url',
 			/* translators: Localized Support reference. */
-			__( 'https://developer.wordpress.org/advanced-administration/performance/optimization/#persistent-object-cache' )
+			__( 'https://developer.wordpress.org/advanced-administration/performance/optimization/#object-caching' )
 		);
 
 		$result = array(
@@ -2688,6 +2825,95 @@ class WP_Site_Health {
 	}
 
 	/**
+	 * Tests whether search engine indexing is enabled.
+	 *
+	 * Surfaces as “good” if `blog_public === 1`, or “recommended” if `blog_public === 0`.
+	 *
+	 * @since 6.9.0
+	 *
+	 * @return array The test results.
+	 */
+	public function get_test_search_engine_visibility() {
+		$result = array(
+			'label'       => __( 'Search engine indexing is enabled.' ),
+			'status'      => 'good',
+			'badge'       => array(
+				'label' => __( 'Privacy' ),
+				'color' => 'blue',
+			),
+			'description' => sprintf(
+				'<p>%s</p>',
+				__( 'Search engines can crawl and index your site. No action needed.' )
+			),
+			'actions'     => sprintf(
+				'<p><a href="%1$s">%2$s</a></p>',
+				esc_url( admin_url( 'options-reading.php#blog_public' ) ),
+				__( 'Review your visibility settings' )
+			),
+			'test'        => 'search_engine_visibility',
+		);
+
+		// If indexing is discouraged, flip to “recommended”:
+		if ( ! get_option( 'blog_public' ) ) {
+			$result['status']         = 'recommended';
+			$result['label']          = __( 'Search engines are discouraged from indexing this site.' );
+			$result['badge']['color'] = 'blue';
+			$result['description']    = sprintf(
+				'<p>%s</p>',
+				__( 'Your site is hidden from search engines. Consider enabling indexing if this is a public site.' )
+			);
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Tests if opcode cache is enabled and available.
+	 *
+	 * @since 7.0.0
+	 *
+	 * @return array<string, string|array<string, string>> The test result.
+	 */
+	public function get_test_opcode_cache(): array {
+		$opcode_cache_enabled = false;
+		if ( function_exists( 'opcache_get_status' ) ) {
+			$status = @opcache_get_status( false ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Warning emitted in failure case.
+			if ( $status && true === $status['opcache_enabled'] ) {
+				$opcode_cache_enabled = true;
+			}
+		}
+
+		$result = array(
+			'label'       => __( 'Opcode cache is enabled' ),
+			'status'      => 'good',
+			'badge'       => array(
+				'label' => __( 'Performance' ),
+				'color' => 'blue',
+			),
+			'description' => sprintf(
+				'<p>%s</p>',
+				__( 'Opcode cache improves PHP performance by storing precompiled script bytecode in memory, reducing the need for PHP to load and parse scripts on each request.' )
+			),
+			'actions'     => sprintf(
+				'<p><a href="%s" target="_blank">%s<span class="screen-reader-text"> %s</span><span aria-hidden="true" class="dashicons dashicons-external"></span></a></p>',
+				esc_url( 'https://www.php.net/manual/en/book.opcache.php' ),
+				__( 'Learn more about OPcache.' ),
+				/* translators: Hidden accessibility text. */
+				__( '(opens in a new tab)' )
+			),
+			'test'        => 'opcode_cache',
+		);
+
+		if ( ! $opcode_cache_enabled ) {
+			$result['status']       = 'recommended';
+			$result['label']        = __( 'Opcode cache is not enabled' );
+			$result['description'] .= '<p>' . __( 'Enabling this cache can significantly improve the performance of your site.' ) . '</p>';
+		}
+
+		return $result;
+	}
+
+	/**
 	 * Returns a set of tests that belong to the site status page.
 	 *
 	 * Each site status test is defined here, they may be `direct` tests, that run on page load, or `async` tests
@@ -2698,6 +2924,22 @@ class WP_Site_Health {
 	 * @since 5.6.0 Added support for `has_rest` and `permissions`.
 	 *
 	 * @return array The list of tests to run.
+	 *
+	 * @phpstan-return array{
+	 *     direct: array<string, array{
+	 *         label: string,
+	 *         test: callable|string,
+	 *         skip_cron?: bool,
+	 *     }>,
+	 *     async: array<string, array{
+	 *         label: string,
+	 *         test: string,
+	 *         has_rest?: bool,
+	 *         skip_cron?: bool,
+	 *         async_direct_test?: callable,
+	 *         headers?: array<string, string>,
+	 *     }>,
+	 * }
 	 */
 	public static function get_tests() {
 		$tests = array(
@@ -2774,6 +3016,18 @@ class WP_Site_Health {
 				'autoloaded_options'           => array(
 					'label' => __( 'Autoloaded options' ),
 					'test'  => 'autoloaded_options',
+				),
+				'insecure_registration'        => array(
+					'label' => __( 'Open Registration with privileged default role' ),
+					'test'  => 'insecure_registration',
+				),
+				'search_engine_visibility'     => array(
+					'label' => __( 'Search Engine Visibility' ),
+					'test'  => 'search_engine_visibility',
+				),
+				'opcode_cache'                 => array(
+					'label' => __( 'Opcode cache' ),
+					'test'  => 'opcode_cache',
 				),
 			),
 			'async'  => array(
@@ -2952,7 +3206,7 @@ class WP_Site_Health {
 						'sig'      => $sig,
 						'args'     => $data['args'],
 						'schedule' => $data['schedule'],
-						'interval' => isset( $data['interval'] ) ? $data['interval'] : null,
+						'interval' => $data['interval'] ?? null,
 					);
 
 				}
@@ -3117,8 +3371,6 @@ class WP_Site_Health {
 		$headers = array(
 			'Cache-Control' => 'no-cache',
 		);
-		/** This filter is documented in wp-includes/class-wp-http-streams.php */
-		$sslverify = apply_filters( 'https_local_ssl_verify', false );
 
 		// Include Basic auth in loopback requests.
 		if ( isset( $_SERVER['PHP_AUTH_USER'] ) && isset( $_SERVER['PHP_AUTH_PW'] ) ) {
@@ -3126,6 +3378,9 @@ class WP_Site_Health {
 		}
 
 		$url = site_url( 'wp-cron.php' );
+
+		/** This filter is documented in wp-includes/class-wp-http-streams.php */
+		$sslverify = apply_filters( 'https_local_ssl_verify', false, $url );
 
 		/*
 		 * A post request is used for the wp-cron.php loopback test to cause the file
@@ -3187,6 +3442,8 @@ class WP_Site_Health {
 	 * Runs the scheduled event to check and update the latest site health status for the website.
 	 *
 	 * @since 5.4.0
+	 * @since 7.3.0 Compact verified test results are saved with the counts in the same
+	 *              transient via WP_Site_Health::update_site_status_detail().
 	 */
 	public function wp_cron_scheduled_check() {
 		// Bootstrap wp-admin, as WP_Cron doesn't do this for us.
@@ -3194,13 +3451,8 @@ class WP_Site_Health {
 
 		$tests = WP_Site_Health::get_tests();
 
-		$results = array();
-
-		$site_status = array(
-			'good'        => 0,
-			'recommended' => 0,
-			'critical'    => 0,
-		);
+		$results           = array();
+		$unavailable_tests = array();
 
 		// Don't run https test on development environments.
 		if ( $this->is_development_environment() ) {
@@ -3229,7 +3481,7 @@ class WP_Site_Health {
 			}
 		}
 
-		foreach ( $tests['async'] as $test ) {
+		foreach ( $tests['async'] as $test_name => $test ) {
 			if ( ! empty( $test['skip_cron'] ) ) {
 				continue;
 			}
@@ -3241,57 +3493,405 @@ class WP_Site_Health {
 				continue;
 			}
 
-			if ( is_string( $test['test'] ) ) {
-				// Check if this test has a REST API endpoint.
-				if ( isset( $test['has_rest'] ) && $test['has_rest'] ) {
-					$result_fetch = wp_remote_get(
-						$test['test'],
-						array(
-							'body' => array(
-								'_wpnonce' => wp_create_nonce( 'wp_rest' ),
-							),
-						)
-					);
-				} else {
-					$result_fetch = wp_remote_post(
-						admin_url( 'admin-ajax.php' ),
-						array(
-							'body' => array(
-								'action'   => $test['test'],
-								'_wpnonce' => wp_create_nonce( 'health-check-site-status' ),
-							),
-						)
-					);
-				}
+			// Check if this test has a REST API endpoint.
+			if ( isset( $test['has_rest'] ) && $test['has_rest'] ) {
+				$result_fetch = wp_remote_get(
+					$test['test'],
+					array(
+						'body' => array(
+							'_wpnonce' => wp_create_nonce( 'wp_rest' ),
+						),
+					)
+				);
+			} else {
+				$result_fetch = wp_remote_post(
+					admin_url( 'admin-ajax.php' ),
+					array(
+						'body' => array(
+							'action'   => $test['test'],
+							'_wpnonce' => wp_create_nonce( 'health-check-site-status' ),
+						),
+					)
+				);
+			}
 
-				if ( ! is_wp_error( $result_fetch ) && 200 === wp_remote_retrieve_response_code( $result_fetch ) ) {
-					$result = json_decode( wp_remote_retrieve_body( $result_fetch ), true );
-				} else {
-					$result = false;
-				}
+			if ( ! is_wp_error( $result_fetch ) && 200 === wp_remote_retrieve_response_code( $result_fetch ) ) {
+				$result = json_decode( wp_remote_retrieve_body( $result_fetch ), true );
+			} else {
+				$result = false;
+			}
 
-				if ( is_array( $result ) ) {
-					$results[] = $result;
-				} else {
-					$results[] = array(
-						'status' => 'recommended',
-						'label'  => __( 'A test is unavailable' ),
-					);
+			if ( is_array( $result ) ) {
+				$results[] = $result;
+			} else {
+				// Include the test identifier so the unavailable result is counted consistently.
+				$unavailable_tests[ $test_name ] = true;
+				$results[]                       = array(
+					'test'   => $test_name,
+					'status' => 'recommended',
+					'label'  => __( 'A test is unavailable' ),
+				);
+			}
+		}
+
+		$counts           = self::normalize_status_counts( array() );
+		$results_to_store = array();
+		foreach ( $results as $result ) {
+			// Filters may return unexpected values, so require the fields used by counts and details.
+			if ( ! is_array( $result ) ) {
+				continue;
+			}
+
+			$test   = $result['test'] ?? null;
+			$status = $result['status'] ?? null;
+			if (
+				! is_string( $test )
+				|| '' === sanitize_text_field( $test )
+				|| ! in_array( $status, self::VALID_STATUS_VALUES, true )
+			) {
+				continue;
+			}
+
+			++$counts[ $status ];
+			if ( ! isset( $unavailable_tests[ $test ] ) ) {
+				$results_to_store[ $test ] = array( 'status' => $status );
+			}
+		}
+
+		/*
+		 * An unavailable test affects this run's counts but must not replace a
+		 * previously verified result, so only verified results are merged into details.
+		 */
+		self::update_site_status_detail( $results_to_store, $counts );
+	}
+
+	/**
+	 * Calculates Site Health status counts from unexpired cached results.
+	 *
+	 * Stored aggregate counts are only used for caches without valid detailed results,
+	 * including legacy counts-only values. An empty or fully expired set of valid
+	 * detailed results returns zero counts instead of falling back to stored counts.
+	 * The fallback preserves compatibility; it does not imply that stored counts
+	 * are newer or more accurate than the detailed results.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array Aggregate counts. Each value is `0` when no result has been cached.
+	 * @phpstan-return Test_Status_Counts
+	 */
+	public static function get_site_status_counts(): array {
+		$counts = self::read_site_status_cache();
+		$detail = self::normalize_site_status_detail( $counts );
+		if ( $detail['timestamp'] > 0 ) {
+			return self::count_site_status_results( $detail['results'] );
+		}
+
+		if ( is_wp_error( rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA ) ) ) {
+			$counts = array();
+		}
+
+		return self::normalize_status_counts( $counts );
+	}
+
+	/**
+	 * Caches the aggregate Site Health status counts.
+	 *
+	 * Preserves unexpired verified results and their collection timestamps.
+	 * These stored counts are retained for backward compatibility; readers derive
+	 * counts from valid detailed results when available.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed[] $counts Aggregate counts.
+	 * @return true|WP_Error True when the counts were saved, or WP_Error on failure.
+	 */
+	public static function set_site_status_counts( array $counts ) {
+		$validity = rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA );
+		if ( is_wp_error( $validity ) ) {
+			return $validity;
+		}
+
+		return self::save_site_status_cache(
+			array_merge( self::normalize_status_counts( $counts ), self::normalize_site_status_detail( self::read_site_status_cache() ) )
+		);
+	}
+
+	/**
+	 * Returns the cached detailed Site Health test results.
+	 *
+	 * The `counts` are derived from the cached `results`, so the two are always
+	 * internally consistent. WP_Site_Health::get_site_status_counts() uses the same
+	 * calculation when valid detailed results are available, falling back to stored
+	 * counts only for caches without valid details, including legacy counts-only values.
+	 * Results older than a month are excluded even when no writer has refreshed
+	 * the autoloaded transient.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array The cached results as a map keyed by test name, aggregate counts derived
+	 *               from those same results, and the time of the most recent update. `results`
+	 *               is empty and all counts are `0` when no unexpired results remain. The
+	 *               timestamp records the last detail update, or `0` if none is available.
+	 * @phpstan-return Site_Status_Detail
+	 */
+	public static function get_site_status_detail(): array {
+		$cached = self::normalize_site_status_detail( self::read_site_status_cache() );
+
+		return array(
+			'results'   => $cached['results'],
+			'counts'    => self::count_site_status_results( $cached['results'] ),
+			'timestamp' => $cached['timestamp'],
+		);
+	}
+
+	/**
+	 * Updates the detailed Site Health results cache.
+	 *
+	 * Results are normalized and sanitized, then stored keyed by test name with a
+	 * per-result timestamp. Entries that have not been refreshed within a month are
+	 * dropped, for example when the plugin that registered a test has been deactivated.
+	 * At most 500 results are kept. When there are more, critical results are kept
+	 * first, then recommended, then good, and the newest results within each status.
+	 * Optional latest-run counts are validated and saved in the same write for
+	 * consumers that read the transient directly. When omitted, the stored counts
+	 * are preserved. Core readers calculate counts from the retained, unexpired
+	 * results instead, so expiry and the storage limit also affect those counts.
+	 *
+	 * After a complete run of the Site Health screen, cached results of tests that are no
+	 * longer registered are dropped. The scheduled check does not drop them, because
+	 * plugins may register their tests only in the admin.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed[]> $results         Map of raw Site Health test result arrays,
+	 *                                                keyed by test name.
+	 * @param mixed[]|null           $counts          Optional latest-run counts to save with the results.
+	 * @param bool                   $is_complete_run Optional. Whether the results come from a complete run
+	 *                                                of the Site Health screen. Default false.
+	 * @return true|WP_Error True on success, WP_Error on failure.
+	 */
+	public static function update_site_status_detail( array $results, ?array $counts = null, bool $is_complete_run = false ) {
+		if ( null !== $counts ) {
+			$validity = rest_validate_value_from_schema( $counts, self::STATUS_COUNTS_SCHEMA );
+			if ( is_wp_error( $validity ) ) {
+				return $validity;
+			}
+		}
+
+		$now = time();
+
+		$stored = self::read_site_status_cache();
+		$cached = self::normalize_site_status_detail( $stored );
+		if ( null === $counts ) {
+			$counts = is_wp_error( rest_validate_value_from_schema( $stored, self::STATUS_COUNTS_SCHEMA ) ) ? array() : $stored;
+		}
+
+		if ( $is_complete_run ) {
+			$cached['results'] = array_intersect_key( $cached['results'], self::get_registered_test_identifiers() );
+		}
+
+		foreach ( $results as $test => $result ) {
+			$test = sanitize_text_field( $test );
+			if ( '' === $test ) {
+				return new WP_Error( 'invalid_test', __( 'The Site Health test identifier is invalid.' ) );
+			}
+
+			if ( is_array( $result ) ) {
+				$result['timestamp'] = $now;
+			}
+
+			$validity = rest_validate_value_from_schema( $result, self::STORED_STATUS_SCHEMA['properties']['results']['additionalProperties'] );
+			if ( is_wp_error( $validity ) ) {
+				return $validity;
+			}
+			/** @var Stored_Test_Result $result */
+
+			$cached['results'][ $test ] = $result;
+		}
+
+		/*
+		 * Keep the autoloaded transient small. When over the limit, drop the least useful
+		 * results first: good before recommended before critical, and older before newer.
+		 * The original order breaks ties, so the outcome does not depend on the sort algorithm.
+		 */
+		if ( count( $cached['results'] ) > self::MAX_STORED_RESULTS ) {
+			$unsorted = $cached['results'];
+			$priority = array_flip( array( 'critical', 'recommended', 'good' ) );
+			$position = array_flip( array_keys( $unsorted ) );
+			uksort(
+				$cached['results'],
+				static function ( $a, $b ) use ( $unsorted, $priority, $position ) {
+					$status_order = $priority[ $unsorted[ $a ]['status'] ] <=> $priority[ $unsorted[ $b ]['status'] ];
+					if ( 0 !== $status_order ) {
+						return $status_order;
+					}
+
+					$newest_first = $unsorted[ $b ]['timestamp'] <=> $unsorted[ $a ]['timestamp'];
+					if ( 0 !== $newest_first ) {
+						return $newest_first;
+					}
+
+					return $position[ $a ] <=> $position[ $b ];
+				}
+			);
+			$cached['results'] = array_slice( $cached['results'], 0, self::MAX_STORED_RESULTS, true );
+		}
+
+		return self::save_site_status_cache(
+			array_merge(
+				self::normalize_status_counts( $counts ),
+				array(
+					'results'   => $cached['results'],
+					'timestamp' => $now,
+				)
+			)
+		);
+	}
+
+	/**
+	 * Returns the identifiers that the results of the registered tests can be stored under.
+	 *
+	 * A result is stored under the `test` value it reports. That is usually the key the
+	 * test is registered with, or for a direct test its `test` name, such as
+	 * `is_in_debug_mode` for `debug_enabled`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, true> Map keyed by test identifier.
+	 */
+	private static function get_registered_test_identifiers(): array {
+		$identifiers = array();
+
+		foreach ( self::get_tests() as $tests ) {
+			foreach ( $tests as $name => $test ) {
+				$identifiers[ sanitize_text_field( (string) $name ) ] = true;
+
+				if ( isset( $test['test'] ) && is_string( $test['test'] ) ) {
+					$identifiers[ sanitize_text_field( $test['test'] ) ] = true;
 				}
 			}
 		}
+
+		return $identifiers;
+	}
+
+	/**
+	 * Saves the counts and compact results together in the autoloaded transient.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $status Combined counts and detailed results.
+	 * @return true|WP_Error True on success, WP_Error on failure.
+	 */
+	private static function save_site_status_cache( array $status ) {
+		$stored_value = wp_json_encode( $status );
+
+		// An unchanged option also returns false, so only read back after a failed write.
+		if ( ! set_transient( self::STATUS_RESULT_TRANSIENT, $stored_value ) &&
+			get_transient( self::STATUS_RESULT_TRANSIENT ) !== $stored_value
+		) {
+			return new WP_Error( 'set_transient_error', __( 'The Site Health status could not be saved.' ) );
+		}
+		return true;
+	}
+
+	/**
+	 * Reads and decodes the shared Site Health cache.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return mixed[] The decoded cache, or an empty array when unavailable.
+	 */
+	private static function read_site_status_cache(): array {
+		$cached = get_transient( self::STATUS_RESULT_TRANSIENT );
+		if ( is_string( $cached ) ) {
+			$cached = json_decode( $cached, true );
+		}
+
+		return is_array( $cached ) ? $cached : array();
+	}
+
+	/**
+	 * Validates detailed results and excludes expired entries from a cache snapshot.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed[] $cached The decoded cache.
+	 * @return array The unexpired results and the last detail-update timestamp.
+	 * @phpstan-return Stored_Test_Results
+	 */
+	private static function normalize_site_status_detail( array $cached ): array {
+		// The schema validation accepts an empty string as an empty object, so check the type too.
+		if (
+			is_wp_error( rest_validate_value_from_schema( $cached, self::STORED_STATUS_SCHEMA ) )
+			|| ! is_array( $cached['results'] )
+		) {
+			$cached = array(
+				'results'   => array(),
+				'timestamp' => 0,
+			);
+		}
+
+		/** @var Stored_Test_Results $cached */
+		$expires_before = time() - MONTH_IN_SECONDS;
+		foreach ( $cached['results'] as $test => $result ) {
+			if ( $result['timestamp'] < $expires_before ) {
+				unset( $cached['results'][ $test ] );
+			}
+		}
+
+		return array(
+			'results'   => $cached['results'],
+			'timestamp' => $cached['timestamp'],
+		);
+	}
+
+	/**
+	 * Normalizes a set of aggregate status counts to integers.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed[] $counts Raw counts that may be missing keys or hold non-integer values.
+	 * @return array The good, recommended, and critical counts.
+	 * @phpstan-return Test_Status_Counts
+	 */
+	private static function normalize_status_counts( array $counts ): array {
+		return array(
+			'good'        => max( 0, (int) ( $counts['good'] ?? 0 ) ),
+			'recommended' => max( 0, (int) ( $counts['recommended'] ?? 0 ) ),
+			'critical'    => max( 0, (int) ( $counts['critical'] ?? 0 ) ),
+		);
+	}
+
+	/**
+	 * Counts a set of Site Health results by status.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<array-key, array{ status: string, ... }> $results Result arrays, each with a status.
+	 * @return array Aggregate counts, one bucket per status. A status other than `recommended` or `critical` counts as `good`.
+	 * @phpstan-return Test_Status_Counts
+	 */
+	private static function count_site_status_results( array $results ): array {
+		$counts = array(
+			'good'        => 0,
+			'recommended' => 0,
+			'critical'    => 0,
+		);
 
 		foreach ( $results as $result ) {
-			if ( 'critical' === $result['status'] ) {
-				++$site_status['critical'];
-			} elseif ( 'recommended' === $result['status'] ) {
-				++$site_status['recommended'];
+			$status = $result['status'];
+
+			if ( 'critical' === $status ) {
+				++$counts['critical'];
+			} elseif ( 'recommended' === $status ) {
+				++$counts['recommended'];
 			} else {
-				++$site_status['good'];
+				++$counts['good'];
 			}
 		}
 
-		set_transient( 'health-check-site-status-result', wp_json_encode( $site_status ) );
+		return $counts;
 	}
 
 	/**
@@ -3306,22 +3906,21 @@ class WP_Site_Health {
 	}
 
 	/**
-	 * Returns a list of headers and its verification callback to verify if page cache is enabled or not.
-	 *
-	 * Note: key is header name and value could be callable function to verify header value.
-	 * Empty value mean existence of header detect page cache is enabled.
+	 * Returns a mapping from response headers to an optional callback to verify if page cache is enabled or not.
 	 *
 	 * @since 6.1.0
 	 *
-	 * @return array List of client caching headers and their (optional) verification callbacks.
+	 * @return array<string, ?callable> Mapping of page caching headers and their (optional) verification callbacks.
+	 *                                  A null value means a simple existence check is used for the header.
 	 */
-	public function get_page_cache_headers() {
+	public function get_page_cache_headers(): array {
 
 		$cache_hit_callback = static function ( $header_value ) {
-			return str_contains( strtolower( $header_value ), 'hit' );
+			return 1 === preg_match( '/(^| |,)HIT(,| |$)/i', $header_value );
 		};
 
 		$cache_headers = array(
+			// Standard HTTP caching headers.
 			'cache-control'          => static function ( $header_value ) {
 				return (bool) preg_match( '/max-age=[1-9]/', $header_value );
 			},
@@ -3331,26 +3930,107 @@ class WP_Site_Health {
 			'age'                    => static function ( $header_value ) {
 				return is_numeric( $header_value ) && $header_value > 0;
 			},
-			'last-modified'          => '',
-			'etag'                   => '',
+			'last-modified'          => null,
+			'etag'                   => null,
+			'via'                    => null,
+
+			/**
+			 * Custom caching headers.
+			 *
+			 * These do not seem to be actually used by any caching layers. There were first introduced in a Site Health
+			 * test in the AMP plugin. They were copied into the Performance Lab plugin's Site Health test before they
+			 * were merged into core.
+			 *
+			 * @link https://github.com/ampproject/amp-wp/pull/6849
+			 * @link https://github.com/WordPress/performance/pull/263
+			 * @link https://core.trac.wordpress.org/changeset/54043
+			 */
 			'x-cache-enabled'        => static function ( $header_value ) {
-				return 'true' === strtolower( $header_value );
+				return ( 'true' === strtolower( $header_value ) );
 			},
 			'x-cache-disabled'       => static function ( $header_value ) {
 				return ( 'on' !== strtolower( $header_value ) );
 			},
-			'x-srcache-store-status' => $cache_hit_callback,
+
+			/**
+			 * CloudFlare.
+			 *
+			 * @link https://developers.cloudflare.com/cache/concepts/cache-responses/
+			 */
+			'cf-cache-status'        => $cache_hit_callback,
+
+			/**
+			 * Fastly.
+			 *
+			 * @link https://www.fastly.com/documentation/reference/http/http-headers/X-Cache/
+			 */
+			'x-cache'                => $cache_hit_callback,
+
+			/**
+			 * LightSpeed.
+			 *
+			 * @link https://docs.litespeedtech.com/lscache/devguide/controls/#x-litespeed-cache
+			 */
+			'x-litespeed-cache'      => $cache_hit_callback,
+
+			/**
+			 * OpenResty srcache-nginx-module.
+			 *
+			 * The `x-srcache-store-status` header indicates if the response was stored in the cache.
+			 * Valid values include `STORE` and `BYPASS`.
+			 *
+			 * The `x-srcache-fetch-status` header indicates if the response was fetched from the cache.
+			 * Valid values include `HIT`, `MISS`, and `BYPASS`.
+			 *
+			 * @link https://github.com/openresty/srcache-nginx-module
+			 */
+			'x-srcache-store-status' => static function ( $header_value ) {
+				return 'store' === strtolower( $header_value );
+			},
 			'x-srcache-fetch-status' => $cache_hit_callback,
+
+			/**
+			 * Nginx.
+			 *
+			 * @link https://blog.nginx.org/blog/nginx-caching-guide
+			 * @link https://www.inmotionhosting.com/support/website/nginx-cache-management/
+			 */
+			'x-cache-status'         => $cache_hit_callback,
+			'x-proxy-cache'          => $cache_hit_callback,
+
+			/**
+			 * Varnish Cache.
+			 *
+			 * A header with a single number indicates it was not cached. If there are two numbers (or more), then this
+			 * indicates the response was cached.
+			 *
+			 * @link https://vinyl-cache.org/docs/2.1/faq/http.html
+			 * @link https://www.fastly.com/documentation/reference/http/http-headers/X-Varnish/
+			 * @link https://www.linuxjournal.com/content/speed-your-web-site-varnish
+			 */
+			'x-varnish'              => static function ( $header_value ) {
+				return 1 === preg_match( '/^\d+ \d+/', $header_value );
+			},
 		);
 
 		/**
 		 * Filters the list of cache headers supported by core.
 		 *
+		 * This list indicates how each of the specified headers will be checked to indicate if a page cache is enabled
+		 * or not. WordPress checks for each of the headers in the returned array. If the callback is provided, it will
+		 * be passed the value for the corresponding header and return a boolean value indicating if the header suggests
+		 * that a cache is active. If the value is `null` for the header, then WordPress will assume that a cache is
+		 * active if the header is present, regardless of its value.
+		 *
 		 * @since 6.1.0
 		 *
-		 * @param array $cache_headers Array of supported cache headers.
+		 * @param array<string, ?callable> $cache_headers Mapping from cache-related HTTP headers to whether they
+		 *                                                indicate if a page cache is enabled for the site. `null`
+		 *                                                indicates caching in the presence of the header; a callback is
+		 *                                                provided the header’s value and should return `true` if it
+		 *                                                implies that a cache is active.
 		 */
-		return apply_filters( 'site_status_page_cache_supported_cache_headers', $cache_headers );
+		return (array) apply_filters( 'site_status_page_cache_supported_cache_headers', $cache_headers );
 	}
 
 	/**
@@ -3369,7 +4049,7 @@ class WP_Site_Health {
 	private function check_for_page_caching() {
 
 		/** This filter is documented in wp-includes/class-wp-http-streams.php */
-		$sslverify = apply_filters( 'https_local_ssl_verify', false );
+		$sslverify = apply_filters( 'https_local_ssl_verify', false, home_url( '/' ) );
 
 		$headers = array();
 
@@ -3494,9 +4174,9 @@ class WP_Site_Health {
 		 *
 		 * The default is based on https://web.dev/time-to-first-byte/.
 		 *
-		 * @param int $threshold Threshold in milliseconds. Default 600.
-		 *
 		 * @since 6.1.0
+		 *
+		 * @param int $threshold Threshold in milliseconds. Default 600.
 		 */
 		return (int) apply_filters( 'site_status_good_response_time_threshold', 600 );
 	}
@@ -3582,13 +4262,7 @@ class WP_Site_Health {
 			'users_count'    => $wpdb->users,
 		);
 
-		foreach ( $threshold_map as $threshold => $table ) {
-			if ( $thresholds[ $threshold ] <= $results[ $table ]->rows ) {
-				return true;
-			}
-		}
-
-		return false;
+		return array_any( $threshold_map, fn( $table, $threshold ) => $thresholds[ $threshold ] <= $results[ $table ]->rows );
 	}
 
 	/**
