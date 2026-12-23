@@ -760,27 +760,25 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		$request->set_param( 'hide_empty', $hide_empty );
 		$request->set_param( 'per_page', 1 );
 
-		$set_number = static function ( $args ) use ( $number ) {
-			$args['number'] = $number;
-			return $args;
-		};
-		add_filter( 'rest_post_tag_query', $set_number );
-		try {
-			$response = rest_get_server()->dispatch( $request );
-		} finally {
-			remove_filter( 'rest_post_tag_query', $set_number );
-		}
+		add_filter(
+			'rest_post_tag_query',
+			static function ( $args ) use ( $number ) {
+				$args['number'] = $number;
+				return $args;
+			}
+		);
+		$response = rest_get_server()->dispatch( $request );
 
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( array_slice( $tag_ids, 0, $expected_count ), wp_list_pluck( $response->get_data(), 'id' ) );
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( array_slice( $tag_ids, 0, $expected_count ), wp_list_pluck( $response->get_data(), 'id' ), 'The response should contain the expected tags.' );
 		$headers = $response->get_headers();
-		$this->assertSame( $expected_total, $headers['X-WP-Total'] );
-		$this->assertSame( $expected_pages, $headers['X-WP-TotalPages'] );
+		$this->assertSame( $expected_total, $headers['X-WP-Total'], 'The total should count every matching tag.' );
+		$this->assertSame( $expected_pages, $headers['X-WP-TotalPages'], 'The number of pages should match the filtered limit.' );
 		if ( $expected_pages > 1 ) {
-			$this->assertStringEndsWith( 'page=2>; rel="next"', $headers['Link'] );
-			$this->assertStringNotContainsString( 'rel="prev"', $headers['Link'] );
+			$this->assertStringEndsWith( 'page=2>; rel="next"', $headers['Link'], 'The first page should link to the next one.' );
+			$this->assertStringNotContainsString( 'rel="prev"', $headers['Link'], 'The first page should not link to a previous one.' );
 		} else {
-			$this->assertArrayNotHasKey( 'Link', $headers );
+			$this->assertArrayNotHasKey( 'Link', $headers, 'A single page should have no pagination links.' );
 		}
 	}
 
