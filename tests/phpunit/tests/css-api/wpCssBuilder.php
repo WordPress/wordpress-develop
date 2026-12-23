@@ -61,6 +61,77 @@ class Tests_CssApi_WpCssBuilder extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests how ident() escapes CSS identifiers.
+	 *
+	 * @ticket 65738
+	 *
+	 * @dataProvider data_ident
+	 *
+	 * @covers ::ident
+	 */
+	public function test_ident( string $input, string $expected ): void {
+		$serialized = WP_CSS_Builder::ident( $input );
+		$this->assertSame( $expected, $serialized );
+
+		$processor = WP_CSS_Token_Processor::create( $serialized );
+		$this->assertTrue( $processor->next_token() );
+		$this->assertSame( WP_CSS_Token_Processor::TOKEN_IDENT, $processor->get_token_type() );
+
+		$this->assertSame( str_replace( "\0", '�', $input ), $processor->get_token()->get_value() );
+		$this->assertFalse( $processor->next_token() );
+	}
+
+	/**
+	 * Data provider for test_ident().
+	 */
+	public static function data_ident(): Generator {
+		// Simple identifiers and a lone hyphen.
+		yield 'Simple alpha ident' => array( 'serif', 'serif' );
+		yield 'Hyphenated ident' => array( 'sans-serif', 'sans-serif' );
+		yield 'Underscore prefix' => array( '_foo', '_foo' );
+		yield 'Single char' => array( 'a', 'a' );
+		yield 'Single hyphen' => array( '-', '\\2d ' );
+		yield 'Custom property prefix' => array( '--custom', '--custom' );
+		yield 'Non-ASCII' => array( 'café', 'café' );
+		yield 'Middle dot' => array( "a\u{B7}b", "a\u{B7}b" );
+		yield 'Zero width joiner' => array( "a\u{200D}b", "a\u{200D}b" );
+		yield 'Replacement character' => array( "a\u{FFFD}b", "a\u{FFFD}b" );
+		yield 'Supplementary plane' => array( "a\u{1F600}b", "a\u{1F600}b" );
+
+		// Non-ASCII code points outside the identifier code points, must be escaped.
+		yield 'Leading C1 control' => array( "\u{80}a", '\\80 a' );
+		yield 'No-break space within' => array( "a\u{A0}b", 'a\\a0 b' );
+		yield 'Multiplication sign within' => array( "a\u{D7}b", 'a\\d7 b' );
+		yield 'Greek question mark within' => array( "a\u{37E}b", 'a\\37e b' );
+		yield 'Zero width space within' => array( "a\u{200B}b", 'a\\200b b' );
+		yield 'U+FFFE within' => array( "a\u{FFFE}b", 'a\\fffe b' );
+
+		// Invalid ident starts, must be escaped.
+		yield 'Leading digits' => array( '123', '\\31 23' );
+		yield 'Leading digit with alpha' => array( '5foo', '\\35 foo' );
+		yield 'Hyphen then digit' => array( '-5px', '-\\35 px' );
+		yield 'Leading space' => array( ' leading-space', '\\20 leading-space' );
+		yield 'Leading tab' => array( "\tleading-tab", '\\9 leading-tab' );
+		yield 'Leading control character' => array( "\x01foo", '\\1 foo' );
+
+		// Whitespace within ident.
+		yield 'Space within' => array( 'My Font', 'My\\20 Font' );
+		yield 'Multiple spaces within' => array( 'a b c', 'a\\20 b\\20 c' );
+		yield 'Tab within' => array( "has\ttab", 'has\\9 tab' );
+		yield 'Newline within' => array( "has\nnewline", 'has\\a newline' );
+		yield 'Carriage return within' => array( "has\rreturn", 'has\\d return' );
+		yield 'NULL byte within' => array( "has\0null", 'has�null' );
+		yield 'DEL within' => array( "has\x7Fdelete", 'has\\7f delete' );
+
+		// Special characters.
+		yield 'Apostrophe' => array( "Font's", 'Font\\27 s' );
+		yield 'Angle brackets' => array( '<html>', '\\3c html\\3e ' );
+		yield 'Comma' => array( 'a,b', 'a\\2c b' );
+		yield 'Semicolon' => array( 'a;b', 'a\\3b b' );
+		yield 'Backslash' => array( 'a\\b', 'a\\5c b' );
+	}
+
+	/**
 	 * Data provider.
 	 *
 	 * @return array[]

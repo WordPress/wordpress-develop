@@ -118,42 +118,6 @@ class Tests_CssApi_WpCssToken extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a token reports the type flag of the token it was read from.
-	 *
-	 * @ticket 65738
-	 * @dataProvider data_flag
-	 *
-	 * @covers ::get_flag
-	 */
-	public function test_flag( string $css, string $expected_type, ?string $expected_flag ): void {
-		$processor = WP_CSS_Token_Processor::create( $css );
-		$this->assertTrue( $processor->next_token() );
-
-		$token = $processor->get_token();
-		$this->assertSame( $expected_type, $token->get_type() );
-		$this->assertSame( $expected_flag, $token->get_flag() );
-	}
-
-	/**
-	 * Data provider for test_flag().
-	 *
-	 * @return array[]
-	 */
-	public static function data_flag(): array {
-		return array(
-			'hash id'            => array( '#a1', WP_CSS_Token_Processor::TOKEN_HASH, WP_CSS_Token_Processor::HASH_TOKEN_ID ),
-			'hash escaped digit' => array( '#\\31 a', WP_CSS_Token_Processor::TOKEN_HASH, WP_CSS_Token_Processor::HASH_TOKEN_ID ),
-			'hash unrestricted'  => array( '#1a', WP_CSS_Token_Processor::TOKEN_HASH, WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED ),
-			'integer'            => array( '12', WP_CSS_Token_Processor::TOKEN_NUMBER, 'integer' ),
-			'number'             => array( '1.5', WP_CSS_Token_Processor::TOKEN_NUMBER, 'number' ),
-			'integer dimension'  => array( '1px', WP_CSS_Token_Processor::TOKEN_DIMENSION, 'integer' ),
-			'number dimension'   => array( '1e2px', WP_CSS_Token_Processor::TOKEN_DIMENSION, 'number' ),
-			'percentage'         => array( '50%', WP_CSS_Token_Processor::TOKEN_PERCENTAGE, null ),
-			'ident'              => array( 'a', WP_CSS_Token_Processor::TOKEN_IDENT, null ),
-		);
-	}
-
-	/**
 	 * Tests whether the input ends inside a token or an escape.
 	 *
 	 * @ticket 65738

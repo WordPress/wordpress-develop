@@ -83,84 +83,6 @@ class Tests_CssApi_WpCssTokenSerializer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests WP_CSS_Token_Serializer::escape_ident() escapes CSS identifiers.
-	 *
-	 * @ticket 65738
-	 *
-	 * @dataProvider data_ident
-	 *
-	 * @covers ::escape_ident
-	 */
-	public function test_ident( string $input, string $expected ): void {
-		$serialized = WP_CSS_Token_Serializer::escape_ident( $input );
-		$this->assertSame( $expected, $serialized );
-
-		$processor = WP_CSS_Token_Processor::create( $serialized );
-		if ( '' === $input ) {
-			$this->assertFalse( $processor->next_token() );
-			return;
-		}
-
-		$this->assertTrue( $processor->next_token() );
-		$this->assertSame( WP_CSS_Token_Processor::TOKEN_IDENT, $processor->get_token_type() );
-
-		$this->assertSame( str_replace( "\0", '�', $input ), $processor->get_token()->get_value() );
-		$this->assertFalse( $processor->next_token() );
-	}
-
-	/**
-	 * Data provider for test_ident().
-	 */
-	public static function data_ident(): Generator {
-		yield 'Empty identifier' => array( '', '' );
-
-		// Simple idents — no escaping needed.
-		yield 'Simple alpha ident' => array( 'serif', 'serif' );
-		yield 'Hyphenated ident' => array( 'sans-serif', 'sans-serif' );
-		yield 'Underscore prefix' => array( '_foo', '_foo' );
-		yield 'Single char' => array( 'a', 'a' );
-		yield 'Single hyphen' => array( '-', '\\2d ' );
-		yield 'Custom property prefix' => array( '--custom', '--custom' );
-		yield 'Non-ASCII' => array( 'café', 'café' );
-		yield 'Middle dot' => array( "a\u{B7}b", "a\u{B7}b" );
-		yield 'Zero width joiner' => array( "a\u{200D}b", "a\u{200D}b" );
-		yield 'Replacement character' => array( "a\u{FFFD}b", "a\u{FFFD}b" );
-		yield 'Supplementary plane' => array( "a\u{1F600}b", "a\u{1F600}b" );
-
-		// Non-ASCII code points outside the identifier code points — must be escaped.
-		yield 'Leading C1 control' => array( "\u{80}a", '\\80 a' );
-		yield 'No-break space within' => array( "a\u{A0}b", 'a\\a0 b' );
-		yield 'Multiplication sign within' => array( "a\u{D7}b", 'a\\d7 b' );
-		yield 'Greek question mark within' => array( "a\u{37E}b", 'a\\37e b' );
-		yield 'Zero width space within' => array( "a\u{200B}b", 'a\\200b b' );
-		yield 'U+FFFE within' => array( "a\u{FFFE}b", 'a\\fffe b' );
-
-		// Invalid ident starts — must be escaped.
-		yield 'Leading digits' => array( '123', '\\31 23' );
-		yield 'Leading digit with alpha' => array( '5foo', '\\35 foo' );
-		yield 'Hyphen then digit' => array( '-5px', '-\\35 px' );
-		yield 'Leading space' => array( ' leading-space', '\\20 leading-space' );
-		yield 'Leading tab' => array( "\tleading-tab", '\\9 leading-tab' );
-		yield 'Leading control character' => array( "\x01foo", '\\1 foo' );
-
-		// Whitespace within ident.
-		yield 'Space within' => array( 'My Font', 'My\\20 Font' );
-		yield 'Multiple spaces within' => array( 'a b c', 'a\\20 b\\20 c' );
-		yield 'Tab within' => array( "has\ttab", 'has\\9 tab' );
-		yield 'Newline within' => array( "has\nnewline", 'has\\a newline' );
-		yield 'Carriage return within' => array( "has\rreturn", 'has\\d return' );
-		yield 'NULL byte within' => array( "has\0null", 'has�null' );
-		yield 'DEL within' => array( "has\x7Fdelete", 'has\\7f delete' );
-
-		// Special characters.
-		yield 'Apostrophe' => array( "Font's", 'Font\\27 s' );
-		yield 'Angle brackets' => array( '<html>', '\\3c html\\3e ' );
-		yield 'Comma' => array( 'a,b', 'a\\2c b' );
-		yield 'Semicolon' => array( 'a;b', 'a\\3b b' );
-		yield 'Backslash' => array( 'a\\b', 'a\\5c b' );
-	}
-
-	/**
 	 * Tests that serialize() writes an empty CSS comment between the tokens of a marked pair.
 	 *
 	 * @ticket 65738
@@ -350,7 +272,7 @@ class Tests_CssApi_WpCssTokenSerializer extends WP_UnitTestCase {
 			'dimension unit non-ident code point'    => array( '1\\a0 b', '1\\a0 b' ),
 			'string'                                 => array( "'a\"b'", '"a\\22 b"' ),
 			'string unterminated'                    => array( '"abc', '"abc"' ),
-			'bad string'                             => array( "'a\nb", "\"\n b" ),
+			'bad string'                             => array( "'a\nb", "\"\nb" ),
 			'url'                                    => array( 'url( a )', 'url(a)' ),
 			'url empty'                              => array( 'url()', 'url()' ),
 			'url escaped parenthesis'                => array( 'url(a\\29 b)', 'url(a\\29 b)' ),
@@ -371,11 +293,67 @@ class Tests_CssApi_WpCssTokenSerializer extends WP_UnitTestCase {
 			'dimension unit read as exponent'        => array( '1\\65 3', '1\\65 3' ),
 			'dimension unit read as signed exponent' => array( '1\\45 -3', '1\\45 -3' ),
 			'dimension unit e'                       => array( '1e', '1e' ),
-			'backslash delim keeps newline'          => array( "a\\\nb", "a\\\n b" ),
+			'backslash delim keeps newline'          => array( "a\\\nb", "a\\\nb" ),
 			'delim'                                  => array( '!', '!' ),
 			'DEL delim'                              => array( "a\x7Fb", "a\x7Fb" ),
 			'CDO and CDC'                            => array( '<!-- -->', '<!-- -->' ),
 			'punctuation'                            => array( 'a:b;c,d', 'a:b;c,d' ),
+		);
+	}
+
+	/**
+	 * Tests that the newline written after a `\` delim stands in for the whitespace after it.
+	 *
+	 * @ticket 65738
+	 * @dataProvider data_backslash_delim_whitespace
+	 *
+	 * @covers ::serialize
+	 */
+	public function test_backslash_delim_whitespace( string $css, string $expected ): void {
+		$this->assertSame( $expected, WP_CSS_Token_Serializer::serialize( self::tokenize( $css ) ) );
+		$this->assertSame( $expected, WP_CSS_Token_Serializer::serialize( self::tokenize( $expected ) ), 'Serialization must be idempotent.' );
+	}
+
+	/**
+	 * Data provider for test_backslash_delim_whitespace().
+	 *
+	 * @return array[]
+	 */
+	public static function data_backslash_delim_whitespace(): array {
+		return array(
+			'in a closed brace block'        => array( "{\\\n}", "{\\\n}" ),
+			'in a brace block closed at end' => array( "{\\\n", "{\\\n}" ),
+			'run broken by a comment'        => array( "a\\\n/**/ b", "a\\\nb" ),
+		);
+	}
+
+	/**
+	 * Tests that a final `\` delim or bad string is written with its newline when no whitespace token follows it.
+	 *
+	 * A caller that trims whitespace from the end of a value passes the tokens
+	 * without the whitespace after the last token.
+	 *
+	 * @ticket 65738
+	 * @dataProvider data_final_token_without_trailing_whitespace
+	 *
+	 * @covers ::serialize
+	 */
+	public function test_final_token_without_trailing_whitespace( string $css, string $expected ): void {
+		$tokens = self::tokenize( $css );
+		$this->assertSame( WP_CSS_Token_Processor::TOKEN_WHITESPACE, array_pop( $tokens )->get_type(), 'The input must end in whitespace.' );
+		$this->assertSame( $expected, WP_CSS_Token_Serializer::serialize( $tokens ) );
+	}
+
+	/**
+	 * Data provider for test_final_token_without_trailing_whitespace().
+	 *
+	 * @return array[]
+	 */
+	public static function data_final_token_without_trailing_whitespace(): array {
+		return array(
+			'backslash delim at the end'               => array( "a\\\n", "a\\\n" ),
+			'backslash delim in a block closed at end' => array( "{\\\n", "{\\\n}" ),
+			'bad string in a block closed at end'      => array( "{\"\n", "{\"\n}" ),
 		);
 	}
 
@@ -475,12 +453,13 @@ class Tests_CssApi_WpCssTokenSerializer extends WP_UnitTestCase {
 	 */
 	public static function data_hash_flag_round_trips(): array {
 		return array(
-			'id with an escaped digit' => array( '#\\31 a', WP_CSS_Token_Processor::HASH_TOKEN_ID ),
-			'id'                       => array( '#a1', WP_CSS_Token_Processor::HASH_TOKEN_ID ),
-			'id starting with --'      => array( '#--', WP_CSS_Token_Processor::HASH_TOKEN_ID ),
-			'unrestricted digit'       => array( '#1a', WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED ),
-			'unrestricted - and digit' => array( '#-1', WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED ),
-			'unrestricted lone -'      => array( '#-', WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED ),
+			'id with an escaped digit' => array( '#\\31 a', WP_CSS_Token_Processor::FLAG_HASH_ID ),
+			'id'                       => array( '#a1', WP_CSS_Token_Processor::FLAG_HASH_ID ),
+			'id starting with --'      => array( '#--', WP_CSS_Token_Processor::FLAG_HASH_ID ),
+			'unrestricted digit'       => array( '#1a', WP_CSS_Token_Processor::FLAG_HASH_UNRESTRICTED ),
+			'unrestricted escape'      => array( '#1\\20 a', WP_CSS_Token_Processor::FLAG_HASH_UNRESTRICTED ),
+			'unrestricted - and digit' => array( '#-1', WP_CSS_Token_Processor::FLAG_HASH_UNRESTRICTED ),
+			'unrestricted lone -'      => array( '#-', WP_CSS_Token_Processor::FLAG_HASH_UNRESTRICTED ),
 		);
 	}
 

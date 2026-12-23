@@ -57,7 +57,7 @@ function build_style_attribute_declarations( string $style ): ?array {
 				: substr( $serialized, $token->get_start(), $token->get_length() );
 		}
 
-		$name           = WP_CSS_Token_Serializer::escape_ident( $processor->get_property_name() );
+		$name           = WP_CSS_Builder::ident( $processor->get_property_name() );
 		$declarations[] = "{$name}:{$value}" . ( $processor->is_important() ? ' !important' : '' ) . ';';
 	}
 

@@ -366,7 +366,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_HASH,
 						'raw'       => '#id',
-						'type_flag' => WP_CSS_Token_Processor::HASH_TOKEN_ID,
+						'type_flag' => 'id',
 					),
 				),
 			),
@@ -376,7 +376,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_HASH,
 						'raw'       => '#1id',
-						'type_flag' => WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED,
+						'type_flag' => 'unrestricted',
 					),
 				),
 			),
@@ -386,7 +386,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_HASH,
 						'raw'       => '#-id',
-						'type_flag' => WP_CSS_Token_Processor::HASH_TOKEN_ID,
+						'type_flag' => 'id',
 					),
 				),
 			),
@@ -396,7 +396,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_HASH,
 						'raw'       => '#-1id',
-						'type_flag' => WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED,
+						'type_flag' => 'unrestricted',
 					),
 				),
 			),
@@ -406,7 +406,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_HASH,
 						'raw'       => '#\\@special',
-						'type_flag' => WP_CSS_Token_Processor::HASH_TOKEN_ID,
+						'type_flag' => 'id',
 					),
 				),
 			),
@@ -426,7 +426,7 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_HASH,
 						'raw'       => '#id',
-						'type_flag' => WP_CSS_Token_Processor::HASH_TOKEN_ID,
+						'type_flag' => 'id',
 					),
 					array(
 						'type'      => WP_CSS_Token_Processor::TOKEN_WHITESPACE,
