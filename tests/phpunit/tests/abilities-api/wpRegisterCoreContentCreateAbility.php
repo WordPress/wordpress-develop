@@ -204,8 +204,12 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->assertSameSets( array( 'publish', 'future', 'draft', 'pending', 'private' ), $properties['status']['enum'], 'The status should list the statuses that are not internal.' );
 		$this->assertSame( 'string', $properties['slug']['type'], 'The slug should be a string.' );
 		$this->assertArrayNotHasKey( 'minLength', $properties['slug'], 'The slug should take an empty string, since the update ability shares the data schema and takes the empty slug of a draft back.' );
-		$this->assertSame( 'integer', $properties['author']['type'], 'The author should be an integer.' );
-		$this->assertSame( 1, $properties['author']['minimum'], 'The author should be at least 1.' );
+		$this->assertSame( 'object', $properties['author']['type'], 'The author should be an object.' );
+		$this->assertFalse( $properties['author']['additionalProperties'], 'The author should reject unknown keys.' );
+		$this->assertSame( array( 'id' ), $properties['author']['required'], 'The author should require its ID.' );
+		$this->assertSame( array( 'id' ), array_keys( $properties['author']['properties'] ), 'The author should take only its ID.' );
+		$this->assertSame( 'integer', $properties['author']['properties']['id']['type'], 'The author ID should be an integer.' );
+		$this->assertSame( 1, $properties['author']['properties']['id']['minimum'], 'The author ID should be at least 1.' );
 		$this->assertSame( 'integer', $properties['parent']['type'], 'The parent should be an integer.' );
 		$this->assertSame( 0, $properties['parent']['minimum'], 'The parent should be at least 0.' );
 
@@ -287,10 +291,19 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			'date that cannot be parsed'     => array( 'date', array( 'site' => 'not a date' ) ),
 			'GMT date that cannot be parsed' => array( 'date', array( 'gmt' => 'not a date' ) ),
 			'date that is not a date-time'   => array( 'date', array( 'site' => '2010-60-01T02:00:00Z' ) ),
-			'author that is text'            => array( 'author', 'abc' ),
-			'author with digits and letters' => array( 'author', '1abc' ),
-			'author 0'                       => array( 'author', 0 ),
-			'author that is a fraction'      => array( 'author', 1.5 ),
+			'author that is a user ID'       => array( 'author', 1 ),
+			'author without an ID'           => array( 'author', array() ),
+			'author with another key'        => array(
+				'author',
+				array(
+					'id'   => 1,
+					'slug' => 'admin',
+				),
+			),
+			'author ID that is text'         => array( 'author', array( 'id' => 'abc' ) ),
+			'author ID with letters'         => array( 'author', array( 'id' => '1abc' ) ),
+			'author ID 0'                    => array( 'author', array( 'id' => 0 ) ),
+			'author ID that is a fraction'   => array( 'author', array( 'id' => 1.5 ) ),
 			'parent that is negative'        => array( 'parent', -1 ),
 			'parent that is text'            => array( 'parent', 'abc' ),
 		) as $label => list( $attribute, $value ) ) {
@@ -653,7 +666,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$result = $this->create_post(
 			array(
 				'title'  => 'Named author',
-				'author' => self::$user_ids[ $author ],
+				'author' => array( 'id' => self::$user_ids[ $author ] ),
 			)
 		);
 
@@ -791,7 +804,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 		// The fixtures do not exist yet when the provider runs.
 		if ( 'author' === $attribute ) {
-			$value = self::$user_ids[ $value ];
+			$value = array( 'id' => self::$user_ids[ $value ] );
 		} elseif ( 'parent' === $attribute && is_string( $value ) ) {
 			$value = self::$post_ids[ $value ];
 		}
@@ -1131,13 +1144,13 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 				null,
 				array(
 					'title'  => 'Second site',
-					'author' => self::$user_ids['author'],
+					'author' => array( 'id' => self::$user_ids['author'] ),
 				)
 			)
 		);
 
 		restore_current_blog();
 
-		$this->assert_invalid_attribute( $result, 'author', 'An author who is a member of the first site only', 'The author must be an existing user of this site.' );
+		$this->assert_invalid_attribute( $result, 'author.id', 'An author who is a member of the first site only', 'The author must be an existing user of this site.' );
 	}
 }
