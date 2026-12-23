@@ -2022,9 +2022,7 @@ class WP_Query {
 			}
 		}
 		$post_type = $query_vars['post_type'];
-		if ( isset( $query_vars['posts_per_page'] ) && ( is_numeric( $query_vars['posts_per_page'] ) || is_bool( $query_vars['posts_per_page'] ) ) ) {
-			$query_vars['posts_per_page'] = $query_vars['posts_per_page'];
-		} else {
+		if ( ! isset( $query_vars['posts_per_page'] ) || ( ! is_numeric( $query_vars['posts_per_page'] ) && ! is_bool( $query_vars['posts_per_page'] ) ) ) {
 			$query_vars['posts_per_page'] = get_option( 'posts_per_page', 10 );
 		}
 		if ( isset( $query_vars['showposts'] ) && $query_vars['showposts'] ) {
@@ -2035,7 +2033,7 @@ class WP_Query {
 			$query_vars['posts_per_page'] = $query_vars['posts_per_archive_page'];
 		}
 		if ( ! isset( $query_vars['nopaging'] ) ) {
-			if ( -1 == (int) $query_vars['posts_per_page'] ) {
+			if ( -1 === (int) $query_vars['posts_per_page'] ) {
 				$query_vars['nopaging'] = true;
 			} else {
 				$query_vars['nopaging'] = false;
@@ -3754,7 +3752,7 @@ class WP_Query {
 		 */
 		$this->found_posts = max( 0, (int) apply_filters_ref_array( 'found_posts', array( $this->found_posts, &$this ) ) );
 
-		if ( ! empty( $limits ) && 0 != $query_vars['posts_per_page'] ) {
+		if ( ! empty( $limits ) && 0 !== (int) $query_vars['posts_per_page'] ) {
 			$this->max_num_pages = max( 0, (int) ceil( $this->found_posts / (int) $query_vars['posts_per_page'] ) );
 		}
 	}
