@@ -842,17 +842,18 @@ class Tests_Date_Query extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 25834
+	 * @ticket 52220
 	 * @expectedIncorrectUsage WP_Date_Query
 	 */
 	public function test_validate_date_values_week() {
-		// Valid values.
-		$weeks = range( 1, 53 );
+		// Valid values. MySQL WEEK() returns 0-53 in the modes used by _wp_mysql_week().
+		$weeks = range( 0, 53 );
 		foreach ( $weeks as $week ) {
 			$this->assertTrue( $this->q->validate_date_values( array( 'week' => $week ) ) );
 		}
 
 		// Invalid values.
-		$weeks = array( -1, 0, 54 );
+		$weeks = array( -1, 54 );
 		foreach ( $weeks as $week ) {
 			$this->assertFalse( $this->q->validate_date_values( array( 'week' => $week ) ) );
 		}
@@ -860,7 +861,16 @@ class Tests_Date_Query extends WP_UnitTestCase {
 		// Valid combinations.
 		$weeks = array(
 			array(
+				'week' => 0,
+				'year' => 2021,
+			),
+			array(
 				'week' => 52,
+				'year' => 2012,
+			),
+			// 2012 has 52 ISO weeks, but WEEK() returns 53 for its last days.
+			array(
+				'week' => 53,
 				'year' => 2012,
 			),
 			array(
@@ -875,13 +885,10 @@ class Tests_Date_Query extends WP_UnitTestCase {
 
 		// Invalid combinations.
 		$weeks = array(
-			// 2012 has 52 weeks.
 			array(
-				'week' => 53,
+				'week' => -1,
 				'year' => 2012,
 			),
-
-			// 2013 has 53 weeks.
 			array(
 				'week' => 54,
 				'year' => 2009,
