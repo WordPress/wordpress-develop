@@ -2530,6 +2530,7 @@ function rest_validate_boolean_value_from_schema( $value, $param ) {
  * Validates an object value based on a schema.
  *
  * @since 5.7.0
+ * @since 7.3.0 Include the parameter name in the `rest_additional_properties_forbidden` error message.
  *
  * @param mixed  $value The value to validate.
  * @param array  $args  Schema array to use for validation.
@@ -2590,11 +2591,22 @@ function rest_validate_object_value_from_schema( $value, $args, $param ) {
 
 		if ( isset( $args['additionalProperties'] ) ) {
 			if ( false === $args['additionalProperties'] ) {
-				return new WP_Error(
-					'rest_additional_properties_forbidden',
-					/* translators: %s: Property of an object. */
-					sprintf( __( '%1$s is not a valid property of Object.' ), $property )
-				);
+				if ( '' !== $param ) {
+					$message = sprintf(
+						/* translators: 1: Property of an object, 2: Parameter. */
+						__( '%1$s is not a valid property of %2$s.' ),
+						$property,
+						$param
+					);
+				} else {
+					$message = sprintf(
+						/* translators: %s: Property of an object. */
+						__( '%1$s is not a valid property of Object.' ),
+						$property
+					);
+				}
+
+				return new WP_Error( 'rest_additional_properties_forbidden', $message );
 			}
 
 			if ( is_array( $args['additionalProperties'] ) ) {
