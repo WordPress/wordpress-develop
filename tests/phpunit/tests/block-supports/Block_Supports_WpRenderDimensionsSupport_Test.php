@@ -185,6 +185,30 @@ class Block_Supports_WpRenderDimensionsSupport_Test extends WP_UnitTestCase {
 				'expected_wrapper'    => '<div>Content</div>',
 				'wrapper'             => '<div>Content</div>',
 			),
+			'aspect ratio value left out by the style engine is not applied' => array(
+				'theme_name'          => 'block-theme-child-with-fluid-typography',
+				'block_name'          => 'test/dimensions-rules-are-output',
+				'dimensions_settings' => array(
+					'aspectRatio' => true,
+				),
+				'dimensions_style'    => array(
+					'aspectRatio' => 'foo(1)',
+				),
+				'expected_wrapper'    => '<div class="has-aspect-ratio" style="height:unset;min-height:unset;">Content</div>',
+				'wrapper'             => '<div>Content</div>',
+			),
+			'aspect ratio style keeps its priority' => array(
+				'theme_name'          => 'block-theme-child-with-fluid-typography',
+				'block_name'          => 'test/dimensions-rules-are-output',
+				'dimensions_settings' => array(
+					'aspectRatio' => true,
+				),
+				'dimensions_style'    => array(
+					'aspectRatio' => '16/9 !important',
+				),
+				'expected_wrapper'    => '<div class="has-aspect-ratio" style="aspect-ratio:16/9 !important;height:unset;min-height:unset;">Content</div>',
+				'wrapper'             => '<div>Content</div>',
+			),
 		);
 	}
 
