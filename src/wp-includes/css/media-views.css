@@ -1035,8 +1035,12 @@ select#media-attachment-filters ~ select#media-attachment-date-filters {
 	font-weight: 600;
 }
 
-/* Do not show the aria-label overlay on thumbnails in the gallery selection strip. */
-.wp-core-ui .media-selection .attachment::after {
+/*
+ * Do not show the aria-label overlay on thumbnails in the gallery selection strip,
+ * or in the Edit gallery view, where it covers the caption field.
+ */
+.wp-core-ui .media-selection .attachment::after,
+.wp-core-ui .attachment:has(.describe)::after {
 	content: none;
 }
 
