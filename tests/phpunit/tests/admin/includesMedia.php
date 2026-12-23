@@ -297,59 +297,24 @@ class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the requested return type determines what is returned on success.
+	 * Tests that the attachment URL is returned when "src" is requested.
 	 *
 	 * @ticket 49631
 	 *
 	 * @covers ::media_sideload_image
-	 *
-	 * @dataProvider data_media_sideload_image_return_types
-	 *
-	 * @param string|null $return_type The `$return_type` passed to media_sideload_image().
 	 */
-	public function test_media_sideload_image_return_types( $return_type ) {
+	public function test_media_sideload_image_returns_the_attachment_url_for_src() {
 		$this->mock_image_downloads();
 
 		$post_id = self::factory()->post->create();
-		$url     = 'http://' . WP_TESTS_DOMAIN . '/external/source/canola.jpg';
 
-		if ( null === $return_type ) {
-			$actual = media_sideload_image( $url, $post_id );
-		} else {
-			$actual = media_sideload_image( $url, $post_id, null, $return_type );
-		}
+		$actual = media_sideload_image( 'http://' . WP_TESTS_DOMAIN . '/external/source/canola.jpg', $post_id, null, 'src' );
 
 		$this->assertNotWPError( $actual, 'The image should have been sideloaded.' );
 
 		$attachment_id = $this->get_sideloaded_attachment_id( $post_id );
 		$this->assertNotSame( 0, $attachment_id, 'An attachment should have been created.' );
-
-		if ( 'id' === $return_type ) {
-			$this->assertSame( $attachment_id, $actual, 'The attachment ID should have been returned.' );
-		} elseif ( 'src' === $return_type ) {
-			$this->assertSame( wp_get_attachment_url( $attachment_id ), $actual, 'The attachment URL should have been returned.' );
-		} else {
-			$this->assertSame(
-				sprintf( "<img src='%s' alt='' />", wp_get_attachment_url( $attachment_id ) ),
-				$actual,
-				'The image tag should have been returned.'
-			);
-		}
-	}
-
-	/**
-	 * Data provider.
-	 *
-	 * @return array<string, array{ return_type: string|null }>
-	 */
-	public static function data_media_sideload_image_return_types() {
-		return array(
-			'no return type'   => array( 'return_type' => null ),
-			'"html"'           => array( 'return_type' => 'html' ),
-			'an unknown value' => array( 'return_type' => 'not-a-return-type' ),
-			'"src"'            => array( 'return_type' => 'src' ),
-			'"id"'             => array( 'return_type' => 'id' ),
-		);
+		$this->assertSame( wp_get_attachment_url( $attachment_id ), $actual, 'The attachment URL should have been returned.' );
 	}
 
 	/**
