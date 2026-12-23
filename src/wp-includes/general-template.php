@@ -5150,7 +5150,7 @@ function paginate_links( $args = '' ) {
 				);
 
 				$dots = true;
-			elseif ( $dots && ! $args['show_all'] ) :
+			elseif ( $dots ) :
 				$page_links[] = '<span class="page-numbers dots">' . __( '&hellip;' ) . '</span>';
 
 				$dots = false;

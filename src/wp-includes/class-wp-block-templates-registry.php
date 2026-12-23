@@ -41,8 +41,6 @@ final class WP_Block_Templates_Registry {
 	 */
 	public function register( $template_name, $args = array() ) {
 
-		$template = null;
-
 		$error_message = '';
 		$error_code    = '';
 
@@ -67,27 +65,25 @@ final class WP_Block_Templates_Registry {
 			return new WP_Error( $error_code, $error_message );
 		}
 
-		if ( ! $template ) {
-			$theme_name             = get_stylesheet();
-			list( $plugin, $slug )  = explode( '//', $template_name );
-			$default_template_types = get_default_block_template_types();
+		$theme_name             = get_stylesheet();
+		list( $plugin, $slug )  = explode( '//', $template_name );
+		$default_template_types = get_default_block_template_types();
 
-			$template              = new WP_Block_Template();
-			$template->id          = $theme_name . '//' . $slug;
-			$template->theme       = $theme_name;
-			$template->plugin      = $plugin;
-			$template->author      = null;
-			$template->content     = $args['content'] ?? '';
-			$template->source      = 'plugin';
-			$template->slug        = $slug;
-			$template->type        = 'wp_template';
-			$template->title       = $args['title'] ?? $template_name;
-			$template->description = $args['description'] ?? '';
-			$template->status      = 'publish';
-			$template->origin      = 'plugin';
-			$template->is_custom   = ! isset( $default_template_types[ $template_name ] );
-			$template->post_types  = $args['post_types'] ?? array();
-		}
+		$template              = new WP_Block_Template();
+		$template->id          = $theme_name . '//' . $slug;
+		$template->theme       = $theme_name;
+		$template->plugin      = $plugin;
+		$template->author      = null;
+		$template->content     = $args['content'] ?? '';
+		$template->source      = 'plugin';
+		$template->slug        = $slug;
+		$template->type        = 'wp_template';
+		$template->title       = $args['title'] ?? $template_name;
+		$template->description = $args['description'] ?? '';
+		$template->status      = 'publish';
+		$template->origin      = 'plugin';
+		$template->is_custom   = ! isset( $default_template_types[ $template_name ] );
+		$template->post_types  = $args['post_types'] ?? array();
 
 		$this->registered_templates[ $template_name ] = $template;
 

@@ -626,17 +626,15 @@ class Custom_Image_Header {
 					);
 				}
 			} elseif ( current_theme_supports( 'custom-header', 'flex-width' ) ) {
-				if ( ! current_theme_supports( 'custom-header', 'flex-height' ) ) {
-					printf(
-						/* translators: %s: Size in pixels. */
-						__( 'Images should be at least %s tall.' ) . ' ',
-						sprintf(
-							/* translators: %d: Custom header height. */
-							'<strong>' . __( '%d pixels' ) . '</strong>',
-							get_theme_support( 'custom-header', 'height' )
-						)
-					);
-				}
+				printf(
+					/* translators: %s: Size in pixels. */
+					__( 'Images should be at least %s tall.' ) . ' ',
+					sprintf(
+						/* translators: %d: Custom header height. */
+						'<strong>' . __( '%d pixels' ) . '</strong>',
+						get_theme_support( 'custom-header', 'height' )
+					)
+				);
 			}
 
 			if ( current_theme_supports( 'custom-header', 'flex-height' )
