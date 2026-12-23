@@ -342,7 +342,7 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 		 */
 		$prepared_args = apply_filters( "rest_{$this->taxonomy}_query", $prepared_args, $request );
 
-		$per_page    = (int) $prepared_args['number'];
+		$per_page    = absint( $prepared_args['number'] ?? 0 );
 		$total_terms = null;
 
 		if ( ! empty( $prepared_args['post'] ) ) {
