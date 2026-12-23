@@ -218,6 +218,10 @@ test.describe( 'Classic Menus', { lock: NAV_MENU_LOCATIONS }, () => {
 		await first.press( 'ArrowRight' );
 		await expect( items ).toHaveText( [ 'Custom link', 'Second link' ] );
 		expect( await announcements() ).toEqual( [] );
+		expect(
+			await page.evaluate( () => window.wpNavMenu.menusChanged ),
+			'the menu should not be marked as changed'
+		).toBe( false );
 
 		await first.press( 'ArrowDown' );
 		await expect( items ).toHaveText( [ 'Second link', 'Custom link' ] );
