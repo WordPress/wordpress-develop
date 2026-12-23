@@ -312,14 +312,6 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 			$prepared_args = array_merge( $prepared_args, $taxonomy_obj->args );
 		}
 
-		/*
-		 * get_terms() reads every matching term without a LIMIT for a hierarchical query,
-		 * then pages the result itself. When empty terms are hidden, `hierarchical` decides
-		 * whether an empty term with a used descendant is listed, so it is left as is.
-		 * Otherwise that pass is only needed to page a `parent` query, which never gets a LIMIT.
-		 */
-		$prepared_args['hierarchical'] = ! empty( $prepared_args['hide_empty'] ) ? ( $prepared_args['hierarchical'] ?? true ) : isset( $prepared_args['parent'] );
-
 		$is_head_request = $request->is_method( 'HEAD' );
 		if ( $is_head_request ) {
 			// Force the 'fields' argument. For HEAD requests, only term IDs are required.
@@ -389,7 +381,28 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 				wp_lazyload_term_meta( wp_list_pluck( $page_terms, 'term_id' ) );
 			}
 		} else {
+			/*
+			 * With empty terms listed, `hierarchical` only decides how get_terms() pages: a hierarchical
+			 * query reads every matching term and pages the result itself, any other uses a LIMIT.
+			 * Terms under a `parent` or `child_of` term never get a LIMIT, and `pad_counts` adds up
+			 * the counts of the terms that were read, so those need the hierarchical query.
+			 */
+			$prepared_args['hierarchical'] = array_key_exists( 'parent', $prepared_args ) || ! empty( $prepared_args['child_of'] ) || ! empty( $prepared_args['pad_counts'] );
+
+			/*
+			 * Between two queries with a LIMIT, the database can order terms with the same name or count
+			 * differently, so a term could be skipped or repeated. Ordering those by ID keeps pages stable.
+			 */
+			$order_ties_by_id = static function ( $clauses ) {
+				if ( ! empty( $clauses['limits'] ) && ! empty( $clauses['orderby'] ) ) {
+					$clauses['order'] = ( $clauses['order'] ?? '' ) . ', t.term_id ASC';
+				}
+				return $clauses;
+			};
+
+			add_filter( 'terms_clauses', $order_ties_by_id, PHP_INT_MAX );
 			$query_result = get_terms( $prepared_args );
+			remove_filter( 'terms_clauses', $order_ties_by_id, PHP_INT_MAX );
 		}
 
 		if ( null === $total_terms ) {

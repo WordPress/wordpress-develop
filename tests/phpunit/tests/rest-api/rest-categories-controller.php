@@ -864,12 +864,146 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 	}
 
 	/**
+	 * @dataProvider data_orderby_with_tied_terms
+	 * @ticket 66915
+	 *
+	 * @param string $orderby Collection parameter whose value is the same for every term.
+	 */
+	public function test_get_items_pages_terms_tied_in_the_requested_order( $orderby ) {
+		$parent_ids = self::factory()->category->create_many( 16 );
+		$tied_ids   = array();
+		foreach ( $parent_ids as $parent_id ) {
+			$tied_ids[] = self::factory()->category->create(
+				array(
+					'name'   => 'Tied',
+					'slug'   => "tied-{$parent_id}",
+					'parent' => $parent_id,
+				)
+			);
+		}
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'search', 'Tied' );
+		$request->set_param( 'orderby', $orderby );
+		$request->set_param( 'per_page', 10 );
+		$first_page = wp_list_pluck( rest_get_server()->dispatch( $request )->get_data(), 'id' );
+
+		$request->set_param( 'page', 2 );
+		$second_page = wp_list_pluck( rest_get_server()->dispatch( $request )->get_data(), 'id' );
+
+		$this->assertSame( $tied_ids, array_merge( $first_page, $second_page ), 'Every term should be listed once, with ties ordered by ID.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_pages_terms_tied_in_the_requested_order().
+	 *
+	 * @return array<string, array{ 0: string }>
+	 */
+	public static function data_orderby_with_tied_terms() {
+		return array(
+			'name'  => array( 'name' ),
+			'count' => array( 'count' ),
+		);
+	}
+
+	/**
 	 * @ticket 66915
 	 */
-	public function test_get_items_hide_empty_arg_lists_empty_parent_of_used_child() {
-		$post_id = self::factory()->post->create();
-		$parent  = self::factory()->category->create( array( 'name' => 'Empty Parent' ) );
-		$child   = self::factory()->category->create(
+	public function test_get_items_pages_terms_with_padded_counts() {
+		register_taxonomy(
+			'genre',
+			'post',
+			array(
+				'show_in_rest' => true,
+				'hierarchical' => true,
+				'args'         => array(
+					'pad_counts' => true,
+				),
+			)
+		);
+		$controller = new WP_REST_Terms_Controller( 'genre' );
+		$controller->register_routes();
+
+		$parent = self::factory()->term->create(
+			array(
+				'name'     => 'Fiction',
+				'taxonomy' => 'genre',
+			)
+		);
+		foreach ( array( 'Novel', 'Poetry' ) as $name ) {
+			$child = self::factory()->term->create(
+				array(
+					'name'     => $name,
+					'taxonomy' => 'genre',
+					'parent'   => $parent,
+				)
+			);
+			wp_set_object_terms( self::factory()->post->create(), array( $child ), 'genre' );
+		}
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/genre' );
+		$request->set_param( 'per_page', 1 );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( array( $parent ), wp_list_pluck( $data, 'id' ), 'The first page should only list the parent.' );
+		$this->assertSame( 2, $data[0]['count'], 'The count of the parent should include the posts of children on other pages.' );
+	}
+
+	/**
+	 * @dataProvider data_query_args_for_descendants
+	 * @ticket 66915
+	 *
+	 * @param string $query_arg Query argument that a filter sets to the parent term.
+	 */
+	public function test_get_items_pages_descendants_requested_by_filter( $query_arg ) {
+		$parent    = self::factory()->category->create( array( 'name' => 'Parent' ) );
+		$child_ids = array();
+		for ( $i = 1; $i <= 3; $i++ ) {
+			$child_ids[] = self::factory()->category->create(
+				array(
+					'name'   => "Child {$i}",
+					'parent' => $parent,
+				)
+			);
+		}
+
+		add_filter(
+			'rest_category_query',
+			static function ( $prepared_args ) use ( $query_arg, $parent ) {
+				$prepared_args[ $query_arg ] = $parent;
+				return $prepared_args;
+			}
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'per_page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( array_slice( $child_ids, 0, 2 ), wp_list_pluck( $response->get_data(), 'id' ), 'The first page should list the first two children.' );
+
+		$request->set_param( 'page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( array_slice( $child_ids, 2 ), wp_list_pluck( $response->get_data(), 'id' ), 'The second page should list the last child.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_pages_descendants_requested_by_filter().
+	 *
+	 * @return array<string, array{ 0: string }>
+	 */
+	public static function data_query_args_for_descendants() {
+		return array(
+			'parent'   => array( 'parent' ),
+			'child_of' => array( 'child_of' ),
+		);
+	}
+
+	/**
+	 * @ticket 66915
+	 */
+	public function test_get_items_hide_empty_set_by_filter_lists_empty_parent_of_used_child() {
+		$parent = self::factory()->category->create( array( 'name' => 'Empty Parent' ) );
+		$child  = self::factory()->category->create(
 			array(
 				'name'   => 'Used Child',
 				'parent' => $parent,
@@ -877,15 +1011,21 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 		);
 		self::factory()->category->create( array( 'name' => 'Empty Other' ) );
 
-		wp_set_object_terms( $post_id, array( $child ), 'category' );
+		wp_set_object_terms( self::factory()->post->create(), array( $child ), 'category' );
+
+		add_filter(
+			'rest_category_query',
+			static function ( $prepared_args ) {
+				$prepared_args['hide_empty'] = true;
+				return $prepared_args;
+			}
+		);
 
 		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
-		$request->set_param( 'hide_empty', true );
 		$request->set_param( 'per_page', self::$per_page );
 		$response = rest_get_server()->dispatch( $request );
 
-		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
-		$this->assertSameSets( array( $parent, $child ), wp_list_pluck( $response->get_data(), 'id' ), 'The empty parent of a used child should be listed.' );
+		$this->assertSame( array( $parent, $child ), wp_list_pluck( $response->get_data(), 'id' ), 'The empty parent of a used child should be listed.' );
 	}
 
 	/**
