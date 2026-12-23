@@ -476,8 +476,19 @@ if ( isset( $_GET['key'] ) ) {
 	$action = 'resetpass';
 }
 
-if ( isset( $_GET['checkemail'] ) ) {
+if ( isset( $_GET['checkemail'] ) && in_array( $_GET['checkemail'], array( 'confirm', 'registered' ), true ) ) {
 	$action = 'checkemail';
+} elseif ( 'checkemail' === $action ) {
+	// There is no message to show, so default to the login screen.
+	$action = 'login';
+}
+
+// Default to the login screen if there is no post password to process and no page to return to.
+if ( 'postpass' === $action
+	&& ! isset( $_POST['post_password'] )
+	&& ! ( $_POST['redirect_to'] ?? wp_get_referer() )
+) {
+	$action = 'login';
 }
 
 $default_actions = array(
