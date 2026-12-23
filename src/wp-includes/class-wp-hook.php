@@ -156,6 +156,11 @@ final class WP_Hook implements Iterator, ArrayAccess {
 				continue;
 			}
 
+			if ( ! in_array( $current, $iteration, true ) ) {
+				$iteration[] = $current;
+				sort( $iteration );
+			}
+
 			while ( current( $iteration ) < $current ) {
 				if ( false === next( $iteration ) ) {
 					break;
