@@ -157,11 +157,13 @@ function get_sidebar( $name = null, $args = array() ) {
  * @since 3.0.0
  * @since 5.5.0 A return value was added.
  * @since 5.5.0 The `$args` parameter was added.
+ * @since 7.2.0 The `$name` parameter now also accepts an array of template names.
  *
- * @param string      $slug The slug name for the generic template.
- * @param string|null $name Optional. The name of the specialized template. Default null.
- * @param array       $args Optional. Additional arguments passed to the template.
- *                          Default empty array.
+ * @param string                $slug The slug name for the generic template.
+ * @param string|string[]|null  $name Optional. The name of the specialized template, or an array of
+ *                                    template names to try in order. Default null.
+ * @param array                 $args Optional. Additional arguments passed to the template.
+ *                                    Default empty array.
  * @return void|false Void on success, false if the template does not exist.
  */
 function get_template_part( $slug, $name = null, $args = array() ) {
@@ -173,18 +175,29 @@ function get_template_part( $slug, $name = null, $args = array() ) {
 	 *
 	 * @since 3.0.0
 	 * @since 5.5.0 The `$args` parameter was added.
+	 * @since 7.2.0 The `$name` parameter now also accepts an array of template names.
 	 *
-	 * @param string      $slug The slug name for the generic template.
-	 * @param string|null $name The name of the specialized template
-	 *                          or null if there is none.
-	 * @param array       $args Additional arguments passed to the template.
+	 * @param string                $slug The slug name for the generic template.
+	 * @param string|string[]|null  $name The name of the specialized template, or an array of
+	 *                                    template names to try in order, or null if there is none.
+	 * @param array                 $args Additional arguments passed to the template.
 	 */
 	do_action( "get_template_part_{$slug}", $slug, $name, $args );
 
 	$templates = array();
-	$name      = (string) $name;
-	if ( '' !== $name ) {
-		$templates[] = "{$slug}-{$name}.php";
+
+	if ( is_array( $name ) ) {
+		$names = $name;
+	} else {
+		$name  = (string) $name;
+		$names = array( $name );
+	}
+
+	foreach ( $names as $name_part ) {
+		$name_part = (string) $name_part;
+		if ( '' !== $name_part ) {
+			$templates[] = "{$slug}-{$name_part}.php";
+		}
 	}
 
 	$templates[] = "{$slug}.php";
@@ -194,12 +207,13 @@ function get_template_part( $slug, $name = null, $args = array() ) {
 	 *
 	 * @since 5.2.0
 	 * @since 5.5.0 The `$args` parameter was added.
+	 * @since 7.2.0 The `$name` parameter now also accepts an array of template names.
 	 *
-	 * @param string   $slug      The slug name for the generic template.
-	 * @param string   $name      The name of the specialized template
-	 *                            or an empty string if there is none.
-	 * @param string[] $templates Array of template files to search for, in order.
-	 * @param array    $args      Additional arguments passed to the template.
+	 * @param string             $slug      The slug name for the generic template.
+	 * @param string|string[]    $name      The name of the specialized template, or an array of
+	 *                                      template names, or an empty string if there is none.
+	 * @param string[]           $templates Array of template files to search for, in order.
+	 * @param array              $args      Additional arguments passed to the template.
 	 */
 	do_action( 'get_template_part', $slug, $name, $templates, $args );
 
