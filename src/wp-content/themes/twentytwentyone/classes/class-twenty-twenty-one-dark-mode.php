@@ -87,7 +87,7 @@ class Twenty_Twenty_One_Dark_Mode {
 	 * Enqueues scripts and styles.
 	 *
 	 * @since Twenty Twenty-One 1.0
-	 * @since Twenty Twenty-One 3.0 Loads a minified stylesheet unless `SCRIPT_DEBUG` is enabled.
+	 * @since Twenty Twenty-One 3.1 Loads a minified stylesheet unless `SCRIPT_DEBUG` is enabled.
 	 *
 	 * @return void
 	 */

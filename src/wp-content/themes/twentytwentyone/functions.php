@@ -387,7 +387,7 @@ add_action( 'after_setup_theme', 'twenty_twenty_one_content_width', 0 );
  *
  * @since Twenty Twenty-One 1.0
  * @since Twenty Twenty-One 2.8 Removed Internet Explorer support.
- * @since Twenty Twenty-One 3.0 Loads minified stylesheets unless `SCRIPT_DEBUG` is enabled.
+ * @since Twenty Twenty-One 3.1 Loads minified stylesheets unless `SCRIPT_DEBUG` is enabled.
  *
  * @return void
  */
