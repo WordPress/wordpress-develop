@@ -22,7 +22,7 @@ require_once ABSPATH . 'wp-admin/includes/schema.php';
 /**
  * Generates authentication keys and salts when the local secure generator fails.
  *
- * @since 7.2.0
+ * @since 7.3.0
  * @access private
  *
  * @param string[] $key_names Names of the authentication key and salt constants.
@@ -48,7 +48,7 @@ function _wp_generate_fallback_auth_keys( $key_names, $no_api ) {
 /**
  * Fetches and validates the installer authentication keys and salts from WordPress.org.
  *
- * @since 7.2.0
+ * @since 7.3.0
  * @access private
  *
  * @param string[] $key_names Expected authentication key and salt constant names.
