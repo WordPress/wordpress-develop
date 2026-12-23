@@ -57,11 +57,31 @@ class WP_Widget_Block extends WP_Widget {
 	 * @param array $instance Settings for the current Block widget instance.
 	 */
 	public function widget( $args, $instance ) {
-		$instance = wp_parse_args( $instance, $this->default_instance );
+		$instance  = wp_parse_args( $instance, $this->default_instance );
+		$classname = $this->get_dynamic_classname( $instance['content'] );
+
+		$blocks = parse_blocks( $instance['content'] );
+		if (
+			isset( $blocks[0]['blockName'] ) &&
+			'core/widget-group' === $blocks[0]['blockName'] &&
+			isset( $blocks[0]['attrs']['className'] ) &&
+			is_string( $blocks[0]['attrs']['className'] )
+		) {
+			$extra_classes = array_filter(
+				array_map(
+					'sanitize_html_class',
+					preg_split( '/\s+/', trim( $blocks[0]['attrs']['className'] ) )
+				)
+			);
+
+			if ( ! empty( $extra_classes ) ) {
+				$classname .= ' ' . implode( ' ', $extra_classes );
+			}
+		}
 
 		echo str_replace(
 			'widget_block',
-			$this->get_dynamic_classname( $instance['content'] ),
+			$classname,
 			$args['before_widget']
 		);
 
