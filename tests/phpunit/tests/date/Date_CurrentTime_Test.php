@@ -263,7 +263,7 @@ class Date_CurrentTime_Test extends WP_UnitTestCase {
 			'+9:30'  => array( 9.5, 'Australia/Darwin' ), // Australian Northern Territory.
 			'+05:30' => array( 5.5, 'Asia/Kolkata' ), // India and Sri Lanka.
 			'+05:45' => array( 5.75, 'Asia/Kathmandu' ), // Nepal.
-			'-03:30' => array( -3.50, 'America/St_Johns' ), // Canada, Newfoundland.
+			'-03:30' => array( -3.50, 'America/St_Johns' ), // Canada, St. John's (Newfoundland).
 			'-09:30' => array( -9.50, 'Pacific/Marquesas' ), // French Polynesia, Marquesas Islands.
 		);
 	}
