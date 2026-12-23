@@ -660,27 +660,27 @@ class Tests_Privacy_wpPrivacyGeneratePersonalDataExportFile extends WP_UnitTestC
 	 */
 	public function data_incomplete_report_writes() {
 		return array(
-			'JSON report, nothing written'     => array(
+			'JSON report, nothing written'   => array(
 				'.json',
 				0,
 				'Unable to write personal data export file (JSON report).',
 			),
-			'JSON report, partially written'   => array(
+			'JSON report, partially written' => array(
 				'.json',
 				10,
 				'Unable to write personal data export file (JSON report).',
 			),
-			'HTML report, nothing written'     => array(
+			'HTML report, nothing written'   => array(
 				'.html',
 				0,
 				'Unable to write personal data export file (HTML report).',
 			),
-			'HTML report, partially written'   => array(
+			'HTML report, partially written' => array(
 				'.html',
 				20,
 				'Unable to write personal data export file (HTML report).',
 			),
-			'HTML report, last byte missing'   => array(
+			'HTML report, last byte missing' => array(
 				'.html',
 				-1,
 				'Unable to write personal data export file (HTML report).',
