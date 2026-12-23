@@ -1391,3 +1391,210 @@ function wp_get_auto_update_message( $type = '' ) {
 
 	return $message;
 }
+
+/**
+ * Retrieves plugin or theme information for multiple slugs from the WordPress.org API.
+ *
+ * Runs the corresponding `*_api_args`, `*_api`, and `*_api_result` filters once per slug
+ * with `$args->slug` populated, and fetches remaining slugs concurrently via
+ * wp_remote_request_multiple().
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $type API type: 'plugin' or 'theme'.
+ * @param object $args API arguments containing a `slugs` property.
+ * @return stdClass|WP_Error Object keyed by slug with associative-array values, or WP_Error
+ *                           on invalid `$slugs` or when every slug fails due to an HTTP error
+ *                           or invalid JSON.
+ *
+ * @phpstan-param 'plugin'|'theme' $type
+ */
+function _wp_info_api_multiple( string $type, object $args ) {
+	$is_plugin  = 'plugin' === $type;
+	$action     = $is_plugin ? 'plugin_information' : 'theme_information';
+	$error_code = $is_plugin ? 'plugins_api_failed' : 'themes_api_failed';
+	$raw_slugs  = is_string( $args->slugs ) ? explode( ',', $args->slugs ) : $args->slugs;
+
+	if ( ! is_array( $raw_slugs ) ) {
+		return new WP_Error( $error_code, $is_plugin ? __( 'Invalid plugin slugs.' ) : __( 'Invalid theme slugs.' ) );
+	}
+
+	$slugs = array();
+	foreach ( $raw_slugs as $raw_slug ) {
+		if ( ! is_string( $raw_slug ) && ! is_int( $raw_slug ) ) {
+			return new WP_Error( $error_code, $is_plugin ? __( 'Invalid plugin slugs.' ) : __( 'Invalid theme slugs.' ) );
+		}
+
+		$slug = trim( (string) $raw_slug );
+		if ( '' !== $slug ) {
+			$slugs[ $slug ] = $slug;
+		}
+	}
+
+	if ( empty( $slugs ) ) {
+		return new stdClass();
+	}
+
+	$base_args = clone $args;
+	unset( $base_args->slugs );
+
+	$endpoint      = $is_plugin
+		? 'http://api.wordpress.org/plugins/info/1.2/'
+		: 'http://api.wordpress.org/themes/info/1.2/';
+	$item_args_map = array();
+	$item_results  = array();
+	$raw_errors    = array();
+	$pending_urls  = array();
+
+	foreach ( $slugs as $slug ) {
+		$item_args       = clone $base_args;
+		$item_args->slug = $slug;
+
+		if ( $is_plugin ) {
+			/** This filter is documented in wp-admin/includes/plugin-install.php */
+			$item_args = apply_filters( 'plugins_api_args', $item_args, $action );
+
+			/** This filter is documented in wp-admin/includes/plugin-install.php */
+			$item_res = apply_filters( 'plugins_api', false, $action, $item_args );
+
+			$needs_request = ( false === $item_res );
+			if ( ! $needs_request && is_object( $item_res ) && ! is_wp_error( $item_res ) ) {
+				$item_res->external = true;
+			}
+		} else {
+			/** This filter is documented in wp-admin/includes/theme.php */
+			$item_args = apply_filters( 'themes_api_args', $item_args, $action );
+
+			/** This filter is documented in wp-admin/includes/theme.php */
+			$item_res = apply_filters( 'themes_api', false, $action, $item_args );
+
+			$needs_request = ! $item_res;
+		}
+
+		$item_args_map[ $slug ] = $item_args;
+
+		if ( $needs_request ) {
+			$pending_urls[ $slug ] = add_query_arg(
+				array(
+					'action'  => $action,
+					'request' => $item_args,
+				),
+				$endpoint
+			);
+		} else {
+			$item_results[ $slug ] = $item_res;
+		}
+	}
+
+	$request_failures = array();
+
+	if ( ! empty( $pending_urls ) ) {
+		$ssl           = wp_http_supports( array( 'ssl' ) );
+		$http_args     = array(
+			'timeout'    => 15,
+			'user-agent' => 'WordPress/' . wp_get_wp_version() . '; ' . home_url( '/' ),
+		);
+		$error_message = sprintf(
+			/* translators: %s: Support forums URL. */
+			__( 'An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href="%s">support forums</a>.' ),
+			__( 'https://wordpress.org/support/forums/' )
+		);
+
+		$requests = array();
+		foreach ( $pending_urls as $slug => $http_url ) {
+			$requests[ $slug ] = array(
+				'url'  => $ssl ? set_url_scheme( $http_url, 'https' ) : $http_url,
+				'args' => $http_args,
+			);
+		}
+
+		$responses = wp_remote_request_multiple( $requests );
+
+		if ( $ssl ) {
+			$retries = array();
+			foreach ( $responses as $slug => $response ) {
+				if ( is_wp_error( $response ) ) {
+					$retries[ $slug ] = array(
+						'url'  => $pending_urls[ $slug ],
+						'args' => $http_args,
+					);
+				}
+			}
+
+			if ( ! empty( $retries ) ) {
+				$suppress_warning = $is_plugin ? wp_is_json_request() : wp_doing_ajax();
+				if ( ! $suppress_warning ) {
+					wp_trigger_error(
+						$is_plugin ? 'plugins_api' : 'themes_api',
+						$error_message . ' ' . __( '(WordPress could not establish a secure connection to WordPress.org. Please contact your server administrator.)' ),
+						headers_sent() || WP_DEBUG ? E_USER_WARNING : E_USER_NOTICE
+					);
+				}
+
+				$responses = array_replace( $responses, wp_remote_request_multiple( $retries ) );
+			}
+		}
+
+		foreach ( $responses as $slug => $response ) {
+			if ( is_wp_error( $response ) ) {
+				$request_failures[ $slug ] = true;
+				$item_results[ $slug ]     = new WP_Error( $error_code, $error_message, $response->get_error_message() );
+				continue;
+			}
+
+			$body    = wp_remote_retrieve_body( $response );
+			$decoded = json_decode( $body, true );
+
+			if ( null === $decoded ) {
+				$request_failures[ $slug ] = true;
+				$item_results[ $slug ]     = new WP_Error( $error_code, $error_message, $body );
+			} elseif ( is_array( $decoded ) && isset( $decoded['error'] ) && is_string( $decoded['error'] ) ) {
+				$raw_errors[ $slug ]   = $decoded;
+				$item_results[ $slug ] = new WP_Error( $error_code, $decoded['error'] );
+			} else {
+				// Object casting is required in order to match the info/1.0 format.
+				$item_results[ $slug ] = is_array( $decoded ) ? (object) $decoded : $decoded;
+			}
+		}
+	}
+
+	$results            = new stdClass();
+	$first_failed_error = null;
+	$failed_count       = 0;
+
+	foreach ( $slugs as $slug ) {
+		$item_res = $item_results[ $slug ];
+
+		if ( $is_plugin ) {
+			/** This filter is documented in wp-admin/includes/plugin-install.php */
+			$filtered = apply_filters( 'plugins_api_result', $item_res, $action, $item_args_map[ $slug ] );
+		} else {
+			/** This filter is documented in wp-admin/includes/theme.php */
+			$filtered = apply_filters( 'themes_api_result', $item_res, $action, $item_args_map[ $slug ] );
+		}
+
+		if ( is_wp_error( $filtered ) ) {
+			if ( isset( $request_failures[ $slug ] ) ) {
+				++$failed_count;
+				$first_failed_error ??= $filtered;
+			}
+
+			// Preserve extra fields from the API error payload (e.g. closed plugin metadata) when unchanged.
+			$results->{$slug} = ( isset( $raw_errors[ $slug ] ) && $filtered === $item_res )
+				? $raw_errors[ $slug ]
+				: array(
+					'error'      => $filtered->get_error_message(),
+					'error_code' => $filtered->get_error_code(),
+				);
+		} else {
+			$results->{$slug} = (array) $filtered;
+		}
+	}
+
+	if ( null !== $first_failed_error && count( $slugs ) === $failed_count ) {
+		return $first_failed_error;
+	}
+
+	return $results;
+}
