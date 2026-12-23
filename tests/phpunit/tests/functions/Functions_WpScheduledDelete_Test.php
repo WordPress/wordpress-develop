@@ -209,4 +209,24 @@ class Functions_WpScheduledDelete_Test extends WP_UnitTestCase {
 		$this->assertIsNumeric( get_comment_meta( self::$comment_id, '_wp_trash_meta_time', true ) );
 		$this->assertSame( 'published', get_comment_meta( self::$comment_id, '_wp_trash_meta_status', true ) );
 	}
+
+	/**
+	 * Tests that old trashed comments of default-excluded types are deleted.
+	 *
+	 * @ticket 65537
+	 */
+	public function test_wp_scheduled_delete_excluded_comment_type(): void {
+		self::$comment_id = self::factory()->comment->create(
+			array(
+				'comment_approved' => 'trash',
+				'comment_type'     => 'note',
+			)
+		);
+		add_comment_meta( self::$comment_id, '_wp_trash_meta_time', time() - ( DAY_IN_SECONDS * EMPTY_TRASH_DAYS + 1 ) );
+		add_comment_meta( self::$comment_id, '_wp_trash_meta_status', '1' );
+
+		wp_scheduled_delete();
+
+		$this->assertNull( get_comment( self::$comment_id ) );
+	}
 }

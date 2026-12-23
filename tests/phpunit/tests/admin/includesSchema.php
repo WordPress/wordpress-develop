@@ -211,6 +211,8 @@ class Tests_Admin_IncludesSchema extends WP_UnitTestCase {
 	 * @ticket 56468
 	 */
 	public function test_populate_options_when_locale_uses_deprecated_timezone_string() {
+		$this->skipWithoutTimezone( 'America/Buenos_Aires' );
+
 		global $wpdb;
 
 		// Back up.
