@@ -139,14 +139,12 @@ function plugins_api( $action, $args = array() ) {
 
 	if ( false === $res ) {
 
-		$url = 'http://api.wordpress.org/plugins/info/1.2/';
-		$url = add_query_arg(
-			array(
-				'action'  => $action,
-				'request' => $args,
-			),
-			$url
+		$query = array(
+			'action'  => $action,
+			'request' => (array) $args,
 		);
+
+		$url = 'http://api.wordpress.org/plugins/info/1.2/?' . http_build_query( $query, '', '&' );
 
 		$http_url = $url;
 		$ssl      = wp_http_supports( array( 'ssl' ) );
@@ -307,7 +305,7 @@ function install_dashboard() {
  */
 function install_search_form( $deprecated = true ) {
 	$type = isset( $_REQUEST['type'] ) ? wp_unslash( $_REQUEST['type'] ) : 'term';
-	$term = isset( $_REQUEST['s'] ) ? urldecode( wp_unslash( $_REQUEST['s'] ) ) : '';
+	$term = isset( $_REQUEST['s'] ) ? wp_unslash( $_REQUEST['s'] ) : '';
 	?>
 	<form class="search-form search-plugins" method="get">
 		<input type="hidden" name="tab" value="search" />
