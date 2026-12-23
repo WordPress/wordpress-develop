@@ -318,30 +318,49 @@ class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the description is used as the alt attribute of the returned image tag.
+	 * Tests that the returned image tag uses the description as escaped alt text.
 	 *
 	 * @ticket 49631
 	 *
 	 * @covers ::media_sideload_image
+	 *
+	 * @dataProvider data_media_sideload_image_alt_text
+	 *
+	 * @param string|null $desc     The `$desc` passed to media_sideload_image().
+	 * @param string      $expected The expected alt attribute value.
 	 */
-	public function test_media_sideload_image_uses_the_description_as_alt_text() {
+	public function test_media_sideload_image_uses_the_description_as_alt_text( $desc, $expected ) {
 		$this->mock_image_downloads();
 
 		$post_id = self::factory()->post->create();
 
-		$html = media_sideload_image( 'http://' . WP_TESTS_DOMAIN . '/external/source/canola.jpg', $post_id, 'A "field" of canola' );
+		$html = media_sideload_image( 'http://' . WP_TESTS_DOMAIN . '/external/source/canola.jpg', $post_id, $desc );
 
 		$this->assertNotWPError( $html, 'The image should have been sideloaded.' );
 
 		$attachment_id = $this->get_sideloaded_attachment_id( $post_id );
 		$this->assertSame(
-			sprintf(
-				"<img src='%s' alt='%s' />",
-				wp_get_attachment_url( $attachment_id ),
-				esc_attr( 'A "field" of canola' )
-			),
+			sprintf( "<img src='%s' alt='%s' />", wp_get_attachment_url( $attachment_id ), $expected ),
 			$html,
-			'The description should have been used as escaped alt text.'
+			'The image tag did not have the expected alt text.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ desc: string|null, expected: string }>
+	 */
+	public static function data_media_sideload_image_alt_text() {
+		return array(
+			'a description'  => array(
+				'desc'     => 'A "field" of canola',
+				'expected' => 'A &quot;field&quot; of canola',
+			),
+			'no description' => array(
+				'desc'     => null,
+				'expected' => '',
+			),
 		);
 	}
 
