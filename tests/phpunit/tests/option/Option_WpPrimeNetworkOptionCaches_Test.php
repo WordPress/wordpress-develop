@@ -265,7 +265,7 @@ class Option_WpPrimeNetworkOptionCaches_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test prime options on a different network.
+	 * Tests that priming a different network only fills that network's cache.
 	 *
 	 * @group ms-required
 	 *
@@ -299,17 +299,25 @@ class Option_WpPrimeNetworkOptionCaches_Test extends WP_UnitTestCase {
 			$this->assertFalse( wp_cache_get( $cache_key, $cache_group ), "$option was not deleted from the cache." );
 		}
 
-		// Call the wp_prime_network_option_caches() function to prime the options.
+		// Only option1 exists on both networks. Give it a different value on the second network.
+		$other_cache_key = self::$different_network_id . ':option1';
+		update_network_option( self::$different_network_id, 'option1', 'other_value' );
+		wp_cache_delete( $other_cache_key, $cache_group );
+		$this->assertFalse( wp_cache_get( $other_cache_key, $cache_group ), 'The second network still has option1 cached.' );
+
 		wp_prime_network_option_caches( self::$different_network_id, $options_to_prime );
 
 		// Store the initial database query count.
 		$initial_query_count = get_num_queries();
 
+		$this->assertSame( 'other_value', wp_cache_get( $other_cache_key, $cache_group ), 'The second network should have option1 cached.' );
+
 		foreach ( $cache_keys as $option => $cache_key ) {
-			$this->assertFalse( wp_cache_get( $cache_key, $cache_group ), "$option cache should be false" );
-			$this->assertFalse(
+			$this->assertFalse( wp_cache_get( $cache_key, $cache_group ), "$option should remain uncached on the current network." );
+			$this->assertSame(
+				'option1' === $option ? 'other_value' : false,
 				get_network_option( self::$different_network_id, $option ),
-				"$option has not been loaded"
+				"Unexpected value for $option on the second network."
 			);
 		}
 
