@@ -1736,6 +1736,8 @@ function wp_delete_comment( $comment_id, $force_delete = false ) {
  * @since 6.9.0 Any child notes are deleted when deleting a note.
  * @since 7.2.0 A note's reactions are trashed along with it.
  * @since 7.2.0 The child notes trashed along with a note are recorded, so that they can be restored with it.
+ * @since 7.3.0 The reactions trashed along with a note are recorded, so that they can be restored with it.
+ * @since 7.3.0 Any child notes are deleted with a note when Trash is disabled, rather than moved up a level.
  *
  * @param int|WP_Comment $comment_id Comment ID or WP_Comment object.
  * @return bool True on success, false on failure.
@@ -1743,13 +1745,12 @@ function wp_delete_comment( $comment_id, $force_delete = false ) {
 function wp_trash_comment( $comment_id ) {
 	if ( ! EMPTY_TRASH_DAYS ) {
 		$comment = get_comment( $comment_id );
-		$success = wp_delete_comment( $comment_id, true );
 
-		if ( ! $success ) {
-			return false;
-		}
-
-		// Also delete children of top level 'note' type comments.
+		/*
+		 * Look up the children of top level 'note' type comments before deleting
+		 * the note, since wp_delete_comment() moves them up a level.
+		 */
+		$children = array();
 		if ( $comment && 'note' === $comment->comment_type && 0 === (int) $comment->comment_parent ) {
 			$children = $comment->get_children(
 				array(
@@ -1758,7 +1759,16 @@ function wp_trash_comment( $comment_id ) {
 					'type'   => 'note',
 				)
 			);
+		}
 
+		$success = wp_delete_comment( $comment_id, true );
+
+		if ( ! $success ) {
+			return false;
+		}
+
+		// Also delete children of top level 'note' type comments.
+		if ( $children ) {
 			foreach ( $children as $child_id ) {
 				if ( ! wp_delete_comment( $child_id, true ) ) {
 					$success = false;
@@ -1791,6 +1801,9 @@ function wp_trash_comment( $comment_id ) {
 		add_comment_meta( $comment->comment_ID, '_wp_trash_meta_status', $comment->comment_approved );
 		add_comment_meta( $comment->comment_ID, '_wp_trash_meta_time', time() );
 
+		// Clear any list of reactions left over from an earlier trash of this note.
+		delete_comment_meta( $comment->comment_ID, '_wp_trash_meta_reactions' );
+
 		/**
 		 * Fires immediately after a comment is sent to Trash.
 		 *
@@ -1807,8 +1820,9 @@ function wp_trash_comment( $comment_id ) {
 		 * cascade below trashes each reply in turn, which brings the replies'
 		 * own reactions along through this same branch.
 		 *
-		 * Restoring the note does not bring its reactions back:
-		 * wp_untrash_comment() only restores the child notes recorded below.
+		 * The reactions trashed here are recorded, so that restoring the note
+		 * brings back only those. A reaction removed before the note was
+		 * trashed is already in the Trash, so it is not recorded.
 		 */
 		if ( 'note' === $comment->comment_type ) {
 			$reaction_ids = get_comments(
@@ -1820,8 +1834,15 @@ function wp_trash_comment( $comment_id ) {
 				)
 			);
 
+			$trashed_reactions = array();
 			foreach ( $reaction_ids as $reaction_id ) {
-				wp_trash_comment( $reaction_id );
+				if ( wp_trash_comment( $reaction_id ) ) {
+					$trashed_reactions[] = (int) $reaction_id;
+				}
+			}
+
+			if ( $trashed_reactions ) {
+				add_comment_meta( $comment->comment_ID, '_wp_trash_meta_reactions', $trashed_reactions );
 			}
 		}
 
@@ -1871,6 +1892,7 @@ function wp_trash_comment( $comment_id ) {
  *
  * @since 2.9.0
  * @since 7.2.0 Any child notes trashed along with a note are restored when restoring the note.
+ * @since 7.3.0 Any reactions trashed along with a note are restored when restoring the note.
  *
  * @param int|WP_Comment $comment_id Comment ID or WP_Comment object.
  * @return bool True on success, false on failure.
@@ -1911,6 +1933,33 @@ function wp_untrash_comment( $comment_id ) {
 		 * @param WP_Comment $comment    The untrashed comment.
 		 */
 		do_action( 'untrashed_comment', $comment->comment_ID, $comment );
+
+		/*
+		 * Restore the reactions trashed along with a note, at any depth. Restoring
+		 * the child notes below goes through this same branch for each reply.
+		 */
+		if ( 'note' === $comment->comment_type ) {
+			$reaction_ids = get_comment_meta( $comment->comment_ID, '_wp_trash_meta_reactions', true );
+			delete_comment_meta( $comment->comment_ID, '_wp_trash_meta_reactions' );
+
+			if ( is_array( $reaction_ids ) ) {
+				foreach ( $reaction_ids as $reaction_id ) {
+					$reaction = get_comment( (int) $reaction_id );
+
+					// Skip reactions that have been deleted, moved, or restored in the meantime.
+					if (
+						! $reaction ||
+						'reaction' !== $reaction->comment_type ||
+						(int) $reaction->comment_parent !== (int) $comment->comment_ID ||
+						'trash' !== wp_get_comment_status( $reaction )
+					) {
+						continue;
+					}
+
+					wp_untrash_comment( $reaction );
+				}
+			}
+		}
 
 		// For top level 'note' type comments, also restore the children trashed along with it.
 		if ( 'note' === $comment->comment_type && 0 === (int) $comment->comment_parent ) {
