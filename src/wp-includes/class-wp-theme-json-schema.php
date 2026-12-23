@@ -44,9 +44,7 @@ class WP_Theme_JSON_Schema {
 	 */
 	public static function migrate( $theme_json, $origin = 'theme' ) {
 		if ( ! isset( $theme_json['version'] ) ) {
-			$theme_json = array(
-				'version' => WP_Theme_JSON::LATEST_SCHEMA,
-			);
+			$theme_json['version'] = WP_Theme_JSON::LATEST_SCHEMA;
 		}
 
 		// Migrate each version in order starting with the current version.
