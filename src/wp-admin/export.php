@@ -73,39 +73,39 @@ if ( isset( $_GET['download'] ) ) {
 			$args['category'] = (int) $_GET['cat'];
 		}
 
-		if ( $_GET['post_author'] ) {
+		if ( ! empty( $_GET['post_author'] ) ) {
 			$args['author'] = (int) $_GET['post_author'];
 		}
 
-		if ( $_GET['post_start_date'] || $_GET['post_end_date'] ) {
-			$args['start_date'] = $_GET['post_start_date'];
-			$args['end_date']   = $_GET['post_end_date'];
+		if ( ! empty( $_GET['post_start_date'] ) || ! empty( $_GET['post_end_date'] ) ) {
+			$args['start_date'] = $_GET['post_start_date'] ?? '';
+			$args['end_date']   = $_GET['post_end_date'] ?? '';
 		}
 
-		if ( $_GET['post_status'] ) {
+		if ( ! empty( $_GET['post_status'] ) ) {
 			$args['status'] = $_GET['post_status'];
 		}
 	} elseif ( 'pages' === $_GET['content'] ) {
 		$args['content'] = 'page';
 
-		if ( $_GET['page_author'] ) {
+		if ( ! empty( $_GET['page_author'] ) ) {
 			$args['author'] = (int) $_GET['page_author'];
 		}
 
-		if ( $_GET['page_start_date'] || $_GET['page_end_date'] ) {
-			$args['start_date'] = $_GET['page_start_date'];
-			$args['end_date']   = $_GET['page_end_date'];
+		if ( ! empty( $_GET['page_start_date'] ) || ! empty( $_GET['page_end_date'] ) ) {
+			$args['start_date'] = $_GET['page_start_date'] ?? '';
+			$args['end_date']   = $_GET['page_end_date'] ?? '';
 		}
 
-		if ( $_GET['page_status'] ) {
+		if ( ! empty( $_GET['page_status'] ) ) {
 			$args['status'] = $_GET['page_status'];
 		}
 	} elseif ( 'attachment' === $_GET['content'] ) {
 		$args['content'] = 'attachment';
 
-		if ( $_GET['attachment_start_date'] || $_GET['attachment_end_date'] ) {
-			$args['start_date'] = $_GET['attachment_start_date'];
-			$args['end_date']   = $_GET['attachment_end_date'];
+		if ( ! empty( $_GET['attachment_start_date'] ) || ! empty( $_GET['attachment_end_date'] ) ) {
+			$args['start_date'] = $_GET['attachment_start_date'] ?? '';
+			$args['end_date']   = $_GET['attachment_end_date'] ?? '';
 		}
 	} else {
 		$args['content'] = $_GET['content'];
