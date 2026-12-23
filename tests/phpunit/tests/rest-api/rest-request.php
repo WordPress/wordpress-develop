@@ -449,6 +449,113 @@ class Tests_REST_Request extends WP_UnitTestCase {
 		$this->assertSame( 0, $this->request->get_param( 'somestring' ) );
 	}
 
+	/**
+	 * @ticket 66858
+	 */
+	public function test_request_params_with_nested_and_combining_custom_formats() {
+		$this->set_up_custom_format_request();
+		$this->assertTrue( $this->request->has_valid_params() );
+		$this->assertTrue( $this->request->sanitize_params() );
+		$this->assertSame( array( 'slug' => 'hello-world' ), $this->request->get_param( 'payload' ) );
+		$this->assertSame( 'https://example.org/actor%201', $this->request->get_param( 'actor' ) );
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_request_validation_with_nested_custom_format() {
+		$this->set_up_custom_format_request();
+		$this->request->set_param( 'payload', array( 'slug' => 'invalid' ) );
+		$validation_error = $this->request->has_valid_params();
+		$this->assertWPError( $validation_error );
+		$this->assertSame( 400, $validation_error->get_error_data()['status'] );
+		$this->assertSame( 'payload[slug] is not a valid value.', $validation_error->get_error_data()['params']['payload'] );
+		$this->assertSame( 'rest_invalid_format', $validation_error->get_error_data()['details']['payload']['code'] );
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_request_sanitization_with_nested_custom_format_error() {
+		$this->set_up_custom_format_request();
+		$this->request->set_param( 'payload', array( 'slug' => 'Hello World!' ) );
+		add_filter(
+			'rest_sanitize_format_test-slug',
+			static function ( $value, $args, $param ) {
+				return new WP_Error( 'invalid_test_slug', $param . ' cannot be sanitized.' );
+			},
+			20,
+			3
+		);
+		$sanitization_error = $this->request->sanitize_params();
+		$this->assertWPError( $sanitization_error );
+		$this->assertSame( 'rest_invalid_param', $sanitization_error->get_error_code() );
+		$this->assertSame( 400, $sanitization_error->get_error_data()['status'] );
+		$this->assertSame( 'payload[slug] cannot be sanitized.', $sanitization_error->get_error_data()['params']['payload'] );
+		$this->assertSame( 'invalid_test_slug', $sanitization_error->get_error_data()['details']['payload']['code'] );
+	}
+
+	/**
+	 * Sets up a request with custom string and combining formats.
+	 */
+	private function set_up_custom_format_request() {
+		$this->request->set_param( 'payload', array( 'slug' => 'Hello World!' ) );
+		$this->request->set_param( 'actor', array( 'id' => 'https://example.org/actor 1' ) );
+		$this->request->set_attributes(
+			array(
+				'args' => array(
+					'payload' => array(
+						'type'              => 'object',
+						'validate_callback' => 'rest_validate_request_arg',
+						'properties'        => array(
+							'slug' => array(
+								'type'   => 'string',
+								'format' => 'test-slug',
+							),
+						),
+					),
+					'actor'   => array(
+						'format'            => 'activitypub-id',
+						'validate_callback' => 'rest_validate_request_arg',
+						'sanitize_callback' => 'rest_sanitize_request_arg',
+						'anyOf'             => array(
+							array(
+								'type'   => 'string',
+								'format' => 'uri',
+							),
+							array(
+								'type'       => 'object',
+								'required'   => array( 'id' ),
+								'properties' => array(
+									'id' => array(
+										'type'   => 'string',
+										'format' => 'uri',
+									),
+								),
+							),
+						),
+					),
+				),
+			)
+		);
+
+		add_filter(
+			'rest_validate_format_test-slug',
+			static function ( $valid, $value ) {
+				return 'invalid' !== $value;
+			},
+			10,
+			2
+		);
+		add_filter( 'rest_sanitize_format_test-slug', 'sanitize_title' );
+		add_filter(
+			'rest_sanitize_format_activitypub-id',
+			static function ( $value ) {
+				return is_array( $value ) && isset( $value['id'] ) ? $value['id'] : $value;
+			}
+		);
+	}
+
 	public function test_sanitize_params_error() {
 		$this->request->set_url_params(
 			array(
