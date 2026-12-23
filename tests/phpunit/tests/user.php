@@ -1745,6 +1745,150 @@ class Tests_User extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 67080
+	 */
+	public function test_password_change_notice_is_sent_to_unslashed_email_address() {
+		$user_id = self::factory()->user->create( array( 'user_email' => "o'brien@example.com" ) );
+
+		wp_update_user(
+			array(
+				'ID'        => $user_id,
+				'user_pass' => 'new password',
+			)
+		);
+
+		$sent = $this->get_sent_notices();
+
+		$this->assertSame( array( 'Password Changed' ), array_keys( $sent ), 'Only the password change notice should be sent.' );
+		$this->assertSame( "o'brien@example.com", $sent['Password Changed']['to'], 'The notice should be sent to the unslashed email address.' );
+		$this->assertStringContainsString( "This email has been sent to o'brien@example.com", $sent['Password Changed']['body'] );
+	}
+
+	/**
+	 * @ticket 67080
+	 */
+	public function test_unchanged_email_with_apostrophe_does_not_send_email_change_notice() {
+		$user_id = self::factory()->user->create( array( 'user_email' => "o'brien@example.com" ) );
+
+		$filter = new MockAction();
+		add_filter( 'send_email_change_email', array( $filter, 'filter' ) );
+
+		wp_update_user(
+			array(
+				'ID'         => $user_id,
+				'user_email' => "o'brien@example.com",
+			)
+		);
+
+		$this->assertSame( 0, $filter->get_call_count(), 'The email should not be treated as changed.' );
+		$this->assertSame( array(), $this->get_sent_notices(), 'No notice should be sent.' );
+	}
+
+	/**
+	 * @ticket 67080
+	 */
+	public function test_unchanged_slashed_email_with_apostrophe_does_not_send_email_change_notice() {
+		$user_id = self::factory()->user->create( array( 'user_email' => "o'brien@example.com" ) );
+
+		wp_update_user(
+			wp_slash(
+				array(
+					'ID'         => $user_id,
+					'user_email' => "o'brien@example.com",
+				)
+			)
+		);
+
+		$this->assertSame( array(), $this->get_sent_notices() );
+	}
+
+	/**
+	 * @ticket 67080
+	 */
+	public function test_email_change_notice_is_sent_to_unslashed_old_email_address() {
+		$user_id = self::factory()->user->create( array( 'user_email' => "o'brien@example.com" ) );
+
+		wp_update_user(
+			array(
+				'ID'         => $user_id,
+				'user_email' => 'miles@example.com',
+			)
+		);
+
+		$sent = $this->get_sent_notices();
+
+		$this->assertSame( array( 'Email Changed' ), array_keys( $sent ), 'Only the email change notice should be sent.' );
+		$this->assertSame( "o'brien@example.com", $sent['Email Changed']['to'], 'The notice should be sent to the unslashed old email address.' );
+		$this->assertStringContainsString( 'was changed to miles@example.com.', $sent['Email Changed']['body'] );
+		$this->assertStringContainsString( "This email has been sent to o'brien@example.com", $sent['Email Changed']['body'] );
+	}
+
+	/**
+	 * @ticket 67080
+	 */
+	public function test_email_change_notice_shows_unslashed_new_email_address() {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'miles@example.com' ) );
+
+		wp_update_user(
+			wp_slash(
+				array(
+					'ID'         => $user_id,
+					'user_email' => "o'brien@example.com",
+				)
+			)
+		);
+
+		$sent = $this->get_sent_notices();
+
+		$this->assertSame( array( 'Email Changed' ), array_keys( $sent ), 'Only the email change notice should be sent.' );
+		$this->assertSame( 'miles@example.com', $sent['Email Changed']['to'] );
+		$this->assertStringContainsString( "was changed to o'brien@example.com.", $sent['Email Changed']['body'] );
+	}
+
+	/**
+	 * @ticket 67080
+	 */
+	public function test_password_and_email_change_notices_for_plain_email_address() {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'miles@example.com' ) );
+
+		wp_update_user(
+			array(
+				'ID'         => $user_id,
+				'user_pass'  => 'new password',
+				'user_email' => 'obrien@example.com',
+			)
+		);
+
+		$sent = $this->get_sent_notices();
+
+		$this->assertSame( array( 'Password Changed', 'Email Changed' ), array_keys( $sent ), 'Both notices should be sent.' );
+		$this->assertSame( 'miles@example.com', $sent['Password Changed']['to'] );
+		$this->assertStringContainsString( 'This email has been sent to miles@example.com', $sent['Password Changed']['body'] );
+		$this->assertSame( 'miles@example.com', $sent['Email Changed']['to'] );
+		$this->assertStringContainsString( 'was changed to obrien@example.com.', $sent['Email Changed']['body'] );
+		$this->assertStringContainsString( 'This email has been sent to miles@example.com', $sent['Email Changed']['body'] );
+	}
+
+	/**
+	 * Returns the emails sent by the mock mailer, keyed by subject without the site title.
+	 *
+	 * @return array[] Sent emails with `to` and `body` keys.
+	 */
+	private function get_sent_notices() {
+		$sent = array();
+
+		foreach ( tests_retrieve_phpmailer_instance()->mock_sent as $email ) {
+			$subject          = preg_replace( '/^\[[^\]]*\] /', '', $email['subject'] );
+			$sent[ $subject ] = array(
+				'to'   => $email['to'][0][0],
+				'body' => $email['body'],
+			);
+		}
+
+		return $sent;
+	}
+
+	/**
 	 * Testing wp_new_user_notification email statuses.
 	 *
 	 * @dataProvider data_wp_new_user_notifications
