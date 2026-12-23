@@ -381,11 +381,6 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 				wp_lazyload_term_meta( wp_list_pluck( $page_terms, 'term_id' ) );
 			}
 		} else {
-			// The children of a `parent` term never get a LIMIT, so with empty terms listed only a hierarchical query pages them.
-			if ( isset( $prepared_args['parent'] ) && ! ( $prepared_args['hide_empty'] ?? true ) ) {
-				$prepared_args['hierarchical'] = true;
-			}
-
 			/*
 			 * A hierarchical query reads every matching term and pages the result itself, any other uses a LIMIT.
 			 * It is only needed to hide empty terms without a used descendant, to page the terms under a `parent`
@@ -393,8 +388,8 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 			 * This is decided in a late filter, because other `get_terms_args` filters can change those arguments.
 			 */
 			$limit_when_possible = static function ( $args ) {
-				if ( empty( $args['hide_empty'] ) && '' === $args['parent'] && empty( $args['child_of'] ) && empty( $args['pad_counts'] ) ) {
-					$args['hierarchical'] = false;
+				if ( empty( $args['hide_empty'] ) ) {
+					$args['hierarchical'] = '' !== $args['parent'] || ! empty( $args['child_of'] ) || ! empty( $args['pad_counts'] );
 				}
 				return $args;
 			};
@@ -415,10 +410,10 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 			$query_result = get_terms( $prepared_args );
 			remove_filter( 'get_terms_args', $limit_when_possible, PHP_INT_MAX );
 			remove_filter( 'terms_clauses', $order_ties_by_id, PHP_INT_MAX );
+		}
 
-			if ( ! $is_head_request && is_array( $query_result ) ) {
-				$this->prime_parent_caches( $query_result, $request );
-			}
+		if ( ! $is_head_request && is_array( $query_result ) ) {
+			$this->prime_parent_caches( $query_result, $request );
 		}
 
 		if ( null === $total_terms ) {
@@ -503,23 +498,14 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 			return;
 		}
 
-		$primed = array();
-		do {
-			$parent_ids = array();
-			foreach ( $terms as $term ) {
-				if ( $term instanceof WP_Term && $term->parent && ! isset( $primed[ $term->parent ] ) ) {
-					$primed[ $term->parent ] = true;
-					$parent_ids[]            = $term->parent;
-				}
-			}
-
-			if ( ! $parent_ids ) {
-				return;
-			}
+		$primed = array( 0 );
+		while ( $terms ) {
+			$parent_ids = array_diff( array_unique( wp_list_pluck( $terms, 'parent' ) ), $primed );
+			$primed     = array_merge( $primed, $parent_ids );
 
 			_prime_term_caches( $parent_ids, false );
-			$terms = $needs_ancestors ? array_map( 'get_term', $parent_ids ) : array();
-		} while ( $terms );
+			$terms = $needs_ancestors ? array_filter( wp_cache_get_multiple( $parent_ids, 'terms' ) ) : array();
+		}
 	}
 
 	/**

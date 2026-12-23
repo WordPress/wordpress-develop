@@ -247,14 +247,14 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 	 */
 	public function test_get_items_pages_tags_tied_in_the_requested_order() {
 		$tag_ids = array();
-		for ( $i = 0; $i < 16; $i++ ) {
+		for ( $i = 0; $i < 30; $i++ ) {
 			$tag_ids[] = self::factory()->tag->create( array( 'name' => "Tied {$i}" ) );
 		}
 
 		$request = new WP_REST_Request( 'GET', '/wp/v2/tags' );
 		$request->set_param( 'search', 'Tied' );
 		$request->set_param( 'orderby', 'count' );
-		$request->set_param( 'per_page', 10 );
+		$request->set_param( 'per_page', 15 );
 		$first_page = wp_list_pluck( rest_get_server()->dispatch( $request )->get_data(), 'id' );
 
 		$request->set_param( 'page', 2 );

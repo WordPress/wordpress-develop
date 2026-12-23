@@ -753,18 +753,20 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 	}
 
 	/**
+	 * @dataProvider data_taxonomy_args_with_requested_parent
 	 * @ticket 66915
+	 *
+	 * @param array<string, mixed> $taxonomy_args Default query arguments of the taxonomy.
+	 * @param bool                 $use_filter    Whether a `get_terms_args` filter sets the parent, instead of the request.
 	 */
-	public function test_get_items_parent_arg_pages_terms_of_taxonomy_with_query_args() {
+	public function test_get_items_parent_arg_pages_terms_of_taxonomy_with_query_args( $taxonomy_args, $use_filter ) {
 		register_taxonomy(
 			'genre',
 			'post',
 			array(
 				'show_in_rest' => true,
 				'hierarchical' => true,
-				'args'         => array(
-					'hierarchical' => false,
-				),
+				'args'         => $taxonomy_args,
 			)
 		);
 		$controller = new WP_REST_Terms_Controller( 'genre' );
@@ -788,8 +790,18 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 		}
 
 		$request = new WP_REST_Request( 'GET', '/wp/v2/genre' );
-		$request->set_param( 'parent', $parent );
 		$request->set_param( 'per_page', 2 );
+		if ( $use_filter ) {
+			add_filter(
+				'get_terms_args',
+				static function ( $args ) use ( $parent ) {
+					$args['parent'] = $parent;
+					return $args;
+				}
+			);
+		} else {
+			$request->set_param( 'parent', $parent );
+		}
 
 		$pages = array();
 		foreach ( array( 1, 2, 3 ) as $page ) {
@@ -806,13 +818,26 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 	}
 
 	/**
+	 * Data provider for test_get_items_parent_arg_pages_terms_of_taxonomy_with_query_args().
+	 *
+	 * @return array<string, array{ 0: array<string, mixed>, 1: bool }>
+	 */
+	public static function data_taxonomy_args_with_requested_parent() {
+		return array(
+			'not hierarchical, parent in the request'  => array( array( 'hierarchical' => false ), false ),
+			'not hierarchical, parent set by a filter' => array( array( 'hierarchical' => false ), true ),
+			'get all terms, parent in the request'     => array( array( 'get' => 'all' ), false ),
+		);
+	}
+
+	/**
 	 * @dataProvider data_orderby_with_tied_terms
 	 * @ticket 66915
 	 *
 	 * @param string $orderby Collection parameter whose value is the same for every term.
 	 */
 	public function test_get_items_pages_terms_tied_in_the_requested_order( $orderby ) {
-		$parent_ids = self::factory()->category->create_many( 16 );
+		$parent_ids = self::factory()->category->create_many( 30 );
 		$tied_ids   = array();
 		foreach ( $parent_ids as $parent_id ) {
 			$tied_ids[] = self::factory()->category->create(
@@ -827,7 +852,7 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
 		$request->set_param( 'search', 'Tied' );
 		$request->set_param( 'orderby', $orderby );
-		$request->set_param( 'per_page', 10 );
+		$request->set_param( 'per_page', 15 );
 		$first_page = wp_list_pluck( rest_get_server()->dispatch( $request )->get_data(), 'id' );
 
 		$request->set_param( 'page', 2 );
@@ -849,18 +874,19 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 	}
 
 	/**
+	 * @dataProvider data_taxonomy_args_with_padded_counts
 	 * @ticket 66915
+	 *
+	 * @param array<string, bool> $taxonomy_args Default query arguments of the taxonomy.
 	 */
-	public function test_get_items_pages_terms_with_padded_counts() {
+	public function test_get_items_pages_terms_with_padded_counts( $taxonomy_args ) {
 		register_taxonomy(
 			'genre',
 			'post',
 			array(
 				'show_in_rest' => true,
 				'hierarchical' => true,
-				'args'         => array(
-					'pad_counts' => true,
-				),
+				'args'         => $taxonomy_args,
 			)
 		);
 		$controller = new WP_REST_Terms_Controller( 'genre' );
@@ -890,6 +916,23 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 
 		$this->assertSame( array( $parent ), wp_list_pluck( $data, 'id' ), 'The first page should only list the parent.' );
 		$this->assertSame( 2, $data[0]['count'], 'The count of the parent should include the posts of children on other pages.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_pages_terms_with_padded_counts().
+	 *
+	 * @return array<string, array{ 0: array<string, bool> }>
+	 */
+	public static function data_taxonomy_args_with_padded_counts() {
+		return array(
+			'padded counts'                   => array( array( 'pad_counts' => true ) ),
+			'padded counts, not hierarchical' => array(
+				array(
+					'pad_counts'   => true,
+					'hierarchical' => false,
+				),
+			),
+		);
 	}
 
 	/**
@@ -997,17 +1040,19 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 	}
 
 	/**
-	 * @dataProvider data_permalink_structures
+	 * @dataProvider data_requests_linking_to_parents
 	 * @ticket 66915
 	 *
 	 * @param string $permalink_structure Permalink structure of the site.
 	 * @param string $expected_link       End of the link of the first listed category.
+	 * @param string $param               Optional. Collection parameter to request, `hide_empty` or `post`.
 	 */
-	public function test_get_items_loads_parents_of_listed_terms_together( $permalink_structure, $expected_link ) {
+	public function test_get_items_loads_parents_of_listed_terms_together( $permalink_structure, $expected_link, $param = '' ) {
 		$this->set_permalink_structure( $permalink_structure );
 		create_initial_taxonomies();
 
 		$parent_ids = array();
+		$listed_ids = array();
 		for ( $i = 0; $i < 6; $i++ ) {
 			$grandparent  = self::factory()->category->create( array( 'slug' => "grandparent-{$i}" ) );
 			$parent_ids[] = self::factory()->category->create(
@@ -1016,7 +1061,7 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 					'parent' => $grandparent,
 				)
 			);
-			self::factory()->category->create(
+			$listed_ids[] = self::factory()->category->create(
 				array(
 					'name'   => "Listed {$i}",
 					'slug'   => "listed-{$i}",
@@ -1027,6 +1072,12 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 
 		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
 		$request->set_param( 'search', 'Listed' );
+		$request->set_param( '_fields', 'id,link,_links' );
+		if ( $param ) {
+			$post_id = self::factory()->post->create();
+			wp_set_object_terms( $post_id, $listed_ids, 'category' );
+			$request->set_param( $param, 'post' === $param ? $post_id : true );
+		}
 
 		$queries = array();
 		foreach ( array( 2, 6 ) as $per_page ) {
@@ -1055,12 +1106,14 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 	/**
 	 * Data provider for test_get_items_loads_parents_of_listed_terms_together().
 	 *
-	 * @return array<string, array{ 0: string, 1: string }>
+	 * @return array<string, array{ 0: string, 1: string, 2?: string }>
 	 */
-	public static function data_permalink_structures() {
+	public static function data_requests_linking_to_parents() {
 		return array(
 			'plain permalinks'  => array( '', '' ),
 			'pretty permalinks' => array( '/%postname%/', '/grandparent-0/parent-0/listed-0/' ),
+			'hide_empty'        => array( '', '', 'hide_empty' ),
+			'post'              => array( '', '', 'post' ),
 		);
 	}
 
