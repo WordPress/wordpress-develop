@@ -470,8 +470,9 @@ final class WP_Abilities_Comments {
 	 * Gives a comment a status.
 	 *
 	 * `unspam` and `untrash` only change a comment in spam or in the Trash, which goes back to
-	 * the status it had. A comment in spam or in the Trash that is given `approved`, `hold` or
-	 * `spam` is restored first, so the restore hooks run, and then given that status.
+	 * the status it had. `approved` and `hold` take a comment in spam or in the Trash straight to
+	 * that status, through the restore hooks, so no notification is sent for a status the comment
+	 * does not end up in. `spam` marks the comment as spam, with the spam hooks, from any status.
 	 *
 	 * @since 7.3.0
 	 *
@@ -483,20 +484,32 @@ final class WP_Abilities_Comments {
 		$comment_id = (int) $comment->comment_ID;
 		$current    = $this->get_comment_status( $comment );
 
-		if ( 'trash' === $current && 'unspam' !== $status && ! wp_untrash_comment( $comment_id ) ) {
-			return $this->get_comment_write_failed_error( __( 'The comment could not be restored from the Trash.' ) );
+		if ( 'spam' === $status ) {
+			if ( 'spam' === $current || wp_spam_comment( $comment_id ) ) {
+				return true;
+			}
+			return $this->get_comment_write_failed_error( __( 'The comment could not be marked as spam.' ) );
 		}
 
-		if ( 'spam' === $current && 'spam' !== $status && 'untrash' !== $status && ! wp_unspam_comment( $comment_id ) ) {
-			return $this->get_comment_write_failed_error( __( 'The comment could not be restored from spam.' ) );
+		$restore_error = null;
+		if ( 'trash' === $current && 'unspam' !== $status ) {
+			$restore_error = __( 'The comment could not be restored from the Trash.' );
+			$restore       = 'wp_untrash_comment';
+		} elseif ( 'spam' === $current && 'untrash' !== $status ) {
+			$restore_error = __( 'The comment could not be restored from spam.' );
+			$restore       = 'wp_unspam_comment';
 		}
 
-		if ( 'unspam' === $status || 'untrash' === $status ) {
-			return true;
+		if ( null !== $restore_error ) {
+			// The restore sets the status the comment had, so give it the requested one.
+			if ( 'approved' === $status || 'hold' === $status ) {
+				update_comment_meta( $comment_id, '_wp_trash_meta_status', 'approved' === $status ? '1' : '0' );
+			}
+
+			return $restore( $comment_id ) ? true : $this->get_comment_write_failed_error( $restore_error );
 		}
 
-		$restored = get_comment( $comment_id );
-		if ( $restored instanceof WP_Comment && $status === $this->get_comment_status( $restored ) ) {
+		if ( 'unspam' === $status || 'untrash' === $status || $status === $current ) {
 			return true;
 		}
 
@@ -1533,7 +1546,7 @@ final class WP_Abilities_Comments {
 						'status'  => array(
 							'type'        => 'string',
 							'enum'        => self::SETTABLE_STATUSES,
-							'description' => __( 'The status to give the comment. `unspam` and `untrash` put a comment in spam or in the Trash back to the status it had before, and leave any other comment as it is. `approved`, `hold` and `spam` first restore a comment in spam or in the Trash. Requires the capability to edit the comment or to moderate comments.' ),
+							'description' => __( 'The status to give the comment. `unspam` and `untrash` put a comment in spam or in the Trash back to the status it had before, and leave any other comment as it is. `approved` and `hold` take a comment in spam or in the Trash straight to that status, and `spam` marks it as spam. Requires the capability to edit the comment or to moderate comments.' ),
 						),
 					),
 					'description'          => __( 'The attributes to change. The author, content item, and parent of the comment cannot change.' ),

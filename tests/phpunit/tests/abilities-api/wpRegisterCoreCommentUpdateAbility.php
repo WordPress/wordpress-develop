@@ -112,8 +112,8 @@ class Tests_Abilities_API_WpRegisterCoreCommentUpdateAbility extends WP_Abilitie
 	public function test_unspam_and_untrash_restore_the_previous_status(): void {
 		$comment_id = $this->create_comment();
 
-		wp_spam_comment( $comment_id );
-		$this->assertSame( 'spam', $this->get_status( $comment_id ) );
+		$result = $this->run_as( 'editor', $this->update_input( $comment_id, array( 'status' => 'spam' ) ) );
+		$this->assertSame( 'spam', $result['status'] );
 		$result = $this->run_as( 'editor', $this->update_input( $comment_id, array( 'status' => 'unspam' ) ) );
 		$this->assertSame( 'approved', $result['status'] );
 
@@ -170,6 +170,95 @@ class Tests_Abilities_API_WpRegisterCoreCommentUpdateAbility extends WP_Abilitie
 			'untrash on approved' => array( '1', 'untrash', 'approved' ),
 			'untrash on hold'     => array( '0', 'untrash', 'hold' ),
 			'untrash on spam'     => array( 'spam', 'untrash', 'spam' ),
+		);
+	}
+
+	/**
+	 * Tests that setting `spam` runs the spam hooks.
+	 *
+	 * @ticket 67138
+	 *
+	 * @dataProvider data_statuses_before_spam
+	 *
+	 * @param string $from The stored `comment_approved` value.
+	 */
+	public function test_spam_runs_the_spam_hooks( string $from ): void {
+		$spam    = new MockAction();
+		$spammed = new MockAction();
+		add_action( 'spam_comment', array( $spam, 'action' ) );
+		add_action( 'spammed_comment', array( $spammed, 'action' ) );
+
+		$comment_id = $this->create_comment( array( 'comment_approved' => $from ) );
+		$result     = $this->run_as( 'editor', $this->update_input( $comment_id, array( 'status' => 'spam' ) ) );
+
+		$this->assertSame( 'spam', $result['status'] );
+		$this->assertSame( 1, $spam->get_call_count() );
+		$this->assertSame( 1, $spammed->get_call_count() );
+	}
+
+	/**
+	 * Data provider for the statuses a comment can be marked as spam from.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function data_statuses_before_spam(): array {
+		return array(
+			'approved' => array( '1' ),
+			'hold'     => array( '0' ),
+			'trash'    => array( 'trash' ),
+		);
+	}
+
+	/**
+	 * Tests that `spam` followed by `unspam` gives an approved comment its status back.
+	 *
+	 * @ticket 67138
+	 */
+	public function test_unspam_after_spam_restores_an_approved_comment(): void {
+		$comment_id = $this->create_comment( array( 'comment_approved' => '1' ) );
+
+		$this->run_as( 'editor', $this->update_input( $comment_id, array( 'status' => 'spam' ) ) );
+		$this->assertSame( '1', (string) get_comment_meta( $comment_id, '_wp_trash_meta_status', true ) );
+
+		$result = $this->run_as( 'editor', $this->update_input( $comment_id, array( 'status' => 'unspam' ) ) );
+		$this->assertSame( 'approved', $result['status'] );
+	}
+
+	/**
+	 * Tests that moving an approved comment from spam or the Trash to `hold` does not email the
+	 * post author, as the comment never goes back to approved.
+	 *
+	 * @ticket 67138
+	 *
+	 * @dataProvider data_restored_statuses_without_email
+	 *
+	 * @param string $from The stored `comment_approved` value.
+	 */
+	public function test_moving_to_hold_sends_no_email( string $from ): void {
+		$comment_id = $this->create_comment(
+			array(
+				'comment_post_ID'  => self::$post_ids['author_post'],
+				'comment_approved' => $from,
+			)
+		);
+		update_comment_meta( $comment_id, '_wp_trash_meta_status', '1' );
+		reset_phpmailer_instance();
+
+		$result = $this->run_as( 'editor', $this->update_input( $comment_id, array( 'status' => 'hold' ) ) );
+
+		$this->assertSame( 'hold', $result['status'] );
+		$this->assertFalse( tests_retrieve_phpmailer_instance()->get_sent(), 'The post author is not emailed.' );
+	}
+
+	/**
+	 * Data provider for the statuses a comment is restored from.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function data_restored_statuses_without_email(): array {
+		return array(
+			'spam'  => array( 'spam' ),
+			'trash' => array( 'trash' ),
 		);
 	}
 
