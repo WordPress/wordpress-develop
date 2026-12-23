@@ -589,11 +589,13 @@ class WP_Terms_List_Table extends WP_List_Table {
 	}
 
 	/**
+	 * @since 7.3.0 In hierarchical taxonomies, the count includes posts in descendant terms.
+	 *
 	 * @param WP_Term $tag Term object.
 	 * @return string
 	 */
 	public function column_posts( $tag ) {
-		$count = number_format_i18n( $tag->count );
+		$count = number_format_i18n( $this->get_term_post_count( $tag ) );
 
 		$tax = get_taxonomy( $this->screen->taxonomy );
 
@@ -620,6 +622,54 @@ class WP_Terms_List_Table extends WP_List_Table {
 		}
 
 		return "<a href='" . esc_url( add_query_arg( $args, 'edit.php' ) ) . "'>$count</a>";
+	}
+
+	/**
+	 * Gets the number of posts to show in the Count column for a term.
+	 *
+	 * In hierarchical taxonomies, the list of posts that the count links to also
+	 * includes the posts in descendant terms, so the count includes them too.
+	 * A post that is in more than one of these terms is counted once.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Term $tag Term object.
+	 * @return int Number of posts.
+	 */
+	private function get_term_post_count( $tag ) {
+		$count = (int) $tag->count;
+
+		if ( ! is_taxonomy_hierarchical( $tag->taxonomy ) ) {
+			return $count;
+		}
+
+		$descendants = get_term_children( $tag->term_id, $tag->taxonomy );
+
+		if ( empty( $descendants ) || is_wp_error( $descendants ) ) {
+			return $count;
+		}
+
+		$terms = get_terms(
+			array(
+				'taxonomy'               => $tag->taxonomy,
+				'include'                => array_merge( array( $tag->term_id ), $descendants ),
+				'hide_empty'             => false,
+				'pad_counts'             => true,
+				'update_term_meta_cache' => false,
+			)
+		);
+
+		if ( is_wp_error( $terms ) ) {
+			return $count;
+		}
+
+		foreach ( $terms as $term ) {
+			if ( $term->term_id === $tag->term_id ) {
+				return (int) $term->count;
+			}
+		}
+
+		return $count;
 	}
 
 	/**
