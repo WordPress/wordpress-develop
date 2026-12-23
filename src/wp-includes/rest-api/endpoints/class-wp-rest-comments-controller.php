@@ -913,13 +913,17 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			$prepared_comment['comment_date_gmt'] = current_time( 'mysql', true );
 		}
 
-		// Set author data if the user's logged in.
 		$missing_author = empty( $prepared_comment['user_id'] )
 			&& empty( $prepared_comment['comment_author'] )
 			&& empty( $prepared_comment['comment_author_email'] )
 			&& empty( $prepared_comment['comment_author_url'] );
 
-		if ( is_user_logged_in() && $missing_author ) {
+		/*
+		 * Set author data from the current user when creating a comment as a logged-in
+		 * user without author details, or when the user lacks `moderate_comments` (so
+		 * they cannot supply arbitrary author details or leave `user_id` at 0).
+		 */
+		if ( is_user_logged_in() && ( $missing_author || ! current_user_can( 'moderate_comments' ) ) ) {
 			$user = wp_get_current_user();
 
 			$prepared_comment['user_id']              = $user->ID;
@@ -1285,6 +1289,14 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		 */
 		if ( isset( $request['author'] ) && (int) $request['author'] === (int) $comment->user_id ) {
 			unset( $request['author'] );
+		}
+
+		/*
+		 * Prevent authenticated users without `moderate_comments` from replacing
+		 * author details with arbitrary values during comment updates.
+		 */
+		if ( ! current_user_can( 'moderate_comments' ) ) {
+			unset( $request['author_name'], $request['author_email'], $request['author_url'] );
 		}
 
 		$prepared_args = $this->prepare_item_for_database( $request );
