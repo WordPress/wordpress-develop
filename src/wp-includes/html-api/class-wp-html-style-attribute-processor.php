@@ -548,7 +548,7 @@ class WP_HTML_Style_Attribute_Processor {
 
 		$is_important = $important ?? ( null !== $declaration['important_start'] );
 		$serialized   = $this->serialize_value( $value );
-		$text         = $this->format_declaration( WP_CSS_Token_Serializer::escape_ident( $declaration['name'] ), $serialized, $is_important );
+		$text         = $this->format_declaration( WP_CSS_Builder::ident( $declaration['name'] ), $serialized, $is_important );
 		$updated      = $this->parse_declaration_text( $text );
 		if (
 			null === $updated ||
@@ -672,7 +672,7 @@ class WP_HTML_Style_Attribute_Processor {
 
 		$name       = $this->is_custom_property_name( $property_name ) ? $property_name : strtolower( $property_name );
 		$serialized = $this->serialize_value( $value );
-		$text       = $this->format_declaration( WP_CSS_Token_Serializer::escape_ident( $name ), $serialized, $important );
+		$text       = $this->format_declaration( WP_CSS_Builder::ident( $name ), $serialized, $important );
 		$parsed     = $this->parse_declaration_text( $text );
 		if (
 			null === $parsed ||
@@ -1229,7 +1229,7 @@ class WP_HTML_Style_Attribute_Processor {
 	 */
 	private function serialize_declaration_from_tokens( array $declaration, string $text ): string {
 		return $this->format_declaration(
-			WP_CSS_Token_Serializer::escape_ident( $declaration['name'] ),
+			WP_CSS_Builder::ident( $declaration['name'] ),
 			$this->get_serialized_value( $declaration, $text ),
 			null !== $declaration['important_start']
 		);

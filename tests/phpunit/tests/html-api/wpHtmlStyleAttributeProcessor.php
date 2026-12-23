@@ -644,7 +644,7 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor extends WP_UnitTestCase {
 
 		do {
 			$this->assertSame(
-				WP_CSS_Token_Serializer::escape_ident( $processor->get_property_name() ) . ': ' . $processor->get_value() . ( $processor->is_important() ? ' !important' : '' ) . ';',
+				WP_CSS_Builder::ident( $processor->get_property_name() ) . ': ' . $processor->get_value() . ( $processor->is_important() ? ' !important' : '' ) . ';',
 				$processor->serialize_declaration()
 			);
 		} while ( $processor->next_declaration() );
