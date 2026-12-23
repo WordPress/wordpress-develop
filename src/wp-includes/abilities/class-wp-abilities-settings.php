@@ -59,26 +59,6 @@ final class WP_Abilities_Settings {
 	private const READ_ONLY_OPTIONS = array( 'siteurl', 'home', 'admin_email' );
 
 	/**
-	 * Options that `core/settings-update` cannot reset with a null value, whatever name exposes them.
-	 *
-	 * They have no registered default, so a reset would delete them, and Core needs a value:
-	 * without one, dates and times show as empty strings, new posts get no category and an
-	 * empty comment and ping status, and the posts home page is not the front page. They can
-	 * still be updated with a value.
-	 *
-	 * @since 7.3.0
-	 * @var string[]
-	 */
-	private const NON_RESETTABLE_OPTIONS = array(
-		'date_format',
-		'time_format',
-		'default_category',
-		'show_on_front',
-		'default_comment_status',
-		'default_ping_status',
-	);
-
-	/**
 	 * Settings exposed through the Abilities API, computed once at registration.
 	 *
 	 * @since 7.2.0
@@ -558,7 +538,7 @@ final class WP_Abilities_Settings {
 	/**
 	 * Builds the input schema for the `core/settings-update` ability.
 	 *
-	 * Each writable setting accepts a value of its own schema, or null.
+	 * Each writable setting accepts a value of its own schema, or null, except the default category.
 	 *
 	 * @since 7.3.0
 	 *
@@ -606,7 +586,15 @@ final class WP_Abilities_Settings {
 		// The default is for reading a setting: a client that fills in defaults would write it on every call.
 		unset( $schema['default'] );
 
-		return in_array( strtolower( $setting['option'] ), self::NON_RESETTABLE_OPTIONS, true ) ? $schema : $this->get_nullable_schema( $schema );
+		/*
+		 * The default category has no registered default, so a null value would delete it and new
+		 * posts would get no category. The rule belongs to the option, whatever name exposes it.
+		 */
+		if ( 'default_category' === strtolower( $setting['option'] ) ) {
+			return $schema;
+		}
+
+		return $this->get_nullable_schema( $schema );
 	}
 
 	/**
@@ -707,7 +695,7 @@ final class WP_Abilities_Settings {
 			}
 
 			$option_name  = (string) $option_name;
-			$exposed_name = empty( $show['name'] ) ? $option_name : (string) $show['name'];
+			$exposed_name = ( empty( $show['name'] ) || ! is_scalar( $show['name'] ) ) ? $option_name : (string) $show['name'];
 
 			if ( isset( $settings[ $exposed_name ] ) ) {
 				_doing_it_wrong(
@@ -752,7 +740,7 @@ final class WP_Abilities_Settings {
 	 * @since 7.2.0
 	 *
 	 * @param array<string, mixed> $args The setting registration arguments.
-	 * @return array<string, mixed> The exposure arguments, with optional `name` and `schema` keys.
+	 * @return array<mixed> The exposure arguments, with optional `name` and `schema` keys.
 	 */
 	private function get_exposure_args( array $args ): array {
 		if ( is_array( $args['show_in_abilities'] ) ) {
@@ -771,10 +759,10 @@ final class WP_Abilities_Settings {
 	 * @since 7.2.0
 	 *
 	 * @param array<string, mixed> $args The setting registration arguments.
-	 * @param array<string, mixed> $show The exposure arguments, see get_exposure_args().
+	 * @param array<mixed>         $show The exposure arguments, see get_exposure_args().
 	 * @return array<string, mixed> The value JSON Schema.
 	 */
-	private function get_value_schema( array $args, $show ): array {
+	private function get_value_schema( array $args, array $show ): array {
 		$schema = array(
 			'type' => $args['type'],
 		);

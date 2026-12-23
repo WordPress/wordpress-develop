@@ -15,6 +15,9 @@ class Tests_Admin_IncludesPlugin extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		$this->reset_menu_globals();
+
+		// go_to() in earlier tests unsets $pagenow, which get_admin_page_parent() reads.
+		$GLOBALS['pagenow'] = 'index.php';
 	}
 
 	public function tear_down() {

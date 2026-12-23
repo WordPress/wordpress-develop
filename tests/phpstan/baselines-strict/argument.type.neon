@@ -29,51 +29,6 @@ parameters:
 			count: 2
 			path: ../../../src/wp-includes/abilities-api/class-wp-ability.php
 		-
-			message: '#^Parameter \#1 \$capability of function current_user_can expects string, mixed given\.$#'
-			identifier: argument.type
-			count: 2
-			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
-		-
-			message: '#^Parameter \#1 \$input of function array_keys expects array, mixed given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
-		-
-			message: '#^Parameter \#1 \$posts of function update_post_author_caches expects array\<WP_Post\>, array\<int\|WP_Post\>\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
-		-
-			message: '#^Parameter \#1 \$posts of function update_post_parent_caches expects array\<WP_Post\>, array\<int\|WP_Post\>\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
-		-
-			message: '#^Parameter \#1 \$required of method WP_Abilities_Content\:\:allow_password_content\(\) expects bool, mixed given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
-		-
-			message: '#^Parameter \#2 \$post of method WP_Abilities_Content\:\:allow_password_content\(\) expects WP_Post\|null, mixed given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
-		-
-			message: '#^Parameter \#1 \$input of function array_keys expects array, mixed given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/abilities/class-wp-abilities-users.php
-		-
-			message: '#^Parameter \#1 \$maybe_bool of function rest_is_boolean expects bool\|string, mixed given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/abilities/class-wp-abilities-users.php
-		-
-			message: '#^Parameter \#1 \$value of function rest_sanitize_boolean expects bool\|int\|string, mixed given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/abilities/class-wp-abilities-users.php
-		-
 			message: '#^Parameter \#1 \$name of method WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface\:\:withHeader\(\) expects string, mixed given\.$#'
 			identifier: argument.type
 			count: 1
