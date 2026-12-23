@@ -746,7 +746,7 @@ function redirect_canonical( $requested_url = null, $do_redirect = true ) {
 		$redirect['host'] = $original['host'];
 	}
 
-	$compare_original = array( $original['host'], $original['path'] );
+	$compare_original = array( strtolower( $original['scheme'] ), $original['host'], $original['path'] );
 
 	if ( ! empty( $original['port'] ) ) {
 		$compare_original[] = $original['port'];
@@ -756,7 +756,7 @@ function redirect_canonical( $requested_url = null, $do_redirect = true ) {
 		$compare_original[] = $original['query'];
 	}
 
-	$compare_redirect = array( $redirect['host'], $redirect['path'] );
+	$compare_redirect = array( strtolower( $redirect['scheme'] ), $redirect['host'], $redirect['path'] );
 
 	if ( ! empty( $redirect['port'] ) ) {
 		$compare_redirect[] = $redirect['port'];
@@ -778,9 +778,17 @@ function redirect_canonical( $requested_url = null, $do_redirect = true ) {
 		if ( ! empty( $redirect['query'] ) ) {
 			$redirect_url .= '?' . $redirect['query'];
 		}
+	} else {
+		/*
+		 * The scheme, host, port, path, and query all match the requested URL.
+		 * Any remaining difference in $redirect_url (for example, the case of the
+		 * host name in a URL built from home_url()) must not cause a redirect,
+		 * as that can lead to an infinite redirect loop.
+		 */
+		return null;
 	}
 
-	if ( ! $redirect_url || $redirect_url === $requested_url ) {
+	if ( $redirect_url === $requested_url ) {
 		return null;
 	}
 
