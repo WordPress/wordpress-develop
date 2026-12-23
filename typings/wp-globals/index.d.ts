@@ -5,6 +5,8 @@ declare var HTMLHint: import('htmlhint').HTMLHint;
 
 /**
  * Methods available on a jQuery UI widget instance, such as `wp.wpdialog`.
+ *
+ * Only the surface `dialog.js` relies on is described.
  */
 interface JQueryUIWidgetInstance {
 	element: JQuery;
@@ -14,9 +16,24 @@ interface JQueryUIWidgetInstance {
 }
 
 /**
+ * Constructor created by `jQuery.widget()`.
+ *
+ * The factory assigns this constructor to `jQuery.wp.wpdialog` and returns it.
+ * Only the surface `dialog.js` relies on is described.
+ */
+interface JQueryUIWidgetConstructor {
+	prototype: JQueryUIWidgetInstance & {
+		options: {
+			closeOnEscape: boolean;
+		};
+	};
+}
+
+/**
  * jQuery UI widget factory and the WordPress dialog widget built on it.
  *
  * Present when `jquery-ui-dialog` and `wpdialogs` are enqueued.
+ * Only the surface `dialog.js` relies on is described.
  */
 interface JQueryStatic {
 	widget(
@@ -25,17 +42,11 @@ interface JQueryStatic {
 		prototype: {
 			open?: ( this: JQueryUIWidgetInstance ) => void;
 		}
-	): JQueryStatic;
+	): JQueryUIWidgetConstructor;
 	ui: {
 		dialog: object;
 	};
 	wp: {
-		wpdialog: {
-			prototype: {
-				options: {
-					closeOnEscape: boolean;
-				};
-			};
-		};
+		wpdialog: JQueryUIWidgetConstructor;
 	};
 }
