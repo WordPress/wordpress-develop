@@ -114,30 +114,21 @@ if ( ! class_exists( 'MO', false ) ) :
 			$size_of_hash              = 0;
 			$hash_addr                 = $translations_lengths_addr + 8 * $total;
 			$current_addr              = $hash_addr;
-			$success                   = true;
 
-			$write = static function ( $data ) use ( $fh, &$success ) {
-				if ( strlen( $data ) !== fwrite( $fh, $data ) ) {
-					$success = false;
-				}
-			};
-
-			$write(
-				pack(
-					'V*',
-					$magic,
-					$revision,
-					$total,
-					$originals_lengths_addr,
-					$translations_lengths_addr,
-					$size_of_hash,
-					$hash_addr
-				)
+			// Build the whole file and write it in one call, so a failed write stops the export.
+			$data = pack(
+				'V*',
+				$magic,
+				$revision,
+				$total,
+				$originals_lengths_addr,
+				$translations_lengths_addr,
+				$size_of_hash,
+				$hash_addr
 			);
-			fseek( $fh, $originals_lengths_addr );
 
 			// Headers' msgid is an empty string.
-			$write( pack( 'VV', 0, $current_addr ) );
+			$data .= pack( 'VV', 0, $current_addr );
 			++$current_addr;
 			$originals_table = "\0";
 
@@ -146,25 +137,25 @@ if ( ! class_exists( 'MO', false ) ) :
 			foreach ( $entries as $entry ) {
 				$originals_table .= $this->export_original( $entry ) . "\0";
 				$length           = $reader->strlen( $this->export_original( $entry ) );
-				$write( pack( 'VV', $length, $current_addr ) );
-				$current_addr += $length + 1; // Account for the NULL byte after.
+				$data            .= pack( 'VV', $length, $current_addr );
+				$current_addr    += $length + 1; // Account for the NULL byte after.
 			}
 
-			$exported_headers = $this->export_headers();
-			$write( pack( 'VV', $reader->strlen( $exported_headers ), $current_addr ) );
+			$exported_headers   = $this->export_headers();
+			$data              .= pack( 'VV', $reader->strlen( $exported_headers ), $current_addr );
 			$current_addr      += strlen( $exported_headers ) + 1;
 			$translations_table = $exported_headers . "\0";
 
 			foreach ( $entries as $entry ) {
 				$translations_table .= $this->export_translations( $entry ) . "\0";
 				$length              = $reader->strlen( $this->export_translations( $entry ) );
-				$write( pack( 'VV', $length, $current_addr ) );
-				$current_addr += $length + 1;
+				$data               .= pack( 'VV', $length, $current_addr );
+				$current_addr       += $length + 1;
 			}
 
-			$write( $originals_table );
-			$write( $translations_table );
-			return $success;
+			$data .= $originals_table . $translations_table;
+
+			return strlen( $data ) === fwrite( $fh, $data );
 		}
 
 		/**
