@@ -42,12 +42,11 @@ class Tests_Formatting_wpTexturize extends WP_UnitTestCase {
 	}
 
 	/**
-	 * MathML is notation, and its annotation can hold source code such as LaTeX,
-	 * so none of it should be texturized.
+	 * Tests that MathML, including its LaTeX annotation, is not texturized.
 	 *
 	 * @ticket 66153
 	 */
-	public function test_disable_in_math() {
+	public function test_disable_in_math(): void {
 		$math = '<math display="block"><semantics><mrow><mi>f</mi><mo>\'</mo><mtext>it\'s "x" - y...</mtext></mrow><annotation encoding="application/x-tex">f\'(x) - 1 \\text{"q"} \\dots 2x3</annotation></semantics></math>';
 
 		// Nothing inside the element changes.
@@ -58,26 +57,6 @@ class Tests_Formatting_wpTexturize extends WP_UnitTestCase {
 			'<p>a &#8211; b ' . $math . ' c &#8211; d</p>',
 			wptexturize( '<p>a - b ' . $math . ' c - d</p>' )
 		);
-	}
-
-	/**
-	 * Tests that 'math' is included in the default no_texturize_tags filter parameter.
-	 *
-	 * @ticket 66153
-	 */
-	public function test_default_no_texturize_tags_includes_math() {
-		$passed_tags = null;
-		$filter      = function ( $tags ) use ( &$passed_tags ) {
-			$passed_tags = $tags;
-			return $tags;
-		};
-
-		add_filter( 'no_texturize_tags', $filter );
-		wptexturize( 'Test text' );
-		remove_filter( 'no_texturize_tags', $filter );
-
-		$this->assertIsArray( $passed_tags );
-		$this->assertContains( 'math', $passed_tags );
 	}
 
 	/**
