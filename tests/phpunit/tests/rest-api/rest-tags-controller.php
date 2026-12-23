@@ -614,8 +614,12 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 
 	/**
 	 * @ticket 66914
+	 *
+	 * @dataProvider data_get_items_custom_tax_keeps_requested_page_with_tax_query_args
+	 *
+	 * @param bool $filter_by_post Whether the request has the `post` argument.
 	 */
-	public function test_get_items_custom_tax_post_arg_keeps_requested_page_with_tax_query_args() {
+	public function test_get_items_custom_tax_keeps_requested_page_with_tax_query_args( $filter_by_post ) {
 		register_taxonomy(
 			'batman',
 			'post',
@@ -644,21 +648,35 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		wp_set_object_terms( $post_id, $term_ids, 'batman' );
 
 		$request = new WP_REST_Request( 'GET', '/wp/v2/batman' );
-		$request->set_param( 'post', $post_id );
+		if ( $filter_by_post ) {
+			$request->set_param( 'post', $post_id );
+		}
 		$request->set_param( 'per_page', 2 );
 		$response = rest_get_server()->dispatch( $request );
 		$headers  = $response->get_headers();
 
 		$this->assertSame( 200, $response->get_status(), 'The first page should be returned.' );
 		$this->assertSame( array( 'Cave', 'Cycle' ), array_column( $response->get_data(), 'name' ), 'The first page should hold the requested number of terms.' );
-		$this->assertSame( 3, $headers['X-WP-Total'], 'X-WP-Total should count every term of the post.' );
-		$this->assertSame( 2, $headers['X-WP-TotalPages'], 'X-WP-TotalPages should cover every term of the post.' );
+		$this->assertSame( 3, $headers['X-WP-Total'], 'X-WP-Total should count every term.' );
+		$this->assertSame( 2, $headers['X-WP-TotalPages'], 'X-WP-TotalPages should cover every term.' );
 
 		$request->set_param( 'page', 2 );
 		$response = rest_get_server()->dispatch( $request );
 
 		$this->assertSame( 200, $response->get_status(), 'The second page should be returned.' );
 		$this->assertSame( array( 'Pod' ), array_column( $response->get_data(), 'name' ), 'The second page should hold the remaining term.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: bool }>
+	 */
+	public function data_get_items_custom_tax_keeps_requested_page_with_tax_query_args() {
+		return array(
+			'with the post argument'    => array( true ),
+			'without the post argument' => array( false ),
+		);
 	}
 
 	public function test_get_items_search_args() {
