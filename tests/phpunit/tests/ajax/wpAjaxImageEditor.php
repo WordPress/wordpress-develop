@@ -52,6 +52,43 @@ class Tests_Ajax_wpAjaxImageEditor extends WP_Ajax_UnitTestCase {
 	}
 
 	/**
+	 * Ensure the sub-sizes are restored and deleted after scaling an image.
+	 *
+	 * @ticket 44127
+	 * @requires function imagejpeg
+	 *
+	 * @covers ::wp_save_image
+	 * @covers ::wp_restore_image
+	 */
+	public function test_sub_sizes_deleted_after_scaling_and_restoring_image() {
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+
+		$id            = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$original_meta = wp_get_attachment_metadata( $id );
+
+		$_REQUEST['action']  = 'image-editor';
+		$_REQUEST['postid']  = $id;
+		$_REQUEST['do']      = 'scale';
+		$_REQUEST['fwidth']  = 320;
+		$_REQUEST['fheight'] = 240;
+
+		wp_save_image( $id );
+		wp_restore_image( $id );
+
+		$restored_meta = wp_get_attachment_metadata( $id );
+
+		$this->assertSameSetsWithIndex( $original_meta['sizes'], $restored_meta['sizes'], 'The sub-sizes should be restored after restoring the original image.' );
+
+		$dir = dirname( get_attached_file( $id ) );
+
+		wp_delete_attachment( $id, true );
+
+		foreach ( $original_meta['sizes'] as $size ) {
+			$this->assertFileDoesNotExist( "$dir/{$size['file']}", 'The sub-size file should be deleted with the attachment.' );
+		}
+	}
+
+	/**
 	 * @ticket 32171
 	 * @requires function imagejpeg
 	 *
