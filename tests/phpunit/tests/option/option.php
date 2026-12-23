@@ -587,6 +587,228 @@ class Tests_Option_Option extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Cache-positive divergence: the wp_options row is absent while a stale
+	 * value survives in the object cache with no notoptions entry shadowing
+	 * it. This is the end state left when a delete_option() database delete
+	 * completes but its cache repair never runs, or when the row is deleted
+	 * directly with no cache invalidation. Against unpatched core,
+	 * delete_option() returns false before any cache cleanup when the row
+	 * is missing, and update_option() returns false on the zero-row database
+	 * update, so the stale value survives both operations.
+	 *
+	 * Hook contract on the healed paths, pinned by these tests:
+	 * - Healed delete_option() fires the same hooks as a normal delete, in
+	 *   the same order: `delete_option` before the cache purge, then
+	 *   `delete_option_{$option}` and `deleted_option` after it, once each.
+	 *   It returns true only when a cached entry was actually purged; with
+	 *   no row and no cache entry it returns false and fires none of them.
+	 * - Healed update_option() fires `update_option` before the attempt,
+	 *   then delegates to add_option(), so it fires `add_option`,
+	 *   `add_option_{$option}`, and `added_option` once each and does not
+	 *   fire `update_option_{$option}` or `updated_option` at all. This
+	 *   mirrors the existing delegation when update_option() creates a
+	 *   nonexistent option through the default-option filter check.
+	 *
+	 * Out of scope for this minimal fix, by decision: update_option() with
+	 * a value equal to the stale cached value still early-returns as
+	 * unchanged and does not create the absent row; healing that shape
+	 * would put a row-existence query on the value-unchanged hot path.
+	 * Direct add_option() in the cache-positive state still refuses; the
+	 * healed update path purges the stale entry before delegating to
+	 * add_option() rather than changing add_option() itself. Healing the
+	 * alloptions read-modify-write race between concurrent writers is
+	 * likewise out of scope.
+	 *
+	 * @dataProvider data_cache_positive_delete_cases
+	 *
+	 * @param bool $in_alloptions Whether the stale value is in the aggregate alloptions entry (true) or the individual option entry (false).
+	 *
+	 * @covers ::delete_option
+	 */
+	public function test_delete_option_invalidates_stale_entry_when_db_row_absent( $in_alloptions ) {
+		$option = 'cache_positive_delete_' . ( $in_alloptions ? 'alloptions' : 'individual' );
+		$this->cache_positive_seed( $option, $in_alloptions, 'stale-value' );
+
+		try {
+			$expected_hooks = array(
+				'delete_option'           => 1,
+				"delete_option_{$option}" => 1,
+				'deleted_option'          => 1,
+			);
+			$recorders      = $this->cache_positive_hook_recorders( array_keys( $expected_hooks ) );
+
+			$this->assertTrue( delete_option( $option ), 'delete_option must invalidate the stale entry even when the wp_options row is absent.' );
+			$this->assertFalse( get_option( $option ) );
+			$this->assertNull( $this->cache_positive_db_row_value( $option ) );
+
+			if ( $in_alloptions ) {
+				$alloptions = wp_cache_get( 'alloptions', 'options', true );
+				$this->assertIsArray( $alloptions );
+				$this->assertArrayNotHasKey( $option, $alloptions );
+			}
+
+			foreach ( $expected_hooks as $hook => $expected_count ) {
+				$this->assertSame( $expected_count, $recorders[ $hook ]->get_call_count(), sprintf( 'Hook %s must fire %d time(s) on the healed delete path.', $hook, $expected_count ) );
+			}
+		} finally {
+			$this->cache_positive_reset_option( $option );
+		}
+	}
+
+	/**
+	 * Data provider for the healed-delete cases. The cases differ only in
+	 * whether the stale value is in the aggregate alloptions entry or the
+	 * individual option entry; the option name is derived from that.
+	 *
+	 * @return array[]
+	 */
+	public static function data_cache_positive_delete_cases() {
+		return array(
+			'stale alloptions entry' => array( true ),
+			'stale individual entry' => array( false ),
+		);
+	}
+
+	/**
+	 * Healed update_option() must store the new value when the zero-row
+	 * database update means the row is absent. Hook contract and
+	 * out-of-scope decisions are documented on
+	 * test_delete_option_invalidates_stale_entry_when_db_row_absent();
+	 * this test pins the update half: `update_option` once before the
+	 * attempt, the add_option delegation hooks once each, and the
+	 * after-update hooks zero times. Only the stale-alloptions shape is
+	 * tested; an individual-entry update case can be added later if it
+	 * needs regression coverage.
+	 *
+	 * @covers ::update_option
+	 * @covers ::add_option
+	 */
+	public function test_update_option_stores_new_value_when_db_row_absent_but_cache_holds_stale_value() {
+		$option = 'cache_positive_update_alloptions';
+		$this->cache_positive_seed( $option, true, 'stale-value' );
+
+		try {
+			$expected_hooks = array(
+				'update_option'           => 1,
+				'add_option'              => 1,
+				"add_option_{$option}"    => 1,
+				'added_option'            => 1,
+				"update_option_{$option}" => 0,
+				'updated_option'          => 0,
+			);
+			$recorders      = $this->cache_positive_hook_recorders( array_keys( $expected_hooks ) );
+
+			$this->assertTrue( update_option( $option, 'new-value' ), 'update_option must store the new value when the zero-row update means the row is absent, not that the stale cached value is unchanged.' );
+			$this->assertSame( 'new-value', get_option( $option ) );
+			$this->assertSame( 'new-value', $this->cache_positive_db_row_value( $option ) );
+
+			foreach ( $expected_hooks as $hook => $expected_count ) {
+				$this->assertSame( $expected_count, $recorders[ $hook ]->get_call_count(), sprintf( 'Hook %s must fire %d time(s) on the healed update path.', $hook, $expected_count ) );
+			}
+		} finally {
+			$this->cache_positive_reset_option( $option );
+		}
+	}
+
+	/**
+	 * Build the cache-positive state: no wp_options row, a stale value in
+	 * the requested cache location, and no notoptions entry shadowing it.
+	 * Seeding the proven end state directly is deterministic and exercises
+	 * the same core seams as a delete interrupted after its database
+	 * delete, without depending on process kills or timing. The closing
+	 * assertions pin both preconditions (row absent, stale value served)
+	 * so a seeding failure cannot masquerade as an operation failure.
+	 *
+	 * @param string $option        Option name.
+	 * @param bool   $in_alloptions Whether to seed the aggregate alloptions entry (true) or the individual option entry (false).
+	 * @param string $stale_value   Stale cached value.
+	 */
+	private function cache_positive_seed( $option, $in_alloptions, $stale_value ) {
+		$this->cache_positive_reset_option( $option );
+
+		if ( $in_alloptions ) {
+			// alloptions holds raw (maybe_serialized) values, as wp_load_alloptions() stores them.
+			$alloptions            = wp_load_alloptions( true );
+			$alloptions[ $option ] = $stale_value;
+			wp_cache_set( 'alloptions', $alloptions, 'options' );
+		} else {
+			wp_cache_set( $option, $stale_value, 'options' );
+		}
+
+		$this->assertNull( $this->cache_positive_db_row_value( $option ), 'Precondition: the wp_options row must be absent.' );
+		$this->assertSame( $stale_value, get_option( $option ), 'Precondition: the stale cached value must be served.' );
+	}
+
+	/**
+	 * Read the option_value straight from the database row. This is the
+	 * independent oracle for the healing assertions: it bypasses the
+	 * object cache entirely, so a stale cached value can never make a
+	 * missing or wrong row look correct.
+	 *
+	 * @param string $option Option name.
+	 * @return string|null Database row value, or null when the row is absent.
+	 */
+	private function cache_positive_db_row_value( $option ) {
+		global $wpdb;
+
+		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_name = %s LIMIT 1", $option ) );
+
+		return null === $value ? null : (string) $value;
+	}
+
+	/**
+	 * Attach one MockAction recorder per hook and return them keyed by
+	 * hook name. A dedicated recorder per hook is what lets each count be
+	 * read back directly with MockAction::get_call_count(), instead of
+	 * filtering a shared event log by hook name.
+	 *
+	 * @param string[] $hooks Hook names to record.
+	 * @return MockAction[] Recorders keyed by hook name.
+	 */
+	private function cache_positive_hook_recorders( $hooks ) {
+		$recorders = array();
+		foreach ( $hooks as $hook ) {
+			$recorder           = new MockAction();
+			$recorders[ $hook ] = $recorder;
+			add_action( $hook, array( $recorder, 'action' ) );
+		}
+		return $recorders;
+	}
+
+	/**
+	 * Remove every trace of one cache-positive option: database row,
+	 * individual entry, alloptions entry, and notoptions entry.
+	 *
+	 * Called at the start of cache_positive_seed() to clear any residue
+	 * before seeding, and from a finally block inside each cache-positive
+	 * test so it runs only for those tests and still cleans up when an
+	 * assertion fails. The object cache outlives the per-test database
+	 * rollback, so the stale entries would otherwise leak into later
+	 * tests.
+	 *
+	 * @param string $option Option name.
+	 */
+	private function cache_positive_reset_option( $option ) {
+		global $wpdb;
+
+		$wpdb->delete( $wpdb->options, array( 'option_name' => $option ) );
+		wp_cache_delete( $option, 'options' );
+
+		foreach (
+			array(
+				'alloptions' => true,
+				'notoptions' => false,
+			) as $cache_key => $force
+		) {
+			$cached = wp_cache_get( $cache_key, 'options', $force );
+			if ( is_array( $cached ) && isset( $cached[ $option ] ) ) {
+				unset( $cached[ $option ] );
+				wp_cache_set( $cache_key, $cached, 'options' );
+			}
+		}
+	}
+
+	/**
 	 * Helper function to get the number of get commands from the external object cache.
 	 *
 	 * @return int|false Number of get command calls, false if unavailable.
