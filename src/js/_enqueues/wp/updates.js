@@ -155,7 +155,9 @@
 	 * Maximum number of queued plugin or theme updates to send in one batched Ajax request.
 	 *
 	 * Matches the default concurrency of WP_Http::request_multiple() while keeping each
-	 * request bounded for execution time and maintenance mode duration.
+	 * request bounded for execution time and maintenance mode duration. Set to 1 to
+	 * disable automatic batching in wp.updates.queueChecker() and send each queued
+	 * update through the single-item endpoint (for example, via wp_add_inline_script()).
 	 *
 	 * @since 7.3.0
 	 *
@@ -770,7 +772,7 @@
 	function canBatchUpdateJob( job, action ) {
 		var allowedKeys, keys, i;
 
-		if ( ! job || job.action !== action || ! job.data || 'object' !== typeof job.data ) {
+		if ( ! job || job.prepared || job.action !== action || ! job.data || 'object' !== typeof job.data ) {
 			return false;
 		}
 
@@ -797,6 +799,53 @@
 	}
 
 	/**
+	 * Prepares batch update items in order, stopping at the first item that cannot be batched.
+	 *
+	 * Re-checks compatibility after preparation so extra payload fields added by
+	 * `wp-plugin-updating` or `wp-theme-updating` listeners are preserved on the
+	 * single-item endpoint without changing queue order or firing the event twice.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Array}    items   Update argument objects to prepare.
+	 * @param {string}   action  Single-item Ajax action ('update-plugin' or 'update-theme').
+	 * @param {Function} prepare Callback receiving ( item, index ) and returning normalized args.
+	 * @return {Array} Prepared items to send now (length 1 for a single-item request).
+	 */
+	function prepareBatchUpdateItems( items, action, prepare ) {
+		var prepared = [],
+			i, j, normalized;
+
+		for ( i = 0; i < items.length; i++ ) {
+			normalized = prepare( items[ i ], i );
+
+			if ( ! canBatchUpdateJob( { action: action, data: normalized }, action ) ) {
+				for ( j = items.length - 1; j > i; j-- ) {
+					wp.updates.queue.unshift( {
+						action: action,
+						data:   items[ j ]
+					} );
+				}
+
+				if ( 0 === prepared.length ) {
+					return [ normalized ];
+				}
+
+				wp.updates.queue.unshift( {
+					action:   action,
+					data:     normalized,
+					prepared: true
+				} );
+				break;
+			}
+
+			prepared.push( normalized );
+		}
+
+		return prepared;
+	}
+
+	/**
 	 * Sends an Ajax request to the server to update a plugin.
 	 *
 	 * @since 4.2.0
@@ -816,17 +865,22 @@
 		return wp.updates.ajax( 'update-plugin', args );
 	};
 
+	var defaultUpdatePlugin = wp.updates.updatePlugin;
+
 	/**
 	 * Sends a single batched Ajax request to the server to update multiple plugins.
+	 *
+	 * If an item carries or gains extra payload properties during `wp-plugin-updating`,
+	 * it and any subsequent items are split off in order so incompatible items are sent
+	 * through the single-item `update-plugin` endpoint.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param {Array} items List of plugin update argument objects accepted by wp.updates.updatePlugin().
-	 * @return {$.promise} A jQuery promise that represents the request.
+	 * @return {$.promise} A jQuery promise that represents the dispatched request.
 	 */
 	wp.updates.updatePlugins = function( items ) {
-		var prepared = [],
-			payload = [];
+		var prepared, payload;
 
 		if ( ! items || ! items.length ) {
 			return $.Deferred().resolve().promise();
@@ -836,25 +890,31 @@
 			return wp.updates.updatePlugin( items[ 0 ] );
 		}
 
-		_.each( items, function( item ) {
-			var normalized = preparePluginUpdate( item );
-			prepared.push( normalized );
-			payload.push( {
-				plugin: normalized.plugin,
-				slug:   normalized.slug
-			} );
-		} );
-
 		if ( wp.updates.ajaxLocked ) {
-			_.each( prepared, function( item ) {
+			_.each( items, function( item ) {
 				wp.updates.queue.push( {
 					action: 'update-plugin',
-					data:   item
+					data:   preparePluginUpdate( item )
 				} );
 			} );
 
 			return $.Deferred();
 		}
+
+		prepared = prepareBatchUpdateItems( items, 'update-plugin', function( item ) {
+			return preparePluginUpdate( item );
+		} );
+
+		if ( 1 === prepared.length ) {
+			return wp.updates.ajax( 'update-plugin', prepared[ 0 ] );
+		}
+
+		payload = _.map( prepared, function( item ) {
+			return {
+				plugin: item.plugin,
+				slug:   item.slug
+			};
+		} );
 
 		return wp.updates.ajax( 'update-plugins', {
 			plugins: payload,
@@ -1952,17 +2012,22 @@
 		return wp.updates.ajax( 'update-theme', args );
 	};
 
+	var defaultUpdateTheme = wp.updates.updateTheme;
+
 	/**
 	 * Sends a single batched Ajax request to the server to update multiple themes.
+	 *
+	 * If an item carries or gains extra payload properties during `wp-theme-updating`,
+	 * it and any subsequent items are split off in order so incompatible items are sent
+	 * through the single-item `update-theme` endpoint.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param {Array} items List of theme update argument objects accepted by wp.updates.updateTheme().
-	 * @return {$.promise} A jQuery promise that represents the request.
+	 * @return {$.promise} A jQuery promise that represents the dispatched request.
 	 */
 	wp.updates.updateThemes = function( items ) {
-		var prepared = [],
-			slugs = [];
+		var prepared, slugs;
 
 		if ( ! items || ! items.length ) {
 			return $.Deferred().resolve().promise();
@@ -1972,22 +2037,28 @@
 			return wp.updates.updateTheme( items[ 0 ] );
 		}
 
-		_.each( items, function( item, index ) {
-			var normalized = prepareThemeUpdate( item, 0 === index );
-			prepared.push( normalized );
-			slugs.push( normalized.slug );
-		} );
-
 		if ( wp.updates.ajaxLocked ) {
-			_.each( prepared, function( item ) {
+			_.each( items, function( item, index ) {
 				wp.updates.queue.push( {
 					action: 'update-theme',
-					data:   item
+					data:   prepareThemeUpdate( item, 0 === index )
 				} );
 			} );
 
 			return $.Deferred();
 		}
+
+		prepared = prepareBatchUpdateItems( items, 'update-theme', function( item, index ) {
+			return prepareThemeUpdate( item, 0 === index );
+		} );
+
+		if ( 1 === prepared.length ) {
+			return wp.updates.ajax( 'update-theme', prepared[ 0 ] );
+		}
+
+		slugs = _.map( prepared, function( item ) {
+			return item.slug;
+		} );
 
 		return wp.updates.ajax( 'update-themes', {
 			slugs:   slugs,
@@ -2533,8 +2604,13 @@
 				break;
 
 			case 'update-plugin':
+				if ( job.prepared ) {
+					$( '#wp-admin-bar-updates' ).addClass( 'spin' );
+					wp.updates.ajax( 'update-plugin', job.data );
+					break;
+				}
 				batch = [ job.data ];
-				if ( canBatchUpdateJob( job, 'update-plugin' ) ) {
+				if ( wp.updates.updatePlugin === defaultUpdatePlugin && canBatchUpdateJob( job, 'update-plugin' ) ) {
 					while ( batch.length < batchSize && canBatchUpdateJob( wp.updates.queue[ 0 ], 'update-plugin' ) ) {
 						batch.push( wp.updates.queue.shift().data );
 					}
@@ -2555,8 +2631,12 @@
 				break;
 
 			case 'update-theme':
+				if ( job.prepared ) {
+					wp.updates.ajax( 'update-theme', job.data );
+					break;
+				}
 				batch = [ job.data ];
-				if ( 'customize' !== pagenow && canBatchUpdateJob( job, 'update-theme' ) ) {
+				if ( 'customize' !== pagenow && wp.updates.updateTheme === defaultUpdateTheme && canBatchUpdateJob( job, 'update-theme' ) ) {
 					while ( batch.length < batchSize && canBatchUpdateJob( wp.updates.queue[ 0 ], 'update-theme' ) ) {
 						batch.push( wp.updates.queue.shift().data );
 					}
