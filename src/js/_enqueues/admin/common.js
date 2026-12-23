@@ -742,7 +742,11 @@ $permalinkStructure.on( 'focus', function( event ) {
  */
 function changeStructureTagButtonState( button ) {
 	if ( -1 !== $permalinkStructure.val().indexOf( button.text().trim() ) ) {
-		button.attr( 'data-label', button.attr( 'aria-label' ) );
+		// Keep the initial label. The current one is already replaced if the tag was in use before.
+		if ( ! button.attr( 'data-label' ) ) {
+			button.attr( 'data-label', button.attr( 'aria-label' ) );
+		}
+
 		button.attr( 'aria-label', button.attr( 'data-used' ) );
 		button.attr( 'aria-pressed', true );
 		button.addClass( 'active' );
@@ -779,9 +783,16 @@ $availableStructureTags.on( 'click', function() {
 		textToAnnounce = $( this ).attr( 'data-added' );
 	}
 
+	$permalinkCustomSelection.prop( 'checked', true );
+
 	// Remove structure tag if already part of the structure.
 	if ( -1 !== permalinkStructureValue.indexOf( textToAppend ) ) {
-		permalinkStructureValue = permalinkStructureValue.replace( textToAppend + '/', '' );
+		// The last tag may not have a trailing slash.
+		if ( -1 !== permalinkStructureValue.indexOf( textToAppend + '/' ) ) {
+			textToAppend = textToAppend + '/';
+		}
+
+		permalinkStructureValue = permalinkStructureValue.replace( textToAppend, '' );
 
 		$permalinkStructure.val( '/' === permalinkStructureValue ? '' : permalinkStructureValue );
 
@@ -798,8 +809,6 @@ $availableStructureTags.on( 'click', function() {
 	if ( ! permalinkStructureFocused && 0 === selectionStart && 0 === selectionEnd ) {
 		selectionStart = selectionEnd = permalinkStructureValue.length;
 	}
-
-	$permalinkCustomSelection.prop( 'checked', true );
 
 	// Prepend and append slashes if necessary.
 	if ( '/' !== permalinkStructureValue.substr( 0, selectionStart ).substr( -1 ) ) {
