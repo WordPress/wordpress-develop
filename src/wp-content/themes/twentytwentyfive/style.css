@@ -74,3 +74,12 @@ h1, h2, h3, h4, h5, h6, blockquote, caption, figcaption, p {
 :where(pre) {
 	overflow-x: auto;
 }
+
+/*
+ * Ensure strong/bold text uses a consistent bold weight across browsers
+ * instead of computing `bolder` from the body font-weight of 300 to 400.
+ * https://core.trac.wordpress.org/ticket/62868
+ */
+:where(strong, b) {
+	font-weight: 700;
+}
