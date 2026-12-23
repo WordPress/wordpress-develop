@@ -130,9 +130,9 @@ class Tests_Post_MetaRevisions extends WP_UnitTestCase {
 			)
 		);
 
-		// One revision so far.
+		// Two revisions so far: the original version and the update.
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 1, $revisions );
+		$this->assertCount( 2, $revisions );
 
 		/*
 		 * First set up a meta value.
@@ -150,7 +150,7 @@ class Tests_Post_MetaRevisions extends WP_UnitTestCase {
 		);
 
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 2, $revisions );
+		$this->assertCount( 3, $revisions );
 
 		// Next, store some updated meta values for the same key.
 		update_post_meta( $post_id, 'meta_revision_test', 'update1' );
@@ -164,7 +164,7 @@ class Tests_Post_MetaRevisions extends WP_UnitTestCase {
 		);
 
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 3, $revisions );
+		$this->assertCount( 4, $revisions );
 
 		/*
 		 * Now restore the original revision.
@@ -182,7 +182,7 @@ class Tests_Post_MetaRevisions extends WP_UnitTestCase {
 
 		wp_update_post( array( 'ID' => $post_id ) );
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 4, $revisions );
+		$this->assertCount( 5, $revisions );
 
 		/*
 		 * Check the meta values to verify they are NOT revisioned - they are not revisioned by default.
@@ -209,7 +209,7 @@ class Tests_Post_MetaRevisions extends WP_UnitTestCase {
 		);
 
 		$revisions = array_values( wp_get_post_revisions( $post_id ) );
-		$this->assertCount( 5, $revisions );
+		$this->assertCount( 6, $revisions );
 		$this->assertSame( 'update2', get_post_meta( $revisions[0]->ID, 'meta_revision_test', true ) );
 
 		// Store custom meta values, which should now be revisioned.
@@ -229,7 +229,7 @@ class Tests_Post_MetaRevisions extends WP_UnitTestCase {
 
 		// This revision contains the existing post meta ('update3').
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 6, $revisions );
+		$this->assertCount( 7, $revisions );
 
 		// Verify that previous post meta is set.
 		$this->assertSame( 'update3', get_post_meta( $post_id, 'meta_revision_test', true ) );
@@ -716,5 +716,43 @@ class Tests_Post_MetaRevisions extends WP_UnitTestCase {
 				true,
 			),
 		);
+	}
+
+	/**
+	 * Tests that the original version kept on a first update gets the post's current revisioned meta.
+	 *
+	 * Meta is saved before revisions are made, so the original meta value is not known.
+	 *
+	 * @ticket 51374
+	 */
+	public function test_first_update_copies_current_revisioned_meta_to_original_version() {
+		register_post_meta(
+			'post',
+			'meta_revision_test',
+			array(
+				'single'            => true,
+				'revisions_enabled' => true,
+			)
+		);
+		$post_id = self::factory()->post->create(
+			array(
+				'post_content' => 'Imported content',
+				'meta_input'   => array( 'meta_revision_test' => 'original' ),
+			)
+		);
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Edited content',
+				'meta_input'   => array( 'meta_revision_test' => 'edited' ),
+			)
+		);
+
+		$revisions = array_values( wp_get_post_revisions( $post_id, array( 'order' => 'ASC' ) ) );
+
+		$this->assertCount( 2, $revisions, 'The original version and the edit should both be saved.' );
+		$this->assertSame( 'edited', get_post_meta( $revisions[0]->ID, 'meta_revision_test', true ), 'The original version should get the current meta value.' );
+		$this->assertSame( 'edited', get_post_meta( $revisions[1]->ID, 'meta_revision_test', true ), 'The edit should get the current meta value.' );
 	}
 }
