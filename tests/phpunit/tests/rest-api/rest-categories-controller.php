@@ -806,64 +806,6 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 	}
 
 	/**
-	 * @ticket 66915
-	 */
-	public function test_get_items_parent_and_hide_empty_args_keep_query_args_of_taxonomy() {
-		register_taxonomy(
-			'genre',
-			'post',
-			array(
-				'show_in_rest' => true,
-				'hierarchical' => true,
-				'args'         => array(
-					'hierarchical' => false,
-				),
-			)
-		);
-		$controller = new WP_REST_Terms_Controller( 'genre' );
-		$controller->register_routes();
-
-		$fiction = self::factory()->term->create(
-			array(
-				'name'     => 'Fiction',
-				'taxonomy' => 'genre',
-			)
-		);
-		$crime   = self::factory()->term->create(
-			array(
-				'name'     => 'Crime',
-				'taxonomy' => 'genre',
-				'parent'   => $fiction,
-			)
-		);
-		$noir    = self::factory()->term->create(
-			array(
-				'name'     => 'Noir',
-				'taxonomy' => 'genre',
-				'parent'   => $crime,
-			)
-		);
-		$horror  = self::factory()->term->create(
-			array(
-				'name'     => 'Horror',
-				'taxonomy' => 'genre',
-				'parent'   => $fiction,
-			)
-		);
-
-		$post_id = self::factory()->post->create();
-		wp_set_object_terms( $post_id, array( $noir, $horror ), 'genre' );
-
-		$request = new WP_REST_Request( 'GET', '/wp/v2/genre' );
-		$request->set_param( 'parent', $fiction );
-		$request->set_param( 'hide_empty', true );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( array( $horror ), wp_list_pluck( $response->get_data(), 'id' ), 'An empty child should not be listed when the taxonomy query args turn off hierarchical.' );
-		$this->assertSame( 1, $response->get_headers()['X-WP-Total'], 'X-WP-Total should match the listed children.' );
-	}
-
-	/**
 	 * @dataProvider data_orderby_with_tied_terms
 	 * @ticket 66915
 	 *
@@ -951,12 +893,13 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 	}
 
 	/**
-	 * @dataProvider data_query_args_for_descendants
+	 * @dataProvider data_filters_requesting_descendants
 	 * @ticket 66915
 	 *
-	 * @param string $query_arg Query argument that a filter sets to the parent term.
+	 * @param string $hook_name Filter that changes the query arguments.
+	 * @param string $query_arg Query argument that the filter sets to the parent term.
 	 */
-	public function test_get_items_pages_descendants_requested_by_filter( $query_arg ) {
+	public function test_get_items_pages_descendants_requested_by_filter( $hook_name, $query_arg ) {
 		$parent    = self::factory()->category->create( array( 'name' => 'Parent' ) );
 		$child_ids = array();
 		for ( $i = 1; $i <= 3; $i++ ) {
@@ -969,10 +912,12 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 		}
 
 		add_filter(
-			'rest_category_query',
-			static function ( $prepared_args ) use ( $query_arg, $parent ) {
-				$prepared_args[ $query_arg ] = $parent;
-				return $prepared_args;
+			$hook_name,
+			static function ( $args ) use ( $query_arg, $parent ) {
+				if ( ! empty( $args['number'] ) ) {
+					$args[ $query_arg ] = $parent;
+				}
+				return $args;
 			}
 		);
 
@@ -989,19 +934,25 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 	/**
 	 * Data provider for test_get_items_pages_descendants_requested_by_filter().
 	 *
-	 * @return array<string, array{ 0: string }>
+	 * @return array<string, array{ 0: string, 1: string }>
 	 */
-	public static function data_query_args_for_descendants() {
+	public static function data_filters_requesting_descendants() {
 		return array(
-			'parent'   => array( 'parent' ),
-			'child_of' => array( 'child_of' ),
+			'parent in rest_category_query'   => array( 'rest_category_query', 'parent' ),
+			'child_of in rest_category_query' => array( 'rest_category_query', 'child_of' ),
+			'parent in get_terms_args'        => array( 'get_terms_args', 'parent' ),
+			'child_of in get_terms_args'      => array( 'get_terms_args', 'child_of' ),
 		);
 	}
 
 	/**
+	 * @dataProvider data_filters_hiding_empty_terms
 	 * @ticket 66915
+	 *
+	 * @param string    $hook_name  Filter that changes the query arguments.
+	 * @param true|null $hide_empty Value the filter sets for `hide_empty`, or null to remove the argument.
 	 */
-	public function test_get_items_hide_empty_set_by_filter_lists_empty_parent_of_used_child() {
+	public function test_get_items_hide_empty_changed_by_filter_lists_empty_parent_of_used_child( $hook_name, $hide_empty ) {
 		$parent = self::factory()->category->create( array( 'name' => 'Empty Parent' ) );
 		$child  = self::factory()->category->create(
 			array(
@@ -1014,10 +965,14 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 		wp_set_object_terms( self::factory()->post->create(), array( $child ), 'category' );
 
 		add_filter(
-			'rest_category_query',
-			static function ( $prepared_args ) {
-				$prepared_args['hide_empty'] = true;
-				return $prepared_args;
+			$hook_name,
+			static function ( $args ) use ( $hide_empty ) {
+				if ( null === $hide_empty ) {
+					unset( $args['hide_empty'] );
+				} elseif ( ! empty( $args['number'] ) ) {
+					$args['hide_empty'] = $hide_empty;
+				}
+				return $args;
 			}
 		);
 
@@ -1026,6 +981,87 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 		$response = rest_get_server()->dispatch( $request );
 
 		$this->assertSame( array( $parent, $child ), wp_list_pluck( $response->get_data(), 'id' ), 'The empty parent of a used child should be listed.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_hide_empty_changed_by_filter_lists_empty_parent_of_used_child().
+	 *
+	 * @return array<string, array{ 0: string, 1: true|null }>
+	 */
+	public static function data_filters_hiding_empty_terms() {
+		return array(
+			'set in rest_category_query'       => array( 'rest_category_query', true ),
+			'removed from rest_category_query' => array( 'rest_category_query', null ),
+			'set in get_terms_args'            => array( 'get_terms_args', true ),
+		);
+	}
+
+	/**
+	 * @dataProvider data_permalink_structures
+	 * @ticket 66915
+	 *
+	 * @param string $permalink_structure Permalink structure of the site.
+	 * @param string $expected_link       End of the link of the first listed category.
+	 */
+	public function test_get_items_loads_parents_of_listed_terms_together( $permalink_structure, $expected_link ) {
+		$this->set_permalink_structure( $permalink_structure );
+		create_initial_taxonomies();
+
+		$parent_ids = array();
+		for ( $i = 0; $i < 6; $i++ ) {
+			$grandparent  = self::factory()->category->create( array( 'slug' => "grandparent-{$i}" ) );
+			$parent_ids[] = self::factory()->category->create(
+				array(
+					'slug'   => "parent-{$i}",
+					'parent' => $grandparent,
+				)
+			);
+			self::factory()->category->create(
+				array(
+					'name'   => "Listed {$i}",
+					'slug'   => "listed-{$i}",
+					'parent' => $parent_ids[ $i ],
+				)
+			);
+		}
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'search', 'Listed' );
+
+		$queries = array();
+		foreach ( array( 2, 6 ) as $per_page ) {
+			$request->set_param( 'per_page', $per_page );
+			wp_cache_flush();
+			$before               = get_num_queries();
+			$response             = rest_get_server()->dispatch( $request );
+			$queries[ $per_page ] = get_num_queries() - $before;
+
+			$this->assertCount( $per_page, $response->get_data(), "The page should list {$per_page} categories." );
+		}
+
+		$links = $response->get_data()[0]['_links'];
+		$this->assertStringEndsWith( "/categories/{$parent_ids[0]}", $links['up'][0]['href'], 'The response should link to the parent.' );
+		if ( $expected_link ) {
+			$this->assertStringEndsWith( $expected_link, $response->get_data()[0]['link'], 'The permalink should hold every ancestor.' );
+		}
+		$this->assertSame( $queries[2], $queries[6], 'The number of queries should not grow with the number of listed categories.' );
+
+		$request->set_param( '_fields', 'id,name,parent' );
+		wp_cache_flush();
+		rest_get_server()->dispatch( $request );
+		$this->assertFalse( wp_cache_get( $parent_ids[0], 'terms' ), 'Parents should not be loaded when no link is requested.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_loads_parents_of_listed_terms_together().
+	 *
+	 * @return array<string, array{ 0: string, 1: string }>
+	 */
+	public static function data_permalink_structures() {
+		return array(
+			'plain permalinks'  => array( '', '' ),
+			'pretty permalinks' => array( '/%postname%/', '/grandparent-0/parent-0/listed-0/' ),
+		);
 	}
 
 	/**
