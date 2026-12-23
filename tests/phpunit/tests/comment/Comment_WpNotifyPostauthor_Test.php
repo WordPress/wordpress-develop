@@ -8,7 +8,7 @@
  *
  * @covers ::wp_notify_postauthor
  */
-class Tests_Comment_WpNotifyPostauthor extends WP_UnitTestCase {
+class Comment_WpNotifyPostauthor_Test extends WP_UnitTestCase {
 
 	/**
 	 * Post the comments and notes are attached to.

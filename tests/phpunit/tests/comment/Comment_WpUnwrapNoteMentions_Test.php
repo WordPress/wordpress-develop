@@ -8,7 +8,7 @@
  *
  * @covers ::wp_unwrap_note_mentions
  */
-class Tests_Comment_WpUnwrapNoteMentions extends WP_UnitTestCase {
+class Comment_WpUnwrapNoteMentions_Test extends WP_UnitTestCase {
 
 	/**
 	 * @dataProvider data_unwrap_note_mentions

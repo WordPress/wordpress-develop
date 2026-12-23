@@ -2818,7 +2818,7 @@ function wp_get_note_mentioned_user_ids( string $content ): array {
  * Content the processor cannot parse to the end is returned as stored, chips
  * included, rather than cut short.
  *
- * @since 7.2.0
+ * @since 7.3.0
  *
  * @param string $content Note content, as stored.
  * @return string The content with the mention chips unwrapped.
