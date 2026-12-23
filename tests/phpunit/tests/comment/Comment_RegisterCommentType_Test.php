@@ -245,6 +245,187 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Gets the IDs of a post's comments, as a comment query returns them.
+	 *
+	 * @param int                  $post_id Post ID.
+	 * @param array<string, mixed> $args    Optional. Extra comment query arguments.
+	 * @return int[] Comment IDs.
+	 */
+	private function get_post_comment_ids( int $post_id, array $args = array() ): array {
+		$comment_ids = get_comments(
+			array_merge(
+				array(
+					'post_id' => $post_id,
+					'fields'  => 'ids',
+				),
+				$args
+			)
+		);
+
+		$this->assertIsArray( $comment_ids );
+
+		return wp_parse_id_list( $comment_ids );
+	}
+
+	/**
+	 * Comments of an internal type are left out of default queries, and returned when
+	 * the type, or every type, is asked for.
+	 *
+	 * @ticket 35214
+	 * @ticket 65537
+	 *
+	 * @covers ::register_comment_type
+	 * @covers ::_wp_exclude_internal_comment_types
+	 */
+	public function test_internal_comment_type_is_excluded_from_default_queries(): void {
+		register_comment_type( 'foo', array( 'internal' => true ) );
+		register_comment_type( 'bar' );
+
+		$post_id    = self::factory()->post->create();
+		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+		$foo_id     = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'foo',
+			)
+		);
+		$bar_id     = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'bar',
+			)
+		);
+
+		$this->assertSameSets(
+			array( $comment_id, $bar_id ),
+			$this->get_post_comment_ids( $post_id ),
+			'A default query should leave out the internal type and keep the other registered type.'
+		);
+		$this->assertSameSets(
+			array( $foo_id ),
+			$this->get_post_comment_ids( $post_id, array( 'type' => 'foo' ) ),
+			'A query for the internal type should return it.'
+		);
+		$this->assertSameSets(
+			array( $foo_id, $bar_id ),
+			$this->get_post_comment_ids( $post_id, array( 'type__in' => array( 'foo', 'bar' ) ) ),
+			'A query naming the internal type in type__in should return it.'
+		);
+		$this->assertSameSets(
+			array( $comment_id, $foo_id, $bar_id ),
+			$this->get_post_comment_ids( $post_id, array( 'type' => 'all' ) ),
+			'A query for all types should return the internal type.'
+		);
+	}
+
+	/**
+	 * Comments of an internal type are left out of the stored post comment count.
+	 *
+	 * @ticket 35214
+	 * @ticket 65537
+	 *
+	 * @covers ::register_comment_type
+	 * @covers ::_wp_exclude_internal_comment_types
+	 */
+	public function test_internal_comment_type_is_excluded_from_the_post_comment_count(): void {
+		register_comment_type( 'foo', array( 'internal' => true ) );
+		register_comment_type( 'bar' );
+
+		$post_id = self::factory()->post->create();
+
+		self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'foo',
+			)
+		);
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'bar',
+			)
+		);
+
+		$this->assertSame( 2, (int) get_comments_number( $post_id ) );
+	}
+
+	/**
+	 * Unregistering an internal type stops excluding it: its comments are stored either
+	 * way, and behave like any other unregistered type again.
+	 *
+	 * @ticket 35214
+	 * @ticket 65537
+	 *
+	 * @covers ::unregister_comment_type
+	 * @covers ::_wp_exclude_internal_comment_types
+	 */
+	public function test_unregistering_an_internal_comment_type_stops_excluding_it(): void {
+		register_comment_type( 'foo', array( 'internal' => true ) );
+
+		$post_id = self::factory()->post->create();
+		$foo_id  = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'foo',
+			)
+		);
+
+		$this->assertSame( array(), $this->get_post_comment_ids( $post_id ), 'The internal type should be excluded while it is registered.' );
+		$this->assertSame( 0, (int) get_comments_number( $post_id ) );
+
+		unregister_comment_type( 'foo' );
+
+		$this->assertSame( array( $foo_id ), $this->get_post_comment_ids( $post_id ), 'The type should be returned once it is unregistered.' );
+
+		// The stored count only follows after a recount.
+		wp_update_comment_count_now( $post_id );
+
+		$this->assertSame( 1, (int) get_comments_number( $post_id ) );
+	}
+
+	/**
+	 * The built-in types are registered early on 'init', like the initial post types,
+	 * and again whenever the locale changes.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::create_initial_comment_types
+	 */
+	public function test_create_initial_comment_types_is_hooked_on_init_and_locale_change(): void {
+		$this->assertSame( 0, has_action( 'init', 'create_initial_comment_types' ) );
+		$this->assertSame( 10, has_action( 'change_locale', 'create_initial_comment_types' ) );
+	}
+
+	/**
+	 * Switching locale rebuilds the built-in labels through the locale switcher.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::create_initial_comment_types
+	 */
+	public function test_built_in_labels_are_rebuilt_by_switch_to_locale(): void {
+		add_filter(
+			'gettext',
+			static function ( $translation, $text ) {
+				return 'Comments' === $text ? 'Kommentare' : $translation;
+			},
+			10,
+			2
+		);
+
+		$this->assertSame( 'Comments', $this->get_registered_comment_type( 'comment' )->label, 'The label should not be rebuilt before the locale changes.' );
+
+		$this->assertTrue( switch_to_locale( 'de_DE' ), 'The locale should be switched.' );
+
+		try {
+			$this->assertSame( 'Kommentare', $this->get_registered_comment_type( 'comment' )->label );
+		} finally {
+			restore_previous_locale();
+		}
+	}
+
+	/**
 	 * @ticket 35214
 	 *
 	 * @covers ::unregister_comment_type
