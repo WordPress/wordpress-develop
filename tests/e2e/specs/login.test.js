@@ -9,11 +9,28 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '../fixtures';
 import { GENERAL_SETTINGS } from '../utils/locks';
 
+/**
+ * Gets the URL of a form on the login screen.
+ *
+ * `loggedOutPage` doesn't resolve a relative URL against a `baseURL` with a subdirectory.
+ *
+ * @param {string} baseURL Site URL.
+ * @param {string} action  The action of the form.
+ * @return {string} The URL of the form.
+ */
+function getLoginURL( baseURL, action ) {
+	return new URL(
+		`wp-login.php?action=${ action }`,
+		baseURL.endsWith( '/' ) ? baseURL : `${ baseURL }/`
+	).href;
+}
+
 test.describe( 'Login screen forms', () => {
 	test( 'describes the lost password field with the error', async ( {
 		loggedOutPage: page,
+		baseURL,
 	} ) => {
-		await page.goto( '/wp-login.php?action=lostpassword' );
+		await page.goto( getLoginURL( baseURL, 'lostpassword' ) );
 
 		const userLogin = page.getByRole( 'textbox', {
 			name: 'Username or Email Address',
@@ -32,9 +49,10 @@ test.describe( 'Login screen forms', () => {
 		test( 'describes the registration fields with the errors', async ( {
 			loggedOutPage: page,
 			siteOptions,
+			baseURL,
 		} ) => {
 			await siteOptions.set( { users_can_register: 1 } );
-			await page.goto( '/wp-login.php?action=register' );
+			await page.goto( getLoginURL( baseURL, 'register' ) );
 
 			const userLogin = page.getByRole( 'textbox', { name: 'Username' } );
 			const userEmail = page.getByRole( 'textbox', { name: 'Email' } );

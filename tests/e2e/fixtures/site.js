@@ -120,13 +120,14 @@ const NUMERIC_SITE_OPTIONS = new Set( [
 	'default_category',
 	'default_link_category',
 	'mailserver_port',
+	'users_can_register',
 ] );
 
 /**
  * Normalizes integer values for known numeric site options when comparing
  * captured and restored settings, since `get_option()` can return either a
  * numeric string from the database or an integer from the object cache.
- * Includes Reading and Writing settings used by the Settings E2E specs.
+ * Includes General, Reading, and Writing settings used by the Settings E2E specs.
  *
  * @param {Object} options Option name-value map.
  * @return {Object} Normalized option name-value map.
