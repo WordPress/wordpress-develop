@@ -385,6 +385,63 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The args filters can mark a built-in type as internal, which leaves it out of
+	 * default results like any other internal type.
+	 *
+	 * @ticket 35214
+	 * @ticket 65537
+	 *
+	 * @covers WP_Comment_Type::set_props
+	 * @covers ::_wp_exclude_internal_comment_types
+	 */
+	public function test_args_filter_can_make_a_built_in_comment_type_internal(): void {
+		add_filter(
+			'register_pingback_comment_type_args',
+			static function ( array $args ): array {
+				$args['internal'] = true;
+				return $args;
+			}
+		);
+
+		create_initial_comment_types();
+
+		$this->assertTrue( $this->get_registered_comment_type( 'pingback' )->internal );
+		$this->assertTrue( $this->get_registered_comment_type( 'pingback' )->_builtin, 'The type should still be built-in.' );
+
+		$post_id      = self::factory()->post->create();
+		$comment_id   = self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+		$pingback_id  = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'pingback',
+			)
+		);
+		$trackback_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'trackback',
+			)
+		);
+
+		$this->assertSameSets(
+			array( $comment_id, $trackback_id ),
+			$this->get_post_comment_ids( $post_id ),
+			'A default query should leave out pingbacks.'
+		);
+		$this->assertSameSets(
+			array( $pingback_id ),
+			$this->get_post_comment_ids( $post_id, array( 'type' => 'pingback' ) ),
+			'A query for pingbacks should return them.'
+		);
+		$this->assertSameSets(
+			array( $pingback_id, $trackback_id ),
+			$this->get_post_comment_ids( $post_id, array( 'type' => 'pings' ) ),
+			'A query for pings should return pingbacks.'
+		);
+		$this->assertSame( 2, (int) get_comments_number( $post_id ), 'The post comment count should leave out pingbacks.' );
+	}
+
+	/**
 	 * The built-in types are registered early on 'init', like the initial post types,
 	 * and again whenever the locale changes.
 	 *

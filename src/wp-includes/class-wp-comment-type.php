@@ -145,7 +145,9 @@ final class WP_Comment_Type {
 		/**
 		 * Filters the arguments for registering a comment type.
 		 *
-		 * Changes to the `_builtin` argument are ignored.
+		 * Changes to the `_builtin` argument are ignored. Other arguments can be changed
+		 * for built-in types too: setting `internal` for 'pingback', for example, leaves
+		 * pingbacks out of default results like any other internal type.
 		 *
 		 * @since 7.3.0
 		 *
