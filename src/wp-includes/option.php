@@ -3238,8 +3238,8 @@ function _wp_validate_page_setting( $value, $option ) {
  *                                            value. It is not called when the option is saved with update_option():
  *                                            the Abilities API calls it before updating a setting exposed with
  *                                            `$show_in_abilities` to a value other than its current one.
- *                                            Registering the setting again without one keeps the existing callback.
- *                                            Default null.
+ *                                            Registering the setting again without one keeps the existing callback;
+ *                                            pass `__return_true` to accept every value. Default null.
  *     @type bool|array    $show_in_rest      Whether data associated with this setting should be included in the
  *                                            REST API. When registering complex settings, this argument may
  *                                            optionally be an array with a 'schema' key.
@@ -3302,6 +3302,18 @@ function register_setting( $option_group, $option_name, $args = array() ) {
 	// Require an item schema when registering settings with an array type.
 	if ( false !== $args['show_in_rest'] && 'array' === $args['type'] && ( ! is_array( $args['show_in_rest'] ) || ! isset( $args['show_in_rest']['schema']['items'] ) ) ) {
 		_doing_it_wrong( __FUNCTION__, __( 'When registering an "array" setting to show in the REST API, you must specify the schema for each array item in "show_in_rest.schema.items".' ), '5.4.0' );
+	}
+
+	if ( ! empty( $args['validate_callback'] ) && ! is_callable( $args['validate_callback'] ) ) {
+		_doing_it_wrong(
+			__FUNCTION__,
+			sprintf(
+				/* translators: %s: Setting name. */
+				__( 'The "validate_callback" of the "%s" setting must be callable. Every value is refused until it is.' ),
+				esc_html( $option_name )
+			),
+			'7.3.0'
+		);
 	}
 
 	if ( ! is_array( $wp_registered_settings ) ) {

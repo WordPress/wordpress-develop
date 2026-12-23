@@ -135,6 +135,22 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Registering a setting with a validate callback that cannot be called triggers a notice, and
+	 * the callback is kept, so that the setting does not accept every value.
+	 *
+	 * @ticket 66900
+	 *
+	 * @covers ::register_setting
+	 *
+	 * @expectedIncorrectUsage register_setting
+	 */
+	public function test_register_with_a_validate_callback_that_cannot_be_called() {
+		register_setting( 'test_group', 'test_validate_callback_missing', array( 'validate_callback' => 'test_missing_function' ) );
+
+		$this->assertSame( 'test_missing_function', get_registered_settings()['test_validate_callback_missing']['validate_callback'] );
+	}
+
+	/**
 	 * A setting registered again after it was unregistered has no validate callback unless it is given one.
 	 *
 	 * @ticket 64616

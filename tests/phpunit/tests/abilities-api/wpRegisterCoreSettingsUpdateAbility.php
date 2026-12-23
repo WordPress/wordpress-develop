@@ -1794,6 +1794,10 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * @param mixed $callback The validate callback.
 	 */
 	public function test_validate_callback_refuses_a_value_unless_it_returns_true( $callback ): void {
+		if ( ! is_callable( $callback ) ) {
+			$this->setExpectedIncorrectUsage( 'register_setting' );
+		}
+
 		$this->register_validated_setting( $callback );
 		$this->become_admin();
 		$before = $this->snapshot();
