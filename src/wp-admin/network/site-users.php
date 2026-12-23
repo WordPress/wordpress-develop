@@ -234,11 +234,14 @@ if ( ! wp_is_large_network( 'users' ) && apply_filters( 'show_network_site_users
 }
 
 require_once ABSPATH . 'wp-admin/admin-header.php';
-?>
 
-<script>
-var current_site_id = <?php echo absint( $id ); ?>;
-</script>
+wp_print_inline_script_tag(
+	sprintf(
+		'var current_site_id = %s;',
+		wp_json_encode( absint( $id ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
+	)
+);
+?>
 
 
 <div class="wrap">
