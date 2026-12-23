@@ -100,9 +100,12 @@ class WP_Customize_Partial {
 	 * @since 4.5.0
 	 *
 	 * @see WP_Customize_Partial::render()
-	 * @var callable Callback is called with one argument, the instance of
-	 *               WP_Customize_Partial. The callback can either echo the
-	 *               partial or return the partial as a string, or return false if error.
+	 * @var callable|null Callback is called with two arguments, the instance of
+	 *                    WP_Customize_Partial and the array of container context
+	 *                    data, or null if there is no container context. The callback
+	 *                    can either echo the partial or return the partial as a string
+	 *                    or data array, or return false if error.
+	 * @phpstan-var (callable( WP_Customize_Partial, array<string, mixed>|null ): (string|array<mixed>|false|null|void))|null
 	 */
 	public $render_callback;
 
@@ -148,9 +151,10 @@ class WP_Customize_Partial {
 	 *                                           Normally this is empty and the capability is derived from the capabilities
 	 *                                           of the associated `$settings`.
 	 *     @type callable $render_callback       Render callback.
-	 *                                           Callback is called with one argument, the instance of WP_Customize_Partial.
-	 *                                           The callback can either echo the partial or return the partial as a string,
-	 *                                           or return false if error.
+	 *                                           Callback is called with two arguments, the instance of WP_Customize_Partial
+	 *                                           and the array of container context data, or null if there is no container
+	 *                                           context. The callback can either echo the partial or return the partial as a
+	 *                                           string or data array, or return false if error.
 	 *     @type bool     $container_inclusive   Whether the container element is included in the partial, or if only
 	 *                                           the contents are rendered.
 	 *     @type bool     $fallback_refresh      Whether to refresh the entire preview in case a partial cannot be refreshed.
@@ -208,8 +212,9 @@ class WP_Customize_Partial {
 	 *
 	 * @since 4.5.0
 	 *
-	 * @param array $container_context Optional. Array of context data associated with the target container (placement).
-	 *                                 Default empty array.
+	 * @param array<string, mixed>|null $container_context Optional. Array of context data associated with the target
+	 *                                                     container (placement), or null if there is none.
+	 *                                                     Default empty array.
 	 * @return string|array|false The rendered partial as a string, raw data array (for client-side JS template),
 	 *                            or false if no render applied.
 	 */
@@ -238,10 +243,10 @@ class WP_Customize_Partial {
 		 *
 		 * @since 4.5.0
 		 *
-		 * @param string|array|false   $rendered          The partial value. Default false.
-		 * @param WP_Customize_Partial $partial           WP_Customize_Setting instance.
-		 * @param array                $container_context Optional array of context data associated with
-		 *                                                the target container.
+		 * @param string|array|false        $rendered          The partial value. Default false.
+		 * @param WP_Customize_Partial      $partial           WP_Customize_Setting instance.
+		 * @param array<string, mixed>|null $container_context Optional array of context data associated with
+		 *                                                     the target container, or null if there is none.
 		 */
 		$rendered = apply_filters( 'customize_partial_render', $rendered, $partial, $container_context );
 
@@ -252,10 +257,10 @@ class WP_Customize_Partial {
 		 *
 		 * @since 4.5.0
 		 *
-		 * @param string|array|false   $rendered          The partial value. Default false.
-		 * @param WP_Customize_Partial $partial           WP_Customize_Setting instance.
-		 * @param array                $container_context Optional array of context data associated with
-		 *                                                the target container.
+		 * @param string|array|false        $rendered          The partial value. Default false.
+		 * @param WP_Customize_Partial      $partial           WP_Customize_Setting instance.
+		 * @param array<string, mixed>|null $container_context Optional array of context data associated with
+		 *                                                     the target container, or null if there is none.
 		 */
 		$rendered = apply_filters( "customize_partial_render_{$partial->id}", $rendered, $partial, $container_context );
 
@@ -276,8 +281,9 @@ class WP_Customize_Partial {
 	 *
 	 * @since 4.5.0
 	 *
-	 * @param WP_Customize_Partial $partial Partial.
-	 * @param array                $context Context.
+	 * @param WP_Customize_Partial      $partial Partial.
+	 * @param array<string, mixed>|null $context Optional. Array of context data associated with the target
+	 *                                           container, or null if there is none. Default empty array.
 	 * @return string|array|false
 	 */
 	public function render_callback( WP_Customize_Partial $partial, $context = array() ) {
