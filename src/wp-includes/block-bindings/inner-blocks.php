@@ -112,6 +112,10 @@ function _block_bindings_get_inner_content_with_slots( $inner_content, $count ) 
 		return $inner_content;
 	}
 
+	if ( 0 === $count ) {
+		return $inner_content;
+	}
+
 	$processor     = WP_HTML_Processor::create_fragment( implode( '', $inner_content ) );
 	$tokens        = array();
 	$wrapper_depth = null;

@@ -209,6 +209,15 @@ class Block_Bindings_InnerBlocks_Test extends WP_UnitTestCase {
 	/**
 	 * @ticket 66415
 	 */
+	public function test_empty_value_keeps_the_html_of_a_block_without_inner_blocks() {
+		$this->value = '';
+		$html        = 'Say "hi"<br/>';
+		$this->assertStringContainsString( $html, $this->render_group( null, $html ) );
+	}
+
+	/**
+	 * @ticket 66415
+	 */
 	public function test_empty_value_removes_inner_blocks() {
 		$this->value = '';
 		$output      = $this->render_group();
