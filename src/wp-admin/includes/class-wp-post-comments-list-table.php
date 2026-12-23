@@ -74,7 +74,7 @@ class WP_Post_Comments_List_Table extends WP_Comments_List_Table {
 	}
 
 	/**
-	 * @param bool $comment_status
+	 * @param string|false $comment_status Optional. Comment status (unused). Default false.
 	 * @return int
 	 */
 	public function get_per_page( $comment_status = false ) {

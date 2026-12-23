@@ -30,9 +30,9 @@ class Walker_Nav_Menu_Checklist extends Walker_Nav_Menu {
 	 *
 	 * @since 3.0.0
 	 *
-	 * @param string   $output Used to append additional content (passed by reference).
-	 * @param int      $depth  Depth of page. Used for padding.
-	 * @param stdClass $args   Not used.
+	 * @param string              $output Used to append additional content (passed by reference).
+	 * @param int                 $depth  Depth of page. Used for padding.
+	 * @param stdClass|array|null $args   Not used.
 	 */
 	public function start_lvl( &$output, $depth = 0, $args = null ) {
 		$indent  = str_repeat( "\t", $depth );
@@ -46,9 +46,9 @@ class Walker_Nav_Menu_Checklist extends Walker_Nav_Menu {
 	 *
 	 * @since 3.0.0
 	 *
-	 * @param string   $output Used to append additional content (passed by reference).
-	 * @param int      $depth  Depth of page. Used for padding.
-	 * @param stdClass $args   Not used.
+	 * @param string              $output Used to append additional content (passed by reference).
+	 * @param int                 $depth  Depth of page. Used for padding.
+	 * @param stdClass|array|null $args   Not used.
 	 */
 	public function end_lvl( &$output, $depth = 0, $args = null ) {
 		$indent  = str_repeat( "\t", $depth );
@@ -67,11 +67,22 @@ class Walker_Nav_Menu_Checklist extends Walker_Nav_Menu {
 	 * @global int        $_nav_menu_placeholder A placeholder for the nav menu item ID.
 	 * @global int|string $nav_menu_selected_id  The ID of the selected nav menu.
 	 *
-	 * @param string   $output            Used to append additional content (passed by reference).
-	 * @param WP_Post  $data_object       Menu item data object.
-	 * @param int      $depth             Depth of menu item. Used for padding.
-	 * @param stdClass $args              Not used.
-	 * @param int      $current_object_id Optional. ID of the current menu item. Default 0.
+	 * @param string              $output            Used to append additional content (passed by reference).
+	 * @param WP_Post|stdClass    $data_object       Menu item data object.
+	 * @param int                 $depth             Depth of menu item. Used for padding.
+	 * @param stdClass|array|null $args              Not used.
+	 * @param int                 $current_object_id Optional. ID of the current menu item. Default 0.
+	 *
+	 * @phpstan-param stdClass|object{
+	 *     ID: int|string,
+	 *     title: string,
+	 *     classes?: string[],
+	 *     target?: string,
+	 *     xfn?: string,
+	 *     url?: string|false,
+	 *     attr_title?: string,
+	 *     current?: bool,
+	 * } $data_object
 	 */
 	public function start_el( &$output, $data_object, $depth = 0, $args = null, $current_object_id = 0 ) {
 		global $_nav_menu_placeholder, $nav_menu_selected_id;
@@ -104,7 +115,7 @@ class Walker_Nav_Menu_Checklist extends Walker_Nav_Menu {
 
 		$output .= isset( $title ) ? esc_html( $title ) : esc_html( $menu_item->title );
 
-		if ( empty( $menu_item->label ) && isset( $menu_item->post_type ) && 'page' === $menu_item->post_type ) {
+		if ( empty( $menu_item->label ) && $menu_item instanceof WP_Post && 'page' === $menu_item->post_type ) {
 			// Append post states.
 			$output .= _post_states( $menu_item, false );
 		}
