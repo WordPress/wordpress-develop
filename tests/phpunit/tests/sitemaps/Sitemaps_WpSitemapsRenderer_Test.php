@@ -217,6 +217,7 @@ class Sitemaps_WpSitemapsRenderer_Test extends WP_Test_XML_TestCase {
 
 		$actual = $sitemap_renderer->get_sitemap_xml( $entries );
 		$this->assertStringNotContainsString( '<?xml-stylesheet', $actual );
+		$this->assertStringContainsString( '<loc>http://' . WP_TESTS_DOMAIN . '/2019/10/post-1</loc>', $actual );
 	}
 
 	/**
@@ -245,6 +246,7 @@ class Sitemaps_WpSitemapsRenderer_Test extends WP_Test_XML_TestCase {
 
 		$actual = $sitemap_renderer->get_sitemap_index_xml( $entries );
 		$this->assertStringNotContainsString( '<?xml-stylesheet', $actual );
+		$this->assertStringContainsString( '<loc>http://' . WP_TESTS_DOMAIN . '/wp-sitemap-posts-post-1.xml</loc>', $actual );
 	}
 
 	/**
