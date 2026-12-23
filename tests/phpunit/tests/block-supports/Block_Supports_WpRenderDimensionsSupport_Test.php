@@ -122,9 +122,10 @@ class Block_Supports_WpRenderDimensionsSupport_Test extends WP_UnitTestCase {
 
 		$actual = wp_render_dimensions_support( $wrapper, $block );
 
-		$this->assertSame(
+		$this->assertEqualHTML(
 			$expected_wrapper,
 			$actual,
+			'<body>',
 			'Dimensions block wrapper markup should be correct'
 		);
 	}
@@ -160,6 +161,18 @@ class Block_Supports_WpRenderDimensionsSupport_Test extends WP_UnitTestCase {
 				'expected_wrapper'    => '<div class="wp-block-test has-aspect-ratio" style="color:red;aspect-ratio:16/9;height:unset;min-height:unset;">Content</div>',
 				'wrapper'             => '<div class="wp-block-test" style="color:red;">Content</div>',
 			),
+			'dimensions style is appended after a style attribute with an unclosed value' => array(
+				'theme_name'          => 'block-theme-child-with-fluid-typography',
+				'block_name'          => 'test/dimensions-rules-are-output',
+				'dimensions_settings' => array(
+					'aspectRatio' => true,
+				),
+				'dimensions_style'    => array(
+					'aspectRatio' => '16/9',
+				),
+				'expected_wrapper'    => '<div class="has-aspect-ratio" style="color:var(--x);aspect-ratio:16/9;height:unset;min-height:unset;">Content</div>',
+				'wrapper'             => '<div style="color:var(--x">Content</div>',
+			),
 			'aspect ratio style is unset if block has min-height set' => array(
 				'theme_name'          => 'block-theme-child-with-fluid-typography',
 				'block_name'          => 'test/dimensions-rules-are-output',
@@ -182,6 +195,30 @@ class Block_Supports_WpRenderDimensionsSupport_Test extends WP_UnitTestCase {
 					'aspectRatio' => '16/9',
 				),
 				'expected_wrapper'    => '<div>Content</div>',
+				'wrapper'             => '<div>Content</div>',
+			),
+			'aspect ratio value left out by the style engine is not applied' => array(
+				'theme_name'          => 'block-theme-child-with-fluid-typography',
+				'block_name'          => 'test/dimensions-rules-are-output',
+				'dimensions_settings' => array(
+					'aspectRatio' => true,
+				),
+				'dimensions_style'    => array(
+					'aspectRatio' => 'foo(1)',
+				),
+				'expected_wrapper'    => '<div class="has-aspect-ratio" style="height:unset;min-height:unset;">Content</div>',
+				'wrapper'             => '<div>Content</div>',
+			),
+			'aspect ratio style keeps its priority' => array(
+				'theme_name'          => 'block-theme-child-with-fluid-typography',
+				'block_name'          => 'test/dimensions-rules-are-output',
+				'dimensions_settings' => array(
+					'aspectRatio' => true,
+				),
+				'dimensions_style'    => array(
+					'aspectRatio' => '16/9 !important',
+				),
+				'expected_wrapper'    => '<div class="has-aspect-ratio" style="aspect-ratio:16/9 !important;height:unset;min-height:unset;">Content</div>',
 				'wrapper'             => '<div>Content</div>',
 			),
 		);
@@ -227,7 +264,11 @@ class Block_Supports_WpRenderDimensionsSupport_Test extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertStringNotContainsString( 'height:unset', $actual );
-		$this->assertStringNotContainsString( 'min-height:unset', $actual );
+		$this->assertEqualHTML(
+			'<div class="wp-block-test" style="aspect-ratio:auto;">Hello</div>',
+			$actual,
+			'<body>',
+			'Height styles should not be unset for the default aspect ratio'
+		);
 	}
 }

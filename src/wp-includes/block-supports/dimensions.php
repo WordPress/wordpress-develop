@@ -152,18 +152,18 @@ function wp_render_dimensions_support( $block_content, $block ) {
 		$tags = new WP_HTML_Tag_Processor( $block_content );
 
 		if ( $tags->next_tag() ) {
-			$existing_style = $tags->get_attribute( 'style' );
-			$updated_style  = '';
+			$style_processor = new WP_HTML_Style_Attribute_Processor( $tags->get_attribute( 'style' ) );
+			$declarations    = new WP_HTML_Style_Attribute_Processor( $styles['css'] );
 
-			if ( ! empty( $existing_style ) ) {
-				$updated_style = $existing_style;
-				if ( ! str_ends_with( $existing_style, ';' ) ) {
-					$updated_style .= ';';
-				}
+			while ( $declarations->next_declaration() ) {
+				$style_processor->append_declaration(
+					$declarations->get_property_name(),
+					$declarations->get_value(),
+					$declarations->is_important()
+				);
 			}
 
-			$updated_style .= $styles['css'];
-			$tags->set_attribute( 'style', $updated_style );
+			$tags->set_attribute( 'style', $style_processor->get_updated_style() );
 
 			if ( ! empty( $styles['classnames'] ) ) {
 				foreach ( explode( ' ', $styles['classnames'] ) as $class_name ) {
