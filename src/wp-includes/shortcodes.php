@@ -967,6 +967,12 @@ function _wp_start_shortcode_text( $text, $source = null ) {
 	global $wp_current_filter, $_wp_shortcode_texts;
 
 	$hook = current_filter();
+
+	// The lookup can cost a query for each title in a list. A plugin can decode a bracket.
+	if ( 'the_content' !== $hook && ! strpbrk( (string) $text, '[&' ) ) {
+		return $text;
+	}
+
 	if ( str_starts_with( $hook, 'get_the_author_' ) ) {
 		$untrusted = _wp_is_untrusted_user( $source );
 	} elseif ( str_contains( $hook, 'comment' ) ) {
@@ -1023,7 +1029,8 @@ function _wp_mark_untrusted_shortcodes( $text, $outer ) {
 
 	$names = implode( '|', array_map( 'preg_quote', array_keys( $GLOBALS['shortcode_tags'] ) ) );
 
-	return preg_replace( "/\\[(?:$names)(?![\\w-])/", '$0 &#8203;&#8203;&#8203;', $text );
+	// A plugin can decode the page before its shortcodes are processed.
+	return preg_replace( "/(?:\\[|&#(?:0*91|[xX]0*5[bB]);)(?:$names)(?![\\w-])/", '$0 &#8203;&#8203;&#8203;', $text );
 }
 
 /**
@@ -1038,6 +1045,10 @@ function _wp_mark_untrusted_shortcodes( $text, $outer ) {
  * @return string Rendered block.
  */
 function _wp_mark_untrusted_shortcodes_in_block( $content, $block, $instance ) {
+	if ( ! strpbrk( $content, '[&' ) ) {
+		return $content;
+	}
+
 	$post = get_post( $block['attrs']['ref'] ?? $instance->context['postId'] ?? null );
 
 	return _wp_is_untrusted_post( $post ) ? _wp_mark_untrusted_shortcodes( $content, $GLOBALS['wp_current_filter'] ) : $content;

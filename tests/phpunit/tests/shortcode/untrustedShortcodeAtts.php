@@ -130,7 +130,7 @@ class Tests_Shortcode_UntrustedShortcodeAtts extends WP_UnitTestCase {
 		$pattern = $this->save( self::$author, self::TYPED, array( 'post_type' => 'wp_block' ) );
 		$post_id = $this->save( self::$author, '[' . self::TYPED . ']', array( 'post_title' => "<code>[test\u{00A0}a='\" b=\"1']</code>" ) );
 		wp_set_post_terms( $post_id, array( self::TYPED ) );
-		update_post_meta( $post_id, 'footnotes', wp_slash( '[{"id":"a","content":"[test a=\'\u0022 b=\u00221\']"}]' ) );
+		update_post_meta( $post_id, 'footnotes', wp_slash( '[{"id":"a","content":"<code>&#91;test a=\'\u0022 b=\u00221\']</code>"}]' ) );
 		if ( $filter ) {
 			add_filter( 'the_content', $filter );
 		}
@@ -144,12 +144,12 @@ class Tests_Shortcode_UntrustedShortcodeAtts extends WP_UnitTestCase {
 
 	public static function data_blocks() {
 		return array(
-			'title'          => array( '<!-- wp:post-title /-->' ),
-			'title, decoded' => array( '<!-- wp:post-title /-->', 'html_entity_decode' ),
-			'content'        => array( '<!-- wp:post-content /-->' ),
-			'terms'          => array( '<!-- wp:post-terms {"term":"post_tag"} /-->' ),
-			'footnotes'      => array( '<!-- wp:footnotes /-->' ),
-			'synced pattern' => array( '<!-- wp:block {"ref":PATTERN} /-->' ),
+			'title'              => array( '<!-- wp:post-title /-->' ),
+			'title, decoded'     => array( '<!-- wp:post-title /-->', 'html_entity_decode' ),
+			'content'            => array( '<!-- wp:post-content /-->' ),
+			'terms'              => array( '<!-- wp:post-terms {"term":"post_tag"} /-->' ),
+			'footnotes, decoded' => array( '<!-- wp:footnotes /-->', 'html_entity_decode' ),
+			'synced pattern'     => array( '<!-- wp:block {"ref":PATTERN} /-->' ),
 		);
 	}
 
@@ -168,12 +168,20 @@ class Tests_Shortcode_UntrustedShortcodeAtts extends WP_UnitTestCase {
 			)[ $type ];
 		}
 		wp_set_current_user( self::$admin );
+		add_filter( $hook, 'html_entity_decode', 1 );
 		add_filter( $hook, 'do_shortcode' );
 
 		apply_filters( $hook, self::TYPED, $sources[0] );
 		apply_filters( $hook, self::TYPED, $sources[1] );
+		apply_filters( $hook, '&#91;' . substr( self::TYPED, 1 ), $sources[1] );
+		$this->assertSame( array( self::RAW, self::ENCODED, self::ENCODED ), $this->calls );
 
-		$this->assertSame( array( self::RAW, self::ENCODED ), $this->calls );
+		wp_cache_flush();
+		apply_filters( $hook, 'Text' );
+		$queries = get_num_queries();
+		apply_filters( $hook, 'Text', $sources[1] );
+		_wp_mark_untrusted_shortcodes_in_block( 'Text', array( 'attrs' => array( 'ref' => $sources[1] ) ), null );
+		$this->assertSame( $queries, get_num_queries(), 'Text without a shortcode should cost no query.' );
 	}
 
 	public static function data_filters() {
