@@ -342,6 +342,7 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 		 */
 		$prepared_args = apply_filters( "rest_{$this->taxonomy}_query", $prepared_args, $request );
 
+		$per_page    = (int) $prepared_args['number'];
 		$total_terms = null;
 
 		if ( ! empty( $prepared_args['post'] ) ) {
@@ -368,7 +369,11 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 			);
 			$query_result = is_array( $query_result ) ? array_values( $query_result ) : array();
 			$total_terms  = count( $query_result );
-			$query_result = array_slice( $query_result, (int) $prepared_args['offset'], (int) $prepared_args['number'] );
+
+			// A limit of zero requests every matching term.
+			if ( 0 !== $per_page ) {
+				$query_result = array_slice( $query_result, (int) $prepared_args['offset'], $per_page );
+			}
 
 			// Queue the term meta of the requested page only, not of every term read above.
 			if ( $prepared_args['update_term_meta_cache'] ?? true ) {
@@ -383,8 +388,6 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 		} else {
 			$query_result = get_terms( $prepared_args );
 		}
-
-		$per_page = (int) $prepared_args['number'];
 
 		if ( 0 === $per_page ) {
 			if ( is_wp_error( $query_result ) ) {
