@@ -361,11 +361,17 @@ class Tests_HtmlApi_WpHtmlStyleAttributeProcessor_Memory extends WP_UnitTestCase
 	 * Memory allocated before the call, including the style string, is not
 	 * counted.
 	 *
+	 * The callback runs once before the measured run. PHP allocates memory for
+	 * a function on its first call, in 64 KB blocks that functions share, so a
+	 * first run can include a whole block.
+	 *
 	 * @param callable $callback Function to measure.
 	 * @return int Bytes of peak memory above the usage before the call.
 	 */
 	private static function get_peak_memory( callable $callback ): int {
+		$callback();
 		gc_collect_cycles();
+		gc_mem_caches();
 		$baseline = memory_get_usage();
 		memory_reset_peak_usage();
 		$callback();
