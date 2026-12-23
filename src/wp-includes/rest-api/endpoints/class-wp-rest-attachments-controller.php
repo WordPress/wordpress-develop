@@ -1877,7 +1877,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		);
 
 		$schema['properties']['filesize'] = array(
-			'description' => __( 'Attachment file size in bytes.' ),
+			'description' => __( 'Original attachment file size in bytes.' ),
 			'type'        => array( 'integer', 'null' ),
 			'context'     => array( 'view', 'edit' ),
 			'readonly'    => true,
@@ -2522,7 +2522,9 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	}
 
 	/**
-	 * Gets the attachment's file size in bytes.
+	 * Gets the attachment's original file size in bytes.
+	 *
+	 * Falls back to the size of the attached file when the original file is not available.
 	 *
 	 * @since 7.0.0
 	 *
@@ -2533,22 +2535,24 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	protected function get_attachment_filesize( int $attachment_id ): ?int {
 		$original_path = wp_get_original_image_path( $attachment_id );
 		$attached_file = get_attached_file( $attachment_id );
-		$file_path     = $original_path ? $original_path : $attached_file;
 
 		/*
 		 * The stored file size belongs to the attached file. For a scaled image,
-		 * that is the scaled copy, not the original file the `filename` field names.
+		 * that is the scaled copy, so the stored size is used only when the original
+		 * file, the one the `filename` field names, is not available.
 		 */
-		if ( $file_path === $attached_file ) {
-			$meta = wp_get_attachment_metadata( $attachment_id );
-
-			if ( isset( $meta['filesize'] ) && is_numeric( $meta['filesize'] ) && $meta['filesize'] > 0 ) {
-				return (int) $meta['filesize'];
-			}
+		if ( $original_path && $original_path !== $attached_file && is_readable( $original_path ) ) {
+			return wp_filesize( $original_path );
 		}
 
-		if ( is_string( $file_path ) && is_readable( $file_path ) ) {
-			return wp_filesize( $file_path );
+		$meta = wp_get_attachment_metadata( $attachment_id );
+
+		if ( isset( $meta['filesize'] ) && is_numeric( $meta['filesize'] ) && $meta['filesize'] > 0 ) {
+			return (int) $meta['filesize'];
+		}
+
+		if ( is_string( $attached_file ) && is_readable( $attached_file ) ) {
+			return wp_filesize( $attached_file );
 		}
 
 		return null;

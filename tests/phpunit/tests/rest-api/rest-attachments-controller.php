@@ -1189,6 +1189,44 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * Ensures `filesize` falls back to the stored size when the original file of a
+	 * scaled image is not available.
+	 *
+	 * @ticket 66892
+	 *
+	 * @requires function imagejpeg
+	 */
+	public function test_get_item_returns_stored_filesize_for_scaled_image_without_original_file() {
+		add_filter(
+			'big_image_size_threshold',
+			static function () {
+				return 1000;
+			}
+		);
+
+		// test-image-large.jpg is 3000x2250, so it exceeds the threshold above.
+		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/test-image-large.jpg' );
+		$this->assertIsInt( $attachment_id, 'Uploading the image should succeed.' );
+
+		$original_file = wp_get_original_image_path( $attachment_id );
+		$this->assertIsString( $original_file, 'The original image path should be known.' );
+		$this->assertNotSame( get_attached_file( $attachment_id ), $original_file, 'The attached file should be a scaled copy.' );
+
+		wp_delete_file( $original_file );
+		$this->assertFileDoesNotExist( $original_file, 'The original file should be deleted.' );
+
+		$meta = wp_get_attachment_metadata( $attachment_id );
+		$this->assertIsArray( $meta, 'The attachment metadata should be stored.' );
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'Getting the attachment should succeed.' );
+		$this->assertSame( $meta['filesize'], $data['filesize'], 'The file size should be the stored file size.' );
+	}
+
+	/**
 	 * @requires function imagejpeg
 	 */
 	public function test_get_item_sizes() {
