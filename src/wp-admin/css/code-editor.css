@@ -83,6 +83,6 @@
 }
 
 /* rtl:ignore */
-.CodeMirror-dialog {
+.CodeMirror .CodeMirror-dialog {
 	padding: 4px 24px 4px 8px;
 }
