@@ -2527,6 +2527,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	 * Falls back to the size of the attached file when the original file is not available.
 	 *
 	 * @since 7.0.0
+	 * @since 7.3.0 Returns the size of the original file for a scaled image.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 * @return int|null Attachment file size in bytes, or null if not available.
