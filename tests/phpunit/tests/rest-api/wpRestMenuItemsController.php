@@ -1153,4 +1153,70 @@ class Tests_REST_WpRestMenuItemsController extends WP_Test_REST_Post_Type_Contro
 		$new_data = $response->get_data();
 		$this->assertSame( $params['title'], $new_data['title']['raw'] );
 	}
+
+	/**
+	 * @ticket 67103
+	 * @covers ::update_item
+	 */
+	public function test_update_item_keeps_unsent_description_and_attr_title() {
+		wp_set_current_user( self::$admin_id );
+
+		$description = trim( str_repeat( 'word ', 250 ) );
+		$attr_title  = 'Say "hi"';
+
+		wp_update_post(
+			wp_slash(
+				array(
+					'ID'           => $this->menu_item_id,
+					'post_content' => $description,
+					'post_excerpt' => $attr_title,
+				)
+			)
+		);
+
+		$request = new WP_REST_Request( 'POST', sprintf( '/wp/v2/menu-items/%d', $this->menu_item_id ) );
+		$request->set_body_params( array( 'title' => 'New title' ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+
+		$post = get_post( $this->menu_item_id );
+
+		$this->assertSame( $description, $post->post_content );
+		$this->assertSame( $attr_title, $post->post_excerpt );
+	}
+
+	/**
+	 * @ticket 67103
+	 * @covers ::prepare_item_for_response
+	 */
+	public function test_get_item_returns_stored_description_and_attr_title_only_in_edit_context() {
+		wp_set_current_user( self::$admin_id );
+
+		$description = trim( str_repeat( 'word ', 250 ) );
+		$attr_title  = 'Say "hi"';
+
+		wp_update_post(
+			wp_slash(
+				array(
+					'ID'           => $this->menu_item_id,
+					'post_content' => $description,
+					'post_excerpt' => $attr_title,
+				)
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', sprintf( '/wp/v2/menu-items/%d', $this->menu_item_id ) );
+		$request->set_query_params( array( 'context' => 'edit' ) );
+		$data = rest_get_server()->dispatch( $request )->get_data();
+
+		$this->assertSame( $description, $data['description'] );
+		$this->assertSame( $attr_title, $data['attr_title'] );
+
+		$request->set_query_params( array( 'context' => 'view' ) );
+		$data = rest_get_server()->dispatch( $request )->get_data();
+
+		$this->assertStringEndsWith( '&hellip;', $data['description'] );
+		$this->assertSame( 'Say &#8220;hi&#8221;', $data['attr_title'] );
+	}
 }
