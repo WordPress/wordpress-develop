@@ -12,6 +12,13 @@ require_once DIR_TESTROOT . '/includes/class-wp-test-stream.php';
 
 class Tests_Image_Editor_GD extends WP_Image_UnitTestCase {
 
+	/**
+	 * Temporary files created by the test.
+	 *
+	 * @var string[]
+	 */
+	private $temp_files = array();
+
 	public $editor_engine = 'WP_Image_Editor_GD';
 
 	public function set_up() {
@@ -23,6 +30,13 @@ class Tests_Image_Editor_GD extends WP_Image_UnitTestCase {
 	}
 
 	public function tear_down() {
+		foreach ( array_reverse( $this->temp_files ) as $temp_file ) {
+			// Cleanup is best effort and must not mask test failures.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@unlink( $temp_file );
+		}
+		$this->temp_files = array();
+
 		$folder = DIR_TESTDATA . '/images/waffles-*.jpg';
 
 		foreach ( glob( $folder ) as $file ) {
@@ -1049,15 +1063,14 @@ class Tests_Image_Editor_GD extends WP_Image_UnitTestCase {
 
 		$temp_file = tempnam( get_temp_dir(), 'wp-image-' );
 		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
 
-		$save_to_file = $temp_file . '-transparent.png';
+		$save_to_file       = $temp_file . '-transparent.png';
+		$this->temp_files[] = $save_to_file;
 
 		$gd_image_editor->save( $save_to_file );
 
 		$this->assertImageAlphaAtPointGD( $save_to_file, array( 0, 0 ), 127 );
-
-		unlink( $save_to_file );
-		unlink( $temp_file );
 	}
 
 	/**
@@ -1078,15 +1091,14 @@ class Tests_Image_Editor_GD extends WP_Image_UnitTestCase {
 		$gd_image_editor->resize( 5, 5 );
 		$temp_file = tempnam( get_temp_dir(), 'wp-image-' );
 		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
 
-		$save_to_file = $temp_file . '-transparent.png';
+		$save_to_file       = $temp_file . '-transparent.png';
+		$this->temp_files[] = $save_to_file;
 
 		$gd_image_editor->save( $save_to_file );
 
 		$this->assertImageAlphaAtPointGD( $save_to_file, array( 0, 0 ), 127 );
-
-		unlink( $save_to_file );
-		unlink( $temp_file );
 	}
 
 	/**
@@ -1109,15 +1121,14 @@ class Tests_Image_Editor_GD extends WP_Image_UnitTestCase {
 		$gd_image_editor->rotate( 180 );
 		$temp_file = tempnam( get_temp_dir(), 'wp-image-' );
 		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
 
-		$save_to_file = $temp_file . '-transparent.png';
+		$save_to_file       = $temp_file . '-transparent.png';
+		$this->temp_files[] = $save_to_file;
 
 		$gd_image_editor->save( $save_to_file );
 
 		$this->assertImageAlphaAtPointGD( $save_to_file, array( 0, 0 ), $expected['alpha'] );
-
-		unlink( $save_to_file );
-		unlink( $temp_file );
 	}
 
 	/**
@@ -1161,15 +1172,14 @@ class Tests_Image_Editor_GD extends WP_Image_UnitTestCase {
 
 		$temp_file = tempnam( get_temp_dir(), 'wp-image-' );
 		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
 
-		$save_to_file = $temp_file . '-dice-palette.webp';
+		$save_to_file       = $temp_file . '-dice-palette.webp';
+		$this->temp_files[] = $save_to_file;
 
 		$gd_image_editor->save( $save_to_file );
 
 		$this->assertFileExists( $save_to_file );
-
-		unlink( $save_to_file );
-		unlink( $temp_file );
 	}
 
 	/**

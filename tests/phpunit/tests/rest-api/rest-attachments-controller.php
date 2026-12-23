@@ -9,6 +9,13 @@
  */
 class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Controller_Testcase {
 
+	/**
+	 * Temporary files created by the test.
+	 *
+	 * @var string[]
+	 */
+	private array $temp_files = array();
+
 	protected static int $superadmin_id;
 	protected static int $editor_id;
 	protected static int $author_id;
@@ -203,6 +210,13 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	public function tear_down() {
+		foreach ( array_reverse( $this->temp_files ) as $temp_file ) {
+			// Cleanup is best effort and must not mask test failures.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@unlink( $temp_file );
+		}
+		$this->temp_files = array();
+
 		$this->remove_added_uploads();
 		remove_post_type_support( 'attachment', 'thumbnail' );
 
@@ -5437,7 +5451,14 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$this->assertNotWPError( $editor );
 		$editor->rotate( 90 );
 		$temp_file = wp_tempnam( 'rotated.jpg' );
-		$saved     = $editor->save( $temp_file, 'image/jpeg' );
+		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
+
+		$saved = $editor->save( $temp_file, 'image/jpeg' );
+		if ( ! is_wp_error( $saved ) ) {
+			$this->temp_files[] = $saved['path'];
+		}
+
 		$this->assertNotWPError( $saved );
 		$rotated_path = $saved['path'];
 
@@ -5449,9 +5470,6 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$request->set_body( (string) file_get_contents( $rotated_path ) );
 		$response      = rest_get_server()->dispatch( $request );
 		$original_data = $response->get_data();
-
-		unlink( $rotated_path );
-		unlink( $temp_file );
 
 		// The transposed dimensions must be accepted, not rejected with a 400.
 		$this->assertSame( 200, $response->get_status(), 'Transposed original sideload should succeed.' );
@@ -5538,7 +5556,14 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$this->assertNotWPError( $editor );
 		$editor->maybe_exif_rotate();
 		$temp_file = wp_tempnam( 'client-rotated.jpg' );
-		$saved     = $editor->save( $temp_file, 'image/jpeg' );
+		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
+
+		$saved = $editor->save( $temp_file, 'image/jpeg' );
+		if ( ! is_wp_error( $saved ) ) {
+			$this->temp_files[] = $saved['path'];
+		}
+
 		$this->assertNotWPError( $saved );
 
 		// Sideload the rotated file as the original, then finalize.
@@ -5549,9 +5574,6 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$request->set_body( (string) file_get_contents( $saved['path'] ) );
 		$response      = rest_get_server()->dispatch( $request );
 		$original_data = $response->get_data();
-
-		unlink( $saved['path'] );
-		unlink( $temp_file );
 
 		$this->assertSame( 200, $response->get_status(), 'Sideloading the rotated original should succeed.' );
 

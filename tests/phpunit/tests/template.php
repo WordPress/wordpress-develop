@@ -6,6 +6,13 @@
  */
 class Tests_Template extends WP_UnitTestCase {
 
+	/**
+	 * Temporary files created by the test.
+	 *
+	 * @var string[]
+	 */
+	private $temp_files = array();
+
 	protected $hierarchy = array();
 
 	protected static $page_on_front;
@@ -141,6 +148,13 @@ class Tests_Template extends WP_UnitTestCase {
 		foreach ( $this->original_ini_config as $option => $value ) {
 			ini_set( $option, $value );
 		}
+
+		foreach ( array_reverse( $this->temp_files ) as $temp_file ) {
+			// Cleanup is best effort and must not mask test failures.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@unlink( $temp_file );
+		}
+		$this->temp_files = array();
 
 		unregister_post_type( 'cpt' );
 		unregister_taxonomy( 'taxo' );
@@ -1294,6 +1308,9 @@ class Tests_Template extends WP_UnitTestCase {
 		ob_start();
 
 		$error_log_file = $this->temp_filename();
+		$this->assertNotFalse( $error_log_file );
+		$this->temp_files[] = $error_log_file;
+
 		ini_set( 'error_log', $error_log_file );
 		foreach ( $ini_config_options as $config => $option ) {
 			ini_set( $config, $option );
@@ -1365,7 +1382,6 @@ class Tests_Template extends WP_UnitTestCase {
 				array_filter( explode( "\n", trim( file_get_contents( ini_get( 'error_log' ) ) ) ) )
 			)
 		);
-		unlink( $error_log_file );
 
 		$this->assertSame(
 			$expected_error_log,
