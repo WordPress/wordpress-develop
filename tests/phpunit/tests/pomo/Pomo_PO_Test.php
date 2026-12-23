@@ -6,6 +6,24 @@
 class Pomo_PO_Test extends WP_UnitTestCase {
 
 	/**
+	 * Temporary files created by the test.
+	 *
+	 * @var string[]
+	 */
+	private $temp_files = array();
+
+	public function tear_down() {
+		foreach ( array_reverse( $this->temp_files ) as $temp_file ) {
+			// Cleanup is best effort and must not mask test failures.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@unlink( $temp_file );
+		}
+		$this->temp_files = array();
+
+		parent::tear_down();
+	}
+
+	/**
 	 * Mail content.
 	 *
 	 * @var string
@@ -260,10 +278,16 @@ msgstr[2] "бабаяга"',
 		$po->add_entry( $entry2 );
 
 		$temp_fn = $this->temp_filename();
+		$this->assertNotFalse( $temp_fn );
+		$this->temp_files[] = $temp_fn;
+
 		$po->export_to_file( $temp_fn, false );
 		$this->assertSame( $po->export( false ), file_get_contents( $temp_fn ) );
 
 		$temp_fn2 = $this->temp_filename();
+		$this->assertNotFalse( $temp_fn2 );
+		$this->temp_files[] = $temp_fn2;
+
 		$po->export_to_file( $temp_fn2 );
 		$this->assertSame( $po->export(), file_get_contents( $temp_fn2 ) );
 	}
