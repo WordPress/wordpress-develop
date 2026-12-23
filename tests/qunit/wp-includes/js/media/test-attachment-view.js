@@ -36,6 +36,7 @@
 					return false;
 				},
 				trigger: function() {},
+				on: function() {},
 				states: new wp.media.model.Attachments()
 			},
 			model = new wp.media.model.Attachment( attributes );
@@ -103,5 +104,32 @@
 
 		assert.notOk( view.el.hasAttribute( 'aria-label' ), 'No aria-label is added.' );
 		assert.notOk( view.el.hasAttribute( 'role' ), 'No role is added.' );
+	} );
+
+	QUnit.test( 'Attachment.Details exposes the attachment ID as data-id (Trac #48236)', function( assert ) {
+		var view = createView( { id: 123 }, wp.media.view.Attachment.Details );
+
+		assert.strictEqual( view.el.getAttribute( 'data-id' ), '123', 'The wrapper carries the attachment ID.' );
+	} );
+
+	QUnit.test( 'Attachment.Details.TwoColumn exposes the attachment ID as data-id (Trac #48236)', function( assert ) {
+		var view = createView( { id: 123 }, wp.media.view.Attachment.Details.TwoColumn );
+
+		assert.strictEqual( view.el.getAttribute( 'data-id' ), '123', 'The wrapper carries the attachment ID.' );
+	} );
+
+	QUnit.test( 'Attachment.Details does not get the tile attributes back (Trac #48236)', function( assert ) {
+		var view = createView( { id: 123, title: 'Sunset' }, wp.media.view.Attachment.Details );
+
+		assert.notOk( view.el.hasAttribute( 'tabindex' ), 'No tabindex is added.' );
+		assert.notOk( view.el.hasAttribute( 'role' ), 'No role is added.' );
+		assert.notOk( view.el.hasAttribute( 'aria-checked' ), 'No aria-checked is added.' );
+		assert.notOk( view.el.hasAttribute( 'aria-label' ), 'No aria-label is added.' );
+	} );
+
+	QUnit.test( 'Attachment.Details has no data-id while the attachment has no ID (Trac #48236)', function( assert ) {
+		var view = createView( { uploading: true, filename: 'sunset.jpg' }, wp.media.view.Attachment.Details );
+
+		assert.notOk( view.el.hasAttribute( 'data-id' ), 'No data-id is added.' );
 	} );
 } )();
