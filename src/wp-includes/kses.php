@@ -4632,7 +4632,7 @@ function _safecss_filter_attr_declarations( $css, $allowed_attr ) {
 			if ( '' !== $output ) {
 				$output .= ' ';
 			}
-			$output .= WP_CSS_Token_Serializer::escape_ident( $name ) . ': ';
+			$output .= WP_CSS_Builder::ident( $name ) . ': ';
 			$output .= $value;
 			$output .= $processor->is_important() ? ' !important;' : ';';
 		}
