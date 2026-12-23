@@ -1451,6 +1451,7 @@ class WP_Query {
 	 * Generates SQL for the WHERE clause based on passed search terms.
 	 *
 	 * @since 3.7.0
+	 * @since 7.3.0 Added matching for straight (`'`) and curly (`’`) apostrophe variants.
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
@@ -1537,20 +1538,40 @@ class WP_Query {
 				$andor_op = 'OR';
 			}
 
-			if ( $n && ! $exclude ) {
-				$like                                 = '%' . $wpdb->esc_like( $term ) . '%';
-				$query_vars['search_orderby_title'][] = $wpdb->prepare( "{$wpdb->posts}.post_title LIKE %s", $like );
-			}
+			$term_variants = $this->get_search_term_variants( $term );
 
-			$like = $n . $wpdb->esc_like( $term ) . $n;
+			if ( $n && ! $exclude ) {
+				$title_clauses = array();
+				foreach ( $term_variants as $variant ) {
+					$like            = '%' . $wpdb->esc_like( $variant ) . '%';
+					$title_clauses[] = $wpdb->prepare( "{$wpdb->posts}.post_title LIKE %s", $like );
+				}
+				$query_vars['search_orderby_title'][] = count( $title_clauses ) > 1
+					? '(' . implode( ' OR ', $title_clauses ) . ')'
+					: $title_clauses[0];
+			}
 
 			$search_columns_parts = array();
 			foreach ( $search_columns as $search_column ) {
-				$search_columns_parts[ $search_column ] = $wpdb->prepare( "({$wpdb->posts}.$search_column $like_op %s)", $like );
+				$column_clauses = array();
+				foreach ( $term_variants as $variant ) {
+					$like             = $n . $wpdb->esc_like( $variant ) . $n;
+					$column_clauses[] = $wpdb->prepare( "({$wpdb->posts}.$search_column $like_op %s)", $like );
+				}
+				$search_columns_parts[ $search_column ] = count( $column_clauses ) > 1
+					? '(' . implode( " $andor_op ", $column_clauses ) . ')'
+					: $column_clauses[0];
 			}
 
 			if ( ! empty( $this->allow_query_attachment_by_filename ) ) {
-				$search_columns_parts['attachment'] = $wpdb->prepare( "(sq1.meta_value $like_op %s)", $like );
+				$attachment_clauses = array();
+				foreach ( $term_variants as $variant ) {
+					$like                 = $n . $wpdb->esc_like( $variant ) . $n;
+					$attachment_clauses[] = $wpdb->prepare( "(sq1.meta_value $like_op %s)", $like );
+				}
+				$search_columns_parts['attachment'] = count( $attachment_clauses ) > 1
+					? '(' . implode( " $andor_op ", $attachment_clauses ) . ')'
+					: $attachment_clauses[0];
 			}
 
 			$search .= "$searchand(" . implode( " $andor_op ", $search_columns_parts ) . ')';
@@ -1652,9 +1673,36 @@ class WP_Query {
 	}
 
 	/**
+	 * Returns apostrophe variants for a search term.
+	 *
+	 * Ensures terms containing a straight apostrophe (`'`) or a curly right
+	 * single quotation mark (`’`, U+2019) match both forms in SQL LIKE clauses.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $term Search term.
+	 * @return string[] Unique search term variants.
+	 */
+	protected function get_search_term_variants( $term ) {
+		if ( ! str_contains( $term, "'" ) && ! str_contains( $term, '’' ) ) {
+			return array( $term );
+		}
+
+		return array_values(
+			array_unique(
+				array(
+					str_replace( '’', "'", $term ),
+					str_replace( "'", '’', $term ),
+				)
+			)
+		);
+	}
+
+	/**
 	 * Generates SQL for the ORDER BY condition based on passed search terms.
 	 *
 	 * @since 3.7.0
+	 * @since 7.3.0 Added matching for straight (`'`) and curly (`’`) apostrophe variants.
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
@@ -1668,16 +1716,21 @@ class WP_Query {
 			$num_terms = count( $query_vars['search_orderby_title'] );
 
 			// If the search terms contain negative queries, don't bother ordering by sentence matches.
-			$like = '';
+			$sentence_variants = array();
 			if ( ! preg_match( '/(?:\s|^)\-/', $query_vars['s'] ) ) {
-				$like = '%' . $wpdb->esc_like( $query_vars['s'] ) . '%';
+				$sentence_variants = $this->get_search_term_variants( $query_vars['s'] );
 			}
 
 			$search_orderby = '';
 
 			// Sentence match in 'post_title'.
-			if ( $like ) {
-				$search_orderby .= $wpdb->prepare( "WHEN {$wpdb->posts}.post_title LIKE %s THEN 1 ", $like );
+			if ( ! empty( $sentence_variants ) ) {
+				$clauses = array();
+				foreach ( $sentence_variants as $variant ) {
+					$like      = '%' . $wpdb->esc_like( $variant ) . '%';
+					$clauses[] = $wpdb->prepare( "{$wpdb->posts}.post_title LIKE %s", $like );
+				}
+				$search_orderby .= 'WHEN ' . ( count( $clauses ) > 1 ? '(' . implode( ' OR ', $clauses ) . ')' : $clauses[0] ) . ' THEN 1 ';
 			}
 
 			/*
@@ -1694,9 +1747,16 @@ class WP_Query {
 			}
 
 			// Sentence match in 'post_content' and 'post_excerpt'.
-			if ( $like ) {
-				$search_orderby .= $wpdb->prepare( "WHEN {$wpdb->posts}.post_excerpt LIKE %s THEN 4 ", $like );
-				$search_orderby .= $wpdb->prepare( "WHEN {$wpdb->posts}.post_content LIKE %s THEN 5 ", $like );
+			if ( ! empty( $sentence_variants ) ) {
+				$excerpt_clauses = array();
+				$content_clauses = array();
+				foreach ( $sentence_variants as $variant ) {
+					$like              = '%' . $wpdb->esc_like( $variant ) . '%';
+					$excerpt_clauses[] = $wpdb->prepare( "{$wpdb->posts}.post_excerpt LIKE %s", $like );
+					$content_clauses[] = $wpdb->prepare( "{$wpdb->posts}.post_content LIKE %s", $like );
+				}
+				$search_orderby .= 'WHEN ' . ( count( $excerpt_clauses ) > 1 ? '(' . implode( ' OR ', $excerpt_clauses ) . ')' : $excerpt_clauses[0] ) . ' THEN 4 ';
+				$search_orderby .= 'WHEN ' . ( count( $content_clauses ) > 1 ? '(' . implode( ' OR ', $content_clauses ) . ')' : $content_clauses[0] ) . ' THEN 5 ';
 			}
 
 			if ( $search_orderby ) {
