@@ -26,7 +26,7 @@ class Tests_Ajax_wpAjaxInlineSaveTax extends WP_Ajax_UnitTestCase {
 		$term        = self::factory()->category->create_and_get(
 			array(
 				'name'        => 'Backslash Test',
-				'description' => $description,
+				'description' => wp_slash( $description ),
 			)
 		);
 
