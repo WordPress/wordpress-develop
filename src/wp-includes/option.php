@@ -1568,6 +1568,8 @@ function set_transient( $transient, $value, $expiration = 0 ) {
 				} else {
 					update_option( $transient_timeout, time() + $expiration );
 				}
+			} elseif ( false !== get_option( $transient_timeout ) ) {
+				delete_option( $transient_timeout );
 			}
 
 			if ( $update ) {
