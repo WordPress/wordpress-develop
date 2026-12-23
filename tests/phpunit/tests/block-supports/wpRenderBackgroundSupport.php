@@ -431,7 +431,7 @@ class Tests_Block_Supports_WpRenderBackgroundSupport extends WP_UnitTestCase {
 				'expected_wrapper'    => '<div style="color:var(--x);background-clip:content-box;-webkit-text-fill-color:currentColor;">Content</div>',
 				'wrapper'             => '<div style="color:var(--x">Content</div>',
 			),
-			'background style keeps its priority' => array(
+			'background style keeps its priority'    => array(
 				'theme_name'          => 'block-theme-child-with-fluid-typography',
 				'block_name'          => 'test/background-gradient-rules-are-output',
 				'background_settings' => array(
