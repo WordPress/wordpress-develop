@@ -750,7 +750,7 @@ class Tests_View_Config_API extends WP_UnitTestCase {
 	/**
 	 * The `wp_block` form shows the status before the sync status.
 	 *
-	 * @ticket TICKET_NUMBER
+	 * @ticket 67183
 	 *
 	 * @covers ::_wp_get_entity_view_config_posttype_wp_block
 	 */
