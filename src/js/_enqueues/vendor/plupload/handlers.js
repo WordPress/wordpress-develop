@@ -648,6 +648,11 @@ jQuery( document ).ready( function( $ ) {
 		});
 
 		uploader.bind( 'FileUploaded', function( up, file, response ) {
+		if ( /^x-wp-login-required:[ \t]*1[ \t]*\r?$/im.test( response.responseHeaders ) ) {
+			wpFileError( file, pluploadL10n.login_required );
+			return;
+		}
+
 			uploadSuccess( file, response.response );
 		});
 
