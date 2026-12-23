@@ -355,7 +355,10 @@ final class WP_Abilities_Settings {
 				add_option( $option, get_option( $option ) );
 			}
 
-			// While the timezone string was set, update_option() read the offset it overrode, and could not add a missing row.
+			/*
+			 * While a timezone string is set, get_option() reads its offset instead of the stored one, so
+			 * update_option() above could not tell that no offset was stored, and added nothing.
+			 */
 			if ( null !== $gmt_offset && null === get_option( 'gmt_offset', null ) ) {
 				add_option( 'gmt_offset', $gmt_offset );
 			}
