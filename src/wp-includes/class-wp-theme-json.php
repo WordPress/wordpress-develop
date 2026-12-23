@@ -2999,6 +2999,8 @@ class WP_Theme_JSON {
 	 * Similar to get_settings_values_by_slug, but doesn't compute the value.
 	 *
 	 * @since 5.9.0
+	 * @since 7.3.0 Skips the reserved color palette slugs `text`, `link` and `border`,
+	 *              which conflict with core CSS classes.
 	 *
 	 * @param array    $settings        Settings to process.
 	 * @param array    $preset_metadata One of the PRESETS_METADATA values.
@@ -3019,6 +3021,23 @@ class WP_Theme_JSON {
 			}
 			foreach ( $preset_per_origin[ $origin ] as $preset ) {
 				$slug = _wp_to_kebab_case( $preset['slug'] );
+
+				/*
+				 * Check for reserved slugs that conflict with core CSS classes. If a reserved slug is found, trigger a warning and skip adding it to the result.
+				 * See https://github.com/WordPress/gutenberg/issues/53153 and https://github.com/WordPress/gutenberg/issues/70697.
+				 */
+				if ( in_array( $slug, array( 'text', 'link', 'border' ), true ) && array( 'color', 'palette' ) === $preset_metadata['path'] ) {
+					_doing_it_wrong(
+						__METHOD__,
+						sprintf(
+							/* translators: %s: Slug name. */
+							__( '"%s" is a reserved slug and cannot be used as a color preset in theme.json as it conflicts with core CSS classes.' ),
+							$slug
+						),
+						'7.3.0'
+					);
+					continue;
+				}
 
 				// Use the array as a set so we don't get duplicates.
 				$result[ $slug ] = $slug;
