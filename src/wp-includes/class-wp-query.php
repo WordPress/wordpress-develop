@@ -4554,16 +4554,14 @@ class WP_Query {
 	/**
 	 * Determines whether the query is for the site's actual home page.
 	 *
-	 * This is true when:
-	 * - Not viewing a paged version of the site
-	 * - AND either:
-	 *   - The current page is set as the static front page
-	 *   - OR the current page is the posts page but NOT the dedicated "page for posts"
+	 * Returns true when not paged and either:
+	 * - The static front page is being viewed, or
+	 * - The blog index is the front page (no separate Posts page is configured).
 	 *
-	 * This is different from both is_front_page() and is_home(), as it identifies
-	 * the true "home" view of the site regardless of WordPress configuration.
+	 * @since 7.3.0
 	 *
-	 * @since 6.8.0
+	 * @see WP_Query::is_front_page()
+	 * @see WP_Query::is_home()
 	 *
 	 * @return bool Whether the query is for the site's actual home page.
 	 */

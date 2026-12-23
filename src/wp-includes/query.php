@@ -510,15 +510,18 @@ function is_home() {
 /**
  * Determines whether the query is for the site's actual home page.
  *
- * This is different from both is_front_page() and is_home(), as it identifies
- * the true "home" view of the site regardless of WordPress configuration.
+ * Returns true when not paged and either:
+ * - The static front page is being viewed, or
+ * - The blog index is the front page (no separate Posts page is configured).
  *
  * For more information on this and similar theme functions, check out
  * the {@link https://developer.wordpress.org/themes/basics/conditional-tags/
  * Conditional Tags} article in the Theme Developer Handbook.
  *
- * @since 6.8.0
+ * @since 7.3.0
  *
+ * @see is_front_page()
+ * @see is_home()
  * @global WP_Query $wp_query WordPress Query object.
  *
  * @return bool Whether the query is for the site's actual home page.
