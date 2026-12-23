@@ -500,6 +500,10 @@ function wp_restore_post_revision( $revision, $fields = null ) {
 
 	$update['ID'] = $revision['post_parent'];
 
+	if ( _wp_is_untrusted_user( $revision['post_author'] ) ) {
+		update_post_meta( $update['ID'], '_wp_kses_filtered', true );
+	}
+
 	$update = wp_slash( $update ); // Since data is from DB.
 
 	$post_id = wp_update_post( $update );

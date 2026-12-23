@@ -2847,7 +2847,8 @@ function _restore_wpautop_hook( $content ) {
  */
 function _wp_apply_block_content_filters( $content, $context = '', &$seen_ids = null, $id = null ) {
 	$content = shortcode_unautop( $content );
-	$content = do_shortcode( $content );
+	$untrusted = 'latest-posts' === $context ? _wp_is_untrusted_post( get_post() ) : null;
+	$content   = _wp_do_shortcode_in_text( $content, $untrusted );
 
 	if ( null !== $seen_ids && null !== $id ) {
 		$seen_ids[ $id ] = true;
@@ -2868,7 +2869,7 @@ function _wp_apply_block_content_filters( $content, $context = '', &$seen_ids = 
 	global $wp_embed;
 	$content = $wp_embed->autoembed( $content );
 
-	return $content;
+	return $untrusted ? _wp_mark_shortcodes_for_outer_text( $content ) : $content;
 }
 
 /**

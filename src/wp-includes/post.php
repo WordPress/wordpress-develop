@@ -5392,6 +5392,21 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 		}
 	}
 
+	/*
+	 * Remember that KSES filtered this text, so that shortcodes in it are encoded when they run.
+	 * A scheduled task that updates a post is no other author.
+	 */
+	if ( 'revision' !== $post_type
+		&& has_filter( 'content_save_pre', 'wp_filter_post_kses' )
+		&& ( ! $update
+			|| ( ! wp_doing_cron()
+				&& ( $post_before->post_content !== $data['post_content']
+					|| $post_before->post_title !== $data['post_title']
+					|| $post_before->post_excerpt !== $data['post_excerpt'] ) ) )
+	) {
+		update_post_meta( $post_id, '_wp_kses_filtered', true );
+	}
+
 	if ( ! empty( $postarr['meta_input'] ) ) {
 		foreach ( $postarr['meta_input'] as $field => $value ) {
 			update_post_meta( $post_id, $field, $value );

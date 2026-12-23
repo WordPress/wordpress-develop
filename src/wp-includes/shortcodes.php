@@ -409,8 +409,11 @@ function do_shortcode_tag( $m ) {
 		return substr( $m[0], 1, -1 );
 	}
 
-	$tag  = $m[2];
-	$attr = shortcode_parse_atts( $m[3] );
+	$tag = $m[2];
+
+	// See _wp_mark_shortcodes_for_outer_text(). Plugins can rewrite the page in between.
+	$text = preg_replace( '/(?:&#(?:8203|x200b);|&ZeroWidthSpace;|\xE2\x80\x8B){3}/i', '', $m[3], -1, $is_marked );
+	$attr = _wp_encode_untrusted_shortcode_atts( shortcode_parse_atts( $text ), $tag, (bool) $is_marked );
 
 	if ( ! is_callable( $shortcode_tags[ $tag ] ) ) {
 		_doing_it_wrong(
@@ -806,4 +809,337 @@ function strip_shortcode_tag( $m ) {
 	}
 
 	return $m[1] . $m[6];
+}
+
+/**
+ * Encodes characters in shortcode attributes that could add an HTML attribute, if the
+ * shortcode is in text by a user without the `unfiltered_html` capability.
+ *
+ * KSES reads a shortcode as text and leaves its quotes alone. A shortcode that prints
+ * an attribute without escaping it would let such a user add HTML attributes.
+ *
+ * An HTML attribute needs an equals sign to get a value. So quotes are only encoded
+ * when an equals sign follows in the same shortcode attribute, or when another one has
+ * an equals sign, because shortcodes also print two attributes into one.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array  $atts      Parsed shortcode attributes.
+ * @param string $tag       Shortcode name.
+ * @param bool   $is_marked Optional. Whether the shortcode was marked as untrusted. Default false.
+ * @return array Shortcode attributes, encoded where necessary.
+ */
+function _wp_encode_untrusted_shortcode_atts( $atts, $tag, $is_marked = false ) {
+	if ( false === strpbrk( implode( '', $atts ), '"\'<>' ) ) {
+		return $atts;
+	}
+
+	$encoded    = array();
+	$has_equals = array_filter(
+		$atts,
+		static function ( $value ) {
+			return str_contains( $value, '=' );
+		}
+	);
+
+	foreach ( $atts as $name => $value ) {
+		// wptexturize() can run again on the page, and would take the quote after a tag for text.
+		$value = strtr(
+			$value,
+			array(
+				'<' => '&lt;',
+				'>' => '&gt;',
+			)
+		);
+
+		$in_other = count( $has_equals ) > ( isset( $has_equals[ $name ] ) ? 1 : 0 );
+		$end      = $in_other ? strlen( $value ) : (int) strrpos( $value, '=' );
+
+		$encoded[ $name ] = str_replace( array( '"', "'" ), array( '&quot;', '&#039;' ), substr( $value, 0, $end ) ) . substr( $value, $end );
+	}
+
+	if ( $encoded === $atts || ! ( $is_marked || _wp_is_shortcode_text_untrusted() ) ) {
+		return $atts;
+	}
+
+	/**
+	 * Filters whether to encode the attributes of a shortcode in text by a user without
+	 * the `unfiltered_html` capability.
+	 *
+	 * Return false for a shortcode that needs the characters as typed. It then has to be
+	 * safe with everything such a user can write.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool   $encode Whether to encode the attributes. Default true.
+	 * @param string $tag    Shortcode name.
+	 * @param array  $atts   Shortcode attributes as typed.
+	 */
+	return apply_filters( 'encode_untrusted_shortcode_atts', true, $tag, $atts ) ? $encoded : $atts;
+}
+
+/**
+ * Determines whether the text in which shortcodes are being processed is untrusted.
+ *
+ * 1. A post is untrusted if KSES filtered what was saved in it. A comment, name or
+ *    biography is untrusted if its author doesn't have the `unfiltered_html` capability.
+ * 2. While such a text is filtered for display, or in the loop of such a post, shortcodes
+ *    are untrusted. Everything else is trusted.
+ * 3. Shortcodes in untrusted text stay untrusted when it becomes part of another post or
+ *    widget, see _wp_mark_shortcodes_for_outer_text().
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global WP_Post  $post     Global post object.
+ * @global WP_Query $wp_query WordPress Query object.
+ *
+ * @return bool Whether the text is untrusted.
+ */
+function _wp_is_shortcode_text_untrusted() {
+	global $post, $wp_query;
+
+	$text = _wp_get_shortcode_text();
+	if ( $text && ( $text['untrusted'] || $post === $text['post'] ) ) {
+		return $text['untrusted'];
+	}
+
+	// Outside the loop, the post of the main query says nothing about a footer or sidebar.
+	if ( ! $text && ! in_the_loop() && $wp_query && $post === $wp_query->post ) {
+		return false;
+	}
+
+	return _wp_is_untrusted_post( get_post() );
+}
+
+/**
+ * Determines whether KSES filtered what was saved in a post.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Post|null $post Post object.
+ * @return bool Whether the post is untrusted.
+ */
+function _wp_is_untrusted_post( $post ) {
+	if ( ! $post ) {
+		return false;
+	}
+
+	// A revision has the author who saved it, and can contain text from before.
+	if ( 'revision' === $post->post_type ) {
+		return _wp_is_untrusted_user( $post->post_author ) || _wp_is_untrusted_post( get_post( $post->post_parent ) );
+	}
+
+	if ( get_post_meta( $post->ID, '_wp_kses_filtered', true ) ) {
+		return true;
+	}
+
+	// A preview shows the text of the autosave.
+	$autosave = is_preview() ? wp_get_post_autosave( $post->ID ) : false;
+
+	return $autosave && _wp_is_untrusted_user( $autosave->post_author );
+}
+
+/**
+ * Determines whether KSES filters what a user saves. That includes visitors without an account.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int|string $user_id User ID, 0 for a visitor.
+ * @return bool Whether the user is untrusted.
+ */
+function _wp_is_untrusted_user( $user_id ) {
+	// On multisite, user_can() would check the current user in place of user 0.
+	return ! $user_id || ! user_can( (int) $user_id, 'unfiltered_html' );
+}
+
+/**
+ * Returns the innermost text that is being filtered for display.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global string[] $wp_current_filter  Stack of current filters.
+ * @global array[]  $_wp_shortcode_texts Texts being filtered, by their position in that stack.
+ *
+ * @return array|null Whether the text is untrusted, and the current post at its start.
+ */
+function _wp_get_shortcode_text() {
+	global $wp_current_filter, $_wp_shortcode_texts;
+
+	for ( $level = count( $wp_current_filter ); $level >= 0; $level-- ) {
+		$text = $_wp_shortcode_texts[ $level ] ?? null;
+		if ( $text && ( $wp_current_filter[ $level - 1 ] ?? '' ) === $text['hook'] ) {
+			return $text;
+		}
+	}
+
+	return null;
+}
+
+/**
+ * Notes who wrote a text, before anything else filters it for display.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @see _wp_end_shortcode_text()
+ *
+ * @global string[] $wp_current_filter  Stack of current filters.
+ * @global array[]  $_wp_shortcode_texts Texts being filtered, by their position in that stack.
+ *
+ * @param string $text    Text to be filtered.
+ * @param mixed  ...$args Other arguments of the filter, among them the post, comment or user.
+ * @return string Unchanged text.
+ */
+function _wp_start_shortcode_text( $text, ...$args ) {
+	global $wp_current_filter, $_wp_shortcode_texts;
+
+	$hook  = current_filter();
+	$level = count( $wp_current_filter );
+	unset( $_wp_shortcode_texts[ $level ] );
+
+	if ( 'the_content' === $hook ) {
+		$untrusted = _wp_is_untrusted_post( get_post() );
+	} elseif ( str_starts_with( $hook, 'widget_' ) ) {
+		$outer     = _wp_get_shortcode_text();
+		$untrusted = $outer && $outer['untrusted'];
+	} elseif ( ! str_contains( (string) $text, '[' ) ) {
+		return $text;
+	} elseif ( 'the_title' === $hook || 'get_the_excerpt' === $hook ) {
+		$untrusted = ! empty( $args[0] ) && _wp_is_untrusted_post( get_post( $args[0] ) );
+	} elseif ( str_starts_with( $hook, 'get_the_author_' ) ) {
+		$untrusted = _wp_is_untrusted_user( $args[0] );
+	} else {
+		$comments  = array_filter(
+			$args,
+			static function ( $arg ) {
+				return $arg instanceof WP_Comment;
+			}
+		);
+		$comment   = $comments ? reset( $comments ) : get_comment();
+		$untrusted = $comment && _wp_is_untrusted_user( $comment->user_id );
+	}
+
+	$_wp_shortcode_texts[ $level ] = array(
+		'hook'      => $hook,
+		'untrusted' => $untrusted,
+		'post'      => $GLOBALS['post'] ?? null,
+	);
+
+	return $text;
+}
+
+/**
+ * Ends what _wp_start_shortcode_text() began, after everything else filtered the text.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global string[] $wp_current_filter  Stack of current filters.
+ * @global array[]  $_wp_shortcode_texts Texts being filtered, by their position in that stack.
+ *
+ * @param string $text Filtered text.
+ * @return string Filtered text.
+ */
+function _wp_end_shortcode_text( $text ) {
+	global $wp_current_filter, $_wp_shortcode_texts;
+
+	$level     = count( $wp_current_filter );
+	$untrusted = $_wp_shortcode_texts[ $level ]['untrusted'] ?? false;
+	unset( $_wp_shortcode_texts[ $level ] );
+
+	return $untrusted ? _wp_mark_shortcodes_for_outer_text( $text, array_slice( $wp_current_filter, 0, -1 ) ) : $text;
+}
+
+/**
+ * Marks the shortcodes in untrusted text that is shown inside another post or widget.
+ *
+ * They are processed later, together with the text around them. The mark is a space and
+ * three zero-width spaces after the name, which do_shortcode_tag() removes. As character
+ * references they stay when a plugin rewrites the page.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @see _wp_is_shortcode_text_untrusted()
+ *
+ * @global string[]   $wp_current_filter Stack of current filters.
+ * @global callable[] $shortcode_tags    Registered shortcodes.
+ *
+ * @param string        $text  Text by an untrusted user.
+ * @param string[]|null $outer Optional. Filters around the text. Default all current filters.
+ * @return string Text with marked shortcodes, or the same text if nothing is around it.
+ */
+function _wp_mark_shortcodes_for_outer_text( $text, $outer = null ) {
+	global $wp_current_filter, $shortcode_tags;
+
+	if ( ! $shortcode_tags || ! array_intersect( $outer ?? $wp_current_filter, array( 'the_content', 'widget_text_content', 'widget_block_content' ) ) ) {
+		return $text;
+	}
+
+	// The name ends as in get_shortcode_regex(). Text can come by here twice.
+	$names = implode( '|', array_map( 'preg_quote', array_keys( $shortcode_tags ) ) );
+
+	$mark = ' &#8203;&#8203;&#8203;';
+
+	return preg_replace( "/\\[(?:$names)(?![\\w-]|$mark)/", "$0$mark", (string) $text );
+}
+
+/**
+ * Processes shortcodes in text whose origin is known, whatever the current post is.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global string[] $wp_current_filter  Stack of current filters.
+ * @global array[]  $_wp_shortcode_texts Texts being filtered, by their position in that stack.
+ *
+ * @param string    $text      Text with shortcodes.
+ * @param bool|null $untrusted Optional. Whether the text is untrusted. Default null, for text of the
+ *                             site such as a template, which is untrusted only inside untrusted text.
+ * @return string Text with shortcodes processed.
+ */
+function _wp_do_shortcode_in_text( $text, $untrusted = null ) {
+	global $wp_current_filter, $_wp_shortcode_texts;
+
+	$level = count( $wp_current_filter );
+	$outer = _wp_get_shortcode_text();
+	$saved = $_wp_shortcode_texts[ $level ] ?? null;
+
+	$_wp_shortcode_texts[ $level ] = array(
+		'hook'      => $wp_current_filter[ $level - 1 ] ?? '',
+		'untrusted' => $untrusted ?? ( $outer && $outer['untrusted'] ),
+		'post'      => $GLOBALS['post'] ?? null,
+	);
+
+	try {
+		return do_shortcode( $text );
+	} finally {
+		$_wp_shortcode_texts[ $level ] = $saved;
+	}
+}
+
+/**
+ * Marks the shortcodes in a block that shows a synced pattern, footnotes or terms of an untrusted post.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string   $content  Rendered block.
+ * @param array    $block    Parsed block.
+ * @param WP_Block $instance Block instance.
+ * @return string Rendered block.
+ */
+function _wp_mark_shortcodes_in_block( $content, $block, $instance ) {
+	$post_id = $block['attrs']['ref'] ?? $instance->context['postId'] ?? 0;
+
+	if ( ! $post_id || ! str_contains( $content, '[' ) || ! _wp_is_untrusted_post( get_post( $post_id ) ) ) {
+		return $content;
+	}
+
+	return _wp_mark_shortcodes_for_outer_text( $content );
 }

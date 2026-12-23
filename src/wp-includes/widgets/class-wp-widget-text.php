@@ -314,7 +314,7 @@ class WP_Widget_Text extends WP_Widget {
 				if ( ! empty( $instance['filter'] ) ) {
 					$text = shortcode_unautop( $text );
 				}
-				$text = do_shortcode( $text );
+				$text = _wp_do_shortcode_in_text( $text );
 			}
 		}
 

@@ -259,7 +259,7 @@ function get_the_block_template_html() {
 	$content = $wp_embed->run_shortcode( $_wp_current_template_content );
 	$content = $wp_embed->autoembed( $content );
 	$content = shortcode_unautop( $content );
-	$content = do_shortcode( $content );
+	$content = _wp_do_shortcode_in_text( $content );
 
 	/*
 	 * Most block themes omit the `core/query` and `core/post-template` blocks in their singular content templates.
