@@ -521,6 +521,8 @@ function wp_nav_menu_item_post_type_meta_box( $data_object, $box ) {
 			unset( $args['post__not_in'] );
 			$get_posts = new WP_Query();
 			$posts     = $get_posts->query( $args );
+		} elseif ( ! empty( $important_pages ) ) {
+			$posts = $important_pages;
 		} else {
 			echo '<p>' . __( 'No items.' ) . '</p>';
 			return;
