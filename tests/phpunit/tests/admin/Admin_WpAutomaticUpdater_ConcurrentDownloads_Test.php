@@ -35,6 +35,13 @@ class Admin_WpAutomaticUpdater_ConcurrentDownloads_Test extends WP_UnitTestCase 
 	private $temp_files = array();
 
 	/**
+	 * Temporary directories to remove after each test.
+	 *
+	 * @var string[]
+	 */
+	private $temp_dirs = array();
+
+	/**
 	 * Whether $GLOBALS['wp_filesystem'] was set before the test.
 	 *
 	 * @var bool
@@ -47,13 +54,6 @@ class Admin_WpAutomaticUpdater_ConcurrentDownloads_Test extends WP_UnitTestCase 
 	 * @var mixed
 	 */
 	private $original_filesystem = null;
-
-	/**
-	 * Output buffer level recorded in set_up().
-	 *
-	 * @var int
-	 */
-	private $initial_ob_level = 0;
 
 	/**
 	 * Loads upgrader classes and registers an in-memory WP_Filesystem stub.
@@ -178,7 +178,6 @@ class Admin_WpAutomaticUpdater_ConcurrentDownloads_Test extends WP_UnitTestCase 
 	public function set_up() {
 		parent::set_up();
 
-		$this->initial_ob_level    = ob_get_level();
 		$this->had_filesystem      = array_key_exists( 'wp_filesystem', $GLOBALS );
 		$this->original_filesystem = $GLOBALS['wp_filesystem'] ?? null;
 		self::$fs_event_listener   = null;
@@ -209,20 +208,23 @@ class Admin_WpAutomaticUpdater_ConcurrentDownloads_Test extends WP_UnitTestCase 
 	}
 
 	/**
-	 * Restores output buffers, filesystem state, transients, and temporary files.
+	 * Restores filesystem state, transients, and temporary files.
 	 */
 	public function tear_down() {
-		// Automatic_Upgrader_Skin::header() does not set $done_header, so error() leaks a buffer.
-		while ( ob_get_level() > $this->initial_ob_level ) {
-			ob_end_clean();
-		}
-
 		foreach ( $this->temp_files as $file ) {
 			if ( is_string( $file ) && file_exists( $file ) ) {
 				unlink( $file );
 			}
 		}
-		$this->temp_files        = array();
+		$this->temp_files = array();
+
+		foreach ( array_reverse( $this->temp_dirs ) as $dir ) {
+			if ( is_dir( $dir ) ) {
+				$this->rmdir( $dir );
+				$this->delete_folders( $dir );
+			}
+		}
+		$this->temp_dirs         = array();
 		self::$fs_event_listener = null;
 
 		if ( $this->had_filesystem ) {
@@ -914,6 +916,300 @@ class Admin_WpAutomaticUpdater_ConcurrentDownloads_Test extends WP_UnitTestCase 
 	}
 
 	/**
+	 * Tests that during a prefetched WP_Automatic_Updater::run() with WP_Filesystem_Direct,
+	 * a failed download leaves the plugin untouched, a failed install rolls back on shutdown,
+	 * an active plugin with a fatal error rolls back immediately, and a succeeding sibling
+	 * stays upgraded with all temporary backups and prefetched files cleaned up.
+	 *
+	 * @ticket 67113
+	 *
+	 * @requires extension zip
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_run_handles_failed_download_and_rolls_back_failed_and_fatal_plugins() {
+		if ( ! is_writable( WP_PLUGIN_DIR ) || ! is_writable( WP_CONTENT_DIR ) || ! is_writable( ABSPATH ) ) {
+			$this->markTestSkipped( 'WP_PLUGIN_DIR, WP_CONTENT_DIR, and ABSPATH must be writable.' );
+		}
+
+		// Switch from the in-memory stub configured in set_up() to WP_Filesystem_Direct.
+		remove_all_filters( 'filesystem_method' );
+		add_filter(
+			'filesystem_method',
+			static function () {
+				return 'direct';
+			}
+		);
+		remove_filter( 'pre_unzip_file', '__return_true' );
+		remove_filter( 'pre_move_dir', '__return_true' );
+		add_filter( 'wp_doing_cron', '__return_true' );
+		WP_Filesystem();
+
+		$maintenance_file   = ABSPATH . '.maintenance';
+		$upgrade_dir        = trailingslashit( WP_CONTENT_DIR ) . 'upgrade';
+		$upgrade_index      = $upgrade_dir . '/index.php';
+		$backup_root        = trailingslashit( WP_CONTENT_DIR ) . 'upgrade-temp-backup';
+		$backup_plugins_dir = $backup_root . '/plugins';
+
+		if ( ! file_exists( $maintenance_file ) ) {
+			$this->temp_files[] = $maintenance_file;
+		}
+		if ( ! is_dir( $upgrade_dir ) ) {
+			$this->temp_dirs[] = $upgrade_dir;
+		} elseif ( ! file_exists( $upgrade_index ) ) {
+			$this->temp_files[] = $upgrade_index;
+		}
+		if ( ! is_dir( $backup_root ) ) {
+			$this->temp_dirs[] = $backup_root;
+		} elseif ( ! is_dir( $backup_plugins_dir ) ) {
+			$this->temp_dirs[] = $backup_plugins_dir;
+		}
+
+		$prefix = 'auto-rollback-' . strtolower( wp_generate_password( 6, false ) );
+		$specs  = array(
+			'download_fail' => array(
+				'slug' => $prefix . '-download-fail',
+				'name' => 'Auto Rollback Download Fail',
+			),
+			'install_fail'  => array(
+				'slug' => $prefix . '-install-fail',
+				'name' => 'Auto Rollback Install Fail',
+			),
+			'fatal'         => array(
+				'slug' => $prefix . '-fatal',
+				'name' => 'Auto Rollback Fatal',
+			),
+			'success'       => array(
+				'slug' => $prefix . '-success',
+				'name' => 'Auto Rollback Success',
+			),
+		);
+
+		$plugin_files = array();
+		$plugin_dirs  = array();
+		$backup_dirs  = array();
+		$urls         = array();
+		$zip_by_url   = array();
+		$offers       = array();
+
+		foreach ( $specs as $key => $spec ) {
+			$slug                 = $spec['slug'];
+			$name                 = $spec['name'];
+			$plugin_file          = $slug . '/' . $slug . '.php';
+			$plugin_dir           = trailingslashit( WP_PLUGIN_DIR ) . $slug;
+			$backup_dir           = $backup_plugins_dir . '/' . $slug;
+			$url                  = 'https://downloads.wordpress.org/plugin/' . $slug . '.2.0.0.zip';
+			$plugin_files[ $key ] = $plugin_file;
+			$plugin_dirs[ $key ]  = $plugin_dir;
+			$backup_dirs[ $key ]  = $backup_dir;
+			$urls[ $key ]         = $url;
+			$this->temp_dirs[]    = $plugin_dir;
+			$this->temp_dirs[]    = $backup_dir;
+
+			$this->assertTrue( mkdir( $plugin_dir, 0755, true ) );
+			file_put_contents(
+				$plugin_dir . '/' . $slug . '.php',
+				"<?php\n/**\n * Plugin Name: {$name}\n * Version: 1.0.0\n */\n"
+			);
+			file_put_contents( $plugin_dir . '/old-only.txt', 'v1' );
+
+			if ( 'download_fail' !== $key ) {
+				$zip_path           = wp_tempnam( $slug . '-2.0.0.zip' );
+				$this->temp_files[] = $zip_path;
+
+				$zip = new ZipArchive();
+				$this->assertTrue( $zip->open( $zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE ) );
+				$zip->addEmptyDir( $slug );
+				$zip->addFromString(
+					$plugin_file,
+					"<?php\n/**\n * Plugin Name: {$name}\n * Version: 2.0.0\n */\n"
+				);
+				$zip->addFromString( $slug . '/new-only.txt', 'v2' );
+				$this->assertTrue( $zip->close() );
+
+				$zip_by_url[ $url ] = $zip_path;
+			}
+
+			$offers[ $plugin_file ] = array(
+				'slug'        => $slug,
+				'plugin'      => $plugin_file,
+				'new_version' => '2.0.0',
+				'package'     => $url,
+				'autoupdate'  => true,
+			);
+		}
+
+		// Only the 'fatal' plugin is active so the fatal-error rollback path runs for it.
+		update_option( 'active_plugins', array( $plugin_files['fatal'] ) );
+		wp_clean_plugins_cache( false );
+
+		$events           = array();
+		$downloaded_urls  = array();
+		$downloaded_paths = array();
+		$this->mock_http(
+			$events,
+			$downloaded_urls,
+			$downloaded_paths,
+			array( 'plugins' => $offers ),
+			array(
+				$urls['download_fail'] => array(
+					'response' => array(
+						'code'    => 500,
+						'message' => 'Internal Server Error',
+					),
+					'headers'  => array(),
+				),
+			),
+			$zip_by_url
+		);
+
+		$upgraders = array();
+		add_filter(
+			'upgrader_pre_download',
+			static function ( $reply, $package, $upgrader, $hook_extra ) use ( &$upgraders ) {
+				if ( isset( $hook_extra['plugin'] ) ) {
+					$upgraders[ $hook_extra['plugin'] ] = $upgrader;
+				}
+				return $reply;
+			},
+			10,
+			4
+		);
+
+		add_action(
+			'pre_auto_update',
+			static function ( $type, $item ) use ( &$events ) {
+				if ( 'plugin' === $type ) {
+					$events[] = 'pre_auto_update:' . $item->plugin;
+				}
+			},
+			10,
+			2
+		);
+
+		// Fail install_fail after move_to_temp_backup_dir() and installing v2.0.0.
+		add_filter(
+			'upgrader_post_install',
+			static function ( $response, $hook_extra ) use ( $plugin_files ) {
+				if ( isset( $hook_extra['plugin'] ) && $plugin_files['install_fail'] === $hook_extra['plugin'] ) {
+					return new WP_Error( 'install_failed', 'Simulated install failure.' );
+				}
+				return $response;
+			},
+			10,
+			2
+		);
+
+		$captured_results = null;
+		add_action(
+			'automatic_updates_complete',
+			static function ( $results ) use ( &$captured_results ) {
+				$captured_results = $results;
+			}
+		);
+
+		// Override only has_fatal_error() (not update()) so prefetching stays enabled.
+		$fatal_saw_v2 = false;
+		$fatal_dir    = $plugin_dirs['fatal'];
+		$updater      = new class( $fatal_dir, $fatal_saw_v2 ) extends WP_Automatic_Updater {
+			/** @var string */
+			private $fatal_dir;
+
+			/** @var bool */
+			private $saw_v2;
+
+			public function __construct( string $fatal_dir, bool &$saw_v2 ) {
+				$this->fatal_dir = $fatal_dir;
+				$this->saw_v2    = &$saw_v2;
+			}
+
+			protected function has_fatal_error() {
+				$this->saw_v2 = file_exists( $this->fatal_dir . '/new-only.txt' );
+				return true;
+			}
+		};
+
+		$updater->run();
+
+		// All four packages were downloaded once, before the first pre_auto_update.
+		$this->assertSame( array_values( $urls ), $downloaded_urls );
+		$first_pre_auto = array_search( 'pre_auto_update:' . $plugin_files['download_fail'], $events, true );
+		foreach ( $urls as $url ) {
+			$this->assertLessThan( $first_pre_auto, array_search( 'download:' . $url, $events, true ) );
+		}
+
+		// Verify per-item results and recorded current_version.
+		$this->assertCount( 4, $captured_results['plugin'] );
+		$results_by_plugin = array();
+		foreach ( $captured_results['plugin'] as $entry ) {
+			$results_by_plugin[ $entry->item->plugin ] = $entry;
+			$this->assertSame( '1.0.0', $entry->item->current_version );
+		}
+
+		$this->assertNull( $results_by_plugin[ $plugin_files['download_fail'] ]->result );
+		$this->assertWPError( $results_by_plugin[ $plugin_files['install_fail'] ]->result );
+		$this->assertSame( 'install_failed', $results_by_plugin[ $plugin_files['install_fail'] ]->result->get_error_code() );
+		$this->assertWPError( $results_by_plugin[ $plugin_files['fatal'] ]->result );
+		$this->assertSame( 'plugin_update_fatal_error_rollback_successful', $results_by_plugin[ $plugin_files['fatal'] ]->result->get_error_code() );
+		$this->assertTrue( $results_by_plugin[ $plugin_files['success'] ]->result );
+
+		// The active fatal plugin had v2.0.0 installed when checked, then rolled back immediately.
+		$this->assertTrue( $fatal_saw_v2 );
+		$this->assertSame( '1.0.0', get_plugin_data( trailingslashit( WP_PLUGIN_DIR ) . $plugin_files['fatal'], false, false )['Version'] );
+		$this->assertFileExists( $plugin_dirs['fatal'] . '/old-only.txt' );
+		$this->assertFileDoesNotExist( $plugin_dirs['fatal'] . '/new-only.txt' );
+		$this->assertDirectoryDoesNotExist( $backup_dirs['fatal'] );
+		$this->assertTrue( is_plugin_active( $plugin_files['fatal'] ) );
+
+		// Before shutdown: download_fail has no backup; install_fail still has v2.0.0 and a v1.0.0 backup.
+		$this->assertDirectoryDoesNotExist( $backup_dirs['download_fail'] );
+		$this->assertDirectoryExists( $backup_dirs['install_fail'] );
+		$this->assertDirectoryExists( $backup_dirs['success'] );
+		$this->assertFileExists( $plugin_dirs['install_fail'] . '/new-only.txt' );
+
+		// Verify per-upgrader shutdown hooks.
+		$this->assertFalse( has_action( 'shutdown', array( $upgraders[ $plugin_files['download_fail'] ], 'restore_temp_backup' ) ) );
+		$this->assertFalse( has_action( 'shutdown', array( $upgraders[ $plugin_files['download_fail'] ], 'delete_temp_backup' ) ) );
+		$this->assertSame( 10, has_action( 'shutdown', array( $upgraders[ $plugin_files['install_fail'] ], 'restore_temp_backup' ) ) );
+		$this->assertSame( 100, has_action( 'shutdown', array( $upgraders[ $plugin_files['install_fail'] ], 'delete_temp_backup' ) ) );
+		$this->assertFalse( has_action( 'shutdown', array( $upgraders[ $plugin_files['fatal'] ], 'restore_temp_backup' ) ) );
+		$this->assertSame( 100, has_action( 'shutdown', array( $upgraders[ $plugin_files['fatal'] ], 'delete_temp_backup' ) ) );
+		$this->assertFalse( has_action( 'shutdown', array( $upgraders[ $plugin_files['success'] ], 'restore_temp_backup' ) ) );
+		$this->assertSame( 100, has_action( 'shutdown', array( $upgraders[ $plugin_files['success'] ], 'delete_temp_backup' ) ) );
+
+		// Run the queued shutdown callbacks in priority order.
+		remove_action( 'shutdown', array( $upgraders[ $plugin_files['install_fail'] ], 'restore_temp_backup' ), 10 );
+		$this->assertTrue( $upgraders[ $plugin_files['install_fail'] ]->restore_temp_backup() );
+
+		foreach ( array( 'install_fail', 'fatal', 'success' ) as $key ) {
+			$upgrader = $upgraders[ $plugin_files[ $key ] ];
+			remove_action( 'shutdown', array( $upgrader, 'delete_temp_backup' ), 100 );
+			$this->assertTrue( $upgrader->delete_temp_backup() );
+		}
+
+		// Final filesystem state across all four plugins.
+		$this->assertSame( '1.0.0', get_plugin_data( trailingslashit( WP_PLUGIN_DIR ) . $plugin_files['download_fail'], false, false )['Version'] );
+		$this->assertFileExists( $plugin_dirs['download_fail'] . '/old-only.txt' );
+
+		$this->assertSame( '1.0.0', get_plugin_data( trailingslashit( WP_PLUGIN_DIR ) . $plugin_files['install_fail'], false, false )['Version'] );
+		$this->assertFileExists( $plugin_dirs['install_fail'] . '/old-only.txt' );
+		$this->assertFileDoesNotExist( $plugin_dirs['install_fail'] . '/new-only.txt' );
+
+		$this->assertSame( '2.0.0', get_plugin_data( trailingslashit( WP_PLUGIN_DIR ) . $plugin_files['success'], false, false )['Version'] );
+		$this->assertFileExists( $plugin_dirs['success'] . '/new-only.txt' );
+		$this->assertFileDoesNotExist( $plugin_dirs['success'] . '/old-only.txt' );
+
+		foreach ( $backup_dirs as $backup_dir ) {
+			$this->assertDirectoryDoesNotExist( $backup_dir );
+		}
+		foreach ( $downloaded_paths as $path ) {
+			$this->assertFileDoesNotExist( $path );
+			$this->assertFileDoesNotExist( substr( $path, 0, -4 ) . '.zip' );
+		}
+		$this->assertFileDoesNotExist( $maintenance_file );
+	}
+
+	/**
 	 * Stubs WordPress.org update-check endpoints and package downloads.
 	 *
 	 * @param string[] $events             Shared event log.
@@ -922,8 +1218,9 @@ class Admin_WpAutomaticUpdater_ConcurrentDownloads_Test extends WP_UnitTestCase 
 	 * @param array    $offers             Update offers keyed by 'plugins', 'themes',
 	 *                                     'plugin_translations', and 'theme_translations'.
 	 * @param array    $download_responses Optional custom responses keyed by download URL.
+	 * @param array    $zip_by_url         Optional local zip paths keyed by download URL.
 	 */
-	private function mock_http( array &$events, array &$downloaded_urls, array &$downloaded_paths, array $offers, array $download_responses = array() ): void {
+	private function mock_http( array &$events, array &$downloaded_urls, array &$downloaded_paths, array $offers, array $download_responses = array(), array $zip_by_url = array() ): void {
 		$plugins             = $offers['plugins'] ?? array();
 		$themes              = $offers['themes'] ?? array();
 		$plugin_translations = $offers['plugin_translations'] ?? array();
@@ -931,7 +1228,7 @@ class Admin_WpAutomaticUpdater_ConcurrentDownloads_Test extends WP_UnitTestCase 
 
 		add_filter(
 			'pre_http_request',
-			function ( $response, $parsed_args, $url ) use ( &$events, &$downloaded_urls, &$downloaded_paths, $plugins, $themes, $plugin_translations, $theme_translations, $download_responses ) {
+			function ( $response, $parsed_args, $url ) use ( &$events, &$downloaded_urls, &$downloaded_paths, $plugins, $themes, $plugin_translations, $theme_translations, $download_responses, $zip_by_url ) {
 				if ( str_contains( $url, 'api.wordpress.org/core/version-check' ) ) {
 					return array(
 						'response' => array(
@@ -985,15 +1282,19 @@ class Admin_WpAutomaticUpdater_ConcurrentDownloads_Test extends WP_UnitTestCase 
 				$downloaded_urls[] = $url;
 				$events[]          = 'download:' . $url;
 
+				if ( ! empty( $parsed_args['filename'] ) ) {
+					$downloaded_paths[] = $parsed_args['filename'];
+					$this->temp_files[] = $parsed_args['filename'];
+					$this->temp_files[] = substr( $parsed_args['filename'], 0, -4 ) . '.zip';
+				}
+
 				if ( isset( $download_responses[ $url ] ) ) {
 					return $download_responses[ $url ];
 				}
 
 				if ( ! empty( $parsed_args['filename'] ) ) {
-					copy( DIR_TESTDATA . '/plugins/link-manager.zip', $parsed_args['filename'] );
-					$downloaded_paths[] = $parsed_args['filename'];
-					$this->temp_files[] = $parsed_args['filename'];
-					$this->temp_files[] = substr( $parsed_args['filename'], 0, -4 ) . '.zip';
+					$source_zip = $zip_by_url[ $url ] ?? DIR_TESTDATA . '/plugins/link-manager.zip';
+					copy( $source_zip, $parsed_args['filename'] );
 				}
 
 				return array(
