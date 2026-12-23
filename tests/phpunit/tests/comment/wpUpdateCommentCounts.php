@@ -4,6 +4,10 @@
  * @group comment
  *
  * @covers ::wp_update_comment_counts
+ * @covers ::wp_update_all_comment_counts
+ * @covers ::_wp_batch_update_comment_counts
+ * @covers ::_wp_update_comment_counts_after
+ * @covers ::_wp_update_stale_comment_counts
  */
 class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 
@@ -28,6 +32,19 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 	public function test_returns_zero_when_there_is_nothing_to_recalculate(): void {
 		$this->assertSame( 0, wp_update_comment_counts( array() ) );
 		$this->assertSame( 0, wp_update_comment_counts( 0 ) );
+	}
+
+	/**
+	 * A failed post ID lookup often produces null, which must not start a full recount.
+	 *
+	 * @ticket 66730
+	 */
+	public function test_null_does_nothing(): void {
+		$post_id = self::factory()->post->create();
+		$this->set_stored_count( $post_id, 5 );
+
+		$this->assertSame( 0, wp_update_comment_counts( null ) );
+		$this->assertSame( '5', get_comments_number( $post_id ) );
 	}
 
 	/**
@@ -82,7 +99,7 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 	/**
 	 * @ticket 66730
 	 */
-	public function test_null_recalculates_all_posts_with_comments(): void {
+	public function test_recalculates_all_posts(): void {
 		$post_a = self::factory()->post->create();
 		$post_b = self::factory()->post->create();
 		self::factory()->comment->create(
@@ -100,7 +117,7 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 		$this->set_stored_count( $post_a, 99 );
 		$this->set_stored_count( $post_b, 99 );
 
-		$recalculated = wp_update_comment_counts();
+		$recalculated = wp_update_all_comment_counts();
 
 		$this->assertSame( 2, $recalculated );
 		$this->assertSame( '1', get_comments_number( $post_a ) );
@@ -142,16 +159,16 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The null path also visits posts with a nonzero stored count but no
+	 * A full recount also corrects posts with a nonzero stored count but no
 	 * remaining comment rows, which the comments table alone cannot reveal.
 	 *
 	 * @ticket 66730
 	 */
-	public function test_null_path_resets_stale_count_on_commentless_post(): void {
+	public function test_full_recount_resets_stale_count_on_commentless_post(): void {
 		$post_id = self::factory()->post->create();
 		$this->set_stored_count( $post_id, 5 );
 
-		$recalculated = wp_update_comment_counts();
+		$recalculated = wp_update_all_comment_counts();
 
 		$this->assertSame( 1, $recalculated );
 		$this->assertSame( '0', get_comments_number( $post_id ) );
@@ -179,7 +196,7 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 
 		$before = wp_cache_get_last_changed( 'comment' );
 
-		$this->assertSame( 1, wp_update_comment_counts( $recount_all ? null : $post_id ) );
+		$this->assertSame( 1, $recount_all ? wp_update_all_comment_counts() : wp_update_comment_counts( $post_id ) );
 		$this->assertSame( '1', get_comments_number( $post_id ) );
 		$this->assertSame( $before, wp_cache_get_last_changed( 'comment' ) );
 	}
@@ -197,12 +214,11 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Comments left behind by a deleted post give a full recount a batch to visit
-	 * but no post to recount.
+	 * Comments left behind by a deleted post have no post to recount.
 	 *
 	 * @ticket 66730
 	 */
-	public function test_null_path_skips_orphaned_comments(): void {
+	public function test_full_recount_skips_orphaned_comments(): void {
 		self::factory()->comment->create(
 			array(
 				'comment_post_ID'  => PHP_INT_MAX,
@@ -210,12 +226,11 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( 0, wp_update_comment_counts() );
+		$this->assertSame( 0, wp_update_all_comment_counts() );
 	}
 
 	/**
-	 * The keyset loop has to advance across batches, and a post that has both comments
-	 * and a stale nonzero count is only visited by the first pass.
+	 * A full recount has to advance across batches.
 	 *
 	 * @ticket 66730
 	 */
@@ -230,7 +245,6 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 				)
 			);
 
-			// Stale count, so each post qualifies for both passes.
 			$this->set_stored_count( $post_id, 7 );
 		}
 
@@ -243,8 +257,8 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 
 		$this->assertSame(
 			5,
-			wp_update_comment_counts(),
-			'Every post should be visited exactly once across the batches.'
+			wp_update_all_comment_counts(),
+			'Every post should be updated exactly once across the batches.'
 		);
 
 		foreach ( $post_ids as $post_id ) {
@@ -253,45 +267,144 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Posts found by only one of the two passes are all visited when their IDs
-	 * interleave and each pass spans several batches.
+	 * Posts whose stored count is already correct should not have hooks fired or caches cleared.
+	 *
+	 * @ticket 66730
+	 *
+	 * @dataProvider data_recount_arguments
+	 *
+	 * @param bool $recount_all Whether to recount every post rather than the ones created.
+	 */
+	public function test_posts_with_a_correct_count_are_left_alone( bool $recount_all ): void {
+		$post_ids = self::factory()->post->create_many( 3 );
+
+		foreach ( $post_ids as $post_id ) {
+			self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+		}
+		$this->set_stored_count( $post_ids[1], 7 );
+
+		$updated_ids = array();
+		add_action(
+			'wp_update_comment_count',
+			static function ( int $post_id ) use ( &$updated_ids ): void {
+				$updated_ids[] = $post_id;
+			}
+		);
+		$edit_post = new MockAction();
+		add_action( 'edit_post', array( $edit_post, 'action' ) );
+
+		$this->assertSame( 1, $recount_all ? wp_update_all_comment_counts() : wp_update_comment_counts( $post_ids ) );
+		$this->assertSame( array( $post_ids[1] ), $updated_ids );
+		$this->assertSame( 1, $edit_post->get_call_count() );
+		$this->assertSame( '1', get_comments_number( $post_ids[1] ) );
+	}
+
+	/**
+	 * Cached comment totals should be cleared even when the stored count is correct.
 	 *
 	 * @ticket 66730
 	 */
-	public function test_recount_visits_posts_from_both_passes_across_batches(): void {
-		$post_ids = self::factory()->post->create_many( 6 );
+	public function test_cached_comment_totals_are_cleared_for_unchanged_posts(): void {
+		$post_id = self::factory()->post->create();
+		wp_cache_set( 'comments-0', 'stale', 'counts' );
+		wp_cache_set( "comments-{$post_id}", 'stale', 'counts' );
 
-		foreach ( $post_ids as $index => $post_id ) {
-			if ( 0 === $index % 2 ) {
-				// First pass only: an unapproved comment leaves the stored count at 0.
-				self::factory()->comment->create(
-					array(
-						'comment_post_ID'  => $post_id,
-						'comment_approved' => 0,
-					)
-				);
-			} else {
-				// Second pass only: a stale count with no comment rows.
-				$this->set_stored_count( $post_id, 4 );
+		$this->assertSame( 0, wp_update_comment_counts( $post_id ) );
+		$this->assertFalse( wp_cache_get( 'comments-0', 'counts' ) );
+		$this->assertFalse( wp_cache_get( "comments-{$post_id}", 'counts' ) );
+	}
+
+	/**
+	 * With a filtered count the comments table does not say which posts are out of date.
+	 *
+	 * @ticket 66730
+	 */
+	public function test_filtered_counts_are_applied(): void {
+		$with_comment    = self::factory()->post->create();
+		$with_count      = self::factory()->post->create();
+		$without_comment = self::factory()->post->create();
+
+		self::factory()->comment->create( array( 'comment_post_ID' => $with_comment ) );
+		$this->set_stored_count( $with_count, 4 );
+
+		add_filter(
+			'pre_wp_update_comment_count_now',
+			static function (): int {
+				return 12;
 			}
+		);
+
+		$this->assertSame( 2, wp_update_all_comment_counts(), 'A full recount should skip posts that never had comments.' );
+		$this->assertSame( '12', get_comments_number( $with_comment ) );
+		$this->assertSame( '12', get_comments_number( $with_count ) );
+		$this->assertSame( '0', get_comments_number( $without_comment ) );
+
+		$this->assertSame( 1, wp_update_comment_counts( $without_comment ) );
+		$this->assertSame( '12', get_comments_number( $without_comment ) );
+	}
+
+	/**
+	 * Each run of the cron event handles one batch and passes its position to the next.
+	 *
+	 * @ticket 66730
+	 */
+	public function test_cron_event_works_through_the_posts_in_batches(): void {
+		$hook     = 'wp_update_comment_counts_batch';
+		$post_ids = self::factory()->post->create_many( 3 );
+
+		foreach ( $post_ids as $post_id ) {
+			$this->set_stored_count( $post_id, 7 );
 		}
 
 		add_filter(
 			'wp_update_comment_counts_batch_size',
-			static function () {
+			static function (): int {
 				return 2;
 			}
 		);
 
-		$this->assertSame( 6, wp_update_comment_counts() );
+		do_action_ref_array( $hook, array() );
 
-		foreach ( $post_ids as $post_id ) {
-			$this->assertSame( '0', get_comments_number( $post_id ) );
-		}
+		$this->assertSame( '0', get_comments_number( $post_ids[0] ) );
+		$this->assertSame( '0', get_comments_number( $post_ids[1] ) );
+		$this->assertSame( '7', get_comments_number( $post_ids[2] ) );
+		$this->assertNotFalse( wp_next_scheduled( $hook, array( $post_ids[1] ) ), 'The next batch should be scheduled.' );
+		$this->assertFalse( wp_next_scheduled( $hook, array( 0 ) ), 'The retry should be removed after the batch.' );
+
+		wp_clear_scheduled_hook( $hook, array( $post_ids[1] ) );
+		do_action_ref_array( $hook, array( $post_ids[1] ) );
+
+		$this->assertSame( '0', get_comments_number( $post_ids[2] ) );
+		$this->assertFalse( wp_next_scheduled( $hook, array( $post_ids[1] ) ) );
+		$this->assertFalse( wp_next_scheduled( $hook, array( $post_ids[2] ) ), 'No event should follow the last batch.' );
 	}
 
 	/**
-	 * A failed lookup returns no rows, which must not be mistaken for the end of a pass.
+	 * A batch that does not finish is retried from the same position.
+	 *
+	 * @ticket 66730
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 */
+	public function test_cron_event_is_retried_when_a_batch_fails(): void {
+		global $wpdb;
+
+		add_filter(
+			'query',
+			static function ( string $query ): string {
+				return str_starts_with( $query, 'SELECT ID, comment_count' ) ? 'SELECT invalid_column FROM invalid_table' : $query;
+			}
+		);
+
+		$suppress = $wpdb->suppress_errors();
+		_wp_batch_update_comment_counts( 5 );
+		$wpdb->suppress_errors( $suppress );
+
+		$this->assertNotFalse( wp_next_scheduled( 'wp_update_comment_counts_batch', array( 5 ) ) );
+	}
+
+	/**
+	 * A failed lookup returns no rows, which must not be mistaken for the last batch.
 	 *
 	 * @ticket 66730
 	 *
@@ -328,7 +441,7 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 		);
 
 		$suppress     = $wpdb->suppress_errors();
-		$recalculated = wp_update_comment_counts();
+		$recalculated = wp_update_all_comment_counts();
 		$wpdb->suppress_errors( $suppress );
 
 		$this->assertSame( $failing_lookup, $lookups, 'The run should stop at the failed lookup.' );
@@ -342,9 +455,9 @@ class Tests_Comment_wpUpdateCommentCounts extends WP_UnitTestCase {
 	 */
 	public function data_batch_lookups(): array {
 		return array(
-			'first batch of posts with comments'  => array( 'SELECT DISTINCT comment_post_ID', 1 ),
-			'second batch of posts with comments' => array( 'SELECT DISTINCT comment_post_ID', 2 ),
-			'posts without comments'              => array( 'SELECT p.ID FROM', 1 ),
+			'first batch of posts'  => array( 'SELECT ID, comment_count', 1 ),
+			'second batch of posts' => array( 'SELECT ID, comment_count', 2 ),
+			'comment totals'        => array( 'SELECT comment_post_ID, COUNT(*)', 1 ),
 		);
 	}
 
