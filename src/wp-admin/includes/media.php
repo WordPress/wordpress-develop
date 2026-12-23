@@ -3935,6 +3935,10 @@ function wp_media_attach_action( $parent_id, $action = 'attach' ) {
 
 	$ids = array();
 
+	if ( empty( $_REQUEST['media'] ) ) {
+		return;
+	}
+
 	foreach ( (array) $_REQUEST['media'] as $attachment_id ) {
 		$attachment_id = (int) $attachment_id;
 
