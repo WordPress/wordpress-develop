@@ -36,6 +36,15 @@ class WP_Plugins_List_Table extends WP_List_Table {
 	private $auto_update_message = null;
 
 	/**
+	 * The current view mode, either 'list' or 'grid'.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @var string
+	 */
+	protected $mode = 'list';
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 3.2.0
@@ -55,6 +64,11 @@ class WP_Plugins_List_Table extends WP_List_Table {
 				'plural' => 'plugins',
 				'screen' => $args['screen'] ?? null,
 			)
+		);
+
+		$this->modes = array(
+			'list' => __( 'List view' ),
+			'grid' => __( 'Grid view' ),
 		);
 
 		$status = 'all';
@@ -83,7 +97,13 @@ class WP_Plugins_List_Table extends WP_List_Table {
 	 * @phpstan-return non-empty-list<string>
 	 */
 	protected function get_table_classes() {
-		return array( 'widefat', $this->_args['plural'] );
+		$classes = array( 'widefat', $this->_args['plural'] );
+
+		if ( 'grid' === $this->mode ) {
+			$classes[] = 'is-grid-view';
+		}
+
+		return $classes;
 	}
 
 	/**
@@ -121,6 +141,13 @@ class WP_Plugins_List_Table extends WP_List_Table {
 					'heading_list'       => __( 'Plugins list' ),
 				)
 			);
+		}
+
+		if ( ! empty( $_REQUEST['mode'] ) ) {
+			$this->mode = 'grid' === $_REQUEST['mode'] ? 'grid' : 'list';
+			set_user_setting( 'plugins_list_mode', $this->mode );
+		} else {
+			$this->mode = 'grid' === get_user_setting( 'plugins_list_mode', 'list' ) ? 'grid' : 'list';
 		}
 
 		$orderby = ! empty( $_REQUEST['orderby'] ) ? sanitize_text_field( $_REQUEST['orderby'] ) : '';
@@ -751,6 +778,10 @@ class WP_Plugins_List_Table extends WP_List_Table {
 	 */
 	protected function extra_tablenav( $which ) {
 		global $status;
+
+		if ( 'top' === $which && ! in_array( $status, array( 'mustuse', 'dropins' ), true ) ) {
+			$this->view_switcher( $this->mode );
+		}
 
 		if ( ! in_array( $status, array( 'recently_activated', 'mustuse', 'dropins' ), true ) ) {
 			return;
@@ -1516,7 +1547,15 @@ class WP_Plugins_List_Table extends WP_List_Table {
 			}
 		}
 
-		echo '</tr>';
+		/*
+		 * In grid view the notice rows (updates, incompatibility, plugin-added rows)
+		 * are folded into the plugin's own card instead of being separate table rows.
+		 */
+		if ( 'grid' === $this->mode ) {
+			ob_start();
+		} else {
+			echo '</tr>';
+		}
 
 		if ( ! $compatible_php || ! $compatible_wp ) {
 			printf(
@@ -1619,6 +1658,27 @@ class WP_Plugins_List_Table extends WP_List_Table {
 		 *                            'search', 'paused', 'auto-update-enabled', 'auto-update-disabled'.
 		 */
 		do_action( "after_plugin_row_{$plugin_file}", $plugin_file, $plugin_data, $status );
+
+		if ( 'grid' === $this->mode ) {
+			$row_notices  = ob_get_clean();
+			$card_notices = preg_replace_callback(
+				'#<tr\b[^>]*\bplugin-update-tr\b[^>]*>\s*<td\b[^>]*>(.*?)</td>\s*</tr>#s',
+				static function ( $matches ) {
+					return '<div class="plugin-card-notice">' . $matches[1] . '</div>';
+				},
+				$row_notices
+			);
+
+			if ( false === stripos( $card_notices, '<tr' ) ) {
+				if ( '' !== trim( $card_notices ) ) {
+					echo '<td class="plugin-card-notices">' . $card_notices . '</td>';
+				}
+				echo '</tr>';
+			} else {
+				// Rows added by other plugins can't live inside a card, so keep them as separate rows.
+				echo '</tr>' . $row_notices;
+			}
+		}
 	}
 
 	/**
