@@ -162,6 +162,7 @@ The class is `is-style-` plus the slug.
 | Style | Class | Blocks | What it does |
 | --- | --- | --- | --- |
 | Crop Contents | `is-style-crop-contents` | Group | `overflow: clip` |
+| Dotted Rule | `is-style-dotted-rule` | Group | A 1px dotted rule in the text color at the start of the line (left in LTR, right in RTL); Format Link uses it beside the link |
 | Display | `is-style-text-display` | Heading, Paragraph, Post Title, Site Title, Query Title | A size above 2X-Large that scales with the viewport, line height 1.2 |
 | Plain on Color | `is-style-plain-on-color` | Quote | Quote Plain with the ❝ in the current text color instead of Border; Text Statement uses it on a Strong Contrast card |
 | Evening | `is-style-evening` | Code | A black ground with near-white text and border, the same under every variation |
