@@ -135,8 +135,8 @@ final class WP_CSS_Token_Processor {
 	 *
 	 * A hash token has an "id" or "unrestricted" type flag.
 	 *
-	 * @see WP_CSS_Token_Processor::HASH_TOKEN_ID
-	 * @see WP_CSS_Token_Processor::HASH_TOKEN_UNRESTRICTED
+	 * @see WP_CSS_Token_Processor::FLAG_HASH_ID
+	 * @see WP_CSS_Token_Processor::FLAG_HASH_UNRESTRICTED
 	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-hash-token
 	 */
 	public const TOKEN_HASH = 'hash-token';
@@ -144,16 +144,44 @@ final class WP_CSS_Token_Processor {
 	/**
 	 * Type flag of a hash token whose name would start an identifier, such as `#header`.
 	 *
+	 * @since 7.3.0
+	 *
 	 * @see WP_CSS_Token_Processor::TOKEN_HASH
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-token
 	 */
-	public const HASH_TOKEN_ID = 'id';
+	public const FLAG_HASH_ID = 'id';
 
 	/**
 	 * Type flag of a hash token whose name would not start an identifier, such as `#123`.
 	 *
+	 * @since 7.3.0
+	 *
 	 * @see WP_CSS_Token_Processor::TOKEN_HASH
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-token
 	 */
-	public const HASH_TOKEN_UNRESTRICTED = 'unrestricted';
+	public const FLAG_HASH_UNRESTRICTED = 'unrestricted';
+
+	/**
+	 * Type flag of a number or dimension written as an integer, such as `12` or `-3px`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_CSS_Token_Processor::TOKEN_NUMBER
+	 * @see WP_CSS_Token_Processor::TOKEN_DIMENSION
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-number
+	 */
+	public const FLAG_NUMBER_INTEGER = 'integer';
+
+	/**
+	 * Type flag of a number or dimension written with a decimal point or exponent, such as `12.0` or `1e2px`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_CSS_Token_Processor::TOKEN_NUMBER
+	 * @see WP_CSS_Token_Processor::TOKEN_DIMENSION
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-number
+	 */
+	public const FLAG_NUMBER_NUMBER = 'number';
 
 	public const TOKEN_DELIM         = 'delim-token';
 	public const TOKEN_NUMBER        = 'number-token';
@@ -319,7 +347,7 @@ final class WP_CSS_Token_Processor {
 	 * @ignore
 	 *
 	 * @var string|null
-	 * @phpstan-var 'id'|'unrestricted'|'integer'|'number'|null
+	 * @phpstan-var self::FLAG_*|null
 	 */
 	private $token_type_flag = null;
 
@@ -653,8 +681,8 @@ final class WP_CSS_Token_Processor {
 					// > If the next 3 input code points would start an ident sequence,
 					// > set the <hash-token>'s type flag to "id".
 					$this->token_type_flag = $this->check_if_3_code_points_start_an_ident_sequence( $this->at )
-						? self::HASH_TOKEN_ID
-						: self::HASH_TOKEN_UNRESTRICTED;
+						? self::FLAG_HASH_ID
+						: self::FLAG_HASH_UNRESTRICTED;
 
 					// Consume an ident sequence, and set the <hash-token>'s value to the returned string.
 					$this->consume_ident_sequence();
@@ -1068,7 +1096,7 @@ final class WP_CSS_Token_Processor {
 	private function consume_numeric(): bool {
 		// Consume a number and let number be the result.
 		// The type flag defaults to "integer".
-		$number_type = 'integer';
+		$number_type = self::FLAG_NUMBER_INTEGER;
 
 		// If the next input code point is U+002B PLUS SIGN (+) or U+002D HYPHEN-MINUS (-),
 		// consume it and append it to repr.
@@ -1092,7 +1120,7 @@ final class WP_CSS_Token_Processor {
 			// Consume them.
 			++$this->at;
 			// Set type to "number".
-			$number_type = 'number';
+			$number_type = self::FLAG_NUMBER_NUMBER;
 			// While the next input code point is a digit, consume it and append it to repr.
 			$digits = strspn( $this->css, '0123456789', $this->at );
 			if ( $digits > 0 ) {
@@ -1124,7 +1152,7 @@ final class WP_CSS_Token_Processor {
 
 				if ( $has_exp ) {
 					// Set type to "number".
-					$number_type = 'number';
+					$number_type = self::FLAG_NUMBER_NUMBER;
 					// While the next input code point is a digit, consume it and append it to repr.
 					$digits = strspn( $this->css, '0123456789', $this->at );
 					if ( $digits > 0 ) {

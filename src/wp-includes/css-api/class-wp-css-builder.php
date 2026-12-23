@@ -52,7 +52,32 @@ class WP_CSS_Builder {
 	 * @return string Quoted CSS string.
 	 */
 	public static function string( string $value ): string {
-		return WP_CSS_Token_Serializer::escape_string( $value );
+		$value  = wp_scrub_utf8( $value );
+		$result = '';
+		$length = strlen( $value );
+
+		for ( $i = 0; $i < $length; $i++ ) {
+			$byte = ord( $value[ $i ] );
+
+			// CSS preprocessing replaces NULL with U+FFFD.
+			if ( 0x00 === $byte ) {
+				$result .= "\u{FFFD}";
+				continue;
+			}
+
+			if (
+				$byte < 0x20 ||
+				0x7F === $byte ||
+				false !== strpos( '"\'\\<>&,;{}', $value[ $i ] )
+			) {
+				$result .= sprintf( '\\%x ', $byte );
+				continue;
+			}
+
+			$result .= $value[ $i ];
+		}
+
+		return "\"{$result}\"";
 	}
 
 	/**
@@ -105,6 +130,116 @@ class WP_CSS_Builder {
 	 * @return string CSS identifier, or an empty string for an empty value.
 	 */
 	public static function ident( string $value ): string {
-		return WP_CSS_Token_Serializer::escape_ident( $value );
+		// A lone `-` cannot start an identifier.
+		if ( '-' === $value ) {
+			return '\\2d ';
+		}
+
+		// A digit cannot start an identifier or follow a single leading hyphen.
+		$digit_at = ( isset( $value[0] ) && '-' === $value[0] ) ? 1 : 0;
+		if ( isset( $value[ $digit_at ] ) && $value[ $digit_at ] >= '0' && $value[ $digit_at ] <= '9' ) {
+			return substr( $value, 0, $digit_at ) . sprintf( '\\%x ', ord( $value[ $digit_at ] ) ) . self::escape_name( substr( $value, $digit_at + 1 ) );
+		}
+
+		return self::escape_name( $value );
+	}
+
+	/**
+	 * Escapes a name without applying the identifier start rules.
+	 *
+	 * An unrestricted hash can start with a digit or a hyphen followed by
+	 * a digit, or consist of a lone hyphen. Escaping these as identifiers
+	 * would change the hash type flag to `id`.
+	 *
+	 * Letters, digits, `-`, `_` and the non-ASCII ident code points are
+	 * written as they are. All other code points are hex-escaped.
+	 *
+	 * The tokenizer reads every code point above U+007F as an identifier code
+	 * point, as browsers do. CSS Syntax allows fewer, so the others are escaped
+	 * and the output reads the same under both rules.
+	 *
+	 * @link https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 * @ignore
+	 *
+	 * @param string $value Decoded name.
+	 * @return string Escaped name.
+	 */
+	public static function escape_name( string $value ): string {
+		$value  = wp_scrub_utf8( $value );
+		$result = '';
+		$length = strlen( $value );
+
+		for ( $i = 0; $i < $length; $i++ ) {
+			$byte = ord( $value[ $i ] );
+
+			if ( 0x00 === $byte ) {
+				$result .= "\u{FFFD}";
+				continue;
+			}
+
+			if ( $byte >= 0x80 ) {
+				// The value is valid UTF-8, so the leading byte gives the sequence length.
+				$sequence_length = $byte >= 0xF0 ? 4 : ( $byte >= 0xE0 ? 3 : 2 );
+				$code_point      = $byte & ( 0xFF >> ( $sequence_length + 1 ) );
+				for ( $j = 1; $j < $sequence_length; $j++ ) {
+					$code_point = ( $code_point << 6 ) | ( ord( $value[ $i + $j ] ) & 0x3F );
+				}
+
+				$result .= self::is_non_ascii_ident_code_point( $code_point )
+					? substr( $value, $i, $sequence_length )
+					: sprintf( '\\%x ', $code_point );
+				$i      += $sequence_length - 1;
+				continue;
+			}
+
+			if (
+				( $byte >= 0x30 && $byte <= 0x39 ) || // 0-9
+				( $byte >= 0x41 && $byte <= 0x5A ) || // A-Z
+				( $byte >= 0x61 && $byte <= 0x7A ) || // a-z
+				0x5F === $byte || // _
+				0x2D === $byte // -
+			) {
+				$result .= $value[ $i ];
+				continue;
+			}
+
+			$result .= sprintf( '\\%x ', $byte );
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Reports whether a code point above U+007F is a non-ASCII ident code point.
+	 *
+	 * @link https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point
+	 *
+	 * @since 7.3.0
+	 * @ignore
+	 *
+	 * @param int $code_point Code point above U+007F.
+	 * @return bool Whether the code point may appear unescaped in an identifier.
+	 */
+	private static function is_non_ascii_ident_code_point( int $code_point ): bool {
+		return (
+			0xB7 === $code_point ||
+			( $code_point >= 0xC0 && $code_point <= 0xD6 ) ||
+			( $code_point >= 0xD8 && $code_point <= 0xF6 ) ||
+			( $code_point >= 0xF8 && $code_point <= 0x37D ) ||
+			( $code_point >= 0x37F && $code_point <= 0x1FFF ) ||
+			0x200C === $code_point ||
+			0x200D === $code_point ||
+			0x203F === $code_point ||
+			0x2040 === $code_point ||
+			( $code_point >= 0x2070 && $code_point <= 0x218F ) ||
+			( $code_point >= 0x2C00 && $code_point <= 0x2FEF ) ||
+			( $code_point >= 0x3001 && $code_point <= 0xD7FF ) ||
+			( $code_point >= 0xF900 && $code_point <= 0xFDCF ) ||
+			( $code_point >= 0xFDF0 && $code_point <= 0xFFFD ) ||
+			$code_point >= 0x10000
+		);
 	}
 }
