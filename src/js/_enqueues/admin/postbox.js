@@ -93,6 +93,8 @@
 		 *
 		 * @since 5.5.0
 		 *
+		 * @fires postboxes#postbox-moved
+		 *
 		 * @return {void}
 		 */
 		handleOrder: function() {
@@ -131,6 +133,20 @@
 				}
 
 				postbox.prevAll( '.postbox:visible' ).eq( 0 ).before( postbox );
+
+				/**
+				 * Fires when a postbox has been moved, with the arrow buttons or by dragging.
+				 *
+				 * Contains the moved postbox element.
+				 *
+				 * @since 4.6.0
+				 * @since 7.3.0 Also fires for arrow button moves and for drags within one area.
+				 * @ignore
+				 *
+				 * @event postboxes#postbox-moved
+				 * @type {Object}
+				 */
+				$document.trigger( 'postbox-moved', postbox );
 				button.trigger( 'focus' );
 				postboxes.updateOrderButtonsProperties();
 				postboxes.save_order( postboxes.page );
@@ -145,6 +161,7 @@
 				}
 
 				postbox.nextAll( '.postbox:visible' ).eq( 0 ).after( postbox );
+				$document.trigger( 'postbox-moved', postbox );
 				button.trigger( 'focus' );
 				postboxes.updateOrderButtonsProperties();
 				postboxes.save_order( postboxes.page );
@@ -160,6 +177,8 @@
 		 * @param {string} position The "previous" or "next" sortables area.
 		 * @param {Object} button   The jQuery object representing the button that was clicked.
 		 * @param {Object} postbox  The jQuery object representing the postbox to be moved.
+		 *
+		 * @fires postboxes#postbox-moved
 		 *
 		 * @return {void}
 		 */
@@ -193,6 +212,7 @@
 				$( detachedPostbox ).prependTo( '#' + sortablesIds[ sortablesIndex + 1 ] );
 			}
 
+			$document.trigger( 'postbox-moved', postbox );
 			postboxes._mark_area();
 			button.focus();
 			postboxes.updateOrderButtonsProperties();
@@ -408,7 +428,7 @@
 					// Refresh the cached positions of all the sortable items so that the min-height set while dragging works.
 					$( '.meta-box-sortables' ).sortable( 'refreshPositions' );
 				},
-				stop: function() {
+				stop: function( e, ui ) {
 					var $el = $( this );
 
 					$( 'body' ).removeClass( 'is-dragging-metaboxes' );
@@ -416,6 +436,11 @@
 					if ( $el.find( '#dashboard_browser_nag' ).is( ':visible' ) && 'dashboard_browser_nag' != this.firstChild.id ) {
 						$el.sortable('cancel');
 						return;
+					}
+
+					// A box dropped in another area triggers postbox-moved from receive.
+					if ( ui.item.parent()[0] === this ) {
+						$document.trigger( 'postbox-moved', ui.item );
 					}
 
 					postboxes.updateOrderButtonsProperties();
