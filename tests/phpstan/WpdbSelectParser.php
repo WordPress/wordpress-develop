@@ -899,16 +899,17 @@ final class WpdbSelectParser {
 	}
 
 	/**
-	 * Gets a column name, unless it holds a placeholder, whose text is not known.
+	 * Gets a column name, unless it holds a placeholder, whose text is not known, or a backslash.
 	 *
 	 * A placeholder can be in a name as well as be one, as in `` `{?}` `` or `'{value}'`, or a `wpdb` property
-	 * other than a table, like `{wpdb:blogid}`.
+	 * other than a table, like `{wpdb:blogid}`. A backslash may begin an escape sequence, as in `AS 'a\nb'`, which
+	 * is not decoded here.
 	 *
 	 * @param string|null $name Column name.
 	 * @return string|null Column name, or null if unknown.
 	 */
 	private static function get_known_name( ?string $name ): ?string {
-		return null !== $name && false === strpos( $name, '{' ) ? $name : null;
+		return null !== $name && false === strpbrk( $name, '{\\' ) ? $name : null;
 	}
 
 	/**
@@ -932,8 +933,7 @@ final class WpdbSelectParser {
 			return substr( $text, 1, -1 );
 		}
 		if ( self::is_quoted_string( $text ) ) {
-			$quote = $text[0];
-			return str_replace( array( $quote . $quote, '\\' . $quote, '\\\\' ), array( $quote, $quote, '\\' ), substr( $text, 1, -1 ) );
+			return str_replace( $text[0] . $text[0], $text[0], substr( $text, 1, -1 ) );
 		}
 		return $text;
 	}

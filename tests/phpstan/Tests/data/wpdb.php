@@ -145,6 +145,13 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 	assertType( 'array{id: decimal-int-string, title: string, name: string}|null', $wpdb->get_row( "SELECT ID AS 'id', post_title AS \"title\", post_name AS `name` FROM $wpdb->posts", ARRAY_A ) );
 	assertType( "array{answer: '42', t: string|null}|null", $wpdb->get_row( "SELECT 42 AS 'answer', TIME '10:00:00' AS t FROM $wpdb->posts", ARRAY_A ) );
 
+	// A name with an escaped backtick, or a backslash, which may begin an escape sequence, is unknown.
+	assertType( 'array{"it\'s": decimal-int-string}|null', $wpdb->get_row( "SELECT ID AS 'it''s' FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT ID AS `a``b` FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT p.`a``b` FROM $wpdb->posts p", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT ID AS 'a\\nb' FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT 'a\\nb' FROM $wpdb->posts", ARRAY_A ) );
+
 	// Without `AS`, a name or string at the end may be an alias, or part of the expression, so the column's name is unknown.
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT ID page_id FROM $wpdb->posts", ARRAY_A ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT COUNT(*) `total` FROM $wpdb->posts", ARRAY_A ) );
