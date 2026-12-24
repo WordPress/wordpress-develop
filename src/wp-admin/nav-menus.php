@@ -377,7 +377,7 @@ switch ( $action ) {
 
 		// Add Menu.
 		if ( 0 === $nav_menu_selected_id ) {
-			$new_menu_title = trim( esc_html( $_POST['menu-name'] ) );
+			$new_menu_title = isset( $_POST['menu-name'] ) && is_string( $_POST['menu-name'] ) ? trim( esc_html( $_POST['menu-name'] ) ) : '';
 
 			if ( $new_menu_title ) {
 				$_nav_menu_selected_id = wp_update_nav_menu_object( 0, array( 'menu-name' => $new_menu_title ) );
@@ -467,7 +467,7 @@ switch ( $action ) {
 
 			$_menu_object = wp_get_nav_menu_object( $nav_menu_selected_id );
 
-			$menu_title = trim( esc_html( $_POST['menu-name'] ) );
+			$menu_title = isset( $_POST['menu-name'] ) && is_string( $_POST['menu-name'] ) ? trim( esc_html( $_POST['menu-name'] ) ) : '';
 
 			if ( ! $menu_title ) {
 				$messages[] = wp_get_admin_notice(
