@@ -36,20 +36,36 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 	protected $reaction_summaries = null;
 
 	/**
-	 * Retrieves the hex keys of the emoji a note reaction accepts.
+	 * Determines whether a hex key names an emoji, in the one form the client's
+	 * `emojiToHexKey()` writes: lowercase code points, padded to four digits,
+	 * joined by `-` and without U+FE0F.
 	 *
-	 * Each key is the emoji's lowercase code points, padded to four digits,
-	 * matching the client's `emojiToHexKey()`. A reaction stores its key in
-	 * `comment_content`.
+	 * @since 7.3.0
 	 *
-	 * @since 7.2.0
-	 *
-	 * @return string[] Hex keys for thumbs up, plus, heart, celebration, smile, eyes and rocket.
-	 *
-	 * @phpstan-return non-empty-list<lowercase-string&non-falsy-string>
+	 * @param string $hex_key The hex key to check, e.g. `2764`.
+	 * @return bool Whether the key is a known emoji in canonical form.
 	 */
-	private static function get_note_reaction_keys(): array {
-		return array( '1f44d', '2795', '2764', '1f389', '1f604', '1f440', '1f680' );
+	private static function is_emoji_key( string $hex_key ): bool {
+		// Twemoji, the source of the emoji list, leaves out © and ®.
+		if ( in_array( $hex_key, array( '00a9', '00ae' ), true ) ) {
+			return true;
+		}
+
+		if ( ! preg_match( '/^[0-9a-f]{4,5}(-[0-9a-f]{4,5})*$/D', $hex_key ) ) {
+			return false;
+		}
+
+		// The list has `&#x23;&#xfe0f;&#x20e3;` for the key `0023-20e3`.
+		$entity = '&#x' . str_replace( '-', ';&#x', $hex_key ) . ';';
+		$entity = (string) preg_replace( '/&#x00([0-9a-f]{2});/', '&#x$1;', $entity );
+
+		foreach ( _wp_emoji_list( 'entities' ) as $emoji ) {
+			if ( is_string( $emoji ) && str_replace( '&#xfe0f;', '', $emoji ) === $entity ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -804,11 +820,11 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			}
 
 			/*
-			 * Validate the reaction content: the hex key of one of the curated
-			 * reaction emoji, as listed by self::get_note_reaction_keys() (e.g.
-			 * `2764` for the heart). Raw emoji bytes are rejected because the
-			 * comments table is not guaranteed to be utf8mb4 across all WordPress
-			 * installs; clients are expected to normalize before submitting.
+			 * Validate the reaction content: the emoji's hex key, as described in
+			 * self::is_emoji_key() (e.g. `2764` for the heart). Raw emoji bytes are
+			 * rejected because the comments table is not guaranteed to be utf8mb4
+			 * across all WordPress installs; clients are expected to normalize
+			 * before submitting.
 			 *
 			 * Read the content the same two ways prepare_item_for_database()
 			 * does, so `content` and `content.raw` are both accepted.
@@ -822,7 +838,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 
 			$emoji_key = trim( wp_strip_all_tags( $raw_content ) );
 
-			if ( ! in_array( $emoji_key, self::get_note_reaction_keys(), true ) ) {
+			if ( ! self::is_emoji_key( $emoji_key ) ) {
 				return new WP_Error(
 					'rest_comment_invalid_reaction',
 					__( 'Invalid reaction emoji.' ),
@@ -2461,15 +2477,17 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			return;
 		}
 
-		$allowed_keys = self::get_note_reaction_keys();
+		// Notes tend to share a few emoji, so look each one up once.
+		$is_emoji_key = array();
 
 		foreach ( $counts as $row ) {
 			$note_id   = (int) $row->comment_parent;
 			$emoji_key = wp_strip_all_tags( $row->comment_content );
 			$key       = $note_id . ':' . $emoji_key;
 
-			// Only curated emoji keys are summarized.
-			if ( ! in_array( $emoji_key, $allowed_keys, true ) ) {
+			// Only emoji keys are summarized.
+			$is_emoji_key[ $emoji_key ] ??= self::is_emoji_key( $emoji_key );
+			if ( ! $is_emoji_key[ $emoji_key ] ) {
 				continue;
 			}
 
