@@ -508,6 +508,36 @@ function is_home() {
 }
 
 /**
+ * Determines whether the query is for the site's actual home page.
+ *
+ * Returns true when not paged and either:
+ * - The static front page is being viewed, or
+ * - The blog index is the front page (no separate Posts page is configured).
+ *
+ * For more information on this and similar theme functions, check out
+ * the {@link https://developer.wordpress.org/themes/basics/conditional-tags/
+ * Conditional Tags} article in the Theme Developer Handbook.
+ *
+ * @since 7.3.0
+ *
+ * @see is_front_page()
+ * @see is_home()
+ * @global WP_Query $wp_query WordPress Query object.
+ *
+ * @return bool Whether the query is for the site's actual home page.
+ */
+function is_home_page() {
+	global $wp_query;
+
+	if ( ! isset( $wp_query ) ) {
+		_doing_it_wrong( __FUNCTION__, __( 'Conditional query tags do not work before the query is run. Before then, they always return false.' ), '3.1.0' );
+		return false;
+	}
+
+	return $wp_query->is_home_page();
+}
+
+/**
  * Determines whether the query is for the Privacy Policy page.
  *
  * The Privacy Policy page is the page that shows the Privacy Policy content of the site.
