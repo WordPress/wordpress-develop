@@ -294,6 +294,8 @@ class Tests_Image_Intermediate_Size extends WP_UnitTestCase {
 	/**
 	 * Tests that the thumbnail fallback compares the requested height with the thumbnail height.
 	 *
+	 * @ticket 67196
+	 *
 	 * @covers ::image_get_intermediate_size
 	 */
 	public function test_get_intermediate_size_thumbnail_fallback_respects_thumbnail_height() {
