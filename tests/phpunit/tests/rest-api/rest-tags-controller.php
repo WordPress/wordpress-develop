@@ -943,6 +943,33 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertErrorResponse( 'rest_missing_callback_param', $response, 400 );
 	}
 
+	/**
+	 * @ticket 61843
+	 */
+	public function test_create_item_with_empty_name() {
+		wp_set_current_user( self::$administrator );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/tags' );
+		$request->set_param( 'name', '   ' );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertErrorResponse( 'empty_term_name', $response, 400 );
+	}
+
+	/**
+	 * @ticket 61843
+	 */
+	public function test_create_item_with_invalid_name() {
+		wp_set_current_user( self::$administrator );
+
+		// Sanitize the name to an empty string, as a plugin filter could.
+		add_filter( 'pre_term_name', '__return_empty_string' );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/tags' );
+		$request->set_param( 'name', 'Valid name' );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertErrorResponse( 'invalid_term_name', $response, 400 );
+	}
+
 	public function test_create_item_parent_non_hierarchical_taxonomy() {
 		wp_set_current_user( self::$administrator );
 
@@ -1053,6 +1080,21 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		$request->set_param( 'name', 'Invalid Term' );
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertErrorResponse( 'rest_term_invalid', $response, 404 );
+	}
+
+	/**
+	 * @ticket 61843
+	 */
+	public function test_update_item_with_duplicate_slug() {
+		wp_set_current_user( self::$administrator );
+
+		self::factory()->tag->create( array( 'slug' => 'taken-slug' ) );
+		$term_id = self::factory()->tag->create();
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/tags/' . $term_id );
+		$request->set_param( 'slug', 'taken-slug' );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertErrorResponse( 'duplicate_term_slug', $response, 400 );
 	}
 
 	public function test_update_item_incorrect_permissions() {

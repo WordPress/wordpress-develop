@@ -604,7 +604,7 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 				);
 			}
 
-			return $term;
+			return $this->add_status_to_term_error( $term );
 		}
 
 		$term = get_term( $term['term_id'], $this->taxonomy );
@@ -738,7 +738,7 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 			$update = wp_update_term( $term->term_id, $term->taxonomy, wp_slash( (array) $prepared_term ) );
 
 			if ( is_wp_error( $update ) ) {
-				return $update;
+				return $this->add_status_to_term_error( $update );
 			}
 		}
 
@@ -1282,5 +1282,42 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Adds a 400 status to errors from inserting or updating a term that are
+	 * caused by the request, such as an empty name or a duplicate slug.
+	 *
+	 * Without a status, the REST API responds to these errors with a 500 status.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Error $error Error returned by wp_insert_term() or wp_update_term().
+	 * @return WP_Error The error, with a 400 status added to request errors.
+	 */
+	protected function add_status_to_term_error( WP_Error $error ) {
+		$request_error_codes = array(
+			'empty_term_name',
+			'invalid_term_name',
+			'invalid_term_id',
+			'missing_parent',
+			'duplicate_term_slug',
+		);
+
+		foreach ( $error->get_error_codes() as $code ) {
+			if ( ! in_array( $code, $request_error_codes, true ) ) {
+				continue;
+			}
+
+			$data = $error->get_error_data( $code );
+
+			if ( null === $data ) {
+				$error->add_data( array( 'status' => 400 ), $code );
+			} elseif ( is_array( $data ) && ! isset( $data['status'] ) ) {
+				$error->add_data( array_merge( $data, array( 'status' => 400 ) ), $code );
+			}
+		}
+
+		return $error;
 	}
 }
