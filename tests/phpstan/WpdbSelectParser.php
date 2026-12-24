@@ -747,10 +747,7 @@ final class WpdbSelectParser {
 	}
 
 	/**
-	 * Gets the qualifier and name of a column reference, like `p.ID`, `ID`, or `mydb.wp_posts.ID`.
-	 *
-	 * The qualifier of a column of a table in a database, like `mydb.wp_posts`, is the two names, which no alias read
-	 * from the `FROM` clause is, so its type is not known.
+	 * Gets the qualifier and name of a column reference, like `p.ID` or `ID`.
 	 *
 	 * @param list<string> $texts Tokens of an expression.
 	 * @return array{ 0: string|null, 1: string }|null Lowercase qualifier, or null if none, and column name. Null if
@@ -763,12 +760,6 @@ final class WpdbSelectParser {
 		}
 		if ( 3 === $count && self::is_identifier( $texts[0] ) && '.' === $texts[1] && self::is_identifier( $texts[2] ) ) {
 			return array( strtolower( self::unquote( $texts[0] ) ), self::unquote( $texts[2] ) );
-		}
-		if ( 5 === $count && self::is_identifier( $texts[0] ) && '.' === ( $texts[1] ?? '' ) ) {
-			$reference = self::get_column_reference( array_slice( $texts, 2 ) );
-			if ( null !== $reference && null !== $reference[0] ) {
-				return array( strtolower( self::unquote( $texts[0] ) ) . '.' . $reference[0], $reference[1] );
-			}
 		}
 		return null;
 	}

@@ -102,9 +102,8 @@ function wp_tests_wpdb_schema( wpdb $wpdb, string $unknown ): void {
 	assertType( "array{option_name: string, autoload: string}|null", $wpdb->get_row( "SELECT option_name, o.autoload FROM `$wpdb->options` AS o", ARRAY_A ) );
 	assertType( "array{option_value: string}|null", $wpdb->get_row( "SELECT `o`.`option_value` FROM `$wpdb->options` `o`", ARRAY_A ) );
 
-	// A column qualified by its database is named by the column, though the table in that database is not known.
-	assertType( 'array{ID: string|null, post_title: string|null}|null', $wpdb->get_row( "SELECT wordpress.{$wpdb->posts}.ID, `wordpress`.`{$wpdb->posts}`.`post_title` FROM wordpress.$wpdb->posts", ARRAY_A ) );
-	assertType( 'array{ID: string|null}|null', $wpdb->get_row( 'SELECT mydb.wp_posts.ID FROM mydb.wp_posts', ARRAY_A ) );
+	// A column qualified by its database is not read.
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT wordpress.{$wpdb->posts}.ID FROM wordpress.$wpdb->posts", ARRAY_A ) );
 
 	// Unknown text in the `FROM` clause may join more tables, whose columns `*` would include.
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT * FROM $wpdb->terms $unknown WHERE 1=1", ARRAY_A ) );
