@@ -3007,6 +3007,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 
 	/**
 	 * @ticket 43751
+	 * @ticket 66409
 	 * @group multisite
 	 * @group ms-required
 	 */
@@ -3015,15 +3016,20 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		update_site_option( 'fileupload_maxk', 1 );
 		update_site_option( 'upload_space_check_disabled', false );
 
+		// A unique basename keeps unrelated temp files out of the assertion.
+		$basename = 'canola-' . wp_generate_uuid4();
+
 		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
 		$request->set_header( 'Content-Type', 'image/jpeg' );
-		$request->set_header( 'Content-Disposition', 'attachment; filename=canola.jpg' );
+		$request->set_header( 'Content-Disposition', "attachment; filename={$basename}.jpg" );
 		$request->set_body( file_get_contents( self::$test_file ) );
 		$request->set_param( 'title', 'My title is very cool' );
 		$request->set_param( 'caption', 'This is a better caption.' );
 
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertErrorResponse( 'rest_upload_file_too_big', $response, 400 );
+
+		$this->assertSame( array(), glob( get_temp_dir() . $basename . '-*.tmp' ), 'The rejected upload should leave no temporary file behind.' );
 	}
 
 	/**
@@ -3058,6 +3064,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 
 	/**
 	 * @ticket 43751
+	 * @ticket 66409
 	 * @group multisite
 	 * @group ms-required
 	 */
@@ -3066,15 +3073,20 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		add_filter( 'get_space_allowed', '__return_zero' );
 		update_site_option( 'upload_space_check_disabled', false );
 
+		// A unique basename keeps unrelated temp files out of the assertion.
+		$basename = 'canola-' . wp_generate_uuid4();
+
 		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
 		$request->set_header( 'Content-Type', 'image/jpeg' );
-		$request->set_header( 'Content-Disposition', 'attachment; filename=canola.jpg' );
+		$request->set_header( 'Content-Disposition', "attachment; filename={$basename}.jpg" );
 		$request->set_body( file_get_contents( self::$test_file ) );
 		$request->set_param( 'title', 'My title is very cool' );
 		$request->set_param( 'caption', 'This is a better caption.' );
 
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertErrorResponse( 'rest_upload_limited_space', $response, 400 );
+
+		$this->assertSame( array(), glob( get_temp_dir() . $basename . '-*.tmp' ), 'The rejected upload should leave no temporary file behind.' );
 	}
 
 	/**
