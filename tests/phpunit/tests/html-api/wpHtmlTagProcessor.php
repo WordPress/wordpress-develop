@@ -327,7 +327,7 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 	 *
 	 * @param string $invalid_name Invalid attribute name.
 	 */
-	public function test_set_attribute_rejects_invalid_names( $invalid_name ) {
+	public function test_set_attribute_rejects_invalid_names( string $invalid_name ): void {
 		$processor = new WP_HTML_Tag_Processor( '<div>' );
 		$processor->next_tag();
 
@@ -340,9 +340,9 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array[]
+	 * @return array<string, array{0: string}>
 	 */
-	public static function data_invalid_attribute_names() {
+	public static function data_invalid_attribute_names(): array {
 		$invalid_names = array(
 			'Empty' => array( '' ),
 		);
@@ -356,6 +356,18 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 		for ( $i = 0; $i <= 0x1F; $i++ ) {
 			$c                                    = chr( $i );
 			$invalid_names[ "C0 Controls: {$i}" ] = array( "shut{$c}down" );
+		}
+
+		// DEL and C1 controls.
+		for ( $i = 0x7F; $i <= 0x9F; $i++ ) {
+			$h                                    = strtoupper( dechex( $i ) );
+			$c                                    = mb_chr( $i );
+			$invalid_names[ "Control: U+00{$h}" ] = array( "shut{$c}down" );
+		}
+
+		foreach ( array( 0x7F, 0x80, 0x85, 0x9F ) as $i ) {
+			$h = strtoupper( dechex( $i ) );
+			$invalid_names[ "Control alone: U+00{$h}" ] = array( mb_chr( $i ) );
 		}
 
 		// Noncharacters.
