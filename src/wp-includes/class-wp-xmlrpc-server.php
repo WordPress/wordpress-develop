@@ -3398,9 +3398,9 @@ class wp_xmlrpc_server extends IXR_Server {
 		// Get list of page IDs and titles.
 		$page_list = $wpdb->get_results(
 			"
-			SELECT ID page_id,
-				post_title page_title,
-				post_parent page_parent_id,
+			SELECT ID AS page_id,
+				post_title AS page_title,
+				post_parent AS page_parent_id,
 				post_date_gmt,
 				post_date,
 				post_status
