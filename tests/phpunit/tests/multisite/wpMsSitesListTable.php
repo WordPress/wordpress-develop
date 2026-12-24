@@ -317,4 +317,61 @@ class Tests_Multisite_wpMsSitesListTable extends WP_UnitTestCase {
 		$this->assertSame( $expected, $last_updated );
 		$this->assertSame( $expected, $registered );
 	}
+
+	/**
+	 * Tests that preparing the items reads the total from the main query instead of counting the sites again.
+	 *
+	 * @ticket 67217
+	 *
+	 * @covers WP_MS_Sites_List_Table::prepare_items
+	 */
+	public function test_prepare_items_counts_sites_once() {
+		global $wpdb;
+
+		wp_cache_set_sites_last_changed();
+
+		$count_queries = 0;
+		$count_filter  = static function ( $query ) use ( &$count_queries, $wpdb ) {
+			if ( str_contains( $query, "FROM {$wpdb->blogs}" ) && str_contains( $query, 'COUNT(' ) ) {
+				++$count_queries;
+			}
+			return $query;
+		};
+
+		add_filter( 'query', $count_filter );
+		$this->table->prepare_items();
+		remove_filter( 'query', $count_filter );
+
+		$expected = get_sites(
+			array(
+				'count'      => true,
+				'network_id' => get_current_network_id(),
+			)
+		);
+
+		$this->assertSame( 0, $count_queries, 'The sites should not be counted in a separate query.' );
+		$this->assertSame( $expected, $this->table->get_pagination_arg( 'total_items' ), 'The total should match the number of sites.' );
+	}
+
+	/**
+	 * Tests that a large network, which skips the found rows count, still reports the total number of sites.
+	 *
+	 * @ticket 67217
+	 *
+	 * @covers WP_MS_Sites_List_Table::prepare_items
+	 */
+	public function test_prepare_items_reports_total_on_large_network() {
+		add_filter( 'wp_is_large_network', '__return_true' );
+
+		$this->table->prepare_items();
+
+		$expected = get_sites(
+			array(
+				'count'      => true,
+				'network_id' => get_current_network_id(),
+			)
+		);
+
+		$this->assertSame( $expected, $this->table->get_pagination_arg( 'total_items' ) );
+	}
 }

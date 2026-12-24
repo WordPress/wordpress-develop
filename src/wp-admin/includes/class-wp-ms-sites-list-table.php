@@ -175,23 +175,27 @@ class WP_MS_Sites_List_Table extends WP_List_Table {
 		 */
 		$args = apply_filters( 'ms_sites_list_table_query_args', $args );
 
-		$_sites = get_sites( $args );
+		$query  = new WP_Site_Query();
+		$_sites = $query->query( $args );
 		if ( is_array( $_sites ) ) {
-			update_site_cache( $_sites );
-
 			$this->items = array_slice( $_sites, 0, $per_page );
 		}
 
-		$total_sites = get_sites(
-			array_merge(
-				$args,
-				array(
-					'count'  => true,
-					'offset' => 0,
-					'number' => 0,
+		if ( empty( $args['no_found_rows'] ) ) {
+			// The query has already counted the matching sites.
+			$total_sites = $query->found_sites;
+		} else {
+			$total_sites = get_sites(
+				array_merge(
+					$args,
+					array(
+						'count'  => true,
+						'offset' => 0,
+						'number' => 0,
+					)
 				)
-			)
-		);
+			);
+		}
 
 		$this->set_pagination_args(
 			array(
