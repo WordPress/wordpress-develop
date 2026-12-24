@@ -338,12 +338,13 @@ function wp_tests_wpdb_reads( wpdb $wpdb ): void {
 }
 
 /**
- * An arrow function parameter is not the variable of the same name outside it.
+ * A variable outside an arrow function is not followed in it, since it may be a parameter of the same name.
  */
 function wp_tests_wpdb_arrow_function( wpdb $wpdb ): void {
 	$query = "SELECT ID FROM $wpdb->posts";
 	$f     = fn( $query ) => assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
-	$g     = fn() => assertType( 'decimal-int-string|null', $wpdb->get_var( $query ) );
+	$g     = fn() => assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+	$h     = fn() => assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT ID FROM $wpdb->posts" ) );
 }
 
 /**

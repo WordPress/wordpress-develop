@@ -13,7 +13,6 @@ namespace WordPress\PHPStan;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
-use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignRef;
@@ -135,25 +134,11 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	private NodeFinder $node_finder;
 
 	/**
-	 * Names of the parameters of the arrow functions being walked, which shadow the variables outside them.
-	 *
-	 * @var array<string, true>
-	 */
-	private array $shadowed = array();
-
-	/**
 	 * Whether the node being walked is in the `wpdb` class, in which `$this` is `wpdb`.
 	 *
 	 * @var bool
 	 */
 	private bool $in_wpdb = false;
-
-	/**
-	 * Whether the node being walked is in a namespace other than the global one.
-	 *
-	 * @var bool
-	 */
-	private bool $in_namespace = false;
 
 	/**
 	 * Constructor.
@@ -199,42 +184,22 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	 * @param list<array{ 0: list<Node>, 1: int }> $position Position of the statement the node is in.
 	 */
 	private function walk_node( Node $node, array $position ): void {
-		$shadowed     = $this->shadowed;
-		$in_wpdb      = $this->in_wpdb;
-		$in_namespace = $this->in_namespace;
-		if ( $node instanceof Stmt\Namespace_ ) {
-			$this->in_namespace = null !== $node->name;
-		}
+		$in_wpdb = $this->in_wpdb;
 		if ( $node instanceof ClassLike ) {
-			/*
-			 * Only `wpdb` itself, in the global namespace, since a subclass, like one in a `db.php` drop-in, may override
-			 * its methods. The namespace is tracked here since names are resolved after this has walked the file.
-			 */
-			$this->in_wpdb = ! $this->in_namespace && $node instanceof Class_ && null !== $node->name && 'wpdb' === $node->name->toLowerString();
+			// Only `wpdb` itself, since a subclass, like one in a `db.php` drop-in, may override its methods.
+			$this->in_wpdb = $node instanceof Class_ && null !== $node->name && 'wpdb' === $node->name->toLowerString();
 		}
 		if ( $node instanceof FunctionLike ) {
-			/*
-			 * An arrow function has no statements of its own, so the variables in it are followed outside it, except
-			 * its parameters. Another function starts a new scope, whose variables are followed in it alone.
-			 */
-			if ( $node instanceof ArrowFunction ) {
-				foreach ( $node->getParams() as $param ) {
-					if ( $param->var instanceof Variable && is_string( $param->var->name ) ) {
-						$this->shadowed[ $param->var->name ] = true;
-					}
-				}
-			} else {
-				$this->shadowed = array();
-			}
+			// A function starts a new scope, so the variables outside it are not followed.
+			$position = array();
 		}
 
 		foreach ( $node->getSubNodeNames() as $name ) {
 			$sub_node = $node->$name;
 			if ( is_array( $sub_node ) ) {
 				if ( 'stmts' === $name ) {
-					// A function's body starts a new scope, so the variables outside it are not followed.
 					$stmts = array_values( array_filter( $sub_node, static fn ( $stmt ): bool => $stmt instanceof Node ) );
-					$this->walk_statements( $stmts, $node instanceof FunctionLike ? array() : $position );
+					$this->walk_statements( $stmts, $position );
 				} else {
 					foreach ( $sub_node as $item ) {
 						if ( $item instanceof Node ) {
@@ -246,9 +211,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 				$this->walk_node( $sub_node, $position );
 			}
 		}
-		$this->shadowed     = $shadowed;
-		$this->in_wpdb      = $in_wpdb;
-		$this->in_namespace = $in_namespace;
+		$this->in_wpdb = $in_wpdb;
 
 		if (
 			$node instanceof MethodCall
@@ -350,13 +313,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 			);
 		}
 
-		if (
-			$expr instanceof Variable
-			&& is_string( $expr->name )
-			&& $depth < self::MAX_DEPTH
-			// A parameter of an arrow function the call is in, whose value is not assigned by a statement.
-			&& ! ( 0 === $depth && isset( $this->shadowed[ $expr->name ] ) )
-		) {
+		if ( $expr instanceof Variable && is_string( $expr->name ) && $depth < self::MAX_DEPTH ) {
 			return $this->resolve_variable( $expr->name, $position, $depth + 1 );
 		}
 

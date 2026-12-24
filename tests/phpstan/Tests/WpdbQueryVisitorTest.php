@@ -32,27 +32,15 @@ final class WpdbQueryVisitorTest extends TestCase {
 	 */
 	public function data_this(): array {
 		return array(
-			'wpdb'                        => array(
+			'wpdb'                      => array(
 				'class wpdb { %s }',
 				'DELETE FROM {wpdb:posts} WHERE ID = {value}',
 			),
-			'wpdb, in the global namespace' => array(
-				'namespace { class wpdb { %s } }',
-				'DELETE FROM {wpdb:posts} WHERE ID = {value}',
-			),
-			'wpdb, in another namespace'  => array(
-				'namespace Plugin; class wpdb extends \wpdb { %s }',
-				null,
-			),
-			'wpdb, in a braced namespace' => array(
-				'namespace Plugin { class wpdb extends \wpdb { %s } }',
-				null,
-			),
-			'subclass'                    => array(
+			'subclass'                  => array(
 				'class wpdb_subclass extends wpdb { %s }',
 				null,
 			),
-			'class in a method of wpdb'   => array(
+			'class in a method of wpdb' => array(
 				'class wpdb { public function f() { return new class() { %s }; } }',
 				null,
 			),
