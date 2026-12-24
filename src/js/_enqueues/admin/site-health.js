@@ -430,6 +430,17 @@ jQuery( function( $ ) {
 			path: '/wp-site-health/v1/directory-sizes'
 		} ).done( function( response ) {
 			updateDirSizes( response || {} );
+		} ).fail( function() {
+			var data = {};
+
+			pathsSizesSection.find( 'td[class$="_size"]' ).each( function( i, element ) {
+				data[ $( element ).attr( 'class' ) ] = {
+					size: __( 'Not available' ),
+					debug: 'not available'
+				};
+			} );
+
+			updateDirSizes( data );
 		} ).always( function() {
 			var delay = ( new Date().getTime() ) - timestamp;
 
