@@ -66,7 +66,7 @@ class Walker_Nav_Menu extends Walker {
 	 *
 	 * @param string              $output Used to append additional content (passed by reference).
 	 * @param int                 $depth  Depth of menu item. Used for padding.
-	 * @param stdClass|array|null $args   An object of wp_nav_menu() arguments.
+	 * @param stdClass|array<mixed>|null $args   An object of wp_nav_menu() arguments.
 	 */
 	public function start_lvl( &$output, $depth = 0, $args = null ) {
 		if ( isset( $args->item_spacing ) && 'discard' === $args->item_spacing ) {
@@ -123,7 +123,7 @@ class Walker_Nav_Menu extends Walker {
 	 *
 	 * @param string              $output Used to append additional content (passed by reference).
 	 * @param int                 $depth  Depth of menu item. Used for padding.
-	 * @param stdClass|array|null $args   An object of wp_nav_menu() arguments.
+	 * @param stdClass|array<mixed>|null $args   An object of wp_nav_menu() arguments.
 	 */
 	public function end_lvl( &$output, $depth = 0, $args = null ) {
 		if ( isset( $args->item_spacing ) && 'discard' === $args->item_spacing ) {
@@ -151,7 +151,7 @@ class Walker_Nav_Menu extends Walker {
 	 * @param string              $output            Used to append additional content (passed by reference).
 	 * @param WP_Post|stdClass    $data_object       Menu item data object.
 	 * @param int                 $depth             Depth of menu item. Used for padding.
-	 * @param stdClass|array|null $args              An object of wp_nav_menu() arguments.
+	 * @param stdClass|array<mixed>|null $args              An object of wp_nav_menu() arguments.
 	 * @param int                 $current_object_id Optional. ID of the current menu item. Default 0.
 	 *
 	 * @phpstan-param object{
@@ -343,7 +343,7 @@ class Walker_Nav_Menu extends Walker {
 	 * @param string              $output      Used to append additional content (passed by reference).
 	 * @param WP_Post|stdClass    $data_object Menu item data object. Not used.
 	 * @param int                 $depth       Depth of page. Not Used.
-	 * @param stdClass|array|null $args        An object of wp_nav_menu() arguments.
+	 * @param stdClass|array<mixed>|null $args        An object of wp_nav_menu() arguments.
 	 */
 	public function end_el( &$output, $data_object, $depth = 0, $args = null ) {
 		if ( isset( $args->item_spacing ) && 'discard' === $args->item_spacing ) {

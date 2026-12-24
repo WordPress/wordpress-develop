@@ -32,7 +32,7 @@ class Walker_Nav_Menu_Checklist extends Walker_Nav_Menu {
 	 *
 	 * @param string              $output Used to append additional content (passed by reference).
 	 * @param int                 $depth  Depth of page. Used for padding.
-	 * @param stdClass|array|null $args   Not used.
+	 * @param stdClass|array<mixed>|null $args   Not used.
 	 */
 	public function start_lvl( &$output, $depth = 0, $args = null ) {
 		$indent  = str_repeat( "\t", $depth );
@@ -48,7 +48,7 @@ class Walker_Nav_Menu_Checklist extends Walker_Nav_Menu {
 	 *
 	 * @param string              $output Used to append additional content (passed by reference).
 	 * @param int                 $depth  Depth of page. Used for padding.
-	 * @param stdClass|array|null $args   Not used.
+	 * @param stdClass|array<mixed>|null $args   Not used.
 	 */
 	public function end_lvl( &$output, $depth = 0, $args = null ) {
 		$indent  = str_repeat( "\t", $depth );
@@ -68,29 +68,10 @@ class Walker_Nav_Menu_Checklist extends Walker_Nav_Menu {
 	 * @global int|string $nav_menu_selected_id  The ID of the selected nav menu.
 	 *
 	 * @param string              $output            Used to append additional content (passed by reference).
-	 * @param WP_Post|stdClass    $data_object       Menu item data object.
+	 * @param WP_Post             $data_object       Menu item data object.
 	 * @param int                 $depth             Depth of menu item. Used for padding.
-	 * @param stdClass|array|null $args              Not used.
+	 * @param stdClass|array<mixed>|null $args              Not used.
 	 * @param int                 $current_object_id Optional. ID of the current menu item. Default 0.
-	 *
-	 * @phpstan-param object{
-	 *     ID: int|string,
-	 *     title: string,
-	 *     classes?: string[],
-	 *     target?: string,
-	 *     xfn?: string,
-	 *     url?: string|false,
-	 *     attr_title?: string,
-	 *     current?: bool,
-	 *     object_id?: int|string,
-	 *     object?: string,
-	 *     menu_item_parent?: int|string,
-	 *     type?: string,
-	 *     post_type?: string,
-	 *     post_title?: string,
-	 *     front_or_home?: bool,
-	 *     label?: string,
-	 * } $data_object
 	 */
 	public function start_el( &$output, $data_object, $depth = 0, $args = null, $current_object_id = 0 ) {
 		global $_nav_menu_placeholder, $nav_menu_selected_id;
@@ -125,7 +106,7 @@ class Walker_Nav_Menu_Checklist extends Walker_Nav_Menu {
 
 		if ( empty( $menu_item->label ) && isset( $menu_item->post_type ) && 'page' === $menu_item->post_type ) {
 			// Append post states.
-			$output .= _post_states( $menu_item, false ); // @phpstan-ignore argument.type (get_post_states() handles non-WP_Post objects, while _post_states() still runs post_states_html.)
+			$output .= _post_states( $menu_item, false );
 		}
 
 		$output .= '</label>';

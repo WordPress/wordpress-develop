@@ -54,6 +54,111 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/includes/class-theme-upgrader.php
 		-
+			message: '#^Access to an undefined property WP_Post\:\:\$attr_title\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-checklist.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$classes\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-checklist.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$menu_item_parent\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-checklist.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$object\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-checklist.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$object_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-checklist.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$target\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-checklist.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$title\.$#'
+			identifier: property.notFound
+			count: 2
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-checklist.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$type\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-checklist.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$url\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-checklist.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$xfn\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-checklist.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$classes\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$menu_item_parent\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$object\.$#'
+			identifier: property.notFound
+			count: 4
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$object_id\.$#'
+			identifier: property.notFound
+			count: 3
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$target\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$title\.$#'
+			identifier: property.notFound
+			count: 4
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$type\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$type_label\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$url\.$#'
+			identifier: property.notFound
+			count: 2
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
+		-
+			message: '#^Access to an undefined property WP_Post\:\:\$xfn\.$#'
+			identifier: property.notFound
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
+		-
 			message: '#^Access to an undefined property WP_Theme\:\:\$auto_update_forced\.$#'
 			identifier: property.notFound
 			count: 1

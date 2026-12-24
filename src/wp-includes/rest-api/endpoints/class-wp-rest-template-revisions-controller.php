@@ -160,7 +160,7 @@ class WP_REST_Template_Revisions_Controller extends WP_REST_Revisions_Controller
 	 *
 	 * @since 6.4.0
 	 *
-	 * @param string|int $parent_template_id Supplied ID.
+	 * @param string $parent_template_id Supplied ID.
 	 * @return WP_Post|WP_Error Post object if ID is valid, WP_Error otherwise.
 	 */
 	protected function get_parent( $parent_template_id ) {

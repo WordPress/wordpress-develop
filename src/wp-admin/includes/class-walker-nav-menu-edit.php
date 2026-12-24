@@ -24,7 +24,7 @@ class Walker_Nav_Menu_Edit extends Walker_Nav_Menu {
 	 *
 	 * @param string              $output Passed by reference.
 	 * @param int                 $depth  Depth of menu item. Used for padding.
-	 * @param stdClass|array|null $args   Not used.
+	 * @param stdClass|array<mixed>|null $args   Not used.
 	 */
 	public function start_lvl( &$output, $depth = 0, $args = null ) {}
 
@@ -37,7 +37,7 @@ class Walker_Nav_Menu_Edit extends Walker_Nav_Menu {
 	 *
 	 * @param string              $output Passed by reference.
 	 * @param int                 $depth  Depth of menu item. Used for padding.
-	 * @param stdClass|array|null $args   Not used.
+	 * @param stdClass|array<mixed>|null $args   Not used.
 	 */
 	public function end_lvl( &$output, $depth = 0, $args = null ) {}
 
@@ -52,32 +52,10 @@ class Walker_Nav_Menu_Edit extends Walker_Nav_Menu {
 	 * @global int $_wp_nav_menu_max_depth The maximum depth of the nav menu.
 	 *
 	 * @param string              $output            Used to append additional content (passed by reference).
-	 * @param WP_Post|stdClass    $data_object       Menu item data object.
+	 * @param WP_Post             $data_object       Menu item data object.
 	 * @param int                 $depth             Depth of menu item. Used for padding.
-	 * @param stdClass|array|null $args              Not used.
+	 * @param stdClass|array<mixed>|null $args              Not used.
 	 * @param int                 $current_object_id Optional. ID of the current menu item. Default 0.
-	 *
-	 * @phpstan-param object{
-	 *     ID: int|string,
-	 *     title: string,
-	 *     classes?: string[],
-	 *     target?: string,
-	 *     xfn?: string,
-	 *     url?: string|false,
-	 *     attr_title?: string,
-	 *     current?: bool,
-	 *     type?: string,
-	 *     object_id?: int|string,
-	 *     object?: string,
-	 *     _invalid?: bool,
-	 *     post_status?: string,
-	 *     label?: string,
-	 *     type_label?: string,
-	 *     description?: string,
-	 *     menu_item_parent?: int|string,
-	 *     menu_order?: int,
-	 *     db_id?: int|string,
-	 * } $data_object
 	 */
 	public function start_el( &$output, $data_object, $depth = 0, $args = null, $current_object_id = 0 ) {
 		global $_wp_nav_menu_max_depth;

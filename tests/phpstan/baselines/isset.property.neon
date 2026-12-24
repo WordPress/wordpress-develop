@@ -19,6 +19,16 @@
 parameters:
 	ignoreErrors:
 		-
+			message: '#^Property WP_Post\:\:\$post_type \(string\) in isset\(\) is not nullable\.$#'
+			identifier: isset.property
+			count: 3
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-checklist.php
+		-
+			message: '#^Property WP_Post\:\:\$post_status \(string\) in isset\(\) is not nullable\.$#'
+			identifier: isset.property
+			count: 1
+			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
+		-
 			message: '#^Property WP_Screen\:\:\$post_type \(string\) in isset\(\) is not nullable\.$#'
 			identifier: isset.property
 			count: 1
