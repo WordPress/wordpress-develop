@@ -721,6 +721,37 @@ class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 		$this->assertSame( 'require_valid_comment', $comment->get_error_code() );
 	}
 
+	/**
+	 * Sites can allow logged-out comments that use a registered user's email.
+	 *
+	 * @ticket 10931
+	 */
+	public function test_comment_author_must_login_filter_allows_registered_email(): void {
+		$registered_email = get_userdata( self::$author_id )->user_email;
+		$filter           = new MockAction();
+		add_filter( 'comment_author_must_login', array( $filter, 'filter' ), 10, 3 );
+		add_filter( 'comment_author_must_login', '__return_false', 11 );
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post->ID,
+				'comment'         => 'Comment',
+				'author'          => 'Comment Author',
+				'email'           => $registered_email,
+			)
+		);
+
+		$this->assertInstanceOf( 'WP_Comment', $comment );
+		$this->assertSame( $registered_email, $comment->comment_author_email );
+		$this->assertSame( '0', $comment->user_id );
+
+		$args = $filter->get_args();
+		$this->assertCount( 1, $args );
+		$this->assertTrue( $args[0][0] );
+		$this->assertSame( self::$author_id, $args[0][1] );
+		$this->assertSame( 'Comment', $args[0][2]['comment_content'] );
+	}
+
 	public function test_submitting_comment_with_no_comment_content_returns_error() {
 
 		$error = 'require_valid_comment';

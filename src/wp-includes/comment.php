@@ -4079,6 +4079,45 @@ function _close_comments_for_old_post( $open, $post_id ) {
 }
 
 /**
+ * Determines whether a comment author must log in because their email belongs to a registered user.
+ *
+ * Prevents logged-out visitors from impersonating a registered user.
+ *
+ * @since 7.3.0
+ *
+ * @param array $commentdata Comment data. See wp_new_comment() for the accepted keys.
+ * @return bool Whether the comment author must log in. Always false for logged-in users.
+ */
+function wp_comment_author_must_login( array $commentdata ): bool {
+	if ( is_user_logged_in() || empty( $commentdata['comment_author_email'] ) ) {
+		return false;
+	}
+
+	/*
+	 * Compare the address that would be saved. Otherwise 'ad min@example.org' would
+	 * not match here, but would be saved as 'admin@example.org'.
+	 */
+	/** This filter is documented in wp-includes/comment.php */
+	$email = wp_unslash( apply_filters( 'pre_comment_author_email', $commentdata['comment_author_email'] ) );
+
+	$user_id = $email ? email_exists( $email ) : false;
+	if ( ! $user_id ) {
+		return false;
+	}
+
+	/**
+	 * Filters whether a logged-out comment author must log in when their email belongs to a registered user.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool  $must_login  Whether the comment author must log in. Default true.
+	 * @param int   $user_id     ID of the registered user the email belongs to.
+	 * @param array $commentdata Comment data.
+	 */
+	return (bool) apply_filters( 'comment_author_must_login', true, $user_id, $commentdata );
+}
+
+/**
  * Handles the submission of a comment, usually posted to wp-comments-post.php via a comment form.
  *
  * This function expects unslashed data, as opposed to functions such as `wp_new_comment()` which
@@ -4311,21 +4350,10 @@ function wp_handle_comment_submission( $comment_data ) {
 	}
 
 	/*
-	 * A logged-out visitor may not comment using the email address of a
-	 * registered user. Requiring them to log in first prevents anyone from
-	 * impersonating that user. This is checked whenever an email is provided,
-	 * regardless of the 'require_name_email' option. See #10931.
-	 *
-	 * wp_new_comment() filters the email before saving it, so compare the filtered
-	 * address. Otherwise 'ad min@example.org' would be saved as 'admin@example.org'.
-	 *
 	 * This runs after the other validation, so that testing whether an address is
 	 * registered requires submitting a complete comment.
 	 */
-	/** This filter is documented in wp-includes/comment.php */
-	$filtered_email = wp_unslash( apply_filters( 'pre_comment_author_email', $comment_author_email ) );
-
-	if ( ! $user->exists() && '' !== $filtered_email && email_exists( $filtered_email ) ) {
+	if ( wp_comment_author_must_login( $commentdata ) ) {
 		$login_url = wp_login_url( get_permalink( $comment_post_id ) );
 
 		return new WP_Error(
