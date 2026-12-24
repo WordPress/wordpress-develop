@@ -13,7 +13,6 @@ namespace WordPress\PHPStan;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
-use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignRef;
@@ -62,8 +61,7 @@ use PhpParser\NodeVisitorAbstract;
  *   neither quoted nor known, and `%` for each `%%`.
  * - `apply_filters( $hook_name, $query, ... )` is replaced by its query, where
  *   that is a whole `SELECT` query with its `FROM` clause, rather than a part of
- *   one, and likewise for the first of the arguments given to
- *   `apply_filters_ref_array()`.
+ *   one.
  * - In the `wpdb` class itself, `$this` is taken as `$wpdb`, so that its own
  *   queries, like those of `wpdb::update()`, are read too.
  * - A variable is replaced by the value assigned to it by the nearest preceding
@@ -321,7 +319,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 		if (
 			$expr instanceof FuncCall
 			&& $expr->name instanceof Name
-			&& in_array( $expr->name->toLowerString(), array( 'apply_filters', 'apply_filters_ref_array' ), true )
+			&& 'apply_filters' === $expr->name->toLowerString()
 			&& isset( $expr->args[1] )
 			&& $expr->args[1] instanceof Arg
 		) {
@@ -329,11 +327,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 			 * A filter of a whole query is taken not to change its columns, like the `query` filter which every query is
 			 * passed through. This is not so for a part of a query, like its fields or joins, which are filtered to do so.
 			 */
-			$filtered = $expr->args[1]->value;
-			if ( 'apply_filters_ref_array' === $expr->name->toLowerString() ) {
-				$filtered = $filtered instanceof Array_ && isset( $filtered->items[0] ) ? $filtered->items[0]->value : null;
-			}
-			$query = null !== $filtered ? $this->evaluate( $filtered, $position, $depth ) : '';
+			$query = $this->evaluate( $expr->args[1]->value, $position, $depth );
 			return 1 === preg_match( '/^\s*SELECT\s.*\sFROM\s/is', $query ) ? $query : $this->get_unknown( $expr );
 		}
 
