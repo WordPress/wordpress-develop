@@ -14,6 +14,10 @@
 	background: #222;
 }
 
+.wp-video-no-controls .mejs-controls {
+	display: none;
+}
+
 .mejs-time {
 	font-weight: normal;
 	word-wrap: normal;
