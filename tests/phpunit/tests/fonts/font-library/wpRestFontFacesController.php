@@ -24,6 +24,13 @@ class Tests_REST_WpRestFontFacesController extends WP_Test_REST_Controller_Testc
 
 	private static $post_ids_for_cleanup = array();
 
+	/**
+	 * Temporary files created by a test, deleted after it.
+	 *
+	 * @var string[]
+	 */
+	private $temp_files = array();
+
 	protected static $default_settings = array(
 		'fontFamily' => '"Open Sans"',
 		'fontWeight' => '400',
@@ -83,6 +90,13 @@ class Tests_REST_WpRestFontFacesController extends WP_Test_REST_Controller_Testc
 			wp_delete_post( $post_id, true );
 		}
 		self::$post_ids_for_cleanup = array();
+
+		foreach ( $this->temp_files as $temp_file ) {
+			if ( file_exists( $temp_file ) ) {
+				unlink( $temp_file );
+			}
+		}
+
 		parent::tear_down();
 	}
 
@@ -463,20 +477,7 @@ class Tests_REST_WpRestFontFacesController extends WP_Test_REST_Controller_Testc
 	 */
 	public function test_create_item_with_multiple_font_files() {
 		wp_set_current_user( self::$admin_id );
-
-		$formats = array( 'ttf', 'otf', 'woff', 'woff2' );
-
-		/*
-		 * Some libmagic versions cannot detect TrueType fonts and report them as
-		 * application/octet-stream, which causes the upload to be rejected.
-		 *
-		 * @link https://github.com/php/php-src/issues/25051
-		 */
-		if ( 'application/octet-stream' === finfo_file( finfo_open( FILEINFO_MIME_TYPE ), DIR_TESTDATA . '/fonts/OpenSans-Regular.ttf' ) ) {
-			$formats = array_diff( $formats, array( 'ttf' ) );
-		}
-
-		$files = $this->setup_font_file_upload( $formats );
+		$files = $this->setup_font_file_upload( array( 'ttf', 'otf', 'woff', 'woff2' ) );
 
 		$request = new WP_REST_Request( 'POST', '/wp/v2/font-families/' . self::$font_family_id . '/font-faces' );
 		$request->set_param( 'theme_json_version', WP_REST_Font_Faces_Controller::LATEST_THEME_JSON_VERSION_SUPPORTED );
@@ -501,7 +502,7 @@ class Tests_REST_WpRestFontFacesController extends WP_Test_REST_Controller_Testc
 		$this->check_file_meta( $data['id'], $data['font_face_settings']['src'] );
 
 		$settings = $data['font_face_settings'];
-		$this->assertCount( count( $files ), $settings['src'], 'There should be one item in the font_face_settings::src data for each uploaded file.' );
+		$this->assertCount( 4, $settings['src'], 'There should be 4 items in the font_face_settings::src data.' );
 	}
 
 	/**
@@ -511,6 +512,8 @@ class Tests_REST_WpRestFontFacesController extends WP_Test_REST_Controller_Testc
 		$image_file = DIR_TESTDATA . '/images/canola.jpg';
 		$image_path = wp_tempnam( 'canola.jpg' );
 		copy( $image_file, $image_path );
+
+		$this->temp_files[] = $image_path;
 
 		$files = array(
 			'file-0' => array(
@@ -1152,6 +1155,8 @@ class Tests_REST_WpRestFontFacesController extends WP_Test_REST_Controller_Testc
 			$font_file = DIR_TESTDATA . '/fonts/OpenSans-Regular.' . $format;
 			$font_path = wp_tempnam( 'OpenSans-Regular.' . $format );
 			copy( $font_file, $font_path );
+
+			$this->temp_files[] = $font_path;
 
 			$files[ 'file-' . count( $files ) ] = array(
 				'name'      => 'OpenSans-Regular.' . $format,

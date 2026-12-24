@@ -3683,8 +3683,7 @@ function wp_audio_shortcode( $attr, $content = '' ) {
 			}
 
 			$type  = wp_check_filetype( $atts[ $fallback ], wp_get_mime_types() );
-			$url   = add_query_arg( '_', $instance, $atts[ $fallback ] );
-			$html .= sprintf( $source, $type['type'], esc_url( $url ) );
+			$html .= sprintf( $source, $type['type'], esc_url( $atts[ $fallback ] ) );
 		}
 	}
 
@@ -3966,8 +3965,7 @@ function wp_video_shortcode( $attr, $content = '' ) {
 			} else {
 				$type = wp_check_filetype( $atts[ $fallback ], wp_get_mime_types() );
 			}
-			$url   = add_query_arg( '_', $instance, $atts[ $fallback ] );
-			$html .= sprintf( $source, $type['type'], esc_url( $url ) );
+			$html .= sprintf( $source, $type['type'], esc_url( $atts[ $fallback ] ) );
 		}
 	}
 
@@ -6890,9 +6888,9 @@ function wp_get_media_library_upload_settings(): array {
  * browser honors Document-Isolation-Policy: without isolation the page never
  * becomes cross-origin isolated, the script would no-op, and the whole
  * wp-upload-media dependency chain would be loaded for nothing. The same
- * goes for a screen wp_set_up_cross_origin_isolation() did not isolate,
- * such as the Customizer or the Site Icon picker: the media frame loads
- * there too, but its uploads stay on the classic path.
+ * goes for a screen wp_send_document_isolation_policy_header() did not
+ * isolate, such as the Customizer or the Site Icon picker: the media frame
+ * loads there too, but its uploads stay on the classic path.
  *
  * The screen script self-guards at runtime too: when the browser turns out
  * not to be isolated or lacks client-side media support, it no-ops and the
@@ -6950,7 +6948,8 @@ function _wp_enqueue_media_upload_pipeline_script( string $handle ): void {
  * Covers every `wp.media` frame that uploads through `wp.Uploader`: the
  * Media Library grid and the media modal the block editor, the site editor
  * and the block widgets screen open. wp_enqueue_media() calls this on any
- * screen that was cross-origin isolated, so it rarely needs calling directly.
+ * screen wp_send_document_isolation_policy_header() isolated, so it rarely
+ * needs calling directly.
  *
  * @since 7.2.0
  */
@@ -6977,6 +6976,9 @@ function wp_enqueue_media_new_upload(): void {
  * Forcing `crossorigin="anonymous"` would turn those into CORS requests
  * and break any resource served without `Access-Control-Allow-Origin`.
  *
+ * Sending the header also opts the screen's media frames into client-side
+ * uploads, so call this before wp_enqueue_media() runs.
+ *
  * @since 7.2.0
  *
  * @global bool $_wp_cross_origin_isolated Whether the Document-Isolation-Policy header was sent.
@@ -7001,14 +7003,15 @@ function wp_send_document_isolation_policy_header(): bool {
 /**
  * Whether the current request has been set up for cross-origin isolation.
  *
- * True once wp_set_up_cross_origin_isolation() has sent the
+ * True once wp_send_document_isolation_policy_header() has sent the
  * Document-Isolation-Policy header for the screen being rendered, which is
  * what lets scripts that need a cross-origin isolated page, such as the
  * client-side media upload integration, decide whether to load at all.
  *
- * A plugin can isolate a screen on its own by sending the header directly,
- * as the Gutenberg plugin does on the block editor screens, so a header
- * already queued for the response counts too.
+ * A header a plugin sends itself does not count, since the plugin may
+ * isolate its screen for reasons of its own. To run the client-side
+ * pipeline on a screen core does not isolate, call
+ * wp_send_document_isolation_policy_header() before wp_enqueue_media().
  *
  * @since 7.2.0
  *
@@ -7019,13 +7022,6 @@ function wp_send_document_isolation_policy_header(): bool {
 function wp_is_cross_origin_isolated_request(): bool {
 	global $_wp_cross_origin_isolated;
 
-	if ( true === $_wp_cross_origin_isolated ) {
-		return true;
-	}
-
-	return array_any(
-		headers_list(),
-		fn( $header ) => 0 === stripos( $header, 'Document-Isolation-Policy:' )
-	);
+	return true === $_wp_cross_origin_isolated;
 }
 

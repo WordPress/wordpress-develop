@@ -43,17 +43,24 @@ function create_initial_taxonomies() {
 		 * @param string $context Context of the rewrite base. Default 'type'.
 		 */
 		$post_format_base = apply_filters( 'post_format_rewrite_base', 'type' );
-		$rewrite          = array(
+
+		/** @var string|false $category_base */
+		$category_base = get_option( 'category_base' );
+
+		/** @var string|false $tag_base */
+		$tag_base = get_option( 'tag_base' );
+
+		$rewrite = array(
 			'category'    => array(
 				'hierarchical' => true,
-				'slug'         => get_option( 'category_base' ) ? get_option( 'category_base' ) : 'category',
-				'with_front'   => ! get_option( 'category_base' ) || $wp_rewrite->using_index_permalinks(),
+				'slug'         => $category_base ? $category_base : 'category',
+				'with_front'   => ! $category_base || $wp_rewrite->using_index_permalinks(),
 				'ep_mask'      => EP_CATEGORIES,
 			),
 			'post_tag'    => array(
 				'hierarchical' => false,
-				'slug'         => get_option( 'tag_base' ) ? get_option( 'tag_base' ) : 'tag',
-				'with_front'   => ! get_option( 'tag_base' ) || $wp_rewrite->using_index_permalinks(),
+				'slug'         => $tag_base ? $tag_base : 'tag',
+				'with_front'   => ! $tag_base || $wp_rewrite->using_index_permalinks(),
 				'ep_mask'      => EP_TAGS,
 			),
 			'post_format' => $post_format_base ? array( 'slug' => $post_format_base ) : false,
@@ -78,6 +85,7 @@ function create_initial_taxonomies() {
 				'assign_terms' => 'assign_categories',
 			),
 			'show_in_rest'          => true,
+			'show_in_abilities'     => true,
 			'rest_base'             => 'categories',
 			'rest_controller_class' => 'WP_REST_Terms_Controller',
 		)
@@ -101,6 +109,7 @@ function create_initial_taxonomies() {
 				'assign_terms' => 'assign_post_tags',
 			),
 			'show_in_rest'          => true,
+			'show_in_abilities'     => true,
 			'rest_base'             => 'tags',
 			'rest_controller_class' => 'WP_REST_Terms_Controller',
 		)
@@ -434,6 +443,7 @@ function is_taxonomy_hierarchical( $taxonomy ) {
  * @since 5.4.0 Added the registered taxonomy object as a return value.
  * @since 5.5.0 Introduced `default_term` argument.
  * @since 5.9.0 Introduced `rest_namespace` argument.
+ * @since 7.3.0 The `show_in_abilities` argument was added.
  *
  * @global WP_Taxonomy[] $wp_taxonomies Registered taxonomies.
  *
@@ -443,46 +453,53 @@ function is_taxonomy_hierarchical( $taxonomy ) {
  * @param array|string $args        {
  *     Optional. Array or query string of arguments for registering a taxonomy.
  *
- *     @type string[]      $labels                An array of labels for this taxonomy. By default, Tag labels are
- *                                                used for non-hierarchical taxonomies, and Category labels are used
- *                                                for hierarchical taxonomies. See accepted values in
- *                                                get_taxonomy_labels(). Default empty array.
- *     @type string        $description           A short descriptive summary of what the taxonomy is for. Default empty.
- *     @type bool          $public                Whether a taxonomy is intended for use publicly either via
- *                                                the admin interface or by front-end users. The default settings
- *                                                of `$publicly_queryable`, `$show_ui`, and `$show_in_nav_menus`
- *                                                are inherited from `$public`.
- *     @type bool          $publicly_queryable    Whether the taxonomy is publicly queryable.
- *                                                If not set, the default is inherited from `$public`
- *     @type bool          $hierarchical          Whether the taxonomy is hierarchical. Default false.
- *     @type bool          $show_ui               Whether to generate and allow a UI for managing terms in this taxonomy in
- *                                                the admin. If not set, the default is inherited from `$public`
- *                                                (default true).
- *     @type bool          $show_in_menu          Whether to show the taxonomy in the admin menu. If true, the taxonomy is
- *                                                shown as a submenu of the object type menu. If false, no menu is shown.
- *                                                `$show_ui` must be true. If not set, default is inherited from `$show_ui`
- *                                                (default true).
- *     @type bool          $show_in_nav_menus     Makes this taxonomy available for selection in navigation menus. If not
- *                                                set, the default is inherited from `$public` (default true).
- *     @type bool          $show_in_rest          Whether to include the taxonomy in the REST API. Set this to true
- *                                                for the taxonomy to be available in the block editor.
- *     @type string        $rest_base             To change the base url of REST API route. Default is $taxonomy.
- *     @type string        $rest_namespace        To change the namespace URL of REST API route. Default is wp/v2.
- *     @type string        $rest_controller_class REST API Controller class name. Default is 'WP_REST_Terms_Controller'.
- *     @type bool          $show_tagcloud         Whether to list the taxonomy in the Tag Cloud Widget controls. If not set,
- *                                                the default is inherited from `$show_ui` (default true).
- *     @type bool          $show_in_quick_edit    Whether to show the taxonomy in the quick/bulk edit panel. It not set,
- *                                                the default is inherited from `$show_ui` (default true).
- *     @type bool          $show_admin_column     Whether to display a column for the taxonomy on its post type listing
- *                                                screens. Default false.
- *     @type bool|callable $meta_box_cb           Provide a callback function for the meta box display. If not set,
- *                                                post_categories_meta_box() is used for hierarchical taxonomies, and
- *                                                post_tags_meta_box() is used for non-hierarchical. If false, no meta
- *                                                box is shown.
- *     @type callable      $meta_box_sanitize_cb  Callback function for sanitizing taxonomy data saved from a meta
- *                                                box. If no callback is defined, an appropriate one is determined
- *                                                based on the value of `$meta_box_cb`.
- *     @type string[]      $capabilities {
+ *     @type array<string, string|null>                   $labels                An array of labels for this taxonomy. By default, Tag labels are
+ *                                                                               used for non-hierarchical taxonomies, and Category labels are used
+ *                                                                               for hierarchical taxonomies. A label set to null overrides its
+ *                                                                               default with no value. See accepted values in get_taxonomy_labels().
+ *                                                                               Default empty array.
+ *     @type string                                       $description           A short descriptive summary of what the taxonomy is for. Default empty.
+ *     @type bool                                         $public                Whether a taxonomy is intended for use publicly either via
+ *                                                                               the admin interface or by front-end users. The default settings
+ *                                                                               of `$publicly_queryable`, `$show_ui`, and `$show_in_nav_menus`
+ *                                                                               are inherited from `$public`.
+ *     @type bool                                         $publicly_queryable    Whether the taxonomy is publicly queryable.
+ *                                                                               If not set, the default is inherited from `$public`
+ *     @type bool                                         $hierarchical          Whether the taxonomy is hierarchical. Default false.
+ *     @type bool                                         $show_ui               Whether to generate and allow a UI for managing terms in this taxonomy in
+ *                                                                               the admin. If not set, the default is inherited from `$public`
+ *                                                                               (default true).
+ *     @type bool                                         $show_in_menu          Whether to show the taxonomy in the admin menu. If true, the taxonomy is
+ *                                                                               shown as a submenu of the object type menu. If false, no menu is shown.
+ *                                                                               `$show_ui` must be true. If not set, default is inherited from `$show_ui`
+ *                                                                               (default true).
+ *     @type bool                                         $show_in_nav_menus     Makes this taxonomy available for selection in navigation menus. If not
+ *                                                                               set, the default is inherited from `$public` (default true).
+ *     @type bool                                         $show_in_rest          Whether to include the taxonomy in the REST API. Set this to true
+ *                                                                               for the taxonomy to be available in the block editor.
+ *     @type bool                                         $show_in_abilities     Whether to expose this taxonomy through the Abilities API. If true,
+ *                                                                               any logged-in user can list the taxonomy's terms with
+ *                                                                               `core/terms-query`, even when the taxonomy is not public,
+ *                                                                               and `core/term-create`, `core/term-update`, and
+ *                                                                               `core/term-delete` can write its terms, subject to the
+ *                                                                               current user's capabilities. Default false.
+ *     @type string                                       $rest_base             To change the base url of REST API route. Default is $taxonomy.
+ *     @type string                                       $rest_namespace        To change the namespace URL of REST API route. Default is wp/v2.
+ *     @type class-string<WP_REST_Controller>             $rest_controller_class REST API Controller class name. Default is 'WP_REST_Terms_Controller'.
+ *     @type bool                                         $show_tagcloud         Whether to list the taxonomy in the Tag Cloud Widget controls. If not set,
+ *                                                                               the default is inherited from `$show_ui` (default true).
+ *     @type bool                                         $show_in_quick_edit    Whether to show the taxonomy in the quick/bulk edit panel. It not set,
+ *                                                                               the default is inherited from `$show_ui` (default true).
+ *     @type bool                                         $show_admin_column     Whether to display a column for the taxonomy on its post type listing
+ *                                                                               screens. Default false.
+ *     @type null|false|(callable(WP_Post, array): mixed) $meta_box_cb           Provide a callback function for the meta box display. If not set,
+ *                                                                               post_categories_meta_box() is used for hierarchical taxonomies, and
+ *                                                                               post_tags_meta_box() is used for non-hierarchical. If false, no meta
+ *                                                                               box is shown.
+ *     @type callable                                     $meta_box_sanitize_cb  Callback function for sanitizing taxonomy data saved from a meta
+ *                                                                               box. If no callback is defined, an appropriate one is determined
+ *                                                                               based on the value of `$meta_box_cb`.
+ *     @type array                                        $capabilities          {
  *         Array of capabilities for this taxonomy.
  *
  *         @type string $manage_terms Default 'manage_categories'.
@@ -490,7 +507,7 @@ function is_taxonomy_hierarchical( $taxonomy ) {
  *         @type string $delete_terms Default 'manage_categories'.
  *         @type string $assign_terms Default 'edit_posts'.
  *     }
- *     @type bool|array    $rewrite {
+ *     @type bool|array                                   $rewrite               {
  *         Triggers the handling of rewrites for this taxonomy. Default true, using $taxonomy as slug. To prevent
  *         rewrite, set to false. To specify rewrite rules, an array can be passed with any of these keys:
  *
@@ -499,31 +516,34 @@ function is_taxonomy_hierarchical( $taxonomy ) {
  *         @type bool   $hierarchical Either hierarchical rewrite tag or not. Default false.
  *         @type int    $ep_mask      Assign an endpoint mask. Default `EP_NONE`.
  *     }
- *     @type string|bool   $query_var             Sets the query var key for this taxonomy. Default `$taxonomy` key. If
- *                                                false, a taxonomy cannot be loaded at `?{query_var}={term_slug}`. If a
- *                                                string, the query `?{query_var}={term_slug}` will be valid.
- *     @type callable      $update_count_callback Works much like a hook, in that it will be called when the count is
- *                                                updated. Default _update_post_term_count() for taxonomies attached
- *                                                to post types, which confirms that the objects are published before
- *                                                counting them. Default _update_generic_term_count() for taxonomies
- *                                                attached to other object types, such as users.
- *     @type string|array  $default_term {
+ *     @type string|bool                                  $query_var             Sets the query var key for this taxonomy. Default `$taxonomy` key. If
+ *                                                                               false, a taxonomy cannot be loaded at `?{query_var}={term_slug}`. If a
+ *                                                                               string, the query `?{query_var}={term_slug}` will be valid.
+ *     @type callable(int[], WP_Taxonomy): mixed          $update_count_callback Works much like a hook, in that it will be called when the count is
+ *                                                                               updated. Default _update_post_term_count() for taxonomies attached
+ *                                                                               to post types, which confirms that the objects are published before
+ *                                                                               counting them. Default _update_generic_term_count() for taxonomies
+ *                                                                               attached to other object types, such as users.
+ *     @type string|array                                 $default_term          {
  *         Default term to be used for the taxonomy.
  *
  *         @type string $name         Name of default term.
  *         @type string $slug         Slug for default term. Default empty.
  *         @type string $description  Description for default term. Default empty.
  *     }
- *     @type bool          $sort                  Whether terms in this taxonomy should be sorted in the order they are
- *                                                provided to `wp_set_object_terms()`. Default null which equates to false.
- *     @type array         $args                  Array of arguments to automatically use inside `wp_get_object_terms()`
- *                                                for this taxonomy.
- *     @type bool          $_builtin              This taxonomy is a "built-in" taxonomy. INTERNAL USE ONLY!
- *                                                Default false.
+ *     @type bool                                         $sort                  Whether terms in this taxonomy should be sorted in the order they are
+ *                                                                               provided to `wp_set_object_terms()`. Default null which equates to false.
+ *     @type array                                        $args                  Array of arguments to automatically use inside `wp_get_object_terms()`
+ *                                                                               for this taxonomy.
+ *     @type bool                                         $_builtin              This taxonomy is a "built-in" taxonomy. INTERNAL USE ONLY!
+ *                                                                               Default false.
  * }
  * @return WP_Taxonomy|WP_Error The registered taxonomy object on success, WP_Error object on failure.
  *
+ * @phpstan-import-type Registration_Args from WP_Taxonomy
+ *
  * @phpstan-param lowercase-string&non-falsy-string $taxonomy
+ * @phpstan-param Registration_Args|string          $args
  */
 function register_taxonomy( $taxonomy, $object_type, $args = array() ) {
 	global $wp_taxonomies;
@@ -531,8 +551,6 @@ function register_taxonomy( $taxonomy, $object_type, $args = array() ) {
 	if ( ! is_array( $wp_taxonomies ) ) {
 		$wp_taxonomies = array();
 	}
-
-	$args = wp_parse_args( $args );
 
 	if ( empty( $taxonomy ) || strlen( $taxonomy ) > 32 ) {
 		_doing_it_wrong( __FUNCTION__, __( 'Taxonomy names must be between 1 and 32 characters in length.' ), '4.2.0' );
@@ -988,9 +1006,10 @@ function get_tax_sql( $tax_query, $primary_table, $primary_id_column ) {
  * @return WP_Term|array|WP_Error|null WP_Term instance (or array) on success, depending on the `$output` value.
  *                                     WP_Error if `$taxonomy` does not exist. Null for miscellaneous failure.
  *
+ * @phpstan-import-type Data_Array from WP_Term as Term_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? array<string, mixed>|WP_Error|null : (
+ *     $output is 'ARRAY_A' ? Term_Data_Array|WP_Error|null : (
  *         $output is 'ARRAY_N' ? list<mixed>|WP_Error|null : WP_Term|WP_Error|null
  *     )
  * )
@@ -1117,9 +1136,10 @@ function get_term( $term, $taxonomy = '', $output = OBJECT, $filter = 'raw' ) {
  * @return WP_Term|array|false WP_Term instance (or array) on success, depending on the `$output` value.
  *                             False if `$taxonomy` does not exist or `$term` was not found.
  *
+ * @phpstan-import-type Data_Array from WP_Term as Term_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? array<string, mixed>|false : (
+ *     $output is 'ARRAY_A' ? Term_Data_Array|false : (
  *         $output is 'ARRAY_N' ? list<mixed>|false : WP_Term|false
  *     )
  * )
@@ -1348,7 +1368,7 @@ function get_term_to_edit( $id, $taxonomy ) {
  *
  * @phpstan-return (
  *     $args is array{ fields: 'count', ... }
- *         ? 0|numeric-string|WP_Error
+ *         ? 0|decimal-int-string|WP_Error
  *         : ( $args is array{ fields: 'ids'|'tt_ids', ... }
  *             ? int[]|WP_Error
  *             : ( $args is array{ fields: 'id=>parent', ... }
@@ -1556,7 +1576,8 @@ function update_term_meta( $term_id, $meta_key, $meta_value, $prev_value = '' ) 
  * @since 4.4.0
  *
  * @param array $term_ids List of term IDs.
- * @return array|false An array of metadata on success, false if there is nothing to update.
+ * @return array<int, array<mixed>>|bool An array of metadata on success, false if there is nothing to update,
+ *                                       or a boolean if the update was short-circuited by the filter.
  */
 function update_termmeta_cache( $term_ids ) {
 	return update_meta_cache( 'term', $term_ids );
@@ -1657,10 +1678,10 @@ function unregister_term_meta( $taxonomy, $meta_key ) {
  * @phpstan-return (
  *     $term is null ? null : (
  *         $term is 0 ? 0 : (
- *             $taxonomy is '' ? numeric-string|null : (
+ *             $taxonomy is '' ? decimal-int-string|null : (
  *                 array{
- *                     term_id: numeric-string,
- *                     term_taxonomy_id: numeric-string,
+ *                     term_id: decimal-int-string,
+ *                     term_taxonomy_id: decimal-int-string,
  *                 }|null
  *             )
  *         )
@@ -2039,7 +2060,7 @@ function sanitize_term_field( $field, $value, $term_id, $taxonomy, $context ) {
  * @return string|int|WP_Error Numeric string containing the number of terms in that taxonomy,
  *                             the integer 0 when the queried parent term is not in the taxonomy
  *                             hierarchy, or WP_Error if the taxonomy does not exist.
- * @phpstan-return numeric-string|0|WP_Error
+ * @phpstan-return decimal-int-string|0|WP_Error
  */
 function wp_count_terms( $args = array(), $deprecated = '' ) {
 	$use_legacy_args = false;
@@ -2379,7 +2400,7 @@ function wp_delete_category( $cat_id ) {
  *
  * @phpstan-return (
  *     $args is array{ fields: 'count', ... }
- *         ? numeric-string|WP_Error
+ *         ? decimal-int-string|WP_Error
  *         : ( $args is array{ fields: 'ids'|'tt_ids', ... }
  *             ? int[]|WP_Error
  *             : ( $args is array{ fields: 'id=>parent', ... }
@@ -2580,8 +2601,8 @@ function wp_get_object_terms( $object_ids, $taxonomies, $args = array() ) {
  *     ...
  * } $args
  * @phpstan-return array{
- *     term_id: int,
- *     term_taxonomy_id: int|numeric-string,
+ *     term_id: non-negative-int,
+ *     term_taxonomy_id: int|decimal-int-string,
  * }|WP_Error
  */
 function wp_insert_term( $term, $taxonomy, $args = array() ) {
@@ -2768,7 +2789,7 @@ function wp_insert_term( $term, $taxonomy, $args = array() ) {
 		do_action( 'edited_terms', $term_id, $taxonomy, $args );
 	}
 
-	/** @var numeric-string|null $tt_id */
+	/** @var decimal-int-string|null $tt_id */
 	$tt_id = $wpdb->get_var( $wpdb->prepare( "SELECT tt.term_taxonomy_id FROM $wpdb->term_taxonomy AS tt INNER JOIN $wpdb->terms AS t ON tt.term_id = t.term_id WHERE tt.taxonomy = %s AND t.term_id = %d", $taxonomy, $term_id ) );
 
 	if ( ! empty( $tt_id ) ) {
@@ -2807,6 +2828,8 @@ function wp_insert_term( $term, $taxonomy, $args = array() ) {
 	 * @param string $taxonomy       Taxonomy name.
 	 * @param array  $args           Arguments passed to wp_insert_term().
 	 * @param int    $tt_id          term_taxonomy_id for the newly created term.
+	 *
+	 * @phpstan-param object{ term_id: non-negative-int, term_taxonomy_id: int|numeric-string }|null $duplicate_term
 	 */
 	$duplicate_term = apply_filters( 'wp_insert_term_duplicate_term_check', $duplicate_term, $term, $taxonomy, $args, $tt_id );
 
@@ -2869,6 +2892,8 @@ function wp_insert_term( $term, $taxonomy, $args = array() ) {
 	 * @param int   $term_id Term ID.
 	 * @param int   $tt_id   Term taxonomy ID.
 	 * @param array $args    Arguments passed to wp_insert_term().
+	 *
+	 * @phpstan-param non-negative-int $term_id
 	 */
 	$term_id = apply_filters( 'term_id_filter', $term_id, $tt_id, $args );
 
@@ -3267,6 +3292,8 @@ function wp_remove_object_terms( $object_id, $terms, $taxonomy ) {
  * @param string $slug The string that will be tried for a unique slug.
  * @param object $term The term object that the `$slug` will belong to.
  * @return string Will return a true unique slug.
+ *
+ * @phpstan-param object{ taxonomy: string, parent?: int, term_id?: int } $term
  */
 function wp_unique_term_slug( $slug, $term ) {
 	global $wpdb;
@@ -3286,7 +3313,7 @@ function wp_unique_term_slug( $slug, $term ) {
 	$parent_suffix = '';
 	if ( $needs_suffix && is_taxonomy_hierarchical( $term->taxonomy ) && ! empty( $term->parent ) ) {
 		$the_parent = $term->parent;
-		while ( ! empty( $the_parent ) ) {
+		do {
 			$parent_term = get_term( $the_parent, $term->taxonomy );
 			if ( is_wp_error( $parent_term ) || empty( $parent_term ) ) {
 				break;
@@ -3296,11 +3323,8 @@ function wp_unique_term_slug( $slug, $term ) {
 				break;
 			}
 
-			if ( empty( $parent_term->parent ) ) {
-				break;
-			}
 			$the_parent = $parent_term->parent;
-		}
+		} while ( ! empty( $the_parent ) );
 	}
 
 	// If we didn't get a unique slug, try appending a number to make it unique.
@@ -3392,7 +3416,7 @@ function wp_unique_term_slug( $slug, $term ) {
  *     ...
  * } $args
  * @phpstan-return array{
- *     term_id: int,
+ *     term_id: non-negative-int,
  *     term_taxonomy_id: int,
  * }|WP_Error
  */
@@ -4238,8 +4262,33 @@ function _pad_term_counts( &$terms, $taxonomy ) {
 
 	// Get the object and term IDs and stick them in a lookup table.
 	$tax_obj      = get_taxonomy( $taxonomy );
-	$object_types = esc_sql( $tax_obj->object_type );
-	$results      = $wpdb->get_results( "SELECT object_id, term_taxonomy_id FROM $wpdb->term_relationships INNER JOIN $wpdb->posts ON object_id = ID WHERE term_taxonomy_id IN (" . implode( ',', array_keys( $term_ids ) ) . ") AND post_type IN ('" . implode( "', '", $object_types ) . "') AND post_status = 'publish'" );
+	$object_types = (array) $tax_obj->object_type;
+
+	// Filter invalid post types for consistency with _update_post_term_count().
+	$object_types = array_filter( $object_types, 'post_type_exists' );
+	if ( empty( $object_types ) ) {
+		return;
+	}
+
+	$term_id_placeholders   = implode( ',', array_fill( 0, count( $term_ids ), '%d' ) );
+	$post_type_placeholders = implode( ',', array_fill( 0, count( $object_types ), '%s' ) );
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+	$results = $wpdb->get_results(
+		$wpdb->prepare(
+			"
+				SELECT object_id, term_taxonomy_id
+				FROM $wpdb->term_relationships
+				INNER JOIN $wpdb->posts
+				ON object_id = ID
+				WHERE term_taxonomy_id IN ( $term_id_placeholders )
+				AND post_type IN ( $post_type_placeholders )
+				AND post_status = 'publish'
+			",
+			array_merge( array_keys( $term_ids ), $object_types )
+		)
+	);
+	// phpcs:enable
 
 	foreach ( $results as $row ) {
 		$id = $term_ids[ $row->term_taxonomy_id ];
