@@ -78,6 +78,9 @@ class Bulk_Upgrader_Skin extends WP_Upgrader_Skin {
 	 * @param mixed  ...$args  Optional text replacements.
 	 */
 	public function feedback( $feedback, ...$args ) {
+		// All packages are downloaded before the first item starts, so this message has to be sent right away.
+		$flush_output = 'downloading_updates' === $feedback;
+
 		if ( isset( $this->upgrader->strings[ $feedback ] ) ) {
 			$feedback = $this->upgrader->strings[ $feedback ];
 		}
@@ -96,6 +99,10 @@ class Bulk_Upgrader_Skin extends WP_Upgrader_Skin {
 			echo "$feedback<br />\n";
 		} else {
 			echo "<p>$feedback</p>\n";
+		}
+
+		if ( $flush_output ) {
+			$this->flush_output();
 		}
 	}
 

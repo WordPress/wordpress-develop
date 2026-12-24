@@ -1160,6 +1160,117 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a bulk upgrade sends its first messages to the browser before downloading the packages.
+	 *
+	 * @ticket 67209
+	 *
+	 * @covers WP_Upgrader::prefetch_packages
+	 * @covers Bulk_Upgrader_Skin::feedback
+	 */
+	public function test_bulk_upgrade_sends_messages_before_downloading_updates() {
+		$events         = array();
+		$requested_urls = array();
+		$unpack_calls   = array();
+
+		$url_a = 'https://downloads.wordpress.org/plugin/alpha.zip';
+		$url_b = 'https://downloads.wordpress.org/plugin/beta.zip';
+
+		$this->mock_http_downloads( $requested_urls, $events );
+		$this->set_plugin_updates(
+			array(
+				'hello.php'                    => $url_a,
+				'internationalized-plugin.php' => $url_b,
+			)
+		);
+
+		$skin = new class( $events ) extends Bulk_Plugin_Upgrader_Skin {
+			/** @var string[] */
+			private $events;
+
+			public function __construct( array &$events ) {
+				$this->events = &$events;
+				parent::__construct();
+			}
+
+			public function flush_output() {
+				$this->events[] = 'flush:' . ob_get_clean();
+				ob_start();
+			}
+		};
+
+		$upgrader = $this->create_upgrader( Plugin_Upgrader::class, $skin, $unpack_calls, $events );
+
+		ob_start();
+		$upgrader->bulk_upgrade(
+			array( 'hello.php', 'internationalized-plugin.php' ),
+			array( 'clear_update_cache' => false )
+		);
+		ob_end_clean();
+
+		$this->assertSame(
+			array(
+				"flush:<p>The update process is starting. This process may take a while on some hosts, so please be patient.</p>\n<p>Downloading updates&#8230;</p>\n",
+				'http:' . $url_a,
+				'http:' . $url_b,
+			),
+			array_slice( $events, 0, 3 )
+		);
+	}
+
+	/**
+	 * Tests that the message about the concurrent download is only shown when packages are downloaded together.
+	 *
+	 * @ticket 67209
+	 *
+	 * @covers WP_Upgrader::prefetch_packages
+	 *
+	 * @dataProvider data_downloading_updates_message
+	 *
+	 * @param string[] $packages Map of plugin file to package URL.
+	 * @param array[]  $expected Expected feedback calls.
+	 */
+	public function test_downloading_updates_message( array $packages, array $expected ) {
+		$events         = array();
+		$requested_urls = array();
+		$unpack_calls   = array();
+
+		$this->mock_http_downloads( $requested_urls, $events );
+		$this->set_plugin_updates( $packages );
+
+		$skin     = $this->create_skin( $events );
+		$upgrader = $this->create_upgrader( Plugin_Upgrader::class, $skin, $unpack_calls, $events );
+
+		$upgrader->bulk_upgrade( array_keys( $packages ), array( 'clear_update_cache' => false ) );
+
+		$this->assertSame( $expected, $this->filter_feedback( $skin->feedback_calls, 'downloading_updates' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_downloading_updates_message() {
+		return array(
+			'one package'  => array(
+				'packages' => array(
+					'hello.php' => 'https://downloads.wordpress.org/plugin/alpha.zip',
+				),
+				'expected' => array(),
+			),
+			'two packages' => array(
+				'packages' => array(
+					'hello.php'                    => 'https://downloads.wordpress.org/plugin/alpha.zip',
+					'internationalized-plugin.php' => 'https://downloads.wordpress.org/plugin/beta.zip',
+				),
+				'expected' => array(
+					array( 'downloading_updates', array() ),
+				),
+			),
+		);
+	}
+
+	/**
 	 * Tests that prefetching is skipped when fewer than two HTTP(S) packages are present.
 	 *
 	 * @ticket 67104
