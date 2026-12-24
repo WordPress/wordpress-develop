@@ -2543,8 +2543,9 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		 * image, that is the modified copy, so the stored size is used only when the
 		 * original file, the one the `filename` field names, is not available.
 		 */
-		if ( $original_path && $original_path !== $attached_file && is_readable( $original_path ) ) {
-			return wp_filesize( $original_path );
+		$original_size = $original_path && $original_path !== $attached_file ? wp_filesize( $original_path ) : 0;
+		if ( $original_size > 0 ) {
+			return $original_size;
 		}
 
 		$meta = wp_get_attachment_metadata( $attachment_id );
