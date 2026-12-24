@@ -9,6 +9,8 @@
 class Media_WpGetImageSizeFromMeta_Test extends WP_UnitTestCase {
 
 	/**
+	 * @ticket 67195
+	 *
 	 * @dataProvider data_wp_get_image_size_from_meta
 	 *
 	 * @param string     $size_name  Image size name.
