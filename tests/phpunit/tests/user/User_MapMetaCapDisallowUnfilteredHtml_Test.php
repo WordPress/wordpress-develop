@@ -5,7 +5,7 @@
  *
  * A separate process prevents the constant from affecting other tests. A separate
  * class prevents the child process's class teardown from deleting database fixtures
- * still needed by Tests_User_MapMetaCap in the parent process.
+ * still needed by User_MapMetaCap_Test in the parent process.
  *
  * @group user
  * @group capabilities

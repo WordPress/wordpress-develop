@@ -1157,7 +1157,7 @@ class Tests_HtmlApi_WpHtmlProcessor extends WP_UnitTestCase {
 		 * This test has some variability depending on how the virtual tokens align.
 		 * In order to ensure that bookmarks are exhausted on a virtual token
 		 * without throwing an error, 3 documents are parsed with different "offsets"
-		 * to ensure that the bookmarks are exhaused on a virtual token in at least one of the runs.
+		 * to ensure that the bookmarks are exhausted on a virtual token in at least one of the runs.
 		 *
 		 * "<table><td><table><td>…" produces:
 		 * └─TABLE (real)

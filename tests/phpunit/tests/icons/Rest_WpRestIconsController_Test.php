@@ -105,6 +105,50 @@ class Rest_WpRestIconsController_Test extends WP_Test_REST_Controller_Testcase {
 	}
 
 	/**
+	 * Should not load the content of icons in other collections.
+	 *
+	 * @ticket 67106
+	 *
+	 * @covers WP_REST_Icons_Controller::get_items
+	 */
+	public function test_get_items_collection_does_not_load_other_collections() {
+		wp_register_icon_collection( 'rest-test-collection', array( 'label' => 'REST Test' ) );
+		wp_register_icon_collection( 'rest-other-collection', array( 'label' => 'REST Other' ) );
+		wp_register_icon(
+			'rest-test-collection/bell',
+			array(
+				'label'   => 'Bell',
+				'content' => '<svg></svg>',
+			)
+		);
+		// A missing file raises an error as soon as its content is read.
+		wp_register_icon(
+			'rest-other-collection/missing',
+			array(
+				'label'     => 'Missing',
+				'file_path' => trailingslashit( get_temp_dir() ) . uniqid( 'missing-', true ) . '.svg',
+			)
+		);
+
+		wp_set_current_user( self::$editor_id );
+
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		$errors   = did_action( 'wp_trigger_error_always_run' );
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/icons/rest-test-collection' );
+		$response = rest_get_server()->dispatch( $request );
+		$loaded   = did_action( 'wp_trigger_error_always_run' ) - $errors;
+
+		// Unregistering loads every icon, so it stays inside the filter.
+		wp_unregister_icon_collection( 'rest-test-collection' );
+		wp_unregister_icon_collection( 'rest-other-collection' );
+		remove_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'rest-test-collection/bell' ), array_column( $response->get_data(), 'name' ) );
+		$this->assertSame( 0, $loaded, 'Content of other collections should not be loaded.' );
+	}
+
+	/**
 	 * @ticket 64651
 	 *
 	 * @covers WP_REST_Icons_Controller::get_items
