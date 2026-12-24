@@ -420,7 +420,8 @@ final class WpdbSelectParser {
 		$depth        = 0;
 		/*
 		 * Every table after a `LEFT JOIN` is taken to be nullable, not only the one it joins, since a later table may
-		 * be nested on its outer side, as `c` is in `a LEFT JOIN b JOIN c ON ... ON ...`.
+		 * be nested on its outer side, as `c` is in `a LEFT JOIN b JOIN c ON ... ON ...`. The `LEFT()` function in an
+		 * `ON` condition is taken for a `LEFT JOIN`, which only makes more tables nullable.
 		 */
 		$after_left_join = false;
 		for ( ++$i; $i < $count; $i++ ) {
@@ -429,11 +430,6 @@ final class WpdbSelectParser {
 
 			if ( 0 === $depth && in_array( $upper, self::CLAUSE_KEYWORDS, true ) ) {
 				break;
-			}
-
-			// `LEFT` is also a function, as in an `ON` condition.
-			if ( 'LEFT' === $upper && ! in_array( strtoupper( $tokens[ $i + 1 ]['text'] ?? '' ), array( 'JOIN', 'OUTER' ), true ) ) {
-				continue;
 			}
 
 			if ( 0 === $depth && ( ',' === $text || in_array( $upper, self::JOIN_KEYWORDS, true ) ) ) {

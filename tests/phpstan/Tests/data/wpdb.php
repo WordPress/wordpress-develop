@@ -201,8 +201,8 @@ function wp_tests_wpdb_joins( wpdb $wpdb, bool $flag ): void {
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT * FROM $wpdb->postmeta p NATURAL JOIN $wpdb->termmeta t", ARRAY_A ) );
 	assertType( 'array{ID: decimal-int-string}|null', $wpdb->get_row( "SELECT ID FROM $wpdb->posts WHERE ID IN ( SELECT post_id FROM $wpdb->postmeta RIGHT JOIN $wpdb->termmeta USING (meta_key) )", ARRAY_A ) );
 
-	// `LEFT()` is a function.
-	assertType( 'array{ID: decimal-int-string, meta_id: decimal-int-string}|null', $wpdb->get_row( "SELECT p.ID, pm.meta_id FROM $wpdb->posts p JOIN $wpdb->postmeta pm ON LEFT(p.post_name, 3) = pm.meta_key", ARRAY_A ) );
+	// The `LEFT()` function only makes the tables after it nullable, as a `LEFT JOIN` does.
+	assertType( 'array{meta_id: decimal-int-string, comment_ID: decimal-int-string|null}|null', $wpdb->get_row( "SELECT pm.meta_id, c.comment_ID FROM $wpdb->posts p JOIN $wpdb->postmeta pm ON LEFT(p.post_name, 3) = pm.meta_key JOIN $wpdb->comments c ON c.comment_post_ID = p.ID", ARRAY_A ) );
 }
 
 /**
