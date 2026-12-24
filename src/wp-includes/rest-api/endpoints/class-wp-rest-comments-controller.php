@@ -206,8 +206,10 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			}
 		}
 
+		$is_post_notes_request = $is_edit_context && $is_note && ! empty( $request['post'] );
+
 		// Re-map edit context capabilities when requesting `note` for a post.
-		if ( $is_edit_context && $is_note && ! empty( $request['post'] ) ) {
+		if ( $is_post_notes_request ) {
 			foreach ( (array) $request['post'] as $post_id ) {
 				if ( ! current_user_can( 'edit_post', $post_id ) ) {
 					return new WP_Error(
@@ -225,7 +227,11 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			);
 		}
 
-		if ( ! current_user_can( 'edit_posts' ) ) {
+		/*
+		 * Notes requests were checked against each post above. Some post types,
+		 * such as templates, can be edited without `edit_posts`.
+		 */
+		if ( ! $is_post_notes_request && ! current_user_can( 'edit_posts' ) ) {
 			foreach ( $protected_params as $param ) {
 				if ( 'status' === $param ) {
 					if ( array( 'approve' ) !== $request[ $param ] ) {
