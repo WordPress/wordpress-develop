@@ -3701,26 +3701,41 @@ function content_url( $path = '' ) {
 }
 
 /**
- * Retrieves the uploads directory URL.
+ * Retrieves the URL to the uploads directory.
  *
- * Returns either the base uploads URL (e.g. https://example.com/wp-content/uploads)
- * or, when requested, the URL to the current time-based subdirectory
- * (e.g. https://example.com/wp-content/uploads/2025/09) if year/month folders are enabled.
+ * By default, the URL includes the current year and month when uploads
+ * are organized into year- and month-based folders.
  *
- * @since 6.9.0
+ * @since 7.3.0
  *
- * @param bool $with_subdir Optional. Whether to include the time-based subdirectory
- *                          when it is configured. Default true.
- * @return string Uploads URL. Empty string on failure.
+ * @param string $path        Optional. Path relative to the uploads URL. Default empty.
+ * @param bool   $with_subdir Optional. Whether to include the current year and month
+ *                            when enabled. Default true.
+ * @return string Uploads URL with the optional path appended. Empty string on error.
  */
-function upload_url( $with_subdir = true ) {
-	$uploads = wp_upload_dir();
+function upload_url( $path = '', $with_subdir = true ) {
+	$uploads = wp_get_upload_dir();
 
 	if ( ! empty( $uploads['error'] ) ) {
 		return '';
 	}
 
-	return $with_subdir ? $uploads['url'] : $uploads['baseurl'];
+	$url = $with_subdir ? $uploads['url'] : $uploads['baseurl'];
+
+	if ( is_string( $path ) && '' !== $path ) {
+		$url = trailingslashit( $url ) . ltrim( $path, '/' );
+	}
+
+	/**
+	 * Filters the URL to the uploads directory.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $url         The complete uploads URL, including the optional path.
+	 * @param string $path        Path relative to the uploads URL.
+	 * @param bool   $with_subdir Whether to include the current year and month when enabled.
+	 */
+	return apply_filters( 'upload_url', $url, $path, $with_subdir );
 }
 
 /**

@@ -58,31 +58,80 @@ class Tests_Upload extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests the upload_url() function with default settings.
-	 *
 	 * @ticket 33963
+	 * @covers ::upload_url
 	 */
 	public function test_upload_url() {
-		$expected = wp_upload_dir();
-		$this->assertFalse( $expected['error'] );
+		$uploads = _wp_upload_dir();
 
-		$this->assertSame( $expected['url'], upload_url() );
-		$this->assertSame( $expected['url'], upload_url( true ) );
-		$this->assertSame( $expected['baseurl'], upload_url( false ) );
+		$this->assertSame( $uploads['url'], upload_url() );
+		$this->assertSame( $uploads['baseurl'], upload_url( '', false ) );
 	}
 
 	/**
-	 * Tests the upload_url() function when year/month folders are disabled.
-	 *
 	 * @ticket 33963
+	 * @covers ::upload_url
+	 */
+	public function test_upload_url_with_path() {
+		$uploads = _wp_upload_dir();
+
+		$this->assertSame( $uploads['url'] . '/image.jpg', upload_url( 'image.jpg' ) );
+		$this->assertSame( $uploads['baseurl'] . '/images/logo.png', upload_url( '/images/logo.png', false ) );
+	}
+
+	/**
+	 * @ticket 33963
+	 * @covers ::upload_url
 	 */
 	public function test_upload_url_without_yearmonth_folders() {
 		update_option( 'uploads_use_yearmonth_folders', 0 );
 
-		$expected = wp_upload_dir();
+		// Refresh the cached directory used by upload_url() after changing the option.
+		wp_upload_dir( null, false, true );
 
-		$this->assertFalse( $expected['error'] );
-		$this->assertSame( $expected['url'], upload_url() );
-		$this->assertSame( $expected['baseurl'], upload_url( false ) );
+		try {
+			$uploads = _wp_upload_dir();
+			$this->assertSame( $uploads['baseurl'], upload_url() );
+		} finally {
+			update_option( 'uploads_use_yearmonth_folders', 1 );
+			wp_upload_dir( null, false, true );
+		}
+	}
+
+	/**
+	 * @ticket 33963
+	 * @covers ::upload_url
+	 */
+	public function test_upload_url_should_filter_the_final_url() {
+		add_filter(
+			'upload_url',
+			function ( $url, $path, $with_subdir ) {
+				$this->assertSame( _upload_get_url( 'image.jpg' ), $url );
+				$this->assertSame( 'image.jpg', $path );
+				$this->assertFalse( $with_subdir );
+
+				return 'https://cdn.example.org/' . $path;
+			},
+			10,
+			3
+		);
+
+		$this->assertSame( 'https://cdn.example.org/image.jpg', upload_url( 'image.jpg', false ) );
+	}
+
+	/**
+	 * @ticket 33963
+	 * @covers ::upload_url
+	 */
+	public function test_upload_url_should_return_an_empty_string_on_error() {
+		add_filter(
+			'upload_dir',
+			static function ( $uploads ) {
+				$uploads['error'] = 'Upload directory unavailable.';
+				return $uploads;
+			}
+		);
+
+		$this->assertSame( '', upload_url( 'image.jpg' ) );
 	}
 }
