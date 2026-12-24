@@ -317,29 +317,9 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::wp_send_note_notification
 	 */
-	public function test_email_subject_shows_the_site_title_without_entities() {
+	public function test_email_shows_the_site_title_and_author_name_without_entities() {
 		update_option( 'blogname', "Tom's News -- Daily" );
 
-		$note = $this->insert_note(
-			$this->get_mention_markup( self::$mentioned->ID ),
-			self::$commenter->ID
-		);
-
-		wp_notify_note_mentions( $note );
-
-		$this->assertCount( 1, $this->sent, 'Exactly one email should be sent.' );
-		$this->assertStringStartsWith( "[Tom's News — Daily] ", $this->sent[0]['subject'], 'The subject should show the site title without entities.' );
-	}
-
-	/**
-	 * The author name is escaped on the way into the database, so it is decoded
-	 * for the plain text email.
-	 *
-	 * @ticket 67223
-	 *
-	 * @covers ::wp_send_note_notification
-	 */
-	public function test_email_shows_the_author_name_without_entities() {
 		$note = $this->insert_note(
 			$this->get_mention_markup( self::$mentioned->ID ),
 			self::$commenter->ID
@@ -351,6 +331,7 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 		wp_notify_note_mentions( $note );
 
 		$this->assertCount( 1, $this->sent, 'Exactly one email should be sent.' );
+		$this->assertStringStartsWith( "[Tom's News — Daily] ", $this->sent[0]['subject'], 'The subject should show the site title without entities.' );
 		$this->assertStringStartsWith( 'Tom & Jerry mentioned you in a note on ', $this->sent[0]['message'], 'The message should show the author name without entities.' );
 	}
 
