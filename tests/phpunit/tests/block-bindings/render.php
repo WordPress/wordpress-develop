@@ -444,6 +444,76 @@ HTML;
 	}
 
 	/**
+	 * Tests if the Media & Text block's media attributes are updated with the
+	 * values returned by a block bindings source.
+	 *
+	 * @ticket 67095
+	 *
+	 * @covers ::register_block_bindings_source
+	 * @covers ::get_block_bindings_supported_attributes
+	 */
+	public function test_update_media_text_block_with_value_from_source() {
+		$get_value_callback = function ( $source_args, $block_instance, $attribute_name ) {
+			if ( 'mediaId' === $attribute_name ) {
+				return 22;
+			}
+			if ( 'mediaUrl' === $attribute_name ) {
+				return 'https://example.com/updated-image.jpg';
+			}
+			if ( 'mediaAlt' === $attribute_name ) {
+				return 'Updated alt text';
+			}
+			if ( 'mediaType' === $attribute_name ) {
+				return 'video';
+			}
+		};
+
+		register_block_bindings_source(
+			self::SOURCE_NAME,
+			array(
+				'label'              => self::SOURCE_LABEL,
+				'get_value_callback' => $get_value_callback,
+			)
+		);
+
+		$this->assertSame(
+			array( 'mediaId', 'mediaUrl', 'mediaAlt', 'mediaType' ),
+			get_block_bindings_supported_attributes( 'core/media-text' ),
+			'The Media & Text block should support binding its media attributes.'
+		);
+
+		$block_content = <<<HTML
+<!-- wp:media-text {"metadata":{"bindings":{"mediaId":{"source":"test/source"},"mediaUrl":{"source":"test/source"},"mediaAlt":{"source":"test/source"},"mediaType":{"source":"test/source"}}},"mediaId":11,"mediaType":"image"} -->
+<div class="wp-block-media-text is-stacked-on-mobile"><figure class="wp-block-media-text__media"><img src="https://example.com/original.jpg" alt="Original alt text" class="wp-image-11 size-full"/></figure><div class="wp-block-media-text__content"></div></div>
+<!-- /wp:media-text -->
+HTML;
+		$parsed_blocks = parse_blocks( $block_content );
+		$block         = new WP_Block( $parsed_blocks[0] );
+		$block->render();
+
+		$this->assertSame(
+			22,
+			$block->attributes['mediaId'],
+			"The 'mediaId' attribute should be updated with the value returned by the source."
+		);
+		$this->assertSame(
+			'https://example.com/updated-image.jpg',
+			$block->attributes['mediaUrl'],
+			"The 'mediaUrl' attribute should be updated with the value returned by the source."
+		);
+		$this->assertSame(
+			'Updated alt text',
+			$block->attributes['mediaAlt'],
+			"The 'mediaAlt' attribute should be updated with the value returned by the source."
+		);
+		$this->assertSame(
+			'video',
+			$block->attributes['mediaType'],
+			"The 'mediaType' attribute should be updated with the value returned by the source."
+		);
+	}
+
+	/**
 	 * Tests if the `__default` attribute is replaced with real attributes for
 	 * pattern overrides.
 	 *
