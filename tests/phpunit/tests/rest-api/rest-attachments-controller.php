@@ -1521,6 +1521,52 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$this->assertSame( $attachment_id, $data['id'] );
 	}
 
+	/**
+	 * Tests that two attachments that are each other's parent can be read.
+	 *
+	 * The parent chain loops, so the request recurses until PHP runs out of memory.
+	 * The test runs in a separate process so that this fatal error doesn't stop the other tests.
+	 *
+	 * @ticket 67161
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_get_item_inherit_status_with_parent_loop() {
+		global $wpdb;
+
+		$first_id  = self::factory()->attachment->create_object(
+			self::$test_file,
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$second_id = self::factory()->attachment->create_object(
+			self::$test_file,
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+
+		// wp_insert_post() doesn't check attachments for parent loops, and imports and direct writes can create them.
+		$wpdb->update( $wpdb->posts, array( 'post_parent' => $second_id ), array( 'ID' => $first_id ) );
+		$wpdb->update( $wpdb->posts, array( 'post_parent' => $first_id ), array( 'ID' => $second_id ) );
+		clean_post_cache( $first_id );
+		clean_post_cache( $second_id );
+
+		// Fail quickly if the request recurses.
+		ini_set( 'memory_limit', '256M' );
+
+		$request  = new WP_REST_Request( 'GET', sprintf( '/wp/v2/media/%d', $first_id ) );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $first_id, $data['id'] );
+	}
+
 	public function test_get_item_auto_status_with_invalid_parent_not_authenticated_returns_error() {
 		$attachment_id = self::factory()->attachment->create_object(
 			self::$test_file,
