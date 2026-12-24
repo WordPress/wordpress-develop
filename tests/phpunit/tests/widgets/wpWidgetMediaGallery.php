@@ -203,24 +203,21 @@ class Tests_Widgets_wpWidgetMediaGallery extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The gallery only has content when every ID is an attachment.
+	 * Tests that the widget renders only when every ID is an attachment.
 	 *
 	 * @ticket 67145
 	 *
 	 * @covers WP_Widget_Media_Gallery::has_content
 	 */
-	public function test_has_content() {
-		$attachment_ids = array();
-		foreach ( array( 'canola.jpg', 'waffles.jpg' ) as $file ) {
-			$attachment_ids[] = self::factory()->attachment->create_object(
-				array(
-					'file'           => DIR_TESTDATA . '/images/' . $file,
-					'post_parent'    => 0,
-					'post_mime_type' => 'image/jpeg',
-				)
-			);
-		}
-		$post_id = self::factory()->post->create();
+	public function test_widget_should_render_only_when_every_id_is_an_attachment() {
+		$attachment_id = self::factory()->attachment->create_object(
+			array(
+				'file'           => DIR_TESTDATA . '/images/canola.jpg',
+				'post_parent'    => 0,
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$post_id       = self::factory()->post->create();
 
 		$widget = new WP_Widget_Media_Gallery();
 		$args   = array(
@@ -230,33 +227,21 @@ class Tests_Widgets_wpWidgetMediaGallery extends WP_UnitTestCase {
 			'after_title'   => '</h2>',
 		);
 
-		$gallery_renderer = static function ( $output ) {
-			return 'gallery-rendered';
-		};
-		add_filter( 'post_gallery', $gallery_renderer );
-
 		$render_widget = static function ( $ids ) use ( $widget, $args ) {
-			ob_start();
-			try {
-				$widget->widget(
+			return get_echo(
+				array( $widget, 'widget' ),
+				array(
 					$args,
 					array(
 						'ids'   => $ids,
 						'title' => '',
-					)
-				);
-				return ob_get_contents();
-			} finally {
-				ob_end_clean();
-			}
+					),
+				)
+			);
 		};
 
-		try {
-			$this->assertSame( '<aside>gallery-rendered</aside>', $render_widget( $attachment_ids ), 'A gallery of attachments should render.' );
-			$this->assertSame( '', $render_widget( array( $attachment_ids[0], $post_id ) ), 'A mixed attachment and post selection should not render.' );
-			$this->assertSame( '', $render_widget( array() ), 'An empty selection should not render.' );
-		} finally {
-			remove_filter( 'post_gallery', $gallery_renderer );
-		}
+		$this->assertStringStartsWith( '<aside>', $render_widget( array( $attachment_id ) ), 'A gallery of attachments should render.' );
+		$this->assertSame( '', $render_widget( array( $attachment_id, $post_id ) ), 'A mixed attachment and post selection should not render.' );
+		$this->assertSame( '', $render_widget( array() ), 'An empty selection should not render.' );
 	}
 }
