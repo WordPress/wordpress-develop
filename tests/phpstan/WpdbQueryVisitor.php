@@ -13,6 +13,7 @@ namespace WordPress\PHPStan;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignRef;
@@ -59,6 +60,9 @@ use PhpParser\NodeVisitorAbstract;
  * - `sprintf( $format, ... )` is replaced by its format, with the placeholder
  *   `{?}` for each of its conversions, like `%s`, since the text inserted is
  *   neither quoted nor known, and `%` for each `%%`.
+ * - `apply_filters( $hook_name, $query, ... )` is replaced by its query, where
+ *   that is a whole `SELECT` query rather than a part of one, and likewise for
+ *   the first of the arguments given to `apply_filters_ref_array()`.
  * - In the `wpdb` class itself, `$this` is taken as `$wpdb`, so that its own
  *   queries, like those of `wpdb::update()`, are read too.
  * - A variable is replaced by the value assigned to it by the nearest preceding
@@ -311,6 +315,25 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 				static fn ( array $matches ): string => '%%' === $matches[0] ? '%' : $unknown,
 				$this->evaluate( $expr->args[0]->value, $position, $depth )
 			);
+		}
+
+		if (
+			$expr instanceof FuncCall
+			&& $expr->name instanceof Name
+			&& in_array( $expr->name->toLowerString(), array( 'apply_filters', 'apply_filters_ref_array' ), true )
+			&& isset( $expr->args[1] )
+			&& $expr->args[1] instanceof Arg
+		) {
+			/*
+			 * A filter of a whole query is taken not to change its columns, like the `query` filter which every query is
+			 * passed through. This is not so for a part of a query, like its fields or joins, which are filtered to do so.
+			 */
+			$filtered = $expr->args[1]->value;
+			if ( 'apply_filters_ref_array' === $expr->name->toLowerString() ) {
+				$filtered = $filtered instanceof Array_ && isset( $filtered->items[0] ) ? $filtered->items[0]->value : null;
+			}
+			$query = null !== $filtered ? $this->evaluate( $filtered, $position, $depth ) : '';
+			return 1 === preg_match( '/^\s*SELECT\s/i', $query ) ? $query : $this->get_unknown( $expr );
 		}
 
 		if ( $expr instanceof Variable && is_string( $expr->name ) && $depth < self::MAX_DEPTH ) {

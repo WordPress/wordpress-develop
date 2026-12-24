@@ -423,6 +423,29 @@ function wp_tests_wpdb_result_clauses( wpdb $wpdb, bool $flag, int $author ): vo
 }
 
 /**
+ * A filter of a whole query is taken not to change its columns, unlike a filter of a part of it.
+ */
+function wp_tests_wpdb_filters( wpdb $wpdb, int $id ): void {
+	$query = $wpdb->prepare( "SELECT ID, post_title FROM $wpdb->posts WHERE post_author = %d", $id );
+	$query = apply_filters( 'wp_tests_query', $query, $id );
+	assertType( '(list<object{ID: decimal-int-string, post_title: string}&stdClass>)|null', $wpdb->get_results( $query ) );
+	assertType( 'list<decimal-int-string>', $wpdb->get_col( apply_filters_ref_array( 'wp_tests_query', array( "SELECT ID FROM $wpdb->posts", &$id ) ) ) );
+
+	$fields = apply_filters( 'wp_tests_fields', 'ID, post_title' );
+	assertType( 'list<stdClass>|null', $wpdb->get_results( "SELECT $fields FROM $wpdb->posts" ) );
+
+	// A join adds the columns of its table to a `*`, though not to a list of columns.
+	$join = apply_filters( 'wp_tests_join', '' );
+	assertType( 'list<stdClass>|null', $wpdb->get_results( "SELECT * FROM $wpdb->posts $join" ) );
+	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts $join" ) );
+
+	// The arguments are not known, or the query already is not.
+	$args = array( "SELECT ID FROM $wpdb->posts" );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( apply_filters_ref_array( 'wp_tests_query', $args ) ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( apply_filters( 'wp_tests_query', "SELECT ID FROM $wpdb->posts UNION SELECT post_title FROM $wpdb->posts" ) ) );
+}
+
+/**
  * The columns of a derived table are not known, and the tables in a subquery are not those of the outer query.
  */
 function wp_tests_wpdb_subqueries( wpdb $wpdb ): void {

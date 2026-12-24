@@ -222,7 +222,7 @@ is typed `(object{ID: decimal-int-string, post_title: string}&stdClass)|null` ra
 - **Columns** of core tables are typed from the `CREATE TABLE` statements in `wp_get_db_schema()`. `wpdb` returns every value as a string or null, so an integer column is a `decimal-int-string`. A column without `NOT NULL` is nullable, as is any of a table after a `LEFT JOIN`. Common functions, like `COUNT()`, `SUM()`, `MAX()`, and `YEAR()`, have types of their own, and anything else is `string|null`.
 - **Aliases** are only read after `AS`, so write `COUNT(*) AS total` rather than `COUNT(*) total`.
 - **`SHOW` and `DESCRIBE`** statements have fixed columns, which are typed for the common ones.
-- **Variables** are followed back through the statements before the call that assign or append to them, and through `$wpdb->prepare()` and `sprintf()`. A `WHERE` clause that is not known does no harm.
+- **Variables** are followed back through the statements before the call that assign or append to them, and through `$wpdb->prepare()`, `sprintf()`, and `apply_filters()` of a whole `SELECT` query. A `WHERE` clause that is not known does no harm.
 
 The aim is to cover most queries, not all of SQL. Where a query is not understood, its result has the declared type, as before. That includes a `*` over a table that is not a core table, a variable in the select list, a `UNION`, a `WITH ROLLUP`, an executable comment, and a `RIGHT`, `NATURAL`, or `USING` join. If a query in core is not typed, consider writing it more simply before adding to the parser.
 
@@ -231,7 +231,7 @@ A type can be too narrow in a few cases:
 - Unknown text after the `FROM` clause, like a `$where` parameter, is taken not to hold a `UNION`, unless the function's own strings show one.
 - A query variable changed through a reference, or by a function it is passed to by reference, may be taken to be unchanged.
 - The columns of `information_schema` have uppercase names as of MySQL 8, so write `SELECT TABLE_NAME`, or use an alias.
-- A `db.php` drop-in, or a callback on the `query` filter, could change what a query returns.
+- A `db.php` drop-in, or a callback on a filter of the whole query, like `query`, could change what a query returns.
 
 Two parameters in `base.neon` adapt this to plugins and themes. A plugin may add columns to a core table, so with `wpdbTablesMatchSchema` set to `false`, a `*` over one is left as declared. Other tables, and columns added to core tables, can be declared with `wpdbTables`, keyed by the table's name without the prefix. List every column of a table that is not a core table, in order, since a `*` over it is expanded to them:
 

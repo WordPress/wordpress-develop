@@ -58,8 +58,9 @@ use PHPStan\Type\TypeTraverser;
  *
  * This assumes `wpdb` itself, with mysqli, which returns every value as a
  * string or null. A drop-in replacing it could return other types. It also
- * assumes that the query is run as written, which a callback on the `query`
- * filter, which `wpdb::query()` applies to every query, could change.
+ * assumes that a filter of the query does not change its columns, whether the
+ * `query` filter, which `wpdb::query()` applies to every query, or one applied
+ * to the query before the call.
  *
  * A `*` over a core table is expanded to the columns of the core schema only
  * with the `wpdbTablesMatchSchema` parameter, since a plugin may have added
