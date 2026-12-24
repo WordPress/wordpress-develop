@@ -84,10 +84,10 @@ function wp_tests_wpdb_schema( wpdb $wpdb, string $unknown ): void {
 	// Every column of the table, with those without `NOT NULL` nullable.
 	assertType( '(object{signup_id: decimal-int-string, domain: string, path: string, title: string, user_login: string, user_email: string, registered: non-falsy-string, activated: non-falsy-string, active: decimal-int-string, activation_key: string, meta: string|null}&stdClass)|null', $wpdb->get_row( "SELECT * FROM $wpdb->signups" ) );
 
-	// The columns which `users` only has on multisite are optional.
+	// The columns which `users` only has on multisite are optional, so the position of each value is not known.
 	assertType( '(object{ID: decimal-int-string, user_login: string, user_pass: string, user_nicename: string, user_email: string, user_url: string, user_registered: non-falsy-string, user_activation_key: string, user_status: decimal-int-string, display_name: string, spam?: decimal-int-string, deleted?: decimal-int-string}&stdClass)|null', $wpdb->get_row( "SELECT * FROM $wpdb->users" ) );
-	assertType( 'array{decimal-int-string, string, string, string, string, string, non-falsy-string, string, decimal-int-string, string, decimal-int-string, decimal-int-string}|array{decimal-int-string, string, string, string, string, string, non-falsy-string, string, decimal-int-string, string}|null', $wpdb->get_row( "SELECT * FROM $wpdb->users", ARRAY_N ) );
-	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT * FROM $wpdb->users", 10 ) );
+	assertType( 'list<mixed>|null', $wpdb->get_row( "SELECT * FROM $wpdb->users", ARRAY_N ) );
+	assertType( 'non-empty-string|null', $wpdb->get_var( "SELECT * FROM $wpdb->users", 10 ) );
 
 	// The columns of a table which is not a core table are unknown.
 	assertType( '(object{foo: string|null, c: decimal-int-string}&stdClass)|null', $wpdb->get_row( "SELECT foo, COUNT(*) AS c FROM {$wpdb->prefix}custom" ) );
@@ -173,10 +173,10 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT _utf8mb4'a' 'b' FROM $wpdb->posts", ARRAY_A ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT N'a' 'b' FROM $wpdb->posts", ARRAY_A ) );
 
-	// A column name repeated, which holds the last value of that name in the first position of it.
+	// A column name repeated, which holds the last value of that name, so the position of each value is not that of its column.
 	assertType( '(object{ID: decimal-int-string}&stdClass)|null', $wpdb->get_row( "SELECT post_title AS ID, ID FROM $wpdb->posts" ) );
-	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT post_title AS ID, ID FROM $wpdb->posts" ) );
-	assertType( 'array{decimal-int-string, string, string, decimal-int-string, decimal-int-string, string, string, decimal-int-string, decimal-int-string}|null', $wpdb->get_row( "SELECT t.*, tt.* FROM $wpdb->terms t INNER JOIN $wpdb->term_taxonomy tt ON t.term_id = tt.term_id", ARRAY_N ) );
+	assertType( 'non-empty-string|null', $wpdb->get_var( "SELECT ID, post_title AS ID FROM $wpdb->posts" ) );
+	assertType( 'list<mixed>|null', $wpdb->get_row( "SELECT t.*, tt.* FROM $wpdb->terms t INNER JOIN $wpdb->term_taxonomy tt ON t.term_id = tt.term_id", ARRAY_N ) );
 	assertType( 'array<object{ID: string}&stdClass>', $wpdb->get_results( "SELECT ID, post_title AS ID FROM $wpdb->posts", OBJECT_K ) );
 }
 
@@ -513,20 +513,15 @@ function wp_tests_wpdb_show( wpdb $wpdb, string $table, string $name ): void {
 	assertType( $indexes, $wpdb->get_results( "SHOW INDEX FROM {$table};" ) );
 	assertType( $indexes, $wpdb->get_results( "SHOW INDEXES FROM $wpdb->signups" ) );
 	assertType( $indexes, $wpdb->get_results( "SHOW KEYS IN $wpdb->termmeta WHERE Column_name = 'meta_key'" ) );
-	// The rows of MySQL 8.0, of MySQL 8.0.13 and later, and of MariaDB 10.6 and later have 14, 15, and 14 values.
-	assertType( 'list{0: non-empty-string, 1: \'0\'|\'1\', 2: non-empty-string, 3: decimal-int-string, 4: non-empty-string|null, 5: \'A\'|\'D\'|null, 6: decimal-int-string|null, 7: decimal-int-string|null, 8: string|null, 9: \'\'|\'YES\', 10: non-empty-string, 11: string, 12: string, 13?: \'NO\'|\'YES\', 14?: non-empty-string|null}|null', $wpdb->get_row( "SHOW INDEX FROM $wpdb->posts", ARRAY_N ) );
-	assertType( '\'NO\'|\'YES\'|null', $wpdb->get_var( "SHOW INDEX FROM $wpdb->posts", 13 ) );
-	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SHOW INDEX FROM $wpdb->posts", 14 ) );
+	// The number of values depends on the server.
+	assertType( 'list<mixed>|null', $wpdb->get_row( "SHOW INDEX FROM $wpdb->posts", ARRAY_N ) );
 
 	assertType( 'list<non-empty-string>', $wpdb->get_col( 'SHOW TABLES' ) );
 	assertType( 'non-empty-string|null', $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $name ) ) );
 	assertType( 'non-empty-string|null', $wpdb->get_var( "SHOW TABLES LIKE '{$wpdb->termmeta}'" ) );
-	// The name of the first column is not known, but it is not `Table_type`, so the positions are.
-	assertType( 'array{non-empty-string, non-empty-string}|null', $wpdb->get_row( 'SHOW FULL TABLES', ARRAY_N ) );
-	assertType( 'null', $wpdb->get_var( 'SHOW FULL TABLES', 2 ) );
-	assertType( 'list<null>', $wpdb->get_col( 'SHOW FULL TABLES', 2 ) );
-	// The name of the column holds the name of the database.
+	// The name of the first column holds the name of the database, which is not known.
 	assertType( 'stdClass|null', $wpdb->get_row( 'SHOW TABLES' ) );
+	assertType( 'list<mixed>|null', $wpdb->get_row( 'SHOW FULL TABLES', ARRAY_N ) );
 
 	$status = $wpdb->get_row( "SHOW TABLE STATUS LIKE '$table'", ARRAY_A );
 	assertType( 'array{Name: non-empty-string, Engine: non-empty-string|null, Version: decimal-int-string|null, Row_format: non-empty-string|null, Rows: decimal-int-string|null, Avg_row_length: decimal-int-string|null, Data_length: decimal-int-string|null, Max_data_length: decimal-int-string|null, Index_length: decimal-int-string|null, Data_free: decimal-int-string|null, Auto_increment: decimal-int-string|null, Create_time: non-falsy-string|null, Update_time: non-falsy-string|null, Check_time: non-falsy-string|null, Collation: non-empty-string|null, Checksum: decimal-int-string|null, Create_options: string|null, Comment: string|null, Max_index_length?: decimal-int-string|null, Temporary?: \'N\'|\'Y\'|null}|null', $status );

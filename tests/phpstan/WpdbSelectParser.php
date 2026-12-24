@@ -56,7 +56,7 @@ namespace WordPress\PHPStan;
  * A union, and a query with `WITH ROLLUP` or a `RIGHT`, `NATURAL`, or `USING`
  * join, is not read at all.
  *
- * @phpstan-type Column array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string>, distinct?: true }
+ * @phpstan-type Column array{ name: string|null, type: non-empty-string, optional: bool }
  * @phpstan-type Columns array{ columns: list<Column>, complete: bool }
  * @phpstan-type Token array{ text: string, offset: int }
  * @phpstan-type Table array{ name: string|null, nullable: bool }
@@ -93,8 +93,7 @@ final class WpdbSelectParser {
 	 * Columns of each `SHOW` statement, and of `DESCRIBE`, which is `SHOW COLUMNS`, as of MySQL 5.5 and MariaDB 5.5.
 	 *
 	 * Each is a name, or null for the name of `SHOW TABLES`, which holds the database name, and a PHPDoc type. A
-	 * column which newer servers added is optional, and lists the variants of the row it is present in, as one server
-	 * may add columns another does not have.
+	 * column which only newer servers have, or only MySQL or MariaDB, is followed by true, and is optional.
 	 *
 	 * @link https://dev.mysql.com/doc/refman/8.4/en/show-columns.html
 	 * @link https://dev.mysql.com/doc/refman/8.4/en/show-index.html
@@ -139,9 +138,10 @@ final class WpdbSelectParser {
 			array( 'Index_type', 'non-empty-string' ),
 			array( 'Comment', 'string' ),
 			array( 'Index_comment', 'string' ),
-			array( 'Visible', "'YES'|'NO'", array( 'MySQL 8.0', 'MySQL 8.0.13' ) ),
-			array( 'Expression', 'non-empty-string|null', array( 'MySQL 8.0.13' ) ),
-			array( 'Ignored', "'YES'|'NO'", array( 'MariaDB 10.6' ) ),
+			// As of MySQL 8.0, MySQL 8.0.13, and MariaDB 10.6.
+			array( 'Visible', "'YES'|'NO'", true ),
+			array( 'Expression', 'non-empty-string|null', true ),
+			array( 'Ignored', "'YES'|'NO'", true ),
 		),
 		'TABLES'       => array(
 			array( null, 'non-empty-string' ),
@@ -170,8 +170,9 @@ final class WpdbSelectParser {
 			array( 'Checksum', 'decimal-int-string|null' ),
 			array( 'Create_options', 'string|null' ),
 			array( 'Comment', 'string|null' ),
-			array( 'Max_index_length', 'decimal-int-string|null', array( 'MariaDB 10.3' ) ),
-			array( 'Temporary', "'N'|'Y'|null", array( 'MariaDB 10.3' ) ),
+			// As of MariaDB 10.3.
+			array( 'Max_index_length', 'decimal-int-string|null', true ),
+			array( 'Temporary', "'N'|'Y'|null", true ),
 		),
 		'VARIABLES'    => array(
 			array( 'Variable_name', 'non-empty-string' ),
@@ -196,7 +197,7 @@ final class WpdbSelectParser {
 	/**
 	 * Parsed queries, keyed by query.
 	 *
-	 * @var array<string, array{ columns: list<array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string>, distinct?: true }>, complete: bool }|null>
+	 * @var array<string, array{ columns: list<array{ name: string|null, type: non-empty-string, optional: bool }>, complete: bool }|null>
 	 * @phpstan-var array<string, Columns|null>
 	 */
 	private array $cache = array();
@@ -218,7 +219,7 @@ final class WpdbSelectParser {
 	 * Gets the columns a query returns.
 	 *
 	 * @param string $query Query, as reconstructed by `WpdbQueryVisitor`.
-	 * @return array{ columns: list<array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string>, distinct?: true }>, complete: bool }|null {
+	 * @return array{ columns: list<array{ name: string|null, type: non-empty-string, optional: bool }>, complete: bool }|null {
 	 *     Columns, or null if the query is not a `SELECT`, `SHOW`, or `DESCRIBE` query this can read.
 	 *
 	 *     @type list<array> $columns  {
@@ -227,11 +228,6 @@ final class WpdbSelectParser {
 	 *         @type string|null      $name     Column name, or null if unknown.
 	 *         @type non-empty-string $type     PHPDoc type of the column's values.
 	 *         @type bool             $optional Whether the column is only present on some sites or servers.
-	 *         @type string[]         $variants Optional. Names of the variants of the row an optional column is
-	 *                                          present in, where columns of different variants are not present
-	 *                                          together. Optional columns without them are present together.
-	 *         @type bool             $distinct Optional. Whether a column whose name is unknown is known to have a
-	 *                                          name of its own, which no other column has.
 	 *     }
 	 *     @type bool        $complete Whether the columns are all known. If not, more follow.
 	 * }
@@ -376,9 +372,7 @@ final class WpdbSelectParser {
 				'name'     => $column[0],
 				'type'     => $column[1],
 				'optional' => isset( $column[2] ),
-			) + ( isset( $column[2] ) ? array( 'variants' => $column[2] ) : array() )
-				// The name which is not known, like the `Tables_in_<database>` of `SHOW TABLES`, is none of the others.
-				+ ( null === $column[0] ? array( 'distinct' => true ) : array() );
+			);
 		}
 
 		return array(
@@ -516,7 +510,7 @@ final class WpdbSelectParser {
 	 * @param list<array{ text: string, offset: int }>                  $item   Tokens of the expression, with its alias.
 	 * @param array<string, array{ name: string|null, nullable: bool }> $tables Tables in the `FROM` clause.
 	 * @param string                                                    $query  Query.
-	 * @return list<array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string>, distinct?: true }>|null Columns, or null if unknown.
+	 * @return list<array{ name: string|null, type: non-empty-string, optional: bool }>|null Columns, or null if unknown.
 	 * @phpstan-param list<Token> $item
 	 * @phpstan-param array<string, Table> $tables
 	 * @phpstan-return list<Column>|null

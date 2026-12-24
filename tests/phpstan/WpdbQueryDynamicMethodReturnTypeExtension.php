@@ -72,6 +72,8 @@ use PHPStan\Type\TypeTraverser;
  * is named by its `wpdb` property or by its name after the prefix. A `*`
  * over a declared table is expanded to the columns declared, so each must be
  * declared, in order.
+ *
+ * @phpstan-type Column array{ name: string|null, type: Type, optional: bool }
  */
 class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTypeExtension {
 
@@ -190,8 +192,6 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 				'name'     => $column['name'],
 				'type'     => $this->resolve_type( $column['type'] ),
 				'optional' => $column['optional'],
-				'variants' => $column['variants'] ?? array(),
-				'distinct' => $column['distinct'] ?? false,
 			);
 		}
 
@@ -263,17 +263,17 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	 *
 	 * Both return null for an empty string as well as for SQL NULL, since `get_col()` uses `get_var()`.
 	 *
-	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string>, distinct: bool }> $columns  Columns.
-	 * @param bool                                                         $complete Whether the columns are all known.
-	 * @param \PhpParser\Node\Expr|null                                    $x        The column index argument, if any.
-	 * @param Scope                                                        $scope    Analysis scope.
+	 * @param array[]                   $columns  Columns.
+	 * @param bool                      $complete Whether the columns are all known.
+	 * @param \PhpParser\Node\Expr|null $x        The column index argument, if any.
+	 * @param Scope                     $scope    Analysis scope.
 	 * @return Type|null Type, or null if unknown.
+	 * @phpstan-param non-empty-list<Column> $columns
 	 */
 	private function get_positional_value_type( array $columns, bool $complete, ?\PhpParser\Node\Expr $x, Scope $scope ): ?Type {
 		if ( ! self::are_positions_known( $columns, $complete ) ) {
 			return null;
 		}
-		$variants = self::get_row_variants( $columns );
 
 		$types   = array();
 		$indexes = array( 0 );
@@ -287,25 +287,23 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 			}
 			if ( array() === $indexes ) {
 				// Any column.
-				$indexes = range( 0, max( array_map( 'count', $variants ) ) - 1 );
+				$indexes = array_keys( $columns );
 				// Or an index past the last column, for which the value is null.
 				$types[] = new NullType();
 			}
 		}
 
 		foreach ( $indexes as $index ) {
-			foreach ( $variants as $variant ) {
-				if ( ! isset( $variant[ $index ] ) ) {
-					// An index past the last column, for which the value is null.
-					$types[] = new NullType();
-					continue;
-				}
-				$type     = $variant[ $index ];
-				$non_null = TypeCombinator::removeNull( $type );
-				$types[]  = TypeCombinator::intersect( $non_null, new StringType(), new AccessoryNonEmptyStringType() );
-				if ( ! $type->isNull()->no() || ! $non_null->isSuperTypeOf( new ConstantStringType( '' ) )->no() ) {
-					$types[] = new NullType();
-				}
+			if ( ! isset( $columns[ $index ] ) ) {
+				// An index past the last column, for which the value is null.
+				$types[] = new NullType();
+				continue;
+			}
+			$type     = $columns[ $index ]['type'];
+			$non_null = TypeCombinator::removeNull( $type );
+			$types[]  = TypeCombinator::intersect( $non_null, new StringType(), new AccessoryNonEmptyStringType() );
+			if ( ! $type->isNull()->no() || ! $non_null->isSuperTypeOf( new ConstantStringType( '' ) )->no() ) {
+				$types[] = new NullType();
 			}
 		}
 
@@ -313,107 +311,32 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	}
 
 	/**
-	 * Determines whether the position of each value in a row is known.
+	 * Determines whether the position of each value in a row is that of its column.
 	 *
-	 * A later column with the name of an earlier one replaces its value, in its position. So a column whose name is
-	 * not known, like that of a `%i` placeholder, could replace the value of any column with a known name, or have its
-	 * own replaced, and unknown text in the select list could hold such a column. Either way the position of each
-	 * value, and so the value at each position, is not known. The exception is a column whose name, though unknown, is
-	 * known to be none of the others, like the `Tables_in_<database>` of `SHOW FULL TABLES`.
+	 * A later column with the name of an earlier one replaces its value, rather than having a position of its own, as a
+	 * column whose name is not known may do. A column only present on some sites or servers shifts those after it.
 	 *
-	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string>, distinct: bool }> $columns  Columns.
-	 * @param bool                                                         $complete Whether the columns are all known.
+	 * @param array[] $columns  Columns.
+	 * @param bool    $complete Whether the columns are all known.
 	 * @return bool Whether the positions are known.
+	 * @phpstan-param list<Column> $columns
 	 */
 	private static function are_positions_known( array $columns, bool $complete ): bool {
-		if ( ! $complete ) {
+		if ( ! $complete || in_array( true, array_column( $columns, 'optional' ), true ) ) {
 			return false;
 		}
-		if ( count( $columns ) < 2 ) {
-			return true;
-		}
-		foreach ( $columns as $column ) {
-			if ( null === $column['name'] && ! $column['distinct'] ) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	/**
-	 * Gets the values of a row as a list, as `ARRAY_N` and the column index of `get_var()` and `get_col()` see them.
-	 *
-	 * A column only present on some sites, like the multisite columns of the users table, shifts the positions of
-	 * those after it. So there is a variant of the row without the optional columns, and one with them. They are
-	 * taken to be all present or all absent together, as the multisite columns are, unless they name the variants
-	 * they are present in, like the columns of `SHOW INDEX` that only MySQL or only MariaDB has. Then there is a
-	 * variant with the columns of each name.
-	 *
-	 * The values are those of the row object's properties, so there is one for each column name: a later column with
-	 * the name of an earlier one replaces its value, in its position.
-	 *
-	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string>, distinct: bool }> $columns Columns.
-	 * @return non-empty-list<list<Type>> Types of the values, in each variant of the row.
-	 */
-	private static function get_row_variants( array $columns ): array {
-		// The names of the variants with optional columns, where '' is that of the columns which do not name theirs.
-		$names = array();
-		foreach ( $columns as $column ) {
-			if ( $column['optional'] ) {
-				foreach ( array() !== $column['variants'] ? $column['variants'] : array( '' ) as $name ) {
-					$names[ $name ] = true;
-				}
-			}
-		}
-
-		$variants = array();
-		foreach ( array_keys( $names ) as $name ) {
-			$variants[] = self::get_row_values(
-				array_values(
-					array_filter(
-						$columns,
-						static fn ( array $column ): bool => ! $column['optional'] || in_array( (string) $name, array() !== $column['variants'] ? $column['variants'] : array( '' ), true )
-					)
-				)
-			);
-		}
-		$variants[] = self::get_row_values( array_values( array_filter( $columns, static fn ( array $column ): bool => ! $column['optional'] ) ) );
-		return $variants;
-	}
-
-	/**
-	 * Gets the types of the values of a row, as `array_values( get_object_vars( $row ) )` gives them.
-	 *
-	 * A column whose name is unknown is taken to have a name of its own.
-	 *
-	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string>, distinct: bool }> $columns Columns present in the row.
-	 * @return list<Type> Types of the values.
-	 */
-	private static function get_row_values( array $columns ): array {
-		$values    = array();
-		$positions = array();
-		foreach ( $columns as $column ) {
-			$name = $column['name'];
-			if ( null !== $name && isset( $positions[ $name ] ) ) {
-				$values[ $positions[ $name ] ] = $column['type'];
-				continue;
-			}
-			if ( null !== $name ) {
-				$positions[ $name ] = count( $values );
-			}
-			$values[] = $column['type'];
-		}
-		// Replacing a value at its position keeps the keys sequential.
-		return array_values( $values );
+		$names = array_column( $columns, 'name' );
+		return 1 === count( $columns ) || ( ! in_array( null, $names, true ) && count( array_unique( $names ) ) === count( $names ) );
 	}
 
 	/**
 	 * Refines the rows in a declared return type of `get_row()` or `get_results()`.
 	 *
-	 * @param Type                                                         $declared Declared return type.
-	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string>, distinct: bool }> $columns  Columns.
-	 * @param bool                                                         $complete Whether the columns are all known.
+	 * @param Type    $declared Declared return type.
+	 * @param array[] $columns  Columns.
+	 * @param bool    $complete Whether the columns are all known.
 	 * @return Type
+	 * @phpstan-param list<Column> $columns
 	 */
 	private function refine_rows( Type $declared, array $columns, bool $complete ): Type {
 		$properties = $complete ? $this->get_properties( $columns ) : null;
@@ -437,19 +360,13 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 			$assoc_row  = $builder->getArray();
 		}
 
-		$positions_known = self::are_positions_known( $columns, $complete );
-
 		$list_row = null;
-		if ( $positions_known ) {
-			$list_rows = array();
-			foreach ( self::get_row_variants( $columns ) as $variant ) {
-				$builder = ConstantArrayTypeBuilder::createEmpty();
-				foreach ( $variant as $index => $type ) {
-					$builder->setOffsetValueType( new ConstantIntegerType( $index ), $type );
-				}
-				$list_rows[] = $builder->getArray();
+		if ( self::are_positions_known( $columns, $complete ) ) {
+			$builder = ConstantArrayTypeBuilder::createEmpty();
+			foreach ( $columns as $index => $column ) {
+				$builder->setOffsetValueType( new ConstantIntegerType( $index ), $column['type'] );
 			}
-			$list_row = TypeCombinator::union( ...$list_rows );
+			$list_row = $builder->getArray();
 		}
 
 		return self::replace_rows(
@@ -513,8 +430,9 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	 *
 	 * A later column replaces an earlier one with the same name, as in the row object.
 	 *
-	 * @param list<array{ name: string|null, type: Type, optional: bool, variants: list<non-empty-string>, distinct: bool }> $columns Columns.
+	 * @param array[] $columns Columns.
 	 * @return array<string, array{ type: Type, optional: bool }>|null Properties, or null if a column's name is unknown.
+	 * @phpstan-param list<Column> $columns
 	 */
 	private function get_properties( array $columns ): ?array {
 		$properties = array();
