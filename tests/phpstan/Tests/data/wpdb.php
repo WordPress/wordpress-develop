@@ -183,7 +183,7 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 /**
  * Outer joins make the columns of the tables which may have no row nullable.
  */
-function wp_tests_wpdb_joins( wpdb $wpdb ): void {
+function wp_tests_wpdb_joins( wpdb $wpdb, bool $flag ): void {
 	assertType( '(object{ID: decimal-int-string, post_id: decimal-int-string|null, meta_id: decimal-int-string|null}&stdClass)|null', $wpdb->get_row( "SELECT p.ID, pm.post_id, pm.meta_id FROM $wpdb->posts p LEFT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
 	assertType( '(object{term_id: decimal-int-string|null, meta_id: decimal-int-string|null, meta_key: string|null, meta_value: string|null}&stdClass)|null', $wpdb->get_row( "SELECT t.term_id, tm.* FROM $wpdb->terms t LEFT OUTER JOIN $wpdb->termmeta tm ON t.term_id = tm.term_id" ) );
 	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT meta_id FROM $wpdb->posts p LEFT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
@@ -191,6 +191,10 @@ function wp_tests_wpdb_joins( wpdb $wpdb ): void {
 	// Every table after a `LEFT JOIN` is taken to be nullable, since it may be nested on its outer side, as in the first.
 	assertType( 'array{ID: decimal-int-string, object_id: decimal-int-string|null, name: string|null}|null', $wpdb->get_row( "SELECT p.ID, tr.object_id, t.name FROM $wpdb->posts p LEFT JOIN $wpdb->term_relationships tr INNER JOIN $wpdb->terms t ON t.term_id = tr.term_taxonomy_id ON tr.object_id = p.ID", ARRAY_A ) );
 	assertType( 'array{ID: decimal-int-string, object_id: decimal-int-string|null, name: string|null}|null', $wpdb->get_row( "SELECT p.ID, tr.object_id, t.name FROM $wpdb->posts p LEFT JOIN $wpdb->term_relationships tr ON tr.object_id = p.ID JOIN $wpdb->terms t ON t.term_id = tr.term_taxonomy_id", ARRAY_A ) );
+
+	// So is every table after unknown text, which may be or hold a `LEFT`.
+	$type = $flag ? 'INNER' : 'LEFT';
+	assertType( 'array{ID: decimal-int-string, meta_id: decimal-int-string|null}|null', $wpdb->get_row( "SELECT p.ID, pm.meta_id FROM $wpdb->posts p $type JOIN $wpdb->postmeta pm ON p.ID = pm.post_id", ARRAY_A ) );
 
 	// The rarer joins are not read, though one in a subquery does not affect the outer query.
 	assertType( 'stdClass|null', $wpdb->get_row( "SELECT p.ID, pm.meta_id FROM $wpdb->posts p RIGHT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );

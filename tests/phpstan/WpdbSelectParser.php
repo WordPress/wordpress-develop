@@ -32,7 +32,8 @@ namespace WordPress\PHPStan;
  *
  * - A column of a known table, including each one a `*` or `alias.*` expands
  *   to, has the type `WpdbSchema` gives it, or null as well for every table
- *   after a `LEFT JOIN`, which may have no row to match.
+ *   after a `LEFT JOIN`, or after unknown text which may hold one, since it
+ *   may have no row to match.
  * - `COUNT()` is a `decimal-int-string`, `SUM()` and `AVG()` are a
  *   `numeric-string` or null, and `MIN()` and `MAX()` of a core column are the
  *   column's type or null.
@@ -490,11 +491,16 @@ final class WpdbSelectParser {
 				continue;
 			}
 
-			// Unknown text outside any parentheses may join more tables, whose columns are not known.
+			/*
+			 * Unknown text outside any parentheses may join more tables, whose columns are not known. It may also be or
+			 * hold a `LEFT`, as in `{?} JOIN`.
+			 */
 			if ( 0 === $depth && WpdbQueryVisitor::UNKNOWN === $text ) {
+				$after_left_join = true;
+
 				$tables[ WpdbQueryVisitor::UNKNOWN ] = array(
 					'name'     => null,
-					'nullable' => false,
+					'nullable' => true,
 				);
 			}
 
