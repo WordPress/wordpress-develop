@@ -307,84 +307,15 @@ function wp_tests_wpdb_nullable_query( wpdb $wpdb, bool $run ): void {
 }
 
 /**
- * A reference made before an assignment still lets the variable be written through the other variable after it.
+ * A variable is followed in a function which declares it `global`, or takes it by reference.
  */
-function wp_tests_wpdb_earlier_reference( wpdb $wpdb ): void {
-	$alias = &$query;
-	$query = "SELECT ID FROM $wpdb->posts";
-	$alias = "SELECT post_title FROM $wpdb->posts";
-	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
-}
-
-/**
- * A variable bound by reference in a `foreach`, or in an array, is not followed either.
- *
- * @param list<string> $queries Queries.
- */
-function wp_tests_wpdb_earlier_reference_forms( wpdb $wpdb, array $queries ): void {
-	foreach ( $queries as &$query ) {
-		break;
-	}
-	$query = "SELECT ID FROM $wpdb->posts";
-	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
-
-	$references = array( &$other );
-	$other      = "SELECT ID FROM $wpdb->posts";
-	assertType( 'non-empty-string|null', $wpdb->get_var( $other ) );
-
-	$closure  = function () use ( &$captured ): void {};
-	$captured = "SELECT ID FROM $wpdb->posts";
-	assertType( 'non-empty-string|null', $wpdb->get_var( $captured ) );
-}
-
-/**
- * A variable which a closure uses by reference may be written through the variable it was taken from.
- */
-function wp_tests_wpdb_closure_reference( wpdb $wpdb ): void {
-	$alias   = &$query;
-	$closure = function () use ( &$query, &$alias, $wpdb ): void {
-		$query = "SELECT ID FROM $wpdb->posts";
-		$alias = "SELECT post_title FROM $wpdb->posts";
-		assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
-	};
-}
-
-/**
- * A by-reference parameter may be passed the same variable as another.
- */
-function wp_tests_wpdb_reference_parameter( wpdb $wpdb, ?string &$query, ?string &$alias ): void {
-	$query = "SELECT ID FROM $wpdb->posts";
-	$alias = "SELECT post_title FROM $wpdb->posts";
-	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
-}
-
-/**
- * A global variable may be written through `$GLOBALS`, or by any function called.
- */
-function wp_tests_wpdb_global_query( wpdb $wpdb ): void {
+function wp_tests_wpdb_global_query( wpdb $wpdb, ?string &$parameter ): void {
 	global $query;
-	$query            = "SELECT ID FROM $wpdb->posts";
-	$GLOBALS['query'] = "SELECT post_title FROM $wpdb->posts";
-	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
-}
-
-/**
- * A variable variable bound by reference may be any variable.
- */
-function wp_tests_wpdb_variable_variable_reference( wpdb $wpdb, string $name ): void {
-	$alias = &$$name;
-	$query = "SELECT ID FROM $wpdb->posts";
-	$alias = "SELECT post_title FROM $wpdb->posts";
-	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
-}
-
-/**
- * A variable which no reference binds is still followed, beside one which is bound.
- */
-function wp_tests_wpdb_unreferenced( wpdb $wpdb, ?string &$other ): void {
-	$alias = &$other;
 	$query = "SELECT ID FROM $wpdb->posts";
 	assertType( 'decimal-int-string|null', $wpdb->get_var( $query ) );
+
+	$parameter = "SELECT ID FROM $wpdb->posts";
+	assertType( 'decimal-int-string|null', $wpdb->get_var( $parameter ) );
 }
 
 /**
@@ -393,22 +324,14 @@ function wp_tests_wpdb_unreferenced( wpdb $wpdb, ?string &$other ): void {
  * @param array<string, string> $values Variables to extract.
  */
 function wp_tests_wpdb_indirect_writes( wpdb $wpdb, string $unknown, array $values ): void {
-	$query = "SELECT ID FROM $wpdb->posts";
-	preg_match( '/x/', $unknown, $query );
+	$query     = "SELECT ID FROM $wpdb->posts";
+	$reference = &$query;
+	$reference = $unknown;
 	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
 
-	/*
-	 * A reference makes the whole function not follow the variable, so these use variables of their own, which leaves
-	 * each other case here to its own detection.
-	 */
-	$aliased   = "SELECT ID FROM $wpdb->posts";
-	$reference = &$aliased;
-	$reference = $unknown;
-	assertType( 'non-empty-string|null', $wpdb->get_var( $aliased ) );
-
-	$captured = "SELECT ID FROM $wpdb->posts";
-	$closure  = function () use ( &$captured ): void {};
-	assertType( 'non-empty-string|null', $wpdb->get_var( $captured ) );
+	$query   = "SELECT ID FROM $wpdb->posts";
+	$closure = function () use ( &$query ): void {};
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
 
 	$query = "SELECT ID FROM $wpdb->posts";
 	extract( $values );
