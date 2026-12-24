@@ -272,7 +272,7 @@ if ( $doaction ) {
 	} elseif ( isset( $_REQUEST['media'] ) ) {
 		$post_ids = $_REQUEST['media'];
 	} elseif ( isset( $_REQUEST['ids'] ) ) {
-		$post_ids = explode( ',', $_REQUEST['ids'] );
+		$post_ids = is_array( $_REQUEST['ids'] ) ? $_REQUEST['ids'] : explode( ',', $_REQUEST['ids'] );
 	}
 	$post_ids = array_map( 'intval', (array) $post_ids );
 
