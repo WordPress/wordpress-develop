@@ -111,7 +111,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 			'Templates route does not exist'
 		);
 		$this->assertArrayHasKey(
-			'/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)',
+			'/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%\x80-\xff-]+)',
 			$routes,
 			'Single template based on the given ID route does not exist'
 		);
@@ -698,6 +698,72 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 					'post_excerpt' => 'Description of page large template.',
 				),
 			),
+		);
+	}
+
+	/**
+	 * Tests that a template can be read, updated and deleted when its slug is not URL-encoded in the route.
+	 *
+	 * With plain permalinks, the route is passed in the `rest_route` query parameter, which PHP decodes.
+	 *
+	 * @ticket 57973
+	 *
+	 * @dataProvider data_decoded_non_latin_slugs
+	 *
+	 * @covers WP_REST_Templates_Controller::register_routes
+	 *
+	 * @param string $post_type Template post type.
+	 * @param string $rest_base REST base of the post type.
+	 * @param string $slug      Decoded template slug.
+	 */
+	public function test_template_with_decoded_non_latin_slug( $post_type, $rest_base, $slug ) {
+		wp_set_current_user( self::$admin_id );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type'    => $post_type,
+				'post_name'    => $slug,
+				'post_title'   => 'Non-Latin',
+				'post_content' => 'Original',
+			)
+		);
+		wp_set_post_terms( $post_id, get_stylesheet(), 'wp_theme' );
+
+		$route = '/wp/v2/' . $rest_base . '/' . get_stylesheet() . '//' . $slug;
+
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', $route ) );
+		$this->assertSame( 200, $response->get_status(), 'The template should be readable.' );
+		$this->assertSame( $post_id, $response->get_data()['wp_id'], 'The matching template should be returned.' );
+
+		foreach ( array( 'revisions', 'autosaves' ) as $child ) {
+			$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', $route . '/' . $child ) );
+			$this->assertSame( 200, $response->get_status(), "The template {$child} should be readable." );
+		}
+
+		$request = new WP_REST_Request( 'PUT', $route );
+		$request->set_body_params( array( 'content' => 'Updated' ) );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 200, $response->get_status(), 'The template should be updated.' );
+		$this->assertSame( 'Updated', get_post( $post_id )->post_content, 'The new content should be stored.' );
+
+		$request = new WP_REST_Request( 'DELETE', $route );
+		$request->set_param( 'force', true );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 200, $response->get_status(), 'The template should be deleted.' );
+		$this->assertNull( get_post( $post_id ), 'The template should no longer exist.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, string[]>
+	 */
+	public function data_decoded_non_latin_slugs() {
+		return array(
+			'template: Cyrillic'     => array( 'wp_template', 'templates', 'category-новости' ),
+			'template: Thai'         => array( 'wp_template', 'templates', 'category-กรุงเทพ' ),
+			'template: Chinese'      => array( 'wp_template', 'templates', 'category-测试' ),
+			'template part: Chinese' => array( 'wp_template_part', 'template-parts', 'header-测试' ),
 		);
 	}
 

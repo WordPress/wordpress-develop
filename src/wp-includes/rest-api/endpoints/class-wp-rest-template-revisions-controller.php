@@ -81,8 +81,8 @@ class WP_REST_Template_Revisions_Controller extends WP_REST_Revisions_Controller
 				 * Excludes invalid directory name characters: `/:<>*?"|`.
 				 */
 				'([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)',
-				// Matches the template name.
-				'[\/\w%-]+',
+				// Matches the template name, either URL-encoded or decoded.
+				'[\/\w%\x80-\xff-]+',
 				$this->rest_base
 			),
 			array(
@@ -113,8 +113,8 @@ class WP_REST_Template_Revisions_Controller extends WP_REST_Revisions_Controller
 				 * Excludes invalid directory name characters: `/:<>*?"|`.
 				 */
 				'([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)',
-				// Matches the template name.
-				'[\/\w%-]+',
+				// Matches the template name, either URL-encoded or decoded.
+				'[\/\w%\x80-\xff-]+',
 				$this->rest_base,
 				'(?P<id>[\d]+)'
 			),
