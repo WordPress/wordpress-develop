@@ -208,15 +208,32 @@ function class_start( $id, $noise, $inherited ) {
 	) . "\n";
 }
 
-// The run without its last line, run_end.
+// The run without its last line, run_end. Copied by line: a run's file can exceed the memory limit.
 function cut( $file ) {
-	$lines = file( $file );
-	if ( false === $lines ) {
-		fwrite( STDERR, "Cannot read $file\n" );
+	$cut  = temp_file( '' );
+	$from = fopen( $file, 'r' );
+	$to   = fopen( $cut, 'w' );
+	if ( false === $from || false === $to ) {
+		fwrite( STDERR, "Cannot copy $file to $cut\n" );
 		exit( 1 );
 	}
 
-	return temp_file( implode( '', array_slice( $lines, 0, -1 ) ) );
+	$line = fgets( $from );
+	$next = fgets( $from );
+	while ( false !== $next ) {
+		if ( strlen( $line ) !== fwrite( $to, $line ) ) {
+			fwrite( STDERR, "Cannot write $cut\n" );
+			exit( 1 );
+		}
+
+		$line = $next;
+		$next = fgets( $from );
+	}
+
+	fclose( $from );
+	fclose( $to );
+
+	return $cut;
 }
 
 if ( 2 !== $argc ) {
