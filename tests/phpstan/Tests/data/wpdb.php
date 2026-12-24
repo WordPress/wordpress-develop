@@ -30,6 +30,8 @@ function wp_tests_wpdb_methods( wpdb $wpdb, int $id ): void {
 	assertType( 'null', $wpdb->get_var( "SELECT ID, post_title FROM $wpdb->posts", 2 ) );
 	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT post_id FROM $wpdb->postmeta" ) );
 	assertType( 'list<non-falsy-string>', $wpdb->get_col( "SELECT post_title, post_date FROM $wpdb->posts", 1 ) );
+	// A value which may be an empty string is given as null.
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT post_title FROM $wpdb->posts" ) );
 	// The index of the column is not known.
 	assertType( 'non-empty-string|null', $wpdb->get_var( "SELECT ID, post_parent FROM $wpdb->posts", $id ) );
 	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID, post_parent FROM $wpdb->posts", $id ) );
@@ -128,6 +130,9 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 	// Any other function may give any value.
 	assertType( "array{'DAYOFWEEK(post_date)': string|null, 'VERSION()': string|null}|null", $wpdb->get_row( "SELECT DAYOFWEEK(post_date), VERSION() FROM $wpdb->posts", ARRAY_A ) );
 
+	// An expression which only begins with a function call.
+	assertType( 'array{half: string|null}|null', $wpdb->get_row( "SELECT COUNT(*) / (2) AS half FROM $wpdb->posts", ARRAY_A ) );
+
 	// A column in parentheses is still named and typed by the column.
 	assertType( 'array{post_author: decimal-int-string, ID: decimal-int-string, \'(ID) + (1)\': string|null}|null', $wpdb->get_row( "SELECT DISTINCT(post_author), ((p.ID)), (ID) + (1) FROM $wpdb->posts p", ARRAY_A ) );
 
@@ -175,6 +180,8 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 	assertType( 'non-empty-string|null', $wpdb->get_var( "SELECT ID, post_title AS ID FROM $wpdb->posts" ) );
 	assertType( 'list<mixed>|null', $wpdb->get_row( "SELECT t.*, tt.* FROM $wpdb->terms t INNER JOIN $wpdb->term_taxonomy tt ON t.term_id = tt.term_id", ARRAY_N ) );
 	assertType( 'array<object{ID: string}&stdClass>', $wpdb->get_results( "SELECT ID, post_title AS ID FROM $wpdb->posts", OBJECT_K ) );
+	// The column of `users`, which is optional, does not make that of `blogs` so.
+	assertType( 'array{spam: decimal-int-string}|null', $wpdb->get_row( "SELECT b.spam, u.spam FROM $wpdb->blogs b INNER JOIN $wpdb->users u", ARRAY_A ) );
 }
 
 /**
@@ -242,9 +249,13 @@ function wp_tests_wpdb_unknown( wpdb $wpdb, string $unknown ): void {
 }
 
 /**
- * A query built up in variables is followed.
+ * A query built up in variables is followed, or read from its type if that is a constant string.
+ *
+ * @param 'SHOW TABLES' $constant Query.
  */
-function wp_tests_wpdb_variables( wpdb $wpdb, int $id, string $unknown, bool $flag ): void {
+function wp_tests_wpdb_variables( wpdb $wpdb, int $id, string $unknown, bool $flag, string $constant ): void {
+	assertType( 'list<non-empty-string>', $wpdb->get_col( $constant ) );
+
 	$from   = "FROM $wpdb->comments AS r INNER JOIN $wpdb->comments AS n";
 	$from  .= ' ON n.comment_ID = r.comment_parent';
 	$where  = "WHERE r.comment_type = 'reaction' AND ";
@@ -252,12 +263,20 @@ function wp_tests_wpdb_variables( wpdb $wpdb, int $id, string $unknown, bool $fl
 	$query  = "SELECT r.comment_parent, COUNT(*) AS reaction_count $from $where GROUP BY r.comment_parent";
 	assertType( '(list<object{comment_parent: decimal-int-string, reaction_count: decimal-int-string}&stdClass>)|null', $wpdb->get_results( $query ) );
 
-	// Appended to in a branch.
+	// Appended to in a branch, which the query may also be run in.
 	$query = "SELECT MAX(post_date) AS latest FROM $wpdb->posts WHERE 1=1";
 	if ( $flag ) {
 		$query .= ' AND post_author = 1';
+		assertType( '(object{latest: non-falsy-string|null}&stdClass)|null', $wpdb->get_row( $query ) );
 	}
 	assertType( '(object{latest: non-falsy-string|null}&stdClass)|null', $wpdb->get_row( $query ) );
+
+	// Not followed past a branch which assigns it.
+	$query = "SELECT ID FROM $wpdb->posts WHERE 1=1";
+	if ( $flag ) {
+		$query = "SELECT post_title FROM $wpdb->posts WHERE 1=1";
+	}
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
 
 	// Not followed through a loop which writes to it.
 	$query = "SELECT ID FROM $wpdb->posts";
@@ -314,6 +333,45 @@ function wp_tests_wpdb_global_query( wpdb $wpdb, ?string &$parameter ): void {
 
 	$parameter = "SELECT ID FROM $wpdb->posts";
 	assertType( 'decimal-int-string|null', $wpdb->get_var( $parameter ) );
+}
+
+/**
+ * A variable is not followed past any other statement which writes to it.
+ *
+ * @param array<string, string> $values Queries.
+ */
+function wp_tests_wpdb_other_writes( wpdb $wpdb, array $values ): void {
+	$query = "SELECT ID FROM $wpdb->posts";
+	foreach ( $values as $query ) {
+		continue;
+	}
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+
+	$query = "SELECT ID FROM $wpdb->posts";
+	foreach ( $values as $query => $value ) {
+		continue;
+	}
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+
+	$query = "SELECT ID FROM $wpdb->posts";
+	list( 'query' => $query ) = $values;
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+
+	$query = "SELECT ID FROM $wpdb->posts";
+	$query ??= $values['query'];
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+
+	$query = "SELECT ID FROM $wpdb->posts";
+	global $query;
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+
+	$other = "SELECT ID FROM $wpdb->posts";
+	static $other;
+	assertType( 'non-empty-string|null', $wpdb->get_var( $other ) );
+
+	$query = "SELECT ID FROM $wpdb->posts";
+	unset( $query );
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
 }
 
 /**
