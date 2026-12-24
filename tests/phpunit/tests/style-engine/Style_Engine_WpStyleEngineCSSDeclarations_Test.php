@@ -183,8 +183,8 @@ class Style_Engine_WpStyleEngineCSSDeclarations_Test extends WP_UnitTestCase {
 	public function test_should_remove_declarations_with_curly_braces_in_values() {
 		$css_declarations = new WP_Style_Engine_CSS_Declarations(
 			array(
-				'color'  => 'var(--wp--preset--color--{slug})',
-				'width'  => 'calc(100% - {gap})',
+				'color'  => 'var(--wp--preset--color--{slug)',
+				'width'  => 'calc(100% - gap})',
 				'margin' => '10px',
 			)
 		);
