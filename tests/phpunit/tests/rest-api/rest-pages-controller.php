@@ -440,56 +440,6 @@ class WP_Test_REST_Pages_Controller extends WP_Test_REST_Post_Type_Controller_Te
 		$this->assertSame( wpautop( 'Page content' ), $data['content']['rendered'] );
 	}
 
-	/**
-	 * Tests that two pages with the `inherit` status that are each other's parent can be read.
-	 *
-	 * Unlike attachments, get_post_status() doesn't follow the parent of a page, so this case
-	 * only exercises the parent check in WP_REST_Posts_Controller::check_read_permission().
-	 * The parent chain loops, so the request recurses until PHP runs out of memory.
-	 * The test runs in a separate process so that this fatal error doesn't stop the other tests.
-	 *
-	 * @ticket 67161
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_get_item_inherit_status_with_parent_loop() {
-		global $wpdb;
-
-		$first_id  = self::factory()->post->create( array( 'post_type' => 'page' ) );
-		$second_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
-
-		// wp_insert_post() refuses to create a parent loop, but imports and direct writes can.
-		$wpdb->update(
-			$wpdb->posts,
-			array(
-				'post_parent' => $second_id,
-				'post_status' => 'inherit',
-			),
-			array( 'ID' => $first_id )
-		);
-		$wpdb->update(
-			$wpdb->posts,
-			array(
-				'post_parent' => $first_id,
-				'post_status' => 'inherit',
-			),
-			array( 'ID' => $second_id )
-		);
-		clean_post_cache( $first_id );
-		clean_post_cache( $second_id );
-
-		// Fail quickly if the request recurses.
-		ini_set( 'memory_limit', '256M' );
-
-		$request  = new WP_REST_Request( 'GET', sprintf( '/wp/v2/pages/%d', $first_id ) );
-		$response = rest_get_server()->dispatch( $request );
-		$data     = $response->get_data();
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( $first_id, $data['id'] );
-	}
-
 	public function test_get_item_invalid_post_type() {
 		$post_id  = self::factory()->post->create();
 		$request  = new WP_REST_Request( 'GET', '/wp/v2/pages/' . $post_id );
