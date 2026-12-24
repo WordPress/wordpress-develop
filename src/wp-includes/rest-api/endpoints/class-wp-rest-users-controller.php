@@ -642,13 +642,24 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 		if ( is_multisite() ) {
 			/*
 			 * wpmu_create_user() saves the user before the slug, so a slug that leaves
-			 * an empty nicename is refused here, before the user exists.
+			 * an empty or too long nicename is refused here, before the user exists.
 			 */
-			if ( ! empty( $user->user_nicename ) && '' === sanitize_title( sanitize_user( $user->user_nicename, true ) ) ) {
-				return $this->prepare_user_save_error(
-					new WP_Error( 'empty_user_nicename', __( 'Cannot create a user with an empty nicename.' ) ),
-					$request
-				);
+			if ( ! empty( $user->user_nicename ) ) {
+				$nicename = sanitize_title( sanitize_user( $user->user_nicename, true ) );
+
+				if ( '' === $nicename ) {
+					return $this->prepare_user_save_error(
+						new WP_Error( 'empty_user_nicename', __( 'Cannot create a user with an empty nicename.' ) ),
+						$request
+					);
+				}
+
+				if ( mb_strlen( $nicename ) > 50 ) {
+					return $this->prepare_user_save_error(
+						new WP_Error( 'user_nicename_too_long', __( 'Nicename may not be longer than 50 characters.' ) ),
+						$request
+					);
+				}
 			}
 
 			$user_id = wpmu_create_user( $user->user_login, $user->user_pass, $user->user_email );
@@ -1338,9 +1349,9 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 	/**
 	 * Prepares an error from saving a user for the response.
 	 *
-	 * An empty user nicename comes from the slug, or from the username when no slug
-	 * is sent, so it is reported as an invalid parameter with a 400 status. Other
-	 * errors are returned as they are.
+	 * An empty or too long user nicename comes from the slug, or from the username
+	 * when no slug is sent, so it is reported as an invalid parameter with a 400
+	 * status. Other errors are returned as they are.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1349,7 +1360,7 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 	 * @return WP_Error The error to return.
 	 */
 	protected function prepare_user_save_error( $error, $request ) {
-		if ( 'empty_user_nicename' !== $error->get_error_code() ) {
+		if ( ! in_array( $error->get_error_code(), array( 'empty_user_nicename', 'user_nicename_too_long' ), true ) ) {
 			return $error;
 		}
 

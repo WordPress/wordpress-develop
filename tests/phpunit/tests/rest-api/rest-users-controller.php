@@ -1584,6 +1584,119 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertFalse( username_exists( 'testuser' ), 'The user should not be created.' );
 	}
 
+	/**
+	 * @ticket 67109
+	 *
+	 * @dataProvider data_slugs_longer_than_50_characters
+	 *
+	 * @param string $slug The slug, longer than 50 characters once sanitized.
+	 */
+	public function test_create_item_slug_too_long( $slug ) {
+		$this->allow_user_to_manage_multisite();
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => 'testuser',
+				'slug'     => $slug,
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame(
+			array( 'slug' ),
+			array_keys( $response->get_data()['data']['params'] ),
+			'The error for a long slug should name the slug parameter.'
+		);
+		$this->assertFalse( username_exists( 'testuser' ), 'A user with a long slug should not be created.' );
+	}
+
+	/**
+	 * @ticket 67109
+	 *
+	 * @dataProvider data_slugs_of_at_most_50_characters
+	 *
+	 * @param string $slug     The slug, at most 50 characters once sanitized.
+	 * @param string $expected The stored slug.
+	 */
+	public function test_create_item_slug_of_at_most_50_characters( $slug, $expected ) {
+		$this->allow_user_to_manage_multisite();
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => 'testuser',
+				'slug'     => $slug,
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status(), 'A slug of 50 characters should be accepted.' );
+		$this->assertSame( $expected, $response->get_data()['slug'], 'The user should have the sanitized slug.' );
+	}
+
+	/**
+	 * @ticket 67109
+	 *
+	 * @group ms-required
+	 */
+	public function test_create_item_slug_too_long_on_multisite_creates_no_user() {
+		update_site_option( 'registrationnotification', 'yes' );
+		reset_phpmailer_instance();
+		$created = did_action( 'wpmu_new_user' );
+
+		$this->allow_user_to_manage_multisite();
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => 'testuser',
+				'slug'     => str_repeat( 'a', 51 ),
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertFalse( username_exists( 'testuser' ), 'No network user should be created.' );
+		$this->assertSame( $created, did_action( 'wpmu_new_user' ), 'The user creation hooks should not run.' );
+		$this->assertFalse( tests_retrieve_phpmailer_instance()->get_sent(), 'No email should be sent.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function data_slugs_longer_than_50_characters() {
+		return array(
+			'51 letters'          => array( str_repeat( 'a', 51 ) ),
+			'51 accented letters' => array( str_repeat( 'é', 51 ) ),
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public function data_slugs_of_at_most_50_characters() {
+		return array(
+			'50 letters'                     => array( str_repeat( 'a', 50 ), str_repeat( 'a', 50 ) ),
+			'50 accented letters'            => array( str_repeat( 'é', 50 ), str_repeat( 'e', 50 ) ),
+			'50 letters after stripped ones' => array( '日本' . str_repeat( 'a', 50 ), str_repeat( 'a', 50 ) ),
+		);
+	}
+
 	public function get_illegal_user_logins() {
 		return array( 'nope' );
 	}
@@ -2127,6 +2240,39 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 			'The error should name the slug parameter.'
 		);
 		$this->assertSame( 'test-json-user', get_userdata( $user_id )->user_nicename, 'The slug should not change.' );
+	}
+
+	/**
+	 * @ticket 67109
+	 *
+	 * @dataProvider data_slugs_longer_than_50_characters
+	 *
+	 * @param string $slug The slug, longer than 50 characters once sanitized.
+	 */
+	public function test_update_item_slug_too_long( $slug ) {
+		$user_id = self::factory()->user->create(
+			array(
+				'user_login'    => 'test_json_user',
+				'user_email'    => 'testjson@example.com',
+				'user_nicename' => 'test-json-user',
+			)
+		);
+
+		$this->allow_user_to_manage_multisite();
+
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/users/' . $user_id );
+		$request->set_param( 'slug', $slug );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame(
+			array( 'slug' ),
+			array_keys( $response->get_data()['data']['params'] ),
+			'The error for a long slug on update should name the slug parameter.'
+		);
+		$this->assertSame( 'test-json-user', get_userdata( $user_id )->user_nicename, 'A long slug should not be saved.' );
 	}
 
 	public function test_json_update_user() {
