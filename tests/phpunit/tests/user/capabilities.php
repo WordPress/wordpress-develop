@@ -2586,4 +2586,376 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 		$this->assertSameSetsWithIndex( $emcee_caps, $sally_caps, 'Emcee and Sally roles should have the same capabilities after update.' );
 		$this->assertLessThan( $emcee_queries, $sally_queries, 'Updating roles via update_option should be more efficient than WP_Roles using the database.' );
 	}
+
+	/**
+	 * Data provider for tests that run with and without `$short_init`.
+	 *
+	 * @return array[]
+	 */
+	public function data_short_init() {
+		return array(
+			'short_init true'  => array( true ),
+			'short_init false' => array( false ),
+		);
+	}
+
+	/**
+	 * Creates a WP_User instance initialized with the given `$short_init` value.
+	 *
+	 * @param int  $user_id    User ID.
+	 * @param bool $short_init Whether to defer loading capability data.
+	 * @return WP_User
+	 */
+	private function get_user_with_short_init( $user_id, $short_init ) {
+		$user = new WP_User();
+		$user->init( WP_User::get_data_by( 'id', $user_id ), 0, $short_init );
+
+		return $user;
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::init
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_init_short_init_controls_initial_capability_state( $short_init ) {
+		$id    = self::$users['author']->ID;
+		$user  = $this->get_user_with_short_init( $id, $short_init );
+		$eager = new WP_User( $id );
+
+		$this->assertSame( $eager->cap_key, $user->cap_key, 'cap_key should always be set.' );
+
+		if ( $short_init ) {
+			$this->assertSame( array(), $user->caps, 'caps should not be loaded yet.' );
+			$this->assertSame( array(), $user->roles, 'roles should not be loaded yet.' );
+			$this->assertSame( array(), $user->allcaps, 'allcaps should not be loaded yet.' );
+		} else {
+			$this->assertSame( $eager->caps, $user->caps, 'caps should be loaded.' );
+			$this->assertSame( $eager->roles, $user->roles, 'roles should be loaded.' );
+			$this->assertSame( $eager->allcaps, $user->allcaps, 'allcaps should be loaded.' );
+		}
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::has_cap
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_has_cap_loads_capability_data( $short_init ) {
+		$id    = self::$users['author']->ID;
+		$user  = $this->get_user_with_short_init( $id, $short_init );
+		$eager = new WP_User( $id );
+
+		$this->assertTrue( $user->has_cap( 'publish_posts' ), 'Author should be able to publish posts.' );
+		$this->assertFalse( $user->has_cap( 'edit_others_posts' ), 'Author should not be able to edit others posts.' );
+
+		$this->assertSame( $eager->caps, $user->caps, 'caps should match an eagerly loaded user.' );
+		$this->assertSame( $eager->roles, $user->roles, 'roles should match an eagerly loaded user.' );
+		$this->assertSame( $eager->allcaps, $user->allcaps, 'allcaps should match an eagerly loaded user.' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::get_role_caps
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_get_role_caps_loads_capability_data( $short_init ) {
+		$id    = self::$users['editor']->ID;
+		$user  = $this->get_user_with_short_init( $id, $short_init );
+		$eager = new WP_User( $id );
+
+		$this->assertSame( $eager->allcaps, $user->get_role_caps(), 'get_role_caps() should return the same caps as an eagerly loaded user.' );
+		$this->assertSame( $eager->caps, $user->caps, 'caps should match an eagerly loaded user.' );
+		$this->assertSame( $eager->roles, $user->roles, 'roles should match an eagerly loaded user.' );
+		$this->assertSame( $eager->allcaps, $user->allcaps, 'allcaps should match an eagerly loaded user.' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers ::user_can
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_user_can_with_short_init_user_object( $short_init ) {
+		$user = $this->get_user_with_short_init( self::$users['contributor']->ID, $short_init );
+
+		$this->assertTrue( user_can( $user, 'edit_posts' ), 'Contributor should be able to edit posts.' );
+		$this->assertFalse( user_can( $user, 'publish_posts' ), 'Contributor should not be able to publish posts.' );
+		$this->assertFalse( user_can( $user, 'edit_post', self::$block_id ), 'Contributor should not be able to edit an admin post.' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::add_role
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_add_role_keeps_existing_role( $short_init ) {
+		$id   = self::factory()->user->create( array( 'role' => 'author' ) );
+		$user = $this->get_user_with_short_init( $id, $short_init );
+
+		$user->add_role( 'editor' );
+
+		$this->assertSameSets( array( 'author', 'editor' ), $user->roles, 'Both roles should be present on the instance.' );
+
+		$refetched = new WP_User( $id );
+		$this->assertSameSets( array( 'author', 'editor' ), $refetched->roles, 'Both roles should be saved to the database.' );
+		$this->assertTrue( $refetched->has_cap( 'edit_others_posts' ), 'The added role capabilities should apply.' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::remove_role
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_remove_role_on_short_init_user( $short_init ) {
+		$id = self::factory()->user->create( array( 'role' => 'author' ) );
+		( new WP_User( $id ) )->add_role( 'editor' );
+
+		$user = $this->get_user_with_short_init( $id, $short_init );
+		$user->remove_role( 'editor' );
+
+		$this->assertSame( array( 'author' ), $user->roles, 'Only the remaining role should be present on the instance.' );
+
+		$refetched = new WP_User( $id );
+		$this->assertSame( array( 'author' ), $refetched->roles, 'Only the remaining role should be saved to the database.' );
+		$this->assertFalse( $refetched->has_cap( 'edit_others_posts' ), 'The removed role capabilities should no longer apply.' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::set_role
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_set_role_on_short_init_user( $short_init ) {
+		$id     = self::factory()->user->create( array( 'role' => 'author' ) );
+		$user   = $this->get_user_with_short_init( $id, $short_init );
+		$action = new MockAction();
+
+		add_action( 'set_user_role', array( $action, 'action' ), 10, 3 );
+
+		$user->set_role( 'editor' );
+
+		$this->assertSame( array( 'editor' ), $user->roles, 'The new role should replace the old role on the instance.' );
+		$this->assertSame( array( 'editor' ), ( new WP_User( $id ) )->roles, 'The new role should be saved to the database.' );
+		$this->assertSame( 1, $action->get_call_count(), 'The set_user_role action should fire once.' );
+		$this->assertSame( array( $id, 'editor', array( 'author' ) ), $action->get_args()[0], 'The set_user_role action should receive the previous roles.' );
+
+		// Setting the same role again is a no-op.
+		$user = $this->get_user_with_short_init( $id, $short_init );
+		$user->set_role( 'editor' );
+
+		$this->assertSame( 1, $action->get_call_count(), 'The set_user_role action should not fire when the role is unchanged.' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::add_cap
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_add_cap_keeps_role_in_meta( $short_init ) {
+		$id   = self::factory()->user->create( array( 'role' => 'author' ) );
+		$user = $this->get_user_with_short_init( $id, $short_init );
+
+		$user->add_cap( 'make_coffee' );
+
+		$this->assertSame(
+			array(
+				'author'      => true,
+				'make_coffee' => true,
+			),
+			$user->caps,
+			'caps should include the role and the new capability.'
+		);
+
+		$refetched = new WP_User( $id );
+		$this->assertSame( array( 'author' ), $refetched->roles, 'The original role should still be saved to the database.' );
+		$this->assertTrue( $refetched->has_cap( 'make_coffee' ), 'The new capability should be saved to the database.' );
+		$this->assertTrue( $refetched->has_cap( 'publish_posts' ), 'The role capabilities should still apply.' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::remove_cap
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_remove_cap_on_short_init_user( $short_init ) {
+		$id = self::factory()->user->create( array( 'role' => 'author' ) );
+		( new WP_User( $id ) )->add_cap( 'make_coffee' );
+
+		$user = $this->get_user_with_short_init( $id, $short_init );
+		$user->remove_cap( 'make_coffee' );
+
+		$this->assertFalse( $user->has_cap( 'make_coffee' ), 'The capability should be removed from the instance.' );
+
+		$refetched = new WP_User( $id );
+		$this->assertFalse( $refetched->has_cap( 'make_coffee' ), 'The capability should be removed from the database.' );
+		$this->assertSame( array( 'author' ), $refetched->roles, 'The role should still be saved to the database.' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::remove_all_caps
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_remove_all_caps_on_short_init_user( $short_init ) {
+		$id = self::factory()->user->create( array( 'role' => 'author' ) );
+		( new WP_User( $id ) )->add_cap( 'make_coffee' );
+
+		$user = $this->get_user_with_short_init( $id, $short_init );
+		$user->remove_all_caps();
+
+		$this->assertSame( array(), $user->caps, 'caps should be empty on the instance.' );
+		$this->assertSame( array(), $user->roles, 'roles should be empty on the instance.' );
+		$this->assertFalse( $user->has_cap( 'read' ), 'No capabilities should remain on the instance.' );
+
+		$refetched = new WP_User( $id );
+		$this->assertSame( array(), $refetched->caps, 'caps should be empty in the database.' );
+		$this->assertSame( array(), $refetched->roles, 'roles should be empty in the database.' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::load_capabilities
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_load_capabilities_populates_and_reloads( $short_init ) {
+		$id   = self::factory()->user->create( array( 'role' => 'author' ) );
+		$user = $this->get_user_with_short_init( $id, $short_init );
+
+		$user->load_capabilities();
+
+		$this->assertSame( array( 'author' ), $user->roles, 'load_capabilities() should populate roles.' );
+		$this->assertTrue( $user->allcaps['publish_posts'], 'load_capabilities() should populate allcaps.' );
+
+		// Change the role through a different instance, then reload.
+		( new WP_User( $id ) )->set_role( 'editor' );
+
+		$this->assertSame( array( 'author' ), $user->roles, 'The instance should not see the change before reloading.' );
+
+		$user->load_capabilities();
+
+		$this->assertSame( array( 'editor' ), $user->roles, 'load_capabilities() should reload roles.' );
+		$this->assertSame( array( 'editor' => true ), $user->caps, 'load_capabilities() should reload caps.' );
+		$this->assertTrue( $user->has_cap( 'edit_others_posts' ), 'load_capabilities() should reload allcaps.' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::for_site
+	 *
+	 * @dataProvider data_short_init
+	 *
+	 * @param bool $short_init Whether to defer loading capability data.
+	 */
+	public function test_for_site_respects_short_init( $short_init ) {
+		$user = $this->get_user_with_short_init( self::$users['author']->ID, $short_init );
+
+		// Clear the properties so it is clear whether for_site() reloaded them.
+		$user->roles = array();
+
+		$user->for_site( get_current_blog_id() );
+
+		if ( $short_init ) {
+			$this->assertSame( array(), $user->roles, 'for_site() should not load roles for a short_init user.' );
+			$this->assertSame( array(), $user->allcaps, 'for_site() should not load allcaps for a short_init user.' );
+		} else {
+			$this->assertSame( array( 'author' ), $user->roles, 'for_site() should reload roles.' );
+		}
+
+		$this->assertTrue( $user->has_cap( 'publish_posts' ), 'Capabilities should be available after for_site().' );
+		$this->assertSame( array( 'author' ), $user->roles, 'roles should be loaded after has_cap().' );
+	}
+
+	/**
+	 * @ticket 58001
+	 *
+	 * @covers WP_User::init
+	 */
+	public function test_init_resets_short_init_flag() {
+		$data = WP_User::get_data_by( 'id', self::$users['author']->ID );
+		$user = new WP_User();
+
+		$user->init( $data, 0, true );
+		$this->assertSame( array(), $user->roles, 'roles should not be loaded for a short_init user.' );
+
+		$user->init( $data, 0, false );
+		$this->assertSame( array( 'author' ), $user->roles, 'Re-initializing without short_init should load roles.' );
+	}
+
+	/**
+	 * @ticket 58001
+	 * @group ms-required
+	 *
+	 * @covers WP_User::for_site
+	 * @covers WP_User::has_cap
+	 */
+	public function test_short_init_user_for_site_uses_target_site_caps() {
+		global $wpdb;
+
+		$original_blog_id = get_current_blog_id();
+
+		$id      = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$blog_id = self::factory()->blog->create();
+		add_user_to_blog( $blog_id, $id, 'subscriber' );
+
+		$user = get_authordata( $id );
+		$user->for_site( $blog_id );
+
+		$this->assertSame( $wpdb->get_blog_prefix( $blog_id ) . 'capabilities', $user->cap_key, 'cap_key should use the target site prefix.' );
+		$this->assertSame( array(), $user->roles, 'roles should not be loaded by for_site().' );
+
+		$this->assertTrue( $user->has_cap( 'read' ), 'Subscriber should be able to read on the target site.' );
+		$this->assertFalse( $user->has_cap( 'edit_others_posts' ), 'Subscriber should not get editor capabilities on the target site.' );
+		$this->assertSame( array( 'subscriber' ), $user->roles, 'roles should be loaded from the target site.' );
+		$this->assertSame( $original_blog_id, get_current_blog_id(), 'Loading should not leave the site switched.' );
+
+		$user->for_site( $original_blog_id );
+
+		$this->assertTrue( $user->has_cap( 'edit_others_posts' ), 'Editor capabilities should apply on the main site.' );
+		$this->assertSame( array( 'editor' ), $user->roles, 'roles should be reloaded for the main site.' );
+	}
 }
