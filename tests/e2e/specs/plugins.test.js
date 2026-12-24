@@ -193,4 +193,41 @@ test.describe( 'Plugin management', { lock: [ PLUGINS, UPGRADER ] }, () => {
 			plugin
 		);
 	} );
+
+	test( 'lists all plugins again when a live search is cleared', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'plugins.php' );
+		const rows = page.locator(
+			'#the-list tr[data-plugin]:not( .plugin-update-tr )'
+		);
+		const search = page.getByRole( 'searchbox', {
+			name: 'Search installed plugins',
+		} );
+		const total = await rows.count();
+		expect( total ).toBeGreaterThan( 0 );
+		await search.fill( 'zq' );
+		await expect( rows ).toHaveCount( 0 );
+		await search.fill( '' );
+		await expect( rows ).toHaveCount( total );
+	} );
+
+	test( 'lists all plugins again when the search from the URL is cleared', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'plugins.php' );
+		const rows = page.locator(
+			'#the-list tr[data-plugin]:not( .plugin-update-tr )'
+		);
+		const total = await rows.count();
+		expect( total ).toBeGreaterThan( 0 );
+		await admin.visitAdminPage( 'plugins.php', 's=zqzq' );
+		await expect( rows ).toHaveCount( 0 );
+		await page
+			.getByRole( 'searchbox', { name: 'Search installed plugins' } )
+			.fill( '' );
+		await expect( rows ).toHaveCount( total );
+	} );
 } );

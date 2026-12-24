@@ -3004,13 +3004,14 @@
 			$pluginInstallSearch.attr( 'aria-describedby', 'live-search-desc' );
 		}
 
-		// Track the previous search string length.
-		var previousSearchStringLength = 0;
+		// The page can be loaded with search results already in the list. Clearing the search box has to replace those too.
+		if ( $pluginSearch.attr( 'value' ) || $pluginInstallSearch.attr( 'value' ) ) {
+			wp.updates.searchTerm = null;
+		}
+
+		// A shorter term is only searched for when the list has to be changed back from an earlier search.
 		wp.updates.shouldSearch = function( searchStringLength ) {
-			var shouldSearch = searchStringLength >= wp.updates.searchMinCharacters ||
-				previousSearchStringLength > wp.updates.searchMinCharacters;
-			previousSearchStringLength = searchStringLength;
-			return shouldSearch;
+			return searchStringLength >= wp.updates.searchMinCharacters || '' !== wp.updates.searchTerm;
 		};
 
 		/**
@@ -3020,8 +3021,14 @@
 		 * @since 4.6.0
 		 */
 		$pluginInstallSearch.on( 'keyup input', _.debounce( function( event, eventtype ) {
-			var $searchTab = $( '.plugin-install-search' ), data, searchLocation,
-				searchStringLength = $pluginInstallSearch.val().length;
+			var $searchTab = $( '.plugin-install-search' ), data, searchLocation, searchStringLength;
+
+			// Clear on escape.
+			if ( 'keyup' === event.type && 27 === event.which ) {
+				event.target.value = '';
+			}
+
+			searchStringLength = $pluginInstallSearch.val().length;
 
 			data = {
 				_ajax_nonce: wp.updates.ajaxNonce,
@@ -3038,11 +3045,6 @@
 			} else {
 				$pluginInstallSearch.attr( 'autocomplete', 'on' );
 				return;
-			}
-
-			// Clear on escape.
-			if ( 'keyup' === event.type && 27 === event.which ) {
-				event.target.value = '';
 			}
 
 			if ( wp.updates.searchTerm === data.s && 'typechange' !== eventtype ) {
@@ -3109,14 +3111,21 @@
 		 * @since 4.6.0
 		 */
 		$pluginSearch.on( 'keyup input', _.debounce( function( event ) {
-			var data = {
+			var data, queryArgs, searchStringLength;
+
+			// Clear on escape.
+			if ( 'keyup' === event.type && 27 === event.which ) {
+				event.target.value = '';
+			}
+
+			searchStringLength = $pluginSearch.val().length;
+
+			data = {
 				_ajax_nonce:   wp.updates.ajaxNonce,
 				s:             encodeURIComponent( event.target.value ),
 				pagenow:       pagenow,
 				plugin_status: 'all'
-			},
-			queryArgs,
-			searchStringLength = $pluginSearch.val().length;
+			};
 
 			// Set the autocomplete attribute, turning off autocomplete 1 character before ajax search kicks in.
 			if ( wp.updates.shouldSearch( searchStringLength ) ) {
@@ -3124,11 +3133,6 @@
 			} else {
 				$pluginSearch.attr( 'autocomplete', 'on' );
 				return;
-			}
-
-			// Clear on escape.
-			if ( 'keyup' === event.type && 27 === event.which ) {
-				event.target.value = '';
 			}
 
 			if ( wp.updates.searchTerm === data.s ) {
