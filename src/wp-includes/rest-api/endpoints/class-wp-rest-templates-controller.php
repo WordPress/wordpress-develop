@@ -1186,7 +1186,7 @@ class WP_REST_Templates_Controller extends WP_REST_Controller {
 				),
 				'has_theme_file'  => array(
 					'description' => __( 'Theme file exists.' ),
-					'type'        => 'bool',
+					'type'        => 'boolean',
 					'context'     => array( 'embed', 'view', 'edit' ),
 					'readonly'    => true,
 				),
@@ -1233,7 +1233,7 @@ class WP_REST_Templates_Controller extends WP_REST_Controller {
 		if ( 'wp_template' === $this->post_type ) {
 			$schema['properties']['is_custom'] = array(
 				'description' => __( 'Whether a template is a custom template.' ),
-				'type'        => 'bool',
+				'type'        => 'boolean',
 				'context'     => array( 'embed', 'view', 'edit' ),
 				'readonly'    => true,
 			);
