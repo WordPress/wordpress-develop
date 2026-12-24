@@ -556,4 +556,51 @@ class Tests_Formatting_MakeClickable extends WP_UnitTestCase {
 			'url inside nested markup'    => array( '<a href="http://example.com/"><strong>http://example.com/</strong>: home</a>' ),
 		);
 	}
+
+	/**
+	 * Tests that a stray closing anchor tag inside a code-like block does not
+	 * cause URLs in that block to be linked.
+	 *
+	 * @ticket 23922
+	 *
+	 * @dataProvider data_stray_closing_anchor_does_not_link_inside_code
+	 *
+	 * @param string $content Content with a stray closing anchor tag.
+	 */
+	public function test_stray_closing_anchor_does_not_link_inside_code( $content ) {
+		$this->assertSame( $content, make_clickable( $content ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_stray_closing_anchor_does_not_link_inside_code() {
+		return array(
+			'stray closing anchor in code'   => array( '<code>x</a> http://example.com/in-code</code>' ),
+			'stray closing anchor in pre'    => array( '<pre>x</a> http://example.com/in-pre</pre>' ),
+			'closed link then url in code'   => array( '<code><a href="#">x</a> http://example.com/in-code</code>' ),
+			'stray closing anchor in script' => array( '<script>var a = "</a> http://example.com/in-script";</script>' ),
+		);
+	}
+
+	/**
+	 * Tests that URLs after a closed link are still linked, and that a stray
+	 * closing anchor tag does not stop later URLs being linked.
+	 *
+	 * @ticket 23922
+	 */
+	public function test_links_urls_after_closed_and_stray_anchors() {
+		$this->assertSame(
+			'<a href="#">x</a> <a href="http://example.com/after" rel="nofollow">http://example.com/after</a>',
+			make_clickable( '<a href="#">x</a> http://example.com/after' ),
+			'A URL after a closed link should be linked.'
+		);
+		$this->assertSame(
+			'x</a> <a href="http://example.com/after" rel="nofollow">http://example.com/after</a>',
+			make_clickable( 'x</a> http://example.com/after' ),
+			'A URL after a stray closing anchor tag should be linked.'
+		);
+	}
 }

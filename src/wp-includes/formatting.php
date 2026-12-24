@@ -3210,28 +3210,38 @@ function _make_clickable_rel_attr( $url ) {
 function make_clickable( $text ) {
 	$r               = '';
 	$textarr         = preg_split( '/(<[^<>]+>)/', $text, -1, PREG_SPLIT_DELIM_CAPTURE ); // Split out HTML tags.
-	$nested_code_pre = 0; // Keep track of how many levels link is nested inside <a>, <pre> or <code>.
+	$nested_code_pre = 0; // Keep track of how many levels link is nested inside <pre> or <code>.
+	$in_link         = false; // Whether the current piece is inside an existing <a> element.
 	foreach ( $textarr as $piece ) {
 
-		if ( preg_match( '|^<a[\s>]|i', $piece )
-			|| preg_match( '|^<code[\s>]|i', $piece )
+		if ( preg_match( '|^<code[\s>]|i', $piece )
 			|| preg_match( '|^<pre[\s>]|i', $piece )
 			|| preg_match( '|^<script[\s>]|i', $piece )
 			|| preg_match( '|^<style[\s>]|i', $piece )
 		) {
 			++$nested_code_pre;
 		} elseif ( $nested_code_pre
-			&& ( '</a>' === strtolower( $piece )
-				|| '</code>' === strtolower( $piece )
+			&& ( '</code>' === strtolower( $piece )
 				|| '</pre>' === strtolower( $piece )
 				|| '</script>' === strtolower( $piece )
 				|| '</style>' === strtolower( $piece )
 			)
 		) {
 			--$nested_code_pre;
+		} elseif ( ! $nested_code_pre ) {
+			/*
+			 * Anchors cannot be nested, so track them separately. A closing tag
+			 * only ends a link that was opened, and is ignored inside code blocks.
+			 */
+			if ( preg_match( '|^<a[\s>]|i', $piece ) ) {
+				$in_link = true;
+			} elseif ( '</a>' === strtolower( $piece ) ) {
+				$in_link = false;
+			}
 		}
 
 		if ( $nested_code_pre
+			|| $in_link
 			|| empty( $piece )
 			|| ( '<' === $piece[0] && ! preg_match( '|^<\s*[\w]{1,20}+://|', $piece ) )
 		) {
