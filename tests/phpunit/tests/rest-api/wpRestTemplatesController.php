@@ -1129,6 +1129,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 
 	/**
 	 * @ticket 54422
+	 * @ticket 67207
 	 * @covers WP_REST_Templates_Controller::get_item_schema
 	 */
 	public function test_get_item_schema() {
@@ -1157,22 +1158,15 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		$this->assertArrayHasKey( 'author_text', $properties );
 		$this->assertArrayHasKey( 'original_source', $properties );
 		$this->assertArrayHasKey( 'plugin', $properties );
-	}
 
-	/**
-	 * Tests that boolean properties use a valid JSON Schema type.
-	 *
-	 * @ticket 67207
-	 *
-	 * @covers WP_REST_Templates_Controller::get_item_schema
-	 */
-	public function test_get_item_schema_uses_valid_boolean_type() {
-		$request    = new WP_REST_Request( 'OPTIONS', '/wp/v2/templates' );
+		// Boolean properties should use the valid JSON Schema type.
+		$this->assertSame( 'boolean', $properties['has_theme_file']['type'], 'has_theme_file should be a boolean for templates.' );
+		$this->assertSame( 'boolean', $properties['is_custom']['type'], 'is_custom should be a boolean for templates.' );
+
+		$request    = new WP_REST_Request( 'OPTIONS', '/wp/v2/template-parts' );
 		$response   = rest_get_server()->dispatch( $request );
 		$properties = $response->get_data()['schema']['properties'];
-
-		$this->assertSame( 'boolean', $properties['has_theme_file']['type'], 'has_theme_file should be a boolean.' );
-		$this->assertSame( 'boolean', $properties['is_custom']['type'], 'is_custom should be a boolean.' );
+		$this->assertSame( 'boolean', $properties['has_theme_file']['type'], 'has_theme_file should be a boolean for template parts.' );
 	}
 
 	protected function find_and_normalize_template_by_id( $templates, $id ) {
