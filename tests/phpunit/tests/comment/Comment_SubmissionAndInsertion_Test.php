@@ -661,6 +661,47 @@ class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 		$this->assertSame( self::$author_id, (int) $comment->user_id );
 	}
 
+	/**
+	 * An address that is sanitized into a registered user's email must not bypass the check.
+	 *
+	 * @ticket 10931
+	 *
+	 * @dataProvider data_malformed_registered_emails
+	 *
+	 * @param string $registered_email Email address of the registered user.
+	 * @param string $submitted_email  Email address submitted with the comment.
+	 */
+	public function test_submitting_comment_anonymously_with_malformed_registered_email_returns_error( string $registered_email, string $submitted_email ): void {
+		update_option( 'require_name_email', 0 );
+		self::factory()->user->create( array( 'user_email' => $registered_email ) );
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post->ID,
+				'comment'         => 'Comment',
+				'author'          => 'Impersonator',
+				'email'           => $submitted_email,
+			)
+		);
+
+		$this->assertWPError( $comment );
+		$this->assertSame( 'comment_author_must_login', $comment->get_error_code() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string, 1: string }>
+	 */
+	public static function data_malformed_registered_emails(): array {
+		return array(
+			'space in the local part'  => array( 'registered@example.org', 'regis tered@example.org' ),
+			'trailing period'          => array( 'registered@example.org', 'registered@example.org.' ),
+			'apostrophe in local part' => array( "o'brien@example.org", "o'brien@example.org" ),
+			'ampersand in local part'  => array( 'this&that@example.org', 'this&that@example.org' ),
+		);
+	}
+
 	public function test_submitting_comment_with_no_comment_content_returns_error() {
 
 		$error = 'require_valid_comment';

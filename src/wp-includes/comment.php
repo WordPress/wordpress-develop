@@ -4283,8 +4283,14 @@ function wp_handle_comment_submission( $comment_data ) {
 	 * registered user. Requiring them to log in first prevents anyone from
 	 * impersonating that user. This is checked whenever an email is provided,
 	 * regardless of the 'require_name_email' option. See #10931.
+	 *
+	 * wp_new_comment() filters the email before saving it, so compare the filtered
+	 * address. Otherwise 'ad min@example.org' would be saved as 'admin@example.org'.
 	 */
-	if ( ! $user->exists() && is_email( $comment_author_email ) && email_exists( $comment_author_email ) ) {
+	/** This filter is documented in wp-includes/comment.php */
+	$filtered_email = wp_unslash( apply_filters( 'pre_comment_author_email', $comment_author_email ) );
+
+	if ( ! $user->exists() && '' !== $filtered_email && email_exists( $filtered_email ) ) {
 		$login_url = wp_login_url( get_permalink( $comment_post_id ) );
 
 		return new WP_Error(
