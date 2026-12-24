@@ -8,6 +8,30 @@
  * @group abilities-api
  * @group restapi
  */
+/**
+ * Custom ability class that overrides execute() with the pre-7.3 signature.
+ */
+class Tests_REST_Custom_Execute_Ability extends WP_Ability {
+
+	/**
+	 * Number of times execute() ran.
+	 *
+	 * @var int
+	 */
+	public $execute_calls = 0;
+
+	/**
+	 * Executes the ability.
+	 *
+	 * @param mixed $input Optional. The ability input. Default null.
+	 * @return mixed|WP_Error The ability result.
+	 */
+	public function execute( $input = null ) {
+		++$this->execute_calls;
+		return parent::execute( $input );
+	}
+}
+
 class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 
 	/**
@@ -16,6 +40,13 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 	 * @var WP_REST_Server
 	 */
 	protected $server;
+
+	/**
+	 * The last request built by dispatch_run().
+	 *
+	 * @var WP_REST_Request|null
+	 */
+	private $last_run_request;
 
 	/**
 	 * Test user ID with permissions.
@@ -2052,6 +2083,8 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 			}
 		}
 
+		$this->last_run_request = $request;
+
 		return $this->server->dispatch( $request );
 	}
 
@@ -2585,5 +2618,335 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( 'raw!', $response->get_data() );
+	}
+
+	/**
+	 * Provides a transport for the run endpoint that sends a scalar input.
+	 *
+	 * @return array<string, array{0: string, 1: array}>
+	 */
+	public static function data_transports_for_single_prepare(): array {
+		return array(
+			'GET query'    => array( 'GET', array( 'readonly' => true ) ),
+			'POST JSON'    => array( 'POST', array() ),
+			'PUT JSON'     => array(
+				'PUT',
+				array(
+					'destructive' => true,
+					'idempotent'  => true,
+				),
+			),
+			'DELETE query' => array(
+				'DELETE',
+				array(
+					'destructive' => true,
+					'idempotent'  => true,
+				),
+			),
+		);
+	}
+
+	/**
+	 * Tests that the REST run prepares the input, checks permissions, and executes the ability once.
+	 *
+	 * @dataProvider data_transports_for_single_prepare
+	 *
+	 * @param string $method      HTTP method.
+	 * @param array  $annotations Ability annotations.
+	 */
+	public function test_run_prepares_and_checks_input_once( string $method, array $annotations ): void {
+		$calls                = new stdClass();
+		$calls->normalize     = 0;
+		$calls->validate      = 0;
+		$calls->permission    = 0;
+		$calls->execute       = 0;
+		$calls->invoked       = 0;
+		$calls->invoked_input = null;
+		$calls->before        = 0;
+
+		add_filter(
+			'wp_ability_normalize_input',
+			static function ( $input ) use ( $calls ) {
+				++$calls->normalize;
+				return is_string( $input ) ? $input . '!' : $input;
+			}
+		);
+		add_filter(
+			'wp_ability_validate_input',
+			static function ( $valid ) use ( $calls ) {
+				++$calls->validate;
+				return $valid;
+			}
+		);
+		add_action(
+			'wp_ability_invoked',
+			static function ( $name, $input ) use ( $calls ) {
+				++$calls->invoked;
+				$calls->invoked_input = $input;
+			},
+			10,
+			2
+		);
+		add_action(
+			'wp_before_execute_ability',
+			static function () use ( $calls ) {
+				++$calls->before;
+			}
+		);
+
+		$this->register_test_ability(
+			'test/run-once',
+			array(
+				'label'               => 'Run Once',
+				'description'         => 'Counts how often the run lifecycle runs.',
+				'category'            => 'general',
+				'input_schema'        => array(
+					'type'      => 'string',
+					'maxLength' => 4,
+				),
+				'permission_callback' => static function ( $input ) use ( $calls ) {
+					++$calls->permission;
+					return true;
+				},
+				'execute_callback'    => static function ( string $input ) use ( $calls ): string {
+					++$calls->execute;
+					return $input;
+				},
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => $annotations,
+				),
+			)
+		);
+
+		$response = $this->dispatch_run( $method, 'test/run-once', 'raw' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'raw!', $response->get_data(), 'The normalized input should reach the execute callback unchanged.' );
+		$this->assertSame( 1, $calls->normalize, 'The normalize filter should run once.' );
+		$this->assertSame( 1, $calls->validate, 'The validate filter should run once.' );
+		$this->assertSame( 1, $calls->permission, 'The permission callback should run once.' );
+		$this->assertSame( 1, $calls->execute, 'The execute callback should run once.' );
+		$this->assertSame( 1, $calls->invoked, 'The wp_ability_invoked action should fire once.' );
+		$this->assertSame( 'raw', $calls->invoked_input, 'The wp_ability_invoked action should get the raw input.' );
+		$this->assertSame( 1, $calls->before, 'The wp_before_execute_ability action should fire once.' );
+
+		/*
+		 * rest_send_allow_header() runs on rest_post_dispatch for the same request; it calls the
+		 * permission callback again and must reuse the prepared input and result.
+		 */
+		apply_filters( 'rest_post_dispatch', $response, $this->server, $this->last_run_request );
+
+		$this->assertSame( 1, $calls->normalize, 'The Allow header check should reuse the prepared input.' );
+		$this->assertSame( 1, $calls->validate, 'The Allow header check should reuse the validated input.' );
+		$this->assertSame( 1, $calls->permission, 'The Allow header check should reuse the permission result.' );
+		$this->assertSame( 1, $calls->execute, 'The Allow header check should not execute again.' );
+		$this->assertSame( 1, $calls->invoked, 'The Allow header check should not fire lifecycle actions.' );
+	}
+
+	/**
+	 * Tests that a denied run still prepares and checks the input once and does not execute.
+	 */
+	public function test_run_prepares_once_when_permission_is_denied(): void {
+		$calls             = new stdClass();
+		$calls->normalize  = 0;
+		$calls->permission = 0;
+		$calls->execute    = 0;
+
+		add_filter(
+			'wp_ability_normalize_input',
+			static function ( $input ) use ( $calls ) {
+				++$calls->normalize;
+				return $input;
+			}
+		);
+
+		$this->register_test_ability(
+			'test/run-denied',
+			array(
+				'label'               => 'Run Denied',
+				'description'         => 'Denies the run and counts the lifecycle.',
+				'category'            => 'general',
+				'input_schema'        => array( 'type' => 'string' ),
+				'permission_callback' => static function () use ( $calls ): bool {
+					++$calls->permission;
+					return false;
+				},
+				'execute_callback'    => static function () use ( $calls ): string {
+					++$calls->execute;
+					return 'nope';
+				},
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => array( 'readonly' => true ),
+				),
+			)
+		);
+
+		$response = $this->dispatch_run( 'GET', 'test/run-denied', 'raw' );
+
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 'rest_ability_cannot_execute', $response->get_data()['code'] );
+		$this->assertSame( 1, $calls->normalize );
+		$this->assertSame( 1, $calls->permission );
+		$this->assertSame( 0, $calls->execute );
+
+		apply_filters( 'rest_post_dispatch', $response, $this->server, $this->last_run_request );
+
+		$this->assertSame( 1, $calls->normalize, 'The Allow header check should reuse the prepared input.' );
+		$this->assertSame( 1, $calls->permission, 'The Allow header check should reuse the denied result.' );
+		$this->assertSame( 0, $calls->execute );
+	}
+
+	/**
+	 * Tests that the REST run prepares a schema default once and applies it before permissions.
+	 */
+	public function test_run_prepares_schema_default_once(): void {
+		$calls             = new stdClass();
+		$calls->normalize  = 0;
+		$calls->permission = 0;
+		$calls->seen       = null;
+
+		add_filter(
+			'wp_ability_normalize_input',
+			static function ( $input ) use ( $calls ) {
+				++$calls->normalize;
+				return $input;
+			}
+		);
+
+		$this->register_test_ability(
+			'test/run-default',
+			array(
+				'label'               => 'Run Default',
+				'description'         => 'Uses the schema default as its input.',
+				'category'            => 'general',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'default'    => array( 'count' => 10 ),
+					'properties' => array( 'count' => array( 'type' => 'integer' ) ),
+				),
+				'permission_callback' => static function ( $input ) use ( $calls ): bool {
+					++$calls->permission;
+					$calls->seen = $input;
+					return true;
+				},
+				'execute_callback'    => static function ( $input ) {
+					return $input;
+				},
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => array( 'readonly' => true ),
+				),
+			)
+		);
+
+		$response = $this->dispatch_run( 'GET', 'test/run-default' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'count' => 10 ), $response->get_data() );
+		$this->assertSame( 1, $calls->normalize, 'The default should be normalized once.' );
+		$this->assertSame( 1, $calls->permission, 'The permission callback should run once.' );
+		$this->assertSame( array( 'count' => 10 ), $calls->seen, 'The permission callback should get the prepared default.' );
+
+		apply_filters( 'rest_post_dispatch', $response, $this->server, $this->last_run_request );
+
+		$this->assertSame( 1, $calls->normalize, 'The Allow header check should reuse the prepared default.' );
+		$this->assertSame( 1, $calls->permission, 'The Allow header check should reuse the permission result.' );
+	}
+
+	/**
+	 * Tests that a top-level scalar JSON body does not break the run state handoff.
+	 */
+	public function test_run_with_scalar_json_body(): void {
+		$calls          = new stdClass();
+		$calls->execute = 0;
+
+		$this->register_test_ability(
+			'test/scalar-body',
+			array(
+				'label'               => 'Scalar Body',
+				'description'         => 'Takes no input and is called with a scalar JSON body.',
+				'category'            => 'general',
+				'permission_callback' => '__return_true',
+				'execute_callback'    => static function () use ( $calls ): string {
+					++$calls->execute;
+					return 'ok';
+				},
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => array( 'readonly' => false ),
+				),
+			)
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp-abilities/v1/abilities/test/scalar-body/run' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( '"a top-level JSON string"' );
+
+		// sanitize_params() warns on a scalar JSON container before the permission callback runs.
+		set_error_handler( '__return_true' );
+		try {
+			$response = $this->server->dispatch( $request );
+		} finally {
+			restore_error_handler();
+		}
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'ok', $response->get_data() );
+		$this->assertSame( 1, $calls->execute );
+	}
+
+	/**
+	 * Tests that a custom ability class overriding execute() still runs with its old signature.
+	 */
+	public function test_run_with_custom_execute_override(): void {
+		$calls            = new stdClass();
+		$calls->execute   = 0;
+		$calls->normalize = 0;
+
+		add_filter(
+			'wp_ability_normalize_input',
+			static function ( $input ) use ( $calls ) {
+				++$calls->normalize;
+				return $input;
+			}
+		);
+
+		$this->register_test_ability(
+			'test/custom-execute',
+			array(
+				'label'               => 'Custom Execute',
+				'description'         => 'Uses a custom ability class with an execute() override.',
+				'category'            => 'general',
+				'ability_class'       => Tests_REST_Custom_Execute_Ability::class,
+				'input_schema'        => array( 'type' => 'string' ),
+				'permission_callback' => '__return_true',
+				'execute_callback'    => static function ( string $input ) use ( $calls ): string {
+					++$calls->execute;
+					return strtoupper( $input );
+				},
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => array( 'readonly' => false ),
+				),
+			)
+		);
+
+		$response = $this->dispatch_run( 'POST', 'test/custom-execute', 'raw' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'RAW', $response->get_data() );
+		$this->assertSame( 1, $calls->execute );
+		$this->assertSame( 1, $calls->normalize );
+
+		$ability = wp_get_ability( 'test/custom-execute' );
+		$this->assertInstanceOf( Tests_REST_Custom_Execute_Ability::class, $ability );
+		$this->assertSame( 1, $ability->execute_calls, 'The custom execute() override should be called once.' );
+
+		apply_filters( 'rest_post_dispatch', $response, $this->server, $this->last_run_request );
+
+		$this->assertSame( 1, $calls->normalize, 'The Allow header check should reuse the prepared input.' );
+		$this->assertSame( 1, $ability->execute_calls, 'The Allow header check should not execute again.' );
 	}
 }

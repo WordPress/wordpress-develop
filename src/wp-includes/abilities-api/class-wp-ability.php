@@ -138,6 +138,22 @@ class WP_Ability {
 	protected $required_capabilities = array();
 
 	/**
+	 * The last raw input and its prepared form, for a caller that prepares, then executes.
+	 *
+	 * @since 7.3.0
+	 * @var array{raw: mixed, prepared: mixed}|null
+	 */
+	private $prepared_cache = null;
+
+	/**
+	 * The last permission check result: input, user and result.
+	 *
+	 * @since 7.3.0
+	 * @var array{input: mixed, user: int, result: bool|WP_Error}|null
+	 */
+	private $permission_cache = null;
+
+	/**
 	 * The optional ability metadata.
 	 *
 	 * @since 6.9.0
@@ -751,6 +767,11 @@ class WP_Ability {
 	 * @return mixed|WP_Error The prepared input, or `WP_Error` when any step fails.
 	 */
 	public function prepare_input( $input = null ) {
+		if ( null !== $this->prepared_cache && $this->prepared_cache['raw'] === $input ) {
+			return $this->prepared_cache['prepared'];
+		}
+
+		$raw   = $input;
 		$input = $this->normalize_input( $input );
 		if ( is_wp_error( $input ) ) {
 			return $input;
@@ -778,6 +799,11 @@ class WP_Ability {
 				return $is_valid;
 			}
 		}
+
+		$this->prepared_cache = array(
+			'raw'      => $raw,
+			'prepared' => $sanitized,
+		);
 
 		return $sanitized;
 	}
@@ -879,6 +905,11 @@ class WP_Ability {
 			);
 		}
 
+		$user = get_current_user_id();
+		if ( null !== $this->permission_cache && $this->permission_cache['user'] === $user && $this->permission_cache['input'] === $input ) {
+			return $this->permission_cache['result'];
+		}
+
 		// Both checks must pass. A check that isn't set is skipped.
 		$permission = true;
 		foreach ( $this->required_capabilities as $capability ) {
@@ -917,6 +948,13 @@ class WP_Ability {
 		if ( ! is_bool( $result ) && ! is_wp_error( $result ) ) {
 			$result = false;
 		}
+
+		$this->permission_cache = array(
+			'input'  => $input,
+			'user'   => $user,
+			'result' => $result,
+		);
+
 		return $result;
 	}
 
