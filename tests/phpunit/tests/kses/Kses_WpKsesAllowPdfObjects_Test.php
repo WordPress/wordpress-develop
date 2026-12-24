@@ -7,7 +7,7 @@
  *
  * @covers ::_wp_kses_allow_pdf_objects
  */
-class Tests_Kses_wpKsesAllowPdfObjects extends WP_UnitTestCase {
+class Kses_WpKsesAllowPdfObjects_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

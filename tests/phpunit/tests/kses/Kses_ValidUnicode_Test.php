@@ -10,7 +10,7 @@
  *
  * @covers ::valid_unicode
  */
-class Tests_Kses_ValidUnicode extends WP_UnitTestCase {
+class Kses_ValidUnicode_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819
