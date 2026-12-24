@@ -4084,6 +4084,7 @@ function _close_comments_for_old_post( $open, $post_id ) {
  * Prevents logged-out visitors from impersonating a registered user.
  *
  * @since 7.3.0
+ * @access private
  *
  * @param array<mixed> $commentdata Slashed comment data, as passed to wp_new_comment().
  * @return bool Whether the comment author must log in. Always false for logged-in users.
