@@ -44,13 +44,8 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 	public function test_insert_image_no_thumb() {
 
 		// This image is smaller than the thumbnail size so it won't have one.
-		$filename = ( DIR_TESTDATA . '/images/test-image.jpg' );
-		$contents = file_get_contents( $filename );
-
-		$upload = wp_upload_bits( wp_basename( $filename ), null, $contents );
-		$this->assertEmpty( $upload['error'] );
-
-		$id = $this->_make_attachment( $upload );
+		$id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/test-image.jpg' );
+		$this->assertIsInt( $id );
 
 		// Intermediate copies should not exist.
 		$this->assertFalse( image_get_intermediate_size( $id, 'thumbnail' ) );
@@ -59,17 +54,17 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 
 		// medium, medium_large, and full size will both point to the original.
 		$downsize = image_downsize( $id, 'medium' );
-		$this->assertSame( wp_basename( $upload['file'] ), wp_basename( $downsize[0] ) );
+		$this->assertSame( 'test-image.jpg', wp_basename( $downsize[0] ) );
 		$this->assertSame( 50, $downsize[1] );
 		$this->assertSame( 50, $downsize[2] );
 
 		$downsize = image_downsize( $id, 'medium_large' );
-		$this->assertSame( wp_basename( $upload['file'] ), wp_basename( $downsize[0] ) );
+		$this->assertSame( 'test-image.jpg', wp_basename( $downsize[0] ) );
 		$this->assertSame( 50, $downsize[1] );
 		$this->assertSame( 50, $downsize[2] );
 
 		$downsize = image_downsize( $id, 'full' );
-		$this->assertSame( wp_basename( $upload['file'] ), wp_basename( $downsize[0] ) );
+		$this->assertSame( 'test-image.jpg', wp_basename( $downsize[0] ) );
 		$this->assertSame( 50, $downsize[1] );
 		$this->assertSame( 50, $downsize[2] );
 	}
@@ -129,27 +124,22 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 		update_option( 'medium_large_size_w', 600 );
 		update_option( 'medium_large_size_h', 0 );
 
-		$filename = ( DIR_TESTDATA . '/images/2007-06-17DSC_4173.JPG' );
-		$contents = file_get_contents( $filename );
+		$id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/2007-06-17DSC_4173.JPG' );
+		$this->assertIsInt( $id );
 
-		$upload = wp_upload_bits( wp_basename( $filename ), null, $contents );
-		$this->assertEmpty( $upload['error'] );
-
-		$id            = $this->_make_attachment( $upload );
-		$uploads       = wp_upload_dir();
-		$filename_base = wp_basename( $upload['file'], '.jpg' );
+		$uploads = wp_upload_dir();
 
 		// Intermediate copies should exist: thumbnail and medium.
 		$thumb = image_get_intermediate_size( $id, 'thumbnail' );
-		$this->assertSame( $filename_base . '-150x150.jpg', $thumb['file'] );
+		$this->assertSame( '2007-06-17DSC_4173-150x150.jpg', $thumb['file'] );
 		$this->assertTrue( is_file( $uploads['basedir'] . DIRECTORY_SEPARATOR . $thumb['path'] ) );
 
 		$medium = image_get_intermediate_size( $id, 'medium' );
-		$this->assertSame( $filename_base . '-400x602.jpg', $medium['file'] );
+		$this->assertSame( '2007-06-17DSC_4173-400x602.jpg', $medium['file'] );
 		$this->assertTrue( is_file( $uploads['basedir'] . DIRECTORY_SEPARATOR . $medium['path'] ) );
 
 		$medium_large = image_get_intermediate_size( $id, 'medium_large' );
-		$this->assertSame( $filename_base . '-600x904.jpg', $medium_large['file'] );
+		$this->assertSame( '2007-06-17DSC_4173-600x904.jpg', $medium_large['file'] );
 		$this->assertTrue( is_file( $uploads['basedir'] . DIRECTORY_SEPARATOR . $medium_large['path'] ) );
 
 		// The thumb url should point to the thumbnail intermediate.
@@ -157,22 +147,22 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 
 		// image_downsize() should return the correct images and sizes.
 		$downsize = image_downsize( $id, 'thumbnail' );
-		$this->assertSame( $filename_base . '-150x150.jpg', wp_basename( $downsize[0] ) );
+		$this->assertSame( '2007-06-17DSC_4173-150x150.jpg', wp_basename( $downsize[0] ) );
 		$this->assertSame( 150, $downsize[1] );
 		$this->assertSame( 150, $downsize[2] );
 
 		$downsize = image_downsize( $id, 'medium' );
-		$this->assertSame( $filename_base . '-400x602.jpg', wp_basename( $downsize[0] ) );
+		$this->assertSame( '2007-06-17DSC_4173-400x602.jpg', wp_basename( $downsize[0] ) );
 		$this->assertSame( 400, $downsize[1] );
 		$this->assertSame( 602, $downsize[2] );
 
 		$downsize = image_downsize( $id, 'medium_large' );
-		$this->assertSame( $filename_base . '-600x904.jpg', wp_basename( $downsize[0] ) );
+		$this->assertSame( '2007-06-17DSC_4173-600x904.jpg', wp_basename( $downsize[0] ) );
 		$this->assertSame( 600, $downsize[1] );
 		$this->assertSame( 904, $downsize[2] );
 
 		$downsize = image_downsize( $id, 'full' );
-		$this->assertSame( $filename_base . '.jpg', wp_basename( $downsize[0] ) );
+		$this->assertSame( '2007-06-17DSC_4173.jpg', wp_basename( $downsize[0] ) );
 		$this->assertSame( 680, $downsize[1] );
 		$this->assertSame( 1024, $downsize[2] );
 	}
@@ -187,27 +177,22 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 		update_option( 'medium_large_size_w', 600 );
 		update_option( 'medium_large_size_h', 0 );
 
-		$filename = ( DIR_TESTDATA . '/images/2007-06-17DSC_4173.JPG' );
-		$contents = file_get_contents( $filename );
+		$id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/2007-06-17DSC_4173.JPG' );
+		$this->assertIsInt( $id );
 
-		$upload = wp_upload_bits( wp_basename( $filename ), null, $contents );
-		$this->assertEmpty( $upload['error'] );
-
-		$id            = $this->_make_attachment( $upload );
-		$uploads       = wp_upload_dir();
-		$filename_base = wp_basename( $upload['file'], '.jpg' );
+		$uploads = wp_upload_dir();
 
 		// Check that the file and intermediates exist.
 		$thumb = image_get_intermediate_size( $id, 'thumbnail' );
-		$this->assertSame( $filename_base . '-150x150.jpg', $thumb['file'] );
+		$this->assertSame( '2007-06-17DSC_4173-150x150.jpg', $thumb['file'] );
 		$this->assertTrue( is_file( $uploads['basedir'] . DIRECTORY_SEPARATOR . $thumb['path'] ) );
 
 		$medium = image_get_intermediate_size( $id, 'medium' );
-		$this->assertSame( $filename_base . '-400x602.jpg', $medium['file'] );
+		$this->assertSame( '2007-06-17DSC_4173-400x602.jpg', $medium['file'] );
 		$this->assertTrue( is_file( $uploads['basedir'] . DIRECTORY_SEPARATOR . $medium['path'] ) );
 
 		$medium_large = image_get_intermediate_size( $id, 'medium_large' );
-		$this->assertSame( $filename_base . '-600x904.jpg', $medium_large['file'] );
+		$this->assertSame( '2007-06-17DSC_4173-600x904.jpg', $medium_large['file'] );
 		$this->assertTrue( is_file( $uploads['basedir'] . DIRECTORY_SEPARATOR . $medium_large['path'] ) );
 
 		$meta     = wp_get_attachment_metadata( $id );
@@ -230,15 +215,14 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 	 * @ticket 21963
 	 */
 	public function test_insert_image_without_guid() {
-		// This image is smaller than the thumbnail size so it won't have one.
-		$filename = ( DIR_TESTDATA . '/images/test-image.jpg' );
-		$contents = file_get_contents( $filename );
-
-		$upload = wp_upload_bits( wp_basename( $filename ), null, $contents );
-		$this->assertEmpty( $upload['error'] );
-
-		$upload['url'] = '';
-		$id            = $this->_make_attachment( $upload );
+		$id = wp_insert_attachment(
+			array(
+				'post_title'     => 'test-image.jpg',
+				'post_mime_type' => 'image/jpeg',
+				'guid'           => '',
+			)
+		);
+		$this->assertGreaterThan( 0, $id );
 
 		$guid = get_the_guid( $id );
 		$this->assertNotEmpty( $guid );
