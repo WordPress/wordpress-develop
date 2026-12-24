@@ -104,6 +104,50 @@ class Tests_Option_SanitizeOption extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that options missing from a settings form submission, which reach
+	 * sanitize_option() as null, are sanitized without passing null to string
+	 * functions.
+	 *
+	 * @ticket 67228
+	 *
+	 * @dataProvider data_sanitize_option_null_value
+	 *
+	 * @covers ::sanitize_option
+	 *
+	 * @param string $option The option name.
+	 * @param mixed  $expected The expected sanitized value, or true to expect the stored value.
+	 */
+	public function test_sanitize_option_should_handle_null_value( $option, $expected ) {
+		if ( true === $expected ) {
+			$expected = get_option( $option );
+		}
+
+		$this->assertSame( $expected, sanitize_option( $option, null ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_sanitize_option_null_value() {
+		return array(
+			'admin_email'      => array( 'admin_email', true ),
+			'new_admin_email'  => array( 'new_admin_email', true ),
+			'siteurl'          => array( 'siteurl', true ),
+			'home'             => array( 'home', true ),
+			'date_format'      => array( 'date_format', '' ),
+			'time_format'      => array( 'time_format', '' ),
+			'mailserver_url'   => array( 'mailserver_url', '' ),
+			'mailserver_login' => array( 'mailserver_login', '' ),
+			'mailserver_pass'  => array( 'mailserver_pass', '' ),
+			'moderation_keys'  => array( 'moderation_keys', '' ),
+			'disallowed_keys'  => array( 'disallowed_keys', '' ),
+			'default_role'     => array( 'default_role', 'subscriber' ),
+		);
+	}
+
+	/**
 	 * @dataProvider data_sanitize_option_upload_path
 	 *
 	 * @covers ::sanitize_option
