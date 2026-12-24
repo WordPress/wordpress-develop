@@ -4,6 +4,12 @@
  *
  * @group http
  *
+ * Runs in a separate process, because calling the transport directly loads Requests
+ * classes that other HTTP tests expect to load themselves.
+ *
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ *
  * @covers WpOrg\Requests\Transport\Fsockopen::request
  */
 class Http_FsockopenSchemeCase_Test extends WP_UnitTestCase {
