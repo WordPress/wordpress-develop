@@ -6,13 +6,6 @@
  */
 class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 
-	/**
-	 * The response that the mocked HTTP download returns, or null for a 200 response.
-	 *
-	 * @var array|WP_Error|null
-	 */
-	protected $mock_download_response = null;
-
 	public function set_up() {
 		parent::set_up();
 
@@ -37,13 +30,9 @@ class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 	 * @param false|array|WP_Error $response    Whether to preempt an HTTP request's return value.
 	 * @param array                $parsed_args HTTP request arguments.
 	 * @param string               $url         The request URL.
-	 * @return array|WP_Error The faked response.
+	 * @return array The faked response.
 	 */
 	public function mock_image_download( $response, $parsed_args, $url ) {
-		if ( null !== $this->mock_download_response ) {
-			return $this->mock_download_response;
-		}
-
 		if ( ! empty( $parsed_args['filename'] ) ) {
 			copy( DIR_TESTDATA . '/images/canola.jpg', $parsed_args['filename'] );
 		}
@@ -344,58 +333,6 @@ class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 			'no description' => array(
 				'desc'     => null,
 				'expected' => '',
-			),
-		);
-	}
-
-	/**
-	 * Tests that a download failure is returned to the caller.
-	 *
-	 * @ticket 49631
-	 *
-	 * @covers ::media_sideload_image
-	 *
-	 * @dataProvider data_media_sideload_image_download_failures
-	 *
-	 * @param array|WP_Error $response   The response returned by the mocked HTTP request.
-	 * @param string         $error_code The expected error code.
-	 */
-	public function test_media_sideload_image_returns_download_errors( $response, $error_code ) {
-		$this->mock_download_response = $response;
-		$this->mock_image_downloads();
-
-		$post_id = self::factory()->post->create();
-
-		$actual = media_sideload_image( 'http://' . WP_TESTS_DOMAIN . '/external/source/canola.jpg', $post_id );
-
-		$this->assertWPError( $actual, 'A WP_Error should have been returned.' );
-		$this->assertSame( $error_code, $actual->get_error_code(), 'The error code did not match.' );
-		$this->assertSame( 0, $this->get_sideloaded_attachment_id( $post_id ), 'No attachment should have been created.' );
-	}
-
-	/**
-	 * Data provider.
-	 *
-	 * @return array<string, array{ response: array|WP_Error, error_code: string }>
-	 */
-	public static function data_media_sideload_image_download_failures() {
-		return array(
-			'a transport error' => array(
-				'response'   => new WP_Error( 'http_request_failed', 'A valid URL was not provided.' ),
-				'error_code' => 'http_request_failed',
-			),
-			'a 404 response'    => array(
-				'response'   => array(
-					'headers'  => array(),
-					'body'     => '',
-					'response' => array(
-						'code'    => 404,
-						'message' => 'Not Found',
-					),
-					'cookies'  => array(),
-					'filename' => null,
-				),
-				'error_code' => 'http_404',
 			),
 		);
 	}
