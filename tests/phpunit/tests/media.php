@@ -6692,6 +6692,22 @@ EOF;
 	}
 
 	/**
+	 * Tests that an existing `loading` attribute is matched case-insensitively.
+	 *
+	 * @covers ::wp_get_loading_optimization_attributes
+	 */
+	public function test_wp_get_loading_optimization_attributes_mixed_case_lazy_loading_attr() {
+		$attr            = self::get_width_height_for_high_priority();
+		$attr['loading'] = 'Lazy';
+
+		$this->assertArrayNotHasKey(
+			'fetchpriority',
+			wp_get_loading_optimization_attributes( 'img', $attr, 'test' ),
+			'A lazy-loaded image should not be given a high fetchpriority.'
+		);
+	}
+
+	/**
 	 * Tests that wp_img_tag_add_loading_optimization_attrs() passes the 'src' attribute to wp_get_loading_optimization_attributes().
 	 *
 	 * @ticket 61436
@@ -6976,6 +6992,26 @@ EOF;
 				),
 				null,
 				true,
+			),
+			'large image with fetchpriority=AUTO' => array(
+				array(),
+				'img',
+				array_merge(
+					self::get_width_height_for_high_priority(),
+					array( 'fetchpriority' => 'AUTO' )
+				),
+				null,
+				false,
+			),
+			'image with fetchpriority=HIGH'       => array(
+				array(),
+				'img',
+				array_merge(
+					self::get_insufficient_width_height_for_high_priority(),
+					array( 'fetchpriority' => 'HIGH' )
+				),
+				'high',
+				false,
 			),
 			'non-image element'                   => array(
 				array(),

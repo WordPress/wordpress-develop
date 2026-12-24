@@ -6242,7 +6242,7 @@ function wp_get_loading_optimization_attributes( $tag_name, $attr, $context ) {
 		 * interpreted as in viewport (realistically only "eager" or `false`
 		 * to force-omit the attribute are other potential values).
 		 */
-		if ( 'lazy' === $attr['loading'] ) {
+		if ( is_string( $attr['loading'] ) && 'lazy' === strtolower( trim( $attr['loading'] ) ) ) {
 			$maybe_in_viewport = false;
 		} else {
 			$maybe_in_viewport = true;
@@ -6251,7 +6251,11 @@ function wp_get_loading_optimization_attributes( $tag_name, $attr, $context ) {
 
 	// Logic to handle a `fetchpriority` attribute that is already provided.
 	$existing_fetchpriority = ( $attr['fetchpriority'] ?? null );
-	$is_low_fetchpriority   = ( 'low' === $existing_fetchpriority );
+	if ( is_string( $existing_fetchpriority ) ) {
+		// Attribute values are case-insensitive in HTML.
+		$existing_fetchpriority = strtolower( trim( $existing_fetchpriority ) );
+	}
+	$is_low_fetchpriority = ( 'low' === $existing_fetchpriority );
 	if ( 'high' === $existing_fetchpriority ) {
 		/*
 		 * If the image was already determined to not be in the viewport (e.g.
@@ -6476,6 +6480,10 @@ function wp_maybe_add_fetchpriority_high_attr( $loading_attrs, $tag_name, $attr 
 	}
 
 	$existing_fetchpriority = $attr['fetchpriority'] ?? null;
+	if ( is_string( $existing_fetchpriority ) ) {
+		// Attribute values are case-insensitive in HTML.
+		$existing_fetchpriority = strtolower( trim( $existing_fetchpriority ) );
+	}
 	if ( null !== $existing_fetchpriority && 'auto' !== $existing_fetchpriority ) {
 		/*
 		 * When an IMG has been explicitly marked with `fetchpriority=high`, then honor that this is the element that
