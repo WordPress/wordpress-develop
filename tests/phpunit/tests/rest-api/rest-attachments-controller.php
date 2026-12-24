@@ -1152,7 +1152,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	 * Ensures `filesize` describes the same file as `filename` for a scaled image.
 	 *
 	 * The stored `filesize` belongs to the `-scaled` copy, while `filename`
-	 * names the original file. When the original file is not available, `filesize`
+	 * names the original file. When the original file is missing or empty, `filesize`
 	 * falls back to the stored size, then to the size of the attached file.
 	 *
 	 * @ticket 66892
@@ -1189,9 +1189,14 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$this->assertSame( wp_filesize( $original_file ), $data['filesize'], 'The file size should be the original file size.' );
 
 		// A stored size that differs from the real size of the attached file shows which one is returned.
-		wp_delete_file( $original_file );
 		$meta['filesize'] = 12345;
 		wp_update_attachment_metadata( $attachment_id, $meta );
+		file_put_contents( $original_file, '' );
+		clearstatcache();
+		$data = rest_get_server()->dispatch( $request )->get_data();
+		$this->assertSame( 12345, $data['filesize'], 'The file size should be the stored file size when the original file is empty.' );
+
+		wp_delete_file( $original_file );
 		$data = rest_get_server()->dispatch( $request )->get_data();
 		$this->assertSame( 12345, $data['filesize'], 'The file size should be the stored file size when the original file is missing.' );
 
