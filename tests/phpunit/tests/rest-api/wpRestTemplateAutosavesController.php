@@ -163,13 +163,17 @@ class Tests_REST_wpRestTemplateAutosavesController extends WP_Test_REST_Controll
 	}
 
 	/**
+	 * Required by the parent class. The tests are in test_context_param_with_data_provider().
+	 *
 	 * @coversNothing
+	 * @doesNotPerformAssertions
+	 *
 	 * @ticket 56922
+	 * @ticket 66757
 	 */
 	public function test_context_param() {
 		// A proper data provider cannot be used because this method's signature must match the parent method.
 		// Therefore, actual tests are performed in the test_context_param_with_data_provider method.
-		$this->assertTrue( true );
 	}
 
 	/**
@@ -237,13 +241,17 @@ class Tests_REST_wpRestTemplateAutosavesController extends WP_Test_REST_Controll
 	}
 
 	/**
+	 * Required by the parent class. The tests are in test_get_items_with_data_provider().
+	 *
 	 * @coversNothing
+	 * @doesNotPerformAssertions
+	 *
 	 * @ticket 56922
+	 * @ticket 66757
 	 */
 	public function test_get_items() {
 		// A proper data provider cannot be used because this method's signature must match the parent method.
 		// Therefore, actual tests are performed in the test_get_items_with_data_provider method.
-		$this->assertTrue( true );
 	}
 
 	/**
@@ -401,13 +409,17 @@ class Tests_REST_wpRestTemplateAutosavesController extends WP_Test_REST_Controll
 	}
 
 	/**
+	 * Required by the parent class. The tests are in test_get_item_with_data_provider().
+	 *
 	 * @coversNothing
+	 * @doesNotPerformAssertions
+	 *
 	 * @ticket 56922
+	 * @ticket 66757
 	 */
 	public function test_get_item() {
 		// A proper data provider cannot be used because this method's signature must match the parent method.
 		// Therefore, actual tests are performed in the test_get_item_with_data_provider method.
-		$this->assertTrue( true );
 	}
 
 	/**
@@ -560,13 +572,17 @@ class Tests_REST_wpRestTemplateAutosavesController extends WP_Test_REST_Controll
 	}
 
 	/**
+	 * Required by the parent class. The tests are in test_prepare_item_with_data_provider().
+	 *
 	 * @coversNothing
+	 * @doesNotPerformAssertions
+	 *
 	 * @ticket 56922
+	 * @ticket 66757
 	 */
 	public function test_prepare_item() {
 		// A proper data provider cannot be used because this method's signature must match the parent method.
 		// Therefore, actual tests are performed in the test_prepare_item_with_data_provider method.
-		$this->assertTrue( true );
 	}
 
 	/**
@@ -643,13 +659,17 @@ class Tests_REST_wpRestTemplateAutosavesController extends WP_Test_REST_Controll
 	}
 
 	/**
+	 * Required by the parent class. The tests are in test_get_item_schema_with_data_provider().
+	 *
 	 * @coversNothing
+	 * @doesNotPerformAssertions
+	 *
 	 * @ticket 56922
+	 * @ticket 66757
 	 */
 	public function test_get_item_schema() {
 		// A proper data provider cannot be used because this method's signature must match the parent method.
-		// Therefore, actual tests are performed in the test_prepare_item_with_data_provider method.
-		$this->assertTrue( true );
+		// Therefore, actual tests are performed in the test_get_item_schema_with_data_provider method.
 	}
 
 	/**
@@ -715,13 +735,17 @@ class Tests_REST_wpRestTemplateAutosavesController extends WP_Test_REST_Controll
 	}
 
 	/**
+	 * Required by the parent class. The tests are in test_create_item_with_data_provider().
+	 *
 	 * @coversNothing
+	 * @doesNotPerformAssertions
+	 *
 	 * @ticket 56922
+	 * @ticket 66757
 	 */
 	public function test_create_item() {
 		// A proper data provider cannot be used because this method's signature must match the parent method.
 		// Therefore, actual tests are performed in the test_create_item_with_data_provider method.
-		$this->assertTrue( true );
 	}
 
 	/**
