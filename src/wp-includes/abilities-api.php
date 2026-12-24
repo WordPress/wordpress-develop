@@ -90,6 +90,38 @@
 declare( strict_types = 1 );
 
 /**
+ * Returns whether the Abilities API is supported in the current environment.
+ *
+ * When it is not supported, no abilities or ability categories are registered, and the
+ * Abilities API endpoints of the REST API do not exist.
+ *
+ * Site owners can turn the API off in `wp-config.php`:
+ *
+ *     define( 'WP_ABILITIES_SUPPORT', false );
+ *
+ * @since 7.3.0
+ *
+ * @return bool Whether the Abilities API is supported.
+ */
+function wp_supports_abilities(): bool {
+	// Return early if the site owner turned the API off, so that plugins cannot turn it back on.
+	if ( defined( 'WP_ABILITIES_SUPPORT' ) && ! WP_ABILITIES_SUPPORT ) {
+		return false;
+	}
+
+	/**
+	 * Filters whether the current request can use the Abilities API.
+	 *
+	 * The filter does not run when the `WP_ABILITIES_SUPPORT` constant is set to false.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $is_enabled Whether the Abilities API is available. Default true.
+	 */
+	return (bool) apply_filters( 'wp_supports_abilities', true );
+}
+
+/**
  * Registers a new ability using the Abilities API. It requires three steps:
  *
  *  1. Hook into the `wp_abilities_api_init` action.

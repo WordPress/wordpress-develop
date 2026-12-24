@@ -164,6 +164,11 @@ class WP_AI_Client_Prompt_Builder extends WP_AI_Client_Builder {
 	 * @return self The current instance for method chaining.
 	 */
 	public function using_abilities( ...$abilities ): self {
+		// The prompt can still run without abilities when the Abilities API is not supported.
+		if ( ! wp_supports_abilities() ) {
+			return $this;
+		}
+
 		$declarations = array();
 
 		foreach ( $abilities as $ability ) {
