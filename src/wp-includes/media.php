@@ -1377,6 +1377,10 @@ function _wp_get_attachment_relative_path( $file ) {
  */
 function _wp_get_image_size_from_meta( $size_name, $image_meta ) {
 	if ( 'full' === $size_name ) {
+		if ( ! isset( $image_meta['width'], $image_meta['height'] ) ) {
+			return false;
+		}
+
 		return array(
 			absint( $image_meta['width'] ),
 			absint( $image_meta['height'] ),
