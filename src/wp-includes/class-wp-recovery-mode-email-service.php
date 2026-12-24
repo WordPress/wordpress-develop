@@ -55,7 +55,7 @@ final class WP_Recovery_Mode_Email_Service {
 		$last_sent = get_option( self::RATE_LIMIT_OPTION );
 
 		if ( ! $last_sent || time() > $last_sent + $rate_limit ) {
-			if ( ! update_option( self::RATE_LIMIT_OPTION, time() ) ) {
+			if ( ! update_option( self::RATE_LIMIT_OPTION, time(), false ) ) {
 				return new WP_Error( 'storage_error', __( 'Could not update the email last sent time.' ) );
 			}
 
