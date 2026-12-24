@@ -119,6 +119,8 @@ class Comment_WpNotifyPostauthor_Test extends WP_UnitTestCase {
 	/**
 	 * An @mention is stored as a span around the name. The email is plain text,
 	 * so the post author should read the name, not the markup.
+	 *
+	 * @ticket 67190
 	 */
 	public function test_note_email_drops_the_markup_around_a_mention() {
 		$message = $this->notify_post_author( 'Hi <span class="wp-note-mention user-7">@Reviewer</span>, please check the intro.', 'note' );
@@ -130,6 +132,8 @@ class Comment_WpNotifyPostauthor_Test extends WP_UnitTestCase {
 	/**
 	 * Only the mention chips are unwrapped. The rest of the note, including the
 	 * formatting the author chose, is placed in the email as it is, like a comment.
+	 *
+	 * @ticket 67190
 	 */
 	public function test_note_email_keeps_the_rest_of_the_content_as_is() {
 		$message = $this->notify_post_author( '<strong>Bold</strong> &lt;code&gt;<br><span class="wp-note-mention user-7">@Reviewer</span>', 'note' );
@@ -139,6 +143,8 @@ class Comment_WpNotifyPostauthor_Test extends WP_UnitTestCase {
 
 	/**
 	 * A note without content marks a thread as resolved or reopened, which the email says.
+	 *
+	 * @ticket 67190
 	 */
 	public function test_note_email_keeps_the_wording_for_an_empty_note() {
 		$message = $this->notify_post_author( '', 'note' );
@@ -149,6 +155,8 @@ class Comment_WpNotifyPostauthor_Test extends WP_UnitTestCase {
 	/**
 	 * The content of a regular comment is placed in the email as it always was,
 	 * a mention chip included.
+	 *
+	 * @ticket 67190
 	 */
 	public function test_comment_email_leaves_the_content_as_is() {
 		$content = 'A <strong>bold</strong> <a href="https://example.com/">claim</a> by <span class="wp-note-mention user-7">@Reviewer</span>.';

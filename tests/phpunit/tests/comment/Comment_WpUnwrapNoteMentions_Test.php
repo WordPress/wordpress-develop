@@ -11,6 +11,8 @@
 class Comment_WpUnwrapNoteMentions_Test extends WP_UnitTestCase {
 
 	/**
+	 * @ticket 67190
+	 *
 	 * @dataProvider data_unwrap_note_mentions
 	 *
 	 * @param string $content  Note content, as stored.
