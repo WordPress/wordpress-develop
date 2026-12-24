@@ -663,6 +663,58 @@ class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The login link must lead back to the comment form.
+	 *
+	 * @ticket 10931
+	 */
+	public function test_registered_email_error_links_back_to_comment_form(): void {
+		$registered_email = 'registered@example.org';
+		self::factory()->user->create( array( 'user_email' => $registered_email ) );
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post->ID,
+				'comment'         => 'Comment',
+				'author'          => 'Impersonator',
+				'email'           => $registered_email,
+			)
+		);
+
+		$this->assertWPError( $comment );
+		$this->assertStringContainsString(
+			esc_url( wp_login_url( get_permalink( self::$post ) . '#respond' ) ),
+			$comment->get_error_message()
+		);
+	}
+
+	/**
+	 * The login link for a reply must lead back to replying to the same comment.
+	 *
+	 * @ticket 10931
+	 */
+	public function test_registered_email_error_links_back_to_reply(): void {
+		$registered_email = 'registered@example.org';
+		self::factory()->user->create( array( 'user_email' => $registered_email ) );
+		$parent_id = self::factory()->comment->create( array( 'comment_post_ID' => self::$post->ID ) );
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post->ID,
+				'comment'         => 'Reply',
+				'author'          => 'Impersonator',
+				'email'           => $registered_email,
+				'comment_parent'  => $parent_id,
+			)
+		);
+
+		$this->assertWPError( $comment );
+		$this->assertStringContainsString(
+			esc_url( wp_login_url( add_query_arg( 'replytocom', $parent_id, get_permalink( self::$post ) ) . '#respond' ) ),
+			$comment->get_error_message()
+		);
+	}
+
+	/**
 	 * An address that is sanitized into a registered user's email must not bypass the check.
 	 *
 	 * @ticket 10931

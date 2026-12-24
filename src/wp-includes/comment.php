@@ -4355,14 +4355,17 @@ function wp_handle_comment_submission( $comment_data ) {
 	 * registered requires submitting a complete comment.
 	 */
 	if ( wp_comment_author_must_login( wp_slash( $commentdata ) ) ) {
-		$login_url = wp_login_url( (string) get_permalink( $comment_post_id ) );
+		$form_url = (string) get_permalink( $comment_post_id );
+		if ( $comment_parent ) {
+			$form_url = add_query_arg( 'replytocom', $comment_parent, $form_url );
+		}
 
 		return new WP_Error(
 			'comment_author_must_login',
 			sprintf(
 				/* translators: %s: Login URL. */
-				__( '<strong>Error:</strong> That email address belongs to a registered user. Please <a href="%s">log in</a> to comment.' ),
-				esc_url( $login_url )
+				__( '<strong>Error:</strong> That email address belongs to a registered user. Please <a href="%s" class="comment-login-link">log in</a> to comment.' ),
+				esc_url( wp_login_url( $form_url . '#respond' ) )
 			),
 			403
 		);
