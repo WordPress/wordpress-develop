@@ -46,9 +46,9 @@ namespace WordPress\PHPStan;
  * - Anything else is `string|null`, which is every value `wpdb` can return.
  *
  * A column's name is its alias, or else its name for a column reference, or
- * else the text of its expression, as MySQL names them. A name holding a part
- * whose text is not known is itself unknown, as is that of an expression
- * ending in a string, like `42 'answer'`, where `AS` would tell an alias.
+ * else the text of its expression, as MySQL names them. An alias is only read
+ * after `AS`: without it, as in `COUNT(*) total`, the name is unknown, as is a
+ * name holding a part whose text is not known.
  *
  * The columns are incomplete from the first one whose count is not known: a
  * `*` over a table that is not known, or over a core table unless the core
@@ -85,21 +85,6 @@ final class WpdbSelectParser {
 	 * Modifiers which may follow `SELECT`.
 	 */
 	private const SELECT_MODIFIERS = array( 'ALL', 'DISTINCT', 'DISTINCTROW', 'HIGH_PRIORITY', 'STRAIGHT_JOIN', 'SQL_SMALL_RESULT', 'SQL_BIG_RESULT', 'SQL_BUFFER_RESULT', 'SQL_NO_CACHE', 'SQL_CACHE', 'SQL_CALC_FOUND_ROWS' );
-
-	/**
-	 * Keywords which can end an expression, and so are not an alias following one.
-	 */
-	private const NON_ALIAS_KEYWORDS = array( 'END', 'NULL', 'TRUE', 'FALSE', 'ASC', 'DESC', 'DISTINCT' );
-
-	/**
-	 * Keywords which an operand follows, so that a name following one is not an alias.
-	 */
-	private const OPERAND_KEYWORDS = array( 'AND', 'BETWEEN', 'BINARY', 'CASE', 'COLLATE', 'DIV', 'ELSE', 'ESCAPE', 'IN', 'INTERVAL', 'IS', 'LIKE', 'MOD', 'NOT', 'OR', 'REGEXP', 'RLIKE', 'THEN', 'WHEN', 'XOR' );
-
-	/**
-	 * Units of an `INTERVAL`, as in `post_date + INTERVAL 1 DAY`, which are not an alias there.
-	 */
-	private const INTERVAL_UNITS = array( 'MICROSECOND', 'SECOND', 'MINUTE', 'HOUR', 'DAY', 'WEEK', 'MONTH', 'QUARTER', 'YEAR', 'SECOND_MICROSECOND', 'MINUTE_MICROSECOND', 'MINUTE_SECOND', 'HOUR_MICROSECOND', 'HOUR_SECOND', 'HOUR_MINUTE', 'DAY_MICROSECOND', 'DAY_SECOND', 'DAY_MINUTE', 'DAY_HOUR', 'YEAR_MONTH' );
 
 	/**
 	 * Keywords which may follow `DESCRIBE` for it to explain a statement, as `EXPLAIN` does, rather than describe a table.
@@ -573,23 +558,13 @@ final class WpdbSelectParser {
 			$depth += self::get_depth_change( $token['text'] );
 		}
 
-		// The alias, if any, which may be a name, or after `AS` a quoted string.
+		// The alias, if any, which is only read after `AS`.
 		$alias     = null;
 		$last_text = $item[ $count - 1 ]['text'];
 		$previous  = $count >= 2 ? $item[ $count - 2 ]['text'] : '';
 		if ( $count >= 3 && 'AS' === strtoupper( $previous ) && ( self::is_identifier( $last_text ) || self::is_quoted_string( $last_text ) ) ) {
 			$alias = self::unquote( $last_text );
 			$item  = array_slice( $item, 0, $count - 2 );
-		} elseif (
-			$count >= 2
-			&& ! in_array( strtoupper( $previous ), self::OPERAND_KEYWORDS, true )
-			&& ! ( in_array( strtoupper( $last_text ), self::INTERVAL_UNITS, true ) && self::has_top_level_token( $item, 'INTERVAL' ) )
-			&& self::is_identifier( $last_text )
-			&& ! in_array( strtoupper( $last_text ), self::NON_ALIAS_KEYWORDS, true )
-			&& ( ')' === $previous || self::is_identifier( $previous ) || self::is_literal( $previous ) )
-		) {
-			$alias = self::unquote( $last_text );
-			$item  = array_slice( $item, 0, $count - 1 );
 		}
 
 		$texts = array_column( $item, 'text' );
@@ -629,17 +604,16 @@ final class WpdbSelectParser {
 		}
 
 		/*
-		 * Otherwise MySQL names the column by the value of a string, or else by the text of its expression. But any
-		 * other expression ending in a string is left unnamed, since the string may be an alias without `AS`, as in
-		 * `42 'answer'`, or be joined to a string before it, as in `'a' 'b'`, or be part of a literal, as in
-		 * `DATE '2020-01-01'` or `_utf8mb4'text'`.
+		 * Otherwise MySQL names the column by the value of a string, or else by the text of its expression. But an
+		 * expression of more than one token which ends in a name or a string is left unnamed, since that may be an alias
+		 * without `AS`, as in `COUNT(*) total`, rather than part of the expression, as in `post_date + INTERVAL 1 DAY`.
 		 */
 		$name = $alias;
 		if ( null === $name ) {
 			$last = end( $item );
-			if ( 1 === $count && self::is_quoted_string( $last['text'] ) ) {
+			if ( 1 === $count ) {
 				$name = self::unquote( $last['text'] );
-			} elseif ( ! in_array( substr( $last['text'], -1 ), array( "'", '"' ), true ) ) {
+			} elseif ( ! self::is_identifier( $last['text'] ) && ! self::is_quoted_string( $last['text'] ) ) {
 				$name = (string) substr( $query, $item[0]['offset'], $last['offset'] + strlen( $last['text'] ) - $item[0]['offset'] );
 			}
 		}
@@ -854,8 +828,7 @@ final class WpdbSelectParser {
 	 * `{wpdb:posts}_archive` or `{wpdb:posts}{?}`, is one token with them, since together they may name some other
 	 * table.
 	 *
-	 * A literal is one token, including a number like `0x41` or `1e3`, and a string with a prefix, like `x'41'` or
-	 * `_utf8mb4'text'`. A name may start with digits, as in `1st`, but not be all digits.
+	 * A literal may be more than one token, as `1.5` and `x'41'` are.
 	 *
 	 * @param string $query Query.
 	 * @return list<array{ text: string, offset: int }>|null Tokens, or null if the query has an executable comment.
@@ -863,7 +836,7 @@ final class WpdbSelectParser {
 	 */
 	private static function tokenize( string $query ): ?array {
 		preg_match_all(
-			'/\s+|--(?:[\s\x00-\x1f][^\n]*|$)|#[^\n]*|\/\*.*?\*\/|\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"|`[^`]*`|(?:[\w$]|\{[^{}]*\})*\{wpdb:\w+\}(?:[\w$]|\{[^{}]*\})*|\{[^{}]*\}|(?:[xXbBnN]|_[A-Za-z0-9]+)\'(?:[^\'\\\\]|\\\\.|\'\')*\'|0x[0-9a-fA-F]+(?![\w$])|\d+(?:\.\d+)?(?:[eE][-+]?\d+)?(?![\w$])|[\w$]+|<=>|[<>!]=|<>|\|\||&&|./s',
+			'/\s+|--(?:[\s\x00-\x1f][^\n]*|$)|#[^\n]*|\/\*.*?\*\/|\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"|`[^`]*`|(?:[\w$]|\{[^{}]*\})*\{wpdb:\w+\}(?:[\w$]|\{[^{}]*\})*|\{[^{}]*\}|[\w$]+|<=>|[<>!]=|<>|\|\||&&|./s',
 			$query,
 			$matches,
 			PREG_OFFSET_CAPTURE
@@ -916,16 +889,6 @@ final class WpdbSelectParser {
 	}
 
 	/**
-	 * Determines whether a token is a literal: a number, a quoted string, or a value from a placeholder.
-	 *
-	 * @param string $text Token.
-	 * @return bool
-	 */
-	private static function is_literal( string $text ): bool {
-		return WpdbQueryVisitor::VALUE === $text || (bool) preg_match( '/^(?:\d|\'|"|(?:[xXbBnN]|_[A-Za-z0-9]+)\')/', $text );
-	}
-
-	/**
 	 * Determines whether a token is a keyword which is a value, rather than a column name.
 	 *
 	 * @param string $text Token.
@@ -946,25 +909,6 @@ final class WpdbSelectParser {
 	 */
 	private static function get_known_name( ?string $name ): ?string {
 		return null !== $name && false === strpos( $name, '{' ) ? $name : null;
-	}
-
-	/**
-	 * Determines whether an expression has a keyword outside any parentheses.
-	 *
-	 * @param list<array{ text: string, offset: int }> $item    Tokens of the expression.
-	 * @param string                                   $keyword Uppercase keyword.
-	 * @return bool
-	 * @phpstan-param list<Token> $item
-	 */
-	private static function has_top_level_token( array $item, string $keyword ): bool {
-		$depth = 0;
-		foreach ( $item as $token ) {
-			if ( 0 === $depth && strtoupper( $token['text'] ) === $keyword ) {
-				return true;
-			}
-			$depth += self::get_depth_change( $token['text'] );
-		}
-		return false;
 	}
 
 	/**

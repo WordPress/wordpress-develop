@@ -117,7 +117,7 @@ function wp_tests_wpdb_schema( wpdb $wpdb, string $unknown ): void {
 function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts" ) );
 	assertType( "array{'COUNT(*)': decimal-int-string, total: numeric-string|null, 'AVG(menu_order)': numeric-string|null, 'MIN(post_date)': non-falsy-string|null, 'MAX(post_parent)': decimal-int-string|null}|null", $wpdb->get_row( "SELECT COUNT(*), SUM(comment_count) AS total, AVG(menu_order), MIN(post_date), MAX(post_parent) FROM $wpdb->posts", ARRAY_A ) );
-	assertType( '(object{term_id: decimal-int-string, name: string, slug: string, term_group: decimal-int-string, tax: string}&stdClass)|null', $wpdb->get_row( "SELECT t.*, tt.taxonomy tax FROM $wpdb->terms AS t INNER JOIN $wpdb->term_taxonomy AS tt ON t.term_id = tt.term_id" ) );
+	assertType( '(object{term_id: decimal-int-string, name: string, slug: string, term_group: decimal-int-string, tax: string}&stdClass)|null', $wpdb->get_row( "SELECT t.*, tt.taxonomy AS tax FROM $wpdb->terms AS t INNER JOIN $wpdb->term_taxonomy AS tt ON t.term_id = tt.term_id" ) );
 
 	// Date functions, which give NULL only for a value which is not a date or time.
 	assertType( "array{year: decimal-int-string, month: decimal-int-string, 'DAYOFMONTH(post_date_gmt)': decimal-int-string, 'HOUR(post_modified)': decimal-int-string}|null", $wpdb->get_row( "SELECT YEAR(post_date) AS `year`, MONTH( post_date ) AS month, DAYOFMONTH(post_date_gmt), HOUR(post_modified) FROM $wpdb->posts", ARRAY_A ) );
@@ -142,23 +142,26 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT post_type, COUNT(*) AS c FROM $wpdb->posts GROUP BY post_type WITH ROLLUP", ARRAY_A ) );
 
 	// Quoted aliases.
-	assertType( 'array{id: decimal-int-string, title: string, name: string}|null', $wpdb->get_row( "SELECT ID AS 'id', post_title AS \"title\", post_name `name` FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array{id: decimal-int-string, title: string, name: string}|null', $wpdb->get_row( "SELECT ID AS 'id', post_title AS \"title\", post_name AS `name` FROM $wpdb->posts", ARRAY_A ) );
 	assertType( "array{answer: '42', t: string|null}|null", $wpdb->get_row( "SELECT 42 AS 'answer', TIME '10:00:00' AS t FROM $wpdb->posts", ARRAY_A ) );
 
-	// Without `AS`, a string may be an alias, or be joined to a string before it, or be part of a literal.
+	// Without `AS`, a name or string at the end may be an alias, or part of the expression, so the column's name is unknown.
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT ID page_id FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT COUNT(*) `total` FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT post_date + INTERVAL 1 DAY FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT post_title COLLATE utf8mb4_bin FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT NOT ID FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'array{next: string|null}|null', $wpdb->get_row( "SELECT post_date + INTERVAL 1 DAY AS next FROM $wpdb->posts", ARRAY_A ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT 42 'answer' FROM $wpdb->posts", ARRAY_A ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT post_title \"title\" FROM $wpdb->posts", ARRAY_A ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT 'a' 'b' FROM $wpdb->posts", ARRAY_A ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT DATE '2020-01-01' FROM $wpdb->posts", ARRAY_A ) );
 
 	// Literals. Only an integer written as MySQL gives it back is typed as a constant.
-	assertType( "array{abc: 'abc', day: '1', 42: '42', '007': string|null, '1.5': string|null, '0x41': string|null, '1e3': string|null}|null", $wpdb->get_row( "SELECT 'abc', 1 day, 42, 007, 1.5, 0x41, 1e3 FROM $wpdb->posts", ARRAY_A ) );
+	assertType( "array{abc: 'abc', day: '1', 42: '42', '007': string|null, '1.5': string|null, '0x41': string|null, '1e3': string|null}|null", $wpdb->get_row( "SELECT 'abc', 1 AS day, 42, 007, 1.5, 0x41, 1e3 FROM $wpdb->posts", ARRAY_A ) );
 	assertType( 'list<mixed>|null', $wpdb->get_row( "SELECT x'41', _utf8mb4'abc' FROM $wpdb->posts", ARRAY_N ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT _utf8mb4'a' 'b' FROM $wpdb->posts", ARRAY_A ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT N'a' 'b' FROM $wpdb->posts", ARRAY_A ) );
-
-	// Operators, which are not followed by an alias.
-	assertType( "array{'post_date + INTERVAL 1 DAY': string|null, 'post_title COLLATE utf8mb4_bin': string|null, 'BINARY post_name': string|null, 'NOT ID': string|null}|null", $wpdb->get_row( "SELECT post_date + INTERVAL 1 DAY, post_title COLLATE utf8mb4_bin, BINARY post_name, NOT ID FROM $wpdb->posts", ARRAY_A ) );
 
 	// A column name repeated, which holds the last value of that name in the first position of it.
 	assertType( '(object{ID: decimal-int-string}&stdClass)|null', $wpdb->get_row( "SELECT post_title AS ID, ID FROM $wpdb->posts" ) );
@@ -210,7 +213,7 @@ function wp_tests_wpdb_unknown( wpdb $wpdb, string $unknown ): void {
 	 * could be named `ID`, and the positions of the values are not known.
 	 */
 	assertType( '(object{ID: decimal-int-string, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %s AS x FROM $wpdb->posts WHERE post_title LIKE '100%%'", 'a' ) ) );
-	assertType( 'list<mixed>|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d x, %s FROM $wpdb->posts", 1, 'a' ), ARRAY_N ) );
+	assertType( 'list<mixed>|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d AS x, %s FROM $wpdb->posts", 1, 'a' ), ARRAY_N ) );
 
 	/*
 	 * A string placeholder which is numbered or formatted is not quoted, so it is unknown text, which may be any number
