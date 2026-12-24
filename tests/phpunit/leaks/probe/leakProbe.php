@@ -19,6 +19,16 @@ class Leak_Probe_Counter {
 // Before PHP 8.1, has its own copy of count()'s static variable.
 class Leak_Probe_Counter_Child extends Leak_Probe_Counter {}
 
+// Declared by the test calling it, after the first snapshots.
+function leak_probe_declare_class() {
+	class Leak_Probe_Late_Counter {
+		public static function count() {
+			static $calls = 0;
+			return ++$calls;
+		}
+	}
+}
+
 class Tests_Leak_Probe extends WP_UnitTestCase {
 
 	const FILE = 'leak-probe.txt';
@@ -189,6 +199,9 @@ class Tests_Leak_Probe extends WP_UnitTestCase {
 		$this->assertSame( 1, leak_probe_counter() );
 		$this->assertSame( 1, self::method_counter() );
 		$this->assertSame( 1, Leak_Probe_Counter_Child::count() );
+
+		leak_probe_declare_class();
+		$this->assertSame( 1, Leak_Probe_Late_Counter::count() );
 	}
 
 	private static function method_counter() {
