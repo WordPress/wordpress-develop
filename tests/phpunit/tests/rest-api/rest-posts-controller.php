@@ -4397,6 +4397,40 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 		$this->assertSame( '', $new_data['content']['raw'] );
 	}
 
+	/**
+	 * @ticket 67233
+	 */
+	public function test_create_item_with_zero_title() {
+		wp_set_current_user( self::$editor_id );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/posts' );
+		$request->set_body_params( array( 'title' => '0' ) );
+
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status() );
+		$this->assertSame( '0', $response->get_data()['title']['raw'] );
+	}
+
+	/**
+	 * @ticket 67233
+	 */
+	public function test_update_item_with_zero_raw_title() {
+		wp_set_current_user( self::$editor_id );
+
+		$request = new WP_REST_Request( 'PUT', sprintf( '/wp/v2/posts/%d', self::$post_id ) );
+		$request->set_body_params(
+			array(
+				'title' => array( 'raw' => '0' ),
+			)
+		);
+
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( '0', $response->get_data()['title']['raw'] );
+	}
+
 	public function test_update_post_with_empty_password() {
 		wp_set_current_user( self::$editor_id );
 
