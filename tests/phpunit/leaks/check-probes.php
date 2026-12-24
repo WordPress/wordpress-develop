@@ -108,6 +108,9 @@ const UNEXPECTED = array(
 	'test Tests_Leak_Probe::test_leaks_filtered_globals' => '#^global/leak_probe_filtered_dropped$#',
 );
 
+// rules.php names it, no probe sets it: diff.php warns, and still reads the run as complete.
+const UNMATCHED_PATTERN = 'global/leak_probe_never_set';
+
 // rules.php skips its file: no snapshot line names it.
 const SKIPPED_CLASS = 'Tests_Leak_Probe_Skipped';
 
@@ -282,6 +285,11 @@ foreach ( $reported as $title => $keys ) {
 	if ( false !== strpos( $title, SKIPPED_CLASS ) ) {
 		$missed[] = "$title: reported, but rules.php skips its file";
 	}
+}
+
+$warnings = array_values( preg_grep( '/^Warning: "/', $output ) );
+if ( array( 'Warning: "' . UNMATCHED_PATTERN . '" kept no key: a typo, or nothing it names existed.' ) !== $warnings ) {
+	$missed[] = UNMATCHED_PATTERN . ': not the one pattern diff.php warns kept no key: ' . implode( ' ', $warnings );
 }
 
 if ( snapshotted( $argv[1], SKIPPED_CLASS ) ) {

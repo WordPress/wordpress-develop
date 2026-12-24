@@ -54,6 +54,15 @@ return array(
 			),
 		),
 		array(
+			'why'   => 'Leak probe: a pattern that keeps no key is only a warning, see check-probes.php.',
+			'paths' => array(
+				'tests/phpunit/leaks/probe/leakProbe.php',
+			),
+			'areas' => array(
+				'global/leak_probe_never_set',
+			),
+		),
+		array(
 			'why'   => 'Leak probe: a file no pattern keeps is not snapshotted, see check-probes.php.',
 			'paths' => array(
 				'tests/phpunit/leaks/probe/leakProbeSkipped.php',

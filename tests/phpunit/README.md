@@ -77,7 +77,7 @@ The leak configurations pass the listener its settings: `rules`, the rules file 
 
 * `WP_TESTS_LEAKS_RULES`: rules file.
 * `WP_TESTS_LEAKS_SCOPE`: `test` or `class`.
-* `WP_TESTS_LEAKS_AREAS`: comma-separated patterns replacing the scope's defaults in the rules file; its per-file rules still apply. A pattern that kept no key all run, e.g. a typo, is listed on STDERR, and the run reads as incomplete. Takes shorthands: `all`, `persistent`, `database`, `caches`, `globals`, `statics`, `runtime`, `files`, e.g. `statics,globals` or `caches,!stale`.
+* `WP_TESTS_LEAKS_AREAS`: comma-separated patterns replacing the scope's defaults in the rules file; its per-file rules still apply. A key pattern that kept no key all run, e.g. a typo or a constant no test defined, is listed on STDERR by the run, and by `diff.php` when it reads one run; it does not change the exit code. A whole area that kept none, e.g. `mc` without memcached, is not listed. Takes shorthands: `all`, `persistent`, `database`, `caches`, `globals`, `statics`, `runtime`, `files`, e.g. `statics,globals` or `caches,!stale`.
 * `WP_TESTS_LEAKS_OUT`: snapshots file, default `tests/phpunit/build/leaks/snapshots.jsonl`.
 
 To check the test classes a branch adds or changes:
