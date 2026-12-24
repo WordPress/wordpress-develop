@@ -367,7 +367,11 @@ class ftp_base {
 		return TRUE;
 	}
 
-	function login($user=NULL, $pass=NULL) {
+	function login(
+		$user=NULL,
+		#[\SensitiveParameter]
+		$pass=NULL
+	) {
 		if(!is_null($user)) $this->_login=$user;
 		else $this->_login="anonymous";
 		if(!is_null($pass)) $this->_password=$pass;
