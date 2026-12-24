@@ -17,6 +17,11 @@ class Media_WpImageEditorChoose_Test extends WP_UnitTestCase {
 		wp_cache_delete( 'wp_image_editor_choose', 'image_editor' );
 	}
 
+	/**
+	 * Tests that a repeated call is served from the cache.
+	 *
+	 * @ticket 66757
+	 */
 	public function test_second_call_is_served_from_cache() {
 		add_filter( 'wp_image_editors', array( $this, 'filter_mock_editor' ) );
 
@@ -28,6 +33,11 @@ class Media_WpImageEditorChoose_Test extends WP_UnitTestCase {
 		$this->assertSame( 1, Media_WpImageEditorChoose_Mock_Editor::$test_calls, 'The editor should only be tested once.' );
 	}
 
+	/**
+	 * Tests that different arguments do not share a cache entry.
+	 *
+	 * @ticket 66757
+	 */
 	public function test_different_args_are_evaluated_separately() {
 		add_filter( 'wp_image_editors', array( $this, 'filter_mock_editor' ) );
 
@@ -38,6 +48,11 @@ class Media_WpImageEditorChoose_Test extends WP_UnitTestCase {
 		$this->assertSame( 2, Media_WpImageEditorChoose_Mock_Editor::$test_calls, 'Different args should not share a cache entry.' );
 	}
 
+	/**
+	 * Tests that changing the editors list re-evaluates the choice.
+	 *
+	 * @ticket 66757
+	 */
 	public function test_changing_editors_filter_re_evaluates() {
 		add_filter( 'wp_image_editors', array( $this, 'filter_mock_editor' ) );
 		$first = _wp_image_editor_choose( array( 'mime_type' => 'image/jpeg' ) );
@@ -51,6 +66,11 @@ class Media_WpImageEditorChoose_Test extends WP_UnitTestCase {
 		$this->assertSame( 1, Media_WpImageEditorChoose_Mock_Partial_Editor::$test_calls, 'The new editor list should be tested.' );
 	}
 
+	/**
+	 * Tests that the output type fallback is cached per output type.
+	 *
+	 * @ticket 66757
+	 */
 	public function test_output_type_fallback_is_cached_per_output_type() {
 		add_filter( 'wp_image_editors', array( $this, 'filter_mock_then_partial_editor' ) );
 
