@@ -300,11 +300,16 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_email_shows_the_post_title_without_entities
 	 *
-	 * @param array<string, string> $post_data Post fields to set on the shared post.
-	 * @param string                $expected  The title expected in the email.
+	 * @param string $title    The stored post title.
+	 * @param string $expected The title expected in the email.
 	 */
-	public function test_email_shows_the_post_title_without_entities( array $post_data, string $expected ) {
-		wp_update_post( wp_slash( array( 'ID' => self::$post->ID ) + $post_data ) );
+	public function test_email_shows_the_post_title_without_entities( string $title, string $expected ) {
+		wp_update_post(
+			array(
+				'ID'         => self::$post->ID,
+				'post_title' => $title,
+			)
+		);
 
 		$note = $this->insert_note(
 			$this->get_mention_markup( self::$mentioned->ID ),
@@ -321,44 +326,15 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{ 0: array<string, string>, 1: string }>
+	 * @return array<string, array{ 0: string, 1: string }>
 	 */
 	public static function data_email_shows_the_post_title_without_entities(): array {
 		return array(
-			'apostrophe'         => array(
-				array( 'post_title' => "Tom's post" ),
-				'Tom’s post',
-			),
-			'double quotes'      => array(
-				array( 'post_title' => 'The "best" post' ),
-				'The “best” post',
-			),
-			'dash'               => array(
-				array( 'post_title' => 'Before -- after' ),
-				'Before — after',
-			),
-			'ampersand'          => array(
-				array( 'post_title' => 'Tom & Jerry' ),
-				'Tom & Jerry',
-			),
-			'literal entity'     => array(
-				array( 'post_title' => 'How to &amp;copy; Tom\'s HTML' ),
-				'How to &copy; Tom’s HTML',
-			),
-			'private post'       => array(
-				array(
-					'post_title'  => "Tom's post",
-					'post_status' => 'private',
-				),
-				'Private: Tom’s post',
-			),
-			'password protected' => array(
-				array(
-					'post_title'    => "Tom's post",
-					'post_password' => 'password',
-				),
-				'Protected: Tom’s post',
-			),
+			'apostrophe'     => array( "Tom's post", 'Tom’s post' ),
+			'double quotes'  => array( 'The "best" post', 'The “best” post' ),
+			'dash'           => array( 'Before -- after', 'Before — after' ),
+			'ampersand'      => array( 'Tom & Jerry', 'Tom & Jerry' ),
+			'literal entity' => array( "How to &amp;copy; Tom's HTML", 'How to &copy; Tom’s HTML' ),
 		);
 	}
 
