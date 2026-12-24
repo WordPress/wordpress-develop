@@ -3627,6 +3627,7 @@ function attachment_submitbox_metadata() {
  * Parses ID3v2, ID3v1, and getID3 comments to extract usable data.
  *
  * @since 3.6.0
+ * @since 7.3.0 Uses the UTF-8 converted tag values from getID3 when available.
  *
  * @param array $metadata An existing array with data.
  * @param array $data     Data supplied by ID3 tags.
@@ -3634,7 +3635,9 @@ function attachment_submitbox_metadata() {
 function wp_add_id3_tag_data( &$metadata, $data ) {
 	foreach ( array( 'id3v2', 'id3v1' ) as $version ) {
 		if ( ! empty( $data[ $version ]['comments'] ) ) {
-			foreach ( $data[ $version ]['comments'] as $key => $list ) {
+			// getID3 converts only its 'tags' copy to UTF-8; the raw ID3v1 comments stay in ISO-8859-1.
+			$comments = ! empty( $data['tags'][ $version ] ) ? $data['tags'][ $version ] : $data[ $version ]['comments'];
+			foreach ( $comments as $key => $list ) {
 				if ( 'length' !== $key && ! empty( $list ) ) {
 					$metadata[ $key ] = is_array( $list ) ? wp_kses_post_deep( reset( $list ) ) : wp_kses_post( $list );
 					// Fix bug in byte stream analysis.
