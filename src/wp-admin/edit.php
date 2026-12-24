@@ -103,7 +103,7 @@ if ( $doaction ) {
 	} elseif ( isset( $_REQUEST['media'] ) ) {
 		$post_ids = $_REQUEST['media'];
 	} elseif ( isset( $_REQUEST['ids'] ) ) {
-		$post_ids = explode( ',', $_REQUEST['ids'] );
+		$post_ids = is_array( $_REQUEST['ids'] ) ? $_REQUEST['ids'] : explode( ',', $_REQUEST['ids'] );
 	} elseif ( ! empty( $_REQUEST['post'] ) ) {
 		$post_ids = array_map( 'intval', $_REQUEST['post'] );
 	}
@@ -456,7 +456,7 @@ foreach ( $bulk_counts as $message => $count ) {
 	}
 
 	if ( 'untrashed' === $message && isset( $_REQUEST['ids'] ) ) {
-		$ids = explode( ',', $_REQUEST['ids'] );
+		$ids = is_array( $_REQUEST['ids'] ) ? $_REQUEST['ids'] : explode( ',', $_REQUEST['ids'] );
 
 		if ( 1 === count( $ids ) && current_user_can( 'edit_post', $ids[0] ) ) {
 			$messages[] = sprintf(
