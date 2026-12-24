@@ -2855,18 +2855,12 @@ function wp_unwrap_note_mentions( string $content ): string {
 			}
 		}
 
-		if ( '#text' === $processor->get_token_type() ) {
-			/*
-			 * The processor's own serialization also turns the quotes into
-			 * entities, which wp_specialchars_decode() leaves as they are, so
-			 * they would show up as entities in the email.
-			 */
-			$unwrapped .= htmlspecialchars( $processor->get_modifiable_text(), ENT_NOQUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8' );
-			continue;
-		}
-
-		// Attributes are written in double quotes, so an apostrophe in a link address can stay as typed.
-		$unwrapped .= str_replace( '&apos;', "'", $processor->serialize_token() );
+		/*
+		 * Quotes in text and apostrophes in attributes stay as typed:
+		 * wp_specialchars_decode() leaves their entities as they are.
+		 */
+		$token      = str_replace( '&apos;', "'", $processor->serialize_token() );
+		$unwrapped .= '#text' === $processor->get_token_type() ? str_replace( '&quot;', '"', $token ) : $token;
 	}
 
 	// Cut short by markup the processor does not support, or by an incomplete tag.
