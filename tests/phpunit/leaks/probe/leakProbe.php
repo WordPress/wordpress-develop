@@ -291,6 +291,11 @@ class Tests_Leak_Probe extends WP_UnitTestCase {
 
 		// As each class's set_up_before_class() does: the new connection has no temporary tables.
 		$this->assertTrue( $wpdb->db_connect() );
+
+		// Closed first, the new connection can get the old one's object ID.
+		$this->assertTrue( $wpdb->query( "CREATE TABLE {$wpdb->prefix}leak_probe_gone_closed (id int)" ) );
+		$this->assertTrue( $wpdb->close() );
+		$this->assertTrue( $wpdb->db_connect() );
 	}
 
 	public function test_leaks_permanent_table() {

@@ -147,7 +147,7 @@ class WP_PHPUnit_Leak_Listener implements PHPUnit\Framework\TestListener {
 	// Tables db() listed, so the stale checks skip a deleted site's.
 	private $tables = array();
 
-	// The connection $temp_tables were created on.
+	// Weak reference to the connection $temp_tables were created on, so a closed one is still freed.
 	private $connection = null;
 
 	// Suites started and not ended: the run starts at the first and ends with it.
@@ -750,11 +750,14 @@ class WP_PHPUnit_Leak_Listener implements PHPUnit\Framework\TestListener {
 	private function sync_connection() {
 		global $wpdb;
 
-		$connection = is_object( $wpdb->dbh ) ? spl_object_id( $wpdb->dbh ) : null;
-		if ( $connection !== $this->connection ) {
-			$this->connection  = $connection;
-			$this->temp_tables = array();
+		// Not its object ID: PHP gives a freed object's to the next new one.
+		$dbh = is_object( $wpdb->dbh ) ? $wpdb->dbh : null;
+		if ( $dbh && $this->connection && $this->connection->get() === $dbh ) {
+			return;
 		}
+
+		$this->connection  = $dbh ? WeakReference::create( $dbh ) : null;
+		$this->temp_tables = array();
 	}
 
 	// The columns joined by 0x1f, NULL as 0x00.

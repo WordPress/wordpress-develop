@@ -95,7 +95,7 @@ const MULTISITE_ONLY = array(
 const UNEXPECTED = array(
 	'class Tests_Leak_Probe'                             => '#^(cache|mc)/#',
 	// Gone with the connection the test replaced.
-	'test Tests_Leak_Probe::test_reconnect_drops_temp_table' => '#^temptable/\w+leak_probe_gone$#',
+	'test Tests_Leak_Probe::test_reconnect_drops_temp_table' => '#^temptable/\w+leak_probe_gone(_closed)?$#',
 	// Its start is the previous test's end, reused: a wrong one reports more keys.
 	'test Tests_Leak_Probe::test_leaks_constant'         => '#^(?!const/LEAK_PROBE_CONSTANT$)#',
 	// Its start follows its class's fixture, not the previous class's last test_end.
