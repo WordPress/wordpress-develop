@@ -288,14 +288,14 @@ abstract class WP_Image_Editor {
 				$quality = apply_filters( 'jpeg_quality', $quality, 'image_resize' );
 			}
 
+			// The filters may return numeric strings, so cast the filtered value to an integer.
+			if ( is_numeric( $quality ) ) {
+				$quality = (int) $quality;
+			}
+
 			if ( $quality < 0 || $quality > 100 ) {
 				$quality = $default_quality;
 			}
-		}
-
-		// Filters may return numeric strings, so normalize them to integers.
-		if ( is_numeric( $quality ) ) {
-			$quality = (int) $quality;
 		}
 
 		// Allow 0, but squash to 1 due to identical images in GD, and for backward compatibility.
