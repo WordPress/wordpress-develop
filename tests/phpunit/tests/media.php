@@ -6694,6 +6694,8 @@ EOF;
 	/**
 	 * Tests that an existing `loading` attribute is matched case-insensitively.
 	 *
+	 * @ticket 67197
+	 *
 	 * @covers ::wp_get_loading_optimization_attributes
 	 */
 	public function test_wp_get_loading_optimization_attributes_mixed_case_lazy_loading_attr() {
@@ -6892,6 +6894,7 @@ EOF;
 
 	/**
 	 * @ticket 58235
+	 * @ticket 67197
 	 *
 	 * @covers ::wp_maybe_add_fetchpriority_high_attr
 	 *
@@ -7270,6 +7273,24 @@ EOF;
 			'sizes="auto, ',
 			wp_get_attachment_image( self::$large_id, 'large', false, array( 'loading' => 'lazy' ) ),
 			'Failed asserting that the sizes attribute for a lazy-loaded image includes "auto".'
+		);
+	}
+
+	/**
+	 * Tests that a mixed-case `loading` attribute still gets auto-sizes.
+	 *
+	 * @ticket 67197
+	 *
+	 * @covers ::wp_get_attachment_image
+	 */
+	public function test_image_with_mixed_case_lazy_loading_has_auto_sizes() {
+		// Stop core from replacing the value with its own lowercase "lazy".
+		add_filter( 'wp_lazy_loading_enabled', '__return_false' );
+
+		$this->assertStringContainsString(
+			'sizes="auto, ',
+			wp_get_attachment_image( self::$large_id, 'large', false, array( 'loading' => 'Lazy' ) ),
+			'Failed asserting that the sizes attribute for a mixed-case lazy-loaded image includes "auto".'
 		);
 	}
 

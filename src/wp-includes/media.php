@@ -1260,7 +1260,8 @@ function wp_get_attachment_image( $attachment_id, $size = 'thumbnail', $icon = f
 		if (
 			$add_auto_sizes &&
 			isset( $attr['loading'] ) &&
-			'lazy' === $attr['loading'] &&
+			is_string( $attr['loading'] ) &&
+			'lazy' === strtolower( trim( $attr['loading'], " \t\f\r\n" ) ) &&
 			isset( $attr['sizes'] ) &&
 			! wp_sizes_attribute_includes_valid_auto( $attr['sizes'] )
 		) {
@@ -6242,7 +6243,7 @@ function wp_get_loading_optimization_attributes( $tag_name, $attr, $context ) {
 		 * interpreted as in viewport (realistically only "eager" or `false`
 		 * to force-omit the attribute are other potential values).
 		 */
-		if ( is_string( $attr['loading'] ) && 'lazy' === strtolower( trim( $attr['loading'] ) ) ) {
+		if ( is_string( $attr['loading'] ) && 'lazy' === strtolower( trim( $attr['loading'], " \t\f\r\n" ) ) ) {
 			$maybe_in_viewport = false;
 		} else {
 			$maybe_in_viewport = true;
@@ -6253,7 +6254,7 @@ function wp_get_loading_optimization_attributes( $tag_name, $attr, $context ) {
 	$existing_fetchpriority = ( $attr['fetchpriority'] ?? null );
 	if ( is_string( $existing_fetchpriority ) ) {
 		// Attribute values are case-insensitive in HTML.
-		$existing_fetchpriority = strtolower( trim( $existing_fetchpriority ) );
+		$existing_fetchpriority = strtolower( trim( $existing_fetchpriority, " \t\f\r\n" ) );
 	}
 	$is_low_fetchpriority = ( 'low' === $existing_fetchpriority );
 	if ( 'high' === $existing_fetchpriority ) {
@@ -6482,7 +6483,7 @@ function wp_maybe_add_fetchpriority_high_attr( $loading_attrs, $tag_name, $attr 
 	$existing_fetchpriority = $attr['fetchpriority'] ?? null;
 	if ( is_string( $existing_fetchpriority ) ) {
 		// Attribute values are case-insensitive in HTML.
-		$existing_fetchpriority = strtolower( trim( $existing_fetchpriority ) );
+		$existing_fetchpriority = strtolower( trim( $existing_fetchpriority, " \t\f\r\n" ) );
 	}
 	if ( null !== $existing_fetchpriority && 'auto' !== $existing_fetchpriority ) {
 		/*
