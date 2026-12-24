@@ -1423,7 +1423,7 @@ class Tests_Admin_IncludesPost extends WP_UnitTestCase {
 		$result      = wp_create_post_autosave( $this->get_autosave_data( $post_id, 'Second change' ) );
 
 		$this->assertSame( $autosave_id, $result, 'The existing autosave should be updated.' );
-		$this->assertSame( 'Second change', wp_get_post_autosave( $post_id, self::$editor_id )->post_content );
+		$this->assertSame( 'Second change', wp_get_post_autosave( $post_id, self::$editor_id )->post_content, 'The autosave should have the new content.' );
 	}
 
 	/**
