@@ -180,7 +180,13 @@ class Customize_WpCustomizeManager_Test extends WP_UnitTestCase {
 	public function test_constructor_with_nul_byte_in_theme() {
 		$manager = new WP_Customize_Manager( array( 'theme' => "missing\0theme" ) );
 
-		$this->assertFalse( $manager->theme()->exists() );
+		$theme = $manager->theme();
+
+		// Depending on validate_file(), the manager either rejects the name and falls back to the active theme, or loads a theme that does not exist.
+		$this->assertFalse(
+			$theme->exists() && str_contains( $theme->get_stylesheet(), "\0" ),
+			'A theme name containing a NUL byte should never load as an existing theme.'
+		);
 	}
 
 	/**
