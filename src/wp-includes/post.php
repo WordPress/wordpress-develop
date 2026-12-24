@@ -8264,10 +8264,13 @@ function clean_post_cache( $post ) {
 	/**
 	 * Fires immediately after the given post's cache is cleaned.
 	 *
+	 * The `$post` object is loaded before the cache is cleaned, so it may not
+	 * have the latest values. Use get_post() to get the current post.
+	 *
 	 * @since 2.5.0
 	 *
 	 * @param int     $post_id Post ID.
-	 * @param WP_Post $post    Post object.
+	 * @param WP_Post $post    Post object before the cache was cleaned.
 	 */
 	do_action( 'clean_post_cache', $post->ID, $post );
 
