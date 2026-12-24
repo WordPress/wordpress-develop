@@ -228,8 +228,8 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 	 *
 	 * @since 4.7.0
 	 * @since 6.8.0 Respect default query arguments set for the taxonomy upon registration.
-	 * @since 7.3.0 Apply the default query arguments of the taxonomy to the terms of a post
-	 *              and to the total, and keep the requested page.
+	 * @since 7.3.0 Apply the default query arguments of the taxonomy to the total of the
+	 *              terms of a post, and keep the requested page.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
@@ -300,7 +300,7 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 
 		/*
 		 * When a taxonomy is registered with an 'args' array, those params override
-		 * the `$args` passed to this function, with or without the `post` argument,
+		 * the `$prepared_args` of the request, with or without the `post` argument,
 		 * so they apply to the total as well as to the list. The paging and the kind
 		 * of result stay the request's, so every page can be reached.
 		 */

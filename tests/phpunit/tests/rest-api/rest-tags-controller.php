@@ -568,34 +568,17 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 	 */
 	public function test_get_items_custom_tax_post_arg_counts_with_tax_query_args() {
 		register_taxonomy( 'batman', 'post', array( 'show_in_rest' => true ) );
-		$term1   = self::factory()->term->create(
-			array(
-				'name'     => 'Cave',
-				'taxonomy' => 'batman',
-			)
-		);
-		$term2   = self::factory()->term->create(
-			array(
-				'name'     => 'Cycle',
-				'taxonomy' => 'batman',
-			)
-		);
-		$term3   = self::factory()->term->create(
-			array(
-				'name'     => 'Pod',
-				'taxonomy' => 'batman',
-			)
-		);
-		$post_id = self::factory()->post->create();
+		$term_ids = self::factory()->term->create_many( 3, array( 'taxonomy' => 'batman' ) );
+		$post_id  = self::factory()->post->create();
 
-		wp_set_object_terms( $post_id, array( $term1, $term2, $term3 ), 'batman' );
+		wp_set_object_terms( $post_id, $term_ids, 'batman' );
 
 		register_taxonomy(
 			'batman',
 			'post',
 			array(
 				'show_in_rest' => true,
-				'args'         => array( 'exclude' => array( $term3 ) ),
+				'args'         => array( 'exclude' => array( $term_ids[2] ) ),
 			)
 		);
 		$controller = new WP_REST_Terms_Controller( 'batman' );
@@ -607,7 +590,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		$headers  = $response->get_headers();
 
 		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
-		$this->assertSame( array( 'Cave', 'Cycle' ), array_column( $response->get_data(), 'name' ), 'The excluded term should not be listed.' );
+		$this->assertSameSets( array( $term_ids[0], $term_ids[1] ), array_column( $response->get_data(), 'id' ), 'The excluded term should not be listed.' );
 		$this->assertSame( 2, $headers['X-WP-Total'], 'X-WP-Total should not count the excluded term.' );
 		$this->assertSame( 1, $headers['X-WP-TotalPages'], 'X-WP-TotalPages should not count the excluded term.' );
 	}
