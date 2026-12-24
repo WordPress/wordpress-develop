@@ -2003,21 +2003,24 @@ function wp_create_post_autosave( $post_data ) {
 
 	// Store one autosave per author. If there is already an autosave, overwrite it.
 	$old_autosave = wp_get_post_autosave( $post_id, $post_author );
+	$new_autosave = _wp_post_revision_data( $post_data, true );
+
+	$post = get_post( $post_id );
+
+	// If the new autosave has the same content as the post, delete the autosave.
+	$fields                = array_intersect( array_keys( $new_autosave ), array_keys( _wp_post_revision_fields( $post ) ) );
+	$autosave_is_different = array_any( $fields, fn( $field ) => normalize_whitespace( $new_autosave[ $field ] ) !== normalize_whitespace( $post->$field ) );
+
+	if ( ! $autosave_is_different ) {
+		if ( $old_autosave ) {
+			wp_delete_post_revision( $old_autosave->ID );
+		}
+		return 0;
+	}
+
 	if ( $old_autosave ) {
-		$new_autosave                = _wp_post_revision_data( $post_data, true );
 		$new_autosave['ID']          = $old_autosave->ID;
 		$new_autosave['post_author'] = $post_author;
-
-		$post = get_post( $post_id );
-
-		// If the new autosave has the same content as the post, delete the autosave.
-		$fields                = array_intersect( array_keys( $new_autosave ), array_keys( _wp_post_revision_fields( $post ) ) );
-		$autosave_is_different = array_any( $fields, fn( $field ) => normalize_whitespace( $new_autosave[ $field ] ) !== normalize_whitespace( $post->$field ) );
-
-		if ( ! $autosave_is_different ) {
-			wp_delete_post_revision( $old_autosave->ID );
-			return 0;
-		}
 
 		/**
 		 * Fires before an autosave is stored.
