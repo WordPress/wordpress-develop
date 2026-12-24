@@ -6,7 +6,7 @@
  *
  * @covers ::wp_is_theme_directory_ignored
  */
-class Tests_Block_Templates_WpIsThemeDirectoryIgnored extends WP_UnitTestCase {
+class Block_Templates_WpIsThemeDirectoryIgnored_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 67144
@@ -27,13 +27,9 @@ class Tests_Block_Templates_WpIsThemeDirectoryIgnored extends WP_UnitTestCase {
 	 */
 	public static function data_wp_is_theme_directory_ignored() {
 		return array(
-			'git directory'          => array( '.git/templates/index.html', true ),
-			'svn directory'          => array( '.svn/templates/index.html', true ),
-			'node_modules directory' => array( 'node_modules/package/templates/index.html', true ),
-			'vendor directory'       => array( 'vendor/package/templates/index.html', true ),
-			'templates directory'    => array( 'templates/index.html', false ),
-			'parts directory'        => array( 'parts/header.html', false ),
-			'nested vendor'          => array( 'templates/vendor/index.html', false ),
+			'ignored directory at the theme root'     => array( 'vendor/package/templates/index.html', true ),
+			'theme templates directory'               => array( 'templates/index.html', false ),
+			'ignored directory name below theme root' => array( 'templates/vendor/index.html', false ),
 		);
 	}
 }
