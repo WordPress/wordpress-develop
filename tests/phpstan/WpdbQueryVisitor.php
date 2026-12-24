@@ -336,7 +336,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 			list( $stmts, $index ) = $position[ $level ];
 
 			$enclosing = $stmts[ $index ] ?? null;
-			if ( null !== $enclosing && $this->may_write_before( $enclosing, $name, count( $position ) - 1 === $level ) ) {
+			if ( null !== $enclosing && $this->may_write_before( $enclosing, $name ) ) {
 				return $this->get_unknown( $enclosing );
 			}
 
@@ -404,17 +404,15 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	 * and so on. The exception is an `if`: of its branches, only the one the position is in has run, after the
 	 * conditions.
 	 *
-	 * The innermost statement is the one the position is in directly. Any write to the variable in it is taken to
-	 * have run before the position, since the order in which the parts of a statement run is not followed here, and a
-	 * loop's body may have run in an earlier iteration. The exceptions are the branches of an `if`, which run after
-	 * its conditions, and an assignment to the variable, which is made after the value being assigned.
+	 * Likewise, the order in which the parts of the statement the position is in directly run is not followed. The
+	 * exception is an assignment to the variable, as in `$query = $wpdb->prepare( $query, $id );`, which is made after
+	 * the value being assigned.
 	 *
-	 * @param Node   $stmt      Statement.
-	 * @param string $name      Variable name.
-	 * @param bool   $innermost Whether the statement is the innermost one.
+	 * @param Node   $stmt Statement.
+	 * @param string $name Variable name.
 	 * @return bool
 	 */
-	private function may_write_before( Node $stmt, string $name, bool $innermost ): bool {
+	private function may_write_before( Node $stmt, string $name ): bool {
 		if ( $stmt instanceof Stmt\If_ ) {
 			$conditions = array( $stmt->cond );
 			foreach ( $stmt->elseifs as $elseif ) {
@@ -428,15 +426,11 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 			return false;
 		}
 
-		$is_loop = $stmt instanceof Stmt\While_ || $stmt instanceof Stmt\Do_ || $stmt instanceof Stmt\For_ || $stmt instanceof Stmt\Foreach_;
 		if (
-			$innermost
-			&& ! $is_loop
-			&& $stmt instanceof Stmt\Expression
+			$stmt instanceof Stmt\Expression
 			&& ( $stmt->expr instanceof Assign || $stmt->expr instanceof AssignOp )
 			&& $this->is_variable( $stmt->expr->var, $name )
 		) {
-			// An assignment to the variable is made after its value, which the position is in, is evaluated.
 			return $this->writes_variable( $stmt->expr->expr, $name, false );
 		}
 		return $this->writes_variable( $stmt, $name, false );

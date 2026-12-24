@@ -265,7 +265,10 @@ function wp_tests_wpdb_variables( wpdb $wpdb, int $id, string $unknown, bool $fl
 	$query  = "SELECT ID FROM $wpdb->posts";
 	$result = array( $query = "SELECT post_title FROM $wpdb->posts", assertType( 'non-empty-string|null', $wpdb->get_var( $query ) ) );
 
-	// Followed when the result is assigned to the query variable itself.
+	// Followed when the prepared query, or the result, is assigned to the query variable itself.
+	$query = "SELECT ID FROM $wpdb->posts WHERE post_author = %d";
+	$query = $wpdb->prepare( $query, $id );
+	assertType( 'decimal-int-string|null', $wpdb->get_var( $query ) );
 	$query = "SELECT ID FROM $wpdb->posts";
 	$query = assertType( 'decimal-int-string|null', $wpdb->get_var( $query ) );
 }
