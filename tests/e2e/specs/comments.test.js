@@ -190,6 +190,35 @@ test.describe( 'Front-end comments', () => {
 			);
 		} );
 
+		test( 'does not keep text submitted from another site', async ( {
+			page,
+			baseURL,
+		} ) => {
+			const submit = async ( origin ) => {
+				const response = await page.request.post(
+					'/wp-comments-post.php',
+					{
+						headers: { Origin: origin },
+						form: {
+							comment_post_ID: postId,
+							comment: 'Submitted text.',
+							author: 'Commenter',
+							email: user.email,
+						},
+					}
+				);
+				expect( response.status() ).toBe( 403 );
+				return response.text();
+			};
+
+			expect( await submit( new URL( baseURL ).origin ) ).toContain(
+				'wp-comment-draft-'
+			);
+			expect( await submit( 'https://example.com' ) ).not.toContain(
+				'wp-comment-draft-'
+			);
+		} );
+
 		test( 'does not save the text unless the login link is followed', async ( {
 			page,
 		} ) => {

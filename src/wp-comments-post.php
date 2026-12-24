@@ -28,8 +28,12 @@ if ( is_wp_error( $comment ) ) {
 	if ( ! empty( $data ) ) {
 		$message = '<p>' . $comment->get_error_message() . '</p>';
 
+		// Text submitted from another site must not end up in this site's comment form.
+		$origin = get_http_origin();
+
 		if (
 			'comment_author_must_login' === $comment->get_error_code() &&
+			$origin && str_starts_with( site_url( '/' ), $origin . '/' ) &&
 			isset( $_POST['comment_post_ID'], $_POST['comment'] ) &&
 			is_numeric( $_POST['comment_post_ID'] ) &&
 			is_string( $_POST['comment'] )
