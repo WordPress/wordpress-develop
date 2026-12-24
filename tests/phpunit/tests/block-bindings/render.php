@@ -463,6 +463,9 @@ HTML;
 			if ( 'mediaAlt' === $attribute_name ) {
 				return 'Updated alt text';
 			}
+			if ( 'mediaType' === $attribute_name ) {
+				return 'video';
+			}
 		};
 
 		register_block_bindings_source(
@@ -474,13 +477,13 @@ HTML;
 		);
 
 		$this->assertSame(
-			array( 'mediaId', 'mediaUrl', 'mediaAlt' ),
+			array( 'mediaId', 'mediaUrl', 'mediaAlt', 'mediaType' ),
 			get_block_bindings_supported_attributes( 'core/media-text' ),
 			'The Media & Text block should support binding its media attributes.'
 		);
 
 		$block_content = <<<HTML
-<!-- wp:media-text {"metadata":{"bindings":{"mediaId":{"source":"test/source"},"mediaUrl":{"source":"test/source"},"mediaAlt":{"source":"test/source"}}},"mediaId":11,"mediaType":"image"} -->
+<!-- wp:media-text {"metadata":{"bindings":{"mediaId":{"source":"test/source"},"mediaUrl":{"source":"test/source"},"mediaAlt":{"source":"test/source"},"mediaType":{"source":"test/source"}}},"mediaId":11,"mediaType":"image"} -->
 <div class="wp-block-media-text is-stacked-on-mobile"><figure class="wp-block-media-text__media"><img src="https://example.com/original.jpg" alt="Original alt text" class="wp-image-11 size-full"/></figure><div class="wp-block-media-text__content"></div></div>
 <!-- /wp:media-text -->
 HTML;
@@ -502,6 +505,11 @@ HTML;
 			'Updated alt text',
 			$block->attributes['mediaAlt'],
 			"The 'mediaAlt' attribute should be updated with the value returned by the source."
+		);
+		$this->assertSame(
+			'video',
+			$block->attributes['mediaType'],
+			"The 'mediaType' attribute should be updated with the value returned by the source."
 		);
 	}
 

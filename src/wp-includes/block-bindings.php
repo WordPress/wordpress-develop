@@ -154,7 +154,7 @@ function get_block_bindings_supported_attributes( $block_type ) {
 		'core/navigation-link'    => array( 'url' ),
 		'core/navigation-submenu' => array( 'url' ),
 		'core/icon'               => array( 'icon' ),
-		'core/media-text'         => array( 'mediaId', 'mediaUrl', 'mediaAlt' ),
+		'core/media-text'         => array( 'mediaId', 'mediaUrl', 'mediaAlt', 'mediaType' ),
 	);
 
 	$supported_block_attributes =
