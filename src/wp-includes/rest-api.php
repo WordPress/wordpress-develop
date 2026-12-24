@@ -2744,11 +2744,26 @@ function rest_validate_number_value_from_schema( $value, $args, $param ) {
 	}
 
 	if ( isset( $args['multipleOf'] ) && fmod( $value, $args['multipleOf'] ) !== 0.0 ) {
-		return new WP_Error(
-			'rest_invalid_multiple',
-			/* translators: 1: Parameter, 2: Multiplier. */
-			sprintf( __( '%1$s must be a multiple of %2$s.' ), $param, $args['multipleOf'] )
-		);
+		/*
+		 * Decimals such as 0.01 have no exact float representation, so the remainder of a valid
+		 * multiple is rarely exactly zero. Also accept a quotient that differs from a whole number
+		 * by no more than the float rounding error. The upper limit keeps that error margin from
+		 * accepting fractions when the quotient is very large.
+		 *
+		 * Whole numbers need no margin, as their remainder is exact. Allowing one would accept very
+		 * large values whose quotient has no room left for a fraction.
+		 */
+		$is_whole  = floor( (float) $value ) === (float) $value && floor( (float) $args['multipleOf'] ) === (float) $args['multipleOf'];
+		$quotient  = ! $is_whole && 0.0 !== (float) $args['multipleOf'] ? $value / $args['multipleOf'] : INF;
+		$tolerance = min( abs( $quotient ) * 4 * PHP_FLOAT_EPSILON, 0.001 );
+
+		if ( ! is_finite( $quotient ) || abs( $quotient - round( $quotient ) ) > $tolerance ) {
+			return new WP_Error(
+				'rest_invalid_multiple',
+				/* translators: 1: Parameter, 2: Multiplier. */
+				sprintf( __( '%1$s must be a multiple of %2$s.' ), $param, $args['multipleOf'] )
+			);
+		}
 	}
 
 	if ( isset( $args['minimum'] ) && ! isset( $args['maximum'] ) ) {
