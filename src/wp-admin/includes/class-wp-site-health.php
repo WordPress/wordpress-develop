@@ -890,7 +890,7 @@ class WP_Site_Health {
 
 			$result['label'] = sprintf(
 				/* translators: %s: The server PHP version. */
-				__( 'Your site is running on an outdated version of PHP (%s), which soon will not be supported by WordPress.' ),
+				__( 'Your site is running on an outdated version of PHP (%s), which will soon not be supported by WordPress' ),
 				PHP_VERSION
 			);
 
