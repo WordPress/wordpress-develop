@@ -60,7 +60,7 @@ function wp_get_position_support_styles( $selector, $position, $allowed_position
 			/*
 			 * For fixed or sticky top positions,
 			 * ensure the value includes an offset for the logged in admin bar.
-			 * `auto` clears a top edge, so it can't be used in `calc()`.
+			 * `auto` clears a top edge. It isn't a length, so `calc()` can't use it.
 			 */
 			if ( 'top' === $side && 'auto' !== $side_value ) {
 				// Ensure 0 values can be used in `calc()` calculations.
