@@ -363,7 +363,8 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The site title goes through the same formatting filters as the post title.
+	 * The site title is stored escaped, so wptexturize() leaves its apostrophe
+	 * straight and only changes the dash.
 	 *
 	 * @ticket 67223
 	 *
