@@ -335,6 +335,22 @@ class Tests_Ajax_wpAjaxDeleteComment extends WP_Ajax_UnitTestCase {
 	}
 
 	/**
+	 * Acts on a comment ID that does not exist.
+	 */
+	public function test_ajax_delete_comment_bad_id() {
+		// Test trash/untrash.
+		$this->_test_with_bad_id( self::$comments[0], 'trash' );
+		$this->_test_with_bad_id( self::$comments[0], 'untrash' );
+
+		// Test spam/unspam.
+		$this->_test_with_bad_id( self::$comments[1], 'spam' );
+		$this->_test_with_bad_id( self::$comments[1], 'unspam' );
+
+		// Test delete.
+		$this->_test_with_bad_id( self::$comments[2], 'delete' );
+	}
+
+	/**
 	 * Tests trashing an already trashed comment, etc.
 	 */
 	public function test_ajax_trash_double_action() {
