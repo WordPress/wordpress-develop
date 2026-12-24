@@ -20,6 +20,8 @@ class Tests_Post_MetaRevisions extends WP_UnitTestCase {
 	public function add_revisioned_keys( $keys ) {
 		$keys[] = 'meta_revision_test';
 		$keys[] = 'meta_multiples_test';
+		$keys[] = 'foo';
+		$keys[] = 'bar';
 		return $keys;
 	}
 
@@ -408,7 +410,7 @@ class Tests_Post_MetaRevisions extends WP_UnitTestCase {
 	/**
 	 * Verify that only existing meta is revisioned.
 	 */
-	public function only_existing_meta_is_revisioned() {
+	public function test_only_existing_meta_is_revisioned() {
 		add_filter( 'wp_post_revision_meta_keys', array( $this, 'add_revisioned_keys' ) );
 
 		// Set up a new post.
@@ -458,7 +460,7 @@ class Tests_Post_MetaRevisions extends WP_UnitTestCase {
 	/**
 	 * Verify that blank strings are revisioned correctly.
 	 */
-	public function blank_meta_is_revisioned() {
+	public function test_blank_meta_is_revisioned() {
 
 		add_filter( 'wp_post_revision_meta_keys', array( $this, 'add_revisioned_keys' ) );
 
@@ -478,17 +480,14 @@ class Tests_Post_MetaRevisions extends WP_UnitTestCase {
 		// Update to save.
 		wp_update_post( array( 'ID' => $post_id ) );
 
-		$stored_array = get_post_meta( $post_id, 'meta_multiples_test' );
-		$expect       = array( 'test1', 'test2', 'test3' );
-
-		$this->assertSame( $expect, $stored_array );
+		// Change the meta so that the restore has to bring the blank value back.
+		update_post_meta( $post_id, 'foo', 'not blank' );
 
 		// Restore the previous revision.
 		$revisions     = wp_get_post_revisions( $post_id );
 		$last_revision = array_shift( $revisions );
 		wp_restore_post_revision( $last_revision->ID );
-		$stored_data = get_post_meta( $post_id, 'foo' );
-		$this->assertSame( '', $stored_data[0] );
+		$this->assertSame( array( '' ), get_post_meta( $post_id, 'foo' ) );
 	}
 
 	/**

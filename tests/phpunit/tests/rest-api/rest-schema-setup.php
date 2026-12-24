@@ -231,6 +231,9 @@ class WP_Test_REST_Schema_Initialization extends WP_Test_REST_TestCase {
 		);
 	}
 
+	/**
+	 * @group assets
+	 */
 	public function test_build_wp_api_client_fixtures() {
 		if ( 'example.org' !== WP_TESTS_DOMAIN ) {
 			$this->markTestSkipped( 'This test can only be run on example.org' );
@@ -546,8 +549,8 @@ class WP_Test_REST_Schema_Initialization extends WP_Test_REST_TestCase {
 				. ";\n";
 		}
 
-		// Only generate API client fixtures in single site and when required JSON_* constants are supported.
-		if ( ! is_multisite() ) {
+		// Split runs can keep the tracked fixture while still checking the route responses.
+		if ( ! is_multisite() && '1' !== getenv( 'WP_TESTS_SKIP_REST_API_CLIENT_FIXTURE_WRITE' ) ) {
 			// Save the route object for QUnit tests.
 			$file = dirname( DIR_TESTROOT ) . '/qunit/fixtures/wp-api-generated.js';
 			file_put_contents( $file, $mocked_responses );
