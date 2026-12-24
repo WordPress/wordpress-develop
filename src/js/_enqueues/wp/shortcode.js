@@ -211,6 +211,20 @@ window.wp = window.wp || {};
 		}
 	};
 
+	/*
+	 * Return a copy of the memoized attributes on every call, so changing the
+	 * attributes of one shortcode does not change the cached result, or other
+	 * shortcodes parsed from the same text.
+	 */
+	wp.shortcode.attrs = _.wrap( wp.shortcode.attrs, function( parse, text ) {
+		var attrs = parse( text );
+
+		return {
+			named:   _.clone( attrs.named ),
+			numeric: _.clone( attrs.numeric )
+		};
+	});
+
 
 	/*
 	 * Shortcode Objects

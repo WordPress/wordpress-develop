@@ -239,4 +239,37 @@ jQuery( function() {
 		});
 		assert.deepEqual( result, expected, 'attributes are accepted in any order' );
 	});
+
+	QUnit.test( 'set() should not change other shortcodes parsed from the same text', function( assert ) {
+		var parse = function() {
+			return wp.shortcode.next( 'gallery', '[gallery ids="1,2" 3]' ).shortcode;
+		};
+		var first  = parse();
+		var second = parse();
+
+		first.set( 'ids', '3,4' );
+		first.set( 0, '5' );
+
+		assert.equal( first.string(), '[gallery 5 ids="3,4"]', 'the changed shortcode has the new attributes' );
+		assert.equal( second.string(), '[gallery 3 ids="1,2"]', 'a shortcode parsed from the same text keeps its attributes' );
+		assert.equal( parse().string(), '[gallery 3 ids="1,2"]', 'parsing the same text again returns the original attributes' );
+	});
+
+	QUnit.test( 'attrs() should return a new copy on every call', function( assert ) {
+		var text   = 'foo="bar" baz';
+		var result = wp.shortcode.attrs( text );
+
+		result.named.foo = 'changed';
+		result.numeric.push( 'added' );
+
+		assert.deepEqual( wp.shortcode.attrs( text ), { named: { foo: 'bar' }, numeric: [ 'baz' ] }, 'changing a result does not change later results' );
+		assert.notStrictEqual( wp.shortcode.attrs( text ), wp.shortcode.attrs( text ), 'each call returns a different object' );
+	});
+
+	QUnit.test( 'wp.html.attrs() should not change the parsed shortcode attributes', function( assert ) {
+		var text = 'href="#" download';
+
+		assert.deepEqual( wp.html.attrs( text ), { href: '#', download: '' }, 'empty attributes are added as named attributes' );
+		assert.deepEqual( wp.shortcode.attrs( text ), { named: { href: '#' }, numeric: [ 'download' ] }, 'the parsed shortcode attributes are unchanged' );
+	});
 });
