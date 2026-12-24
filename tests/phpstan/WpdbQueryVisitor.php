@@ -55,8 +55,8 @@ use PhpParser\NodeVisitorAbstract;
  *   `{$wpdb->get_blog_prefix( $blog_id )}posts` is the `posts` table.
  * - `$wpdb->prepare( $query, ... )` is replaced by its query, with the
  *   placeholder `{value}` for each of its placeholders, like `%d` or `%i`, and
- *   `%` for each `%%`. A placeholder `prepare()` leaves unquoted, or which may
- *   be filled with an argument that was not escaped for it, is `{?}` instead.
+ *   `%` for each `%%`. A numbered or formatted string placeholder, like `%1$s`,
+ *   which `prepare()` leaves unquoted, is `{?}` instead.
  * - `sprintf( $format, ... )` is replaced by its format, with the placeholder
  *   `{?}` for each of its conversions, like `%s`, since the text inserted is
  *   neither quoted nor known, and `%` for each `%%`.
@@ -313,52 +313,21 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 		) {
 			/*
 			 * Each placeholder is a value, or for `%i` an identifier, which is not known. But a string placeholder that
-			 * is numbered or formatted, like `%1$s` or `%5s`, or that follows a `%`, like the `%s` in `%%%s`, is left
-			 * unquoted for backward compatibility, so it is text which may be any number of values.
-			 *
-			 * So is one right after another placeholder, like the `%s` of `%d%s`, other than a number. `prepare()`
-			 * finds each placeholder with the character before it, which the one before has already taken, so it
-			 * leaves the second in the query for `vsprintf()` to fill in as is. The one after that is found again.
-			 *
-			 * Before either, `prepare()` strips the quotes around a `'%s'` or `"%s"`, quoting it again itself, so these
-			 * are read without them, as in `%d'%s'`, where the `%s` is right after the `%d`.
+			 * is numbered or formatted, like `%1$s` or `%5s`, is left unquoted for backward compatibility, so it is text
+			 * which may be any number of values.
 			 */
-			$query    = str_replace( array( "'%s'", '"%s"' ), '%s', $this->evaluate( $expr->args[0]->value, $position, $depth ) );
-			$unknown  = $this->get_unknown( array_slice( $expr->args, 1 ) );
-			$last_end = -1;
-			$skipped  = false;
+			$unknown = $this->get_unknown( array_slice( $expr->args, 1 ) );
 			return (string) preg_replace_callback(
 				// The format is the `$allowed_format` of `prepare()`.
 				'/%(?:%|((?:[1-9][0-9]*[$])?[-+0-9]*(?: |0|\'.)?[-+0-9]*(?:\.[0-9]+)?)([dfFsi]))/',
-				static function ( array $matches ) use ( $query, $unknown, &$last_end, &$skipped ): string {
+				static function ( array $matches ) use ( $unknown ): string {
 					// The format and the type, which a `%%` has neither of.
 					if ( ! isset( $matches[1], $matches[2] ) ) {
 						return '%';
 					}
-					$start     = $matches[0][1];
-					$is_number = in_array( $matches[2][0], array( 'd', 'f', 'F' ), true );
-
-					/*
-					 * After a placeholder that `prepare()` does not find, it escapes and quotes the arguments of those
-					 * after it by their order among the ones it found, while `vsprintf()` fills them in by position, so
-					 * any but a number may be an argument that is not escaped as it is placed.
-					 */
-					if ( $start === $last_end || $skipped ) {
-						$skipped = $skipped || $start === $last_end;
-						return $is_number ? self::VALUE : $unknown;
-					}
-					$last_end = $start + strlen( $matches[0][0] );
-
-					$is_string = ! $is_number && 'i' !== $matches[2][0];
-					if ( $is_string && ( '' !== $matches[1][0] || ( $start > 0 && '%' === $query[ $start - 1 ] ) ) ) {
-						return $unknown;
-					}
-					return self::VALUE;
+					return 's' === $matches[2] && '' !== $matches[1] ? $unknown : self::VALUE;
 				},
-				$query,
-				-1,
-				$count,
-				PREG_OFFSET_CAPTURE
+				$this->evaluate( $expr->args[0]->value, $position, $depth )
 			);
 		}
 

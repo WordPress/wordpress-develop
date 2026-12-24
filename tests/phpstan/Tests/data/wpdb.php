@@ -213,37 +213,15 @@ function wp_tests_wpdb_unknown( wpdb $wpdb, string $unknown ): void {
 	assertType( 'list<mixed>|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d x, %s FROM $wpdb->posts", 1, 'a' ), ARRAY_N ) );
 
 	/*
-	 * A string placeholder which is numbered or formatted, or which follows a `%`, is not quoted, so it is unknown text,
-	 * which may be any number of values. Others still are a single value.
+	 * A string placeholder which is numbered or formatted is not quoted, so it is unknown text, which may be any number
+	 * of values. Others still are a single value.
 	 */
 	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT %1\$s AS chosen FROM $wpdb->posts", 'post_title, ID' ) ) );
 	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT %5s AS chosen FROM $wpdb->posts", 'post_title, ID' ) ) );
-	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT 100%%%s AS chosen FROM $wpdb->posts", 'post_title, ID' ) ) );
+	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT %'x-5s AS chosen FROM $wpdb->posts", 'post_title, ID' ) ) );
 	assertType( '(object{chosen: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT %1\$d AS chosen FROM $wpdb->posts", 1 ) ) );
 	assertType( '(object{chosen: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT %s AS chosen FROM $wpdb->posts WHERE post_title LIKE '%%%s%%'", 'a', 'b' ) ) );
-
-	/*
-	 * One right after another placeholder is left for `vsprintf()` to fill in as is. The arguments of those after it
-	 * are then escaped by their order among the placeholders found, but filled in by position, so any but a number may
-	 * be an argument that is not escaped.
-	 */
-	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d%s AS x FROM $wpdb->posts", 1, ', post_title' ) ) );
-	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %s%s AS x FROM $wpdb->posts", 'a', ', post_title' ) ) );
-	assertType( '(object{ID: decimal-int-string, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d%d AS x FROM $wpdb->posts", 1, 2 ) ) );
-	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d%d%s AS x FROM $wpdb->posts", 1, 2, 'a' ) ) );
-	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT %d%d AS n, %i AS x FROM $wpdb->posts", 1, 2, 'ID`, `post_title' ) ) );
-	assertType( '(object{n: string|null, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT %d%d AS n, %d AS x FROM $wpdb->posts", 1, 2, 3 ) ) );
-
-	// A custom padding character may be followed by flags, as in `%'x-5s`, which is formatted, so unquoted.
-	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT %'x-5s AS chosen FROM $wpdb->posts", 'post_title, ID' ) ) );
-	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %'x-5d%s AS chosen FROM $wpdb->posts", 1, ', post_title' ) ) );
-
-	// The quotes around a `'%s'` or `"%s"` are stripped first, so they do not keep it apart from what is before it.
-	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d'%s' AS x FROM $wpdb->posts", 1, ', post_title' ) ) );
-	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d\"%s\" AS x FROM $wpdb->posts", 1, ', post_title' ) ) );
-	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, '%s'%s AS x FROM $wpdb->posts", 'a', ', post_title' ) ) );
-	assertType( 'stdClass|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, 100%%'%s' AS x FROM $wpdb->posts", '2, post_title' ) ) );
-	assertType( '(object{ID: decimal-int-string, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, '%s' AS x FROM $wpdb->posts", 'a' ) ) );
+	assertType('(object{ID: decimal-int-string, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, '%s' AS x FROM $wpdb->posts", 'a' ) ) );
 }
 
 /**
