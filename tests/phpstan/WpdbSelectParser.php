@@ -637,9 +637,6 @@ final class WpdbSelectParser {
 					return 'numeric-string|null';
 				case 'MIN':
 				case 'MAX':
-					if ( isset( $arguments[0] ) && 'DISTINCT' === strtoupper( $arguments[0] ) ) {
-						$arguments = array_slice( $arguments, 1 );
-					}
 					$column_ref = self::get_column_reference( $arguments );
 					$column     = null !== $column_ref ? $this->find_column( $tables, $column_ref[0], $column_ref[1] ) : null;
 					if ( null !== $column ) {
