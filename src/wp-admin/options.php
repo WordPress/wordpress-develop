@@ -286,7 +286,7 @@ if ( 'update' === $action ) { // We are saving settings sent from a settings pag
 		}
 
 		// Map UTC+- timezones to gmt_offsets and set timezone_string to empty.
-		if ( ! empty( $_POST['timezone_string'] ) && preg_match( '/^UTC[+-]/', $_POST['timezone_string'] ) ) {
+		if ( ! empty( $_POST['timezone_string'] ) && is_string( $_POST['timezone_string'] ) && preg_match( '/^UTC[+-]/', $_POST['timezone_string'] ) ) {
 			$_POST['gmt_offset']      = $_POST['timezone_string'];
 			$_POST['gmt_offset']      = preg_replace( '/UTC\+?/', '', $_POST['gmt_offset'] );
 			$_POST['timezone_string'] = '';
