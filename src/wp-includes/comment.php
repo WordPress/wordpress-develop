@@ -2900,8 +2900,10 @@ function wp_send_note_notification( WP_User $user, WP_Comment $comment, ?WP_Post
 	 * plain text arena of emails. Decoding a second time would go too far and
 	 * resolve entities the author meant to be read literally.
 	 *
-	 * The titles also go through wptexturize(), which writes curly quotes and
-	 * dashes as numeric entities that wp_specialchars_decode() leaves in place.
+	 * wp_specialchars_decode() undoes esc_html(), so it only decodes &, <, >, "
+	 * and '. The titles also go through wptexturize(), which adds entities such
+	 * as &#8217;. Those would stay visible in a plain text email, so the titles
+	 * need html_entity_decode().
 	 */
 	$charset     = get_bloginfo( 'charset' );
 	$blogname    = html_entity_decode( get_bloginfo( 'name', 'display' ), ENT_QUOTES, $charset );
