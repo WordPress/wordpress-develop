@@ -127,6 +127,253 @@ class Tests_Admin_IncludesPost extends WP_UnitTestCase {
 	}
 
 	/**
+	 * _wp_translate_postdata() should reject out-of-range time values.
+	 *
+	 * @dataProvider data_invalid_time_values
+	 *
+	 * @param string $unit  Time field to override: 'hh', 'mn' or 'ss'.
+	 * @param string $value Invalid value.
+	 */
+	public function test__wp_translate_postdata_rejects_invalid_time( $unit, $value ) {
+		wp_set_current_user( self::$editor_id );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_status' => 'publish',
+				'post_date'   => '2020-01-02 03:04:05',
+			)
+		);
+
+		$_post_data = array(
+			'post_ID'     => $post_id,
+			'post_type'   => 'post',
+			'post_status' => 'publish',
+			'edit_date'   => '1',
+			'aa'          => '2020',
+			'mm'          => '01',
+			'jj'          => '02',
+			'hh'          => '03',
+			'mn'          => '04',
+			'ss'          => '05',
+		);
+
+		$_post_data[ $unit ] = $value;
+
+		$result = _wp_translate_postdata( true, $_post_data );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_time', $result->get_error_code() );
+		$this->assertSame( 'Invalid time.', $result->get_error_message() );
+		$this->assertSame( '2020-01-02 03:04:05', get_post_field( 'post_date', $post_id ) );
+		$this->assertSame( 'publish', get_post_field( 'post_status', $post_id ) );
+	}
+
+	/**
+	 * _wp_translate_postdata() should still accept valid boundary time values.
+	 */
+	public function test__wp_translate_postdata_accepts_boundary_times() {
+		wp_set_current_user( self::$editor_id );
+
+		$post_id = self::factory()->post->create( array( 'post_date' => '2020-01-02 03:04:05' ) );
+
+		foreach ( array( '00:00:00', '23:59:59', '7:8:9' ) as $time ) {
+			list( $hh, $mn, $ss ) = explode( ':', $time );
+
+			$result = _wp_translate_postdata(
+				true,
+				array(
+					'post_ID'   => $post_id,
+					'post_type' => 'post',
+					'edit_date' => '1',
+					'aa'        => '2021',
+					'mm'        => '02',
+					'jj'        => '03',
+					'hh'        => $hh,
+					'mn'        => $mn,
+					'ss'        => $ss,
+				)
+			);
+
+			$this->assertNotWPError( $result, "Time $time should be valid." );
+			$this->assertSame( sprintf( '2021-02-03 %02d:%02d:%02d', $hh, $mn, $ss ), $result['post_date'] );
+		}
+	}
+
+	/**
+	 * Invalid time values should be rejected for custom post types too.
+	 */
+	public function test__wp_translate_postdata_rejects_invalid_time_for_custom_post_type() {
+		register_post_type( 'wptests_cpt', array( 'public' => true ) );
+		wp_set_current_user( self::$editor_id );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type' => 'wptests_cpt',
+				'post_date' => '2020-01-02 03:04:05',
+			)
+		);
+
+		$result = _wp_translate_postdata(
+			true,
+			array(
+				'post_ID'   => $post_id,
+				'post_type' => 'wptests_cpt',
+				'edit_date' => '1',
+				'aa'        => '2020',
+				'mm'        => '01',
+				'jj'        => '02',
+				'hh'        => '99',
+				'mn'        => '04',
+				'ss'        => '05',
+			)
+		);
+
+		unregister_post_type( 'wptests_cpt' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_time', $result->get_error_code() );
+	}
+
+	/**
+	 * Invalid time should also be caught when the change is detected via the
+	 * `hidden_*` fields, as sent by the classic editor, without `edit_date`.
+	 */
+	public function test__wp_translate_postdata_rejects_invalid_time_from_hidden_field_change() {
+		wp_set_current_user( self::$editor_id );
+
+		$post_id = self::factory()->post->create( array( 'post_date' => '2020-01-02 03:04:05' ) );
+
+		$result = _wp_translate_postdata(
+			true,
+			array(
+				'post_ID'   => $post_id,
+				'post_type' => 'post',
+				'aa'        => '2020',
+				'mm'        => '01',
+				'jj'        => '02',
+				'hh'        => '99',
+				'mn'        => '04',
+				'ss'        => '05',
+				'hidden_hh' => '03',
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_time', $result->get_error_code() );
+	}
+
+	/**
+	 * An invalid calendar date should keep returning `invalid_date`, not `invalid_time`.
+	 */
+	public function test__wp_translate_postdata_invalid_calendar_date_still_returns_invalid_date() {
+		wp_set_current_user( self::$editor_id );
+
+		$result = _wp_translate_postdata(
+			true,
+			array(
+				'post_ID'   => self::$post_id,
+				'post_type' => 'post',
+				'edit_date' => '1',
+				'aa'        => '2021',
+				'mm'        => '02',
+				'jj'        => '30',
+				'hh'        => '10',
+				'mn'        => '00',
+				'ss'        => '00',
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_date', $result->get_error_code() );
+	}
+
+	/**
+	 * Empty time fields keep their legacy behavior of being treated as zero.
+	 */
+	public function test__wp_translate_postdata_treats_empty_time_fields_as_zero() {
+		wp_set_current_user( self::$editor_id );
+
+		$result = _wp_translate_postdata(
+			true,
+			array(
+				'post_ID'   => self::$post_id,
+				'post_type' => 'post',
+				'edit_date' => '1',
+				'aa'        => '2021',
+				'mm'        => '02',
+				'jj'        => '03',
+				'hh'        => '',
+				'mn'        => '',
+				'ss'        => '',
+			)
+		);
+
+		$this->assertNotWPError( $result );
+		$this->assertSame( '2021-02-03 00:00:00', $result['post_date'] );
+	}
+
+	/**
+	 * Saving without touching the date must not validate or modify the date.
+	 */
+	public function test__wp_translate_postdata_without_edit_date_ignores_time_fields() {
+		wp_set_current_user( self::$editor_id );
+
+		$result = _wp_translate_postdata(
+			true,
+			array(
+				'post_ID'   => self::$post_id,
+				'post_type' => 'post',
+				'hh'        => '99',
+			)
+		);
+
+		$this->assertNotWPError( $result );
+		$this->assertArrayNotHasKey( 'post_date', $result );
+	}
+
+	/**
+	 * Bulk edit sends no time fields and must keep working and keep existing dates.
+	 */
+	public function test_bulk_edit_posts_keeps_post_dates() {
+		wp_set_current_user( self::$editor_id );
+
+		$post_id = self::factory()->post->create( array( 'post_date' => '2020-01-02 03:04:05' ) );
+
+		$result = bulk_edit_posts(
+			array(
+				'post'        => array( $post_id ),
+				'post_status' => 'draft',
+				'_status'     => '-1',
+			)
+		);
+
+		$this->assertIsArray( $result );
+		$this->assertSame( array( $post_id ), $result['updated'] );
+		$this->assertSame( '2020-01-02 03:04:05', get_post_field( 'post_date', $post_id ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_invalid_time_values() {
+		return array(
+			'hour 99'        => array( 'hh', '99' ),
+			'hour 24'        => array( 'hh', '24' ),
+			'negative hour'  => array( 'hh', '-1' ),
+			'minute 99'      => array( 'mn', '99' ),
+			'minute 60'      => array( 'mn', '60' ),
+			'second 99'      => array( 'ss', '99' ),
+			'non-numeric hh' => array( 'hh', 'ab' ),
+			'decimal hour'   => array( 'hh', '1.5' ),
+			'exponent hour'  => array( 'hh', '1e1' ),
+			'negative min'   => array( 'mn', '-5' ),
+			'negative sec'   => array( 'ss', '-1' ),
+		);
+	}
+
+	/**
 	 * edit_post() should convert an existing auto-draft to a draft.
 	 *
 	 * @ticket 25272
