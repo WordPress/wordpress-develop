@@ -4278,32 +4278,6 @@ function wp_handle_comment_submission( $comment_data ) {
 		}
 	}
 
-	/*
-	 * A logged-out visitor may not comment using the email address of a
-	 * registered user. Requiring them to log in first prevents anyone from
-	 * impersonating that user. This is checked whenever an email is provided,
-	 * regardless of the 'require_name_email' option. See #10931.
-	 *
-	 * wp_new_comment() filters the email before saving it, so compare the filtered
-	 * address. Otherwise 'ad min@example.org' would be saved as 'admin@example.org'.
-	 */
-	/** This filter is documented in wp-includes/comment.php */
-	$filtered_email = wp_unslash( apply_filters( 'pre_comment_author_email', $comment_author_email ) );
-
-	if ( ! $user->exists() && '' !== $filtered_email && email_exists( $filtered_email ) ) {
-		$login_url = wp_login_url( get_permalink( $comment_post_id ) );
-
-		return new WP_Error(
-			'comment_author_must_login',
-			sprintf(
-				/* translators: %s: Login URL. */
-				__( '<strong>Error:</strong> That email address belongs to a registered user. Please <a href="%s">log in</a> to comment.' ),
-				esc_url( $login_url )
-			),
-			403
-		);
-	}
-
 	$commentdata = array(
 		'comment_post_ID' => $comment_post_id,
 	);
@@ -4334,6 +4308,35 @@ function wp_handle_comment_submission( $comment_data ) {
 	$check_max_lengths = wp_check_comment_data_max_lengths( $commentdata );
 	if ( is_wp_error( $check_max_lengths ) ) {
 		return $check_max_lengths;
+	}
+
+	/*
+	 * A logged-out visitor may not comment using the email address of a
+	 * registered user. Requiring them to log in first prevents anyone from
+	 * impersonating that user. This is checked whenever an email is provided,
+	 * regardless of the 'require_name_email' option. See #10931.
+	 *
+	 * wp_new_comment() filters the email before saving it, so compare the filtered
+	 * address. Otherwise 'ad min@example.org' would be saved as 'admin@example.org'.
+	 *
+	 * This runs after the other validation, so that testing whether an address is
+	 * registered requires submitting a complete comment.
+	 */
+	/** This filter is documented in wp-includes/comment.php */
+	$filtered_email = wp_unslash( apply_filters( 'pre_comment_author_email', $comment_author_email ) );
+
+	if ( ! $user->exists() && '' !== $filtered_email && email_exists( $filtered_email ) ) {
+		$login_url = wp_login_url( get_permalink( $comment_post_id ) );
+
+		return new WP_Error(
+			'comment_author_must_login',
+			sprintf(
+				/* translators: %s: Login URL. */
+				__( '<strong>Error:</strong> That email address belongs to a registered user. Please <a href="%s">log in</a> to comment.' ),
+				esc_url( $login_url )
+			),
+			403
+		);
 	}
 
 	$comment_id = wp_new_comment( wp_slash( $commentdata ), true );

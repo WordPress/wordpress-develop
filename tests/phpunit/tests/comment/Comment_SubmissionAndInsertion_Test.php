@@ -702,6 +702,25 @@ class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * An empty comment must not reveal whether an email address is registered.
+	 *
+	 * @ticket 10931
+	 */
+	public function test_submitting_empty_comment_does_not_reveal_registered_email(): void {
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post->ID,
+				'comment'         => '',
+				'author'          => 'Comment Author',
+				'email'           => get_userdata( self::$author_id )->user_email,
+			)
+		);
+
+		$this->assertWPError( $comment );
+		$this->assertSame( 'require_valid_comment', $comment->get_error_code() );
+	}
+
 	public function test_submitting_comment_with_no_comment_content_returns_error() {
 
 		$error = 'require_valid_comment';
