@@ -20,8 +20,8 @@ require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 wp_enqueue_script( 'wp-a11y' );
 
 if ( isset( $_GET['action'] ) ) {
-	$plugin = isset( $_REQUEST['plugin'] ) ? trim( $_REQUEST['plugin'] ) : '';
-	$theme  = isset( $_REQUEST['theme'] ) ? urldecode( $_REQUEST['theme'] ) : '';
+	$plugin = isset( $_REQUEST['plugin'] ) && is_string( $_REQUEST['plugin'] ) ? trim( $_REQUEST['plugin'] ) : '';
+	$theme  = isset( $_REQUEST['theme'] ) && is_string( $_REQUEST['theme'] ) ? urldecode( $_REQUEST['theme'] ) : '';
 	$action = $_REQUEST['action'] ?? '';
 
 	if ( 'update-selected' === $action ) {
