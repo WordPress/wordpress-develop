@@ -508,7 +508,7 @@ class WP_MS_Sites_List_Table extends WP_List_Table {
 	 */
 	public function column_users( $blog ) {
 		$user_count = wp_cache_get( $blog['blog_id'] . '_user_count', 'blog-details' );
-		if ( ! $user_count ) {
+		if ( false === $user_count ) {
 			$blog_users = new WP_User_Query(
 				array(
 					'blog_id'     => $blog['blog_id'],
