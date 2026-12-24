@@ -195,6 +195,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	 * call finds no user.
 	 *
 	 * @ticket 66720
+	 * @ticket 67066
 	 */
 	public function test_deletes_the_user_once(): void {
 		$user_id = $this->create_target( 'uwtgone' );
@@ -206,7 +207,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$this->assert_user_gone( $user_id, 'Deleting a user' );
 		$this->assertSame( array(), $this->get_mails(), 'No mail should be sent.' );
 
-		$this->assert_core_error( $this->run_ability( $this->delete_input( $user_id ) ), 'user_not_found', 'Deleting the same user again' );
+		$this->assert_missing_user_refused( $this->delete_input( $user_id ), true, 'Deleting the same user again' );
 	}
 
 	/**
@@ -529,8 +530,8 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * The user is checked before `permanent`: a user that does not exist, or the caller
-	 * themself, gives its own error for the unsupported value too.
+	 * The execute callback checks the user before `permanent`: a user that does not exist,
+	 * or the caller themself, gives its own error for the unsupported value too.
 	 *
 	 * @ticket 66720
 	 *
@@ -543,12 +544,12 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$input              = $this->delete_input( $own ? self::$user_ids['manager'] : self::MISSING_ID );
 		$input['permanent'] = is_multisite();
 
+		$callbacks = $this->get_ability_callbacks();
 		$this->login_as( 'manager' );
-		$this->register_abilities();
 
 		$before = $this->snapshot();
 
-		$this->assert_core_error( $this->run_ability( $input ), $code, 'Deleting with the unsupported permanent value' );
+		$this->assert_core_error( $callbacks['execute_callback']( $input ), $code, 'Deleting with the unsupported permanent value' );
 		$this->assert_unchanged( $before, 'Deleting with the unsupported permanent value' );
 	}
 
@@ -672,7 +673,8 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * A caller without the capability to delete users is refused, and nothing changes.
+	 * A caller without the capability to delete users is refused, also for a user that
+	 * does not exist, and nothing changes.
 	 *
 	 * @ticket 66720
 	 *
@@ -690,6 +692,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 
 		$this->assert_refused( $this->run_ability( $this->delete_input( $user_id ) ), 'Deleting without the capability' );
 		$this->assert_unchanged( $before, 'Deleting without the capability' );
+		$this->assert_missing_user_refused( $this->delete_input( self::MISSING_ID ), false, 'Deleting a user that does not exist without the capability' );
 	}
 
 	/**
@@ -763,9 +766,11 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * An ID that no user has is the not-found error.
+	 * An ID that no user has is the not-found error of the permission check, which
+	 * refuses the call, and of the execute callback.
 	 *
 	 * @ticket 66720
+	 * @ticket 67066
 	 *
 	 * @dataProvider data_ids_of_no_user
 	 *
@@ -777,13 +782,28 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 			$this->skip_input_validation();
 		}
 
+		$callbacks = $this->get_ability_callbacks();
+		$this->login_as( 'manager' );
+
+		$input = $this->delete_input( $id );
+
+		$this->assert_missing_user_refused( $input, true, 'Deleting a user that does not exist' );
+		$this->assert_core_error( $callbacks['execute_callback']( $input ), 'user_not_found', 'Calling the execute callback for a user that does not exist' );
+	}
+
+	/**
+	 * A user who is created after the permission check is not deleted: the permission
+	 * check finds no user and refuses the call, so the execute callback does not run.
+	 *
+	 * @ticket 67066
+	 */
+	public function test_does_not_delete_a_user_created_after_the_permission_check(): void {
+		$user_id = $this->create_target_after_the_permission_check( 'uwtlate' );
+
 		$this->login_as( 'manager' );
 		$this->register_abilities();
 
-		$before = $this->snapshot();
-
-		$this->assert_core_error( $this->run_ability( $this->delete_input( $id ) ), 'user_not_found', 'Deleting a user that does not exist' );
-		$this->assert_unchanged( $before, 'Deleting a user that does not exist' );
+		$this->assert_missing_user_refused( $this->delete_input( $user_id ), true, 'Deleting a user created after the permission check' );
 	}
 
 	/**
@@ -898,10 +918,11 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 	}
 
 	/**
-	 * On multisite a user who is not a member of the current site is not found, for
-	 * every caller.
+	 * On multisite a user who is not a member of the current site is not found by the
+	 * permission check, for every caller.
 	 *
 	 * @ticket 66720
+	 * @ticket 67066
 	 *
 	 * @group ms-required
 	 *
@@ -914,10 +935,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$this->login_as( $caller );
 		$this->register_abilities();
 
-		$before = $this->snapshot();
-
-		$this->assert_core_error( $this->run_ability( $this->delete_input( self::$user_ids[ $target ] ) ), 'user_not_found', 'Deleting a user of another site' );
-		$this->assert_unchanged( $before, 'Deleting a user of another site' );
+		$this->assert_missing_user_refused( $this->delete_input( self::$user_ids[ $target ] ), true, 'Deleting a user of another site' );
 	}
 
 	/**

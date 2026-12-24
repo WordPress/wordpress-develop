@@ -19,6 +19,11 @@
 parameters:
 	ignoreErrors:
 		-
+			message: '#^Parameter &\$ignored_hooked_blocks_at_root by\-ref type of function apply_block_hooks_to_content_from_post_object\(\) expects array\|null, array\<array\<Block_Attribute_Value\>\|bool\|float\|int\|string\|null\>\|float\|int\<min, \-1\>\|int\<1, max\>\|string\|true given\.$#'
+			identifier: parameterByRef.type
+			count: 1
+			path: ../../../src/wp-includes/blocks.php
+		-
 			message: '#^Parameter &\$stored_results by\-ref type of method WP_Scripts\:\:get_highest_fetchpriority_with_dependents\(\) expects array\<string, string\>, array\<string, mixed\> given\.$#'
 			identifier: parameterByRef.type
 			count: 1

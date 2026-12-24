@@ -2822,6 +2822,35 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 	}
 
 	/**
+	 * Tests that the largest integer excerpt length returns the full excerpt.
+	 *
+	 * @ticket 67129
+	 *
+	 * @covers WP_REST_Posts_Controller::get_items
+	 */
+	public function test_get_items_php_int_max_excerpt_length() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_excerpt' => '',
+				'post_content' => 'one two three',
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts' );
+		$request->set_param( 'include', array( $post_id ) );
+		$request->set_param( 'excerpt_length', (string) PHP_INT_MAX );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame(
+			'one two three',
+			trim( wp_strip_all_tags( $data[0]['excerpt']['rendered'] ) ),
+			'The excerpt should contain the whole post content.'
+		);
+	}
+
+	/**
 	 * @ticket 59043
 	 *
 	 * @covers WP_REST_Posts_Controller::prepare_item_for_response
@@ -6433,6 +6462,39 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 		);
 		$post_ids    = wp_list_pluck( $posts_query->get_posts(), 'ID' );
 		$this->assertSame( $rest_ids, $post_ids, 'Response is same as WP_Query with ignore_sticky_posts=truehas no sticky post at the top.' );
+	}
+
+	/**
+	 * Tests that a post that leaves the Trash through an update loses its trash meta,
+	 * and that the comments trashed with it are restored.
+	 *
+	 * @ticket 66809
+	 *
+	 * @covers WP_REST_Posts_Controller::update_item
+	 */
+	public function test_update_item_restoring_a_trashed_post_should_clear_trash_meta_and_restore_comments() {
+		wp_set_current_user( self::$editor_id );
+
+		$post_id    = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_approved' => '1',
+			)
+		);
+
+		wp_trash_post( $post_id );
+
+		$request = new WP_REST_Request( 'PUT', sprintf( '/wp/v2/posts/%d', $post_id ) );
+		$request->set_param( 'status', 'draft' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The trashed post should be updated.' );
+		$this->assertSame( 'draft', $response->get_data()['status'], 'The post should be a draft.' );
+		$this->assertFalse( metadata_exists( 'post', $post_id, '_wp_trash_meta_status' ), 'The _wp_trash_meta_status meta should be deleted.' );
+		$this->assertFalse( metadata_exists( 'post', $post_id, '_wp_trash_meta_time' ), 'The _wp_trash_meta_time meta should be deleted.' );
+		$this->assertFalse( metadata_exists( 'post', $post_id, '_wp_trash_meta_comments_status' ), 'The _wp_trash_meta_comments_status meta should be deleted.' );
+		$this->assertSame( '1', get_comment( $comment_id )->comment_approved, 'The comment should be approved again.' );
 	}
 
 	/**

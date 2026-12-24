@@ -149,6 +149,7 @@ jobs:
   # - Run the PHPUnit tests.
   # - Flags slow PHPUnit tests with GitHub Actions annotations and a run summary.
   # - Publish PHPUnit timing metrics to CodeVitals.
+  # - Uploads the JUnit reports as an artifact, when the calling repository and pull request opt in.
   # - Upload the code coverage report to Codecov.io.
   # - Ensures version-controlled files are not modified or deleted.
   # - Checks out the WordPress Test reporter repository.
@@ -159,6 +160,11 @@ jobs:
     timeout-minutes: ${{ inputs.coverage-report && 120 || 30 }}
     permissions:
       contents: read
+    # Uploads the JUnit reports when the calling repository sets the `UPLOAD_PHPUNIT_JUNIT` variable to `true`
+    # and the pull request has the `Upload PHPUnit Reports` label. Every PHPUnit run then runs once WordPress
+    # is installed, even after an earlier run fails, so the reports hold every run's results. The job still fails.
+    env:
+      UPLOAD_JUNIT_REPORTS: ${{ vars.UPLOAD_PHPUNIT_JUNIT == 'true' && contains( github.event.pull_request.labels.*.name, 'Upload PHPUnit Reports' ) }}
 
     steps:
       # `ref` otherwise falls back to checkout's own default, which for another repository is
@@ -297,21 +303,28 @@ jobs:
           LOCAL_DB_CMD: ${{ env.LOCAL_DB_TYPE == 'mariadb' && contains( fromJSON('["5.5", "10.0", "10.1", "10.2", "10.3"]'), env.LOCAL_DB_VERSION ) && 'mysql' || env.LOCAL_DB_TYPE }}
 
       - name: Install WordPress
+        id: install-wordpress
         run: npm run env:install
 
+      # Writes its own JUnit report so junit.xml keeps the main suite's results.
       - name: Run external HTTP tests
+        id: external-http-tests
         if: ${{ ! inputs.multisite && ! inputs.phpunit-test-groups && ! inputs.coverage-report }}
         continue-on-error: ${{ inputs.allow-errors }}
-        run: node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit --verbose -c "${PHPUNIT_CONFIG}" --group external-http
+        run: node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit --verbose -c "${PHPUNIT_CONFIG}" --group external-http --log-junit tests/phpunit/build/logs/junit-external-http.xml
 
       # PHPUnit versions used below PHP 7.3 do not support --fail-on-empty-test-suite.
       - name: Run PHPUnit tests${{ inputs.phpunit-test-groups && format( ' ({0} groups)', inputs.phpunit-test-groups ) || '' }}${{ inputs.coverage-report && ' with coverage report' || '' }}
+        id: phpunit-tests
+        if: ${{ ! cancelled() && ( success() || ( env.UPLOAD_JUNIT_REPORTS == 'true' && steps.install-wordpress.outcome == 'success' ) ) }}
         continue-on-error: ${{ inputs.allow-errors }}
         run: |
           node ./tools/local-env/scripts/docker.js ${{ inputs.coverage-report && 'exec' || 'run' }} \
+            ${{ inputs.phpunit-test-groups && '--env WP_TESTS_SKIP_REST_API_CLIENT_FIXTURE_WRITE=1' || '' }} \
             php ./vendor/bin/phpunit \
             --verbose \
             -c "${PHPUNIT_CONFIG}" \
+            --log-junit tests/phpunit/build/logs/junit.xml \
             ${{ inputs.phpunit-test-groups && '--group "${TEST_GROUPS}"' || '' }} \
             ${{ inputs.phpunit-test-groups && inputs.php >= '7.3' && '--fail-on-empty-test-suite' || '' }} \
             ${{ inputs.coverage-report && '--coverage-clover "wp-code-coverage-${MULTISITE_FLAG}-${GITHUB_SHA}.xml"' || '' }}
@@ -378,20 +391,82 @@ jobs:
 
       # Each run below writes its own JUnit report so junit.xml keeps the main suite's results.
       - name: Run AJAX tests
-        if: ${{ ! inputs.phpunit-test-groups && ! inputs.coverage-report }}
+        id: ajax-tests
+        if: ${{ ! cancelled() && ( success() || ( env.UPLOAD_JUNIT_REPORTS == 'true' && steps.install-wordpress.outcome == 'success' ) ) && ! inputs.phpunit-test-groups && ! inputs.coverage-report }}
         continue-on-error: ${{ inputs.allow-errors }}
         run: node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit --verbose -c "${PHPUNIT_CONFIG}" --group ajax --log-junit tests/phpunit/build/logs/junit-ajax.xml
 
       - name: Run ms-files tests as a multisite install
-        if: ${{ inputs.multisite && ! inputs.phpunit-test-groups && ! inputs.coverage-report }}
+        id: ms-files-tests
+        if: ${{ ! cancelled() && ( success() || ( env.UPLOAD_JUNIT_REPORTS == 'true' && steps.install-wordpress.outcome == 'success' ) ) && inputs.multisite && ! inputs.phpunit-test-groups && ! inputs.coverage-report }}
         continue-on-error: ${{ inputs.allow-errors }}
         run: node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit --verbose -c "${PHPUNIT_CONFIG}" --group ms-files --log-junit tests/phpunit/build/logs/junit-ms-files.xml
 
       # __fakegroup__ is excluded to force PHPUnit to ignore the <exclude> settings in phpunit.xml.dist.
       - name: Run (Xdebug) tests
-        if: ${{ ! inputs.phpunit-test-groups && ! inputs.coverage-report }}
+        id: xdebug-tests
+        if: ${{ ! cancelled() && ( success() || ( env.UPLOAD_JUNIT_REPORTS == 'true' && steps.install-wordpress.outcome == 'success' ) ) && ! inputs.phpunit-test-groups && ! inputs.coverage-report }}
         continue-on-error: ${{ inputs.allow-errors }}
         run: LOCAL_PHP_XDEBUG=true node ./tools/local-env/scripts/docker.js run php ./vendor/bin/phpunit -v --group xdebug --exclude-group __fakegroup__ --log-junit tests/phpunit/build/logs/junit-xdebug.xml
+
+      # Keeps the JUnit reports when `UPLOAD_JUNIT_REPORTS` is `true`, e.g. to compare test outcomes across branches.
+      # The artifact name is keyed on a hash of `CELL_INPUTS`, the inputs that identify this job's test configuration:
+      # each job of a matrix gets its own artifact, and a configuration keeps its key across commits, re-runs and
+      # changes to the other inputs, such as `gutenberg-sha`. Editing the `CELL_INPUTS` lines changes every key.
+      # inputs.json holds every input.
+      # The reports are copied to a directory the runner owns: a container running PHPUnit as root
+      # can own tests/phpunit/build/logs, so the runner cannot write inputs.json next to them.
+      # A job that wrote no report, e.g. one that failed before the tests ran, uploads inputs.json and an empty
+      # reports.txt, so consumers can tell that the job ran no tests. reports.txt names the report of each PHPUnit
+      # run the job started, so consumers can tell a run that crashed before writing its report from one that never ran.
+      # Neither step fails the job, because the reports are diagnostic only.
+      - name: Prepare JUnit reports for upload
+        id: junit-reports
+        if: ${{ ! cancelled() && env.UPLOAD_JUNIT_REPORTS == 'true' }}
+        continue-on-error: true
+        env:
+          INPUTS_JSON: ${{ toJSON( inputs ) }}
+          CELL_INPUTS: |-
+            repository=${{ inputs.repository }}
+            ref=${{ inputs.ref }}
+            php=${{ inputs.php }}
+            db-type=${{ inputs.db-type }}
+            db-version=${{ inputs.db-version }}
+            db-innovation=${{ inputs.db-innovation }}
+            multisite=${{ inputs.multisite }}
+            memcached=${{ inputs.memcached }}
+            phpunit-config=${{ inputs.phpunit-config }}
+            phpunit-test-groups=${{ inputs.phpunit-test-groups }}
+            tests-domain=${{ inputs.tests-domain }}
+            coverage-report=${{ inputs.coverage-report }}
+            report=${{ inputs.report }}
+          EXPECTED_REPORTS: |-
+            ${{ steps.external-http-tests.outcome != 'skipped' && 'junit-external-http.xml' || '' }}
+            ${{ steps.phpunit-tests.outcome != 'skipped' && 'junit.xml' || '' }}
+            ${{ steps.ajax-tests.outcome != 'skipped' && 'junit-ajax.xml' || '' }}
+            ${{ steps.ms-files-tests.outcome != 'skipped' && 'junit-ms-files.xml' || '' }}
+            ${{ steps.xdebug-tests.outcome != 'skipped' && 'junit-xdebug.xml' || '' }}
+          REPORTS_DIR: ${{ runner.temp }}/phpunit-junit
+        run: |
+          shopt -s nullglob
+          reports=( tests/phpunit/build/logs/junit*.xml )
+          mkdir -p "$REPORTS_DIR"
+          if [ "${#reports[@]}" -gt 0 ]; then
+            cp "${reports[@]}" "$REPORTS_DIR"
+          fi
+          printf '%s' "$INPUTS_JSON" > "$REPORTS_DIR/inputs.json"
+          printf '%s\n' "$EXPECTED_REPORTS" | sed '/^$/d' > "$REPORTS_DIR/reports.txt"
+          printf 'Cell inputs:\n%s\n' "$CELL_INPUTS"
+          echo "cell=$(printf '%s' "$CELL_INPUTS" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload JUnit reports
+        if: ${{ ! cancelled() && steps.junit-reports.outputs.cell != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: phpunit-junit-${{ steps.junit-reports.outputs.cell }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/phpunit-junit
+          retention-days: 7
 
       - name: Upload test coverage report to Codecov
         if: ${{ inputs.coverage-report }}

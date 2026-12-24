@@ -3,7 +3,8 @@
 declare( strict_types=1 );
 
 /**
- * Base test case for the term abilities: core/terms-query.
+ * Base test case for the term abilities: core/terms-query, core/term-create,
+ * core/term-update and core/term-delete.
  *
  * @package WordPress
  * @subpackage Abilities API
@@ -22,7 +23,7 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	 *
 	 * @var list<string>
 	 */
-	protected const TERM_ABILITIES = array( 'core/terms-query' );
+	protected const TERM_ABILITIES = array( 'core/terms-query', 'core/term-create', 'core/term-update', 'core/term-delete' );
 
 	/**
 	 * An ID that no term or post has.
@@ -57,6 +58,7 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 			'type' => 'string',
 			'enum' => array( 'id', 'taxonomy', 'name', 'slug', 'description', 'parent', 'count', 'link' ),
 		),
+		'default'     => self::DEFAULT_KEYS,
 	);
 
 	/**
@@ -339,6 +341,22 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Lets every call of the ability under test past its permission callback.
+	 */
+	protected function open_permission_gate(): void {
+		$ability = static::ABILITY;
+
+		add_filter(
+			'wp_ability_permission_result',
+			static function ( $permission, string $name ) use ( $ability ) {
+				return $ability === $name ? true : $permission;
+			},
+			10,
+			2
+		);
+	}
+
+	/**
 	 * Logs in as the shared user with the given role or fixture name, or logs out.
 	 *
 	 * @param string $role The role or fixture name, or `logged_out`.
@@ -348,14 +366,38 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Registers a hierarchical taxonomy with its own capabilities, exposed to abilities.
+	 * Grants or revokes a term capability on one term with a `map_meta_cap` filter.
+	 *
+	 * @param string $capability The term capability, such as `edit_term`.
+	 * @param int    $term_id    The term ID.
+	 * @param bool   $grant      True to grant the capability, false to revoke it.
 	 */
-	protected function register_taxonomy_with_own_capabilities(): void {
+	protected function filter_term_capability( string $capability, int $term_id, bool $grant ): void {
+		add_filter(
+			'map_meta_cap',
+			static function ( array $caps, string $cap, int $user_id, array $args ) use ( $capability, $term_id, $grant ): array {
+				if ( $capability === $cap && isset( $args[0] ) && $term_id === (int) $args[0] ) {
+					return $grant ? array( 'exist' ) : array( 'do_not_allow' );
+				}
+
+				return $caps;
+			},
+			10,
+			4
+		);
+	}
+
+	/**
+	 * Registers a hierarchical taxonomy with its own capabilities, exposed to abilities.
+	 *
+	 * @param bool $hierarchical Optional. Whether the taxonomy is hierarchical. Default true.
+	 */
+	protected function register_taxonomy_with_own_capabilities( bool $hierarchical = true ): void {
 		register_taxonomy(
 			'tt_genre',
 			'post',
 			array(
-				'hierarchical'      => true,
+				'hierarchical'      => $hierarchical,
 				'show_in_abilities' => true,
 				'capabilities'      => array(
 					'manage_terms' => 'manage_genres',
@@ -363,6 +405,25 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 					'delete_terms' => 'delete_genres',
 					'assign_terms' => 'assign_genres',
 				),
+			)
+		);
+	}
+
+	/**
+	 * Stores a term-taxonomy row that belongs to no term, so that the terms created afterwards
+	 * have a term-taxonomy ID that differs from their term ID.
+	 */
+	protected function offset_term_taxonomy_ids(): void {
+		global $wpdb;
+
+		$wpdb->insert(
+			$wpdb->term_taxonomy,
+			array(
+				'term_id'     => self::MISSING_ID,
+				'taxonomy'    => 'tt_stray',
+				'description' => '',
+				'parent'      => 0,
+				'count'       => 0,
 			)
 		);
 	}
@@ -469,7 +530,7 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns the schema of `where.taxonomy` with the default exposed taxonomies.
+	 * Returns the schema of `where.taxonomy` and `data.taxonomy` with the default exposed taxonomies.
 	 *
 	 * @return array<string, mixed> The schema.
 	 */
@@ -510,6 +571,27 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Asserts that a result is the error of input that fails the schema.
+	 *
+	 * @param mixed  $result  The ability result.
+	 * @param string $context What the call was, for the assertion messages.
+	 */
+	protected function assert_invalid_input( $result, string $context ): void {
+		$this->assertWPError( $result, "{$context}: the call should fail." );
+		$this->assertSame( 'ability_invalid_input', $result->get_error_code(), "{$context}: the input should fail the schema." );
+	}
+
+	/**
+	 * Asserts that a result is the not-found error of a term.
+	 *
+	 * @param mixed  $result  The ability result.
+	 * @param string $context What the call was, for the assertion messages.
+	 */
+	protected function assert_term_not_found( $result, string $context ): void {
+		$this->assert_error( $result, 'term_not_found', 404, 'The requested term was not found.', $context );
+	}
+
+	/**
 	 * Asserts that a result is the not-found error of a taxonomy.
 	 *
 	 * @param mixed  $result  The ability result.
@@ -518,6 +600,18 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 	 */
 	protected function assert_taxonomy_not_found( $result, string $code, string $context ): void {
 		$this->assert_error( $result, $code, 404, 'The requested taxonomy was not found.', $context );
+	}
+
+	/**
+	 * Asserts that a result is the invalid attribute error for the given attribute.
+	 *
+	 * @param mixed  $result    The ability result.
+	 * @param string $attribute The attribute name.
+	 * @param string $message   The expected message.
+	 * @param string $context   What the call was, for the assertion messages.
+	 */
+	protected function assert_invalid_attribute( $result, string $attribute, string $message, string $context ): void {
+		$this->assert_error( $result, 'term_invalid_attribute', 400, $message, $context, array( 'params' => array( "data[{$attribute}]" => $message ) ) );
 	}
 
 	/**
@@ -557,5 +651,152 @@ abstract class WP_Abilities_Terms_UnitTestCase extends WP_UnitTestCase {
 		}
 
 		return $item;
+	}
+
+	/**
+	 * Returns callers who name a term that does not exist, or a term of another taxonomy.
+	 *
+	 * A caller who can delete terms of the taxonomy but not edit them gets the not-found error
+	 * on delete only.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string|null, 3: string|null, 4: bool}>
+	 *         The caller, as a role or fixture name, the taxonomy that `where` names, the term as
+	 *         a fixture name or null for an ID that no term has, a capability to grant the caller
+	 *         or null, and whether the permission callback returns the not-found error.
+	 */
+	public static function data_callers_naming_a_missing_term(): array {
+		return array(
+			'subscriber, missing category'              => array( 'subscriber', 'category', null, null, false ),
+			'subscriber, tag named as a category'       => array( 'subscriber', 'category', 'alpha', null, false ),
+			'author, missing tag'                       => array( 'author', 'post_tag', null, null, false ),
+			'subscriber who can delete genres, missing' => array( 'subscriber', 'tt_genre', null, 'delete_genres', 'core/term-delete' === static::ABILITY ),
+			'subscriber who can edit genres, missing'   => array( 'subscriber', 'tt_genre', null, 'edit_genres', true ),
+			'subscriber who can manage categories, missing' => array( 'subscriber', 'category', null, 'manage_categories', true ),
+			'editor, missing category'                  => array( 'editor', 'category', null, null, true ),
+			'editor, tag named as a category'           => array( 'editor', 'category', 'alpha', null, true ),
+			'administrator, missing tag'                => array( 'administrator', 'post_tag', null, null, true ),
+		);
+	}
+
+	/**
+	 * Asserts the permission result of a caller who names a term that is not in the taxonomy,
+	 * and that the call is refused without writing anything.
+	 *
+	 * @param string      $caller    The caller, as a role or fixture name.
+	 * @param string|null $cap       A capability to grant the caller, or null.
+	 * @param mixed       $input     The ability input.
+	 * @param bool        $not_found Whether the permission callback returns the not-found error.
+	 */
+	protected function assert_missing_term_permission( string $caller, ?string $cap, $input, bool $not_found ): void {
+		$this->login_as( $caller );
+		if ( null !== $cap ) {
+			wp_get_current_user()->add_cap( $cap );
+		}
+
+		$permission = $this->get_ability_callbacks()['permission_callback'];
+
+		if ( $not_found ) {
+			$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
+			$this->assert_term_not_found( $permission( $input ), 'The permission callback for a missing term' );
+		} else {
+			$this->assertFalse( $permission( $input ), 'The permission callback should return false, as for a term the caller cannot write.' );
+		}
+
+		$this->assert_refused( $this->run_rejected( $input, 'A missing term' ), 'A missing term' );
+	}
+
+	/**
+	 * Returns the forms the ID of a `where` can take in input that was not prepared, which
+	 * the permission callback reads as the ID.
+	 *
+	 * @return array<string, array{0: string, 1: bool}> The type of the ID, and
+	 *                                                   whether `where` is an object.
+	 */
+	public static function data_unprepared_where_forms(): array {
+		return array(
+			'integer ID'              => array( 'integer', false ),
+			'integer string ID'       => array( 'string', false ),
+			'whole float ID'          => array( 'float', false ),
+			'where that is an object' => array( 'integer', true ),
+		);
+	}
+
+	/**
+	 * Builds a `where` for a term in one of the forms of unprepared input.
+	 *
+	 * @param int    $term_id   The term ID.
+	 * @param string $id_type   The type to send the ID as.
+	 * @param bool   $as_object Whether to send `where` as an object.
+	 * @return array<string, mixed>|stdClass The `where`.
+	 */
+	protected function build_unprepared_where( int $term_id, string $id_type, bool $as_object ) {
+		$id = $term_id;
+		settype( $id, $id_type );
+
+		$where = array(
+			'taxonomy' => get_term( $term_id )->taxonomy,
+			'id'       => $id,
+		);
+
+		return $as_object ? (object) $where : $where;
+	}
+
+	/**
+	 * Returns unprepared `where` values that the update and delete permission callbacks refuse.
+	 *
+	 * @return array<string, array{0: mixed}> The inputs.
+	 */
+	public static function data_unprepared_where_inputs_that_are_refused(): array {
+		$where = static function ( $id ): array {
+			return array(
+				'where' => array(
+					'taxonomy' => 'category',
+					'id'       => $id,
+				),
+			);
+		};
+
+		return array(
+			'input that is a string'          => array( 'where' ),
+			'input that is null'              => array( null ),
+			'input that is an integer'        => array( 5 ),
+			'missing where'                   => array( array() ),
+			'where that is a string'          => array( array( 'where' => 'category' ) ),
+			'missing taxonomy'                => array( array( 'where' => array( 'id' => 5 ) ) ),
+			'taxonomy that is not a string'   => array(
+				array(
+					'where' => array(
+						'taxonomy' => array( 'category' ),
+						'id'       => 5,
+					),
+				),
+			),
+			'taxonomy that is not exposed'    => array(
+				array(
+					'where' => array(
+						'taxonomy' => 'nav_menu',
+						'id'       => 5,
+					),
+				),
+			),
+			'taxonomy that does not exist'    => array(
+				array(
+					'where' => array(
+						'taxonomy' => 'tt_missing',
+						'id'       => 5,
+					),
+				),
+			),
+			'missing ID'                      => array( array( 'where' => array( 'taxonomy' => 'category' ) ) ),
+			'ID of zero'                      => array( $where( 0 ) ),
+			'negative ID'                     => array( $where( -1 ) ),
+			'fractional ID'                   => array( $where( 1.5 ) ),
+			'ID that is not a number'         => array( $where( 'abc' ) ),
+			'ID that starts with a number'    => array( $where( '5abc' ) ),
+			'ID that is an empty string'      => array( $where( '' ) ),
+			'ID that is true'                 => array( $where( true ) ),
+			'ID that is null'                 => array( $where( null ) ),
+			'ID beyond the exact float range' => array( $where( 2.0 ** 64 ) ),
+		);
 	}
 }

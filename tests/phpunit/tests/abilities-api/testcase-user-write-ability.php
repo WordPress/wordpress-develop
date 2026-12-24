@@ -48,6 +48,7 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 		'creator'         => array( 'read', 'create_users' ),
 		'promoter'        => array( 'read', 'promote_users' ),
 		'lister_promoter' => array( 'read', 'promote_users', 'list_users' ),
+		'user_editor'     => array( 'read', 'edit_users' ),
 	);
 
 	/**
@@ -360,6 +361,33 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Creates a user who is missing while the permission check runs: the user row is
+	 * removed, and stored again when the `wp_before_execute_ability` action fires, which
+	 * is after the permission check and before the execute callback.
+	 *
+	 * @param string $login The username, also used for the email.
+	 * @return int The user ID.
+	 */
+	protected function create_target_after_the_permission_check( string $login ): int {
+		global $wpdb;
+
+		$user_id = $this->create_target( $login );
+		$row     = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->users} WHERE ID = %d", $user_id ), ARRAY_A );
+
+		clean_user_cache( $user_id );
+		$wpdb->delete( $wpdb->users, array( 'ID' => $user_id ) );
+
+		add_action(
+			'wp_before_execute_ability',
+			static function () use ( $wpdb, $row ): void {
+				$wpdb->insert( $wpdb->users, $row );
+			}
+		);
+
+		return $user_id;
+	}
+
+	/**
 	 * Counts the runs of a filter from now on.
 	 *
 	 * @param string $hook The filter.
@@ -557,6 +585,34 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Asserts that a call for a user that is not found is refused by the permission check,
+	 * and that nothing changes.
+	 *
+	 * @param mixed  $input     The ability input.
+	 * @param bool   $not_found Whether the permission check gives the not-found error, or
+	 *                          else false, as it does for a caller without the capability.
+	 * @param string $context   What the call was, for the assertion messages.
+	 */
+	protected function assert_missing_user_refused( $input, bool $not_found, string $context ): void {
+		if ( $not_found ) {
+			// WP_Ability::execute() reports an error from the permission check as incorrect usage.
+			$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
+		}
+
+		$before = $this->snapshot();
+
+		$this->assert_refused( $this->run_ability( $input ), $context );
+		$this->assert_unchanged( $before, $context );
+
+		$permission = wp_get_ability( static::ABILITY )->check_permissions( $input );
+		if ( $not_found ) {
+			$this->assert_core_error( $permission, 'user_not_found', 'The permission check when ' . lcfirst( $context ) );
+		} else {
+			$this->assertFalse( $permission, "{$context}: the permission check should give false." );
+		}
+	}
+
+	/**
 	 * Asserts that a result is the error of input the schema refused.
 	 *
 	 * @param mixed  $result  The ability result.
@@ -680,16 +736,12 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns the schema of `fields` of create and update: the `fields` of core/users-query
-	 * without the default it declares.
+	 * Returns the schema of `fields` of create and update: the `fields` of core/users-query.
 	 *
 	 * @return array<string, mixed> The schema.
 	 */
 	protected function get_fields_schema(): array {
-		$schema = wp_get_ability( 'core/users-query' )->get_input_schema()['properties']['fields'];
-		unset( $schema['default'] );
-
-		return $schema;
+		return wp_get_ability( 'core/users-query' )->get_input_schema()['properties']['fields'];
 	}
 
 	/**

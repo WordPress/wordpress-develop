@@ -22,6 +22,11 @@ on:
         required: false
         type: 'string'
         default: ''
+      background-update:
+        description: 'Whether the site updates itself in the background, through wp-cron.php, instead of with WP-CLI. Requires "develop" as new-version, and a single site.'
+        required: false
+        type: 'boolean'
+        default: false
       php:
         description: 'The version of PHP to use. Expected format: X.Y.'
         required: true
@@ -58,7 +63,8 @@ jobs:
   # - Updates to the latest minor version.
   # - Updates the database after the minor update.
   # - Checks the version of WordPress after the minor update.
-  # - Updates to the version of WordPress being tested.
+  # - Updates to the version of WordPress being tested, with WP-CLI or in the background.
+  # - After a background update, updates again from the version being tested to a newer copy of it.
   # - Updates the database.
   # - Checks the version of WordPress after the upgrade.
   # - Serves the upgraded site and confirms it renders.
@@ -174,9 +180,39 @@ jobs:
           PHP
 
       - name: Upgrade to WordPress at current branch
-        if: ${{ inputs.new-version == 'develop' }}
+        if: ${{ inputs.new-version == 'develop' && ! inputs.background-update }}
         run: |
           wp core update develop.zip
+
+      # This also checks the result, because the later steps would hide a failed database upgrade.
+      - name: Upgrade to WordPress at current branch in the background
+        if: ${{ inputs.new-version == 'develop' && inputs.background-update }}
+        uses: $/.github/actions/background-update
+        with:
+          package: develop.zip
+
+      # The update above runs the old version's code, except for `update_core()`, which comes from the new package.
+      # Another update, from the current branch to a newer copy of it, tests the rest of the branch's updater.
+      - name: Create a newer version of the current branch
+        if: ${{ inputs.new-version == 'develop' && inputs.background-update }}
+        run: |
+          cd "${RUNNER_TEMP}/develop"
+          # shellcheck disable=SC2016
+          sed -i -E \
+            -e 's/^(\$wp_version = .+)(.;)$/\1.1\2/' \
+            -e 's/^(\$wp_db_version = [0-9]+);$/\10;/' \
+            wordpress/wp-includes/version.php
+          # Without a changed file and a new one, an update that does not copy the core files would pass.
+          echo '/* Newer */' >> wordpress/wp-includes/css/dashicons.css
+          mkdir -p wordpress/wp-includes/newer/nested
+          echo 'Newer' > wordpress/wp-includes/newer/nested/newer.txt
+          zip -q -r "${GITHUB_WORKSPACE}/newer.zip" wordpress
+
+      - name: Upgrade from WordPress at current branch in the background
+        if: ${{ inputs.new-version == 'develop' && inputs.background-update }}
+        uses: $/.github/actions/background-update
+        with:
+          package: newer.zip
 
       - name: Download the WordPress ${{ inputs.new-version }} artifact
         if: ${{ inputs.new-version != 'develop' && inputs.new-version-artifact != '' }}
