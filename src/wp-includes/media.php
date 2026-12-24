@@ -817,7 +817,7 @@ function image_get_intermediate_size( $post_id, $size = 'thumbnail' ) {
 			// If it's not an exact match, consider larger sizes with the same aspect ratio.
 			if ( $data['width'] >= $size[0] && $data['height'] >= $size[1] ) {
 				// If '0' is passed to either size, we test ratios against the original file.
-				if ( 0 === $size[0] || 0 === $size[1] ) {
+				if ( 0 === (int) $size[0] || 0 === (int) $size[1] ) {
 					$same_ratio = wp_image_matches_ratio( $data['width'], $data['height'], $imagedata['width'], $imagedata['height'] );
 				} else {
 					$same_ratio = wp_image_matches_ratio( $data['width'], $data['height'], $size[0], $size[1] );
