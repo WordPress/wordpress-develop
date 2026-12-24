@@ -1461,6 +1461,7 @@ function rest_get_avatar_sizes() {
  * value on success.
  *
  * @since 4.4.0
+ * @since 7.3.0 Returns false for dates that do not exist, such as February 30.
  *
  * @param string $date      RFC3339 timestamp.
  * @param bool   $force_utc Optional. Whether to force UTC timezone instead of using
@@ -1472,9 +1473,14 @@ function rest_parse_date( $date, $force_utc = false ) {
 		$date = preg_replace( '/[+-]\d+:?\d+$/', '+00:00', $date );
 	}
 
-	$regex = '#^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::\d{2})?)?$#';
+	$regex = '#^(\d{4})-(\d{2})-(\d{2})[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::\d{2})?)?$#';
 
 	if ( ! preg_match( $regex, $date, $matches ) ) {
+		return false;
+	}
+
+	// Reject dates that do not exist, such as February 30, which strtotime() would roll over.
+	if ( ! wp_checkdate( $matches[2], $matches[3], $matches[1], $date ) ) {
 		return false;
 	}
 
