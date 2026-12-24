@@ -22,7 +22,7 @@ namespace WordPress\PHPStan;
  * core table is `{wpdb:<table>}`, an unknown part is `{?}`, and an unknown
  * single value, from a placeholder, is `{value}`. A query with `{!}`, for an
  * unknown part seen to hold a clause which may change the columns, like a
- * `UNION`, is not read, nor is one with an executable comment.
+ * `UNION`, is not read, nor is one with a comment.
  *
  * A known table is a core table, or one declared to `WpdbSchema`, named by its
  * `wpdb` property, as `{wpdb:<table>}`, or by its name after the prefix, as
@@ -758,12 +758,10 @@ final class WpdbSelectParser {
 	}
 
 	/**
-	 * Splits a query into tokens, leaving out whitespace and comments.
+	 * Splits a query into tokens, leaving out whitespace.
 	 *
-	 * The comments are those of MySQL: from `#`, or from `--` followed by whitespace or a control character, to the
-	 * end of the line, and between `/*` and `*\/`. A `--` followed by anything else is two minus signs, as in `5--3`.
-	 * An executable comment, `/*! ... *\/` of MySQL or `/*M! ... *\/` of MariaDB, is not one, since the server runs
-	 * what is in it, perhaps only from some version on, as in `/*!50700 ... *\/`. So the tokens are not known then.
+	 * A query with a comment, which begins with `#`, `--`, or `/*`, is not split. The server may run what is in one, as
+	 * for `/*! ... *\/`.
 	 *
 	 * A table placeholder with name characters or other placeholders on either side of it, as in
 	 * `{wpdb:posts}_archive` or `{wpdb:posts}{?}`, is one token with them, since together they may name some other
@@ -772,12 +770,12 @@ final class WpdbSelectParser {
 	 * A literal may be more than one token, as `1.5` and `x'41'` are.
 	 *
 	 * @param string $query Query.
-	 * @return list<array{ text: string, offset: int }>|null Tokens, or null if the query has an executable comment.
+	 * @return list<array{ text: string, offset: int }>|null Tokens, or null if the query has a comment.
 	 * @phpstan-return list<Token>|null
 	 */
 	private static function tokenize( string $query ): ?array {
 		preg_match_all(
-			'/\s+|--(?:[\s\x00-\x1f][^\n]*|$)|#[^\n]*|\/\*.*?\*\/|\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"|`[^`]*`|(?:[\w$]|\{[^{}]*\})*\{wpdb:\w+\}(?:[\w$]|\{[^{}]*\})*|\{[^{}]*\}|[\w$]+|<=>|[<>!]=|<>|\|\||&&|./s',
+			'/\s+|--|#|\/\*|\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"|`[^`]*`|(?:[\w$]|\{[^{}]*\})*\{wpdb:\w+\}(?:[\w$]|\{[^{}]*\})*|\{[^{}]*\}|[\w$]+|<=>|[<>!]=|<>|\|\||&&|./s',
 			$query,
 			$matches,
 			PREG_OFFSET_CAPTURE
@@ -786,10 +784,10 @@ final class WpdbSelectParser {
 		$tokens = array();
 		foreach ( $matches[0] as $match ) {
 			list( $text, $offset ) = $match;
-			if ( 0 === strpos( $text, '/*!' ) || 0 === strpos( $text, '/*M!' ) ) {
+			if ( in_array( $text, array( '--', '#', '/*' ), true ) ) {
 				return null;
 			}
-			if ( '' === trim( $text ) || 0 === strpos( $text, '--' ) || 0 === strpos( $text, '#' ) || 0 === strpos( $text, '/*' ) ) {
+			if ( '' === trim( $text ) ) {
 				continue;
 			}
 			$tokens[] = array(

@@ -224,7 +224,7 @@ is typed `(object{ID: decimal-int-string, post_title: string}&stdClass)|null` ra
 - **`SHOW` and `DESCRIBE`** statements have fixed columns, which are typed for the common ones.
 - **Variables** are followed back through the statements before the call that assign or append to them, and through `$wpdb->prepare()`, `sprintf()`, and `apply_filters()` of a whole `SELECT` query. A `WHERE` clause that is not known does no harm.
 
-The aim is to cover most queries, not all of SQL. Where a query is not understood, its result has the declared type, as before. That includes a `*` over a table that is not a core table, a variable in the select list, a `UNION`, a `WITH ROLLUP`, an executable comment, and a `RIGHT`, `NATURAL`, or `USING` join. If a query in core is not typed, consider writing it more simply before adding to the parser.
+The aim is to cover most queries, not all of SQL. Where a query is not understood, its result has the declared type, as before. That includes a `*` over a table that is not a core table, a variable in the select list, a `UNION`, a `WITH ROLLUP`, a comment, and a `RIGHT`, `NATURAL`, or `USING` join. If a query in core is not typed, consider writing it more simply before adding to the parser.
 
 A type can be too narrow in a few cases:
 
