@@ -12,6 +12,7 @@
 		convertNoticesToExceptions="true"
 		convertDeprecationsToExceptions="true"
 		>
+	<!-- tests/phpunit/leaks/phpunit.xml copies the test suites and excluded groups: change them there too. -->
 	<testsuites>
 		<!-- Default test suite to run all tests. -->
 		<testsuite name="default">
