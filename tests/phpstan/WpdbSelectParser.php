@@ -40,7 +40,8 @@ namespace WordPress\PHPStan;
  * - `YEAR()`, `MONTH()`, `DAY()`, `DAYOFMONTH()`, `HOUR()`, `MINUTE()`, and
  *   `SECOND()` are a `decimal-int-string`, or null as well unless of a date or
  *   time column which is `NOT NULL`.
- * - A number or string literal is that constant string.
+ * - An integer or a simple string literal, like `1` or `'post'`, is that
+ *   constant string.
  * - Anything else is `string|null`, which is every value `wpdb` can return.
  *
  * A column's name is its alias, or else its name for a column reference, or
