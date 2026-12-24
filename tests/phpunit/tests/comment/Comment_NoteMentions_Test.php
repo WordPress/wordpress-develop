@@ -317,11 +317,11 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::wp_send_note_notification
 	 */
-	public function test_email_shows_the_site_title_and_author_name_without_entities() {
+	public function test_email_shows_the_site_title_author_name_and_note_text_without_entities() {
 		update_option( 'blogname', "Tom's News -- Daily" );
 
 		$note = $this->insert_note(
-			$this->get_mention_markup( self::$mentioned->ID ),
+			'It&#8217;s &quot;&amp;copy;&quot; ' . $this->get_mention_markup( self::$mentioned->ID ),
 			self::$commenter->ID
 		);
 
@@ -333,6 +333,7 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, $this->sent, 'Exactly one email should be sent.' );
 		$this->assertStringStartsWith( "[Tom's News — Daily] ", $this->sent[0]['subject'], 'The subject should show the site title without entities.' );
 		$this->assertStringStartsWith( 'Tom & Jerry mentioned you in a note on ', $this->sent[0]['message'], 'The message should show the author name without entities.' );
+		$this->assertStringContainsString( 'It’s "&copy;" @Mentioned', $this->sent[0]['message'], 'The message should show the note text without entities.' );
 	}
 
 	/**

@@ -2902,14 +2902,14 @@ function wp_send_note_notification( WP_User $user, WP_Comment $comment, ?WP_Post
 	 *
 	 * wp_specialchars_decode() undoes esc_html(), so it only decodes &, <, >, "
 	 * and '. The titles also go through wptexturize(), which adds entities such
-	 * as &#8217;. Those would stay visible in a plain text email, so the titles
-	 * need html_entity_decode().
+	 * as &#8217;, and note content can hold any entity. Those would stay visible
+	 * in a plain text email, so both need html_entity_decode().
 	 */
 	$charset     = get_bloginfo( 'charset' );
 	$blogname    = html_entity_decode( get_bloginfo( 'name', 'display' ), ENT_QUOTES, $charset );
 	$post_title  = $post ? html_entity_decode( get_the_title( $post ), ENT_QUOTES, $charset ) : '';
 	$author_name = $comment->comment_author ? wp_specialchars_decode( $comment->comment_author, ENT_QUOTES ) : __( 'Someone' );
-	$content     = wp_specialchars_decode( wp_strip_all_tags( $comment->comment_content ) );
+	$content     = html_entity_decode( wp_strip_all_tags( $comment->comment_content ), ENT_QUOTES, $charset );
 
 	/*
 	 * The rest of the message is composed for the recipient, and so is the editor
