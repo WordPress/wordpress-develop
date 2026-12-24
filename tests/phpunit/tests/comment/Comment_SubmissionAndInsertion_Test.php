@@ -7,8 +7,8 @@
  */
 class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 
-	protected static $post;
-	protected static $author_id;
+	protected static WP_Post $post;
+	protected static int $author_id;
 	protected static $author_id2;
 	protected static $editor_id;
 
@@ -602,9 +602,10 @@ class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 	 *
 	 * @ticket 10931
 	 */
-	public function test_submitting_comment_anonymously_with_registered_email_returns_error() {
+	public function test_submitting_comment_anonymously_with_registered_email_returns_error(): void {
 
-		$registered_email = get_userdata( self::$author_id )->user_email;
+		$registered_email = 'registered@example.org';
+		self::factory()->user->create( array( 'user_email' => $registered_email ) );
 
 		$data    = array(
 			'comment_post_ID' => self::$post->ID,
@@ -625,7 +626,7 @@ class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 	 *
 	 * @ticket 10931
 	 */
-	public function test_submitting_comment_anonymously_with_unregistered_email_succeeds() {
+	public function test_submitting_comment_anonymously_with_unregistered_email_succeeds(): void {
 
 		$data    = array(
 			'comment_post_ID' => self::$post->ID,
@@ -646,7 +647,7 @@ class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 	 *
 	 * @ticket 10931
 	 */
-	public function test_submitting_comment_as_logged_in_user_with_registered_email_succeeds() {
+	public function test_submitting_comment_as_logged_in_user_with_registered_email_succeeds(): void {
 
 		wp_set_current_user( self::$author_id );
 
@@ -697,6 +698,7 @@ class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 		return array(
 			'space in the local part'  => array( 'registered@example.org', 'regis tered@example.org' ),
 			'trailing period'          => array( 'registered@example.org', 'registered@example.org.' ),
+			'backslash in local part'  => array( 'registered0@example.org', 'registered\\0@example.org' ),
 			'apostrophe in local part' => array( "o'brien@example.org", "o'brien@example.org" ),
 			'ampersand in local part'  => array( 'this&that@example.org', 'this&that@example.org' ),
 		);
@@ -708,12 +710,15 @@ class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 	 * @ticket 10931
 	 */
 	public function test_submitting_empty_comment_does_not_reveal_registered_email(): void {
+		$registered_email = 'registered@example.org';
+		self::factory()->user->create( array( 'user_email' => $registered_email ) );
+
 		$comment = wp_handle_comment_submission(
 			array(
 				'comment_post_ID' => self::$post->ID,
 				'comment'         => '',
 				'author'          => 'Comment Author',
-				'email'           => get_userdata( self::$author_id )->user_email,
+				'email'           => $registered_email,
 			)
 		);
 
@@ -727,10 +732,18 @@ class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 	 * @ticket 10931
 	 */
 	public function test_comment_author_must_login_filter_allows_registered_email(): void {
-		$registered_email = get_userdata( self::$author_id )->user_email;
-		$filter           = new MockAction();
-		add_filter( 'comment_author_must_login', array( $filter, 'filter' ), 10, 3 );
-		add_filter( 'comment_author_must_login', '__return_false', 11 );
+		$registered_email = 'registered@example.org';
+		$user_id          = self::factory()->user->create( array( 'user_email' => $registered_email ) );
+		$filter_args      = array();
+		add_filter(
+			'comment_author_must_login',
+			static function ( bool $must_login, int $user_id, array $commentdata ) use ( &$filter_args ): bool {
+				$filter_args = array( $must_login, $user_id, $commentdata['comment_content'] );
+				return false;
+			},
+			10,
+			3
+		);
 
 		$comment = wp_handle_comment_submission(
 			array(
@@ -745,11 +758,7 @@ class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 		$this->assertSame( $registered_email, $comment->comment_author_email );
 		$this->assertSame( '0', $comment->user_id );
 
-		$args = $filter->get_args();
-		$this->assertCount( 1, $args );
-		$this->assertTrue( $args[0][0] );
-		$this->assertSame( self::$author_id, $args[0][1] );
-		$this->assertSame( 'Comment', $args[0][2]['comment_content'] );
+		$this->assertSame( array( true, $user_id, 'Comment' ), $filter_args );
 	}
 
 	public function test_submitting_comment_with_no_comment_content_returns_error() {

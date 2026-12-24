@@ -4085,7 +4085,7 @@ function _close_comments_for_old_post( $open, $post_id ) {
  *
  * @since 7.3.0
  *
- * @param array $commentdata Comment data. See wp_new_comment() for the accepted keys.
+ * @param array<mixed> $commentdata Slashed comment data, as passed to wp_new_comment().
  * @return bool Whether the comment author must log in. Always false for logged-in users.
  */
 function wp_comment_author_must_login( array $commentdata ): bool {
@@ -4112,7 +4112,7 @@ function wp_comment_author_must_login( array $commentdata ): bool {
 	 *
 	 * @param bool  $must_login  Whether the comment author must log in. Default true.
 	 * @param int   $user_id     ID of the registered user the email belongs to.
-	 * @param array $commentdata Comment data.
+	 * @param array $commentdata Slashed comment data.
 	 */
 	return (bool) apply_filters( 'comment_author_must_login', true, $user_id, $commentdata );
 }
@@ -4353,8 +4353,8 @@ function wp_handle_comment_submission( $comment_data ) {
 	 * This runs after the other validation, so that testing whether an address is
 	 * registered requires submitting a complete comment.
 	 */
-	if ( wp_comment_author_must_login( $commentdata ) ) {
-		$login_url = wp_login_url( get_permalink( $comment_post_id ) );
+	if ( wp_comment_author_must_login( wp_slash( $commentdata ) ) ) {
+		$login_url = wp_login_url( (string) get_permalink( $comment_post_id ) );
 
 		return new WP_Error(
 			'comment_author_must_login',
