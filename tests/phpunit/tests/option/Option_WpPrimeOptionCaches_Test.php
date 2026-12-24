@@ -46,7 +46,7 @@ class Option_WpPrimeOptionCaches_Test extends WP_UnitTestCase {
 				"$option was not primed in the 'options' cache group."
 			);
 
-			$new_notoptions = wp_cache_get( $option, 'notoptions' );
+			$new_notoptions = wp_cache_get( 'notoptions', 'options' );
 			if ( ! is_array( $new_notoptions ) ) {
 				$new_notoptions = array();
 			}
@@ -338,7 +338,7 @@ class Option_WpPrimeOptionCaches_Test extends WP_UnitTestCase {
 				"$option was not primed in the 'options' cache group."
 			);
 
-			$new_notoptions = wp_cache_get( $option, 'notoptions' );
+			$new_notoptions = wp_cache_get( 'notoptions', 'options' );
 			if ( ! is_array( $new_notoptions ) ) {
 				$new_notoptions = array();
 			}
@@ -395,7 +395,7 @@ class Option_WpPrimeOptionCaches_Test extends WP_UnitTestCase {
 				"$option was primed in the 'options' cache group."
 			);
 
-			$new_notoptions = wp_cache_get( $option, 'notoptions' );
+			$new_notoptions = wp_cache_get( 'notoptions', 'options' );
 			if ( ! is_array( $new_notoptions ) ) {
 				$new_notoptions = array();
 			}

@@ -100,6 +100,47 @@ class Functions_WpScheduledDelete_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a post trashed again after it left the Trash through an update
+	 * is not deleted because of its earlier trash time.
+	 *
+	 * @ticket 66809
+	 */
+	public function test_wp_scheduled_delete_post_trashed_again_after_update() {
+		$post_id = self::factory()->post->create();
+		wp_trash_post( $post_id );
+		update_post_meta( $post_id, '_wp_trash_meta_time', time() - ( DAY_IN_SECONDS * EMPTY_TRASH_DAYS + 1 ) );
+		wp_update_post(
+			array(
+				'ID'          => $post_id,
+				'post_status' => 'publish',
+			)
+		);
+		wp_trash_post( $post_id );
+
+		wp_scheduled_delete();
+
+		$this->assertSame( 'trash', get_post_status( $post_id ), 'The post should stay in the Trash.' );
+	}
+
+	/**
+	 * Tests that the comments of an old trashed post that is no longer in the Trash are restored.
+	 *
+	 * @ticket 66809
+	 */
+	public function test_wp_scheduled_delete_status_not_trash_restores_comments() {
+		$post_id    = self::factory()->post->create();
+		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+		wp_trash_post( $post_id );
+		update_post_meta( $post_id, '_wp_trash_meta_time', time() - ( DAY_IN_SECONDS * EMPTY_TRASH_DAYS + 1 ) );
+		wp_publish_post( $post_id );
+
+		wp_scheduled_delete();
+
+		$this->assertSame( '1', get_comment( $comment_id )->comment_approved, 'The comment should be approved again.' );
+		$this->assertFalse( metadata_exists( 'post', $post_id, '_wp_trash_meta_comments_status' ), 'The _wp_trash_meta_comments_status meta should be deleted.' );
+	}
+
+	/**
 	 * Tests that old trashed comments are deleted.
 	 *
 	 * @ticket 59938
@@ -167,5 +208,25 @@ class Functions_WpScheduledDelete_Test extends WP_UnitTestCase {
 		$this->assertInstanceOf( 'WP_Comment', get_comment( self::$comment_id ) );
 		$this->assertIsNumeric( get_comment_meta( self::$comment_id, '_wp_trash_meta_time', true ) );
 		$this->assertSame( 'published', get_comment_meta( self::$comment_id, '_wp_trash_meta_status', true ) );
+	}
+
+	/**
+	 * Tests that old trashed comments of default-excluded types are deleted.
+	 *
+	 * @ticket 65537
+	 */
+	public function test_wp_scheduled_delete_excluded_comment_type(): void {
+		self::$comment_id = self::factory()->comment->create(
+			array(
+				'comment_approved' => 'trash',
+				'comment_type'     => 'note',
+			)
+		);
+		add_comment_meta( self::$comment_id, '_wp_trash_meta_time', time() - ( DAY_IN_SECONDS * EMPTY_TRASH_DAYS + 1 ) );
+		add_comment_meta( self::$comment_id, '_wp_trash_meta_status', '1' );
+
+		wp_scheduled_delete();
+
+		$this->assertNull( get_comment( self::$comment_id ) );
 	}
 }

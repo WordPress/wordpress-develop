@@ -320,6 +320,7 @@ jobs:
         continue-on-error: ${{ inputs.allow-errors }}
         run: |
           node ./tools/local-env/scripts/docker.js ${{ inputs.coverage-report && 'exec' || 'run' }} \
+            ${{ inputs.phpunit-test-groups && '--env WP_TESTS_SKIP_REST_API_CLIENT_FIXTURE_WRITE=1' || '' }} \
             php ./vendor/bin/phpunit \
             --verbose \
             -c "${PHPUNIT_CONFIG}" \

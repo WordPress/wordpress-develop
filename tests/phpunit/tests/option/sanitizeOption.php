@@ -80,12 +80,6 @@ class Tests_Option_SanitizeOption extends WP_UnitTestCase {
 			array( 'timezone_string', 0, 0 ),
 			array( 'timezone_string', 'Europe/London', 'Europe/London' ),
 			array( 'timezone_string', get_option( 'timezone_string' ), 'invalid' ),
-			// @ticket 56468
-			'deprecated timezone string is accepted as valid' => array(
-				'option_name' => 'timezone_string',
-				'sanitized'   => 'America/Buenos_Aires',
-				'original'    => 'America/Buenos_Aires',
-			),
 			array( 'permalink_structure', '', '' ),
 			array( 'permalink_structure', '/%year%/%20%postname%', '/%year%/ %postname%' ),
 			array( 'default_role', 'subscriber', 'subscriber' ),
@@ -94,6 +88,19 @@ class Tests_Option_SanitizeOption extends WP_UnitTestCase {
 			array( 'moderation_keys', 'string of words', 'string of words' ),
 			array( 'moderation_keys', "one\ntwo three", "one\none\ntwo three" ),
 		);
+	}
+
+	/**
+	 * Ensures that a deprecated timezone string is accepted as valid.
+	 *
+	 * @ticket 56468
+	 *
+	 * @covers ::sanitize_option
+	 */
+	public function test_sanitize_option_should_accept_deprecated_timezone_string() {
+		$this->skipWithoutTimezone( 'America/Buenos_Aires' );
+
+		$this->assertSame( 'America/Buenos_Aires', sanitize_option( 'timezone_string', 'America/Buenos_Aires' ) );
 	}
 
 	/**
