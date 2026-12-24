@@ -5356,7 +5356,7 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 
 				// Passed custom taxonomy list overwrites the existing list if not empty.
 				$terms = wp_get_object_terms( $post_id, $taxonomy, array( 'fields' => 'ids' ) );
-				if ( ! empty( $terms ) && empty( $postarr['tax_input'][ $taxonomy ] ) ) {
+				if ( ! empty( $terms ) && ! isset( $postarr['tax_input'][ $taxonomy ] ) ) {
 					$postarr['tax_input'][ $taxonomy ] = $terms;
 				}
 
