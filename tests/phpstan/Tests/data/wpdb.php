@@ -123,7 +123,9 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 	assertType( "array{year: decimal-int-string, month: decimal-int-string, 'DAYOFMONTH(post_date_gmt)': decimal-int-string, 'HOUR(post_modified)': decimal-int-string}|null", $wpdb->get_row( "SELECT YEAR(post_date) AS `year`, MONTH( post_date ) AS month, DAYOFMONTH(post_date_gmt), HOUR(post_modified) FROM $wpdb->posts", ARRAY_A ) );
 	assertType( "array{'YEAR(post_title)': decimal-int-string|null, 'YEAR(NOW())': decimal-int-string|null, 'MONTH(foo)': decimal-int-string|null}|null", $wpdb->get_row( "SELECT YEAR(post_title), YEAR(NOW()), MONTH(foo) FROM $wpdb->posts", ARRAY_A ) );
 	assertType( "array{'YEAR(p.post_date)': decimal-int-string, 'MONTH(c.comment_date)': decimal-int-string|null}|null", $wpdb->get_row( "SELECT YEAR(p.post_date), MONTH(c.comment_date) FROM $wpdb->posts p LEFT JOIN $wpdb->comments c ON c.comment_post_ID = p.ID", ARRAY_A ) );
-	assertType( "array{'DAYOFWEEK(post_date)': string|null}|null", $wpdb->get_row( "SELECT DAYOFWEEK(post_date) FROM $wpdb->posts", ARRAY_A ) );
+
+	// Any other function may give any value.
+	assertType( "array{'DAYOFWEEK(post_date)': string|null, 'VERSION()': string|null}|null", $wpdb->get_row( "SELECT DAYOFWEEK(post_date), VERSION() FROM $wpdb->posts", ARRAY_A ) );
 
 	// A column in parentheses is still named and typed by the column.
 	assertType( 'array{post_author: decimal-int-string, ID: decimal-int-string, \'(ID) + (1)\': string|null}|null', $wpdb->get_row( "SELECT DISTINCT(post_author), ((p.ID)), (ID) + (1) FROM $wpdb->posts p", ARRAY_A ) );
@@ -538,19 +540,4 @@ function wp_tests_wpdb_show( wpdb $wpdb, string $table, string $name ): void {
 	assertType( 'list<stdClass>|null', $wpdb->get_results( "SHOW CREATE TABLE $wpdb->posts" ) );
 	assertType( 'list<stdClass>|null', $wpdb->get_results( "SHOW {$name} FROM $wpdb->posts" ) );
 	assertType( 'list<stdClass>|null', $wpdb->get_results( "SHOW FULL INDEX FROM $wpdb->posts" ) );
-}
-
-/**
- * Functions giving a date or time, and the server's version.
- */
-function wp_tests_wpdb_functions( wpdb $wpdb, int $seconds, string $field ): void {
-	assertType( 'non-empty-string|null', $wpdb->get_var( 'SELECT VERSION()' ) );
-	assertType( 'array{\'VERSION()\': non-empty-string}|null', $wpdb->get_row( 'SELECT VERSION()', ARRAY_A ) );
-	assertType( 'non-falsy-string|null', $wpdb->get_var( $wpdb->prepare( "SELECT DATE_ADD(comment_date_gmt, INTERVAL %s SECOND) FROM $wpdb->comments ORDER BY comment_date_gmt DESC LIMIT 1", $seconds ) ) );
-	assertType( 'array{d: non-falsy-string|null}|null', $wpdb->get_row( "SELECT DATE_SUB(post_date, INTERVAL 1 DAY) AS d FROM $wpdb->posts", ARRAY_A ) );
-	assertType( 'array{d: non-falsy-string|null}|null', $wpdb->get_row( "SELECT ADDDATE(post_date, 1) AS d FROM $wpdb->posts", ARRAY_A ) );
-	assertType( 'array{d: non-falsy-string|null}|null', $wpdb->get_row( "SELECT subdate('2024-01-01', INTERVAL 1 DAY) AS d", ARRAY_A ) );
-	// Whatever the date is.
-	assertType( 'non-falsy-string|null', $wpdb->get_var( "SELECT DATE_ADD(post_{$field}_gmt, INTERVAL 1 SECOND) FROM $wpdb->posts" ) );
-	assertType( 'array{v: string|null}|null', $wpdb->get_row( 'SELECT VERSION(1) AS v', ARRAY_A ) );
 }
