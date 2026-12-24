@@ -2782,7 +2782,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		if (
 			! $parent ||
 			'note' !== $parent->comment_type ||
-			( $post_id && $post_id !== (int) $parent->comment_post_ID )
+			$post_id !== (int) $parent->comment_post_ID
 		) {
 			return new WP_Error(
 				'rest_comment_invalid_parent',

@@ -6975,6 +6975,41 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
+	 * Moving a note reply to no post would leave it under a note on the post
+	 * it left. The permission check already refuses this over REST, so the
+	 * controller is called directly.
+	 *
+	 * @ticket 66695
+	 */
+	public function test_cannot_detach_note_reply_from_its_post(): void {
+		list( $post_id, $note_id ) = $this->create_editor_note();
+		$reply_id                  = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_type'     => 'note',
+				'comment_parent'   => $note_id,
+				'comment_approved' => 0,
+				'user_id'          => self::$editor_id,
+			)
+		);
+		$this->assertIsInt( $reply_id );
+
+		wp_set_current_user( self::$editor_id );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $reply_id );
+		$request->set_param( 'id', $reply_id );
+		$request->set_param( 'post', 0 );
+
+		$controller = new WP_REST_Comments_Controller();
+
+		$this->assertErrorResponse( 'rest_comment_invalid_parent', $controller->update_item( $request ), 400 );
+
+		$reply = get_comment( $reply_id );
+		$this->assertInstanceOf( WP_Comment::class, $reply );
+		$this->assertSame( (string) $post_id, $reply->comment_post_ID );
+	}
+
+	/**
 	 * The database can treat a key with another case or a trailing space as
 	 * equal to the curated one, which must not hide or inflate the real count.
 	 *
