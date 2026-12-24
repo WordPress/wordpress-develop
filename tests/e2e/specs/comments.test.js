@@ -99,4 +99,112 @@ test.describe( 'Front-end comments', () => {
 				.filter( { hasText: commentContent } )
 		).toBeVisible();
 	} );
+
+	test.describe( 'with the email of a registered user', () => {
+		// Start logged out.
+		test.use( { storageState: { cookies: [], origins: [] } } );
+
+		let user;
+
+		test.beforeEach( async ( { requestUtils } ) => {
+			const username = `commenter-${ randomUUID() }`;
+			user = {
+				username,
+				email: `${ username }@example.org`,
+				password: randomUUID(),
+			};
+			const { id } = await requestUtils.createUser( {
+				...user,
+				roles: [ 'subscriber' ],
+			} );
+			user.id = id;
+
+			const post = await requestUtils.createPost( {
+				title: `Post for registered email ${ randomUUID() }`,
+				status: 'publish',
+				comment_status: 'open',
+			} );
+			postId = post.id;
+		} );
+
+		test.afterEach( async ( { requestUtils } ) => {
+			await requestUtils.rest( {
+				method: 'DELETE',
+				path: `/wp/v2/users/${ user.id }`,
+				params: { force: true, reassign: 1 },
+			} );
+		} );
+
+		async function submitComment( page, content ) {
+			await page.locator( '#comment' ).fill( content );
+			await page.locator( '#author' ).fill( 'Commenter' );
+			await page.locator( '#email' ).fill( user.email );
+			await page
+				.getByRole( 'button', { name: 'Post Comment', exact: true } )
+				.click();
+		}
+
+		async function logInFromError( page ) {
+			await page.getByRole( 'link', { name: 'log in' } ).click();
+			await page.locator( '#user_login' ).fill( user.username );
+			await page.locator( '#user_pass' ).fill( user.password );
+			await page.locator( '#wp-submit' ).click();
+			await expect( page ).toHaveURL( /#respond$/ );
+		}
+
+		test( 'restores the comment text after logging in', async ( { page } ) => {
+			const content = `It's <b>"kept"</b> \\ </script>\n\nSecond line ${ randomUUID() }`;
+
+			await page.goto( `/?p=${ postId }` );
+			await submitComment( page, content );
+			await logInFromError( page );
+
+			await expect( page.locator( '#comment' ) ).toHaveValue( content );
+
+			// The saved text is used once.
+			await page.goto( `/?p=${ postId }` );
+			await expect( page.locator( '#comment' ) ).toHaveValue( '' );
+		} );
+
+		test( 'restores a reply to the same comment', async ( {
+			page,
+			requestUtils,
+		} ) => {
+			const parent = await requestUtils.rest( {
+				method: 'POST',
+				path: '/wp/v2/comments',
+				data: {
+					post: postId,
+					content: `Parent ${ randomUUID() }`,
+					status: 'approved',
+				},
+			} );
+
+			await page.goto( `/?p=${ postId }&replytocom=${ parent.id }` );
+			await submitComment( page, 'A reply.' );
+			await logInFromError( page );
+
+			await expect( page.locator( '#comment' ) ).toHaveValue( 'A reply.' );
+			await expect( page.locator( '#comment_parent' ) ).toHaveValue(
+				String( parent.id )
+			);
+		} );
+
+		test( 'does not save the text unless the login link is followed', async ( {
+			page,
+		} ) => {
+			await page.goto( `/?p=${ postId }` );
+			await submitComment( page, 'Not saved.' );
+			await expect(
+				page.getByRole( 'link', { name: 'log in' } )
+			).toBeVisible();
+
+			const keys = await page.evaluate( () =>
+				Object.keys( window.localStorage )
+			);
+			expect(
+				keys.filter( ( key ) => key.startsWith( 'wp-comment-draft-' ) )
+			).toEqual( [] );
+		} );
+	} );
 } );

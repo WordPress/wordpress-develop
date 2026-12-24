@@ -26,8 +26,19 @@ $comment = wp_handle_comment_submission( wp_unslash( $_POST ) );
 if ( is_wp_error( $comment ) ) {
 	$data = (int) $comment->get_error_data();
 	if ( ! empty( $data ) ) {
+		$message = '<p>' . $comment->get_error_message() . '</p>';
+
+		if (
+			'comment_author_must_login' === $comment->get_error_code() &&
+			isset( $_POST['comment_post_ID'], $_POST['comment'] ) &&
+			is_numeric( $_POST['comment_post_ID'] ) &&
+			is_string( $_POST['comment'] )
+		) {
+			$message .= wp_get_comment_draft_script( (int) $_POST['comment_post_ID'], wp_unslash( $_POST['comment'] ) );
+		}
+
 		wp_die(
-			'<p>' . $comment->get_error_message() . '</p>',
+			$message,
 			__( 'Comment Submission Failure' ),
 			array(
 				'response'  => $data,
