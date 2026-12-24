@@ -23,7 +23,8 @@ function wp_tests_wpdb_methods( wpdb $wpdb, int $id ): void {
 	assertType( '(list<object{option_name: string, option_value: string}&stdClass>)|null', $wpdb->get_results( "SELECT option_name, option_value FROM $wpdb->options" ) );
 	assertType( 'list<array{option_name: string, option_value: string}>', $wpdb->get_results( "SELECT option_name, option_value FROM $wpdb->options", ARRAY_A ) );
 	assertType( 'list<array{string, string}>', $wpdb->get_results( "SELECT option_name, option_value FROM $wpdb->options", ARRAY_N ) );
-	assertType( 'array<int, object{ID: decimal-int-string, post_name: string}&stdClass>', $wpdb->get_results( "SELECT ID, post_name FROM $wpdb->posts", OBJECT_K ) );
+	// The keys are not taken to be integers, since a `BIGINT UNSIGNED` past `PHP_INT_MAX` is a string key.
+	assertType( 'array<object{ID: decimal-int-string, post_name: string}&stdClass>', $wpdb->get_results( "SELECT ID, post_name FROM $wpdb->posts", OBJECT_K ) );
 	assertType( 'non-falsy-string|null', $wpdb->get_var( "SELECT post_date FROM $wpdb->posts" ) );
 	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT post_title, ID FROM $wpdb->posts", 1 ) );
 	assertType( 'null', $wpdb->get_var( "SELECT ID, post_title FROM $wpdb->posts", 2 ) );
@@ -176,7 +177,7 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 	assertType( '(object{ID: decimal-int-string}&stdClass)|null', $wpdb->get_row( "SELECT post_title AS ID, ID FROM $wpdb->posts" ) );
 	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT post_title AS ID, ID FROM $wpdb->posts" ) );
 	assertType( 'array{decimal-int-string, string, string, decimal-int-string, decimal-int-string, string, string, decimal-int-string, decimal-int-string}|null', $wpdb->get_row( "SELECT t.*, tt.* FROM $wpdb->terms t INNER JOIN $wpdb->term_taxonomy tt ON t.term_id = tt.term_id", ARRAY_N ) );
-	assertType( 'array<string, object{ID: string}&stdClass>', $wpdb->get_results( "SELECT ID, post_title AS ID FROM $wpdb->posts", OBJECT_K ) );
+	assertType( 'array<object{ID: string}&stdClass>', $wpdb->get_results( "SELECT ID, post_title AS ID FROM $wpdb->posts", OBJECT_K ) );
 }
 
 /**

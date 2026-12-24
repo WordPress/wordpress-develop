@@ -452,31 +452,12 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 			$list_row = TypeCombinator::union( ...$list_rows );
 		}
 
-		/*
-		 * `OBJECT_K` keys the rows by the first value of the row object, with null as ''. That is the value of the
-		 * last column with the first column's name, and on some sites, of another column if the first is not there.
-		 */
-		$keys = array();
-		foreach ( $positions_known ? self::get_row_variants( $columns ) : array() as $variant ) {
-			if ( ! isset( $variant[0] ) ) {
-				$keys = array();
-				break;
-			}
-			$key = $variant[0];
-			if ( ! $key->isNull()->no() ) {
-				$key = TypeCombinator::union( TypeCombinator::removeNull( $key ), new ConstantStringType( '' ) );
-			}
-			$keys[] = $key->toArrayKey();
-		}
-		$key = array() !== $keys ? TypeCombinator::union( ...$keys ) : null;
-
 		return self::replace_rows(
 			$declared,
 			array(
 				'object' => $object_row,
 				'assoc'  => $assoc_row,
 				'list'   => $list_row,
-				'key'    => $key,
 			)
 		);
 	}
@@ -487,14 +468,17 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	 * An array is rebuilt rather than traversed, since traversing a `list<mixed>` would reach its `list` accessory
 	 * apart from its value type, and the accessory alone also reads as an array of mixed.
 	 *
-	 * @param Type                                                                   $type Type.
-	 * @param array{ object: Type|null, assoc: Type|null, list: Type|null, key: Type|null } $rows {
+	 * The keys of the rows with `OBJECT_K`, which are the values of the first column, are left as declared. An integer
+	 * column does not make them integers, since PHP keeps a value past `PHP_INT_MAX`, which a `BIGINT UNSIGNED` may
+	 * hold, as a string key.
+	 *
+	 * @param Type                                                          $type Type.
+	 * @param array{ object: Type|null, assoc: Type|null, list: Type|null } $rows {
 	 *     Types to replace with, each null to leave as is.
 	 *
 	 *     @type Type|null $object Row object, replacing `stdClass`.
 	 *     @type Type|null $assoc  Associative row array, replacing an `array<mixed>`.
 	 *     @type Type|null $list   List row array, replacing a `list<mixed>`.
-	 *     @type Type|null $key    Key of the rows keyed by `OBJECT_K`, replacing the key of an `array<stdClass>`.
 	 * }
 	 * @return Type
 	 */
@@ -510,7 +494,6 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 					return $traverse( $type );
 				}
 
-				$key     = $type->getIterableKeyType();
 				$value   = $type->getIterableValueType();
 				$is_list = $type->isList()->yes();
 
@@ -519,12 +502,7 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 					return ( $is_list ? $rows['list'] : $rows['assoc'] ) ?? $type;
 				}
 
-				// Rows keyed by `OBJECT_K`, which unlike the other results may have string keys.
-				if ( $value instanceof ObjectType && 'stdClass' === $value->getClassName() && ! $key->isString()->no() ) {
-					$key = $rows['key'] ?? $key;
-				}
-
-				$array = new ArrayType( $key, self::replace_rows( $value, $rows ) );
+				$array = new ArrayType( $type->getIterableKeyType(), self::replace_rows( $value, $rows ) );
 				return $is_list ? TypeCombinator::intersect( $array, new AccessoryArrayListType() ) : $array;
 			}
 		);
