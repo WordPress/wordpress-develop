@@ -1877,7 +1877,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		);
 
 		$schema['properties']['filesize'] = array(
-			'description' => __( 'Original attachment file size in bytes.' ),
+			'description' => __( 'Original attachment file size in bytes, or the attached file size when the original is not available.' ),
 			'type'        => array( 'integer', 'null' ),
 			'context'     => array( 'view', 'edit' ),
 			'readonly'    => true,
@@ -2527,7 +2527,8 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	 * Falls back to the size of the attached file when the original file is not available.
 	 *
 	 * @since 7.0.0
-	 * @since 7.3.0 Returns the size of the original file for a scaled image.
+	 * @since 7.3.0 Returns the size of the original file when it differs from the attached file,
+	 *              such as for a scaled or rotated image.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 * @return int|null Attachment file size in bytes, or null if not available.
@@ -2538,9 +2539,9 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		$attached_file = get_attached_file( $attachment_id );
 
 		/*
-		 * The stored file size belongs to the attached file. For a scaled image,
-		 * that is the scaled copy, so the stored size is used only when the original
-		 * file, the one the `filename` field names, is not available.
+		 * The stored file size belongs to the attached file. For a scaled or rotated
+		 * image, that is the modified copy, so the stored size is used only when the
+		 * original file, the one the `filename` field names, is not available.
 		 */
 		if ( $original_path && $original_path !== $attached_file && is_readable( $original_path ) ) {
 			return wp_filesize( $original_path );
