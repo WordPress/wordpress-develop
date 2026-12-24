@@ -83,6 +83,14 @@ class Comment_WpUnwrapNoteMentions_Test extends WP_UnitTestCase {
 				'<span class="wp-note-mention user-7">@Reviewer</span> <a href="https://example.com/?a=1&amp;b=it\'s">it\'s</a>',
 				'@Reviewer <a href="https://example.com/?a=1&amp;b=it\'s">it\'s</a>',
 			),
+			'misnested tags are returned as stored'        => array(
+				'<span class="wp-note-mention user-7">@Reviewer</span> <b>1<i>2</b>3</i>',
+				'<span class="wp-note-mention user-7">@Reviewer</span> <b>1<i>2</b>3</i>',
+			),
+			'an incomplete tag is returned as stored'      => array(
+				'<span class="wp-note-mention user-7">@Reviewer</span> a <b',
+				'<span class="wp-note-mention user-7">@Reviewer</span> a <b',
+			),
 		);
 	}
 }
