@@ -182,7 +182,6 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
  */
 function wp_tests_wpdb_joins( wpdb $wpdb ): void {
 	assertType( '(object{ID: decimal-int-string, post_id: decimal-int-string|null, meta_id: decimal-int-string|null}&stdClass)|null', $wpdb->get_row( "SELECT p.ID, pm.post_id, pm.meta_id FROM $wpdb->posts p LEFT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
-	assertType( '(object{ID: decimal-int-string|null, meta_id: decimal-int-string}&stdClass)|null', $wpdb->get_row( "SELECT p.ID, pm.meta_id FROM $wpdb->posts p RIGHT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
 	assertType( '(object{term_id: decimal-int-string|null, meta_id: decimal-int-string|null, meta_key: string|null, meta_value: string|null}&stdClass)|null', $wpdb->get_row( "SELECT t.term_id, tm.* FROM $wpdb->terms t LEFT OUTER JOIN $wpdb->termmeta tm ON t.term_id = tm.term_id" ) );
 	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT meta_id FROM $wpdb->posts p LEFT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
 
@@ -190,10 +189,14 @@ function wp_tests_wpdb_joins( wpdb $wpdb ): void {
 	assertType( 'array{ID: decimal-int-string, object_id: decimal-int-string|null, name: string|null}|null', $wpdb->get_row( "SELECT p.ID, tr.object_id, t.name FROM $wpdb->posts p LEFT JOIN $wpdb->term_relationships tr INNER JOIN $wpdb->terms t ON t.term_id = tr.term_taxonomy_id ON tr.object_id = p.ID", ARRAY_A ) );
 	assertType( 'array{ID: decimal-int-string, object_id: decimal-int-string|null, name: string|null}|null', $wpdb->get_row( "SELECT p.ID, tr.object_id, t.name FROM $wpdb->posts p LEFT JOIN $wpdb->term_relationships tr ON tr.object_id = p.ID JOIN $wpdb->terms t ON t.term_id = tr.term_taxonomy_id", ARRAY_A ) );
 
-	// A `USING` or `NATURAL` join puts the columns it joins on first in an unqualified `*`, though not in `t.*`.
+	// The rarer joins are not read, though one in a subquery does not affect the outer query.
+	assertType( 'stdClass|null', $wpdb->get_row( "SELECT p.ID, pm.meta_id FROM $wpdb->posts p RIGHT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
 	assertType( 'non-empty-string|null', $wpdb->get_var( "SELECT * FROM $wpdb->postmeta p JOIN $wpdb->termmeta t USING (meta_key)" ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT * FROM $wpdb->postmeta p NATURAL JOIN $wpdb->termmeta t", ARRAY_A ) );
-	assertType( 'array{meta_id: decimal-int-string, term_id: decimal-int-string, meta_key: string|null, meta_value: string|null}|null', $wpdb->get_row( "SELECT t.* FROM $wpdb->postmeta p JOIN $wpdb->termmeta t USING (meta_key)", ARRAY_A ) );
+	assertType( 'array{ID: decimal-int-string}|null', $wpdb->get_row( "SELECT ID FROM $wpdb->posts WHERE ID IN ( SELECT post_id FROM $wpdb->postmeta RIGHT JOIN $wpdb->termmeta USING (meta_key) )", ARRAY_A ) );
+
+	// `LEFT()` is a function.
+	assertType( 'array{ID: decimal-int-string, meta_id: decimal-int-string}|null', $wpdb->get_row( "SELECT p.ID, pm.meta_id FROM $wpdb->posts p JOIN $wpdb->postmeta pm ON LEFT(p.post_name, 3) = pm.meta_key", ARRAY_A ) );
 }
 
 /**

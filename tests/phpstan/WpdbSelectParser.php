@@ -31,9 +31,8 @@ namespace WordPress\PHPStan;
  * Each column is typed as follows:
  *
  * - A column of a known table, including each one a `*` or `alias.*` expands
- *   to, has the type `WpdbSchema` gives it, or null as well for a table on the
- *   outer side of a `LEFT JOIN` or `RIGHT JOIN`, which may have no row to
- *   match. Every table after a `LEFT JOIN` is taken to be on its outer side.
+ *   to, has the type `WpdbSchema` gives it, or null as well for every table
+ *   after a `LEFT JOIN`, which may have no row to match.
  * - `COUNT()` is a `decimal-int-string`, `SUM()` and `AVG()` are a
  *   `numeric-string` or null, and `MIN()` and `MAX()` of a core column are the
  *   column's type or null.
@@ -54,9 +53,10 @@ namespace WordPress\PHPStan;
  * `*` over a table that is not known, or over a core table unless the core
  * tables are taken to have only the columns of the schema, or a
  * select expression with an unknown part outside any parentheses, since that
- * part could hold several columns. An unqualified `*` is not known with a
- * `USING` or `NATURAL` join either, since that puts the columns it joins on
- * ahead of the others.
+ * part could hold several columns.
+ *
+ * A union, and a query with `WITH ROLLUP` or a `RIGHT`, `NATURAL`, or `USING`
+ * join, is not read at all.
  *
  * @phpstan-type Column array{ name: string|null, type: non-empty-string, optional: bool, variants?: non-empty-list<non-empty-string>, distinct?: true }
  * @phpstan-type Columns array{ columns: list<Column>, complete: bool }
@@ -72,14 +72,14 @@ final class WpdbSelectParser {
 	private const CLAUSE_KEYWORDS = array( 'FROM', 'WHERE', 'GROUP', 'HAVING', 'WINDOW', 'ORDER', 'LIMIT', 'FOR', 'INTO', 'LOCK', 'UNION', 'EXCEPT', 'INTERSECT', ';' );
 
 	/**
-	 * Key of the stand-in table for the columns coalesced by a `USING` or `NATURAL` join, which no alias can have.
+	 * Keywords after the select list, outside any parentheses, with which a query's columns are not read.
 	 */
-	private const COALESCED = ' coalesced';
+	private const UNREAD_KEYWORDS = array( 'UNION', 'EXCEPT', 'INTERSECT', 'ROLLUP', 'RIGHT', 'NATURAL', 'USING' );
 
 	/**
 	 * Keywords which start a join in the `FROM` clause.
 	 */
-	private const JOIN_KEYWORDS = array( 'JOIN', 'INNER', 'CROSS', 'LEFT', 'RIGHT', 'OUTER', 'NATURAL', 'STRAIGHT_JOIN' );
+	private const JOIN_KEYWORDS = array( 'JOIN', 'INNER', 'CROSS', 'LEFT', 'OUTER', 'STRAIGHT_JOIN' );
 
 	/**
 	 * Modifiers which may follow `SELECT`.
@@ -398,20 +398,22 @@ final class WpdbSelectParser {
 	 *                                                                    name they are referred to by. Each has its
 	 *                                                                    `wpdb` property name, or null if not a core
 	 *                                                                    table, and whether its columns may be null
-	 *                                                                    from an outer join. Null if the query is a
-	 *                                                                    union or has a rollup, whose column types this
-	 *                                                                    does not read.
+	 *                                                                    from an outer join. Null if the query has one
+	 *                                                                    of `UNREAD_KEYWORDS`.
 	 * @phpstan-param list<Token> $tokens
 	 * @phpstan-return array<string, Table>|null
 	 */
 	private function parse_from( array $tokens, int $i ): ?array {
 		$count = count( $tokens );
 
-		// A union's columns may take their values from any of its queries, and those of a rollup's subtotal rows may be NULL.
+		/*
+		 * A union's columns may take their values from any of its queries, those of a rollup's subtotal rows may be NULL,
+		 * as may those of the tables before a `RIGHT JOIN`, and a `USING` or `NATURAL` join reorders the columns of a `*`.
+		 */
 		$depth = 0;
 		foreach ( array_slice( $tokens, $i ) as $token ) {
 			$depth += self::get_depth_change( $token['text'] );
-			if ( 0 === $depth && in_array( strtoupper( $token['text'] ), array( 'UNION', 'EXCEPT', 'INTERSECT', 'ROLLUP' ), true ) ) {
+			if ( 0 === $depth && in_array( strtoupper( $token['text'] ), self::UNREAD_KEYWORDS, true ) ) {
 				return null;
 			}
 		}
@@ -422,7 +424,6 @@ final class WpdbSelectParser {
 		}
 
 		$expect_table = true;
-		$right_join   = false;
 		$depth        = 0;
 		/*
 		 * Every table after a `LEFT JOIN` is taken to be nullable, not only the one it joins, since a later table may
@@ -437,29 +438,15 @@ final class WpdbSelectParser {
 				break;
 			}
 
-			// `LEFT` and `RIGHT` are also functions, as in an `ON` condition.
-			if ( ( 'LEFT' === $upper || 'RIGHT' === $upper ) && ! in_array( strtoupper( $tokens[ $i + 1 ]['text'] ?? '' ), array( 'JOIN', 'OUTER' ), true ) ) {
-				$depth += self::get_depth_change( $text );
+			// `LEFT` is also a function, as in an `ON` condition.
+			if ( 'LEFT' === $upper && ! in_array( strtoupper( $tokens[ $i + 1 ]['text'] ?? '' ), array( 'JOIN', 'OUTER' ), true ) ) {
 				continue;
-			}
-
-			/*
-			 * A `USING` or `NATURAL` join puts the columns it joins on first in an unqualified `*`, ahead of the
-			 * others, which a table of unknown columns leaves as declared.
-			 */
-			if ( 0 === $depth && ( 'USING' === $upper || 'NATURAL' === $upper ) ) {
-				$tables[ self::COALESCED ] = array(
-					'name'     => null,
-					'nullable' => false,
-				);
 			}
 
 			if ( 0 === $depth && ( ',' === $text || in_array( $upper, self::JOIN_KEYWORDS, true ) ) ) {
 				$expect_table = true;
 				if ( 'LEFT' === $upper ) {
 					$after_left_join = true;
-				} elseif ( 'RIGHT' === $upper ) {
-					$right_join = true;
 				}
 				continue;
 			}
@@ -499,22 +486,15 @@ final class WpdbSelectParser {
 					$i   += 1;
 					$next = $tokens[ $i + 1 ]['text'] ?? '';
 				}
-				if ( self::is_identifier( $next ) && ! in_array( strtoupper( $next ), array_merge( self::CLAUSE_KEYWORDS, self::JOIN_KEYWORDS, array( 'ON', 'USING', 'USE', 'IGNORE', 'FORCE', 'PARTITION' ) ), true ) ) {
+				if ( self::is_identifier( $next ) && ! in_array( strtoupper( $next ), array_merge( self::CLAUSE_KEYWORDS, self::JOIN_KEYWORDS, array( 'ON', 'USE', 'IGNORE', 'FORCE', 'PARTITION' ) ), true ) ) {
 					$key = strtolower( self::unquote( $next ) );
 					$i  += 1;
 				}
 
-				// The table on the outer side of a join may have no row to match, which makes its columns null.
-				if ( $right_join ) {
-					foreach ( array_keys( $tables ) as $table_key ) {
-						$tables[ $table_key ]['nullable'] = true;
-					}
-				}
 				$tables[ $key ] = array(
 					'name'     => $name,
 					'nullable' => $after_left_join,
 				);
-				$right_join     = false;
 				continue;
 			}
 
