@@ -147,11 +147,13 @@ class Comment_WpNotifyPostauthor_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The content of a regular comment is placed in the email as it always was.
+	 * The content of a regular comment is placed in the email as it always was,
+	 * a mention chip included.
 	 */
 	public function test_comment_email_leaves_the_content_as_is() {
-		$message = $this->notify_post_author( 'A <strong>bold</strong> <a href="https://example.com/">claim</a>.' );
+		$content = 'A <strong>bold</strong> <a href="https://example.com/">claim</a> by <span class="wp-note-mention user-7">@Reviewer</span>.';
+		$message = $this->notify_post_author( $content );
 
-		$this->assertStringContainsString( 'A <strong>bold</strong> <a href="https://example.com/">claim</a>.', $message );
+		$this->assertStringContainsString( $content, $message );
 	}
 }
