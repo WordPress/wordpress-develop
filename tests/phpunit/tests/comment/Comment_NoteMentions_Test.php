@@ -294,7 +294,7 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 	 * The title filters write curly quotes and dashes as numeric entities, which
 	 * have to be decoded for the plain text email.
 	 *
-	 * @ticket 65639
+	 * @ticket 67223
 	 *
 	 * @covers ::wp_send_note_notification
 	 *
@@ -365,7 +365,7 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 	/**
 	 * The site title goes through the same formatting filters as the post title.
 	 *
-	 * @ticket 65639
+	 * @ticket 67223
 	 *
 	 * @covers ::wp_send_note_notification
 	 */
