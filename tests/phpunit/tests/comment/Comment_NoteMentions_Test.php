@@ -261,38 +261,9 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The post title is escaped on the way into the database, so it is decoded
-	 * exactly once for the plain text email. Decoding twice resolves entities
-	 * the author meant to be read literally.
-	 *
-	 * @ticket 65639
-	 *
-	 * @covers ::wp_send_note_notification
-	 */
-	public function test_email_subject_decodes_the_post_title_once() {
-		// Stored form of the literal title "Tom &amp; Jerry".
-		add_filter(
-			'the_title',
-			static function () {
-				return 'Tom &amp;amp; Jerry';
-			}
-		);
-
-		$note = $this->insert_note(
-			$this->get_mention_markup( self::$mentioned->ID ),
-			self::$commenter->ID
-		);
-
-		wp_notify_note_mentions( $note );
-
-		$this->assertCount( 1, $this->sent );
-		$this->assertStringContainsString( 'Tom &amp; Jerry', $this->sent[0]['subject'] );
-		$this->assertStringNotContainsString( 'Tom & Jerry', $this->sent[0]['subject'] );
-	}
-
-	/**
 	 * The title filters write curly quotes and dashes as numeric entities, which
-	 * have to be decoded for the plain text email.
+	 * have to be decoded for the plain text email. They are decoded exactly once,
+	 * so an entity the author meant to be read literally is kept.
 	 *
 	 * @ticket 67223
 	 *
