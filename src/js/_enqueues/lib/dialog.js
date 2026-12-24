@@ -3,7 +3,7 @@
  */
 
 /**
- * Wrap the jQuery UI Dialog open function to remove focus from tinyMCE.
+ * Wrap the jQuery UI Dialog open function to remove focus from TinyMCE.
  *
  * @param {JQueryDialogStatic} $ The jQuery object.
  */
