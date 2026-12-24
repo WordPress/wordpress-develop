@@ -255,4 +255,365 @@ jQuery( function( $ ) {
 
 	// QUnit.test( 'A successful update changes the message?', function( assert ) {} );
 	// QUnit.test( 'A failed update changes the message?', function( assert ) {} );
+
+	QUnit.module( 'wp.updates.batch', {
+		beforeEach: function() {
+			this.oldPagenow = window.pagenow;
+			this.oldBatchSize = wp.updates.batchSize;
+			this.oldShouldRequestCreds = wp.updates.shouldRequestFilesystemCredentials;
+			window.pagenow = 'plugins';
+			this.ajaxStub = sinon.stub( jQuery, 'ajax' ).callsFake( function() {
+				return $.Deferred();
+			} );
+		},
+		afterEach: function() {
+			window.pagenow = this.oldPagenow;
+			wp.updates.batchSize = this.oldBatchSize;
+			wp.updates.shouldRequestFilesystemCredentials = this.oldShouldRequestCreds;
+			wp.updates.ajaxLocked = false;
+			wp.updates.queue = [];
+			jQuery.ajax.restore();
+		}
+	} );
+
+	QUnit.test( 'queueChecker keeps a single queued plugin update on update-plugin', function( assert ) {
+		wp.updates.queue = [
+			{ action: 'update-plugin', data: { plugin: 'a/a.php', slug: 'a' } }
+		];
+
+		wp.updates.queueChecker();
+
+		assert.ok( this.ajaxStub.calledOnce );
+		assert.strictEqual( this.ajaxStub.getCall( 0 ).args[ 0 ].data.action, 'update-plugin' );
+		assert.strictEqual( wp.updates.queue.length, 0 );
+	} );
+
+	QUnit.test( 'queueChecker batches consecutive plugin updates up to batchSize', function( assert ) {
+		wp.updates.batchSize = 2;
+		wp.updates.queue = [
+			{ action: 'update-plugin', data: { plugin: 'a/a.php', slug: 'a' } },
+			{ action: 'update-plugin', data: { plugin: 'b/b.php', slug: 'b' } },
+			{ action: 'update-plugin', data: { plugin: 'c/c.php', slug: 'c' } },
+			{ action: 'delete-plugin', data: { plugin: 'd/d.php', slug: 'd' } }
+		];
+
+		wp.updates.queueChecker();
+
+		assert.ok( this.ajaxStub.calledOnce );
+		assert.strictEqual( this.ajaxStub.getCall( 0 ).args[ 0 ].data.action, 'update-plugins' );
+		assert.deepEqual(
+			this.ajaxStub.getCall( 0 ).args[ 0 ].data.plugins,
+			[
+				{ plugin: 'a/a.php', slug: 'a' },
+				{ plugin: 'b/b.php', slug: 'b' }
+			]
+		);
+		assert.strictEqual( wp.updates.queue.length, 2 );
+		assert.strictEqual( wp.updates.queue[ 0 ].data.slug, 'c' );
+	} );
+
+	QUnit.test( 'queueChecker does not batch plugin jobs with custom payload keys', function( assert ) {
+		wp.updates.queue = [
+			{ action: 'update-plugin', data: { plugin: 'a/a.php', slug: 'a', custom: '1' } },
+			{ action: 'update-plugin', data: { plugin: 'b/b.php', slug: 'b' } }
+		];
+
+		wp.updates.queueChecker();
+
+		assert.ok( this.ajaxStub.calledOnce );
+		assert.strictEqual( this.ajaxStub.getCall( 0 ).args[ 0 ].data.action, 'update-plugin' );
+		assert.strictEqual( wp.updates.queue.length, 1 );
+	} );
+
+	QUnit.test( 'updatePlugins dispatches mixed results and missing items without throwing on plugins screen', function( assert ) {
+		var deferred = $.Deferred(),
+			successSpy = sinon.spy(),
+			errorSpy = sinon.spy(),
+			errorEvents = [];
+
+		this.ajaxStub.returns( deferred );
+
+		$( '#qunit-fixture' ).append(
+			'<table><tbody>' +
+				'<tr class="update" data-plugin="b/b.php" data-slug="b"><td class="plugin-title"><strong>Plugin B</strong></td></tr>' +
+				'<tr class="plugin-update-tr" data-plugin="b/b.php" data-slug="b"><td><div class="update-message notice-warning"><p>Update</p></div></td></tr>' +
+			'</tbody></table>'
+		);
+
+		$( document ).on( 'wp-plugin-update-error.qunitBatch', function( event, response ) {
+			errorEvents.push( response.slug );
+		} );
+
+		wp.updates.updatePlugins( [
+			{ plugin: 'a/a.php', slug: 'a', success: successSpy, error: errorSpy },
+			{ plugin: 'b/b.php', slug: 'b' },
+			{ plugin: 'c/c.php', slug: 'c', success: successSpy, error: errorSpy }
+		] );
+
+		deferred.resolve( {
+			success: true,
+			data: {
+				update: 'plugin',
+				results: [
+					{ success: true, data: { update: 'plugin', plugin: 'a/a.php', slug: 'a', newVersion: 'Version 2.0' } },
+					{ success: false, data: { update: 'plugin', plugin: 'b/b.php', slug: 'b', pluginName: 'Plugin B', errorMessage: 'Boom' } }
+				]
+			}
+		} );
+
+		$( document ).off( 'wp-plugin-update-error.qunitBatch' );
+
+		assert.ok( successSpy.calledOnce );
+		assert.strictEqual( successSpy.getCall( 0 ).args[ 0 ].slug, 'a' );
+		assert.deepEqual( errorEvents, [ 'b' ], 'updatePluginError should complete and fire wp-plugin-update-error on plugins screen.' );
+		assert.ok( errorSpy.calledOnce, 'Missing batch item should invoke its error callback.' );
+		assert.strictEqual( errorSpy.getCall( 0 ).args[ 0 ].slug, 'c' );
+		assert.strictEqual( wp.updates.ajaxLocked, false );
+	} );
+
+	QUnit.test( 'updatePlugins re-queues only pending items on mid-batch credential error', function( assert ) {
+		var deferred = $.Deferred(),
+			successSpy = sinon.spy(),
+			errorSpy = sinon.spy(),
+			requestCredsStub = sinon.stub( wp.updates, 'requestFilesystemCredentials' ),
+			showErrorStub = sinon.stub( wp.updates, 'showErrorInCredentialsForm' );
+
+		this.ajaxStub.returns( deferred );
+		wp.updates.shouldRequestFilesystemCredentials = true;
+
+		wp.updates.updatePlugins( [
+			{ plugin: 'a/a.php', slug: 'a', success: successSpy, error: errorSpy },
+			{ plugin: 'b/b.php', slug: 'b', success: successSpy, error: errorSpy },
+			{ plugin: 'c/c.php', slug: 'c', success: successSpy, error: errorSpy }
+		] );
+
+		deferred.resolve( {
+			success: false,
+			data: {
+				update: 'plugin',
+				errorCode: 'unable_to_connect_to_filesystem',
+				errorMessage: 'Bad credentials.',
+				results: [
+					{ success: true, data: { update: 'plugin', plugin: 'a/a.php', slug: 'a' } },
+					{ success: false, data: { update: 'plugin', plugin: 'b/b.php', slug: 'b', errorCode: 'unable_to_connect_to_filesystem', errorMessage: 'Bad credentials.' } },
+					{ success: false, data: { update: 'plugin', plugin: 'c/c.php', slug: 'c', errorCode: 'unable_to_connect_to_filesystem', errorMessage: 'Bad credentials.' } }
+				]
+			}
+		} );
+
+		requestCredsStub.restore();
+		showErrorStub.restore();
+
+		assert.ok( successSpy.calledOnce );
+		assert.strictEqual( successSpy.getCall( 0 ).args[ 0 ].slug, 'a' );
+		assert.ok( errorSpy.notCalled );
+		assert.strictEqual( wp.updates.ajaxLocked, true );
+		assert.strictEqual( wp.updates.queue.length, 2 );
+		assert.strictEqual( wp.updates.queue[ 0 ].action, 'update-plugin' );
+		assert.strictEqual( wp.updates.queue[ 0 ].data.slug, 'b' );
+		assert.strictEqual( wp.updates.queue[ 0 ].data.errorCode, undefined );
+		assert.strictEqual( wp.updates.queue[ 1 ].action, 'update-plugin' );
+		assert.strictEqual( wp.updates.queue[ 1 ].data.slug, 'c' );
+		assert.ok( requestCredsStub.calledOnce );
+	} );
+
+	QUnit.test( 'updatePlugins queues individual jobs when locked', function( assert ) {
+		wp.updates.ajaxLocked = true;
+
+		wp.updates.updatePlugins( [
+			{ plugin: 'a/a.php', slug: 'a' },
+			{ plugin: 'b/b.php', slug: 'b' }
+		] );
+
+		assert.ok( this.ajaxStub.notCalled );
+		assert.strictEqual( wp.updates.queue.length, 2 );
+		assert.strictEqual( wp.updates.queue[ 0 ].action, 'update-plugin' );
+		assert.strictEqual( wp.updates.queue[ 1 ].action, 'update-plugin' );
+	} );
+
+	QUnit.test( 'queueChecker batches theme updates on themes-network and speaks once, but skips customize', function( assert ) {
+		var oldA11y = wp.a11y,
+			speakSpy = sinon.spy();
+
+		wp.a11y = { speak: speakSpy };
+
+		try {
+			window.pagenow = 'themes-network';
+			wp.updates.queue = [
+				{ action: 'update-theme', data: { plugin: undefined, slug: 'theme-a' } },
+				{ action: 'update-theme', data: { plugin: undefined, slug: 'theme-b' } }
+			];
+
+			wp.updates.queueChecker();
+
+			assert.ok( this.ajaxStub.calledOnce );
+			assert.strictEqual( this.ajaxStub.getCall( 0 ).args[ 0 ].data.action, 'update-themes' );
+			assert.deepEqual( this.ajaxStub.getCall( 0 ).args[ 0 ].data.slugs, [ 'theme-a', 'theme-b' ] );
+			assert.ok( speakSpy.calledOnce );
+		} finally {
+			wp.a11y = oldA11y;
+		}
+
+		wp.updates.ajaxLocked = false;
+		window.pagenow = 'customize';
+		wp.updates.queue = [
+			{ action: 'update-theme', data: { slug: 'theme-a' } },
+			{ action: 'update-theme', data: { slug: 'theme-b' } }
+		];
+
+		wp.updates.queueChecker();
+
+		assert.ok( this.ajaxStub.calledTwice );
+		assert.strictEqual( this.ajaxStub.getCall( 1 ).args[ 0 ].data.action, 'update-theme' );
+		assert.strictEqual( wp.updates.queue.length, 1 );
+	} );
+
+	QUnit.test( 'updateThemes fans out top-level non-credential errors to each item', function( assert ) {
+		var deferred = $.Deferred(),
+			errorSpy = sinon.spy();
+
+		window.pagenow = 'themes-network';
+		this.ajaxStub.returns( deferred );
+
+		wp.updates.updateThemes( [
+			{ slug: 'theme-a', error: errorSpy },
+			{ slug: 'theme-b', error: errorSpy }
+		] );
+
+		deferred.resolve( {
+			success: false,
+			data: {
+				update: 'theme',
+				errorMessage: 'Not allowed.'
+			}
+		} );
+
+		assert.ok( errorSpy.calledTwice );
+		assert.strictEqual( errorSpy.getCall( 0 ).args[ 0 ].slug, 'theme-a' );
+		assert.strictEqual( errorSpy.getCall( 1 ).args[ 0 ].slug, 'theme-b' );
+		assert.strictEqual( errorSpy.getCall( 0 ).args[ 0 ].errorMessage, 'Not allowed.' );
+	} );
+
+	QUnit.module( 'wp.updates.batchInstall', {
+		beforeEach: function() {
+			this.oldPagenow = window.pagenow;
+			this.oldBatchSize = wp.updates.batchSize;
+			window.pagenow = 'plugin-install';
+			this.ajaxStub = sinon.stub( jQuery, 'ajax' ).callsFake( function() {
+				return $.Deferred();
+			} );
+		},
+		afterEach: function() {
+			window.pagenow = this.oldPagenow;
+			wp.updates.batchSize = this.oldBatchSize;
+			wp.updates.ajaxLocked = false;
+			wp.updates.queue = [];
+			jQuery.ajax.restore();
+		}
+	} );
+
+	QUnit.test( 'queueChecker keeps a single queued plugin installation on install-plugin', function( assert ) {
+		wp.updates.queue = [
+			{ action: 'install-plugin', data: { slug: 'a' } }
+		];
+
+		wp.updates.queueChecker();
+
+		assert.ok( this.ajaxStub.calledOnce );
+		assert.strictEqual( this.ajaxStub.getCall( 0 ).args[ 0 ].data.action, 'install-plugin' );
+		assert.strictEqual( wp.updates.queue.length, 0 );
+	} );
+
+	QUnit.test( 'queueChecker batches consecutive plugin installations up to batchSize', function( assert ) {
+		wp.updates.batchSize = 2;
+		wp.updates.queue = [
+			{ action: 'install-plugin', data: { slug: 'a' } },
+			{ action: 'install-plugin', data: { slug: 'b' } },
+			{ action: 'install-plugin', data: { slug: 'c' } }
+		];
+
+		wp.updates.queueChecker();
+
+		assert.ok( this.ajaxStub.calledOnce );
+		assert.strictEqual( this.ajaxStub.getCall( 0 ).args[ 0 ].data.action, 'install-plugins' );
+		assert.deepEqual( this.ajaxStub.getCall( 0 ).args[ 0 ].data.slugs, [ 'a', 'b' ] );
+		assert.strictEqual( wp.updates.queue.length, 1 );
+		assert.strictEqual( wp.updates.queue[ 0 ].data.slug, 'c' );
+	} );
+
+	QUnit.test( 'queueChecker does not batch plugin installations with extra payload keys', function( assert ) {
+		wp.updates.queue = [
+			{ action: 'install-plugin', data: { slug: 'a', pagenow: 'import' } },
+			{ action: 'install-plugin', data: { slug: 'b' } }
+		];
+
+		wp.updates.queueChecker();
+
+		assert.ok( this.ajaxStub.calledOnce );
+		assert.strictEqual( this.ajaxStub.getCall( 0 ).args[ 0 ].data.action, 'install-plugin' );
+		assert.strictEqual( wp.updates.queue.length, 1 );
+	} );
+
+	QUnit.test( 'queueChecker does not batch theme installations in the Customizer', function( assert ) {
+		window.pagenow = 'customize';
+		wp.updates.queue = [
+			{ action: 'install-theme', data: { slug: 'a' } },
+			{ action: 'install-theme', data: { slug: 'b' } }
+		];
+
+		wp.updates.queueChecker();
+
+		assert.ok( this.ajaxStub.calledOnce );
+		assert.strictEqual( this.ajaxStub.getCall( 0 ).args[ 0 ].data.action, 'install-theme' );
+		assert.strictEqual( wp.updates.queue.length, 1 );
+	} );
+
+	QUnit.test( 'queueChecker batches consecutive theme installations', function( assert ) {
+		window.pagenow = 'theme-install';
+		wp.updates.queue = [
+			{ action: 'install-theme', data: { slug: 'a' } },
+			{ action: 'install-theme', data: { slug: 'b' } }
+		];
+
+		wp.updates.queueChecker();
+
+		assert.ok( this.ajaxStub.calledOnce );
+		assert.strictEqual( this.ajaxStub.getCall( 0 ).args[ 0 ].data.action, 'install-themes' );
+		assert.deepEqual( this.ajaxStub.getCall( 0 ).args[ 0 ].data.slugs, [ 'a', 'b' ] );
+		assert.strictEqual( wp.updates.queue.length, 0 );
+	} );
+
+	QUnit.test( 'installPlugins dispatches per-item results and missing items', function( assert ) {
+		var deferred = $.Deferred(),
+			successSpy = sinon.spy(),
+			errorSpy = sinon.spy();
+
+		this.ajaxStub.returns( deferred );
+
+		wp.updates.installPlugins( [
+			{ slug: 'a', success: successSpy, error: errorSpy },
+			{ slug: 'b', success: successSpy, error: errorSpy },
+			{ slug: 'c', success: successSpy, error: errorSpy }
+		] );
+
+		deferred.resolve( {
+			success: true,
+			data: {
+				install: 'plugin',
+				results: [
+					{ success: true, data: { install: 'plugin', slug: 'a', pluginName: 'Plugin A' } },
+					{ success: false, data: { install: 'plugin', slug: 'b', errorMessage: 'Boom' } }
+				]
+			}
+		} );
+
+		assert.ok( successSpy.calledOnce );
+		assert.strictEqual( successSpy.getCall( 0 ).args[ 0 ].slug, 'a' );
+		assert.ok( errorSpy.calledTwice );
+		assert.strictEqual( errorSpy.getCall( 0 ).args[ 0 ].errorMessage, 'Boom' );
+		assert.strictEqual( errorSpy.getCall( 1 ).args[ 0 ].slug, 'c', 'Missing batch item should invoke its error callback.' );
+		assert.strictEqual( errorSpy.getCall( 1 ).args[ 0 ].install, 'plugin', 'The fallback error should use the installation payload shape.' );
+		assert.strictEqual( typeof errorSpy.getCall( 1 ).args[ 0 ].update, 'undefined' );
+		assert.strictEqual( wp.updates.ajaxLocked, false );
+	} );
 });

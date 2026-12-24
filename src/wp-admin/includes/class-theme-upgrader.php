@@ -283,6 +283,332 @@ class Theme_Upgrader extends WP_Upgrader {
 	}
 
 	/**
+	 * Installs several theme packages at once.
+	 *
+	 * Remote packages are downloaded concurrently when installing two or more
+	 * HTTP(S) packages. Missing parent themes for installed child themes are
+	 * resolved after the main loop so parents included in the same batch are not
+	 * installed twice, and remaining parent packages are also prefetched
+	 * concurrently when two or more are remote.
+	 *
+	 * The {@see 'upgrader_process_complete'} action fires once per package that
+	 * reaches installation so listeners calling {@see Theme_Upgrader::theme_info()}
+	 * inspect the current theme, while the default update-check and language-pack
+	 * actions are deferred and run once after all installations complete.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $packages Array of full local paths or URIs of the packages to install.
+	 * @param array    $args {
+	 *     Optional. Other arguments for installing several themes at once. Default empty array.
+	 *
+	 *     @type bool $clear_update_cache Whether to clear the theme updates cache after installation.
+	 *                                    Default true.
+	 *     @type bool $overwrite_package  Whether to overwrite an existing theme directory.
+	 *                                    Default false.
+	 * }
+	 * @return array|false An array of results indexed by the keys of `$packages`, or false if unable
+	 *                     to connect to the filesystem. Each entry is the return value of
+	 *                     {@see WP_Upgrader::run()} (an installation result array, WP_Error, or false).
+	 *
+	 * @phpstan-return array<array-key, array<string, mixed>|false|WP_Error>|false
+	 */
+	public function bulk_install( $packages, $args = array() ) {
+		$defaults    = array(
+			'clear_update_cache' => true,
+			'overwrite_package'  => false, // Do not overwrite files.
+		);
+		$parsed_args = wp_parse_args( $args, $defaults );
+
+		$this->init();
+		$this->bulk = true;
+		$this->install_strings();
+
+		$this->skin->header();
+
+		$theme_root = get_theme_root();
+
+		// Connect to the filesystem first.
+		$connected = $this->fs_connect( array( WP_CONTENT_DIR, $theme_root ) );
+		if ( ! $connected ) {
+			$this->skin->footer();
+			return false;
+		}
+
+		$this->skin->bulk_header();
+
+		$results            = array();
+		$installed_themes   = array();
+		$this->update_count = count( $packages );
+		$run_options        = array();
+		$update_numbers     = array();
+		$update_number      = 0;
+		$overwrite_package  = (bool) $parsed_args['overwrite_package'];
+
+		foreach ( $packages as $key => $package ) {
+			++$update_number;
+			$update_numbers[ $key ] = $update_number;
+			$run_options[ $key ]    = array(
+				'package'                     => $package,
+				'destination'                 => $theme_root,
+				'clear_destination'           => $overwrite_package,
+				'abort_if_destination_exists' => ! $overwrite_package,
+				'clear_working'               => true,
+				'is_multi'                    => true,
+				'hook_extra'                  => array(
+					'type'   => 'theme',
+					'action' => 'install',
+				),
+			);
+		}
+
+		$prepared_options = $this->prefetch_packages(
+			$run_options,
+			function ( $key ) use ( $update_numbers ): void {
+				$this->update_current = $update_numbers[ $key ];
+			}
+		);
+
+		$deferred_actions     = $this->defer_default_process_complete_actions();
+		$any_completed        = false;
+		$aborted              = false;
+		$this->update_current = 0;
+
+		foreach ( $packages as $key => $package ) {
+			++$this->update_current;
+			$this->result         = null;
+			$this->new_theme_data = array();
+
+			$completed_hook_extra = null;
+			$capture_install      = static function ( $install_result, $hook_extra ) use ( &$completed_hook_extra ) {
+				$completed_hook_extra = $hook_extra;
+				return $install_result;
+			};
+
+			add_filter( 'upgrader_source_selection', array( $this, 'check_package' ) );
+			add_filter( 'upgrader_install_package_result', $capture_install, 10, 2 );
+
+			if ( isset( $prepared_options[ $key ] ) ) {
+				$result = $this->run_prepared_package( $prepared_options[ $key ] );
+			} else {
+				$result = $this->run( $run_options[ $key ] );
+			}
+
+			remove_filter( 'upgrader_install_package_result', $capture_install, 10 );
+			remove_filter( 'upgrader_source_selection', array( $this, 'check_package' ) );
+
+			$results[ $key ] = $result;
+
+			// Prevent credentials auth screen from displaying multiple times.
+			if ( false === $result ) {
+				$aborted = true;
+				break;
+			}
+
+			if ( is_array( $result ) && ! empty( $result['destination_name'] ) ) {
+				$installed_themes[] = $result['destination_name'];
+			}
+
+			/*
+			 * Fire per item once install_package() has been reached, matching WP_Upgrader::run(),
+			 * so listeners calling theme_info() inspect the current theme.
+			 */
+			if ( null !== $completed_hook_extra ) {
+				/** This action is documented in wp-admin/includes/class-wp-upgrader.php */
+				do_action( 'upgrader_process_complete', $this, $completed_hook_extra );
+				$any_completed = true;
+			}
+
+			if ( $overwrite_package && is_array( $result ) ) {
+				/** This action is documented in wp-admin/includes/class-plugin-upgrader.php */
+				do_action( 'upgrader_overwrote_package', $package, $this->new_theme_data, 'theme' );
+			}
+		}
+
+		$this->cleanup_prefetched_packages();
+
+		if ( ! $aborted && ! empty( $installed_themes ) ) {
+			if ( $this->install_missing_parent_themes( $installed_themes, $theme_root ) ) {
+				$any_completed = true;
+			}
+		}
+
+		// Refresh the Theme Update information before running deferred default hooks.
+		wp_clean_themes_cache( (bool) $parsed_args['clear_update_cache'] );
+
+		$this->restore_default_process_complete_actions( $deferred_actions, $any_completed );
+
+		$this->skin->bulk_footer();
+		$this->skin->footer();
+
+		return $results;
+	}
+
+	/**
+	 * Installs any missing parent themes for themes installed by bulk_install().
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $installed_themes Directory names of themes installed in the batch.
+	 * @param string   $theme_root       Destination theme root directory.
+	 * @return bool Whether at least one parent installation reached completion.
+	 */
+	private function install_missing_parent_themes( array $installed_themes, string $theme_root ): bool {
+		$checked_parents    = array();
+		$parent_apis        = array();
+		$parent_run_options = array();
+		$cache_refreshed    = false;
+
+		foreach ( $installed_themes as $stylesheet ) {
+			$theme_info = $this->theme_info( $stylesheet );
+			if (
+				! $cache_refreshed &&
+				( ! $theme_info || ! $theme_info->exists() || ( $theme_info->parent() && $theme_info->parent()->errors() ) )
+			) {
+				// Refresh theme caches once so newly installed themes and parents in this batch are visible.
+				wp_clean_themes_cache( false );
+				$cache_refreshed = true;
+				$theme_info      = $this->theme_info( $stylesheet );
+			}
+
+			if ( ! $theme_info || ! $theme_info->parent() ) {
+				continue;
+			}
+
+			$this->skin->feedback( 'parent_theme_search' );
+
+			$parent = $theme_info->parent();
+			if ( ! $parent->errors() ) {
+				$this->skin->feedback( 'parent_theme_currently_installed', $parent->display( 'Name' ), $parent->display( 'Version' ) );
+				continue;
+			}
+
+			$parent_slug = $theme_info->get( 'Template' );
+			if (
+				! is_string( $parent_slug ) ||
+				'' === $parent_slug ||
+				isset( $checked_parents[ $parent_slug ] ) ||
+				in_array( $parent_slug, $installed_themes, true )
+			) {
+				continue;
+			}
+			$checked_parents[ $parent_slug ] = true;
+
+			$api = themes_api(
+				'theme_information',
+				array(
+					'slug'   => $parent_slug,
+					'fields' => array(
+						'sections' => false,
+						'tags'     => false,
+					),
+				)
+			);
+
+			if ( ! is_object( $api ) || is_wp_error( $api ) || empty( $api->download_link ) ) {
+				$this->skin->feedback( 'parent_theme_not_found', $parent_slug );
+				continue;
+			}
+
+			$parent_apis[ $parent_slug ]        = $api;
+			$parent_run_options[ $parent_slug ] = array(
+				'package'                     => $api->download_link,
+				'destination'                 => $theme_root,
+				'clear_destination'           => false, // Do not overwrite files.
+				'abort_if_destination_exists' => true,
+				'clear_working'               => true,
+				'is_multi'                    => true,
+				'hook_extra'                  => array(
+					'type'   => 'theme',
+					'action' => 'install',
+				),
+			);
+		}
+
+		if ( empty( $parent_run_options ) ) {
+			return false;
+		}
+
+		$base_count          = $this->update_count;
+		$this->update_count += count( $parent_run_options );
+		$update_numbers      = array();
+		$update_number       = $base_count;
+		foreach ( array_keys( $parent_run_options ) as $parent_slug ) {
+			++$update_number;
+			$update_numbers[ $parent_slug ] = $update_number;
+		}
+
+		$prepared_options = $this->prefetch_packages(
+			$parent_run_options,
+			function ( $parent_slug ) use ( $update_numbers ): void {
+				$this->update_current = $update_numbers[ $parent_slug ];
+			}
+		);
+
+		$any_completed        = false;
+		$this->update_current = $base_count;
+
+		foreach ( $parent_run_options as $parent_slug => $options ) {
+			++$this->update_current;
+			$this->result         = null;
+			$this->new_theme_data = array();
+
+			$api                       = $parent_apis[ $parent_slug ];
+			$previous_success          = $this->strings['process_success'];
+			$previous_success_specific = $this->strings['process_success_specific'];
+			$previous_api              = null;
+
+			if ( $this->skin instanceof Theme_Installer_Skin ) {
+				$previous_api    = $this->skin->api;
+				$this->skin->api = $api;
+			}
+
+			$this->strings['process_success_specific'] = $this->strings['parent_theme_install_success'];
+			$this->skin->feedback( 'parent_theme_prepare_install', $api->name, $api->version );
+
+			$completed_hook_extra = null;
+			$capture_install      = static function ( $install_result, $hook_extra ) use ( &$completed_hook_extra ) {
+				$completed_hook_extra = $hook_extra;
+				return $install_result;
+			};
+
+			add_filter( 'install_theme_complete_actions', '__return_false', 999 );
+			add_filter( 'upgrader_source_selection', array( $this, 'check_package' ) );
+			add_filter( 'upgrader_install_package_result', $capture_install, 10, 2 );
+
+			if ( isset( $prepared_options[ $parent_slug ] ) ) {
+				$parent_result = $this->run_prepared_package( $prepared_options[ $parent_slug ] );
+			} else {
+				$parent_result = $this->run( $options );
+			}
+
+			remove_filter( 'upgrader_install_package_result', $capture_install, 10 );
+			remove_filter( 'upgrader_source_selection', array( $this, 'check_package' ) );
+			remove_filter( 'install_theme_complete_actions', '__return_false', 999 );
+
+			if ( $this->skin instanceof Theme_Installer_Skin ) {
+				$this->skin->api = $previous_api;
+			}
+			$this->strings['process_success']          = $previous_success;
+			$this->strings['process_success_specific'] = $previous_success_specific;
+
+			if ( false === $parent_result ) {
+				break;
+			}
+
+			if ( null !== $completed_hook_extra ) {
+				/** This action is documented in wp-admin/includes/class-wp-upgrader.php */
+				do_action( 'upgrader_process_complete', $this, $completed_hook_extra );
+				$any_completed = true;
+			}
+		}
+
+		$this->cleanup_prefetched_packages();
+
+		return $any_completed;
+	}
+
+	/**
 	 * Upgrades a theme.
 	 *
 	 * @since 2.8.0
