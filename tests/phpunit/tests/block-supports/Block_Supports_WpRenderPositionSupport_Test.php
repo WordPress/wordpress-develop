@@ -104,6 +104,7 @@ class Block_Supports_WpRenderPositionSupport_Test extends WP_UnitTestCase {
 	 * @ticket 57618
 	 * @ticket 66166
 	 * @ticket 66981
+	 * @ticket 67192
 	 *
 	 * @covers ::wp_render_position_support
 	 *
