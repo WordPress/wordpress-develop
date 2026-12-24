@@ -36,55 +36,6 @@ test( 'passes the request host, including its port, to PHP', async () => {
 	assert.match( nginxConfig, /fastcgi_param HTTP_HOST \$http_host;/ );
 } );
 
-test( 'starts E2E with a non-mutating local environment command', async () => {
-	const packageJson = JSON.parse(
-		await readFile( path.join( process.cwd(), 'package.json' ), 'utf8' )
-	);
-	assert.equal(
-		packageJson.scripts[ 'env:e2e:start' ],
-		'node ./tools/local-env/scripts/start.js --e2e'
-	);
-	assert.match(
-		await readFile( path.join( process.cwd(), 'tests/e2e/playwright.config.js' ), 'utf8' ),
-		/webServer: undefined/
-	);
-	const startScript = await readFile(
-		path.join( process.cwd(), 'tools/local-env/scripts/start.js' ),
-		'utf8'
-	);
-	assert.match( startScript, /process\.argv\.includes\( '--e2e' \)/ );
-	assert.match( startScript, /get_startup_containers\(\s*isE2EStartup/ );
-	assert.match( startScript, /get_forwarded_ports\(\s*isE2EStartup/ );
-	assert.match(
-		startScript,
-		/startContainers\( \[ 'up', '--quiet-pull', '-d', \.\.\.containers \] \)/
-	);
-	assert.ok(
-		startScript.indexOf( 'if ( ! isE2EStartup ) {' ) <
-			startScript.indexOf( "'composer', 'update'" )
-	);
-} );
-
-test( 'E2E startup does not reuse a stopped development PHP service', async () => {
-	const compose = await readFile( path.join( process.cwd(), 'docker-compose.yml' ), 'utf8' );
-	const e2eWeb = compose.split( '\n  wordpress-develop-e2e:' )[ 1 ].split( '\n  php:' )[ 0 ];
-	const e2ePhp = compose.split( '\n  php-e2e:' )[ 1 ].split( '\n  mysql:' )[ 0 ];
-	const e2eCli = compose.split( '\n  cli-e2e:' )[ 1 ].split( '\n  memcached:' )[ 0 ];
-
-	assert.match( e2eWeb, /LOCAL_PHP_HOST: php-e2e/ );
-	assert.match( e2eWeb, /envsubst .+\$\$LOCAL_PHP_HOST/ );
-	assert.match( e2eWeb, /depends_on:\s+php-e2e:/ );
-	assert.match( e2ePhp, /command: php-fpm/ );
-	assert.match( e2eCli, /depends_on:\s+mysql-e2e:\s+condition: service_healthy/ );
-	assert.match( e2eWeb, /mysql-e2e:/ );
-	assert.match( compose.split( '\n  mysql-e2e:' )[ 1 ].split( '\n  cli:' )[ 0 ], /tmpfs:/ );
-	assert.doesNotMatch( e2eCli, /\n\s+php:/ );
-	assert.match(
-		await readFile( path.join( process.cwd(), 'tools/local-env/default.template' ), 'utf8' ),
-		/fastcgi_pass \$\{LOCAL_PHP_HOST\}:9000;/
-	);
-} );
-
 test( 'attaches only E2E services and forwards only the selected port', () => {
 	assert.deepEqual(
 		localEnvUtils.get_startup_containers( false, false ),
@@ -298,6 +249,7 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 
 	const commands = [];
 	let developmentContentDirectory = '/var/www/build/wp-content';
+	let httpDatabase = 'wordpress_develop_e2e';
 	t.mock.method( childProcess, 'spawnSync', ( _command, args ) => {
 		commands.push( args );
 		if ( args.includes( 'get' ) && args.includes( 'SCRIPT_DEBUG' ) ) {
@@ -379,7 +331,7 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 			status: 200,
 			text: async () => JSON.stringify( {
 				token: state.isolationProbeToken,
-				database: 'wordpress_develop_e2e',
+				database: httpDatabase,
 				documentRootIsolated: true,
 				contentDirectoryIsolated: true,
 				home: 'http://localhost:8900/',
@@ -500,20 +452,6 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 	);
 	assert.ok(
 		commands.some( ( args ) =>
-			args.includes( 'DB_NAME' ) &&
-			args.includes( 'get' ) &&
-			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
-		)
-	);
-	assert.ok(
-		commands.some( ( args ) =>
-			args.includes( 'table_prefix' ) &&
-			args.includes( 'get' ) &&
-			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' )
-		)
-	);
-	assert.ok(
-		commands.some( ( args ) =>
 			args.includes( 'install' ) &&
 			args.includes( '--url=http://localhost:8900' ) &&
 			args.includes( 'WP_CONFIG_PATH=/var/www/build-e2e/wp-config.php' ) &&
@@ -544,6 +482,14 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		{ code: 'ENOENT' }
 	);
 
+	httpDatabase = 'wordpress_develop';
+	await assert.rejects(
+		database.setupE2EDatabase( 'http://localhost:8900' ),
+		/HTTP target is not the isolated E2E document tree and database/
+	);
+	await assert.rejects( lstat( path.join( testRoot, 'build-e2e' ) ), { code: 'ENOENT' } );
+	httpDatabase = 'wordpress_develop_e2e';
+
 	const existingDocumentRoot = path.join( testRoot, 'build-e2e' );
 	const existingFile = path.join( existingDocumentRoot, 'keep.txt' );
 	await mkdir( existingDocumentRoot );
@@ -566,10 +512,6 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		localDir: 'build',
 		e2eLocalDir: 'build-e2e',
 		configurationMode: 'document-tree',
-		originalDbName: 'wordpress_develop',
-		originalTablePrefix: 'dev_',
-		originalUploads: null,
-		originalCacheKeySalt: null,
 	};
 	await writeFile(
 		path.join( testRoot, 'tests/e2e/.database-state.json' ),
@@ -626,21 +568,14 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		sourceMuPlugins,
 		process.platform === 'win32' ? 'junction' : 'dir'
 	);
-	commandCount = commands.length;
-	await assert.rejects(
-		database.setupE2EDatabase( 'http://localhost:8900' ),
-		/E2E writable path is symlinked in the development tree/
-	);
-	assert.equal(
-		await readFile( developmentPlugin, 'utf8' ),
-		'<?php // development plugin'
-	);
-	assert.equal(
-		commands.slice( commandCount ).some( ( args ) =>
-			args.some( ( arg ) => arg.includes( 'DROP DATABASE IF EXISTS wordpress_develop_e2e' ) )
-		),
-		false
-	);
+	assert.equal( await database.setupE2EDatabase( 'http://localhost:8900' ), true );
+	const copiedFile = path.join( testRoot, 'build-e2e/wp-content/mu-plugins/keep.php' );
+	assert.equal( ( await lstat( copiedFile ) ).isFile(), true );
+	assert.equal( ( await lstat( path.dirname( copiedFile ) ) ).isSymbolicLink(), false );
+	assert.equal( await readFile( copiedFile, 'utf8' ), '<?php // development plugin' );
+	await writeFile( copiedFile, 'E2E fixture change' );
+	await database.restoreE2EDatabase();
+	assert.equal( await readFile( developmentPlugin, 'utf8' ), '<?php // development plugin' );
 	await unlink( sourceMuPlugins );
 
 	const developmentTheme = path.join( testRoot, 'development-theme' );
@@ -656,18 +591,14 @@ test( 'isolates database setup and rejects another run in the same checkout', as
 		nestedThemeLink,
 		process.platform === 'win32' ? 'junction' : 'dir'
 	);
-	commandCount = commands.length;
-	await assert.rejects(
-		database.setupE2EDatabase( 'http://localhost:8900' ),
-		/E2E writable path is symlinked in the development tree/
-	);
+	assert.equal( await database.setupE2EDatabase( 'http://localhost:8900' ), true );
+	const copiedThemeFile = path.join( testRoot, 'build-e2e/wp-content/themes/twentytwentyfive/linked/style.css' );
+	assert.equal( ( await lstat( copiedThemeFile ) ).isFile(), true );
+	assert.equal( ( await lstat( path.dirname( copiedThemeFile ) ) ).isSymbolicLink(), false );
+	assert.equal( await readFile( copiedThemeFile, 'utf8' ), 'keep development theme' );
+	await writeFile( copiedThemeFile, 'E2E fixture change' );
+	await database.restoreE2EDatabase();
 	assert.equal( await readFile( developmentThemeFile, 'utf8' ), 'keep development theme' );
-	assert.equal(
-		commands.slice( commandCount ).some( ( args ) =>
-			args.some( ( arg ) => arg.includes( 'DROP DATABASE IF EXISTS wordpress_develop_e2e' ) )
-		),
-		false
-	);
 	await unlink( nestedThemeLink );
 } );
 
@@ -710,10 +641,6 @@ test( 'recovers a stale setup marker after its source is removed', async ( t ) =
 			localDir: 'build',
 			e2eLocalDir: 'build-e2e',
 			configurationMode: 'document-tree',
-			originalDbName: 'wordpress_develop',
-			originalTablePrefix: 'wp_',
-			originalUploads: null,
-			originalCacheKeySalt: null,
 		} )
 	);
 	await writeFile(

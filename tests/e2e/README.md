@@ -17,7 +17,7 @@ npm run test:e2e
 
 which will run the test suite using a headless browser.
 
-The E2E site has its own document tree, `wp-config.php`, `wordpress_develop_e2e` database server, `uploads-e2e` directory, and Memcached service when persistent caching is enabled. Its Docker Compose project is scoped to the checkout. The development URL keeps using its original files, database, and configuration throughout the run. E2E setup checks that the E2E port serves the copied site and database before it clears any content. It preserves an existing `build-e2e` directory and stops if a writable E2E path is symlinked.
+The E2E site has its own document tree, `wp-config.php`, `wordpress_develop_e2e` database server, `uploads-e2e` directory, and Memcached service when persistent caching is enabled. Its Docker Compose project is scoped to the checkout. The development URL keeps using its original files, database, and configuration throughout the run. E2E setup checks that the E2E port serves the copied site and database before it clears any content. It preserves an existing `build-e2e` directory and copies symlinks within the checkout as independent files.
 
 The suite uses the local E2E document tree for HTTP, WP-CLI, and filesystem operations. Custom external `WP_BASE_URL` values are not supported because the suite cannot verify that its CLI and filesystem operations target the same isolated site. A local development URL in `WP_BASE_URL` is normalized to the configured E2E port. Set the base URL, username, and password only for the isolated local E2E site:
 
@@ -28,7 +28,7 @@ The E2E setup clears test posts, blocks, and preferences in the disposable E2E s
 
 The local E2E setup holds a lock before starting Compose and until teardown finishes. A second E2E run in the same checkout exits before changing services or configuration. Interrupted runs discard the owned partial E2E tree before the next run creates a clean copy. If recovery itself was interrupted, check the owner of the recovery lock before removing it manually. PHPUnit continues to use `wordpress_develop_tests`.
 
-After an interrupted run, use `npm run env:e2e:stop` to stop this checkout's E2E services and release the E2E port. The development environment remains running. The command leaves the saved state and document tree for recovery on the next E2E run. Avoid stopping the services while tests are running. `npm run env:stop` stops the development project independently.
+After an interrupted run, use `npm run env:e2e:stop` to remove this checkout's E2E containers and network and release the E2E port. The development environment remains running. The command leaves the saved state and document tree for recovery on the next E2E run. Avoid stopping the services while tests are running. `npm run env:stop` stops the development project independently.
 
 For debugging purposes, you might want to follow the test visually. You can do so by running the tests in an interactive mode:
 

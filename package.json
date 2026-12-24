@@ -139,7 +139,7 @@
 		"typecheck:js": "tsc --build",
 		"env:start": "node ./tools/local-env/scripts/start.js",
 		"env:e2e:start": "node ./tools/local-env/scripts/start.js --e2e",
-		"env:e2e:stop": "node ./tools/local-env/scripts/docker.js stop wordpress-develop-e2e php-e2e cli-e2e memcached-e2e mysql-e2e",
+		"env:e2e:stop": "node ./tools/local-env/scripts/docker.js down -v wordpress-develop-e2e php-e2e cli-e2e memcached-e2e mysql-e2e",
 		"env:stop": "node ./tools/local-env/scripts/docker.js down",
 		"env:restart": "npm run env:stop && npm run env:start",
 		"env:clean": "node ./tools/local-env/scripts/docker.js down -v --remove-orphans",

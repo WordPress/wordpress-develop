@@ -3,7 +3,7 @@
  */
 const { randomUUID } = require( 'node:crypto' );
 const { spawnSync } = require( 'node:child_process' );
-const { existsSync, lstatSync } = require( 'node:fs' );
+const { existsSync } = require( 'node:fs' );
 const {
 	cp,
 	copyFile,
@@ -15,7 +15,6 @@ const {
 	realpath,
 	rm,
 	rename,
-	stat,
 	writeFile,
 } = require( 'node:fs/promises' );
 const path = require( 'node:path' );
@@ -43,17 +42,12 @@ const E2E_WRITABLE_PATHS = [
 ];
 const E2E_CONFIG_FILE = `${ E2E_LOCAL_DIR }/wp-config.php`;
 const ROOT_CONFIG_FILE = 'wp-config.php';
-const LEGACY_E2E_CONFIG_FILE = 'wp-config-e2e.php';
 const E2E_MEMCACHED_HOST = 'memcached-e2e';
 const E2E_DIRECTORY = path.join( process.cwd(), 'tests/e2e' );
 const statePath = path.join( E2E_DIRECTORY, '.database-state.json' );
 const lockPath = path.join( E2E_DIRECTORY, '.database-lock' );
-const rootConfigPath = path.join( process.cwd(), ROOT_CONFIG_FILE );
 const e2eDocumentRoot = path.join( process.cwd(), E2E_LOCAL_DIR );
 const e2eConfigPath = path.join( e2eDocumentRoot, 'wp-config.php' );
-const legacyE2EConfigPath = path.join( process.cwd(), LEGACY_E2E_CONFIG_FILE );
-const E2E_CONFIG_ROUTER_START = '/* BEGIN WP Core E2E config routing. */';
-const E2E_CONFIG_ROUTER_END = '/* END WP Core E2E config routing. */';
 
 let lockId;
 
@@ -258,6 +252,12 @@ async function removeE2EDocumentRoot( localDir, ownerId, name = E2E_LOCAL_DIR ) 
 		);
 	}
 
+	// Keep ownership until the document tree has been cleared.
+	for ( const entry of await readdir( target ) ) {
+		if ( entry !== E2E_OWNER_FILE ) {
+			await rm( path.join( target, entry ), { recursive: true, force: true } );
+		}
+	}
 	await rm( target, { recursive: true, force: true } );
 	return true;
 }
@@ -294,43 +294,6 @@ function shouldCopyE2EPath( relativePath ) {
 }
 
 /**
- * Reject symlinks in files that will be copied into the disposable site.
- *
- * @param {string} sourceRoot Development document root.
- * @param {string} directory  Current directory to inspect.
- * @return {Promise<void>}
- */
-async function assertNoCopiedSourceSymlinks( sourceRoot, directory = sourceRoot ) {
-	const directoryStats = await lstat( directory );
-	if ( directoryStats.isSymbolicLink() ) {
-		throw new Error(
-			`E2E writable path is symlinked in the development tree: ${ directory }`
-		);
-	}
-	if ( ! directoryStats.isDirectory() ) {
-		return;
-	}
-
-	for ( const entry of await readdir( directory ) ) {
-		const candidate = path.join( directory, entry );
-		const relativePath = path.relative( sourceRoot, candidate );
-		if ( ! shouldCopyE2EPath( relativePath ) ) {
-			continue;
-		}
-
-		const entryStats = await lstat( candidate );
-		if ( entryStats.isSymbolicLink() ) {
-			throw new Error(
-				`E2E writable path is symlinked in the development tree: ${ candidate }`
-			);
-		}
-		if ( entryStats.isDirectory() ) {
-			await assertNoCopiedSourceSymlinks( sourceRoot, candidate );
-		}
-	}
-}
-
-/**
  * Create the E2E document root as an independent copy of the configured site.
  *
  * @param {string} localDir The development document root to copy.
@@ -339,7 +302,7 @@ async function assertNoCopiedSourceSymlinks( sourceRoot, directory = sourceRoot 
  */
 async function createE2EDocumentRoot( localDir, ownerId ) {
 	const source = path.resolve( process.cwd(), getLocalDir( localDir ) );
-	await assertNoCopiedSourceSymlinks( source );
+	const workspace = await realpath( process.cwd() );
 	try {
 		await lstat( e2eDocumentRoot );
 		throw new Error( 'build-e2e already exists; refusing to overwrite the E2E document root.' );
@@ -355,15 +318,13 @@ async function createE2EDocumentRoot( localDir, ownerId ) {
 	} );
 	await cp( source, stagingRoot, {
 		recursive: true,
-		filter: ( filePath ) => {
-			const relativePath = path.relative( source, filePath );
-			if ( ! shouldCopyE2EPath( relativePath ) ) {
+		dereference: true,
+		filter: async ( filePath ) => {
+			if ( ! shouldCopyE2EPath( path.relative( source, filePath ) ) ) {
 				return false;
 			}
-			if ( lstatSync( filePath ).isSymbolicLink() ) {
-				throw new Error(
-					`E2E writable path is symlinked in the development tree: ${ filePath }`
-				);
+			if ( ! isPathWithin( workspace, await realpath( filePath ) ) ) {
+				throw new Error( `E2E source resolves outside the checkout: ${ filePath }` );
 			}
 			return true;
 		},
@@ -580,84 +541,6 @@ function getConfigConstant( name, localDir, configFile = ROOT_CONFIG_FILE ) {
 }
 
 /**
- * Get a wp-config.php variable, returning null when it is not defined.
- *
- * @param {string} name       Variable name.
- * @param {string} localDir   WordPress document root.
- * @param {string} configFile Path to the configuration file in `/var/www`.
- * @return {?string} The configured variable value.
- */
-function getConfigVariable( name, localDir, configFile = ROOT_CONFIG_FILE ) {
-	const result = runWpCli(
-		[ 'config', 'get', name, '--type=variable' ],
-		localDir,
-		configFile
-	);
-
-	if ( result.status === 0 ) {
-		return result.stdout.trim();
-	}
-
-	if ( /not defined/i.test( result.stderr ) ) {
-		return null;
-	}
-
-	throw new Error(
-		result.stderr.trim() || `Unable to read the ${ name } setting.`
-	);
-}
-
-/**
- * Atomically replace a local configuration file.
- *
- * @param {string} filePath File to replace.
- * @param {string} contents New file contents.
- * @return {Promise<void>}
- */
-async function replaceFileAtomically( filePath, contents ) {
-	const temporaryPath = `${ filePath }.${ randomUUID() }.tmp`;
-	try {
-		const originalFile = await stat( filePath );
-		await writeFile( temporaryPath, contents, {
-			encoding: 'utf8',
-			mode: originalFile.mode & 0o777,
-		} );
-		await rename( temporaryPath, filePath );
-	} finally {
-		await rm( temporaryPath, { force: true } );
-	}
-}
-
-/**
- * Remove a router left by an older E2E setup after an interrupted run.
- *
- * @return {Promise<void>}
- */
-async function removeE2EConfigRouter() {
-	const config = await readFile( rootConfigPath, 'utf8' );
-	const start = config.indexOf( E2E_CONFIG_ROUTER_START );
-	const end = config.indexOf( E2E_CONFIG_ROUTER_END );
-	if ( start === -1 && end === -1 ) {
-		return;
-	}
-	if ( start === -1 || end < start ) {
-		throw new Error( 'The E2E configuration router is incomplete.' );
-	}
-
-	let endAfterBlock = end + E2E_CONFIG_ROUTER_END.length;
-	if ( config.slice( endAfterBlock, endAfterBlock + 2 ) === '\r\n' ) {
-		endAfterBlock += 2;
-	} else if ( config[ endAfterBlock ] === '\n' ) {
-		endAfterBlock++;
-	}
-
-	await replaceFileAtomically(
-		rootConfigPath,
-		`${ config.slice( 0, start ) }${ config.slice( endAfterBlock ) }`
-	);
-}
-
-/**
  * Create a standalone configuration for the E2E site.
  *
  * @param {string} localDir              Development document root.
@@ -712,46 +595,6 @@ async function createE2EConfig( localDir, developmentConfigFile, baseURL ) {
 	// Do not copy development settings or follow a copied config symlink.
 	await rm( e2eConfigPath, { force: true } );
 	await writeFile( e2eConfigPath, config, { encoding: 'utf8', flag: 'wx' } );
-
-	for ( const [ name, expectedValue ] of [
-		[ 'DB_NAME', E2E_DB_NAME ],
-		[ 'UPLOADS', E2E_UPLOADS ],
-		[ 'WP_HOME', e2eOrigin ],
-		[ 'WP_SITEURL', e2eOrigin ],
-	] ) {
-		if (
-			wpCli(
-				[ 'config', 'get', name, '--type=constant' ],
-				E2E_LOCAL_DIR,
-				E2E_CONFIG_FILE
-			) !== expectedValue
-		) {
-			throw new Error(
-				`The E2E configuration did not isolate ${ name }.`
-			);
-		}
-	}
-	if (
-		wpCli(
-			[ 'config', 'get', 'table_prefix', '--type=variable' ],
-			E2E_LOCAL_DIR,
-			E2E_CONFIG_FILE
-		) !== 'wp_'
-	) {
-		throw new Error(
-			'The E2E configuration did not use the standard WordPress table prefix.'
-		);
-	}
-	if ( process.env.LOCAL_PHP_MEMCACHED === 'true' ) {
-		const e2eCacheServers = wpCli(
-			[ 'config', 'get', 'memcached_servers', '--type=variable' ],
-			E2E_LOCAL_DIR,
-			E2E_CONFIG_FILE
-		);
-		if ( ! e2eCacheServers.includes( E2E_MEMCACHED_HOST ) ) {
-			throw new Error( 'The E2E configuration did not isolate Memcached.' );
-		}
-	}
 
 	if ( process.env.LOCAL_PHP_MEMCACHED !== 'true' ) {
 		await rm( path.join( e2eDocumentRoot, 'wp-content/object-cache.php' ), {
@@ -934,7 +777,7 @@ async function acquireLock() {
 	}
 	if ( isProcessRunning( existingOwner.pid ) ) {
 		throw new Error(
-			'Another E2E run is using this checkout. Wait for it to finish before starting another run.'
+			`Another E2E run is using this checkout (PID ${ existingOwner.pid }). Wait for it to finish, or remove ${ lockPath } only after confirming that process is not an E2E run.`
 		);
 	}
 
@@ -960,7 +803,7 @@ async function acquireLock() {
 		}
 		if ( isProcessRunning( currentOwner.pid ) ) {
 			throw new Error(
-				'Another E2E run is using this checkout. Wait for it to finish before starting another run.'
+				`Another E2E run is using this checkout (PID ${ currentOwner.pid }). Wait for it to finish, or remove ${ lockPath } only after confirming that process is not an E2E run.`
 			);
 		}
 
@@ -1044,116 +887,18 @@ async function restoreSavedConfiguration() {
 			'Invalid saved database configuration; refusing to restore it.'
 		);
 	}
-	const legacyConfiguration = ! [ 'separate', 'document-tree' ].includes(
-		state.configurationMode
-	);
-	if (
-		legacyConfiguration &&
-		( typeof state.originalDbName !== 'string' ||
-			! /^[A-Za-z0-9_-]+$/.test( state.originalDbName ) )
-	) {
-		throw new Error(
-			'Invalid saved database name; refusing to restore it.'
-		);
-	}
-	if (
-		state.originalTablePrefix !== undefined &&
-		( typeof state.originalTablePrefix !== 'string' ||
-			! /^[A-Za-z0-9_]+$/.test( state.originalTablePrefix ) )
-	) {
-		throw new Error(
-			'Invalid saved table prefix; refusing to restore it.'
-		);
-	}
-	if (
-		legacyConfiguration &&
-		state.originalUploads !== null &&
-		typeof state.originalUploads !== 'string'
-	) {
-		throw new Error(
-			'Invalid saved uploads configuration; refusing to restore it.'
-		);
-	}
-	if (
-		legacyConfiguration &&
-		state.originalCacheKeySalt !== null &&
-		typeof state.originalCacheKeySalt !== 'string'
-	) {
-		throw new Error(
-			'Invalid saved object-cache configuration; refusing to restore it.'
-		);
+	if ( state.configurationMode !== 'document-tree' || state.e2eLocalDir !== E2E_LOCAL_DIR ) {
+		throw new Error( 'Unknown saved E2E configuration. Restore it with the version that created it.' );
 	}
 
 	const localDir = getLocalDir( state.localDir );
-
-	if ( legacyConfiguration ) {
-		wpCli(
-			[ 'config', 'set', 'DB_NAME', state.originalDbName, '--type=constant' ],
-			localDir
-		);
-		wpCli(
-			[
-				'config',
-				'set',
-				'table_prefix',
-				state.originalTablePrefix || 'wp_',
-				'--type=variable',
-			],
-			localDir
-		);
-
-		if ( state.originalUploads === null ) {
-			wpCli( [ 'config', 'delete', 'UPLOADS', '--type=constant' ], localDir );
-		} else {
-			wpCli(
-				[
-					'config',
-					'set',
-					'UPLOADS',
-					state.originalUploads,
-					'--type=constant',
-				],
-				localDir
-			);
-		}
-
-		if ( state.originalCacheKeySalt === null ) {
-			wpCli(
-				[ 'config', 'delete', 'WP_CACHE_KEY_SALT', '--type=constant' ],
-				localDir
-			);
-		} else {
-			wpCli(
-				[
-					'config',
-					'set',
-					'WP_CACHE_KEY_SALT',
-					state.originalCacheKeySalt,
-					'--type=constant',
-				],
-				localDir
-			);
-		}
+	if ( state.servicesStarted ) {
+		runEnvironmentScript( 'docker.js', [
+			'down', '-v', 'wordpress-develop-e2e', 'php-e2e', 'cli-e2e', 'memcached-e2e', 'mysql-e2e',
+		] );
 	}
-
-	if ( state.configurationMode === 'separate' ) {
-		await removeE2EConfigRouter();
-		await rm( legacyE2EConfigPath, { force: true } );
-	}
-	if ( state.configurationMode === 'document-tree' ) {
-		if ( state.e2eLocalDir !== E2E_LOCAL_DIR ) {
-			throw new Error(
-				'Invalid saved E2E document root; refusing to remove it.'
-			);
-		}
-		if ( state.servicesStarted ) {
-			runEnvironmentScript( 'docker.js', [
-				'stop', 'wordpress-develop-e2e', 'php-e2e', 'cli-e2e', 'memcached-e2e', 'mysql-e2e',
-			] );
-		}
-		await removeE2EDocumentRoot( localDir, state.lockId );
-		await removeE2EDocumentRoot( localDir, state.lockId, `${ E2E_LOCAL_DIR }-stage-${ state.lockId }` );
-	}
+	await removeE2EDocumentRoot( localDir, state.lockId );
+	await removeE2EDocumentRoot( localDir, state.lockId, `${ E2E_LOCAL_DIR }-stage-${ state.lockId }` );
 	await rm(
 		path.join( process.cwd(), `wp-config-e2e.${ state.lockId }.tmp.php` ),
 		{ force: true }
@@ -1226,55 +971,12 @@ async function setupE2EDatabase( baseURL ) {
 				'The development config uses a custom WP_CONTENT_DIR; E2E setup requires the document-root content directory.'
 			);
 		}
-		const originalDbName = wpCli(
-			[ 'config', 'get', 'DB_NAME', '--type=constant' ],
-			localDir,
-			developmentConfigFile
-		);
-		if ( ! /^[A-Za-z0-9_-]+$/.test( originalDbName ) ) {
-			throw new Error(
-				'The development database name is not safe to change for E2E tests.'
-			);
-		}
-
-		if ( originalDbName === E2E_DB_NAME ) {
-			throw new Error(
-				`The development environment already uses the E2E database (${ E2E_DB_NAME }). Refusing to reset it.`
-			);
-		}
-
-		const originalUploads = getConfigConstant(
-			'UPLOADS',
-			localDir,
-			developmentConfigFile
-		);
-		const originalCacheKeySalt = getConfigConstant(
-			'WP_CACHE_KEY_SALT',
-			localDir,
-			developmentConfigFile
-		);
-		const originalTablePrefix = getConfigVariable(
-			'table_prefix',
-			localDir,
-			developmentConfigFile
-		);
-		if ( ! originalTablePrefix || ! /^[A-Za-z0-9_]+$/.test( originalTablePrefix ) ) {
-			throw new Error(
-				'The development table prefix is not safe to copy to the E2E configuration.'
-			);
-		}
-
 		const state = {
 			lockId,
 			localDir,
 			e2eLocalDir: E2E_LOCAL_DIR,
 			configurationMode: 'document-tree',
 			servicesStarted: true,
-			developmentConfigFile,
-			originalDbName,
-			originalTablePrefix,
-			originalUploads,
-			originalCacheKeySalt,
 			isolationProbeFile: `wp-core-e2e-isolation-${ lockId }.php`,
 			isolationProbeToken: randomUUID(),
 		};

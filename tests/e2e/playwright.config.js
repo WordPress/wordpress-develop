@@ -12,13 +12,14 @@ const database = require( './config/database.js' );
 const { setTestBaseURL } = database;
 
 const baseURL = setTestBaseURL();
-const baseConfig = require( '@wordpress/scripts/config/playwright.config' );
 
 process.env.WP_ARTIFACTS_PATH ??= path.join( process.cwd(), 'artifacts' );
 process.env.STORAGE_STATE_PATH ??= path.join(
 	process.env.WP_ARTIFACTS_PATH,
-	'storage-states/admin.json'
+	'storage-states/e2e-admin.json'
 );
+
+const baseConfig = require( '@wordpress/scripts/config/playwright.config' );
 
 const SERIAL_SPECS = [
 	'install.test.js',

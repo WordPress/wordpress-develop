@@ -37,12 +37,7 @@ const startupArgs = local_env_utils.get_startup_compose_args(
 	containers
 );
 
-if ( isE2EStartup ) {
-	// Only the E2E services and their isolated dependencies are started.
-	startContainers( [ 'up', '--quiet-pull', '-d', ...containers ] );
-} else {
-	startContainers( startupArgs );
-}
+startContainers( startupArgs );
 
 // If Docker Toolbox is being used, forward the ports required by this startup mode.
 if ( process.env.DOCKER_TOOLBOX_INSTALL_PATH ) {
