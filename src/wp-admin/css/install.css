@@ -174,6 +174,18 @@ textarea {
 	column-gap: 4px;
 }
 
+/*
+ * Keep the Show/Hide button the same width in both states so the
+ * password field does not shift when the label changes.
+ * Below 783px the button is icon-only and keeps its fixed width.
+ */
+@media screen and (min-width: 783px) {
+	.form-table .wp-pwd .button.wp-hide-pw {
+		justify-content: center;
+		min-width: 8.25rem;
+	}
+}
+
 .form-table .password-input-wrapper {
 	width: 100%;
 }
