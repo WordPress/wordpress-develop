@@ -100,7 +100,8 @@ declare( strict_types = 1 );
  *     define( 'WP_ABILITIES_SUPPORT', false );
  *
  * Pass a channel to check whether abilities can be reached through it. Core checks the `rest`
- * channel before it registers the REST API endpoints. Plugins that expose abilities in another
+ * channel before it registers the REST API endpoints, and the `ai_client` channel before the
+ * AI client offers abilities to a model or runs them. Plugins that expose abilities in another
  * way should check a channel of their own, for example `mcp`. A channel is never supported when
  * the API itself is not. When only a channel is not supported, abilities are still registered
  * and PHP code can use them.
@@ -140,10 +141,12 @@ function wp_supports_abilities( string $channel = '' ): bool {
 	 * Turning off the `rest` channel also stops JavaScript code, such as features in the
 	 * block editor, from running abilities on the server.
 	 *
+	 * Turning off the `ai_client` channel keeps AI prompts working, but without abilities.
+	 *
 	 * @since 7.3.0
 	 *
 	 * @param bool   $is_enabled Whether the channel is available. Default true.
-	 * @param string $channel    The channel, for example `rest`.
+	 * @param string $channel    The channel. Core uses `rest` and `ai_client`.
 	 */
 	return (bool) apply_filters( 'wp_supports_abilities_channel', true, $channel );
 }
