@@ -72,6 +72,7 @@
  *     supports?: array<string, mixed>|null,
  *     example?: Block_Example|null,
  *     render_callback?: (callable(array<string, mixed>, string, WP_Block): string)|null,
+ *     pattern?: string|null,
  *     variation_callback?: (callable(): array<Block_Variation>)|null,
  *     attributes?: array<string, array<string, mixed>>|null,
  *     uses_context?: string[],
@@ -252,6 +253,14 @@ class WP_Block_Type {
 	public $render_callback = null;
 
 	/**
+	 * Serialized block pattern used to render the block.
+	 *
+	 * @since 7.3.0
+	 * @var string|null
+	 */
+	public $pattern = null;
+
+	/**
 	 * Block type attributes property schemas, keyed by attribute name.
 	 *
 	 * @since 5.0.0
@@ -389,6 +398,7 @@ class WP_Block_Type {
 	 * @since 6.3.0 Added the `selectors` property.
 	 * @since 6.4.0 Added the `block_hooks` property.
 	 * @since 6.5.0 Added the `allowed_blocks`, `variation_callback`, `view_script_module_ids`, and `view_style_handles` properties.
+	 * @since 7.3.0 Added the `pattern` property.
 	 *
 	 * @see register_block_type()
 	 *
@@ -417,6 +427,7 @@ class WP_Block_Type {
 	 *     @type array<string, mixed>|null                                       $supports               Supported features.
 	 *     @type array<string, mixed>|null                                       $example                Structured data for the block preview.
 	 *     @type null|(callable(array<string, mixed>, string, WP_Block): string) $render_callback        Block type render callback.
+	 *     @type string|null                                                     $pattern                Serialized block pattern used to render the block.
 	 *     @type null|(callable(): array<array<string, mixed>>)                  $variation_callback     Block type variations callback.
 	 *     @type array<string, array<string, mixed>>|null                        $attributes             Block type attributes property schemas.
 	 *     @type string[]                                                        $uses_context           Context values inherited by blocks of this type.
