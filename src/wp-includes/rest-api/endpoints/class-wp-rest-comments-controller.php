@@ -388,8 +388,11 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 
 		$total_comments = (int) $query->found_comments;
 		$max_pages      = (int) $query->max_num_pages;
+		$page           = $request['page'];
 
 		if ( $total_comments < 1 ) {
+			$has_limit = absint( $prepared_args['number'] ?? 0 ) > 0;
+
 			// Out-of-bounds, run the query without pagination/offset to get the total count.
 			unset( $prepared_args['number'], $prepared_args['offset'] );
 
@@ -399,7 +402,14 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			$prepared_args['update_comment_meta_cache'] = false;
 
 			$total_comments = $query->query( $prepared_args );
-			$max_pages      = (int) ceil( $total_comments / $request['per_page'] );
+
+			if ( $has_limit ) {
+				$max_pages = (int) ceil( $total_comments / $request['per_page'] );
+			} else {
+				// Without a limit, all the comments are on the first page.
+				$page      = 1;
+				$max_pages = $total_comments > 0 ? 1 : 0;
+			}
 		}
 
 		$response = $is_head_request ? new WP_REST_Response( array() ) : rest_ensure_response( $comments );
@@ -408,8 +418,8 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 
 		$base = add_query_arg( urlencode_deep( $request->get_query_params() ), rest_url( sprintf( '%s/%s', $this->namespace, $this->rest_base ) ) );
 
-		if ( $request['page'] > 1 ) {
-			$prev_page = $request['page'] - 1;
+		if ( $page > 1 ) {
+			$prev_page = $page - 1;
 
 			if ( $prev_page > $max_pages ) {
 				$prev_page = $max_pages;
@@ -419,8 +429,8 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			$response->link_header( 'prev', $prev_link );
 		}
 
-		if ( $max_pages > $request['page'] ) {
-			$next_page = $request['page'] + 1;
+		if ( $max_pages > $page ) {
+			$next_page = $page + 1;
 			$next_link = add_query_arg( 'page', $next_page, $base );
 
 			$response->link_header( 'next', $next_link );
