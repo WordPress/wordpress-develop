@@ -226,6 +226,8 @@ class Tests_Formatting_wpTrimExcerpt extends WP_UnitTestCase {
 
 	/**
 	 * Generated excerpts should treat `<br>` as word separators so stripping HTML does not join words.
+	 *
+	 * @ticket 64944
 	 */
 	public function test_wp_trim_excerpt_replaces_line_break_tags_with_spaces_in_generated_excerpt() {
 		$post = self::factory()->post->create(

@@ -4170,8 +4170,36 @@ function wp_trim_words( $text, $num_words = 55, $more = null ) {
 	}
 
 	$original_text = $text;
-	$text          = preg_replace( '/<br\b[^>]*\/?>/i', ' ', $text );
-	$text          = wp_strip_all_tags( $text );
+
+	/*
+	 * Replace each BR element with a newline before the tags are stripped,
+	 * so that the words on either side of it are not joined.
+	 */
+	if ( is_string( $text ) && false !== stripos( $text, '<br' ) ) {
+		$processor = new class( $text ) extends WP_HTML_Tag_Processor {
+			/**
+			 * Returns the location of the current token.
+			 */
+			public function get_span(): WP_HTML_Span {
+				// Always called after next_tag() returned true, so the bookmark is set.
+				$this->set_bookmark( 'here' );
+
+				return $this->bookmarks['here'];
+			}
+		};
+
+		$output = '';
+		$at     = 0;
+		while ( $processor->next_tag( 'BR' ) ) {
+			$span    = $processor->get_span();
+			$output .= substr( $text, $at, $span->start - $at ) . "\n";
+			$at      = $span->start + $span->length;
+		}
+
+		$text = $output . substr( $text, $at );
+	}
+
+	$text = wp_strip_all_tags( $text );
 
 	// Leave room for the one extra word requested below, so the limit stays an integer.
 	$num_words = min( (int) $num_words, PHP_INT_MAX - 1 );
