@@ -206,10 +206,24 @@ class WP_Sitemaps_Posts extends WP_Sitemaps_Provider {
 		$args['fields']        = 'ids';
 		$args['no_found_rows'] = false;
 
-		$query = new WP_Query( $args );
+		$posts_per_page = isset( $args['posts_per_page'] ) ? (int) $args['posts_per_page'] : 0;
+
+		if ( $posts_per_page > 0 ) {
+			/*
+			 * Only the total is needed, so fetch a single ID and work out
+			 * the page count from the found rows.
+			 */
+			$args['posts_per_page'] = 1;
+
+			$query     = new WP_Query( $args );
+			$num_pages = (int) ceil( $query->found_posts / $posts_per_page );
+		} else {
+			$query     = new WP_Query( $args );
+			$num_pages = $query->max_num_pages;
+		}
 
 		$min_num_pages = ( 'page' === $post_type && 'posts' === get_option( 'show_on_front' ) ) ? 1 : 0;
-		return max( $min_num_pages, $query->max_num_pages );
+		return max( $min_num_pages, $num_pages );
 	}
 
 	/**
