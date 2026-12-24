@@ -2939,7 +2939,7 @@ function wp_send_note_notification( WP_User $user, WP_Comment $comment, ?WP_Post
 	}
 
 	// Declared explicitly so a filtered default cannot turn the message into HTML.
-	$headers = 'Content-Type: text/plain; charset="' . get_option( 'blog_charset' ) . '"';
+	$headers = 'Content-Type: text/plain; charset="' . $charset . '"';
 
 	$sent = wp_mail( $user->user_email, $subject, implode( "\n", $lines ), $headers );
 
