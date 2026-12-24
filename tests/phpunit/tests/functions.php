@@ -194,6 +194,7 @@ class Tests_Functions extends WP_UnitTestCase {
 	/**
 	 * @ticket 33265
 	 * @ticket 35996
+	 * @ticket 67229
 	 *
 	 * @dataProvider data_wp_normalize_path
 	 */
@@ -222,6 +223,8 @@ class Tests_Functions extends WP_UnitTestCase {
 			array( 'php://input', 'php://input' ),
 			array( 'http://example.com//path.ext', 'http://example.com/path.ext' ),
 			array( 'file://c:\\www\\path\\', 'file://C:/www/path/' ),
+			array( 'PHAR://x//y', 'PHAR://x/y' ), // Wrapper names are case-insensitive.
+			array( 'File://c:\\www\\path\\', 'File://C:/www/path/' ),
 
 			// Edge cases.
 			array( '', '' ), // Empty string should return empty string.
@@ -2308,13 +2311,15 @@ class Tests_Functions extends WP_UnitTestCase {
 	/**
 	 * Test stream URL validation.
 	 *
+	 * @ticket 67229
+	 *
 	 * @dataProvider data_wp_is_stream
 	 *
 	 * @param string $path     The resource path or URL.
 	 * @param bool   $expected Expected result.
 	 */
 	public function test_wp_is_stream( $path, $expected ) {
-		if ( ! extension_loaded( 'openssl' ) && false !== strpos( $path, 'https://' ) ) {
+		if ( ! extension_loaded( 'openssl' ) && false !== stripos( $path, 'https://' ) ) {
 			$this->markTestSkipped( 'The openssl PHP extension is not loaded.' );
 		}
 
@@ -2340,11 +2345,20 @@ class Tests_Functions extends WP_UnitTestCase {
 			array( 'file:///path/to/some/file', true ),
 			array( 'php://some/php/file.php', true ),
 
+			// Stream wrapper names are case-insensitive.
+			array( 'FILE:///tmp', true ),
+			array( 'Phar://x.phar/a', true ),
+			array( 'HTTP://example.com', true ),
+			array( 'HtTpS://example.com', true ),
+
 			// Non-stream examples.
 			array( 'fakestream://foo/bar/baz', false ),
 			array( '../../some/relative/path', false ),
 			array( 'some/other/relative/path', false ),
 			array( '/leading/relative/path', false ),
+			array( 'C:\\path\\to\\file', false ),
+			array( 'not-a-wrapper://x', false ),
+			array( 'NOT-A-WRAPPER://x', false ),
 		);
 	}
 
