@@ -433,6 +433,8 @@ function wp_tests_wpdb_filters( wpdb $wpdb, int $id ): void {
 
 	$fields = apply_filters( 'wp_tests_fields', 'ID, post_title' );
 	assertType( 'list<stdClass>|null', $wpdb->get_results( "SELECT $fields FROM $wpdb->posts" ) );
+	$select = apply_filters( 'wp_tests_select', 'SELECT ID, post_title' );
+	assertType( 'list<stdClass>|null', $wpdb->get_results( "$select FROM $wpdb->posts" ) );
 
 	// A join adds the columns of its table to a `*`, though not to a list of columns.
 	$join = apply_filters( 'wp_tests_join', '' );
