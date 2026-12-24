@@ -288,9 +288,7 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 			}
 			if ( array() === $indexes ) {
 				// Any column.
-				$indexes = array_keys( $columns );
-				// Or an index past the last column, for which the value is null.
-				$types[] = new NullType();
+				return null;
 			}
 		}
 

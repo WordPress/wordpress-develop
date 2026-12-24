@@ -28,10 +28,11 @@ function wp_tests_wpdb_methods( wpdb $wpdb, int $id ): void {
 	assertType( 'non-falsy-string|null', $wpdb->get_var( "SELECT post_date FROM $wpdb->posts" ) );
 	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT post_title, ID FROM $wpdb->posts", 1 ) );
 	assertType( 'null', $wpdb->get_var( "SELECT ID, post_title FROM $wpdb->posts", 2 ) );
-	assertType( 'non-empty-string|null', $wpdb->get_var( "SELECT ID, post_date FROM $wpdb->posts", $id ) );
 	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT post_id FROM $wpdb->postmeta" ) );
 	assertType( 'list<non-falsy-string>', $wpdb->get_col( "SELECT post_title, post_date FROM $wpdb->posts", 1 ) );
-	assertType( 'list<decimal-int-string|null>', $wpdb->get_col( "SELECT ID, post_parent FROM $wpdb->posts", $id ) );
+	// The index of the column is not known.
+	assertType( 'non-empty-string|null', $wpdb->get_var( "SELECT ID, post_parent FROM $wpdb->posts", $id ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID, post_parent FROM $wpdb->posts", $id ) );
 }
 
 /**
