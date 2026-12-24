@@ -1405,11 +1405,11 @@ class Tests_User extends WP_UnitTestCase {
 	 * Writing straight to the table bypasses wp_insert_user() validation, which
 	 * makes it possible to reproduce collisions that already exist on live sites.
 	 *
-	 * @param array $user_a Login and email for user A.
-	 * @param array $user_b Login and email for user B.
+	 * @param array<string, string> $user_a Login and email for user A.
+	 * @param array<string, string> $user_b Login and email for user B.
 	 * @return int[] IDs of user A and user B.
 	 */
-	private function create_users_with_logins_and_emails( $user_a, $user_b ) {
+	private function create_users_with_logins_and_emails( array $user_a, array $user_b ): array {
 		global $wpdb;
 
 		$ids = array();
@@ -1440,10 +1440,10 @@ class Tests_User extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_wp_insert_user_login_email_collisions
 	 *
-	 * @param array       $userdata       User data for the new user.
-	 * @param string|null $expected_error Expected error code, or null for success.
+	 * @param array<string, string> $userdata       User data for the new user.
+	 * @param string|null           $expected_error Expected error code, or null for success.
 	 */
-	public function test_wp_insert_user_login_email_collisions( $userdata, $expected_error ) {
+	public function test_wp_insert_user_login_email_collisions( array $userdata, ?string $expected_error ): void {
 		$this->create_users_with_logins_and_emails(
 			array(
 				'login' => 'existing',
@@ -1469,9 +1469,9 @@ class Tests_User extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_wp_insert_user_login_email_collisions().
 	 *
-	 * @return array[]
+	 * @return array<string, array<string, array<string, string>|string|null>>
 	 */
-	public function data_wp_insert_user_login_email_collisions() {
+	public function data_wp_insert_user_login_email_collisions(): array {
 		return array(
 			'unique login and email'                 => array(
 				'userdata'       => array(
@@ -1538,12 +1538,12 @@ class Tests_User extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_wp_update_user_login_email_collisions
 	 *
-	 * @param array       $user_a         Login and email for user A, the user being updated.
-	 * @param array       $user_b         Login and email for user B.
-	 * @param array       $update         Data to update user A with.
-	 * @param string|null $expected_error Expected error code, or null for success.
+	 * @param array<string, string> $user_a         Login and email for user A, the user being updated.
+	 * @param array<string, string> $user_b         Login and email for user B.
+	 * @param array<string, string> $update         Data to update user A with.
+	 * @param string|null           $expected_error Expected error code, or null for success.
 	 */
-	public function test_wp_update_user_login_email_collisions( $user_a, $user_b, $update, $expected_error ) {
+	public function test_wp_update_user_login_email_collisions( array $user_a, array $user_b, array $update, ?string $expected_error ): void {
 		list( $user_a_id ) = $this->create_users_with_logins_and_emails( $user_a, $user_b );
 
 		$update['ID'] = $user_a_id;
@@ -1563,9 +1563,9 @@ class Tests_User extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_wp_update_user_login_email_collisions().
 	 *
-	 * @return array[]
+	 * @return array<string, array<string, array<string, string>|string|null>>
 	 */
-	public function data_wp_update_user_login_email_collisions() {
+	public function data_wp_update_user_login_email_collisions(): array {
 		return array(
 			'login matches own email, other field changes' => array(
 				'user_a'         => array(
@@ -1674,7 +1674,7 @@ class Tests_User extends WP_UnitTestCase {
 	 *
 	 * @covers ::register_new_user
 	 */
-	public function test_register_new_user_login_email_collisions() {
+	public function test_register_new_user_login_email_collisions(): void {
 		$this->create_users_with_logins_and_emails(
 			array(
 				'login' => 'existing',
@@ -1703,7 +1703,7 @@ class Tests_User extends WP_UnitTestCase {
 	 *
 	 * @covers ::edit_user
 	 */
-	public function test_edit_user_rejects_new_login_that_matches_another_user_email() {
+	public function test_edit_user_rejects_new_login_that_matches_another_user_email(): void {
 		$this->create_users_with_logins_and_emails(
 			array(
 				'login' => 'existing',
@@ -1736,7 +1736,7 @@ class Tests_User extends WP_UnitTestCase {
 	 *
 	 * @covers ::edit_user
 	 */
-	public function test_edit_user_checks_only_changed_email_against_logins() {
+	public function test_edit_user_checks_only_changed_email_against_logins(): void {
 		list( $user_a_id ) = $this->create_users_with_logins_and_emails(
 			array(
 				'login' => 'a',
@@ -1778,7 +1778,7 @@ class Tests_User extends WP_UnitTestCase {
 	 *
 	 * @covers ::send_confirmation_on_profile_email
 	 */
-	public function test_send_confirmation_on_profile_email_rejects_another_user_login() {
+	public function test_send_confirmation_on_profile_email_rejects_another_user_login(): void {
 		global $errors;
 
 		list( $user_a_id ) = $this->create_users_with_logins_and_emails(

@@ -2086,7 +2086,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	/**
 	 * @ticket 57394
 	 */
-	public function test_update_item_email_matching_another_user_login() {
+	public function test_update_item_email_matching_another_user_login(): void {
 		self::factory()->user->create(
 			array(
 				'user_login' => 'login-57394@example.com',
@@ -2106,7 +2106,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	/**
 	 * @ticket 57394
 	 */
-	public function test_update_item_email_matching_own_login() {
+	public function test_update_item_email_matching_own_login(): void {
 		$user_id = self::factory()->user->create(
 			array(
 				'role'       => 'editor',
