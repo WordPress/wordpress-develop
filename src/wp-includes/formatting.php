@@ -5305,10 +5305,7 @@ function wp_parse_str( $input_string, &$result ) {
 	 * As of PHP 8.6, parse_str() throws a ValueError when the string contains a NUL byte.
 	 * Earlier versions stopped reading at the first NUL byte, so the same result is kept here.
 	 */
-	$nul_position = strpos( $input_string, "\0" );
-	if ( false !== $nul_position ) {
-		$input_string = substr( $input_string, 0, $nul_position );
-	}
+	$input_string = explode( "\0", $input_string, 2 )[0];
 
 	parse_str( $input_string, $result );
 

@@ -348,7 +348,7 @@ class Tests_REST_Request extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_non_post_body_parameters
 	 */
-	public function test_non_post_body_parameters_with_nul_byte( $request_method ) {
+	public function test_non_post_body_parameters_with_nul_byte( string $request_method ) {
 		$this->request->set_method( $request_method );
 		$this->request->set_body_params( array() );
 		$this->request->set_body( "foo=bar\0baz&other=value" );

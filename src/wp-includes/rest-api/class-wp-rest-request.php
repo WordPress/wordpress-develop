@@ -820,7 +820,10 @@ class WP_REST_Request implements ArrayAccess {
 			return;
 		}
 
-		$body = (string) $this->get_body();
+		$body = $this->get_body();
+		if ( ! is_string( $body ) ) {
+			return;
+		}
 
 		/*
 		 * As of PHP 8.6, parse_str() throws a ValueError when the string contains a NUL byte.
