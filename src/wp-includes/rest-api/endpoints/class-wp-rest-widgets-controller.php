@@ -501,14 +501,17 @@ class WP_REST_Widgets_Controller extends WP_REST_Controller {
 	 * Looks for "lost" widgets once per request.
 	 *
 	 * @since 5.9.0
+	 * @since 7.3.0 Only runs for users with the `edit_theme_options` capability.
 	 *
 	 * @see retrieve_widgets()
 	 */
 	protected function retrieve_widgets() {
-		if ( ! $this->widgets_retrieved ) {
-			retrieve_widgets();
-			$this->widgets_retrieved = true;
+		if ( $this->widgets_retrieved || ! current_user_can( 'edit_theme_options' ) ) {
+			return;
 		}
+
+		retrieve_widgets();
+		$this->widgets_retrieved = true;
 	}
 
 	/**

@@ -285,6 +285,16 @@ class WP_Test_REST_Sidebars_Controller extends WP_Test_REST_Controller_Testcase 
 				'show_in_rest' => true,
 			)
 		);
+		// Store all three sidebars, as they are once the widgets have been synced.
+		update_option(
+			'sidebars_widgets',
+			array(
+				'wp_inactive_widgets' => array(),
+				'sidebar-1'           => array(),
+				'sidebar-2'           => array(),
+				'sidebar-3'           => array(),
+			)
+		);
 		wp_set_current_user( self::$author_id );
 		$request  = new WP_REST_Request( 'GET', '/wp/v2/sidebars' );
 		$response = rest_get_server()->dispatch( $request );
@@ -1261,5 +1271,62 @@ class WP_Test_REST_Sidebars_Controller extends WP_Test_REST_Controller_Testcase 
 		}
 
 		return $data;
+	}
+
+	/**
+	 * Stores a widget in a sidebar that is no longer registered.
+	 *
+	 * @param array $attrs Attributes for the registered sidebar-1.
+	 * @return array The stored sidebars_widgets option.
+	 */
+	private function setup_widget_in_unregistered_sidebar( $attrs = array() ) {
+		global $sidebars_widgets;
+
+		wp_widgets_init();
+		$this->setup_widget(
+			'widget_text',
+			1,
+			array(
+				'text' => 'Custom text test',
+			)
+		);
+		$this->setup_sidebar( 'sidebar-1', array_merge( array( 'name' => 'Test sidebar' ), $attrs ) );
+
+		$sidebars_widgets = array(
+			'wp_inactive_widgets' => array(),
+			'sidebar-1'           => array(),
+			'unregistered-area'   => array( 'text-1' ),
+		);
+		update_option( 'sidebars_widgets', $sidebars_widgets );
+
+		return $sidebars_widgets;
+	}
+
+	/**
+	 * @ticket 60559
+	 */
+	public function test_get_item_no_permission_does_not_change_stored_widgets() {
+		$stored = $this->setup_widget_in_unregistered_sidebar();
+		wp_set_current_user( 0 );
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/sidebars/sidebar-1' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_cannot_manage_widgets', $response, 401 );
+		$this->assertSame( $stored, get_option( 'sidebars_widgets' ) );
+	}
+
+	/**
+	 * @ticket 60559
+	 */
+	public function test_get_items_show_in_rest_does_not_change_stored_widgets() {
+		$stored = $this->setup_widget_in_unregistered_sidebar( array( 'show_in_rest' => true ) );
+		wp_set_current_user( 0 );
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/sidebars' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $stored, get_option( 'sidebars_widgets' ) );
 	}
 }
