@@ -67,6 +67,7 @@ class Abilities_Api_WpSupportsAbilities_Test extends WP_UnitTestCase {
 	public function test_filter_turns_abilities_off_and_on(): void {
 		add_filter( 'wp_supports_abilities', '__return_false' );
 		$this->assertFalse( wp_supports_abilities(), 'The filter should turn the API off.' );
+		$this->assertFalse( wp_supports_abilities( 'rest' ), 'The filter should turn the REST channel off.' );
 
 		add_filter( 'wp_supports_abilities', '__return_true', 20 );
 		$this->assertTrue( wp_supports_abilities(), 'A later callback should turn the API back on.' );
@@ -96,6 +97,7 @@ class Abilities_Api_WpSupportsAbilities_Test extends WP_UnitTestCase {
 		add_filter( 'wp_supports_abilities', '__return_true', PHP_INT_MAX );
 
 		$this->assertFalse( wp_supports_abilities(), 'The constant should turn the API off.' );
+		$this->assertFalse( wp_supports_abilities( 'rest' ), 'The constant should turn the REST channel off.' );
 		$this->assertSame( array(), wp_get_abilities(), 'No abilities should be registered.' );
 		$this->assertSame( array(), wp_get_ability_categories(), 'No ability categories should be registered.' );
 		$this->assertSame( 0, did_action( 'wp_abilities_api_init' ), 'The abilities should not be initialized.' );
@@ -240,6 +242,49 @@ class Abilities_Api_WpSupportsAbilities_Test extends WP_UnitTestCase {
 		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' ) );
 		$this->assertSame( 404, $response->get_status(), 'A request should not find the route while the API is off.' );
 		$this->assertSame( 'rest_no_route', $response->get_data()['code'] );
+	}
+
+	/**
+	 * Tests that the channel filter can turn off only the REST channel.
+	 *
+	 * @ticket 66911
+	 *
+	 * @covers ::wp_supports_abilities
+	 * @covers ::create_initial_rest_routes
+	 */
+	public function test_channel_filter_turns_off_only_rest(): void {
+		$this->add_test_ability_callbacks();
+		add_filter(
+			'wp_supports_abilities_channel',
+			static function ( bool $is_enabled, string $channel ): bool {
+				return 'rest' === $channel ? false : $is_enabled;
+			},
+			10,
+			2
+		);
+
+		$this->assertFalse( wp_supports_abilities( 'rest' ), 'The REST channel should be off.' );
+		$this->assertTrue( wp_supports_abilities( 'mcp' ), 'Other channels should stay on.' );
+		$this->assertTrue( wp_supports_abilities(), 'The API should stay on.' );
+		$this->assertSame( array(), $this->get_abilities_routes(), 'The REST routes should not be registered.' );
+		$this->assertTrue( wp_get_ability( 'test/ability' )->execute(), 'PHP code should still run the ability.' );
+	}
+
+	/**
+	 * Tests that no channel can be on when the API is off.
+	 *
+	 * @ticket 66911
+	 *
+	 * @covers ::wp_supports_abilities
+	 */
+	public function test_channel_filter_cannot_turn_on_channel_when_api_is_off(): void {
+		$filter = new MockAction();
+		add_filter( 'wp_supports_abilities', '__return_false' );
+		add_filter( 'wp_supports_abilities_channel', array( $filter, 'filter' ) );
+		add_filter( 'wp_supports_abilities_channel', '__return_true', PHP_INT_MAX );
+
+		$this->assertFalse( wp_supports_abilities( 'rest' ), 'The REST channel should be off.' );
+		$this->assertSame( 0, $filter->get_call_count(), 'The channel filter should not run.' );
 	}
 
 	/**

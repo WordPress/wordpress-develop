@@ -99,11 +99,19 @@ declare( strict_types = 1 );
  *
  *     define( 'WP_ABILITIES_SUPPORT', false );
  *
+ * Pass a channel to check whether abilities can be reached through it. Core checks the `rest`
+ * channel before it registers the REST API endpoints. Plugins that expose abilities in another
+ * way should check a channel of their own, for example `mcp`. A channel is never supported when
+ * the API itself is not. When only a channel is not supported, abilities are still registered
+ * and PHP code can use them.
+ *
  * @since 7.3.0
  *
- * @return bool Whether the Abilities API is supported.
+ * @param string $channel Optional. The channel to check, for example `rest`. Default empty string,
+ *                        which checks the API itself.
+ * @return bool Whether the Abilities API, or the channel, is supported.
  */
-function wp_supports_abilities(): bool {
+function wp_supports_abilities( string $channel = '' ): bool {
 	// Return early if the site owner turned the API off, so that plugins cannot turn it back on.
 	if ( defined( 'WP_ABILITIES_SUPPORT' ) && ! WP_ABILITIES_SUPPORT ) {
 		return false;
@@ -118,7 +126,26 @@ function wp_supports_abilities(): bool {
 	 *
 	 * @param bool $is_enabled Whether the Abilities API is available. Default true.
 	 */
-	return (bool) apply_filters( 'wp_supports_abilities', true );
+	$is_enabled = (bool) apply_filters( 'wp_supports_abilities', true );
+
+	if ( ! $is_enabled || '' === $channel ) {
+		return $is_enabled;
+	}
+
+	/**
+	 * Filters whether abilities can be reached through a channel.
+	 *
+	 * The filter runs only when the Abilities API itself is supported.
+	 *
+	 * Turning off the `rest` channel also stops JavaScript code, such as features in the
+	 * block editor, from running abilities on the server.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool   $is_enabled Whether the channel is available. Default true.
+	 * @param string $channel    The channel, for example `rest`.
+	 */
+	return (bool) apply_filters( 'wp_supports_abilities_channel', true, $channel );
 }
 
 /**

@@ -416,7 +416,7 @@ function create_initial_rest_routes() {
 	$font_collections_controller->register_routes();
 
 	// Abilities.
-	if ( wp_supports_abilities() ) {
+	if ( wp_supports_abilities( 'rest' ) ) {
 		$abilities_categories_controller = new WP_REST_Abilities_V1_Categories_Controller();
 		$abilities_categories_controller->register_routes();
 		$abilities_run_controller = new WP_REST_Abilities_V1_Run_Controller();
