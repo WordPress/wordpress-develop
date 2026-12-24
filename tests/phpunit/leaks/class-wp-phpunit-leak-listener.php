@@ -474,11 +474,8 @@ class WP_PHPUnit_Leak_Listener implements PHPUnit\Framework\TestListener {
 			fwrite( STDERR, "\"$glob\" kept no key: a typo, or nothing it names existed.\n" );
 		}
 
-		if ( $unmatched ) {
-			return;
-		}
-
-		$this->mark( 'run_end' );
+		// For diff.php to warn too: state that exists only when leaked matches nothing in a clean run.
+		$this->mark( 'run_end', array( 'unmatched' => $unmatched ) );
 	}
 
 	// Positive key globs of the plans used that kept no key all run.

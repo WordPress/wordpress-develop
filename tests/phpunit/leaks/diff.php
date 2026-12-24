@@ -134,6 +134,11 @@ $changes = false;
 $ended   = null;
 foreach ( $snaps as $snap ) {
 	++$count;
+	// Only the run_end has them.
+	foreach ( $snap['unmatched'] ?? array() as $glob ) {
+		fwrite( STDERR, "Warning: \"$glob\" kept no key: a typo, or nothing it names existed.\n" );
+	}
+
 	if ( 'class_leaks' === $snap['point'] ) {
 		$changes = report( "class {$snap['id']} leaves, unlike the install", compare( $snap['installed'], $snap['state'] ) ) || $changes;
 		continue;
