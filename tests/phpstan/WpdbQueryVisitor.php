@@ -110,9 +110,9 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 
 	/**
 	 * Pattern for a clause which may change the columns of a query's result, when it follows the `FROM` clause: a
-	 * `UNION`, `EXCEPT`, or `INTERSECT`, a `WITH ROLLUP`, or an executable comment, which may hold either.
+	 * `UNION`, `EXCEPT`, or `INTERSECT`, or a `WITH ROLLUP`.
 	 */
-	private const RESULT_CLAUSE_PATTERN = '/\b(?:UNION|EXCEPT|INTERSECT|ROLLUP)\b|\/\*M?!/i';
+	private const RESULT_CLAUSE_PATTERN = '/\b(?:UNION|EXCEPT|INTERSECT|ROLLUP)\b/i';
 
 	/**
 	 * Placeholder for a single value or identifier whose text is unknown, from a placeholder in a prepared query.

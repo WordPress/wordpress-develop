@@ -551,10 +551,7 @@ final class WpdbSelectParser {
 		// A `*` or `alias.*`.
 		if ( array( '*' ) === $texts || ( 3 === $count && '.' === $texts[1] && '*' === $texts[2] ) ) {
 			$star_tables = 1 === $count ? array_values( $tables ) : array( $tables[ strtolower( self::unquote( $texts[0] ) ) ] ?? null );
-			if ( array() === $star_tables ) {
-				return null;
-			}
-			$columns = array();
+			$columns     = array();
 			foreach ( $star_tables as $table ) {
 				// A declared table has only the columns declared, but a core table may have others added to it.
 				if ( null === $table || null === $table['name'] || ( ! $this->tables_match_schema && $this->schema->is_core_table( $table['name'] ) ) ) {
@@ -735,22 +732,15 @@ final class WpdbSelectParser {
 	}
 
 	/**
-	 * Removes the parentheses around an expression, as in `(ID)` or `((ID))`.
+	 * Removes the parentheses around a column reference, as in `(ID)` or `((ID))`.
+	 *
+	 * The parentheses may not be a pair, as in `(a) + (b)`, but what is left is not a column reference then either.
 	 *
 	 * @param list<string> $texts Tokens of an expression.
-	 * @return list<string> Tokens of the expression in the parentheses.
+	 * @return list<string> Tokens of the expression without the parentheses.
 	 */
 	private static function strip_parentheses( array $texts ): array {
 		while ( count( $texts ) >= 3 && '(' === $texts[0] && ')' === $texts[ count( $texts ) - 1 ] ) {
-			// The parentheses must be a pair, not those of `(a) + (b)`.
-			$depth = 0;
-			$last  = count( $texts ) - 1;
-			for ( $i = 0; $i < $last; $i++ ) {
-				$depth += self::get_depth_change( $texts[ $i ] );
-				if ( 0 === $depth ) {
-					return $texts;
-				}
-			}
 			$texts = array_slice( $texts, 1, -1 );
 		}
 		return $texts;
@@ -768,7 +758,7 @@ final class WpdbSelectParser {
 	 */
 	private static function get_column_reference( array $texts ): ?array {
 		$count = count( $texts );
-		if ( 1 === $count && self::is_identifier( $texts[0] ) && ! self::is_keyword_value( $texts[0] ) ) {
+		if ( 1 === $count && self::is_identifier( $texts[0] ) ) {
 			return array( null, self::unquote( $texts[0] ) );
 		}
 		if ( 3 === $count && self::is_identifier( $texts[0] ) && '.' === $texts[1] && self::is_identifier( $texts[2] ) ) {
@@ -853,16 +843,6 @@ final class WpdbSelectParser {
 	 */
 	private static function is_identifier( string $text ): bool {
 		return (bool) preg_match( '/^(?:[A-Za-z_$][\w$]*|`[^`]+`|\{wpdb:\w+\}|\{wpdb:(?:base_)?prefix\}\w+)$/', $text );
-	}
-
-	/**
-	 * Determines whether a token is a keyword which is a value, rather than a column name.
-	 *
-	 * @param string $text Token.
-	 * @return bool
-	 */
-	private static function is_keyword_value( string $text ): bool {
-		return in_array( strtoupper( $text ), array( 'NULL', 'TRUE', 'FALSE', 'CURRENT_TIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIME', 'CURRENT_USER' ), true );
 	}
 
 	/**
