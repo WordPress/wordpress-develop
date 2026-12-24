@@ -2895,7 +2895,7 @@ function wp_send_note_notification( WP_User $user, WP_Comment $comment, ?WP_Post
 	$switched_locale = switch_to_user_locale( $user->ID );
 
 	/*
-	 * The site title and the post title are escaped on the way into the database,
+	 * The titles and the author name are escaped on the way into the database,
 	 * and note content is stored as HTML. Both are reversed once here for the
 	 * plain text arena of emails. Decoding a second time would go too far and
 	 * resolve entities the author meant to be read literally.
@@ -2908,7 +2908,7 @@ function wp_send_note_notification( WP_User $user, WP_Comment $comment, ?WP_Post
 	$charset     = get_bloginfo( 'charset' );
 	$blogname    = html_entity_decode( get_bloginfo( 'name', 'display' ), ENT_QUOTES, $charset );
 	$post_title  = $post ? html_entity_decode( get_the_title( $post ), ENT_QUOTES, $charset ) : '';
-	$author_name = $comment->comment_author ? $comment->comment_author : __( 'Someone' );
+	$author_name = $comment->comment_author ? wp_specialchars_decode( $comment->comment_author, ENT_QUOTES ) : __( 'Someone' );
 	$content     = wp_specialchars_decode( wp_strip_all_tags( $comment->comment_content ) );
 
 	/*

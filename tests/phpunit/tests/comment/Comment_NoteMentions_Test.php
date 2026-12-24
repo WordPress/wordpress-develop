@@ -384,6 +384,29 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The author name is escaped on the way into the database, so it is decoded
+	 * for the plain text email.
+	 *
+	 * @ticket 67223
+	 *
+	 * @covers ::wp_send_note_notification
+	 */
+	public function test_email_shows_the_author_name_without_entities() {
+		$note = $this->insert_note(
+			$this->get_mention_markup( self::$mentioned->ID ),
+			self::$commenter->ID
+		);
+
+		// Stored form of the name "Tom & Jerry".
+		$note->comment_author = 'Tom &amp; Jerry';
+
+		wp_notify_note_mentions( $note );
+
+		$this->assertCount( 1, $this->sent, 'Exactly one email should be sent.' );
+		$this->assertStringStartsWith( 'Tom & Jerry mentioned you in a note on ', $this->sent[0]['message'], 'The message should show the author name without entities.' );
+	}
+
+	/**
 	 * Note content is stored as HTML, so markup is stripped before entities are
 	 * decoded. Decoding first would turn escaped text into tags and strip it.
 	 *
