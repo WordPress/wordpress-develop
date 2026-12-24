@@ -138,6 +138,9 @@ class WP_PHPUnit_Leak_Listener implements PHPUnit\Framework\TestListener {
 	// Whether the last snapshot was a test_end: the next test_start reuses it.
 	private $ended = false;
 
+	// Class => label => method with static variables: reflecting every method per snapshot is slow, and the list is fixed.
+	private $static_methods = array();
+
 	private $columns = array();
 
 	private $primary = array();
@@ -1061,24 +1064,11 @@ class WP_PHPUnit_Leak_Listener implements PHPUnit\Framework\TestListener {
 		}
 
 		foreach ( get_declared_classes() as $class_name ) {
-			$ref = new ReflectionClass( $class_name );
-			if ( $ref->isInternal() || $this->skipped( $class_name ) ) {
-				continue;
+			if ( ! isset( $this->static_methods[ $class_name ] ) ) {
+				$this->static_methods[ $class_name ] = $this->static_methods( $class_name );
 			}
 
-			foreach ( $ref->getMethods() as $method ) {
-				$inherited = $method->getDeclaringClass()->getName() !== $class_name;
-
-				/*
-				 * Before PHP 8.1, each subclass has its own copy of an inherited method's static variables.
-				 * A test class's copies are the framework's, e.g. factory()'s.
-				 */
-				if ( $inherited && ( PHP_VERSION_ID >= self::PHP_8_1 || $ref->isSubclassOf( 'PHPUnit\Framework\TestCase' ) ) ) {
-					continue;
-				}
-
-				$functions[ "$class_name::{$method->getName()}()" ] = $method;
-			}
+			$functions += $this->static_methods[ $class_name ];
 		}
 
 		foreach ( $functions as $label => $ref ) {
@@ -1088,6 +1078,32 @@ class WP_PHPUnit_Leak_Listener implements PHPUnit\Framework\TestListener {
 		}
 
 		return $state;
+	}
+
+	private function static_methods( $class_name ) {
+		$ref = new ReflectionClass( $class_name );
+		if ( $ref->isInternal() || $this->skipped( $class_name ) ) {
+			return array();
+		}
+
+		$methods = array();
+		foreach ( $ref->getMethods() as $method ) {
+			$inherited = $method->getDeclaringClass()->getName() !== $class_name;
+
+			/*
+			 * Before PHP 8.1, each subclass has its own copy of an inherited method's static variables.
+			 * A test class's copies are the framework's, e.g. factory()'s.
+			 */
+			if ( $inherited && ( PHP_VERSION_ID >= self::PHP_8_1 || $ref->isSubclassOf( 'PHPUnit\Framework\TestCase' ) ) ) {
+				continue;
+			}
+
+			if ( $method->getStaticVariables() ) {
+				$methods[ "$class_name::{$method->getName()}()" ] = $method;
+			}
+		}
+
+		return $methods;
 	}
 
 	private function constants() {
