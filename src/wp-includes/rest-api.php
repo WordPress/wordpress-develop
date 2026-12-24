@@ -1479,8 +1479,14 @@ function rest_parse_date( $date, $force_utc = false ) {
 		return false;
 	}
 
-	// Reject dates that do not exist, such as February 30, which strtotime() would roll over.
-	if ( ! wp_checkdate( $matches[2], $matches[3], $matches[1], $date ) ) {
+	/*
+	 * Reject dates that do not exist, such as February 30, which strtotime() would roll over.
+	 * RFC 3339 allows the year 0, but checkdate() does not, so the year 2000 is checked
+	 * instead: both are leap years.
+	 */
+	$year = '0000' === $matches[1] ? '2000' : $matches[1];
+
+	if ( ! wp_checkdate( $matches[2], $matches[3], $year, $date ) ) {
 		return false;
 	}
 

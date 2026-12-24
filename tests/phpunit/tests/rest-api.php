@@ -1031,6 +1031,7 @@ class Tests_REST_API extends WP_UnitTestCase {
 			// Valid dates without timezones.
 			array( '2017-01-16T11:30:00', gmmktime( 11, 30, 0, 1, 16, 2017 ) ),
 			array( '2028-02-29T11:30:00', gmmktime( 11, 30, 0, 2, 29, 2028 ) ),
+			array( '0000-02-29T11:30:00', -62162080200 ),
 
 			// Invalid dates (TODO: support parsing partial dates as ranges, see #38641).
 			array( '2017-01-16T11:30:00-5', false ),
@@ -1047,6 +1048,7 @@ class Tests_REST_API extends WP_UnitTestCase {
 			array( '2026-04-31T10:00:00Z', false ),
 			array( '2026-00-10T10:00:00', false ),
 			array( '2026-01-00T10:00:00', false ),
+			array( '0000-02-30T10:00:00', false ),
 		);
 	}
 
