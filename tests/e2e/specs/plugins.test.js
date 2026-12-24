@@ -208,9 +208,27 @@ test.describe( 'Plugin management', { lock: [ PLUGINS, UPGRADER ] }, () => {
 		const total = await rows.count();
 		expect( total ).toBeGreaterThan( 0 );
 		await search.fill( 'zq' );
-		await expect( rows ).toHaveCount( 0 );
+		await expect(
+			page.getByText( 'No plugins found for: zq.' )
+		).toBeVisible();
 		await search.fill( '' );
 		await expect( rows ).toHaveCount( total );
+
+		// Some browsers don't clear a search field on Escape themselves.
+		await search.evaluate( ( input ) =>
+			input.addEventListener( 'keydown', ( event ) => {
+				if ( event.key === 'Escape' ) {
+					event.preventDefault();
+				}
+			} )
+		);
+		await search.fill( 'zqzq' );
+		await expect(
+			page.getByText( 'No plugins found for: zqzq.' )
+		).toBeVisible();
+		await search.press( 'Escape' );
+		await expect( rows ).toHaveCount( total );
+		await expect( search ).toHaveValue( '' );
 	} );
 
 	test( 'lists all plugins again when the search from the URL is cleared', async ( {
