@@ -143,4 +143,97 @@ class Tests_User_IsMultiAuthor extends WP_UnitTestCase {
 		$this->assertSame( 1, $filter->get_call_count() );
 		$this->assertSame( array( false ), $filter->get_args()[0] );
 	}
+
+	/**
+	 * Tests that is_multi_author() can check a specific post type.
+	 *
+	 * @ticket 24284
+	 */
+	public function test_custom_post_type_argument() {
+		self::factory()->post->create(
+			array(
+				'post_author' => self::$author_1,
+				'post_type'   => 'page',
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_author' => self::$author_2,
+				'post_type'   => 'page',
+			)
+		);
+
+		$this->assertFalse( is_multi_author() );
+		$this->assertTrue( is_multi_author( array( 'post_type' => 'page' ) ) );
+		$this->assertTrue( is_multi_author( array( 'post_type' => array( 'post', 'page' ) ) ) );
+	}
+
+	/**
+	 * Tests that is_multi_author() can check a specific post status.
+	 *
+	 * @ticket 24284
+	 */
+	public function test_custom_post_status_argument() {
+		self::factory()->post->create(
+			array(
+				'post_author' => self::$author_1,
+				'post_status' => 'publish',
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_author' => self::$author_2,
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->assertFalse( is_multi_author() );
+		$this->assertTrue( is_multi_author( array( 'post_status' => array( 'publish', 'draft' ) ) ) );
+	}
+
+	/**
+	 * Tests that caches for custom arguments are cleared when a post status changes.
+	 *
+	 * @ticket 24284
+	 */
+	public function test_custom_argument_cache_is_cleared_on_status_transition() {
+		$args = array( 'post_type' => 'page' );
+
+		self::factory()->post->create(
+			array(
+				'post_author' => self::$author_1,
+				'post_type'   => 'page',
+			)
+		);
+		$this->assertFalse( is_multi_author( $args ) );
+
+		self::factory()->post->create(
+			array(
+				'post_author' => self::$author_2,
+				'post_type'   => 'page',
+			)
+		);
+
+		$this->assertTrue( is_multi_author( $args ) );
+	}
+
+	/**
+	 * Tests that empty arguments fall back to the defaults.
+	 *
+	 * @ticket 24284
+	 */
+	public function test_empty_arguments_fall_back_to_defaults() {
+		self::factory()->post->create( array( 'post_author' => self::$author_1 ) );
+		self::factory()->post->create( array( 'post_author' => self::$author_2 ) );
+
+		$this->assertTrue(
+			is_multi_author(
+				array(
+					'post_type'   => '',
+					'post_status' => array(),
+				)
+			)
+		);
+		$this->assertSame( 1, get_transient( 'is_multi_author' ) );
+	}
 }
