@@ -808,14 +808,37 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array[]
+	 * @return array<string, array{ 0: string, 1: string[] }> Data provider.
 	 */
-	public function data_wp_each_template_lists() {
+	public static function data_wp_each_template_lists() {
 		return array(
 			'list with items'                => array( '[ 1, 2 ]', array( 'template', 'template' ) ),
 			'empty list'                     => array( '[]', array() ),
 			'object, which is not processed' => array( '{ "a": 1 }', array() ),
 		);
+	}
+
+	/**
+	 * Tests that the context of a `data-wp-each` template doesn't reach the
+	 * markup after the items that were already rendered on the server.
+	 *
+	 * @ticket 67187
+	 *
+	 * @covers ::process_directives
+	 */
+	public function test_wp_each_template_context_does_not_reach_the_markup_after_rendered_items() {
+		$original = '' .
+			'<div data-wp-interactive="myPlugin" data-wp-context=\'{ "text": "parent" }\'>' .
+				'<template data-wp-each="context.list" data-wp-context=\'{ "list": [ 1, 2 ], "text": "template" }\'>' .
+					'<i data-wp-text="context.text"></i>' .
+				'</template>' .
+				'<i data-wp-each-child="myPlugin::context.list" data-wp-text="context.text">template</i>' .
+				'<i data-wp-each-child="myPlugin::context.list" data-wp-text="context.text">template</i>' .
+				'<p class="after" data-wp-text="context.text"></p>' .
+			'</div>';
+		$new      = $this->interactivity->process_directives( $original );
+		$this->assertSame( array( 'parent' ), $this->get_after_texts( $new ), 'The markup after the rendered items should get the parent context.' );
+		$this->assertSame( 2, substr_count( $new, 'data-wp-each-child' ), 'The rendered items should not be rendered again.' );
 	}
 
 	/**
