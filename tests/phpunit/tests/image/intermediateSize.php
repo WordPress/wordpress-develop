@@ -204,6 +204,8 @@ class Tests_Image_Intermediate_Size extends WP_UnitTestCase {
 	/**
 	 * Tests that a numeric string '0' height is treated the same as an integer 0.
 	 *
+	 * @ticket 67199
+	 *
 	 * @covers ::image_get_intermediate_size
 	 * @requires function imagejpeg
 	 */
