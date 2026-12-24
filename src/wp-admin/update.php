@@ -32,7 +32,8 @@ if ( isset( $_GET['action'] ) ) {
 		check_admin_referer( 'bulk-update-plugins' );
 
 		if ( isset( $_GET['plugins'] ) ) {
-			$plugins = explode( ',', stripslashes( $_GET['plugins'] ) );
+			$plugins = wp_unslash( $_GET['plugins'] );
+			$plugins = is_array( $plugins ) ? $plugins : explode( ',', $plugins );
 		} elseif ( isset( $_POST['checked'] ) ) {
 			$plugins = (array) $_POST['checked'];
 		} else {
@@ -237,7 +238,8 @@ if ( isset( $_GET['action'] ) ) {
 		check_admin_referer( 'bulk-update-themes' );
 
 		if ( isset( $_GET['themes'] ) ) {
-			$themes = explode( ',', stripslashes( $_GET['themes'] ) );
+			$themes = wp_unslash( $_GET['themes'] );
+			$themes = is_array( $themes ) ? $themes : explode( ',', $themes );
 		} elseif ( isset( $_POST['checked'] ) ) {
 			$themes = (array) $_POST['checked'];
 		} else {

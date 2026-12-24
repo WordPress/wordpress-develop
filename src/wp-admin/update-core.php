@@ -1377,10 +1377,11 @@ if ( 'upgrade-core' === $action ) {
 		 * The filesystem credentials form posts back to the upgrader URL without the
 		 * fields of the Updates screen form, so the URL carries the selected updates.
 		 */
+		$translation_update_ids          = wp_unslash( $_GET['translations'] );
 		$translation_update_ids          = array_unique(
 			array_map(
 				'sanitize_text_field',
-				explode( ',', wp_unslash( $_GET['translations'] ) )
+				is_array( $translation_update_ids ) ? $translation_update_ids : explode( ',', $translation_update_ids )
 			)
 		);
 		$selected_translation_update_ids = $translation_update_ids;
