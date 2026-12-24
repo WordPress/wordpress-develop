@@ -293,6 +293,11 @@ abstract class WP_Image_Editor {
 			}
 		}
 
+		// Filters may return numeric strings, so normalize them to integers.
+		if ( is_numeric( $quality ) ) {
+			$quality = (int) $quality;
+		}
+
 		// Allow 0, but squash to 1 due to identical images in GD, and for backward compatibility.
 		if ( 0 === $quality ) {
 			$quality = 1;
