@@ -233,8 +233,9 @@ class Admin_Includes_Media_MediaSideloadImage_Test extends WP_UnitTestCase {
 			2
 		);
 
-		media_sideload_image( $url, self::factory()->post->create(), null, 'id' );
+		$attachment_id = media_sideload_image( $url, self::factory()->post->create(), null, 'id' );
 
+		$this->assertNotWPError( $attachment_id, 'The image should have been sideloaded.' );
 		$this->assertSame( array( $url ), $filtered, 'The URL should have been passed to the filter.' );
 	}
 
