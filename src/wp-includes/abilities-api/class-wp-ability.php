@@ -412,15 +412,20 @@ class WP_Ability {
 		$args['required_capabilities'] ??= array();
 
 		// Set defaults for optional meta.
+		/** @var array<string, mixed> $meta */
+		$meta = $args['meta'] ?? array();
+		/** @var array<string, mixed> $annotations */
+		$annotations = $meta['annotations'] ?? array();
+
 		$args['meta'] = wp_parse_args(
-			$args['meta'] ?? array(),
+			$meta,
 			array(
 				'annotations' => static::$default_annotations,
 			)
 		);
 
 		$args['meta']['annotations'] = wp_parse_args(
-			$args['meta']['annotations'],
+			$annotations,
 			static::$default_annotations
 		);
 
