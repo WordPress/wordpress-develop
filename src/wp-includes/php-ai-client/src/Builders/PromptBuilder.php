@@ -198,6 +198,24 @@ class PromptBuilder
         return $this;
     }
     /**
+     * Appends complete messages to the end of the conversation.
+     *
+     * Unlike {@see self::withHistory()}, the messages are added after all
+     * existing messages. This allows continuing a conversation, for example
+     * by sending a model response with function calls back together with
+     * the function responses.
+     *
+     * @since n.e.x.t
+     *
+     * @param Message ...$messages The messages to append.
+     * @return self
+     */
+    public function withMessages(Message ...$messages): self
+    {
+        $this->messages = array_merge($this->messages, $messages);
+        return $this;
+    }
+    /**
      * Sets the system instruction.
      *
      * System instructions are stored in the model configuration and guide

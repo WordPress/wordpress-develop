@@ -10,6 +10,7 @@
 use WordPress\AiClient\Messages\DTO\Message;
 use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Messages\DTO\UserMessage;
+use WordPress\AiClient\Tools\Contracts\FunctionCallResolverInterface;
 use WordPress\AiClient\Tools\DTO\FunctionCall;
 use WordPress\AiClient\Tools\DTO\FunctionResponse;
 
@@ -20,9 +21,13 @@ use WordPress\AiClient\Tools\DTO\FunctionResponse;
  * is allowed to execute, ensuring that only explicitly specified abilities can
  * be called. This prevents the model from executing arbitrary abilities.
  *
+ * It implements the function call resolver interface of the PHP AI Client, so
+ * it can answer the ability calls of a model turn with `FunctionCallRound`.
+ *
  * @since 7.0.0
+ * @since 7.3.0 Implements `FunctionCallResolverInterface`.
  */
-class WP_AI_Client_Ability_Function_Resolver {
+class WP_AI_Client_Ability_Function_Resolver implements FunctionCallResolverInterface {
 
 	/**
 	 * Prefix used to identify ability function calls.
@@ -75,7 +80,49 @@ class WP_AI_Client_Ability_Function_Resolver {
 			return false;
 		}
 
-		return str_starts_with( $name, self::ABILITY_PREFIX );
+		return self::is_ability_function_name( $name );
+	}
+
+	/**
+	 * Checks if a function name refers to an ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $function_name The function name to check.
+	 * @return bool True if the function name refers to an ability, false otherwise.
+	 */
+	public static function is_ability_function_name( string $function_name ): bool {
+		return str_starts_with( $function_name, self::ABILITY_PREFIX );
+	}
+
+	/**
+	 * Checks whether a function call can be resolved.
+	 *
+	 * Every ability call can be resolved. A call to an ability that is not in
+	 * the allowed list, or that does not exist, is answered with an error
+	 * response instead of running.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param FunctionCall $function_call The function call to check.
+	 * @return bool True if the function call is an ability call, false otherwise.
+	 */
+	public function canResolve( FunctionCall $function_call ): bool {
+		return $this->is_ability_call( $function_call );
+	}
+
+	/**
+	 * Resolves a function call by executing the ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_AI_Client_Ability_Function_Resolver::execute_ability()
+	 *
+	 * @param FunctionCall $function_call The function call to resolve.
+	 * @return FunctionResponse The response from executing the ability.
+	 */
+	public function resolve( FunctionCall $function_call ): FunctionResponse {
+		return $this->execute_ability( $function_call );
 	}
 
 	/**

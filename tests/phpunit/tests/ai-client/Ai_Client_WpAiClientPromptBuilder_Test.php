@@ -450,6 +450,28 @@ class Ai_Client_WpAiClientPromptBuilder_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that with_messages() appends messages to the end of the conversation.
+	 *
+	 * @ticket 64865
+	 */
+	public function test_with_messages_appends_messages() {
+		$prompt_builder = new WP_AI_Client_Prompt_Builder( AiClient::defaultRegistry(), 'Hello' );
+		$model_message  = new ModelMessage( array( new MessagePart( 'Hi there' ) ) );
+		$user_message   = new UserMessage( array( new MessagePart( 'How are you?' ) ) );
+
+		$result = $prompt_builder->with_messages( $model_message, $user_message );
+
+		$this->assertSame( $prompt_builder, $result, 'with_messages should return the decorator instance' );
+
+		/** @var list<Message> $actual_messages */
+		$actual_messages = $this->get_wrapped_prompt_builder_property_value( $prompt_builder, 'messages' );
+
+		$this->assertCount( 3, $actual_messages );
+		$this->assertSame( $model_message, $actual_messages[1] );
+		$this->assertSame( $user_message, $actual_messages[2] );
+	}
+
+	/**
 	 * Test method chaining with using_model_config.
 	 *
 	 * @ticket 64591
