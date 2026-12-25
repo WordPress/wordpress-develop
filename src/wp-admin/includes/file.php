@@ -987,6 +987,10 @@ function _wp_handle_upload( &$file, $overrides, $time, $action ) {
 
 	$filename = wp_unique_filename( $uploads['path'], $file['name'], $unique_filename_callback );
 
+	if ( strlen( $uploads['url'] . "/$filename" ) > 255 ) {
+		return call_user_func_array( $upload_error_handler, array( &$file, __( 'The file name is too long. Please rename the file and try again.' ) ) );
+	}
+
 	// Move the file to the uploads dir.
 	$new_file = $uploads['path'] . "/$filename";
 
