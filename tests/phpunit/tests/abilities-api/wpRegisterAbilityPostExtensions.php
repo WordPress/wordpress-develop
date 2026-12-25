@@ -75,9 +75,7 @@ class Tests_Abilities_API_WpRegisterAbilityPostExtensions extends WP_UnitTestCas
 
 		wp_set_current_user( self::$admin_id );
 
-		if ( wp_has_ability( 'core/content-query' ) ) {
-			wp_unregister_ability( 'core/content-query' );
-		}
+		$this->unregister_content_abilities();
 
 		if ( ! wp_has_ability_category( 'content' ) ) {
 			$this->in_action(
@@ -99,9 +97,7 @@ class Tests_Abilities_API_WpRegisterAbilityPostExtensions extends WP_UnitTestCas
 	 * Removes the ability, its category, and the registered extensions.
 	 */
 	public function tear_down(): void {
-		if ( wp_has_ability( 'core/content-query' ) ) {
-			wp_unregister_ability( 'core/content-query' );
-		}
+		$this->unregister_content_abilities();
 
 		if ( wp_has_ability_category( 'content' ) ) {
 			wp_unregister_ability_category( 'content' );
@@ -131,7 +127,18 @@ class Tests_Abilities_API_WpRegisterAbilityPostExtensions extends WP_UnitTestCas
 	}
 
 	/**
-	 * Registers the core/content-query ability.
+	 * Unregisters every content ability, since they are all registered together.
+	 */
+	private function unregister_content_abilities(): void {
+		foreach ( array( 'core/content-query', 'core/content-create', 'core/content-update', 'core/content-delete' ) as $ability_name ) {
+			if ( wp_has_ability( $ability_name ) ) {
+				wp_unregister_ability( $ability_name );
+			}
+		}
+	}
+
+	/**
+	 * Registers the content abilities.
 	 */
 	private function register_ability(): void {
 		$this->in_action(
