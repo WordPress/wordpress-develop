@@ -1,13 +1,14 @@
 @use "sass:color";
 
-$base-color: #333c42;
-$highlight-color: #cf4339;
+$base-color: #06080a;
+$highlight-color: #bf332b;
 $notification-color: #69a8bb;
 
 @use "../_admin.scss" with (
 	$scheme-name: "midnight",
 	$base-color: $base-color,
 	$highlight-color: $highlight-color,
+	$menu-submenu-background: #191d1f,
 	$notification-color: $notification-color,
 	$menu-highlight-text: #fff,
 	$menu-highlight-icon: #fff,

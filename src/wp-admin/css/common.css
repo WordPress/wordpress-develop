@@ -263,7 +263,7 @@ td {
 
 /* Any change to the default link style must be applied to button-link too. */
 a {
-	color: #2271b1;
+	color: #006daa;
 	transition-property: border, background, color;
 	transition-duration: 0.05s;
 	transition-timing-function: ease-in-out;
@@ -276,7 +276,7 @@ div {
 
 a:hover,
 a:active {
-	color: #135e96;
+	color: #005e9a;
 }
 
 a:focus,
@@ -660,14 +660,14 @@ code {
 	text-shadow: none;
 	top: -3px;
 	margin-left: 4px;
-	border: 1px solid #2271b1;
+	border: 1px solid #006daa;
 	border-radius: 2px;
 	background: transparent;
 	font-size: 13px;
 	font-weight: 500;
 	min-height: 32px;
 	line-height: 2.30769231; /* 30px for 32px height */
-	color: #2271b1; /* use the standard color used for buttons */
+	color: #006daa; /* use the standard color used for buttons */
 	padding: 0 12px;
 	-webkit-appearance: none;
 
@@ -679,13 +679,13 @@ code {
 
 .wrap .add-new-h2:hover, /* deprecated */
 .wrap .page-title-action:hover {
-	border-color: #0a4b78;
-	color: #0a4b78;
+	border-color: #004e89;
+	color: #004e89;
 }
 
 /* lower specificity: color needs to be overridden by :hover and :active */
 .page-title-action:focus {
-	color: #0a4b78;
+	color: #004e89;
 }
 
 /* Dashicon for language options on General Settings and Profile screens */
@@ -696,8 +696,8 @@ code {
 }
 
 .wrap .page-title-action:focus {
-	border-color: #3582c4;
-	box-shadow: 0 0 0 1px #3582c4;
+	border-color: #006daa;
+	box-shadow: 0 0 0 1px #006daa;
 	/* Only visible in Windows High Contrast mode */
 	outline: 2px solid transparent;
 }
@@ -748,20 +748,20 @@ ul.striped > :nth-child(odd),
 
 .wp-ui-primary {
 	color: #fff;
-	background-color: #2c3338;
+	background-color: #1a1e21;
 }
 
 .wp-ui-text-primary {
-	color: #2c3338;
+	color: #1a1e21;
 }
 
 .wp-ui-highlight {
 	color: #fff;
-	background-color: #2271b1;
+	background-color: #006daa;
 }
 
 .wp-ui-text-highlight {
-	color: #2271b1;
+	color: #006daa;
 }
 
 .wp-ui-notification {

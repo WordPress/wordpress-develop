@@ -4,8 +4,9 @@ $highlight-color: #3858e9;
 
 @use "../_admin.scss" with (
 	$scheme-name: "modern",
-	$base-color: #1e1e1e,
+	$base-color: #070a09,
 	$highlight-color: #3858e9,
+	$menu-submenu-background: #1a1d1c,
 	$menu-submenu-focus-text: #7b90ff,
 	$notification-color: $highlight-color,
 

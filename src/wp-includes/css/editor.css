@@ -592,7 +592,7 @@ div.mce-path {
 .mce-menu .mce-menu-item:focus,
 .mce-menu .mce-menu-item.mce-active.mce-menu-item-normal,
 .mce-menu .mce-menu-item.mce-active.mce-menu-item-preview {
-	background: #2271b1; /* See color scheme. */
+	background: #006daa; /* See color scheme. */
 	color: #fff;
 }
 
