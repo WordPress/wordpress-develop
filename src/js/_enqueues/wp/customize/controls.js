@@ -6088,7 +6088,7 @@
 			_.bindAll( control, 'updatePreviewLink' );
 
 			if ( ! control.setting ) {
-			    control.setting = new api.Value();
+				control.setting = new api.Value();
 			}
 
 			control.previewElements = {};
@@ -7674,9 +7674,9 @@
 					api.control.each( function( control ) {
 						if ( ! control.setting || ! control.setting.id && control.active.get() ) {
 							control.notifications.each( function( notification ) {
-							    if ( 'error' === notification.type ) {
-								    invalidSettingLessControls.push( [ control ] );
-							    }
+								if ( 'error' === notification.type ) {
+									invalidSettingLessControls.push( [ control ] );
+								}
 							} );
 						}
 					} );
