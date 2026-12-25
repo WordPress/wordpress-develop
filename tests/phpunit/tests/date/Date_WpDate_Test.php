@@ -202,4 +202,19 @@ class Date_WpDate_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 1, $ma->get_call_count() );
 	}
+
+	/**
+	 * Tests that `wp_date()` handles a trailing backslash in the format without reading out of bounds.
+	 *
+	 * @ticket 66739
+	 */
+	public function test_should_handle_trailing_backslash_in_format() {
+		$timestamp = strtotime( '2026-01-15 12:00:00 UTC' );
+		$timezone  = new DateTimeZone( 'UTC' );
+
+		$this->assertSame(
+			gmdate( 'Y\\', $timestamp ),
+			wp_date( 'Y\\', $timestamp, $timezone )
+		);
+	}
 }
