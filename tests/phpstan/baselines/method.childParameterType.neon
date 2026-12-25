@@ -29,31 +29,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/includes/class-walker-nav-menu-edit.php
 		-
-			message: '#^Parameter \#1 \$comment_status \(bool\) of method WP_Post_Comments_List_Table\:\:get_per_page\(\) should be compatible with parameter \$comment_status \(string\) of method WP_Comments_List_Table\:\:get_per_page\(\)$#'
-			identifier: method.childParameterType
-			count: 1
-			path: ../../../src/wp-admin/includes/class-wp-post-comments-list-table.php
-		-
-			message: '#^Parameter \#3 \$args \(stdClass\) of method Walker_Nav_Menu\:\:end_lvl\(\) should be compatible with parameter \$args \(array\) of method Walker\:\:end_lvl\(\)$#'
-			identifier: method.childParameterType
-			count: 1
-			path: ../../../src/wp-includes/class-walker-nav-menu.php
-		-
-			message: '#^Parameter \#3 \$args \(stdClass\) of method Walker_Nav_Menu\:\:start_lvl\(\) should be compatible with parameter \$args \(array\) of method Walker\:\:start_lvl\(\)$#'
-			identifier: method.childParameterType
-			count: 1
-			path: ../../../src/wp-includes/class-walker-nav-menu.php
-		-
-			message: '#^Parameter \#4 \$args \(stdClass\) of method Walker_Nav_Menu\:\:end_el\(\) should be compatible with parameter \$args \(array\) of method Walker\:\:end_el\(\)$#'
-			identifier: method.childParameterType
-			count: 1
-			path: ../../../src/wp-includes/class-walker-nav-menu.php
-		-
-			message: '#^Parameter \#4 \$args \(stdClass\) of method Walker_Nav_Menu\:\:start_el\(\) should be compatible with parameter \$args \(array\) of method Walker\:\:start_el\(\)$#'
-			identifier: method.childParameterType
-			count: 1
-			path: ../../../src/wp-includes/class-walker-nav-menu.php
-		-
 			message: '#^Parameter \#1 \$parent_template_id \(string\) of method WP_REST_Template_Revisions_Controller\:\:get_parent\(\) should be compatible with parameter \$parent_post_id \(int\) of method WP_REST_Revisions_Controller\:\:get_parent\(\)$#'
 			identifier: method.childParameterType
 			count: 1
