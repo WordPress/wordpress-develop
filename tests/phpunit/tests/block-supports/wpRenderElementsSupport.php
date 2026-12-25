@@ -220,7 +220,7 @@ class Tests_Block_Supports_WpRenderElementsSupport extends WP_UnitTestCase {
 			$elements_class_names[] = $elements_class_name;
 		}
 
-		$this->assertSame( $count, count( array_unique( $elements_class_names ) ), 'Expected each rendered block to have a unique wp-elements class name.' );
+		$this->assertCount( $count, array_unique( $elements_class_names ), 'Expected each rendered block to have a unique wp-elements class name.' );
 	}
 
 	/**

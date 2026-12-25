@@ -4188,7 +4188,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 
 		if ( $can_read ) {
 			$comments = $response->get_data();
-			$this->assertSame( self::$num_notes, count( $comments ) );
+			$this->assertCount( self::$num_notes, $comments );
 		} else {
 			$this->assertErrorResponse( 'rest_forbidden_context', $response, 403 );
 		}

@@ -513,7 +513,7 @@ class Admin_Includes_Theme_WpPrepareThemesForJs_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'theme1', $ids[0], 'The active theme should be first.' );
 		$this->assertContains( 'page-templates', $ids, 'The other installed themes should be listed.' );
-		$this->assertSame( count( $ids ), count( array_unique( $ids ) ), 'Each theme should be listed once.' );
+		$this->assertCount( count( $ids ), array_unique( $ids ), 'Each theme should be listed once.' );
 	}
 
 	/**

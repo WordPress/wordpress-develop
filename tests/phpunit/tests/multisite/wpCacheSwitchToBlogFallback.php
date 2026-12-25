@@ -172,7 +172,7 @@ class Tests_Multisite_WpCacheSwitchToBlogFallback extends WP_UnitTestCase {
 
 		// Verify global groups are restored (same number of groups).
 		$this->assertGreaterThan( 0, count( $wp_object_cache->global_groups ) );
-		$this->assertSame( $original_count, count( $wp_object_cache->global_groups ) );
+		$this->assertCount( $original_count, $wp_object_cache->global_groups );
 
 		// Verify key global groups are still present.
 		$this->assert_global_group_exists( 'users' );
@@ -752,7 +752,7 @@ class Tests_Multisite_WpCacheSwitchToBlogFallback extends WP_UnitTestCase {
 			$this->assert_global_group_exists( 'rapid_test' );
 
 			// The number of global groups should remain consistent.
-			$this->assertSame( $initial_group_count, count( $wp_object_cache->global_groups ) );
+			$this->assertCount( $initial_group_count, $wp_object_cache->global_groups );
 		}
 	}
 
