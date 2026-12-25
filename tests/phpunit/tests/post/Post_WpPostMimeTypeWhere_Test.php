@@ -50,6 +50,16 @@ class Post_WpPostMimeTypeWhere_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 67051
+	 */
+	public function test_removes_invalid_characters_from_type_without_subtype() {
+		$this->assertSame(
+			" AND (post_mime_type LIKE 'video/%') ",
+			wp_post_mime_type_where( "vid'eo" )
+		);
+	}
+
+	/**
 	 * @ticket 65819
 	 */
 	public function test_wildcard_cancels_preceding_restrictions() {

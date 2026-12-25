@@ -8,6 +8,13 @@
 class Tests_Admin_WpUpgrader extends WP_UnitTestCase {
 
 	/**
+	 * Temporary files created by the test.
+	 *
+	 * @var string[]
+	 */
+	private $temp_files = array();
+
+	/**
 	 * An instance of the WP_Upgrader class being tested.
 	 *
 	 * @var WP_Upgrader
@@ -66,6 +73,13 @@ class Tests_Admin_WpUpgrader extends WP_UnitTestCase {
 	 * Cleans up after each test.
 	 */
 	public function tear_down() {
+		foreach ( array_reverse( $this->temp_files ) as $temp_file ) {
+			// Cleanup is best effort and must not mask test failures.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@unlink( $temp_file );
+		}
+		$this->temp_files = array();
+
 		if ( null !== self::$wp_filesystem_backup ) {
 			$GLOBALS['wp_filesystem'] = self::$wp_filesystem_backup;
 		} else {
@@ -1724,6 +1738,9 @@ class Tests_Admin_WpUpgrader extends WP_UnitTestCase {
 		);
 
 		$result = self::$instance->download_package( 'wordpress-seo' );
+		if ( is_string( $result ) ) {
+			$this->temp_files[] = $result;
+		}
 
 		$this->assertStringContainsString( '/wordpress-seo-', $result );
 	}

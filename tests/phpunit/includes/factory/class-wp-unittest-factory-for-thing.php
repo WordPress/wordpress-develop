@@ -154,7 +154,7 @@ abstract class WP_UnitTest_Factory_For_Thing {
 	 * @param array<string, mixed>      $args                   Optional. The arguments for the object to create. Default empty array.
 	 * @param array<string, mixed>|null $generation_definitions Optional. The default values for the object. Default null.
 	 *
-	 * @return positive-int[] An array of object IDs.
+	 * @return ( $count is int<1, max> ? non-empty-list<positive-int> : list<positive-int> ) An array of object IDs.
 	 * @throws WP_UnitTest_Factory_Exception When one of the objects could not be created.
 	 */
 	public function create_many( $count, $args = array(), $generation_definitions = null ) {

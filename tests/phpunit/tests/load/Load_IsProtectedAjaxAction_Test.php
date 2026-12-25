@@ -77,7 +77,9 @@ class Load_IsProtectedAjaxAction_Test extends WP_UnitTestCase {
 			'search-plugins',
 			'search-install-plugins',
 			'update-plugin',
+			'update-plugins',
 			'update-theme',
+			'update-themes',
 			'activate-plugin',
 		);
 
