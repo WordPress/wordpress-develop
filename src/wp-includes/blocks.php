@@ -516,6 +516,9 @@ function wp_register_block_metadata_collection( $path, $manifest ) {
  *                               of `WP_Block_Type`. See WP_Block_Type::__construct() for information
  *                               on accepted arguments. Default empty array.
  * @return WP_Block_Type|false The registered block type on success, or false on failure.
+ *
+ * @phpstan-import-type Registration_Args from WP_Block_Type as Block_Type_Registration_Args
+ * @phpstan-param Block_Type_Registration_Args $args
  */
 function register_block_type_from_metadata( $file_or_folder, $args = array() ) {
 	/*
@@ -809,6 +812,8 @@ function register_block_type_from_metadata( $file_or_folder, $args = array() ) {
 	 *
 	 * @param array $settings Array of determined settings for registering a block type.
 	 * @param array $metadata Metadata provided for registering a block type.
+	 *
+	 * @phpstan-param Block_Type_Registration_Args $settings
 	 */
 	$settings = apply_filters( 'block_type_metadata_settings', $settings, $metadata );
 
@@ -837,6 +842,9 @@ function register_block_type_from_metadata( $file_or_folder, $args = array() ) {
  *                                         on accepted arguments. Default empty array.
  *
  * @return WP_Block_Type|false The registered block type on success, or false on failure.
+ *
+ * @phpstan-import-type Registration_Args from WP_Block_Type as Block_Type_Registration_Args
+ * @phpstan-param Block_Type_Registration_Args $args
  */
 function register_block_type( $block_type, $args = array() ) {
 	if ( is_string( $block_type ) && file_exists( $block_type ) ) {
@@ -979,12 +987,6 @@ function get_hooked_blocks() {
 			continue;
 		}
 		foreach ( $block_type->block_hooks as $anchor_block_type => $relative_position ) {
-			if ( ! isset( $hooked_blocks[ $anchor_block_type ] ) ) {
-				$hooked_blocks[ $anchor_block_type ] = array();
-			}
-			if ( ! isset( $hooked_blocks[ $anchor_block_type ][ $relative_position ] ) ) {
-				$hooked_blocks[ $anchor_block_type ][ $relative_position ] = array();
-			}
 			$hooked_blocks[ $anchor_block_type ][ $relative_position ][] = $block_type->name;
 		}
 	}
@@ -1490,9 +1492,6 @@ function update_ignored_hooked_blocks_postmeta( $post ) {
 			$ignored_hooked_blocks          = array_unique( array_merge( $ignored_hooked_blocks, $existing_ignored_hooked_blocks ) );
 		}
 
-		if ( ! isset( $post->meta_input ) ) {
-			$post->meta_input = array();
-		}
 		$post->meta_input['_wp_ignored_hooked_blocks'] = json_encode( $ignored_hooked_blocks );
 	}
 
@@ -1791,6 +1790,9 @@ function get_comment_delimited_block_content( $block_name, $block_attributes, $b
  *                                     inner blocks were found.
  * }
  * @return string String of rendered HTML.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param Parsed_Block $block
  */
 function serialize_block( $block ) {
 	$block_content = '';
@@ -1833,6 +1835,9 @@ function serialize_block( $block ) {
  *     }
  * }
  * @return string String of rendered HTML.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param array<Parsed_Block> $blocks
  */
 function serialize_blocks( $blocks ) {
 	return implode( '', array_map( 'serialize_block', $blocks ) );
@@ -1871,6 +1876,9 @@ function serialize_blocks( $blocks ) {
  *                                It is called with the following arguments: &$block, $parent_block, $next_block.
  *                                Its string return value will be appended to the serialized block markup.
  * @return string Serialized block markup.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param Parsed_Block $block
  */
 function traverse_and_serialize_block( $block, $pre_callback = null, $post_callback = null ) {
 	$block_content = '';
@@ -1928,8 +1936,44 @@ function traverse_and_serialize_block( $block, $pre_callback = null, $post_callb
  * @since 6.6.0
  * @since 7.0.0 Adds metadata to attributes of single-pattern container blocks.
  *
- * @param array $blocks An array blocks.
- * @return array An array of blocks with patterns replaced by their content.
+ * @param array[] $blocks {
+ *     An array of blocks.
+ *
+ *     @type array ...$0 {
+ *         An associative array of a single parsed block object. See {@see WP_Block_Parser_Block}.
+ *
+ *         @type string|null $blockName    Required. Name of block.
+ *         @type array       $attrs        Required. Attributes from block comment delimiters.
+ *         @type array[]     $innerBlocks  Required. List of inner blocks. An array of arrays that
+ *                                         have the same structure as this one.
+ *         @type string      $innerHTML    Required. HTML from inside block comment delimiters.
+ *         @type array       $innerContent Required. List of string fragments and null markers where
+ *                                         inner blocks were found.
+ *     }
+ * }
+ * @return array[] {
+ *     An array of blocks with patterns replaced by their content.
+ *
+ *     @type array ...$0 {
+ *         An associative array of a single parsed block object. See {@see WP_Block_Parser_Block}.
+ *
+ *         @type string|null $blockName    Name of block.
+ *         @type array       $attrs        Attributes from block comment delimiters.
+ *         @type array[]     $innerBlocks  List of inner blocks. An array of arrays that
+ *                                         have the same structure as this one.
+ *         @type string      $innerHTML    HTML from inside block comment delimiters.
+ *         @type array       $innerContent List of string fragments and null markers where
+ *                                         inner blocks were found.
+ *         @type mixed       ...$key       Any other keys a block passed in carries, which
+ *                                         are kept, except where a `core/pattern` block is
+ *                                         replaced by its pattern's blocks, or removed as
+ *                                         recursive.
+ *     }
+ * }
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param list<Parsed_Block> $blocks
+ * @phpstan-return list<Parsed_Block>
  */
 function resolve_pattern_blocks( $blocks ) {
 	static $inner_content;
@@ -2065,6 +2109,9 @@ function resolve_pattern_blocks( $blocks ) {
  *                                It is called with the following arguments: &$block, $parent_block, $next_block.
  *                                Its string return value will be appended to the serialized block markup.
  * @return string Serialized block markup.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param list<Parsed_Block> $blocks
  */
 function traverse_and_serialize_blocks( $blocks, $pre_callback = null, $post_callback = null ) {
 	$result       = '';
@@ -2152,13 +2199,18 @@ function _filter_block_content_callback( $matches ) {
  *
  * @since 5.3.1
  *
- * @param WP_Block_Parser_Block $block             The parsed block object.
- * @param array[]|string        $allowed_html      An array of allowed HTML elements and attributes,
- *                                                 or a context name such as 'post'. See wp_kses_allowed_html()
- *                                                 for the list of accepted context names.
- * @param string[]              $allowed_protocols Optional. Array of allowed URL protocols.
- *                                                 Defaults to the result of wp_allowed_protocols().
+ * @param array          $block             An associative array of a single parsed block object.
+ *                                          See WP_Block_Parser_Block.
+ * @param array[]|string $allowed_html      An array of allowed HTML elements and attributes,
+ *                                          or a context name such as 'post'. See wp_kses_allowed_html()
+ *                                          for the list of accepted context names.
+ * @param string[]       $allowed_protocols Optional. Array of allowed URL protocols.
+ *                                          Defaults to the result of wp_allowed_protocols().
  * @return array The filtered and sanitized block object result.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param Parsed_Block $block
+ * @phpstan-return Parsed_Block
  */
 function filter_block_kses( $block, $allowed_html, $allowed_protocols = array() ) {
 	$block['attrs'] = filter_block_kses_value( $block['attrs'], $allowed_html, $allowed_protocols, $block );
@@ -2179,14 +2231,22 @@ function filter_block_kses( $block, $allowed_html, $allowed_protocols = array() 
  * @since 5.3.1
  * @since 6.5.5 Added the `$block_context` parameter.
  *
- * @param string[]|string $value             The attribute value to filter.
- * @param array[]|string  $allowed_html      An array of allowed HTML elements and attributes,
- *                                           or a context name such as 'post'. See wp_kses_allowed_html()
- *                                           for the list of accepted context names.
- * @param string[]        $allowed_protocols Optional. Array of allowed URL protocols.
- *                                           Defaults to the result of wp_allowed_protocols().
- * @param array           $block_context     Optional. The block the attribute belongs to, in parsed block array format.
- * @return string[]|string The filtered and sanitized result.
+ * @param string|int|float|bool|array|null $value             The attribute value to filter: a scalar, null,
+ *                                                            or an array of such values, nested to any depth.
+ *                                                            Only strings are sanitized; other scalars and null
+ *                                                            are returned unchanged.
+ * @param array[]|string                   $allowed_html      An array of allowed HTML elements and attributes,
+ *                                                            or a context name such as 'post'. See wp_kses_allowed_html()
+ *                                                            for the list of accepted context names.
+ * @param string[]                         $allowed_protocols Optional. Array of allowed URL protocols.
+ *                                                            Defaults to the result of wp_allowed_protocols().
+ * @param array|null                       $block_context     Optional. The block the attribute belongs to, in parsed block
+ *                                                            array format. Default null.
+ * @return string|int|float|bool|array|null The filtered and sanitized value, of the same type as `$value`.
+ *
+ * @phpstan-import-type Block_Attribute_Value from WP_Block_Parser_Block
+ * @phpstan-param Block_Attribute_Value $value
+ * @phpstan-return Block_Attribute_Value
  */
 function filter_block_kses_value( $value, $allowed_html, $allowed_protocols = array(), $block_context = null ) {
 	if ( is_array( $value ) ) {
@@ -2333,24 +2393,147 @@ function excerpt_remove_blocks( $content ) {
 }
 
 /**
- * Parses footnotes markup out of a content string,
- * and renders those appropriate for the excerpt.
+ * Removes recognized footnote reference markup from a given string.
+ *
+ * Example:
+ *
+ *    $content = 'Never<sup data-fn="abc-123" class="fn"><a href="#abc-123" id="abc-123">1</a></sup> say never.';
+ *    'Never say never' === excerpt_remove_footnotes( $content );
  *
  * @since 6.3.0
  *
- * @param string $content The content to parse.
- * @return string The parsed and filtered content.
+ * @param string $content HTML which might contain footnote references from the block editor.
+ * @return string Given input HTML without the footnote references.
  */
 function excerpt_remove_footnotes( $content ) {
-	if ( ! str_contains( $content, 'data-fn=' ) ) {
+	if ( false === stripos( $content, 'data-fn' ) ) {
 		return $content;
 	}
 
-	return preg_replace(
-		'_<sup data-fn="[^"]+" class="[^"]+">\s*<a href="[^"]+" id="[^"]+">\d+</a>\s*</sup>_',
-		'',
-		$content
-	);
+	$processor = new class( $content ) extends WP_HTML_Tag_Processor {
+		public function is_whitespace_text_node(): bool {
+			if ( self::STATE_TEXT_NODE !== $this->parser_state ) {
+				return false;
+			}
+
+			$this->subdivide_text_appropriately();
+			return self::TEXT_IS_WHITESPACE === $this->text_node_classification;
+		}
+
+		public function get_span(): WP_HTML_Span {
+			$this->set_bookmark( 'here' );
+
+			return $this->bookmarks['here'];
+		}
+	};
+
+	$output          = '';
+	$at              = 0;
+	$reprocess_token = false;
+
+	while ( $reprocess_token || $processor->next_token() ) {
+		$reprocess_token = false;
+
+		// Match the <sup data-fn="..." class="..."> opening tag.
+		if (
+			$processor->is_tag_closer() ||
+			'SUP' !== $processor->get_tag() ||
+			null === $processor->get_attribute( 'data-fn' ) ||
+			null === $processor->get_attribute( 'class' )
+		) {
+			continue;
+		}
+
+		$footnote_opening = $processor->get_span();
+
+		if ( ! $processor->next_token() ) {
+			break;
+		}
+
+		// Skip any whitespace-only text between the tags.
+		if ( '#text' === $processor->get_token_name() ) {
+			if ( ! $processor->is_whitespace_text_node() ) {
+				$reprocess_token = true;
+				continue;
+			}
+
+			$processor->next_token();
+		}
+
+		// Match the <a href="..." id="..."> opening tag.
+		if (
+			$processor->is_tag_closer() ||
+			'A' !== $processor->get_token_name() ||
+			null === $processor->get_attribute( 'href' ) ||
+			null === $processor->get_attribute( 'id' )
+		) {
+			$reprocess_token = true;
+			continue;
+		}
+
+		// Match an all-digit text node.
+		if ( ! $processor->next_token() || '#text' !== $processor->get_token_name() ) {
+			$reprocess_token = true;
+			continue;
+		}
+
+		$footnote_number = $processor->get_modifiable_text();
+		$digit_count     = strspn( $footnote_number, '0123456789' );
+		if ( 0 === $digit_count || strlen( $footnote_number ) !== $digit_count ) {
+			$reprocess_token = true;
+			continue;
+		}
+
+		// Match the closing </a> tag.
+		if (
+			! $processor->next_token() ||
+			'A' !== $processor->get_token_name() ||
+			! $processor->is_tag_closer()
+		) {
+			$reprocess_token = true;
+			continue;
+		}
+
+		if ( ! $processor->next_token() ) {
+			break;
+		}
+
+		// Skip any whitespace-only text between the tags.
+		if ( '#text' === $processor->get_token_name() ) {
+			if ( ! $processor->is_whitespace_text_node() ) {
+				$reprocess_token = true;
+				continue;
+			}
+
+			$processor->next_token();
+		}
+
+		// Match the closing </sup> tag.
+		if (
+			'SUP' !== $processor->get_token_name() ||
+			! $processor->is_tag_closer()
+		) {
+			$reprocess_token = true;
+			continue;
+		}
+
+		$footnote_closing = $processor->get_span();
+
+		// Remove the section and continue.
+		$output .= substr( $content, $at, $footnote_opening->start - $at );
+		$at      = $footnote_closing->start + $footnote_closing->length;
+	}
+
+	// No footnotes were found and removed: return the original input.
+	if ( 0 === $at ) {
+		return $content;
+	}
+
+	if ( $at < strlen( $content ) ) {
+		$output .= substr( $content, $at );
+	}
+
+	return $output;
 }
 
 /**
@@ -2409,6 +2592,9 @@ function _excerpt_render_inner_blocks( $parsed_block, $allowed_blocks ) {
  *                                     inner blocks were found.
  * }
  * @return string String of rendered HTML.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param Parsed_Block $parsed_block
  */
 function render_block( $parsed_block ) {
 	global $post;
@@ -2433,6 +2619,8 @@ function render_block( $parsed_block ) {
 	 *                                     inner blocks were found.
 	 * }
 	 * @param WP_Block|null $parent_block If this is a nested block, a reference to the parent block.
+	 *
+	 * @phpstan-param Parsed_Block $parsed_block
 	 */
 	$pre_render = apply_filters( 'pre_render_block', null, $parsed_block, $parent_block );
 	if ( ! is_null( $pre_render ) ) {
@@ -2471,6 +2659,9 @@ function render_block( $parsed_block ) {
 	 *                                     inner blocks were found.
 	 * }
 	 * @param WP_Block|null $parent_block If this is a nested block, a reference to the parent block.
+	 *
+	 * @phpstan-param Parsed_Block $parsed_block
+	 * @phpstan-param Parsed_Block $source_block
 	 */
 	$parsed_block = apply_filters( 'render_block_data', $parsed_block, $source_block, $parent_block );
 
@@ -2507,6 +2698,8 @@ function render_block( $parsed_block ) {
 	 *                                     inner blocks were found.
 	 * }
 	 * @param WP_Block|null $parent_block If this is a nested block, a reference to the parent block.
+	 *
+	 * @phpstan-param Parsed_Block $parsed_block
 	 */
 	$context = apply_filters( 'render_block_context', $context, $parsed_block, $parent_block );
 
@@ -2539,7 +2732,8 @@ function render_block( $parsed_block ) {
  *         An associative array of a single parsed block object. See WP_Block_Parser_Block.
  *
  *         @type string|null $blockName    Name of block.
- *         @type array       $attrs        Attributes from block comment delimiters.
+ *         @type array|null  $attrs        Attributes from block comment delimiters, or `null`
+ *                                         when they are not valid JSON.
  *         @type array[]     $innerBlocks  List of inner blocks. An array of arrays that
  *                                         have the same structure as this one.
  *         @type string      $innerHTML    HTML from inside block comment delimiters.
@@ -2547,6 +2741,9 @@ function render_block( $parsed_block ) {
  *                                         inner blocks were found.
  *     }
  * }
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-return list<Parsed_Block>
  */
 function parse_blocks( $content ) {
 	/**

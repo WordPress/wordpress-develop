@@ -349,6 +349,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	 *
 	 * @since 4.7.0
 	 * @since 6.9.0 Extends the `media_type` and `mime_type` request arguments to support array values.
+	 * @since 7.3.0 Matches the `media_type` and `mime_type` request arguments against the stored type.
 	 *
 	 * @param array           $prepared_args Optional. Array of prepared arguments. Default empty array.
 	 * @param WP_REST_Request $request       Optional. Request to prepare items for.
@@ -362,22 +363,23 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		}
 
 		$all_mime_types = array();
-		$media_types    = $this->get_media_types();
 
 		if ( ! empty( $request['media_type'] ) && is_array( $request['media_type'] ) ) {
-			foreach ( $request['media_type'] as $type ) {
-				if ( isset( $media_types[ $type ] ) ) {
-					$all_mime_types = array_merge( $all_mime_types, $media_types[ $type ] );
-				}
-			}
+			// WP_Query matches a media type, such as "image", against every stored "image/*" type.
+			$all_mime_types = $request['media_type'];
 		}
 
 		if ( ! empty( $request['mime_type'] ) && is_array( $request['mime_type'] ) ) {
 			foreach ( $request['mime_type'] as $mime_type ) {
-				$parts = explode( '/', $mime_type );
-				if ( isset( $media_types[ $parts[0] ] ) && in_array( $mime_type, $media_types[ $parts[0] ], true ) ) {
+				// Only exact types are matched; a value without a subtype or with wildcards matches nothing.
+				if ( is_string( $mime_type ) && preg_match( '#^[-.a-zA-Z0-9]+/[-+.a-zA-Z0-9]+$#', $mime_type ) ) {
 					$all_mime_types[] = $mime_type;
 				}
+			}
+
+			// A MIME type filter without matching values returns no attachments.
+			if ( empty( $all_mime_types ) ) {
+				$query_args['post__in'] = array( 0 );
 			}
 		}
 
@@ -1006,14 +1008,6 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 
 		$attachment = get_post( $request['id'] );
 
-		if ( ! empty( $schema['properties']['featured_media'] ) && isset( $request['featured_media'] ) ) {
-			$thumbnail_update = $this->handle_featured_media( $request['featured_media'], $attachment->ID );
-
-			if ( is_wp_error( $thumbnail_update ) ) {
-				return $thumbnail_update;
-			}
-		}
-
 		$fields_update = $this->update_additional_fields_for_object( $attachment, $request );
 
 		if ( is_wp_error( $fields_update ) ) {
@@ -1519,11 +1513,18 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 				$full_src = wp_get_attachment_image_src( $post->ID, 'full' );
 
 				if ( ! empty( $full_src ) ) {
+					$full_mime_type = $post->post_mime_type;
+
+					// A file that is not an image, such as a PDF, uses its generated preview image as the full size.
+					if ( ! wp_attachment_is_image( $post->ID ) && isset( $data['media_details']['sizes']['full']['mime_type'] ) ) {
+						$full_mime_type = $data['media_details']['sizes']['full']['mime_type'];
+					}
+
 					$data['media_details']['sizes']['full'] = array(
 						'file'       => wp_basename( $full_src[0] ),
 						'width'      => $full_src[1],
 						'height'     => $full_src[2],
-						'mime_type'  => $post->post_mime_type,
+						'mime_type'  => $full_mime_type,
 						'source_url' => $full_src[0],
 					);
 				}
@@ -1611,24 +1612,12 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			$mime_type = (string) get_post_mime_type( $post );
 
 			/*
-			 * Per-file output format for images, evaluated with the real filename
-			 * and MIME type so plugins filtering image_editor_output_format can
-			 * make per-attachment decisions (e.g. JPEG -> WebP). Resolved the same
-			 * way WP_Image_Editor::set_quality() resolves the output format.
+			 * Per-file output format for images, so plugins filtering
+			 * image_editor_output_format can make per-attachment decisions
+			 * (e.g. JPEG -> WebP).
 			 */
 			if ( in_array( 'image_output_format', $fields, true ) ) {
-				$filename = get_attached_file( $post->ID );
-
-				/** This filter is documented in wp-includes/media.php */
-				$output_formats = apply_filters(
-					'image_editor_output_format',
-					array( $mime_type => $mime_type ),
-					$filename ? $filename : '',
-					$mime_type
-				);
-
-				$output_mime                 = $output_formats[ $mime_type ] ?? $mime_type;
-				$data['image_output_format'] = ( $output_mime !== $mime_type ) ? $output_mime : null;
+				$data['image_output_format'] = $this->get_image_output_format( $post );
 			}
 
 			/*
@@ -2261,9 +2250,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		foreach ( get_allowed_mime_types() as $mime_type ) {
 			$parts = explode( '/', $mime_type );
 
-			if ( ! isset( $media_types[ $parts[0] ] ) ) {
-				$media_types[ $parts[0] ] = array();
-			}
+			$media_types[ $parts[0] ] ??= array();
 
 			$media_types[ $parts[0] ][] = $mime_type;
 		}
@@ -2794,6 +2781,34 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	}
 
 	/**
+	 * Gets the MIME type an image attachment's sub-sizes are generated in.
+	 *
+	 * Resolved the same way WP_Image_Editor::set_quality() resolves the output
+	 * format, with the attachment's real file name and MIME type.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param WP_Post $post Image attachment post object.
+	 * @return string|null The output MIME type, or null if it matches the attachment's own.
+	 */
+	private function get_image_output_format( WP_Post $post ): ?string {
+		$mime_type = (string) get_post_mime_type( $post );
+		$filename  = get_attached_file( $post->ID );
+
+		/** This filter is documented in wp-includes/media.php */
+		$output_formats = apply_filters(
+			'image_editor_output_format',
+			array( $mime_type => $mime_type ),
+			$filename ? $filename : '',
+			$mime_type
+		);
+
+		$output_mime = is_array( $output_formats ) ? ( $output_formats[ $mime_type ] ?? $mime_type ) : $mime_type;
+
+		return ( is_string( $output_mime ) && $output_mime !== $mime_type ) ? $output_mime : null;
+	}
+
+	/**
 	 * Checks whether a dimension exceeds the maximum allowed value.
 	 *
 	 * A maximum of zero means the dimension is unconstrained.
@@ -2857,6 +2872,25 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			);
 		}
 
+		/*
+		 * The server writes sub-sizes in the attachment's output format without
+		 * checking it against the network's allowed upload file types, so a
+		 * sideload in that format is exempt from them too. Resolved before the
+		 * output format filter below is added.
+		 */
+		$output_format     = wp_attachment_is_image( $post ) ? $this->get_image_output_format( $post ) : null;
+		$output_extensions = null !== $output_format ? array_search( $output_format, wp_get_mime_types(), true ) : false;
+		$filter_filetypes  = null;
+
+		if ( is_string( $output_extensions ) ) {
+			$filter_filetypes = static function ( $filetypes ) use ( $output_extensions ) {
+				return is_string( $filetypes ) ? $filetypes . ' ' . str_replace( '|', ' ', $output_extensions ) : $filetypes;
+			};
+
+			add_filter( 'site_option_upload_filetypes', $filter_filetypes );
+			add_filter( 'default_site_option_upload_filetypes', $filter_filetypes );
+		}
+
 		if ( false === $request['convert_format'] ) {
 			// Prevent image conversion as that is done client-side.
 			add_filter( 'image_editor_output_format', '__return_empty_array', 100 );
@@ -2907,6 +2941,11 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		remove_filter( 'wp_unique_filename', $filter_filename );
 		remove_filter( 'image_editor_output_format', '__return_empty_array', 100 );
 		remove_filter( 'upload_dir', $filter_upload_dir, 100 );
+
+		if ( null !== $filter_filetypes ) {
+			remove_filter( 'site_option_upload_filetypes', $filter_filetypes );
+			remove_filter( 'default_site_option_upload_filetypes', $filter_filetypes );
+		}
 
 		if ( is_wp_error( $file ) ) {
 			return $file;

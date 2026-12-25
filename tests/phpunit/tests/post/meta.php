@@ -134,6 +134,22 @@ class Tests_Post_Meta extends WP_UnitTestCase {
 		$this->assertSame( array( 'new' ), get_post_meta( self::$post_id, 'unique_update', false ) );
 		$this->assertSame( 'new', get_post_meta( self::$post_id, 'nonunique_update', true ) );
 		$this->assertSame( array( 'new', 'another new' ), get_post_meta( self::$post_id, 'nonunique_update', false ) );
+
+		// Checks "1" == 1 == true
+		$this->assertIsInt( add_post_meta( self::$post_id, 'unique_type_true', '1' ) );
+		// Checking asserting false to confirm that the post meta is not updating unnecessary as "1" and 1 is same in meta_value.
+		$this->assertFalse( update_post_meta( self::$post_id, 'unique_type_true', 1 ) );
+		$this->assertFalse( update_post_meta( self::$post_id, 'unique_type_true', true ) );
+
+		// Check "21" == 21
+		$this->assertIsInt( add_post_meta( self::$post_id, 'unique_type_integer', '21' ) );
+		// Checking asserting false to confirm that the post meta is not updating unnecessary as "21" and 21 is same in meta_value.
+		$this->assertFalse( update_post_meta( self::$post_id, 'unique_type_integer', 21 ) );
+
+		// Check "0" == 0
+		$this->assertIsInt( add_post_meta( self::$post_id, 'unique_type_false', '0' ) );
+		// Checking asserting false to confirm that the post meta is not updating unnecessary as "0" and 0 is same in meta_value.
+		$this->assertFalse( update_post_meta( self::$post_id, 'unique_type_false', 0 ) );
 	}
 
 	public function test_delete_post_meta() {
@@ -327,7 +343,7 @@ class Tests_Post_Meta extends WP_UnitTestCase {
 		wp_cache_delete( 'last_changed', 'posts' );
 
 		$this->assertIsInt( add_metadata( 'post', $post_id, 'foo', 'bar' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'posts' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'posts' ) );
 	}
 
 	/**
@@ -336,10 +352,11 @@ class Tests_Post_Meta extends WP_UnitTestCase {
 	public function test_update_metadata_sets_posts_last_changed() {
 		$post_id = self::factory()->post->create();
 
+		update_metadata( 'post', $post_id, 'foo', 'bar' );
 		wp_cache_delete( 'last_changed', 'posts' );
 
-		$this->assertIsInt( update_metadata( 'post', $post_id, 'foo', 'bar' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'posts' ) );
+		$this->assertTrue( update_metadata( 'post', $post_id, 'foo', 'baz' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'posts' ) );
 	}
 
 	/**
@@ -352,6 +369,6 @@ class Tests_Post_Meta extends WP_UnitTestCase {
 		wp_cache_delete( 'last_changed', 'posts' );
 
 		$this->assertTrue( delete_metadata( 'post', $post_id, 'foo' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'posts' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'posts' ) );
 	}
 }

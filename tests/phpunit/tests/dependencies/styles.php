@@ -490,7 +490,9 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 	 * @covers ::wp_enqueue_style
 	 */
 	public function test_block_styles_for_editing_without_theme_support() {
-		// Confirm we are without theme support by default.
+		remove_theme_support( 'wp-block-styles' );
+
+		// Confirm we are without theme support.
 		$this->assertFalse( current_theme_supports( 'wp-block-styles' ) );
 
 		wp_default_styles( $GLOBALS['wp_styles'] );
@@ -529,7 +531,9 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 	 * @covers ::wp_enqueue_style
 	 */
 	public function test_no_block_styles_for_viewing_without_theme_support() {
-		// Confirm we are without theme support by default.
+		remove_theme_support( 'wp-block-styles' );
+
+		// Confirm we are without theme support.
 		$this->assertFalse( current_theme_supports( 'wp-block-styles' ) );
 
 		wp_default_styles( $GLOBALS['wp_styles'] );
@@ -640,6 +644,23 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 
 		$this->assertContains( 'wp-theme', $deps );
 		$this->assertSame( 0, array_search( 'wp-theme', $deps, true ) );
+	}
+
+	/**
+	 * Tests that wp-edit-post does not load the content styles outside the editor canvas.
+	 *
+	 * @ticket 66420
+	 *
+	 * @covers ::wp_default_styles
+	 */
+	public function test_wp_edit_post_does_not_depend_on_content_styles() {
+		wp_default_styles( $GLOBALS['wp_styles'] );
+
+		$deps = $GLOBALS['wp_styles']->registered['wp-edit-post']->deps;
+
+		$this->assertContains( 'wp-block-library-editor', $deps );
+		$this->assertNotContains( 'wp-edit-blocks', $deps );
+		$this->assertSame( array(), $GLOBALS['wp_styles']->registered['wp-block-library-editor']->deps );
 	}
 
 	/**

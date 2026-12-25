@@ -24,6 +24,13 @@ class Tests_REST_WpRestFontFacesController extends WP_Test_REST_Controller_Testc
 
 	private static $post_ids_for_cleanup = array();
 
+	/**
+	 * Temporary files created by a test, deleted after it.
+	 *
+	 * @var string[]
+	 */
+	private $temp_files = array();
+
 	protected static $default_settings = array(
 		'fontFamily' => '"Open Sans"',
 		'fontWeight' => '400',
@@ -83,6 +90,13 @@ class Tests_REST_WpRestFontFacesController extends WP_Test_REST_Controller_Testc
 			wp_delete_post( $post_id, true );
 		}
 		self::$post_ids_for_cleanup = array();
+
+		foreach ( $this->temp_files as $temp_file ) {
+			if ( file_exists( $temp_file ) ) {
+				unlink( $temp_file );
+			}
+		}
+
 		parent::tear_down();
 	}
 
@@ -447,7 +461,7 @@ class Tests_REST_WpRestFontFacesController extends WP_Test_REST_Controller_Testc
 			'The font_face_settings data should match the expected data.'
 		);
 
-		$expected_file_path = WP_CONTENT_DIR . '/uploads/fonts/subdir/' . reset( $files )['name'];
+		$expected_file_path = ABSPATH . '/' . UPLOADS . '/fonts/subdir/' . reset( $files )['name'];
 		$expected_post_meta = 'subdir/' . reset( $files )['name'];
 		$this->assertFileExists( $expected_file_path, 'The font file should exist in the expected subdirectory.' );
 		$this->assertSame( $expected_post_meta, get_post_meta( $data['id'], '_wp_font_face_file', true ), 'The post meta should match the expected subdirectory.' );
@@ -498,6 +512,8 @@ class Tests_REST_WpRestFontFacesController extends WP_Test_REST_Controller_Testc
 		$image_file = DIR_TESTDATA . '/images/canola.jpg';
 		$image_path = wp_tempnam( 'canola.jpg' );
 		copy( $image_file, $image_path );
+
+		$this->temp_files[] = $image_path;
 
 		$files = array(
 			'file-0' => array(
@@ -1139,6 +1155,8 @@ class Tests_REST_WpRestFontFacesController extends WP_Test_REST_Controller_Testc
 			$font_file = DIR_TESTDATA . '/fonts/OpenSans-Regular.' . $format;
 			$font_path = wp_tempnam( 'OpenSans-Regular.' . $format );
 			copy( $font_file, $font_path );
+
+			$this->temp_files[] = $font_path;
 
 			$files[ 'file-' . count( $files ) ] = array(
 				'name'      => 'OpenSans-Regular.' . $format,

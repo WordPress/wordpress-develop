@@ -98,6 +98,7 @@ abstract class WP_Ajax_UnitTestCase extends WP_UnitTestCase {
 		'destroy-sessions',
 		'install-plugin',
 		'update-plugin',
+		'update-plugins',
 		'press-this-save-post',
 		'press-this-add-category',
 		'crop-image',
@@ -108,6 +109,7 @@ abstract class WP_Ajax_UnitTestCase extends WP_UnitTestCase {
 		'search-install-plugins',
 		'activate-plugin',
 		'update-theme',
+		'update-themes',
 		'delete-theme',
 		'install-theme',
 		'get-post-thumbnail-html',
@@ -284,5 +286,30 @@ abstract class WP_Ajax_UnitTestCase extends WP_UnitTestCase {
 		if ( ! empty( $buffer ) ) {
 			$this->_last_response = $buffer;
 		}
+	}
+
+	/**
+	 * Dispatches an Ajax action and returns its response.
+	 *
+	 * Fails the test if the handler returns without calling wp_die().
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param string $action The action to handle.
+	 * @return string The output if any was sent, otherwise the wp_die() message.
+	 */
+	protected function get_ajax_response( $action ) {
+		// dieHandler() appends to the previous response, which would leak into this one.
+		$this->_last_response = '';
+
+		try {
+			$this->_handleAjax( $action );
+		} catch ( WPAjaxDieStopException $e ) {
+			return $e->getMessage();
+		} catch ( WPAjaxDieContinueException $e ) {
+			return $this->_last_response;
+		}
+
+		$this->fail( "The '{$action}' Ajax handler did not terminate." );
 	}
 }

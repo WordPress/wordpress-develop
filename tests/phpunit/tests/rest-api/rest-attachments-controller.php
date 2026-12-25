@@ -9,6 +9,13 @@
  */
 class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Controller_Testcase {
 
+	/**
+	 * Temporary files created by the test.
+	 *
+	 * @var string[]
+	 */
+	private array $temp_files = array();
+
 	protected static int $superadmin_id;
 	protected static int $editor_id;
 	protected static int $author_id;
@@ -63,7 +70,18 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	 */
 	protected array $posts_clauses;
 
+	/**
+	 * @var string The directory the test files are copied to, deleted after the class.
+	 */
+	private static string $temp_dir = '';
+
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+		$temp_dir = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'tests-rest-attachments' ) . '/';
+		self::assertTrue( mkdir( $temp_dir ), 'Could not create the temporary directory.' );
+
+		// Set only once created: wpTearDownAfterClass() deletes it.
+		self::$temp_dir = $temp_dir;
+
 		self::$superadmin_id  = $factory->user->create(
 			array(
 				'role'       => 'administrator',
@@ -97,26 +115,12 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	public static function wpTearDownAfterClass() {
-		if ( file_exists( self::$test_file ) ) {
-			unlink( self::$test_file );
-		}
-		if ( file_exists( self::$test_file2 ) ) {
-			unlink( self::$test_file2 );
-		}
-		if ( file_exists( self::$test_avif_file ) ) {
-			unlink( self::$test_avif_file );
-		}
-		if ( file_exists( self::$test_tga_file ) ) {
-			unlink( self::$test_tga_file );
-		}
-		if ( file_exists( self::$test_video_file ) ) {
-			unlink( self::$test_video_file );
-		}
-		if ( file_exists( self::$test_audio_file ) ) {
-			unlink( self::$test_audio_file );
-		}
-		if ( file_exists( self::$test_rtf_file ) ) {
-			unlink( self::$test_rtf_file );
+		if ( self::$temp_dir ) {
+			$files = glob( self::$temp_dir . '*' );
+			if ( $files ) {
+				array_map( 'unlink', $files );
+			}
+			rmdir( self::$temp_dir );
 		}
 
 		self::delete_user( self::$editor_id );
@@ -144,49 +148,49 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$role->add_cap( 'level_0' );
 
 		$orig_file       = DIR_TESTDATA . '/images/canola.jpg';
-		self::$test_file = get_temp_dir() . 'canola.jpg';
+		self::$test_file = self::$temp_dir . 'canola.jpg';
 		if ( ! file_exists( self::$test_file ) ) {
 			copy( $orig_file, self::$test_file );
 		}
 
 		$orig_file2       = DIR_TESTDATA . '/images/codeispoetry.png';
-		self::$test_file2 = get_temp_dir() . 'codeispoetry.png';
+		self::$test_file2 = self::$temp_dir . 'codeispoetry.png';
 		if ( ! file_exists( self::$test_file2 ) ) {
 			copy( $orig_file2, self::$test_file2 );
 		}
 
 		$orig_avif_file       = DIR_TESTDATA . '/images/avif-lossy.avif';
-		self::$test_avif_file = get_temp_dir() . 'avif-lossy.avif';
+		self::$test_avif_file = self::$temp_dir . 'avif-lossy.avif';
 		if ( ! file_exists( self::$test_avif_file ) ) {
 			copy( $orig_avif_file, self::$test_avif_file );
 		}
 
 		$orig_tga_file       = DIR_TESTDATA . '/images/test-image.tga';
-		self::$test_tga_file = get_temp_dir() . 'test-image.tga';
+		self::$test_tga_file = self::$temp_dir . 'test-image.tga';
 		if ( ! file_exists( self::$test_tga_file ) ) {
 			copy( $orig_tga_file, self::$test_tga_file );
 		}
 
 		$test_svg_file       = DIR_TESTDATA . '/uploads/video-play.svg';
-		self::$test_svg_file = get_temp_dir() . 'video-play.svg';
+		self::$test_svg_file = self::$temp_dir . 'video-play.svg';
 		if ( ! file_exists( self::$test_svg_file ) ) {
 			copy( $test_svg_file, self::$test_svg_file );
 		}
 
 		$test_video_file       = DIR_TESTDATA . '/uploads/small-video.mp4';
-		self::$test_video_file = get_temp_dir() . 'small-video.mp4';
+		self::$test_video_file = self::$temp_dir . 'small-video.mp4';
 		if ( ! file_exists( self::$test_video_file ) ) {
 			copy( $test_video_file, self::$test_video_file );
 		}
 
 		$test_audio_file       = DIR_TESTDATA . '/uploads/small-audio.mp3';
-		self::$test_audio_file = get_temp_dir() . 'small-audio.mp3';
+		self::$test_audio_file = self::$temp_dir . 'small-audio.mp3';
 		if ( ! file_exists( self::$test_audio_file ) ) {
 			copy( $test_audio_file, self::$test_audio_file );
 		}
 
 		$test_rtf_file       = DIR_TESTDATA . '/uploads/test.rtf';
-		self::$test_rtf_file = get_temp_dir() . 'test.rtf';
+		self::$test_rtf_file = self::$temp_dir . 'test.rtf';
 		if ( ! file_exists( self::$test_rtf_file ) ) {
 			copy( $test_rtf_file, self::$test_rtf_file );
 		}
@@ -206,6 +210,13 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	public function tear_down() {
+		foreach ( array_reverse( $this->temp_files ) as $temp_file ) {
+			// Cleanup is best effort and must not mask test failures.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@unlink( $temp_file );
+		}
+		$this->temp_files = array();
+
 		$this->remove_added_uploads();
 		remove_post_type_support( 'attachment', 'thumbnail' );
 
@@ -758,6 +769,148 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$this->assertSame( $id1, $data[0]['id'] );
 	}
 
+	/**
+	 * Tests that the `mime_type` filter matches the stored type, even when the
+	 * current user cannot upload files of that type.
+	 *
+	 * @ticket 66893
+	 */
+	public function test_get_items_mime_type_matches_type_the_user_cannot_upload() {
+		$html_id = self::factory()->attachment->create_object(
+			'page.html',
+			0,
+			array(
+				'post_mime_type' => 'text/html',
+			)
+		);
+		self::factory()->attachment->create_object(
+			self::$test_file,
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+
+		wp_set_current_user( self::$author_id );
+		$this->assertArrayNotHasKey( 'htm|html', get_allowed_mime_types(), 'The author should not be allowed to upload HTML files.' );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media' );
+		$request->set_param( 'mime_type', array( 'text/html' ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( array( $html_id ), wp_list_pluck( $response->get_data(), 'id' ), 'Only the HTML attachment should be returned.' );
+	}
+
+	/**
+	 * Tests that a `mime_type` filter that matches no attachment returns no items.
+	 *
+	 * @ticket 66893
+	 * @dataProvider data_get_items_mime_type_without_matches
+	 *
+	 * @param string $mime_type MIME type filter value.
+	 */
+	public function test_get_items_mime_type_without_matches_returns_no_items( $mime_type ) {
+		self::factory()->attachment->create_object(
+			self::$test_file,
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media' );
+		$request->set_param( 'mime_type', array( $mime_type ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( array(), $response->get_data(), 'No attachments should be returned.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_mime_type_without_matches_returns_no_items().
+	 *
+	 * @return array<string, array{ 0: string }>
+	 */
+	public function data_get_items_mime_type_without_matches() {
+		return array(
+			'type that cannot be uploaded' => array( 'application/x-unknown' ),
+			'value without a subtype'      => array( 'image' ),
+			'wildcard subtype'             => array( 'image/*' ),
+			'SQL wildcard'                 => array( '%' ),
+		);
+	}
+
+	/**
+	 * Tests that a `mime_type` filter without matches does not affect the
+	 * `media_type` filter it is combined with.
+	 *
+	 * @ticket 66893
+	 */
+	public function test_get_items_mime_type_without_matches_and_media_type() {
+		$jpeg_id = self::factory()->attachment->create_object(
+			self::$test_file,
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		self::factory()->attachment->create_object(
+			self::$test_video_file,
+			0,
+			array(
+				'post_mime_type' => 'video/mp4',
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media' );
+		$request->set_param( 'media_type', array( 'image' ) );
+		$request->set_param( 'mime_type', array( 'application/x-unknown' ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( array( $jpeg_id ), wp_list_pluck( $response->get_data(), 'id' ), 'Only the image attachment should be returned.' );
+	}
+
+	/**
+	 * Tests that the `media_type` filter matches every stored type of the group,
+	 * including types that can no longer be uploaded.
+	 *
+	 * @ticket 66893
+	 */
+	public function test_get_items_media_type_matches_type_that_cannot_be_uploaded() {
+		$jpeg_id   = self::factory()->attachment->create_object(
+			self::$test_file,
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$legacy_id = self::factory()->attachment->create_object(
+			'legacy.img',
+			0,
+			array(
+				'post_mime_type' => 'image/x-legacy',
+			)
+		);
+		self::factory()->attachment->create_object(
+			self::$test_video_file,
+			0,
+			array(
+				'post_mime_type' => 'video/mp4',
+			)
+		);
+
+		$this->assertNotContains( 'image/x-legacy', get_allowed_mime_types(), 'The legacy type should not be allowed for uploads.' );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media' );
+		$request->set_param( 'media_type', array( 'image' ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSameSets( array( $jpeg_id, $legacy_id ), wp_list_pluck( $response->get_data(), 'id' ), 'Both image attachments should be returned.' );
+	}
+
 	public function test_get_items_parent() {
 		$post_id        = self::factory()->post->create( array( 'post_title' => 'Test Post' ) );
 		$attachment_id  = self::factory()->attachment->create_object(
@@ -1209,6 +1362,49 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * @ticket 66811
+	 */
+	public function test_get_item_full_size_of_pdf_uses_the_preview_mime_type() {
+		$attachment_id = self::factory()->attachment->create_object(
+			'wordpress-gsoc-flyer.pdf',
+			0,
+			array( 'post_mime_type' => 'application/pdf' )
+		);
+
+		wp_update_attachment_metadata(
+			$attachment_id,
+			array(
+				'filesize' => 12345,
+				'sizes'    => array(
+					'full'      => array(
+						'file'      => 'wordpress-gsoc-flyer-pdf.jpg',
+						'width'     => 1088,
+						'height'    => 1408,
+						'mime-type' => 'image/jpeg',
+						'filesize'  => 2345,
+					),
+					'thumbnail' => array(
+						'file'      => 'wordpress-gsoc-flyer-pdf-116x150.jpg',
+						'width'     => 116,
+						'height'    => 150,
+						'mime-type' => 'image/jpeg',
+						'filesize'  => 345,
+					),
+				),
+			)
+		);
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+		$full     = $data['media_details']['sizes']['full'];
+
+		$this->assertSame( 'application/pdf', $data['mime_type'], 'The attachment should keep the PDF MIME type.' );
+		$this->assertSame( 'wordpress-gsoc-flyer-pdf.jpg', $full['file'], 'The full size should be the preview image.' );
+		$this->assertSame( 'image/jpeg', $full['mime_type'], 'The full size should have the MIME type of the preview image.' );
+	}
+
+	/**
 	 * @ticket 65251
 	 */
 	public function test_get_item_sizes_empty_sizes_is_object() {
@@ -1293,6 +1489,33 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$request       = new WP_REST_Request( 'GET', sprintf( '/wp/v2/media/%d', $attachment_id ) );
 		$response      = rest_get_server()->dispatch( $request );
 		$data          = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $attachment_id, $data['id'] );
+	}
+
+	/**
+	 * @ticket 67161
+	 */
+	public function test_get_item_inherit_status_with_self_parent() {
+		global $wpdb;
+
+		$attachment_id = self::factory()->attachment->create_object(
+			self::$test_file,
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+				'post_excerpt'   => 'A sample caption',
+			)
+		);
+
+		// wp_insert_post() refuses to make a post its own parent, but imports and direct writes can.
+		$wpdb->update( $wpdb->posts, array( 'post_parent' => $attachment_id ), array( 'ID' => $attachment_id ) );
+		clean_post_cache( $attachment_id );
+
+		$request  = new WP_REST_Request( 'GET', sprintf( '/wp/v2/media/%d', $attachment_id ) );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( $attachment_id, $data['id'] );
@@ -2852,6 +3075,149 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertErrorResponse( 'rest_upload_limited_space', $response, 400 );
+	}
+
+	/**
+	 * Tests that sub-sizes generated on the server are not limited to the
+	 * network's allowed upload file types.
+	 *
+	 * The image editor writes sub-sizes straight to disk, so a network that
+	 * does not allow WebP uploads still gets WebP sub-sizes when an
+	 * `image_editor_output_format` filter asks for them. This is the
+	 * baseline for test_sideload_sub_size_in_output_format_not_allowed_by_network().
+	 *
+	 * @ticket 66681
+	 *
+	 * @group multisite
+	 * @group ms-required
+	 * @covers ::wp_generate_attachment_metadata
+	 */
+	public function test_server_sub_sizes_in_output_format_not_allowed_by_network(): void {
+		if ( ! wp_image_editor_supports( array( 'mime_type' => 'image/webp' ) ) ) {
+			$this->markTestSkipped( 'This test requires an image editor that can save WebP.' );
+		}
+
+		/*
+		 * Networks created before WordPress 5.8 have no `webp` in this list,
+		 * and upgrades never add it. This is also the list
+		 * check_upload_mimes() falls back to.
+		 */
+		update_site_option( 'upload_filetypes', 'jpg jpeg png gif' );
+		$this->assertNotContains( 'image/webp', get_allowed_mime_types(), 'The network should not allow WebP uploads.' );
+
+		add_filter( 'image_editor_output_format', array( $this, 'filter_output_format_jpeg_to_webp' ) );
+
+		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$this->assertIsInt( $attachment_id );
+
+		$metadata = wp_get_attachment_metadata( $attachment_id );
+		$this->assertIsArray( $metadata );
+		$this->assertArrayHasKey( 'sizes', $metadata );
+
+		$this->assertArrayHasKey( 'thumbnail', $metadata['sizes'], 'The server should generate a thumbnail.' );
+		$this->assertSame( 'image/webp', $metadata['sizes']['thumbnail']['mime-type'], 'The thumbnail should be a WebP.' );
+	}
+
+	/**
+	 * Tests that a client-generated sub-size can be sideloaded in an output
+	 * format the network does not allow for upload.
+	 *
+	 * With client-side media processing, the browser transcodes each sub-size
+	 * to the `image_output_format` returned by the upload, then sideloads it.
+	 * The server generates the same sub-size itself on the classic path (see
+	 * test_server_sub_sizes_in_output_format_not_allowed_by_network()), so the
+	 * sideload should not be rejected for its file type.
+	 *
+	 * @ticket 66681
+	 *
+	 * @group multisite
+	 * @group ms-required
+	 * @covers WP_REST_Attachments_Controller::sideload_item
+	 */
+	public function test_sideload_sub_size_in_output_format_not_allowed_by_network(): void {
+		$this->enable_client_side_media_processing();
+
+		wp_set_current_user( self::$author_id );
+
+		// See test_server_sub_sizes_in_output_format_not_allowed_by_network().
+		update_site_option( 'upload_filetypes', 'jpg jpeg png gif' );
+		$this->assertNotContains( 'image/webp', get_allowed_mime_types(), 'The network should not allow WebP uploads.' );
+
+		add_filter( 'image_editor_output_format', array( $this, 'filter_output_format_jpeg_to_webp' ) );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_header( 'Content-Type', 'image/jpeg' );
+		$request->set_header( 'Content-Disposition', 'attachment; filename=canola.jpg' );
+		$request->set_param( 'generate_sub_sizes', false );
+		$request->set_body( (string) file_get_contents( self::$test_file ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status(), 'The original upload should succeed.' );
+
+		$data = $response->get_data();
+		$this->assertIsArray( $data );
+		$this->assertIsInt( $data['id'] );
+
+		$attachment_id = $data['id'];
+
+		// A WebP thumbnail, as the client would sideload it.
+		$request = new WP_REST_Request( 'POST', "/wp/v2/media/{$attachment_id}/sideload" );
+		$request->set_header( 'Content-Type', 'image/webp' );
+		$request->set_header( 'Content-Disposition', 'attachment; filename=canola-50x50.webp' );
+		$request->set_param( 'image_size', 'thumbnail' );
+		$request->set_param( 'convert_format', false );
+		$request->set_body( (string) file_get_contents( DIR_TESTDATA . '/images/test-image.webp' ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame(
+			200,
+			$response->get_status(),
+			'Sideloading a WebP sub-size should succeed. Response: ' . wp_json_encode( $response->get_data() )
+		);
+	}
+
+	/**
+	 * Tests that a sideload is still limited to the network's allowed upload
+	 * file types when it is not in the attachment's output format.
+	 *
+	 * @ticket 66681
+	 *
+	 * @group multisite
+	 * @group ms-required
+	 * @covers WP_REST_Attachments_Controller::sideload_item
+	 */
+	public function test_sideload_sub_size_not_in_output_format_not_allowed_by_network(): void {
+		$this->enable_client_side_media_processing();
+
+		wp_set_current_user( self::$author_id );
+
+		update_site_option( 'upload_filetypes', 'jpg jpeg png gif' );
+
+		$attachment_id = self::factory()->attachment->create_upload_object( self::$test_file );
+		$this->assertIsInt( $attachment_id );
+
+		// No output format filter, so the sub-sizes of a JPEG are JPEGs.
+		$request = new WP_REST_Request( 'POST', "/wp/v2/media/{$attachment_id}/sideload" );
+		$request->set_header( 'Content-Type', 'image/webp' );
+		$request->set_header( 'Content-Disposition', 'attachment; filename=canola-50x50.webp' );
+		$request->set_param( 'image_size', 'thumbnail' );
+		$request->set_param( 'convert_format', false );
+		$request->set_body( (string) file_get_contents( DIR_TESTDATA . '/images/test-image.webp' ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_upload_sideload_error', $response, 500 );
+		$this->assertNotContains( 'image/webp', get_allowed_mime_types(), 'The network should still not allow WebP uploads.' );
+	}
+
+	/**
+	 * Maps JPEG output to WebP, as image format plugins do.
+	 *
+	 * @param array<string, string> $formats Output formats keyed by source mime type.
+	 * @return array<string, string> The filtered output formats.
+	 */
+	public function filter_output_format_jpeg_to_webp( $formats ) {
+		$formats['image/jpeg'] = 'image/webp';
+		return $formats;
 	}
 
 	/**
@@ -5111,7 +5477,15 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$editor = wp_get_image_editor( self::$test_file );
 		$this->assertNotWPError( $editor );
 		$editor->rotate( 90 );
-		$saved = $editor->save( wp_tempnam( 'rotated.jpg' ), 'image/jpeg' );
+		$temp_file = wp_tempnam( 'rotated.jpg' );
+		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
+
+		$saved = $editor->save( $temp_file, 'image/jpeg' );
+		if ( ! is_wp_error( $saved ) ) {
+			$this->temp_files[] = $saved['path'];
+		}
+
 		$this->assertNotWPError( $saved );
 		$rotated_path = $saved['path'];
 
@@ -5123,8 +5497,6 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$request->set_body( (string) file_get_contents( $rotated_path ) );
 		$response      = rest_get_server()->dispatch( $request );
 		$original_data = $response->get_data();
-
-		unlink( $rotated_path );
 
 		// The transposed dimensions must be accepted, not rejected with a 400.
 		$this->assertSame( 200, $response->get_status(), 'Transposed original sideload should succeed.' );
@@ -5210,7 +5582,15 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$editor = wp_get_image_editor( $fixture );
 		$this->assertNotWPError( $editor );
 		$editor->maybe_exif_rotate();
-		$saved = $editor->save( wp_tempnam( 'client-rotated.jpg' ), 'image/jpeg' );
+		$temp_file = wp_tempnam( 'client-rotated.jpg' );
+		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
+
+		$saved = $editor->save( $temp_file, 'image/jpeg' );
+		if ( ! is_wp_error( $saved ) ) {
+			$this->temp_files[] = $saved['path'];
+		}
+
 		$this->assertNotWPError( $saved );
 
 		// Sideload the rotated file as the original, then finalize.
@@ -5221,8 +5601,6 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$request->set_body( (string) file_get_contents( $saved['path'] ) );
 		$response      = rest_get_server()->dispatch( $request );
 		$original_data = $response->get_data();
-
-		unlink( $saved['path'] );
 
 		$this->assertSame( 200, $response->get_status(), 'Sideloading the rotated original should succeed.' );
 

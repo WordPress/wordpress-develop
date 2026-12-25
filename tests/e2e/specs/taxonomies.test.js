@@ -8,6 +8,12 @@ import { randomUUID } from 'node:crypto';
  */
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 
+/**
+ * Internal dependencies
+ */
+import { bulkActionApply, bulkActionSelect } from '../utils/admin';
+import { WRITING_SETTINGS } from '../utils/locks';
+
 for ( const { taxonomy, endpoint, label } of [
 	{ taxonomy: 'category', endpoint: 'categories', label: 'Category' },
 	{ taxonomy: 'post_tag', endpoint: 'tags', label: 'Tag' },
@@ -59,6 +65,7 @@ for ( const { taxonomy, endpoint, label } of [
 
 		test( 'adds a term', async ( { admin, page } ) => {
 			const name = `${ prefix }-new`;
+			const slug = `${ name }-slug`;
 			await admin.visitAdminPage(
 				'/edit-tags.php',
 				`taxonomy=${ taxonomy }`
@@ -69,7 +76,7 @@ for ( const { taxonomy, endpoint, label } of [
 				.fill( name );
 			await form
 				.getByRole( 'textbox', { name: 'Slug', exact: true } )
-				.fill( name );
+				.fill( slug );
 			await form
 				.getByRole( 'button', { name: `Add ${ label }`, exact: true } )
 				.click();
@@ -85,8 +92,11 @@ for ( const { taxonomy, endpoint, label } of [
 			);
 			await expect( link ).toBeVisible();
 			await expect(
-				page.locator( 'tr', { has: link } ).locator( '.column-slug' )
-			).toHaveText( name );
+				page
+					.getByRole( 'row' )
+					.filter( { has: link } )
+					.getByRole( 'cell', { name: slug, exact: true } )
+			).toBeVisible();
 		} );
 
 		test( 'quick edits a term', async ( { admin, page, requestUtils } ) => {
@@ -131,6 +141,44 @@ for ( const { taxonomy, endpoint, label } of [
 			await expect( link ).toBeVisible();
 		} );
 
+		test( 'explains that a term was not updated because its slug is already in use', async ( {
+			admin,
+			page,
+			requestUtils,
+		} ) => {
+			const existing = await createTerm( requestUtils, 'existing' );
+			const term = await createTerm( requestUtils, 'edited' );
+			await admin.visitAdminPage(
+				'/term.php',
+				`taxonomy=${ taxonomy }&tag_ID=${ term.id }`
+			);
+			const slug = page.getByRole( 'textbox', {
+				name: 'Slug',
+				exact: true,
+			} );
+			const update = page.getByRole( 'button', {
+				name: 'Update',
+				exact: true,
+			} );
+			const notice = page.locator( '#message' );
+
+			await slug.fill( existing.slug );
+			await update.click();
+
+			await expect( notice ).toHaveClass( /notice-error/ );
+			await expect( notice ).toContainText(
+				`${ label } not updated. The slug is already in use by another term.`
+			);
+			await expect( slug ).toHaveValue( term.slug );
+
+			// A successful update afterwards does not repeat the reason.
+			await update.click();
+
+			await expect( notice ).toHaveClass( /notice-success/ );
+			await expect( notice ).toContainText( `${ label } updated.` );
+			await expect( notice ).not.toContainText( 'already in use' );
+		} );
+
 		test( 'deletes a term', async ( { admin, page, requestUtils } ) => {
 			const term = await createTerm( requestUtils, 'delete' );
 			await admin.visitAdminPage(
@@ -158,6 +206,31 @@ for ( const { taxonomy, endpoint, label } of [
 				params: { slug: term.slug },
 			} );
 			expect( terms ).toEqual( [] );
+		} );
+
+		test( 'shows an empty result when searching for a missing term', async ( {
+			admin,
+			page,
+			requestUtils,
+		} ) => {
+			// Ensure at least one non-matching term exists so ignoring `s` cannot
+			// vacuously pass with an empty taxonomy table.
+			await createTerm( requestUtils, 'present' );
+			const suffix = randomUUID().slice( 0, 8 );
+			const missing = `${ prefix }-missing-${ suffix }`;
+			await admin.visitAdminPage(
+				'/edit-tags.php',
+				`taxonomy=${ taxonomy }&s=${ encodeURIComponent( missing ) }`
+			);
+			await expect(
+				page.getByRole( 'cell', {
+					name:
+						taxonomy === 'category'
+							? 'No categories found.'
+							: 'No tags found.',
+					exact: true,
+				} )
+			).toBeVisible();
 		} );
 
 		if ( taxonomy === 'category' ) {
@@ -206,6 +279,63 @@ for ( const { taxonomy, endpoint, label } of [
 				} );
 				expect( terms ).toHaveLength( 1 );
 				expect( terms[ 0 ].parent ).toBe( parent.id );
+			} );
+
+			test( 'bulk deletes selected categories; the default category cannot be selected', { lock: WRITING_SETTINGS }, async ( {
+				admin,
+				page,
+				requestUtils,
+			} ) => {
+				const first = await createTerm( requestUtils, 'bulk-one' );
+				const second = await createTerm( requestUtils, 'bulk-two' );
+				const defaults = await requestUtils.rest( {
+					path: '/wp/v2/categories',
+					params: { slug: 'uncategorized' },
+				} );
+				expect( defaults ).toHaveLength( 1 );
+				const uncategorizedId = defaults[ 0 ].id;
+
+				await admin.visitAdminPage(
+					'/edit-tags.php',
+					'taxonomy=category'
+				);
+				const uncategorizedRow = page.locator(
+					`#tag-${ uncategorizedId }`
+				);
+				await expect( uncategorizedRow ).toBeVisible();
+				await expect(
+					uncategorizedRow.getByRole( 'checkbox' )
+				).toHaveCount( 0 );
+
+				await admin.visitAdminPage(
+					'/edit-tags.php',
+					`taxonomy=category&s=${ prefix }`
+				);
+				await page
+					.locator( `#tag-${ first.id }` )
+					.getByRole( 'checkbox' )
+					.check();
+				await page
+					.locator( `#tag-${ second.id }` )
+					.getByRole( 'checkbox' )
+					.check();
+				await bulkActionSelect( page ).selectOption( 'delete' );
+				await bulkActionApply( page ).click();
+
+				await expect(
+					page.locator( `#tag-${ first.id }` )
+				).toBeHidden();
+				await expect(
+					page.locator( `#tag-${ second.id }` )
+				).toBeHidden();
+
+				const remaining = await requestUtils.rest( {
+					path: '/wp/v2/categories',
+					params: {
+						include: [ first.id, second.id ],
+					},
+				} );
+				expect( remaining ).toEqual( [] );
 			} );
 		}
 	} );

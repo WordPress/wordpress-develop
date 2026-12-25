@@ -12,6 +12,8 @@
  *
  * @since 5.0.0
  * @since 4.0.0 returns arrays not objects, all attributes are arrays
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
  */
 class WP_Block_Parser {
 	/**
@@ -35,8 +37,11 @@ class WP_Block_Parser {
 	/**
 	 * List of parsed blocks
 	 *
+	 * See WP_Block_Parser_Block for the structure of each block.
+	 *
 	 * @since 5.0.0
 	 * @var array[]
+	 * @phpstan-var list<Parsed_Block>
 	 */
 	public $output;
 
@@ -66,11 +71,49 @@ class WP_Block_Parser {
 	 * return an error on invalid inputs.
 	 *
 	 * @since 5.0.0
+	 * @since 7.2.0 Triggers a notice when the document is not a string, and returns
+	 *              an empty array unless the document is a stringable object.
 	 *
 	 * @param string $document Input document being parsed.
-	 * @return array[]
+	 * @return array[] {
+	 *     Array of block structures.
+	 *
+	 *     @type array ...$0 {
+	 *         An associative array of a single parsed block object. See WP_Block_Parser_Block.
+	 *
+	 *         @type string|null $blockName    Name of block, or `null` when the block is
+	 *                                         top-level freeform HTML content.
+	 *         @type array|null  $attrs        Attributes from block comment delimiters, or `null`
+	 *                                         when they are not valid JSON.
+	 *         @type array[]     $innerBlocks  List of inner blocks. An array of arrays that
+	 *                                         have the same structure as this one.
+	 *         @type string      $innerHTML    HTML from inside block comment delimiters.
+	 *         @type array       $innerContent List of string fragments and null markers where
+	 *                                         inner blocks were found.
+	 *     }
+	 * }
+	 *
+	 * @phpstan-return list<Parsed_Block>
 	 */
 	public function parse( $document ) {
+		if ( is_object( $document ) && method_exists( $document, '__toString' ) ) {
+			_doing_it_wrong(
+				__METHOD__,
+				__( 'Convert the document to a string before calling parse().' ),
+				'7.2.0'
+			);
+			$document = (string) $document;
+		}
+
+		if ( ! is_string( $document ) ) {
+			_doing_it_wrong(
+				__METHOD__,
+				__( 'The document must be a string.' ),
+				'7.2.0'
+			);
+			return array();
+		}
+
 		$this->document = $document;
 		$this->offset   = 0;
 		$this->output   = array();
