@@ -3044,15 +3044,11 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			$sub_size_data['file'] = wp_basename( $path );
 		} elseif ( 'scaled' === $image_size || 'original' === $image_size ) {
 			/*
-			 * 'scaled' and 'original' both replace the attachment's main file
-			 * with the supplied image and keep the file being replaced as
-			 * `original_image`, which is the untouched upload. A 'scaled'
-			 * image is downsized and an 'original' image has any EXIF
-			 * orientation already applied. This is the same swap WordPress
-			 * makes when it scales or rotates an image on upload; see
-			 * _wp_image_meta_replace_original().
+			 * Keep pointing to the original upload, even when the server
+			 * converted it or an earlier sideload has changed the attached file.
 			 */
-			$sub_size_data['original_image'] = $attachment_filename;
+			$metadata                        = wp_get_attachment_metadata( $attachment_id, true );
+			$sub_size_data['original_image'] = $metadata['original_image'] ?? wp_basename( $metadata['file'] ?? $attachment_filename );
 
 			// Validate the supplied image before updating the attached file.
 			// $size was read above: neither of these sizes skips that read.
@@ -3378,6 +3374,8 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			$metadata = array();
 		}
 
+		$superseded_files = array();
+
 		// Apply all sub-size metadata collected from sideload responses.
 		foreach ( $sub_sizes as $sub_size ) {
 			$image_size = $sub_size['image_size'];
@@ -3428,14 +3426,14 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 				}
 
 				/*
-				 * Record the supplied full-size image (from sideload_item()) as
-				 * the main file, keeping the current attached file as
-				 * `original_image`. A 'scaled' image is downsized and an
-				 * 'original' image is rotated; both have any EXIF orientation
-				 * already applied by the client.
+				 * Use the supplied image as the main file without replacing the
+				 * original upload. Both sizes already have any EXIF orientation applied.
 				 */
-				if ( ! empty( $sub_size['original_image'] ) ) {
+				if ( empty( $metadata['original_image'] ) && ! empty( $sub_size['original_image'] ) ) {
 					$metadata['original_image'] = $sub_size['original_image'];
+				}
+				if ( ! empty( $metadata['file'] ) ) {
+					$superseded_files[] = $metadata['file'];
 				}
 				$metadata['width']    = $sub_size['width'] ?? 0;
 				$metadata['height']   = $sub_size['height'] ?? 0;
@@ -3503,10 +3501,36 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			}
 		}
 
+		$original_image = $metadata['original_image'] ?? '';
+
 		/** This filter is documented in wp-admin/includes/image.php */
 		$metadata = apply_filters( 'wp_generate_attachment_metadata', $metadata, $attachment_id, 'update' );
 
-		wp_update_attachment_metadata( $attachment_id, $metadata );
+		$metadata_updated = wp_update_attachment_metadata( $attachment_id, $metadata );
+
+		/*
+		 * Keep URLs returned for a superseded conversion or rotation working
+		 * until attachment deletion. Image overwrite restores keep these entries.
+		 */
+		if ( $metadata_updated && $superseded_files ) {
+			$stored_metadata  = wp_get_attachment_metadata( $attachment_id, true );
+			$stored_file      = $stored_metadata['file'] ?? '';
+			$sideload_backups = array();
+
+			if ( $stored_file && $original_image && ( $stored_metadata['original_image'] ?? '' ) === $original_image ) {
+				foreach ( $superseded_files as $superseded_file ) {
+					$name = wp_basename( $superseded_file );
+					if ( dirname( $superseded_file ) === dirname( $stored_file ) && $original_image !== $name && wp_basename( $stored_file ) !== $name ) {
+						$sideload_backups[ 'full-sideload-' . $name ] = array( 'file' => $name );
+					}
+				}
+			}
+
+			if ( $sideload_backups ) {
+				$backup_sizes = get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true );
+				update_post_meta( $attachment_id, '_wp_attachment_backup_sizes', $sideload_backups + ( is_array( $backup_sizes ) ? $backup_sizes : array() ) );
+			}
+		}
 
 		/*
 		 * Drop only the provenance rows this request consumed, now that the
