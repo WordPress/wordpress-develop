@@ -2397,16 +2397,21 @@ function add_post_type_support( $post_type, $feature, ...$args ) {
  * Removes support for a feature from a post type.
  *
  * @since 3.0.0
+ * @since 7.2.0 Accepts an array of features.
  *
  * @global array $_wp_post_type_features
  *
- * @param string $post_type The post type for which to remove the feature.
- * @param string $feature   The feature being removed.
+ * @param string       $post_type The post type for which to remove the feature.
+ * @param string|array $feature   The feature being removed, accepts an array of
+ *                                feature strings or a single string.
  */
 function remove_post_type_support( $post_type, $feature ) {
 	global $_wp_post_type_features;
 
-	unset( $_wp_post_type_features[ $post_type ][ $feature ] );
+	$features = (array) $feature;
+	foreach ( $features as $feature ) {
+		unset( $_wp_post_type_features[ $post_type ][ $feature ] );
+	}
 }
 
 /**
