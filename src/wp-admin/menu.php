@@ -21,7 +21,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *     3: Page title.
  *     4: Classes.
  *     5: ID.
- *     6: Icon for top level menu.
+ *     6: Icon for top level menu. Dashicons values are kept here and replaced
+ *        with SVG icons at render time, see _wp_menu_output().
  *
  * @global array $menu
  */
@@ -144,10 +145,11 @@ foreach ( array_merge( $builtin, $post_types ) as $post_type ) {
 
 	$menu_icon = 'dashicons-admin-post';
 	if ( is_string( $post_type_obj->menu_icon ) ) {
-		// Special handling for an empty div.wp-menu-image, data:image/svg+xml, and Dashicons.
+		// Special handling for an empty div.wp-menu-image, data:image/svg+xml, Dashicons, and namespaced icon names.
 		if ( 'none' === $post_type_obj->menu_icon || 'div' === $post_type_obj->menu_icon
 			|| str_starts_with( $post_type_obj->menu_icon, 'data:image/svg+xml;base64,' )
 			|| str_starts_with( $post_type_obj->menu_icon, 'dashicons-' )
+			|| wp_is_valid_icon_name( $post_type_obj->menu_icon )
 		) {
 			$menu_icon = $post_type_obj->menu_icon;
 		} else {
@@ -368,21 +370,10 @@ if ( current_user_can( 'list_users' ) ) {
 
 $site_health_count = '';
 if ( ! is_multisite() && current_user_can( 'view_site_health_checks' ) ) {
-	$get_issues = get_transient( 'health-check-site-status-result' );
-
-	$issue_counts = array();
-
-	if ( false !== $get_issues ) {
-		$issue_counts = json_decode( $get_issues, true );
+	if ( ! class_exists( 'WP_Site_Health' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-site-health.php';
 	}
-
-	if ( ! is_array( $issue_counts ) || ! $issue_counts ) {
-		$issue_counts = array(
-			'good'        => 0,
-			'recommended' => 0,
-			'critical'    => 0,
-		);
-	}
+	$issue_counts = WP_Site_Health::get_site_status_counts();
 
 	$site_health_count = sprintf(
 		'<span class="menu-counter site-health-counter count-%s"><span class="count">%s</span></span>',

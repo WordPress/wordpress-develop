@@ -35,7 +35,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 		);
 
 		$term = get_term( $found['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
 
 		$this->assertSame( 'Let\'s all say "Hooray" for WordPress taxonomy', $term->name );
 	}
@@ -57,7 +56,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 		);
 
 		$term = get_term( $found['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
 
 		$this->assertSame( 'Let\'s all say "Hooray" for WordPress taxonomy', $term->description );
 	}
@@ -80,7 +78,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 
 		$this->assertWPError( $found );
 		$this->assertSame( 'empty_term_name', $found->get_error_code() );
-		_unregister_taxonomy( 'wptests_tax' );
 	}
 
 	/**
@@ -116,7 +113,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 
 		$term = get_term( $t, 'wptests_tax' );
 		$this->assertSame( 0, $term->parent );
-		_unregister_taxonomy( 'wptests_tax' );
 	}
 
 	public function test_wp_update_term_slug_empty_string_while_not_updating_name() {
@@ -138,7 +134,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 
 		$term = get_term( $t, 'wptests_tax' );
 		$this->assertSame( 'foo-bar', $term->slug );
-		_unregister_taxonomy( 'wptests_tax' );
 	}
 
 	public function test_wp_update_term_slug_empty_string_while_updating_name() {
@@ -160,7 +155,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 
 		$term = get_term( $t, 'wptests_tax' );
 		$this->assertSame( 'foo-bar', $term->slug );
-		_unregister_taxonomy( 'wptests_tax' );
 	}
 
 	public function test_wp_update_term_slug_set_slug() {
@@ -181,7 +175,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 
 		$term = get_term( $t, 'wptests_tax' );
 		$this->assertSame( 'foo-bar', $term->slug );
-		_unregister_taxonomy( 'wptests_tax' );
 	}
 
 	/**
@@ -385,7 +378,7 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 
 		$t1_terms = wp_get_object_terms( $posts[0], 'wptests_tax' );
 		$t2_terms = wp_get_object_terms( $posts[1], 'wptests_tax_2' );
-		$this->assertNotEquals( $t1_terms[0]->term_id, $t2_terms[0]->term_id );
+		$this->assertNotSame( $t1_terms[0]->term_id, $t2_terms[0]->term_id );
 	}
 
 	public function test_wp_update_term_alias_of_no_term_group() {
@@ -408,7 +401,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 		$created_term = get_term( $created_term_ids['term_id'], 'wptests_tax' );
 
 		$updated_term_1 = get_term( $t1, 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
 
 		$this->assertSame( 0, $term_1->term_group );
 		$this->assertNotEmpty( $created_term->term_group );
@@ -441,7 +433,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 			)
 		);
 		$created_term = get_term( $created_term_ids['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
 
 		$this->assertNotEmpty( $created_term->term_group );
 		$this->assertSame( $created_term->term_group, $term_2->term_group );
@@ -458,7 +449,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 			)
 		);
 		$created_term = get_term( $created_term_ids['term_id'], 'wptests_tax' );
-		_unregister_taxonomy( 'wptests_tax' );
 
 		$this->assertSame( 0, $created_term->term_group );
 	}
@@ -484,7 +474,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 
 		$this->assertSame( $t, $found['term_id'] );
 		$this->assertSame( 'foo', $term->slug );
-		_unregister_taxonomy( 'wptests_tax' );
 	}
 
 	public function test_wp_update_term_duplicate_slug_generated_due_to_empty_slug_param() {
@@ -515,7 +504,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 
 		$this->assertSame( $t2, $found['term_id'] );
 		$this->assertSame( 'foo-bar-2', $term->slug );
-		_unregister_taxonomy( 'wptests_tax' );
 	}
 
 	public function test_wp_update_term_duplicate_slug_with_changed_parent() {
@@ -557,7 +545,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 
 		$this->assertSame( $t2, $found['term_id'] );
 		$this->assertSame( 'foo-bar-' . $parent_term->slug, $term->slug );
-		_unregister_taxonomy( 'wptests_tax' );
 	}
 
 	public function test_wp_update_term_duplicate_slug_failure() {
@@ -588,7 +575,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 		$this->assertWPError( $found );
 		$this->assertSame( 'duplicate_term_slug', $found->get_error_code() );
 		$this->assertSame( 'my-old-slug', $term->slug );
-		_unregister_taxonomy( 'wptests_tax' );
 	}
 
 	public function test_wp_update_term_should_return_term_id_and_term_taxonomy_id() {
@@ -609,8 +595,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 		$term_by_id   = get_term( $found['term_id'], 'wptests_tax' );
 		$term_by_slug = get_term_by( 'slug', 'foo', 'wptests_tax' );
 		$term_by_ttid = get_term_by( 'term_taxonomy_id', $found['term_taxonomy_id'], 'wptests_tax' );
-
-		_unregister_taxonomy( 'wptests_tax' );
 
 		$this->assertIsArray( $found );
 		$this->assertNotEmpty( $found['term_id'] );
@@ -680,7 +664,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 				'parent' => $t2,
 			)
 		);
-		_unregister_taxonomy( 'wptests_tax' );
 
 		$this->assertFalse( wp_cache_get( 'all_ids', 'wptests_tax' ) );
 		$this->assertFalse( wp_cache_get( 'get', 'wptests_tax' ) );
@@ -734,8 +717,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 		$t2_term = get_term( $t2, 'wptests_tax' );
 
 		$this->assertSame( 'foo', $t2_term->slug );
-
-		_unregister_taxonomy( 'wptests_tax' );
 	}
 
 	/**
@@ -790,8 +771,6 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 		$t3_term = get_term( $t3, 'wptests_tax' );
 
 		$this->assertSame( 'foo', $t3_term->slug );
-
-		_unregister_taxonomy( 'wptests_tax' );
 	}
 
 	/**
@@ -852,7 +831,5 @@ class Tests_Term_WpUpdateTerm extends WP_UnitTestCase {
 		$this->assertSame( $name, $updated->name, 'The term name was not updated.' );
 		$this->assertNotSame( 'child', $updated->slug, 'The term slug was not updated.' );
 		$this->assertLessThanOrEqual( 200, strlen( $updated->slug ) );
-
-		_unregister_taxonomy( $taxonomy );
 	}
 }

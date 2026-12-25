@@ -261,9 +261,11 @@ function get_approved_comments( $post_id, $args = array() ) {
  *                                       correspond to a WP_Comment object, an associative array, or a numeric array,
  *                                       respectively. Default OBJECT.
  * @return WP_Comment|array|null Depends on $output value.
+ *
+ * @phpstan-import-type Data_Array from WP_Comment as Comment_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Comment_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-list<mixed>|null : WP_Comment|null
  *     )
  * )
@@ -401,6 +403,9 @@ function get_default_comment_status( $post_type = 'post', $comment_type = 'comme
  * @since 1.5.0
  * @since 4.7.0 Replaced caching the modified date in a local static variable
  *              with the Object Cache API.
+ * @since 7.2.0 The 'note' and 'reaction' comment types are excluded from the query.
+ * @since 7.3.0 The excluded comment types are derived from the
+ *              {@see 'default_excluded_comment_types'} filter.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -413,27 +418,34 @@ function get_lastcommentmodified( $timezone = 'server' ) {
 	$timezone = strtolower( $timezone );
 	$key      = "lastcommentmodified:$timezone";
 
-	$comment_modified_date = wp_cache_get( $key, 'timeinfo' );
-	if ( false !== $comment_modified_date ) {
+	// Salted with the excluded set, which changes the date without clearing the cache.
+	$salt = md5( serialize( wp_get_default_excluded_comment_types() ) );
+
+	$comment_modified_date = wp_cache_get_salted( $key, 'timeinfo', $salt );
+	if ( is_string( $comment_modified_date ) ) {
 		return $comment_modified_date;
 	}
 
+	$type_not_in = wp_get_excluded_comment_types_where_clause();
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $type_not_in is prepared.
 	switch ( $timezone ) {
 		case 'gmt':
-			$comment_modified_date = $wpdb->get_var( "SELECT comment_date_gmt FROM $wpdb->comments WHERE comment_approved = '1' ORDER BY comment_date_gmt DESC LIMIT 1" );
+			$comment_modified_date = $wpdb->get_var( "SELECT comment_date_gmt FROM $wpdb->comments WHERE comment_approved = '1'$type_not_in ORDER BY comment_date_gmt DESC LIMIT 1" );
 			break;
 		case 'blog':
-			$comment_modified_date = $wpdb->get_var( "SELECT comment_date FROM $wpdb->comments WHERE comment_approved = '1' ORDER BY comment_date_gmt DESC LIMIT 1" );
+			$comment_modified_date = $wpdb->get_var( "SELECT comment_date FROM $wpdb->comments WHERE comment_approved = '1'$type_not_in ORDER BY comment_date_gmt DESC LIMIT 1" );
 			break;
 		case 'server':
 			$add_seconds_server = gmdate( 'Z' );
 
-			$comment_modified_date = $wpdb->get_var( $wpdb->prepare( "SELECT DATE_ADD(comment_date_gmt, INTERVAL %s SECOND) FROM $wpdb->comments WHERE comment_approved = '1' ORDER BY comment_date_gmt DESC LIMIT 1", $add_seconds_server ) );
+			$comment_modified_date = $wpdb->get_var( $wpdb->prepare( "SELECT DATE_ADD(comment_date_gmt, INTERVAL %s SECOND) FROM $wpdb->comments WHERE comment_approved = '1'", $add_seconds_server ) . "$type_not_in ORDER BY comment_date_gmt DESC LIMIT 1" );
 			break;
 	}
+	// phpcs:enable
 
 	if ( $comment_modified_date ) {
-		wp_cache_set( $key, $comment_modified_date, 'timeinfo' );
+		wp_cache_set_salted( $key, $comment_modified_date, 'timeinfo', $salt );
 
 		return $comment_modified_date;
 	}
@@ -583,7 +595,7 @@ function delete_comment_meta( $comment_id, $meta_key, $meta_value = '' ) {
  *               the type it was registered with, which may be an integer, float, or
  *               boolean.
  *
- * @phpstan-param int|numeric-string $comment_id
+ * @phpstan-param int|decimal-int-string $comment_id
  * @phpstan-return (
  *     $key is ''|'0'
  *         ? array<array-key, list<string>>|false
@@ -658,10 +670,27 @@ function wp_set_comment_cookies( $comment, $user, $cookies_consent = true ) {
 
 	if ( false === $cookies_consent ) {
 		// Remove any existing cookies.
-		$past = time() - YEAR_IN_SECONDS;
-		setcookie( 'comment_author_' . COOKIEHASH, ' ', $past, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( 'comment_author_email_' . COOKIEHASH, ' ', $past, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( 'comment_author_url_' . COOKIEHASH, ' ', $past, COOKIEPATH, COOKIE_DOMAIN );
+		wp_remove_cookie(
+			'comment_author_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			'comment_author_email_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			'comment_author_url_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
 
 		return;
 	}
@@ -678,9 +707,39 @@ function wp_set_comment_cookies( $comment, $user, $cookies_consent = true ) {
 
 	$secure = ( 'https' === parse_url( home_url(), PHP_URL_SCHEME ) );
 
-	setcookie( 'comment_author_' . COOKIEHASH, $comment->comment_author, $comment_cookie_lifetime, COOKIEPATH, COOKIE_DOMAIN, $secure );
-	setcookie( 'comment_author_email_' . COOKIEHASH, $comment->comment_author_email, $comment_cookie_lifetime, COOKIEPATH, COOKIE_DOMAIN, $secure );
-	setcookie( 'comment_author_url_' . COOKIEHASH, esc_url( $comment->comment_author_url ), $comment_cookie_lifetime, COOKIEPATH, COOKIE_DOMAIN, $secure );
+	wp_set_cookie(
+		'comment_author_' . COOKIEHASH,
+		$comment->comment_author,
+		array(
+			'expires'  => $comment_cookie_lifetime,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
+	wp_set_cookie(
+		'comment_author_email_' . COOKIEHASH,
+		$comment->comment_author_email,
+		array(
+			'expires'  => $comment_cookie_lifetime,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
+	wp_set_cookie(
+		'comment_author_url_' . COOKIEHASH,
+		esc_url( $comment->comment_author_url ),
+		array(
+			'expires'  => $comment_cookie_lifetime,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
 }
 
 /**
@@ -1073,19 +1132,17 @@ function get_comment_pages_count( $comments = null, $per_page = null, $threaded 
 		return 1;
 	}
 
-	if ( ! isset( $per_page ) ) {
-		$per_page = (int) get_query_var( 'comments_per_page' );
-	}
+	$per_page ??= (int) get_query_var( 'comments_per_page' );
+
 	if ( 0 === $per_page ) {
 		$per_page = (int) get_option( 'comments_per_page' );
 	}
+
 	if ( 0 === $per_page ) {
 		return 1;
 	}
 
-	if ( ! isset( $threaded ) ) {
-		$threaded = get_option( 'thread_comments' );
-	}
+	$threaded ??= get_option( 'thread_comments' );
 
 	if ( $threaded ) {
 		$walker = new Walker_Comment();
@@ -1213,8 +1270,8 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 *                                      (trackbacks and pingbacks), or 'all'. Default 'all'.
 		 *     @type int    $post_id            ID of the post.
 		 *     @type string $fields             Comment fields to return.
-		 *     @type bool   $count              Whether to return a comment count (true) or array
-		 *                                      of comment objects (false).
+		 *     @type true   $count              Required. Whether to return a comment count. Must be
+		 *                                      true, because the page number is calculated from it.
 		 *     @type string $status             Comment status.
 		 *     @type int    $parent             Parent ID of comment to retrieve children of.
 		 *     @type array  $date_query         Date query clauses to limit comments by. See WP_Date_Query.
@@ -1223,6 +1280,9 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 * }
 		 */
 		$comment_args = apply_filters( 'get_page_of_comment_query_args', $comment_args );
+
+		// The page number is calculated from a count, whatever the filter returned.
+		$comment_args['count'] = true;
 
 		$comment_query       = new WP_Comment_Query();
 		$older_comment_count = $comment_query->query( $comment_args );
@@ -1571,6 +1631,8 @@ function wp_count_comments( $post_id = 0 ) {
  * post ID available.
  *
  * @since 2.0.0
+ * @since 7.2.0 A note's reactions are deleted along with it, rather than
+ *              being reparented.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -1600,6 +1662,27 @@ function wp_delete_comment( $comment_id, $force_delete = false ) {
 	 * @param WP_Comment $comment    The comment to be deleted.
 	 */
 	do_action( 'delete_comment', $comment->comment_ID, $comment );
+
+	/*
+	 * Delete a note's reactions rather than letting them be reparented below.
+	 * A reaction only means anything attached to its note, and an orphaned one
+	 * would keep the reactor's identity on a note that no longer exists. This
+	 * covers every status: a reaction the user removed is trashed, not deleted.
+	 */
+	if ( 'note' === $comment->comment_type ) {
+		$reaction_ids = get_comments(
+			array(
+				'parent' => $comment->comment_ID,
+				'type'   => 'reaction',
+				'status' => 'any',
+				'fields' => 'ids',
+			)
+		);
+
+		foreach ( $reaction_ids as $reaction_id ) {
+			wp_delete_comment( $reaction_id, true );
+		}
+	}
 
 	// Move children up a level.
 	$children = $wpdb->get_col( $wpdb->prepare( "SELECT comment_ID FROM $wpdb->comments WHERE comment_parent = %d", $comment->comment_ID ) );
@@ -1649,6 +1732,8 @@ function wp_delete_comment( $comment_id, $force_delete = false ) {
  *
  * @since 2.9.0
  * @since 6.9.0 Any child notes are deleted when deleting a note.
+ * @since 7.2.0 A note's reactions are trashed along with it.
+ * @since 7.2.0 The child notes trashed along with a note are recorded, so that they can be restored with it.
  *
  * @param int|WP_Comment $comment_id Comment ID or WP_Comment object.
  * @return bool True on success, false on failure.
@@ -1715,6 +1800,29 @@ function wp_trash_comment( $comment_id ) {
 		 */
 		do_action( 'trashed_comment', $comment->comment_ID, $comment );
 
+		/*
+		 * Trash a note's reactions with it, at any depth. The child-note
+		 * cascade below trashes each reply in turn, which brings the replies'
+		 * own reactions along through this same branch.
+		 *
+		 * Restoring the note does not bring its reactions back:
+		 * wp_untrash_comment() only restores the child notes recorded below.
+		 */
+		if ( 'note' === $comment->comment_type ) {
+			$reaction_ids = get_comments(
+				array(
+					'parent' => $comment->comment_ID,
+					'type'   => 'reaction',
+					'status' => 'approve',
+					'fields' => 'ids',
+				)
+			);
+
+			foreach ( $reaction_ids as $reaction_id ) {
+				wp_trash_comment( $reaction_id );
+			}
+		}
+
 		// For top level 'note' type comments, also trash children.
 		if ( 'note' === $comment->comment_type && 0 === (int) $comment->comment_parent ) {
 			$children = $comment->get_children(
@@ -1724,6 +1832,22 @@ function wp_trash_comment( $comment_id ) {
 					'type'   => 'note',
 				)
 			);
+
+			// Skip children already in the Trash, so that they are not restored with the parent.
+			$children = array_values(
+				array_filter(
+					array_map( 'intval', $children ),
+					static function ( $child_id ) {
+						return 'trash' !== wp_get_comment_status( $child_id );
+					}
+				)
+			);
+
+			// Record the children trashed along with the parent, so that they can be restored with it.
+			delete_comment_meta( $comment->comment_ID, '_wp_trash_meta_children' );
+			if ( $children ) {
+				add_comment_meta( $comment->comment_ID, '_wp_trash_meta_children', $children );
+			}
 
 			$success = true;
 			foreach ( $children as $child_id ) {
@@ -1744,6 +1868,7 @@ function wp_trash_comment( $comment_id ) {
  * Removes a comment from the Trash
  *
  * @since 2.9.0
+ * @since 7.2.0 Any child notes trashed along with a note are restored when restoring the note.
  *
  * @param int|WP_Comment $comment_id Comment ID or WP_Comment object.
  * @return bool True on success, false on failure.
@@ -1784,6 +1909,36 @@ function wp_untrash_comment( $comment_id ) {
 		 * @param WP_Comment $comment    The untrashed comment.
 		 */
 		do_action( 'untrashed_comment', $comment->comment_ID, $comment );
+
+		// For top level 'note' type comments, also restore the children trashed along with it.
+		if ( 'note' === $comment->comment_type && 0 === (int) $comment->comment_parent ) {
+			$children = get_comment_meta( $comment->comment_ID, '_wp_trash_meta_children', true );
+			delete_comment_meta( $comment->comment_ID, '_wp_trash_meta_children' );
+
+			if ( ! is_array( $children ) ) {
+				return true;
+			}
+
+			$success = true;
+			foreach ( $children as $child_id ) {
+				$child = get_comment( (int) $child_id );
+
+				// Skip children that have been deleted, moved, or restored in the meantime.
+				if (
+					! $child ||
+					'note' !== $child->comment_type ||
+					(int) $child->comment_parent !== (int) $comment->comment_ID ||
+					'trash' !== wp_get_comment_status( $child )
+				) {
+					continue;
+				}
+
+				if ( ! wp_untrash_comment( $child ) ) {
+					$success = false;
+				}
+			}
+			return $success;
+		}
 
 		return true;
 	}
@@ -1897,6 +2052,8 @@ function wp_unspam_comment( $comment_id ) {
  *
  * @param int|WP_Comment $comment_id Comment ID or WP_Comment object
  * @return string|false Status might be 'trash', 'approved', 'unapproved', 'spam'. False on failure.
+ *
+ * @phpstan-return 'approved'|'spam'|'trash'|'unapproved'|false
  */
 function wp_get_comment_status( $comment_id ) {
 	$comment = get_comment( $comment_id );
@@ -2399,13 +2556,8 @@ function wp_new_comment( $commentdata, $wp_error = false ) {
 
 	$prefiltered_user_id = ( isset( $commentdata['user_id'] ) ) ? (int) $commentdata['user_id'] : 0;
 
-	if ( ! isset( $commentdata['comment_author_IP'] ) ) {
-		$commentdata['comment_author_IP'] = $_SERVER['REMOTE_ADDR'];
-	}
-
-	if ( ! isset( $commentdata['comment_agent'] ) ) {
-		$commentdata['comment_agent'] = $_SERVER['HTTP_USER_AGENT'] ?? '';
-	}
+	$commentdata['comment_author_IP'] ??= $_SERVER['REMOTE_ADDR'];
+	$commentdata['comment_agent']     ??= $_SERVER['HTTP_USER_AGENT'] ?? '';
 
 	/**
 	 * Filters a comment's data before it is sanitized and inserted into the database.
@@ -2913,7 +3065,7 @@ function wp_update_comment( $commentarr, $wp_error = false ) {
 
 	$filter_comment = false;
 	if ( ! has_filter( 'pre_comment_content', 'wp_filter_kses' ) ) {
-		$filter_comment = ! user_can( $comment['user_id'] ?? 0, 'unfiltered_html' );
+		$filter_comment = ! user_can( (int) $comment['user_id'], 'unfiltered_html' );
 	}
 
 	if ( $filter_comment ) {
@@ -3116,9 +3268,94 @@ function wp_update_comment_count( $post_id, $do_deferred = false ) {
 }
 
 /**
+ * Retrieves the comment types that are excluded from queries and counts by default.
+ *
+ * Starts from 'note' and 'reaction', then applies the
+ * {@see 'default_excluded_comment_types'} filter. The result holds unique, non-empty
+ * strings and never the WP_Comment_Query type aliases ('all', 'comment', 'comments',
+ * 'pings').
+ *
+ * @since 7.3.0
+ *
+ * @return string[] Comment types excluded by default.
+ * @phpstan-return list<non-empty-string>
+ */
+function wp_get_default_excluded_comment_types(): array {
+	/**
+	 * Filters the comment types that are excluded from query results by default.
+	 *
+	 * Excluded types are left out of WP_Comment_Query results unless the query requests
+	 * 'all' types or names the type in 'type' or 'type__in'. The same set is applied to
+	 * the stored post comment count, the pending comment count, the comment feeds and
+	 * get_lastcommentmodified().
+	 *
+	 * Values are literal `comment_type` values. The WP_Comment_Query type aliases
+	 * ('all', 'comment', 'comments', 'pings') and non-scalar values are ignored.
+	 *
+	 * Stored comment counts are only refreshed when a comment changes, so a plugin that
+	 * changes the set for types that already have comments should call
+	 * wp_update_comment_count_now() for the affected posts on activation and deactivation.
+	 *
+	 * This is a default-visibility setting, not access control: excluded types can still
+	 * be queried explicitly, and a single comment of an excluded type is still readable
+	 * wherever its post's comments are, such as `GET /wp/v2/comments/<id>`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $excluded_types Comment types excluded by default. Default 'note' and 'reaction'.
+	 */
+	$excluded_types = apply_filters( 'default_excluded_comment_types', array( 'note', 'reaction' ) );
+
+	// A callback can return anything, and a non-scalar value cannot be cast to a comment type.
+	$excluded_types = array_map( 'strval', array_filter( (array) $excluded_types, 'is_scalar' ) );
+
+	// An alias in the set would exclude types that a query requests explicitly.
+	$excluded_types = array_filter(
+		$excluded_types,
+		static function ( string $excluded_type ): bool {
+			return '' !== $excluded_type && ! in_array( $excluded_type, array( 'all', 'comment', 'comments', 'pings' ), true );
+		}
+	);
+
+	return array_values( array_unique( $excluded_types ) );
+}
+
+/**
+ * Builds the SQL WHERE clause that excludes the default-excluded comment types.
+ *
+ * For comment queries built without WP_Comment_Query.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param string|null $table_alias Optional. The table for the `comment_type` column to filter on.
+ *                                 Default null, which uses the comments table name.
+ * @return string Prepared ` AND <table>.comment_type NOT IN (...)` condition, or an empty
+ *                string when no comment types are excluded.
+ */
+function wp_get_excluded_comment_types_where_clause( ?string $table_alias = null ): string {
+	global $wpdb;
+
+	$excluded_types = wp_get_default_excluded_comment_types();
+
+	if ( ! $excluded_types ) {
+		return '';
+	}
+
+	$placeholders = implode( ', ', array_fill( 0, count( $excluded_types ), '%s' ) );
+
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders holds placeholders only.
+	return (string) $wpdb->prepare( " AND %i.comment_type NOT IN ( $placeholders )", $table_alias ?? $wpdb->comments, ...$excluded_types );
+}
+
+/**
  * Updates the comment count for the post.
  *
  * @since 2.5.0
+ * @since 7.3.0 The excluded comment types are derived from the
+ *              {@see 'default_excluded_comment_types'} filter.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -3157,7 +3394,14 @@ function wp_update_comment_count_now( $post_id ) {
 	$new = apply_filters( 'pre_wp_update_comment_count_now', null, $old, $post_id );
 
 	if ( is_null( $new ) ) {
-		$new = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->comments WHERE comment_post_ID = %d AND comment_approved = '1' AND comment_type != 'note'", $post_id ) );
+		$type_not_in = wp_get_excluded_comment_types_where_clause();
+
+		$new = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM $wpdb->comments WHERE comment_post_ID = %d AND comment_approved = '1'",
+				$post_id
+			) . $type_not_in
+		);
 	} else {
 		$new = (int) $new;
 	}

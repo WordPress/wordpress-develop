@@ -215,27 +215,30 @@ OPTIONS;
 	}
 
 	/**
-	 * Verify that the comments table never shows the note comment_type.
+	 * Verify that the comments table never shows internal comment types.
 	 *
 	 * @ticket 64198
 	 * @ticket 64474
+	 * @ticket 64638
 	 *
 	 * @dataProvider data_comment_type
 	 *
 	 * @param string $comment_type The comment_type parameter value to test.
 	 */
-	public function test_comments_list_table_does_not_show_note_comment_type( string $comment_type ) {
+	public function test_comments_list_table_does_not_show_internal_comment_types( string $comment_type ) {
 		$post_id = self::factory()->post->create();
-		self::factory()->comment->create(
-			array(
-				'comment_post_ID'  => $post_id,
-				'comment_content'  => 'This is a note.',
-				'comment_type'     => 'note',
-				'comment_approved' => '1',
-				'comment_date'     => '2024-01-01 10:00:00',
-				'comment_date_gmt' => '2024-01-01 10:00:00',
-			)
-		);
+		foreach ( array( 'note', 'reaction' ) as $internal_type ) {
+			self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => $post_id,
+					'comment_content'  => 'This is a ' . $internal_type . '.',
+					'comment_type'     => $internal_type,
+					'comment_approved' => '1',
+					'comment_date'     => '2024-01-01 10:00:00',
+					'comment_date_gmt' => '2024-01-01 10:00:00',
+				)
+			);
+		}
 		$regular_comment_id       = self::factory()->comment->create(
 			array(
 				'comment_post_ID'  => $post_id,
@@ -265,14 +268,71 @@ OPTIONS;
 	}
 
 	/**
-	 * Data provider for test_comments_list_table_does_not_show_note_comment_type().
+	 * Data provider for test_comments_list_table_does_not_show_internal_comment_types().
 	 *
 	 * @return array<string, string[]>
 	 */
-	public function data_comment_type(): array {
+	public static function data_comment_type(): array {
 		return array(
-			'note type explicitly requested' => array( 'note' ),
-			'all type requested'             => array( 'all' ),
+			'note type explicitly requested'     => array( 'note' ),
+			'reaction type explicitly requested' => array( 'reaction' ),
+			'all type requested'                 => array( 'all' ),
+		);
+	}
+
+	/**
+	 * The untyped and 'all' views leave out the filtered set, and a type in it is
+	 * listed when requested by name. A note request is dropped whatever the set is,
+	 * because notes have their own visibility rules.
+	 *
+	 * @ticket 65537
+	 *
+	 * @dataProvider data_filtered_excluded_comment_types
+	 *
+	 * @param string[] $excluded_types Comment types returned by the filter.
+	 * @param string   $comment_type   The comment_type request value to test.
+	 * @param string[] $expected_types Comment types expected in the list.
+	 */
+	public function test_comments_list_table_follows_filtered_excluded_comment_types( array $excluded_types, string $comment_type, array $expected_types ): void {
+		$post_id = self::factory()->post->create();
+
+		foreach ( array( 'comment', 'note', 'private' ) as $type ) {
+			self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => $post_id,
+					'comment_type'     => $type,
+					'comment_approved' => '1',
+				)
+			);
+		}
+
+		add_filter(
+			'default_excluded_comment_types',
+			static function () use ( $excluded_types ): array {
+				return $excluded_types;
+			}
+		);
+
+		$_REQUEST['comment_type'] = $comment_type;
+		$this->table->prepare_items();
+
+		$this->assertSameSets( $expected_types, wp_list_pluck( $this->table->items, 'comment_type' ) );
+	}
+
+	/**
+	 * Data provider for test_comments_list_table_follows_filtered_excluded_comment_types().
+	 *
+	 * @return array<string, array{string[], string, string[]}>
+	 */
+	public function data_filtered_excluded_comment_types(): array {
+		$with_private = array( 'note', 'reaction', 'private' );
+
+		return array(
+			'an added type is hidden with no type requested' => array( $with_private, '', array( 'comment' ) ),
+			'an added type is hidden from the all view'   => array( $with_private, 'all', array( 'comment' ) ),
+			'an added type is listed when requested'      => array( $with_private, 'private', array( 'private' ) ),
+			'an empty set surfaces notes'                 => array( array(), '', array( 'comment', 'note', 'private' ) ),
+			'a note request is dropped with an empty set' => array( array(), 'note', array( 'comment', 'note', 'private' ) ),
 		);
 	}
 }

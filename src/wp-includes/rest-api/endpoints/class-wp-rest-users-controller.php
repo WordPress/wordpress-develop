@@ -165,21 +165,30 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 	/**
 	 * Checks for a valid value for the reassign parameter when deleting users.
 	 *
-	 * The value can be an integer, 'false', false, or ''.
+	 * The value is expected to be an integer, a numeric string, 'false', false, or ''.
 	 *
 	 * @since 4.7.0
 	 *
-	 * @param int|bool        $value   The value passed to the reassign parameter.
+	 * @param mixed           $value   The value passed to the reassign parameter.
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @param string          $param   The parameter that is being sanitized.
-	 * @return int|bool|WP_Error
+	 * @return int|float|string|false|WP_Error The value unchanged if it is numeric, false if posts should not
+	 *                                         be reassigned, or a WP_Error if the value is invalid.
+	 *
+	 * @phpstan-template T
+	 * @phpstan-param T $value
+	 * @phpstan-return (
+	 *     T is numeric
+	 *         ? T
+	 *         : ( T is empty|'false' ? false : WP_Error )
+	 * )
 	 */
 	public function check_reassign( $value, $request, $param ) {
 		if ( is_numeric( $value ) ) {
 			return $value;
 		}
 
-		if ( empty( $value ) || false === $value || 'false' === $value ) {
+		if ( empty( $value ) || 'false' === $value ) {
 			return false;
 		}
 
@@ -389,8 +398,16 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 		$response = $is_head_request ? new WP_REST_Response( array() ) : rest_ensure_response( $users );
 
 		// Store pagination values for headers then unset for count query.
-		$per_page = (int) $prepared_args['number'];
-		$page     = (int) ceil( ( ( (int) $prepared_args['offset'] ) / $per_page ) + 1 );
+		$per_page = (int) ( $prepared_args['number'] ?? 0 );
+
+		if ( $per_page < 1 ) {
+			$page = 1;
+		} elseif ( is_float( $prepared_args['offset'] ) ) {
+			// The offset of a very large page does not fit in an integer, so the page cannot be worked out from it.
+			$page = (int) $request['page'];
+		} else {
+			$page = (int) ceil( ( ( (int) $prepared_args['offset'] ) / $per_page ) + 1 );
+		}
 
 		$prepared_args['fields'] = 'ID';
 
@@ -408,7 +425,7 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 
 		$response->header( 'X-WP-Total', (int) $total_users );
 
-		$max_pages = (int) ceil( $total_users / $per_page );
+		$max_pages = $per_page > 0 ? (int) ceil( $total_users / $per_page ) : (int) ( $total_users > 0 );
 
 		$response->header( 'X-WP-TotalPages', $max_pages );
 
@@ -635,6 +652,28 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 				);
 			}
 
+			/*
+			 * wpmu_create_user() stores the username as the display name, which wp_update_user()
+			 * would keep, so build it from the first and last names the way wp_insert_user() does.
+			 */
+			if ( empty( $user->display_name ) ) {
+				$first_name = $user->first_name ?? '';
+				$last_name  = $user->last_name ?? '';
+
+				if ( $first_name && $last_name ) {
+					$user->display_name = sprintf(
+						/* translators: 1: User's first name, 2: Last name. */
+						_x( '%1$s %2$s', 'Display name based on first name and last name' ),
+						$first_name,
+						$last_name
+					);
+				} elseif ( $first_name ) {
+					$user->display_name = $first_name;
+				} elseif ( $last_name ) {
+					$user->display_name = $last_name;
+				}
+			}
+
 			$user->ID = $user_id;
 			$user_id  = wp_update_user( wp_slash( (array) $user ) );
 
@@ -648,6 +687,21 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 			}
 		} else {
 			$user_id = wp_insert_user( wp_slash( (array) $user ) );
+
+			if ( is_wp_error( $user_id ) && 'empty_user_nicename' === $user_id->get_error_code() ) {
+				// Without a slug, the nicename is built from the username.
+				$param = empty( $request['slug'] ) ? 'username' : 'slug';
+
+				return new WP_Error(
+					'rest_invalid_param',
+					/* translators: %s: List of invalid parameters. */
+					sprintf( __( 'Invalid parameter(s): %s' ), $param ),
+					array(
+						'status' => 400,
+						'params' => array( $param => $user_id->get_error_message() ),
+					)
+				);
+			}
 
 			if ( is_wp_error( $user_id ) ) {
 				return $user_id;
@@ -959,7 +1013,12 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 
 		$previous = $this->prepare_item_for_response( $user, $request );
 
-		// Include user admin functions to get access to wp_delete_user().
+		/*
+		 * Include user admin functions to get access to wp_delete_user(),
+		 * and bookmark admin functions for the wp_delete_link() call it makes
+		 * when the user owns links and nothing is reassigned.
+		 */
+		require_once ABSPATH . 'wp-admin/includes/bookmark.php';
 		require_once ABSPATH . 'wp-admin/includes/user.php';
 
 		$result = wp_delete_user( $id, $reassign );

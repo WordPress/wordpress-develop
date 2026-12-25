@@ -335,6 +335,50 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 	}
 
 	/**
+	 * Test that a page beyond the last one returns an empty collection, however large the page number is.
+	 *
+	 * @ticket 66988
+	 *
+	 * @dataProvider data_pages_beyond_the_last_page
+	 *
+	 * @param int|string $page Page number to request.
+	 */
+	public function test_page_beyond_the_last_page_returns_empty_collection( $page ): void {
+		wp_set_current_user( self::$subscriber_user_id );
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories' );
+		$request->set_query_params( array( 'page' => 1 ) );
+		$first_page = $this->server->dispatch( $request );
+
+		$request = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories' );
+		$request->set_query_params( array( 'page' => $page ) );
+		$response = $this->server->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data() );
+
+		$headers = $response->get_headers();
+		$this->assertSame( $first_page->get_headers()['X-WP-Total'], $headers['X-WP-Total'] );
+		$this->assertSame( $first_page->get_headers()['X-WP-TotalPages'], $headers['X-WP-TotalPages'] );
+		$this->assertStringContainsString( 'page=' . $headers['X-WP-TotalPages'] . '>; rel="prev"', $headers['Link'] );
+		$this->assertStringNotContainsString( 'rel="next"', $headers['Link'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ int|string }>
+	 */
+	public static function data_pages_beyond_the_last_page(): array {
+		return array(
+			'page just out of range'                => array( 999 ),
+			'smallest page with an offset overflow' => array( intdiv( PHP_INT_MAX, 50 ) + 2 ),
+			'largest integer'                       => array( PHP_INT_MAX ),
+			'numeric string above largest integer'  => array( '99999999999999999999999' ),
+		);
+	}
+
+	/**
 	 * Test collection parameters.
 	 *
 	 * @ticket 64098
@@ -360,7 +404,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 		$page1_slugs    = wp_list_pluck( $page1_response->get_data(), 'slug' );
 		$page2_slugs    = wp_list_pluck( $data, 'slug' );
 
-		$this->assertNotEquals( $page1_slugs, $page2_slugs );
+		$this->assertNotSame( $page1_slugs, $page2_slugs );
 	}
 
 	/**
@@ -385,6 +429,24 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 
 		$abilities_link = $links['abilities'][0]['href'];
 		$this->assertStringContainsString( '/wp-abilities/v1/abilities?category=test-data-retrieval', $abilities_link );
+	}
+
+	/**
+	 * Tests that the abilities link of an ability category works with plain permalinks.
+	 *
+	 * @ticket 67038
+	 */
+	public function test_ability_category_abilities_link_with_plain_permalinks(): void {
+		$this->set_permalink_structure( '' );
+
+		$request  = new WP_REST_Request( 'GET', '/wp-abilities/v1/categories/test-data-retrieval' );
+		$response = $this->server->dispatch( $request );
+
+		$abilities_link = $response->get_links()['abilities'][0]['href'];
+		wp_parse_str( (string) wp_parse_url( $abilities_link, PHP_URL_QUERY ), $query );
+
+		$this->assertSame( '/wp-abilities/v1/abilities', $query['rest_route'] ?? null, 'The link should point to the abilities route.' );
+		$this->assertSame( 'test-data-retrieval', $query['category'] ?? null, 'The link should filter by the ability category.' );
 	}
 
 	/**
@@ -455,7 +517,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 	 *
 	 * @return array<string, array{0: string}>
 	 */
-	public function data_invalid_ability_category_slugs_provider(): array {
+	public static function data_invalid_ability_category_slugs_provider(): array {
 		return array(
 			'Uppercase'         => array( 'Data-Retrieval' ),
 			'@ symbol'          => array( 'data@retrieval' ),
@@ -487,7 +549,7 @@ class Tests_REST_API_WpRestAbilitiesV1CategoriesController extends WP_UnitTestCa
 	 *
 	 * @return array<string, array{0: array<string, mixed>}>
 	 */
-	public function data_invalid_pagination_params_provider(): array {
+	public static function data_invalid_pagination_params_provider(): array {
 		return array(
 			'Zero page'            => array( array( 'page' => 0 ) ),
 			'Negative page'        => array( array( 'page' => -1 ) ),

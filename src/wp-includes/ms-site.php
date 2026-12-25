@@ -417,7 +417,8 @@ function update_site_cache( $sites, $update_meta_cache = true ) {
  * @since 5.1.0
  *
  * @param array $site_ids List of site IDs.
- * @return array|false An array of metadata on success, false if there is nothing to update.
+ * @return array<int, array<mixed>>|bool An array of metadata on success, false if there is nothing to update,
+ *                                       or a boolean if the update was short-circuited by the filter.
  */
 function update_sitemeta_cache( $site_ids ) {
 	// Ensure this filter is hooked in even if the function is called early.
@@ -644,7 +645,9 @@ function wp_validate_site_data( $errors, $data, $old_site = null ) {
  * @param array       $args    {
  *     Optional. Arguments to modify the initialization behavior.
  *
- *     @type int    $user_id Required. User ID for the site administrator.
+ *     @type int    $user_id User ID for the site administrator. Default 0, in which
+ *                           case the site is created without an administrator
+ *                           and with an empty admin email address.
  *     @type string $title   Site title. Default is 'Site %d' where %d is the
  *                           site ID.
  *     @type array  $options Custom option $key => $value pairs to use. Default

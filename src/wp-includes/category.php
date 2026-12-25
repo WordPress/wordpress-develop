@@ -25,7 +25,7 @@
  *
  * @phpstan-return (
  *     $args is array{ fields: 'count', ... }
- *         ? list<0|numeric-string>
+ *         ? list<0|decimal-int-string>
  *         : (
  *             $args is array{ fields: 'names'|'slugs', ... }
  *                 ? list<string>
@@ -107,9 +107,10 @@ function get_categories( $args = '' ) {
  *                                     Returns a WP_Term object with backwards compatible property aliases filled in.
  *                                     WP_Error if $category is empty, null if it does not exist.
  *
+ * @phpstan-import-type Category_Data_Array from WP_Term
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? array<string, mixed>|WP_Error|null : (
+ *     $output is 'ARRAY_A' ? Category_Data_Array|WP_Error|null : (
  *         $output is 'ARRAY_N' ? list<mixed>|WP_Error|null : WP_Term|WP_Error|null
  *     )
  * )
@@ -147,9 +148,10 @@ function get_category( $category, $output = OBJECT, $filter = 'raw' ) {
  *                              respectively. Default OBJECT.
  * @return WP_Term|array|WP_Error|null Type is based on $output value.
  *
+ * @phpstan-import-type Category_Data_Array from WP_Term
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? array<string, mixed>|WP_Error|null : (
+ *     $output is 'ARRAY_A' ? Category_Data_Array|WP_Error|null : (
  *         $output is 'ARRAY_N' ? list<mixed>|WP_Error|null : WP_Term|WP_Error|null
  *     )
  * )
@@ -386,9 +388,10 @@ function get_tags( $args = '' ) {
  * @return WP_Term|array|WP_Error|null Tag data in type defined by $output parameter.
  *                                     WP_Error if $tag is empty, null if it does not exist.
  *
+ * @phpstan-import-type Data_Array from WP_Term as Term_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? array<string, mixed>|WP_Error|null : (
+ *     $output is 'ARRAY_A' ? Term_Data_Array|WP_Error|null : (
  *         $output is 'ARRAY_N' ? list<mixed>|WP_Error|null : WP_Term|WP_Error|null
  *     )
  * )
@@ -428,7 +431,7 @@ function clean_category_cache( $id ) {
  * @since 4.4.0 The `$category` parameter now also accepts a WP_Term object.
  * @access private
  *
- * @param array|object|WP_Term $category Category row object or array.
+ * @param array|object|WP_Term|null $category Category row object or array. Null is left unchanged.
  */
 function _make_cat_compat( &$category ) {
 	if ( is_object( $category ) && ! is_wp_error( $category ) ) {

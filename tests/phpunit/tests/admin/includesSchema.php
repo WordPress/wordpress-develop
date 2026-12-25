@@ -141,7 +141,7 @@ class Tests_Admin_IncludesSchema extends WP_UnitTestCase {
 		$this->assertSame( $expected, $results );
 	}
 
-	public function data_populate_options() {
+	public static function data_populate_options() {
 		return array(
 			array(
 				array(),
@@ -211,6 +211,8 @@ class Tests_Admin_IncludesSchema extends WP_UnitTestCase {
 	 * @ticket 56468
 	 */
 	public function test_populate_options_when_locale_uses_deprecated_timezone_string() {
+		$this->skipWithoutTimezone( 'America/Buenos_Aires' );
+
 		global $wpdb;
 
 		// Back up.
@@ -275,7 +277,7 @@ class Tests_Admin_IncludesSchema extends WP_UnitTestCase {
 		$this->assertSame( $expected, $results );
 	}
 
-	public function data_populate_site_meta() {
+	public static function data_populate_site_meta() {
 		return array(
 			array(
 				array(),
@@ -323,7 +325,7 @@ class Tests_Admin_IncludesSchema extends WP_UnitTestCase {
 		$this->assertSame( $expected, $results );
 	}
 
-	public function data_populate_network_meta() {
+	public static function data_populate_network_meta() {
 		return array(
 			array(
 				array(),
