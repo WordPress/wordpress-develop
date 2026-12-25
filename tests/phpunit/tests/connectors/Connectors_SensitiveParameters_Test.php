@@ -9,6 +9,8 @@ class Connectors_SensitiveParameters_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that parameters which receive credentials are marked as sensitive.
 	 *
+	 * @ticket 67240
+	 *
 	 * @requires PHP 8.2
 	 *
 	 * @dataProvider data_sensitive_parameters
