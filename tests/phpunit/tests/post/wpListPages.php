@@ -807,8 +807,6 @@ class Tests_Post_wpListPages extends WP_UnitTestCase {
 
 		$output = wp_list_pages( $args );
 
-		_unregister_post_type( $args['post_type'] );
-
 		$this->assertNotEmpty(
 			$output,
 			'The output should not be empty.'

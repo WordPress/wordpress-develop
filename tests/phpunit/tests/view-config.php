@@ -267,6 +267,38 @@ class Tests_View_Config_API extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The `featured_media` field of the default form shows its label above
+	 * the field.
+	 *
+	 * @ticket 67070
+	 *
+	 * @covers ::_wp_get_default_posttype_form
+	 *
+	 * @dataProvider data_default_form_post_types
+	 *
+	 * @param string $post_type The post type.
+	 */
+	public function test_featured_media_label_is_shown_above_the_field( $post_type ) {
+		if ( ! post_type_exists( $post_type ) ) {
+			register_post_type( $post_type );
+		}
+
+		$config = wp_get_entity_view_config( 'postType', $post_type );
+
+		$this->assertSame(
+			array(
+				'type'          => 'regular',
+				'labelPosition' => 'top',
+			),
+			$this->get_form_field( $config, 'featured_media' )['layout']
+		);
+
+		if ( 'page' !== $post_type && 'post' !== $post_type ) {
+			unregister_post_type( $post_type );
+		}
+	}
+
+	/**
 	 * The `description` row of templates shows the field's placeholder when
 	 * the description is empty, like the excerpt of posts and patterns.
 	 *
@@ -425,8 +457,6 @@ class Tests_View_Config_API extends WP_UnitTestCase {
 		$config = wp_get_entity_view_config( 'postType', 'view_config_cpt' );
 
 		$this->assertSame( 'All Custom Things', $config['view_list'][0]['title'] );
-
-		unregister_post_type( 'view_config_cpt' );
 	}
 
 	/**

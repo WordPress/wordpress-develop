@@ -1798,8 +1798,8 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 			return true;
 		}
 
-		// Can we read the parent if we're inheriting?
-		if ( 'inherit' === $post_status && $post->post_parent > 0 ) {
+		// Can we read the parent if we're inheriting? A post that is its own parent has none to check.
+		if ( 'inherit' === $post_status && $post->post_parent > 0 && $post->post_parent !== $post->ID ) {
 			$parent = get_post( $post->post_parent );
 			if ( $parent ) {
 				return $this->check_read_permission( $parent );
@@ -1807,8 +1807,8 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 		}
 
 		/*
-		 * If there isn't a parent, but the status is set to inherit, assume
-		 * it's published (as per get_post_status()).
+		 * If there isn't a parent, or the post is its own parent, but the status is
+		 * set to inherit, assume it's published (as per get_post_status()).
 		 */
 		if ( 'inherit' === $post_status ) {
 			return true;
@@ -3019,6 +3019,7 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 	 * @since 4.7.0
 	 * @since 5.4.0 The `tax_relation` query parameter was added.
 	 * @since 5.7.0 The `modified_after` and `modified_before` query parameters were added.
+	 * @since 7.3.0 The `excerpt_length` query parameter was added.
 	 *
 	 * @return array Collection parameters.
 	 */
@@ -3209,6 +3210,14 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 					'enum' => array_values( get_post_format_slugs() ),
 					'type' => 'string',
 				),
+			);
+		}
+
+		$schema = $this->get_item_schema();
+		if ( isset( $schema['properties']['excerpt'] ) ) {
+			$query_params['excerpt_length'] = array(
+				'description' => __( 'Override the default excerpt length.' ),
+				'type'        => 'integer',
 			);
 		}
 
