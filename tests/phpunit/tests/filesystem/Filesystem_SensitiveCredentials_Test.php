@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests that FTP connection credentials are redacted from stack traces.
+ * Tests that FTP and SSH2 connection credentials are redacted from stack traces.
  *
  * @group filesystem
  */
@@ -15,11 +15,12 @@ class Filesystem_SensitiveCredentials_Test extends WP_UnitTestCase {
 		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
 		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-ftpext.php';
 		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-ftpsockets.php';
+		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-ssh2.php';
 		require_once ABSPATH . 'wp-admin/includes/class-ftp.php';
 	}
 
 	/**
-	 * Tests that parameters which receive FTP credentials are marked as sensitive.
+	 * Tests that parameters which receive FTP or SSH2 credentials are marked as sensitive.
 	 *
 	 * @requires PHP 8.2
 	 *
@@ -41,6 +42,9 @@ class Filesystem_SensitiveCredentials_Test extends WP_UnitTestCase {
 	 */
 	public static function data_sensitive_parameters(): array {
 		return array(
+			'WP_Filesystem()'                         => array( 'WP_Filesystem', 'args' ),
+			'get_filesystem_method()'                 => array( 'get_filesystem_method', 'args' ),
+			'WP_Filesystem_SSH2::__construct()'       => array( array( 'WP_Filesystem_SSH2', '__construct' ), 'opt' ),
 			'WP_Filesystem_FTPext::__construct()'     => array( array( 'WP_Filesystem_FTPext', '__construct' ), 'opt' ),
 			'WP_Filesystem_ftpsockets::__construct()' => array( array( 'WP_Filesystem_ftpsockets', '__construct' ), 'opt' ),
 			'ftp_base::login()'                       => array( array( 'ftp_base', 'login' ), 'pass' ),
