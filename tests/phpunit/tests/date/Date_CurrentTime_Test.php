@@ -161,6 +161,8 @@ class Date_CurrentTime_Test extends WP_UnitTestCase {
 	public function test_should_work_with_deprecated_timezone() {
 		$format          = 'Y-m-d H:i';
 		$timezone_string = 'America/Buenos_Aires'; // This timezone was deprecated pre-PHP 5.6.
+		$this->skipWithoutTimezone( $timezone_string );
+
 		update_option( 'timezone_string', $timezone_string );
 		$datetime = new DateTime( 'now', new DateTimeZone( $timezone_string ) );
 
@@ -261,7 +263,7 @@ class Date_CurrentTime_Test extends WP_UnitTestCase {
 			'+9:30'  => array( 9.5, 'Australia/Darwin' ), // Australian Northern Territory.
 			'+05:30' => array( 5.5, 'Asia/Kolkata' ), // India and Sri Lanka.
 			'+05:45' => array( 5.75, 'Asia/Kathmandu' ), // Nepal.
-			'-03:30' => array( -3.50, 'Canada/Newfoundland' ), // Canada, Newfoundland.
+			'-03:30' => array( -3.50, 'America/St_Johns' ), // Canada, Newfoundland.
 			'-09:30' => array( -9.50, 'Pacific/Marquesas' ), // French Polynesia, Marquesas Islands.
 		);
 	}
