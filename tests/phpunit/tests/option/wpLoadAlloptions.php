@@ -155,8 +155,9 @@ class Tests_Option_wpLoadAlloptions extends WP_UnitTestCase {
 		$filter = new MockAction();
 
 		add_filter( 'pre_wp_load_alloptions', array( &$filter, 'filter' ) );
+		add_filter( 'pre_wp_load_alloptions', '__return_empty_array' );
 
-		wp_load_alloptions();
+		$this->assertSame( array(), wp_load_alloptions(), 'The filtered array should be returned.' );
 
 		$this->assertSame(
 			1,
