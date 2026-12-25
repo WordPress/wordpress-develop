@@ -1464,6 +1464,12 @@ function utf8_uri_encode( $utf8_string, $length = 0, $encode_ascii_characters = 
  * | U+021A   | Ț     | T           | Latin capital letter T with comma below   |
  * | U+021B   | ț     | t           | Latin small letter t with comma below     |
  *
+ * Decompositions for Latin Extended Additional:
+ *
+ * |   Code   | Glyph | Replacement |         Description          |
+ * | -------- | ----- | ----------- | ---------------------------- |
+ * | U+1E9E   | ẞ     | S           | Latin capital letter sharp s |
+ *
  * Vowels with diacritic (Chinese, Hanyu Pinyin):
  *
  * |   Code   | Glyph | Replacement |                      Description                      |
@@ -1606,6 +1612,7 @@ function utf8_uri_encode( $utf8_string, $length = 0, $encode_ascii_characters = 
  * @since 6.0.0 Added the `$locale` parameter.
  * @since 6.1.0 Added Unicode NFC encoding normalization support.
  * @since 7.0.0 Added capital Eszett (U+1E9E) support for German locales.
+ * @since 7.3.0 Added capital Eszett (U+1E9E) support for non-German locales.
  *
  * @param string $text   Text that might have accent characters.
  * @param string $locale Optional. The locale to use for accent removal. Some character
@@ -1834,6 +1841,8 @@ function remove_accents( $text, $locale = '' ) {
 			'ș' => 's',
 			'Ț' => 'T',
 			'ț' => 't',
+			// Decompositions for Latin Extended Additional.
+			'ẞ' => 'S',
 			// Euro sign.
 			'€' => 'E',
 			// GBP (Pound) sign.
