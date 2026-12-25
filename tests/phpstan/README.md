@@ -229,6 +229,8 @@ The aim is to cover most queries, not all of SQL. Where a query is not understoo
 A type can be too narrow in a few cases:
 
 - Unknown text after the `FROM` clause, like a `$where` parameter, is taken not to hold a `UNION`, unless a string in the expression or statement it comes from shows one. A `UNION` in a variable used there is not seen.
+- A variable for the first table, as in `FROM $table JOIN $wpdb->posts`, is taken to hold only a table. If it holds a `LEFT JOIN` as well, a column of a table after it may be null, but is typed as if it were not.
+- An index hint with a scope, like `USE INDEX FOR JOIN (PRIMARY)`, is taken to end the `FROM` clause, so the tables after it are not seen.
 - In a query with an aggregate function and no `GROUP BY`, like `SELECT post_author, COUNT(*) AS total`, any other column is null when no rows match, but is typed as if it were not.
 - A query variable changed through a reference, or by a function it is passed to by reference, may be taken to be unchanged.
 - The columns of `information_schema` have uppercase names as of MySQL 8, so write `SELECT TABLE_NAME`, or use an alias.
