@@ -1622,6 +1622,393 @@ HTML
 	}
 
 	/**
+	 * Verifies that a closer on an empty stack records the
+	 * unexpected-closer signal, that the walk continues to the next
+	 * token, and that the signal persists on advance.
+	 */
+	public function test_unexpected_closer_on_empty_stack_is_non_fatal_and_persists_on_advance() {
+		$processor = new WP_Block_Processor( '<!-- /wp:paragraph --><!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->' );
+
+		$this->assertTrue(
+			$processor->next_token(),
+			'Should have found the stray closer token but found nothing: check test setup.'
+		);
+		$this->assertSame(
+			WP_Block_Processor::CLOSER,
+			$processor->get_delimiter_type(),
+			'Should have found a closing delimiter.'
+		);
+		$this->assertSame(
+			'unexpected-closer',
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			'The unexpected-closer constant should carry the unexpected-closer error value.'
+		);
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'Should have recorded an unexpected closer for a closer on an empty stack.'
+		);
+		$this->assertSame(
+			0,
+			$processor->get_depth(),
+			'Should have remained at the top level after a stray closer.'
+		);
+
+		$this->assertTrue(
+			$processor->next_token(),
+			'The walk must continue past an unexpected closer.'
+		);
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'The signal must persist after the walk advances past the closer.'
+		);
+		$this->assertSame(
+			WP_Block_Processor::OPENER,
+			$processor->get_delimiter_type(),
+			'Should have advanced to the following paragraph opener.'
+		);
+		$this->assertTrue(
+			$processor->is_block_type( 'core/paragraph' ),
+			'Should have found the following paragraph block.'
+		);
+	}
+
+	/**
+	 * Verifies that a closer which pops a differently-named block
+	 * records the unexpected-closer signal, still pops the block, and
+	 * persists on advance.
+	 */
+	public function test_unexpected_closer_on_type_mismatch_is_non_fatal_and_persists_on_advance() {
+		$processor = new WP_Block_Processor( '<!-- wp:group --><!-- /wp:paragraph --><!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->' );
+
+		$this->assertTrue(
+			$processor->next_token(),
+			'Should have found the group opener: check test setup.'
+		);
+		$this->assertTrue(
+			$processor->is_block_type( 'core/group' ),
+			'Should have found the group block: check test setup.'
+		);
+		$this->assertNull(
+			$processor->get_last_error(),
+			'Should not have reported an error for the group opener.'
+		);
+
+		$this->assertTrue(
+			$processor->next_token(),
+			'Should have found the mismatched closer token but found nothing: check test setup.'
+		);
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'Should have recorded an unexpected closer for a type-mismatched closer.'
+		);
+		$this->assertSame(
+			0,
+			$processor->get_depth(),
+			'The mismatched closer must still pop the open block.'
+		);
+
+		$this->assertTrue(
+			$processor->next_token(),
+			'The walk must continue past a mismatched closer.'
+		);
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'The signal must persist after the walk advances past the closer.'
+		);
+		$this->assertTrue(
+			$processor->is_block_type( 'core/paragraph' ),
+			'Should have found the following paragraph block.'
+		);
+	}
+
+	/**
+	 * Verifies that the mismatched closer reached after an HTML span
+	 * records the signal at the deferred pop as well, and persists on
+	 * advance.
+	 */
+	public function test_unexpected_closer_after_html_span_is_non_fatal_and_persists_on_advance() {
+		$processor = new WP_Block_Processor( '<!-- wp:group --><div><!-- /wp:paragraph --><!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->' );
+
+		$this->assertTrue( $processor->next_token(), 'Should have found the group opener: check test setup.' );
+		$this->assertTrue( $processor->next_token(), 'Should have found the HTML span: check test setup.' );
+		$this->assertTrue(
+			$processor->is_html(),
+			'Should have matched the HTML span inside the group: check test setup.'
+		);
+		$this->assertNull(
+			$processor->get_last_error(),
+			'No signal may fire before the closer token itself is visited.'
+		);
+
+		$this->assertTrue(
+			$processor->next_token(),
+			'Should have found the mismatched closer token but found nothing: check test setup.'
+		);
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'Should have recorded an unexpected closer for a type-mismatched closer.'
+		);
+		$this->assertSame(
+			0,
+			$processor->get_depth(),
+			'The mismatched closer must still pop the open block.'
+		);
+
+		$this->assertTrue(
+			$processor->next_token(),
+			'The walk must continue past a mismatched closer.'
+		);
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'The signal must persist after the walk advances past the closer.'
+		);
+		$this->assertTrue(
+			$processor->is_block_type( 'core/paragraph' ),
+			'Should have found the following paragraph block.'
+		);
+	}
+
+	/**
+	 * Verifies that a mismatched closer reached by a nested extraction
+	 * leaves the unexpected-closer signal visible after the extraction
+	 * returns.
+	 */
+	public function test_unexpected_closer_from_nested_mismatch_remains_visible_after_extraction_returns() {
+		$content   = '<!-- wp:group --><div><!-- wp:paragraph --><p>x</p><!-- /wp:group --><!-- /wp:paragraph --></div>';
+		$processor = new WP_Block_Processor( $content );
+
+		$this->assertTrue(
+			$processor->next_block( 'core/group' ),
+			'Should have found the group block: check test setup.'
+		);
+		$this->assertTrue(
+			$processor->next_block( 'core/paragraph' ),
+			'Should have found the paragraph block: check test setup.'
+		);
+
+		$inner = $processor->extract_full_block_and_advance();
+
+		$this->assertIsArray( $inner, 'Should have extracted the inner paragraph block.' );
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'The signal must remain visible after the nested extraction returns.'
+		);
+		$this->assertSame(
+			1,
+			$processor->get_depth(),
+			'Should still be inside the outer group block after the nested extraction.'
+		);
+	}
+
+	/**
+	 * Verifies that an unexpected closer recorded before a
+	 * next_block( '*' ) extraction loop remains visible through the loop
+	 * and after it ends.
+	 */
+	public function test_unexpected_closer_visible_through_next_block_loop_and_after_it_ends() {
+		$processor = new WP_Block_Processor( '<!-- /wp:group --><!-- wp:paragraph --><p>x</p><!-- /wp:paragraph -->' );
+		$extracted = array();
+
+		while ( $processor->next_block( '*' ) ) {
+			$extracted[] = $processor->extract_full_block_and_advance();
+		}
+
+		$this->assertCount( 1, $extracted, 'Should have extracted the paragraph after the stray closer.' );
+		$this->assertSame(
+			'core/paragraph',
+			$extracted[0]['blockName'],
+			'Should have extracted the paragraph after the stray closer.'
+		);
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'The signal must remain visible after the extraction loop ends.'
+		);
+	}
+
+	/**
+	 * Verifies that an unexpected-closer signal persists across
+	 * subsequent valid tokens and remains recorded after the walk ends.
+	 */
+	public function test_unexpected_closer_persists_across_valid_tokens_and_after_walk_ends() {
+		$processor = new WP_Block_Processor( '<!-- /wp:group --><!-- wp:paragraph --><p>x</p><!-- /wp:paragraph -->' );
+
+		$this->assertTrue( $processor->next_token(), 'Should have found the stray closer: check test setup.' );
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'Should have recorded an unexpected closer for the stray closer.'
+		);
+
+		$this->assertTrue( $processor->next_token(), 'Should have found the paragraph opener.' );
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'The signal must persist across the following valid opener token.'
+		);
+
+		$this->assertTrue( $processor->next_token(), 'Should have found the inner HTML token.' );
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'The signal must persist across the following valid HTML token.'
+		);
+
+		$this->assertTrue( $processor->next_token(), 'Should have found the paragraph closer.' );
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'The signal must persist across the following valid closer token.'
+		);
+
+		$this->assertFalse( $processor->next_token(), 'Should have reached the end of the document.' );
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'The signal must remain recorded after the walk ends.'
+		);
+	}
+
+	/**
+	 * Verifies that an unexpected-closer signal is superseded when a
+	 * later incomplete-input stop records its own error.
+	 */
+	public function test_unexpected_closer_superseded_by_later_incomplete_input() {
+		$processor = new WP_Block_Processor( '<!-- /wp:group --><!-- wp:paragraph --><p>x</p><!-- /wp:paragraph --><!-- wp:par' );
+
+		$this->assertTrue( $processor->next_token(), 'Should have found the stray closer: check test setup.' );
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'Should have recorded an unexpected closer for the stray closer.'
+		);
+
+		while ( $processor->next_token() ) {
+			continue;
+		}
+
+		$this->assertSame(
+			WP_Block_Processor::INCOMPLETE_INPUT,
+			$processor->get_last_error(),
+			'The later incomplete-input error should supersede the unexpected-closer signal.'
+		);
+	}
+
+	/**
+	 * Verifies that a closer naming the same block with and without the
+	 * core namespace records no unexpected-closer signal, in both
+	 * directions.
+	 *
+	 * @dataProvider data_namespace_equivalent_closers
+	 *
+	 * @param string $html Document whose closer matches its opener.
+	 */
+	public function test_no_unexpected_closer_for_namespace_equivalent_closers( $html ) {
+		$processor = new WP_Block_Processor( $html );
+		$seen      = 0;
+
+		while ( $processor->next_token() ) {
+			++$seen;
+			$this->assertNull(
+				$processor->get_last_error(),
+				'Should not have recorded an error for a namespace-equivalent closer.'
+			);
+		}
+
+		$this->assertSame( 2, $seen, 'Should have walked the opener and the namespace-equivalent closer.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_namespace_equivalent_closers() {
+		return array(
+			'Full opener, short closer' => array( '<!-- wp:core/group --><!-- /wp:group -->' ),
+			'Short opener, full closer' => array( '<!-- wp:group --><!-- /wp:core/group -->' ),
+		);
+	}
+
+	/**
+	 * Verifies that a closing delimiter carrying JSON attributes and
+	 * matching the open block records no unexpected-closer signal.
+	 */
+	public function test_closer_with_json_attributes_matching_open_block_records_no_error() {
+		$processor = new WP_Block_Processor( '<!-- wp:paragraph --><!-- /wp:paragraph {"align":"left"} -->' );
+
+		$this->assertTrue( $processor->next_token(), 'Should have found the paragraph opener: check test setup.' );
+		$this->assertTrue( $processor->next_token(), 'Should have found the closing delimiter with JSON attributes.' );
+		$this->assertSame(
+			WP_Block_Processor::CLOSER,
+			$processor->get_delimiter_type(),
+			'Should have matched the JSON-carrying delimiter as a closer.'
+		);
+		$this->assertNull(
+			$processor->get_last_error(),
+			'Should not have recorded an unexpected closer for a matching JSON-carrying closer.'
+		);
+		$this->assertSame( 0, $processor->get_depth(), 'Should have closed the paragraph block.' );
+	}
+
+	/**
+	 * Verifies that a closing delimiter carrying JSON attributes whose
+	 * type differs from the open block records the unexpected-closer
+	 * signal.
+	 */
+	public function test_closer_with_json_attributes_mismatching_open_block_records_unexpected_closer() {
+		$processor = new WP_Block_Processor( '<!-- wp:group --><!-- /wp:paragraph {"x":1} -->' );
+
+		$this->assertTrue( $processor->next_token(), 'Should have found the group opener: check test setup.' );
+		$this->assertTrue( $processor->next_token(), 'Should have found the closing delimiter with JSON attributes.' );
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'Should have recorded an unexpected closer for a mismatching JSON-carrying closer.'
+		);
+		$this->assertSame( 0, $processor->get_depth(), 'Should have popped the group block.' );
+	}
+
+	/**
+	 * Verifies that a mismatched closer at depth greater than one pops
+	 * only the innermost block, leaving the outer block open.
+	 */
+	public function test_mismatched_closer_at_depth_leaves_outer_block_open() {
+		$processor = new WP_Block_Processor( '<!-- wp:group --><!-- wp:paragraph --><!-- /wp:group --><!-- /wp:paragraph -->' );
+
+		$this->assertTrue( $processor->next_token(), 'Should have found the group opener: check test setup.' );
+		$this->assertTrue( $processor->next_token(), 'Should have found the paragraph opener: check test setup.' );
+		$this->assertSame( 2, $processor->get_depth(), 'Should be nested inside the paragraph block: check test setup.' );
+
+		$this->assertTrue( $processor->next_token(), 'Should have found the mismatched closer.' );
+		$this->assertSame(
+			WP_Block_Processor::UNEXPECTED_CLOSER,
+			$processor->get_last_error(),
+			'Should have recorded an unexpected closer for the mismatched closer.'
+		);
+		$this->assertSame(
+			1,
+			$processor->get_depth(),
+			'The mismatched closer should pop only the innermost block, leaving the outer group open.'
+		);
+
+		$this->assertTrue( $processor->next_token(), 'Should have found the following closer.' );
+		$this->assertSame(
+			'core/paragraph',
+			$processor->get_block_type(),
+			'Should have matched the following paragraph closer token.'
+		);
+		$this->assertSame( 0, $processor->get_depth(), 'Should have popped the remaining outer block.' );
+	}
+
+	/**
 	 * Data provider for {@see self::test_extraction_stops_on_expected_token()}.
 	 *
 	 * @return array<truthy-string, array{ 0: string, 1: lowercase-string&truthy-string, 2: non-empty-string|null }>

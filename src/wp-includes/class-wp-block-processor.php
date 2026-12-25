@@ -184,7 +184,7 @@
  *     while ( $processor->next_token() && $processor->get_depth() > $depth ) {
  *         continue
  *     }
- *     // Processor is now paused at the token immediately following the closed block.
+ *     // Processor is now paused on the closing delimiter of the block open at $depth.
  *
  * #### Extracting blocks
  *
@@ -198,7 +198,9 @@
  * and build the parsed block structure until the current block is closed. It will
  * include all inner HTML and inner blocks, and parse all of the inner blocks. It
  * can be used to extract a block at any depth in the document, helpful for operating
- * on blocks within nested structure.
+ * on blocks within nested structure. Its counterpart
+ * {@see self::extract_full_block_and_advance_with_span()} returns the same structure with the
+ * byte span of every block, at any depth, attached as a `span` entry.
  *
  * Example:
  *
@@ -208,10 +210,11 @@
  *
  *     $gallery_at    = $processor->get_span()->start;
  *     $gallery_block = $processor->extract_full_block_and_advance();
- *     $after_gallery = $processor->get_span()->start;
+ *     $gallery_end   = $processor->get_span();
+ *     $after_gallery = $gallery_end->start + $gallery_end->length;
  *     return (
  *         substr( $post_content, 0, $gallery_at ) .
- *         serialize_block( modify_gallery( $gallery_block ) .
+ *         serialize_block( modify_gallery( $gallery_block ) ) .
  *         substr( $post_content, $after_gallery )
  *     );
  *
@@ -269,8 +272,8 @@
  */
 class WP_Block_Processor {
 	/**
-	 * Indicates if the last operation failed, otherwise
-	 * will be `null` for success.
+	 * Indicates the last recorded failure or structural problem, if any,
+	 * otherwise `null`. Persists until superseded by another recorded error.
 	 *
 	 * @since 6.9.0
 	 *
@@ -738,7 +741,10 @@ class WP_Block_Processor {
 	 * @return bool Whether a token was matched or the end of the document was reached without finding any.
 	 */
 	public function next_token(): bool {
-		if ( $this->last_error || self::COMPLETE === $this->state || self::INCOMPLETE_INPUT === $this->state ) {
+		// Only an incomplete-input stop is fatal; other recorded errors (such as an
+		// unexpected closer) do not halt the walk and remain recorded until a later
+		// error supersedes them.
+		if ( self::INCOMPLETE_INPUT === $this->last_error || self::COMPLETE === $this->state || self::INCOMPLETE_INPUT === $this->state ) {
 			return false;
 		}
 
@@ -778,8 +784,7 @@ class WP_Block_Processor {
 					break;
 
 				case 'pop':
-					array_pop( $this->open_blocks_at );
-					array_pop( $this->open_blocks_length );
+					$this->pop_open_block_for_closer();
 					break;
 			}
 
@@ -1160,8 +1165,7 @@ class WP_Block_Processor {
 				break;
 
 			case 'pop':
-				array_pop( $this->open_blocks_at );
-				array_pop( $this->open_blocks_length );
+				$this->pop_open_block_for_closer();
 				break;
 		}
 
@@ -1252,8 +1256,12 @@ class WP_Block_Processor {
 	 * one might want to find image galleries, parse them, modify them, and then reserialize
 	 * them in place.
 	 *
-	 * Once this function returns, the parser will be matched on token following the close
-	 * of the given block.
+	 * Once this function returns, the parser will be matched on the closing delimiter
+	 * of the given block — on the void delimiter itself for a void block, or on the
+	 * token at which scanning stopped if the document ended or the input was
+	 * incomplete before the block closed. It returns `null` when the processor is
+	 * not paused on a matched opening or void delimiter or HTML span: before
+	 * scanning begins, after scanning completes, or on a closing delimiter.
 	 *
 	 * The return type of this method is compatible with the return of {@see \parse_blocks()}.
 	 *
@@ -1267,7 +1275,9 @@ class WP_Block_Processor {
 	 *     $gallery_at  = $processor->get_span()->start;
 	 *     $gallery     = $processor->extract_full_block_and_advance();
 	 *     $ends_before = $processor->get_span();
-	 *     $ends_before = $ends_before->start ?? strlen( $post_content );
+	 *     $ends_before = null !== $ends_before
+	 *         ? $ends_before->start + $ends_before->length
+	 *         : strlen( $post_content );
 	 *
 	 *     $new_gallery = update_gallery( $gallery );
 	 *     $new_gallery = serialize_block( $new_gallery );
@@ -1295,16 +1305,130 @@ class WP_Block_Processor {
 	 * @phpstan-return Parsed_Block|null
 	 */
 	public function extract_full_block_and_advance(): ?array {
+		return $this->extract_block_and_advance( false );
+	}
+
+	/**
+	 * Extracts a block object, and all inner content, with the byte span of every block.
+	 *
+	 * This is the span-annotated counterpart of {@see self::extract_full_block_and_advance()}.
+	 * It starts at the same matched opening or void delimiter (or top-level HTML span), advances the
+	 * processor in exactly the same way, and returns the same block data. In addition, every
+	 * returned block — the extracted block itself and, recursively, each block in its
+	 * `innerBlocks` — carries an extra `span` entry holding a {@see WP_HTML_Span} into the
+	 * source text.
+	 *
+	 * The span of a non-void block starts at its opening delimiter and ends immediately after
+	 * its closing delimiter, so for a properly closed block it covers the block's full
+	 * serialized form including any inner HTML and inner blocks. The span of a void block
+	 * is its single void delimiter, and the span of freeform HTML content is the HTML span
+	 * itself. Removing every `span` entry recursively yields the array
+	 * {@see self::extract_full_block_and_advance()} would return for the same starting
+	 * position. The returned arrays are not shape-compatible with {@see \parse_blocks()}
+	 * output for strict comparison or JSON encoding, because of the extra `span` entries
+	 * holding {@see WP_HTML_Span} objects; {@see \serialize_block()} ignores the `span`
+	 * entry, so annotated trees serialize exactly like their plain counterparts.
+	 *
+	 * This exists for selective-rewrite tools which need to splice a replacement for an
+	 * extracted block (at any depth) back into the original document. Without it the end of an
+	 * extracted block is only known indirectly, from the end of the closing delimiter the
+	 * processor is paused on after extraction, and the spans of inner blocks are not exposed
+	 * at all because their extraction happens inside this class.
+	 *
+	 * If the document ends before the block is closed, or scanning stops on an error such as
+	 * {@see self::INCOMPLETE_INPUT}, the span ends after the last consumed token instead of
+	 * after a closing delimiter which was never seen, so for an unclosed, incomplete, or
+	 * mismatched block the span may not cover the block's full serialized form. Ordinary
+	 * end-of-input inside an unclosed block records no error; only input ending in a
+	 * truncated delimiter prefix sets {@see self::INCOMPLETE_INPUT}. Callers which need to
+	 * distinguish a properly closed block from one left open at the end of input can inspect
+	 * {@see self::get_delimiter_type()} and {@see self::get_depth()} after extraction, using
+	 * {@see self::get_last_error()} to tell an incomplete stop from ordinary end-of-input.
+	 *
+	 * Example:
+	 *
+	 *     $processor = new WP_Block_Processor( $post_content );
+	 *     if ( ! $processor->next_block( 'gallery' ) ) {
+	 *         return $post_content;
+	 *     }
+	 *
+	 *     $gallery        = $processor->extract_full_block_and_advance_with_span();
+	 *     $gallery_at     = $gallery['span']->start;
+	 *     $gallery_length = $gallery['span']->length;
+	 *     foreach ( $gallery['innerBlocks'] as $inner ) {
+	 *         $inner_at     = $inner['span']->start;
+	 *         $inner_length = $inner['span']->length;
+	 *     }
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see self::extract_full_block_and_advance()
+	 *
+	 * @return array|null {
+	 *     An associative array of a single parsed block object, annotated with its span.
+	 *
+	 *     @type string|null    $blockName    Name of block.
+	 *     @type array          $attrs        Attributes from block comment delimiters.
+	 *     @type array[]        $innerBlocks  List of inner blocks, each annotated the same way.
+	 *     @type string         $innerHTML    HTML from inside block comment delimiters.
+	 *     @type array          $innerContent List of string fragments and null markers where
+	 *                                         inner blocks were found.
+	 *     @type WP_HTML_Span   $span         Byte offset and length of this block in the source text.
+	 *                                         For a properly closed block this covers its full
+	 *                                         serialized form; for an unclosed, incomplete, or
+	 *                                         mismatched block it ends after the last consumed token.
+	 * }
+	 */
+	public function extract_full_block_and_advance_with_span(): ?array {
+		return $this->extract_block_and_advance( true );
+	}
+
+	/**
+	 * Shares the extraction walk between the plain and span-annotated variants.
+	 *
+	 * Returns `null` unless the processor is paused on a matched opening or void
+	 * delimiter or an HTML span. Span tracking is conditional on `$with_span`:
+	 * when it is false, no span state is read and the returned array is identical
+	 * to what the pre-refactor extraction returned for valid extraction starts.
+	 * When it is true, the opening delimiter records the span start, each consumed inner
+	 * token (HTML span or inner block) advances the span end, and the closing delimiter —
+	 * on which the walk stops, with the depth already dropped to the starting depth —
+	 * sets the final span end.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $with_span Whether to annotate every returned block with its span.
+	 * @return array|null Single parsed block, with or without span annotation.
+	 */
+	private function extract_block_and_advance( bool $with_span ): ?array {
+		if ( ! $this->is_html() && self::OPENER !== $this->get_delimiter_type() && self::VOID !== $this->get_delimiter_type() ) {
+			return null;
+		}
+
 		if ( $this->is_html() ) {
 			$chunk = $this->get_html_content();
 
-			return array(
+			$block = array(
 				'blockName'    => null,
 				'attrs'        => array(),
 				'innerBlocks'  => array(),
 				'innerHTML'    => $chunk,
 				'innerContent' => array( $chunk ),
 			);
+
+			if ( $with_span ) {
+				$block['span'] = $this->get_span();
+			}
+
+			return $block;
+		}
+
+		$span_start = 0;
+		$span_end   = 0;
+		if ( $with_span ) {
+			$opening_span = $this->get_span();
+			$span_start   = $opening_span->start ?? 0;
+			$span_end     = $this->span_end( $opening_span ) ?? $span_end;
 		}
 
 		$block = array(
@@ -1315,33 +1439,77 @@ class WP_Block_Processor {
 			'innerContent' => array(),
 		);
 
-		if ( self::VOID === $this->get_delimiter_type() ) {
-			return $block;
+		$depth = $this->get_depth();
+		/*
+		 * Void blocks skip the walk entirely: the processor is still paused on this
+		 * block's void delimiter, with the depth still including the void block, so the span
+		 * assignment below ends the span at the end of that delimiter.
+		 */
+		if ( self::VOID !== $this->get_delimiter_type() ) {
+			while ( $this->next_token() && $this->get_depth() > $depth ) {
+				$inner_block = null;
+
+				if ( $this->is_html() ) {
+					$chunk                   = $this->get_html_content();
+					$block['innerHTML']     .= $chunk;
+					$block['innerContent'][] = $chunk;
+				} elseif ( $this->opens_block() ) {
+					/**
+					 * Inner blocks.
+					 *
+					 * @todo This is a decent place to call {@link \render_block()}
+					 * @todo Use iteration instead of recursion, or at least refactor to tail-call form.
+					 */
+					$inner_block             = $this->extract_block_and_advance( $with_span );
+					$block['innerBlocks'][]  = $inner_block;
+					$block['innerContent'][] = null;
+				}
+
+				if ( $with_span ) {
+					/*
+					 * The processor is paused on the token this iteration consumed, except
+					 * after a nested extraction that stopped on end-of-input or incomplete
+					 * input, when there is no current token and the inner block's span is
+					 * the last consumed span.
+					 */
+					$span_end = $this->span_end( $this->get_span() )
+						?? $this->span_end( $inner_block['span'] ?? null )
+						?? $span_end;
+				}
+			}
 		}
 
-		$depth = $this->get_depth();
-		while ( $this->next_token() && $this->get_depth() > $depth ) {
-			if ( $this->is_html() ) {
-				$chunk                   = $this->get_html_content();
-				$block['innerHTML']     .= $chunk;
-				$block['innerContent'][] = $chunk;
-				continue;
+		if ( $with_span ) {
+			/*
+			 * When the walk stops because the depth dropped back to the starting depth, the
+			 * processor is paused on this block's closing delimiter, whose end is the span
+			 * end. Otherwise (end of input or a scanning error) $span_end already holds the
+			 * end of the last consumed token.
+			 */
+			if ( $this->get_depth() <= $depth ) {
+				$span_end = $this->span_end( $this->get_span() ) ?? $span_end;
 			}
 
-			/**
-			 * Inner blocks.
-			 *
-			 * @todo This is a decent place to call {@link \render_block()}
-			 * @todo Use iteration instead of recursion, or at least refactor to tail-call form.
-			 */
-			if ( $this->opens_block() ) {
-				$inner_block             = $this->extract_full_block_and_advance();
-				$block['innerBlocks'][]  = $inner_block;
-				$block['innerContent'][] = null;
-			}
+			$block['span'] = new WP_HTML_Span( $span_start, $span_end - $span_start );
 		}
 
 		return $block;
+	}
+
+	/**
+	 * Returns the byte offset immediately after a span ends.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_HTML_Span|null $span Span whose end is sought.
+	 * @return int|null Byte offset after the span, or null when no span was given.
+	 */
+	private function span_end( ?WP_HTML_Span $span ): ?int {
+		if ( null === $span ) {
+			return null;
+		}
+
+		return $span->start + $span->length;
 	}
 
 	/**
@@ -1390,16 +1558,69 @@ class WP_Block_Processor {
 	}
 
 	/**
-	 * Indicates if the last attempt to parse a block comment delimiter
-	 * failed, if set, otherwise `null` if the last attempt succeeded.
+	 * Indicates whether scanning has recorded a parsing failure or a structural
+	 * problem, if set, otherwise `null` if no such problem has been recorded.
+	 *
+	 * An {@see self::INCOMPLETE_INPUT} error is fatal: scanning stops. An
+	 * {@see self::UNEXPECTED_CLOSER} error is non-fatal: scanning may continue
+	 * past the closer, and the error persists in this return value until it is
+	 * superseded by another error — it is not cleared merely by advancing past
+	 * the closer token, and it remains visible across subsequent valid tokens
+	 * and after the walk ends. Ordinary end-of-input, including inside an
+	 * unclosed block, records no error and leaves this `null`; only input
+	 * ending in a truncated delimiter prefix sets {@see self::INCOMPLETE_INPUT}.
+	 * Use {@see self::get_delimiter_type()} and {@see self::get_depth()} to
+	 * distinguish a properly closed block from one left open at end-of-input.
 	 *
 	 * @since 6.9.0
 	 *
-	 * @return string|null Error from last attempt at parsing next block delimiter,
-	 *                     or `null` if last attempt succeeded.
+	 * @return string|null Last recorded parsing failure or structural problem,
+	 *                     persisting until superseded by another error, or
+	 *                     `null` if no such problem has been recorded.
 	 */
 	public function get_last_error(): ?string {
 		return $this->last_error;
+	}
+
+	/**
+	 * Pops the innermost open block for a closing delimiter, recording an error when
+	 * the closer does not correspond to that block.
+	 *
+	 * A closer matched while no block is open, or whose block type differs from the
+	 * innermost open block it pops, records {@see self::UNEXPECTED_CLOSER} as the
+	 * last error, where it persists until superseded by another error. The pop itself
+	 * still happens when a block is open (in the empty-stack case there is nothing to
+	 * pop), matching the stack behaviour callers already observe, and the error is
+	 * non-fatal, so scanning may continue past the closer. Deciding what to do with
+	 * such a closer — emit it as freeform content, drop it, or repair the structure —
+	 * remains the caller's policy.
+	 *
+	 * @since 7.3.0
+	 */
+	private function pop_open_block_for_closer(): void {
+		$top = count( $this->open_blocks_at ) - 1;
+
+		if ( $top < 0 ) {
+			$this->last_error = self::UNEXPECTED_CLOSER;
+			return;
+		}
+
+		$closer_length = $this->name_at + $this->name_length - $this->namespace_at;
+		$matches_top   = self::are_equal_block_types(
+			$this->source_text,
+			$this->namespace_at,
+			$closer_length,
+			$this->source_text,
+			$this->open_blocks_at[ $top ],
+			$this->open_blocks_length[ $top ]
+		);
+
+		if ( ! $matches_top ) {
+			$this->last_error = self::UNEXPECTED_CLOSER;
+		}
+
+		array_pop( $this->open_blocks_at );
+		array_pop( $this->open_blocks_length );
 	}
 
 	/**
@@ -2020,6 +2241,19 @@ class WP_Block_Processor {
 	 * @since 6.9.0
 	 */
 	const INCOMPLETE_INPUT = 'incomplete-input';
+
+	/**
+	 * Indicates that a closing delimiter did not correspond to the innermost open
+	 * block (or that no block was open). This error is non-fatal: scanning may
+	 * continue past the closer, and the error persists in
+	 * {@see self::get_last_error()} until it is superseded by another error.
+	 *
+	 * @see self::get_last_error()
+	 * @see self::pop_open_block_for_closer()
+	 *
+	 * @since 7.3.0
+	 */
+	const UNEXPECTED_CLOSER = 'unexpected-closer';
 
 	/**
 	 * Indicates that the processor has finished parsing and has nothing left to scan.
