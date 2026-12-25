@@ -134,7 +134,7 @@ class wpdb {
 	 *
 	 * @since 0.71
 	 *
-	 * @var string
+	 * @var string|null
 	 */
 	public $last_query;
 
