@@ -105,7 +105,11 @@ class WP_Recovery_Mode_Link_Service {
 	 * @param string $key   Recovery Mode key created by {@see WP_Recovery_Mode_Key_Service::generate_and_store_recovery_mode_key()}.
 	 * @return string Recovery mode begin URL.
 	 */
-	private function get_recovery_mode_begin_url( $token, $key ) {
+	private function get_recovery_mode_begin_url(
+		$token,
+		#[\SensitiveParameter]
+		$key
+	) {
 
 		$url = add_query_arg(
 			array(

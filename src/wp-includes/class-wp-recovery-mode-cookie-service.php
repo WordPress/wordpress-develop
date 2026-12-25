@@ -105,7 +105,10 @@ final class WP_Recovery_Mode_Cookie_Service {
 	 *                       If omitted, it will be retrieved from the super global.
 	 * @return true|WP_Error True on success, error object on failure.
 	 */
-	public function validate_cookie( $cookie = '' ) {
+	public function validate_cookie(
+		#[\SensitiveParameter]
+		$cookie = ''
+	) {
 
 		if ( ! $cookie ) {
 			if ( empty( $_COOKIE[ RECOVERY_MODE_COOKIE ] ) ) {
@@ -155,7 +158,10 @@ final class WP_Recovery_Mode_Cookie_Service {
 	 *                       If omitted, it will be retrieved from the super global.
 	 * @return string|WP_Error Session ID on success, or error object on failure.
 	 */
-	public function get_session_id_from_cookie( $cookie = '' ) {
+	public function get_session_id_from_cookie(
+		#[\SensitiveParameter]
+		$cookie = ''
+	) {
 		if ( ! $cookie ) {
 			if ( empty( $_COOKIE[ RECOVERY_MODE_COOKIE ] ) ) {
 				return new WP_Error( 'no_cookie', __( 'No cookie present.' ) );
@@ -182,7 +188,10 @@ final class WP_Recovery_Mode_Cookie_Service {
 	 * @param string $cookie Cookie content.
 	 * @return array|WP_Error Cookie parts array, or error object on failure.
 	 */
-	private function parse_cookie( $cookie ) {
+	private function parse_cookie(
+		#[\SensitiveParameter]
+		$cookie
+	) {
 		$cookie = base64_decode( $cookie );
 		$parts  = explode( '|', $cookie );
 

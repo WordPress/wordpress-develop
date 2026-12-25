@@ -67,7 +67,10 @@ abstract class WP_Session_Tokens {
 	 * @param string $token Session token to hash.
 	 * @return string A hash of the session token (a verifier).
 	 */
-	private function hash_token( $token ) {
+	private function hash_token(
+		#[\SensitiveParameter]
+		$token
+	) {
 		return hash( 'sha256', $token );
 	}
 
@@ -79,7 +82,10 @@ abstract class WP_Session_Tokens {
 	 * @param string $token Session token.
 	 * @return array|null The session, or null if it does not exist.
 	 */
-	final public function get( $token ) {
+	final public function get(
+		#[\SensitiveParameter]
+		$token
+	) {
 		$verifier = $this->hash_token( $token );
 		return $this->get_session( $verifier );
 	}
@@ -94,7 +100,10 @@ abstract class WP_Session_Tokens {
 	 * @param string $token Token to verify.
 	 * @return bool Whether the token is valid for the user.
 	 */
-	final public function verify( $token ) {
+	final public function verify(
+		#[\SensitiveParameter]
+		$token
+	) {
 		$verifier = $this->hash_token( $token );
 		return (bool) $this->get_session( $verifier );
 	}
@@ -157,7 +166,11 @@ abstract class WP_Session_Tokens {
 	 * @param string $token   Session token to update.
 	 * @param array  $session Session information.
 	 */
-	final public function update( $token, $session ) {
+	final public function update(
+		#[\SensitiveParameter]
+		$token,
+		$session
+	) {
 		$verifier = $this->hash_token( $token );
 		$this->update_session( $verifier, $session );
 	}
@@ -169,7 +182,10 @@ abstract class WP_Session_Tokens {
 	 *
 	 * @param string $token Session token to destroy.
 	 */
-	final public function destroy( $token ) {
+	final public function destroy(
+		#[\SensitiveParameter]
+		$token
+	) {
 		$verifier = $this->hash_token( $token );
 		$this->update_session( $verifier, null );
 	}
@@ -181,7 +197,10 @@ abstract class WP_Session_Tokens {
 	 *
 	 * @param string $token_to_keep Session token to keep.
 	 */
-	final public function destroy_others( $token_to_keep ) {
+	final public function destroy_others(
+		#[\SensitiveParameter]
+		$token_to_keep
+	) {
 		$verifier = $this->hash_token( $token_to_keep );
 		$session  = $this->get_session( $verifier );
 		if ( $session ) {

@@ -38,7 +38,11 @@
  * @param string|bool $secure_cookie Optional. Whether to use secure cookie.
  * @return WP_User|WP_Error WP_User on success, WP_Error on failure.
  */
-function wp_signon( $credentials = array(), $secure_cookie = '' ) {
+function wp_signon(
+	#[\SensitiveParameter]
+	$credentials = array(),
+	$secure_cookie = ''
+) {
 	global $auth_secure_cookie, $wpdb;
 
 	if ( empty( $credentials ) ) {

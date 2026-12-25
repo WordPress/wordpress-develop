@@ -79,7 +79,12 @@ final class WP_Recovery_Mode_Key_Service {
 	 * @param int    $ttl   Time in seconds for the key to be valid for.
 	 * @return true|WP_Error True on success, error object on failure.
 	 */
-	public function validate_recovery_mode_key( $token, $key, $ttl ) {
+	public function validate_recovery_mode_key(
+		$token,
+		#[\SensitiveParameter]
+		$key,
+		$ttl
+	) {
 		$records = $this->get_keys();
 
 		if ( ! isset( $records[ $token ] ) ) {
