@@ -393,6 +393,18 @@ final class HashNotationVisitorTest extends TestCase {
 				),
 				array( '@phpstan-param array{name?: ?string, names?: (string|null)[], ...} $args' ),
 			),
+			'an entry with a callable return type is kept' => array(
+				self::fn(
+					'
+					 * @param array $args {
+					 *     @type callable(WP_Post): mixed        $callback Callback.
+					 *     @type null|(callable(string): string) $filter   Filter.
+					 *     @type (callable(): void)|null         $done     Done.
+					 * }
+					'
+				),
+				array( '@phpstan-param array{callback?: callable(WP_Post): mixed, filter?: null|(callable(string): string), done?: (callable(): void)|null, ...} $args' ),
+			),
 			'a var hash is left alone'                    => array(
 				'<?php
 				class WP_Tests_Hash {

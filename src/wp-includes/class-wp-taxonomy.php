@@ -11,6 +11,65 @@
  * Core class used for interacting with taxonomies.
  *
  * @since 4.7.0
+ *
+ * @see register_taxonomy()
+ *
+ * @phpstan-type Meta_Box_Callback callable(
+ *     WP_Post,
+ *     array{
+ *         id: string,
+ *         title: string,
+ *         callback: Meta_Box_Callback,
+ *         args: array{ taxonomy: string, __back_compat_meta_box: bool },
+ *     }
+ * ): mixed
+ * @phpstan-type Meta_Box_Sanitize_Callback (callable(string, array<mixed>): mixed)|(callable(string, string): mixed)
+ * @phpstan-type Registration_Args array{
+ *     labels?: array<string, string|null>,
+ *     description?: string,
+ *     public?: bool,
+ *     publicly_queryable?: bool|null,
+ *     hierarchical?: bool,
+ *     show_ui?: bool|null,
+ *     show_in_menu?: bool|null,
+ *     show_in_nav_menus?: bool|null,
+ *     show_in_rest?: bool,
+ *     show_in_abilities?: bool,
+ *     rest_base?: string|false,
+ *     rest_namespace?: string|false,
+ *     rest_controller_class?: class-string<WP_REST_Controller>|false,
+ *     show_tagcloud?: bool|null,
+ *     show_in_quick_edit?: bool|null,
+ *     show_admin_column?: bool,
+ *     meta_box_cb?: Meta_Box_Callback|false|null,
+ *     meta_box_sanitize_cb?: Meta_Box_Sanitize_Callback|null,
+ *     capabilities?: array{
+ *         manage_terms?: string,
+ *         edit_terms?: string,
+ *         delete_terms?: string,
+ *         assign_terms?: string,
+ *         ...
+ *     },
+ *     rewrite?: bool|array{
+ *         slug?: string,
+ *         with_front?: bool,
+ *         hierarchical?: bool,
+ *         ep_mask?: int,
+ *         ...
+ *     },
+ *     query_var?: string|bool,
+ *     update_count_callback?: (callable(int[], WP_Taxonomy): mixed)|'',
+ *     default_term?: string|array{
+ *         name?: string,
+ *         slug?: string,
+ *         description?: string,
+ *         ...
+ *     }|null,
+ *     sort?: bool|null,
+ *     args?: array<string, mixed>|null,
+ *     _builtin?: bool,
+ *     ...
+ * }
  */
 #[AllowDynamicProperties]
 final class WP_Taxonomy {
@@ -170,7 +229,8 @@ final class WP_Taxonomy {
 	 * The callback function for the meta box display.
 	 *
 	 * @since 4.7.0
-	 * @var bool|callable
+	 * @var callable|false|null
+	 * @phpstan-var Meta_Box_Callback|false|null
 	 */
 	public $meta_box_cb = null;
 
@@ -178,7 +238,8 @@ final class WP_Taxonomy {
 	 * The callback function for sanitizing taxonomy data saved from a meta box.
 	 *
 	 * @since 5.1.0
-	 * @var callable
+	 * @var callable|null
+	 * @phpstan-var Meta_Box_Sanitize_Callback|null
 	 */
 	public $meta_box_sanitize_cb = null;
 
@@ -216,8 +277,19 @@ final class WP_Taxonomy {
 	/**
 	 * Rewrites information for this taxonomy.
 	 *
+	 * When rewrites are enabled, the array is normalized to contain all of its keys, unless
+	 * the site uses plain permalinks and the request is not in the admin, in which case the
+	 * value is stored as given.
+	 *
 	 * @since 4.7.0
-	 * @var array|false
+	 * @var array|bool
+	 * @phpstan-var bool|array{
+	 *     slug?:         string,
+	 *     with_front?:   bool,
+	 *     hierarchical?: bool,
+	 *     ep_mask?:      int,
+	 *     ...
+	 * }
 	 */
 	public $rewrite;
 
@@ -233,7 +305,8 @@ final class WP_Taxonomy {
 	 * Function that will be called when the count is updated.
 	 *
 	 * @since 4.7.0
-	 * @var callable
+	 * @var callable|string
+	 * @phpstan-var (callable(int[], WP_Taxonomy): mixed)|''
 	 */
 	public $update_count_callback;
 
@@ -247,6 +320,19 @@ final class WP_Taxonomy {
 	 * @var bool $show_in_rest
 	 */
 	public $show_in_rest;
+
+	/**
+	 * Whether this taxonomy should be exposed through the Abilities API.
+	 *
+	 * Default false. If true, any logged-in user can list the taxonomy's terms with
+	 * `core/terms-query`, even when the taxonomy is not public, and `core/term-create`,
+	 * `core/term-update`, and `core/term-delete` can write its terms, subject to the
+	 * current user's capabilities.
+	 *
+	 * @since 7.3.0
+	 * @var bool $show_in_abilities
+	 */
+	public $show_in_abilities;
 
 	/**
 	 * The base path for this taxonomy's REST API endpoints.
@@ -270,7 +356,8 @@ final class WP_Taxonomy {
 	 * Custom controllers must extend WP_REST_Controller.
 	 *
 	 * @since 4.7.4
-	 * @var string|bool $rest_controller_class
+	 * @var string|false $rest_controller_class
+	 * @phpstan-var class-string<WP_REST_Controller>|false $rest_controller_class
 	 */
 	public $rest_controller_class;
 
@@ -289,7 +376,13 @@ final class WP_Taxonomy {
 	 * to set 'name' and optionally 'slug' and 'description'.
 	 *
 	 * @since 5.5.0
-	 * @var array|string
+	 * @var array|string|null
+	 * @phpstan-var array{
+	 *     name:        string,
+	 *     slug:        string,
+	 *     description: string,
+	 *     ...
+	 * }|array{}|''|'0'|null
 	 */
 	public $default_term;
 
@@ -307,7 +400,7 @@ final class WP_Taxonomy {
 	 * Array of arguments to automatically use inside `wp_get_object_terms()` for this taxonomy.
 	 *
 	 * @since 2.6.0
-	 * @var array|null
+	 * @var array<string, mixed>|null
 	 */
 	public $args = null;
 
@@ -331,6 +424,8 @@ final class WP_Taxonomy {
 	 * @param array|string $args        Optional. Array or query string of arguments for registering a taxonomy.
 	 *                                  See register_taxonomy() for information on accepted arguments.
 	 *                                  Default empty array.
+	 *
+	 * @phpstan-param Registration_Args|string $args
 	 */
 	public function __construct( $taxonomy, $object_type, $args = array() ) {
 		$this->name = $taxonomy;
@@ -347,6 +442,8 @@ final class WP_Taxonomy {
 	 *
 	 * @param string|string[] $object_type Name or array of names of the object types for the taxonomy.
 	 * @param array|string    $args        Array or query string of arguments for registering a taxonomy.
+	 *
+	 * @phpstan-param Registration_Args|string $args
 	 */
 	public function set_props( $object_type, $args ) {
 		$args = wp_parse_args( $args );
@@ -360,6 +457,8 @@ final class WP_Taxonomy {
 		 *                              See the register_taxonomy() function for accepted arguments.
 		 * @param string   $taxonomy    Taxonomy key.
 		 * @param string[] $object_type Array of names of object types for the taxonomy.
+		 *
+		 * @phpstan-param Registration_Args $args
 		 */
 		$args = apply_filters( 'register_taxonomy_args', $args, $this->name, (array) $object_type );
 
@@ -381,6 +480,8 @@ final class WP_Taxonomy {
 		 *                              See the register_taxonomy() function for accepted arguments.
 		 * @param string   $taxonomy    Taxonomy key.
 		 * @param string[] $object_type Array of names of object types for the taxonomy.
+		 *
+		 * @phpstan-param Registration_Args $args
 		 */
 		$args = apply_filters( "register_{$taxonomy}_taxonomy_args", $args, $this->name, (array) $object_type );
 
@@ -403,6 +504,7 @@ final class WP_Taxonomy {
 			'query_var'             => $this->name,
 			'update_count_callback' => '',
 			'show_in_rest'          => false,
+			'show_in_abilities'     => false,
 			'rest_base'             => false,
 			'rest_namespace'        => false,
 			'rest_controller_class' => false,
@@ -464,6 +566,9 @@ final class WP_Taxonomy {
 		if ( false === $args['rest_namespace'] && ! empty( $args['show_in_rest'] ) ) {
 			$args['rest_namespace'] = 'wp/v2';
 		}
+
+		// Only `true` exposes the taxonomy, so other values, such as arrays, can be given a meaning later.
+		$args['show_in_abilities'] = true === $args['show_in_abilities'];
 
 		$default_caps = array(
 			'manage_terms' => 'manage_categories',
@@ -541,7 +646,7 @@ final class WP_Taxonomy {
 			$wp->add_query_var( $this->query_var );
 		}
 
-		if ( false !== $this->rewrite && ( is_admin() || get_option( 'permalink_structure' ) ) ) {
+		if ( is_array( $this->rewrite ) && ( is_admin() || get_option( 'permalink_structure' ) ) ) {
 			if ( $this->hierarchical && $this->rewrite['hierarchical'] ) {
 				$tag = '(.+?)';
 			} else {

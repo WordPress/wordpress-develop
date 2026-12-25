@@ -1,0 +1,16 @@
+name: 'Update WordPress in the background'
+description: 'Requests wp-cron.php of an installed single site, so that WordPress updates itself to a local package, and checks the result.'
+
+inputs:
+  package:
+    description: 'Path to the ZIP file of the WordPress version to update to. The update deletes it.'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Update through wp-cron.php
+      shell: bash
+      run: bash "${GITHUB_ACTION_PATH}/background-update.sh"
+      env:
+        PACKAGE: ${{ inputs.package }}

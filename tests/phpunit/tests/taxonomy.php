@@ -276,6 +276,45 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 66743
+	 *
+	 * @dataProvider data_register_taxonomy_show_in_abilities
+	 *
+	 * @param array $args     The arguments passed to register_taxonomy().
+	 * @param bool  $expected The expected `show_in_abilities` value.
+	 */
+	public function test_register_taxonomy_show_in_abilities( $args, $expected ) {
+		register_taxonomy( 'wptests_tax', 'post', $args );
+
+		$this->assertSame( $expected, get_taxonomy( 'wptests_tax' )->show_in_abilities );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_register_taxonomy_show_in_abilities() {
+		return array(
+			'not set'      => array( array( 'public' => true ), false ),
+			'true'         => array( array( 'show_in_abilities' => true ), true ),
+			'false'        => array( array( 'show_in_abilities' => false ), false ),
+			'array'        => array( array( 'show_in_abilities' => array( 'create' ) ), false ),
+			'string false' => array( array( 'show_in_abilities' => 'false' ), false ),
+			'string true'  => array( array( 'show_in_abilities' => 'true' ), false ),
+			'integer 1'    => array( array( 'show_in_abilities' => 1 ), false ),
+		);
+	}
+
+	/**
+	 * @ticket 66743
+	 */
+	public function test_category_and_post_tag_show_in_abilities() {
+		$this->assertTrue( get_taxonomy( 'category' )->show_in_abilities, 'Categories should be exposed to abilities.' );
+		$this->assertTrue( get_taxonomy( 'post_tag' )->show_in_abilities, 'Tags should be exposed to abilities.' );
+	}
+
+	/**
 	 * @ticket 53212
 	 */
 	public function test_register_taxonomy_fires_registered_actions() {

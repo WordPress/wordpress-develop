@@ -381,8 +381,8 @@ class Error_Protection_WpRecoveryModeCookieService_Test extends WP_UnitTestCase 
 	 * @covers WP_Recovery_Mode_Cookie_Service::recovery_mode_hash
 	 */
 	public function test_recovery_mode_hash_uses_stored_key_and_salt_with_default_secret_keys() {
-		if ( 'put your unique phrase here' !== AUTH_KEY || 'put your unique phrase here' !== AUTH_SALT ) {
-			$this->markTestSkipped( 'This test requires the default AUTH_KEY and AUTH_SALT values.' );
+		if ( ! $this->uses_default_secret_keys() ) {
+			$this->markTestSkipped( 'This test requires AUTH_KEY and AUTH_SALT to be undefined or set to the default value.' );
 		}
 
 		update_site_option( 'recovery_mode_auth_key', 'test-auth-key' );
@@ -406,8 +406,8 @@ class Error_Protection_WpRecoveryModeCookieService_Test extends WP_UnitTestCase 
 	 * @covers WP_Recovery_Mode_Cookie_Service::recovery_mode_hash
 	 */
 	public function test_recovery_mode_hash_generates_and_reuses_key_and_salt_with_default_secret_keys() {
-		if ( 'put your unique phrase here' !== AUTH_KEY || 'put your unique phrase here' !== AUTH_SALT ) {
-			$this->markTestSkipped( 'This test requires the default AUTH_KEY and AUTH_SALT values.' );
+		if ( ! $this->uses_default_secret_keys() ) {
+			$this->markTestSkipped( 'This test requires AUTH_KEY and AUTH_SALT to be undefined or set to the default value.' );
 		}
 
 		delete_site_option( 'recovery_mode_auth_key' );
@@ -432,5 +432,24 @@ class Error_Protection_WpRecoveryModeCookieService_Test extends WP_UnitTestCase 
 		$this->assertSame( $hash, $reflection->invoke( $service, 'recovery_mode|1234567890|abcdefghij0123456789' ), 'The same data should produce the same hash.' );
 		$this->assertSame( $key, get_site_option( 'recovery_mode_auth_key' ), 'The stored key should be reused.' );
 		$this->assertSame( $salt, get_site_option( 'recovery_mode_auth_salt' ), 'The stored salt should be reused.' );
+	}
+
+	/**
+	 * Checks whether AUTH_KEY and AUTH_SALT are undefined or hold the default phrase.
+	 *
+	 * WP_Recovery_Mode_Cookie_Service::recovery_mode_hash() treats both cases the same way.
+	 *
+	 * @return bool
+	 */
+	private function uses_default_secret_keys() {
+		$default_keys = array( 'put your unique phrase here', __( 'put your unique phrase here' ) );
+
+		foreach ( array( 'AUTH_KEY', 'AUTH_SALT' ) as $constant ) {
+			if ( defined( $constant ) && ! in_array( constant( $constant ), $default_keys, true ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 }
