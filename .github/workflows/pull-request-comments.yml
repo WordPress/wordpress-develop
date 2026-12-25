@@ -9,11 +9,11 @@ on:
     types:
       - completed
 
-# Cancels all previous workflow runs for pull requests that have not completed.
+# Keep comment runs for different pull requests and completed builds independent.
 concurrency:
   # The concurrency group contains the workflow name and the pull request number for pull requests
-  # or the commit hash for any other events.
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request_target' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && github.event.number || github.sha }}
+  # the completed build run ID for workflow_run, or the commit hash for any other events.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request_target' && github.event.pull_request.number || github.event_name == 'workflow_run' && github.event.workflow_run.id || github.event_name == 'workflow_dispatch' && github.event.number || github.sha }}
 
 # Disable permissions for all available scopes by default.
 # Any needed permissions should be configured at the job level.
@@ -112,109 +112,124 @@ jobs:
 
             core.notice( `Created welcome comment for pull request: ${ pr.html_url }` );
 
-  # Leaves a comment on a pull request with a link to test the changes in a WordPress Playground instance.
+  # Creates or updates a Playground link pinned to the exact successful build artifact.
   playground-details:
     name: Comment on a pull request with Playground details
     runs-on: ubuntu-26.04
     permissions:
+      actions: read
+      contents: read
       issues: write
       pull-requests: write
+    timeout-minutes: 5
+    # Serialize writers for the same source branch, including fork PRs, so two
+    # completed builds cannot create duplicate comments or overwrite each other.
+    concurrency:
+      group: playground-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
     if: >
       github.repository == 'WordPress/wordpress-develop' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success'
     steps:
-      - name: Download artifact
+      # Only GitHub API metadata is read here. No PR code or artifact is downloaded or executed.
+      - name: Create or update the Playground preview comment
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const artifacts = await github.rest.actions.listWorkflowRunArtifacts( {
-               owner: context.repo.owner,
-               repo: context.repo.repo,
-               run_id: process.env.RUN_ID,
-            } );
-
-            const matchArtifact = artifacts.data.artifacts.filter( ( artifact ) => {
-              return artifact.name === 'pr-number'
-            } )[0];
-
-            if ( ! matchArtifact ) {
-              core.setFailed( 'No artifact found!' );
+            const { owner, repo } = context.repo;
+            const run = context.payload.workflow_run;
+            // Fork runs may have no pull_requests entries, and the head commit may
+            // have no associated PRs in this repository. Look up the source owner
+            // and branch, then validate the exact repository and SHA below.
+            const headOwner = run.head_repository?.owner?.login;
+            if ( ! headOwner ) {
+              core.info( 'The build source repository is unavailable.' );
               return;
             }
-
-            const download = await github.rest.actions.downloadArtifact( {
-               owner: context.repo.owner,
-               repo: context.repo.repo,
-               artifact_id: matchArtifact.id,
-               archive_format: 'zip',
+            const pulls = await github.paginate( github.rest.pulls.list, {
+              owner,
+              repo,
+              state: 'open',
+              head: `${ headOwner }:${ run.head_branch }`,
+              per_page: 100,
+            } );
+            const artifacts = await github.paginate( github.rest.actions.listWorkflowRunArtifacts, {
+              owner,
+              repo,
+              run_id: run.id,
+              per_page: 100,
             } );
 
-            const fs = require( 'fs' );
-            fs.writeFileSync( '${{github.workspace}}/pr-number.zip', Buffer.from( download.data ) )
-        env:
-          RUN_ID: ${{ github.event.workflow_run.id }}
-
-      - name: Unzip the artifact containing the PR number
-        run: unzip pr-number.zip
-
-      - name: Leave a comment about testing with Playground
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const fs = require( 'fs' );
-            const issue_number = Number( fs.readFileSync( './NR' ) );
-
-            core.info( `Checking pull request #${issue_number}.` );
-
-            // Confirm that the pull request is still open before leaving a comment.
-            const pr = await github.rest.pulls.get({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: issue_number,
-            });
-
-            if ( pr.data.state !== 'open' ) {
-              core.info( 'The pull request has been closed. No comment will be left.' );
-              return;
-            }
-
-            // Comments are only added after the first successful build. Check for the presence of a comment and bail early.
-            const commentInfo = {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number,
-            };
-
-            const comments = ( await github.rest.issues.listComments( commentInfo ) ).data;
-
-            for ( const currentComment of comments ) {
-              if ( currentComment.user.type === 'Bot' && currentComment.body.includes( 'Test using WordPress Playground' ) ) {
-                core.info( 'A comment with instructions to test within a Playground instance already exists.' );
-                return;
+            for ( const candidate of pulls ) {
+              const { data: pr } = await github.rest.pulls.get( {
+                owner,
+                repo,
+                pull_number: candidate.number,
+              } );
+              if (
+                pr.state !== 'open' ||
+                pr.base.repo.full_name !== context.payload.repository.full_name ||
+                pr.head.repo?.id !== run.head_repository.id ||
+                pr.head.ref !== run.head_branch ||
+                pr.head.sha !== run.head_sha
+              ) {
+                continue;
               }
-            };
 
-            // No comment was found. Create one.
-            commentInfo.body = `## Test using WordPress Playground
-            The changes in this pull request can previewed and tested using a [WordPress Playground](https://developer.wordpress.org/playground/) instance.
+              const artifact = artifacts.find( ( item ) =>
+                item.name === `wordpress-build-${ pr.number }` && ! item.expired
+              );
+              if ( ! artifact ) {
+                core.info( `No available WordPress build artifact for pull request #${ pr.number }.` );
+                continue;
+              }
 
-            [WordPress Playground](https://developer.wordpress.org/playground/) is an experimental project that creates a full WordPress instance entirely within the browser.
+              const blueprint = {
+                preferredVersions: {
+                  php: 'latest',
+                  wp: `https://playground.wordpress.net/plugin-proxy.php?org=WordPress&repo=wordpress-develop&artifact-id=${ artifact.id }&pr=${ pr.number }`,
+                },
+                landingPage: '/wp-admin',
+                login: true,
+                features: { networking: true },
+              };
+              const previewUrl = 'https://playground.wordpress.net/#' + encodeURIComponent( JSON.stringify( blueprint ) );
+              const commentInfo = { owner, repo, issue_number: pr.number };
+              const comments = await github.paginate( github.rest.issues.listComments, {
+                ...commentInfo,
+                per_page: 100,
+              } );
+              const existing = comments.find( ( comment ) =>
+                comment.user?.type === 'Bot' && comment.body.includes( 'Test using WordPress Playground' )
+              );
+              const body = `## Test using WordPress Playground
+              The changes in this pull request can be previewed and tested using a [WordPress Playground](https://developer.wordpress.org/playground/) instance.
 
-            ### Some things to be aware of
-            - All changes will be lost when closing a tab with a Playground instance.
-            - All changes will be lost when refreshing the page.
-            - A fresh instance is created each time the link below is clicked.
-            - Every time this pull request is updated, a new ZIP file containing all changes is created. If changes are not reflected in the Playground instance,
-            it's possible that the most recent build failed, or has not completed. Check the [list of workflow runs to be sure](https://github.com/WordPress/wordpress-develop/actions/workflows/test-build-processes.yml).
+              [WordPress Playground](https://developer.wordpress.org/playground/) is an experimental project that creates a full WordPress instance entirely within the browser.
 
-            For more details about these limitations and more, check out the [Limitations page](https://wordpress.github.io/wordpress-playground/limitations/) in the WordPress Playground documentation.
+              ### Some things to be aware of
+              - All changes will be lost when closing a tab with a Playground instance.
+              - All changes will be lost when refreshing the page.
+              - A fresh instance is created each time the link below is clicked.
+              - This link is pinned to one build artifact and is updated after each successful build of the current PR revision. If a build fails or has not completed, the previous link remains in place. Check the [list of workflow runs to be sure](https://github.com/WordPress/wordpress-develop/actions/workflows/test-build-processes.yml).
+              - The link stops working when the PR receives another commit or its build artifact expires after 14 days. A successful build refreshes the link.
 
-            [Test this pull request with WordPress Playground](https://playground.wordpress.net/wordpress.html?pr=${ issue_number }).
-            `;
+              For more details about these limitations and more, check out the [Limitations page](https://wordpress.github.io/wordpress-playground/limitations/) in the WordPress Playground documentation.
 
-            await github.rest.issues.createComment( commentInfo );
-            core.notice( `Created Playground comment for pull request: ${ pr.data.html_url }` );
+              Build: [${ run.head_sha.slice( 0, 7 ) }](https://github.com/${ owner }/${ repo }/commit/${ run.head_sha }) · [Workflow run](${ run.html_url }).
+
+              [Test this pull request with WordPress Playground](${ previewUrl }).
+              `;
+
+              if ( existing ) {
+                await github.rest.issues.updateComment( { owner, repo, comment_id: existing.id, body } );
+                core.notice( `Updated Playground comment for pull request: ${ pr.html_url }` );
+              } else {
+                await github.rest.issues.createComment( { ...commentInfo, body } );
+                core.notice( `Created Playground comment for pull request: ${ pr.html_url }` );
+              }
+            }
 
   # Manages comments reminding contributors to include a Trac ticket link when opening a pull request.
   trac-ticket-check:
