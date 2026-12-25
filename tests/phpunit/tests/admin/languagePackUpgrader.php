@@ -19,8 +19,67 @@ class Tests_Admin_LanguagePackUpgrader extends WP_UnitTestCase {
 	public function tear_down() {
 		delete_site_option( 'deferred_translation_updates' );
 		delete_site_transient( 'update_plugins' );
+		wp_cache_delete( 'plugins', 'plugins' );
 
 		parent::tear_down();
+	}
+
+	/**
+	 * Tests that plugin translation updates are named when the plugin is not in a folder named after its slug.
+	 *
+	 * @dataProvider data_plugin_translation_slugs
+	 * @covers Language_Pack_Upgrader::get_name_for_update
+	 * @covers Language_Pack_Upgrader_Skin::before
+	 *
+	 * @param string $plugin_file Plugin file relative to the plugins directory.
+	 * @param string $slug        Plugin translation slug.
+	 * @param string $name        Plugin name.
+	 */
+	public function test_get_name_for_update_should_resolve_plugin_slugs( $plugin_file, $slug, $name ) {
+		// get_plugins() reads installed plugins from this cache entry.
+		wp_cache_set(
+			'plugins',
+			array(
+				'' => array( $plugin_file => array( 'Name' => $name ) ),
+			),
+			'plugins'
+		);
+		set_site_transient(
+			'update_plugins',
+			(object) array(
+				'no_update' => array(
+					$plugin_file => (object) array( 'slug' => $slug ),
+				),
+			)
+		);
+
+		$skin                  = new Language_Pack_Upgrader_Skin();
+		$upgrader              = new Language_Pack_Upgrader( $skin );
+		$skin->language_update = (object) array(
+			'type'     => 'plugin',
+			'slug'     => $slug,
+			'language' => 'ja',
+		);
+		$skin->set_upgrader( $upgrader );
+
+		$this->assertSame( $name, $upgrader->get_name_for_update( $skin->language_update ), 'The update should be named after the plugin.' );
+		$this->assertStringContainsString(
+			'Updating translations for ' . $name . ' (ja)',
+			get_echo( array( $skin, 'before' ) ),
+			'The progress heading should include the plugin name.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_plugin_translation_slugs() {
+		return array(
+			'single-file plugin in the plugins root' => array( 'hello.php', 'hello-dolly', 'Hello Dolly' ),
+			'plugin in a renamed folder'             => array( 'classic-editor-main/classic-editor.php', 'classic-editor', 'Classic Editor' ),
+		);
 	}
 
 	/**
