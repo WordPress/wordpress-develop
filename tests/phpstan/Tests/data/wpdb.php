@@ -390,6 +390,14 @@ function wp_tests_wpdb_indirect_writes( wpdb $wpdb, string $unknown, array $valu
 	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
 
 	$query = "SELECT ID FROM $wpdb->posts";
+	do_action_ref_array( 'wp_tests_query', array( &$query ) );
+	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
+
+	$query = "SELECT ID FROM $wpdb->posts";
+	do_action_ref_array( 'wp_tests_query', array( $query ) );
+	assertType( 'decimal-int-string|null', $wpdb->get_var( $query ) );
+
+	$query = "SELECT ID FROM $wpdb->posts";
 	extract( $values );
 	assertType( 'non-empty-string|null', $wpdb->get_var( $query ) );
 

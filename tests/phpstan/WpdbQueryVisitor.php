@@ -12,6 +12,7 @@ namespace WordPress\PHPStan;
 
 use PhpParser\Node;
 use PhpParser\Node\Arg;
+use PhpParser\Node\ArrayItem;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp;
@@ -480,6 +481,10 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 				}
 				if ( $node instanceof ClosureUse ) {
 					return $node->byRef && $this->is_variable( $node->var, $name );
+				}
+				// As in `do_action_ref_array( 'hook', array( &$query ) )`.
+				if ( $node instanceof ArrayItem && $node->byRef ) {
+					return $this->is_variable( $node->value, $name );
 				}
 				// A variable variable, an included file, or evaluated code may write to any variable.
 				if ( ( $node instanceof Variable && ! is_string( $node->name ) ) || $node instanceof Include_ || $node instanceof Eval_ ) {
