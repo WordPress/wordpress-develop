@@ -1886,7 +1886,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		);
 
 		$schema['properties']['filesize'] = array(
-			'description' => __( 'Attachment file size in bytes.' ),
+			'description' => __( 'Original attachment file size in bytes, or the attached file size when the original is not available.' ),
 			'type'        => array( 'integer', 'null' ),
 			'context'     => array( 'view', 'edit' ),
 			'readonly'    => true,
@@ -2531,23 +2531,37 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	}
 
 	/**
-	 * Gets the attachment's file size in bytes.
+	 * Gets the attachment's original file size in bytes.
+	 *
+	 * Falls back to the size of the attached file when the original file is not available.
 	 *
 	 * @since 7.0.0
+	 * @since 7.3.0 Returns the size of the original file when it differs from the attached file,
+	 *              such as for a scaled or rotated image.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 * @return int|null Attachment file size in bytes, or null if not available.
 	 * @phpstan-return non-negative-int|null
 	 */
 	protected function get_attachment_filesize( int $attachment_id ): ?int {
+		$original_path = wp_get_original_image_path( $attachment_id );
+		$attached_file = get_attached_file( $attachment_id );
+
+		/*
+		 * The stored file size belongs to the attached file. For a scaled or rotated
+		 * image, that is the modified copy, so the stored size is used only when the
+		 * original file, the one the `filename` field names, is not available.
+		 */
+		$original_size = $original_path && $original_path !== $attached_file ? wp_filesize( $original_path ) : 0;
+		if ( $original_size > 0 ) {
+			return $original_size;
+		}
+
 		$meta = wp_get_attachment_metadata( $attachment_id );
 
 		if ( isset( $meta['filesize'] ) && is_numeric( $meta['filesize'] ) && $meta['filesize'] > 0 ) {
 			return (int) $meta['filesize'];
 		}
-
-		$original_path = wp_get_original_image_path( $attachment_id );
-		$attached_file = $original_path ? $original_path : get_attached_file( $attachment_id );
 
 		if ( is_string( $attached_file ) && is_readable( $attached_file ) ) {
 			return wp_filesize( $attached_file );
