@@ -3122,11 +3122,15 @@ function _make_web_ftp_clickable_cb( $matches ) {
 	$dest = $matches[2];
 	$dest = 'http://' . $dest;
 
-	// Removed trailing [.,;:)] from URL.
-	$last_char = substr( $dest, -1 );
-	if ( in_array( $last_char, array( '.', ',', ';', ':', ')' ), true ) ) {
-		$ret  = $last_char;
-		$dest = substr( $dest, 0, strlen( $dest ) - 1 );
+	// Remove trailing punctuation, and closing parentheses that have no opening one, from the URL.
+	while ( preg_match( '/[.,;:\')]$/', $dest ) ) {
+		$last_char = substr( $dest, -1 );
+		if ( ')' === $last_char && substr_count( $dest, '(' ) >= substr_count( $dest, ')' ) ) {
+			break;
+		}
+
+		$ret  = $last_char . $ret;
+		$dest = substr( $dest, 0, -1 );
 	}
 
 	$dest = esc_url( $dest );
@@ -3271,7 +3275,8 @@ function make_clickable( $text ) {
 
 			$ret = preg_replace_callback( $url_clickable, '_make_url_clickable_cb', $ret );
 
-			$ret = preg_replace_callback( '#([\s>])((www|ftp)\.[\w\\x80-\\xff\#$%&~/.\-;:=,?@\[\]+]+)#is', '_make_web_ftp_clickable_cb', $ret );
+			// Parentheses and apostrophes are only matched in the path, so that "www.example.com's" is not one URL.
+			$ret = preg_replace_callback( '#([\s>])((www|ftp)\.[\w\\x80-\\xff\#$%&~.\-;:=,?@\[\]+]+(?:/[\w\\x80-\\xff\#$%&~/.\-;:=,?@\[\]+()\']*+)?)#is', '_make_web_ftp_clickable_cb', $ret );
 			$ret = preg_replace_callback( '#([\s>])([.0-9a-z_+-]+)@(([0-9a-z-]+\.)+[0-9a-z]{2,})#i', '_make_email_clickable_cb', $ret );
 
 			$ret = substr( $ret, 1, -1 ); // Remove our whitespace padding.

@@ -528,4 +528,36 @@ class Tests_Formatting_MakeClickable extends WP_UnitTestCase {
 			),
 		);
 	}
+
+	/**
+	 * @ticket 67243
+	 *
+	 * @dataProvider data_www_parentheses_and_apostrophes
+	 *
+	 * @param string $text     Text containing a URL without a scheme.
+	 * @param string $expected Expected output.
+	 */
+	public function test_www_parentheses_and_apostrophes( $text, $expected ) {
+		$this->assertSame( $expected, make_clickable( $text ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_www_parentheses_and_apostrophes() {
+		return array(
+			'parentheses in path'          => array( 'Read www.example.com/a_(b) today', 'Read <a href="http://www.example.com/a_(b)" rel="nofollow">http://www.example.com/a_(b)</a> today' ),
+			'parentheses before extension' => array( 'Read www.example.com/file(1).pdf today', 'Read <a href="http://www.example.com/file(1).pdf" rel="nofollow">http://www.example.com/file(1).pdf</a> today' ),
+			'full stop after parentheses'  => array( 'Read www.example.com/a_(b).', 'Read <a href="http://www.example.com/a_(b)" rel="nofollow">http://www.example.com/a_(b)</a>.' ),
+			'unpaired closing parenthesis' => array( 'see www.example.com/a) today', 'see <a href="http://www.example.com/a" rel="nofollow">http://www.example.com/a</a>) today' ),
+			'paired then unpaired'         => array( 'see www.example.com/a_(b)) today', 'see <a href="http://www.example.com/a_(b)" rel="nofollow">http://www.example.com/a_(b)</a>) today' ),
+			'apostrophe in path'           => array( "Read www.example.com/it's-here today", 'Read <a href="http://www.example.com/it&#039;s-here" rel="nofollow">http://www.example.com/it&#039;s-here</a> today' ),
+			'closing quote after path'     => array( "Read www.example.com/a' today", "Read <a href=\"http://www.example.com/a\" rel=\"nofollow\">http://www.example.com/a</a>' today" ),
+			'possessive domain'            => array( "Read www.example.com's forum", "Read <a href=\"http://www.example.com\" rel=\"nofollow\">http://www.example.com</a>'s forum" ),
+			'parenthesis after domain'     => array( 'Read www.example.com(mirror) today', 'Read <a href="http://www.example.com" rel="nofollow">http://www.example.com</a>(mirror) today' ),
+			'several punctuation marks'    => array( 'Read www.example.com/a).', 'Read <a href="http://www.example.com/a" rel="nofollow">http://www.example.com/a</a>).' ),
+		);
+	}
 }
