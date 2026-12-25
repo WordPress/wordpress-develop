@@ -103,6 +103,30 @@ class Admin_Includes_User_WpIsAuthorizeApplicationPasswordRequestValid_Test exte
 				'env'                 => $environment_type,
 			);
 
+			$datasets[ $environment_type . ' and a "form_post" success_format without a "success_url"' ] = array(
+				'request'             => array( 'success_format' => 'form_post' ),
+				'expected_error_code' => '',
+				'env'                 => $environment_type,
+			);
+
+			$datasets[ $environment_type . ' and a "form_post" success_format with an uppercase "HTTPS" scheme "success_url"' ] = array(
+				'request'             => array(
+					'success_url'    => 'HTTPS://example.org',
+					'success_format' => 'form_post',
+				),
+				'expected_error_code' => '',
+				'env'                 => $environment_type,
+			);
+
+			$datasets[ $environment_type . ' and a "form_post" success_format with a "http" loopback "success_url"' ] = array(
+				'request'             => array(
+					'success_url'    => 'http://127.0.0.1:8080/callback',
+					'success_format' => 'form_post',
+				),
+				'expected_error_code' => '',
+				'env'                 => $environment_type,
+			);
+
 			$datasets[ $environment_type . ' and an invalid success_format' ] = array(
 				'request'             => array( 'success_format' => 'invalid' ),
 				'expected_error_code' => 'invalid_success_format',
