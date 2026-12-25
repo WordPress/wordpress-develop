@@ -485,19 +485,18 @@ class WP_Text_Diff_Renderer_Table extends Text_Diff_Renderer {
 		$orig_rows_copy = $orig_rows;
 		$final_rows     = array_keys( $final_matches );
 
-		/*
-		 * Interleaves rows with blanks to keep matches aligned.
-		 * We may end up with some extraneous blank rows, but we'll just ignore them later.
-		 */
+		// Interleaves rows with blanks to keep matches aligned.
 		foreach ( $orig_rows_copy as $orig_row ) {
 			$final_pos = array_search( $orig_matches[ $orig_row ], $final_rows, true );
 			$orig_pos  = (int) array_search( $orig_row, $orig_rows, true );
 
-			if ( false === $final_pos ) { // This orig is paired with a blank final.
+			if ( false === $final_pos || $final_pos < $orig_pos ) {
+				/*
+				 * This orig has no match, or its match is already above it and can't be aligned,
+				 * so pair it with one blank final. Padding by the full distance added nothing but
+				 * rows blank in both columns, and could double both arrays on every crossing match.
+				 */
 				array_splice( $final_rows, $orig_pos, 0, -1 );
-			} elseif ( $final_pos < $orig_pos ) { // This orig's match is up a ways. Pad final with blank rows.
-				$diff_array = range( -1, $final_pos - $orig_pos );
-				array_splice( $final_rows, $orig_pos, 0, $diff_array );
 			} elseif ( $final_pos > $orig_pos ) { // This orig's match is down a ways. Pad orig with blank rows.
 				$diff_array = range( -1, $orig_pos - $final_pos );
 				array_splice( $orig_rows, $orig_pos, 0, $diff_array );
