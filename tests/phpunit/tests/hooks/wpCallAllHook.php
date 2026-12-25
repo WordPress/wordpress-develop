@@ -5,7 +5,7 @@
  *
  * Tests_Actions::test_all_action() and Tests_Filters::test_all_filter() already check
  * that the 'all' hook runs once per call with the hook name, and that it does not change
- * the filtered value. Tests_Hooks_DoAllHook covers WP_Hook::do_all_hook() on its own.
+ * the filtered value. Hooks_WpHook_DoAllHook_Test covers WP_Hook::do_all_hook() on its own.
  * These tests add the arguments passed, the run order and the current filter.
  *
  * @group hooks
