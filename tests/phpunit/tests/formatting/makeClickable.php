@@ -569,6 +569,17 @@ class Tests_Formatting_MakeClickable extends WP_UnitTestCase {
 			'paired parentheses'              => array( 'Read http://example.com/a_(b)।', 'Read <a href="http://example.com/a_(b)" rel="nofollow">http://example.com/a_(b)</a>।' ),
 			'followed by more URL'            => array( 'Read http://example.com/a…b', 'Read <a href="http://example.com/a…b" rel="nofollow">http://example.com/a…b</a>' ),
 			'non-ASCII path'                  => array( 'Read http://example.com/नमस्ते।', 'Read <a href="http://example.com/नमस्ते" rel="nofollow">http://example.com/नमस्ते</a>।' ),
+			'corner bracket'                  => array( 'Read http://example.com/a」', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>」' ),
+			'white corner bracket'            => array( 'Read http://example.com/a』', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>』' ),
+			'fullwidth parenthesis'           => array( 'Read http://example.com/a）', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>）' ),
+			'single guillemet'                => array( 'Read http://example.com/a›', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>›' ),
+			'inverted question mark'          => array( 'Read http://example.com/a¿', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>¿' ),
+			'paired fullwidth parentheses'    => array( 'Read http://example.com/a（b）', 'Read <a href="http://example.com/a（b）" rel="nofollow">http://example.com/a（b）</a>' ),
+			'paired brackets then full stop'  => array( 'Read http://example.com/《a》。', 'Read <a href="http://example.com/《a》" rel="nofollow">http://example.com/《a》</a>。' ),
+			'paired then unpaired bracket'    => array( 'Read http://example.com/「a」」', 'Read <a href="http://example.com/「a」" rel="nofollow">http://example.com/「a」</a>」' ),
+			'danda before parenthesis'        => array( '(see http://example.com/a।)', '(see <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>।)' ),
+			'parenthesis before danda'        => array( '(see http://example.com/a)।', '(see <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>)।' ),
+			'www danda before parenthesis'    => array( '(see www.example.com/a।)', '(see <a href="http://www.example.com/a" rel="nofollow">http://www.example.com/a</a>।)' ),
 		);
 	}
 }

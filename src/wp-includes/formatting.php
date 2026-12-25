@@ -3074,18 +3074,44 @@ function antispambot( $email_address, $hex_encoding = 0 ) {
  * @return string[] The URL, followed by the punctuation removed from its end.
  */
 function _split_trailing_punctuation( $url ) {
-	// Matched as byte sequences, without the "u" flag, so that invalid UTF-8 cannot make the match fail.
-	$pattern = '/[.,;:!?]*+(?:(?:…|।|॥|。|、|，|！|？|：|；|؟|،|’|”|»)[.,;:!?]*+)++$/';
+	/*
+	 * ASCII punctuation, mixed with at least one non-ASCII punctuation character.
+	 * preg_match() fails on invalid UTF-8, in which case the URL is left unchanged.
+	 */
+	$pattern = '/[.,;:!?]*+(?:(?![\x00-\x7f])\p{P}[.,;:!?]*+)++$/u';
 
-	if ( ! preg_match( $pattern, $url, $matches ) ) {
+	if ( 1 !== preg_match( $pattern, $url, $matches ) ) {
 		return array( $url, '' );
 	}
 
-	return array( substr( $url, 0, -strlen( $matches[0] ) ), $matches[0] );
+	$punctuation = $matches[0];
+	$url         = substr( $url, 0, -strlen( $punctuation ) );
+	$brackets    = array(
+		'）' => '（',
+		'」' => '「',
+		'』' => '『',
+		'】' => '【',
+		'》' => '《',
+		'〉' => '〈',
+	);
+
+	// Give back closing brackets that pair with an opening one in the URL.
+	while ( preg_match( '/^(?:）|」|』|】|》|〉)/', $punctuation, $bracket ) ) {
+		$closing = $bracket[0];
+
+		if ( substr_count( $url, $brackets[ $closing ] ) <= substr_count( $url, $closing ) ) {
+			break;
+		}
+
+		$url        .= $closing;
+		$punctuation = substr( $punctuation, strlen( $closing ) );
+	}
+
+	return array( $url, $punctuation );
 }
 
 /**
- * Callback to convert email address match to HTML A element.
+ * Callback to convert URI match to HTML A element.
  *
  * This function was backported from 2.5.0 to 2.3.2. Regex callback for make_clickable().
  *
