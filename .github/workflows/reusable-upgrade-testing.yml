@@ -8,7 +8,7 @@ on:
         description: 'Operating system to run tests on.'
         required: false
         type: 'string'
-        default: 'ubuntu-24.04'
+        default: 'ubuntu-26.04'
       wp:
         description: 'The version of WordPress to start with.'
         required: true
@@ -17,6 +17,16 @@ on:
         description: 'The version of WordPress to update to. Use "latest" to update to the latest version, "develop" to update to the current branch, or provide a specific version number to update to.'
         type: 'string'
         default: 'latest'
+      new-version-artifact:
+        description: 'Optional. The name of an artifact that holds the wordpress.zip of new-version. When set, the upgrade installs from it instead of downloading.'
+        required: false
+        type: 'string'
+        default: ''
+      background-update:
+        description: 'Whether the site updates itself in the background, through wp-cron.php, instead of with WP-CLI. Requires "develop" as new-version, and a single site.'
+        required: false
+        type: 'boolean'
+        default: false
       php:
         description: 'The version of PHP to use. Expected format: X.Y.'
         required: true
@@ -53,7 +63,8 @@ jobs:
   # - Updates to the latest minor version.
   # - Updates the database after the minor update.
   # - Checks the version of WordPress after the minor update.
-  # - Updates to the version of WordPress being tested.
+  # - Updates to the version of WordPress being tested, with WP-CLI or in the background.
+  # - After a background update, updates again from the version being tested to a newer copy of it.
   # - Updates the database.
   # - Checks the version of WordPress after the upgrade.
   # - Serves the upgraded site and confirms it renders.
@@ -73,8 +84,10 @@ jobs:
         image: ${{ inputs.db-type }}:${{ inputs.db-version }}
         ports:
           - 3306
+        # Ping over TCP, to wait for the TCP server rather than the Unix socket.
+        # MariaDB 11.0 dropped the `mysqladmin` symlink, so pick the client the image ships.
         options: >-
-          --health-cmd="mysqladmin ping"
+          --health-cmd="${{ inputs.db-type == 'mariadb' && ! contains( fromJSON('["5.5", "10.0", "10.1", "10.2", "10.3"]'), inputs.db-version ) && 'mariadb-admin' || 'mysqladmin' }} ping -h 127.0.0.1 --protocol=tcp"
           --health-interval="30s"
           --health-timeout="10s"
           --health-retries="5"
@@ -87,10 +100,17 @@ jobs:
         with:
           php-version: '${{ inputs.php }}'
           coverage: none
-          tools: wp-cli
+
+      - name: Set up WP-CLI
+        # Release branches run this workflow from trunk: `$/` resolves to this workflow's commit, not the caller's.
+        uses: $/.github/actions/setup-wp-cli
 
       - name: Download WordPress ${{ inputs.wp }}
-        run: wp core download --version="${WP_VERSION}"
+        # WP-CLI requests the release from WordPress.org once, so a network error fails the job.
+        # It extracts only after a complete download, so a retry starts from an empty directory.
+        uses: $/.github/actions/run-with-retry
+        with:
+          command: wp core download --version="${WP_VERSION}"
         env:
           WP_VERSION: ${{ inputs.wp }}
 
@@ -123,13 +143,100 @@ jobs:
         with:
           name: wordpress-develop
 
-      - name: Upgrade to WordPress at current branch
+      # The upgrade deletes only the core files listed in `$_old_files` and `$_old_requests_files`.
+      # WP-CLI deletes other extra files when WordPress.org has checksums for both versions,
+      # so a check of the disk after the upgrade can miss a file that is not in the lists.
+      - name: Check that the upgrade removes all old core files
         if: ${{ inputs.new-version == 'develop' }}
+        shell: bash
+        run: |
+          unzip -q develop.zip -d "${RUNNER_TEMP}/develop"
+          package="${RUNNER_TEMP}/develop/wordpress"
+          ( cd "$package" && find . -type f ) | sed 's#^\./##' > "${RUNNER_TEMP}/package-files.txt"
+          find . -type f -not -path './wp-content/*' -not -path './wp-config.php' -not -path './develop.zip' \
+            | sed 's#^\./##' | sort > "${RUNNER_TEMP}/site-files.txt"
+
+          php -- "${package}/wp-admin/includes/update-core.php" "${RUNNER_TEMP}/package-files.txt" "${RUNNER_TEMP}/site-files.txt" <<'PHP'
+          <?php
+          require $argv[1];
+          $old_files     = array_merge( $_old_files, array_values( $_old_requests_files ) );
+          $package_files = array_flip( file( $argv[2], FILE_IGNORE_NEW_LINES ) );
+          $left_behind   = array();
+          foreach ( file( $argv[3], FILE_IGNORE_NEW_LINES ) as $file ) {
+          	if ( isset( $package_files[ $file ] ) ) {
+          		continue;
+          	}
+          	foreach ( $old_files as $old_file ) {
+          		if ( $file === $old_file || 0 === strpos( $file, rtrim( $old_file, '/' ) . '/' ) ) {
+          			continue 2;
+          		}
+          	}
+          	$left_behind[] = $file;
+          }
+          if ( $left_behind ) {
+          	echo '::error::The upgrade leaves these files behind. Add them to $_old_files in wp-admin/includes/update-core.php:%0A', implode( '%0A', $left_behind ), "\n";
+          	exit( 1 );
+          }
+          PHP
+
+      - name: Upgrade to WordPress at current branch
+        if: ${{ inputs.new-version == 'develop' && ! inputs.background-update }}
         run: |
           wp core update develop.zip
 
+      # This also checks the result, because the later steps would hide a failed database upgrade.
+      - name: Upgrade to WordPress at current branch in the background
+        if: ${{ inputs.new-version == 'develop' && inputs.background-update }}
+        uses: $/.github/actions/background-update
+        with:
+          package: develop.zip
+
+      # The update above runs the old version's code, except for `update_core()`, which comes from the new package.
+      # Another update, from the current branch to a newer copy of it, tests the rest of the branch's updater.
+      - name: Create a newer version of the current branch
+        if: ${{ inputs.new-version == 'develop' && inputs.background-update }}
+        run: |
+          cd "${RUNNER_TEMP}/develop"
+          # shellcheck disable=SC2016
+          sed -i -E \
+            -e 's/^(\$wp_version = .+)(.;)$/\1.1\2/' \
+            -e 's/^(\$wp_db_version = [0-9]+);$/\10;/' \
+            wordpress/wp-includes/version.php
+          # Without a changed file and a new one, an update that does not copy the core files would pass.
+          echo '/* Newer */' >> wordpress/wp-includes/css/dashicons.css
+          mkdir -p wordpress/wp-includes/newer/nested
+          echo 'Newer' > wordpress/wp-includes/newer/nested/newer.txt
+          zip -q -r "${GITHUB_WORKSPACE}/newer.zip" wordpress
+
+      - name: Upgrade from WordPress at current branch in the background
+        if: ${{ inputs.new-version == 'develop' && inputs.background-update }}
+        uses: $/.github/actions/background-update
+        with:
+          package: newer.zip
+
+      - name: Download the WordPress ${{ inputs.new-version }} artifact
+        if: ${{ inputs.new-version != 'develop' && inputs.new-version-artifact != '' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ inputs.new-version-artifact }}
+
+      # With a zip, WP-CLI does not stop a downgrade, and the minor update can already be past the target.
+      # `sort -V` orders 7.2 before 7.2-RC2, so compare the way WordPress does.
+      - name: Upgrade to WordPress ${{ inputs.new-version }} from the artifact
+        if: ${{ inputs.new-version != 'develop' && inputs.new-version-artifact != '' }}
+        run: |
+          current=$(wp core version)
+          if ! CURRENT="$current" php -r 'exit( version_compare( getenv( "CURRENT" ), getenv( "WP_VERSION" ), "<" ) ? 0 : 1 );'; then
+            echo "WordPress ${current} is not older than ${WP_VERSION}, so there is nothing to upgrade."
+            exit 0
+          fi
+
+          wp core update wordpress.zip --version="$WP_VERSION"
+        env:
+          WP_VERSION: ${{ inputs.new-version }}
+
       - name: Upgrade to WordPress ${{ inputs.new-version }}
-        if: ${{ inputs.new-version != 'develop' }}
+        if: ${{ inputs.new-version != 'develop' && inputs.new-version-artifact == '' }}
         run: |
           wp core update ${{ 'latest' != inputs.new-version && '--version="${WP_VERSION}"' || '' }}
         env:
@@ -142,9 +249,7 @@ jobs:
         run: wp core version
 
       - name: Post-upgrade smoke check
-        # A network's domain lives in wp-config.php and the database, not just an option.
-        if: ${{ ! inputs.multisite }}
-        uses: WordPress/wordpress-develop/.github/actions/smoke-check@trunk # zizmor: ignore[unpinned-uses]
+        uses: $/.github/actions/smoke-check
         with:
           admin-user: ${{ env.WP_ADMIN_USER }}
           admin-password: ${{ env.WP_ADMIN_PASSWORD }}

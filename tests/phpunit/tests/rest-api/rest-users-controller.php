@@ -142,10 +142,10 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 			self::delete_user( $author );
 		}
 
-		_unregister_post_type( 'r_true_p_true' );
-		_unregister_post_type( 'r_true_p_false' );
-		_unregister_post_type( 'r_false_p_true' );
-		_unregister_post_type( 'r_false_p_false' );
+		unregister_post_type( 'r_true_p_true' );
+		unregister_post_type( 'r_true_p_false' );
+		unregister_post_type( 'r_false_p_true' );
+		unregister_post_type( 'r_false_p_false' );
 
 		if ( is_multisite() ) {
 			wp_delete_site( self::$site );
@@ -481,6 +481,100 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertStringContainsString( '<' . $prev_link . '>; rel="prev"', $headers['Link'] );
 	}
 
+	/**
+	 * @ticket 66994
+	 *
+	 * @dataProvider data_get_items_page_too_large_for_an_integer_offset
+	 *
+	 * @param int|string $page Page number.
+	 */
+	public function test_get_items_page_too_large_for_an_integer_offset( $page ) {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', 1 );
+		$first_page = rest_get_server()->dispatch( $request )->get_headers();
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', $page );
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data(), 'A page beyond the last one should have no users.' );
+		$this->assertSame( $first_page['X-WP-Total'], $headers['X-WP-Total'] );
+		$this->assertSame( $first_page['X-WP-TotalPages'], $headers['X-WP-TotalPages'] );
+
+		$prev_link = add_query_arg(
+			array(
+				'per_page' => 2,
+				'page'     => $headers['X-WP-TotalPages'],
+			),
+			rest_url( 'wp/v2/users' )
+		);
+		$this->assertSame( '<' . $prev_link . '>; rel="prev"', $headers['Link'], 'The only link should be to the last page.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_get_items_page_too_large_for_an_integer_offset() {
+		return array(
+			'a page whose offset is just too large' => array( intdiv( PHP_INT_MAX, 2 ) + 2 ),
+			'the largest page number'               => array( PHP_INT_MAX ),
+			'a longer numeric string'               => array( '99999999999999999999999' ),
+		);
+	}
+
+	/**
+	 * @ticket 67193
+	 *
+	 * @dataProvider data_get_items_with_filtered_number_without_limit
+	 *
+	 * @param int    $number         Filtered user query limit.
+	 * @param string $search         Search term.
+	 * @param int    $expected_pages Total number of pages.
+	 */
+	public function test_get_items_with_filtered_number_without_limit( $number, $search, $expected_pages ) {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
+		$request->set_param( 'search', $search );
+		$request->set_param( 'page', 2 );
+
+		add_filter(
+			'rest_user_query',
+			static function ( $args ) use ( $number ) {
+				$args['number'] = $number;
+				return $args;
+			}
+		);
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( $expected_pages, $headers['X-WP-TotalPages'], 'There should be at most one page without a limit.' );
+		$this->assertArrayNotHasKey( 'Link', $headers, 'There should be no pagination links without a limit.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_get_items_with_filtered_number_without_limit() {
+		return array(
+			'zero'                     => array( 0, '', 1 ),
+			'zero and no matches'      => array( 0, 'no-such-user', 0 ),
+			'minus one'                => array( -1, '', 1 ),
+			'minus one and no matches' => array( -1, 'no-such-user', 0 ),
+		);
+	}
+
 	public function test_get_items_orderby_name() {
 		wp_set_current_user( self::$user );
 
@@ -656,8 +750,8 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	public function test_get_items_include_query() {
 		wp_set_current_user( self::$user );
 
-		$id1 = self::factory()->user->create();
-		$id2 = self::factory()->user->create();
+		$id1 = self::$author;
+		$id2 = self::$subscriber;
 
 		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
 
@@ -691,8 +785,8 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	public function test_get_items_exclude_query() {
 		wp_set_current_user( self::$user );
 
-		$id1 = self::factory()->user->create();
-		$id2 = self::factory()->user->create();
+		$id1 = self::$subscriber;
+		$id2 = self::$author;
 
 		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
 		$request->set_param( 'per_page', self::$per_page ); // There are >10 users at this point.
@@ -1089,7 +1183,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_get_item() {
-		$user_id = self::factory()->user->create();
+		$user_id = self::$subscriber;
 
 		wp_set_current_user( self::$user );
 
@@ -1175,6 +1269,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		} else {
 			$data = $response->get_data();
 
+			// Keep assertEquals() because the objects are intentionally compared by value.
 			$this->assertEquals( $data['capabilities'], new stdClass() );
 			$this->assertEquals( $data['extra_capabilities'], new stdClass() );
 		}
@@ -1241,11 +1336,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_get_item_published_author_post() {
-		$author_id = self::factory()->user->create(
-			array(
-				'role' => 'author',
-			)
-		);
+		$author_id = self::$author;
 
 		$post_id = self::factory()->post->create(
 			array(
@@ -1261,11 +1352,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_get_item_published_author_pages() {
-		$author_id = self::factory()->user->create(
-			array(
-				'role' => 'author',
-			)
-		);
+		$author_id = self::$author;
 
 		wp_set_current_user( 0 );
 
@@ -1285,7 +1372,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_get_user_with_edit_context() {
-		$user_id = self::factory()->user->create();
+		$user_id = self::$subscriber;
 
 		$this->allow_user_to_manage_multisite();
 
@@ -1296,11 +1383,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_get_item_published_author_wrong_context() {
-		$author_id = self::factory()->user->create(
-			array(
-				'role' => 'author',
-			)
-		);
+		$author_id = self::$author;
 
 		$post_id = self::factory()->post->create(
 			array(
@@ -1376,6 +1459,90 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->check_add_edit_user_response( $response );
 	}
 
+	/**
+	 * Tests the display name of a new user created with or without a name.
+	 *
+	 * @ticket 67064
+	 *
+	 * @dataProvider data_create_item_display_name
+	 *
+	 * @param array  $params                Name parameters to send.
+	 * @param string $expected_display_name Expected display name.
+	 */
+	public function test_create_item_display_name( $params, $expected_display_name ) {
+		$this->allow_user_to_manage_multisite();
+
+		wp_set_current_user( self::$user );
+
+		$params = array_merge(
+			array(
+				'username' => 'testuser',
+				'password' => 'testpassword',
+				'email'    => 'test@example.com',
+			),
+			$params
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params( $params );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status(), 'The user should be created.' );
+
+		$data = $response->get_data();
+		$this->assertSame( $expected_display_name, $data['name'], 'The response should contain the expected name.' );
+		$this->assertSame( $expected_display_name, get_userdata( $data['id'] )->display_name, 'The expected display name should be stored.' );
+	}
+
+	/**
+	 * Data provider for test_create_item_display_name().
+	 *
+	 * @return array[]
+	 */
+	public function data_create_item_display_name() {
+		return array(
+			'first and last name'           => array(
+				'params'                => array(
+					'first_name' => 'Maya',
+					'last_name'  => 'Carter',
+				),
+				'expected_display_name' => 'Maya Carter',
+			),
+			'first name only'               => array(
+				'params'                => array(
+					'first_name' => 'Maya',
+				),
+				'expected_display_name' => 'Maya',
+			),
+			'last name only'                => array(
+				'params'                => array(
+					'last_name' => 'Carter',
+				),
+				'expected_display_name' => 'Carter',
+			),
+			'empty name'                    => array(
+				'params'                => array(
+					'name'       => '',
+					'first_name' => 'Maya',
+					'last_name'  => 'Carter',
+				),
+				'expected_display_name' => 'Maya Carter',
+			),
+			'name with first and last name' => array(
+				'params'                => array(
+					'name'       => 'Maya C.',
+					'first_name' => 'Maya',
+					'last_name'  => 'Carter',
+				),
+				'expected_display_name' => 'Maya C.',
+			),
+			'no names'                      => array(
+				'params'                => array(),
+				'expected_display_name' => 'testuser',
+			),
+		);
+	}
+
 	public function test_create_item_invalid_username() {
 		$this->allow_user_to_manage_multisite();
 
@@ -1418,6 +1585,103 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 			$this->assertIsString( $errors['username'] );
 			$this->assertSame( 'This username is invalid because it uses illegal characters. Please enter a valid username.', $errors['username'] );
 		}
+	}
+
+	/**
+	 * Multisite refuses these usernames earlier, in wpmu_validate_user_signup().
+	 *
+	 * @ticket 66907
+	 *
+	 * @group ms-excluded
+	 *
+	 * @dataProvider data_usernames_without_slug_characters
+	 *
+	 * @param string $username Username made only of characters that sanitize_title() strips.
+	 */
+	public function test_create_item_username_without_slug_characters( $username ) {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => $username,
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame(
+			array( 'username' ),
+			array_keys( $response->get_data()['data']['params'] ),
+			'The error should name the username parameter.'
+		);
+		$this->assertFalse( username_exists( $username ), 'The user should not be created.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function data_usernames_without_slug_characters() {
+		return array(
+			'at signs' => array( '@@@' ),
+			'dots'     => array( '...' ),
+			'dashes'   => array( '---' ),
+		);
+	}
+
+	/**
+	 * @ticket 66907
+	 *
+	 * @group ms-excluded
+	 */
+	public function test_create_item_username_without_slug_characters_and_slug() {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => '@@@',
+				'slug'     => 'at-signs',
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status(), 'The user should be created.' );
+		$this->assertSame( 'at-signs', $response->get_data()['slug'], 'The user should have the slug that was sent.' );
+	}
+
+	/**
+	 * @ticket 66907
+	 *
+	 * @group ms-excluded
+	 */
+	public function test_create_item_slug_without_slug_characters() {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
+		$request->set_body_params(
+			array(
+				'username' => 'testuser',
+				'slug'     => '日本',
+				'email'    => 'test@example.com',
+				'password' => 'testpassword',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+		$this->assertSame(
+			array( 'slug' ),
+			array_keys( $response->get_data()['data']['params'] ),
+			'The error should name the slug parameter.'
+		);
+		$this->assertFalse( username_exists( 'testuser' ), 'The user should not be created.' );
 	}
 
 	public function get_illegal_user_logins() {
@@ -1776,7 +2040,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/users/' . $user2 );
 		$request->set_param( 'email', 'testjson@example.com' );
 		$response = rest_get_server()->dispatch( $request );
-		$this->assertInstanceOf( 'WP_Error', $response->as_error() );
+		$this->assertWPError( $response->as_error() );
 		$this->assertSame( 'rest_user_invalid_email', $response->as_error()->get_error_code() );
 	}
 
@@ -1834,7 +2098,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/users/' . $user1 );
 		$request->set_param( 'locale', 'klingon' );
 		$response = rest_get_server()->dispatch( $request );
-		$this->assertInstanceOf( 'WP_Error', $response->as_error() );
+		$this->assertWPError( $response->as_error() );
 		$this->assertSame( 'rest_invalid_param', $response->as_error()->get_error_code() );
 	}
 
@@ -1907,7 +2171,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/users/' . $user2 );
 		$request->set_param( 'username', 'test_json_user' );
 		$response = rest_get_server()->dispatch( $request );
-		$this->assertInstanceOf( 'WP_Error', $response->as_error() );
+		$this->assertWPError( $response->as_error() );
 		$this->assertSame( 'rest_user_invalid_argument', $response->as_error()->get_error_code() );
 	}
 
@@ -1932,7 +2196,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/users/' . $user2 );
 		$request->set_param( 'slug', 'test_json_user' );
 		$response = rest_get_server()->dispatch( $request );
-		$this->assertInstanceOf( 'WP_Error', $response->as_error() );
+		$this->assertWPError( $response->as_error() );
 		$this->assertSame( 'rest_user_invalid_slug', $response->as_error()->get_error_code() );
 	}
 
@@ -1995,7 +2259,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$new_data = $response->get_data();
 
 		$this->assertSame( 'editor', $new_data['roles'][0] );
-		$this->assertNotEquals( 'administrator', $new_data['roles'][0] );
+		$this->assertNotSame( 'administrator', $new_data['roles'][0] );
 
 		$user = get_userdata( $user_id );
 		$this->assertArrayHasKey( 'editor', $user->caps );
@@ -2090,7 +2354,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 
 		$new_data = $response->get_data();
 		$this->assertSame( 'editor', $new_data['roles'][0] );
-		$this->assertNotEquals( 'administrator', $new_data['roles'][0] );
+		$this->assertNotSame( 'administrator', $new_data['roles'][0] );
 
 		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
 
@@ -2104,7 +2368,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 
 		$new_data = $response->get_data();
 		$this->assertSame( 'editor', $new_data['roles'][0] );
-		$this->assertNotEquals( 'administrator', $new_data['roles'][0] );
+		$this->assertNotSame( 'administrator', $new_data['roles'][0] );
 	}
 
 
@@ -2182,11 +2446,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	 * @ticket 40263
 	 */
 	public function test_update_item_only_roles_as_editor() {
-		$user_id = self::factory()->user->create(
-			array(
-				'role' => 'author',
-			)
-		);
+		$user_id = self::$author;
 
 		wp_set_current_user( self::$editor );
 
@@ -2387,7 +2647,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 					'first_name'  => 'div strong',
 					'last_name'   => 'div strong',
 					'url'         => 'http://divdiv/div%20strongstrong/strong%20scriptoh%20noes/script',
-					'description' => 'div <strong>strong</strong> oh noes',
+					'description' => 'div <strong>strong</strong> ',
 					'nickname'    => 'div strong',
 					'password'    => '<div>div</div> <strong>strong</strong> <script>oh noes</script>',
 				)
@@ -2410,7 +2670,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 					'first_name'  => 'div strong',
 					'last_name'   => 'div strong',
 					'url'         => 'http://divdiv/div%20strongstrong/strong%20scriptoh%20noes/script',
-					'description' => 'div <strong>strong</strong> oh noes',
+					'description' => 'div <strong>strong</strong> ',
 					'nickname'    => 'div strong',
 					'password'    => '<div>div</div> <strong>strong</strong> <script>oh noes</script>',
 				)
@@ -2469,7 +2729,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 				'first_name'  => 'div strong',
 				'last_name'   => 'div strong',
 				'url'         => 'http://divdiv/div%20strongstrong/strong%20scriptoh%20noes/script',
-				'description' => 'div <strong>strong</strong> oh noes',
+				'description' => 'div <strong>strong</strong> ',
 				'nickname'    => 'div strong',
 				'password'    => '<div>div</div> <strong>strong</strong> <script>oh noes</script>',
 			)
@@ -2594,7 +2854,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_delete_user_without_permission() {
-		$user_id = self::factory()->user->create();
+		$user_id = self::$subscriber;
 
 		$this->allow_user_to_manage_multisite();
 
@@ -2642,7 +2902,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 
 		// Confidence check to ensure the factory created the post correctly.
 		$post = get_post( $test_post );
-		$this->assertEquals( $user_id, $post->post_author );
+		$this->assertSame( (string) $user_id, $post->post_author );
 
 		wp_set_current_user( self::$user );
 
@@ -2662,7 +2922,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 
 		// Check that the post has been updated correctly.
 		$post = get_post( $test_post );
-		$this->assertEquals( $reassign_id, $post->post_author );
+		$this->assertSame( (string) $reassign_id, $post->post_author );
 	}
 
 	public function test_delete_user_invalid_reassign_id() {
@@ -2785,6 +3045,36 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertSame( 'trash', $test_post->post_status );
 	}
 
+	/**
+	 * @ticket 66906
+	 */
+	public function test_delete_user_reassign_passed_as_boolean_false_deletes_links() {
+		$user_id = self::factory()->user->create();
+		$link_id = self::factory()->bookmark->create(
+			array(
+				'link_owner' => $user_id,
+			)
+		);
+
+		$this->allow_user_to_manage_multisite();
+
+		wp_set_current_user( self::$user );
+
+		$request          = new WP_REST_Request( 'DELETE', sprintf( '/wp/v2/users/%d', $user_id ) );
+		$request['force'] = true;
+		$request->set_param( 'reassign', false );
+		$response = rest_get_server()->dispatch( $request );
+
+		// Not implemented in multisite.
+		if ( is_multisite() ) {
+			$this->assertErrorResponse( 'rest_cannot_delete', $response, 501 );
+			return;
+		}
+
+		$this->assertSame( 200, $response->get_status(), 'The user should be deleted.' );
+		$this->assertNull( get_bookmark( $link_id ), 'The link owned by the deleted user should be deleted.' );
+	}
+
 	public function test_delete_user_reassign_passed_as_0_reassigns_author() {
 		$user_id = self::factory()->user->create();
 
@@ -2810,7 +3100,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		}
 
 		$test_post = get_post( $test_post );
-		$this->assertEquals( 0, $test_post->post_author );
+		$this->assertSame( '0', $test_post->post_author );
 	}
 
 	public function test_get_item_schema() {
@@ -2902,7 +3192,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 			)
 		);
 		$response = rest_get_server()->dispatch( $request );
-		$this->assertEquals( 123, get_user_meta( 1, 'my_custom_int', true ) );
+		$this->assertSame( '123', get_user_meta( 1, 'my_custom_int', true ) );
 
 		$request = new WP_REST_Request( 'POST', '/wp/v2/users' );
 		$request->set_body_params(
@@ -2914,7 +3204,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 			)
 		);
 		$response = rest_get_server()->dispatch( $request );
-		$this->assertEquals( 123, $response->data['my_custom_int'] );
+		$this->assertSame( '123', $response->data['my_custom_int'] );
 
 		global $wp_rest_additional_fields;
 		$wp_rest_additional_fields = array();
@@ -3128,7 +3418,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertSame( $expected, $meta[ $meta_key ] );
 	}
 
-	public function data_get_default_data() {
+	public static function data_get_default_data() {
 		return array(
 			array(
 				array(
@@ -3315,7 +3605,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	 * @param string $path The path to test.
 	 */
 	public function test_head_request_with_specified_fields_returns_success_response( $path ) {
-		$user_id = self::factory()->user->create();
+		$user_id = self::$subscriber;
 		wp_set_current_user( self::$user );
 
 		$request = new WP_REST_Request( 'HEAD', sprintf( $path, $user_id ) );
@@ -3355,6 +3645,7 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 			$this->assertSame( $user->last_name, $data['last_name'] );
 			$this->assertSame( $user->nickname, $data['nickname'] );
 			$this->assertSame( $user->user_email, $data['email'] );
+			// Keep assertEquals() because the objects are intentionally compared by value.
 			$this->assertEquals( (object) $user->allcaps, $data['capabilities'] );
 			$this->assertEquals( (object) $user->caps, $data['extra_capabilities'] );
 			$this->assertSame( gmdate( 'c', strtotime( $user->user_registered ) ), $data['registered_date'] );

@@ -8,6 +8,13 @@
 class Tests_Admin_WpUpgrader extends WP_UnitTestCase {
 
 	/**
+	 * Temporary files created by the test.
+	 *
+	 * @var string[]
+	 */
+	private $temp_files = array();
+
+	/**
 	 * An instance of the WP_Upgrader class being tested.
 	 *
 	 * @var WP_Upgrader
@@ -66,6 +73,13 @@ class Tests_Admin_WpUpgrader extends WP_UnitTestCase {
 	 * Cleans up after each test.
 	 */
 	public function tear_down() {
+		foreach ( array_reverse( $this->temp_files ) as $temp_file ) {
+			// Cleanup is best effort and must not mask test failures.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@unlink( $temp_file );
+		}
+		$this->temp_files = array();
+
 		if ( null !== self::$wp_filesystem_backup ) {
 			$GLOBALS['wp_filesystem'] = self::$wp_filesystem_backup;
 		} else {
@@ -126,7 +140,7 @@ class Tests_Admin_WpUpgrader extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public function data_init_should_initialize_strings() {
+	public static function data_init_should_initialize_strings() {
 		return self::text_array_to_dataprovider(
 			array(
 				'bad_request',
@@ -186,7 +200,7 @@ class Tests_Admin_WpUpgrader extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public function data_should_flatten_dirlist() {
+	public static function data_should_flatten_dirlist() {
 		return array(
 			'empty array, default path'       => array(
 				'expected'     => array(),
@@ -780,7 +794,7 @@ class Tests_Admin_WpUpgrader extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public function data_install_package_invalid_paths() {
+	public static function data_install_package_invalid_paths() {
 		return array(
 			'empty string'                   => array( 'path' => '' ),
 
@@ -1272,7 +1286,7 @@ class Tests_Admin_WpUpgrader extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public function data_install_package_should_make_remote_destination_safe_when_set_to_a_protected_directory() {
+	public static function data_install_package_should_make_remote_destination_safe_when_set_to_a_protected_directory() {
 		return array(
 			'ABSPATH'               => array(
 				'protected_directory' => ABSPATH,
@@ -1724,6 +1738,9 @@ class Tests_Admin_WpUpgrader extends WP_UnitTestCase {
 		);
 
 		$result = self::$instance->download_package( 'wordpress-seo' );
+		if ( is_string( $result ) ) {
+			$this->temp_files[] = $result;
+		}
 
 		$this->assertStringContainsString( '/wordpress-seo-', $result );
 	}

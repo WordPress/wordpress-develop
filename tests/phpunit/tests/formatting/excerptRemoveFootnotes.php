@@ -16,7 +16,7 @@ class Tests_Formatting_ExcerptRemoveFootnotes extends WP_UnitTestCase {
 	 * @param string $content  Content to run strip_shortcodes() on.
 	 */
 	public function test_remove_footnotes( $expected, $content ) {
-		$this->assertSame( $expected, excerpt_remove_footnotes( $content ) );
+		$this->assertEqualHTML( $expected, excerpt_remove_footnotes( $content ) );
 	}
 
 	/**
@@ -24,7 +24,7 @@ class Tests_Formatting_ExcerptRemoveFootnotes extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_remove_footnotes() {
+	public static function data_remove_footnotes() {
 		return array(
 			'no footnote'                         => array(
 				'expected' => '<p>This is a paragraph<sup class="fn" id="1"><a href="#1" id="1a">1</a></sup>.</p>',
@@ -33,7 +33,10 @@ class Tests_Formatting_ExcerptRemoveFootnotes extends WP_UnitTestCase {
 			'one footnote'                        => array(
 				'expected' => '<p>This is a <a href="https://wordpress.org" data-type="URL" data-id="https://wordpress.org">paragraph</a>.</p>',
 				'content'  => '<p>This is a <a href="https://wordpress.org" data-type="URL" data-id="https://wordpress.org">paragraph</a><sup data-fn="d3b825b6-1890-4cb3-b276-002137515e99" class="fn"><a href="#d3b825b6-1890-4cb3-b276-002137515e99" id="d3b825b6-1890-4cb3-b276-002137515e99-link">1</a></sup>.</p>',
-
+			),
+			'footnote with mixed-case attribute'  => array(
+				'expected' => '<p>This is a <a href="https://wordpress.org" data-type="URL" data-id="https://wordpress.org">paragraph</a>.</p>',
+				'content'  => '<p>This is a <a href="https://wordpress.org" data-type="URL" data-id="https://wordpress.org">paragraph</a><sup data-FN="d3b825b6-1890-4cb3-b276-002137515e99" class="fn"><a href="#d3b825b6-1890-4cb3-b276-002137515e99" id="d3b825b6-1890-4cb3-b276-002137515e99-link">1</a></sup>.</p>',
 			),
 			'multiple footnotes in block content' => array(
 				'expected' => '<!-- wp:list --><ul><!-- wp:list-item --><li><strong>This</strong><em><strong><sup></sup></strong></em><strong> is a list</strong></li><!-- /wp:list-item --></ul><!-- /wp:list -->',

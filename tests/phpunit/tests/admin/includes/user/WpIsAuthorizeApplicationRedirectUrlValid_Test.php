@@ -39,7 +39,7 @@ class Admin_Includes_User_WpIsAuthorizeApplicationRedirectUrlValid_Test extends 
 	 *
 	 * @return array[]
 	 */
-	public function data_wp_is_authorize_application_redirect_url_valid() {
+	public static function data_wp_is_authorize_application_redirect_url_valid() {
 		$environment_types = array( 'local', 'development', 'staging', 'production' );
 
 		$datasets = array();
@@ -99,6 +99,38 @@ class Admin_Includes_User_WpIsAuthorizeApplicationRedirectUrlValid_Test extends 
 
 			$datasets[ $environment_type . ' and a URL with an empty host' ] = array(
 				'url'                 => 'http://',
+				'expected_error_code' => 'invalid_redirect_url_format',
+				'env'                 => $environment_type,
+			);
+
+			// Credentials in the URL should always be rejected (authority confusion attack).
+			$datasets[ $environment_type . ' and a URL with username and password' ] = array(
+				'url'                 => 'https://user:pass@evil.com/capture',
+				'expected_error_code' => 'invalid_redirect_url_format',
+				'env'                 => $environment_type,
+			);
+
+			$datasets[ $environment_type . ' and a URL with username only' ] = array(
+				'url'                 => 'https://google.com@evil.com/capture',
+				'expected_error_code' => 'invalid_redirect_url_format',
+				'env'                 => $environment_type,
+			);
+
+			$datasets[ $environment_type . ' and a URL with username and empty password' ] = array(
+				'url'                 => 'https://user:@evil.com/capture',
+				'expected_error_code' => 'invalid_redirect_url_format',
+				'env'                 => $environment_type,
+			);
+
+			// PHP treats everything before the "@" as userinfo, browsers treat the backslash as the end of the host.
+			$datasets[ $environment_type . ' and a URL with a backslash before the "@"' ] = array(
+				'url'                 => 'http://collector.example.test\\@127.0.0.1/callback',
+				'expected_error_code' => 'invalid_redirect_url_format',
+				'env'                 => $environment_type,
+			);
+
+			$datasets[ $environment_type . ' and a "https" URL with a backslash before the "@"' ] = array(
+				'url'                 => 'https://collector.example.test\\@example.org/callback',
 				'expected_error_code' => 'invalid_redirect_url_format',
 				'env'                 => $environment_type,
 			);

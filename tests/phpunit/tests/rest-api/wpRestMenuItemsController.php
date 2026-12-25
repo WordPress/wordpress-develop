@@ -184,6 +184,93 @@ class Tests_REST_WpRestMenuItemsController extends WP_Test_REST_Post_Type_Contro
 	}
 
 	/**
+	 * @ticket 59390
+	 *
+	 * @covers ::get_item
+	 */
+	public function test_get_item_with_parent_menu_item() {
+		$child_id = wp_update_nav_menu_item(
+			$this->menu_id,
+			0,
+			array(
+				'menu-item-type'      => 'custom',
+				'menu-item-url'       => 'https://example.org',
+				'menu-item-title'     => 'Child',
+				'menu-item-status'    => 'publish',
+				'menu-item-parent-id' => $this->menu_item_id,
+			)
+		);
+
+		wp_set_current_user( self::$admin_id );
+		$request  = new WP_REST_Request( 'GET', sprintf( '/wp/v2/menu-items/%d', $child_id ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->check_get_menu_item_response( $response, 'view' );
+		$this->assertSame( $this->menu_item_id, $response->get_data()['parent'] );
+	}
+
+	/**
+	 * @ticket 59390
+	 *
+	 * @covers ::get_item
+	 */
+	public function test_get_item_for_child_term_has_no_parent_menu_item() {
+		$parent_cat = self::factory()->category->create();
+		$child_cat  = self::factory()->category->create( array( 'parent' => $parent_cat ) );
+		$item_id    = wp_update_nav_menu_item(
+			$this->menu_id,
+			0,
+			array(
+				'menu-item-type'      => 'taxonomy',
+				'menu-item-object'    => 'category',
+				'menu-item-object-id' => $child_cat,
+				'menu-item-status'    => 'publish',
+			)
+		);
+
+		$this->assertSame( $parent_cat, get_post( $item_id )->post_parent, 'The post_parent should be the linked term\'s parent.' );
+
+		wp_set_current_user( self::$admin_id );
+		$request  = new WP_REST_Request( 'GET', sprintf( '/wp/v2/menu-items/%d', $item_id ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->check_get_menu_item_response( $response, 'view' );
+		$this->assertSame( 0, $response->get_data()['parent'] );
+	}
+
+	/**
+	 * @ticket 63670
+	 *
+	 * @covers ::get_available_actions
+	 */
+	public function test_get_item_has_no_trash_action_link() {
+		wp_set_current_user( self::$admin_id );
+		$request = new WP_REST_Request( 'GET', sprintf( '/wp/v2/menu-items/%d', $this->menu_item_id ) );
+		$request->set_param( 'context', 'edit' );
+		$response = rest_get_server()->dispatch( $request );
+		$links    = $response->get_links();
+
+		$this->assertArrayHasKey( 'self', $links, 'The response should have a self link.' );
+		$this->assertArrayNotHasKey( 'https://api.w.org/action-trash', $links, 'The response should not have a trash action link.' );
+	}
+
+	/**
+	 * @ticket 63670
+	 *
+	 * @covers ::get_schema_links
+	 */
+	public function test_trash_action_ldo_not_registered() {
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'OPTIONS', '/wp/v2/menu-items' ) );
+		$data     = $response->get_data();
+		$schema   = $data['schema'];
+
+		$this->assertArrayHasKey( 'links', $schema );
+		$trash = wp_list_filter( $schema['links'], array( 'rel' => 'https://api.w.org/action-trash' ) );
+
+		$this->assertCount( 0, $trash, 'LDO found on schema.' );
+	}
+
+	/**
 	 * @ticket 54304
 	 * @covers ::get_items
 	 */
@@ -278,7 +365,7 @@ class Tests_REST_WpRestMenuItemsController extends WP_Test_REST_Post_Type_Contro
 	 * Test that title.raw contains the verbatim title and that title.rendered
 	 * has been passed through the_title which escapes & characters.
 	 *
-	 * @see https://github.com/WordPress/gutenberg/pull/24673
+	 * @link https://github.com/WordPress/gutenberg/pull/24673
 	 *
 	 * @ticket 40878
 	 * @covers ::get_item
@@ -899,19 +986,9 @@ class Tests_REST_WpRestMenuItemsController extends WP_Test_REST_Post_Type_Contro
 			$this->assertFalse( isset( $data['title'] ) );
 		}
 
-		// post_parent.
+		// The parent menu item, not the linked object's post_parent.
 		$this->assertArrayHasKey( 'parent', $data );
-		if ( $post->post_parent ) {
-			if ( is_int( $data['parent'] ) ) {
-				$this->assertSame( $post->post_parent, $data['parent'] );
-			} else {
-				$this->assertSame( $post->post_parent, $data['parent']['id'] );
-				$menu_item = wp_setup_nav_menu_item( get_post( $data['parent']['id'] ) );
-				$this->check_get_menu_item_response( $data['parent'], $menu_item, 'view-parent' );
-			}
-		} else {
-			$this->assertEmpty( $data['parent'] );
-		}
+		$this->assertSame( (int) $post->menu_item_parent, $data['parent'] );
 
 		$this->assertFalse( $data['invalid'] );
 

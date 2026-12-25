@@ -16,6 +16,8 @@ class WP_Test_REST_Schema_Initialization extends WP_Test_REST_TestCase {
 	public function set_up() {
 		parent::set_up();
 
+		$this->set_permalink_structure( '' );
+
 		// Ensure client-side media processing is enabled so the sideload route is registered.
 		add_filter( 'wp_client_side_media_processing_enabled', '__return_true' );
 
@@ -206,6 +208,8 @@ class WP_Test_REST_Schema_Initialization extends WP_Test_REST_TestCase {
 			'/wp/v2/icons/(?P<collection>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)',
 			'/wp/v2/icons/(?P<name>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)',
 			'/wp/v2/view-config',
+			'/wp/v2/entity-actions',
+			'/wp/v2/entity-fields',
 			'/wp-abilities/v1',
 			'/wp-abilities/v1/categories',
 			'/wp-abilities/v1/categories/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)',
@@ -227,6 +231,9 @@ class WP_Test_REST_Schema_Initialization extends WP_Test_REST_TestCase {
 		);
 	}
 
+	/**
+	 * @group assets
+	 */
 	public function test_build_wp_api_client_fixtures() {
 		if ( 'example.org' !== WP_TESTS_DOMAIN ) {
 			$this->markTestSkipped( 'This test can only be run on example.org' );
@@ -542,8 +549,8 @@ class WP_Test_REST_Schema_Initialization extends WP_Test_REST_TestCase {
 				. ";\n";
 		}
 
-		// Only generate API client fixtures in single site and when required JSON_* constants are supported.
-		if ( ! is_multisite() ) {
+		// Split runs can keep the tracked fixture while still checking the route responses.
+		if ( ! is_multisite() && '1' !== getenv( 'WP_TESTS_SKIP_REST_API_CLIENT_FIXTURE_WRITE' ) ) {
 			// Save the route object for QUnit tests.
 			$file = dirname( DIR_TESTROOT ) . '/qunit/fixtures/wp-api-generated.js';
 			file_put_contents( $file, $mocked_responses );

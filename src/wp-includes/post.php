@@ -27,6 +27,7 @@ function create_initial_post_types() {
 				'name_admin_bar' => _x( 'Post', 'add new from admin bar' ),
 			),
 			'public'                => true,
+			'randomable'            => true,
 			'_builtin'              => true, /* internal use only. don't use this when registering your own post type. */
 			'_edit_link'            => 'post.php?post=%d', /* internal use only. don't use this when registering your own post type. */
 			'capability_type'       => 'post',
@@ -50,6 +51,7 @@ function create_initial_post_types() {
 				'post-formats',
 			),
 			'show_in_rest'          => true,
+			'show_in_abilities'     => true,
 			'rest_base'             => 'posts',
 			'rest_controller_class' => 'WP_REST_Posts_Controller',
 		)
@@ -63,6 +65,7 @@ function create_initial_post_types() {
 			),
 			'public'                => true,
 			'publicly_queryable'    => false,
+			'randomable'            => false,
 			'_builtin'              => true, /* internal use only. don't use this when registering your own post type. */
 			'_edit_link'            => 'post.php?post=%d', /* internal use only. don't use this when registering your own post type. */
 			'capability_type'       => 'page',
@@ -84,6 +87,7 @@ function create_initial_post_types() {
 				'revisions',
 			),
 			'show_in_rest'          => true,
+			'show_in_abilities'     => true,
 			'rest_base'             => 'pages',
 			'rest_controller_class' => 'WP_REST_Posts_Controller',
 		)
@@ -102,6 +106,7 @@ function create_initial_post_types() {
 				'attributes'     => __( 'Attachment Attributes' ),
 			),
 			'public'                => true,
+			'randomable'            => false,
 			'show_ui'               => true,
 			'_builtin'              => true, /* internal use only. don't use this when registering your own post type. */
 			'_edit_link'            => 'post.php?post=%d', /* internal use only. don't use this when registering your own post type. */
@@ -118,6 +123,7 @@ function create_initial_post_types() {
 			'delete_with_user'      => true,
 			'supports'              => array( 'title', 'author', 'comments' ),
 			'show_in_rest'          => true,
+			'show_in_abilities'     => true,
 			'rest_base'             => 'media',
 			'rest_controller_class' => 'WP_REST_Attachments_Controller',
 		)
@@ -353,7 +359,10 @@ function create_initial_post_types() {
 				'editor',
 				'revisions',
 				'custom-fields',
+				'author',
 			),
+			// Keep patterns when their author is deleted, as they may be used across the site.
+			'delete_with_user'      => false,
 		)
 	);
 
@@ -987,10 +996,11 @@ function _wp_relative_upload_path( $path ) {
  *                       respectively. Default OBJECT.
  * @return WP_Post[]|array[]|int[] Array of post objects, arrays, or IDs, depending on `$output`.
  *
+ * @phpstan-import-type Object_Vars_Array from WP_Post as Post_Object_Vars_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
  *     $args is array{ fields: 'ids', ... } ? int[] : (
- *         $output is 'ARRAY_A' ? array<int, non-empty-array<string, mixed>> : (
+ *         $output is 'ARRAY_A' ? array<int, Post_Object_Vars_Array> : (
  *             $output is 'ARRAY_N' ? array<int, non-empty-array<int, mixed>> : WP_Post[]
  *         )
  *     )
@@ -1040,7 +1050,7 @@ function get_children( $args = '', $output = OBJECT ) {
 	} elseif ( ARRAY_A === $output ) {
 		$weeuns = array();
 		foreach ( (array) $kids as $kid ) {
-			/** @var non-empty-array<string, mixed> $vars */
+			/** @phpstan-var Post_Object_Vars_Array $vars */
 			$vars               = get_object_vars( $kids[ $kid->ID ] );
 			$weeuns[ $kid->ID ] = $vars;
 		}
@@ -1124,11 +1134,12 @@ function get_extended( $post ) {
  * @return WP_Post|array|null Type corresponding to $output on success or null on failure.
  *                            When $output is OBJECT, a `WP_Post` instance is returned.
  *
- * @phpstan-param int|numeric-string|WP_Post|null $post
+ * @phpstan-import-type Data_Array from WP_Post as Post_Data_Array
+ * @phpstan-param int|decimal-int-string|WP_Post|null $post
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-param 'raw'|'edit'|'db'|'display' $filter
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Post_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-array<int, mixed>|null : (
  *             WP_Post|null
  *         )
@@ -1453,6 +1464,8 @@ function _wp_privacy_statuses() {
  *                                                  Default to false.
  * }
  * @return object
+ *
+ * @phpstan-param lowercase-string&non-falsy-string $post_status
  */
 function register_post_status( $post_status, $args = array() ) {
 	global $wp_post_statuses;
@@ -1503,7 +1516,7 @@ function register_post_status( $post_status, $args = array() ) {
 
 	if ( false === $args->label_count ) {
 		// phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralSingular,WordPress.WP.I18n.NonSingularStringLiteralPlural
-		$args->label_count = _n_noop( $args->label, $args->label );
+		$args->label_count = _n_noop( $args->label, $args->label ); // @phpstan-ignore argument.type, argument.type (The label is a runtime value, so there is nothing to extract for translation.)
 	}
 
 	$wp_post_statuses[ $post_status ] = $args;
@@ -1546,9 +1559,12 @@ function get_post_status_object( $post_status ) {
  *                               properties of the global `$wp_post_statuses objects`. Default empty array.
  * @param string       $output   Optional. The type of output to return, either 'names' or 'objects'. Default 'names'.
  * @param string       $operator Optional. The logical operation to perform. 'or' means only one element
- *                               from the array needs to match; 'and' means all elements must match.
+ *                               from the array needs to match; 'and' means all elements must match;
+ *                               'not' means no elements may match. The value is case-insensitive.
  *                               Default 'and'.
  * @return string[]|stdClass[] A list of post status names or objects.
+ *
+ * @phpstan-param 'and'|'AND'|'or'|'OR'|'not'|'NOT' $operator
  * @phpstan-return ( $output is 'names' ? array<non-falsy-string, non-falsy-string> : array<non-falsy-string, stdClass> )
  */
 function get_post_stati( $args = array(), $output = 'names', $operator = 'and' ) {
@@ -1653,8 +1669,11 @@ function get_post_type_object( $post_type ) {
  *                               or 'objects'. Default 'names'.
  * @param string       $operator Optional. The logical operation to perform. 'or' means only one
  *                               element from the array needs to match; 'and' means all elements
- *                               must match; 'not' means no elements may match. Default 'and'.
+ *                               must match; 'not' means no elements may match. The value is
+ *                               case-insensitive. Default 'and'.
  * @return string[]|WP_Post_Type[] An array of post type names or objects.
+ *
+ * @phpstan-param 'and'|'AND'|'or'|'OR'|'not'|'NOT' $operator
  * @phpstan-return ( $output is 'names' ? string[] : WP_Post_Type[] )
  */
 function get_post_types( $args = array(), $output = 'names', $operator = 'and' ) {
@@ -1689,6 +1708,9 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  * @since 5.0.0 The `template` and `template_lock` arguments were added.
  * @since 5.3.0 The `supports` argument will now accept an array of arguments for a feature.
  * @since 5.9.0 The `rest_namespace` argument was added.
+ * @since 7.2.0 The `show_in_abilities` argument was added.
+ * @since 7.3.0 Posts of post types exposed with the `show_in_abilities` argument can be created,
+ *              updated, and deleted through the Abilities API.
  *
  * @global array $wp_post_types List of post types.
  *
@@ -1697,92 +1719,101 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  * @param array|string $args {
  *     Array or string of arguments for registering a post type.
  *
- *     @type string       $label                           Name of the post type shown in the menu. Usually plural.
- *                                                         Default is value of $labels['name'].
- *     @type string[]     $labels                          An array of labels for this post type. If not set, post
- *                                                         labels are inherited for non-hierarchical types and page
- *                                                         labels for hierarchical ones. See get_post_type_labels() for a full
- *                                                         list of supported labels.
- *     @type string       $description                     A short descriptive summary of what the post type is.
- *                                                         Default empty.
- *     @type bool         $public                          Whether a post type is intended for use publicly either via
- *                                                         the admin interface or by front-end users. While the default
- *                                                         settings of $exclude_from_search, $publicly_queryable, $show_ui,
- *                                                         and $show_in_nav_menus are inherited from $public, each does not
- *                                                         rely on this relationship and controls a very specific intention.
- *                                                         Default false.
- *     @type bool         $hierarchical                    Whether the post type is hierarchical (e.g. page). Default false.
- *     @type bool         $exclude_from_search             Whether to exclude posts with this post type from front end search
- *                                                         results. Default is the opposite value of $public.
- *     @type bool         $publicly_queryable              Whether queries can be performed on the front end for the post type
- *                                                         as part of parse_request(). Endpoints would include:
- *                                                          * ?post_type={post_type_key}
- *                                                          * ?{post_type_key}={single_post_slug}
- *                                                          * ?{post_type_query_var}={single_post_slug}
- *                                                         If not set, the default is inherited from $public.
- *     @type bool         $show_ui                         Whether to generate and allow a UI for managing this post type in the
- *                                                         admin. Default is value of $public.
- *     @type bool|string  $show_in_menu                    Where to show the post type in the admin menu. To work, $show_ui
- *                                                         must be true. If true, the post type is shown in its own top level
- *                                                         menu. If false, no menu is shown. If a string of an existing top
- *                                                         level menu ('tools.php' or 'edit.php?post_type=page', for example), the
- *                                                         post type will be placed as a sub-menu of that.
- *                                                         Default is value of $show_ui.
- *     @type bool         $show_in_nav_menus               Makes this post type available for selection in navigation menus.
- *                                                         Default is value of $public.
- *     @type bool         $show_in_admin_bar               Makes this post type available via the admin bar. Default is value
- *                                                         of $show_in_menu.
- *     @type bool         $show_in_rest                    Whether to include the post type in the REST API. Set this to true
- *                                                         for the post type to be available in the block editor.
- *     @type string       $rest_base                       To change the base URL of REST API route. Default is $post_type.
- *     @type string       $rest_namespace                  To change the namespace URL of REST API route. Default is wp/v2.
- *     @type string       $rest_controller_class           REST API controller class name. Default is 'WP_REST_Posts_Controller'.
- *     @type string|bool  $autosave_rest_controller_class  REST API controller class name. Default is 'WP_REST_Autosaves_Controller'.
- *     @type string|bool  $revisions_rest_controller_class REST API controller class name. Default is 'WP_REST_Revisions_Controller'.
- *     @type bool         $late_route_registration         A flag to direct the REST API controllers for autosave / revisions
- *                                                         should be registered before/after the post type controller.
- *     @type int          $menu_position                   The position in the menu order the post type should appear. To work,
- *                                                         $show_in_menu must be true. Default null (at the bottom).
- *     @type string       $menu_icon                       The URL to the icon to be used for this menu. Pass a base64-encoded
- *                                                         SVG using a data URI, which will be colored to match the color scheme
- *                                                         -- this should begin with 'data:image/svg+xml;base64,'. Pass the name
- *                                                         of a Dashicons helper class to use a font icon, e.g.
- *                                                        'dashicons-chart-pie'. Pass 'none' to leave div.wp-menu-image empty
- *                                                         so an icon can be added via CSS. Defaults to use the posts icon.
- *     @type string|array $capability_type                 The string to use to build the read, edit, and delete capabilities.
- *                                                         May be passed as an array to allow for alternative plurals when using
- *                                                         this argument as a base to construct the capabilities, e.g.
- *                                                         array('story', 'stories'). Default 'post'.
- *     @type string[]     $capabilities                    Array of capabilities for this post type. $capability_type is used
- *                                                         as a base to construct capabilities by default.
- *                                                         See get_post_type_capabilities().
- *     @type bool         $map_meta_cap                    Whether to use the internal default meta capability handling.
- *                                                         Default false.
- *     @type array|false  $supports                        Core feature(s) the post type supports. Serves as an alias for calling
- *                                                         add_post_type_support() directly. Core features include 'title',
- *                                                         'editor', 'comments', 'revisions', 'trackbacks', 'author', 'excerpt',
- *                                                         'page-attributes', 'thumbnail', 'custom-fields', and 'post-formats'.
- *                                                         Additionally, the 'revisions' feature dictates whether the post type
- *                                                         will store revisions, the 'autosave' feature dictates whether the post type
- *                                                         will be autosaved, and the 'comments' feature dictates whether the
- *                                                         comments count will show on the edit screen. For backward compatibility reasons,
- *                                                         adding 'editor' support implies 'autosave' support too. A feature can also be
- *                                                         specified as an array of arguments to provide additional information
- *                                                         about supporting that feature.
- *                                                         Example: `array( 'my_feature', array( 'field' => 'value' ) )`.
- *                                                         If false, no features will be added.
- *                                                         Default is an array containing 'title' and 'editor'.
- *     @type callable     $register_meta_box_cb            Provide a callback function that sets up the meta boxes for the
- *                                                         edit form. Do remove_meta_box() and add_meta_box() calls in the
- *                                                         callback. Default null.
- *     @type string[]     $taxonomies                      An array of taxonomy identifiers that will be registered for the
- *                                                         post type. Taxonomies can be registered later with register_taxonomy()
- *                                                         or register_taxonomy_for_object_type().
- *                                                         Default empty array.
- *     @type bool|string  $has_archive                     Whether there should be post type archives, or if a string, the
- *                                                         archive slug to use. Will generate the proper rewrite rules if
- *                                                         $rewrite is enabled. Default false.
- *     @type bool|array   $rewrite                         {
+ *     @type string                                 $label                           Name of the post type shown in the menu. Usually plural.
+ *                                                                                   Default is value of $labels['name'].
+ *     @type array<string, string>                  $labels                          An array of labels for this post type. If not set, post
+ *                                                                                   labels are inherited for non-hierarchical types and page
+ *                                                                                   labels for hierarchical ones. See get_post_type_labels() for a full
+ *                                                                                   list of supported labels.
+ *     @type string                                 $description                     A short descriptive summary of what the post type is.
+ *                                                                                   Default empty.
+ *     @type bool                                   $public                          Whether a post type is intended for use publicly either via
+ *                                                                                   the admin interface or by front-end users. While the default
+ *                                                                                   settings of $exclude_from_search, $publicly_queryable, $show_ui,
+ *                                                                                   and $show_in_nav_menus are inherited from $public, each does not
+ *                                                                                   rely on this relationship and controls a very specific intention.
+ *                                                                                   Default false.
+ *     @type bool                                   $hierarchical                    Whether the post type is hierarchical (e.g. page). Default false.
+ *     @type bool                                   $exclude_from_search             Whether to exclude posts with this post type from front end search
+ *                                                                                   results. Default is the opposite value of $public.
+ *     @type bool                                   $publicly_queryable              Whether queries can be performed on the front end for the post type
+ *                                                                                   as part of parse_request(). Endpoints would include:
+ *                                                                                    * ?post_type={post_type_key}
+ *                                                                                    * ?{post_type_key}={single_post_slug}
+ *                                                                                    * ?{post_type_query_var}={single_post_slug}
+ *                                                                                   If not set, the default is inherited from $public.
+ *     @type bool                                   $randomable                      Whether posts of this post type can be selected by random content
+ *                                                                                   redirects, such as example.com/random/. If not set, the default is
+ *                                                                                   true when $publicly_queryable is true and $has_archive is set.
+ *     @type bool                                   $show_ui                         Whether to generate and allow a UI for managing this post type in the
+ *                                                                                   admin. Default is value of $public.
+ *     @type bool|string                            $show_in_menu                    Where to show the post type in the admin menu. To work, $show_ui
+ *                                                                                   must be true. If true, the post type is shown in its own top level
+ *                                                                                   menu. If false, no menu is shown. If a string of an existing top
+ *                                                                                   level menu ('tools.php' or 'edit.php?post_type=page', for example), the
+ *                                                                                   post type will be placed as a sub-menu of that.
+ *                                                                                   Default is value of $show_ui.
+ *     @type bool                                   $show_in_nav_menus               Makes this post type available for selection in navigation menus.
+ *                                                                                   Default is value of $public.
+ *     @type bool                                   $show_in_admin_bar               Makes this post type available via the admin bar. Default is value
+ *                                                                                   of $show_in_menu.
+ *     @type bool                                   $show_in_rest                    Whether to include the post type in the REST API. Set this to true
+ *                                                                                   for the post type to be available in the block editor.
+ *     @type bool                                   $show_in_abilities               Whether to expose this post type through the Abilities API, so the
+ *                                                                                   core content abilities can query, create, update, and delete its
+ *                                                                                   posts (the media abilities can query attachments), subject to the
+ *                                                                                   current user's capabilities. Default false.
+ *     @type string                                 $rest_base                       To change the base URL of REST API route. Default is $post_type.
+ *     @type string                                 $rest_namespace                  To change the namespace URL of REST API route. Default is wp/v2.
+ *     @type class-string<WP_REST_Controller>       $rest_controller_class           REST API controller class name. Default is 'WP_REST_Posts_Controller'.
+ *     @type class-string<WP_REST_Controller>|false $autosave_rest_controller_class  REST API controller class name. Default is 'WP_REST_Autosaves_Controller'.
+ *     @type class-string<WP_REST_Controller>|false $revisions_rest_controller_class REST API controller class name. Default is 'WP_REST_Revisions_Controller'.
+ *     @type bool                                   $late_route_registration         A flag to direct the REST API controllers for autosave / revisions
+ *                                                                                   should be registered before/after the post type controller.
+ *     @type int                                    $menu_position                   The position in the menu order the post type should appear. To work,
+ *                                                                                   $show_in_menu must be true. Default null (at the bottom).
+ *     @type string                                 $menu_icon                       The URL to the icon to be used for this menu. Pass a base64-encoded
+ *                                                                                   SVG using a data URI, which will be colored to match the color scheme
+ *                                                                                   -- this should begin with 'data:image/svg+xml;base64,'. Pass the name
+ *                                                                                   of a Dashicons helper class to use a font icon, e.g.
+ *                                                                                   'dashicons-chart-pie'. Pass the namespaced name of a registered icon
+ *                                                                                   to render it as an inline SVG, e.g. 'core-admin/pin'. Pass 'none'
+ *                                                                                   to leave div.wp-menu-image empty so an icon can be added via CSS.
+ *                                                                                   Defaults to use the posts icon.
+ *     @type string|array                           $capability_type                 The string to use to build the read, edit, and delete capabilities.
+ *                                                                                   May be passed as an array to allow for alternative plurals when using
+ *                                                                                   this argument as a base to construct the capabilities, e.g.
+ *                                                                                   array('story', 'stories'). Default 'post'.
+ *     @type array<string, string>                  $capabilities                    Array of capabilities for this post type. $capability_type is used
+ *                                                                                   as a base to construct capabilities by default.
+ *                                                                                   See get_post_type_capabilities().
+ *     @type bool                                   $map_meta_cap                    Whether to use the internal default meta capability handling.
+ *                                                                                   Default false.
+ *     @type array|false                            $supports                        Core feature(s) the post type supports. Serves as an alias for calling
+ *                                                                                   add_post_type_support() directly. Core features include 'title',
+ *                                                                                   'editor', 'comments', 'revisions', 'trackbacks', 'author', 'excerpt',
+ *                                                                                   'page-attributes', 'thumbnail', 'custom-fields', and 'post-formats'.
+ *                                                                                   Additionally, the 'revisions' feature dictates whether the post type
+ *                                                                                   will store revisions, the 'autosave' feature dictates whether the post type
+ *                                                                                   will be autosaved, and the 'comments' feature dictates whether the
+ *                                                                                   comments count will show on the edit screen. For backward compatibility reasons,
+ *                                                                                   adding 'editor' support implies 'autosave' support too. A feature can also be
+ *                                                                                   specified as an array of arguments to provide additional information
+ *                                                                                   about supporting that feature.
+ *                                                                                   Example: `array( 'my_feature', array( 'field' => 'value' ) )`.
+ *                                                                                   If false, no features will be added.
+ *                                                                                   Default is an array containing 'title' and 'editor'.
+ *     @type callable(WP_Post): mixed               $register_meta_box_cb            Provide a callback function that sets up the meta boxes for the
+ *                                                                                   edit form. Do remove_meta_box() and add_meta_box() calls in the
+ *                                                                                   callback. Default null.
+ *     @type string[]                               $taxonomies                      An array of taxonomy identifiers that will be registered for the
+ *                                                                                   post type. Taxonomies can be registered later with register_taxonomy()
+ *                                                                                   or register_taxonomy_for_object_type().
+ *                                                                                   Default empty array.
+ *     @type bool|string                            $has_archive                     Whether there should be post type archives, or if a string, the
+ *                                                                                   archive slug to use. Will generate the proper rewrite rules if
+ *                                                                                   $rewrite is enabled. Default false.
+ *     @type bool|array                             $rewrite                         {
  *         Triggers the handling of rewrites for this post type. To prevent rewrite, set to false.
  *         Defaults to true, using $post_type as slug. To specify rewrite rules, an array can be
  *         passed with any of these keys:
@@ -1797,37 +1828,42 @@ function get_post_types( $args = array(), $output = 'names', $operator = 'and' )
  *                                  inherits from $permalink_epmask. If not specified and permalink_epmask
  *                                  is not set, defaults to EP_PERMALINK.
  *     }
- *     @type string|bool  $query_var                      Sets the query_var key for this post type. Defaults to $post_type
- *                                                        key. If false, a post type cannot be loaded at
- *                                                        ?{query_var}={post_slug}. If specified as a string, the query
- *                                                        ?{query_var_string}={post_slug} will be valid.
- *     @type bool         $can_export                     Whether to allow this post type to be exported. Default true.
- *     @type bool         $delete_with_user               Whether to delete posts of this type when deleting a user.
- *                                                          * If true, posts of this type belonging to the user will be moved
- *                                                            to Trash when the user is deleted.
- *                                                          * If false, posts of this type belonging to the user will *not*
- *                                                            be trashed or deleted.
- *                                                          * If not set (the default), posts are trashed if post type supports
- *                                                            the 'author' feature. Otherwise posts are not trashed or deleted.
- *                                                        Default null.
- *     @type array        $template                       Array of blocks to use as the default initial state for an editor
- *                                                        session. Each item should be an array containing block name and
- *                                                        optional attributes. Default empty array.
- *     @type string|false $template_lock                  Whether the block template should be locked if $template is set.
- *                                                          * If set to 'all', the user is unable to insert new blocks,
- *                                                            move existing blocks and delete blocks.
- *                                                          * If set to 'insert', the user is able to move existing blocks
- *                                                            but is unable to insert new blocks and delete blocks.
- *                                                          * If set to 'contentOnly', the user is only able to edit the content
- *                                                            of existing blocks.
- *                                                        Default false.
- *     @type bool         $_builtin                       FOR INTERNAL USE ONLY! True if this post type is a native or
- *                                                        "built-in" post_type. Default false.
- *     @type string       $_edit_link                     FOR INTERNAL USE ONLY! URL segment to use for edit link of
- *                                                        this post type. Default 'post.php?post=%d'.
+ *     @type string|bool                            $query_var                       Sets the query_var key for this post type. Defaults to $post_type
+ *                                                                                   key. If false, a post type cannot be loaded at
+ *                                                                                   ?{query_var}={post_slug}. If specified as a string, the query
+ *                                                                                   ?{query_var_string}={post_slug} will be valid.
+ *     @type bool                                   $can_export                      Whether to allow this post type to be exported. Default true.
+ *     @type bool                                   $delete_with_user                Whether to delete posts of this type when deleting a user.
+ *                                                                                     * If true, posts of this type belonging to the user will be moved
+ *                                                                                       to Trash when the user is deleted.
+ *                                                                                     * If false, posts of this type belonging to the user will *not*
+ *                                                                                       be trashed or deleted.
+ *                                                                                     * If not set (the default), posts are trashed if post type supports
+ *                                                                                       the 'author' feature. Otherwise posts are not trashed or deleted.
+ *                                                                                   Default null.
+ *     @type array                                  $template                        Array of blocks to use as the default initial state for an editor
+ *                                                                                   session. Each item should be an array containing block name and
+ *                                                                                   optional attributes. Default empty array.
+ *     @type string|false                           $template_lock                   Whether the block template should be locked if $template is set.
+ *                                                                                     * If set to 'all', the user is unable to insert new blocks,
+ *                                                                                       move existing blocks and delete blocks.
+ *                                                                                     * If set to 'insert', the user is able to move existing blocks
+ *                                                                                       but is unable to insert new blocks and delete blocks.
+ *                                                                                     * If set to 'contentOnly', the user is only able to edit the content
+ *                                                                                       of existing blocks.
+ *                                                                                   Default false.
+ *     @type bool                                   $_builtin                        FOR INTERNAL USE ONLY! True if this post type is a native or
+ *                                                                                   "built-in" post_type. Default false.
+ *     @type string                                 $_edit_link                      FOR INTERNAL USE ONLY! URL segment to use for edit link of
+ *                                                                                   this post type. Default 'post.php?post=%d'.
  * }
  * @return WP_Post_Type|WP_Error The registered post type object on success,
  *                               WP_Error object on failure.
+ *
+ * @phpstan-import-type Registration_Args from WP_Post_Type
+ *
+ * @phpstan-param lowercase-string&non-falsy-string $post_type
+ * @phpstan-param Registration_Args|string          $args
  */
 function register_post_type( $post_type, $args = array() ) {
 	global $wp_post_types;
@@ -2193,8 +2229,9 @@ function _post_type_meta_capabilities( $capabilities = array() ): void {
  *                                                 Default is 'Post Link' / 'Page Link'.
  *     @type string      $item_link_description    Description for a navigation link block variation.
  *                                                 Default is 'A link to a post.' / 'A link to a page.'
- *     @type string      $template_name            Label for the single item template. Only set when the post type is
- *                                                 given a `singular_name` label.
+ *     @type string      $template_name            Optional. Label for the single item template. Only set when the
+ *                                                 post type is given a `label` argument, or a `name` or
+ *                                                 `singular_name` label.
  *                                                 Default is 'Single item: ' followed by the singular name.
  * }
  */
@@ -2414,8 +2451,10 @@ function post_type_supports( $post_type, $feature ) {
  * @param string       $operator Optional. The logical operation to perform. 'or' means
  *                               only one element from the array needs to match; 'and'
  *                               means all elements must match; 'not' means no elements may
- *                               match. Default 'and'.
+ *                               match. The value is case-insensitive. Default 'and'.
  * @return string[] A list of post type names.
+ *
+ * @phpstan-param 'and'|'AND'|'or'|'OR'|'not'|'NOT' $operator
  */
 function get_post_types_by_support( $feature, $operator = 'and' ) {
 	global $_wp_post_type_features;
@@ -2753,6 +2792,14 @@ function delete_post_meta( $post_id, $meta_key, $meta_value = '' ) {
 
 /**
  * Retrieves a post meta field for the given post ID.
+ *
+ * When given a revision ID, this reads the meta stored on the revision itself,
+ * unlike add_post_meta(), update_post_meta() and delete_post_meta(), which act
+ * on the revision's parent post. Revisions only store meta for the keys returned
+ * by wp_post_revision_meta_keys(), such as those registered with `revisions_enabled`.
+ *
+ * To read the parent post's meta, pass the ID returned by wp_is_post_revision().
+ * To write meta to a revision, use add_metadata() or update_metadata() directly.
  *
  * @since 1.5.0
  *
@@ -3520,6 +3567,43 @@ function wp_count_posts( $type = 'post', $perm = '' ) {
 		return new stdClass();
 	}
 
+	/**
+	 * Filters the post counts before the query is run.
+	 *
+	 * Returning a stdClass object short-circuits wp_count_posts(), skipping
+	 * both the object cache lookup and the database query. This allows the
+	 * counts to be served from another source, such as a value pre-computed in
+	 * the background, when an exact real-time count is not required.
+	 *
+	 * Any registered post status missing from the filtered value is added
+	 * to the result and set to zero.
+	 *
+	 * The returned value is not cached and passed through the
+	 * {@see 'wp_count_posts'} filter.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param stdClass|null $counts An object containing the post counts by status,
+	 *                              or null to run the default query. Default null.
+	 * @param string        $type   Post type.
+	 * @param string        $perm   The permission to determine if the posts are 'readable'
+	 *                              by the current user.
+	 */
+	$counts = apply_filters( 'pre_wp_count_posts', null, $type, $perm );
+
+	if ( $counts instanceof stdClass ) {
+		$counts = clone $counts;
+
+		foreach ( get_post_stati() as $status ) {
+			if ( ! isset( $counts->{$status} ) ) {
+				$counts->{$status} = 0;
+			}
+		}
+
+		/** This filter is documented in wp-includes/post.php */
+		return apply_filters( 'wp_count_posts', $counts, $type, $perm );
+	}
+
 	$cache_key = _count_posts_cache_key( $type, $perm );
 
 	$counts = wp_cache_get( $cache_key, 'counts' );
@@ -3611,6 +3695,47 @@ function wp_count_posts( $type = 'post', $perm = '' ) {
 function wp_count_attachments( $mime_type = '' ) {
 	global $wpdb;
 
+	/**
+	 * Filters the attachment counts before the query is run.
+	 *
+	 * Returning a stdClass object short-circuits wp_count_attachments(),
+	 * skipping both the object cache lookup and the database queries. This
+	 * allows the counts to be served from another source, such as a value
+	 * pre-computed in the background, when an exact real-time count is not
+	 * required.
+	 *
+	 * If the filtered value does not contain a trash count, one is added to the
+	 * result and set to zero. Missing MIME types are not added, as they depend on
+	 * the attachments that exist. The filtered value should therefore contain a
+	 * count for every MIME type matching `$mime_type` that has attachments,
+	 * including types first uploaded after the value was computed, as callers
+	 * may read the count for any MIME type that exists. It should also contain
+	 * only MIME types matching `$mime_type`, with a trash count limited to
+	 * attachments of those types, as the default query does.
+	 *
+	 * The returned value is not cached and passed through the
+	 * {@see 'wp_count_attachments'} filter.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param stdClass|null   $counts    An object containing the attachment counts by
+	 *                                   mime type, or null to run the default query.
+	 *                                   Default null.
+	 * @param string|string[] $mime_type Array or comma-separated list of MIME patterns.
+	 */
+	$counts = apply_filters( 'pre_wp_count_attachments', null, $mime_type );
+
+	if ( $counts instanceof stdClass ) {
+		$counts = clone $counts;
+
+		if ( ! isset( $counts->trash ) ) {
+			$counts->trash = 0;
+		}
+
+		/** This filter is documented in wp-includes/post.php */
+		return apply_filters( 'wp_count_attachments', $counts, $mime_type );
+	}
+
 	$cache_key = sprintf(
 		'attachments%s',
 		! empty( $mime_type ) ? ':' . str_replace( '/', '_', implode( '-', (array) $mime_type ) ) : ''
@@ -3654,6 +3779,18 @@ function wp_count_attachments( $mime_type = '' ) {
  *                                                              value is a three-item array: the plural name of the
  *                                                              group, the label for its "Manage" screen, and the
  *                                                              translatable count strings returned by _n_noop().
+ *
+ * @phpstan-return array<string, array{
+ *     0: string,
+ *     1: string,
+ *     2: array{
+ *         singular: literal-string,
+ *         plural: literal-string,
+ *         context: literal-string|null,
+ *         domain: literal-string|null,
+ *         ...
+ *     },
+ * }>
  */
 function get_post_mime_types() {
 	$post_mime_types = array(   // array( adj, noun )
@@ -3748,6 +3885,18 @@ function get_post_mime_types() {
 	 *
 	 * @param array<string, array{0: string, 1: string, 2: array}> $post_mime_types Default list of post mime types.
 	 *                                                                              See {@see get_post_mime_types()}.
+	 *
+	 * @phpstan-param array<string, array{
+	 *     0: string,
+	 *     1: string,
+	 *     2: array{
+	 *         singular: literal-string,
+	 *         plural: literal-string,
+	 *         context: literal-string|null,
+	 *         domain: literal-string|null,
+	 *         ...
+	 *     },
+	 * }> $post_mime_types
 	 */
 	return apply_filters( 'post_mime_types', $post_mime_types );
 }
@@ -3764,7 +3913,7 @@ function get_post_mime_types() {
  * @param string|string[] $wildcard_mime_types Mime types, e.g. `audio/mpeg`, `image` (same as `image/*`),
  *                                             or `flash` (same as `*flash*`).
  * @param string|string[] $real_mime_types     Real post mime type values.
- * @return array array(wildcard=>array(real types)).
+ * @return array<string[]> array(wildcard=>array(real types)).
  */
 function wp_match_mime_types( $wildcard_mime_types, $real_mime_types ) {
 	$matches = array();
@@ -3824,6 +3973,8 @@ function wp_post_mime_type_where( $post_mime_types, $table_alias = '' ) {
 	$wildcards = array( '', '%', '%/%' );
 	if ( is_string( $post_mime_types ) ) {
 		$post_mime_types = array_map( 'trim', explode( ',', $post_mime_types ) );
+		// Skip empty items left by extra commas, so they do not match the '' wildcard.
+		$post_mime_types = array_diff( $post_mime_types, array( '' ) );
 	}
 
 	$where_clauses = array();
@@ -3879,9 +4030,10 @@ function wp_post_mime_type_where( $post_mime_types, $table_alias = '' ) {
  *
  * @since 1.0.0
  *
- * @global wpdb $wpdb WordPress database abstraction object.
  * @see wp_delete_attachment()
  * @see wp_trash_post()
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
  *
  * @param int  $post_id      Post ID. (The default of 0 is for historical reasons; providing it is incorrect.)
  * @param bool $force_delete Optional. Whether to bypass Trash and force deletion.
@@ -4182,8 +4334,8 @@ function wp_trash_post( $post_id = 0 ) {
 	 */
 	do_action( 'wp_trash_post', $post_id, $previous_status );
 
-	add_post_meta( $post_id, '_wp_trash_meta_status', $previous_status );
-	add_post_meta( $post_id, '_wp_trash_meta_time', time() );
+	update_post_meta( $post_id, '_wp_trash_meta_status', $previous_status );
+	update_post_meta( $post_id, '_wp_trash_meta_time', time() );
 
 	$post_updated = wp_update_post(
 		array(
@@ -4353,7 +4505,7 @@ function wp_trash_post_comments( $post = null ) {
 	foreach ( $comments as $comment ) {
 		$statuses[ $comment->comment_ID ] = $comment->comment_approved;
 	}
-	add_post_meta( $post_id, '_wp_trash_meta_comments_status', $statuses );
+	update_post_meta( $post_id, '_wp_trash_meta_comments_status', $statuses );
 
 	// Set status for all comments to post-trashed.
 	$result = $wpdb->update( $wpdb->comments, array( 'comment_approved' => 'post-trashed' ), array( 'comment_post_ID' => $post_id ) );
@@ -4465,7 +4617,7 @@ function wp_untrash_post_comments( $post = null ) {
  *
  * @phpstan-return (
  *     $args is array{ fields: 'count', ... }
- *         ? numeric-string|WP_Error
+ *         ? decimal-int-string|WP_Error
  *         : ( $args is array{ fields: 'id=>parent', ... }
  *             ? array<int, int>|WP_Error
  *             : ( $args is array{ fields: 'names'|'slugs', ... }
@@ -4507,7 +4659,7 @@ function wp_get_post_categories( $post_id = 0, $args = array() ) {
  *
  * @phpstan-return (
  *     $args is array{ fields: 'count', ... }
- *         ? numeric-string|WP_Error
+ *         ? decimal-int-string|WP_Error
  *         : ( $args is array{ fields: 'ids'|'tt_ids', ... }
  *             ? int[]|WP_Error
  *             : ( $args is array{ fields: 'id=>parent', ... }
@@ -4544,7 +4696,7 @@ function wp_get_post_tags( $post_id = 0, $args = array() ) {
  *
  * @phpstan-return (
  *     $args is array{ fields: 'count', ... }
- *         ? numeric-string|WP_Error
+ *         ? decimal-int-string|WP_Error
  *         : ( $args is array{ fields: 'ids'|'tt_ids', ... }
  *             ? int[]|WP_Error
  *             : ( $args is array{ fields: 'id=>parent', ... }
@@ -4574,16 +4726,41 @@ function wp_get_post_terms( $post_id = 0, $taxonomy = 'post_tag', $args = array(
  *
  * @see get_posts()
  *
- * @param array  $args   Optional. Arguments to retrieve posts. Default empty array.
- * @param string $output Optional. The required return type. One of OBJECT or ARRAY_A, which
- *                       correspond to a WP_Post object or an associative array, respectively.
- *                       Default ARRAY_A.
+ * @param array|int $args {
+ *     Optional. Arguments to retrieve posts. See {@see get_posts()} and
+ *     {@see WP_Query::parse_query()} for all available arguments. Those listed here
+ *     have defaults that differ. Passing an integer number of posts is deprecated
+ *     since 3.1.0. Default empty array.
+ *
+ *     @type int             $numberposts Total number of posts to retrieve. Accepts -1 for all.
+ *                                        Default 10.
+ *     @type int             $offset      The number of posts to offset before retrieval. Default 0.
+ *     @type string|array    $orderby     Sort retrieved posts by parameter. Default 'post_date'.
+ *     @type string|string[] $post_status A post status (string) or array of post statuses.
+ *                                        Default 'draft, publish, future, pending, private'.
+ * }
+ * @param string    $output Optional. The required return type. One of OBJECT or ARRAY_A, which
+ *                          correspond to a WP_Post object or an associative array, respectively.
+ *                          Default ARRAY_A.
  * @return array|false Array of recent posts, where the type of each element is determined
  *                     by the `$output` parameter. Empty array on failure.
  *
+ * @phpstan-import-type Object_Vars_Array from WP_Post as Post_Object_Vars_Array
+ * @phpstan-param positive-int|array{
+ *     numberposts?: int,
+ *     offset?: int,
+ *     orderby?: string|array<mixed>,
+ *     post_status?: string|string[],
+ *     category?: int|string,
+ *     include?: int[],
+ *     exclude?: int[],
+ *     suppress_filters?: bool,
+ *     fields?: ''|'all',
+ *     ...
+ * } $args
  * @phpstan-param 'OBJECT'|'ARRAY_A' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? array<int, non-empty-array<string, mixed>> : WP_Post[]|false
+ *     $output is 'ARRAY_A' ? array<int, Post_Object_Vars_Array> : WP_Post[]|false
  * )
  */
 function wp_get_recent_posts( $args = array(), $output = ARRAY_A ) {
@@ -4600,8 +4777,8 @@ function wp_get_recent_posts( $args = array(), $output = ARRAY_A ) {
 		'category'         => 0,
 		'orderby'          => 'post_date',
 		'order'            => 'DESC',
-		'include'          => '',
-		'exclude'          => '',
+		'include'          => array(),
+		'exclude'          => array(),
 		'meta_key'         => '',
 		'meta_value'       => '',
 		'post_type'        => 'post',
@@ -4609,7 +4786,7 @@ function wp_get_recent_posts( $args = array(), $output = ARRAY_A ) {
 		'suppress_filters' => true,
 	);
 
-	/** @var array{ fields: null, ... } $parsed_args */
+	/** @var array{ numberposts: int, category: int|string, include: int[], exclude: int[], suppress_filters: bool, fields?: ''|'all', ... } $parsed_args */
 	$parsed_args = wp_parse_args( $args, $defaults );
 
 	$results = get_posts( $parsed_args );
@@ -4618,7 +4795,7 @@ function wp_get_recent_posts( $args = array(), $output = ARRAY_A ) {
 	if ( ARRAY_A === $output ) {
 		$posts = array();
 		foreach ( $results as $key => $result ) {
-			/** @var non-empty-array<string, mixed> $object_vars */
+			/** @phpstan-var Post_Object_Vars_Array $object_vars */
 			$object_vars   = get_object_vars( $result );
 			$posts[ $key ] = $object_vars;
 		}
@@ -5262,6 +5439,22 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 
 	clean_post_cache( $post_id );
 
+	/*
+	 * If the post leaves the Trash without wp_untrash_post(), clear its trash meta
+	 * and restore its comments the way wp_untrash_post() does.
+	 * wp_untrash_post() deletes the trash status meta before it updates the post,
+	 * so this does not run for it.
+	 */
+	if (
+		'trash' === $previous_status
+		&& 'trash' !== $data['post_status']
+		&& metadata_exists( 'post', $post_id, '_wp_trash_meta_status' )
+	) {
+		delete_post_meta( $post_id, '_wp_trash_meta_status' );
+		delete_post_meta( $post_id, '_wp_trash_meta_time' );
+		wp_untrash_post_comments( $post_id );
+	}
+
 	$post = get_post( $post_id );
 
 	if ( ! empty( $postarr['page_template'] ) ) {
@@ -5721,7 +5914,7 @@ function wp_unique_post_slug( $slug, $post_id, $post_status, $post_type, $post_p
 		) {
 			$suffix = 2;
 			do {
-				$alt_post_name   = _truncate_post_slug( $slug, 200 - ( strlen( $suffix ) + 1 ) ) . "-$suffix";
+				$alt_post_name   = wp_truncate_slug( $slug, 200 - ( strlen( $suffix ) + 1 ) ) . "-$suffix";
 				$post_name_check = $wpdb->get_var( $wpdb->prepare( $check_sql, $alt_post_name, $post_id ) );
 				++$suffix;
 			} while ( $post_name_check );
@@ -5758,7 +5951,7 @@ function wp_unique_post_slug( $slug, $post_id, $post_status, $post_type, $post_p
 		) {
 			$suffix = 2;
 			do {
-				$alt_post_name   = _truncate_post_slug( $slug, 200 - ( strlen( $suffix ) + 1 ) ) . "-$suffix";
+				$alt_post_name   = wp_truncate_slug( $slug, 200 - ( strlen( $suffix ) + 1 ) ) . "-$suffix";
 				$post_name_check = $wpdb->get_var( $wpdb->prepare( $check_sql, $alt_post_name, $post_type, $post_id, $post_parent ) );
 				++$suffix;
 			} while ( $post_name_check );
@@ -5814,7 +6007,7 @@ function wp_unique_post_slug( $slug, $post_id, $post_status, $post_type, $post_p
 		) {
 			$suffix = 2;
 			do {
-				$alt_post_name   = _truncate_post_slug( $slug, 200 - ( strlen( $suffix ) + 1 ) ) . "-$suffix";
+				$alt_post_name   = wp_truncate_slug( $slug, 200 - ( strlen( $suffix ) + 1 ) ) . "-$suffix";
 				$post_name_check = $wpdb->get_var( $wpdb->prepare( $check_sql, $alt_post_name, $post_type, $post_id ) );
 				++$suffix;
 			} while ( $post_name_check );
@@ -5835,31 +6028,6 @@ function wp_unique_post_slug( $slug, $post_id, $post_status, $post_type, $post_p
 	 * @param string $original_slug The original post slug.
 	 */
 	return apply_filters( 'wp_unique_post_slug', $slug, $post_id, $post_status, $post_type, $post_parent, $original_slug );
-}
-
-/**
- * Truncates a post slug.
- *
- * @since 3.6.0
- * @access private
- *
- * @see utf8_uri_encode()
- *
- * @param string $slug   The slug to truncate.
- * @param int    $length Optional. Max length of the slug. Default 200 (characters).
- * @return string The truncated slug.
- */
-function _truncate_post_slug( $slug, $length = 200 ) {
-	if ( strlen( $slug ) > $length ) {
-		$decoded_slug = urldecode( $slug );
-		if ( $decoded_slug === $slug ) {
-			$slug = substr( $slug, 0, $length );
-		} else {
-			$slug = utf8_uri_encode( $decoded_slug, $length, true );
-		}
-	}
-
-	return rtrim( $slug, '-' );
 }
 
 /**
@@ -6028,63 +6196,71 @@ function wp_transition_post_status( $new_status, $old_status, $post ) {
 	 */
 	do_action( 'transition_post_status', $new_status, $old_status, $post );
 
-	/**
-	 * Fires when a post is transitioned from one status to another.
-	 *
-	 * The dynamic portions of the hook name, `$new_status` and `$old_status`,
-	 * refer to the old and new post statuses, respectively.
-	 *
-	 * Possible hook names include:
-	 *
-	 *  - `draft_to_publish`
-	 *  - `publish_to_trash`
-	 *  - `pending_to_draft`
-	 *
-	 * @since 2.3.0
-	 *
-	 * @param WP_Post $post Post object.
-	 */
-	do_action( "{$old_status}_to_{$new_status}", $post );
+	$new_status_object = get_post_status_object( $new_status );
+	$old_status_valid  = get_post_status_object( $old_status ) || 'new' === $old_status;
+	$post_type_object  = get_post_type_object( $post->post_type );
 
-	/**
-	 * Fires when a post is transitioned from one status to another.
-	 *
-	 * The dynamic portions of the hook name, `$new_status` and `$post->post_type`,
-	 * refer to the new post status and post type, respectively.
-	 *
-	 * Possible hook names include:
-	 *
-	 *  - `draft_post`
-	 *  - `future_post`
-	 *  - `pending_post`
-	 *  - `private_post`
-	 *  - `publish_post`
-	 *  - `trash_post`
-	 *  - `draft_page`
-	 *  - `future_page`
-	 *  - `pending_page`
-	 *  - `private_page`
-	 *  - `publish_page`
-	 *  - `trash_page`
-	 *  - `publish_attachment`
-	 *  - `trash_attachment`
-	 *
-	 * Please note: When this action is hooked using a particular post status (like
-	 * 'publish', as `publish_{$post->post_type}`), it will fire both when a post is
-	 * first transitioned to that status from something else, as well as upon
-	 * subsequent post updates (old and new status are both the same).
-	 *
-	 * Therefore, if you are looking to only fire a callback when a post is first
-	 * transitioned to a status, use the {@see 'transition_post_status'} hook instead.
-	 *
-	 * @since 2.3.0
-	 * @since 5.9.0 Added `$old_status` parameter.
-	 *
-	 * @param int     $post_id    Post ID.
-	 * @param WP_Post $post       Post object.
-	 * @param string  $old_status Old post status.
-	 */
-	do_action( "{$new_status}_{$post->post_type}", $post->ID, $post, $old_status );
+	if ( $new_status_object && $old_status_valid ) {
+		/**
+		 * Fires when a post is transitioned from one status to another.
+		 *
+		 * The dynamic portions of the hook name, `$new_status` and `$old_status`,
+		 * refer to the old and new post statuses, respectively.
+		 *
+		 * Possible hook names include:
+		 *
+		 *  - `draft_to_publish`
+		 *  - `publish_to_trash`
+		 *  - `pending_to_draft`
+		 *
+		 * @since 2.3.0
+		 *
+		 * @param WP_Post $post Post object.
+		 */
+		do_action( "{$old_status}_to_{$new_status}", $post );
+	}
+
+	if ( $new_status_object && $post_type_object ) {
+		/**
+		 * Fires when a post is transitioned from one status to another.
+		 *
+		 * The dynamic portions of the hook name, `$new_status` and `$post->post_type`,
+		 * refer to the new post status and post type, respectively.
+		 *
+		 * Possible hook names include:
+		 *
+		 *  - `draft_post`
+		 *  - `future_post`
+		 *  - `pending_post`
+		 *  - `private_post`
+		 *  - `publish_post`
+		 *  - `trash_post`
+		 *  - `draft_page`
+		 *  - `future_page`
+		 *  - `pending_page`
+		 *  - `private_page`
+		 *  - `publish_page`
+		 *  - `trash_page`
+		 *  - `publish_attachment`
+		 *  - `trash_attachment`
+		 *
+		 * Please note: When this action is hooked using a particular post status (like
+		 * 'publish', as `publish_{$post->post_type}`), it will fire both when a post is
+		 * first transitioned to that status from something else, as well as upon
+		 * subsequent post updates (old and new status are both the same).
+		 *
+		 * Therefore, if you are looking to only fire a callback when a post is first
+		 * transitioned to a status, use the {@see 'transition_post_status'} hook instead.
+		 *
+		 * @since 2.3.0
+		 * @since 5.9.0 Added `$old_status` parameter.
+		 *
+		 * @param int     $post_id    Post ID.
+		 * @param WP_Post $post       Post object.
+		 * @param string  $old_status Old post status.
+		 */
+		do_action( "{$new_status}_{$post->post_type}", $post->ID, $post, $old_status );
+	}
 }
 
 /**
@@ -6338,11 +6514,12 @@ function get_all_page_ids() {
  *                            'edit', 'db', 'display'. Default 'raw'.
  * @return WP_Post|array|null WP_Post or array on success, null on failure.
  *
- * @phpstan-param int|numeric-string|WP_Post|null $page
+ * @phpstan-import-type Data_Array from WP_Post as Post_Data_Array
+ * @phpstan-param int|decimal-int-string|WP_Post|null $page
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-param 'raw'|'edit'|'db'|'display' $filter
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Post_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-array<int, mixed>|null : (
  *             WP_Post|null
  *         )
@@ -6367,10 +6544,11 @@ function get_page( $page, $output = OBJECT, $filter = 'raw' ) {
  * @param string|array $post_type Optional. Post type or array of post types. Default 'page'.
  * @return WP_Post|array|null WP_Post (or array) on success, or null on failure.
  *
+ * @phpstan-import-type Data_Array from WP_Post as Post_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-param string|string[]              $post_type
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Post_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-array<int, mixed>|null : (
  *             WP_Post|null
  *         )
@@ -6416,6 +6594,9 @@ function get_page_by_path( $page_path, $output = OBJECT, $post_type = 'page' ) {
 		FROM $wpdb->posts
 		WHERE post_name IN ($in_string)
 		AND post_type IN ($post_type_in_string)
+		ORDER BY
+			post_status = 'publish' DESC,
+			post_status IN ('draft', 'pending', 'auto-draft') ASC, ID ASC
 	";
 
 	/** @var array<object{ ID: string, post_name: string, post_parent: string, post_type: string }> $pages */
@@ -6447,7 +6628,17 @@ function get_page_by_path( $page_path, $output = OBJECT, $post_type = 'page' ) {
 				&& $p->post_name === $revparts[ $count ]
 			) {
 				$found_id = $page->ID;
-				if ( $page->post_type === $post_type ) {
+
+				/*
+				 * A string like 'page' also searches attachments: /about/photo/ could be
+				 * a child page or an attachment page, and this lookup handles both.
+				 * Keep an attachment as a fallback, but keep looking for the requested
+				 * type so an attachment cannot hide a page with the same path.
+				 *
+				 * An array is the exact list of types to search; no extra types are added.
+				 * SQL already checks that list, so stop at the first full-path match.
+				 */
+				if ( is_array( $post_type ) || $page->post_type === $post_type ) {
 					break;
 				}
 			}
@@ -7507,11 +7698,15 @@ function wp_attachment_is_image( $post = null ) {
  *
  * @param string|int $mime          MIME type or attachment ID.
  * @param string     $preferred_ext File format to prefer in return. Default '.png'.
- * @return string|false Icon, false otherwise.
+ * @return string|false Icon URL, or false if no icon was found.
  */
 function wp_mime_type_icon( $mime = 0, $preferred_ext = '.png' ) {
+	$icon = false;
 	if ( ! is_numeric( $mime ) ) {
-		$icon = wp_cache_get( "mime_type_icon_$mime" );
+		$cached_icon = wp_cache_get( "mime_type_icon_$mime" );
+		if ( is_string( $cached_icon ) ) {
+			$icon = $cached_icon;
+		}
 	}
 
 	// Check if preferred file format variable is present and is a validly formatted file extension.
@@ -7626,11 +7821,12 @@ function wp_mime_type_icon( $mime = 0, $preferred_ext = '.png' ) {
 
 		foreach ( $matches as $match => $wilds ) {
 			foreach ( $wilds as $wild ) {
-				if ( ! isset( $types[ $wild ] ) ) {
+				$type_icon = $types[ $wild ] ?? null;
+				if ( ! is_string( $type_icon ) ) {
 					continue;
 				}
 
-				$icon = $types[ $wild ];
+				$icon = $type_icon;
 				if ( ! is_numeric( $mime ) ) {
 					wp_cache_add( "mime_type_icon_$mime", $icon );
 				}
@@ -7644,10 +7840,10 @@ function wp_mime_type_icon( $mime = 0, $preferred_ext = '.png' ) {
 	 *
 	 * @since 2.1.0
 	 *
-	 * @param string $icon    Path to the mime type icon.
-	 * @param string $mime    Mime type.
-	 * @param int    $post_id Attachment ID. Will equal 0 if the function passed
-	 *                        the mime type.
+	 * @param string|false $icon    URL of the mime type icon, or false if no icon was found.
+	 * @param string|int   $mime    Mime type, or 0 if no post was found for the passed ID.
+	 * @param int          $post_id Attachment ID. Will equal 0 if the function passed
+	 *                              the mime type or no post was found for the passed ID.
 	 */
 	return apply_filters( 'wp_mime_type_icon', $icon, $mime, $post_id );
 }
@@ -8194,7 +8390,8 @@ function update_post_parent_caches( $posts ) {
  * @since 2.1.0
  *
  * @param int[] $post_ids Array of post IDs.
- * @return array|false An array of metadata on success, false if there is nothing to update.
+ * @return array<int, array<mixed>>|bool An array of metadata on success, false if there is nothing to update,
+ *                                       or a boolean if the update was short-circuited by the filter.
  */
 function update_postmeta_cache( $post_ids ) {
 	return update_meta_cache( 'post', $post_ids );
@@ -8726,7 +8923,7 @@ function wp_add_trashed_suffix_to_post_name_for_post( $post ) {
 		return $post->post_name;
 	}
 	add_post_meta( $post->ID, '_wp_desired_post_slug', $post->post_name );
-	$post_name = _truncate_post_slug( $post->post_name, 191 ) . '__trashed';
+	$post_name = wp_truncate_slug( $post->post_name, 191 ) . '__trashed';
 	$wpdb->update( $wpdb->posts, array( 'post_name' => $post_name ), array( 'ID' => $post->ID ) );
 	clean_post_cache( $post->ID );
 	return $post_name;
@@ -8852,6 +9049,66 @@ function wp_get_original_image_url( $attachment_id ) {
 	 * @param int    $attachment_id      Attachment ID.
 	 */
 	return apply_filters( 'wp_get_original_image_url', $original_image_url, $attachment_id );
+}
+
+/**
+ * Retrieves the edit root of an attachment: the attachment its chain of edits started from.
+ *
+ * Editing an image through the `wp/v2/media/<id>/edit` REST endpoint does not change the
+ * image that was edited. It saves the result as a brand new attachment, so a site can end
+ * up with a chain of attachments: an upload, a crop of it, a crop of that crop, and so on.
+ *
+ * Every attachment created that way stores the ID of the attachment at the top of its chain,
+ * so this function can find the edit root in one lookup no matter how long the chain is.
+ *
+ * Attachments that were uploaded rather than created by editing have no chain of their own,
+ * and this returns 0 for them.
+ *
+ * @since 7.2.0
+ *
+ * @param int $attachment_id Attachment ID.
+ * @return int ID of the attachment the chain of edits started from, or 0 when none is recorded.
+ */
+function wp_get_edit_root_attachment_id( $attachment_id ) {
+	$edit_root_id = (int) get_post_meta( $attachment_id, '_wp_attachment_edit_root_id', true );
+
+	// An attachment recorded as its own edit root is a broken record rather than a chain.
+	if ( $edit_root_id <= 0 || $edit_root_id === (int) $attachment_id ) {
+		return 0;
+	}
+
+	return $edit_root_id;
+}
+
+/**
+ * Clears the recorded edit root ID from any attachment pointing at a deleted one.
+ *
+ * Without this, attachments created by editing the deleted image would keep pointing at an
+ * ID that no longer exists, and could later point at an unrelated attachment if WordPress
+ * reuses that ID.
+ *
+ * This only runs when an attachment is deleted for good. On sites where media goes to the
+ * trash first, attachments keep pointing at the trashed edit root until the trash is emptied.
+ *
+ * @since 7.2.0
+ *
+ * @access private
+ *
+ * @param int $post_id Attachment ID being deleted.
+ */
+function _wp_delete_edit_root_attachment_id( $post_id ) {
+	$post_id = (int) $post_id;
+
+	if ( $post_id <= 0 ) {
+		return;
+	}
+
+	/*
+	 * Deletes the meta from every attachment recording this ID as its edit root. The meta key
+	 * is indexed, so this only scans the rows for attachments created by editing an image,
+	 * and it avoids searching the serialized attachment metadata for the ID.
+	 */
+	delete_metadata( 'post', 0, '_wp_attachment_edit_root_id', $post_id, true );
 }
 
 /**

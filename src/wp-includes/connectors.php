@@ -66,23 +66,9 @@ function wp_is_connector_registered( string $id ): bool {
  *                                   Defaults to `__return_true`.
  *     }
  * }
- * @phpstan-return ?array{
- *     name: non-empty-string,
- *     description: string,
- *     logo_url?: non-empty-string,
- *     type: non-empty-string,
- *     authentication: array{
- *         method: 'api_key'|'application_password'|'none',
- *         credentials_url?: non-empty-string,
- *         setting_name?: non-empty-string,
- *         constant_name?: non-empty-string,
- *         env_var_name?: non-empty-string
- *     },
- *     plugin: array{
- *         file?: non-empty-string,
- *         is_active: callable(): bool,
- *     }
- * }
+ *
+ * @phpstan-import-type Connector from WP_Connector_Registry
+ * @phpstan-return Connector|null
  */
 function wp_get_connector( string $id ): ?array {
 	$registry = WP_Connector_Registry::get_instance();
@@ -133,23 +119,9 @@ function wp_get_connector( string $id ): ?array {
  *         }
  *     }
  * }
- * @phpstan-return array<string, array{
- *     name: non-empty-string,
- *     description: string,
- *     logo_url?: non-empty-string,
- *     type: non-empty-string,
- *     authentication: array{
- *         method: 'api_key'|'application_password'|'none',
- *         credentials_url?: non-empty-string,
- *         setting_name?: non-empty-string,
- *         constant_name?: non-empty-string,
- *         env_var_name?: non-empty-string
- *     },
- *     plugin: array{
- *         file?: non-empty-string,
- *         is_active: callable(): bool,
- *     }
- * }>
+ *
+ * @phpstan-import-type Connector from WP_Connector_Registry
+ * @phpstan-return array<string, Connector>
  */
 function wp_get_connectors(): array {
 	$registry = WP_Connector_Registry::get_instance();
@@ -384,6 +356,7 @@ function _wp_connectors_register_default_ai_providers( WP_Connector_Registry $re
 	}
 
 	// Register all default connectors directly on the registry.
+	/** @var lowercase-string&non-empty-string $id AI Client provider IDs are validated as lowercase by ProviderMetadata. */
 	foreach ( $defaults as $id => $args ) {
 		if ( 'api_key' === $args['authentication']['method'] ) {
 			$sanitized_id = str_replace( '-', '_', $id );
@@ -695,7 +668,8 @@ function wp_connectors_sanitize_application_password_credentials( $value, string
  * @return WP_REST_Response The modified response with masked/validated keys.
  */
 function _wp_connectors_rest_settings_dispatch( WP_REST_Response $response, WP_REST_Server $server, WP_REST_Request $request ): WP_REST_Response {
-	if ( '/wp/v2/settings' !== $request->get_route() ) {
+	// Match the route the way WP_REST_Server::match_request_to_handler() does, ignoring case.
+	if ( ! preg_match( '@^/wp/v2/settings$@i', $request->get_route() ) ) {
 		return $response;
 	}
 

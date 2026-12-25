@@ -28,8 +28,10 @@ class WP_Comment_Query {
 	/**
 	 * Metadata query container
 	 *
+	 * This is false until the query is run.
+	 *
 	 * @since 3.5.0
-	 * @var WP_Meta_Query A meta query instance.
+	 * @var WP_Meta_Query|false A meta query instance.
 	 */
 	public $meta_query = false;
 
@@ -67,10 +69,20 @@ class WP_Comment_Query {
 	protected $filtered_where_clause;
 
 	/**
+	 * Comment types excluded from the results by default, or null until resolved.
+	 *
+	 * @since 7.3.0
+	 * @var string[]|null
+	 */
+	protected ?array $default_excluded_comment_types = null;
+
+	/**
 	 * Date query container
 	 *
+	 * This is false until a query with a `date_query` argument runs.
+	 *
 	 * @since 3.7.0
-	 * @var WP_Date_Query A date query instance.
+	 * @var WP_Date_Query|false A date query instance.
 	 */
 	public $date_query = false;
 
@@ -78,7 +90,8 @@ class WP_Comment_Query {
 	 * Query vars set by the user.
 	 *
 	 * @since 3.1.0
-	 * @var array
+	 * @var array<string, mixed>
+	 * @phpstan-var array<array-key, mixed>
 	 */
 	public $query_vars;
 
@@ -86,7 +99,7 @@ class WP_Comment_Query {
 	 * Default values for query vars.
 	 *
 	 * @since 4.2.0
-	 * @var array
+	 * @var array<string, mixed>
 	 */
 	public $query_var_defaults;
 
@@ -365,7 +378,12 @@ class WP_Comment_Query {
 	 *
 	 * @param string|array $query Array or URL query string of parameters.
 	 * @return WP_Comment[]|int[]|int List of comments, or number of comments when 'count' is passed as a query var.
-	 * @phpstan-return array<int, WP_Comment>|non-negative-int[]|non-negative-int
+	 *
+	 * @phpstan-return (
+	 *     $query is array{ count: true, ... } ? non-negative-int : (
+	 *         $query is array{ fields: 'ids', ... } ? non-negative-int[] : array<int, WP_Comment>
+	 *     )
+	 * )
 	 */
 	public function query( $query ) {
 		$this->query_vars = wp_parse_args( $query );
@@ -454,6 +472,14 @@ class WP_Comment_Query {
 		 */
 		$_args = wp_array_slice_assoc( $this->query_vars, array_keys( $this->query_var_defaults ) );
 		unset( $_args['fields'], $_args['update_comment_meta_cache'], $_args['update_comment_post_cache'] );
+
+		/*
+		 * The excluded set changes the results without bumping 'last_changed', so it is
+		 * part of the key. get_comment_ids() reuses it.
+		 */
+		$this->default_excluded_comment_types = wp_get_default_excluded_comment_types();
+
+		$_args['default_excluded_comment_types'] = $this->default_excluded_comment_types;
 
 		$key          = md5( serialize( $_args ) );
 		$last_changed = wp_cache_get_last_changed( 'comment' );
@@ -544,6 +570,8 @@ class WP_Comment_Query {
 	 *
 	 * @since 4.4.0
 	 * @since 6.9.0 Excludes the 'note' comment type, unless 'all' or the 'note' types are requested.
+	 * @since 7.2.0 Excludes the 'reaction' comment type, unless 'all' or the 'reaction' types are requested.
+	 * @since 7.3.0 The default-excluded comment types are filterable via {@see 'default_excluded_comment_types'}.
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
@@ -694,11 +722,7 @@ class WP_Comment_Query {
 					}
 				}
 
-				// Default to DESC.
-				if ( ! $comment_id_order ) {
-					$comment_id_order = 'DESC';
-				}
-
+				// The logic above ensures $comment_id_order is set to 'ASC' or defaults to 'DESC'.
 				$orderby_array[] = "$wpdb->comments.comment_ID $comment_id_order";
 			}
 
@@ -779,13 +803,46 @@ class WP_Comment_Query {
 			'NOT IN' => (array) $this->query_vars['type__not_in'],
 		);
 
-		// Exclude the 'note' comment type, unless 'all' types or the 'note' type explicitly are requested.
-		if (
-			! in_array( 'all', $raw_types['IN'], true ) &&
-			! in_array( 'note', $raw_types['IN'], true ) &&
-			! in_array( 'note', $raw_types['NOT IN'], true )
-		) {
-			$raw_types['NOT IN'][] = 'note';
+		// Resolved in get_comments() when the cache key is built; resolve here for direct calls.
+		if ( null === $this->default_excluded_comment_types ) {
+			$this->default_excluded_comment_types = wp_get_default_excluded_comment_types();
+		}
+
+		$excluded_types = $this->default_excluded_comment_types;
+
+		/*
+		 * Unless 'all' is requested, exclude each default-excluded type the query does not
+		 * request. Aliases are expanded so a type requested via 'pings' stays included.
+		 */
+		if ( ! in_array( 'all', $raw_types['IN'], true ) ) {
+			$requested_types = array();
+			foreach ( $raw_types['IN'] as $requested_type ) {
+				switch ( $requested_type ) {
+					case 'comment':
+					case 'comments':
+						$requested_types[] = '';
+						$requested_types[] = 'comment';
+						break;
+
+					case 'pings':
+						$requested_types[] = 'pingback';
+						$requested_types[] = 'trackback';
+						break;
+
+					default:
+						$requested_types[] = $requested_type;
+						break;
+				}
+			}
+
+			foreach ( $excluded_types as $excluded_type ) {
+				if (
+					! in_array( $excluded_type, $requested_types, true ) &&
+					! in_array( $excluded_type, $raw_types['NOT IN'], true )
+				) {
+					$raw_types['NOT IN'][] = $excluded_type;
+				}
+			}
 		}
 
 		$comment_types = array();
@@ -1048,7 +1105,12 @@ class WP_Comment_Query {
 			0 => wp_list_pluck( $comments, 'comment_ID' ),
 		);
 
-		$key          = md5( serialize( wp_array_slice_assoc( $this->query_vars, array_keys( $this->query_var_defaults ) ) ) );
+		$_args = wp_array_slice_assoc( $this->query_vars, array_keys( $this->query_var_defaults ) );
+
+		// The excluded set shapes the descendant queries too. See get_comments().
+		$_args['default_excluded_comment_types'] = $this->default_excluded_comment_types;
+
+		$key          = md5( serialize( $_args ) );
 		$last_changed = wp_cache_get_last_changed( 'comment' );
 
 		// Fetch an entire level of the descendant tree at a time.
@@ -1119,7 +1181,10 @@ class WP_Comment_Query {
 		// Assemble a flat array of all comments + descendants.
 		$all_comments = $comments;
 		foreach ( $descendant_ids as $descendant_id ) {
-			$all_comments[] = get_comment( $descendant_id );
+			$descendant = get_comment( $descendant_id );
+			if ( $descendant instanceof WP_Comment ) {
+				$all_comments[] = $descendant;
+			}
 		}
 
 		// If a threaded representation was requested, build the tree.
