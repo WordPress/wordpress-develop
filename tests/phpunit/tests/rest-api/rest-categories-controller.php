@@ -764,6 +764,404 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 	}
 
 	/**
+	 * @ticket 66915
+	 */
+	public function test_get_items_limits_the_terms_query() {
+		$limits = array();
+		add_filter(
+			'terms_clauses',
+			static function ( $clauses ) use ( &$limits ) {
+				$limits[] = $clauses['limits'];
+				return $clauses;
+			}
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertContains( 'LIMIT 2,2', $limits, 'The terms query should only read the requested page.' );
+
+		$expected_ids = get_terms(
+			array(
+				'taxonomy'   => 'category',
+				'hide_empty' => false,
+				'number'     => 2,
+				'offset'     => 2,
+				'fields'     => 'ids',
+			)
+		);
+		$this->assertSame( $expected_ids, wp_list_pluck( $response->get_data(), 'id' ), 'The second page should list the same terms as before.' );
+	}
+
+	/**
+	 * @dataProvider data_taxonomy_args_with_requested_parent
+	 * @ticket 66915
+	 *
+	 * @param array<string, mixed> $taxonomy_args Default query arguments of the taxonomy.
+	 * @param bool                 $use_filter    Whether a `get_terms_args` filter sets the parent, instead of the request.
+	 */
+	public function test_get_items_parent_arg_pages_terms_of_taxonomy_with_query_args( $taxonomy_args, $use_filter ) {
+		register_taxonomy(
+			'genre',
+			'post',
+			array(
+				'show_in_rest' => true,
+				'hierarchical' => true,
+				'args'         => $taxonomy_args,
+			)
+		);
+		$controller = new WP_REST_Terms_Controller( 'genre' );
+		$controller->register_routes();
+
+		$parent    = self::factory()->term->create(
+			array(
+				'name'     => 'Fiction',
+				'taxonomy' => 'genre',
+			)
+		);
+		$child_ids = array();
+		for ( $i = 1; $i <= 5; $i++ ) {
+			$child_ids[] = self::factory()->term->create(
+				array(
+					'name'     => "Novel {$i}",
+					'taxonomy' => 'genre',
+					'parent'   => $parent,
+				)
+			);
+		}
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/genre' );
+		$request->set_param( 'per_page', 2 );
+		if ( $use_filter ) {
+			add_filter(
+				'get_terms_args',
+				static function ( $args ) use ( $parent ) {
+					$args['parent'] = $parent;
+					return $args;
+				}
+			);
+		} else {
+			$request->set_param( 'parent', $parent );
+		}
+
+		$pages = array();
+		foreach ( array( 1, 2, 3 ) as $page ) {
+			$request->set_param( 'page', $page );
+			$response       = rest_get_server()->dispatch( $request );
+			$pages[ $page ] = wp_list_pluck( $response->get_data(), 'id' );
+
+			$this->assertSame( 5, $response->get_headers()['X-WP-Total'], "X-WP-Total should count every child on page {$page}." );
+		}
+
+		$this->assertSame( array_slice( $child_ids, 0, 2 ), $pages[1], 'The first page should list the first two children.' );
+		$this->assertSame( array_slice( $child_ids, 2, 2 ), $pages[2], 'The second page should list the next two children.' );
+		$this->assertSame( array_slice( $child_ids, 4 ), $pages[3], 'The last page should list the last child.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_parent_arg_pages_terms_of_taxonomy_with_query_args().
+	 *
+	 * @return array<string, array{ 0: array<string, mixed>, 1: bool }>
+	 */
+	public static function data_taxonomy_args_with_requested_parent() {
+		return array(
+			'not hierarchical, parent in the request'  => array( array( 'hierarchical' => false ), false ),
+			'not hierarchical, parent set by a filter' => array( array( 'hierarchical' => false ), true ),
+			'get all terms, parent in the request'     => array( array( 'get' => 'all' ), false ),
+		);
+	}
+
+	/**
+	 * @dataProvider data_orderby_with_tied_terms
+	 * @ticket 66915
+	 *
+	 * @param string $orderby Collection parameter whose value is the same for every term.
+	 */
+	public function test_get_items_pages_terms_tied_in_the_requested_order( $orderby ) {
+		$parent_ids = self::factory()->category->create_many( 30 );
+		$tied_ids   = array();
+		foreach ( $parent_ids as $parent_id ) {
+			$tied_ids[] = self::factory()->category->create(
+				array(
+					'name'   => 'Tied',
+					'slug'   => "tied-{$parent_id}",
+					'parent' => $parent_id,
+				)
+			);
+		}
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'search', 'Tied' );
+		$request->set_param( 'orderby', $orderby );
+		$request->set_param( 'per_page', 15 );
+		$first_page = wp_list_pluck( rest_get_server()->dispatch( $request )->get_data(), 'id' );
+
+		$request->set_param( 'page', 2 );
+		$second_page = wp_list_pluck( rest_get_server()->dispatch( $request )->get_data(), 'id' );
+
+		$this->assertSame( $tied_ids, array_merge( $first_page, $second_page ), 'Every term should be listed once, with ties ordered by ID.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_pages_terms_tied_in_the_requested_order().
+	 *
+	 * @return array<string, array{ 0: string }>
+	 */
+	public static function data_orderby_with_tied_terms() {
+		return array(
+			'name'  => array( 'name' ),
+			'count' => array( 'count' ),
+		);
+	}
+
+	/**
+	 * @dataProvider data_taxonomy_args_with_padded_counts
+	 * @ticket 66915
+	 *
+	 * @param array<string, bool> $taxonomy_args Default query arguments of the taxonomy.
+	 */
+	public function test_get_items_pages_terms_with_padded_counts( $taxonomy_args ) {
+		register_taxonomy(
+			'genre',
+			'post',
+			array(
+				'show_in_rest' => true,
+				'hierarchical' => true,
+				'args'         => $taxonomy_args,
+			)
+		);
+		$controller = new WP_REST_Terms_Controller( 'genre' );
+		$controller->register_routes();
+
+		$parent = self::factory()->term->create(
+			array(
+				'name'     => 'Fiction',
+				'taxonomy' => 'genre',
+			)
+		);
+		foreach ( array( 'Novel', 'Poetry' ) as $name ) {
+			$child = self::factory()->term->create(
+				array(
+					'name'     => $name,
+					'taxonomy' => 'genre',
+					'parent'   => $parent,
+				)
+			);
+			wp_set_object_terms( self::factory()->post->create(), array( $child ), 'genre' );
+		}
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/genre' );
+		$request->set_param( 'per_page', 1 );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( array( $parent ), wp_list_pluck( $data, 'id' ), 'The first page should only list the parent.' );
+		$this->assertSame( 2, $data[0]['count'], 'The count of the parent should include the posts of children on other pages.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_pages_terms_with_padded_counts().
+	 *
+	 * @return array<string, array{ 0: array<string, bool> }>
+	 */
+	public static function data_taxonomy_args_with_padded_counts() {
+		return array(
+			'padded counts'                   => array( array( 'pad_counts' => true ) ),
+			'padded counts, not hierarchical' => array(
+				array(
+					'pad_counts'   => true,
+					'hierarchical' => false,
+				),
+			),
+		);
+	}
+
+	/**
+	 * @dataProvider data_filters_requesting_descendants
+	 * @ticket 66915
+	 *
+	 * @param string $hook_name Filter that changes the query arguments.
+	 * @param string $query_arg Query argument that the filter sets to the parent term.
+	 */
+	public function test_get_items_pages_descendants_requested_by_filter( $hook_name, $query_arg ) {
+		$parent    = self::factory()->category->create( array( 'name' => 'Parent' ) );
+		$child_ids = array();
+		for ( $i = 1; $i <= 3; $i++ ) {
+			$child_ids[] = self::factory()->category->create(
+				array(
+					'name'   => "Child {$i}",
+					'parent' => $parent,
+				)
+			);
+		}
+
+		add_filter(
+			$hook_name,
+			static function ( $args ) use ( $query_arg, $parent ) {
+				if ( ! empty( $args['number'] ) ) {
+					$args[ $query_arg ] = $parent;
+				}
+				return $args;
+			}
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'per_page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( array_slice( $child_ids, 0, 2 ), wp_list_pluck( $response->get_data(), 'id' ), 'The first page should list the first two children.' );
+
+		$request->set_param( 'page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( array_slice( $child_ids, 2 ), wp_list_pluck( $response->get_data(), 'id' ), 'The second page should list the last child.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_pages_descendants_requested_by_filter().
+	 *
+	 * @return array<string, array{ 0: string, 1: string }>
+	 */
+	public static function data_filters_requesting_descendants() {
+		return array(
+			'parent in rest_category_query'   => array( 'rest_category_query', 'parent' ),
+			'child_of in rest_category_query' => array( 'rest_category_query', 'child_of' ),
+			'parent in get_terms_args'        => array( 'get_terms_args', 'parent' ),
+			'child_of in get_terms_args'      => array( 'get_terms_args', 'child_of' ),
+		);
+	}
+
+	/**
+	 * @dataProvider data_filters_hiding_empty_terms
+	 * @ticket 66915
+	 *
+	 * @param string    $hook_name  Filter that changes the query arguments.
+	 * @param true|null $hide_empty Value the filter sets for `hide_empty`, or null to remove the argument.
+	 */
+	public function test_get_items_hide_empty_changed_by_filter_lists_empty_parent_of_used_child( $hook_name, $hide_empty ) {
+		$parent = self::factory()->category->create( array( 'name' => 'Empty Parent' ) );
+		$child  = self::factory()->category->create(
+			array(
+				'name'   => 'Used Child',
+				'parent' => $parent,
+			)
+		);
+		self::factory()->category->create( array( 'name' => 'Empty Other' ) );
+
+		wp_set_object_terms( self::factory()->post->create(), array( $child ), 'category' );
+
+		add_filter(
+			$hook_name,
+			static function ( $args ) use ( $hide_empty ) {
+				if ( null === $hide_empty ) {
+					unset( $args['hide_empty'] );
+				} elseif ( ! empty( $args['number'] ) ) {
+					$args['hide_empty'] = $hide_empty;
+				}
+				return $args;
+			}
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'per_page', self::$per_page );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( array( $parent, $child ), wp_list_pluck( $response->get_data(), 'id' ), 'The empty parent of a used child should be listed.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_hide_empty_changed_by_filter_lists_empty_parent_of_used_child().
+	 *
+	 * @return array<string, array{ 0: string, 1: true|null }>
+	 */
+	public static function data_filters_hiding_empty_terms() {
+		return array(
+			'set in rest_category_query'       => array( 'rest_category_query', true ),
+			'removed from rest_category_query' => array( 'rest_category_query', null ),
+			'set in get_terms_args'            => array( 'get_terms_args', true ),
+		);
+	}
+
+	/**
+	 * @dataProvider data_requests_linking_to_parents
+	 * @ticket 66915
+	 *
+	 * @param string $permalink_structure Permalink structure of the site.
+	 * @param string $expected_link       End of the link of the first listed category.
+	 * @param string $param               Optional. Collection parameter to request, `hide_empty` or `post`.
+	 */
+	public function test_get_items_loads_parents_of_listed_terms_together( $permalink_structure, $expected_link, $param = '' ) {
+		$this->set_permalink_structure( $permalink_structure );
+		create_initial_taxonomies();
+
+		$parent_ids = array();
+		$listed_ids = array();
+		for ( $i = 0; $i < 6; $i++ ) {
+			$grandparent  = self::factory()->category->create( array( 'slug' => "grandparent-{$i}" ) );
+			$parent_ids[] = self::factory()->category->create(
+				array(
+					'slug'   => "parent-{$i}",
+					'parent' => $grandparent,
+				)
+			);
+			$listed_ids[] = self::factory()->category->create(
+				array(
+					'name'   => "Listed {$i}",
+					'slug'   => "listed-{$i}",
+					'parent' => $parent_ids[ $i ],
+				)
+			);
+		}
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'search', 'Listed' );
+		$request->set_param( '_fields', 'id,link,_links' );
+		if ( $param ) {
+			$post_id = self::factory()->post->create();
+			wp_set_object_terms( $post_id, $listed_ids, 'category' );
+			$request->set_param( $param, 'post' === $param ? $post_id : true );
+		}
+
+		$queries = array();
+		foreach ( array( 2, 6 ) as $per_page ) {
+			$request->set_param( 'per_page', $per_page );
+			wp_cache_flush();
+			$before               = get_num_queries();
+			$response             = rest_get_server()->dispatch( $request );
+			$queries[ $per_page ] = get_num_queries() - $before;
+
+			$this->assertCount( $per_page, $response->get_data(), "The page should list {$per_page} categories." );
+		}
+
+		$links = $response->get_data()[0]['_links'];
+		$this->assertStringEndsWith( "/categories/{$parent_ids[0]}", $links['up'][0]['href'], 'The response should link to the parent.' );
+		if ( $expected_link ) {
+			$this->assertStringEndsWith( $expected_link, $response->get_data()[0]['link'], 'The permalink should hold every ancestor.' );
+		}
+		$this->assertSame( $queries[2], $queries[6], 'The number of queries should not grow with the number of listed categories.' );
+
+		$request->set_param( '_fields', 'id,name,parent' );
+		wp_cache_flush();
+		rest_get_server()->dispatch( $request );
+		$this->assertFalse( wp_cache_get( $parent_ids[0], 'terms' ), 'Parents should not be loaded when no link is requested.' );
+	}
+
+	/**
+	 * Data provider for test_get_items_loads_parents_of_listed_terms_together().
+	 *
+	 * @return array<string, array{ 0: string, 1: string, 2?: string }>
+	 */
+	public static function data_requests_linking_to_parents() {
+		return array(
+			'plain permalinks'  => array( '', '' ),
+			'pretty permalinks' => array( '/%postname%/', '/grandparent-0/parent-0/listed-0/' ),
+			'hide_empty'        => array( '', '', 'hide_empty' ),
+			'post'              => array( '', '', 'post' ),
+		);
+	}
+
+	/**
 	 * @dataProvider data_readable_http_methods
 	 * @ticket 56481
 	 *

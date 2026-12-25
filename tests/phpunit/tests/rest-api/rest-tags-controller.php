@@ -242,6 +242,27 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertContains( 'LIMIT 2,2', $limits, 'The page should be read with a limit in the query.' );
 	}
 
+	/**
+	 * @ticket 66915
+	 */
+	public function test_get_items_pages_tags_tied_in_the_requested_order() {
+		$tag_ids = array();
+		for ( $i = 0; $i < 30; $i++ ) {
+			$tag_ids[] = self::factory()->tag->create( array( 'name' => "Tied {$i}" ) );
+		}
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/tags' );
+		$request->set_param( 'search', 'Tied' );
+		$request->set_param( 'orderby', 'count' );
+		$request->set_param( 'per_page', 15 );
+		$first_page = wp_list_pluck( rest_get_server()->dispatch( $request )->get_data(), 'id' );
+
+		$request->set_param( 'page', 2 );
+		$second_page = wp_list_pluck( rest_get_server()->dispatch( $request )->get_data(), 'id' );
+
+		$this->assertSame( $tag_ids, array_merge( $first_page, $second_page ), 'Every tag should be listed once, with ties ordered by ID.' );
+	}
+
 	public function test_get_items_include_query() {
 		$id1 = self::factory()->tag->create();
 		$id2 = self::factory()->tag->create();
