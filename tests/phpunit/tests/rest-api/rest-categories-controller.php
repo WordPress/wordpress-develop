@@ -933,13 +933,13 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 
 		$meta = (array) $data['meta'];
 		$this->assertArrayHasKey( 'test_single', $meta );
-		$this->assertSame( $meta['test_single'], '' );
+		$this->assertSame( '', $meta['test_single'] );
 		$this->assertArrayHasKey( 'test_multi', $meta );
-		$this->assertSame( $meta['test_multi'], array() );
+		$this->assertSame( array(), $meta['test_multi'] );
 		$this->assertArrayHasKey( 'test_cat_single', $meta );
-		$this->assertSame( $meta['test_cat_single'], '' );
+		$this->assertSame( '', $meta['test_cat_single'] );
 		$this->assertArrayHasKey( 'test_cat_multi', $meta );
-		$this->assertSame( $meta['test_cat_multi'], array() );
+		$this->assertSame( array(), $meta['test_cat_multi'] );
 	}
 
 	/**

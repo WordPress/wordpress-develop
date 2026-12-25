@@ -40,7 +40,7 @@ class Tests_Option_UpdateOption extends WP_UnitTestCase {
 		$after  = get_num_queries();
 
 		$this->assertSame( $before, $after );
-		$this->assertSame( $value, 'value' );
+		$this->assertSame( 'value', $value );
 	}
 
 	/**
@@ -63,7 +63,7 @@ class Tests_Option_UpdateOption extends WP_UnitTestCase {
 		$after  = get_num_queries();
 
 		$this->assertSame( $before, $after );
-		$this->assertSame( $value, 'value' );
+		$this->assertSame( 'value', $value );
 	}
 
 	/**
@@ -87,7 +87,7 @@ class Tests_Option_UpdateOption extends WP_UnitTestCase {
 
 		// Database has been hit.
 		$this->assertSame( $before + 1, $after );
-		$this->assertSame( $value, 'value' );
+		$this->assertSame( 'value', $value );
 	}
 
 	/**
@@ -111,7 +111,7 @@ class Tests_Option_UpdateOption extends WP_UnitTestCase {
 
 		// Database has been hit.
 		$this->assertSame( $before + 1, $after );
-		$this->assertSame( $value, 'value' );
+		$this->assertSame( 'value', $value );
 	}
 
 	/**
@@ -135,7 +135,7 @@ class Tests_Option_UpdateOption extends WP_UnitTestCase {
 		$value  = get_option( 'foo' );
 
 		$this->assertSame( $before, get_num_queries() );
-		$this->assertSame( $value, 'bar2' );
+		$this->assertSame( 'bar2', $value );
 	}
 
 	/**
@@ -160,7 +160,7 @@ class Tests_Option_UpdateOption extends WP_UnitTestCase {
 
 		// 'foo' should still be autoload=yes, so we should see no additional querios.
 		$this->assertSame( $before, get_num_queries() );
-		$this->assertSame( $value, 'bar' );
+		$this->assertSame( 'bar', $value );
 	}
 
 	/**
@@ -187,7 +187,7 @@ class Tests_Option_UpdateOption extends WP_UnitTestCase {
 
 		// 'foo' should still be autoload=yes, so we should see no additional queries.
 		$this->assertSame( $before, get_num_queries() );
-		$this->assertSame( $value, 'bar2' );
+		$this->assertSame( 'bar2', $value );
 	}
 
 	/**

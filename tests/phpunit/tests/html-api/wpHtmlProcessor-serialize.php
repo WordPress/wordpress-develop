@@ -21,8 +21,8 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_properly_encodes_text() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( "apples > or\x00anges" ),
 			'apples &gt; oranges',
+			WP_HTML_Processor::normalize( "apples > or\x00anges" ),
 			'Should have returned an HTML string with applicable characters properly encoded.'
 		);
 	}
@@ -38,8 +38,8 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_closes_unclosed_elements_at_end() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( '<div>' ),
 			'<div></div>',
+			WP_HTML_Processor::normalize( '<div>' ),
 			'Should have provided the explicit closer to the un-closed DIV element.'
 		);
 	}
@@ -51,8 +51,8 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_selectedcontent_is_not_unsupported() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( '<select><button><selectedcontent></button><option selected>Y' ),
 			'<select><button><selectedcontent></selectedcontent></button><option selected>Y</option></select>',
+			WP_HTML_Processor::normalize( '<select><button><selectedcontent></button><option selected>Y' ),
 			'Should not bail on SELECTEDCONTENT when selected OPTION cloning would be needed.'
 		);
 	}
@@ -64,8 +64,8 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_boolean_attributes_remain_boolean() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( '<input disabled>' ),
 			'<input disabled>',
+			WP_HTML_Processor::normalize( '<input disabled>' ),
 			'Should have preserved the boolean attribute upon serialization.'
 		);
 	}
@@ -77,8 +77,8 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_attributes_are_double_quoted() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( '<p id=3></p>' ),
 			'<p id="3"></p>',
+			WP_HTML_Processor::normalize( '<p id=3></p>' ),
 			'Should double-quote all attribute values.'
 		);
 	}
@@ -102,8 +102,8 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_void_elements_get_no_dangerous_self_closing_flag() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( '<br class="clear"/>' ),
 			'<br class="clear">',
+			WP_HTML_Processor::normalize( '<br class="clear"/>' ),
 			'Should have removed dangerous self-closing flag on HTML void element.'
 		);
 	}
@@ -115,8 +115,8 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_duplicate_attributes_are_removed() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( '<div one=1 one="one" one=\'won\' one>' ),
 			'<div one="1"></div>',
+			WP_HTML_Processor::normalize( '<div one=1 one="one" one=\'won\' one>' ),
 			'Should have removed all but the first copy of an attribute when duplicates exist.'
 		);
 	}
@@ -251,8 +251,8 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_script_contents_are_not_escaped() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( "<script>apples > or\x00anges</script>" ),
 			"<script>apples > or\u{FFFD}anges</script>",
+			WP_HTML_Processor::normalize( "<script>apples > or\x00anges</script>" ),
 			'Should have preserved text inside a SCRIPT element, except for replacing NULL bytes.'
 		);
 	}
@@ -264,16 +264,16 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_style_contents_are_not_escaped() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( "<style>apples > or\x00anges</style>" ),
 			"<style>apples > or\u{FFFD}anges</style>",
+			WP_HTML_Processor::normalize( "<style>apples > or\x00anges</style>" ),
 			'Should have preserved text inside a STYLE element, except for replacing NULL bytes.'
 		);
 	}
 
 	public function test_unexpected_closing_tags_are_removed() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( 'one</div>two</span>three' ),
 			'onetwothree',
+			WP_HTML_Processor::normalize( 'one</div>two</span>three' ),
 			'Should have removed unexpected closing tags.'
 		);
 	}
@@ -285,8 +285,8 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_self_closing_foreign_elements_retain_their_self_closing_flag() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( '<svg><g><g /></svg>' ),
 			'<svg><g><g /></g></svg>',
+			WP_HTML_Processor::normalize( '<svg><g><g /></svg>' ),
 			'Should have closed unclosed G element, but preserved the self-closing nature of the other G element.'
 		);
 	}
@@ -303,8 +303,8 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_should_remove_incomplete_input_from_end( string $incomplete_token ) {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( "content{$incomplete_token}" ),
 			'content',
+			WP_HTML_Processor::normalize( "content{$incomplete_token}" ),
 			'Should have removed the incomplete token from the end of the input.'
 		);
 	}
@@ -330,8 +330,8 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_encodes_presumptuous_opening_tags() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( '<>' ),
 			'&lt;&gt;',
+			WP_HTML_Processor::normalize( '<>' ),
 			'Should have encoded the invalid presumptuous opening tag as plaintext.'
 		);
 	}
@@ -343,8 +343,8 @@ class Tests_HtmlApi_WpHtmlProcessor_Serialize extends WP_UnitTestCase {
 	 */
 	public function test_skips_presumptuous_closing_tags() {
 		$this->assertSame(
-			WP_HTML_Processor::normalize( '</>' ),
 			'',
+			WP_HTML_Processor::normalize( '</>' ),
 			'Should have completely ignored the presumptuous tag closer.'
 		);
 	}

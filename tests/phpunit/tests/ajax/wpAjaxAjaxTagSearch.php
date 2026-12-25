@@ -60,7 +60,7 @@ class Tests_Ajax_wpAjaxAjaxTagSearch extends WP_Ajax_UnitTestCase {
 		}
 
 		// Ensure we found the right match.
-		$this->assertSame( $this->_last_response, 'chattels' );
+		$this->assertSame( 'chattels', $this->_last_response );
 	}
 
 	/**
@@ -102,7 +102,7 @@ class Tests_Ajax_wpAjaxAjaxTagSearch extends WP_Ajax_UnitTestCase {
 		}
 
 		// Ensure we found the right match.
-		$this->assertSame( $this->_last_response, 'chattels' );
+		$this->assertSame( 'chattels', $this->_last_response );
 	}
 
 	/**

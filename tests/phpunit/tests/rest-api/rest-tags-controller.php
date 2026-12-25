@@ -821,13 +821,13 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 
 		$meta = (array) $data['meta'];
 		$this->assertArrayHasKey( 'test_single', $meta );
-		$this->assertSame( $meta['test_single'], '' );
+		$this->assertSame( '', $meta['test_single'] );
 		$this->assertArrayHasKey( 'test_multi', $meta );
-		$this->assertSame( $meta['test_multi'], array() );
+		$this->assertSame( array(), $meta['test_multi'] );
 		$this->assertArrayHasKey( 'test_tag_single', $meta );
-		$this->assertSame( $meta['test_tag_single'], '' );
+		$this->assertSame( '', $meta['test_tag_single'] );
 		$this->assertArrayHasKey( 'test_tag_multi', $meta );
-		$this->assertSame( $meta['test_tag_multi'], array() );
+		$this->assertSame( array(), $meta['test_tag_multi'] );
 	}
 
 	/**

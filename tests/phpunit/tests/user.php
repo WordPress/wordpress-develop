@@ -269,7 +269,7 @@ class Tests_User extends WP_UnitTestCase {
 
 		// Test custom fields.
 		$user->customField = 123;
-		$this->assertSame( $user->customField, 123 );
+		$this->assertSame( 123, $user->customField );
 		unset( $user->customField );
 		$this->assertFalse( isset( $user->customField ) );
 		return $user;
@@ -1741,7 +1741,7 @@ class Tests_User extends WP_UnitTestCase {
 
 		// Verify that the email address has been updated.
 		$user = get_userdata( self::$editor_id );
-		$this->assertSame( $user->user_email, 'test2@example.com' );
+		$this->assertSame( 'test2@example.com', $user->user_email );
 	}
 
 	/**
@@ -2387,7 +2387,7 @@ class Tests_User extends WP_UnitTestCase {
 		$this->assertEmpty( $new_email_meta );
 
 		// $_POST['email'] should be the email address posted from the form.
-		$this->assertSame( $_POST['email'], 'after@example.com' );
+		$this->assertSame( 'after@example.com', $_POST['email'] );
 	}
 
 	/**

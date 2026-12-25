@@ -493,7 +493,7 @@ class Tests_Query_Conditionals extends WP_UnitTestCase {
 	 */
 	public function test_search_encoded_chars() {
 		$this->go_to( '/search/F%C3%BCnf%2Bbar/' );
-		$this->assertSame( get_query_var( 's' ), 'Fünf+bar' );
+		$this->assertSame( 'Fünf+bar', get_query_var( 's' ) );
 	}
 
 	// 'category/(.+?)/feed/(feed|rdf|rss|rss2|atom)/?$' => 'index.php?category_name=$matches[1]&feed=$matches[2]',

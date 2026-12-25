@@ -255,10 +255,10 @@ class Tests_Widgets_wpWidgetMediaImage extends WP_UnitTestCase {
 			$instance
 		);
 		$this->assertSame(
-			$result,
 			array(
 				'caption' => '"&gt;<i>',
 			),
+			$result,
 		);
 
 		// Should return valid alt text.
@@ -276,10 +276,10 @@ class Tests_Widgets_wpWidgetMediaImage extends WP_UnitTestCase {
 			$instance
 		);
 		$this->assertSame(
-			$result,
 			array(
 				'alt' => '">',
-			)
+			),
+			$result
 		);
 
 		// Should return valid link type.
@@ -330,10 +330,10 @@ class Tests_Widgets_wpWidgetMediaImage extends WP_UnitTestCase {
 			$instance
 		);
 		$this->assertSame(
-			$result,
 			array(
 				'image_classes' => 'i onloadalerthello',
-			)
+			),
+			$result
 		);
 
 		// Should return valid link classes.
@@ -351,10 +351,10 @@ class Tests_Widgets_wpWidgetMediaImage extends WP_UnitTestCase {
 			$instance
 		);
 		$this->assertSame(
-			$result,
 			array(
 				'link_classes' => 'i onloadalerthello',
-			)
+			),
+			$result
 		);
 
 		// Should return valid rel text.
@@ -372,10 +372,10 @@ class Tests_Widgets_wpWidgetMediaImage extends WP_UnitTestCase {
 			$instance
 		);
 		$this->assertSame(
-			$result,
 			array(
 				'link_rel' => 'i onloadalerthello',
-			)
+			),
+			$result
 		);
 
 		// Should return valid link target.

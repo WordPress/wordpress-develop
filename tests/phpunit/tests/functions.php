@@ -957,14 +957,14 @@ class Tests_Functions extends WP_UnitTestCase {
 	 * @ticket 28786
 	 */
 	public function test_wp_json_encode() {
-		$this->assertSame( wp_json_encode( 'a' ), '"a"' );
+		$this->assertSame( '"a"', wp_json_encode( 'a' ) );
 	}
 
 	/**
 	 * @ticket 28786
 	 */
 	public function test_wp_json_encode_utf8() {
-		$this->assertSame( wp_json_encode( '这' ), '"\u8fd9"' );
+		$this->assertSame( '"\u8fd9"', wp_json_encode( '这' ) );
 	}
 
 	/**
@@ -1015,7 +1015,7 @@ class Tests_Functions extends WP_UnitTestCase {
 	 * @ticket 28786
 	 */
 	public function test_wp_json_encode_array() {
-		$this->assertSame( wp_json_encode( array( 'a' ) ), '["a"]' );
+		$this->assertSame( '["a"]', wp_json_encode( array( 'a' ) ) );
 	}
 
 	/**
@@ -1024,7 +1024,7 @@ class Tests_Functions extends WP_UnitTestCase {
 	public function test_wp_json_encode_object() {
 		$object    = new stdClass();
 		$object->a = 'b';
-		$this->assertSame( wp_json_encode( $object ), '{"a":"b"}' );
+		$this->assertSame( '{"a":"b"}', wp_json_encode( $object ) );
 	}
 
 	/**
