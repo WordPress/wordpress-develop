@@ -565,7 +565,7 @@ function wp_get_ability( string $name ): ?WP_Ability {
  *     @type string          $namespace                 Optional. Filter by ability namespace prefix. Pass the namespace
  *                                                      without a trailing slash, e.g. `'woocommerce'` matches
  *                                                      `'woocommerce/create-order'`.
- *     @type array           $meta                      Optional. Filter by meta key/value pairs. All keys must exist
+ *     @type array<array-key, mixed> $meta            Optional. Filter by meta key/value pairs. All keys must exist
  *                                                      and non-array values must match strictly, including their types.
  *                                                      Nested arrays are matched recursively as subsets, e.g.
  *                                                      `array( 'mcp' => array( 'public' => true ) )`.
@@ -683,8 +683,8 @@ function wp_get_abilities( array $args = array() ): array {
  * @since 7.1.0
  * @access private
  *
- * @param array $meta       The ability's meta array.
- * @param array $conditions The required key/value conditions to match against.
+ * @param array<array-key, mixed> $meta       The ability's meta array.
+ * @param array<array-key, mixed> $conditions The required key/value conditions to match against.
  * @return bool True if all conditions match, false otherwise.
  */
 function _wp_get_abilities_match_meta( array $meta, array $conditions ): bool {

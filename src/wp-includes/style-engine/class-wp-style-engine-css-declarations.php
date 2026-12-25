@@ -31,7 +31,7 @@ class WP_Style_Engine_CSS_Declarations {
 	 *
 	 * @since 7.1.0
 	 *
-	 * @var array
+	 * @var array<string, array<array-key, mixed>>
 	 */
 	protected $declaration_options = array();
 
@@ -164,7 +164,7 @@ class WP_Style_Engine_CSS_Declarations {
 	 *
 	 * @since 7.1.0
 	 *
-	 * @return array Declaration options keyed by property name.
+	 * @return array<string, array<array-key, mixed>> Declaration options keyed by property name.
 	 */
 	public function get_declaration_options() {
 		return $this->declaration_options;
