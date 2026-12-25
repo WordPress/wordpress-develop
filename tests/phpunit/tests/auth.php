@@ -2105,7 +2105,7 @@ class Tests_Auth extends WP_UnitTestCase {
 	/**
 	 * Tests that parameters which receive credentials are redacted from stack traces.
 	 *
-	 * @ticket 57304
+	 * @ticket 67240
 	 *
 	 * @requires PHP 8.2
 	 *
