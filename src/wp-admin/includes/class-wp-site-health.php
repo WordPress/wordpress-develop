@@ -4135,7 +4135,7 @@ class WP_Site_Health {
 		// Use the median server response time.
 		$response_timings = $page_cache_detail['response_timing'];
 		rsort( $response_timings );
-		$page_speed = $response_timings[ floor( count( $response_timings ) / 2 ) ];
+		$page_speed = $response_timings[ (int) floor( count( $response_timings ) / 2 ) ];
 
 		// Obtain unique set of all client caching response headers.
 		$headers = array();
