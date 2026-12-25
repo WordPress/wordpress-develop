@@ -3243,6 +3243,47 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a page too large for an integer offset returns no comments instead of a database error.
+	 *
+	 * @ticket 67069
+	 *
+	 * @covers WP_Comment_Query::query
+	 *
+	 * @dataProvider data_paged_too_large_for_an_integer_offset
+	 *
+	 * @param int $paged Page number.
+	 */
+	public function test_paged_too_large_for_an_integer_offset( $paged ) {
+		global $wpdb;
+
+		self::factory()->comment->create_post_comments( self::$post_id, 2 );
+
+		$query = new WP_Comment_Query();
+		$found = $query->query(
+			array(
+				'paged'  => $paged,
+				'number' => 10,
+				'fields' => 'ids',
+			)
+		);
+
+		$this->assertSame( '', $wpdb->last_error, 'The comment query should not cause a database error.' );
+		$this->assertSame( array(), $found, 'A page beyond the last one should have no comments.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_paged_too_large_for_an_integer_offset() {
+		return array(
+			'largest integer'                  => array( PHP_INT_MAX ),
+			'offset just past the integer max' => array( intdiv( PHP_INT_MAX, 10 ) + 2 ),
+		);
+	}
+
+	/**
 	 * @covers WP_Comment_Query::query
 	 */
 	public function test_post_type_single_value() {
