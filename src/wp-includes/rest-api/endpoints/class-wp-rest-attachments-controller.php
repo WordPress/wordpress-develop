@@ -2054,7 +2054,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 				if ( $is_prefilter_error || $is_empty_file ) {
 					$error_status = 400;
 				}
-				return wp_handle_upload_error( $failed_file, $message );
+				return array( 'error' => $message );
 			},
 		);
 
@@ -2238,7 +2238,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			if ( $is_prefilter_error || $is_empty_file ) {
 				$error_status = 400;
 			}
-			return wp_handle_upload_error( $failed_file, $message );
+			return array( 'error' => $message );
 		};
 
 		// Include filesystem functions to get access to wp_handle_upload().
