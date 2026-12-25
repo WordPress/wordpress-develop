@@ -175,4 +175,134 @@ class Tests_Query_InvalidQueries extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $query->query_vars['page'] );
 	}
+
+	/**
+	 * Ensure a post name that is sanitized to an empty string does not return
+	 * every post with an empty post_name, such as drafts.
+	 *
+	 * @ticket 38709
+	 * @covers WP_Query::get_posts
+	 *
+	 * @dataProvider data_names_sanitized_to_empty_string
+	 *
+	 * @param string $name Post name that is sanitized to an empty string.
+	 */
+	public function test_name_sanitized_to_empty_string_should_be_limited_to_one_post( $name ) {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		self::factory()->post->create_many(
+			3,
+			array(
+				'post_name'   => '',
+				'post_status' => 'draft',
+			)
+		);
+
+		$query = new WP_Query( array( 'name' => $name ) );
+
+		$this->assertTrue( $query->is_singular(), 'The query should be singular.' );
+		$this->assertStringContainsString( 'LIMIT 1', self::$last_posts_request, 'The query should be limited to one post.' );
+		$this->assertCount( 1, $query->posts, 'Only one post should be returned.' );
+	}
+
+	/**
+	 * Ensure an attachment name that is sanitized to an empty string does not return
+	 * every attachment with an empty post_name.
+	 *
+	 * @ticket 38709
+	 * @covers WP_Query::get_posts
+	 *
+	 * @dataProvider data_names_sanitized_to_empty_string
+	 *
+	 * @param string $name Attachment name that is sanitized to an empty string.
+	 */
+	public function test_attachment_sanitized_to_empty_string_should_be_limited_to_one_attachment( $name ) {
+		global $wpdb;
+
+		for ( $i = 0; $i < 3; $i++ ) {
+			$attachment_id = self::factory()->attachment->create_object(
+				array(
+					'file'           => "image-{$i}.jpg",
+					'post_mime_type' => 'image/jpeg',
+				)
+			);
+
+			// Attachments always get a slug on insert, so remove it directly.
+			$wpdb->update( $wpdb->posts, array( 'post_name' => '' ), array( 'ID' => $attachment_id ) );
+			clean_post_cache( $attachment_id );
+		}
+
+		$query = new WP_Query( array( 'attachment' => $name ) );
+
+		$this->assertStringContainsString( 'LIMIT 1', self::$last_posts_request, 'The query should be limited to one attachment.' );
+		$this->assertLessThanOrEqual( 1, count( $query->posts ), 'At most one attachment should be returned.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_names_sanitized_to_empty_string() {
+		return array(
+			'opening square bracket' => array( '[' ),
+			'closing square bracket' => array( ']' ),
+			'asterisk'               => array( '*' ),
+			'plus sign'              => array( '+' ),
+			'hyphen'                 => array( '-' ),
+			'closing parenthesis'    => array( ')' ),
+		);
+	}
+
+	/**
+	 * Ensure the limit is not added when all posts are explicitly requested.
+	 *
+	 * @ticket 38709
+	 * @covers WP_Query::get_posts
+	 */
+	public function test_name_sanitized_to_empty_string_should_respect_nopaging() {
+		new WP_Query(
+			array(
+				'name'     => '[',
+				'nopaging' => true,
+			)
+		);
+
+		$this->assertStringNotContainsString( 'LIMIT', self::$last_posts_request );
+	}
+
+	/**
+	 * Ensure a valid post name is not limited and still matches the post.
+	 *
+	 * @ticket 38709
+	 * @covers WP_Query::get_posts
+	 */
+	public function test_valid_name_should_match_post_without_limit() {
+		$post_id = self::factory()->post->create( array( 'post_name' => 'valid-name' ) );
+
+		$query = new WP_Query( array( 'name' => 'valid-name' ) );
+
+		$this->assertStringNotContainsString( 'LIMIT', self::$last_posts_request, 'A valid singular query should not be limited.' );
+		$this->assertSame( array( $post_id ), wp_list_pluck( $query->posts, 'ID' ) );
+	}
+
+	/**
+	 * Ensure a valid attachment name still matches the attachment.
+	 *
+	 * @ticket 38709
+	 * @covers WP_Query::get_posts
+	 */
+	public function test_valid_attachment_name_should_match_attachment() {
+		$attachment_id = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'image.jpg',
+				'post_mime_type' => 'image/jpeg',
+				'post_name'      => 'valid-attachment',
+			)
+		);
+
+		$query = new WP_Query( array( 'attachment' => 'valid-attachment' ) );
+
+		$this->assertSame( array( $attachment_id ), wp_list_pluck( $query->posts, 'ID' ) );
+	}
 }
