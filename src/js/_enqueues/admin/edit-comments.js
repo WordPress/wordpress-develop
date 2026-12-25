@@ -1075,7 +1075,9 @@ window.commentReply = {
 	 */
 	send : function() {
 		var post = {},
-			$errorNotice = $( '#replysubmit .error-notice' );
+			$errorNotice = $( '#replysubmit .error-notice' ),
+			totalInput = $( 'input[name="_total"]', '#comments-form' ),
+			perPageInput = $( 'input[name="_per_page"]', '#comments-form' );
 
 		$errorNotice.addClass( 'hidden' );
 		$( '#replysubmit .spinner' ).addClass( 'is-active' );
@@ -1089,6 +1091,13 @@ window.commentReply = {
 		post.id = post.comment_post_ID;
 		post.comments_listing = this.comments_listing;
 		post.p = $('[name="p"]').val();
+
+		if ( totalInput.length ) {
+			post._total = totalInput.val() || 0;
+		}
+		if ( perPageInput.length ) {
+			post._per_page = perPageInput.val() || 0;
+		}
 
 		if ( $('#comment-' + $('#comment_ID').val()).hasClass('unapproved') )
 			post.approve_parent = 1;
@@ -1156,6 +1165,13 @@ window.commentReply = {
 			updateInModerationText( r.supplemental );
 			updateApproved( 1, r.supplemental.parent_post_id );
 			updateCountText( 'span.all-count', 1 );
+		}
+
+		if ( 'replyto-comment' === t.act && ! isDashboard && r.supplemental.total_items_i18n ) {
+			$( '.displaying-num' ).text( r.supplemental.total_items_i18n.replace( '&nbsp;', String.fromCharCode( 160 ) ) );
+			$( '.total-pages' ).text( r.supplemental.total_pages_i18n.replace( '&nbsp;', String.fromCharCode( 160 ) ) );
+			$( '.tablenav-pages' ).find( '.next-page, .last-page' ).toggleClass( 'disabled', r.supplemental.total_pages == $( '.current-page' ).val() );
+			$( 'input[name="_total"]', '#comments-form' ).val( r.supplemental.total );
 		}
 
 		r.data = r.data || '';
