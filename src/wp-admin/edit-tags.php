@@ -191,6 +191,13 @@ switch ( $wp_list_table->current_action() ) {
 		if ( $ret && ! is_wp_error( $ret ) ) {
 			$location = add_query_arg( 'message', 3, $referer );
 		} else {
+			$error = true;
+
+			// Only pass along known error codes, so that they can be explained.
+			if ( is_wp_error( $ret ) && 'duplicate_term_slug' === $ret->get_error_code() ) {
+				$error = 'duplicate_term_slug';
+			}
+
 			if ( is_wp_error( $ret ) && 'empty_term_name' === $ret->get_error_code() ) {
 				wp_register_form_error( 'name', $ret->get_error_message(), $ret->get_error_code() );
 				wp_save_form_errors();
@@ -198,7 +205,7 @@ switch ( $wp_list_table->current_action() ) {
 
 			$location = add_query_arg(
 				array(
-					'error'       => true,
+					'error'       => $error,
 					'message'     => 5,
 					'form-errors' => true,
 				),

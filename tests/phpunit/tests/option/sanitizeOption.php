@@ -20,7 +20,7 @@ class Tests_Option_SanitizeOption extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_sanitize_option() {
+	public static function data_sanitize_option() {
 		return array(
 			array( 'admin_email', 'mail@example.com', 'mail@example.com' ),
 			array( 'admin_email', get_option( 'admin_email' ), 'invalid' ),
@@ -80,12 +80,6 @@ class Tests_Option_SanitizeOption extends WP_UnitTestCase {
 			array( 'timezone_string', 0, 0 ),
 			array( 'timezone_string', 'Europe/London', 'Europe/London' ),
 			array( 'timezone_string', get_option( 'timezone_string' ), 'invalid' ),
-			// @ticket 56468
-			'deprecated timezone string is accepted as valid' => array(
-				'option_name' => 'timezone_string',
-				'sanitized'   => 'America/Buenos_Aires',
-				'original'    => 'America/Buenos_Aires',
-			),
 			array( 'permalink_structure', '', '' ),
 			array( 'permalink_structure', '/%year%/%20%postname%', '/%year%/ %postname%' ),
 			array( 'default_role', 'subscriber', 'subscriber' ),
@@ -97,6 +91,19 @@ class Tests_Option_SanitizeOption extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensures that a deprecated timezone string is accepted as valid.
+	 *
+	 * @ticket 56468
+	 *
+	 * @covers ::sanitize_option
+	 */
+	public function test_sanitize_option_should_accept_deprecated_timezone_string() {
+		$this->skipWithoutTimezone( 'America/Buenos_Aires' );
+
+		$this->assertSame( 'America/Buenos_Aires', sanitize_option( 'timezone_string', 'America/Buenos_Aires' ) );
+	}
+
+	/**
 	 * @dataProvider data_sanitize_option_upload_path
 	 *
 	 * @covers ::sanitize_option
@@ -105,7 +112,7 @@ class Tests_Option_SanitizeOption extends WP_UnitTestCase {
 		$this->assertSame( $expected, sanitize_option( 'upload_path', $provided ) );
 	}
 
-	public function data_sanitize_option_upload_path() {
+	public static function data_sanitize_option_upload_path() {
 		return array(
 			array( '<a href="http://www.example.com">Link</a>', 'Link' ),
 			array( '<scr' . 'ipt>url</scr' . 'ipt>', 'url' ),
@@ -143,6 +150,13 @@ class Tests_Option_SanitizeOption extends WP_UnitTestCase {
 	public function test_sanitize_option_permalink_structure( $provided, $expected, $valid ) {
 		global $wp_settings_errors;
 
+		$known_structure = WP_TESTS_DEFAULT_PERMALINK_STRUCTURE;
+		update_option( 'permalink_structure', $known_structure );
+
+		if ( false === $expected ) {
+			$expected = $known_structure;
+		}
+
 		$old_wp_settings_errors = (array) $wp_settings_errors;
 
 		$actual = sanitize_option( 'permalink_structure', $provided );
@@ -158,10 +172,10 @@ class Tests_Option_SanitizeOption extends WP_UnitTestCase {
 			$this->assertSame( 'invalid_permalink_structure', $errors[0]['code'] );
 		}
 
-		$this->assertEquals( $expected, $actual );
+		$this->assertSame( $expected, $actual );
 	}
 
-	public function data_sanitize_option_permalink_structure() {
+	public static function data_sanitize_option_permalink_structure() {
 		return array(
 			array( '', '', true ),
 			array( '%postname', false, false ),

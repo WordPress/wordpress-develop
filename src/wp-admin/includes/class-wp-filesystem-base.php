@@ -11,7 +11,7 @@
  *
  * @since 2.5.0
  *
- * @phpstan-type FileListing array{
+ * @phpstan-type File_Listing array{
  *     name: string,
  *     perms?: string,
  *     permsn?: string,
@@ -25,7 +25,7 @@
  *     type: 'd'|'f'|'l',
  *     islink?: bool,
  *     isdir?: bool,
- *     files?: mixed[]|false, // The mixed[] is actually FileListing[] but PHPStan does not support recursive or self-referencing array shapes.
+ *     files?: array<string, File_Listing>|false,
  * }
  */
 #[AllowDynamicProperties]
@@ -606,6 +606,8 @@ class WP_Filesystem_Base {
 	 * @param bool      $recursive Optional. If set to true, changes file permissions recursively.
 	 *                             Default false.
 	 * @return bool True on success, false on failure.
+	 *
+	 * @phpstan-impure
 	 */
 	public function chmod( $file, $mode = false, $recursive = false ) {
 		return false;
@@ -880,7 +882,7 @@ class WP_Filesystem_Base {
 	 *                                             files. False if unable to list directory contents.
 	 *     }
 	 * }
-	 * @phpstan-return array<string, FileListing>|false
+	 * @phpstan-return array<string, File_Listing>|false
 	 */
 	public function dirlist( $path, $include_hidden = true, $recursive = false ) {
 		return false;

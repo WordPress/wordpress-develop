@@ -18,9 +18,9 @@
  * @property-read list<non-negative-int> $post_category
  * @property-read list<non-empty-string> $tags_input
  *
- * @phpstan-type Data_Array array{
+ * @phpstan-type Object_Vars_Array array{
  *     ID: non-negative-int,
- *     post_author: numeric-string|'',
+ *     post_author: decimal-int-string|'',
  *     post_date: string,
  *     post_date_gmt: string,
  *     post_content: string,
@@ -41,13 +41,16 @@
  *     menu_order: int,
  *     post_type: non-empty-string,
  *     post_mime_type: string,
- *     comment_count: numeric-string,
+ *     comment_count: decimal-int-string,
  *     filter: 'raw'|'edit'|'db'|'display'|'attribute'|'js'|'sample'|null,
+ *     ...<string, mixed>
+ * }
+ * @phpstan-type Data_Array Object_Vars_Array&array{
  *     ancestors: list<non-negative-int>,
  *     page_template: string,
  *     post_category: list<non-negative-int>,
  *     tags_input: list<non-empty-string>,
- *     ...
+ *     ...<string, mixed>
  * }
  */
 #[AllowDynamicProperties]
@@ -70,7 +73,7 @@ final class WP_Post {
 	 *
 	 * @since 3.5.0
 	 * @var string
-	 * @phpstan-var numeric-string|''
+	 * @phpstan-var decimal-int-string|''
 	 */
 	public $post_author = '0';
 
@@ -246,7 +249,7 @@ final class WP_Post {
 	 *
 	 * @since 3.5.0
 	 * @var string
-	 * @phpstan-var numeric-string
+	 * @phpstan-var decimal-int-string
 	 */
 	public $comment_count = '0';
 
@@ -274,7 +277,7 @@ final class WP_Post {
 	 * @param int $post_id Post ID.
 	 * @return WP_Post|false Post object, false otherwise.
 	 *
-	 * @phpstan-param int|numeric-string $post_id
+	 * @phpstan-param int|decimal-int-string $post_id
 	 */
 	public static function get_instance( $post_id ) {
 		global $wpdb;
@@ -297,7 +300,7 @@ final class WP_Post {
 			$_post = sanitize_post( $_post, 'raw' );
 
 			// Not wp_cache_add(), since an unusable cached value may still be present and must be replaced.
-			wp_cache_set( (int) $_post->ID, $_post, 'posts' );
+			wp_cache_set( $post_id, $_post, 'posts' );
 		} elseif ( empty( $_post->filter ) || 'raw' !== $_post->filter ) {
 			$_post = sanitize_post( $_post, 'raw' );
 		}

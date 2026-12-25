@@ -59,33 +59,29 @@ class Tests_Option_GetOptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests get_options() with options that include some nonexistent options.
+	 * Tests that get_options() loads an existing and a missing option in one query.
+	 *
+	 * @ticket 58962
 	 */
 	public function test_get_options_with_nonexistent_options() {
-		// Create some options to prime.
-		$options_to_prime = array(
-			'option1',
+		add_option( 'option1', 'value_option1', '', false );
+		wp_cache_delete( 'option1', 'options' );
+
+		$queries_before = get_num_queries();
+		$options        = get_options( array( 'option1', 'nonexistent_option' ) );
+
+		$this->assertSame( 1, get_num_queries() - $queries_before, 'Both options should be loaded in a single query.' );
+		$this->assertSame(
+			array(
+				'option1'            => 'value_option1',
+				'nonexistent_option' => false,
+			),
+			$options,
+			'The missing option should be returned as false alongside the existing value.'
 		);
 
-		// Make sure options are not in cache or database initially.
-		$this->assertFalse( wp_cache_get( 'option1', 'options' ), 'option1 was not deleted from the cache.' );
-		$this->assertFalse( wp_cache_get( 'nonexistent_option', 'options' ), 'nonexistent_option was not deleted from the cache.' );
-
-		// Call the get_options function with an array that includes a nonexistent option.
-		$options = get_options( array( 'option1', 'nonexistent_option' ) );
-
-		// Check that the retrieved options are correct.
-		$this->assertSame( get_option( 'option1' ), $options['option1'], 'Retrieved option1 does not match expected value.' );
-
-		// Check that options are present in the notoptions cache.
-		$new_notoptions = wp_cache_get( 'notoptions', 'options' );
-		foreach ( $options_to_prime as $option ) {
-			$this->assertTrue( isset( $new_notoptions[ $option ] ), "$option was not added to the notoptions cache." );
-		}
-
-		// Check that the nonexistent option is in the result array.
-		$this->assertArrayHasKey( 'nonexistent_option', $options, 'Result array should not contain nonexistent_option.' );
-
-		$this->assertFalse( $options['nonexistent_option'], 'nonexistent_option is present in option.' );
+		$notoptions = wp_cache_get( 'notoptions', 'options' );
+		$this->assertArrayHasKey( 'nonexistent_option', $notoptions, 'The missing option should be cached as missing.' );
+		$this->assertArrayNotHasKey( 'option1', $notoptions, 'The existing option should not be cached as missing.' );
 	}
 }

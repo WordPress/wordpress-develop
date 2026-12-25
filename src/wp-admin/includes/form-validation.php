@@ -4,13 +4,13 @@
  *
  * @package WordPress
  * @subpackage Administration
- * @since 7.2.0
+ * @since 7.3.0
  */
 
 /**
  * Registers an error for a form field.
  *
- * @since 7.2.0
+ * @since 7.3.0
  *
  * @param string $field_id Field ID.
  * @param string $message  Error message.
@@ -36,7 +36,7 @@ function wp_register_form_error( $field_id, $message, $code = '' ) {
  * Errors saved in the user's `wp_form_errors` transient are loaded when the
  * `form-errors` query argument is present.
  *
- * @since 7.2.0
+ * @since 7.3.0
  *
  * @return array[] Form errors keyed by field ID.
  */
@@ -63,7 +63,7 @@ function wp_get_form_errors() {
 /**
  * Saves form errors for the current user so they can be shown after a redirect.
  *
- * @since 7.2.0
+ * @since 7.3.0
  */
 function wp_save_form_errors() {
 	$errors = wp_get_form_errors();
@@ -78,7 +78,7 @@ function wp_save_form_errors() {
 /**
  * Retrieves the error registered for a form field.
  *
- * @since 7.2.0
+ * @since 7.3.0
  *
  * @param string $field_id Field ID.
  * @return array|null Form error data, or null if no error is registered.
@@ -92,7 +92,7 @@ function wp_get_form_error( $field_id ) {
 /**
  * Displays the error registered for a form field.
  *
- * @since 7.2.0
+ * @since 7.3.0
  *
  * @param string $field_id Field ID.
  */
