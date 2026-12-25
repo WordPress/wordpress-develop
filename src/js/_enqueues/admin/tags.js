@@ -147,10 +147,12 @@ jQuery( function($) {
  				);
  			}
 			$( '.tablenav > *' ).hide();
+			$( '.tablenav.bottom' ).addClass( 'hidden' );
 			$( 'p.search-box' ).hide();
 		} else {
 			$( '#the-list' ).find( 'tr.no-items' ).remove();
 			$( '.tablenav > *' ).show();
+			$( '.tablenav.bottom' ).removeClass( 'hidden' );
 			$( 'p.search-box' ).show();
 		}
 	}
