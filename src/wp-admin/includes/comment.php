@@ -410,6 +410,119 @@ function get_pending_comments_num( $post_id ) {
 }
 
 /**
+ * Normalizes the comment type requested for the Comments list table.
+ *
+ * Notes and reactions cannot be requested as a type there, unlike other
+ * default-excluded types. The REST API only shows them to their author and to
+ * users who can edit the comment, while the list table shows any comment on a
+ * post the user can read. The printable ASCII limit and the lowercase comparison also
+ * catch spellings the case- and accent-insensitive collation would match.
+ * Any other request falls back to the default view.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $comment_type Requested comment type.
+ * @return string The comment type to list, or an empty string for the default view.
+ */
+function wp_get_comments_list_table_type( $comment_type ) {
+	if ( ! is_string( $comment_type ) ) {
+		return '';
+	}
+
+	$comment_type = trim( $comment_type );
+
+	if (
+		! preg_match( '/^[\x20-\x7E]+\z/', $comment_type ) ||
+		in_array( strtolower( $comment_type ), array( 'note', 'reaction' ), true )
+	) {
+		return '';
+	}
+
+	return $comment_type;
+}
+
+/**
+ * Retrieves the IDs of the comments that Empty Trash or Empty Spam deletes.
+ *
+ * Matches the comments the Comments list table shows for the same status, type,
+ * post, search, author and post type, so default-excluded types are only deleted
+ * when they are the listed type.
+ * Scheduled trash cleanup in wp_scheduled_delete() does not use this.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $comment_status Comment status being emptied: 'trash' or 'spam'.
+ * @param mixed $delete_time    GMT date the list was generated, in 'Y-m-d H:i:s' format.
+ *                              Newer comments are kept.
+ * @param mixed $comment_type   Optional. Requested comment type. Default empty.
+ * @param mixed $post_id        Optional. Listed post ID. Default 0 (all posts).
+ * @param mixed $search         Optional. Listed search term. Default empty.
+ * @param mixed $user_id        Optional. Listed author's user ID, or an array of them.
+ *                              Default empty (all authors).
+ * @param mixed $post_type      Optional. Listed post type. Default empty (all post types).
+ * @return int[] Comment IDs.
+ */
+function wp_get_comment_ids_to_empty( $comment_status, $delete_time, $comment_type = '', $post_id = 0, $search = '', $user_id = '', $post_type = '' ) {
+	if (
+		! in_array( $comment_status, array( 'trash', 'spam' ), true )
+		|| ! is_string( $delete_time )
+		|| ! preg_match( '/^(\d{4})-(\d{2})-(\d{2}) ([01]\d|2[0-3]):([0-5]\d):([0-5]\d)\z/', $delete_time, $cutoff )
+		|| ! wp_checkdate( (int) $cutoff[2], (int) $cutoff[3], (int) $cutoff[1], $delete_time )
+	) {
+		return array();
+	}
+
+	$comment_type = wp_get_comments_list_table_type( $comment_type );
+
+	if ( is_array( $user_id ) ) {
+		$user_id = array_map( 'absint', $user_id );
+	} else {
+		// An empty string, not 0, so logged-out comments are not the only match.
+		$user_id = is_scalar( $user_id ) && '' !== $user_id ? absint( $user_id ) : '';
+	}
+
+	$query = new WP_Comment_Query();
+
+	$comment_ids = $query->query(
+		array(
+			'fields'                    => 'ids',
+			'status'                    => $comment_status,
+			'post_id'                   => absint( $post_id ),
+			'search'                    => is_string( $search ) ? $search : '',
+			'user_id'                   => $user_id,
+			'post_type'                 => is_string( $post_type ) ? sanitize_key( $post_type ) : '',
+			'type'                      => $comment_type,
+			'type__not_in'              => 'all' === $comment_type ? wp_get_default_excluded_comment_types() : array(),
+			'date_query'                => array(
+				array(
+					'column'    => 'comment_date_gmt',
+					// Components skip WP_Date_Query's site-timezone parsing of strings.
+					'before'    => array(
+						'year'   => (int) $cutoff[1],
+						'month'  => (int) $cutoff[2],
+						'day'    => (int) $cutoff[3],
+						'hour'   => (int) $cutoff[4],
+						'minute' => (int) $cutoff[5],
+						'second' => (int) $cutoff[6],
+					),
+					'inclusive' => false,
+				),
+			),
+			'number'                    => '',
+			'orderby'                   => 'comment_ID',
+			'order'                     => 'ASC',
+			'no_found_rows'             => true,
+			'update_comment_meta_cache' => false,
+			'update_comment_post_cache' => false,
+		)
+	);
+
+	return array_map( 'intval', $comment_ids );
+}
+
+/**
  * Adds avatars to relevant places in admin.
  *
  * @since 2.5.0

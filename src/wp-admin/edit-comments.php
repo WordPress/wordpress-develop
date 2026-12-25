@@ -25,22 +25,16 @@ if ( $doaction ) {
 	check_admin_referer( 'bulk-comments' );
 
 	if ( 'delete_all' === $doaction && ! empty( $_REQUEST['pagegen_timestamp'] ) ) {
-		/**
-		 * @global wpdb $wpdb WordPress database abstraction object.
-		 */
-		global $wpdb;
-
-		$comment_status = wp_unslash( $_REQUEST['comment_status'] );
-		$delete_time    = wp_unslash( $_REQUEST['pagegen_timestamp'] );
-		$comment_ids    = $wpdb->get_col(
-			$wpdb->prepare(
-				"SELECT comment_ID FROM $wpdb->comments
-				WHERE comment_approved = %s AND %s > comment_date_gmt",
-				$comment_status,
-				$delete_time
-			)
+		$comment_ids = wp_get_comment_ids_to_empty(
+			wp_unslash( $_REQUEST['comment_status'] ?? '' ),
+			wp_unslash( $_REQUEST['pagegen_timestamp'] ),
+			wp_unslash( $_REQUEST['listed_comment_type'] ?? $_REQUEST['comment_type'] ?? '' ),
+			$_REQUEST['p'] ?? 0,
+			$_REQUEST['listed_search'] ?? $_REQUEST['s'] ?? '', // Slashed, as the list table queries it.
+			$_REQUEST['listed_user_id'] ?? $_REQUEST['user_id'] ?? '',
+			$_REQUEST['post_type'] ?? ''
 		);
-		$doaction       = 'delete';
+		$doaction    = 'delete';
 	} elseif ( isset( $_REQUEST['delete_comments'] ) ) {
 		$comment_ids = $_REQUEST['delete_comments'];
 		$doaction    = $_REQUEST['action'];
@@ -437,6 +431,12 @@ if ( isset( $_REQUEST['approved'] )
 
 <?php if ( $post_id ) : ?>
 <input type="hidden" name="p" value="<?php echo esc_attr( (int) $post_id ); ?>" />
+<?php endif; ?>
+<?php if ( isset( $_REQUEST['user_id'] ) && is_scalar( $_REQUEST['user_id'] ) && '' !== (string) $_REQUEST['user_id'] ) : // 0 lists logged-out authors. ?>
+<input type="hidden" name="user_id" value="<?php echo esc_attr( absint( $_REQUEST['user_id'] ) ); ?>" />
+<?php endif; ?>
+<?php if ( ! empty( $_REQUEST['post_type'] ) && is_string( $_REQUEST['post_type'] ) ) : ?>
+<input type="hidden" name="post_type" value="<?php echo esc_attr( sanitize_key( $_REQUEST['post_type'] ) ); ?>" />
 <?php endif; ?>
 <input type="hidden" name="comment_status" value="<?php echo esc_attr( $comment_status ); ?>" />
 <input type="hidden" name="pagegen_timestamp" value="<?php echo esc_attr( current_time( 'mysql', true ) ); ?>" />

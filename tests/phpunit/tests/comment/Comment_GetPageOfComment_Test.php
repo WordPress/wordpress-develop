@@ -545,6 +545,117 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The page math has to count the comments the rendered list actually shows. Counting
+	 * the excluded types too would send a comment permalink to a page the visitor never
+	 * sees. A type requested by name is still counted.
+	 *
+	 * @ticket 67133
+	 *
+	 * @dataProvider data_excluded_types
+	 *
+	 * @param string      $hidden_type Type of the two comments older than the regular ones.
+	 * @param bool        $exclude     Whether to add that type to the excluded set.
+	 * @param string|null $type        Type passed to get_page_of_comment(), or null to omit it.
+	 * @param int         $expected    Expected page of the newest regular comment.
+	 */
+	public function test_excluded_types_are_not_counted( string $hidden_type, bool $exclude, ?string $type, int $expected ): void {
+		$post_id = self::factory()->post->create();
+
+		// Two comments of the type under test, then two regular comments, oldest first.
+		foreach ( array( $hidden_type, $hidden_type, '', '' ) as $index => $comment_type ) {
+			$last_comment = self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => $post_id,
+					'comment_type'     => $comment_type,
+					'comment_approved' => '1',
+					'comment_date'     => sprintf( '2024-01-01 10:0%d:00', $index ),
+					'comment_date_gmt' => sprintf( '2024-01-01 10:0%d:00', $index ),
+				)
+			);
+		}
+
+		if ( $exclude ) {
+			add_filter(
+				'default_excluded_comment_types',
+				static function ( array $types ) use ( $hidden_type ): array {
+					$types[] = $hidden_type;
+					return $types;
+				}
+			);
+		}
+
+		$args = array( 'per_page' => 2 );
+
+		if ( null !== $type ) {
+			$args['type'] = $type;
+		}
+
+		$this->assertSame( $expected, get_page_of_comment( $last_comment, $args ) );
+	}
+
+	/**
+	 * @return array<string, array{string, bool, string|null, int}>
+	 */
+	public function data_excluded_types(): array {
+		return array(
+			'notes are not counted'                   => array( 'note', false, null, 1 ),
+			'notes are not counted for type all'      => array( 'note', false, 'all', 1 ),
+			'notes are not counted for an empty type' => array( 'note', false, '', 1 ),
+			'notes are counted when requested'        => array( 'note', false, 'note', 2 ),
+			'a custom type is counted'                => array( 'private', false, null, 2 ),
+			'an added type is not counted'            => array( 'private', true, null, 1 ),
+		);
+	}
+
+	/**
+	 * Default-excluded types are counted when the query args filter requests them.
+	 *
+	 * @ticket 67133
+	 *
+	 * @dataProvider data_filters_requesting_notes
+	 *
+	 * @param array<string, string|string[]> $filtered_args Query args set by the filter.
+	 */
+	public function test_query_args_filter_can_request_excluded_types( array $filtered_args ): void {
+		$post_id = self::factory()->post->create();
+
+		foreach ( array( 'note', 'note', 'comment' ) as $index => $comment_type ) {
+			$last_comment = self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => $post_id,
+					'comment_type'     => $comment_type,
+					'comment_approved' => '1',
+					'comment_date'     => sprintf( '2024-01-01 10:0%d:00', $index ),
+					'comment_date_gmt' => sprintf( '2024-01-01 10:0%d:00', $index ),
+				)
+			);
+		}
+
+		add_filter(
+			'get_page_of_comment_query_args',
+			static function ( array $args ) use ( $filtered_args ): array {
+				return array_merge( $args, $filtered_args );
+			}
+		);
+
+		$this->assertSame( 3, get_page_of_comment( $last_comment, array( 'per_page' => 1 ) ) );
+	}
+
+	/**
+	 * Data provider for test_query_args_filter_can_request_excluded_types().
+	 *
+	 * @return array<string, array{array<string, string|string[]>}>
+	 */
+	public function data_filters_requesting_notes(): array {
+		return array(
+			'type'                    => array( array( 'type' => 'note' ) ),
+			'type listed after "all"' => array( array( 'type' => array( 'all', 'note' ) ) ),
+			'type__in'                => array( array( 'type__in' => array( 'note' ) ) ),
+			'empty type__not_in'      => array( array( 'type__not_in' => array() ) ),
+		);
+	}
+
+	/**
 	 * The page is still calculated from a count when the query args filter turns off `count`,
 	 * and the other query args it returns still apply.
 	 *

@@ -1158,6 +1158,7 @@ function get_comment_pages_count( $comments = null, $per_page = null, $threaded 
  * Calculates what page number a comment will appear on for comment paging.
  *
  * @since 2.7.0
+ * @since 7.3.0 Comment types excluded by default are no longer counted when 'type' is 'all'.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -1167,7 +1168,8 @@ function get_comment_pages_count( $comments = null, $per_page = null, $threaded 
  *
  *     @type string     $type      Limit paginated comments to those matching a given type.
  *                                 Accepts 'comment', 'trackback', 'pingback', 'pings'
- *                                 (trackbacks and pingbacks), or 'all'. Default 'all'.
+ *                                 (trackbacks and pingbacks), or 'all'. 'all' leaves out the
+ *                                 comment types excluded by default. Default 'all'.
  *     @type int        $per_page  Per-page count to use when calculating pagination.
  *                                 Defaults to the value of the 'comments_per_page' option.
  *     @type int|string $max_depth If greater than 1, comment page will be determined
@@ -1280,6 +1282,21 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 * }
 		 */
 		$comment_args = apply_filters( 'get_page_of_comment_query_args', $comment_args );
+
+		/*
+		 * 'all' disables the default exclusions, but comments_template() never renders those
+		 * types. Types requested through the filter are still counted, also alongside 'all'.
+		 */
+		$requested_types = (array) ( $comment_args['type'] ?? '' );
+
+		if (
+			in_array( 'all', $requested_types, true ) &&
+			! array_diff( $requested_types, array( 'all', '' ) ) &&
+			empty( $comment_args['type__in'] ) &&
+			! isset( $comment_args['type__not_in'] )
+		) {
+			$comment_args['type__not_in'] = wp_get_default_excluded_comment_types();
+		}
 
 		// The page number is calculated from a count, whatever the filter returned.
 		$comment_args['count'] = true;
@@ -4446,7 +4463,11 @@ function wp_register_comment_personal_data_exporter( $exporters ) {
 /**
  * Finds and exports personal data associated with an email address from the comments table.
  *
+ * Comments of every type are exported, including types excluded from queries
+ * by default such as notes and reactions.
+ *
  * @since 4.9.6
+ * @since 7.3.0 Comments of default-excluded types are included.
  *
  * @param string $email_address The comment author email address.
  * @param int    $page          Comment page number.
@@ -4467,6 +4488,7 @@ function wp_comments_personal_data_exporter( $email_address, $page = 1 ) {
 	$comments = get_comments(
 		array(
 			'author_email'              => $email_address,
+			'type'                      => 'all',
 			'number'                    => $number,
 			'paged'                     => $page,
 			'orderby'                   => 'comment_ID',
@@ -4561,7 +4583,11 @@ function wp_register_comment_personal_data_eraser( $erasers ) {
 /**
  * Erases personal data associated with an email address from the comments table.
  *
+ * Comments of every type are anonymized, including types excluded from queries
+ * by default such as notes and reactions.
+ *
  * @since 4.9.6
+ * @since 7.3.0 Comments of default-excluded types are included.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -4597,6 +4623,7 @@ function wp_comments_personal_data_eraser( $email_address, $page = 1 ) {
 	$comments = get_comments(
 		array(
 			'author_email'       => $email_address,
+			'type'               => 'all',
 			'number'             => $number,
 			'paged'              => $page,
 			'orderby'            => 'comment_ID',
