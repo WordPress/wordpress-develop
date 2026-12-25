@@ -110,6 +110,9 @@ function _wp_prepare_json_schema_for_client_with_allowed_keywords( array $schema
 		$schema['default'] = wp_prepare_json_value_for_client( $schema['default'], $schema );
 	}
 
+	// Read before the keyword filter, which drops `required` for profiles that do not allow it.
+	$has_required_array = isset( $schema['required'] ) && is_array( $schema['required'] );
+
 	$schema = array_intersect_key( $schema, $allowed_keywords );
 
 	/*
@@ -123,8 +126,7 @@ function _wp_prepare_json_schema_for_client_with_allowed_keywords( array $schema
 	 * published schema describes exactly what gets enforced.
 	 */
 	if ( isset( $schema['properties'] ) && is_array( $schema['properties'] ) ) {
-		$has_required_array = isset( $schema['required'] ) && is_array( $schema['required'] );
-		$required           = array();
+		$required = array();
 		foreach ( $schema['properties'] as $property => &$property_schema ) {
 			if ( is_array( $property_schema ) && ! wp_is_numeric_array( $property_schema ) && isset( $property_schema['required'] ) && is_bool( $property_schema['required'] ) ) {
 				if ( ! $has_required_array && true === $property_schema['required'] ) {
@@ -137,9 +139,10 @@ function _wp_prepare_json_schema_for_client_with_allowed_keywords( array $schema
 
 		/*
 		 * Property keys are unique, so the collected list needs no deduplication.
-		 * When a draft-04 array is already present, leave it untouched.
+		 * When a draft-04 array is already present, leave it untouched. A profile that
+		 * does not allow `required` gets no array.
 		 */
-		if ( ! $has_required_array && count( $required ) > 0 ) {
+		if ( ! $has_required_array && count( $required ) > 0 && isset( $allowed_keywords['required'] ) ) {
 			$schema['required'] = $required;
 		}
 	}

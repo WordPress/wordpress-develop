@@ -459,6 +459,30 @@ class Tests_JSON_Schema extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A profile that does not allow `required` gets no `required` array, whatever the schema declares.
+	 */
+	public function test_wp_prepare_json_schema_for_client_omits_required_for_a_profile_that_does_not_allow_it() {
+		$schema = array(
+			'type'       => 'object',
+			'properties' => array(
+				'title'    => array(
+					'type'     => 'string',
+					'required' => true,
+				),
+				'optional' => array( 'type' => 'string' ),
+			),
+		);
+
+		$prepared = wp_prepare_json_schema_for_client( $schema, 'rest-api' );
+		$this->assertArrayNotHasKey( 'required', $prepared );
+		$this->assertArrayNotHasKey( 'required', $prepared['properties']['title'] );
+
+		$schema['required'] = array( 'optional' );
+		$prepared           = wp_prepare_json_schema_for_client( $schema, 'rest-api' );
+		$this->assertArrayNotHasKey( 'required', $prepared );
+	}
+
+	/**
 	 * @ticket 64955
 	 */
 	public function test_wp_prepare_json_schema_for_client_removes_required_false_booleans_without_required_array() {
