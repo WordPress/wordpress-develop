@@ -6678,6 +6678,8 @@ function wp_is_document_isolation_policy_supported(): bool {
  * @since 7.2.0 Also isolates the Media Library grid and the "Add New Media File" screen.
  *              Returns whether the header was sent.
  *
+ * @global string $pagenow The filename of the current screen.
+ *
  * @return bool Whether the Document-Isolation-Policy header was sent.
  */
 function wp_set_up_cross_origin_isolation(): bool {
