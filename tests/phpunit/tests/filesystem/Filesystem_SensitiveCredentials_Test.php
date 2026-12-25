@@ -22,6 +22,8 @@ class Filesystem_SensitiveCredentials_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that parameters which receive FTP or SSH2 credentials are marked as sensitive.
 	 *
+	 * @ticket 67240
+	 *
 	 * @requires PHP 8.2
 	 *
 	 * @dataProvider data_sensitive_parameters
