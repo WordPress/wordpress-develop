@@ -572,7 +572,18 @@ function _wp_ajax_add_hierarchical_term() {
 
 		$category_id = wp_insert_term( $category_name, $taxonomy->name, array( 'parent' => $parent ) );
 
-		if ( ! $category_id || is_wp_error( $category_id ) ) {
+		if ( is_wp_error( $category_id ) ) {
+			if ( 'term_exists' !== $category_id->get_error_code() ) {
+				continue;
+			}
+
+			$existing_term_id = $category_id->get_error_data();
+			if ( ! is_numeric( $existing_term_id ) || 0 >= (int) $existing_term_id ) {
+				continue;
+			}
+
+			$category_id = (int) $existing_term_id;
+		} elseif ( ! $category_id ) {
 			continue;
 		} else {
 			$category_id = $category_id['term_id'];
