@@ -7,7 +7,7 @@
  *
  * @covers ::wp_get_image_editor_output_format
  */
-class Tests_Media_WpGetImageEditorOutputFormat extends WP_UnitTestCase {
+class Media_WpGetImageEditorOutputFormat_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests default output format mappings for HEIC/HEIF images.
