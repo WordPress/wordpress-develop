@@ -6,7 +6,7 @@
  * @covers ::excerpt_remove_footnotes
  */
 
-class Tests_Formatting_ExcerptRemoveFootnotes extends WP_UnitTestCase {
+class Formatting_ExcerptRemoveFootnotes_Test extends WP_UnitTestCase {
 	/**
 	 * @ticket 58805
 	 *

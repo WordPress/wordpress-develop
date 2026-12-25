@@ -5,7 +5,7 @@
  *
  * @covers ::sanitize_locale_name
  */
-class Tests_Formatting_SanitizeLocaleName extends WP_UnitTestCase {
+class Formatting_SanitizeLocaleName_Test extends WP_UnitTestCase {
 	/**
 	 * @dataProvider data_sanitize_locale_name_returns_non_empty_string
 	 */
