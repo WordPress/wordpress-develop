@@ -348,6 +348,7 @@ function _wp_get_entity_view_config_posttype_page( $data ) {
  *
  * @since 7.1.0
  * @since 7.2.0 Shows a placeholder for an empty excerpt.
+ * @since 7.3.0 Shows the status as a read-only field in the form.
  *
  * @param WP_View_Config_Data $data The view configuration container for the entity.
  * @return WP_View_Config_Data The updated view configuration container.
@@ -446,6 +447,7 @@ function _wp_get_entity_view_config_posttype_wp_block( $data ) {
 					'labelPosition' => 'none',
 				),
 			),
+			'status',
 			'sync-status',
 			'revisions',
 		),

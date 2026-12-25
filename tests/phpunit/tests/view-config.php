@@ -746,4 +746,20 @@ class Tests_View_Config_API extends WP_UnitTestCase {
 			$config['view_list']
 		);
 	}
+
+	/**
+	 * The `wp_block` form shows the status before the sync status.
+	 *
+	 * @ticket 67183
+	 *
+	 * @covers ::_wp_get_entity_view_config_posttype_wp_block
+	 */
+	public function test_wp_block_form_shows_the_status_before_the_sync_status() {
+		$config = wp_get_entity_view_config( 'postType', 'wp_block' );
+
+		$this->assertSame(
+			array( 'status', 'sync-status', 'revisions' ),
+			array_slice( $config['form']['fields'], -3 )
+		);
+	}
 }
