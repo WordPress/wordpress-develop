@@ -474,6 +474,16 @@ function wp_tests_wpdb_result_clauses( wpdb $wpdb, bool $flag, int $author ): vo
 	assertType( 'list<non-empty-string|null>', $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts %1\$s", "UNION SELECT post_title FROM $wpdb->posts" ) ) );
 	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts " . ( $flag ? 'ORDER BY ID' : '' ) ) );
 
+	// A join which is not read where it is written out is not read here either.
+	$type = $flag ? 'INNER' : 'RIGHT';
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT p.ID FROM $wpdb->posts p $type JOIN $wpdb->postmeta pm ON pm.post_id = p.ID" ) );
+	$join = '';
+	if ( $flag ) {
+		$join .= "NATURAL JOIN $wpdb->comments";
+	}
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT p.* FROM $wpdb->posts p $join", ARRAY_A ) );
+	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT p.* FROM $wpdb->posts p " . ( $flag ? "JOIN $wpdb->comments c USING (ID)" : '' ), ARRAY_A ) );
+
 	$conditions = 'WHERE 1=1';
 	if ( $flag ) {
 		$conditions .= $wpdb->prepare( ' AND post_author = %d', $author );

@@ -83,10 +83,10 @@ use PhpParser\NodeVisitorAbstract;
  * The text is only used to read the select list and the tables in the query,
  * or the statement it begins with, so an unknown part elsewhere, like in the
  * `WHERE` clause, does no harm. The exception is a clause which may change the
- * columns of the result, like a `UNION`: where the strings of an expression
- * that is not followed, like a ternary, a call, or the arguments of a
- * conversion, or of a statement that a variable is not followed past, hold
- * one, that part is `{!}` instead, and the result is not read.
+ * columns of the result, like a `UNION` or a `RIGHT JOIN`: where the strings of
+ * an expression that is not followed, like a ternary, a call, or the arguments
+ * of a conversion, or of a statement that a variable is not followed past,
+ * hold one, that part is `{!}` instead, and the result is not read.
  *
  * Registered as `phpstan.parser.richParserNodeVisitor` in `base.neon`.
  */
@@ -109,10 +109,11 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	public const UNKNOWN_RESULT = '{!}';
 
 	/**
-	 * Pattern for a clause which may change the columns of a query's result, when it follows the `FROM` clause: a
-	 * `UNION`, `EXCEPT`, or `INTERSECT`, or a `WITH ROLLUP`.
+	 * Pattern for a clause which may change the columns of a query's result, when it follows the select list: a
+	 * `UNION`, `EXCEPT`, or `INTERSECT`, a `WITH ROLLUP`, or a `RIGHT`, `NATURAL`, or `USING` join. These are the
+	 * keywords with which `WpdbSelectParser` does not read a query.
 	 */
-	private const RESULT_CLAUSE_PATTERN = '/\b(?:UNION|EXCEPT|INTERSECT|ROLLUP)\b/i';
+	private const RESULT_CLAUSE_PATTERN = '/\b(?:UNION|EXCEPT|INTERSECT|ROLLUP|RIGHT|NATURAL|USING)\b/i';
 
 	/**
 	 * Placeholder for a single value or identifier whose text is unknown, from a placeholder in a prepared query.
