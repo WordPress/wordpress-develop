@@ -7,7 +7,7 @@
  *
  * @covers ::rest_is_ip_address
  */
-class Tests_REST_API_RestIsIpAddress extends WP_UnitTestCase {
+class Rest_Api_RestIsIpAddress_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that valid IP addresses are returned unchanged.

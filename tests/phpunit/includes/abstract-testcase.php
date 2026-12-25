@@ -501,6 +501,23 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 	}
 
 	/**
+	 * Allows tests to be skipped when PHP does not know a time zone.
+	 *
+	 * PHP can be built on the time zone database of the operating system, which may leave out
+	 * old names such as America/Buenos_Aires or US/Pacific. Ubuntu 24.04 and Debian 13 ship
+	 * them in a separate tzdata-legacy package.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $timezone Time zone name.
+	 */
+	public function skipWithoutTimezone( $timezone ) {
+		if ( ! in_array( $timezone, timezone_identifiers_list( DateTimeZone::ALL_WITH_BC ), true ) ) {
+			$this->markTestSkipped( "The {$timezone} time zone is not in the time zone database PHP uses." );
+		}
+	}
+
+	/**
 	 * Allows tests to be skipped if the HTTP request times out.
 	 *
 	 * @param array|WP_Error $response HTTP response.
