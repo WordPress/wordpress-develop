@@ -5187,7 +5187,9 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 		$post_name = wp_add_trashed_suffix_to_post_name_for_post( $post_id );
 	}
 
-	$post_name = wp_unique_post_slug( $post_name, $post_id, $post_status, $post_type, $post_parent );
+	$desired_slug = $post_name;
+	$post_name    = wp_unique_post_slug( $post_name, $post_id, $post_status, $post_type, $post_parent );
+	$unique_slug  = $post_name;
 
 	// Don't unslash.
 	$post_mime_type = $postarr['post_mime_type'] ?? '';
@@ -5329,10 +5331,27 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 	}
 
 	if ( empty( $data['post_name'] ) && ! in_array( $data['post_status'], array( 'draft', 'pending', 'auto-draft' ), true ) ) {
-		$data['post_name'] = wp_unique_post_slug( sanitize_title( $data['post_title'], $post_id ), $post_id, $data['post_status'], $post_type, $post_parent );
+		$desired_slug      = sanitize_title( $data['post_title'], $post_id );
+		$data['post_name'] = wp_unique_post_slug( $desired_slug, $post_id, $data['post_status'], $post_type, $post_parent );
+		$unique_slug       = $data['post_name'];
 
 		$wpdb->update( $wpdb->posts, array( 'post_name' => $data['post_name'] ), $where );
 		clean_post_cache( $post_id );
+	}
+
+	/*
+	 * Another request may have saved the same slug after wp_unique_post_slug() ran above.
+	 * Skip this if a filter replaced the slug, or if an update did not affect its uniqueness.
+	 */
+	if ( $unique_slug === $data['post_name']
+		&& ( ! $update
+			|| $post_before->post_name !== $data['post_name']
+			|| $post_before->post_status !== $data['post_status']
+			|| $post_before->post_type !== $data['post_type']
+			|| (int) $post_before->post_parent !== (int) $data['post_parent']
+		)
+	) {
+		$data['post_name'] = _wp_resolve_post_slug_conflict( $data['post_name'], $desired_slug, $post_id, $data['post_status'], $data['post_type'], (int) $data['post_parent'] );
 	}
 
 	if ( is_object_in_taxonomy( $post_type, 'category' ) ) {
@@ -6028,6 +6047,106 @@ function wp_unique_post_slug( $slug, $post_id, $post_status, $post_type, $post_p
 	 * @param string $original_slug The original post slug.
 	 */
 	return apply_filters( 'wp_unique_post_slug', $slug, $post_id, $post_status, $post_type, $post_parent, $original_slug );
+}
+
+/**
+ * Finds another post that uses the same slug where slugs must be unique.
+ *
+ * Applies the same uniqueness rules as wp_unique_post_slug().
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param string $slug        The post slug.
+ * @param int    $post_id     Post ID.
+ * @param string $post_status Post status.
+ * @param string $post_type   Post type.
+ * @param int    $post_parent Post parent ID.
+ * @return int The lowest ID of the conflicting posts, or 0 if there is no conflict.
+ */
+function _wp_get_post_slug_conflict( $slug, $post_id, $post_status, $post_type, $post_parent ) {
+	global $wpdb;
+
+	if ( '' === $slug
+		|| in_array( $post_status, array( 'draft', 'pending', 'auto-draft' ), true )
+		|| ( 'inherit' === $post_status && 'revision' === $post_type )
+		|| in_array( $post_type, array( 'user_request', 'nav_menu_item' ), true )
+	) {
+		return 0;
+	}
+
+	if ( 'attachment' === $post_type ) {
+		$sql = $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_name = %s AND ID != %d ORDER BY ID ASC LIMIT 1", $slug, $post_id );
+	} elseif ( is_post_type_hierarchical( $post_type ) ) {
+		$sql = $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_name = %s AND post_type IN ( %s, 'attachment' ) AND ID != %d AND post_parent = %d ORDER BY ID ASC LIMIT 1", $slug, $post_type, $post_id, $post_parent );
+	} else {
+		$sql = $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_name = %s AND post_type = %s AND ID != %d ORDER BY ID ASC LIMIT 1", $slug, $post_type, $post_id );
+	}
+
+	return (int) $wpdb->get_var( $sql );
+}
+
+/**
+ * Changes the slug of a saved post if a concurrent request saved the same slug.
+ *
+ * wp_unique_post_slug() runs before the post is saved, so two simultaneous requests can
+ * both find the same slug available. Checking again after each write means that the
+ * request which writes last always sees the conflict.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param string $slug         The slug saved for the post.
+ * @param string $desired_slug The slug requested before it was made unique.
+ * @param int    $post_id      Post ID.
+ * @param string $post_status  Post status.
+ * @param string $post_type    Post type.
+ * @param int    $post_parent  Post parent ID.
+ * @return string The slug of the post after resolving any conflict.
+ */
+function _wp_resolve_post_slug_conflict( $slug, $desired_slug, $post_id, $post_status, $post_type, $post_parent ) {
+	global $wpdb;
+
+	$max_attempts = 10;
+
+	for ( $attempt = 1; $attempt <= $max_attempts; $attempt++ ) {
+		$conflicting_id = _wp_get_post_slug_conflict( $slug, $post_id, $post_status, $post_type, $post_parent );
+
+		if ( ! $conflicting_id ) {
+			break;
+		}
+
+		$new_slug = wp_unique_post_slug( $desired_slug, $post_id, $post_status, $post_type, $post_parent );
+
+		// A filter allows this slug to be shared.
+		if ( $new_slug === $slug ) {
+			break;
+		}
+
+		// Give the newer post a chance to change its slug first, so both do not change at once.
+		if ( 1 === $attempt && $conflicting_id > $post_id ) {
+			usleep( wp_rand( 5000, 20000 ) );
+			continue;
+		}
+
+		// Stop competing for the next number and use the post ID.
+		if ( $attempt === $max_attempts ) {
+			$new_slug = wp_truncate_slug( $desired_slug, 200 - ( strlen( (string) $post_id ) + 1 ) ) . "-$post_id";
+		}
+
+		if ( false === $wpdb->update( $wpdb->posts, array( 'post_name' => $new_slug ), array( 'ID' => $post_id ) ) ) {
+			break;
+		}
+
+		$slug = $new_slug;
+		clean_post_cache( $post_id );
+	}
+
+	return $slug;
 }
 
 /**
