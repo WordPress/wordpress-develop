@@ -209,9 +209,51 @@ These identifiers are specific to WordPress, and can be ignored or baselined lik
 | `wordpress.hookDocReferenceHookMissing` | The referenced file exists, but documents no hook of that name. Either the reference is stale, or the canonical docblock has moved. |
 | `wordpress.hookParamCountMismatch` | The call passes a different number of arguments than the docblock documents `@param` tags for. Passing fewer risks an `ArgumentCountError` in a callback registered for the documented count; passing more silently drops the extra argument and leaves the documentation misleading. |
 
+### Database query results
+
+`WpdbQueryDynamicMethodReturnTypeExtension` types the results of `$wpdb->get_var()`, `get_row()`, `get_col()`, and `get_results()` from the columns their query selects, so that they need no inline `@var` tag. For example:
+
+```php
+$post = $wpdb->get_row( $wpdb->prepare( "SELECT ID, post_title FROM $wpdb->posts WHERE ID = %d", $id ) );
+```
+
+is typed `(object{ID: decimal-int-string, post_title: string}&stdClass)|null` rather than `stdClass|null`. `$wpdb->query()` is typed as `bool` or `int<0, max>|false`, by the statement its query begins with.
+
+- **Columns** of core tables are typed from the `CREATE TABLE` statements in `wp_get_db_schema()`. `wpdb` returns every value as a string or null, so an integer column is a `decimal-int-string`. A column without `NOT NULL` is nullable, as is any of a table after a `LEFT JOIN`. Common functions, like `COUNT()`, `SUM()`, `MAX()`, and `YEAR()`, have types of their own, and anything else is `string|null`.
+- **Aliases** are only read after `AS`, so write `COUNT(*) AS total` rather than `COUNT(*) total`.
+- **`SHOW` and `DESCRIBE`** statements have fixed columns, which are typed for the common ones.
+- **Variables** are followed back through the statements before the call that assign or append to them, and through `$wpdb->prepare()`, `sprintf()`, and `apply_filters()` of a whole `SELECT` query. A `WHERE` clause that is not known does no harm.
+
+The aim is to cover most queries, not all of SQL. Where a query is not understood, its result has the declared type, as before. That includes a `*` over a table that is not a core table, a variable in the select list, a `UNION`, a `WITH ROLLUP`, a comment, and a `RIGHT`, `NATURAL`, or `USING` join. If a query in core is not typed, consider writing it more simply before adding to the parser.
+
+A type can be too narrow in a few cases:
+
+- Unknown text after the `FROM` clause, like a `$where` parameter, is taken not to hold a `UNION`, unless a string in the expression or statement it comes from shows one. A `UNION` in a variable used there is not seen.
+- A variable for the first table, as in `FROM $table JOIN $wpdb->posts`, is taken to hold only a table. If it holds a `LEFT JOIN` as well, a column of a table after it may be null, but is typed as if it were not.
+- An index hint with a scope, like `USE INDEX FOR JOIN (PRIMARY)`, is taken to end the `FROM` clause, so the tables after it are not seen.
+- In a query with an aggregate function and no `GROUP BY`, like `SELECT post_author, COUNT(*) AS total`, any other column is null when no rows match, but is typed as if it were not.
+- A query variable changed through a reference, or by a function it is passed to by reference, may be taken to be unchanged.
+- The columns of `information_schema` have uppercase names as of MySQL 8, so write `SELECT TABLE_NAME`, or use an alias.
+- A `db.php` drop-in, or a callback on a filter of the whole query, like `query`, could change what a query returns.
+
+Two parameters in `base.neon` adapt this to plugins and themes. A plugin may add columns to a core table, so with `wpdbTablesMatchSchema` set to `false`, a `*` over one is left as declared. Other tables, and columns added to core tables, can be declared with `wpdbTables`, keyed by the table's name without the prefix. List every column of a table that is not a core table, in order, since a `*` over it is expanded to them:
+
+```neon
+parameters:
+	wpdbTablesMatchSchema: false
+	wpdbTables:
+		terms:
+			term_order: 'decimal-int-string|null'
+		wc_orders:
+			id: decimal-int-string
+			status: 'string|null'
+```
+
+PHPStan does not know that files with queries depend on `schema.php`, so after changing a column there, [clear the cache](#clear-the-cache-after-changing-anything-in-this-directory) so that the queries are analyzed again.
+
 ### Testing the extensions
 
-The extensions have tests of their own under [`Tests/`](Tests), built on PHPStan's test harness. The two rules are run over fixture files and the errors they report are compared with the ones expected. The visitors and the return type extension are checked through the types PHPStan infers for the `assertType()` calls in their fixtures. Reference comments resolve against a small WordPress tree of fixtures in [`Tests/data/wordpress`](Tests/data/wordpress) rather than against `src`, so a broken reference can be tested without one existing in core.
+The extensions have tests of their own under [`Tests/`](Tests), built on PHPStan's test harness. The two rules are run over fixture files and the errors they report are compared with the ones expected. The visitors and the return type extensions are checked through the types PHPStan infers for the `assertType()` calls in their fixtures. Reference comments resolve against a small WordPress tree of fixtures in [`Tests/data/wordpress`](Tests/data/wordpress) rather than against `src`, so a broken reference can be tested without one existing in core.
 
 The harness parses every file the way an analyzed file is parsed, so one test, `ReflectionParserTest`, runs a real analysis with `base.neon` instead. It checks that a function declared in a file that is only scanned is reflected with the shape its hash notation describes, which depends on the redefinition of `currentPhpVersionSimpleParser` there.
 
