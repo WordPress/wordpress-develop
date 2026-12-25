@@ -737,6 +737,8 @@ class WP_Scripts extends WP_Dependencies {
 	 * Prints translations set for a specific handle.
 	 *
 	 * @since 5.0.0
+	 * @since 7.3.0 Validates that the loaded translations are a JSON object and escapes
+	 *              angle brackets and the text domain for inline script output.
 	 *
 	 * @param string $handle  Name of the script to add the inline script to.
 	 *                        Must be lowercase.
@@ -762,12 +764,29 @@ class WP_Scripts extends WP_Dependencies {
 			return false;
 		}
 
+		$decoded_translations = json_decode( $json_translations );
+		if ( JSON_ERROR_NONE !== json_last_error() || ! is_object( $decoded_translations ) ) {
+			return false;
+		}
+
+		$encoded_domain = wp_json_encode( $domain, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES );
+		if ( false === $encoded_domain ) {
+			return false;
+		}
+
+		// Valid JSON only allows '<' and '>' inside string literals; escape them so HTML cannot close the <script> tag.
+		$json_translations = str_replace(
+			array( '<', '>' ),
+			array( '\u003C', '\u003E' ),
+			$json_translations
+		);
+
 		$output = <<<JS
 ( function( domain, translations ) {
 	var localeData = translations.locale_data[ domain ] || translations.locale_data.messages;
 	localeData[""].domain = domain;
 	wp.i18n.setLocaleData( localeData, domain );
-} )( "{$domain}", {$json_translations} );
+} )( {$encoded_domain}, {$json_translations} );
 JS;
 
 		if ( $display ) {
