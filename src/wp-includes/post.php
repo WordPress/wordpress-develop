@@ -5364,6 +5364,10 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 					$default_term_id = get_option( 'default_term_' . $taxonomy );
 					if ( ! empty( $default_term_id ) ) {
 						$postarr['tax_input'][ $taxonomy ] = array( (int) $default_term_id );
+
+						if ( ! current_user_can( $tax_object->cap->assign_terms ) ) {
+							wp_set_post_terms( $post_id, $postarr['tax_input'][ $taxonomy ], $taxonomy );
+						}
 					}
 				}
 			}
