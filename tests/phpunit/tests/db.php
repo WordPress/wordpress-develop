@@ -1150,7 +1150,7 @@ class Tests_DB extends WP_UnitTestCase {
 		$charset = self::$_wpdb->get_table_charset( 'some_table' );
 		remove_filter( 'pre_get_table_charset', array( $this, 'filter_pre_get_table_charset' ), 10 );
 
-		$this->assertSame( $charset, 'fake_charset' );
+		$this->assertSame( 'fake_charset', $charset );
 	}
 	public function filter_pre_get_table_charset( $charset, $table ) {
 		return 'fake_charset';
@@ -1164,7 +1164,7 @@ class Tests_DB extends WP_UnitTestCase {
 		$charset = self::$_wpdb->get_col_charset( 'some_table', 'some_col' );
 		remove_filter( 'pre_get_col_charset', array( $this, 'filter_pre_get_col_charset' ), 10 );
 
-		$this->assertSame( $charset, 'fake_col_charset' );
+		$this->assertSame( 'fake_col_charset', $charset );
 	}
 	public function filter_pre_get_col_charset( $charset, $table, $column ) {
 		return 'fake_col_charset';

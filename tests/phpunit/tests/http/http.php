@@ -581,8 +581,8 @@ class Tests_HTTP_HTTP extends WP_UnitTestCase {
 
 				// Assert the redirect URL is correct.
 				$this->assertSame(
-					$url,
-					'http://example.com/?multiple-location-headers=1&redirected=two'
+					'http://example.com/?multiple-location-headers=1&redirected=two',
+					$url
 				);
 
 				if ( 'http://example.com/?multiple-location-headers=1&redirected=two' === $url ) {

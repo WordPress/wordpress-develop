@@ -572,7 +572,7 @@ class Customize_WpCustomizeWidgets_Test extends WP_UnitTestCase {
 	 */
 	public function test_sanitize_widget_instance_empty_instance() {
 		$this->do_customize_boot_actions();
-		$this->assertSame( $this->manager->widgets->sanitize_widget_instance( array() ), array() );
+		$this->assertSame( array(), $this->manager->widgets->sanitize_widget_instance( array() ) );
 	}
 
 	/**

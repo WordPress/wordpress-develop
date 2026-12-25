@@ -79,7 +79,7 @@ class Tests_Query_ThePost extends WP_UnitTestCase {
 		);
 
 		$this->assertNotEmpty( $query->posts, 'The query is expected to return results' );
-		$this->assertSame( $query->get( 'fields' ), 'custom', 'The WP_Query class is expected to use the custom fields value' );
+		$this->assertSame( 'custom', $query->get( 'fields' ), 'The WP_Query class is expected to use the custom fields value' );
 		$this->assertStringContainsString( "$wpdb->posts.ID,$wpdb->posts.post_author", $query->request, 'The database query is expected to use the custom fields value' );
 	}
 

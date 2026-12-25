@@ -292,7 +292,7 @@ class Fonts_Font_Library_WpFontUtils_SanitizeFromSchema_Test extends WP_UnitTest
 
 		$result = WP_Font_Utils::sanitize_from_schema( $data, $schema );
 
-		$this->assertSame( $result, array() );
+		$this->assertSame( array(), $result );
 	}
 
 
@@ -305,6 +305,6 @@ class Fonts_Font_Library_WpFontUtils_SanitizeFromSchema_Test extends WP_UnitTest
 
 		$result = WP_Font_Utils::sanitize_from_schema( $data, $schema );
 
-		$this->assertSame( $result, array() );
+		$this->assertSame( array(), $result );
 	}
 }

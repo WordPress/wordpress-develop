@@ -1089,7 +1089,7 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 		$this->assertSame( get_option( 'default_term_' . $tax ), $term[0]->term_id );
 
 		// Test default term deletion.
-		$this->assertSame( wp_delete_term( $term[0]->term_id, $tax ), 0 );
+		$this->assertSame( 0, wp_delete_term( $term[0]->term_id, $tax ) );
 
 		// Add custom post type.
 		register_post_type(

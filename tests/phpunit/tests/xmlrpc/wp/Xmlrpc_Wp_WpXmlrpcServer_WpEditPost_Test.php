@@ -236,7 +236,7 @@ class Xmlrpc_Wp_WpXmlrpcServer_WpEditPost_Test extends WP_XMLRPC_UnitTestCase {
 		$this->assertFalse( get_metadata_by_mid( 'post', $mid_delete ) );
 
 		$created_object = get_post_meta( $post_id, 'custom_field_to_create', true );
-		$this->assertSame( $created_object, '12345678' );
+		$this->assertSame( '12345678', $created_object );
 	}
 
 	public function test_capable_unsticky() {

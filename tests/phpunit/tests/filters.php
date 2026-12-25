@@ -434,7 +434,7 @@ class Tests_Filters extends WP_UnitTestCase {
 
 		$result = apply_filters_ref_array( $hook_name, array( 'string', &$obj ) );
 
-		$this->assertSame( $result, 'string_append_append' );
+		$this->assertSame( 'string_append_append', $result );
 
 		$args = $a->get_args();
 		$this->assertSame( $args[0][1], $obj );

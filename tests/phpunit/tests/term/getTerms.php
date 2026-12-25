@@ -642,7 +642,7 @@ class Tests_Term_getTerms extends WP_UnitTestCase {
 			)
 		);
 		$this->assertCount( 2, $terms );
-		$this->assertSame( wp_list_pluck( $terms, 'name' ), array( 'Cheese', 'Crackers' ) );
+		$this->assertSame( array( 'Cheese', 'Crackers' ), wp_list_pluck( $terms, 'name' ) );
 	}
 
 	/**

@@ -582,7 +582,7 @@ class Tests_Meta_Register_Meta extends WP_UnitTestCase {
 		$meta_value = 'hibble';
 		$meta_key   = 'unregistered_key1';
 		$value      = get_metadata( $object_type, $object_id, $meta_key, true );
-		$this->assertSame( $value, '' );
+		$this->assertSame( '', $value );
 		update_metadata( $object_type, $object_id, $meta_key, $meta_value );
 		$value = get_metadata( $object_type, $object_id, $meta_key, true );
 		$this->assertSame( $value, $meta_value );

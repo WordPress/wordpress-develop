@@ -695,14 +695,14 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 		$revision = wp_get_latest_revision_id_and_total_count( null );
 
 		$this->assertWPError( $revision, 'Invalid post, no revisions should exist.' );
-		$this->assertSame( $revision->get_error_code(), 'invalid_post' );
+		$this->assertSame( 'invalid_post', $revision->get_error_code() );
 
 		add_filter( 'wp_revisions_to_keep', '__return_zero' );
 		$post_id  = self::factory()->post->create();
 		$revision = wp_get_latest_revision_id_and_total_count( $post_id );
 
 		$this->assertWPError( $revision, 'Revisions should not be enabled.' );
-		$this->assertSame( $revision->get_error_code(), 'revisions_not_enabled' );
+		$this->assertSame( 'revisions_not_enabled', $revision->get_error_code() );
 	}
 
 	/**

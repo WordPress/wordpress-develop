@@ -424,7 +424,7 @@ class Tests_HTTP_Functions extends WP_UnitTestCase {
 
 		// Check the host_only flag in the resulting WP_Http_Cookie.
 		$cookie = wp_remote_retrieve_cookie( $response, 'test' );
-		$this->assertSame( $cookie->domain, 'wordpress.org' );
+		$this->assertSame( 'wordpress.org', $cookie->domain );
 		$this->assertFalse( $cookie->host_only, 'host-only flag not set' );
 
 		// Regurgitate (WpOrg\Requests\Cookie -> WP_Http_Cookie -> WpOrg\Requests\Cookie).

@@ -259,7 +259,7 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 		$headers  = $response->get_headers();
 
 		$this->assertNotEmpty( $headers['Allow'] );
-		$this->assertSame( $headers['Allow'], 'GET' );
+		$this->assertSame( 'GET', $headers['Allow'] );
 
 		wp_set_current_user( self::$editor_id );
 
@@ -269,7 +269,7 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 		$headers  = $response->get_headers();
 
 		$this->assertNotEmpty( $headers['Allow'] );
-		$this->assertSame( $headers['Allow'], 'GET, POST, PUT, PATCH, DELETE' );
+		$this->assertSame( 'GET, POST, PUT, PATCH, DELETE', $headers['Allow'] );
 	}
 
 	public function test_get_items() {
@@ -3959,7 +3959,7 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 		$this->assertNotSame( $new_data['date_gmt'], $future_date );
 
 		$post = get_post( $post_id, 'ARRAY_A' );
-		$this->assertSame( $post['post_date_gmt'], '0000-00-00 00:00:00' );
+		$this->assertSame( '0000-00-00 00:00:00', $post['post_date_gmt'] );
 		$this->assertNotSame( $new_data['date_gmt'], $future_date );
 		$this->assertNotSame( $new_data['date'], $future_date );
 	}
@@ -4241,8 +4241,8 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 		wp_cache_delete( $post_id, 'posts' );
 
 		$post = get_post( $post_id );
-		$this->assertSame( $post->post_date, '2016-02-23 12:00:00' );
-		$this->assertSame( $post->post_date_gmt, '0000-00-00 00:00:00' );
+		$this->assertSame( '2016-02-23 12:00:00', $post->post_date );
+		$this->assertSame( '0000-00-00 00:00:00', $post->post_date_gmt );
 
 		$request  = new WP_REST_Request( 'GET', sprintf( '/wp/v2/posts/%d', $post_id ) );
 		$response = rest_get_server()->dispatch( $request );
@@ -4262,8 +4262,8 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 		$this->assertSame( '2016-02-23T19:00:00', $data['date_gmt'] );
 
 		$post = get_post( $post_id );
-		$this->assertSame( $post->post_date, '2016-02-23 13:00:00' );
-		$this->assertSame( $post->post_date_gmt, '2016-02-23 19:00:00' );
+		$this->assertSame( '2016-02-23 13:00:00', $post->post_date );
+		$this->assertSame( '2016-02-23 19:00:00', $post->post_date_gmt );
 
 		update_option( 'timezone_string', '' );
 	}
