@@ -1,0 +1,245 @@
+<?php
+/**
+ * CSS API: WP_CSS_Builder class
+ *
+ * @package WordPress
+ * @subpackage CSS-API
+ * @since 7.3.0
+ */
+
+/**
+ * Writes PHP values as CSS text.
+ *
+ * Each method returns CSS text that reads back as the given value: a string
+ * token, a `url()` function holding a string token, or an identifier. Combine
+ * the results with literal CSS to write a value with parts that come from
+ * input.
+ *
+ * Example:
+ *
+ * ```php interactive
+ * $image_url = 'https://example.com/a (1) "b".jpg';
+ * echo 'background-image: ' . WP_CSS_Builder::url( $image_url );
+ * // Outputs: background-image: url("https://example.com/a (1) \22 b\22 .jpg")
+ * ```
+ *
+ * The characters escaped beyond those CSS requires may change; the value
+ * the text reads back as does not.
+ *
+ * @since 7.3.0
+ *
+ * @see WP_CSS_Token_Serializer
+ */
+class WP_CSS_Builder {
+	/**
+	 * Writes a value as a quoted CSS string.
+	 *
+	 * Quotes, `\` and control characters are hex-escaped, as are `< > & , ;
+	 * { }`, which may be problematic in HTML or for rudimentary CSS
+	 * processors. CSS cannot represent NULL, so it reads back as U+FFFD.
+	 * Invalid UTF-8 reads back as U+FFFD.
+	 *
+	 * Example:
+	 *
+	 * ```php interactive
+	 * echo 'content: ' . WP_CSS_Builder::string( 'Say "hi"' );
+	 * // Outputs: content: "Say \22 hi\22 "
+	 * ```
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $value Value the string should read back as.
+	 * @return string Quoted CSS string.
+	 */
+	public static function string( string $value ): string {
+		$value  = wp_scrub_utf8( $value );
+		$result = '';
+		$length = strlen( $value );
+
+		for ( $i = 0; $i < $length; $i++ ) {
+			$byte = ord( $value[ $i ] );
+
+			// CSS preprocessing replaces NULL with U+FFFD.
+			if ( 0x00 === $byte ) {
+				$result .= "\u{FFFD}";
+				continue;
+			}
+
+			if (
+				$byte < 0x20 ||
+				0x7F === $byte ||
+				false !== strpos( '"\'\\<>&,;{}', $value[ $i ] )
+			) {
+				$result .= sprintf( '\\%x ', $byte );
+				continue;
+			}
+
+			$result .= $value[ $i ];
+		}
+
+		return "\"{$result}\"";
+	}
+
+	/**
+	 * Writes a URL as a CSS `url()` function holding a quoted string.
+	 *
+	 * The URL is written as string() writes it. It is not validated or
+	 * sanitized; pass it through esc_url() or sanitize_url() first when it
+	 * comes from input.
+	 *
+	 * Example:
+	 *
+	 * ```php interactive
+	 * echo WP_CSS_Builder::url( 'https://example.com/a(1).png' );
+	 * // Outputs: url("https://example.com/a(1).png")
+	 * ```
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-values-4/#urls
+	 *
+	 * @param string $url URL the function should read back as.
+	 * @return string CSS `url()` function.
+	 */
+	public static function url( string $url ): string {
+		return 'url(' . self::string( $url ) . ')';
+	}
+
+	/**
+	 * Writes a value as a CSS identifier.
+	 *
+	 * Code points that cannot appear in an identifier at their position are
+	 * hex-escaped, as are the characters string() escapes. Use it for a
+	 * property name, a custom property name in `var()`, or a keyword or
+	 * family name written without quotes.
+	 *
+	 * An empty value returns an empty string, which is not an identifier.
+	 *
+	 * Example:
+	 *
+	 * ```php interactive
+	 * echo 'font-family: ' . WP_CSS_Builder::ident( '1st Font' );
+	 * // Outputs: font-family: \31 st\20 Font
+	 * ```
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#ident-token-diagram
+	 *
+	 * @param string $value Value the identifier should read back as.
+	 * @return string CSS identifier, or an empty string for an empty value.
+	 */
+	public static function ident( string $value ): string {
+		// A lone `-` cannot start an identifier.
+		if ( '-' === $value ) {
+			return '\\2d ';
+		}
+
+		// A digit cannot start an identifier or follow a single leading hyphen.
+		$digit_at = ( isset( $value[0] ) && '-' === $value[0] ) ? 1 : 0;
+		if ( isset( $value[ $digit_at ] ) && $value[ $digit_at ] >= '0' && $value[ $digit_at ] <= '9' ) {
+			return substr( $value, 0, $digit_at ) . sprintf( '\\%x ', ord( $value[ $digit_at ] ) ) . self::escape_name( substr( $value, $digit_at + 1 ) );
+		}
+
+		return self::escape_name( $value );
+	}
+
+	/**
+	 * Escapes a name without applying the identifier start rules.
+	 *
+	 * An unrestricted hash can start with a digit or a hyphen followed by
+	 * a digit, or consist of a lone hyphen. Escaping these as identifiers
+	 * would change the hash type flag to `id`.
+	 *
+	 * Letters, digits, `-`, `_` and the non-ASCII ident code points are
+	 * written as they are. All other code points are hex-escaped.
+	 *
+	 * The tokenizer reads every code point above U+007F as an identifier code
+	 * point, as browsers do. CSS Syntax allows fewer, so the others are escaped
+	 * and the output reads the same under both rules.
+	 *
+	 * @link https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 * @ignore
+	 *
+	 * @param string $value Decoded name.
+	 * @return string Escaped name.
+	 */
+	public static function escape_name( string $value ): string {
+		$value  = wp_scrub_utf8( $value );
+		$result = '';
+		$length = strlen( $value );
+
+		for ( $i = 0; $i < $length; $i++ ) {
+			$byte = ord( $value[ $i ] );
+
+			if ( 0x00 === $byte ) {
+				$result .= "\u{FFFD}";
+				continue;
+			}
+
+			if ( $byte >= 0x80 ) {
+				// The value is valid UTF-8, so the leading byte gives the sequence length.
+				$sequence_length = $byte >= 0xF0 ? 4 : ( $byte >= 0xE0 ? 3 : 2 );
+				$code_point      = $byte & ( 0xFF >> ( $sequence_length + 1 ) );
+				for ( $j = 1; $j < $sequence_length; $j++ ) {
+					$code_point = ( $code_point << 6 ) | ( ord( $value[ $i + $j ] ) & 0x3F );
+				}
+
+				$result .= self::is_non_ascii_ident_code_point( $code_point )
+					? substr( $value, $i, $sequence_length )
+					: sprintf( '\\%x ', $code_point );
+				$i      += $sequence_length - 1;
+				continue;
+			}
+
+			if (
+				( $byte >= 0x30 && $byte <= 0x39 ) || // 0-9
+				( $byte >= 0x41 && $byte <= 0x5A ) || // A-Z
+				( $byte >= 0x61 && $byte <= 0x7A ) || // a-z
+				0x5F === $byte || // _
+				0x2D === $byte // -
+			) {
+				$result .= $value[ $i ];
+				continue;
+			}
+
+			$result .= sprintf( '\\%x ', $byte );
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Reports whether a code point above U+007F is a non-ASCII ident code point.
+	 *
+	 * @link https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point
+	 *
+	 * @since 7.3.0
+	 * @ignore
+	 *
+	 * @param int $code_point Code point above U+007F.
+	 * @return bool Whether the code point may appear unescaped in an identifier.
+	 */
+	private static function is_non_ascii_ident_code_point( int $code_point ): bool {
+		return (
+			0xB7 === $code_point ||
+			( $code_point >= 0xC0 && $code_point <= 0xD6 ) ||
+			( $code_point >= 0xD8 && $code_point <= 0xF6 ) ||
+			( $code_point >= 0xF8 && $code_point <= 0x37D ) ||
+			( $code_point >= 0x37F && $code_point <= 0x1FFF ) ||
+			0x200C === $code_point ||
+			0x200D === $code_point ||
+			0x203F === $code_point ||
+			0x2040 === $code_point ||
+			( $code_point >= 0x2070 && $code_point <= 0x218F ) ||
+			( $code_point >= 0x2C00 && $code_point <= 0x2FEF ) ||
+			( $code_point >= 0x3001 && $code_point <= 0xD7FF ) ||
+			( $code_point >= 0xF900 && $code_point <= 0xFDCF ) ||
+			( $code_point >= 0xFDF0 && $code_point <= 0xFFFD ) ||
+			$code_point >= 0x10000
+		);
+	}
+}
