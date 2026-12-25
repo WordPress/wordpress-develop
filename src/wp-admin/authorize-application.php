@@ -22,19 +22,21 @@ if ( isset( $_POST['action'] ) && 'authorize_application_password' === $_POST['a
 	$app_id         = $_POST['app_id'];
 	$success_format = isset( $_POST['success_format'] ) ? $_POST['success_format'] : 'query';
 	$redirect       = '';
-	$request        = compact( 'app_name', 'app_id', 'success_url', 'success_format' );
-	$is_valid       = wp_is_authorize_application_password_request_valid( $request, $user );
-
-	if ( is_wp_error( $is_valid ) ) {
-		wp_die(
-			__( 'The Authorize Application request is not allowed.' ) . ' ' . implode( ' ', $is_valid->get_error_messages() ),
-			__( 'Cannot Authorize Application' )
-		);
-	}
 
 	if ( isset( $_POST['reject'] ) ) {
 		$redirect = admin_url();
 	} elseif ( isset( $_POST['approve'] ) ) {
+		$request  = compact( 'app_name', 'app_id', 'success_url', 'success_format' );
+		$is_valid = wp_is_authorize_application_password_request_valid( $request, $user );
+
+		// Validate before creating the password, so that an invalid request does not leave an unused one behind.
+		if ( is_wp_error( $is_valid ) ) {
+			wp_die(
+				__( 'The Authorize Application request is not allowed.' ) . ' ' . implode( ' ', $is_valid->get_error_messages() ),
+				__( 'Cannot Authorize Application' )
+			);
+		}
+
 		$created = WP_Application_Passwords::create_new_application_password(
 			get_current_user_id(),
 			array(
@@ -49,6 +51,12 @@ if ( isset( $_POST['action'] ) && 'authorize_application_password' === $_POST['a
 			list( $new_password ) = $created;
 
 			if ( $success_url ) {
+				$payload = array(
+					'site_url'   => site_url(),
+					'user_login' => $user->user_login,
+					'password'   => $new_password,
+				);
+
 				if ( 'form_post' === $success_format ) {
 					?>
 					<!DOCTYPE html>
@@ -60,31 +68,23 @@ if ( isset( $_POST['action'] ) && 'authorize_application_password' === $_POST['a
 					</head>
 					<body>
 						<form id="callback-form" action="<?php echo esc_url( $success_url, array( 'http', 'https' ) ); ?>" method="post">
-							<input type="hidden" name="site_url" value="<?php echo esc_attr( site_url() ); ?>" />
-							<input type="hidden" name="user_login" value="<?php echo esc_attr( $user->user_login ); ?>" />
-							<input type="hidden" name="password" value="<?php echo esc_attr( $new_password ); ?>" />
+							<?php foreach ( $payload as $name => $value ) : ?>
+								<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>" />
+							<?php endforeach; ?>
 							<noscript>
 								<p><?php esc_html_e( 'JavaScript is required to complete the authorization automatically.' ); ?></p>
 								<button type="submit"><?php esc_html_e( 'Complete Authorization' ); ?></button>
 							</noscript>
 						</form>
-						<script>
-							document.getElementById( 'callback-form' ).submit();
-						</script>
+						<?php wp_print_inline_script_tag( "document.getElementById( 'callback-form' ).submit();" ); ?>
 					</body>
 					</html>
 					<?php
 					exit;
-				} else {
-					$redirect = add_query_arg(
-						array(
-							'site_url'   => urlencode( site_url() ),
-							'user_login' => urlencode( $user->user_login ),
-							'password'   => urlencode( $new_password ),
-						),
-						$success_url
-					);
 				}
+
+				// add_query_arg() does not encode the values it adds.
+				$redirect = add_query_arg( array_map( 'urlencode', $payload ), $success_url );
 			}
 		}
 	}
@@ -325,12 +325,16 @@ require_once ABSPATH . 'wp-admin/admin-header.php';
 				 * Fires in the Authorize Application Password form before the submit buttons.
 				 *
 				 * @since 5.6.0
+				 * @since 7.3.0 Added the `$success_format` argument to the `$request` parameter.
 				 *
 				 * @param array   $request {
 				 *     The array of request data. All arguments are optional and may be empty.
 				 *
-				 *     @type string $app_name    The suggested name of the application.
-				 *     @type string $success_url The URL the user will be redirected to after approving the application.
+				 *     @type string $app_name       The suggested name of the application.
+				 *     @type string $app_id         A UUID provided by the application to uniquely identify it.
+				 *     @type string $success_url    The URL the user will be redirected to after approving the application.
+				 *     @type string $success_format The transport to use for the success payload. Accepts 'query' or 'form_post'.
+				 *                                  Default 'query'.
 				 * }
 				 * @param WP_User $user The user authorizing the application.
 				 */

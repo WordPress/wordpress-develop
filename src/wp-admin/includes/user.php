@@ -626,6 +626,7 @@ Please click the following link to activate your user account:
  * @since 6.2.0 Allow insecure HTTP connections for the local environment.
  * @since 6.3.2 Validates the success URL to prevent `javascript` pseudo protocol from being executed.
  * @since 7.3.0 A reject URL is no longer supported or used.
+ * @since 7.3.0 Added the `$success_format` argument to the `$request` parameter.
  *
  * @param array   $request {
  *     The array of request data. All arguments are optional and may be empty.
@@ -634,6 +635,7 @@ Please click the following link to activate your user account:
  *     @type string $app_id         A UUID provided by the application to uniquely identify it.
  *     @type string $success_url    The URL the user will be redirected to after approving the application.
  *     @type string $success_format The transport to use for the success payload. Accepts 'query' or 'form_post'.
+ *                                  Default 'query'.
  * }
  * @param WP_User $user The user authorizing the application.
  * @return true|WP_Error True if the request is valid, a WP_Error object contains errors if not.
@@ -651,25 +653,22 @@ function wp_is_authorize_application_password_request_valid( $request, $user ) {
 		}
 	}
 
-	if ( isset( $request['success_format'] ) && ! in_array( $request['success_format'], array( 'query', 'form_post' ), true ) ) {
+	$success_format = $request['success_format'] ?? 'query';
+
+	if ( ! in_array( $success_format, array( 'query', 'form_post' ), true ) ) {
 		$error->add(
 			'invalid_success_format',
 			__( 'The success format must be "query" or "form_post".' )
 		);
-	}
+	} elseif ( 'form_post' === $success_format && ! empty( $request['success_url'] ) ) {
+		$success_url_scheme = strtolower( (string) wp_parse_url( $request['success_url'], PHP_URL_SCHEME ) );
 
-	$success_url_scheme = ! empty( $request['success_url'] ) ? wp_parse_url( $request['success_url'], PHP_URL_SCHEME ) : '';
-
-	if (
-		! empty( $request['success_url'] ) &&
-		isset( $request['success_format'] ) &&
-		'form_post' === $request['success_format'] &&
-		! in_array( strtolower( (string) $success_url_scheme ), array( 'http', 'https' ), true )
-	) {
-		$error->add(
-			'invalid_success_format',
-			__( 'The form_post success format requires an HTTP or HTTPS success URL.' )
-		);
+		if ( ! in_array( $success_url_scheme, array( 'http', 'https' ), true ) ) {
+			$error->add(
+				'invalid_success_format',
+				__( 'The form_post success format requires an HTTP or HTTPS success URL.' )
+			);
+		}
 	}
 
 	if ( ! empty( $request['app_id'] ) && ! wp_is_uuid( $request['app_id'] ) ) {

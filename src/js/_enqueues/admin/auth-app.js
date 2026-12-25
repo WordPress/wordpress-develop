@@ -77,11 +77,12 @@
 		 *
 		 * @since 5.6.0
 		 * @since 7.3.0 A reject URL is no longer supported or used.
+		 * @since 7.3.0 Added the `successFormat` property to the `context` parameter.
 		 *
-		 * @param {Object} request            The request data.
-		 * @param {Object} context            Context about the Application Password request.
-		 * @param {string} context.userLogin  The user's login username.
-		 * @param {string} context.successUrl The URL the user will be redirected to after approving the request.
+		 * @param {Object} request               The request data.
+		 * @param {Object} context               Context about the Application Password request.
+		 * @param {string} context.userLogin     The user's login username.
+		 * @param {string} context.successUrl    The URL the user will be redirected to after approving the request.
 		 * @param {string} context.successFormat The transport used for the success payload. Either 'query' or 'form_post'.
 		 */
 		request = wp.hooks.applyFilters( 'wp_application_passwords_approve_app_request', request, context );
@@ -108,26 +109,32 @@
 			wp.hooks.doAction( 'wp_application_passwords_approve_app_request_success', response, textStatus, jqXHR );
 
 			var raw = authApp.success,
-				url, message, $notice, $callbackForm;
+				payload, message, $notice, $callbackForm;
 
 			if ( raw ) {
+				payload = {
+					site_url: authApp.site_url,
+					user_login: authApp.user_login,
+					password: response.password
+				};
+
 				if ( 'form_post' === authApp.success_format ) {
 					$callbackForm = $( '<form>' )
 						.attr( 'method', 'post' )
 						.attr( 'action', raw )
-						.hide()
-						.append( $( '<input>' ).attr( 'type', 'hidden' ).attr( 'name', 'site_url' ).val( authApp.site_url ) )
-						.append( $( '<input>' ).attr( 'type', 'hidden' ).attr( 'name', 'user_login' ).val( authApp.user_login ) )
-						.append( $( '<input>' ).attr( 'type', 'hidden' ).attr( 'name', 'password' ).val( response.password ) );
+						.hide();
+
+					$.each( payload, function( name, value ) {
+						$callbackForm.append( $( '<input>' ).attr( 'type', 'hidden' ).attr( 'name', name ).val( value ) );
+					} );
+
 					$( document.body ).append( $callbackForm );
 					$callbackForm[0].submit();
 				} else {
-					url = raw + ( -1 === raw.indexOf( '?' ) ? '?' : '&' ) +
-						'site_url=' + encodeURIComponent( authApp.site_url ) +
-						'&user_login=' + encodeURIComponent( authApp.user_login ) +
-						'&password=' + encodeURIComponent( response.password );
-
-					window.location = url;
+					window.location = raw + ( -1 === raw.indexOf( '?' ) ? '?' : '&' ) +
+						$.map( payload, function( value, name ) {
+							return name + '=' + encodeURIComponent( value );
+						} ).join( '&' );
 				}
 			} else {
 				message = wp.i18n.sprintf(
@@ -201,10 +208,11 @@
 		 *
 		 * @since 5.6.0
 		 * @since 7.3.0 A reject URL is no longer supported or used.
+		 * @since 7.3.0 Added the `successFormat` property to the `context` parameter.
 		 *
-		 * @param {Object} context            Context about the Application Password request.
-		 * @param {string} context.userLogin  The user's login username.
-		 * @param {string} context.successUrl The URL the user will be redirected to after approving the request.
+		 * @param {Object} context               Context about the Application Password request.
+		 * @param {string} context.userLogin     The user's login username.
+		 * @param {string} context.successUrl    The URL the user will be redirected to after approving the request.
 		 * @param {string} context.successFormat The transport used for the success payload. Either 'query' or 'form_post'.
 		 */
 		wp.hooks.doAction( 'wp_application_passwords_reject_app', context );
