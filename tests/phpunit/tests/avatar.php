@@ -292,4 +292,42 @@ class Tests_Avatar extends WP_UnitTestCase {
 		$this->assertFalse( is_avatar_comment_type( $comment_type ) );
 		$this->assertFalse( $actual_data['url'] );
 	}
+
+	/**
+	 * Tests that the initials avatar uses the first letter of the first and last names.
+	 *
+	 * @ticket 67087
+	 *
+	 * @dataProvider data_get_avatar_url_initials
+	 *
+	 * @param string $name     The comment author name.
+	 * @param string $expected The expected initials.
+	 */
+	public function test_get_avatar_url_initials( $name, $expected ) {
+		$comment = self::factory()->comment->create_and_get(
+			array(
+				'comment_author'       => $name,
+				'comment_author_email' => 'commenter@example.org',
+			)
+		);
+
+		$url = get_avatar_url( $comment, array( 'default' => 'initials' ) );
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+
+		$this->assertSame( $expected, $query['initials'] );
+	}
+
+	/**
+	 * Data provider for test_get_avatar_url_initials().
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public function data_get_avatar_url_initials() {
+		return array(
+			'ASCII name'                     => array( 'John Smith', 'JS' ),
+			'accented letter in first name'  => array( 'José García', 'JG' ),
+			'Cyrillic name'                  => array( 'Иван Петров', 'ИП' ),
+			'accented letter in middle name' => array( 'Anna Zoë Smith', 'AS' ),
+		);
+	}
 }

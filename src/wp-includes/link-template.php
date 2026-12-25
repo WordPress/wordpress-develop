@@ -4627,7 +4627,7 @@ function get_avatar_data( $id_or_email, $args = null ) {
 				$initials = mb_substr( $name, 0, min( 2, mb_strlen( $name, 'UTF-8' ) ), 'UTF-8' );
 			} else {
 				$first    = mb_substr( $name, 0, 1, 'UTF-8' );
-				$last     = mb_substr( $name, strrpos( $name, ' ' ) + 1, 1, 'UTF-8' );
+				$last     = mb_substr( substr( $name, strrpos( $name, ' ' ) + 1 ), 0, 1, 'UTF-8' );
 				$initials = $first . $last;
 			}
 
