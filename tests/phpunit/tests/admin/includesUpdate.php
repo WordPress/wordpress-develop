@@ -23,6 +23,22 @@ class Tests_Admin_IncludesUpdate extends WP_UnitTestCase {
 		require_once ABSPATH . 'wp-admin/includes/update.php';
 	}
 
+	public function set_up() {
+		parent::set_up();
+
+		// Keep the tests from requesting the available translations from WordPress.org.
+		add_filter( 'translations_api', array( $this, 'filter_translations_api_without_translations' ) );
+	}
+
+	/**
+	 * Returns an empty translations API response.
+	 *
+	 * @return array
+	 */
+	public function filter_translations_api_without_translations() {
+		return array( 'translations' => array() );
+	}
+
 	public function tear_down() {
 		delete_site_option( 'deferred_translation_updates' );
 		delete_site_transient( 'available_translations' );
@@ -742,5 +758,78 @@ class Tests_Admin_IncludesUpdate extends WP_UnitTestCase {
 
 		$this->assertSame( array( $first_id ), array_keys( $selected ), 'The request after the credentials form should select the same update.' );
 		$this->assertSame( array( $second_id ), array_keys( wp_get_deferred_translation_updates() ), 'The update deferred by the first request should stay deferred.' );
+	}
+
+	/**
+	 * @ticket 67247
+	 */
+	public function test_wp_get_translation_update_data_requests_language_names_that_are_not_cached() {
+		$requests = 0;
+
+		remove_filter( 'translations_api', array( $this, 'filter_translations_api_without_translations' ) );
+		add_filter(
+			'translations_api',
+			static function () use ( &$requests ) {
+				++$requests;
+
+				return array(
+					'translations' => array(
+						array(
+							'language'    => 'de_DE',
+							'native_name' => 'Deutsch',
+						),
+					),
+				);
+			}
+		);
+
+		$this->set_core_translation_updates( array( 'de_DE', 'fr_FR' ) );
+
+		$this->assertSame( array( 'Deutsch (de_DE)', 'fr_FR' ), wp_list_pluck( wp_get_translation_update_data(), 'language' ) );
+		$this->assertSame( 1, $requests );
+	}
+
+	/**
+	 * @ticket 67247
+	 */
+	public function test_wp_get_translation_update_data_requests_language_names_once_when_the_request_fails() {
+		$requests = 0;
+
+		remove_filter( 'translations_api', array( $this, 'filter_translations_api_without_translations' ) );
+		add_filter(
+			'translations_api',
+			static function () use ( &$requests ) {
+				++$requests;
+
+				return new WP_Error( 'translations_api_failed' );
+			}
+		);
+
+		$this->set_core_translation_updates( array( 'de_DE', 'fr_FR' ) );
+
+		$this->assertSame( array( 'de_DE', 'fr_FR' ), wp_list_pluck( wp_get_translation_update_data(), 'language' ) );
+		$this->assertSame( 1, $requests );
+	}
+
+	/**
+	 * Makes core translation updates available.
+	 *
+	 * @param string[] $locales Locales to add an update for.
+	 */
+	private function set_core_translation_updates( $locales ) {
+		$translations = array();
+
+		foreach ( $locales as $locale ) {
+			$translations[] = array(
+				'type'     => 'core',
+				'slug'     => 'default',
+				'language' => $locale,
+				'version'  => '7.3',
+				'updated'  => '2026-12-01 00:00:00',
+				'package'  => "https://example.org/{$locale}.zip",
+			);
+		}
+
+		set_site_transient( 'update_core', (object) array( 'translations' => $translations ) );
 	}
 }
