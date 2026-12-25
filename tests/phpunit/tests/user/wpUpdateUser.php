@@ -28,6 +28,9 @@ class Tests_User_WpUpdateUser extends WP_UnitTestCase {
 
 		reset_phpmailer_instance();
 
+		$send_email_change_email = new MockAction();
+		add_filter( 'send_email_change_email', array( $send_email_change_email, 'filter' ) );
+
 		$result = wp_update_user(
 			array(
 				'ID'           => $user_id,
@@ -40,6 +43,12 @@ class Tests_User_WpUpdateUser extends WP_UnitTestCase {
 			$user_id,
 			$result,
 			'Updating a user with an unchanged apostrophe email should succeed.'
+		);
+
+		$this->assertSame(
+			0,
+			$send_email_change_email->get_call_count(),
+			'The email address should not be treated as changed.'
 		);
 
 		$mailer = tests_retrieve_phpmailer_instance();
