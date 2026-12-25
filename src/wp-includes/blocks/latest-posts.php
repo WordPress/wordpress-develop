@@ -10,7 +10,6 @@
  * set at render time and used by the block itself.
  *
  * @var int
- * @global int $block_core_latest_posts_excerpt_length Excerpt length set by the Latest Posts core block.
  */
 global $block_core_latest_posts_excerpt_length;
 $block_core_latest_posts_excerpt_length = 0;
