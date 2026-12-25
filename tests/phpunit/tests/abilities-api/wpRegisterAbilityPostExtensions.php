@@ -49,10 +49,13 @@ class Tests_Abilities_API_WpRegisterAbilityPostExtensions extends WP_UnitTestCas
 			'fi_1' => 'fi',
 			'fi_2' => 'fi',
 		);
+		// Distinct dates keep the order stable across pages.
+		$day = 0;
 		foreach ( $languages as $key => $language ) {
 			self::$post_ids[ $key ] = $factory->post->create(
 				array(
 					'post_status' => 'publish',
+					'post_date'   => sprintf( '2025-01-%02d 12:00:00', ++$day ),
 					'meta_input'  => array( self::LANGUAGE_KEY => $language ),
 				)
 			);
