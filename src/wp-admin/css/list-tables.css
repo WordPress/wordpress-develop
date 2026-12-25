@@ -409,7 +409,7 @@ table.media .column-title .filename {
 	border-radius: 5px;
 	margin: 0;
 	padding: 2px 5px;
-	overflow-wrap: break-word;
+	white-space: nowrap;
 }
 
 /* @todo: pick a consistent list table selector */
