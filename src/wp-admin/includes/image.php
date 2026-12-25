@@ -566,6 +566,110 @@ function wp_copy_parent_attachment_properties( $cropped, $parent_attachment_id, 
 }
 
 /**
+ * Retrieves the theme a contextual crop belongs to.
+ *
+ * Crops requested through the `crop-image` Ajax action belong to the theme they were made
+ * for, because the controls requesting them save their value in a theme mod. The stylesheet
+ * is stored alongside the context so that switching to another theme does not reuse a crop
+ * made for the previous one. Site level settings, such as the Site Icon, are handled by
+ * their own branch in `wp_ajax_crop_image()` and are not scoped to a theme.
+ *
+ * @since 7.2.0
+ *
+ * @param string $context Control calling the function.
+ * @return string Stylesheet of the theme the crop belongs to, or an empty string when the
+ *                crop is not scoped to a theme.
+ */
+function wp_get_contextual_crop_theme( $context ) {
+	global $wp_customize;
+
+	/**
+	 * Filters whether the crops made for a Customizer control belong to the active theme.
+	 *
+	 * Returning false makes the crops made for a control reusable across themes, which is
+	 * the case for site level settings that are not stored in a theme mod.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param bool   $is_theme_scoped Whether the crops made for the control belong to the
+	 *                                active theme. Default true.
+	 * @param string $context         Control calling the function.
+	 */
+	$is_theme_scoped = apply_filters( 'wp_contextual_crop_is_theme_scoped', true, $context );
+
+	if ( ! $is_theme_scoped ) {
+		return '';
+	}
+
+	/*
+	 * The Customizer crops images while previewing a theme, so prefer the theme the
+	 * manager is previewing over the one that is active on the site.
+	 */
+	if ( $wp_customize instanceof WP_Customize_Manager ) {
+		return $wp_customize->get_stylesheet();
+	}
+
+	return get_stylesheet();
+}
+
+/**
+ * Retrieves the attachment holding an existing crop for a context.
+ *
+ * @since 7.2.0
+ *
+ * @param int    $parent_attachment_id Parent file Attachment ID.
+ * @param string $context              Control calling the function.
+ * @return int Attachment ID of the existing crop, or 0 if there is none.
+ */
+function wp_get_contextual_crop_attachment_id( $parent_attachment_id, $context ) {
+	$parent_attachment_id = (int) $parent_attachment_id;
+	$context              = (string) $context;
+
+	if ( ! $parent_attachment_id || '' === $context ) {
+		return 0;
+	}
+
+	$meta_query = array(
+		array(
+			'key'   => '_wp_attachment_context',
+			'value' => $context,
+		),
+	);
+
+	$crop_theme = wp_get_contextual_crop_theme( $context );
+
+	if ( '' !== $crop_theme ) {
+		$meta_query[] = array(
+			'key'   => '_wp_attachment_context_theme',
+			'value' => $crop_theme,
+		);
+	}
+
+	/*
+	 * Crops are stored as child attachments of the image they were cropped from, so both the
+	 * parent and the context have to match. The query is ordered by date descending, which
+	 * reuses the most recent crop if a context holds more than one. Crops made before the
+	 * theme was recorded are not reused, because it is unknown which theme they belong to.
+	 */
+	$crops = get_posts(
+		array(
+			'post_type'      => 'attachment',
+			'post_status'    => 'inherit',
+			'post_parent'    => $parent_attachment_id,
+			'posts_per_page' => 1,
+			'fields'         => 'ids',
+			'meta_query'     => $meta_query,
+		)
+	);
+
+	if ( ! $crops ) {
+		return 0;
+	}
+
+	return (int) $crops[0];
+}
+
+/**
  * Generates attachment meta data and create image sub-sizes for images.
  *
  * @since 2.1.0

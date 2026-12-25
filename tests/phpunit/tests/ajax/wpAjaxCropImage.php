@@ -24,11 +24,38 @@ class Tests_Ajax_WpAjaxCropImage extends WP_Ajax_UnitTestCase {
 	 */
 	private $cropped_attachment;
 
+	/**
+	 * Attachments created by a test, deleted during tear down.
+	 *
+	 * @var int[]
+	 */
+	private $created_attachments = array();
+
+	/**
+	 * Stylesheet of the theme that was active when the test started.
+	 *
+	 * @var string
+	 */
+	private $original_stylesheet = '';
+
+	/**
+	 * Customizer instance that was set when the test started, if any.
+	 *
+	 * @var WP_Customize_Manager|null
+	 */
+	private $original_wp_customize;
+
 	public function set_up() {
 		parent::set_up();
 
 		// Become an administrator.
 		$this->_setRole( 'administrator' );
+
+		$this->original_stylesheet   = get_stylesheet();
+		$this->original_wp_customize = isset( $GLOBALS['wp_customize'] ) ? $GLOBALS['wp_customize'] : null;
+
+		// Make sure the crops are scoped to the active theme rather than to a previewed one.
+		unset( $GLOBALS['wp_customize'] );
 	}
 
 	public function tear_down() {
@@ -39,8 +66,24 @@ class Tests_Ajax_WpAjaxCropImage extends WP_Ajax_UnitTestCase {
 		if ( $this->cropped_attachment instanceof WP_Post ) {
 			wp_delete_attachment( $this->cropped_attachment->ID, true );
 		}
-		$this->attachment         = null;
-		$this->cropped_attachment = null;
+
+		foreach ( $this->created_attachments as $created_attachment ) {
+			wp_delete_attachment( $created_attachment, true );
+		}
+
+		$this->attachment          = null;
+		$this->cropped_attachment  = null;
+		$this->created_attachments = array();
+
+		if ( get_stylesheet() !== $this->original_stylesheet ) {
+			switch_theme( $this->original_stylesheet );
+		}
+
+		if ( $this->original_wp_customize instanceof WP_Customize_Manager ) {
+			$GLOBALS['wp_customize'] = $this->original_wp_customize;
+		}
+
+		$this->original_wp_customize = null;
 
 		parent::tear_down();
 	}
@@ -137,6 +180,157 @@ class Tests_Ajax_WpAjaxCropImage extends WP_Ajax_UnitTestCase {
 	}
 
 	/**
+	 * Tests that cropping the same image twice for the same context reuses one attachment.
+	 *
+	 * @ticket 42487
+	 */
+	public function test_it_reuses_the_attachment_when_cropping_same_context_twice() {
+		$this->attachment = $this->make_attachment( true );
+
+		$first_id  = $this->crop_image( $this->attachment, 'custom_logo' );
+		$first_url = wp_get_attachment_url( $first_id );
+
+		$second_id  = $this->crop_image( $this->attachment, 'custom_logo' );
+		$second_url = wp_get_attachment_url( $second_id );
+
+		$this->assertSame( $first_id, $second_id, 'Cropping the same image for the same context must return the same attachment ID.' );
+		$this->assertSame( 1, $this->count_crops( $this->attachment->ID, 'custom-logo' ), 'Only one attachment must hold a crop for a context and parent.' );
+		$this->assertNotSame( $first_url, $second_url, 'The reused attachment must point at the most recently cropped file.' );
+	}
+
+	/**
+	 * Tests that cropping the same image for different contexts creates separate attachments.
+	 *
+	 * @ticket 42487
+	 */
+	public function test_it_creates_a_new_attachment_for_a_different_context() {
+		$this->attachment = $this->make_attachment( true );
+
+		$logo_id = $this->crop_image( $this->attachment, 'custom_logo' );
+
+		$background_id = $this->crop_image( $this->attachment, 'custom_background' );
+
+		$this->assertNotSame( $logo_id, $background_id, 'Cropping for a different context must create a new attachment.' );
+		$this->assertSame( 1, $this->count_crops( $this->attachment->ID, 'custom-logo' ), 'The attachment for the first context must be left alone.' );
+		$this->assertSame( 1, $this->count_crops( $this->attachment->ID, 'custom-background' ), 'The attachment for the second context must be created.' );
+	}
+
+	/**
+	 * Tests that a crop is not reused for a different theme.
+	 *
+	 * @ticket 42487
+	 */
+	public function test_it_does_not_reuse_a_crop_made_for_a_different_theme() {
+		$this->attachment = $this->make_attachment( true );
+
+		switch_theme( 'theme1' );
+		$theme1_id = $this->crop_image( $this->attachment, 'custom_logo' );
+		switch_theme( 'sandbox' );
+		$sandbox_id = $this->crop_image( $this->attachment, 'custom_logo' );
+
+		$this->assertNotSame( $theme1_id, $sandbox_id, 'A crop made for one theme must not be reused for another theme.' );
+		$this->assertSame( 'theme1', get_post_meta( $theme1_id, '_wp_attachment_context_theme', true ), 'The crop must remember the theme it was made for.' );
+		$this->assertSame( 'sandbox', get_post_meta( $sandbox_id, '_wp_attachment_context_theme', true ), 'The crop must remember the theme it was made for.' );
+
+		switch_theme( 'theme1' );
+		$reused_id = $this->crop_image( $this->attachment, 'custom_logo' );
+
+		$this->assertSame( $theme1_id, $reused_id, 'Switching back to a theme must reuse the crop made for that theme.' );
+	}
+
+	/**
+	 * Tests that the contextual crop helpers are only reused when the context matches.
+	 *
+	 * @ticket 42487
+	 */
+	public function test_get_contextual_crop_attachment_id_requires_a_matching_context() {
+		$this->attachment = $this->make_attachment( true );
+
+		$cropped_id = $this->crop_image( $this->attachment, 'custom_logo' );
+
+		$this->assertSame( $cropped_id, wp_get_contextual_crop_attachment_id( $this->attachment->ID, 'custom-logo' ), 'The crop must be found for the context it was made for.' );
+		$this->assertSame( 0, wp_get_contextual_crop_attachment_id( $this->attachment->ID, 'custom-background' ), 'The crop must not be found for another context.' );
+		$this->assertSame( 0, wp_get_contextual_crop_attachment_id( 0, 'custom-logo' ), 'No crop can be found without a parent.' );
+		$this->assertSame( 0, wp_get_contextual_crop_attachment_id( $this->attachment->ID, '' ), 'No crop can be found without a context.' );
+	}
+
+	/**
+	 * Tests that a crop can be shared between themes when the context is not theme scoped.
+	 *
+	 * @ticket 42487
+	 */
+	public function test_crops_are_not_scoped_to_a_theme_when_the_filter_says_so() {
+		$is_theme_scoped = static function () {
+			return false;
+		};
+
+		add_filter( 'wp_contextual_crop_is_theme_scoped', $is_theme_scoped );
+
+		$this->assertSame( '', wp_get_contextual_crop_theme( 'custom-logo' ), 'A filter returning false must make the crops shareable between themes.' );
+
+		remove_filter( 'wp_contextual_crop_is_theme_scoped', $is_theme_scoped );
+
+		$this->assertSame( get_stylesheet(), wp_get_contextual_crop_theme( 'custom-logo' ), 'Crops for a theme mod must be scoped to the active theme by default.' );
+	}
+
+	/**
+	 * Crops an image through the crop-image Ajax action.
+	 *
+	 * @param WP_Post $attachment Attachment to crop.
+	 * @param string  $context    Context to send with the request.
+	 * @return int Attachment ID returned by the action.
+	 */
+	private function crop_image( WP_Post $attachment, $context ) {
+		$this->prepare_post( $attachment, $context );
+
+		$this->_last_response = '';
+
+		// Make the request.
+		try {
+			$this->_handleAjax( 'crop-image' );
+		} catch ( WPAjaxDieContinueException $e ) {
+		}
+
+		$response = json_decode( $this->_last_response, true );
+		$this->validate_response( $response );
+
+		$cropped_id = (int) $response['data']['id'];
+
+		if ( ! in_array( $cropped_id, $this->created_attachments, true ) ) {
+			$this->created_attachments[] = $cropped_id;
+		}
+
+		return $cropped_id;
+	}
+
+	/**
+	 * Counts the attachments holding a crop for a parent and context.
+	 *
+	 * @param int    $parent_id Parent attachment ID.
+	 * @param string $context   Context to count crops for.
+	 * @return int Number of attachments.
+	 */
+	private function count_crops( $parent_id, $context ) {
+		$crops = get_posts(
+			array(
+				'post_type'      => 'attachment',
+				'post_status'    => 'inherit',
+				'post_parent'    => $parent_id,
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'meta_query'     => array(
+					array(
+						'key'   => '_wp_attachment_context',
+						'value' => $context,
+					),
+				),
+			)
+		);
+
+		return count( $crops );
+	}
+
+	/**
 	 * Creates an attachment.
 	 *
 	 * @return WP_Post
@@ -176,13 +370,14 @@ class Tests_Ajax_WpAjaxCropImage extends WP_Ajax_UnitTestCase {
 	 * Prepares $_POST for crop-image ajax action.
 	 *
 	 * @param WP_Post $attachment
+	 * @param string  $context Optional. Context to request a crop for. Default 'custom_logo'.
 	 */
-	private function prepare_post( WP_Post $attachment ) {
+	private function prepare_post( WP_Post $attachment, $context = 'custom_logo' ) {
 		$_POST = array(
 			'wp_customize' => 'on',
 			'nonce'        => wp_create_nonce( 'image_editor-' . $attachment->ID ),
 			'id'           => $attachment->ID,
-			'context'      => 'custom_logo',
+			'context'      => $context,
 			'cropDetails'  =>
 				array(
 					'x1'         => '0',
