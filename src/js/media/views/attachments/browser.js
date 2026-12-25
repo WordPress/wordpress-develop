@@ -449,6 +449,14 @@ AttachmentsBrowser = View.extend(/** @lends wp.media.view.AttachmentsBrowser.pro
 				}
 				view.toolbar.get( 'spinner' ).hide();
 				view.toolbar.$( '.media-bg-overlay' ).hide();
+			} ).fail( function() {
+				view.toolbar.get( 'spinner' ).hide();
+				view.toolbar.$( '.media-bg-overlay' ).hide();
+
+				wp.Uploader.errors.unshift( {
+					message: __( 'An error occurred while loading the media items. Please reload the page and try again.' ),
+					file: {}
+				} );
 			} );
 		} else {
 			noItemsView.$el.addClass( 'hidden' );
