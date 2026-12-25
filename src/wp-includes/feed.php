@@ -868,7 +868,7 @@ function get_feed_build_date( $format ) {
 		$post_ids       = array();
 		foreach ( $wp_query->posts as $post ) {
 			if ( $post instanceof WP_Post ) {
-				$modified_times[] = $post->post_modified_gmt;
+				$modified_times[] = max( $post->post_modified_gmt, $post->post_date_gmt );
 			} elseif ( is_int( $post ) ) {
 				// A post ID, from a query with fields => 'ids'.
 				$post_ids[] = $post;
@@ -887,7 +887,7 @@ function get_feed_build_date( $format ) {
 			foreach ( $post_ids as $post_id ) {
 				$post = get_post( $post_id );
 				if ( $post instanceof WP_Post ) {
-					$modified_times[] = $post->post_modified_gmt;
+					$modified_times[] = max( $post->post_modified_gmt, $post->post_date_gmt );
 				}
 			}
 		}
