@@ -220,7 +220,7 @@ class Entity_Fields_WpAddEntityFieldModulesToEditorScript_Test extends WP_Entity
 		$this->assertSame( $dependencies, $scripts->get_data( 'wp-editor', 'module_dependencies' ), 'A second run adds nothing.' );
 		$ids = $this->get_module_dependency_ids( $scripts, 'wp-editor' );
 		$this->assertSame( '@wordpress/existing', $ids[0], 'The declared dependency is kept first.' );
-		$this->assertSame( 1, count( array_keys( $ids, 'plugin/color', true ) ), 'The module is declared once.' );
+		$this->assertCount( 1, array_keys( $ids, 'plugin/color', true ), 'The module is declared once.' );
 		$this->assertContains(
 			array(
 				'id'     => 'plugin/color',

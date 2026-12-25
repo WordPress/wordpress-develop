@@ -82,7 +82,7 @@ class Tests_Meta extends WP_UnitTestCase {
 		$first = get_user_meta( $meta->user_id, $meta->meta_key );
 		$this->assertTrue( update_metadata_by_mid( 'user', self::$meta_id, 'other_meta_value' ) );
 		$second = get_user_meta( $meta->user_id, $meta->meta_key );
-		$this->assertFalse( $first === $second );
+		$this->assertNotSame( $first, $second );
 	}
 
 	/**
@@ -474,7 +474,7 @@ class Tests_Meta extends WP_UnitTestCase {
 	public function test_floating_meta_id() {
 		$floating_mid = self::$meta_id + 0.1337;
 
-		$this->assertTrue( floor( $floating_mid ) !== $floating_mid );
+		$this->assertNotSame( $floating_mid, floor( $floating_mid ) );
 		$this->assertFalse( get_metadata_by_mid( 'user', $floating_mid ) );
 		$this->assertFalse( update_metadata_by_mid( 'user', $floating_mid, 'meta_new_value' ) );
 		$this->assertFalse( delete_metadata_by_mid( 'user', $floating_mid ) );

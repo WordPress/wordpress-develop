@@ -409,7 +409,7 @@ class Tests_TestHelpers extends WP_UnitTestCase {
 		$globals = array( 'post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages' );
 
 		foreach ( $globals as $global ) {
-			$this->assertTrue( ! isset( $GLOBALS[ $global ] ), $global );
+			$this->assertFalse( isset( $GLOBALS[ $global ] ), $global );
 		}
 	}
 }

@@ -983,7 +983,7 @@ class Tests_REST_WpRestMenuItemsController extends WP_Test_REST_Post_Type_Contro
 				$this->assertFalse( isset( $data['title']['raw'] ) );
 			}
 		} else {
-			$this->assertFalse( isset( $data['title'] ) );
+			$this->assertArrayNotHasKey( 'title', $data );
 		}
 
 		// The parent menu item, not the linked object's post_parent.

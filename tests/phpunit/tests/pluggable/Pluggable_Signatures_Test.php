@@ -25,7 +25,7 @@ class Pluggable_Signatures_Test extends WP_UnitTestCase {
 		$function_ref = new ReflectionFunction( $function_name );
 		$param_refs   = $function_ref->getParameters();
 
-		$this->assertSame( count( $signatures[ $function_name ] ), count( $param_refs ) );
+		$this->assertCount( count( $signatures[ $function_name ] ), $param_refs );
 
 		$i = 0;
 

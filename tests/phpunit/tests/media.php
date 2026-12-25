@@ -332,9 +332,9 @@ CAP;
 		);
 
 		$result_chunks = explode( $mark, $result );
-		$this->assertSame(
+		$this->assertCount(
 			3,
-			count( $result_chunks ),
+			$result_chunks,
 			'Expected to find embedded caption inside marks, but failed to do so.'
 		);
 

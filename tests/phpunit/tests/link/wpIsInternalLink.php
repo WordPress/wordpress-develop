@@ -47,7 +47,7 @@ class Tests_Link_WpIsInternalLink extends WP_UnitTestCase {
 
 		$this->assertContains( 'example.com', $hosts );
 		$this->assertContains( 'cdn.example.com', $hosts );
-		$this->assertSame( 1, count( array_keys( $hosts, 'cdn.example.com', true ) ) );
+		$this->assertCount( 1, array_keys( $hosts, 'cdn.example.com', true ) );
 	}
 
 	/**

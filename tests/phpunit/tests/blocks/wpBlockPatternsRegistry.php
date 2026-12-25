@@ -606,18 +606,12 @@ class Tests_Blocks_wpBlockPatternsRegistry extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertTrue(
-			! empty( $loaded_pattern[0]['content'] ),
-			'Content not loaded.'
-		);
+		$this->assertNotEmpty( $loaded_pattern[0]['content'], 'Content not loaded.' );
 
 		// Check if the original property was updated.
 		$registered_patterns = $this->get_registered_patterns_variable_value();
 
-		$this->assertTrue(
-			! empty( $registered_patterns[ $pattern_name ]['content'] ),
-			'Content not updated.'
-		);
+		$this->assertNotEmpty( $registered_patterns[ $pattern_name ]['content'], 'Content not updated.' );
 	}
 
 	/**
@@ -651,18 +645,12 @@ class Tests_Blocks_wpBlockPatternsRegistry extends WP_UnitTestCase {
 
 		$loaded_pattern = $registry->get_registered( $pattern_name );
 
-		$this->assertTrue(
-			! empty( $loaded_pattern['content'] ),
-			'Content not loaded.'
-		);
+		$this->assertNotEmpty( $loaded_pattern['content'], 'Content not loaded.' );
 
 		// Check if the original property was updated.
 		$registered_patterns = $this->get_registered_patterns_variable_value();
 
-		$this->assertTrue(
-			! empty( $registered_patterns[ $pattern_name ]['content'] ),
-			'Content not updated.'
-		);
+		$this->assertNotEmpty( $registered_patterns[ $pattern_name ]['content'], 'Content not updated.' );
 	}
 
 	/**

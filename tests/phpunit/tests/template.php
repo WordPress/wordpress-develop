@@ -1804,7 +1804,7 @@ class Tests_Template extends WP_UnitTestCase {
 					self::assertStringContainsString( $block_separator_custom_style, $filtered_buffer );
 					$block_separator_inline_style_position = strpos( $filtered_buffer, $block_separator_inline_style_start_tag );
 					$block_separator_custom_style_position = strpos( $filtered_buffer, $block_separator_custom_style );
-					self::assertTrue( $block_separator_custom_style_position > $block_separator_inline_style_position, 'Expected the block separator custom style to appear after the block separator stylesheet.' );
+					self::assertGreaterThan( $block_separator_inline_style_position, $block_separator_custom_style_position, 'Expected the block separator custom style to appear after the block separator stylesheet.' );
 				},
 			),
 

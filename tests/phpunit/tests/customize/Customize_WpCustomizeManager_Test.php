@@ -947,7 +947,7 @@ class Customize_WpCustomizeManager_Test extends WP_UnitTestCase {
 		} catch ( WPDieException $e ) {
 			$exception = $e;
 		}
-		$this->assertNotNull( $exception );
+		$this->assertInstanceOf( WPDieException::class, $exception );
 		$this->assertStringContainsString( 'Unauthorized', $exception->getMessage() );
 	}
 

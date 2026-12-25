@@ -55,6 +55,6 @@ class Functions_WpDebugBacktraceSummary_Test extends WP_UnitTestCase {
 		$backtrace        = wp_debug_backtrace_summary( null, 0, false );
 		$backtrace_skiped = wp_debug_backtrace_summary( null, 2, false );
 
-		$this->assertSame( count( $backtrace ) - 2, count( $backtrace_skiped ) );
+		$this->assertCount( count( $backtrace ) - 2, $backtrace_skiped );
 	}
 }

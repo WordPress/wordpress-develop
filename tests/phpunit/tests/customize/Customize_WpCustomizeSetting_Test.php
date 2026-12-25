@@ -515,23 +515,23 @@ class Customize_WpCustomizeSetting_Test extends WP_UnitTestCase {
 		add_action( 'customize_save_foo', array( $this, 'handle_customize_save_custom_foo_action' ), 10, 2 );
 
 		// Try saving before value set.
-		$this->assertTrue( 0 === did_action( 'customize_update_custom' ) );
-		$this->assertTrue( 0 === did_action( 'customize_save_foo' ) );
+		$this->assertSame( 0, did_action( 'customize_update_custom' ) );
+		$this->assertSame( 0, did_action( 'customize_save_foo' ) );
 		$this->assertFalse( $setting->save() );
-		$this->assertTrue( 0 === did_action( 'customize_update_custom' ) );
-		$this->assertTrue( 0 === did_action( 'customize_save_foo' ) );
+		$this->assertSame( 0, did_action( 'customize_update_custom' ) );
+		$this->assertSame( 0, did_action( 'customize_save_foo' ) );
 
 		// Try setting post value without user as admin.
 		$this->manager->set_post_value( $setting->id, 'hello world \\o/' );
 		$this->assertFalse( $setting->save() );
-		$this->assertTrue( 0 === did_action( 'customize_update_custom' ) );
-		$this->assertTrue( 0 === did_action( 'customize_save_foo' ) );
+		$this->assertSame( 0, did_action( 'customize_update_custom' ) );
+		$this->assertSame( 0, did_action( 'customize_save_foo' ) );
 
 		// Satisfy all requirements for save to happen.
 		wp_set_current_user( self::$admin_id );
 		$this->assertNotFalse( $setting->save() );
-		$this->assertTrue( 1 === did_action( 'customize_update_custom' ) );
-		$this->assertTrue( 1 === did_action( 'customize_save_foo' ) );
+		$this->assertSame( 1, did_action( 'customize_update_custom' ) );
+		$this->assertSame( 1, did_action( 'customize_save_foo' ) );
 	}
 
 	/**
