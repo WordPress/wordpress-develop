@@ -35,14 +35,14 @@ class Tests_REST_WpRestFontCollectionsController extends WP_Test_REST_Controller
 				'role' => 'editor',
 			)
 		);
-		$mock_file       = wp_tempnam( 'my-collection-data-' );
-		file_put_contents( $mock_file, '{"name": "Mock Collection", "font_families": [ "mock" ], "categories": [ "mock" ] }' );
+		self::$mock_file = wp_tempnam( 'my-collection-data-' );
+		file_put_contents( self::$mock_file, '{"name": "Mock Collection", "font_families": [ "mock" ], "categories": [ "mock" ] }' );
 
 		wp_register_font_collection(
 			'mock-col-slug',
 			array(
 				'name'          => 'My collection',
-				'font_families' => $mock_file,
+				'font_families' => self::$mock_file,
 			)
 		);
 	}
@@ -51,6 +51,7 @@ class Tests_REST_WpRestFontCollectionsController extends WP_Test_REST_Controller
 		self::delete_user( self::$admin_id );
 		self::delete_user( self::$editor_id );
 		wp_unregister_font_collection( 'mock-col-slug' );
+		unlink( self::$mock_file );
 	}
 
 	/**

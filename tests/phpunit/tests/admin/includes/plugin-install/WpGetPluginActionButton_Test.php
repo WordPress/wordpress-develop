@@ -61,9 +61,9 @@ class Admin_Includes_Plugin_Install_WpGetPluginActionButton_Test extends WP_Unit
 	 * Removes the test plugin and its directory after all tests run.
 	 */
 	public static function tear_down_after_class() {
-		parent::tear_down_after_class();
-
 		remove_role( self::$role->name );
+
+		parent::tear_down_after_class();
 
 		unlink( WP_PLUGIN_DIR . '/' . self::$test_plugin->slug . '/my_plugin.php' );
 		rmdir( WP_PLUGIN_DIR . '/' . self::$test_plugin->slug );

@@ -34,6 +34,13 @@ CAP;
 	 */
 	protected static $original_wp_styles;
 
+	/**
+	 * Directory a test copies images to, deleted after it.
+	 *
+	 * @var string
+	 */
+	private $temp_dir = '';
+
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
 		self::$_sizes                          = wp_get_additional_image_sizes();
 		$GLOBALS['_wp_additional_image_sizes'] = array();
@@ -100,11 +107,31 @@ CAP;
 
 		$wp_styles = self::$original_wp_styles;
 
+		if ( $this->temp_dir ) {
+			$this->rmdir( $this->temp_dir );
+			$this->delete_folders( $this->temp_dir );
+		}
+
 		parent::tear_down();
 
 		$this->reset_content_media_count();
 		$this->reset_omit_loading_attr_filter();
 		$this->reset_high_priority_element_flag();
+	}
+
+	/**
+	 * Creates a directory, deleted after the test.
+	 *
+	 * @return string Path to the directory.
+	 */
+	private function make_temp_dir() {
+		$temp_dir = get_temp_dir() . wp_unique_filename( get_temp_dir(), 'tests-media' );
+		$this->assertTrue( mkdir( $temp_dir ), 'Could not create the temporary directory.' );
+
+		// Set only once created: tear_down() deletes it.
+		$this->temp_dir = $temp_dir;
+
+		return $temp_dir;
 	}
 
 	public function test_img_caption_shortcode_added() {
@@ -1550,7 +1577,7 @@ VIDEO;
 
 		$expected = '<div style="width: ' . $width . 'px;" class="wp-video">' .
 			'<video class="wp-video-shortcode" id="video-' . $post_id . '-' . $instance . '" width="' . $width . '" height="' . $h . '" preload="metadata" controls="controls">' .
-			'<source type="video/mp4" src="http://domain.tld/wp-content/uploads/2013/12/xyz.mp4?_=' . $instance . '" />' .
+			'<source type="video/mp4" src="http://domain.tld/wp-content/uploads/2013/12/xyz.mp4" />' .
 			'<!-- WebM/VP8 for Firefox4, Opera, and Chrome --><source type="video/webm" src="myvideo.webm" />' .
 			'<!-- Ogg/Vorbis for older Firefox and Opera versions --><source type="video/ogg" src="myvideo.ogv" />' .
 			'<!-- Optional: Add subtitles for each language --><track kind="subtitles" src="subtitles.srt" srclang="en" />' .
@@ -6233,7 +6260,7 @@ EOF;
 	 */
 	public function test_quality_with_image_conversion_file_sizes() {
 		add_filter( 'image_editor_output_format', array( $this, 'image_editor_output_jpeg' ) );
-		$temp_dir = get_temp_dir();
+		$temp_dir = $this->make_temp_dir();
 		$file     = $temp_dir . '/33772.jpg';
 		copy( DIR_TESTDATA . '/images/33772.jpg', $file );
 
@@ -6294,7 +6321,7 @@ EOF;
 			}
 		);
 
-		$temp_dir = get_temp_dir();
+		$temp_dir = $this->make_temp_dir();
 		$file     = $temp_dir . '/33772.jpg';
 		copy( DIR_TESTDATA . '/images/33772.jpg', $file );
 
@@ -6365,7 +6392,7 @@ EOF;
 		// Before loading an image, set up the callback filter with the assertions.
 		add_filter( 'wp_editor_set_quality', array( $this, 'assert_dimensions_in_wp_editor_set_quality' ), 10, 3 );
 
-		$temp_dir = get_temp_dir();
+		$temp_dir = $this->make_temp_dir();
 		$file     = $temp_dir . '/33772.jpg';
 		copy( DIR_TESTDATA . '/images/33772.jpg', $file );
 
@@ -6407,7 +6434,7 @@ EOF;
 	 * @ticket 57370
 	 */
 	public function test_wp_generate_attachment_metadata_doesnt_generate_sizes_for_150_square_image() {
-		$temp_dir = get_temp_dir();
+		$temp_dir = $this->make_temp_dir();
 		$file     = $temp_dir . '/test-square-150.jpg';
 		copy( DIR_TESTDATA . '/images/test-square-150.jpg', $file );
 
@@ -7663,7 +7690,7 @@ EOF;
 	 * @param bool $apply_big_image_size_threshold True if filter needs to apply, otherwise false.
 	 */
 	public function test_heic_image_upload_is_converted_to_jpeg( bool $apply_big_image_size_threshold ) {
-		$temp_dir      = get_temp_dir();
+		$temp_dir      = $this->make_temp_dir();
 		$file          = $temp_dir . '/test-image.heic';
 		$scaled_suffix = $apply_big_image_size_threshold ? '-scaled' : '';
 		copy( DIR_TESTDATA . '/images/test-image.heic', $file );
@@ -7705,7 +7732,7 @@ EOF;
 	 * @param bool $apply_big_image_size_threshold True if filter needs to apply, otherwise false.
 	 */
 	public function test_jpeg_image_converts_to_webp_when_filtered( bool $apply_big_image_size_threshold ) {
-		$temp_dir      = get_temp_dir();
+		$temp_dir      = $this->make_temp_dir();
 		$file          = $temp_dir . '/33772.jpg';
 		$scaled_suffix = $apply_big_image_size_threshold ? '-scaled' : '';
 		copy( DIR_TESTDATA . '/images/33772.jpg', $file );

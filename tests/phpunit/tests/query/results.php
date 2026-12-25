@@ -603,14 +603,10 @@ class Tests_Query_Results extends WP_UnitTestCase {
 			)
 		);
 
+		// Children of the same parent can be returned in any order.
 		$this->assertSame(
-			array(
-				'child-three',
-				'child-four',
-				'child-one',
-				'child-two',
-			),
-			wp_list_pluck( $posts, 'post_title' )
+			array( self::$parent_two, self::$parent_two, self::$parent_one, self::$parent_one ),
+			wp_list_pluck( $posts, 'post_parent' )
 		);
 	}
 
@@ -619,7 +615,7 @@ class Tests_Query_Results extends WP_UnitTestCase {
 	 */
 	public function test_query_orderby_post_parent__in_with_order_desc() {
 		$post_parent__in_array   = array( self::$parent_two, self::$parent_one );
-		$expected_returned_array = array( 'child-three', 'child-four', 'child-one', 'child-two' );
+		$expected_returned_array = array( self::$parent_two, self::$parent_two, self::$parent_one, self::$parent_one );
 
 		$posts = $this->q->query(
 			array(
@@ -630,7 +626,7 @@ class Tests_Query_Results extends WP_UnitTestCase {
 		);
 
 		// 'order=desc' does not influence the order of returned results (returns same order as 'order=asc').
-		$this->assertSame( $expected_returned_array, wp_list_pluck( $posts, 'post_title' ) );
+		$this->assertSame( $expected_returned_array, wp_list_pluck( $posts, 'post_parent' ) );
 	}
 
 	/**

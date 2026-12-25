@@ -11,6 +11,8 @@
  * @since 4.4.0
  *
  * @return string The HTTP protocol. Default: HTTP/1.0.
+ *
+ * @phpstan-return 'HTTP/1.0'|'HTTP/1.1'|'HTTP/2'|'HTTP/2.0'|'HTTP/3'
  */
 function wp_get_server_protocol() {
 	$protocol = $_SERVER['SERVER_PROTOCOL'] ?? '';
@@ -1217,6 +1219,7 @@ function is_protected_endpoint() {
  * Determines whether we are currently handling an Ajax action that should be protected against WSODs.
  *
  * @since 5.2.0
+ * @since 7.3.0 Added `update-plugins` and `update-themes` to the default protected actions.
  *
  * @return bool True if the current Ajax action should be protected.
  */
@@ -1237,7 +1240,9 @@ function is_protected_ajax_action() {
 		'search-plugins',         // Searching in the list of plugins.
 		'search-install-plugins', // Searching for a plugin in the plugin install screen.
 		'update-plugin',          // Update an existing plugin.
+		'update-plugins',         // Update multiple existing plugins.
 		'update-theme',           // Update an existing theme.
+		'update-themes',          // Update multiple existing themes.
 		'activate-plugin',        // Activating an existing plugin.
 	);
 
@@ -1517,6 +1522,8 @@ function absint( $maybeint ): int {
  * @global int $blog_id
  *
  * @return int Site ID.
+ *
+ * @phpstan-return non-negative-int
  */
 function get_current_blog_id() {
 	global $blog_id;
@@ -1530,6 +1537,8 @@ function get_current_blog_id() {
  * @since 4.6.0
  *
  * @return int The ID of the current network.
+ *
+ * @phpstan-return non-negative-int
  */
 function get_current_network_id() {
 	if ( ! is_multisite() ) {
