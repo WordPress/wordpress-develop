@@ -3295,8 +3295,8 @@ function wp_get_default_excluded_comment_types(): array {
 	 * ('all', 'comment', 'comments', 'pings') and non-scalar values are ignored.
 	 *
 	 * Stored comment counts are only refreshed when a comment changes, so a plugin that
-	 * changes the set for types that already have comments should call
-	 * wp_update_comment_count_now() for the affected posts on activation and deactivation.
+	 * changes the set for types that already have comments should recalculate them with
+	 * wp_update_comment_counts() or wp_update_all_comment_counts().
 	 *
 	 * This is a default-visibility setting, not access control: excluded types can still
 	 * be queried explicitly, and a single comment of an excluded type is still readable
@@ -3430,6 +3430,281 @@ function wp_update_comment_count_now( $post_id ) {
 	do_action( 'edit_post', $post_id, $post );
 
 	return true;
+}
+
+/**
+ * Recalculates the stored comment count for the given posts.
+ *
+ * Call this after changing the comment types excluded by the
+ * {@see 'default_excluded_comment_types'} filter. When the affected posts are
+ * not known, use wp_update_all_comment_counts() or the
+ * {@see 'wp_update_comment_counts_batch'} cron event.
+ *
+ * Posts whose stored count is already correct are left alone, unless a
+ * {@see 'pre_wp_update_comment_count_now'} callback is registered. Other posts
+ * are updated with wp_update_comment_count_now(), which clears the post cache
+ * and fires the `wp_update_comment_count`, `edit_post_{$post->post_type}` and
+ * `edit_post` hooks. Updates ignore wp_defer_comment_counting().
+ *
+ * Performs no capability checks.
+ *
+ * @since 7.3.0
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param int[]|int|null $post_ids Post ID or array of post IDs. Nonexistent posts are
+ *                                 skipped, and null or an empty array does nothing.
+ * @return int|false Number of posts passed to wp_update_comment_count_now() for an update,
+ *                   or false if a lookup failed, in which case some posts may not have
+ *                   been recalculated.
+ */
+function wp_update_comment_counts( $post_ids ) {
+	global $wpdb;
+
+	$post_ids = array_unique(
+		array_filter(
+			array_map( 'intval', (array) $post_ids ),
+			static function ( int $post_id ): bool {
+				return $post_id > 0;
+			}
+		)
+	);
+
+	$updated = 0;
+
+	foreach ( array_chunk( $post_ids, 1000 ) as $chunk ) {
+		$post_id_list = implode( ',', $chunk );
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $post_id_list holds integers.
+		$posts = $wpdb->get_results( "SELECT ID, comment_count FROM $wpdb->posts WHERE ID IN ( $post_id_list )" );
+
+		if ( $wpdb->last_error ) {
+			return false;
+		}
+
+		/** @var array<object{ID: numeric-string, comment_count: numeric-string}> $posts */
+		$stored_counts = array();
+		foreach ( $posts as $post ) {
+			$stored_counts[ (int) $post->ID ] = (int) $post->comment_count;
+		}
+
+		$chunk_updated = _wp_update_stale_comment_counts( $stored_counts );
+
+		if ( false === $chunk_updated ) {
+			return false;
+		}
+
+		$updated += $chunk_updated;
+	}
+
+	return $updated;
+}
+
+/**
+ * Recalculates the stored comment count for every post on the current site.
+ *
+ * Runs to completion in a single request and starts from the first post each time,
+ * so on a large site it is only suitable for WP-CLI. Elsewhere, schedule the
+ * {@see 'wp_update_comment_counts_batch'} cron event, which works through the posts
+ * over several requests:
+ *
+ *     wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'wp_update_comment_counts_batch' );
+ *
+ * Core handles the event, so a plugin can schedule it from its deactivation hook. The
+ * delay lets the deactivation finish before the excluded comment types are read.
+ *
+ * @since 7.3.0
+ *
+ * @see wp_update_comment_counts()
+ *
+ * @return int|false Number of posts passed to wp_update_comment_count_now() for an update,
+ *                   or false if a lookup failed, in which case some posts may not have
+ *                   been recalculated.
+ */
+function wp_update_all_comment_counts() {
+	$updated      = 0;
+	$last_post_id = 0;
+
+	do {
+		$batch = _wp_update_comment_counts_after( $last_post_id );
+
+		if ( false === $batch ) {
+			return false;
+		}
+
+		$updated     += $batch['updated'];
+		$last_post_id = $batch['last_post_id'];
+	} while ( $last_post_id );
+
+	return $updated;
+}
+
+/**
+ * Recalculates one batch of stored comment counts and schedules the next batch.
+ *
+ * Callback for the {@see 'wp_update_comment_counts_batch'} cron event.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int $after_post_id Optional. Only posts with a higher ID are recalculated. Default 0.
+ */
+function _wp_batch_update_comment_counts( $after_post_id = 0 ): void {
+	$after_post_id = (int) $after_post_id;
+	$hook          = 'wp_update_comment_counts_batch';
+
+	// Cron has already removed this event, so schedule a retry in case the batch does not finish.
+	$retry_time = time() + 2 * MINUTE_IN_SECONDS;
+	wp_schedule_single_event( $retry_time, $hook, array( $after_post_id ) );
+
+	$batch = _wp_update_comment_counts_after( $after_post_id );
+
+	if ( false === $batch ) {
+		return;
+	}
+
+	if ( $batch['last_post_id'] ) {
+		wp_schedule_single_event( time(), $hook, array( $batch['last_post_id'] ) );
+	}
+
+	wp_unschedule_event( $retry_time, $hook, array( $after_post_id ) );
+}
+
+/**
+ * Recalculates the stored comment count for the next batch of posts, in ID order.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param int $after_post_id Only posts with a higher ID are recalculated.
+ * @return array|false {
+ *     Batch result, or false if a lookup failed.
+ *
+ *     @type int $updated      Number of posts passed to wp_update_comment_count_now().
+ *     @type int $last_post_id Post ID to continue after, or 0 when no posts remain.
+ * }
+ * @phpstan-return array{updated: int, last_post_id: int}|false
+ */
+function _wp_update_comment_counts_after( int $after_post_id ) {
+	global $wpdb;
+
+	/**
+	 * Filters how many posts are checked per batch when recalculating all comment counts.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $batch_size Number of posts to check per batch. Default 1000.
+	 */
+	$batch_size = max( 1, (int) apply_filters( 'wp_update_comment_counts_batch_size', 1000 ) );
+
+	// comment_count is not indexed, so filtering on it here would leave the rows scanned unbounded.
+	$posts = $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT ID, comment_count, EXISTS ( SELECT 1 FROM $wpdb->comments WHERE comment_post_ID = $wpdb->posts.ID ) AS has_comments
+			FROM $wpdb->posts WHERE ID > %d ORDER BY ID LIMIT %d",
+			$after_post_id,
+			$batch_size
+		)
+	);
+
+	// A failed query also returns no rows, which would look like the last batch.
+	if ( $wpdb->last_error ) {
+		return false;
+	}
+
+	/** @var array<object{ID: numeric-string, comment_count: numeric-string, has_comments: numeric-string}> $posts */
+	$is_filtered   = has_filter( 'pre_wp_update_comment_count_now' );
+	$stored_counts = array();
+	$last_post_id  = 0;
+
+	foreach ( $posts as $post ) {
+		$last_post_id = (int) $post->ID;
+
+		// Every post passed on is updated when the count is filtered, so leave out posts without comments.
+		if ( ! $is_filtered || $post->comment_count || $post->has_comments ) {
+			$stored_counts[ $last_post_id ] = (int) $post->comment_count;
+		}
+	}
+
+	$updated = _wp_update_stale_comment_counts( $stored_counts );
+
+	if ( false === $updated ) {
+		return false;
+	}
+
+	return array(
+		'updated'      => $updated,
+		'last_post_id' => count( $posts ) === $batch_size ? $last_post_id : 0,
+	);
+}
+
+/**
+ * Updates the comment count of the posts whose stored count is out of date.
+ *
+ * When a {@see 'pre_wp_update_comment_count_now'} callback is registered the correct
+ * count is not known in advance, so every given post is updated.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param int[] $stored_counts Stored comment counts, keyed by post ID.
+ * @phpstan-param array<int, int> $stored_counts
+ * @return int|false Number of posts updated, or false if the comments could not be counted.
+ */
+function _wp_update_stale_comment_counts( array $stored_counts ) {
+	global $wpdb;
+
+	if ( ! $stored_counts ) {
+		return 0;
+	}
+
+	$post_ids = array_keys( $stored_counts );
+
+	if ( ! has_filter( 'pre_wp_update_comment_count_now' ) ) {
+		$post_id_list = implode( ',', $post_ids );
+		$type_not_in  = wp_get_excluded_comment_types_where_clause();
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $post_id_list holds integers and $type_not_in is prepared.
+		$rows = $wpdb->get_results( "SELECT comment_post_ID, COUNT(*) AS num_comments FROM $wpdb->comments WHERE comment_post_ID IN ( $post_id_list ) AND comment_approved = '1'$type_not_in GROUP BY comment_post_ID" );
+
+		if ( $wpdb->last_error ) {
+			return false;
+		}
+
+		/** @var array<object{comment_post_ID: numeric-string, num_comments: numeric-string}> $rows */
+		$counts = array();
+		foreach ( $rows as $row ) {
+			$counts[ (int) $row->comment_post_ID ] = (int) $row->num_comments;
+		}
+
+		$cache_keys = array( 'comments-0' );
+		foreach ( $post_ids as $post_id ) {
+			$cache_keys[] = "comments-{$post_id}";
+		}
+		wp_cache_delete_multiple( $cache_keys, 'counts' );
+
+		$post_ids = array_filter(
+			$post_ids,
+			static function ( int $post_id ) use ( $stored_counts, $counts ): bool {
+				$count = $counts[ $post_id ] ?? 0;
+				return $count !== $stored_counts[ $post_id ];
+			}
+		);
+	}
+
+	$updated = 0;
+
+	foreach ( $post_ids as $post_id ) {
+		if ( wp_update_comment_count_now( $post_id ) ) {
+			++$updated;
+		}
+	}
+
+	return $updated;
 }
 
 //
