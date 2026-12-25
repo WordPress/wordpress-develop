@@ -2972,4 +2972,104 @@ class Tests_REST_API extends WP_UnitTestCase {
 			throw $e; // Re-throw to satisfy expectException
 		}
 	}
+
+	/**
+	 * @ticket 54484
+	 *
+	 * @dataProvider data_rest_convert_empty_objects_by_schema
+	 *
+	 * @param mixed $data     Data to convert.
+	 * @param array $schema   Schema to convert against.
+	 * @param mixed $expected Expected result.
+	 */
+	public function test_rest_convert_empty_objects_by_schema( $data, $schema, $expected ) {
+		$this->assertEquals( $expected, rest_convert_empty_objects_by_schema( $data, $schema ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_rest_convert_empty_objects_by_schema() {
+		$object_schema = array( 'type' => 'object' );
+
+		return array(
+			'empty object'              => array( array(), $object_schema, new stdClass() ),
+			'object without type'       => array( array(), array( 'properties' => array() ), new stdClass() ),
+			'non-empty object'          => array( array( 'a' => 1 ), $object_schema, array( 'a' => 1 ) ),
+			'empty array'               => array( array(), array( 'type' => 'array' ), array() ),
+			'array or object'           => array( array(), array( 'type' => array( 'array', 'object' ) ), array() ),
+			'null or object'            => array( array(), array( 'type' => array( 'null', 'object' ) ), new stdClass() ),
+			'scalar value'              => array( 'a', $object_schema, 'a' ),
+			'no schema type'            => array( array(), array(), array() ),
+			'nested property'           => array(
+				array(
+					'id'   => 1,
+					'meta' => array(),
+				),
+				array(
+					'type'       => 'object',
+					'properties' => array(
+						'id'   => array( 'type' => 'integer' ),
+						'meta' => $object_schema,
+					),
+				),
+				array(
+					'id'   => 1,
+					'meta' => new stdClass(),
+				),
+			),
+			'property not in schema'    => array(
+				array( 'meta' => array() ),
+				array(
+					'type'       => 'object',
+					'properties' => array(),
+				),
+				array( 'meta' => array() ),
+			),
+			'pattern property'          => array(
+				array( 'meta_a' => array() ),
+				array(
+					'type'              => 'object',
+					'patternProperties' => array( '^meta_' => $object_schema ),
+				),
+				array( 'meta_a' => new stdClass() ),
+			),
+			'additional property'       => array(
+				array( 'a' => array() ),
+				array(
+					'type'                 => 'object',
+					'additionalProperties' => $object_schema,
+				),
+				array( 'a' => new stdClass() ),
+			),
+			'nested in array or object' => array(
+				array( 'meta' => array() ),
+				array(
+					'type'       => array( 'array', 'object' ),
+					'properties' => array( 'meta' => $object_schema ),
+				),
+				array( 'meta' => new stdClass() ),
+			),
+			'array items'               => array(
+				array( array(), array( 'a' => 1 ) ),
+				array(
+					'type'  => 'array',
+					'items' => $object_schema,
+				),
+				array( new stdClass(), array( 'a' => 1 ) ),
+			),
+		);
+	}
+
+	/**
+	 * @ticket 54484
+	 */
+	public function test_rest_preload_api_request_outputs_empty_object_field_as_object() {
+		$path         = '/wp/v2/categories/' . get_option( 'default_category' );
+		$preload_data = rest_preload_api_request( array(), $path );
+
+		$this->assertInstanceOf( stdClass::class, $preload_data[ $path ]['body']['meta'] );
+	}
 }
