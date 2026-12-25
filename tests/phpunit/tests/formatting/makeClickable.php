@@ -528,4 +528,47 @@ class Tests_Formatting_MakeClickable extends WP_UnitTestCase {
 			),
 		);
 	}
+
+	/**
+	 * @ticket 67242
+	 *
+	 * @dataProvider data_excludes_trailing_non_ascii_punctuation
+	 *
+	 * @param string $text     Text containing a URL.
+	 * @param string $expected Expected output.
+	 */
+	public function test_excludes_trailing_non_ascii_punctuation( $text, $expected ) {
+		$this->assertSame( $expected, make_clickable( $text ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_excludes_trailing_non_ascii_punctuation() {
+		return array(
+			'ellipsis'                        => array( 'Read http://example.com/a…', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>…' ),
+			'ellipsis after www'              => array( 'Read www.example.com…', 'Read <a href="http://www.example.com" rel="nofollow">http://www.example.com</a>…' ),
+			'danda'                           => array( 'Read http://example.com/a।', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>।' ),
+			'danda after www'                 => array( 'Read www.example.com।', 'Read <a href="http://www.example.com" rel="nofollow">http://www.example.com</a>।' ),
+			'double danda'                    => array( 'Read http://example.com/a॥', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>॥' ),
+			'double danda after www'          => array( 'Read www.example.com॥', 'Read <a href="http://www.example.com" rel="nofollow">http://www.example.com</a>॥' ),
+			'ideographic full stop'           => array( 'Read http://example.com/a。', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>。' ),
+			'ideographic full stop after www' => array( 'Read www.example.com。', 'Read <a href="http://www.example.com" rel="nofollow">http://www.example.com</a>。' ),
+			'fullwidth comma'                 => array( 'Read http://example.com/a，', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>，' ),
+			'fullwidth comma after www'       => array( 'Read www.example.com，', 'Read <a href="http://www.example.com" rel="nofollow">http://www.example.com</a>，' ),
+			'arabic question mark'            => array( 'Read http://example.com/a؟', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>؟' ),
+			'arabic question mark after www'  => array( 'Read www.example.com؟', 'Read <a href="http://www.example.com" rel="nofollow">http://www.example.com</a>؟' ),
+			'arabic comma'                    => array( 'Read http://example.com/a،', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>،' ),
+			'arabic comma after www'          => array( 'Read www.example.com،', 'Read <a href="http://www.example.com" rel="nofollow">http://www.example.com</a>،' ),
+			'closing quote'                   => array( 'Read http://example.com/a”', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>”' ),
+			'closing quote after www'         => array( 'Read www.example.com”', 'Read <a href="http://www.example.com" rel="nofollow">http://www.example.com</a>”' ),
+			'mixed punctuation'               => array( 'Read http://example.com/a.”', 'Read <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>.”' ),
+			'inside parentheses'              => array( '(see http://example.com/a)。', '(see <a href="http://example.com/a" rel="nofollow">http://example.com/a</a>)。' ),
+			'paired parentheses'              => array( 'Read http://example.com/a_(b)।', 'Read <a href="http://example.com/a_(b)" rel="nofollow">http://example.com/a_(b)</a>।' ),
+			'followed by more URL'            => array( 'Read http://example.com/a…b', 'Read <a href="http://example.com/a…b" rel="nofollow">http://example.com/a…b</a>' ),
+			'non-ASCII path'                  => array( 'Read http://example.com/नमस्ते।', 'Read <a href="http://example.com/नमस्ते" rel="nofollow">http://example.com/नमस्ते</a>।' ),
+		);
+	}
 }
