@@ -545,7 +545,7 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 		wp_cache_delete( 'last_changed', 'terms' );
 
 		$this->assertIsInt( add_metadata( 'term', $term_id, 'foo', 'bar' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'terms' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'terms' ) );
 	}
 
 	/**
@@ -554,10 +554,11 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 	public function test_update_metadata_sets_terms_last_changed() {
 		$term_id = self::factory()->term->create();
 
+		update_metadata( 'term', $term_id, 'foo', 'bar' );
 		wp_cache_delete( 'last_changed', 'terms' );
 
-		$this->assertIsInt( update_metadata( 'term', $term_id, 'foo', 'bar' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'terms' ) );
+		$this->assertTrue( update_metadata( 'term', $term_id, 'foo', 'baz' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'terms' ) );
 	}
 
 	/**
@@ -570,7 +571,7 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 		wp_cache_delete( 'last_changed', 'terms' );
 
 		$this->assertTrue( delete_metadata( 'term', $term_id, 'foo' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'terms' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'terms' ) );
 	}
 
 	/**

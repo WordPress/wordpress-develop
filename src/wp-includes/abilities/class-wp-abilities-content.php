@@ -17,12 +17,15 @@ declare( strict_types = 1 );
  * status, author, and parent. Raw fields are only returned for posts the current user can
  * edit, and the author's name and slug only for authors the current user may see.
  *
+ * Also registers `core/content-create`, `core/content-update`, and `core/content-delete`,
+ * which create, update, and trash or delete one post of such a post type. Create and update
+ * return the written post in the same shape as a `core/content-query` item, and delete
+ * returns whether the post was trashed or deleted.
+ *
  * Unlike the core abilities registered directly in wp_register_core_abilities() as
- * self-contained closures, the content ability lives in a dedicated class because
- * its callbacks and schemas share helpers: the permission and execute callbacks read the
- * post type and the filters through the same code, and the input schema, output schema,
- * and field projection are built from the same field definitions. Future write-oriented
- * content abilities can reuse them as well.
+ * self-contained closures, the content abilities live in a dedicated class because they
+ * share helpers: the same private methods read the input, check permissions, and build
+ * the schemas and the returned posts.
  *
  * Only register() is public. The ability callbacks are closures that call private
  * methods, so callers go through the Abilities API, such as
@@ -32,6 +35,34 @@ declare( strict_types = 1 );
  * @since 7.2.0
  *
  * @access private
+ *
+ * @phpstan-type Content_Write_Data array{
+ *     type?: string,
+ *     title?: string,
+ *     content?: string,
+ *     excerpt?: string,
+ *     status?: string,
+ *     slug?: string,
+ *     date?: non-empty-array<'site'|'gmt', string>,
+ *     author?: array{ id: int },
+ *     parent?: int
+ * }
+ * @phpstan-type Content_Post_Array array{
+ *     ID?: int,
+ *     post_type?: string,
+ *     post_title?: string,
+ *     post_content?: string,
+ *     post_excerpt?: string,
+ *     post_status?: string,
+ *     post_author?: int,
+ *     post_parent?: int,
+ *     post_date?: string,
+ *     post_date_gmt?: string,
+ *     edit_date?: bool,
+ *     post_name?: string,
+ *     page_template?: '',
+ *     meta_input?: array<string, string>
+ * }
  */
 final class WP_Abilities_Content {
 
@@ -67,14 +98,16 @@ final class WP_Abilities_Content {
 	 *
 	 * Requests that include any of these, directly or through their whole object, prime
 	 * the post meta and term caches for the page. Rendered excerpts and content may read
-	 * either, and permalinks read terms when the permalink structure contains `%category%`.
-	 * Fields that plugins add under `extensions` often read meta or terms too.
-	 * Other fields, such as the rendered title, do not need that cache priming.
+	 * either, raw content reads the post meta that lists the ignored hooked blocks, and
+	 * permalinks read terms when the permalink structure contains `%category%`. Fields
+	 * that plugins add under `extensions` often read meta or terms too. Other fields, such
+	 * as the rendered title, do not need that cache priming.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 Added `content.raw` and `extensions`.
 	 * @var list<string>
 	 */
-	private const CACHE_PRIMING_FIELDS = array( 'link', 'excerpt.rendered', 'content.rendered', 'extensions' );
+	private const CACHE_PRIMING_FIELDS = array( 'link', 'excerpt.rendered', 'content.raw', 'content.rendered', 'extensions' );
 
 	/**
 	 * Default field paths returned when the caller does not request a field subset.
@@ -94,7 +127,7 @@ final class WP_Abilities_Content {
 	private const LOOP_GLOBALS = array( 'post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages' );
 
 	/**
-	 * Whether each author seen in the current query has posts the current user may read.
+	 * Whether each author seen in the current call has posts the current user may read.
 	 *
 	 * @since 7.2.0
 	 * @var array<int, bool>
@@ -107,44 +140,52 @@ final class WP_Abilities_Content {
 	 * Must run on the `wp_abilities_api_init` hook.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 Added the `core/content-create`, `core/content-update`, and `core/content-delete` abilities.
 	 */
 	public function register(): void {
-		$this->register_content_query();
-
 		/*
-		 * Future write-oriented content abilities can be registered here, reusing the
-		 * shared helpers below (get_exposed_post_type(), format_post(), check_permission()).
+		 * Post types must be registered with `show_in_abilities` before the abilities are
+		 * registered so they are included in the input schemas. Without one, no content
+		 * ability is registered. Attachments are exposed through the media abilities instead.
 		 */
+		$post_types = $this->get_exposed_post_types();
+		if ( empty( $post_types ) ) {
+			return;
+		}
+
+		// The statuses that can be set: the ones that are not internal.
+		$statuses = array_values( get_post_stati( array( 'internal' => false ) ) );
+
+		$this->register_content_query( $post_types, $statuses );
+		$this->register_content_write_abilities( $post_types, $statuses );
 	}
 
 	/**
 	 * Registers the read-only `core/content-query` ability.
 	 *
 	 * @since 7.2.0
+	 *
+	 * @param list<string> $post_types Exposed post type names.
+	 * @param list<string> $statuses   Post status slugs that are not internal.
 	 */
-	private function register_content_query(): void {
+	private function register_content_query( array $post_types, array $statuses ): void {
 		/*
-		 * Post types must be registered with `show_in_abilities` before the ability is
-		 * registered so they are included in its input schema.
+		 * Of the internal statuses, only `trash` can be requested, and only by name: it is never
+		 * one of the statuses a query covers by default. The others, such as `inherit`, can never
+		 * be queried, so the posts of post types that rely on them cannot be queried, not even
+		 * by ID.
 		 */
-		$post_types = array_values( get_post_types( array( 'show_in_abilities' => true ) ) );
-		if ( empty( $post_types ) ) {
-			return;
-		}
-
-		/*
-		 * Internal statuses (e.g. `inherit`) are excluded here and from the statuses a query
-		 * covers by default, so the posts of post types that rely on them (attachments)
-		 * cannot be queried, not even by ID. Revisit if such a post type is ever exposed via
-		 * `show_in_abilities`.
-		 */
-		$statuses = array_values( get_post_stati( array( 'internal' => false ) ) );
+		$statuses[] = 'trash';
 
 		wp_register_ability(
 			'core/content-query',
 			array(
 				'label'               => __( 'Query Content' ),
-				'description'         => __( 'Retrieves a paginated list of the readable posts of a post type exposed to abilities, filtered by any of post IDs, slugs, status, author, and parent. Requires an authenticated user. Filters are exact-match only; the ability does not perform full-text search.' ),
+				'description'         => sprintf(
+					/* translators: %s: Comma-separated list of content types. */
+					__( 'Retrieves a paginated list of the content items of one of these types that the current user can read: %s. Items can be filtered by IDs, slugs, status, author, and parent. Filters match exact values only and do not perform full-text search. By default only published items are returned, unless the items are selected by ID or slug. Requires an authenticated user.' ),
+					'`' . implode( '`, `', $post_types ) . '`'
+				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_content_query_input_schema( $post_types, $statuses ),
 				'output_schema'       => $this->get_content_query_output_schema(),
@@ -152,12 +193,111 @@ final class WP_Abilities_Content {
 					return $this->execute_content_query( $input );
 				},
 				'permission_callback' => function ( $input = array() ): bool {
-					return $this->check_permission( $input );
+					return $this->check_query_permission( $input );
 				},
 				'meta'                => array(
 					'annotations' => array(
 						'readonly'    => true,
 						'destructive' => false,
+						'idempotent'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Registers the `core/content-create`, `core/content-update`, and `core/content-delete` abilities.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $post_types Exposed post type names.
+	 * @param list<string> $statuses   Post status slugs that can be set.
+	 */
+	private function register_content_write_abilities( array $post_types, array $statuses ): void {
+		$type_list = '`' . implode( '`, `', $post_types ) . '`';
+
+		wp_register_ability(
+			'core/content-create',
+			array(
+				'label'               => __( 'Create Content' ),
+				'description'         => sprintf(
+					/* translators: %s: Comma-separated list of content types. */
+					__( 'Creates a new content item of one of these types: %s. Requires an authenticated user who can create items of that type. The item is saved as a draft unless another status is given. Publishing it, scheduling it, or making it private requires the capability to publish items of that type. Each call creates a separate item. Returns the item ID and the default or requested `fields`. If the current user cannot read the saved item, only its ID is returned.' ),
+					$type_list
+				),
+				'category'            => self::CATEGORY,
+				'input_schema'        => $this->get_content_create_input_schema( $post_types, $statuses ),
+				'output_schema'       => $this->get_content_output_schema(),
+				'execute_callback'    => function ( $input ) {
+					return $this->execute_content_create( $input );
+				},
+				'permission_callback' => function ( $input ): bool {
+					return $this->check_create_permission( $input );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => false,
+						'idempotent'  => false,
+					),
+					'public'      => true,
+				),
+			)
+		);
+
+		wp_register_ability(
+			'core/content-update',
+			array(
+				'label'               => __( 'Update Content' ),
+				'description'         => sprintf(
+					/* translators: %s: Comma-separated list of content types. */
+					__( 'Updates an existing content item of one of these types: %s. Requires an authenticated user who can edit the item. Specify the attributes to change in `data`. Explicitly changing `status` to `publish`, `future`, or `private` requires the capability to publish items of that type. Changing `date` alone can publish a scheduled item or schedule a published item without that capability. Returns the item ID and the default or requested `fields`. If the current user cannot read the saved item, only its ID is returned.' ),
+					$type_list
+				),
+				'category'            => self::CATEGORY,
+				'input_schema'        => $this->get_content_update_input_schema( $post_types, $statuses ),
+				'output_schema'       => $this->get_content_output_schema(),
+				'execute_callback'    => function ( $input ) {
+					return $this->execute_content_update( $input );
+				},
+				'permission_callback' => function ( $input ) {
+					return $this->check_post_permission( $input, 'edit_post' );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => false,
+						'idempotent'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
+
+		wp_register_ability(
+			'core/content-delete',
+			array(
+				'label'               => __( 'Delete Content' ),
+				'description'         => sprintf(
+					/* translators: %s: Comma-separated list of content types. */
+					__( 'Moves a content item of one of these types to the Trash: %s. Requires an authenticated user who can delete the item. Set `permanent` to true to delete the item permanently instead, which cannot be undone. When the item is already in the Trash, or the site has the Trash turned off, it can only be deleted permanently.' ),
+					$type_list
+				),
+				'category'            => self::CATEGORY,
+				'input_schema'        => $this->get_content_delete_input_schema( $post_types ),
+				'output_schema'       => $this->get_content_delete_output_schema(),
+				'execute_callback'    => function ( $input ) {
+					return $this->execute_content_delete( $input );
+				},
+				'permission_callback' => function ( $input ) {
+					return $this->check_post_permission( $input, 'delete_post' );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => true,
 						'idempotent'  => true,
 					),
 					'public'      => true,
@@ -179,7 +319,7 @@ final class WP_Abilities_Content {
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return bool True if the request may proceed, false otherwise.
 	 */
-	private function check_permission( $input = array() ): bool {
+	private function check_query_permission( $input = array() ): bool {
 		$input = rest_sanitize_object( $input );
 
 		if ( ! is_user_logged_in() ) {
@@ -190,7 +330,7 @@ final class WP_Abilities_Content {
 		 * A `where` that is not an object is let through, so that the execute callback can
 		 * report it as an invalid filter.
 		 */
-		$where = $this->get_input_object( $input, 'where' );
+		$where = WP_Abilities_Utils::get_input_object( $input, 'where' );
 		if ( null === $where ) {
 			return true;
 		}
@@ -205,45 +345,246 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Parses a raw input value into an integer of at least a minimum, or null when invalid.
+	 * Permission callback for the `core/content-create` ability.
 	 *
-	 * Accepts the whole numbers that the integer schema accepts: native integers, floats such
-	 * as the 2.0 that JSON encoders produce, and integer strings such as "2", "2.0", or "+2".
-	 * Only the REST run controller converts input to the schema types, so other callers, such
-	 * as the MCP adapter or a direct WP_Ability::execute() call, pass them on unconverted.
-	 * Anything else, such as a fraction, is rejected rather than coerced: a malformed ID would
-	 * otherwise resolve to another post, and a malformed `parent` filter would be read as 0,
-	 * which asks for top-level posts.
+	 * Requires a logged-in user, a `data.type` that is exposed to abilities, the capability
+	 * to create posts of that type, and the capabilities that the sent attributes need,
+	 * see {@see self::can_set_attributes()}.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
-	 * @param mixed $value The raw input value.
-	 * @param int   $min   The smallest acceptable value.
-	 * @return int|null The parsed integer, or null when the value is not an integer >= $min.
+	 * @param mixed $input The ability input, which is not prepared when
+	 *                     WP_Ability::check_permissions() is called directly.
+	 * @return bool True if the request may proceed, false otherwise.
 	 */
-	private function parse_filter_int( $value, int $min ): ?int {
-		if ( is_int( $value ) ) {
-			return $value >= $min ? $value : null;
+	private function check_create_permission( $input ): bool {
+		if ( ! is_user_logged_in() ) {
+			return false;
 		}
 
-		if ( is_string( $value ) && '' !== $value && ctype_digit( $value ) ) {
-			$int = (int) $value;
+		$data             = WP_Abilities_Utils::get_input_object( rest_sanitize_object( $input ), 'data' ) ?? array();
+		$post_type_object = $this->get_exposed_post_type( $data['type'] ?? null );
 
-			return $int >= $min ? $int : null;
+		return null !== $post_type_object
+			&& $this->current_user_can_for_post_type( $post_type_object, 'create_posts' )
+			&& $this->can_set_attributes( $data, $post_type_object, null );
+	}
+
+	/**
+	 * Checks the capabilities that the sent `status`, `author`, `parent`, and `slug` need.
+	 *
+	 * A value that keeps the stored one needs none, see {@see self::get_unchanged_attributes()}.
+	 * The other rules on these attributes are checked by the execute callbacks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $data             The `data` input.
+	 * @param WP_Post_Type $post_type_object The post type of the post being written.
+	 * @param WP_Post|null $post             The stored post on update, or null on create.
+	 * @return bool True if the user may set the sent attributes, false otherwise.
+	 */
+	private function can_set_attributes( array $data, WP_Post_Type $post_type_object, ?WP_Post $post ): bool {
+		foreach ( $this->get_unchanged_attributes( $data, $post ) as $attribute ) {
+			unset( $data[ $attribute ] );
 		}
 
-		if ( ! rest_is_integer( $value ) ) {
+		if ( array_key_exists( 'status', $data ) ) {
+			$status = $data['status'];
+			if ( ! is_string( $status ) ) {
+				return false;
+			}
+
+			/*
+			 * Intentionally strict: every status that makes a post visible needs the capability
+			 * to publish posts of the type, including custom ones.
+			 */
+			$status_object = get_post_status_object( $status );
+			$makes_visible = $status_object instanceof stdClass && (
+				'future' === $status
+				|| ! empty( $status_object->public )
+				|| ! empty( $status_object->private )
+				|| is_post_status_viewable( $status_object )
+			);
+			if ( $makes_visible && ! $this->current_user_can_for_post_type( $post_type_object, 'publish_posts' ) ) {
+				return false;
+			}
+		}
+
+		// An author sent for a post type that does not support authors is refused by the execute callbacks.
+		if ( array_key_exists( 'author', $data ) && post_type_supports( $post_type_object->name, 'author' ) ) {
+			$author_id = $this->parse_author_input( $data['author'] );
+			if ( null === $author_id ) {
+				return false;
+			}
+
+			if ( get_current_user_id() !== $author_id && ! $this->current_user_can_for_post_type( $post_type_object, 'edit_others_posts' ) ) {
+				return false;
+			}
+		}
+
+		// A parent sent for a post type that is not hierarchical is refused by the execute callbacks.
+		if ( array_key_exists( 'parent', $data ) && $post_type_object->hierarchical ) {
+			$parent_id = WP_Abilities_Utils::parse_filter_int( $data['parent'], 0 );
+			if ( null === $parent_id ) {
+				return false;
+			}
+
+			/*
+			 * A parent must be a post the current user can read. A missing post is refused the
+			 * same way, so the refusal never tells whether a post exists.
+			 */
+			if ( 0 !== $parent_id ) {
+				$parent = get_post( $parent_id );
+				if ( ! $parent instanceof WP_Post || ! $this->check_read_permission( $parent ) ) {
+					return false;
+				}
+			}
+		}
+
+		if ( array_key_exists( 'slug', $data ) ) {
+			// Without a changed status, the save keeps the stored status, or defaults to `draft`.
+			$status = $data['status'] ?? ( $post ? $post->post_status : 'draft' );
+
+			/*
+			 * Intentionally strict: the save drops the slug of a pending post when the user
+			 * cannot publish it, so a changed slug is refused instead of being dropped without
+			 * notice. The stored slug sent back is accepted as unchanged, although the save
+			 * still drops it.
+			 */
+			if ( 'pending' === $status ) {
+				$can_publish = $post
+					? current_user_can( 'publish_post', $post->ID )
+					: $this->current_user_can_for_post_type( $post_type_object, 'publish_posts' );
+				if ( ! $can_publish ) {
+					return false;
+				}
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Returns the sent `status`, `author`, `parent`, and `slug` that keep their stored values.
+	 *
+	 * A stored value sent back, also the empty slug of a draft, changes nothing, so it is
+	 * neither checked nor saved again. A new post has no slug yet, so an empty `slug` sent
+	 * on create counts as not sent.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $data The `data` input.
+	 * @param WP_Post|null $post The stored post on update, or null on create.
+	 * @return string[] The names of the sent attributes that keep their stored values.
+	 *
+	 * @phpstan-return list<'status'|'author'|'parent'|'slug'>
+	 */
+	private function get_unchanged_attributes( array $data, ?WP_Post $post ): array {
+		$unchanged = array();
+		$stored    = array( 'slug' => '' );
+		if ( $post ) {
+			$stored = array(
+				'status' => $post->post_status,
+				'author' => (int) $post->post_author,
+				'parent' => (int) $post->post_parent,
+				'slug'   => $post->post_name,
+			);
+		}
+
+		foreach ( $stored as $attribute => $stored_value ) {
+			if ( ! array_key_exists( $attribute, $data ) ) {
+				continue;
+			}
+
+			$value = $data[ $attribute ];
+			if ( 'author' === $attribute ) {
+				$value = $this->parse_author_input( $value );
+			} elseif ( 'parent' === $attribute ) {
+				// A parent ID is at least 0.
+				$value = WP_Abilities_Utils::parse_filter_int( $value, 0 );
+			}
+
+			if ( $stored_value === $value ) {
+				$unchanged[] = $attribute;
+			}
+		}
+
+		return $unchanged;
+	}
+
+	/**
+	 * Parses the sent `author` into the user ID it names, or null when it is invalid.
+	 *
+	 * The `author` is an object with only an `id` of at least 1, the `id` that the `author`
+	 * field of a post returns. A direct call to WP_Ability::check_permissions() can pass any
+	 * value, so anything else is read as invalid.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $author The sent `author`.
+	 * @return int|null The author ID, or null when the value is not a valid author object.
+	 */
+	private function parse_author_input( $author ): ?int {
+		$author = WP_Abilities_Utils::get_input_object( array( 'author' => $author ), 'author' );
+		if ( null === $author || array( 'id' ) !== array_keys( $author ) ) {
 			return null;
 		}
 
-		/*
-		 * Other whole numbers are read as floats, which hold every integer only up to 2 ** 53.
-		 * Past that, the value may not be the one that was sent, and casting a float beyond the
-		 * integer range wraps it to an arbitrary integer, such as the ID of another post.
-		 */
-		$number = (float) $value;
+		return WP_Abilities_Utils::parse_filter_int( $author['id'], 1 );
+	}
 
-		return $number >= $min && $number <= 2 ** 53 ? (int) $number : null;
+	/**
+	 * Permission callback for the `core/content-update` and `core/content-delete` abilities.
+	 *
+	 * Requires a logged-in user, a `where.type` that is exposed to abilities, the given
+	 * capability on the post that `where` names and, on update, the capabilities that the sent
+	 * attributes need.
+	 *
+	 * When `where` names no post of that type, the callback returns the not found error to
+	 * callers who can edit posts of the type or, on delete, delete them. Every other caller gets
+	 * false, as for a post they cannot write.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed  $input      The ability input, which is not prepared when
+	 *                           WP_Ability::check_permissions() is called directly.
+	 * @param string $capability The capability required on the post: `edit_post` for an
+	 *                           update, or `delete_post` for a delete.
+	 * @return bool|WP_Error True if the request may proceed, false or the not found error otherwise.
+	 */
+	private function check_post_permission( $input, string $capability ) {
+		if ( ! is_user_logged_in() ) {
+			return false;
+		}
+
+		$input            = rest_sanitize_object( $input );
+		$where            = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
+		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null );
+		if ( ! $post_type_object ) {
+			return false;
+		}
+
+		// get_requested_post() only returns a post of the type that `where` names.
+		$post = $this->get_requested_post( $where );
+		if ( ! $post ) {
+			$can_write_type = $this->current_user_can_for_post_type( $post_type_object, 'edit_posts' )
+				|| ( 'delete_post' === $capability && $this->current_user_can_for_post_type( $post_type_object, 'delete_posts' ) );
+
+			return $can_write_type ? $this->get_not_found_error() : false;
+		}
+
+		if ( ! current_user_can( $capability, $post->ID ) ) {
+			return false;
+		}
+
+		// Only an update sends attributes.
+		if ( 'edit_post' !== $capability ) {
+			return true;
+		}
+
+		$data = WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array();
+
+		return $this->can_set_attributes( $data, $post_type_object, $post );
 	}
 
 	/**
@@ -326,7 +667,7 @@ final class WP_Abilities_Content {
 	 * Checks if a post can be read by the current user.
 	 *
 	 * Mirrors the REST posts controller's read permission, while keeping this ability
-	 * authenticated-only via {@see self::check_permission()}.
+	 * authenticated-only via {@see self::check_query_permission()}.
 	 *
 	 * @since 7.2.0
 	 *
@@ -388,9 +729,10 @@ final class WP_Abilities_Content {
 		/*
 		 * Mirror the REST posts controller's inherited-parent behavior, but keep the
 		 * ability fail-closed for missing parents or parent loops. No input can request
-		 * `inherit`, since internal statuses are left out of the input schema and of the
-		 * statuses a query covers by default, but a query filter such as a `pre_get_posts`
-		 * callback can still add it, so such posts keep their parent's read check.
+		 * `inherit`: the input schema leaves out every internal status other than `trash`,
+		 * and the statuses a query covers by default hold no internal status. A query
+		 * filter such as a `pre_get_posts` callback can still add it, though, so such posts
+		 * keep their parent's read check.
 		 */
 		if ( 'inherit' === $post->post_status && $post->post_parent > 0 ) {
 			$parent = get_post( $post->post_parent );
@@ -405,7 +747,7 @@ final class WP_Abilities_Content {
 	/**
 	 * Executes the `core/content-query` ability.
 	 *
-	 * {@see WP_Ability::execute()} always runs {@see self::check_permission()} first, which
+	 * {@see WP_Ability::execute()} always runs {@see self::check_query_permission()} first, which
 	 * gates the request as a whole. The query still filters every row by read permission,
 	 * because the gate cannot know the rows before the query runs.
 	 *
@@ -425,29 +767,25 @@ final class WP_Abilities_Content {
 		 * A `where` that is not an object cannot be honored. Reject it rather than reading it
 		 * as no filter at all.
 		 */
-		$where = $this->get_input_object( $input, 'where' );
+		$where = WP_Abilities_Utils::get_input_object( $input, 'where' );
 		if ( null === $where ) {
-			return $this->invalid_filter_error( 'where', __( 'The where filter must be an object.' ) );
+			return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_filter', 'where', __( 'The where filter must be an object.' ) );
 		}
 
 		// Pagination that is not an object falls back to the defaults, like page values that cannot be parsed.
-		$pagination = $this->get_input_object( $input, 'pagination' ) ?? array();
-		$page       = $this->parse_filter_int( $pagination['page'] ?? 1, 1 ) ?? 1;
+		$pagination = WP_Abilities_Utils::get_input_object( $input, 'pagination' ) ?? array();
+		$page       = WP_Abilities_Utils::parse_filter_int( $pagination['page'] ?? 1, 1 ) ?? 1;
 
 		/*
-		 * Unreachable through gated transports, which run check_permission() first and deny a
-		 * request without a post type exposed to abilities. A direct call to the execute
+		 * Unreachable through gated transports, which run check_query_permission() first and deny
+		 * a request without a post type exposed to abilities. A direct call to the execute
 		 * callback still fails closed here, but it bypasses the checks of the request as a
 		 * whole that the permission callback performed, such as the status capabilities, so
 		 * only invoke the callback through WP_Ability::execute().
 		 */
 		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null );
 		if ( ! $post_type_object ) {
-			return new WP_Error(
-				'content_not_found',
-				__( 'The requested content was not found.' ),
-				array( 'status' => 404 )
-			);
+			return $this->get_not_found_error();
 		}
 
 		$post_type = $post_type_object->name;
@@ -465,12 +803,12 @@ final class WP_Abilities_Content {
 		$parent = null;
 		if ( isset( $where['parent'] ) ) {
 			if ( ! is_post_type_hierarchical( $post_type ) ) {
-				return $this->invalid_filter_error( 'where[parent]', __( 'The parent filter is only supported for hierarchical post types.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_filter', 'where[parent]', __( 'The parent filter is only supported for hierarchical post types.' ) );
 			}
 
-			$parent = $this->parse_filter_int( $where['parent'], 0 );
+			$parent = WP_Abilities_Utils::parse_filter_int( $where['parent'], 0 );
 			if ( null === $parent ) {
-				return $this->invalid_filter_error( 'where[parent]', __( 'The parent filter must be a non-negative integer.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_filter', 'where[parent]', __( 'The parent filter must be a non-negative integer.' ) );
 			}
 		}
 
@@ -482,7 +820,8 @@ final class WP_Abilities_Content {
 		$author_id = null;
 		if ( array_key_exists( 'author', $where ) ) {
 			if ( ! post_type_supports( $post_type, 'author' ) ) {
-				return $this->invalid_filter_error(
+				return WP_Abilities_Utils::get_invalid_param_error(
+					'content_invalid_filter',
 					'where[author]',
 					/* translators: %s: Parameter. */
 					sprintf( __( 'The %s filter is only supported for post types that support authors.' ), 'author' )
@@ -494,9 +833,10 @@ final class WP_Abilities_Content {
 			 * an unknown key, such as a list or a misspelled property, name no user and must not
 			 * fall through to an unrestricted query, like an empty `ids` filter.
 			 */
-			$author_filter = $this->get_input_object( $where, 'author' );
+			$author_filter = WP_Abilities_Utils::get_input_object( $where, 'author' );
 			if ( empty( $author_filter ) || ! empty( array_diff_key( $author_filter, array_flip( array( 'id', 'slug' ) ) ) ) ) {
-				return $this->invalid_filter_error(
+				return WP_Abilities_Utils::get_invalid_param_error(
+					'content_invalid_filter',
 					'where[author]',
 					/* translators: %s: Parameter. */
 					sprintf( __( 'The %s filter must be an object with an id or a slug.' ), 'author' )
@@ -508,9 +848,10 @@ final class WP_Abilities_Content {
 			 * filter, which would return every post of the type.
 			 */
 			if ( array_key_exists( 'id', $author_filter ) ) {
-				$author_id = $this->parse_filter_int( $author_filter['id'], 1 );
+				$author_id = WP_Abilities_Utils::parse_filter_int( $author_filter['id'], 1 );
 				if ( null === $author_id ) {
-					return $this->invalid_filter_error(
+					return WP_Abilities_Utils::get_invalid_param_error(
+						'content_invalid_filter',
 						'where[author][id]',
 						/* translators: %s: Parameter. */
 						sprintf( __( 'The %s ID must be a positive integer.' ), 'author' )
@@ -520,7 +861,8 @@ final class WP_Abilities_Content {
 
 			if ( array_key_exists( 'slug', $author_filter ) ) {
 				if ( ! is_string( $author_filter['slug'] ) || '' === $author_filter['slug'] ) {
-					return $this->invalid_filter_error(
+					return WP_Abilities_Utils::get_invalid_param_error(
+						'content_invalid_filter',
 						'where[author][slug]',
 						/* translators: %s: Parameter. */
 						sprintf( __( 'The %s slug must be a non-empty string.' ), 'author' )
@@ -555,7 +897,8 @@ final class WP_Abilities_Content {
 		if ( isset( $where['ids'] ) ) {
 			$ids = $this->normalize_ids( $where );
 			if ( empty( $ids ) ) {
-				return $this->invalid_filter_error(
+				return WP_Abilities_Utils::get_invalid_param_error(
+					'content_invalid_filter',
 					'where[ids]',
 					/* translators: %s: Parameter. */
 					sprintf( __( 'The %s filter must list one or more valid post IDs.' ), 'ids' )
@@ -567,7 +910,8 @@ final class WP_Abilities_Content {
 		if ( isset( $where['slugs'] ) ) {
 			$slugs = $this->normalize_slugs( $where );
 			if ( empty( $slugs ) ) {
-				return $this->invalid_filter_error(
+				return WP_Abilities_Utils::get_invalid_param_error(
+					'content_invalid_filter',
 					'where[slugs]',
 					/* translators: %s: Parameter. */
 					sprintf( __( 'The %s filter must list one or more valid post slugs.' ), 'slugs' )
@@ -582,7 +926,8 @@ final class WP_Abilities_Content {
 		 */
 		$statuses = $this->get_requested_statuses( $where );
 		if ( isset( $where['status'] ) && empty( $statuses ) ) {
-			return $this->invalid_filter_error(
+			return WP_Abilities_Utils::get_invalid_param_error(
+				'content_invalid_filter',
 				'where[status]',
 				/* translators: %s: Parameter. */
 				sprintf( __( 'The %s filter must list one or more post statuses.' ), 'status' )
@@ -593,10 +938,11 @@ final class WP_Abilities_Content {
 		 * The input schema lists the statuses registered when the ability was, so check them
 		 * again: WP_Query ignores a status that is not registered, and drops the status clause
 		 * when none is left, which would cover every status, including internal ones such as
-		 * `trash`.
+		 * `trash`. Of the internal statuses, only `trash` can be requested, by name.
 		 */
-		if ( ! empty( array_diff( $statuses, get_post_stati( array( 'internal' => false ) ) ) ) ) {
-			return $this->invalid_filter_error(
+		if ( ! empty( array_diff( $statuses, get_post_stati( array( 'internal' => false ) ), array( 'trash' ) ) ) ) {
+			return WP_Abilities_Utils::get_invalid_param_error(
+				'content_invalid_filter',
 				'where[status]',
 				/* translators: %s: Parameter. */
 				sprintf( __( 'The %s filter must list valid post statuses.' ), 'status' )
@@ -684,7 +1030,7 @@ final class WP_Abilities_Content {
 		 * totals and no error.
 		 */
 		if ( $total > 0 && $page > $total_pages ) {
-			return $this->invalid_page_number_error();
+			return $this->get_invalid_page_number_error();
 		}
 
 		/*
@@ -717,32 +1063,516 @@ final class WP_Abilities_Content {
 		 * Mirror the REST posts controller: totals come from the underlying WP_Query,
 		 * while the row-level checks above may withhold individual returned rows. The
 		 * totals can therefore count posts the current user cannot read, such as another
-		 * author's draft listed in `ids`. This is deliberate: it only reveals that such a
-		 * post exists, as a REST collection request with `include` and `status` does.
+		 * author's draft or a trashed post listed in `ids`. This is deliberate: it only
+		 * reveals that such a post exists, as a REST collection request with `include`
+		 * and `status` does.
 		 */
 		return $this->prepare_output( $posts, $total, $total_pages );
 	}
 
 	/**
-	 * Reads an object member of the input, such as `where` or `pagination`.
+	 * Executes the `core/content-create` ability.
 	 *
-	 * Accepts what schema validation reads as an object: an array, a `stdClass`, or an
-	 * empty string. Only the REST run controller converts input to the schema types, so
-	 * callers that bypass it, such as a direct WP_Ability::execute() call, can pass any of them.
+	 * The post type is checked first, then every attribute rule, and only then is the post
+	 * saved, so a rejected call writes nothing. The capabilities are checked by
+	 * {@see self::check_create_permission()}.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
-	 * @param array<mixed> $input The ability input.
-	 * @param string       $key   The member name.
-	 * @return array<mixed>|null The member as an array, an empty array when it is omitted,
-	 *                           or null when it is not an object.
+	 * @param mixed $input The ability input, as prepared by WP_Ability::execute().
+	 * @return array<string, mixed>|WP_Error The created post, or a WP_Error on failure.
 	 */
-	private function get_input_object( array $input, string $key ): ?array {
-		if ( ! array_key_exists( $key, $input ) ) {
-			return array();
+	private function execute_content_create( $input ) {
+		/** @var array{ data?: Content_Write_Data } $input */
+		$data             = $input['data'] ?? array();
+		$post_type_object = $this->get_exposed_post_type( $data['type'] ?? null );
+		if ( ! $post_type_object ) {
+			return $this->get_not_found_error();
 		}
 
-		return rest_is_object( $input[ $key ] ) ? rest_sanitize_object( $input[ $key ] ) : null;
+		$postarr = $this->prepare_post_data( $data, $post_type_object->name, null );
+		if ( is_wp_error( $postarr ) ) {
+			return $postarr;
+		}
+
+		return $this->persist_post( $postarr, $this->normalize_fields( $input ) );
+	}
+
+	/**
+	 * Executes the `core/content-update` ability.
+	 *
+	 * The post is looked up first, then every attribute rule is checked, and only then is
+	 * the post saved, so a rejected call writes nothing. The capabilities are checked by
+	 * {@see self::check_post_permission()}.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The ability input, as prepared by WP_Ability::execute().
+	 * @return array<string, mixed>|WP_Error The updated post, or a WP_Error on failure.
+	 */
+	private function execute_content_update( $input ) {
+		/** @var array{ where?: array<mixed>, data?: Content_Write_Data } $input */
+		$post = $this->get_requested_post( $input['where'] ?? array() );
+		if ( ! $post ) {
+			return $this->get_not_found_error();
+		}
+
+		$postarr = $this->prepare_post_data( $input['data'] ?? array(), $post->post_type, $post );
+		if ( is_wp_error( $postarr ) ) {
+			return $postarr;
+		}
+
+		return $this->persist_post( $postarr, $this->normalize_fields( $input ) );
+	}
+
+	/**
+	 * Executes the `core/content-delete` ability.
+	 *
+	 * The post is deleted permanently when `permanent` is true; otherwise it is moved to the
+	 * Trash. The outcome is confirmed against the stored post afterwards. The capability is
+	 * checked by {@see self::check_post_permission()}.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The ability input, as prepared by WP_Ability::execute().
+	 * @return array<string, string>|WP_Error The outcome, or a WP_Error on failure.
+	 */
+	private function execute_content_delete( $input ) {
+		/** @var array{ where?: array<mixed>, permanent?: bool } $input */
+		$post = $this->get_requested_post( $input['where'] ?? array() );
+		if ( ! $post ) {
+			return $this->get_not_found_error();
+		}
+
+		if ( ! empty( $input['permanent'] ) ) {
+			$deleted = wp_delete_post( $post->ID, true );
+
+			return $deleted && null === get_post( $post->ID )
+				? array( 'outcome' => 'deleted' )
+				: $this->get_delete_failed_error( __( 'The item could not be deleted.' ) );
+		}
+
+		/*
+		 * Checked before wp_trash_post() is called: without a Trash, it deletes the post
+		 * permanently instead.
+		 */
+		if ( EMPTY_TRASH_DAYS <= 0 ) {
+			return new WP_Error(
+				'content_trash_not_supported',
+				__( 'The Trash is disabled on this site. Set `permanent` to true to delete the item.' ),
+				array( 'status' => 501 )
+			);
+		}
+
+		if ( 'trash' === $post->post_status ) {
+			return new WP_Error(
+				'content_already_trashed',
+				__( 'The item is already in the Trash. Set `permanent` to true to delete it.' ),
+				array( 'status' => 410 )
+			);
+		}
+
+		$trashed = wp_trash_post( $post->ID );
+
+		return $trashed && 'trash' === get_post_status( $post->ID )
+			? array( 'outcome' => 'trashed' )
+			: $this->get_delete_failed_error( __( 'The item could not be moved to the Trash.' ) );
+	}
+
+	/**
+	 * Returns the post that `where` names, when it exists and has the named exposed type.
+	 *
+	 * The permission callback and the execute callback each call this method, and both read
+	 * the ID with {@see WP_Abilities_Utils::parse_filter_int()}, so they resolve the same
+	 * post. An ID that is not a whole number of at least 1 names no post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $where The `where` input.
+	 * @return WP_Post|null The post, or null when `where` names no post of an exposed type.
+	 */
+	private function get_requested_post( array $where ): ?WP_Post {
+		$post_type_object = $this->get_exposed_post_type( $where['type'] ?? null );
+		$post_id          = WP_Abilities_Utils::parse_filter_int( $where['id'] ?? null, 1 );
+		if ( ! $post_type_object || null === $post_id ) {
+			return null;
+		}
+
+		$post = get_post( $post_id );
+
+		return $post instanceof WP_Post && $post_type_object->name === $post->post_type ? $post : null;
+	}
+
+	/**
+	 * Checks the `data` attributes and builds the array passed to the save.
+	 *
+	 * Shared by the create and update abilities. Only the attributes of
+	 * {@see self::get_content_write_properties()} that were sent reach the array, each mapped
+	 * to the post fields it sets, next to the values the server sets: the post type on create,
+	 * the post ID on update, and the ignored hooked blocks when an update writes the content.
+	 * The first rule that fails is returned and nothing is written.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $data      The `data` input.
+	 * @param string       $post_type The post type name of the post being written.
+	 * @param WP_Post|null $post      The stored post on update, or null on create.
+	 * @return array<string, mixed>|WP_Error The unslashed post array, or a WP_Error.
+	 *
+	 * @phpstan-param Content_Write_Data $data
+	 */
+	private function prepare_post_data( array $data, string $post_type, ?WP_Post $post ) {
+		// Checked first, since an attribute that cannot be stored is refused even when unchanged.
+		$error = $this->check_supported_attributes( $data, $post_type );
+		if ( $error ) {
+			return $error;
+		}
+
+		foreach ( $this->get_unchanged_attributes( $data, $post ) as $attribute ) {
+			unset( $data[ $attribute ] );
+		}
+
+		/*
+		 * Each step runs only for a sent attribute, takes its value, and returns the post
+		 * fields to save, or the error of its first rule that fails. The date and the slug
+		 * read the status and the parent that the post will have.
+		 */
+		$steps = array(
+			'title'   => fn( string $title ) => array( 'post_title' => $title ),
+			'content' => fn( string $content ) => array( 'post_content' => $content ),
+			'excerpt' => fn( string $excerpt ) => array( 'post_excerpt' => $excerpt ),
+			'status'  => fn( string $status ) => array( 'post_status' => $status ),
+			'author'  => fn( array $author ) => $this->prepare_author( $author ),
+			'parent'  => fn( int $parent_id ) => $this->prepare_parent( $parent_id, $post_type, $post ),
+			'date'    => fn( array $date ) => $this->prepare_date( $date, $post, $data['status'] ?? null ),
+			// Without a changed status, the save keeps the stored status, or defaults to `draft`.
+			'slug'    => fn( string $slug ) => $this->prepare_slug(
+				$slug,
+				$post_type,
+				$post,
+				$data['status'] ?? ( $post ? $post->post_status : 'draft' ),
+				$data['parent'] ?? ( $post ? $post->post_parent : 0 )
+			),
+		);
+
+		$postarr = array();
+		foreach ( $steps as $attribute => $step ) {
+			if ( ! array_key_exists( $attribute, $data ) ) {
+				continue;
+			}
+
+			$fields = $step( $data[ $attribute ] );
+			if ( is_wp_error( $fields ) ) {
+				return $fields;
+			}
+			$postarr = array_merge( $postarr, $fields );
+		}
+
+		if ( $post ) {
+			$postarr['ID'] = $post->ID;
+
+			// A stored page template that no longer exists must not fail an unrelated update.
+			$postarr['page_template'] = '';
+
+			/*
+			 * Content read from `content.raw` holds the blocks hooked to it. Each hooked block
+			 * is listed as ignored, on its anchor block or, for a block hooked as the first or
+			 * last child of the content, in the `_wp_ignored_hooked_blocks` post meta. A hooked
+			 * block kept in the content is then not inserted again when it is rendered, and
+			 * one removed from it stays removed.
+			 */
+			if ( isset( $postarr['post_content'] ) ) {
+				$prepared                = update_ignored_hooked_blocks_postmeta( (object) ( $postarr + array( 'post_type' => $post_type ) ) );
+				$postarr['post_content'] = $prepared->post_content;
+				if ( isset( $prepared->meta_input ) ) {
+					$postarr['meta_input'] = $prepared->meta_input;
+				}
+			}
+		} else {
+			$postarr['post_type'] = $post_type;
+		}
+
+		return $postarr;
+	}
+
+	/**
+	 * Rejects the sent attributes that cannot be stored.
+	 *
+	 * These are the attributes that the post type does not support, and a status that is not
+	 * registered or is internal.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $data      The `data` input.
+	 * @param string       $post_type The post type name.
+	 * @return WP_Error|null The error for the first attribute that cannot be stored, or null.
+	 *
+	 * @phpstan-param Content_Write_Data $data
+	 */
+	private function check_supported_attributes( array $data, string $post_type ): ?WP_Error {
+		/*
+		 * Intentionally strict: an attribute that cannot be stored is an error and is never
+		 * ignored, even when its value would change nothing.
+		 */
+		$features = array(
+			'title'   => 'title',
+			'content' => 'editor',
+			'excerpt' => 'excerpt',
+			'author'  => 'author',
+		);
+		foreach ( $features as $attribute => $feature ) {
+			if ( array_key_exists( $attribute, $data ) && ! post_type_supports( $post_type, $feature ) ) {
+				return WP_Abilities_Utils::get_invalid_param_error(
+					'content_invalid_attribute',
+					"data[{$attribute}]",
+					/* translators: 1: Attribute name, such as "content", 2: Post type feature, such as "editor". */
+					sprintf( __( 'The %1$s attribute is only supported for post types that support the %2$s feature.' ), $attribute, $feature )
+				);
+			}
+		}
+
+		if ( array_key_exists( 'parent', $data ) && ! is_post_type_hierarchical( $post_type ) ) {
+			return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', 'data[parent]', __( 'The parent attribute is only supported for hierarchical post types.' ) );
+		}
+
+		/*
+		 * Intentionally strict: a status that is not registered is an error and is never
+		 * replaced by another status. Internal statuses, such as `trash`, can never be set,
+		 * not even when the post already has them.
+		 */
+		if ( array_key_exists( 'status', $data ) ) {
+			$status_object = get_post_status_object( $data['status'] );
+			if ( ! $status_object instanceof stdClass || ! empty( $status_object->internal ) ) {
+				return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', 'data[status]', __( 'The status must be a registered post status that is not internal.' ) );
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Checks the sent `author` and returns the field to save.
+	 *
+	 * The capability to name another user is checked by the permission callbacks, so only
+	 * users who may name any user learn whether a user ID exists.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $author The sent `author`, which differs from the stored one.
+	 * @return array<string, int>|WP_Error The author field, or a WP_Error.
+	 */
+	private function prepare_author( array $author ) {
+		$author_id = $this->parse_author_input( $author );
+
+		/*
+		 * Any other author must be an existing user who belongs to this site. An `author` that
+		 * cannot be read is only reached by a direct call, since the schema requires its `id`.
+		 */
+		if (
+			null === $author_id
+			|| (
+				get_current_user_id() !== $author_id
+				&& ( ! get_userdata( $author_id ) || ( is_multisite() && ! is_user_member_of_blog( $author_id ) ) )
+			)
+		) {
+			return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', 'data[author][id]', __( 'The author must be an existing user of this site.' ) );
+		}
+
+		return array( 'post_author' => $author_id );
+	}
+
+	/**
+	 * Checks the sent `parent` and returns the field to save.
+	 *
+	 * The permission callbacks refuse a parent that is missing or that the current user cannot
+	 * read, so the errors here never tell whether a post ID exists.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int          $parent_id The sent `parent`, which differs from the stored one.
+	 * @param string       $post_type The post type name.
+	 * @param WP_Post|null $post      The stored post on update, or null on create.
+	 * @return array<string, int>|WP_Error The parent field, or a WP_Error.
+	 */
+	private function prepare_parent( int $parent_id, string $post_type, ?WP_Post $post ) {
+		if ( 0 === $parent_id ) {
+			return array( 'post_parent' => 0 );
+		}
+
+		/*
+		 * Intentionally strict: a parent must be of the same type and free of loops; it is
+		 * never silently reset.
+		 */
+		$parent = get_post( $parent_id );
+		if (
+			! $parent instanceof WP_Post
+			|| $post_type !== $parent->post_type
+			|| ( $post && ( $post->ID === $parent->ID || in_array( $post->ID, get_post_ancestors( $parent ), true ) ) )
+		) {
+			return WP_Abilities_Utils::get_invalid_param_error(
+				'content_invalid_attribute',
+				'data[parent]',
+				__( 'The parent must be 0, or a post of the same post type that is neither the post itself nor one of its descendants.' )
+			);
+		}
+
+		return array( 'post_parent' => $parent_id );
+	}
+
+	/**
+	 * Returns the date fields to save for the sent `date`.
+	 *
+	 * `site` wins when both `site` and `gmt` are sent, so the pair that the query returns can
+	 * be sent back, also after the site's timezone changed. On update, a sent date that equals
+	 * the stored one counts as not sent, so a draft with a floating date keeps floating, unless
+	 * the call moves it to a status whose dates do not float with a date that is still ahead.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<mixed> $date   The sent `date`, with `site`, `gmt` or both.
+	 * @param WP_Post|null $post   The stored post on update, or null on create.
+	 * @param string|null  $status The status to set, or null when none is sent or it is unchanged.
+	 * @return array<string, mixed>|WP_Error The date fields to save, empty for none, or a WP_Error.
+	 */
+	private function prepare_date( array $date, ?WP_Post $post, ?string $status ) {
+		$is_site = isset( $date['site'] );
+		$value   = $is_site ? $date['site'] : ( $date['gmt'] ?? null );
+		$dates   = is_string( $value ) ? rest_get_date_with_gmt( $value, ! $is_site ) : null;
+
+		// Only reached by a direct call: the schema only accepts dates that can be read.
+		if ( null === $dates ) {
+			return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', 'data[date]', __( 'The date must be a valid date in ISO 8601 format.' ) );
+		}
+
+		$fields = array(
+			'post_date'     => $dates[0],
+			'post_date_gmt' => $dates[1],
+		);
+
+		if ( ! $post ) {
+			return $fields;
+		}
+
+		$fields['edit_date'] = true;
+
+		$is_floating = '0000-00-00 00:00:00' === $post->post_date_gmt;
+		if ( $is_site ) {
+			$is_unchanged = $post->post_date === $dates[0];
+		} else {
+			$stored_gmt   = $is_floating ? get_gmt_from_date( $post->post_date ) : $post->post_date_gmt;
+			$is_unchanged = $stored_gmt === $dates[1];
+		}
+
+		if ( ! $is_unchanged ) {
+			return $fields;
+		}
+
+		/*
+		 * Intentionally strict: sending back the date a floating draft shows, in either form,
+		 * never pins it. The one exception is a call that also moves the draft to a status
+		 * whose dates do not float, with a date still ahead: the date is stored, so the post
+		 * is scheduled for the date it shows instead of being published at once.
+		 */
+		$schedules = $is_floating
+			&& null !== $status
+			&& ! in_array( $status, get_post_stati( array( 'date_floating' => true ) ), true )
+			&& $dates[1] > gmdate( 'Y-m-d H:i:s' );
+
+		return $schedules ? $fields : array();
+	}
+
+	/**
+	 * Checks the sent `slug` and returns the field to save.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string       $slug      The sent `slug`, which differs from the stored one.
+	 * @param string       $post_type The post type name of the post being written.
+	 * @param WP_Post|null $post      The stored post on update, or null on create.
+	 * @param string       $status    The status the post will have.
+	 * @param int          $parent_id The parent ID the post will have.
+	 * @return array<string, string>|WP_Error The slug field, or a WP_Error.
+	 */
+	private function prepare_slug( string $slug, string $post_type, ?WP_Post $post, string $status, int $parent_id ) {
+		$slug = sanitize_title( $slug );
+
+		// Intentionally strict: a slug that sanitizes to nothing is an error.
+		if ( '' === $slug ) {
+			return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', 'data[slug]', __( 'The slug must contain characters that are valid in a slug.' ) );
+		}
+
+		/*
+		 * Intentionally strict: a draft never takes the slug of another post that shares its
+		 * parent. The save keeps the slugs of drafts, auto-drafts, and pending posts as given,
+		 * so they are made unique here as if the post were published.
+		 */
+		if ( in_array( $status, array( 'draft', 'pending', 'auto-draft' ), true ) ) {
+			$slug = wp_unique_post_slug( $slug, $post ? $post->ID : 0, 'publish', $post_type, $parent_id );
+		}
+
+		return array( 'post_name' => $slug );
+	}
+
+	/**
+	 * Saves a prepared post and returns it in the requested fields.
+	 *
+	 * The post is saved through the regular save functions, as the current user, so the
+	 * default filters, such as the markup filtering for users without `unfiltered_html`, and
+	 * the default hooks apply as in any other save.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $postarr The unslashed post array from prepare_post_data(). It
+	 *                                      holds an `ID` when the post is updated.
+	 * @param list<string>         $fields  The requested field paths.
+	 * @return array<string, mixed>|WP_Error The saved post, only its ID when the current user
+	 *                                       may not read it, or a WP_Error on failure.
+	 */
+	private function persist_post( array $postarr, array $fields ) {
+		// The author visibility memo is per call; see get_visible_author().
+		$this->visible_authors = array();
+
+		/** @var Content_Post_Array $postarr The array that prepare_post_data() builds. */
+		$postarr = wp_slash( $postarr );
+		$post_id = isset( $postarr['ID'] ) ? wp_update_post( $postarr, true ) : wp_insert_post( $postarr, true );
+
+		if ( is_wp_error( $post_id ) ) {
+			/*
+			 * The save refuses a post whose title, content, and excerpt are all empty, and a
+			 * date that is not a calendar date, such as one in the year 0. Both are errors of
+			 * the sent `data`, so they are returned with their input path, like the errors of
+			 * the attribute rules. Any other save error keeps its own code and message.
+			 */
+			$code   = $post_id->get_error_code();
+			$params = array(
+				'empty_content' => 'data',
+				'invalid_date'  => 'data[date]',
+			);
+			if ( isset( $params[ $code ] ) ) {
+				return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', $params[ $code ], $post_id->get_error_message() );
+			}
+
+			$is_database_error = in_array( $code, array( 'db_insert_error', 'db_update_error' ), true );
+			$post_id->add_data( array( 'status' => $is_database_error ? 500 : 400 ) );
+
+			return $post_id;
+		}
+
+		$post = get_post( $post_id );
+		if ( ! $post instanceof WP_Post ) {
+			return $this->get_not_found_error();
+		}
+
+		/*
+		 * Intentionally strict: the saved post passes the same read check as every query
+		 * row. When the current user may no longer read it, for example after moving it to
+		 * a status they cannot read, the write stands but only its ID is returned.
+		 */
+		if ( ! $this->check_read_permission( $post ) ) {
+			return array( 'id' => $post->ID );
+		}
+
+		return $this->format_post( $post, $fields );
 	}
 
 	/**
@@ -765,7 +1595,7 @@ final class WP_Abilities_Content {
 	private function normalize_per_page( array $pagination, bool $lists_posts ): int {
 		$default_per_page = $lists_posts ? self::MAX_PER_PAGE : self::DEFAULT_PER_PAGE;
 
-		return min( self::MAX_PER_PAGE, $this->parse_filter_int( $pagination['per_page'] ?? null, 1 ) ?? $default_per_page );
+		return min( self::MAX_PER_PAGE, WP_Abilities_Utils::parse_filter_int( $pagination['per_page'] ?? null, 1 ) ?? $default_per_page );
 	}
 
 	/**
@@ -823,27 +1653,27 @@ final class WP_Abilities_Content {
 			return $query_args;
 		}
 
-		$input = $this->get_input_object( $where, 'extensions' );
+		$input = WP_Abilities_Utils::get_input_object( $where, 'extensions' );
 		if ( null === $input ) {
-			return $this->invalid_filter_error( 'where[extensions]', __( 'The extensions filter must be an object.' ) );
+			return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_filter', 'where[extensions]', __( 'The extensions filter must be an object.' ) );
 		}
 
 		$query_filters = _wp_get_ability_post_extensions( 'query_filters' );
 		foreach ( $input as $namespace => $values ) {
-			$values = $this->get_input_object( $input, (string) $namespace );
+			$values = WP_Abilities_Utils::get_input_object( $input, (string) $namespace );
 			if ( null === $values ) {
-				return $this->invalid_filter_error( "where[extensions][{$namespace}]", __( 'The filters of a namespace must be an object.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_filter', "where[extensions][{$namespace}]", __( 'The filters of a namespace must be an object.' ) );
 			}
 
 			foreach ( $values as $name => $value ) {
 				$param        = "where[extensions][{$namespace}][{$name}]";
 				$query_filter = $query_filters[ $namespace ][ $name ] ?? null;
 				if ( null === $query_filter ) {
-					return $this->invalid_filter_error( $param, __( 'The filter is not registered.' ) );
+					return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_filter', $param, __( 'The filter is not registered.' ) );
 				}
 
 				if ( ! empty( $query_filter['object_types'] ) && ! in_array( $post_type_object->name, $query_filter['object_types'], true ) ) {
-					return $this->invalid_filter_error( $param, __( 'The filter is not supported for this post type.' ) );
+					return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_filter', $param, __( 'The filter is not supported for this post type.' ) );
 				}
 
 				$clauses = call_user_func( $query_filter['callback'], $value, $post_type_object );
@@ -948,9 +1778,22 @@ final class WP_Abilities_Content {
 	 * @return WP_Post_Type|null The post type object, or null when the post type is not exposed.
 	 */
 	private function get_exposed_post_type( $post_type ): ?WP_Post_Type {
-		$post_type_object = is_string( $post_type ) ? get_post_type_object( $post_type ) : null;
+		$post_type_object = is_string( $post_type ) && 'attachment' !== $post_type ? get_post_type_object( $post_type ) : null;
 
 		return empty( $post_type_object->show_in_abilities ) ? null : $post_type_object;
+	}
+
+	/**
+	 * Returns the names of the post types exposed through the Abilities API.
+	 *
+	 * Attachments are never exposed: the media abilities handle them.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return list<string> The post type names.
+	 */
+	private function get_exposed_post_types(): array {
+		return array_values( array_diff( get_post_types( array( 'show_in_abilities' => true ) ), array( 'attachment' ) ) );
 	}
 
 	/**
@@ -1004,11 +1847,11 @@ final class WP_Abilities_Content {
 	 * Normalizes the post IDs the `ids` filter lists.
 	 *
 	 * Like schema validation, it also accepts a single ID or a comma-separated string. Each
-	 * ID is read with {@see self::parse_filter_int()}, and one that is not a whole number of
-	 * at least 1, such as a fraction, a negative number, or a float too large to hold its
-	 * integer exactly, is dropped rather than coerced, so it can never select another post.
-	 * A digit string beyond the integer range saturates to PHP_INT_MAX, as REST sanitization
-	 * does, which selects no post either.
+	 * ID is read with {@see WP_Abilities_Utils::parse_filter_int()}, and one that is not a
+	 * whole number of at least 1, such as a fraction, a negative number, or a float too large
+	 * to hold its integer exactly, is dropped rather than coerced, so it can never select
+	 * another post. A digit string beyond the integer range saturates to PHP_INT_MAX, as REST
+	 * sanitization does, which selects no post either.
 	 *
 	 * @since 7.2.0
 	 *
@@ -1027,7 +1870,7 @@ final class WP_Abilities_Content {
 
 		$post_ids = array();
 		foreach ( $ids as $id ) {
-			$post_id = $this->parse_filter_int( $id, 1 );
+			$post_id = WP_Abilities_Utils::parse_filter_int( $id, 1 );
 			if ( null !== $post_id ) {
 				$post_ids[] = $post_id;
 			}
@@ -1091,6 +1934,7 @@ final class WP_Abilities_Content {
 	 * posts the current user can edit.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 The raw content includes the blocks hooked to it.
 	 *
 	 * @return array<string, array<string, mixed>> Post field definitions.
 	 */
@@ -1098,15 +1942,15 @@ final class WP_Abilities_Content {
 		$properties = array(
 			'id'       => array(
 				'type'        => 'integer',
-				'description' => __( 'The post ID.' ),
+				'description' => __( 'The item ID.' ),
 			),
 			'type'     => array(
 				'type'        => 'string',
-				'description' => __( 'The post type.' ),
+				'description' => __( 'The type of the item.' ),
 			),
 			'status'   => array(
 				'type'        => 'string',
-				'description' => __( 'The post status.' ),
+				'description' => __( 'The status of the item.' ),
 			),
 			'date'     => array(
 				'type'                 => 'object',
@@ -1144,7 +1988,7 @@ final class WP_Abilities_Content {
 			),
 			'slug'     => array(
 				'type'        => 'string',
-				'description' => __( 'The post slug.' ),
+				'description' => __( 'The slug of the item.' ),
 			),
 			'link'     => array(
 				'type'        => 'string',
@@ -1157,14 +2001,14 @@ final class WP_Abilities_Content {
 				'properties'           => array(
 					'raw'      => array(
 						'type'        => 'string',
-						'description' => __( 'The raw post title. Present when the current user can edit the post.' ),
+						'description' => __( 'The raw title. Present when the current user can edit the item.' ),
 					),
 					'rendered' => array(
 						'type'        => 'string',
-						'description' => __( 'The rendered post title.' ),
+						'description' => __( 'The rendered title.' ),
 					),
 				),
-				'description'          => __( 'The post title. Present when the post type supports titles.' ),
+				'description'          => __( 'The title. Present when the type supports titles.' ),
 			),
 			'excerpt'  => array(
 				'type'                 => 'object',
@@ -1172,18 +2016,18 @@ final class WP_Abilities_Content {
 				'properties'           => array(
 					'raw'       => array(
 						'type'        => 'string',
-						'description' => __( 'The raw post excerpt. Present when the current user can edit the post.' ),
+						'description' => __( 'The raw excerpt. Present when the current user can edit the item.' ),
 					),
 					'rendered'  => array(
 						'type'        => 'string',
-						'description' => __( 'The rendered post excerpt (HTML). Empty when withheld for a password-protected post.' ),
+						'description' => __( 'The rendered excerpt (HTML). Empty when withheld for a password-protected item.' ),
 					),
 					'protected' => array(
 						'type'        => 'boolean',
 						'description' => __( 'Whether the excerpt is protected with a password.' ),
 					),
 				),
-				'description'          => __( 'The post excerpt. Present when the post type supports excerpts.' ),
+				'description'          => __( 'The excerpt. Present when the type supports excerpts.' ),
 			),
 			'content'  => array(
 				'type'                 => 'object',
@@ -1191,18 +2035,18 @@ final class WP_Abilities_Content {
 				'properties'           => array(
 					'raw'       => array(
 						'type'        => 'string',
-						'description' => __( 'The raw, unfiltered post content (block markup). Present when the current user can edit the post.' ),
+						'description' => __( 'The raw content (block markup), including the blocks inserted through Block Hooks. Present when the current user can edit the item.' ),
 					),
 					'rendered'  => array(
 						'type'        => 'string',
-						'description' => __( 'The rendered post content. Empty when withheld for a password-protected post.' ),
+						'description' => __( 'The rendered content. Empty when withheld for a password-protected item.' ),
 					),
 					'protected' => array(
 						'type'        => 'boolean',
 						'description' => __( 'Whether the content is protected with a password.' ),
 					),
 				),
-				'description'          => __( 'The post content. Present when the post type supports the editor.' ),
+				'description'          => __( 'The content. Present when the type supports the editor.' ),
 			),
 			'author'   => array(
 				'type'                 => 'object',
@@ -1221,78 +2065,23 @@ final class WP_Abilities_Content {
 						'description' => __( "The author's user slug (nicename), as the REST API users endpoint returns it in `slug`, and as the `author.slug` filter takes it. Null when the author no longer exists or the current user may not see them." ),
 					),
 				),
-				'description'          => __( 'The post author. Present when the post type supports authors.' ),
+				'description'          => __( 'The author. Present when the type supports authors.' ),
 			),
 			'parent'   => array(
 				'type'        => 'integer',
-				'description' => __( 'The parent post ID. Present for hierarchical post types.' ),
+				'description' => __( 'The parent item ID. Present for hierarchical types.' ),
 			),
 		);
 
 		$extensions = $this->get_extensions_schema(
 			_wp_get_ability_post_extensions( 'fields' ),
-			__( 'The fields that plugins add to the post, keyed by plugin namespace, then field name. Present when a requested extension field applies to the post type.' )
+			__( 'The fields that plugins add to the item, keyed by plugin namespace, then field name. Present when a requested extension field applies to the type.' )
 		);
 		if ( null !== $extensions ) {
 			$properties['extensions'] = $extensions;
 		}
 
 		return $properties;
-	}
-
-	/**
-	 * Returns the field paths the `fields` input accepts, in output order.
-	 *
-	 * Each post field is followed by the path of each of its sub-fields, such as `title`,
-	 * `title.raw` and `title.rendered`. Requesting a field returns all of its sub-fields
-	 * that apply, while a sub-field path returns only that sub-field, as the REST API's
-	 * `_fields` parameter does.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @return list<string> The field paths.
-	 */
-	private function get_field_paths(): array {
-		$paths = array();
-		foreach ( $this->get_post_properties() as $name => $schema ) {
-			$paths[] = $name;
-
-			foreach ( (array) ( $schema['properties'] ?? array() ) as $sub_field => $sub_schema ) {
-				$paths[] = "{$name}.{$sub_field}";
-
-				// Extension fields are nested one level deeper, under their namespace.
-				if ( 'extensions' === $name ) {
-					foreach ( array_keys( (array) ( ( (array) $sub_schema )['properties'] ?? array() ) ) as $extension_field ) {
-						$paths[] = "{$name}.{$sub_field}.{$extension_field}";
-					}
-				}
-			}
-		}
-
-		return $paths;
-	}
-
-	/**
-	 * Builds the schema of the `fields` input, shared by all content abilities.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @return array<string, mixed> The `fields` JSON Schema.
-	 */
-	private function get_fields_input_schema(): array {
-		return array(
-			'type'        => 'array',
-			'uniqueItems' => true,
-			'items'       => array(
-				'type' => 'string',
-				'enum' => $this->get_field_paths(),
-			),
-			'description' => sprintf(
-				/* translators: %s: Comma-separated list of field paths. */
-				__( 'Limit each returned post to these fields. A field such as `title` returns all of its sub-fields the current user can see, while a path such as `title.rendered` returns only that sub-field. The `id` is always included. If omitted or empty, the default fields are returned: %s. Requested fields that do not apply to a post are left out of it: raw sub-fields, such as `content.raw`, when the current user cannot edit the post, and fields its post type does not support, such as `parent` for a post type that is not hierarchical. A returned post may therefore hold only its `id`. Password-protected posts differ: when the current user cannot edit one, its `excerpt.rendered` and `content.rendered` are returned as empty strings rather than left out, with `protected` set to true.' ),
-				'`' . implode( '`, `', self::DEFAULT_FIELDS ) . '`'
-			),
-		);
 	}
 
 	/**
@@ -1325,7 +2114,7 @@ final class WP_Abilities_Content {
 						'type'   => array(
 							'type'        => 'string',
 							'enum'        => $post_types,
-							'description' => __( 'Post type to query for readable posts.' ),
+							'description' => __( 'The type of the items to query.' ),
 						),
 						'ids'    => array(
 							'type'        => 'array',
@@ -1336,7 +2125,7 @@ final class WP_Abilities_Content {
 								'type'    => 'integer',
 								'minimum' => 1,
 							),
-							'description' => __( 'Limit the query to these post IDs. The order of the IDs does not affect the order of the results. If `pagination.per_page` is omitted, every matching post is returned on the first page.' ),
+							'description' => __( 'Limit the query to these item IDs. The order of the IDs does not affect the order of the results. If `pagination.per_page` is omitted, every matching item is returned on the first page.' ),
 						),
 						'slugs'  => array(
 							'type'        => 'array',
@@ -1347,7 +2136,7 @@ final class WP_Abilities_Content {
 								'type'      => 'string',
 								'minLength' => 1,
 							),
-							'description' => __( 'Limit the query to posts with these slugs. Each slug is sanitized as a post slug is, so `Hello-World` matches `hello-world`. A slug can match several posts, such as pages under different parents, and every match is returned. The order of the slugs does not affect the order of the results. If `pagination.per_page` is omitted, every matching post is returned on the first page, up to the `per_page` maximum.' ),
+							'description' => __( 'Limit the query to items with these slugs. Each slug is sanitized the way stored slugs are, so `Hello-World` matches `hello-world`. A slug can match several items, such as pages under different parents, and every match is returned. The order of the slugs does not affect the order of the results. If `pagination.per_page` is omitted, every matching item is returned on the first page, up to the `per_page` maximum.' ),
 						),
 						'status' => array(
 							'type'        => 'array',
@@ -1357,7 +2146,7 @@ final class WP_Abilities_Content {
 								'type' => 'string',
 								'enum' => $statuses,
 							),
-							'description' => __( 'Filter readable posts by one or more post statuses. Defaults to publish, or, when `ids` or `slugs` is given, to every status the current user may query. Statuses that are not publicly viewable, other than private, require edit access.' ),
+							'description' => __( 'Filter readable items by one or more statuses. Defaults to publish, or, when `ids` or `slugs` is given, to every status the current user may query. Statuses that are not publicly viewable, other than private, require edit access. Items in the Trash are only covered when `trash` is requested.' ),
 						),
 						'author' => array(
 							'type'                 => 'object',
@@ -1375,17 +2164,22 @@ final class WP_Abilities_Content {
 									'description' => __( "The author's user slug (nicename), as `author.slug` is returned and as the REST API users endpoint returns it in `slug`." ),
 								),
 							),
-							'description'          => __( 'Filter by the post author, given as the `id` or the `slug` the `author` field of a post returns. An `id` matches the author ID stored on the post, even when that user no longer exists. A `slug` that names no user or a user the current user may not see, as the `author` field reports them, or an `id` and a `slug` that name different users, match no post. Only supported for post types that support authors.' ),
+							'description'          => __( 'Filter by the author, given as the `id` or the `slug` the `author` field of an item returns. An `id` matches the author ID stored on the item, even when that user no longer exists. A `slug` that names no user or a user the current user may not see, as the `author` field reports them, or an `id` and a `slug` that name different users, match no item. Only supported for types that support authors.' ),
 						),
 						'parent' => array(
 							'type'        => 'integer',
 							'minimum'     => 0,
-							'description' => __( 'Filter by parent post ID. Only supported for hierarchical post types. Use 0 for top-level posts.' ),
+							'description' => __( 'Filter by parent item ID. Only supported for hierarchical types. Use 0 for top-level items.' ),
 						),
 					),
-					'description'          => __( 'Selects the posts to return: the readable posts of a `type`, filtered by any of `ids`, `slugs`, `status`, `author`, and `parent`. A post must match every given filter.' ),
+					'description'          => __( 'Selects the items to return: the readable items of a `type`, filtered by any of `ids`, `slugs`, `status`, `author`, and `parent`. An item must match every given filter.' ),
 				),
-				'fields'     => $this->get_fields_input_schema(),
+				'fields'     => WP_Abilities_Utils::get_fields_input_schema(
+					$this->get_post_properties(),
+					self::DEFAULT_FIELDS,
+					/* translators: %s: Comma-separated list of field paths. */
+					__( 'Limit each returned item to these fields. A field such as `title` returns all of its sub-fields the current user can see, while a path such as `title.rendered` returns only that sub-field. The `id` is always included. If omitted or empty, the default fields are returned: %s. Requested fields that do not apply to an item are left out of it: raw sub-fields, such as `content.raw`, when the current user cannot edit the item, and fields its type does not support, such as `parent` for a type that is not hierarchical. A returned item may therefore hold only its `id`. Password-protected items differ: when the current user cannot edit one, its `excerpt.rendered` and `content.rendered` are returned as empty strings rather than left out, with `protected` set to true.' )
+				),
 				'pagination' => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
@@ -1393,15 +2187,15 @@ final class WP_Abilities_Content {
 						'page'     => array(
 							'type'        => 'integer',
 							'minimum'     => 1,
-							'description' => __( 'Page of results to return. Defaults to 1. Requesting a page beyond the last one is an error, unless no post matches the query: then any page returns empty `items` and zero totals. Check `pagination.total_pages` in the result before requesting later pages.' ),
+							'description' => __( 'Page of results to return. Defaults to 1. Requesting a page beyond the last one is an error, unless no item matches the query: then any page returns empty `items` and zero totals. Check `pagination.total_pages` in the result before requesting later pages.' ),
 						),
 						'per_page' => array(
 							'type'        => 'integer',
 							'minimum'     => 1,
 							'maximum'     => self::MAX_PER_PAGE,
 							'description' => sprintf(
-								/* translators: 1: Default number of posts per page, 2: Maximum number of posts per page. */
-								__( 'Maximum number of posts to return per page. Defaults to %1$d, or to %2$d when `where.ids` or `where.slugs` is given.' ),
+								/* translators: 1: Default number of items per page, 2: Maximum number of items per page. */
+								__( 'Maximum number of items to return per page. Defaults to %1$d, or to %2$d when `where.ids` or `where.slugs` is given.' ),
 								self::DEFAULT_PER_PAGE,
 								self::MAX_PER_PAGE
 							),
@@ -1459,7 +2253,235 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Builds the output schema of a single post, shared by all content abilities.
+	 * Returns the `data` attributes shared by the create and update input schemas.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $statuses Post status slugs that can be set.
+	 * @return array<string, mixed> The attribute schemas, keyed by attribute name.
+	 */
+	private function get_content_write_properties( array $statuses ): array {
+		return array(
+			'title'   => array(
+				'type'        => 'string',
+				'description' => __( 'The raw title. Only supported for types that support titles.' ),
+			),
+			'content' => array(
+				'type'        => 'string',
+				'description' => __( 'The raw content, as HTML with or without block markup. Markdown is not supported. The value replaces the whole content. Only supported for types that support the editor.' ),
+			),
+			'excerpt' => array(
+				'type'        => 'string',
+				'description' => __( 'The raw excerpt. Only supported for types that support excerpts.' ),
+			),
+			'status'  => array(
+				'type'        => 'string',
+				'enum'        => $statuses,
+				'description' => __( 'The status. Explicitly setting a new status that makes the item visible, such as `publish`, `future`, or `private`, requires the capability to publish items of that type. A published item with a future date is scheduled, and a scheduled item with a past date is published. To move an item to the Trash, use `core/content-delete`.' ),
+			),
+			'slug'    => array(
+				'type'        => 'string',
+				'description' => __( 'The slug. It is sanitized and made unique among the items of the type that share its parent. An item that has a slug cannot be given an empty one. Setting the slug of a pending item requires the capability to publish it.' ),
+			),
+			'date'    => array(
+				'type'                 => 'object',
+				'additionalProperties' => false,
+				'minProperties'        => 1,
+				'properties'           => array(
+					'site' => array(
+						'type'        => 'string',
+						'format'      => 'date-time',
+						'description' => __( "The publication date, in ISO 8601 format, such as `2099-06-01T12:00:00` or `2099-06-01T12:00:00+02:00`. Read in the site's timezone unless it has a UTC offset." ),
+					),
+					'gmt'  => array(
+						'type'        => 'string',
+						'format'      => 'date-time',
+						'description' => __( 'The publication date, in ISO 8601 format, such as `2099-06-01T12:00:00` or `2099-06-01T12:00:00+02:00`. Read as GMT unless it has a UTC offset.' ),
+					),
+				),
+				'description'          => __( 'The publication date. When both `site` and `gmt` are given, `site` is used.' ),
+			),
+			'author'  => array(
+				'type'                 => 'object',
+				'additionalProperties' => false,
+				'required'             => array( 'id' ),
+				'properties'           => array(
+					'id' => array(
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'description' => __( 'The user ID of the author, as `author.id` is returned.' ),
+					),
+				),
+				'description'          => __( 'The author, given as the `id` the `author` field of an item returns. Naming a user other than the current one requires the capability to edit the items of others. Only supported for types that support authors.' ),
+			),
+			'parent'  => array(
+				'type'        => 'integer',
+				'minimum'     => 0,
+				'description' => __( 'The parent item ID: a readable item of the same type, or 0 for a top-level item. Only supported for hierarchical types.' ),
+			),
+		);
+	}
+
+	/**
+	 * Builds the `where` schema that names one post, shared by the update and delete abilities.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $post_types  Exposed post type names.
+	 * @param string       $description The description of `where`.
+	 * @return array<string, mixed> The `where` JSON Schema.
+	 */
+	private function get_content_where_post_schema( array $post_types, string $description ): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'type', 'id' ),
+			'properties'           => array(
+				'type' => array(
+					'type'        => 'string',
+					'enum'        => $post_types,
+					'description' => __( 'The type of the item. An item of another type is reported as not found.' ),
+				),
+				'id'   => array(
+					'type'        => 'integer',
+					'minimum'     => 1,
+					'description' => __( 'The item ID.' ),
+				),
+			),
+			'description'          => $description,
+		);
+	}
+
+	/**
+	 * Builds the schema of the `fields` input of the create and update abilities.
+	 *
+	 * These abilities return a single post the current user can usually edit, so the
+	 * description leaves out the cases that only apply to the posts of a query.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The `fields` JSON Schema.
+	 */
+	private function get_content_write_fields_schema(): array {
+		return WP_Abilities_Utils::get_fields_input_schema(
+			$this->get_post_properties(),
+			self::DEFAULT_FIELDS,
+			/* translators: %s: Comma-separated list of field paths. */
+			__( 'Limit the returned item to these fields. A field such as `title` returns all of its sub-fields the current user can see, while a path such as `title.rendered` returns only that sub-field. The `id` is always included and is the only field returned if the current user cannot read the saved item. If `fields` is omitted or empty, the default fields are returned: %s. Fields that do not apply to the item, such as `parent` for a type that is not hierarchical, are left out.' )
+		);
+	}
+
+	/**
+	 * Builds the input schema for the `core/content-create` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $post_types Exposed post type names.
+	 * @param list<string> $statuses   Post status slugs that can be set.
+	 * @return array<string, mixed> The input JSON Schema.
+	 */
+	private function get_content_create_input_schema( array $post_types, array $statuses ): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'data' ),
+			'properties'           => array(
+				'data'   => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'type' ),
+					'properties'           => array_merge(
+						array(
+							'type' => array(
+								'type'        => 'string',
+								'enum'        => $post_types,
+								'description' => __( 'The type of the item to create.' ),
+							),
+						),
+						$this->get_content_write_properties( $statuses )
+					),
+					'description'          => __( 'The item to create. The status defaults to draft.' ),
+				),
+				'fields' => $this->get_content_write_fields_schema(),
+			),
+		);
+	}
+
+	/**
+	 * Builds the input schema for the `core/content-update` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $post_types Exposed post type names.
+	 * @param list<string> $statuses   Post status slugs that can be set.
+	 * @return array<string, mixed> The input JSON Schema.
+	 */
+	private function get_content_update_input_schema( array $post_types, array $statuses ): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'where', 'data' ),
+			'properties'           => array(
+				'where'  => $this->get_content_where_post_schema( $post_types, __( 'Selects the item to update, by its type and ID.' ) ),
+				'data'   => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'minProperties'        => 1,
+					'properties'           => $this->get_content_write_properties( $statuses ),
+					'description'          => __( 'Specify only the attributes to change. Even if `status` is omitted, changing `date` can publish a scheduled item or schedule a published item.' ),
+				),
+				'fields' => $this->get_content_write_fields_schema(),
+			),
+		);
+	}
+
+	/**
+	 * Builds the input schema for the `core/content-delete` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param list<string> $post_types Exposed post type names.
+	 * @return array<string, mixed> The input JSON Schema.
+	 */
+	private function get_content_delete_input_schema( array $post_types ): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'where' ),
+			'properties'           => array(
+				'where'     => $this->get_content_where_post_schema( $post_types, __( 'Selects the item to delete, by its type and ID.' ) ),
+				'permanent' => array(
+					'type'        => 'boolean',
+					'description' => __( 'Whether to delete the item permanently instead of moving it to the Trash. Defaults to false.' ),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Builds the output schema for the `core/content-delete` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The output JSON Schema.
+	 */
+	private function get_content_delete_output_schema(): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'outcome' ),
+			'properties'           => array(
+				'outcome' => array(
+					'type'        => 'string',
+					'enum'        => array( 'trashed', 'deleted' ),
+					'description' => __( 'What happened to the item: `trashed` when it was moved to the Trash, `deleted` when it was deleted permanently.' ),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Builds the output schema of a single post, shared by the query, create, and update abilities.
 	 *
 	 * Only `id` is required, because it is always returned. The other fields are optional
 	 * because the `fields` input lets the caller request any subset, and a field is only
@@ -1496,7 +2518,7 @@ final class WP_Abilities_Content {
 			'properties'           => array(
 				'items'      => array(
 					'type'        => 'array',
-					'description' => __( 'The readable posts on the requested page, ordered by post date, newest first. Can be empty even when `pagination.total` is not zero, because the totals can count matching posts the current user cannot read.' ),
+					'description' => __( 'The readable items on the requested page, ordered by date, newest first. Can be empty even when `pagination.total` is not zero, because the totals can count matching items the current user cannot read.' ),
 					'items'       => $this->get_content_output_schema(),
 				),
 				'pagination' => array(
@@ -1506,7 +2528,7 @@ final class WP_Abilities_Content {
 					'properties'           => array(
 						'total'       => array(
 							'type'        => 'integer',
-							'description' => __( 'Total number of posts matching the underlying query, across all pages. May exceed the number of returned posts when row-level permission checks withhold some of them.' ),
+							'description' => __( 'Total number of items matching the underlying query, across all pages. May exceed the number of returned items when row-level permission checks withhold some of them.' ),
 						),
 						'total_pages' => array(
 							'type'        => 'integer',
@@ -1529,7 +2551,7 @@ final class WP_Abilities_Content {
 	 * the current user may not see is reported like a missing one.
 	 *
 	 * The `author` field and the `author` slug filter share this rule, so the filter never
-	 * confirms a slug the field withholds. The post count is kept per author for the query,
+	 * confirms a slug the field withholds. The post count is kept per author for the call,
 	 * since count_user_posts() is not cached.
 	 *
 	 * @since 7.2.0
@@ -1548,7 +2570,7 @@ final class WP_Abilities_Content {
 		}
 
 		if ( ! isset( $this->visible_authors[ $user_id ] ) ) {
-			$post_types                        = array_values( array_filter( get_post_types( array( 'show_in_abilities' => true ), 'names' ), 'is_post_type_viewable' ) );
+			$post_types                        = array_values( array_filter( $this->get_exposed_post_types(), 'is_post_type_viewable' ) );
 			$this->visible_authors[ $user_id ] = (int) count_user_posts( $user_id, $post_types ) > 0;
 		}
 
@@ -1627,6 +2649,7 @@ final class WP_Abilities_Content {
 	 * API behavior.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 The raw content includes the blocks hooked to it.
 	 *
 	 * @param WP_Post      $post         The post object.
 	 * @param list<string> $fields       The requested field paths.
@@ -1648,10 +2671,15 @@ final class WP_Abilities_Content {
 		foreach ( array( 'date', 'modified' ) as $field ) {
 			$dates = array();
 			if ( $this->is_field_requested( "{$field}.site", $fields ) ) {
-				$dates['site'] = $this->format_date( $post, $field, false );
+				$dates['site'] = WP_Abilities_Utils::format_site_date( get_post_datetime( $post, $field ) );
 			}
 			if ( $this->is_field_requested( "{$field}.gmt", $fields ) ) {
-				$dates['gmt'] = $this->format_date( $post, $field, true );
+				// The GMT date can be missing, such as for drafts. The local date is then used, as in the REST posts controller.
+				$datetime = get_post_datetime( $post, $field, 'gmt' );
+				if ( ! $datetime ) {
+					$datetime = get_post_datetime( $post, $field );
+				}
+				$dates['gmt'] = WP_Abilities_Utils::format_gmt_date( $datetime );
 			}
 			if ( ! empty( $dates ) ) {
 				$data[ $field ] = $dates;
@@ -1686,7 +2714,7 @@ final class WP_Abilities_Content {
 
 			$value = array();
 			if ( $can_edit && $this->is_field_requested( "{$field}.raw", $fields ) ) {
-				$value['raw'] = $post->$property;
+				$value['raw'] = 'content' === $field ? $this->get_raw_content( $post ) : $post->$property;
 			}
 			if ( $this->is_field_requested( "{$field}.rendered", $fields ) ) {
 				$value['rendered'] = ( $protectable && $is_protected ) ? '' : $this->$render( $post );
@@ -1818,6 +2846,34 @@ final class WP_Abilities_Content {
 	}
 
 	/**
+	 * Returns the raw post content with the blocks hooked to it inserted.
+	 *
+	 * The rendered content gets the blocks hooked to the post's blocks through `the_content`,
+	 * so the raw content gets them too, and each anchor block lists the block types hooked to
+	 * it in its `metadata.ignoredHookedBlocks` attribute. Content edited from the raw value
+	 * can then keep or remove a hooked block, without the block being inserted again when it
+	 * is rendered. Blocks hooked as the first or last child of the post content have no anchor
+	 * block in the content to hold that list; the post's `_wp_ignored_hooked_blocks` meta
+	 * holds it instead and is not returned. Empty content is returned as is.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post The post object.
+	 * @return string Raw post content.
+	 */
+	private function get_raw_content( WP_Post $post ): string {
+		if ( '' === $post->post_content ) {
+			return '';
+		}
+
+		return apply_block_hooks_to_content_from_post_object(
+			$post->post_content,
+			$post,
+			'insert_hooked_blocks_and_set_ignored_hooked_blocks_metadata'
+		);
+	}
+
+	/**
 	 * Returns post content transformed for display.
 	 *
 	 * Applies `the_content`, as the REST posts controller does. {@see self::format_post()}
@@ -1946,39 +3002,6 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Formats a post date field as an ISO 8601 string, in the site's timezone or in GMT.
-	 *
-	 * In GMT, it reads the stored GMT date, deriving it from the local date when it is
-	 * missing (e.g. drafts), mirroring the REST posts controller.
-	 *
-	 * @since 7.2.0
-	 *
-	 * @param WP_Post $post  The post object.
-	 * @param string  $field Either 'date' or 'modified'.
-	 * @param bool    $gmt   Whether to format the date in GMT instead of the site's timezone.
-	 * @return string|null The ISO 8601 date, or null if unavailable.
-	 */
-	private function format_date( WP_Post $post, string $field, bool $gmt ): ?string {
-		$datetime = $gmt ? get_post_datetime( $post, $field, 'gmt' ) : false;
-		if ( ! $datetime ) {
-			$datetime = get_post_datetime( $post, $field );
-		}
-
-		if ( ! $datetime ) {
-			return null;
-		}
-
-		/*
-		 * A malformed stored date can still parse: a zero month formats with a negative
-		 * year. The `date-time` format rejects it, which would fail output validation for
-		 * the whole call, so it is reported as null too.
-		 */
-		$date = ( $gmt ? $datetime->setTimezone( new DateTimeZone( 'UTC' ) ) : $datetime )->format( 'c' );
-
-		return false !== rest_parse_date( $date ) ? $date : null;
-	}
-
-	/**
 	 * Builds the ability output for a page of formatted posts.
 	 *
 	 * @since 7.2.0
@@ -2008,7 +3031,7 @@ final class WP_Abilities_Content {
 	 *
 	 * @return WP_Error The invalid page number error.
 	 */
-	private function invalid_page_number_error(): WP_Error {
+	private function get_invalid_page_number_error(): WP_Error {
 		return new WP_Error(
 			'content_invalid_page_number',
 			__( 'The page number requested is larger than the number of pages available.' ),
@@ -2017,26 +3040,32 @@ final class WP_Abilities_Content {
 	}
 
 	/**
-	 * Builds the error for a filter that cannot be honored.
+	 * Builds the error for a post that cannot be found.
 	 *
-	 * As in the REST API's `rest_invalid_param` errors, the error data maps the filter's
-	 * input path to the message under `params`, so callers can tell which filter failed
-	 * without parsing the translated message.
+	 * Returned alike for a missing post, a post of another type, and a post type that is not
+	 * exposed to abilities, so it never tells which one applies.
 	 *
-	 * @since 7.2.0
+	 * @since 7.3.0
 	 *
-	 * @param string $param   The filter's input path, such as `where[ids]`.
-	 * @param string $message The error message.
-	 * @return WP_Error The invalid filter error.
+	 * @return WP_Error The not found error.
 	 */
-	private function invalid_filter_error( string $param, string $message ): WP_Error {
+	private function get_not_found_error(): WP_Error {
 		return new WP_Error(
-			'content_invalid_filter',
-			$message,
-			array(
-				'status' => 400,
-				'params' => array( $param => $message ),
-			)
+			'content_not_found',
+			__( 'The requested content was not found.' ),
+			array( 'status' => 404 )
 		);
+	}
+
+	/**
+	 * Builds the error for a delete or trash call that failed or could not be confirmed.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $message The error message, which names the operation that failed.
+	 * @return WP_Error The delete failed error.
+	 */
+	private function get_delete_failed_error( string $message ): WP_Error {
+		return new WP_Error( 'content_delete_failed', $message, array( 'status' => 500 ) );
 	}
 }
