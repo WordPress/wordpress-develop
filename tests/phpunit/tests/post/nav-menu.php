@@ -586,7 +586,7 @@ class Tests_Post_Nav_Menu extends WP_UnitTestCase {
 
 		$menu_item = wp_setup_nav_menu_item( get_post( $menu_item_id ) );
 
-		$this->assertTrue( ! _is_valid_nav_menu_item( $menu_item ) );
+		$this->assertFalse( _is_valid_nav_menu_item( $menu_item ) );
 	}
 
 	/**
