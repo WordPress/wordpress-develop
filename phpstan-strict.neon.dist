@@ -198,7 +198,9 @@ parameters:
 		#disallowedLooseComparison: true
 		#illegalConstructorMethodCall: true
 		#overwriteVariablesWithLoop: true
-		#requireParentConstructorCall: true
+
+		# Report a constructor that does not call the constructor of its parent class.
+		requireParentConstructorCall: true
 
 		# Report calling `in_array()`, `array_search()`, `array_keys()` with a value to search for, or `base64_decode()`
 		# without passing `true` for the `$strict` parameter.
