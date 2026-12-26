@@ -40,11 +40,13 @@ function wp_image_editor( $post_id, $msg = false, $client_edit = false ) {
 	$sizer = $big > 600 ? 600 / $big : 1;
 
 	$backup_sizes = get_post_meta( $post_id, '_wp_attachment_backup_sizes', true );
+	$raw_meta     = wp_get_attachment_metadata( $post_id, true );
+	$client_saved = isset( $raw_meta['image_edit_id'] );
 	$can_restore  = false;
 
 	if ( ! empty( $backup_sizes ) && isset( $backup_sizes['full-orig'], $meta['file'] ) ) {
 		$can_restore = wp_basename( $meta['file'] ) !== $backup_sizes['full-orig']['file'] ||
-			( isset( $backup_sizes['thumbnail-orig'], $meta['sizes']['thumbnail'] ) &&
+			( $client_saved && isset( $backup_sizes['thumbnail-orig'], $meta['sizes']['thumbnail'] ) &&
 				$meta['sizes']['thumbnail']['file'] !== $backup_sizes['thumbnail-orig']['file'] );
 	}
 
@@ -67,13 +69,14 @@ function wp_image_editor( $post_id, $msg = false, $client_edit = false ) {
 
 	$client_edit = $client_edit && ! empty( $meta['file'] ) && wp_is_client_side_media_processing_enabled() && current_user_can( 'upload_files' ) &&
 		! has_filter( 'wp_editor_set_quality' ) && ! has_filter( 'image_save_progressive' ) &&
+		! has_filter( 'image_resize_dimensions' ) && ! has_filter( 'load_image_to_edit_path' ) &&
 		! has_filter( 'update_attached_file' ) && ! has_filter( 'wp_image_editor_before_change' ) && ! has_filter( 'image_editor_save_pre' ) &&
 		( empty( $meta['image_meta']['orientation'] ) || 1 === (int) $meta['image_meta']['orientation'] ) &&
 		! has_filter( 'wp_save_image_editor_file' ) && ! has_filter( 'image_editor_output_format' ) &&
 		in_array( get_post_mime_type( $post_id ), array( 'image/jpeg', 'image/png' ), true );
 	$source_url  = $client_edit ? wp_get_attachment_url( $post_id ) : '';
-	if ( $source_url && isset( $meta['image_edit_id'] ) ) {
-		$source_url = add_query_arg( 'ver', $meta['image_edit_id'], $source_url );
+	if ( $source_url && defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE && $client_saved ) {
+		$source_url = add_query_arg( 'ver', $raw_meta['image_edit_id'], $source_url );
 	}
 
 	?>
@@ -878,10 +881,14 @@ function wp_restore_image( $post_id ) {
  */
 function _wp_restore_image( $post_id ) {
 	$meta         = wp_get_attachment_metadata( $post_id );
+	$raw_meta     = wp_get_attachment_metadata( $post_id, true );
+	$client_saved = isset( $raw_meta['image_edit_id'] );
 	$file         = get_attached_file( $post_id );
 	$backup_sizes = get_post_meta( $post_id, '_wp_attachment_backup_sizes', true );
+	$old_backups  = $backup_sizes;
 	$overwrite    = defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE;
 	$attached     = '';
+	$restored     = false;
 	$msg          = new stdClass();
 
 	if ( ! is_array( $meta ) || ! is_array( $backup_sizes ) ) {
@@ -898,24 +905,32 @@ function _wp_restore_image( $post_id ) {
 	if ( isset( $backup_sizes['full-orig'] ) && is_array( $backup_sizes['full-orig'] ) ) {
 		$data = $backup_sizes['full-orig'];
 
-		if ( ! $overwrite && $parts['basename'] !== $data['file'] && isset( $meta['width'], $meta['height'] ) ) {
-			$backup_sizes[ "full-$suffix" ] = array(
-				'width'    => $meta['width'],
-				'height'   => $meta['height'],
-				'filesize' => $meta['filesize'],
-				'file'     => $parts['basename'],
-			);
+		if ( $parts['basename'] !== $data['file'] ) {
+			if ( $overwrite ) {
+				// Client edits defer deletion until the metadata is committed.
+				if ( ! $client_saved && preg_match( '/-e[0-9]{13}\./', $parts['basename'] ) ) {
+					wp_delete_file( $file );
+				}
+			} elseif ( isset( $meta['width'], $meta['height'] ) ) {
+				$backup_sizes[ "full-$suffix" ] = array(
+					'width'    => $meta['width'],
+					'height'   => $meta['height'],
+					'filesize' => $meta['filesize'],
+					'file'     => $parts['basename'],
+				);
+			}
 		}
 
 		$restored_file = path_join( $parts['dirname'], $data['file'] );
-		if ( $file === $restored_file ) {
+		if ( ! $client_saved ) {
+			$restored = update_attached_file( $post_id, $restored_file );
+		} elseif ( $file === $restored_file ) {
 			$attached = get_post_meta( $post_id, '_wp_attached_file', true );
 		} else {
 			/** This filter is documented in wp-includes/post.php */
 			$attached = _wp_relative_upload_path( apply_filters( 'update_attached_file', $restored_file, $post_id ) );
 		}
 
-		unset( $meta['image_edit_id'] );
 		$meta['file']   = _wp_relative_upload_path( $restored_file );
 		$meta['width']  = $data['width'];
 		$meta['height'] = $data['height'];
@@ -933,8 +948,14 @@ function _wp_restore_image( $post_id ) {
 		if ( isset( $backup_sizes[ "$default_size-orig" ] ) ) {
 			$data = $backup_sizes[ "$default_size-orig" ];
 
-			if ( ! $overwrite && isset( $meta['sizes'][ $default_size ] ) && $meta['sizes'][ $default_size ]['file'] !== $data['file'] ) {
-				$backup_sizes[ "$default_size-{$suffix}" ] = $meta['sizes'][ $default_size ];
+			if ( isset( $meta['sizes'][ $default_size ] ) && $meta['sizes'][ $default_size ]['file'] !== $data['file'] ) {
+				if ( $overwrite ) {
+					if ( ! $client_saved && preg_match( '/-e[0-9]{13}-/', $meta['sizes'][ $default_size ]['file'] ) ) {
+						wp_delete_file( path_join( $parts['dirname'], $meta['sizes'][ $default_size ]['file'] ) );
+					}
+				} else {
+					$backup_sizes[ "$default_size-{$suffix}" ] = $meta['sizes'][ $default_size ];
+				}
 			}
 
 			$meta['sizes'][ $default_size ] = $data;
@@ -942,6 +963,24 @@ function _wp_restore_image( $post_id ) {
 			unset( $meta['sizes'][ $default_size ] );
 		}
 	}
+
+	// Preserve the classic restore path and its metadata hooks for server-only edits.
+	if ( ! $client_saved ) {
+		if ( ! wp_update_attachment_metadata( $post_id, $meta ) ||
+			( $old_backups !== $backup_sizes && ! update_post_meta( $post_id, '_wp_attachment_backup_sizes', $backup_sizes ) ) ) {
+			$msg->error = __( 'Cannot save image metadata.' );
+		} elseif ( ! $restored ) {
+			$msg->error = __( 'Image metadata is inconsistent.' );
+		} else {
+			$msg->msg = __( 'Image restored successfully.' );
+			if ( $overwrite ) {
+				delete_post_meta( $post_id, '_wp_attachment_backup_sizes' );
+			}
+		}
+		return $msg;
+	}
+
+	unset( $meta['image_edit_id'] );
 
 	// Do not discard the current edit if a local backup has disappeared.
 	if ( $attached && ! wp_is_stream( $file ) && get_attached_file( $post_id, true ) === $file ) {
@@ -1053,6 +1092,7 @@ function _wp_save_image( $post_id ) {
 	}
 
 	$meta         = wp_get_attachment_metadata( $post_id );
+	$raw_meta     = wp_get_attachment_metadata( $post_id, true );
 	$backup_sizes = get_post_meta( $post->ID, '_wp_attachment_backup_sizes', true );
 
 	if ( ! is_array( $meta ) ) {
@@ -1061,6 +1101,13 @@ function _wp_save_image( $post_id ) {
 	}
 
 	$meta['sizes'] ??= array();
+	if ( isset( $raw_meta['image_edit_id'] ) ) {
+		// Keep client edit state when a subsequent edit uses the server editor.
+		$meta['image_edit_id'] = $raw_meta['image_edit_id'];
+		if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE ) {
+			$meta['image_edit_id'] = wp_generate_uuid4();
+		}
+	}
 
 	if ( ! is_array( $backup_sizes ) ) {
 		$backup_sizes = array();

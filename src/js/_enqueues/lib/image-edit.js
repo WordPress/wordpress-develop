@@ -10,7 +10,51 @@
  */
 (function($) {
 	var __ = wp.i18n.__;
-	const previews = new WeakMap();
+	const editCaches = new WeakMap();
+
+	/**
+	 * Gets the cache for this panel's current source.
+	 *
+	 * @param {HTMLElement} panel Image editor panel.
+	 * @return {Object} Panel cache.
+	 */
+	function getEditCache( panel ) {
+		let cache = editCaches.get( panel );
+		if ( ! cache || cache.url !== panel.dataset.source || cache.revision !== panel.dataset.revision ) {
+			cache = { url: panel.dataset.source, revision: panel.dataset.revision };
+			editCaches.set( panel, cache );
+		}
+		return cache;
+	}
+
+	/**
+	 * Loads the source once, allowing a retry after failure.
+	 *
+	 * @param {Object} cache Panel cache.
+	 * @return {Promise<File>} Current source file.
+	 */
+	function getEditSource( cache ) {
+		if ( ! cache.source ) {
+			cache.source = wp.mediaUploadPipeline.loadEditSource( cache.url ).catch( function( error ) {
+				delete cache.source;
+				throw error;
+			} );
+		}
+		return cache.source;
+	}
+
+	/**
+	 * Checks whether a preview still belongs to the active panel and source.
+	 *
+	 * @param {HTMLElement} panel   Image editor panel.
+	 * @param {Object}      preview Preview request.
+	 * @return {boolean} Whether the preview is current.
+	 */
+	function isCurrentPreview( panel, preview ) {
+		const cache = editCaches.get( panel );
+		return panel.isConnected && cache?.preview === preview &&
+			panel.dataset.source === cache.url && panel.dataset.revision === cache.revision;
+	}
 
 	/**
 	 * Checks for a browser and queue capable of editing this attachment.
@@ -19,7 +63,7 @@
 	 */
 	function canEditLocally() {
 		return !! wp.mediaUploadPipeline && wp.mediaUploadPipeline.isSupported() &&
-			typeof wp.data.dispatch( wp.uploadMedia.store ).addEditedImage === 'function' &&
+			!! wp.uploadMedia.store && typeof wp.data.dispatch( wp.uploadMedia.store )?.addEditedImage === 'function' &&
 			typeof window.crypto.randomUUID === 'function';
 	}
 
@@ -641,6 +685,8 @@
 	 */
 	refreshEditor : function(postid, nonce, callback) {
 		var t = this, data, img;
+		const panel = document.getElementById( 'imgedit-crop-' + postid );
+		let preview, pendingFile;
 
 		t.toggleEditor(postid, 1);
 		data = {
@@ -653,6 +699,12 @@
 
 		img = $( '<img id="image-preview-' + postid + '" alt="" />' )
 			.on( 'load', { history: data.history }, function( event ) {
+				if ( preview && ! isCurrentPreview( panel, preview ) ) {
+					return;
+				}
+				if ( preview ) {
+					preview.file = pendingFile;
+				}
 				var max1, max2,
 					parent = $( '#imgedit-crop-' + postid ),
 					t = imageEdit,
@@ -697,6 +749,9 @@
 				wp.a11y.speak( successMessage, 'assertive' );
 			})
 			.on( 'error', function() {
+				if ( preview && ! isCurrentPreview( panel, preview ) ) {
+					return;
+				}
 				var errorMessage = __( 'Could not load the preview image. Please reload the page and try again.' );
 
 				$( '#imgedit-crop-' + postid )
@@ -707,31 +762,32 @@
 				wp.a11y.speak( errorMessage, 'assertive' );
 			} );
 
-		const panel = document.getElementById( 'imgedit-crop-' + postid );
 		if ( ! panel?.dataset.source ) {
 			img.attr( 'src', ajaxurl + '?' + $.param( data ) );
 			return;
 		}
 		$( '#imgedit-panel-' + postid ).find( '.imgedit-error' ).remove();
-		const preview = { history: data.history };
-		previews.set( panel, preview );
+		const cache = getEditCache( panel );
+		preview = { history: data.history };
+		cache.preview = preview;
 		img.css( { maxWidth: '100%', maxHeight: 600, width: Math.min( 600, t.hold.w, 600 * t.hold.w / t.hold.h ) } );
 		if ( ! data.history ) {
 			img.attr( 'src', panel.dataset.source );
 			return;
 		}
 		const modifiers = getModifiers( data.history, t.hold.ow, t.hold.oh );
-		wp.mediaUploadPipeline.previewImageEdit( Number( postid ), panel.dataset.source, modifiers )
+		getEditSource( cache )
+			.then( ( file ) => wp.mediaUploadPipeline.previewImageEdit( Number( postid ), file, modifiers ) )
 			.then( function( file ) {
-				if ( ! panel.isConnected || previews.get( panel ) !== preview ) {
+				if ( ! isCurrentPreview( panel, preview ) ) {
 					return;
 				}
-				preview.file = file;
+				pendingFile = file;
 				const url = URL.createObjectURL( file );
 				img.one( 'load error', () => URL.revokeObjectURL( url ) ).attr( 'src', url );
 			} )
 			.catch( function() {
-				if ( panel.isConnected && previews.get( panel ) === preview ) {
+				if ( isCurrentPreview( panel, preview ) ) {
 					showEditError( postid, __( 'Could not preview the edit in this browser. Undo the change and try again.' ) );
 					t.setDisabled( $( '#image-undo-' + postid ), true );
 				}
@@ -898,9 +954,9 @@
 			'do': 'save'
 		};
 		const panel = document.getElementById( 'imgedit-crop-' + postid );
-		const preview = previews.get( panel );
+		const preview = editCaches.get( panel )?.preview;
 		if ( panel?.dataset.source && [ 'all', 'thumbnail', 'nothumb' ].includes( target ) ) {
-			if ( ! preview?.file || preview.history !== history || preview.saving ) {
+			if ( ! preview?.file || preview.history !== history || ! isCurrentPreview( panel, preview ) || preview.saving ) {
 				if ( ! preview?.saving ) {
 					this.toggleEditor( postid, 0 );
 				}
@@ -1282,6 +1338,10 @@
 		if ( warn && this.notsaved(postid) ) {
 			return false;
 		}
+		const panel = document.getElementById( 'imgedit-crop-' + postid );
+		if ( panel ) {
+			editCaches.delete( panel );
+		}
 
 		this.iasapi = {};
 		this.hold = {};
@@ -1385,7 +1445,7 @@
 			return false;
 		}
 		this.closePopup(t);
-		this.addStep({ 'r': { 'r': angle, 'fw': angle % 180 ? this.hold.h : this.hold.w, 'fh': angle % 180 ? this.hold.w : this.hold.h }}, postid, nonce);
+		this.addStep({ 'r': { 'r': angle, 'fw': this.hold.h, 'fh': this.hold.w }}, postid, nonce);
 
 		// Clear the selection fields after rotating.
 		$( '#imgedit-sel-width-' + postid ).val( '' );

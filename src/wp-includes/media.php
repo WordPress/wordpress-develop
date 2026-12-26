@@ -7127,7 +7127,8 @@ function _wp_delete_unused_image_files( int $id, array $files ): void {
 function _wp_with_image_edit_lock( int $id, callable $callback ) {
 	require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 	$lock = 'image_edit_' . $id;
-	if ( ! WP_Upgrader::create_lock( $lock, MINUTE_IN_SECONDS ) ) {
+	// Image processing and storage hooks can take longer than a minute.
+	if ( ! WP_Upgrader::create_lock( $lock ) ) {
 		return new WP_Error( 'rest_image_edit_conflict', __( 'Another image edit is being saved. Please try again.' ), array( 'status' => 409 ) );
 	}
 	try {

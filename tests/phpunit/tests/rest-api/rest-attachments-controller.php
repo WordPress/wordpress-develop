@@ -7752,4 +7752,81 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 			remove_filter( 'update_attached_file', '_wp_relative_upload_path' );
 		}
 	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_classic_restore_does_not_require_existing_intermediate_files(): void {
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+		$this->disable_client_side_media_processing();
+		wp_set_current_user( self::$author_id );
+		$id       = self::factory()->attachment->create_upload_object( self::$test_file );
+		$original = wp_get_attachment_metadata( $id );
+		$file     = get_attached_file( $id );
+		$request  = $_REQUEST;
+		try {
+			$_REQUEST = array(
+				'target'  => 'all',
+				'history' => '[{"r":90}]',
+			);
+			$this->assertFalse( isset( wp_save_image( $id )->error ) );
+		} finally {
+			$_REQUEST = $request;
+		}
+
+		$this->assertArrayNotHasKey( 'image_edit_id', wp_get_attachment_metadata( $id, true ) );
+		$thumbnail = path_join( dirname( $file ), $original['sizes']['thumbnail']['file'] );
+		$this->assertFileExists( $thumbnail );
+		wp_delete_file( $thumbnail );
+		$this->assertFileDoesNotExist( $thumbnail );
+
+		$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+		$this->assertSame( $file, get_attached_file( $id ) );
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_classic_edit_preserves_client_edit_state(): void {
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+		$id       = $this->create_image_edit_attachment();
+		$original = get_attached_file( $id );
+		$this->save_first_image_edit( $id );
+		$this->disable_client_side_media_processing();
+		$meta = wp_get_attachment_metadata( $id, true );
+		$this->assertArrayHasKey( 'image_edit_id', $meta );
+
+		$hide_marker = static function ( $metadata ) {
+			unset( $metadata['image_edit_id'] );
+			return $metadata;
+		};
+		$request     = $_REQUEST;
+		add_filter( 'wp_get_attachment_metadata', $hide_marker );
+		try {
+			$_REQUEST = array(
+				'target'  => 'all',
+				'history' => '[{"r":90}]',
+			);
+			// A slow edit can still be writing after the first minute.
+			$lock = 'image_edit_' . $id . '.lock';
+			add_option( $lock, time() - 2 * MINUTE_IN_SECONDS );
+			try {
+				$this->assertTrue( isset( wp_save_image( $id )->error ) );
+			} finally {
+				delete_option( $lock );
+			}
+			$this->assertFalse( isset( wp_save_image( $id )->error ) );
+		} finally {
+			$_REQUEST = $request;
+			remove_filter( 'wp_get_attachment_metadata', $hide_marker );
+		}
+		$after = wp_get_attachment_metadata( $id, true );
+		$this->assertArrayHasKey( 'image_edit_id', $after );
+		if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE ) {
+			$this->assertNotSame( $meta['image_edit_id'], $after['image_edit_id'] );
+		}
+
+		$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+		$this->assertSame( $original, get_attached_file( $id ) );
+	}
 }

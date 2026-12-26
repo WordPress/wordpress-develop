@@ -262,6 +262,15 @@ test.describe( 'Media Library grid client-side uploads', () => {
 			.getByRole( 'button', { name: 'Edit Image', exact: true } )
 			.click();
 		const preview = page.locator( `#image-preview-${ image.id }` );
+		let sourceFetches = 0;
+		page.on( 'request', ( request ) => {
+			if (
+				request.url() === image.source_url &&
+				request.resourceType() === 'fetch'
+			) {
+				sourceFetches++;
+			}
+		} );
 		const serverPreview = /admin-ajax\.php\?action=imgedit-preview/;
 		await expect( preview ).toHaveAttribute(
 			'src',
@@ -276,16 +285,66 @@ test.describe( 'Media Library grid client-side uploads', () => {
 			client ? /^blob:/ : /action=imgedit-preview.*&history=%5B/i,
 			{ timeout: 30000 }
 		);
+		if ( client ) {
+			// The first queue with addEditedImage only supported flips. Exercise all
+			// three operations before relying on the bundled worker in Core.
+			const nextPreview = async ( previous ) => {
+				await expect( preview ).not.toHaveAttribute( 'src', previous );
+				await expect( preview ).toHaveAttribute( 'src', /^blob:/ );
+				return preview.getAttribute( 'src' );
+			};
+			const rotated = await preview.getAttribute( 'src' );
+			await page
+				.getByRole( 'button', { name: 'Image Rotation' } )
+				.click();
+			await page
+				.getByRole( 'button', { name: 'Flip horizontal' } )
+				.press( 'Enter' );
+			const flipped = await nextPreview( rotated );
+			await page.locator( `#image-undo-${ image.id }` ).click();
+			const undone = await nextPreview( flipped );
+			await page.locator( `#image-redo-${ image.id }` ).click();
+			const redone = await nextPreview( undone );
+			await expect( preview ).toHaveJSProperty( 'naturalWidth', 480 );
+			await page
+				.getByRole( 'button', { name: 'Crop', exact: true } )
+				.click();
+			const cropWidth = page.locator(
+				`#imgedit-sel-width-${ image.id }`
+			);
+			const cropHeight = page.locator(
+				`#imgedit-sel-height-${ image.id }`
+			);
+			await cropWidth.fill( '320' );
+			await cropHeight.fill( '240' );
+			await cropHeight.press( 'Tab' );
+			await page.getByRole( 'button', { name: 'Apply Crop' } ).click();
+			await nextPreview( redone );
+			await expect( preview ).toHaveJSProperty( 'naturalWidth', 320 );
+		}
 
 		const [ result ] = await Promise.all( [
 			waitForImageSave( page, requestUtils, image.id, 'save', client ),
 			page.getByRole( 'button', { name: 'Save Edits' } ).click(),
 		] );
+		if ( client ) {
+			expect( sourceFetches ).toBe( 1 );
+			const source = new URL( result.source_url );
+			const name = await page.evaluate( async ( url ) => {
+				const file = await window.wp.mediaUploadPipeline.loadEditSource(
+					url
+				);
+				return file.name;
+			}, source.pathname + source.search );
+			expect( name ).toBe( source.pathname.split( '/' ).pop() );
+		}
 		expect( result.id ).toBe( image.id );
 		expect( result.source_url ).not.toBe( image.source_url );
-		expect( result.media_details.width ).toBe( 480 );
-		expect( result.media_details.height ).toBe( 640 );
-		expect( result.media_details.sizes.medium.height ).toBe( 300 );
+		expect( result.media_details.width ).toBe( client ? 320 : 480 );
+		expect( result.media_details.height ).toBe( client ? 240 : 640 );
+		expect( result.media_details.sizes.medium.height ).toBe(
+			client ? 225 : 300
+		);
 
 		await admin.visitAdminPage(
 			'post.php',
@@ -297,7 +356,7 @@ test.describe( 'Media Library grid client-side uploads', () => {
 			client ? result.source_url : serverPreview
 		);
 		const width = page.locator( `#imgedit-scale-width-${ image.id }` );
-		await expect( width ).toHaveAttribute( 'max', '480' );
+		await expect( width ).toHaveAttribute( 'max', client ? '320' : '480' );
 		await page
 			.getByRole( 'button', { name: 'Restore original image' } )
 			.click();

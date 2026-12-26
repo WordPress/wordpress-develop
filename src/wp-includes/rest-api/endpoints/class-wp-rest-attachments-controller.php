@@ -3548,11 +3548,11 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 				$backups[ "$name-" . $request['image_edit'] ] = $size;
 			}
 		}
-		$replacements = array();
+		$next['image_edit_id'] = $request['image_edit'];
+		$replacements         = array();
 		if ( $overwrite ) {
 			// A second edit must keep the edited URL without ever overwriting the original.
-			$next['image_edit_id'] = $request['image_edit'];
-			$basename              = wp_basename( $old_file );
+			$basename = wp_basename( $old_file );
 			if ( ! $thumb_only && $basename !== $backups['full-orig']['file'] ) {
 				$protected = wp_list_pluck( $backups, 'file' );
 				if ( in_array( $basename, $protected, true ) || ! preg_match( '/-e[0-9]{13}\./', $basename ) || ! is_file( path_join( $dir, $basename ) ) ) {
@@ -3588,6 +3588,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		/** This filter is documented in wp-includes/post.php */
 		$filtered = apply_filters( 'wp_update_attachment_metadata', $next, $id );
 		if ( ! is_array( $filtered['sizes'] ?? null ) || ! isset( $filtered['file'] ) || $next['file'] !== $filtered['file'] ||
+			( $filtered['image_edit_id'] ?? '' ) !== $next['image_edit_id'] ||
 			wp_list_pluck( $next['sizes'], 'file' ) !== wp_list_pluck( $filtered['sizes'], 'file' ) ) {
 			return $invalid;
 		}

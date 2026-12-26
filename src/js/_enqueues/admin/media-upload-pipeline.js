@@ -877,7 +877,7 @@ window.wp = window.wp || {};
 			throw new Error( __( 'Could not load the image.' ) );
 		}
 		const blob = await response.blob();
-		return new File( [ blob ], new URL( url ).pathname.split( '/' ).pop() || 'image', { type: blob.type } );
+		return new File( [ blob ], new URL( url, document.baseURI ).pathname.split( '/' ).pop() || 'image', { type: blob.type } );
 	}
 
 	/**
@@ -885,12 +885,11 @@ window.wp = window.wp || {};
 	 * the preview and the eventual save, without uploading during undo/redo.
 	 *
 	 * @param {number}   id        Attachment ID.
-	 * @param {string}   url       Current attachment URL.
+	 * @param {File}     file      Current attachment file.
 	 * @param {Object[]} modifiers Ordered operations.
 	 * @return {Promise<File>} Encoded image.
 	 */
-	async function previewImageEdit( id, url, modifiers ) {
-		const file = await loadEditSource( url );
+	async function previewImageEdit( id, file, modifiers ) {
 		/** @type {File} */
 		let edited;
 		return runImageEdit( {
@@ -966,6 +965,8 @@ window.wp = window.wp || {};
 			{ thumbnail: Object.assign( {}, sizes?.thumbnail, { crop: false } ) } : sizes;
 		// Core uses the edit suffix to keep older images out of the srcset.
 		const name = file.name.replace( /(?:-e\d{13}(?:-\d+)?)?(?:-edited)?(?=\.[^.]+$)/, '-e' + Date.now() );
+		// Use the bytes shown in the preview for the full image and the source of its sizes.
+		const full = new File( [ file ], name, { type: file.type } );
 		/** @type {PipelineAttachment|undefined} */
 		let saved;
 		// The queue replaces finalize errors with a generic upload error.
@@ -973,10 +974,10 @@ window.wp = window.wp || {};
 		let finalizeError;
 		return runImageEdit( {
 			allImageSizes,
-			mediaUpload( { filesList, onSuccess, onError, signal } ) {
+			mediaUpload( { onSuccess, onError, signal } ) {
 				mediaSideload( {
 					attachmentId: id,
-					file: new File( [ filesList[ 0 ] ], name, { type: file.type } ),
+					file: full,
 					additionalData: { ...edit, image_size: 'full', convert_format: false },
 					signal,
 					onError,
@@ -1001,7 +1002,7 @@ window.wp = window.wp || {};
 			},
 		}, ( actions, resolve, reject ) => {
 			actions.addItems( {
-				files: [ file ],
+				files: [ full ],
 				onError: ( /** @type {Error} */ error ) => reject( finalizeError || error ),
 				onSuccess: () => saved?.id === id ? resolve( saved ) : reject(),
 			} );
@@ -1009,6 +1010,7 @@ window.wp = window.wp || {};
 	}
 
 	wp.mediaUploadPipeline = {
+		loadEditSource,
 		scaleImage,
 		previewImageEdit,
 		saveImageEdit,
