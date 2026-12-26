@@ -812,6 +812,66 @@ class Abilities_Api_WpAbilitiesContentQuery_Test extends WP_Abilities_Content_Un
 	}
 
 	/**
+	 * Each content ability lists only the post types it can use, so a post type limited to
+	 * some abilities with `allowed_abilities` is left out of the others.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_each_content_ability_lists_only_the_post_types_it_can_use(): void {
+		$limits = array(
+			'aa_media'     => array( 'acme/media-query' ),
+			'aa_read_only' => array( 'core/content-query' ),
+			'aa_inbox'     => array( 'core/content-create' ),
+		);
+		foreach ( $limits as $post_type => $allowed_abilities ) {
+			register_post_type(
+				$post_type,
+				array(
+					'public'            => true,
+					'show_in_abilities' => true,
+					'allowed_abilities' => $allowed_abilities,
+					'supports'          => array( 'title' ),
+				)
+			);
+		}
+
+		$this->register_abilities();
+
+		$enums = array();
+		foreach ( self::CONTENT_ABILITIES as $ability_name ) {
+			$properties             = wp_get_ability( $ability_name )->get_input_schema()['properties'];
+			$enums[ $ability_name ] = ( $properties['where'] ?? $properties['data'] )['properties']['type']['enum'];
+		}
+
+		$this->assertSameSets( array( 'post', 'page', 'aa_read_only' ), $enums['core/content-query'], 'The query should list the read only type.' );
+		$this->assertSameSets( array( 'post', 'page', 'aa_inbox' ), $enums['core/content-create'], 'Create should list the create only type.' );
+		$this->assertSameSets( array( 'post', 'page' ), $enums['core/content-update'], 'Update should list no limited type.' );
+		$this->assertSameSets( array( 'post', 'page' ), $enums['core/content-delete'], 'Delete should list no limited type.' );
+	}
+
+	/**
+	 * A post type limited to other abilities after registration is refused by the permission
+	 * callback, and the execute callback reports it as not found.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_post_type_limited_to_other_abilities_cannot_be_queried(): void {
+		$this->login_as( 'administrator' );
+		$callbacks = $this->get_ability_callbacks();
+
+		get_post_type_object( 'post' )->allowed_abilities = array( 'acme/other' );
+
+		$input = array( 'where' => array( 'type' => 'post' ) );
+
+		$this->assertFalse( $callbacks['permission_callback']( $input ), 'The permission callback should refuse the type.' );
+
+		$result = $callbacks['execute_callback']( $input );
+
+		$this->assertWPError( $result, 'A direct call should fail.' );
+		$this->assertSame( 'content_not_found', $result->get_error_code(), 'A direct call should report the type as not found.' );
+	}
+
+	/**
 	 * A post type registered by another active plugin and flagged `show_in_abilities`
 	 * is exposed by the ability, both in the input enum and in query results.
 	 *
@@ -1842,6 +1902,54 @@ class Abilities_Api_WpAbilitiesContentQuery_Test extends WP_Abilities_Content_Un
 		$this->assertIsArray( $result, 'A parent of a post type that is not exposed should not fail the query.' );
 		$this->assertSame( 1, $result['pagination']['total'], 'Precondition: the query filter should add the inherited post.' );
 		$this->assertSame( array(), $result['items'], 'A post whose parent is of a post type that is not exposed should be denied.' );
+	}
+
+	/**
+	 * A post that inherits its status from a parent of a post type limited to other abilities
+	 * is readable, since the parent is only referenced.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_inherited_post_is_readable_when_parent_post_type_is_limited_to_other_abilities(): void {
+		$this->register_inherit_post_type();
+		register_post_type(
+			'limited_cpt',
+			array(
+				'public'            => true,
+				'show_in_abilities' => true,
+				'allowed_abilities' => array( 'acme/shop' ),
+			)
+		);
+
+		$parent_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'limited_cpt',
+				'post_status' => 'publish',
+			)
+		);
+		$child_id  = self::factory()->post->create(
+			array(
+				'post_author' => self::$user_ids['administrator'],
+				'post_type'   => 'inherit_cpt',
+				'post_parent' => $parent_id,
+				'post_status' => 'inherit',
+			)
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where' => array(
+					'type' => 'inherit_cpt',
+					'ids'  => array( $child_id ),
+				),
+			)
+		);
+
+		$this->assertSame( array( $child_id ), wp_list_pluck( $result['items'], 'id' ), 'A post whose parent is limited to other abilities should be readable.' );
 	}
 
 	/**
@@ -3095,6 +3203,60 @@ class Abilities_Api_WpAbilitiesContentQuery_Test extends WP_Abilities_Content_Un
 		};
 		$this->assertSame( self::EMPTY_RESULT, $filter( 'rest_only_cpt-author' ), 'The slug of an author published only in a post type exposed to the REST API should match no post.' );
 		$this->assertSame( array( $post_ids['abilities_cpt'] ), wp_list_pluck( $filter( 'abilities_cpt-author' )['items'], 'id' ), 'The slug of an author published in a post type exposed to abilities should match their post.' );
+	}
+
+	/**
+	 * A published post in a post type limited to other abilities still makes its author
+	 * visible, as the author is only referenced.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_author_of_a_post_type_limited_to_other_abilities_is_visible(): void {
+		register_post_type(
+			'limited_author_cpt',
+			array(
+				'public'            => true,
+				'show_in_abilities' => true,
+				'allowed_abilities' => array( 'acme/other' ),
+				'supports'          => array( 'title', 'author' ),
+			)
+		);
+
+		$author = self::factory()->user->create(
+			array(
+				'role'          => 'contributor',
+				'user_nicename' => 'limited-author',
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'limited_author_cpt',
+				'post_author' => $author,
+				'post_status' => 'publish',
+			)
+		);
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $author,
+				'post_status' => 'pending',
+			)
+		);
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$result = wp_get_ability( 'core/content-query' )->execute(
+			array(
+				'where'  => array(
+					'type'   => 'post',
+					'status' => array( 'pending' ),
+					'ids'    => array( $post_id ),
+				),
+				'fields' => array( 'id', 'author' ),
+			)
+		);
+
+		$this->assertSame( 'limited-author', $result['items'][0]['author']['slug'], 'The author should be named.' );
 	}
 
 	/**

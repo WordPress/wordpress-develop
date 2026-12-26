@@ -229,6 +229,94 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 	}
 
 	/**
+	 * Attachments are limited to the media abilities, so the content abilities and the
+	 * abilities of extenders cannot use them.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_attachments_are_limited_to_the_media_abilities(): void {
+		$this->assertSame( array( 'core/media-query' ), get_post_type_object( 'attachment' )->allowed_abilities, 'The attachment post type should list the media abilities.' );
+		$this->assertContains( 'attachment', wp_get_post_types_for_ability( 'core/media-query' ), 'The media query should be able to use attachments.' );
+		$this->assertNotContains( 'attachment', wp_get_post_types_for_ability( 'core/content-query' ), 'The content query should not be able to use attachments.' );
+		$this->assertNotContains( 'attachment', wp_get_post_types_for_ability( 'acme/gallery' ), 'Another ability should not be able to use attachments.' );
+	}
+
+	/**
+	 * An extender can let their own ability use attachments with the `register_post_type_args`
+	 * filter.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_post_type_args_filter_can_add_an_ability_to_attachments(): void {
+		$add_ability = static function ( array $args, string $post_type ): array {
+			if ( 'attachment' === $post_type ) {
+				$args['allowed_abilities'][] = 'acme/gallery';
+			}
+
+			return $args;
+		};
+
+		add_filter( 'register_post_type_args', $add_ability, 10, 2 );
+		$this->reset_post_types();
+		$for_gallery = wp_get_post_types_for_ability( 'acme/gallery' );
+		$for_media   = wp_get_post_types_for_ability( 'core/media-query' );
+
+		// Removed before tear_down() registers the post types again, so the next class starts clean.
+		remove_filter( 'register_post_type_args', $add_ability );
+
+		$this->assertContains( 'attachment', $for_gallery, 'The filter should add the ability.' );
+		$this->assertContains( 'attachment', $for_media, 'The media query should keep attachments.' );
+	}
+
+	/**
+	 * The ability is not registered when the list of the attachment post type leaves it out.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_does_not_register_the_query_ability_when_the_list_leaves_it_out(): void {
+		get_post_type_object( 'attachment' )->allowed_abilities = array( 'acme/gallery' );
+
+		$this->register_abilities();
+
+		$this->assertFalse( wp_has_ability( self::ABILITY ), 'The ability should not register when the list leaves it out.' );
+	}
+
+	/**
+	 * The permission callback refuses a call when the list of the attachment post type leaves
+	 * the ability out after it registered.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_permission_callback_refuses_when_the_list_leaves_the_query_out(): void {
+		$this->login_as( 'administrator' );
+		$this->register_abilities();
+		$ability = wp_get_ability( self::ABILITY );
+
+		$this->assertTrue( $ability->check_permissions( array() ), 'Precondition: an administrator should be allowed.' );
+
+		get_post_type_object( 'attachment' )->allowed_abilities = array( 'acme/gallery' );
+
+		$this->assertFalse( $ability->check_permissions( array() ), 'An administrator should be refused when the list leaves the query out.' );
+	}
+
+	/**
+	 * An attachment of a published post stays listed when the post type of the parent is
+	 * limited to other abilities, since the parent is only referenced.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_attachment_of_a_post_type_limited_to_other_abilities_is_listed(): void {
+		$this->login_as( 'no_caps' );
+		$this->register_abilities();
+
+		get_post_type_object( 'post' )->allowed_abilities = array( 'acme/shop' );
+
+		$input = array( 'where' => array( 'ids' => array( self::$post_ids['attached'] ) ) );
+
+		$this->assertSame( array( self::$post_ids['attached'] ), $this->query_ids( $input ), 'The attachment should be listed.' );
+	}
+
+	/**
 	 * A logged-out call is refused with the generic error, and input the schema refuses is
 	 * answered before the permission callback.
 	 *
@@ -2325,6 +2413,47 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 			$item['author'],
 			'The author should not be named.'
 		);
+	}
+
+	/**
+	 * A published post in a post type limited to other abilities still makes its author
+	 * visible, as the author is only referenced.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_author_of_a_post_type_limited_to_other_abilities_is_visible(): void {
+		register_post_type(
+			'mdt_limited_type',
+			array(
+				'public'            => true,
+				'show_in_abilities' => true,
+				'allowed_abilities' => array( 'acme/other' ),
+			)
+		);
+
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'mdt_limited_type',
+				'post_status' => 'publish',
+				'post_author' => $author,
+			)
+		);
+		$attachment = self::factory()->attachment->create_object(
+			array(
+				'file'           => '2026/01/mdt-limited-type.jpg',
+				'post_mime_type' => 'image/jpeg',
+				'post_author'    => $author,
+			)
+		);
+
+		$this->login_as( 'subscriber' );
+		$this->register_abilities();
+
+		$item = $this->query_item( $attachment, array( 'author' ) );
+
+		$this->assertSame( $author, $item['author']['id'], 'The author should be returned.' );
+		$this->assertSame( get_userdata( $author )->user_nicename, $item['author']['slug'], 'The author should be named.' );
 	}
 
 	/**
