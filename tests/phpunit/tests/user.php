@@ -1418,6 +1418,75 @@ class Tests_User extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 57394
+	 */
+	public function test_wp_insert_user_should_reject_username_that_matches_existing_user_email(): void {
+		$existing_email = get_option( 'admin_email' );
+		$username       = wp_insert_user(
+			array(
+				'user_login'    => $existing_email,
+				'user_email'    => 'whatever@example.com',
+				'user_pass'     => 'whatever',
+				'user_nicename' => 'whatever',
+			)
+		);
+
+		$this->assertWPError( $username );
+		$this->assertSame( 'existing_user_login_as_email', $username->get_error_code() );
+	}
+
+	/**
+	 * @ticket 57394
+	 * @ticket 57967
+	 */
+	public function test_wp_update_user_should_allow_username_that_matches_own_email(): void {
+		$user_id = self::factory()->user->create(
+			array(
+				'user_login' => 'own-email@example.com',
+				'user_email' => 'own-email@example.com',
+			)
+		);
+
+		$result = wp_update_user(
+			array(
+				'ID'         => $user_id,
+				'first_name' => 'Updated',
+			)
+		);
+
+		$this->assertSame( $user_id, $result );
+		$this->assertSame( 'Updated', get_user_meta( $user_id, 'first_name', true ) );
+	}
+
+	/**
+	 * @ticket 57394
+	 * @ticket 57967
+	 */
+	public function test_wp_update_user_should_allow_existing_username_that_matches_another_user_email(): void {
+		$user_id = self::factory()->user->create(
+			array(
+				'user_login' => 'collision@example.com',
+				'user_email' => 'collision-own@example.com',
+			)
+		);
+		self::factory()->user->create(
+			array(
+				'user_login' => 'other-user',
+				'user_email' => 'collision@example.com',
+			)
+		);
+
+		$result = wp_update_user(
+			array(
+				'ID'         => $user_id,
+				'first_name' => 'Updated',
+			)
+		);
+
+		$this->assertSame( $user_id, $result );
+	}
+
+	/**
 	 * @ticket 33793
 	 */
 	public function test_wp_insert_user_should_not_truncate_to_a_duplicate_user_nicename() {
