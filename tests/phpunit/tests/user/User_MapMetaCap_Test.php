@@ -36,7 +36,7 @@ class User_MapMetaCap_Test extends WP_UnitTestCase {
 
 	public static function wpTearDownAfterClass() {
 		$GLOBALS['super_admins'] = self::$super_admins;
-		unset( $GLOBALS['wp_post_types'][ self::$post_type ] );
+		unregister_post_type( self::$post_type );
 	}
 
 	/**
