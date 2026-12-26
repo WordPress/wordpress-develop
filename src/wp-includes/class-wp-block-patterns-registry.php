@@ -47,6 +47,14 @@ final class WP_Block_Patterns_Registry {
 	private $registered_patterns_outside_init = array();
 
 	/**
+	 * Locale that each pattern file was loaded in, so the file loads again after a locale switch.
+	 *
+	 * @since 7.3.0
+	 * @var array[]
+	 */
+	private $content_locales = array( array(), array() );
+
+	/**
 	 * Container for the main instance of the class.
 	 *
 	 * @since 5.5.0
@@ -138,12 +146,14 @@ final class WP_Block_Patterns_Registry {
 		);
 
 		$this->registered_patterns[ $pattern_name ] = $pattern;
+		unset( $this->content_locales[0][ $pattern_name ] );
 
 		// If the pattern is registered inside an action other than `init`, store it
 		// also to a dedicated array. Used to detect deprecated registrations inside
 		// `admin_init` or `current_screen`.
 		if ( current_action() && 'init' !== current_action() ) {
 			$this->registered_patterns_outside_init[ $pattern_name ] = $pattern;
+			unset( $this->content_locales[1][ $pattern_name ] );
 		}
 
 		return true;
@@ -170,6 +180,7 @@ final class WP_Block_Patterns_Registry {
 
 		unset( $this->registered_patterns[ $pattern_name ] );
 		unset( $this->registered_patterns_outside_init[ $pattern_name ] );
+		unset( $this->content_locales[0][ $pattern_name ], $this->content_locales[1][ $pattern_name ] );
 
 		return true;
 	}
@@ -178,6 +189,7 @@ final class WP_Block_Patterns_Registry {
 	 * Retrieves the content of a registered block pattern.
 	 *
 	 * @since 6.5.0
+	 * @since 7.3.0 Loads a pattern file again when the locale has changed since it was last loaded.
 	 *
 	 * @param string $pattern_name      Block pattern name including namespace.
 	 * @param bool   $outside_init_only Optional. Return only patterns registered outside the `init` action. Default false.
@@ -190,11 +202,17 @@ final class WP_Block_Patterns_Registry {
 			$patterns = &$this->registered_patterns;
 		}
 
+		$list      = (int) $outside_init_only;
+		$loaded_in = $this->content_locales[ $list ][ $pattern_name ] ?? null;
+		if ( isset( $patterns[ $pattern_name ]['content'] ) && ( null === $loaded_in || determine_locale() === $loaded_in ) ) {
+			return $patterns[ $pattern_name ]['content'];
+		}
+
+		$locale       = determine_locale();
 		$file_path    = $patterns[ $pattern_name ]['filePath'] ?? '';
 		$is_stringy   = is_string( $file_path ) || ( is_object( $file_path ) && method_exists( $file_path, '__toString' ) );
 		$pattern_path = $is_stringy ? realpath( (string) $file_path ) : null;
 		if (
-			! isset( $patterns[ $pattern_name ]['content'] ) &&
 			is_string( $pattern_path ) &&
 			( str_ends_with( $pattern_path, '.php' ) || str_ends_with( $pattern_path, '.html' ) ) &&
 			is_file( $pattern_path ) &&
@@ -203,7 +221,8 @@ final class WP_Block_Patterns_Registry {
 			ob_start();
 			include $patterns[ $pattern_name ]['filePath'];
 			$patterns[ $pattern_name ]['content'] = ob_get_clean();
-			unset( $patterns[ $pattern_name ]['filePath'] );
+
+			$this->content_locales[ $list ][ $pattern_name ] = $locale;
 		}
 
 		return $patterns[ $pattern_name ]['content'];
