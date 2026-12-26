@@ -1292,11 +1292,16 @@ function is_uninstallable_plugin( $plugin ) {
 	$file = plugin_basename( $plugin );
 
 	$uninstallable_plugins = (array) get_option( 'uninstall_plugins' );
-	if ( isset( $uninstallable_plugins[ $file ] ) || file_exists( WP_PLUGIN_DIR . '/' . dirname( $file ) . '/uninstall.php' ) ) {
+	if ( isset( $uninstallable_plugins[ $file ] ) ) {
 		return true;
 	}
 
-	return false;
+	// A path containing a NUL byte can never name a real file, and file_exists() throws a ValueError for it as of PHP 8.6.
+	if ( str_contains( $file, "\0" ) ) {
+		return false;
+	}
+
+	return file_exists( WP_PLUGIN_DIR . '/' . dirname( $file ) . '/uninstall.php' );
 }
 
 /**

@@ -138,6 +138,55 @@ class Tests_Admin_Includes_Plugin_ValidatePlugin extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that validate_plugin() returns WP_Error for a path containing a NUL byte.
+	 *
+	 * PHP 8.6 throws a ValueError from file_exists() for such a path.
+	 *
+	 * @ticket 66978
+	 *
+	 * @dataProvider data_plugin_paths_with_nul_byte
+	 *
+	 * @param string $plugin Plugin file path containing a NUL byte.
+	 */
+	public function test_validate_plugin_returns_error_for_path_with_nul_byte( $plugin ) {
+		$result = validate_plugin( $plugin );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'plugin_invalid', $result->get_error_code() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_plugin_paths_with_nul_byte() {
+		return array(
+			'NUL byte in file name'      => array( "a\0b.php" ),
+			'NUL byte in directory name' => array( "a\0b/plugin.php" ),
+			'NUL byte at end'            => array( "hello.php\0" ),
+		);
+	}
+
+	/**
+	 * Tests that activate_plugin() returns WP_Error for a path containing a NUL byte.
+	 *
+	 * On multisite, activate_plugin() reads the plugin headers before validating the path.
+	 *
+	 * @ticket 66978
+	 *
+	 * @group ms-excluded
+	 *
+	 * @covers ::activate_plugin
+	 */
+	public function test_activate_plugin_returns_error_for_path_with_nul_byte() {
+		$result = activate_plugin( "a\0b/plugin.php" );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'plugin_invalid', $result->get_error_code() );
+	}
+
+	/**
 	 * Tests that validate_plugin() returns WP_Error when the plugin file does not exist.
 	 *
 	 * @ticket 65819
