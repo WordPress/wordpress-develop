@@ -196,7 +196,9 @@ parameters:
 		#booleansInLoopConditions: true
 		#disallowedImplicitArrayCreation: true
 		#disallowedLooseComparison: true
-		#illegalConstructorMethodCall: true
+
+		# Report calling `__construct()` directly, other than a constructor calling that of its parent class.
+		illegalConstructorMethodCall: true
 
 		# Report a for or foreach loop that assigns to a variable which already exists.
 		overwriteVariablesWithLoop: true
