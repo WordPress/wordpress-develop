@@ -164,6 +164,73 @@ parameters:
 			# overrides. https://phpstan.org/config-reference#exceptions.check.throwtypecovariance
 			throwTypeCovariance: true
 
+	# The other settings that would make this analysis stricter, and why each is not enabled. Besides these, there is
+	# `exceptions.implicitThrows`, covered above.
+
+	# Not enabled, since PHPDoc types are not enforced at runtime. Plugins can pass any value to a function or return any
+	# value from a filter, so core has to check types that PHPDoc says are certain, and this would report those checks as
+	# unnecessary. It is set to `false` in tests/phpstan/base.neon.
+	# https://phpstan.org/config-reference#treatphpdoctypesascertain
+	#treatPhpDocTypesAsCertain: true
+
+	# Not enabled yet, since the errors baselined for `detect` above come first. This stricter mode also requires each
+	# array key that could be cast to be documented as such.
+	# https://phpstan.org/config-reference#reportunsafearraystringkeycasting
+	#reportUnsafeArrayStringKeyCasting: prevent
+
+	# Not enabled, since core does not use the `#[\Override]` attribute. Requiring it would add it to every overriding
+	# method, property, and constant. PHP itself only checks it as of PHP 8.3 for methods, and PHP 8.5 for properties.
+	# https://phpstan.org/config-reference#checkmissingoverridemethodattribute
+	#checkMissingOverrideMethodAttribute: true
+	#checkMissingOverridePropertyAttribute: true
+	#checkMissingOverrideConstantAttribute: true
+
+	# Not enabled, since PHPStan leaves it off even in bleedingEdge, where it is marked as temporary. It reports a type
+	# nested inside a return type, such as in an array shape, that is never returned.
+	#featureToggles:
+	#	reportNestedTooWideType: true
+
+	# Not enabled yet, although it reports no errors in the strict paths. It requires a PHPUnit data provider to document
+	# its return type, which phpstan-phpunit otherwise exempts. https://github.com/phpstan/phpstan-phpunit
+	#phpunit:
+	#	reportMissingDataProviderReturnType: true
+
+	# The rules from phpstan-strict-rules, other than the four that phpstan.neon.dist registers. To enable any of them,
+	# add vendor/phpstan/phpstan-strict-rules/rules.neon to the includes above, and set `allRules` and those four to
+	# `false`, so that they are not registered twice. The parameters which that file makes stricter are all enabled here
+	# already. https://github.com/phpstan/phpstan-strict-rules
+	#strictRules:
+	#	allRules: false
+	#	disallowedBacktick: false
+	#	disallowedShortTernary: false
+	#	closureUsesThis: false
+	#	matchingInheritedMethodNames: false
+
+		# Not enabled, since using `empty()`, and values other than booleans in conditions, is common in core and allowed
+		# by the WordPress Coding Standards.
+		#disallowedEmpty: true
+		#booleansInConditions: true
+
+		# Not enabled, since core reads properties and calls methods by a name in a variable on purpose, such as in the
+		# constructors of WP_Post and WP_Comment.
+		#noVariableVariables: true
+
+		# Not enabled yet, since there are errors to fix first.
+		#dynamicCallOnStaticMethod: true
+		#numericOperandsInArithmeticOperators: true
+		#strictArrayFilter: true
+
+		# Not enabled yet, although they report no errors in the strict paths.
+		#booleansInLoopConditions: true
+		#disallowedImplicitArrayCreation: true
+		#disallowedLooseComparison: true
+		#illegalConstructorMethodCall: true
+		#overwriteVariablesWithLoop: true
+		#requireParentConstructorCall: true
+		#strictFunctionCalls: true
+		#switchConditionsMatchingType: true
+		#uselessCast: true
+
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
 	# would be discarded by every run of the other analysis.
