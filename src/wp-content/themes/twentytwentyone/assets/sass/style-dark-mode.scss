@@ -21,6 +21,11 @@
 		filter: brightness(.85) contrast(1.1);
 	}
 
+	/* Block: Cover with a light background color and no image or video. */
+	.is-dark-theme .wp-block-cover.is-light:not([style*="background-image"]):not(:has(> .wp-block-cover__image-background, > .wp-block-cover__video-background)) > .wp-block-cover__background {
+		opacity: 0.2;
+	}
+
 	.respect-color-scheme-preference.is-dark-theme body {
 		background-color: var(--global--color-background);
 	}
