@@ -113,12 +113,13 @@ class Option_WpPrimeNetworkOptionCaches_Test extends WP_UnitTestCase {
 			$cache_group = 'options';
 		}
 
-		// Create some options to prime.
-		$options_to_prime = array(
-			'option1',
-			'option2',
-			'option3',
+		// An empty string and '0' are both valid cached values.
+		$option_values    = array(
+			'option1' => 'value_option1',
+			'option2' => '0',
+			'option3' => '',
 		);
+		$options_to_prime = array_keys( $option_values );
 
 		$cache_keys = array();
 		foreach ( $options_to_prime as $option ) {
@@ -136,7 +137,7 @@ class Option_WpPrimeNetworkOptionCaches_Test extends WP_UnitTestCase {
 		 * check options are not in cache initially.
 		 */
 		foreach ( $cache_keys as $option => $cache_key ) {
-			update_network_option( $network_id, $option, "value_$option" );
+			update_network_option( $network_id, $option, $option_values[ $option ] );
 			wp_cache_delete( $cache_key, $cache_group );
 			$this->assertFalse( wp_cache_get( $cache_key, $cache_group ), "$option was not deleted from the cache." );
 		}
@@ -144,18 +145,14 @@ class Option_WpPrimeNetworkOptionCaches_Test extends WP_UnitTestCase {
 		// Call the wp_prime_network_option_caches() function to prime the options.
 		wp_prime_network_option_caches( $network_id, $options_to_prime );
 
-		// Store the initial database query count.
-		$initial_query_count = get_num_queries();
+		foreach ( $cache_keys as $option => $cache_key ) {
+			$this->assertSame( $option_values[ $option ], wp_cache_get( $cache_key, $cache_group ), "$option was not primed with the expected value." );
+		}
 
-		// Call the wp_prime_network_option_caches() function second time.
+		$initial_query_count = get_num_queries();
 		wp_prime_network_option_caches( $network_id, $options_to_prime );
 
-		// Ensure no additional database queries were made.
-		$this->assertSame(
-			$initial_query_count,
-			get_num_queries(),
-			'Additional database queries were made.'
-		);
+		$this->assertSame( 0, get_num_queries() - $initial_query_count, 'Priming cached options again should not run a query.' );
 	}
 
 	/**
