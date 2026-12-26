@@ -115,6 +115,8 @@ abstract class WP_Ajax_UnitTestCase extends WP_UnitTestCase {
 		'get-post-thumbnail-html',
 		'wp-privacy-export-personal-data',
 		'wp-privacy-erase-personal-data',
+		'dashboard-on-this-day-hide',
+		'dashboard-on-this-day-restore',
 	);
 
 	public static function set_up_before_class() {
