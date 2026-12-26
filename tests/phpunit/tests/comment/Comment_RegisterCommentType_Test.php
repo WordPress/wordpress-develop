@@ -36,7 +36,6 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 		$this->assertSame( 'foo', $cobj->name );
 
 		// Test some defaults.
-		$this->assertTrue( $cobj->public );
 		$this->assertFalse( $cobj->internal );
 		$this->assertFalse( $cobj->_builtin );
 	}
@@ -123,11 +122,10 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::create_initial_comment_types
 	 */
-	public function test_built_in_note_type_is_internal_and_non_public(): void {
+	public function test_built_in_note_type_is_internal(): void {
 		$note = $this->get_registered_comment_type( 'note' );
 
 		$this->assertTrue( $note->internal );
-		$this->assertFalse( $note->public );
 	}
 
 	/**
@@ -135,11 +133,10 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::create_initial_comment_types
 	 */
-	public function test_built_in_reaction_type_is_internal_and_non_public(): void {
+	public function test_built_in_reaction_type_is_internal(): void {
 		$reaction = $this->get_registered_comment_type( 'reaction' );
 
 		$this->assertTrue( $reaction->internal );
-		$this->assertFalse( $reaction->public );
 		$this->assertTrue( $reaction->_builtin );
 		$this->assertSame( 'Reactions', $reaction->label );
 		$this->assertSame( 'Reaction', $reaction->labels->singular_name );
@@ -204,14 +201,16 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @covers ::get_comment_types
 	 */
 	public function test_get_comment_types_filtered_by_property(): void {
-		register_comment_type( 'foo', array( 'public' => false ) );
+		register_comment_type( 'foo', array( 'internal' => true ) );
+		register_comment_type( 'bar' );
 
-		$public = get_comment_types( array( 'public' => true ) );
+		$internal = get_comment_types( array( 'internal' => true ) );
 
-		$this->assertContains( 'comment', $public );
-		$this->assertNotContains( 'foo', $public );
-		$this->assertNotContains( 'note', $public );
-		$this->assertNotContains( 'reaction', $public );
+		$this->assertContains( 'foo', $internal );
+		$this->assertContains( 'note', $internal );
+		$this->assertContains( 'reaction', $internal );
+		$this->assertNotContains( 'bar', $internal );
+		$this->assertNotContains( 'comment', $internal );
 	}
 
 	/**
@@ -669,21 +668,22 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @covers ::get_comment_types
 	 */
 	public function test_get_comment_types_with_or_operator(): void {
-		register_comment_type( 'foo', array( 'public' => false ) );
+		register_comment_type( 'foo', array( 'internal' => true ) );
+		register_comment_type( 'bar' );
 
 		$types = get_comment_types(
 			array(
-				'public'   => true,
+				'_builtin' => true,
 				'internal' => true,
 			),
 			'names',
 			'or'
 		);
 
-		// 'comment' matches on public, 'note' matches on internal.
+		// 'comment' matches on _builtin, 'foo' matches on internal.
 		$this->assertContains( 'comment', $types );
-		$this->assertContains( 'note', $types );
-		$this->assertNotContains( 'foo', $types );
+		$this->assertContains( 'foo', $types );
+		$this->assertNotContains( 'bar', $types );
 	}
 
 	/**
