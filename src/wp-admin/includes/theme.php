@@ -431,6 +431,7 @@ function get_theme_feature_list( $api = true ) {
  * | Argument Name      | 'query_themes' | 'theme_information' | 'hot_tags' | 'feature_list'   |
  * | -------------------| :------------: | :-----------------: | :--------: | :--------------: |
  * | `$slug`            | No             |  Yes                | No         | No               |
+ * | `$slugs`           | No             |  Yes                | No         | No               |
  * | `$per_page`        | Yes            |  No                 | No         | No               |
  * | `$page`            | Yes            |  No                 | No         | No               |
  * | `$number`          | No             |  No                 | Yes        | No               |
@@ -443,23 +444,28 @@ function get_theme_feature_list( $api = true ) {
  * | `$fields`          | Yes            |  Yes                | No         | No               |
  *
  * @since 2.8.0
+ * @since 7.3.0 Added support for the `$slugs` argument when `$action` is 'theme_information'.
  *
  * @param string       $action API action to perform: Accepts 'query_themes', 'theme_information',
  *                             'hot_tags' or 'feature_list'.
  * @param array|object $args   {
  *     Optional. Array or object of arguments to serialize for the Themes API. Default empty array.
  *
- *     @type string  $slug     The theme slug. Default empty.
- *     @type int     $per_page Number of themes per page. Default 24.
- *     @type int     $page     Number of current page. Default 1.
- *     @type int     $number   Number of tags to be queried.
- *     @type string  $search   A search term. Default empty.
- *     @type string  $tag      Tag to filter themes. Default empty.
- *     @type string  $author   Username of an author to filter themes. Default empty.
- *     @type string  $user     Username to query for their favorites. Default empty.
- *     @type string  $browse   Browse view: 'featured', 'popular', 'updated', 'favorites'.
- *     @type string  $locale   Locale to provide context-sensitive results. Default is the value of get_locale().
- *     @type array   $fields   {
+ *     @type string          $slug     The theme slug. Default empty.
+ *     @type string[]|string $slugs    Theme slugs to retrieve when `$action` is 'theme_information',
+ *                                     as an array or comma-separated string. The {@see 'themes_api_args'},
+ *                                     {@see 'themes_api'}, and {@see 'themes_api_result'} filters run
+ *                                     once per slug with `$args->slug` set. Default empty.
+ *     @type int             $per_page Number of themes per page. Default 24.
+ *     @type int             $page     Number of current page. Default 1.
+ *     @type int             $number   Number of tags to be queried.
+ *     @type string          $search   A search term. Default empty.
+ *     @type string          $tag      Tag to filter themes. Default empty.
+ *     @type string          $author   Username of an author to filter themes. Default empty.
+ *     @type string          $user     Username to query for their favorites. Default empty.
+ *     @type string          $browse   Browse view: 'featured', 'popular', 'updated', 'favorites'.
+ *     @type string          $locale   Locale to provide context-sensitive results. Default is the value of get_locale().
+ *     @type array           $fields   {
  *         Array of fields which should or should not be returned.
  *
  *         @type bool $description        Whether to return the theme full description. Default false.
@@ -484,7 +490,11 @@ function get_theme_feature_list( $api = true ) {
  *         @type bool $extended_author    Whether to return nicename or nicename and display name. Default false.
  *     }
  * }
- * @return object|array|WP_Error Response object or array on success, WP_Error on failure. See the
+ * @return object|array|WP_Error Response object or array on success, WP_Error on failure. When `$action` is
+ *         'theme_information' and `$slugs` is provided, returns a `stdClass` keyed by slug whose values are
+ *         associative arrays (with an `'error'` key for individual failed lookups, plus `'error_code'` for
+ *         `WP_Error` failures such as HTTP or invalid-JSON errors), or `WP_Error` on invalid `$slugs` or when
+ *         every slug fails due to an HTTP error or invalid JSON. See the
  *         {@link https://developer.wordpress.org/reference/functions/themes_api/ function reference article}
  *         for more information on the make-up of possible return objects depending on the value of `$action`.
  */
@@ -499,6 +509,11 @@ function themes_api( $action, $args = array() ) {
 
 	$args->locale     ??= get_user_locale();
 	$args->wp_version ??= substr( wp_get_wp_version(), 0, 3 ); // x.y
+
+	if ( 'theme_information' === $action && isset( $args->slugs ) && ( ! empty( $args->slugs ) || empty( $args->slug ) ) ) {
+		require_once ABSPATH . 'wp-admin/includes/update.php';
+		return _wp_info_api_multiple( 'theme', $args );
+	}
 
 	/**
 	 * Filters arguments used to query for installer pages from the WordPress.org Themes API.
