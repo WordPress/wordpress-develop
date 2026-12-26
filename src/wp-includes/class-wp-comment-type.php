@@ -49,6 +49,8 @@ final class WP_Comment_Type {
 	 * @see get_comment_type_labels()
 	 *
 	 * @since 7.3.0
+	 *
+	 * @phpstan-var object{name: string, singular_name: string}&stdClass
 	 */
 	public stdClass $labels;
 

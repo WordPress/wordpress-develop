@@ -161,8 +161,12 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @ticket 35214
 	 *
 	 * @covers ::comment_type_exists
+	 * @covers ::get_comment_type_object
 	 */
-	public function test_comment_type_exists_returns_false_for_non_string(): void {
+	public function test_lookups_handle_non_string_types(): void {
+		$this->assertNull( get_comment_type_object( null ) );
+		$this->assertNull( get_comment_type_object( array( 'comment' ) ) );
+		$this->assertNull( get_comment_type_object( 1 ) );
 		$this->assertFalse( comment_type_exists( null ) );
 		$this->assertFalse( comment_type_exists( array( 'comment' ) ) );
 		$this->assertFalse( comment_type_exists( 1 ) );

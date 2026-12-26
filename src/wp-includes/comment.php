@@ -599,8 +599,12 @@ function unregister_comment_type( string $comment_type ) {
  * @param string $comment_type The name of a registered comment type.
  * @return WP_Comment_Type|null WP_Comment_Type object if it exists, null otherwise.
  */
-function get_comment_type_object( string $comment_type ): ?WP_Comment_Type {
+function get_comment_type_object( $comment_type ): ?WP_Comment_Type {
 	global $wp_comment_types;
+
+	if ( ! is_string( $comment_type ) ) {
+		return null;
+	}
 
 	return $wp_comment_types[ $comment_type ] ?? null;
 }
@@ -644,7 +648,7 @@ function get_comment_types( $args = array(), $output = 'names', $operator = 'and
  * @return bool Whether the comment type is registered.
  */
 function comment_type_exists( $comment_type ): bool {
-	return is_string( $comment_type ) && get_comment_type_object( $comment_type ) instanceof WP_Comment_Type;
+	return get_comment_type_object( $comment_type ) instanceof WP_Comment_Type;
 }
 
 /**
@@ -663,6 +667,8 @@ function comment_type_exists( $comment_type ): bool {
  *                                 `name` when a name or label is set, so set this explicitly to
  *                                 avoid a plural. Otherwise 'Comment'.
  * }
+ *
+ * @phpstan-return object{name: string, singular_name: string}&stdClass
  */
 function get_comment_type_labels( $comment_type_object ): stdClass {
 	$defaults = array();
