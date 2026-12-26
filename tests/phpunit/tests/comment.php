@@ -2980,6 +2980,131 @@ class Tests_Comment extends WP_UnitTestCase {
 		$this->assertNull( get_comment( true ), 'Expected true not to be cast to comment ID 1.' ); // @phpstan-ignore argument.type (Intentionally passing an invalid value.)
 	}
 
+	private function set_comment_charsets( $author = 'utf8', $content = 'utf8mb3' ): void {
+		$columns = array(
+			'comment_author'  => $author,
+			'comment_content' => $content,
+		);
+
+		add_filter(
+			'pre_get_col_charset',
+			static function ( $charset, $table, $column ) use ( $columns ) {
+				global $wpdb;
+
+				return $wpdb->comments === $table ? ( $columns[ $column ] ?? $charset ) : $charset;
+			},
+			10,
+			3
+		);
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_insert_comment
+	 * @covers ::wp_allow_comment
+	 * @covers ::check_comment
+	 * @covers ::comment_exists
+	 */
+	public function test_comment_lookups_match_utf8mb3_storage(): void {
+		$this->set_comment_charsets();
+		update_option( 'comment_previously_approved', '1' );
+
+		$data = array(
+			'comment_post_ID'      => self::$post_id,
+			'comment_author'       => "O'Brien 😀",
+			'comment_author_email' => 'bob@example.org',
+			'comment_content'      => 'Hello 😎',
+			'comment_parent'       => 0,
+			'comment_approved'     => 1,
+		);
+
+		$comment = get_comment( wp_insert_comment( wp_slash( $data ) ) );
+		$this->assertInstanceOf( WP_Comment::class, $comment );
+		$this->assertSame( "O'Brien &#x1F600;", $comment->comment_author );
+		$this->assertSame( 'Hello &#x1F60E;', $comment->comment_content );
+
+		$this->assertSame( (string) self::$post_id, comment_exists( wp_slash( $data['comment_author'] ), $comment->comment_date ) );
+		$this->assertTrue( check_comment( $data['comment_author'], $data['comment_author_email'], '', 'Another comment.', '', '', 'comment' ) );
+
+		$result = wp_allow_comment( wp_slash( $data ), true );
+		$this->assertWPError( $result );
+		$this->assertSame( 'comment_duplicate', $result->get_error_code() );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::_wp_encode_comment_for_utf8mb3
+	 */
+	public function test_only_valid_four_byte_sequences_are_encoded_for_utf8mb3(): void {
+		$this->set_comment_charsets( 'utf8mb4', 'utf8mb3' );
+
+		$invalid = "\xF0\x8F\xBF\xBF\xF4\x90\x80\x80";
+		$text    = "\u{FFFF}\u{10000}{$invalid}\u{40000}\u{10FFFF}";
+
+		$data = _wp_encode_comment_for_utf8mb3(
+			array(
+				'comment_author'  => $text,
+				'comment_content' => $text,
+			)
+		);
+
+		$this->assertSame( $text, $data['comment_author'] );
+		$this->assertSame( "\u{FFFF}&#x10000;{$invalid}&#x40000;&#x10FFFF;", $data['comment_content'] );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_update_comment
+	 */
+	public function test_wp_update_comment_encodes_four_byte_characters_on_utf8mb3(): void {
+		$this->set_comment_charsets();
+
+		$id = self::factory()->comment->create( array( 'comment_post_ID' => self::$post_id ) );
+		wp_update_comment(
+			array(
+				'comment_ID'      => $id,
+				'comment_author'  => '𠮷田',
+				'comment_content' => '™ 😀',
+			)
+		);
+
+		$comment = get_comment( $id );
+		$this->assertSame( '&#x20BB7;田', $comment->comment_author );
+		$this->assertSame( '™ &#x1F600;', $comment->comment_content );
+	}
+
+	/**
+	 * @ticket 65700
+	 *
+	 * @covers ::wp_handle_comment_submission
+	 */
+	public function test_moderation_matches_emoji_before_encoding(): void {
+		$this->set_comment_charsets( 'utf8mb4', 'utf8mb3' );
+		update_option( 'comment_previously_approved', '0' );
+		add_filter(
+			'pre_option_moderation_keys',
+			static function () {
+				return '😀';
+			}
+		);
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post_id,
+				'author'          => 'Bob',
+				'email'           => 'bob@example.org',
+				'comment'         => 'Hello 😀',
+			)
+		);
+
+		$this->assertInstanceOf( WP_Comment::class, $comment );
+		$this->assertSame( '0', $comment->comment_approved );
+		$this->assertSame( 'Hello &#x1F600;', $comment->comment_content );
+	}
+
 	/**
 	 * Queries made by metadata observers must see the newly added metadata.
 	 *

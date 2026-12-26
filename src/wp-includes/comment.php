@@ -145,6 +145,8 @@ function check_comment( $author, $email, $url, $comment, $user_ip, $user_agent, 
 					)
 				);
 			} else {
+				$html_encoded_for_storage = _wp_encode_comment_for_utf8mb3( array( 'comment_author' => $author ) );
+
 				// expected_slashed ($author, $email)
 				$ok_to_comment = $wpdb->get_var(
 					$wpdb->prepare(
@@ -154,7 +156,7 @@ function check_comment( $author, $email, $url, $comment, $user_ip, $user_agent, 
 						AND comment_author_email = %s
 						AND comment_approved = '1'
 						LIMIT 1",
-						$author,
+						$html_encoded_for_storage['comment_author'],
 						$email
 					)
 				);
@@ -826,6 +828,8 @@ function sanitize_comment_cookies() {
 function wp_allow_comment( $commentdata, $wp_error = false ) {
 	global $wpdb;
 
+	$html_encoded_for_storage = _wp_encode_comment_for_utf8mb3( $commentdata );
+
 	/*
 	 * Simple duplicate check.
 	 * expected_slashed ($comment_post_ID, $comment_author, $comment_author_email, $comment_content)
@@ -834,7 +838,7 @@ function wp_allow_comment( $commentdata, $wp_error = false ) {
 		"SELECT comment_ID FROM $wpdb->comments WHERE comment_post_ID = %d AND comment_parent = %s AND comment_approved != 'trash' AND ( comment_author = %s ",
 		wp_unslash( $commentdata['comment_post_ID'] ),
 		wp_unslash( $commentdata['comment_parent'] ),
-		wp_unslash( $commentdata['comment_author'] )
+		wp_unslash( $html_encoded_for_storage['comment_author'] )
 	);
 	if ( $commentdata['comment_author_email'] ) {
 		$dupe .= $wpdb->prepare(
@@ -844,7 +848,7 @@ function wp_allow_comment( $commentdata, $wp_error = false ) {
 	}
 	$dupe .= $wpdb->prepare(
 		') AND comment_content = %s LIMIT 1',
-		wp_unslash( $commentdata['comment_content'] )
+		wp_unslash( $html_encoded_for_storage['comment_content'] )
 	);
 
 	$dupe_id = $wpdb->get_var( $dupe );
@@ -1380,6 +1384,61 @@ function wp_get_comment_fields_max_lengths() {
 	 * @param int[] $lengths Array of maximum lengths keyed by field name.
 	 */
 	return apply_filters( 'wp_get_comment_fields_max_lengths', $lengths );
+}
+
+/**
+ * Prepares comment fields for storage in utf8 and utf8mb3 columns.
+ *
+ * These columns cannot store four-byte UTF-8 characters. This function
+ * replaces each one with a numeric character reference regardless of
+ * where it occurs in the HTML.
+ *
+ * HTML parsers decode these references in ordinary text and attribute values.
+ * The references remain literal where HTML provides no equivalent escape,
+ * including in tag names, attribute names, HTML comments, and the contents
+ * of SCRIPT and STYLE elements.
+ *
+ * @since 7.2.1
+ * @access private
+ * @ignore
+ *
+ * @see _wp_scan_utf8() For a detailed description of the UTF-8 byte layout.
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param array $comment_data All or part of a comment record.
+ * @return array Comment data with four-byte UTF-8 characters encoded in
+ *               comment_author and comment_content if their respective
+ *               columns use utf8 or utf8mb3. Other fields are unchanged.
+ */
+function _wp_encode_comment_for_utf8mb3( $comment_data ) {
+	global $wpdb;
+
+	foreach ( array( 'comment_author', 'comment_content' ) as $field ) {
+		$original = $comment_data[ $field ] ?? null;
+		if ( ! is_string( $original ) ) {
+			continue;
+		}
+
+		$charset = $wpdb->get_col_charset( $wpdb->comments, $field );
+		if ( ! in_array( $charset, array( 'utf8', 'utf8mb3' ), true ) ) {
+			continue;
+		}
+
+		$comment_data[ $field ] = preg_replace_callback(
+			'/
+				\xF0[\x90-\xBF][\x80-\xBF]{2}
+				| [\xF1-\xF3][\x80-\xBF]{3}
+				| \xF4[\x80-\x8F][\x80-\xBF]{2}
+			/x',
+			static function ( $matches ) {
+				return sprintf( '&#x%X;', mb_ord( $matches[0], 'UTF-8' ) );
+			},
+			$original
+		) ?? $original;
+	}
+
+	return $comment_data;
 }
 
 /**
@@ -2368,6 +2427,8 @@ function wp_insert_comment( $commentdata ) {
 		'user_id'
 	);
 
+	$compacted = _wp_encode_comment_for_utf8mb3( $compacted );
+
 	if ( ! $wpdb->insert( $wpdb->comments, $compacted ) ) {
 		return false;
 	}
@@ -3155,6 +3216,8 @@ function wp_update_comment( $commentarr, $wp_error = false ) {
 	);
 
 	$data = wp_array_slice_assoc( $data, $keys );
+
+	$data = _wp_encode_comment_for_utf8mb3( $data );
 
 	$result = $wpdb->update( $wpdb->comments, $data, array( 'comment_ID' => $comment_id ) );
 
