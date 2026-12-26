@@ -201,7 +201,9 @@ parameters:
 		#requireParentConstructorCall: true
 		#strictFunctionCalls: true
 		#switchConditionsMatchingType: true
-		#uselessCast: true
+
+		# Report casting a value to the type it already has.
+		uselessCast: true
 
 	# The other settings that would make this analysis stricter, and why each is not enabled. Besides these, there are
 	# `exceptions.implicitThrows` and some of the `strictRules`, covered above.
