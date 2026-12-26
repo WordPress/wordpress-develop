@@ -3179,4 +3179,86 @@ HTML;
 			remove_shortcode( 'kses_code_test' );
 		}
 	}
+
+	/**
+	 * Tests that raw carriage returns in TEXTAREA contents are normalized to newlines.
+	 *
+	 * @ticket 67128
+	 *
+	 * @covers ::wp_kses
+	 *
+	 * @dataProvider data_wp_kses_normalizes_raw_carriage_returns_in_textarea
+	 *
+	 * @param string $input    HTML to sanitize.
+	 * @param string $expected Expected sanitized HTML.
+	 */
+	public function test_wp_kses_normalizes_raw_carriage_returns_in_textarea( string $input, string $expected ): void {
+		$this->assertSame(
+			$expected,
+			wp_kses_post( $input ),
+			'Raw carriage returns in TEXTAREA contents should be normalized like in other text.'
+		);
+	}
+
+	/**
+	 * Data provider for test_wp_kses_normalizes_raw_carriage_returns_in_textarea().
+	 *
+	 * @return array[]
+	 */
+	public static function data_wp_kses_normalizes_raw_carriage_returns_in_textarea(): array {
+		return array(
+			'CRLF line breaks'              => array(
+				"<textarea>one\r\ntwo</textarea>",
+				"<textarea>one\ntwo</textarea>",
+			),
+			'lone CR line break'            => array(
+				"<textarea>one\rtwo</textarea>",
+				"<textarea>one\ntwo</textarea>",
+			),
+			'leading CRLF'                  => array(
+				"<textarea>\r\none</textarea>",
+				"<textarea>\none</textarea>",
+			),
+			'referenced CR remains escaped' => array(
+				"<textarea>one&#xD;\r\ntwo</textarea>",
+				"<textarea>one&#xD;\ntwo</textarea>",
+			),
+			'NUL byte before CRLF'          => array(
+				"<textarea>one\x00\r\ntwo</textarea>",
+				"<textarea>one\u{FFFD}\ntwo</textarea>",
+			),
+		);
+	}
+
+	/**
+	 * Tests that saving a post with CRLF line breaks keeps the TEXTAREA value intact.
+	 *
+	 * Form submissions from the classic editor send CRLF line breaks.
+	 *
+	 * @ticket 67128
+	 *
+	 * @covers ::wp_filter_post_kses
+	 */
+	public function test_saved_textarea_value_does_not_gain_carriage_returns(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+
+		$post_id = wp_insert_post(
+			wp_slash(
+				array(
+					'post_title'   => 'Textarea',
+					'post_content' => "<textarea>\r\nline one\r\nline two</textarea>",
+					'post_status'  => 'publish',
+				)
+			)
+		);
+
+		$processor = new WP_HTML_Tag_Processor( get_post( $post_id )->post_content );
+
+		$this->assertTrue( $processor->next_tag( 'TEXTAREA' ), 'The saved content should contain a TEXTAREA.' );
+		$this->assertSame(
+			"line one\nline two",
+			$processor->get_modifiable_text(),
+			'The TEXTAREA value should not gain carriage returns or a leading line break.'
+		);
+	}
 }

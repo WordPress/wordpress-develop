@@ -2220,13 +2220,8 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 									unset( $this->lexical_updates['modifiable text'] );
 
 									$normalized_text = self::normalize_text( 'data', $this->html, $raw_text_bounds->start, $raw_text_bounds->length );
-									$normalized_text = strtr(
-										$normalized_text,
-										array(
-											"\x00" => "\u{FFFD}",
-											"\r"   => '&#xD;',
-										)
-									);
+									$normalized_text = str_replace( array( "\r\n", "\r" ), "\n", $normalized_text );
+									$normalized_text = str_replace( "\x00", "\u{FFFD}", $normalized_text );
 
 									/*
 									 * RCDATA nodes can be safely escaped, but this must be
