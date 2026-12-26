@@ -140,9 +140,10 @@ parameters:
 	#reportUnsafeArrayStringKeyCasting: detect
 
 	exceptions:
-		# Treat a function or method without a `@throws` tag as throwing nothing, rather than possibly any exception.
-		# https://phpstan.org/config-reference#exceptions.implicitthrows
-		#implicitThrows: false
+		# `implicitThrows: false` is intentionally not set. It treats a function or method without a `@throws` tag as
+		# throwing nothing, but in WordPress a hook or callback can throw any exception, and most code does not document
+		# what it throws. So it would report a needed `catch` as dead code, such as the one in the constructor of
+		# WP_AI_Client_Builder. https://phpstan.org/config-reference#exceptions.implicitthrows
 
 		check:
 			# Report a checked exception that can be thrown but is missing from `@throws`.
