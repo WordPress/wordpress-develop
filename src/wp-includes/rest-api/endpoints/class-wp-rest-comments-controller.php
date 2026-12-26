@@ -60,7 +60,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		$entity = (string) preg_replace( '/&#x00([0-9a-f]{2});/', '&#x$1;', $entity );
 
 		foreach ( _wp_emoji_list( 'entities' ) as $emoji ) {
-			if ( is_string( $emoji ) && str_replace( '&#xfe0f;', '', $emoji ) === $entity ) {
+			if ( str_replace( '&#xfe0f;', '', $emoji ) === $entity ) {
 				return true;
 			}
 		}
