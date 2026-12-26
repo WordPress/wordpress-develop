@@ -235,10 +235,10 @@ class WP_Themes_List_Table extends WP_List_Table {
 
 			if ( ! is_multisite() && current_user_can( 'delete_themes' ) ) {
 				$actions['delete'] = sprintf(
-					'<a class="submitdelete deletion" href="%s" onclick="return confirm( \'%s\' );">%s</a>',
+					'<a class="submitdelete deletion" href="%s" data-confirm="%s">%s</a>',
 					wp_nonce_url( 'themes.php?action=delete&amp;stylesheet=' . urlencode( $stylesheet ), 'delete-theme_' . $stylesheet ),
 					/* translators: %s: Theme name. */
-					esc_js( sprintf( __( "You are about to delete this theme '%s'\n  'Cancel' to stop, 'OK' to delete." ), $title ) ),
+					esc_attr( sprintf( __( "You are about to delete this theme '%s'\n  'Cancel' to stop, 'OK' to delete." ), $title ) ),
 					__( 'Delete' )
 				);
 			}

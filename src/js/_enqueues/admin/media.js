@@ -181,6 +181,12 @@
 		// Binds the close dialog click event.
 		$( '#find-posts-close' ).on( 'click', findPosts.close );
 
+		// Opens the dialog to attach a single media item to a post.
+		$( document ).on( 'click', '.attach-to-parent', function( event ) {
+			event.preventDefault();
+			findPosts.open( 'media[]', $( this ).data( 'attachmentId' ) );
+		});
+
 		// Binds the bulk action events to the submit buttons.
 		$( '#doaction' ).on( 'click', function( event ) {
 

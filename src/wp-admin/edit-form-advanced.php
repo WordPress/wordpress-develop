@@ -542,7 +542,7 @@ do_action( 'edit_form_top', $post );
 	<?php
 	if ( post_type_supports( $post_type, 'editor' ) ) {
 		?>
-		<a href="#content" class="button-secondary screen-reader-text skiplink" onclick="if (tinymce) { tinymce.execCommand( 'mceFocus', false, 'content' ); }"><?php esc_html_e( 'Skip to Editor' ); ?></a>
+		<a href="#content" class="button-secondary screen-reader-text skiplink"><?php esc_html_e( 'Skip to Editor' ); ?></a>
 		<?php
 	}
 	?>
@@ -568,7 +568,7 @@ do_action( 'edit_form_top', $post );
 
 			if ( ! empty( $shortlink ) && $shortlink !== $permalink && home_url( '?page_id=' . $post->ID ) !== $permalink ) {
 				$sample_permalink_html .= '<input id="shortlink" type="hidden" value="' . esc_attr( $shortlink ) . '" />' .
-					'<button type="button" class="button button-small" onclick="prompt(&#39;URL:&#39;, jQuery(\'#shortlink\').val());">' .
+					'<button type="button" class="button button-small get-shortlink">' .
 					__( 'Get Shortlink' ) .
 					'</button>';
 			}

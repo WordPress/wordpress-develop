@@ -85,6 +85,19 @@ wp.themePluginEditor = (function( $ ) {
 			}
 		} );
 
+		component.docsLookUpButton.on( 'click', function() {
+			var functionName = component.docsLookUpList.val();
+
+			if ( functionName ) {
+				window.open( 'https://api.wordpress.org/core/handbook/1.0/?' + $.param( {
+					'function': functionName,
+					locale: component.docsLookUpButton.attr( 'data-locale' ),
+					version: component.docsLookUpButton.attr( 'data-version' ),
+					redirect: 'true'
+				} ) );
+			}
+		} );
+
 		// Initiate saving the file when not focused in CodeMirror or when the user has syntax highlighting turned off.
 		$( window ).on( 'keydown', function( event ) {
 			if (
