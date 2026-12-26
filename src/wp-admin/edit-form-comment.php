@@ -215,20 +215,26 @@ if ( $comment->comment_parent ) {
 	}
 }
 
-// The parent can only be changed when threaded comments are enabled.
-$comment_threading_enabled = get_option( 'thread_comments' );
+/*
+ * The parent can only be changed when threaded comments are enabled. Pingbacks and
+ * trackbacks are not replies to other comments, so their parent cannot be changed.
+ */
+$can_change_comment_parent = get_option( 'thread_comments' ) && ! in_array( $comment->comment_type, array( 'pingback', 'trackback' ), true );
 
-if ( $comment_threading_enabled ) {
+if ( $can_change_comment_parent ) {
 	$max_thread_depth = (int) get_option( 'thread_comments_depth' );
 
 	// Pending comments may be nested under pending parents, but approved comments require publicly visible parents.
 	$parent_statuses = '1' === $comment->comment_approved ? 'approve' : array( 'approve', 'hold' );
 
+	// Only comments of the same type can be the parent. Comments saved without a type are regular comments.
+	$parent_type = '' === $comment->comment_type ? 'comment' : $comment->comment_type;
+
 	// Limit the number of comments to keep memory usage and the size of the dropdown reasonable on busy posts.
 	$post_comments = get_comments(
 		array(
 			'post_id' => $comment->comment_post_ID,
-			'type'    => 'comment',
+			'type'    => $parent_type,
 			'status'  => $parent_statuses,
 			'orderby' => 'comment_date_gmt',
 			'order'   => 'DESC',
@@ -298,7 +304,7 @@ printf(
 );
 ?>
 </span>
-<?php if ( $comment_threading_enabled ) : ?>
+<?php if ( $can_change_comment_parent ) : ?>
 <a href="#edit_comment_parent" class="edit-comment-parent hide-if-no-js"><span aria-hidden="true"><?php _e( 'Edit' ); ?></span> <span class="screen-reader-text">
 	<?php
 	/* translators: Hidden accessibility text. */
@@ -346,10 +352,19 @@ printf(
 			wp_html_excerpt( get_comment_excerpt( $post_comment ), 50, '…' )
 		);
 
+		// Pending parents are marked, so they can be disabled when the comment is set to be approved.
+		$is_pending_parent = '0' === $post_comment->comment_approved;
+
+		if ( $is_pending_parent ) {
+			/* translators: %s: Parent comment author and excerpt. */
+			$option_label = sprintf( __( '%s (Pending)' ), $option_label );
+		}
+
 		printf(
-			"\t<option value='%d' data-author='%s'%s>%s</option>\n",
+			"\t<option value='%d' data-author='%s'%s%s>%s</option>\n",
 			$post_comment_id,
 			esc_attr( get_comment_author( $post_comment ) ),
+			$is_pending_parent ? " data-pending='1'" : '',
 			selected( $post_comment_id, (int) $comment->comment_parent, false ),
 			esc_html( $option_label )
 		);
@@ -364,10 +379,19 @@ printf(
 			wp_html_excerpt( get_comment_excerpt( $parent ), 50, '…' )
 		);
 
+		// A pending parent can only be kept while the comment itself is not approved.
+		$is_pending_parent = '0' === $parent->comment_approved && '1' !== $comment->comment_approved;
+
+		if ( $is_pending_parent ) {
+			/* translators: %s: Parent comment author and excerpt. */
+			$option_label = sprintf( __( '%s (Pending)' ), $option_label );
+		}
+
 		printf(
-			"\t<option value='%d' data-author='%s' selected>%s</option>\n",
+			"\t<option value='%d' data-author='%s'%s selected>%s</option>\n",
 			(int) $comment->comment_parent,
 			esc_attr( get_comment_author( $parent ) ),
+			$is_pending_parent ? " data-pending='1'" : '',
 			esc_html( $option_label )
 		);
 	}
