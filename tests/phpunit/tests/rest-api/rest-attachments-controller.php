@@ -3205,7 +3205,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$request->set_body( (string) file_get_contents( DIR_TESTDATA . '/images/test-image.webp' ) );
 		$response = rest_get_server()->dispatch( $request );
 
-		$this->assertErrorResponse( 'rest_upload_sideload_error', $response, 500 );
+		$this->assertErrorResponse( 'rest_upload_sideload_error', $response, 400 );
 		$this->assertNotContains( 'image/webp', get_allowed_mime_types(), 'The network should still not allow WebP uploads.' );
 	}
 
@@ -7583,5 +7583,84 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 			wp_get_edit_root_attachment_id( $unrelated_edited ),
 			'An unrelated image should have kept its record.'
 		);
+	}
+
+	/**
+	 * Ensures that a multipart upload of a file type the site does not allow returns a 400.
+	 *
+	 * @ticket 66374
+	 *
+	 * @covers WP_REST_Attachments_Controller::upload_from_file
+	 */
+	public function test_create_item_with_disallowed_file_type_is_a_client_error() {
+		wp_set_current_user( self::$author_id );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_file_params(
+			array(
+				'file' => array(
+					'file'     => file_get_contents( self::$test_file ),
+					'name'     => 'canola.exe',
+					'size'     => filesize( self::$test_file ),
+					'tmp_name' => self::$test_file,
+				),
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_upload_unknown_error', $response, 400 );
+	}
+
+	/**
+	 * Ensures that a raw body upload of a file type the site does not allow returns a 400.
+	 *
+	 * @ticket 66374
+	 *
+	 * @covers WP_REST_Attachments_Controller::upload_from_data
+	 */
+	public function test_create_item_from_body_with_disallowed_file_type_is_a_client_error() {
+		wp_set_current_user( self::$author_id );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_header( 'Content-Type', 'image/jpeg' );
+		$request->set_header( 'Content-Disposition', 'attachment; filename=canola.exe' );
+		$request->set_body( file_get_contents( self::$test_file ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_upload_sideload_error', $response, 400 );
+	}
+
+	/**
+	 * Ensures that an upload still returns a 500 when the uploads directory cannot be created.
+	 *
+	 * @ticket 66374
+	 *
+	 * @covers WP_REST_Attachments_Controller::upload_from_file
+	 */
+	public function test_create_item_when_uploads_directory_fails_is_a_server_error() {
+		wp_set_current_user( self::$author_id );
+		add_filter(
+			'upload_dir',
+			static function ( $uploads ) {
+				// A path below a file can't be created.
+				$uploads['path'] = self::$test_file . '/subdir';
+				return $uploads;
+			}
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_file_params(
+			array(
+				'file' => array(
+					'file'     => file_get_contents( self::$test_file ),
+					'name'     => 'canola.jpg',
+					'size'     => filesize( self::$test_file ),
+					'tmp_name' => self::$test_file,
+				),
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_upload_unknown_error', $response, 500 );
 	}
 }
