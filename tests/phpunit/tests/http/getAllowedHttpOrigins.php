@@ -78,4 +78,49 @@ class Tests_HTTP_GetAllowedHttpOrigins extends WP_UnitTestCase {
 		$this->assertContains( 'https://home.example.org', $origins );
 		$this->assertContains( 'http://home.example.org', $origins );
 	}
+
+	/**
+	 * Tests that the site's configured scheme is used, not the scheme of the current request.
+	 *
+	 * @ticket 66391
+	 *
+	 * @dataProvider data_configured_scheme
+	 *
+	 * @param string $url                     Value of the home and siteurl options.
+	 * @param bool   $force_ssl_admin         Whether HTTPS is forced for the admin.
+	 * @param bool   $is_https_request        Whether the current request uses HTTPS.
+	 * @param bool   $expects_insecure_origin Whether the insecure origin should be allowed.
+	 */
+	public function test_uses_configured_scheme( $url, $force_ssl_admin, $is_https_request, $expects_insecure_origin ) {
+		update_option( 'home', $url );
+		update_option( 'siteurl', $url );
+
+		$original_force_ssl_admin = force_ssl_admin( $force_ssl_admin );
+		if ( $is_https_request ) {
+			$_SERVER['HTTPS'] = 'on';
+		} else {
+			unset( $_SERVER['HTTPS'] );
+		}
+
+		$origins = get_allowed_http_origins();
+
+		force_ssl_admin( $original_force_ssl_admin );
+
+		$this->assertContains( 'https://example.org', $origins, 'The secure origin should always be allowed.' );
+		$this->assertSame( $expects_insecure_origin, in_array( 'http://example.org', $origins, true ), 'The insecure origin should only be allowed for an HTTP site.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: bool, 2: bool, 3: bool}>
+	 */
+	public function data_configured_scheme() {
+		return array(
+			'HTTP site, HTTP request'                    => array( 'http://example.org', false, false, true ),
+			'HTTP site, HTTPS admin request'             => array( 'http://example.org', true, true, true ),
+			'HTTPS site, HTTPS request'                  => array( 'https://example.org', false, true, false ),
+			'HTTPS site, request that arrives over HTTP' => array( 'https://example.org', false, false, false ),
+		);
+	}
 }
