@@ -728,4 +728,43 @@ class Tests_Widgets_wpWidgetRecentComments extends WP_UnitTestCase {
 
 		$widget->flush_widget_cache();
 	}
+
+	/**
+	 * Tests that widget() displays "(no title)" for comments on untitled posts.
+	 *
+	 * @ticket 67248
+	 *
+	 * @covers WP_Widget_Recent_Comments::widget
+	 */
+	public function test_widget_displays_no_title_for_untitled_post() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_title'  => '',
+				'post_status' => 'publish',
+			)
+		);
+
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_author'   => 'Commenter',
+				'comment_approved' => '1',
+			)
+		);
+
+		$widget = new WP_Widget_Recent_Comments();
+		$args   = array(
+			'before_widget' => '<section>',
+			'after_widget'  => '</section>',
+			'before_title'  => '<h2>',
+			'after_title'   => '</h2>',
+		);
+
+		$output = get_echo( array( $widget, 'widget' ), array( $args, array( 'number' => 5 ) ) );
+
+		$this->assertStringContainsString(
+			'<a href="' . esc_url( get_comment_link( $comment_id ) ) . '">(no title)</a>',
+			$output
+		);
+	}
 }
