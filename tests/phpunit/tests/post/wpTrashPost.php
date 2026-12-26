@@ -190,4 +190,45 @@ class Tests_Post_WpTrashPost extends WP_UnitTestCase {
 
 		$this->assertSame( '1', get_comment( $comment_id )->comment_approved, 'The comment should be approved again.' );
 	}
+
+	/**
+	 * Tests that comments left in the Trash keep their stored status when the post is trashed again.
+	 *
+	 * @ticket 66809
+	 *
+	 * @covers ::wp_trash_post_comments
+	 */
+	public function test_trash_post_again_should_keep_the_status_of_comments_left_in_the_trash() {
+		$approved = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $this->post->ID,
+				'comment_approved' => '1',
+			)
+		);
+		$spam     = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $this->post->ID,
+				'comment_approved' => 'spam',
+			)
+		);
+
+		wp_trash_post( $this->post->ID );
+
+		// wp_publish_post() takes the post out of the Trash but not its comments.
+		wp_publish_post( $this->post->ID );
+
+		$pending = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $this->post->ID,
+				'comment_approved' => '0',
+			)
+		);
+
+		wp_trash_post( $this->post->ID );
+		wp_untrash_post( $this->post->ID );
+
+		$this->assertSame( '1', get_comment( $approved )->comment_approved, 'The approved comment should be approved again.' );
+		$this->assertSame( 'spam', get_comment( $spam )->comment_approved, 'The spam comment should be spam again.' );
+		$this->assertSame( '0', get_comment( $pending )->comment_approved, 'The pending comment should be pending again.' );
+	}
 }
