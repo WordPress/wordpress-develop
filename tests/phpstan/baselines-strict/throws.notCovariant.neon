@@ -19,7 +19,7 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^PHPDoc tag @throws type WordPress\\AiClient\\Providers\\Http\\Exception\\NetworkException of method WP_AI_Client_HTTP_Client\:\:sendRequest\(\) should be covariant with PHPDoc @throws type Psr\\Http\\Client\\ClientExceptionInterface of method WordPress\\AiClientDependencies\\Psr\\Http\\Client\\ClientInterface\:\:sendRequest\(\)\.$#'
+			message: '#^PHPDoc tag @throws type WordPress\\AiClient\\Providers\\Http\\Exception\\NetworkException of method WP_AI_Client_HTTP_Client\:\:sendRequest\(\) should be covariant with PHPDoc @throws type WordPress\\AiClientDependencies\\Psr\\Http\\Client\\ClientExceptionInterface of method WordPress\\AiClientDependencies\\Psr\\Http\\Client\\ClientInterface\:\:sendRequest\(\)\.$#'
 			identifier: throws.notCovariant
 			count: 1
 			path: ../../../src/wp-includes/ai-client/adapters/class-wp-ai-client-http-client.php

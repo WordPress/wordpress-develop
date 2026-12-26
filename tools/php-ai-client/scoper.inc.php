@@ -49,6 +49,16 @@ return array(
 
 	'patchers' => array(
 		/**
+		 * Prefix the PSR exceptions named in `@throws` tags.
+		 *
+		 * PHP-Scoper leaves the fully qualified names in these tags as they are, so they
+		 * refer to interfaces which do not exist in the bundle.
+		 */
+		static function ( string $file_path, string $prefix, string $contents ): string {
+			return str_replace( '@throws \\Psr\\', "@throws \\{$prefix}\\Psr\\", $contents );
+		},
+
+		/**
 		 * Fix php-http/discovery hardcoded class name strings.
 		 *
 		 * Discovery probes for external HTTP implementations using hardcoded FQCN strings.
