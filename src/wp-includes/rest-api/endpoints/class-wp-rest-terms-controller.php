@@ -417,7 +417,13 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 		$response = $is_head_request ? new WP_REST_Response( array() ) : rest_ensure_response( $response );
 
 		// Store pagination values for headers. Without a limit, all the terms are on the first page.
-		$page = $per_page ? (int) ceil( ( ( (int) $prepared_args['offset'] ) / $per_page ) + 1 ) : 1;
+		$page = 1;
+
+		if ( $per_page ) {
+			// The page of a very large offset may not fit in an integer.
+			$page = ceil( (float) $prepared_args['offset'] / $per_page ) + 1;
+			$page = $page < PHP_INT_MAX ? (int) $page : PHP_INT_MAX;
+		}
 
 		$response->header( 'X-WP-Total', (int) $total_terms );
 

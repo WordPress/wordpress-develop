@@ -895,6 +895,50 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 		$this->assertStringNotContainsString( 'rel="next"', $headers['Link'] );
 	}
 
+	/**
+	 * @ticket 67151
+	 *
+	 * @covers WP_REST_Terms_Controller::get_items
+	 *
+	 * @dataProvider data_get_items_page_too_large_for_an_integer_offset
+	 *
+	 * @param int|string $page     Page number.
+	 * @param int        $per_page Number of terms per page.
+	 */
+	public function test_get_items_page_too_large_for_an_integer_offset( $page, $per_page ) {
+		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$request->set_param( 'per_page', $per_page );
+		$request->set_param( 'page', $page );
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( array(), $response->get_data(), 'A page beyond the last one should have no terms.' );
+
+		$prev_link = add_query_arg(
+			array(
+				'per_page' => $per_page,
+				'page'     => $headers['X-WP-TotalPages'],
+			),
+			rest_url( 'wp/v2/categories' )
+		);
+		$this->assertSame( '<' . $prev_link . '>; rel="prev"', $headers['Link'], 'The only link should be to the last page.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: int|string, 1: int }>
+	 */
+	public static function data_get_items_page_too_large_for_an_integer_offset(): array {
+		return array(
+			'a page whose offset is just too large' => array( intdiv( PHP_INT_MAX, 2 ) + 2, 2 ),
+			'the largest page number'               => array( PHP_INT_MAX, 2 ),
+			'the largest page with one per page'    => array( PHP_INT_MAX, 1 ),
+			'a longer numeric string'               => array( '99999999999999999999999', 2 ),
+		);
+	}
+
 	public function test_get_items_per_page_exceeds_number_of_items() {
 		// Start of the index + Uncategorized default term.
 		$request = new WP_REST_Request( 'GET', '/wp/v2/categories' );
