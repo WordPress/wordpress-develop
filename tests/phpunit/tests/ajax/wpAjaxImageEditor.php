@@ -59,7 +59,9 @@ class Tests_Ajax_wpAjaxImageEditor extends WP_Ajax_UnitTestCase {
 	 * @covers ::wp_save_image
 	 */
 	public function test_image_edit_overwrite_constant() {
-		define( 'IMAGE_EDIT_OVERWRITE', true );
+		if ( ! defined( 'IMAGE_EDIT_OVERWRITE' ) ) {
+			define( 'IMAGE_EDIT_OVERWRITE', true );
+		}
 
 		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
 
@@ -105,6 +107,86 @@ class Tests_Ajax_wpAjaxImageEditor extends WP_Ajax_UnitTestCase {
 			 */
 			$this->assertSame( array(), $files_that_should_not_exist );
 		}
+	}
+
+	/**
+	 * Editing selected sizes must preserve the files for sizes not edited.
+	 *
+	 * @ticket 67250
+	 *
+	 * @covers ::wp_save_image
+	 *
+	 * @dataProvider data_overwrite_selected_sizes
+	 *
+	 * @param string $target   The second edit target.
+	 * @param string $changed  A size to regenerate.
+	 * @param string $retained A size to leave untouched.
+	 * @param bool   $shared   Whether another size references the changed file.
+	 */
+	public function test_overwrite_selected_sizes( $target, $changed, $retained, $shared ) {
+		if ( ! defined( 'IMAGE_EDIT_OVERWRITE' ) ) {
+			define( 'IMAGE_EDIT_OVERWRITE', true );
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+
+		$id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		add_filter( 'image_edit_thumbnails_separately', '__return_true' );
+
+		$_REQUEST['action']  = 'image-editor';
+		$_REQUEST['postid']  = $id;
+		$_REQUEST['target']  = 'all';
+		$_REQUEST['do']      = 'save';
+		$_REQUEST['history'] = '[{"c":{"x":5,"y":8,"w":289,"h":322}}]';
+
+		$result = wp_save_image( $id );
+		$this->assertObjectNotHasProperty( 'error', $result );
+		$before = wp_get_attachment_metadata( $id );
+		$this->assertArrayHasKey( $changed, $before['sizes'] );
+		$this->assertArrayHasKey( $retained, $before['sizes'] );
+		if ( $shared ) {
+			$before['sizes']['shared-thumbnail'] = $before['sizes']['thumbnail'];
+			wp_update_attachment_metadata( $id, $before );
+		}
+
+		$directory     = dirname( get_attached_file( $id ) );
+		$old_file      = path_join( $directory, $before['sizes'][ $changed ]['file'] );
+		$retained_file = path_join( $directory, $before['sizes'][ $retained ]['file'] );
+		$this->assertFileExists( $old_file );
+		$this->assertFileExists( $retained_file );
+		$old_hash      = md5_file( $old_file );
+		$retained_hash = md5_file( $retained_file );
+
+		$_REQUEST['target']  = $target;
+		$_REQUEST['history'] = '[{"c":{"x":5,"y":8,"w":189,"h":310}}]';
+		$result              = wp_save_image( $id );
+		remove_filter( 'image_edit_thumbnails_separately', '__return_true' );
+		$this->assertObjectNotHasProperty( 'error', $result );
+
+		$after = wp_get_attachment_metadata( $id );
+		$this->assertSame( $before['sizes'][ $retained ], $after['sizes'][ $retained ] );
+		$this->assertFileExists( $retained_file );
+		$this->assertSame( $retained_hash, md5_file( $retained_file ) );
+		$this->assertNotSame( $before['sizes'][ $changed ]['file'], $after['sizes'][ $changed ]['file'] );
+		$this->assertFileExists( path_join( $directory, $after['sizes'][ $changed ]['file'] ) );
+		if ( $shared ) {
+			$this->assertSame( $before['sizes']['shared-thumbnail'], $after['sizes']['shared-thumbnail'] );
+			$this->assertFileExists( $old_file );
+			$this->assertSame( $old_hash, md5_file( $old_file ) );
+		} else {
+			$this->assertFileDoesNotExist( $old_file );
+		}
+	}
+
+	/**
+	 * @return array
+	 */
+	public static function data_overwrite_selected_sizes() {
+		return array(
+			'thumbnail only'        => array( 'thumbnail', 'thumbnail', 'medium', false ),
+			'except thumbnail'      => array( 'nothumb', 'medium', 'thumbnail', false ),
+			'shared thumbnail file' => array( 'thumbnail', 'thumbnail', 'medium', true ),
+		);
 	}
 
 	/**
