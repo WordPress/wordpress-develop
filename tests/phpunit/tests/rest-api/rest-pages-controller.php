@@ -859,6 +859,28 @@ class WP_Test_REST_Pages_Controller extends WP_Test_REST_Post_Type_Controller_Te
 		$this->assertErrorResponse( 'rest_post_incorrect_password', $response, 403 );
 	}
 
+	/**
+	 * A password sent as an array in the query string is rejected as an invalid
+	 * parameter, including when the `Allow` header runs the permissions check.
+	 *
+	 * @ticket 67188
+	 */
+	public function test_get_page_with_password_array_in_query_string() {
+		$page_id = self::factory()->post->create(
+			array(
+				'post_type' => 'page',
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', sprintf( '/wp/v2/pages/%d', $page_id ) );
+		$request->set_query_params( array( 'password' => array( 'x' ) ) );
+		$response = rest_get_server()->dispatch( $request );
+		// The `Allow` header is added on `rest_post_dispatch`, which runs the permissions check again.
+		$response = apply_filters( 'rest_post_dispatch', $response, rest_get_server(), $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+	}
+
 	public function test_get_page_with_password_without_permission() {
 		$page_id  = self::factory()->post->create(
 			array(

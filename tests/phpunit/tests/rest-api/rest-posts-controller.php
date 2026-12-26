@@ -2590,6 +2590,66 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 	}
 
 	/**
+	 * A password sent as an array in the query string is rejected as an invalid
+	 * parameter, including when the `Allow` header runs the permissions check.
+	 *
+	 * @ticket 67188
+	 *
+	 * @dataProvider data_password_arrays
+	 *
+	 * @param array $password Password sent in the query string.
+	 */
+	public function test_get_item_with_password_array_in_query_string( $password ) {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_password' => '$inthebananastand',
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', sprintf( '/wp/v2/posts/%d', $post_id ) );
+		$request->set_query_params( array( 'password' => $password ) );
+		$response = rest_get_server()->dispatch( $request );
+		// The `Allow` header is added on `rest_post_dispatch`, which runs the permissions check again.
+		$response = apply_filters( 'rest_post_dispatch', $response, rest_get_server(), $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_password_arrays() {
+		return array(
+			'list'        => array( array( 'x' ) ),
+			'associative' => array( array( 'a' => '1' ) ),
+		);
+	}
+
+	/**
+	 * A password sent as an array in the query string isn't used to check the
+	 * post password.
+	 *
+	 * @ticket 67188
+	 */
+	public function test_get_item_permissions_check_with_password_array_in_query_string() {
+		$post_id  = self::factory()->post->create(
+			array(
+				'post_password' => '$inthebananastand',
+			)
+		);
+		$endpoint = new WP_REST_Posts_Controller( 'post' );
+
+		$request = new WP_REST_Request( 'GET', sprintf( '/wp/v2/posts/%d', $post_id ) );
+		$request->set_url_params( array( 'id' => $post_id ) );
+		$request->set_query_params( array( 'password' => array( '$inthebananastand' ) ) );
+
+		$this->assertTrue( $endpoint->get_item_permissions_check( $request ) );
+		$this->assertFalse( $endpoint->can_access_password_content( get_post( $post_id ), $request ) );
+	}
+
+	/**
 	 * The post response should not have `block_version` when in view context.
 	 *
 	 * @ticket 43887

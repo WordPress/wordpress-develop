@@ -398,6 +398,30 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
+	 * A post password sent as an array in the query string is rejected as an
+	 * invalid parameter, including when the `Allow` header runs the
+	 * permissions check.
+	 *
+	 * @ticket 67188
+	 */
+	public function test_get_items_with_password_array_in_query_string() {
+		wp_set_current_user( 0 );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_query_params(
+			array(
+				'post'     => self::$password_id,
+				'password' => array( 'toomanysecrets' ),
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+		// The `Allow` header is added on `rest_post_dispatch`, which runs the permissions check again.
+		$response = apply_filters( 'rest_post_dispatch', $response, rest_get_server(), $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+	}
+
+	/**
 	 * @ticket 38692
 	 */
 	public function test_get_items_with_password_without_post() {
@@ -1392,6 +1416,47 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 		$this->assertSame( 'hold', $data['status'] );
 		$this->assertSame( '2014-11-07T10:14:25', $data['date'] );
 		$this->assertSame( self::$post_id, $data['post'] );
+	}
+
+	/**
+	 * A post password that isn't a string in the request body isn't used to
+	 * check the post password when creating a comment.
+	 *
+	 * @ticket 67188
+	 *
+	 * @dataProvider data_non_string_passwords
+	 *
+	 * @param mixed $password Password sent in the request body.
+	 */
+	public function test_create_item_with_non_string_password( $password ) {
+		wp_set_current_user( self::$admin_id );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->add_header( 'Content-Type', 'application/json' );
+		$request->set_body(
+			wp_json_encode(
+				array(
+					'post'     => self::$password_id,
+					'content'  => 'Comment on a password protected post.',
+					'password' => $password,
+				)
+			)
+		);
+
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 201, $response->get_status() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_non_string_passwords() {
+		return array(
+			'integer' => array( 123 ),
+			'array'   => array( array( 'toomanysecrets' ) ),
+		);
 	}
 
 	public static function data_comment_dates() {
