@@ -587,6 +587,24 @@ class Tests_Functions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a null key is handled as an empty string without a deprecation
+	 * notice on PHP 8.6 and newer.
+	 *
+	 * @ticket TBD
+	 *
+	 * @group  add_query_arg
+	 *
+	 * @covers ::add_query_arg
+	 */
+	public function test_add_query_arg_null_key() {
+		$this->assertSame(
+			'foo=bar&=1',
+			add_query_arg( null, '1', 'foo=bar' ),
+			'A null key should be treated as an empty string key.'
+		);
+	}
+
+	/**
 	 * Tests that add_query_arg removes the question mark when
 	 * a parameter is set to false.
 	 *
