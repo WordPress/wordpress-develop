@@ -89,4 +89,47 @@ test.describe( 'Settings -> Permalinks', { lock: PERMALINK_SETTINGS }, () => {
 			}
 		}
 	} );
+
+	test( 'Switches to a custom structure when a tag is removed', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'options-permalink.php' );
+
+		const structure = page.locator( '#permalink_structure' );
+		const customStructure = page.locator( '#custom_selection' );
+		const yearTag = page.getByRole( 'button', { name: /^year \(/ } );
+		const postIdTag = page.getByRole( 'button', { name: /^post_id \(/ } );
+		const yearLabel =
+			'year (The year of the post, four digits, for example 2004.)';
+
+		await page.getByRole( 'radio', { name: 'Day and name' } ).check();
+		await expect( structure ).toHaveValue(
+			'/%year%/%monthnum%/%day%/%postname%/'
+		);
+		// Another preset with the same tag must not change what the button is reset to.
+		await page.getByRole( 'radio', { name: 'Month and name' } ).check();
+		await expect( yearTag ).toHaveAccessibleName(
+			'year (already used in permalink structure)'
+		);
+		await expect( yearTag ).toHaveAttribute( 'aria-pressed', 'true' );
+
+		await yearTag.click();
+		await expect( structure ).toHaveValue( '/%monthnum%/%postname%/' );
+		await expect( customStructure ).toBeChecked();
+		await expect( yearTag ).toHaveAccessibleName( yearLabel );
+		await expect( yearTag ).toHaveAttribute( 'aria-pressed', 'false' );
+
+		// The tag in this structure has no trailing slash.
+		await page.getByRole( 'radio', { name: 'Numeric' } ).check();
+		await expect( structure ).toHaveValue( '/archives/%post_id%' );
+
+		await postIdTag.click();
+		await expect( structure ).toHaveValue( '/archives/' );
+		await expect( customStructure ).toBeChecked();
+		await expect( page.locator( '#custom_selection_updated' ) ).toHaveText(
+			'post_id removed from permalink structure'
+		);
+		await expect( postIdTag ).toHaveAttribute( 'aria-pressed', 'false' );
+	} );
 } );
