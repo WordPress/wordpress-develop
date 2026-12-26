@@ -119,12 +119,12 @@ parameters:
 	# https://phpstan.org/config-reference#reportmaybesinmethodsignatures
 	reportMaybesInMethodSignatures: true
 
-	# Stricter checks that the strict paths do not meet yet. Each is to be uncommented once the errors it reports are
-	# fixed or baselined.
-
 	# Check a benevolent union, such as the `string|false` returned by many PHP functions, as strictly as any other
 	# union. https://phpstan.org/config-reference#checkbenevolentuniontypes
-	#checkBenevolentUnionTypes: true
+	checkBenevolentUnionTypes: true
+
+	# Stricter checks that the strict paths do not meet yet. Each is to be uncommented once the errors it reports are
+	# fixed or baselined.
 
 	# Report reading an offset of a general array, such as `array<string, int>`, that may not be one of its keys.
 	# https://phpstan.org/config-reference#reportpossiblynonexistentgeneralarrayoffset

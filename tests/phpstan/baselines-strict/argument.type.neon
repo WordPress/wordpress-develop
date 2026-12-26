@@ -29,6 +29,11 @@ parameters:
 			count: 2
 			path: ../../../src/wp-includes/abilities-api/class-wp-ability.php
 		-
+			message: '#^Parameter \#3 \$subject of function preg_replace expects array\<float\|int\|string\>\|string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/ai-client/adapters/class-wp-ai-client-event-dispatcher.php
+		-
 			message: '#^Parameter \#1 \$name of method WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface\:\:withHeader\(\) expects string, mixed given\.$#'
 			identifier: argument.type
 			count: 1
@@ -39,10 +44,45 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/ai-client/adapters/class-wp-ai-client-http-client.php
 		-
+			message: '#^Parameter \#3 \$subject of function str_replace expects array\<string\>\|string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/ai-client/class-wp-ai-client-ability-function-resolver.php
+		-
+			message: '#^Parameter \#1 \$str of function ltrim expects string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/class-wp-url-pattern-prefixer.php
+		-
+			message: '#^Parameter \#1 \$str of function strtolower expects string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/html-api/class-wp-html-doctype-info.php
+		-
+			message: '#^Parameter \#3 \$subject of function str_replace expects array\<string\>\|string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 2
+			path: ../../../src/wp-includes/html-api/class-wp-html-doctype-info.php
+		-
+			message: '#^Parameter \#1 \$property of method WP_Style_Engine_CSS_Declarations\:\:add_declaration\(\) expects string, \(int\|string\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-css-declarations.php
+		-
+			message: '#^Parameter \#1 \$property of static method WP_Style_Engine_CSS_Declarations\:\:filter_declaration\(\) expects string, \(int\|string\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-css-declarations.php
+		-
 			message: '#^Parameter \#4 \$options of static method WP_Style_Engine_CSS_Declarations\:\:filter_declaration\(\) expects array\{important\?\: bool, \.\.\.\}, mixed given\.$#'
 			identifier: argument.type
 			count: 1
 			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-css-declarations.php
+		-
+			message: '#^Parameter \#1 \$property of method WP_Style_Engine_CSS_Declarations\:\:add_declaration\(\) expects string, \(int\|string\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-css-rule.php
 		-
 			message: '#^Parameter \#3 \$options of method WP_Style_Engine_CSS_Declarations\:\:add_declaration\(\) expects array\{important\?\: bool, \.\.\.\}, mixed given\.$#'
 			identifier: argument.type
@@ -53,3 +93,28 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-processor.php
+		-
+			message: '#^Parameter \#1 \$input_string of function _wp_to_kebab_case expects string, \(int\|string\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine.php
+		-
+			message: '#^Parameter \#1 \$input_string of function _wp_to_kebab_case expects string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine.php
+		-
+			message: '#^Parameter \#2 \$property_key of static method WP_Style_Engine\:\:get_slug_from_preset_value\(\) expects string, \(int\|string\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine.php
+		-
+			message: '#^Parameter \#1 \$str of function ltrim expects string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../HashNotationVisitor.php
+		-
+			message: '#^Parameter \#1 \$str of function rtrim expects string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 3
+			path: ../HashNotationVisitor.php
