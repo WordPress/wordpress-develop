@@ -376,11 +376,7 @@ class Tests_DB extends WP_UnitTestCase {
 
 	public function filter_allowed_incompatible_sql_mode( $modes ) {
 		$pos = array_search( 'ONLY_FULL_GROUP_BY', $modes, true );
-		$this->assertGreaterThanOrEqual( 0, $pos );
-
-		if ( false === $pos ) {
-			return $modes;
-		}
+		$this->assertIsInt( $pos, 'ONLY_FULL_GROUP_BY should be in the list of incompatible SQL modes.' );
 
 		unset( $modes[ $pos ] );
 		return $modes;
