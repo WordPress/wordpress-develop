@@ -39,8 +39,15 @@ final class WP_Abilities_Utils {
 		foreach ( $properties as $name => $schema ) {
 			$paths[] = $name;
 
-			foreach ( array_keys( (array) ( $schema['properties'] ?? array() ) ) as $sub_field ) {
+			foreach ( (array) ( $schema['properties'] ?? array() ) as $sub_field => $sub_schema ) {
 				$paths[] = "{$name}.{$sub_field}";
+
+				// Extension fields are nested one level deeper, under their namespace.
+				if ( 'extensions' === $name ) {
+					foreach ( array_keys( (array) ( ( (array) $sub_schema )['properties'] ?? array() ) ) as $extension_field ) {
+						$paths[] = "{$name}.{$sub_field}.{$extension_field}";
+					}
+				}
 			}
 		}
 
