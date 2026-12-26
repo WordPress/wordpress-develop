@@ -290,4 +290,126 @@ class Tests_Image_Intermediate_Size extends WP_UnitTestCase {
 		// We should get the 'thumbnail' file as a fallback.
 		$this->assertSame( $image['file'], $thumbnail_file );
 	}
+
+	/**
+	 * Creates an attachment with the given intermediate size metadata.
+	 *
+	 * @param array $sizes Value for the 'sizes' metadata key.
+	 * @return int Attachment ID.
+	 */
+	private function create_attachment_with_sizes( $sizes ) {
+		$id = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'image.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+
+		wp_update_attachment_metadata(
+			$id,
+			array(
+				'width'  => 1200,
+				'height' => 800,
+				'file'   => 'image.jpg',
+				'sizes'  => $sizes,
+			)
+		);
+
+		return $id;
+	}
+
+	/**
+	 * @ticket 54943
+	 *
+	 * @covers ::image_get_intermediate_size
+	 */
+	public function test_get_intermediate_size_by_array_skips_size_data_that_is_not_an_array() {
+		$id = $this->create_attachment_with_sizes(
+			array(
+				'broken' => false,
+				'medium' => array(
+					'file'      => 'image-300x200.jpg',
+					'width'     => 300,
+					'height'    => 200,
+					'mime-type' => 'image/jpeg',
+				),
+			)
+		);
+
+		$image = image_get_intermediate_size( $id, array( 300, 200 ) );
+
+		$this->assertIsArray( $image, 'The valid size should still be found.' );
+		$this->assertSame( 'image-300x200.jpg', $image['file'] );
+	}
+
+	/**
+	 * @ticket 54943
+	 *
+	 * @covers ::image_get_intermediate_size
+	 */
+	public function test_get_intermediate_size_by_array_skips_size_data_without_dimensions() {
+		$id = $this->create_attachment_with_sizes(
+			array(
+				'no-height' => array(
+					'file'  => 'image-300x0.jpg',
+					'width' => 300,
+				),
+				'no-width'  => array(
+					'file'   => 'image-0x200.jpg',
+					'height' => 200,
+				),
+				'medium'    => array(
+					'file'      => 'image-300x200.jpg',
+					'width'     => 300,
+					'height'    => 200,
+					'mime-type' => 'image/jpeg',
+				),
+			)
+		);
+
+		$image = image_get_intermediate_size( $id, array( 300, 200 ) );
+
+		$this->assertIsArray( $image, 'The valid size should still be found.' );
+		$this->assertSame( 'image-300x200.jpg', $image['file'] );
+	}
+
+	/**
+	 * @ticket 54943
+	 *
+	 * @covers ::image_get_intermediate_size
+	 */
+	public function test_get_intermediate_size_by_array_returns_false_when_no_size_data_is_usable() {
+		$id = $this->create_attachment_with_sizes(
+			array(
+				'broken'    => false,
+				'no-height' => array( 'width' => 300 ),
+			)
+		);
+
+		$this->assertFalse( image_get_intermediate_size( $id, array( 300, 200 ) ) );
+	}
+
+	/**
+	 * Named lookups are unaffected by the array-lookup guard.
+	 *
+	 * @ticket 54943
+	 *
+	 * @covers ::image_get_intermediate_size
+	 */
+	public function test_get_intermediate_size_by_name_is_unaffected_by_unusable_size_data() {
+		$id = $this->create_attachment_with_sizes(
+			array(
+				'broken' => false,
+				'medium' => array(
+					'file'      => 'image-300x200.jpg',
+					'width'     => 300,
+					'height'    => 200,
+					'mime-type' => 'image/jpeg',
+				),
+			)
+		);
+
+		$this->assertFalse( image_get_intermediate_size( $id, 'broken' ), 'An unusable size should not be returned.' );
+		$this->assertSame( 'image-300x200.jpg', image_get_intermediate_size( $id, 'medium' )['file'] );
+	}
 }
