@@ -753,6 +753,47 @@ class Abilities_Api_AbilityCategoryAndRegistry_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test registering a category with a key which PHP casts to an integer triggers _doing_it_wrong, like any other
+	 * unknown property.
+	 *
+	 * @ticket 66739
+	 *
+	 * @covers WP_Ability_Category::__construct
+	 *
+	 * @dataProvider data_integer_keys
+	 *
+	 * @expectedIncorrectUsage WP_Ability_Category::__construct
+	 *
+	 * @param string $key Key that PHP casts to an integer.
+	 */
+	public function test_register_category_with_integer_key( string $key ): void {
+		$result = $this->registry->register(
+			'test-integer-key',
+			array(
+				'label'       => 'Math',
+				'description' => 'Mathematical operations.',
+				$key          => 'value',
+			)
+		);
+
+		$this->assertInstanceOf( WP_Ability_Category::class, $result );
+		$this->assertDoingItWrongTriggered( 'WP_Ability_Category::__construct', "Property \"<code>{$key}</code>\" is not a valid property" );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ key: string }>
+	 */
+	public function data_integer_keys(): array {
+		return array(
+			'the key of a value passed without one' => array( 'key' => '0' ),
+			'a positive integer'                    => array( 'key' => '123' ),
+			'a negative integer'                    => array( 'key' => '-5' ),
+		);
+	}
+
+	/**
 	 * Test category registry singleton.
 	 *
 	 * @ticket 64098

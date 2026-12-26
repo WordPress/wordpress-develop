@@ -9,7 +9,18 @@
  */
 class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 
-	public static $test_ability_name       = 'test/calculator';
+	/**
+	 * Name of the ability used in tests.
+	 *
+	 * @var string
+	 */
+	public static $test_ability_name = 'test/calculator';
+
+	/**
+	 * Properties of the ability used in tests.
+	 *
+	 * @var array<string, mixed>
+	 */
 	public static $test_ability_properties = array();
 
 	/**
@@ -65,6 +76,46 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 				'description'      => '',
 				'execute_callback' => null,
 			)
+		);
+	}
+
+	/**
+	 * Tests that a key which PHP casts to an integer is reported as an invalid property, like any other unknown one.
+	 *
+	 * @ticket 66739
+	 *
+	 * @covers WP_Ability::__construct
+	 *
+	 * @dataProvider data_integer_keys
+	 *
+	 * @expectedIncorrectUsage WP_Ability::__construct
+	 *
+	 * @param string $key Key that PHP casts to an integer.
+	 */
+	public function test_integer_key_is_reported_as_invalid_property( string $key ): void {
+		$properties         = self::$test_ability_properties;
+		$properties[ $key ] = 'value';
+
+		$ability = new WP_Ability( self::$test_ability_name, $properties );
+
+		$this->assertSame( 'Calculator', $ability->get_label(), 'The valid properties should still be set.' );
+		$this->assertStringContainsString(
+			"Property \"<code>{$key}</code>\" is not a valid property",
+			$this->caught_doing_it_wrong['WP_Ability::__construct'] ?? '',
+			'The notice should name the key.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ key: string }>
+	 */
+	public function data_integer_keys(): array {
+		return array(
+			'the key of a value passed without one' => array( 'key' => '0' ),
+			'a positive integer'                    => array( 'key' => '123' ),
+			'a negative integer'                    => array( 'key' => '-5' ),
 		);
 	}
 

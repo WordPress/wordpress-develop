@@ -29,19 +29,9 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/abilities-api/class-wp-abilities-registry.php
 		-
-			message: '#^Parameter \#2 \$property_name of function property_exists expects string, int\|string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/abilities-api/class-wp-ability-category.php
-		-
 			message: '#^Parameter \#1 \$args of function wp_parse_args expects array\<string, mixed\>\|object\|string, mixed given\.$#'
 			identifier: argument.type
 			count: 2
-			path: ../../../src/wp-includes/abilities-api/class-wp-ability.php
-		-
-			message: '#^Parameter \#2 \$property_name of function property_exists expects string, int\|string given\.$#'
-			identifier: argument.type
-			count: 1
 			path: ../../../src/wp-includes/abilities-api/class-wp-ability.php
 		-
 			message: '#^Parameter \#1 \$schema of function rest_default_additional_properties_to_false expects array\<string, mixed\>, array\<int\|string, mixed\> given\.$#'
