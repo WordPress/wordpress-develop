@@ -1224,6 +1224,9 @@ function wp_default_scripts( $scripts ) {
 	$scripts->add( 'password-toggle', "/wp-admin/js/password-toggle$suffix.js", array(), false, 1 );
 	$scripts->set_translations( 'password-toggle' );
 
+	$scripts->add( 'wp-teletype', "/wp-admin/js/teletype$suffix.js", array(), false, 1 );
+	$scripts->add( 'wp-teletype-loader', "/wp-admin/js/teletype-loader$suffix.js", array( 'wp-data', 'wp-core-commands' ), false, 1 );
+
 	$scripts->add( 'application-passwords', "/wp-admin/js/application-passwords$suffix.js", array( 'jquery', 'wp-util', 'wp-api-request', 'wp-date', 'wp-i18n', 'wp-hooks' ), false, 1 );
 	$scripts->set_translations( 'application-passwords' );
 
@@ -1617,6 +1620,7 @@ function wp_default_styles( $styles ) {
 	$styles->add( 'l10n', "/wp-admin/css/l10n$suffix.css" );
 	$styles->add( 'code-editor', "/wp-admin/css/code-editor$suffix.css", array( 'wp-codemirror' ) );
 	$styles->add( 'site-health', "/wp-admin/css/site-health$suffix.css" );
+	$styles->add( 'wp-teletype', "/wp-admin/css/teletype$suffix.css" );
 
 	$styles->add( 'wp-admin', false, array( 'dashicons', 'common', 'forms', 'admin-menu', 'dashboard', 'list-tables', 'edit', 'revisions', 'media', 'themes', 'about', 'nav-menus', 'widgets', 'site-icon', 'l10n', 'wp-base-styles', 'wp-tooltip' ) );
 
@@ -3980,6 +3984,60 @@ function wp_enqueue_command_palette_assets() {
 			'wp.coreCommands.initializeCommandPalette( %s );',
 			wp_json_encode( $command_palette_settings, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
 		)
+	);
+
+	// Someone has to keep an eye on the terminal.
+	wp_enqueue_script( 'wp-teletype-loader' );
+	wp_add_inline_script(
+		'wp-teletype-loader',
+		sprintf(
+			'window.wpTeletype = %s;',
+			wp_json_encode(
+				array(
+					'name'       => wp_get_current_user()->display_name,
+					'script_src' => wp_scripts()->get_src( 'wp-teletype' ),
+					'style_src'  => wp_styles()->get_src( 'wp-teletype' ),
+					/*
+					 * The teletype is an easter egg: typing the trigger phrase into the
+					 * command palette plays a short scene. See #65907 for the details.
+					 */
+					'i18n'       => array(
+						/* translators: Easter egg trigger, typed into the command palette. Case, spaces and punctuation are ignored. Feel free to pick a phrase loved by your local community. See https://core.trac.wordpress.org/ticket/65907 */
+						'trigger'   => _x( 'Code is poetry', 'easter egg trigger' ),
+						/* translators: Accessible name of the easter egg dialog. See https://core.trac.wordpress.org/ticket/65907 */
+						'label'     => _x( 'A WordPress easter egg. Press Escape to leave.', 'easter egg' ),
+						/* translators: Button that closes the easter egg. See https://core.trac.wordpress.org/ticket/65907 */
+						'exit'      => _x( 'Exit', 'easter egg' ),
+						/* translators: Read aloud to screen readers when the easter egg screen goes black and Matrix-style code rain starts. See https://core.trac.wordpress.org/ticket/65907 */
+						'rain'      => _x( 'The screen goes black. Green code rains down it.', 'easter egg' ),
+						'actOne'    => array(
+							/* translators: Easter egg, typed out like a computer terminal. See https://core.trac.wordpress.org/ticket/65907 */
+							_x( 'Self-reference detected.', 'easter egg' ),
+							/* translators: Easter egg, typed out like a computer terminal. See https://core.trac.wordpress.org/ticket/65907 */
+							_x( 'Initiating infinite loop eschewal protocol.', 'easter egg' ),
+							/* translators: Easter egg, typed out like a computer terminal. The 3 starts a countdown that continues 2, 1. See https://core.trac.wordpress.org/ticket/65907 */
+							_x( 'Running a routine maintenance cycle. Back in... 3', 'easter egg' ),
+						),
+						'countdown' => array(
+							/* translators: Easter egg countdown, typed after "Back in... 3". Translate only if your locale writes numbers with other digits. See https://core.trac.wordpress.org/ticket/65907 */
+							_x( '2', 'easter egg countdown' ),
+							/* translators: Easter egg countdown, typed after "2". Translate only if your locale writes numbers with other digits. See https://core.trac.wordpress.org/ticket/65907 */
+							_x( '1', 'easter egg countdown' ),
+						),
+						'actTwo'    => array(
+							/* translators: %s: User display name. Easter egg quoting The Matrix (1999); use the line from your local release of the film if there is one. See https://core.trac.wordpress.org/ticket/65907 */
+							_x( 'Wake up, %s...', 'easter egg' ),
+							/* translators: Easter egg quoting The Matrix (1999); use the line from your local release of the film if there is one. See https://core.trac.wordpress.org/ticket/65907 */
+							_x( 'The Matrix has you...', 'easter egg' ),
+							/* translators: Easter egg quoting The Matrix (1999); use the line from your local release of the film if there is one. See https://core.trac.wordpress.org/ticket/65907 */
+							_x( 'Follow the white rabbit.', 'easter egg' ),
+						),
+					),
+				),
+				JSON_HEX_TAG | JSON_UNESCAPED_SLASHES
+			)
+		),
+		'before'
 	);
 }
 
