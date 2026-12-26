@@ -165,8 +165,8 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 
 		$labels = WP_Comment_Type::get_default_labels();
 
-		$this->assertSame( 'Comments', $labels['name'][0] );
-		$this->assertSame( 'Comment', $labels['singular_name'][0] );
+		$this->assertSame( 'Comments', $labels['name'] );
+		$this->assertSame( 'Comment', $labels['singular_name'] );
 	}
 
 	/**
@@ -181,15 +181,15 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 		if ( PHP_VERSION_ID < 80100 ) {
 			$property->setAccessible( true );
 		}
-		$property->setValue( null, array( 'name' => array( 'Poisoned', null ) ) );
+		$property->setValue( null, array( 'name' => 'Poisoned' ) );
 
 		$labels = WP_Comment_Type::get_default_labels();
-		$this->assertSame( 'Poisoned', $labels['name'][0], 'The poisoned cache should be served as-is.' );
+		$this->assertSame( 'Poisoned', $labels['name'], 'The poisoned cache should be served as-is.' );
 
 		WP_Comment_Type::reset_default_labels();
 
 		// A fresh call rebuilds the defaults from translation functions.
 		$labels = WP_Comment_Type::get_default_labels();
-		$this->assertSame( 'Comments', $labels['name'][0], 'Resetting should rebuild the default labels.' );
+		$this->assertSame( 'Comments', $labels['name'], 'Resetting should rebuild the default labels.' );
 	}
 }
