@@ -586,7 +586,7 @@
 			}
 
 			if ( document.activeElement &&
-				( document.activeElement.id === 'link-title-field' || document.activeElement.id === 'url-field' ) ) {
+				( document.activeElement.id === 'wp-link-text' || document.activeElement.id === 'wp-link-url' ) ) {
 				return;
 			}
 
