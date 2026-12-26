@@ -232,9 +232,10 @@ final class WP_Abilities_Users {
 					return $this->check_update_permission( $input );
 				},
 				'meta'                => array(
+					// Overwrites stored values, and repeating a call has no further effect.
 					'annotations' => array(
 						'readonly'    => false,
-						'destructive' => false,
+						'destructive' => true,
 						'idempotent'  => true,
 					),
 					'public'      => true,
