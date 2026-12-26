@@ -112,16 +112,29 @@ window.wp = window.wp || {};
 		});
 
 		/**
-		 * Disables the password input field when the private post checkbox is checked.
+		 * Disables the password input field when the private post checkbox is checked,
+		 * and disables the private post checkbox when a password is entered.
 		 */
-		$('#inline-edit .inline-edit-private input[value="private"]').on( 'click', function(){
-			var pw = $('input.inline-edit-password-input');
-			if ( $(this).prop('checked') ) {
-				pw.val('').prop('disabled', true);
+		$( '#inline-edit .inline-edit-private input[value="private"]' ).on( 'click', function() {
+			var $row = $( this ).closest( 'tr' ),
+				$pw  = $( 'input.inline-edit-password-input', $row );
+
+			if ( $( this ).prop( 'checked' ) ) {
+				$pw.prop( 'disabled', true );
 			} else {
-				pw.prop('disabled', false);
+				$pw.prop( 'disabled', false );
+				$( this ).prop( 'disabled', '' !== $pw.val() );
 			}
-		});
+		} );
+
+		$( '#inline-edit input.inline-edit-password-input' ).on( 'input', function() {
+			var $row             = $( this ).closest( 'tr' ),
+				$privateCheckbox = $( '.inline-edit-private input[value="private"]', $row );
+
+			if ( ! $privateCheckbox.prop( 'checked' ) ) {
+				$privateCheckbox.prop( 'disabled', '' !== $( this ).val() );
+			}
+		} );
 
 		/**
 		 * Binds click event to the .editinline button which opens the quick editor.
@@ -337,7 +350,7 @@ window.wp = window.wp || {};
 	 * @return {boolean} Always returns false at the end of execution.
 	 */
 	edit : function(id) {
-		var t = this, fields, editRow, rowData, status, pageOpt, pageLevel, nextPage, pageLoop = true, nextLevel, f, val, pw;
+		var t = this, fields, editRow, rowData, status, pageOpt, pageLevel, nextPage, pageLoop = true, nextLevel, f, val, pw, keepPrivate;
 		t.revert();
 
 		if ( typeof(id) === 'object' ) {
@@ -450,10 +463,13 @@ window.wp = window.wp || {};
 			$('select[name="_status"] option[value="publish"]', editRow).remove();
 		}
 
-		pw = $( '.inline-edit-password-input' ).prop( 'disabled', false );
+		pw          = $( '.inline-edit-password-input', editRow ).prop( 'disabled', false );
+		keepPrivate = $( 'input[name="keep_private"]', editRow ).prop( 'disabled', false );
 		if ( 'private' === status ) {
-			$('input[name="keep_private"]', editRow).prop('checked', true);
+			keepPrivate.prop( 'checked', true );
 			pw.val( '' ).prop( 'disabled', true );
+		} else if ( '' !== pw.val() ) {
+			keepPrivate.prop( 'checked', false ).prop( 'disabled', true );
 		}
 
 		// Remove the current page and children from the parent dropdown.
