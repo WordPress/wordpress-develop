@@ -4973,6 +4973,7 @@ function wp_make_link_relative( $link ) {
  *
  * @since 2.0.5
  * @since 7.1.5 The `show_on_front` option is sanitized.
+ * @since 7.3.0 The `user_contact_email` option is sanitized.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -4995,6 +4996,24 @@ function sanitize_option( $option, $value ) {
 			} else {
 				$value = sanitize_email( $value );
 				if ( ! is_email( $value ) ) {
+					$error = __( 'The email address entered did not appear to be a valid email address. Please enter a valid email address.' );
+				}
+			}
+			break;
+
+		case 'user_contact_email':
+			$value = $wpdb->strip_invalid_text_for_column( $wpdb->options, 'option_value', $value );
+			if ( is_wp_error( $value ) ) {
+				$error = $value->get_error_message();
+			} else {
+				$submitted = trim( $value );
+				$value     = sanitize_email( $value );
+				/*
+				 * An empty value is allowed: the Administration Email Address is used instead.
+				 * Check the submitted value, as sanitize_email() returns an empty string
+				 * for invalid addresses.
+				 */
+				if ( '' !== $submitted && ! is_email( $value ) ) {
 					$error = __( 'The email address entered did not appear to be a valid email address. Please enter a valid email address.' );
 				}
 			}

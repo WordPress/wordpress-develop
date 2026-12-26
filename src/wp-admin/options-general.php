@@ -318,6 +318,13 @@ if ( $pending_new_admin_email ) {
 </td>
 </tr>
 
+<tr>
+<th scope="row"><label for="user_contact_email"><?php _e( 'Contact Email for Users' ); ?></label></th>
+<td><input name="user_contact_email" type="email" id="user_contact_email" aria-describedby="user-contact-email-description" value="<?php form_option( 'user_contact_email' ); ?>" class="regular-text ltr" />
+<p class="description" id="user-contact-email-description"><?php _e( 'This address is shown to users in account emails, such as password and email address change notices. These emails are sent to users of every role, including subscribers. If left empty, the Administration Email Address is shown instead.' ); ?></p>
+</td>
+</tr>
+
 <?php
 if ( ! is_multisite() ) {
 	$membership_title = __( 'Membership' );

@@ -9817,6 +9817,8 @@ All at ###SITENAME###
 	 * Filters the contents of the email notification sent to a user when a new application password is created.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 The `###ADMIN_EMAIL###` placeholder is replaced with the user-facing
+	 *              contact email address instead of the Administration Email Address.
 	 *
 	 * @param array   $email {
 	 *     Used to build wp_mail().
@@ -9827,7 +9829,8 @@ All at ###SITENAME###
 	 *         The following strings have a special meaning and will get replaced dynamically:
 	 *          - `###USERNAME###`                  The user's display name.
 	 *          - `###APPLICATION_PASSWORD_NAME###` The name of the application password.
-	 *          - `###ADMIN_EMAIL###`               The admin email in case this was unexpected.
+	 *          - `###ADMIN_EMAIL###`               The user-facing contact email address in case this was
+	 *                                              unexpected. See wp_get_user_contact_email().
 	 *          - `###EMAIL###`                     The user's email address.
 	 *          - `###SITENAME###`                  The name of the site.
 	 *          - `###SITEURL###`                   The URL to the site.
@@ -9850,7 +9853,7 @@ All at ###SITENAME###
 
 	$email['message'] = str_replace( '###USERNAME###', $user->display_name, $email['message'] );
 	$email['message'] = str_replace( '###APPLICATION_PASSWORD_NAME###', $new_item['name'], $email['message'] );
-	$email['message'] = str_replace( '###ADMIN_EMAIL###', get_option( 'admin_email' ), $email['message'] );
+	$email['message'] = str_replace( '###ADMIN_EMAIL###', wp_get_user_contact_email(), $email['message'] );
 	$email['message'] = str_replace( '###EMAIL###', $user->user_email, $email['message'] );
 	$email['message'] = str_replace( '###SITENAME###', $site_name, $email['message'] );
 	$email['message'] = str_replace( '###SITEURL###', home_url(), $email['message'] );
