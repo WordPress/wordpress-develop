@@ -246,4 +246,41 @@ test.describe( 'Media library', () => {
 		expect( updated.alt_text ).toBe( altText );
 		expect( updated.description.raw ).toBe( description );
 	} );
+
+	test( 'keeps crop dimensions after rotating an image 180 degrees', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		// The fixture is 640 by 480, so swapping its dimensions limits crop width.
+		const id = await upload( requestUtils, 'rotate', 'images/canola.jpg' );
+		await admin.visitAdminPage( '/post.php', `post=${ id }&action=edit` );
+		await page.locator( `#imgedit-open-btn-${ id }` ).click();
+		const preview = page.locator( `#image-preview-${ id }` );
+		await expect( preview ).toBeVisible();
+		await expect
+			.poll( () =>
+				preview.evaluate(
+					( image ) => image.complete && image.naturalWidth > 0
+				)
+			)
+			.toBe( true );
+		const previousSrc = await preview.getAttribute( 'src' );
+
+		await page.getByRole( 'button', { name: 'Image Rotation' } ).click();
+		await page
+			.getByRole( 'button', { name: 'Rotate 180°' } )
+			.press( 'Enter' );
+		await expect( preview ).not.toHaveAttribute( 'src', previousSrc );
+		await expect( page.locator( `#imgedit-wait-${ id }` ) ).toBeHidden();
+
+		await page.getByRole( 'button', { name: 'Crop', exact: true } ).click();
+		const width = page.locator( `#imgedit-sel-width-${ id }` );
+		const height = page.locator( `#imgedit-sel-height-${ id }` );
+		await height.fill( '300' );
+		await width.fill( '700' );
+		await width.press( 'Tab' );
+		await expect( width ).toHaveValue( '640' );
+		await expect( height ).toHaveValue( '300' );
+	} );
 } );
