@@ -30,6 +30,10 @@ includes:
 	# add to them, but its version is pinned in composer.json. https://phpstan.org/blog/what-is-bleeding-edge
 	- vendor/phpstan/phpstan/conf/bleedingEdge.neon
 
+	# The rules of phpstan-strict-rules, which `strictRules` below selects from. Unlike phpstan.neon.dist, this can include
+	# the file, since every parameter that it makes stricter is enabled here anyway.
+	- vendor/phpstan/phpstan-strict-rules/rules.neon
+
 parameters:
 	# The level is set explicitly rather than as `max`, so that a PHPStan update that adds a level does not raise it.
 	# https://phpstan.org/user-guide/rule-levels
@@ -164,8 +168,43 @@ parameters:
 			# overrides. https://phpstan.org/config-reference#exceptions.check.throwtypecovariance
 			throwTypeCovariance: true
 
-	# The other settings that would make this analysis stricter, and why each is not enabled. Besides these, there is
-	# `exceptions.implicitThrows`, covered above.
+	# The rules from phpstan-strict-rules, each enabled on its own. https://github.com/phpstan/phpstan-strict-rules
+	strictRules:
+		allRules: false
+
+		# Already registered by phpstan.neon.dist. Enabling them here as well would report each error twice.
+		closureUsesThis: false
+		disallowedBacktick: false
+		disallowedShortTernary: false
+		matchingInheritedMethodNames: false
+
+		# Not enabled, since using `empty()`, and values other than booleans in conditions, is common in core and allowed
+		# by the WordPress Coding Standards.
+		#booleansInConditions: true
+		#disallowedEmpty: true
+
+		# Not enabled, since core reads properties and calls methods by a name in a variable on purpose, such as in the
+		# constructors of WP_Post and WP_Comment.
+		#noVariableVariables: true
+
+		# Not enabled yet, since there are errors to fix first.
+		#dynamicCallOnStaticMethod: true
+		#numericOperandsInArithmeticOperators: true
+		#strictArrayFilter: true
+
+		# Not enabled yet, although they report no errors in the strict paths.
+		#booleansInLoopConditions: true
+		#disallowedImplicitArrayCreation: true
+		#disallowedLooseComparison: true
+		#illegalConstructorMethodCall: true
+		#overwriteVariablesWithLoop: true
+		#requireParentConstructorCall: true
+		#strictFunctionCalls: true
+		#switchConditionsMatchingType: true
+		#uselessCast: true
+
+	# The other settings that would make this analysis stricter, and why each is not enabled. Besides these, there are
+	# `exceptions.implicitThrows` and some of the `strictRules`, covered above.
 
 	# Not enabled, since PHPDoc types are not enforced at runtime. Plugins can pass any value to a function or return any
 	# value from a filter, so core has to check types that PHPDoc says are certain, and this would report those checks as
@@ -194,42 +233,6 @@ parameters:
 	# its return type, which phpstan-phpunit otherwise exempts. https://github.com/phpstan/phpstan-phpunit
 	#phpunit:
 	#	reportMissingDataProviderReturnType: true
-
-	# The rules from phpstan-strict-rules, other than the four that phpstan.neon.dist registers. To enable any of them,
-	# add vendor/phpstan/phpstan-strict-rules/rules.neon to the includes above, and set `allRules` and those four to
-	# `false`, so that they are not registered twice. The parameters which that file makes stricter are all enabled here
-	# already. https://github.com/phpstan/phpstan-strict-rules
-	#strictRules:
-	#	allRules: false
-	#	disallowedBacktick: false
-	#	disallowedShortTernary: false
-	#	closureUsesThis: false
-	#	matchingInheritedMethodNames: false
-
-		# Not enabled, since using `empty()`, and values other than booleans in conditions, is common in core and allowed
-		# by the WordPress Coding Standards.
-		#disallowedEmpty: true
-		#booleansInConditions: true
-
-		# Not enabled, since core reads properties and calls methods by a name in a variable on purpose, such as in the
-		# constructors of WP_Post and WP_Comment.
-		#noVariableVariables: true
-
-		# Not enabled yet, since there are errors to fix first.
-		#dynamicCallOnStaticMethod: true
-		#numericOperandsInArithmeticOperators: true
-		#strictArrayFilter: true
-
-		# Not enabled yet, although they report no errors in the strict paths.
-		#booleansInLoopConditions: true
-		#disallowedImplicitArrayCreation: true
-		#disallowedLooseComparison: true
-		#illegalConstructorMethodCall: true
-		#overwriteVariablesWithLoop: true
-		#requireParentConstructorCall: true
-		#strictFunctionCalls: true
-		#switchConditionsMatchingType: true
-		#uselessCast: true
 
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
