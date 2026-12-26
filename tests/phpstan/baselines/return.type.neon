@@ -49,11 +49,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/class-wp-xmlrpc-server.php
 		-
-			message: '#^Method WP_Customize_Nav_Menu_Setting\:\:filter_wp_get_nav_menu_object\(\) should return object\|null but returns false\.$#'
-			identifier: return.type
-			count: 1
-			path: ../../../src/wp-includes/customize/class-wp-customize-nav-menu-setting.php
-		-
 			message: '#^Function wp_post_revision_title\(\) should return string\|false but returns null\.$#'
 			identifier: return.type
 			count: 1
