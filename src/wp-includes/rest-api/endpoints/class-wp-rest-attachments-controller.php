@@ -2048,11 +2048,13 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		$overrides    = array(
 			'test_form'            => false,
 			'upload_error_handler' => static function ( &$failed_file, $message ) use ( &$error_status ) {
-				// Prefilter rejections and empty files are client errors (400).
+				// Prefilter rejections are client errors (400). An empty temp file here indicates fwrite() failed.
 				$is_prefilter_error = isset( $failed_file['error'] ) && ! is_numeric( $failed_file['error'] ) && $failed_file['error'];
-				$is_empty_file      = isset( $failed_file['tmp_name'] ) && is_file( $failed_file['tmp_name'] ) && 0 === filesize( $failed_file['tmp_name'] );
-				if ( $is_prefilter_error || $is_empty_file ) {
+				if ( $is_prefilter_error ) {
 					$error_status = 400;
+				}
+				if ( function_exists( 'wp_handle_upload_error' ) ) {
+					return wp_handle_upload_error( $failed_file, $message );
 				}
 				return array( 'error' => $message );
 			},
@@ -2237,6 +2239,9 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 				&& isset( $failed_file['size'] ) && 0 === (int) $failed_file['size'];
 			if ( $is_prefilter_error || $is_empty_file ) {
 				$error_status = 400;
+			}
+			if ( function_exists( 'wp_handle_upload_error' ) ) {
+				return wp_handle_upload_error( $failed_file, $message );
 			}
 			return array( 'error' => $message );
 		};
