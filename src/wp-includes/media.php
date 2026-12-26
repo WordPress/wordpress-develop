@@ -4437,8 +4437,14 @@ function _wp_image_editor_choose( $args = array() ) {
 		$editors = array();
 	}
 
-	// Cache the chosen editor implementation based on specific args and available implementations.
-	$cache_key = md5( serialize( array( $args, $implementations ) ) );
+	/*
+	 * Cache the chosen editor implementation based on specific args and available implementations.
+	 * The file path is left out of the key, as the choice does not depend on it and including it
+	 * would add a new cache entry for every image.
+	 */
+	$cache_args = $args;
+	unset( $cache_args['path'] );
+	$cache_key = md5( serialize( array( $cache_args, $implementations ) ) );
 
 	if ( isset( $editors[ $cache_key ] ) ) {
 		return $editors[ $cache_key ];
