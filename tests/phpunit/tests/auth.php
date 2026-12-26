@@ -74,6 +74,9 @@ class Tests_Auth extends WP_UnitTestCase {
 		unset( $_COOKIE[ AUTH_COOKIE ] );
 		unset( $_COOKIE[ SECURE_AUTH_COOKIE ] );
 
+		// Validating an auth cookie fires 'auth_cookie_valid', which sets this for REST requests.
+		unset( $GLOBALS['wp_rest_auth_cookie'] );
+
 		parent::tear_down();
 	}
 
