@@ -208,8 +208,8 @@ class WP_REST_Comment_Types_Controller extends WP_REST_Controller {
 			$data['description'] = $comment_type->description;
 		}
 
-		if ( rest_is_field_included( 'internal', $fields ) ) {
-			$data['internal'] = $comment_type->internal;
+		if ( rest_is_field_included( 'exclude_by_default', $fields ) ) {
+			$data['exclude_by_default'] = $comment_type->exclude_by_default;
 		}
 
 		if ( rest_is_field_included( 'labels', $fields ) ) {
@@ -292,37 +292,37 @@ class WP_REST_Comment_Types_Controller extends WP_REST_Controller {
 			'title'      => 'comment-type',
 			'type'       => 'object',
 			'properties' => array(
-				'description' => array(
+				'description'        => array(
 					'description' => __( 'A human-readable description of the comment type.' ),
 					'type'        => 'string',
 					'context'     => array( 'view', 'edit' ),
 					'readonly'    => true,
 				),
-				'internal'    => array(
+				'exclude_by_default' => array(
 					'description' => __( 'Whether comments of this type are excluded from comment queries and counts by default.' ),
 					'type'        => 'boolean',
 					'context'     => array( 'view', 'edit' ),
 					'readonly'    => true,
 				),
-				'labels'      => array(
+				'labels'             => array(
 					'description' => __( 'Human-readable labels for the comment type for various contexts.' ),
 					'type'        => 'object',
 					'context'     => array( 'edit' ),
 					'readonly'    => true,
 				),
-				'name'        => array(
+				'name'               => array(
 					'description' => __( 'The title for the comment type.' ),
 					'type'        => 'string',
 					'context'     => array( 'view', 'edit', 'embed' ),
 					'readonly'    => true,
 				),
-				'public'      => array(
+				'public'             => array(
 					'description' => __( 'Whether the comment type is intended for public use.' ),
 					'type'        => 'boolean',
 					'context'     => array( 'view', 'edit' ),
 					'readonly'    => true,
 				),
-				'slug'        => array(
+				'slug'               => array(
 					'description' => __( 'An alphanumeric identifier for the comment type.' ),
 					'type'        => 'string',
 					'context'     => array( 'view', 'edit', 'embed' ),

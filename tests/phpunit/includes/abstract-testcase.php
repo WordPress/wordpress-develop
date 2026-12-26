@@ -263,7 +263,7 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 		 * When running core tests, ensure that post types, taxonomies,
 		 * and comment types are reset for each test. We skip this step
 		 * for non-core tests, given the large number of plugins that
-		 * register post types and taxonomies at 'init'.
+		 * register post types, taxonomies, and comment types at 'init'.
 		 */
 		if ( defined( 'WP_RUN_CORE_TESTS' ) && WP_RUN_CORE_TESTS ) {
 			$this->reset_post_types();

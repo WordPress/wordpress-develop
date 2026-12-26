@@ -201,15 +201,15 @@ class WP_Test_REST_Comment_Types_Controller extends WP_Test_REST_Controller_Test
 	/**
 	 * @ticket 66731
 	 */
-	public function test_internal_type_is_hidden_by_default(): void {
-		register_comment_type( 'wp_tests_internal', array( 'internal' => true ) );
+	public function test_type_excluded_by_default_is_hidden(): void {
+		register_comment_type( 'wp_tests_excluded', array( 'exclude_by_default' => true ) );
 
 		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/wp/v2/comment-types' ) );
 		$data     = $response->get_data();
 		$this->assertIsArray( $data );
-		$this->assertArrayNotHasKey( 'wp_tests_internal', $data );
+		$this->assertArrayNotHasKey( 'wp_tests_excluded', $data );
 
-		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/wp/v2/comment-types/wp_tests_internal' ) );
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/wp/v2/comment-types/wp_tests_excluded' ) );
 		$this->assertErrorResponse( 'rest_type_invalid', $response, 404 );
 	}
 
@@ -464,7 +464,7 @@ class WP_Test_REST_Comment_Types_Controller extends WP_Test_REST_Controller_Test
 	}
 
 	/**
-	 * In the edit context, labels are returned for every exposed type, and the internal
+	 * In the edit context, labels are returned for every exposed type, and the
 	 * 'note' type stays hidden even from users who can moderate comments.
 	 *
 	 * @ticket 35214
@@ -556,7 +556,7 @@ class WP_Test_REST_Comment_Types_Controller extends WP_Test_REST_Controller_Test
 		$this->assertCount( 6, $properties );
 		$this->assertArrayHasKey( 'name', $properties );
 		$this->assertArrayHasKey( 'public', $properties );
-		$this->assertArrayHasKey( 'internal', $properties );
+		$this->assertArrayHasKey( 'exclude_by_default', $properties );
 		$this->assertArrayHasKey( 'slug', $properties );
 		$this->assertArrayHasKey( 'description', $properties );
 		$this->assertArrayHasKey( 'labels', $properties );
@@ -713,28 +713,28 @@ class WP_Test_REST_Comment_Types_Controller extends WP_Test_REST_Controller_Test
 	}
 
 	/**
-	 * Clients read the flags to hide internal types without hard-coding their names.
+	 * Clients read the flags to hide excluded types without hard-coding their names.
 	 *
 	 * @ticket 66731
 	 */
-	public function test_get_item_exposes_public_and_internal_flags(): void {
+	public function test_get_item_exposes_public_and_exclude_by_default_flags(): void {
 		register_comment_type(
-			'wp_tests_internal',
+			'wp_tests_excluded',
 			array(
-				'label'        => 'Internal',
-				'public'       => false,
-				'internal'     => true,
-				'show_in_rest' => true,
+				'label'              => 'Excluded',
+				'public'             => false,
+				'exclude_by_default' => true,
+				'show_in_rest'       => true,
 			)
 		);
 
-		$request  = new WP_REST_Request( 'GET', '/wp/v2/comment-types/wp_tests_internal' );
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/comment-types/wp_tests_excluded' );
 		$response = rest_get_server()->dispatch( $request );
 		$data     = $response->get_data();
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertFalse( $data['public'] );
-		$this->assertTrue( $data['internal'] );
+		$this->assertTrue( $data['exclude_by_default'] );
 	}
 
 	protected function check_comment_type_obj( string $context, WP_Comment_Type $comment_type_obj, array $data, array $links ): void {
@@ -742,7 +742,7 @@ class WP_Test_REST_Comment_Types_Controller extends WP_Test_REST_Controller_Test
 		$this->assertSame( $comment_type_obj->name, $data['slug'] );
 		$this->assertSame( $comment_type_obj->description, $data['description'] );
 		$this->assertSame( $comment_type_obj->public, $data['public'] );
-		$this->assertSame( $comment_type_obj->internal, $data['internal'] );
+		$this->assertSame( $comment_type_obj->exclude_by_default, $data['exclude_by_default'] );
 
 		$links = test_rest_expand_compact_links( $links );
 		$this->assertSame( rest_url( 'wp/v2/comment-types' ), $links['collection'][0]['href'] );
