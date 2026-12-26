@@ -313,6 +313,7 @@ wp_admin_notice(
 							'option_none_value' => '0',
 							'selected'          => $privacy_policy_page_id,
 							'post_status'       => array( 'draft', 'publish' ),
+							'fields'            => 'dropdown',
 						)
 					);
 
