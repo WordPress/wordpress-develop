@@ -128,7 +128,8 @@ final class WP_Comment_Type {
 	 */
 	public function set_props( array $args ): void {
 		// Captured before the filters run, so they cannot add or remove built-in status.
-		$is_builtin = ! empty( $args['_builtin'] );
+		$is_builtin      = ! empty( $args['_builtin'] );
+		$unfiltered_args = $args;
 
 		/**
 		 * Filters the arguments for registering a comment type.
@@ -170,6 +171,11 @@ final class WP_Comment_Type {
 		 */
 		$args = apply_filters( "register_{$comment_type}_comment_type_args", $args, $this->name );
 
+		// A callback that forgets to return its value must not reset `exclude_by_default` and expose notes.
+		if ( ! is_array( $args ) ) {
+			$args = $unfiltered_args;
+		}
+
 		// No 'label' default, so get_comment_type_labels() can fall back to the default name.
 		$defaults = array(
 			'labels'             => array(),
@@ -178,7 +184,7 @@ final class WP_Comment_Type {
 			'_builtin'           => false,
 		);
 
-		$args = array_merge( $defaults, (array) $args );
+		$args = array_merge( $defaults, $args );
 
 		$args['name']     = $this->name;
 		$args['_builtin'] = $is_builtin;

@@ -636,29 +636,6 @@ function get_comment_types( $args = array(), $output = 'names', $operator = 'and
 }
 
 /**
- * Adds the comment types registered as internal to the default-excluded comment types.
- *
- * Hooked to {@see 'default_excluded_comment_types'}. Wherever core applies that filter,
- * registering a type as internal is enough to keep it out of default results.
- *
- * @since 7.3.0
- * @access private
- *
- * @param string[] $excluded_types Comment types excluded by default.
- * @return string[] Comment types excluded by default, including every internal type.
- *
- * @phpstan-return list<string>
- */
-function _wp_exclude_internal_comment_types( $excluded_types ): array {
-	if ( ! is_array( $excluded_types ) ) {
-		$excluded_types = array();
-	}
-	$internal_types = get_comment_types( array( 'exclude_by_default' => true ) );
-
-	return array_values( array_unique( array_merge( $excluded_types, $internal_types ) ) );
-}
-
-/**
  * Determines whether a comment type is registered.
  *
  * @since 7.3.0
@@ -3682,7 +3659,7 @@ function wp_update_comment_count( $post_id, $do_deferred = false ) {
 /**
  * Retrieves the comment types that are excluded from queries and counts by default.
  *
- * Starts from 'note' and 'reaction', then applies the
+ * Starts from the types registered with `exclude_by_default`, then applies the
  * {@see 'default_excluded_comment_types'} filter. The result holds unique, non-empty
  * strings and never the WP_Comment_Query type aliases ('all', 'comment', 'comments',
  * 'pings').
@@ -3714,9 +3691,10 @@ function wp_get_default_excluded_comment_types(): array {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string[] $excluded_types Comment types excluded by default. Default 'note' and 'reaction'.
+	 * @param string[] $excluded_types Comment types excluded by default. Default is the types registered
+	 *                                 with `exclude_by_default`, which include 'note' and 'reaction'.
 	 */
-	$excluded_types = apply_filters( 'default_excluded_comment_types', array( 'note', 'reaction' ) );
+	$excluded_types = apply_filters( 'default_excluded_comment_types', array_values( get_comment_types( array( 'exclude_by_default' => true ) ) ) );
 
 	// A callback can return anything, and a non-scalar value cannot be cast to a comment type.
 	$excluded_types = array_map( 'strval', array_filter( (array) $excluded_types, 'is_scalar' ) );

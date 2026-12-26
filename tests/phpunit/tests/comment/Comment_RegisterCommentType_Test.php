@@ -219,28 +219,78 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @ticket 35214
 	 * @ticket 65537
 	 *
-	 * @covers ::_wp_exclude_internal_comment_types
+	 * @covers ::wp_get_default_excluded_comment_types
 	 */
-	public function test_comment_types_excluded_by_default_are_added_to_the_default_excluded_types(): void {
+	public function test_registered_comment_types_supply_the_default_excluded_types(): void {
 		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
 		register_comment_type( 'bar' );
 
 		$this->assertSame(
 			array( 'note', 'reaction', 'foo' ),
-			_wp_exclude_internal_comment_types( array( 'note', 'reaction' ) ),
-			'Only the types excluded by default should be added, without repeating the built-in ones.'
+			wp_get_default_excluded_comment_types(),
+			'Only the types registered with exclude_by_default should be excluded.'
 		);
 	}
 
 	/**
-	 * The callback runs ahead of the default priority, so a plugin filtering the
-	 * excluded types sees the registered ones and has the last word on them.
+	 * Plugins filtering the excluded types see the registered ones and have the last word.
 	 *
 	 * @ticket 35214
 	 * @ticket 65537
+	 *
+	 * @covers ::wp_get_default_excluded_comment_types
 	 */
-	public function test_comment_types_excluded_by_default_are_hooked_before_the_default_priority(): void {
-		$this->assertSame( 0, has_filter( 'default_excluded_comment_types', '_wp_exclude_internal_comment_types' ) );
+	public function test_default_excluded_comment_types_filter_receives_the_registered_types(): void {
+		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
+
+		$received = null;
+		add_filter(
+			'default_excluded_comment_types',
+			static function ( array $excluded_types ) use ( &$received ): array {
+				$received = $excluded_types;
+				return array( 'note' );
+			}
+		);
+
+		$this->assertSame( array( 'note' ), wp_get_default_excluded_comment_types() );
+		$this->assertSame( array( 'note', 'reaction', 'foo' ), $received );
+	}
+
+	/**
+	 * The registry is the only source of the excluded types, so a built-in type can be included.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::wp_get_default_excluded_comment_types
+	 */
+	public function test_args_filter_can_include_a_built_in_comment_type_by_default(): void {
+		add_filter(
+			'register_reaction_comment_type_args',
+			static function ( array $args ): array {
+				$args['exclude_by_default'] = false;
+				return $args;
+			}
+		);
+
+		create_initial_comment_types();
+
+		$this->assertSame( array( 'note' ), wp_get_default_excluded_comment_types() );
+	}
+
+	/**
+	 * An args filter callback that forgets to return must not expose notes in default results.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers WP_Comment_Type::set_props
+	 */
+	public function test_args_filter_without_a_return_value_keeps_the_original_args(): void {
+		add_filter( 'register_comment_type_args', '__return_null' );
+
+		create_initial_comment_types();
+
+		$this->assertSame( array( 'note', 'reaction' ), wp_get_default_excluded_comment_types() );
+		$this->assertSame( 'Notes', $this->get_registered_comment_type( 'note' )->label );
 	}
 
 	/**
@@ -274,7 +324,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @ticket 65537
 	 *
 	 * @covers ::register_comment_type
-	 * @covers ::_wp_exclude_internal_comment_types
+	 * @covers ::wp_get_default_excluded_comment_types
 	 */
 	public function test_comment_type_excluded_by_default_is_left_out_of_default_queries(): void {
 		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
@@ -324,7 +374,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @ticket 65537
 	 *
 	 * @covers ::register_comment_type
-	 * @covers ::_wp_exclude_internal_comment_types
+	 * @covers ::wp_get_default_excluded_comment_types
 	 */
 	public function test_comment_type_excluded_by_default_is_left_out_of_the_post_comment_count(): void {
 		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
@@ -357,7 +407,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @ticket 65537
 	 *
 	 * @covers ::unregister_comment_type
-	 * @covers ::_wp_exclude_internal_comment_types
+	 * @covers ::wp_get_default_excluded_comment_types
 	 */
 	public function test_unregistering_a_comment_type_stops_excluding_it(): void {
 		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
@@ -391,7 +441,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @ticket 65537
 	 *
 	 * @covers WP_Comment_Type::set_props
-	 * @covers ::_wp_exclude_internal_comment_types
+	 * @covers ::wp_get_default_excluded_comment_types
 	 */
 	public function test_args_filter_can_exclude_a_built_in_comment_type_by_default(): void {
 		add_filter(
