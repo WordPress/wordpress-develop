@@ -54,17 +54,22 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/abilities/class-wp-abilities-settings.php
 		-
-			message: '#^Offset ''type'' might not exist on array\<string, mixed\>\.$#'
-			identifier: offsetAccess.notFound
-			count: 4
-			path: ../../../src/wp-includes/abilities/class-wp-abilities-settings.php
-		-
-			message: '#^Offset string might not exist on array\.$#'
+			message: '#^Offset ''type'' might not exist on array\<int\|non\-decimal\-int\-string, mixed\>\.$#'
 			identifier: offsetAccess.notFound
 			count: 1
 			path: ../../../src/wp-includes/abilities/class-wp-abilities-settings.php
 		-
-			message: '#^Offset string might not exist on array\<string, array\{option\: string, group\: string, default\: mixed, schema\: array\<string, mixed\>\}\>\.$#'
+			message: '#^Offset ''type'' might not exist on array\<string, mixed\>\.$#'
+			identifier: offsetAccess.notFound
+			count: 3
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-settings.php
+		-
+			message: '#^Offset int\|non\-decimal\-int\-string might not exist on array\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-settings.php
+		-
+			message: '#^Offset int\|non\-decimal\-int\-string might not exist on array\<int\|non\-decimal\-int\-string, array\{option\: string, group\: string, default\: mixed, schema\: array\<string, mixed\>\}\>\.$#'
 			identifier: offsetAccess.notFound
 			count: 1
 			path: ../../../src/wp-includes/abilities/class-wp-abilities-settings.php
@@ -134,7 +139,7 @@ parameters:
 			count: 2
 			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-processor.php
 		-
-			message: '#^Offset string might not exist on array\<WP_Style_Engine_CSS_Rule\>\.$#'
+			message: '#^Offset int\|non\-decimal\-int\-string might not exist on array\<WP_Style_Engine_CSS_Rule\>\.$#'
 			identifier: offsetAccess.notFound
 			count: 1
 			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-processor.php
