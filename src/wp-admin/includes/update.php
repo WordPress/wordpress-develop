@@ -292,6 +292,48 @@ function core_update_footer( $msg = '' ) {
 }
 
 /**
+ * Adds the site's release channel to the admin footer version text.
+ *
+ * Stable sites see no change. The channel links to the Updates screen for
+ * users who can update core.
+ *
+ * @since 7.3.0
+ *
+ * @param string $content The content that will be printed.
+ * @return string The footer content, with the release channel when it isn't stable.
+ */
+function wp_release_channel_update_footer( $content = '' ) {
+	$labels = array(
+		'preview' => __( 'Preview channel' ),
+		'dev'     => __( 'Dev channel' ),
+		'canary'  => __( 'Canary channel' ),
+	);
+
+	$channel = wp_get_release_channel();
+
+	if ( '' === $content || ! isset( $labels[ $channel ] ) ) {
+		return $content;
+	}
+
+	$label = esc_html( $labels[ $channel ] );
+
+	if ( current_user_can( 'update_core' ) ) {
+		$label = sprintf(
+			'<a href="%s">%s</a>',
+			esc_url( network_admin_url( 'update-core.php#release-channel' ) ),
+			$label
+		);
+	}
+
+	return sprintf(
+		/* translators: 1: Admin footer version text, 2: Release channel, e.g. "Canary channel". */
+		__( '%1$s (%2$s)' ),
+		$content,
+		$label
+	);
+}
+
+/**
  * Returns core update notification message.
  *
  * @since 2.3.0
