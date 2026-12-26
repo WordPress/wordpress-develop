@@ -200,7 +200,9 @@ parameters:
 		#overwriteVariablesWithLoop: true
 		#requireParentConstructorCall: true
 		#strictFunctionCalls: true
-		#switchConditionsMatchingType: true
+
+		# Report a `case` whose type does not match that of the value in the `switch`, since they are compared loosely.
+		switchConditionsMatchingType: true
 
 		# Report casting a value to the type it already has.
 		uselessCast: true
