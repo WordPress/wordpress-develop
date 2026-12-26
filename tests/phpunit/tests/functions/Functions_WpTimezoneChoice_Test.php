@@ -23,6 +23,7 @@ class Functions_WpTimezoneChoice_Test extends WP_UnitTestCase {
 	 * Tests default values.
 	 *
 	 * @ticket 59941
+	 * @ticket 66902
 	 * @dataProvider data_wp_timezone_choice
 	 *
 	 * @param string $expected Expected string HTML fragment.
@@ -43,6 +44,7 @@ class Functions_WpTimezoneChoice_Test extends WP_UnitTestCase {
 			'city in Americas'             => array( '<option value="America/Los_Angeles" dir="auto">Los Angeles</option>' ),
 			'deprecated timezone'          => array( '<option value="Pacific/Honolulu" dir="auto">Honolulu</option>' ),
 			'manual offset example'        => array( '<option value="UTC-8" dir="auto">UTC-8</option>' ),
+			'manual offset with minutes'   => array( '<option value="UTC+5.75" dir="auto">UTC+5:45</option>' ),
 			'UTC option'                   => array( '<option value="UTC" dir="auto">UTC</option>' ),
 			'continent example'            => array( '<option value="Africa/Johannesburg" dir="auto">Johannesburg</option>' ),
 			'city example'                 => array( '<option value="Asia/Kuala_Lumpur" dir="auto">Kuala Lumpur</option>' ),
@@ -55,6 +57,7 @@ class Functions_WpTimezoneChoice_Test extends WP_UnitTestCase {
 	 * Tests zones are selected from the list.
 	 *
 	 * @ticket 59941
+	 * @ticket 66902
 	 * @dataProvider data_wp_timezone_choice_selected
 	 *
 	 * @param string $selected_zone The timezone to select.
@@ -87,6 +90,10 @@ class Functions_WpTimezoneChoice_Test extends WP_UnitTestCase {
 			'manual UTC offset'                    => array(
 				'UTC+10',
 				'<option selected="selected" value="UTC+10" dir="auto">UTC+10</option>',
+			),
+			'manual UTC offset of half an hour'    => array(
+				'UTC-0.5',
+				'<option selected="selected" value="UTC-0.5" dir="auto">UTC-0:30</option>',
 			),
 		);
 	}
