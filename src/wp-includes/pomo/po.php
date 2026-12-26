@@ -295,7 +295,7 @@ if ( ! class_exists( 'PO', false ) ) :
 					break;
 				}
 				if ( '' === $res['entry']->singular ) {
-					$this->set_headers( $this->make_headers( $res['entry']->translations[0] ) );
+					$this->set_headers( $this->make_headers( $res['entry']->translations[0] ?? '' ) );
 				} else {
 					$this->add_entry( $res['entry'] );
 				}

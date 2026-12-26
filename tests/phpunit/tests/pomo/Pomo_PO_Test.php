@@ -369,6 +369,27 @@ msgstr[2] "бабаяга"',
 	}
 
 	/**
+	 * Tests that a header entry with an empty translation is read as no headers.
+	 *
+	 * @ticket 67121
+	 *
+	 * @covers PO::import_from_file
+	 */
+	public function test_import_from_file_with_empty_header() {
+		$import_file = $this->temp_filename();
+		file_put_contents( $import_file, "msgid \"\"\nmsgstr \"\"\n\nmsgid \"Hello\"\nmsgstr \"Bonjour\"\n" );
+
+		$po  = new PO();
+		$res = $po->import_from_file( $import_file );
+		unlink( $import_file );
+
+		$this->assertTrue( $res, 'The import should succeed.' );
+		$this->assertSame( array(), $po->headers, 'An empty header should be read as no headers.' );
+		$this->assertSame( array( 'Hello' ), array_keys( $po->entries ), 'Only the translated entry should be added.' );
+		$this->assertSame( 'Bonjour', $po->translate( 'Hello' ), 'The entry after the header should be translated.' );
+	}
+
+	/**
 	 * @ticket 64928
 	 *
 	 * @dataProvider data_import_from_file_with_various_line_endings
