@@ -1233,6 +1233,9 @@ function get_available_post_statuses( $type = 'post' ) {
  * Runs the query to fetch the posts for listing on the edit posts page.
  *
  * @since 2.5.0
+ * @since 7.3.0 Restricts non-public statuses (and private statuses when lacking
+ *              `read_private_posts`) to the current user's own posts for users
+ *              without `edit_others_posts`.
  *
  * @param array|false $q Optional. Array of query variables to use to build the query.
  *                       Defaults to the `$_GET` superglobal.
@@ -1328,7 +1331,50 @@ function wp_edit_posts_query( $q = false ) {
 		$query['post__in'] = (array) get_option( 'sticky_posts' );
 	}
 
-	wp( $query );
+	$restrict_callback = null;
+	$post_type_object  = get_post_type_object( $post_type );
+	if ( $post_type_object && ! current_user_can( $post_type_object->cap->edit_others_posts ) ) {
+		$public_statuses = array_values( get_post_stati( array( 'public' => true ) ) );
+		if ( current_user_can( $post_type_object->cap->read_private_posts ) ) {
+			$public_statuses = array_values(
+				array_unique(
+					array_merge(
+						$public_statuses,
+						array_values( get_post_stati( array( 'private' => true ) ) )
+					)
+				)
+			);
+		}
+
+		$current_user_id   = get_current_user_id();
+		$restrict_callback = static function ( $where ) use ( &$restrict_callback, $current_user_id, $public_statuses ) {
+			remove_filter( 'posts_where', $restrict_callback, 10 );
+
+			global $wpdb;
+
+			if ( empty( $public_statuses ) ) {
+				return $where . $wpdb->prepare( " AND {$wpdb->posts}.post_author = %d", $current_user_id );
+			}
+
+			$placeholders = implode( ', ', array_fill( 0, count( $public_statuses ), '%s' ) );
+			$params       = array_merge( array( $current_user_id ), $public_statuses );
+
+			return $where . $wpdb->prepare(
+				" AND ( {$wpdb->posts}.post_author = %d OR {$wpdb->posts}.post_status IN ( {$placeholders} ) )",
+				$params
+			);
+		};
+
+		add_filter( 'posts_where', $restrict_callback, 10 );
+	}
+
+	try {
+		wp( $query );
+	} finally {
+		if ( $restrict_callback ) {
+			remove_filter( 'posts_where', $restrict_callback, 10 );
+		}
+	}
 
 	return $avail_post_stati;
 }
