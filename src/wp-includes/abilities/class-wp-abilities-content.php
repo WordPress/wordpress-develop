@@ -229,9 +229,7 @@ final class WP_Abilities_Content {
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_content_create_input_schema( $post_types, $statuses ),
 				'output_schema'       => $this->get_content_output_schema(),
-				'execute_callback'    => function ( $input ) {
-					return $this->execute_content_create( $input );
-				},
+				'execute_callback'    => Closure::fromCallable( array( $this, 'execute_content_create' ) ),
 				'permission_callback' => function ( $input ): bool {
 					return $this->check_create_permission( $input );
 				},
@@ -258,9 +256,7 @@ final class WP_Abilities_Content {
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_content_update_input_schema( $post_types, $statuses ),
 				'output_schema'       => $this->get_content_output_schema(),
-				'execute_callback'    => function ( $input ) {
-					return $this->execute_content_update( $input );
-				},
+				'execute_callback'    => Closure::fromCallable( array( $this, 'execute_content_update' ) ),
 				'permission_callback' => function ( $input ) {
 					return $this->check_post_permission( $input, 'edit_post' );
 				},
@@ -287,9 +283,7 @@ final class WP_Abilities_Content {
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_content_delete_input_schema( $post_types ),
 				'output_schema'       => $this->get_content_delete_output_schema(),
-				'execute_callback'    => function ( $input ) {
-					return $this->execute_content_delete( $input );
-				},
+				'execute_callback'    => Closure::fromCallable( array( $this, 'execute_content_delete' ) ),
 				'permission_callback' => function ( $input ) {
 					return $this->check_post_permission( $input, 'delete_post' );
 				},
@@ -1069,11 +1063,12 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed $input The ability input, as prepared by WP_Ability::execute().
+	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
 	 * @return array<string, mixed>|WP_Error The created post, or a WP_Error on failure.
+	 *
+	 * @phpstan-param array{ data?: Content_Write_Data } $input
 	 */
-	private function execute_content_create( $input ) {
-		/** @var array{ data?: Content_Write_Data } $input */
+	private function execute_content_create( array $input ) {
 		$post_type_object = $this->get_exposed_post_type( $input['data']['type'] ?? null );
 		if ( ! $post_type_object ) {
 			return $this->get_not_found_error();
@@ -1096,11 +1091,12 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed $input The ability input, as prepared by WP_Ability::execute().
+	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
 	 * @return array<string, mixed>|WP_Error The updated post, or a WP_Error on failure.
+	 *
+	 * @phpstan-param array{ where?: array<mixed>, data?: Content_Write_Data } $input
 	 */
-	private function execute_content_update( $input ) {
-		/** @var array{ where?: array<mixed>, data?: Content_Write_Data } $input */
+	private function execute_content_update( array $input ) {
 		$post = $this->get_requested_post( $input['where'] ?? array() );
 		if ( ! $post ) {
 			return $this->get_not_found_error();
@@ -1123,11 +1119,12 @@ final class WP_Abilities_Content {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed $input The ability input, as prepared by WP_Ability::execute().
+	 * @param array<mixed> $input The ability input, as prepared by WP_Ability::execute().
 	 * @return array<string, string>|WP_Error The outcome, or a WP_Error on failure.
+	 *
+	 * @phpstan-param array{ where?: array<mixed>, permanent?: bool } $input
 	 */
-	private function execute_content_delete( $input ) {
-		/** @var array{ where?: array<mixed>, permanent?: bool } $input */
+	private function execute_content_delete( array $input ) {
 		$post = $this->get_requested_post( $input['where'] ?? array() );
 		if ( ! $post ) {
 			return $this->get_not_found_error();
