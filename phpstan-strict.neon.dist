@@ -197,7 +197,9 @@ parameters:
 		#disallowedImplicitArrayCreation: true
 		#disallowedLooseComparison: true
 		#illegalConstructorMethodCall: true
-		#overwriteVariablesWithLoop: true
+
+		# Report a for or foreach loop that assigns to a variable which already exists.
+		overwriteVariablesWithLoop: true
 
 		# Report a constructor that does not call the constructor of its parent class.
 		requireParentConstructorCall: true
