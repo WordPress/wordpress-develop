@@ -673,9 +673,12 @@ function comment_type_exists( $comment_type ): bool {
  * @return stdClass {
  *     Comment type labels object.
  *
- *     @type string $name          General name for the comment type, usually plural. The same as and
- *                                 overridden by `$comment_type_object->label`. Default 'Comments'.
- *     @type string $singular_name Name for one object of this comment type. Default 'Comment'.
+ *     @type string $name          General name for the comment type, usually plural. Takes precedence
+ *                                 over `$comment_type_object->label`, which is used when this is
+ *                                 not set. Default 'Comments'.
+ *     @type string $singular_name Name for one object of this comment type. Default is the same as
+ *                                 `name` when a name or label is set, so set this explicitly to
+ *                                 avoid a plural. Otherwise 'Comment'.
  * }
  */
 function get_comment_type_labels( $comment_type_object ): stdClass {
