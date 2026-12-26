@@ -7415,7 +7415,17 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$this->assertSame( $after, wp_get_attachment_metadata( $id ) );
 
 		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
-		$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+		// A theme or plugin may stop registering a size before Restore.
+		$this->assertArrayHasKey( 'medium', $before['sizes'] );
+		$remove_medium = static function ( $sizes ) {
+			return array_diff( $sizes, array( 'medium' ) );
+		};
+		add_filter( 'intermediate_image_sizes', $remove_medium );
+		try {
+			$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+		} finally {
+			remove_filter( 'intermediate_image_sizes', $remove_medium );
+		}
 		$restored = wp_get_attachment_metadata( $id );
 		ksort( $restored['sizes'] );
 		ksort( $before['sizes'] );
@@ -7710,13 +7720,21 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 
 	/**
 	 * @ticket 67044
+	 *
+	 * @dataProvider data_image_edit_after_partial_server_edit
+	 *
+	 * @param string $target Browser edit target.
 	 */
-	public function test_image_edit_recovery_missing_thumbnail_backup_after_partial_edit(): void {
+	public function test_image_edit_recovery_missing_thumbnail_backup_after_partial_edit( $target ): void {
 		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
 		add_filter( 'image_edit_thumbnails_separately', '__return_true' );
 		$id = $this->create_image_edit_attachment();
 
-		$before  = wp_get_attachment_metadata( $id );
+		// The server editor leaves unregistered sizes untouched and without a backup.
+		$before                    = wp_get_attachment_metadata( $id );
+		$before['sizes']['custom'] = $before['sizes']['thumbnail'];
+		wp_update_attachment_metadata( $id, $before );
+
 		$request = $_REQUEST;
 		try {
 			$_REQUEST = array(
@@ -7728,11 +7746,22 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 			$_REQUEST = $request;
 		}
 
-		list( , , $save ) = $this->stage_image_edit( $id, DIR_TESTDATA . '/images/test-image-1-100x100.jpg', 'thumbnail' );
+		list( , , $save ) = $this->stage_image_edit( $id, DIR_TESTDATA . '/images/test-image-1-100x100.jpg', $target );
 		$this->assertSame( 200, rest_get_server()->dispatch( $save )->get_status() );
 		$this->assertFalse( isset( wp_restore_image( $id )->error ) );
 		$restored = wp_get_attachment_metadata( $id );
 		$this->assertSame( $before['sizes']['thumbnail'], $restored['sizes']['thumbnail'] ?? null );
+		$this->assertSame( $before['sizes']['custom'], $restored['sizes']['custom'] ?? null );
+	}
+
+	/**
+	 * @return array[]
+	 */
+	public static function data_image_edit_after_partial_server_edit() {
+		return array(
+			'thumbnail only' => array( 'thumbnail' ),
+			'all sizes'      => array( 'all' ),
+		);
 	}
 
 	/**

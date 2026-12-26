@@ -902,6 +902,16 @@ function _wp_restore_image( $post_id ) {
 	$suffix        = time() . rand( 100, 999 );
 	$default_sizes = get_intermediate_image_sizes();
 
+	if ( $client_saved ) {
+		// Include backed-up sizes that the current theme or plugins no longer register.
+		foreach ( array_keys( $backup_sizes ) as $key ) {
+			if ( 'full-orig' !== $key && str_ends_with( $key, '-orig' ) ) {
+				$default_sizes[] = substr( $key, 0, -5 );
+			}
+		}
+		$default_sizes = array_unique( $default_sizes );
+	}
+
 	if ( isset( $backup_sizes['full-orig'] ) && is_array( $backup_sizes['full-orig'] ) ) {
 		$data = $backup_sizes['full-orig'];
 

@@ -738,11 +738,10 @@
 					callback();
 				}
 
-				if ( $('#imgedit-history-' + postid).val() && $('#imgedit-undone-' + postid).val() === '0' ) {
-					$('button.imgedit-submit-btn', '#imgedit-panel-' + postid).prop('disabled', false);
-				} else {
-					$('button.imgedit-submit-btn', '#imgedit-panel-' + postid).prop('disabled', true);
-				}
+				// Undo can leave a valid browser edit even when there are steps to redo.
+				const canSave = preview ? !! preview.file :
+					$( '#imgedit-history-' + postid ).val() && $( '#imgedit-undone-' + postid ).val() === '0';
+				$( 'button.imgedit-submit-btn', '#imgedit-panel-' + postid ).prop( 'disabled', ! canSave );
 				var successMessage = __( 'Image updated.' );
 
 				t.toggleEditor(postid, 0);
@@ -767,6 +766,7 @@
 			return;
 		}
 		$( '#imgedit-panel-' + postid ).find( '.imgedit-error' ).remove();
+		$( 'button.imgedit-submit-btn', '#imgedit-panel-' + postid ).prop( 'disabled', true );
 		const cache = getEditCache( panel );
 		preview = { history: data.history };
 		cache.preview = preview;

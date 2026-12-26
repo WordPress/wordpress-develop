@@ -3539,8 +3539,8 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		);
 		$first           = ! isset( $backups['full-orig'] );
 		foreach ( $current as $name => $size ) {
-			// A prior server edit may have left the original thumbnail untouched and unrecorded.
-			if ( $first || ( 'thumbnail' === $name && ! preg_match( '/-e[0-9]{13}(?:-|\.)/', $size['file'] ) ) ) {
+			// A server edit can leave the thumbnail or an unregistered size untouched and unrecorded.
+			if ( $first || ! preg_match( '/-e[0-9]{13}(?:-|\.)/', $size['file'] ) ) {
 				$backups[ "$name-orig" ] ??= $size;
 			}
 			$new_file = 'full' === $name ? wp_basename( $next['file'] ) : ( $next['sizes'][ $name ]['file'] ?? '' );

@@ -303,6 +303,9 @@ test.describe( 'Media Library grid client-side uploads', () => {
 			const flipped = await nextPreview( rotated );
 			await page.locator( `#image-undo-${ image.id }` ).click();
 			const undone = await nextPreview( flipped );
+			await expect(
+				page.getByRole( 'button', { name: 'Save Edits' } )
+			).toBeEnabled();
 			await page.locator( `#image-redo-${ image.id }` ).click();
 			const redone = await nextPreview( undone );
 			await expect( preview ).toHaveJSProperty( 'naturalWidth', 480 );
