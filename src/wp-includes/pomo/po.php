@@ -80,7 +80,8 @@ if ( ! class_exists( 'PO', false ) ) :
 			}
 			$export = $this->export( $include_headers );
 			$res    = fwrite( $fh, $export );
-			if ( false === $res ) {
+			if ( strlen( $export ) !== $res ) {
+				fclose( $fh );
 				return false;
 			}
 			return fclose( $fh );
