@@ -201,6 +201,20 @@ class WP_REST_Settings_Controller extends WP_REST_Controller {
 				delete_option( $args['option_name'] );
 			} else {
 				update_option( $args['option_name'], $request[ $name ] );
+
+				/*
+				 * update_option() stores nothing when no value is stored and the new value matches
+				 * the registered default that get_option() reads, so store that default.
+				 */
+				$registered = get_registered_settings();
+				if (
+					isset( $registered[ $args['option_name'] ] )
+					&& array_key_exists( 'default', $registered[ $args['option_name'] ] )
+					&& $registered[ $args['option_name'] ]['default'] === $request[ $name ]
+					&& null === get_option( $args['option_name'], null )
+				) {
+					add_option( $args['option_name'], $request[ $name ] );
+				}
 			}
 		}
 
