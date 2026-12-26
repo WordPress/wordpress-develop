@@ -894,7 +894,7 @@ function post_password_required( $post = null ) {
 		return apply_filters( 'post_password_required', false, $post );
 	}
 
-	if ( ! isset( $_COOKIE[ 'wp-postpass_' . COOKIEHASH ] ) ) {
+	if ( ! isset( $_COOKIE[ 'wp-postpass_' . COOKIEHASH ] ) || ! is_string( $_COOKIE[ 'wp-postpass_' . COOKIEHASH ] ) ) {
 		/** This filter is documented in wp-includes/post-template.php */
 		return apply_filters( 'post_password_required', true, $post );
 	}

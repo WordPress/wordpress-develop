@@ -1127,4 +1127,37 @@ class Comment_CommentsTemplate_Test extends WP_UnitTestCase {
 			),
 		);
 	}
+
+	/**
+	 * Tests that commenter cookies sent as arrays are ignored.
+	 *
+	 * @ticket 66983
+	 *
+	 * @covers ::wp_get_current_commenter
+	 */
+	public function test_should_ignore_non_string_commenter_cookies() {
+		$p = self::factory()->post->create();
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $p,
+				'comment_content' => '1',
+			)
+		);
+
+		$orig_cookie = $_COOKIE;
+
+		$_COOKIE[ 'comment_author_email_' . COOKIEHASH ] = array( 'cookie@example.com' );
+		$_COOKIE[ 'comment_author_url_' . COOKIEHASH ]   = array( 'http://example.com' );
+
+		$commenter = wp_get_current_commenter();
+
+		$this->go_to( get_permalink( $p ) );
+		$found = get_echo( 'comments_template' );
+
+		$_COOKIE = $orig_cookie;
+
+		$this->assertSame( '', $commenter['comment_author_email'] );
+		$this->assertSame( '', $commenter['comment_author_url'] );
+		$this->assertStringContainsString( 'id="comment-', $found );
+	}
 }
