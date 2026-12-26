@@ -619,8 +619,12 @@ final class WP_Abilities_Settings {
 	 * }
 	 */
 	private function get_nullable_schema( array $schema ): array {
-		// A null type would still be refused by the subschemas, so the schema is listed next to a null schema.
-		if ( isset( $schema['anyOf'] ) || isset( $schema['oneOf'] ) ) {
+		/*
+		 * These keywords can refuse null whatever the type allows, so the schema is listed next to a
+		 * null schema. WordPress does not validate `allOf`, `not` and `const`, but clients that read
+		 * the schema can.
+		 */
+		if ( array_intersect_key( $schema, array_flip( array( 'anyOf', 'oneOf', 'allOf', 'not', 'const' ) ) ) ) {
 			return array(
 				'anyOf' => array(
 					$schema,

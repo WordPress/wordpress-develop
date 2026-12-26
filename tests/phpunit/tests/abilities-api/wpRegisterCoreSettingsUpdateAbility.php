@@ -516,6 +516,64 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	}
 
 	/**
+	 * A setting whose schema uses a keyword that WordPress does not validate, but that a client can
+	 * apply to null, lists a null schema next to its own and can be reset.
+	 *
+	 * @ticket 67182
+	 *
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_keywords_only_clients_validate
+	 *
+	 * @param array<string, mixed> $schema The keyword and its value.
+	 */
+	public function test_setting_with_keyword_only_clients_validate_accepts_null( array $schema ): void {
+		$option = 'settings_update_test_client_keyword';
+
+		register_setting(
+			'general',
+			$option,
+			array(
+				'type'              => 'string',
+				'show_in_abilities' => array( 'schema' => $schema ),
+			)
+		);
+		$this->register_ability();
+		$this->become_admin();
+
+		$property = wp_get_ability( self::ABILITY )->get_input_schema()['properties']['data']['properties'][ $option ];
+		$value    = $this->update( array( $option => 'open' ) );
+		$reset    = $this->update( array( $option => null ) );
+
+		$this->assertSame(
+			array(
+				'anyOf' => array(
+					array( 'type' => 'string' ) + $schema,
+					array( 'type' => 'null' ),
+				),
+			),
+			$property,
+			'The input should list the schema of the setting and a null schema.'
+		);
+		$this->assertSame( array( $option => 'open' ), $value, 'A value of the schema should be saved.' );
+		$this->assertSame( array(), $reset, 'Null should delete the stored value of a setting without a default.' );
+		$this->assertArrayNotHasKey( $option, $this->snapshot(), 'The stored value should be deleted.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: array<string, mixed>}> Schemas with a keyword that can refuse null.
+	 */
+	public static function data_keywords_only_clients_validate(): array {
+		return array(
+			'allOf' => array( array( 'allOf' => array( array( 'type' => 'string' ) ) ) ),
+			'not'   => array( array( 'not' => array( 'maxLength' => 2 ) ) ),
+			'const' => array( array( 'const' => 'open' ) ),
+		);
+	}
+
+	/**
 	 * The default of a setting's schema is left out of the input, so a client that fills in
 	 * defaults does not write it on every call.
 	 *
