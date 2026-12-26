@@ -19,7 +19,7 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 		$comment_type = new WP_Comment_Type( 'foo' );
 
 		$this->assertSame( 'foo', $comment_type->name );
-		$this->assertFalse( $comment_type->internal );
+		$this->assertFalse( $comment_type->exclude_by_default );
 		$this->assertFalse( $comment_type->_builtin );
 		$this->assertNull( $comment_type->render_callback );
 	}
@@ -45,12 +45,12 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 		$comment_type = new WP_Comment_Type(
 			'foo',
 			array(
-				'internal'    => true,
-				'description' => 'A test comment type.',
+				'exclude_by_default' => true,
+				'description'        => 'A test comment type.',
 			)
 		);
 
-		$this->assertTrue( $comment_type->internal );
+		$this->assertTrue( $comment_type->exclude_by_default );
 		$this->assertSame( 'A test comment type.', $comment_type->description );
 	}
 
@@ -61,7 +61,7 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 	 */
 	public function test_register_comment_type_args_filter(): void {
 		$filter = static function ( array $args ): array {
-			$args['internal'] = true;
+			$args['exclude_by_default'] = true;
 			return $args;
 		};
 
@@ -69,7 +69,7 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 		$comment_type = new WP_Comment_Type( 'foo' );
 		remove_filter( 'register_comment_type_args', $filter );
 
-		$this->assertTrue( $comment_type->internal );
+		$this->assertTrue( $comment_type->exclude_by_default );
 	}
 
 	/**
@@ -101,10 +101,10 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 	 */
 	public function test_set_props_normalizes_filtered_arguments_of_the_wrong_type(): void {
 		$filter = static function ( array $args ): array {
-			$args['label']       = array( 'Not a string' );
-			$args['labels']      = 'Not an array';
-			$args['description'] = null;
-			$args['internal']    = '1';
+			$args['label']              = array( 'Not a string' );
+			$args['labels']             = 'Not an array';
+			$args['description']        = null;
+			$args['exclude_by_default'] = '1';
 			return $args;
 		};
 
@@ -115,7 +115,7 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 		$this->assertSame( 'Comments', $comment_type->label );
 		$this->assertSame( 'Comment', $comment_type->labels->singular_name );
 		$this->assertSame( '', $comment_type->description );
-		$this->assertTrue( $comment_type->internal );
+		$this->assertTrue( $comment_type->exclude_by_default );
 	}
 
 	/**

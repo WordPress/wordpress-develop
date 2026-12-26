@@ -336,6 +336,8 @@ function get_comments( $args = '' ) {
  * Creates the initial comment types when 'init' action is fired.
  *
  * @since 7.3.0
+ *
+ * @global array<string, WP_Comment_Type> $wp_comment_types List of comment types.
  */
 function create_initial_comment_types(): void {
 	global $wp_comment_types;
@@ -347,8 +349,8 @@ function create_initial_comment_types(): void {
 	WP_Comment_Type::reset_default_labels();
 
 	/*
-	 * The 'comment', 'pingback', and 'trackback' labels reuse existing translation
-	 * strings; 'note' and 'reaction' use new strings with explicit contexts.
+	 * 'Comments' and the 'comment', 'pingback', and 'trackback' singular names reuse
+	 * existing translation strings. The other labels are new strings.
 	 */
 	$builtin_comment_types = array(
 		'comment'   => array(
@@ -370,18 +372,18 @@ function create_initial_comment_types(): void {
 			),
 		),
 		'note'      => array(
-			'label'    => _x( 'Notes', 'comment type general name' ),
-			'labels'   => array(
+			'label'              => _x( 'Notes', 'comment type general name' ),
+			'labels'             => array(
 				'singular_name' => _x( 'Note', 'comment type singular name' ),
 			),
-			'internal' => true,
+			'exclude_by_default' => true,
 		),
 		'reaction'  => array(
-			'label'    => _x( 'Reactions', 'comment type general name' ),
-			'labels'   => array(
+			'label'              => _x( 'Reactions', 'comment type general name' ),
+			'labels'             => array(
 				'singular_name' => _x( 'Reaction', 'comment type singular name' ),
 			),
-			'internal' => true,
+			'exclude_by_default' => true,
 		),
 	);
 
@@ -418,7 +420,7 @@ function create_initial_comment_types(): void {
  *
  * @since 7.3.0
  *
- * @global WP_Comment_Type[] $wp_comment_types List of comment types.
+ * @global array<string, WP_Comment_Type> $wp_comment_types List of comment types.
  *
  * @param string $comment_type Comment type key. Must not exceed 20 characters and may only
  *                             contain lowercase alphanumeric characters, dashes, and underscores.
@@ -426,38 +428,41 @@ function create_initial_comment_types(): void {
  * @param array  $args {
  *     Optional. Array of arguments for registering a comment type. Default empty array.
  *
- *     @type string     $label           Name of the comment type. Usually plural.
- *                                       Default is the value of $labels['name'].
- *     @type string[]   $labels          An array of labels for this comment type. If not set, the
- *                                       default comment labels are used. See get_comment_type_labels()
- *                                       for a full list of supported labels.
- *     @type string     $description     A short descriptive summary of what the comment type is.
- *                                       Default empty.
- *     @type bool       $internal        Whether the comment type is for internal use only.
- *                                       Internal types are added to the
- *                                       {@see 'default_excluded_comment_types'} list.
- *                                       Default false.
- *     @type callable   $render_callback Callback used to render a comment of this type in
- *                                       wp_list_comments(). Receives the same arguments as, and is
- *                                       overridden by, the wp_list_comments() `callback` argument.
- *                                       Must echo only the opening `<li>` (or `<div>` for the 'div'
- *                                       style), unescaped; a returned string is discarded.
- *                                       Default null.
- *     @type bool       $_builtin        For internal core use only. Marks the type as native to
- *                                       WordPress, which blocks it from being re-registered or
- *                                       unregistered. Cannot be changed by the
- *                                       {@see 'register_comment_type_args'} filters. Default false.
+ *     @type string     $label              Name of the comment type. Usually plural.
+ *                                          Default is the value of $labels['name'].
+ *     @type string[]   $labels             An array of labels for this comment type. If not set, the
+ *                                          default comment labels are used. See get_comment_type_labels()
+ *                                          for a full list of supported labels.
+ *     @type string     $description        A short descriptive summary of what the comment type is.
+ *                                          Default empty.
+ *     @type bool       $exclude_by_default Whether to leave comments of this type out of default queries
+ *                                          and counts, by adding the type to the
+ *                                          {@see 'default_excluded_comment_types'} list. This is not
+ *                                          access control: the comments can still be requested
+ *                                          explicitly, and they reappear in default results when the
+ *                                          type is no longer registered, for example after its plugin
+ *                                          is deactivated. Default false.
+ *     @type callable   $render_callback    Callback used to render a comment of this type in
+ *                                          wp_list_comments(). Receives the same arguments as, and is
+ *                                          overridden by, the wp_list_comments() `callback` argument.
+ *                                          Must echo only the opening `<li>` (or `<div>` for the 'div'
+ *                                          style), unescaped; a returned string is discarded.
+ *                                          Default null.
+ *     @type bool       $_builtin           For internal core use only. Marks the type as native to
+ *                                          WordPress, which blocks it from being re-registered or
+ *                                          unregistered. Cannot be changed by the
+ *                                          {@see 'register_comment_type_args'} filters. Default false.
  * }
  * @return WP_Comment_Type|WP_Error The registered comment type object on success,
  *                                  WP_Error object on failure.
  *
  * @phpstan-param non-falsy-string $comment_type
  * @phpstan-param array{
- *     label?:       string,
- *     labels?:      string[],
- *     description?: string,
- *     internal?:    bool,
- *     _builtin?:    bool,
+ *     label?:              string,
+ *     labels?:             string[],
+ *     description?:        string,
+ *     exclude_by_default?: bool,
+ *     _builtin?:           bool,
  *     ...
  * } $args
  */
@@ -600,8 +605,12 @@ function unregister_comment_type( string $comment_type ) {
  * @param string $comment_type The name of a registered comment type.
  * @return WP_Comment_Type|null WP_Comment_Type object if it exists, null otherwise.
  */
-function get_comment_type_object( string $comment_type ): ?WP_Comment_Type {
+function get_comment_type_object( $comment_type ): ?WP_Comment_Type {
 	global $wp_comment_types;
+
+	if ( ! is_string( $comment_type ) ) {
+		return null;
+	}
 
 	return $wp_comment_types[ $comment_type ] ?? null;
 }
@@ -637,29 +646,6 @@ function get_comment_types( $args = array(), $output = 'names', $operator = 'and
 }
 
 /**
- * Adds the comment types registered as internal to the default-excluded comment types.
- *
- * Hooked to {@see 'default_excluded_comment_types'}. Wherever core applies that filter,
- * registering a type as internal is enough to keep it out of default results.
- *
- * @since 7.3.0
- * @access private
- *
- * @param string[] $excluded_types Comment types excluded by default.
- * @return string[] Comment types excluded by default, including every internal type.
- *
- * @phpstan-return list<string>
- */
-function _wp_exclude_internal_comment_types( $excluded_types ): array {
-	if ( ! is_array( $excluded_types ) ) {
-		$excluded_types = array();
-	}
-	$internal_types = get_comment_types( array( 'internal' => true ) );
-
-	return array_values( array_unique( array_merge( $excluded_types, $internal_types ) ) );
-}
-
-/**
  * Determines whether a comment type is registered.
  *
  * @since 7.3.0
@@ -668,7 +654,7 @@ function _wp_exclude_internal_comment_types( $excluded_types ): array {
  * @return bool Whether the comment type is registered.
  */
 function comment_type_exists( $comment_type ): bool {
-	return is_string( $comment_type ) && get_comment_type_object( $comment_type ) instanceof WP_Comment_Type;
+	return get_comment_type_object( $comment_type ) instanceof WP_Comment_Type;
 }
 
 /**
@@ -680,10 +666,15 @@ function comment_type_exists( $comment_type ): bool {
  * @return stdClass {
  *     Comment type labels object.
  *
- *     @type string $name          General name for the comment type, usually plural. The same as and
- *                                 overridden by `$comment_type_object->label`. Default 'Comments'.
- *     @type string $singular_name Name for one object of this comment type. Default 'Comment'.
+ *     @type string $name          General name for the comment type, usually plural. Takes precedence
+ *                                 over `$comment_type_object->label`, which is used when this is
+ *                                 not set. Default 'Comments'.
+ *     @type string $singular_name Name for one object of this comment type. Default is the same as
+ *                                 `name` when a name or label is set, so set this explicitly to
+ *                                 avoid a plural. Otherwise 'Comment'.
  * }
+ *
+ * @phpstan-return object{name: string, singular_name: string}&stdClass
  */
 function get_comment_type_labels( $comment_type_object ): stdClass {
 	$defaults = array();
@@ -3680,7 +3671,7 @@ function wp_update_comment_count( $post_id, $do_deferred = false ) {
 /**
  * Retrieves the comment types that are excluded from queries and counts by default.
  *
- * Starts from 'note' and 'reaction', then applies the
+ * Starts from the types registered with `exclude_by_default`, then applies the
  * {@see 'default_excluded_comment_types'} filter. The result holds unique, non-empty
  * strings and never the WP_Comment_Query type aliases ('all', 'comment', 'comments',
  * 'pings').
@@ -3712,9 +3703,10 @@ function wp_get_default_excluded_comment_types(): array {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string[] $excluded_types Comment types excluded by default. Default 'note' and 'reaction'.
+	 * @param string[] $excluded_types Comment types excluded by default. Default is the types registered
+	 *                                 with `exclude_by_default`, which include 'note' and 'reaction'.
 	 */
-	$excluded_types = apply_filters( 'default_excluded_comment_types', array( 'note', 'reaction' ) );
+	$excluded_types = apply_filters( 'default_excluded_comment_types', array_values( get_comment_types( array( 'exclude_by_default' => true ) ) ) );
 
 	// A callback can return anything, and a non-scalar value cannot be cast to a comment type.
 	$excluded_types = array_map( 'strval', array_filter( (array) $excluded_types, 'is_scalar' ) );

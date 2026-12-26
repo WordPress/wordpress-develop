@@ -545,7 +545,6 @@ add_action( 'wp_split_shared_term_batch', '_wp_batch_split_terms' );
 // Comment types.
 add_action( 'init', 'create_initial_comment_types', 0 ); // Early, like the initial post types.
 add_action( 'change_locale', 'create_initial_comment_types' );
-add_filter( 'default_excluded_comment_types', '_wp_exclude_internal_comment_types', 0 ); // Early, so later callbacks filter the full set.
 
 // Comment type updates.
 add_action( 'admin_init', '_wp_check_for_scheduled_update_comment_type' );

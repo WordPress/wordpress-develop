@@ -114,7 +114,7 @@ class Comment_CommentType_Test extends WP_UnitTestCase {
 	 *
 	 * @ticket 35214
 	 */
-	public function test_built_in_internal_types_output_their_label(): void {
+	public function test_built_in_excluded_types_output_their_label(): void {
 		$this->assertSame( 'Note', $this->get_comment_type_output( 'note' ) );
 		$this->assertSame( 'Reaction', $this->get_comment_type_output( 'reaction' ) );
 	}
