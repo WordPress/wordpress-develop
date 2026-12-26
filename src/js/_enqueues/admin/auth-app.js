@@ -34,14 +34,14 @@
 		var $checkbox = $( 'input[name="confirm_external_redirect"]' );
 
 		// Start the approve button in a disabled state.
-		$approveBtn.prop( 'aria-disabled', true ).addClass( 'disabled' );
+		$approveBtn.attr( 'aria-disabled', 'true' ).addClass( 'disabled' );
 
 		// Toggle the approve button when the checkbox state changes.
 		$checkbox.on( 'change', function() {
 			if ( $checkbox.prop( 'checked' ) ) {
-				$approveBtn.removeProp( 'aria-disabled' ).removeClass( 'disabled' );
+				$approveBtn.removeAttr( 'aria-disabled' ).removeClass( 'disabled' );
 			} else {
-				$approveBtn.prop( 'aria-disabled', true ).addClass( 'disabled' );
+				$approveBtn.attr( 'aria-disabled', 'true' ).addClass( 'disabled' );
 			}
 		} );
 	}
@@ -52,7 +52,7 @@
 
 		e.preventDefault();
 
-		if ( $approveBtn.prop( 'aria-disabled' ) ) {
+		if ( 'true' === $approveBtn.attr( 'aria-disabled' ) ) {
 			return;
 		}
 
@@ -61,7 +61,7 @@
 			return;
 		}
 
-		$approveBtn.prop( 'aria-disabled', true ).addClass( 'disabled' );
+		$approveBtn.attr( 'aria-disabled', 'true' ).addClass( 'disabled' );
 
 		var request = {
 			name: name
@@ -162,7 +162,7 @@
 
 			$( 'h1' ).after( $notice );
 
-			$approveBtn.removeProp( 'aria-disabled', false ).removeClass( 'disabled' );
+			$approveBtn.removeAttr( 'aria-disabled' ).removeClass( 'disabled' );
 
 			/**
 			 * Fires when an Authorize Application Password request encountered an error when trying to approve the request.

@@ -23,7 +23,7 @@
 	$newAppPassButton.on( 'click', function( e ) {
 		e.preventDefault();
 
-		if ( $newAppPassButton.prop( 'aria-disabled' ) ) {
+		if ( 'true' === $newAppPassButton.attr( 'aria-disabled' ) ) {
 			return;
 		}
 
@@ -35,7 +35,7 @@
 		}
 
 		clearNotices();
-		$newAppPassButton.prop( 'aria-disabled', true ).addClass( 'disabled' );
+		$newAppPassButton.attr( 'aria-disabled', 'true' ).addClass( 'disabled' );
 
 		var request = {
 			name: name
@@ -56,7 +56,7 @@
 			method: 'POST',
 			data: request
 		} ).always( function() {
-			$newAppPassButton.removeProp( 'aria-disabled' ).removeClass( 'disabled' );
+			$newAppPassButton.removeAttr( 'aria-disabled' ).removeClass( 'disabled' );
 		} ).done( function( response ) {
 			$newAppPassField.val( '' );
 			$newAppPassButton.prop( 'disabled', false );
