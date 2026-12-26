@@ -2895,15 +2895,21 @@ function wp_send_note_notification( WP_User $user, WP_Comment $comment, ?WP_Post
 	$switched_locale = switch_to_user_locale( $user->ID );
 
 	/*
-	 * The site title and the post title are escaped on the way into the database,
+	 * The titles and the author name are escaped on the way into the database,
 	 * and note content is stored as HTML. Both are reversed once here for the
 	 * plain text arena of emails. Decoding a second time would go too far and
 	 * resolve entities the author meant to be read literally.
+	 *
+	 * wp_specialchars_decode() undoes esc_html(), so it only decodes &, <, >, "
+	 * and '. The titles also go through wptexturize(), which adds entities such
+	 * as &#8217;, and note content can hold any entity. Those would stay visible
+	 * in a plain text email, so both need html_entity_decode().
 	 */
-	$blogname    = wp_specialchars_decode( get_bloginfo( 'name', 'display' ), ENT_QUOTES );
-	$post_title  = $post ? wp_specialchars_decode( get_the_title( $post ), ENT_QUOTES ) : '';
-	$author_name = $comment->comment_author ? $comment->comment_author : __( 'Someone' );
-	$content     = wp_specialchars_decode( wp_strip_all_tags( $comment->comment_content ) );
+	$charset     = get_bloginfo( 'charset' );
+	$blogname    = html_entity_decode( get_bloginfo( 'name', 'display' ), ENT_QUOTES, $charset );
+	$post_title  = $post ? html_entity_decode( get_the_title( $post ), ENT_QUOTES, $charset ) : '';
+	$author_name = $comment->comment_author ? wp_specialchars_decode( $comment->comment_author, ENT_QUOTES ) : __( 'Someone' );
+	$content     = html_entity_decode( wp_strip_all_tags( $comment->comment_content ), ENT_QUOTES, $charset );
 
 	/*
 	 * The rest of the message is composed for the recipient, and so is the editor
@@ -2933,7 +2939,7 @@ function wp_send_note_notification( WP_User $user, WP_Comment $comment, ?WP_Post
 	}
 
 	// Declared explicitly so a filtered default cannot turn the message into HTML.
-	$headers = 'Content-Type: text/plain; charset="' . get_option( 'blog_charset' ) . '"';
+	$headers = 'Content-Type: text/plain; charset="' . $charset . '"';
 
 	$sent = wp_mail( $user->user_email, $subject, implode( "\n", $lines ), $headers );
 

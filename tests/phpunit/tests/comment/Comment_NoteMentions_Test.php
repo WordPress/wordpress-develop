@@ -261,21 +261,25 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The post title is escaped on the way into the database, so it is decoded
-	 * exactly once for the plain text email. Decoding twice resolves entities
-	 * the author meant to be read literally.
+	 * The title filters write curly quotes and dashes as numeric entities, which
+	 * have to be decoded for the plain text email. They are decoded exactly once,
+	 * so an entity the author meant to be read literally is kept.
 	 *
-	 * @ticket 65639
+	 * @ticket 67223
 	 *
 	 * @covers ::wp_send_note_notification
+	 *
+	 * @dataProvider data_email_shows_the_post_title_without_entities
+	 *
+	 * @param string $title    The stored post title.
+	 * @param string $expected The title expected in the email.
 	 */
-	public function test_email_subject_decodes_the_post_title_once() {
-		// Stored form of the literal title "Tom &amp; Jerry".
-		add_filter(
-			'the_title',
-			static function () {
-				return 'Tom &amp;amp; Jerry';
-			}
+	public function test_email_shows_the_post_title_without_entities( string $title, string $expected ) {
+		wp_update_post(
+			array(
+				'ID'         => self::$post->ID,
+				'post_title' => $title,
+			)
 		);
 
 		$note = $this->insert_note(
@@ -285,9 +289,51 @@ class Comment_NoteMentions_Test extends WP_UnitTestCase {
 
 		wp_notify_note_mentions( $note );
 
-		$this->assertCount( 1, $this->sent );
-		$this->assertStringContainsString( 'Tom &amp; Jerry', $this->sent[0]['subject'] );
-		$this->assertStringNotContainsString( 'Tom & Jerry', $this->sent[0]['subject'] );
+		$this->assertCount( 1, $this->sent, 'Exactly one email should be sent.' );
+		$this->assertStringEndsWith( 'You were mentioned in a note on "' . $expected . '"', $this->sent[0]['subject'], 'The subject should show the title without entities.' );
+		$this->assertStringContainsString( 'mentioned you in a note on "' . $expected . '".', $this->sent[0]['message'], 'The message should show the title without entities.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string, 1: string }>
+	 */
+	public static function data_email_shows_the_post_title_without_entities(): array {
+		return array(
+			'apostrophe'     => array( "Tom's post", 'Tom’s post' ),
+			'double quotes'  => array( 'The "best" post', 'The “best” post' ),
+			'dash'           => array( 'Before -- after', 'Before — after' ),
+			'ampersand'      => array( 'Tom & Jerry', 'Tom & Jerry' ),
+			'literal entity' => array( "How to &amp;copy; Tom's HTML", 'How to &copy; Tom’s HTML' ),
+		);
+	}
+
+	/**
+	 * The site title is stored escaped, so wptexturize() leaves its apostrophe
+	 * straight and only changes the dash.
+	 *
+	 * @ticket 67223
+	 *
+	 * @covers ::wp_send_note_notification
+	 */
+	public function test_email_shows_the_site_title_author_name_and_note_text_without_entities() {
+		update_option( 'blogname', "Tom's News -- Daily" );
+
+		$note = $this->insert_note(
+			'It&#8217;s &quot;&amp;copy;&quot; ' . $this->get_mention_markup( self::$mentioned->ID ),
+			self::$commenter->ID
+		);
+
+		// Stored form of the name "Tom & Jerry".
+		$note->comment_author = 'Tom &amp; Jerry';
+
+		wp_notify_note_mentions( $note );
+
+		$this->assertCount( 1, $this->sent, 'Exactly one email should be sent.' );
+		$this->assertStringStartsWith( "[Tom's News — Daily] ", $this->sent[0]['subject'], 'The subject should show the site title without entities.' );
+		$this->assertStringStartsWith( 'Tom & Jerry mentioned you in a note on ', $this->sent[0]['message'], 'The message should show the author name without entities.' );
+		$this->assertStringContainsString( 'It’s "&copy;" @Mentioned', $this->sent[0]['message'], 'The message should show the note text without entities.' );
 	}
 
 	/**
