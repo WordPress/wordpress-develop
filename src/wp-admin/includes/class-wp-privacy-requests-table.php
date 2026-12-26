@@ -584,4 +584,13 @@ abstract class WP_Privacy_Requests_Table extends WP_List_Table {
 	 * @since 4.9.6
 	 */
 	public function embed_scripts() {}
+
+	/**
+	 * Displays the message shown when there are no requests.
+	 *
+	 * @since 7.3.0
+	 */
+	public function no_items() {
+		_e( 'No requests found.' );
+	}
 }
