@@ -141,9 +141,10 @@ class Tests_Fonts_WpFontDir extends WP_UnitTestCase {
 		 */
 		add_filter( 'font_dir', 'wp_get_upload_dir' );
 
-		wp_get_upload_dir();
+		$upload_dir = wp_get_upload_dir();
 
-		// This will never be hit if an infinite loop is triggered.
-		$this->assertTrue( true );
+		// An infinite loop fails the test in the upload_dir filter above, before this is reached.
+		$this->assertArrayHasKey( 'basedir', $upload_dir, 'The uploads directory should still be resolved.' );
+		$this->assertFalse( $upload_dir['error'], 'Resolving the uploads directory should not report an error.' );
 	}
 }
