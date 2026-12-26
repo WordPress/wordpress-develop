@@ -2299,11 +2299,26 @@ function filter_block_core_template_part_attributes( $attribute_value, $attribut
  * this function renders the blocks that are most likely to contain such text.
  *
  * @since 5.0.0
+ * @since 7.3.0 Renders the inner blocks that block bindings supply.
  *
  * @param string $content The content to parse.
  * @return string The parsed and filtered content.
  */
 function excerpt_remove_blocks( $content ) {
+	return _excerpt_remove_blocks( $content, null );
+}
+
+/**
+ * Renders excerpt blocks with the requested post's binding context.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string       $content The content to parse.
+ * @param WP_Post|null $post    The requested post, or null for the current post.
+ * @return string The filtered content.
+ */
+function _excerpt_remove_blocks( $content, $post ) {
 	if ( ! has_blocks( $content ) ) {
 		return $content;
 	}
@@ -2368,9 +2383,15 @@ function excerpt_remove_blocks( $content ) {
 		}
 
 		if ( in_array( $block['blockName'], $allowed_blocks, true ) ) {
+			$bound = _excerpt_render_bound_inner_blocks( $block, $allowed_blocks, $post );
+			if ( null !== $bound ) {
+				$output .= $bound;
+				continue;
+			}
+
 			if ( ! empty( $block['innerBlocks'] ) ) {
 				if ( in_array( $block['blockName'], $allowed_wrapper_blocks, true ) ) {
-					$output .= _excerpt_render_inner_blocks( $block, $allowed_blocks );
+					$output .= _excerpt_render_inner_blocks( $block, $allowed_blocks, $post );
 					continue;
 				}
 
@@ -2541,13 +2562,15 @@ function excerpt_remove_footnotes( $content ) {
  * for generating an excerpt.
  *
  * @since 5.8.0
+ * @since 7.3.0 Renders the inner blocks that block bindings supply.
  * @access private
  *
- * @param array $parsed_block   The parsed block.
- * @param array $allowed_blocks The list of allowed inner blocks.
+ * @param array        $parsed_block   The parsed block.
+ * @param array        $allowed_blocks The list of allowed inner blocks.
+ * @param WP_Post|null $post           Optional. The post whose excerpt is being generated.
  * @return string The rendered inner blocks.
  */
-function _excerpt_render_inner_blocks( $parsed_block, $allowed_blocks ) {
+function _excerpt_render_inner_blocks( $parsed_block, $allowed_blocks, $post = null ) {
 	$output = '';
 
 	foreach ( $parsed_block['innerBlocks'] as $inner_block ) {
@@ -2563,14 +2586,43 @@ function _excerpt_render_inner_blocks( $parsed_block, $allowed_blocks ) {
 			continue;
 		}
 
-		if ( empty( $inner_block['innerBlocks'] ) ) {
+		$bound = _excerpt_render_bound_inner_blocks( $inner_block, $allowed_blocks, $post );
+		if ( null !== $bound ) {
+			$output .= $bound;
+		} elseif ( empty( $inner_block['innerBlocks'] ) ) {
 			$output .= render_block( $inner_block );
 		} else {
-			$output .= _excerpt_render_inner_blocks( $inner_block, $allowed_blocks );
+			$output .= _excerpt_render_inner_blocks( $inner_block, $allowed_blocks, $post );
 		}
 	}
 
 	return $output;
+}
+
+/**
+ * Renders a bound Group or Column in the excerpt's post context.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array        $block          The parsed block.
+ * @param array        $allowed_blocks The block types allowed in excerpts.
+ * @param WP_Post|null $post           The requested post, or null for the current post.
+ * @return string|null Rendered content, or null to continue normal excerpt traversal.
+ */
+function _excerpt_render_bound_inner_blocks( $block, $allowed_blocks, $post ) {
+	if ( ! isset( $block['attrs']['metadata']['bindings']['innerBlocks'] )
+		|| ! in_array( $block['blockName'], array( 'core/group', 'core/column' ), true )
+		|| ! in_array( 'innerBlocks', get_block_bindings_supported_attributes( $block['blockName'] ), true )
+	) {
+		return null;
+	}
+
+	$excerpt = array(
+		'allowed_blocks' => $allowed_blocks,
+		'post'           => $post,
+	);
+	return _render_block_with_options( $block, array( 'excerpt' => $excerpt ) );
 }
 
 /**
@@ -2597,6 +2649,25 @@ function _excerpt_render_inner_blocks( $parsed_block, $allowed_blocks ) {
  * @phpstan-param Parsed_Block $parsed_block
  */
 function render_block( $parsed_block ) {
+	return _render_block_with_options( $parsed_block, array() );
+}
+
+/**
+ * Renders a parsed block with options for WP_Block::render().
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global WP_Post $post Global post object.
+ *
+ * @param array $parsed_block The parsed block.
+ * @param array $options      Render options.
+ * @return string Rendered block output.
+ *
+ * @phpstan-import-type Parsed_Block from WP_Block_Parser_Block
+ * @phpstan-param Parsed_Block $parsed_block
+ */
+function _render_block_with_options( $parsed_block, $options ) {
 	global $post;
 	$parent_block = null;
 
@@ -2665,10 +2736,11 @@ function render_block( $parsed_block ) {
 	 */
 	$parsed_block = apply_filters( 'render_block_data', $parsed_block, $source_block, $parent_block );
 
-	$context = array();
+	$context      = array();
+	$context_post = $options['excerpt']['post'] ?? $post;
 
-	if ( $post instanceof WP_Post ) {
-		$context['postId'] = $post->ID;
+	if ( $context_post instanceof WP_Post ) {
+		$context['postId'] = $context_post->ID;
 
 		/*
 		 * The `postType` context is largely unnecessary server-side, since the ID
@@ -2676,7 +2748,7 @@ function render_block( $parsed_block ) {
 		 * manifest is expected to be shared between the server and the client,
 		 * it should be included to consistently fulfill the expectation.
 		 */
-		$context['postType'] = $post->post_type;
+		$context['postType'] = $context_post->post_type;
 	}
 
 	/**
@@ -2705,7 +2777,7 @@ function render_block( $parsed_block ) {
 
 	$block = new WP_Block( $parsed_block, $context );
 
-	return $block->render();
+	return $block->render( $options );
 }
 
 /**

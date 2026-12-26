@@ -281,13 +281,12 @@ class WP_Block {
 	 * @since 6.6.0 Handle the `__default` attribute for pattern overrides.
 	 * @since 6.7.0 Return any updated bindings metadata in the computed attributes.
 	 *
+	 * @param string[] $supported_block_attributes Attributes that support bindings.
 	 * @return array The computed block attributes for the provided block bindings.
 	 */
-	private function process_block_bindings() {
-		$block_type                 = $this->name;
-		$parsed_block               = $this->parsed_block;
-		$computed_attributes        = array();
-		$supported_block_attributes = get_block_bindings_supported_attributes( $block_type );
+	private function process_block_bindings( $supported_block_attributes ) {
+		$parsed_block        = $this->parsed_block;
+		$computed_attributes = array();
 
 		// If the block doesn't have the bindings property, isn't one of the supported
 		// block types, or the bindings property is not an array, return the block content.
@@ -346,14 +345,7 @@ class WP_Block {
 				continue;
 			}
 
-			// Adds the necessary context defined by the source.
-			if ( ! empty( $block_binding_source->uses_context ) ) {
-				foreach ( $block_binding_source->uses_context as $context_name ) {
-					if ( array_key_exists( $context_name, $this->available_context ) ) {
-						$this->context[ $context_name ] = $this->available_context[ $context_name ];
-					}
-				}
-			}
+			$this->add_binding_context( $block_binding_source );
 
 			$source_args  = ! empty( $block_binding['args'] ) && is_array( $block_binding['args'] ) ? $block_binding['args'] : array();
 			$source_value = $block_binding_source->get_value( $source_args, $this, $attribute_name );
@@ -365,6 +357,21 @@ class WP_Block {
 		}
 
 		return $computed_attributes;
+	}
+
+	/**
+	 * Adds the context requested by a block bindings source.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Bindings_Source $source The bindings source.
+	 */
+	private function add_binding_context( $source ) {
+		foreach ( (array) $source->uses_context as $name ) {
+			if ( array_key_exists( $name, $this->available_context ) ) {
+				$this->context[ $name ] = $this->available_context[ $name ];
+			}
+		}
 	}
 
 	/**
@@ -523,25 +530,179 @@ class WP_Block {
 	 * @since 5.5.0
 	 * @since 6.5.0 Added block bindings processing.
 	 * @since 7.1.0 Preserve inner blocks when binding a rich text attribute.
-	 *
-	 * @global WP_Post $post Global post object.
+	 * @since 7.3.0 Supports inner blocks bindings on Group and Column.
 	 *
 	 * @param array $options {
 	 *     Optional options object.
 	 *
-	 *     @type bool $dynamic Defaults to 'true'. Optionally set to false to avoid using the block's render_callback.
+	 *     @type bool  $dynamic Defaults to 'true'. Optionally set to false to avoid using the block's render_callback.
+	 *     @type array $excerpt Optional. Allowed blocks and post context for an automatic excerpt.
 	 * }
 	 * @return string Rendered block output.
 	 */
 	public function render( $options = array() ) {
-		global $post;
-
 		$before_wp_enqueue_scripts_count = did_action( 'wp_enqueue_scripts' );
 
 		// Capture the current assets queues.
 		$before_styles_queue         = wp_styles()->queue;
 		$before_scripts_queue        = wp_scripts()->queue;
 		$before_script_modules_queue = wp_script_modules()->get_queue();
+
+		$block_content = $this->render_with_bindings( $options );
+
+		// Check which assets were enqueued during rendering.
+		$after_styles_queue         = wp_styles()->queue;
+		$after_scripts_queue        = wp_scripts()->queue;
+		$after_script_modules_queue = wp_script_modules()->get_queue();
+
+		/*
+		 * As a very special case, a dynamic block may in fact include a call to wp_head() (and thus wp_enqueue_scripts()),
+		 * in which all of its enqueued assets are targeting wp_footer. In this case, nothing would be printed, but this
+		 * shouldn't indicate that the just-enqueued assets should be dequeued due to it being an empty block.
+		 */
+		$just_did_wp_enqueue_scripts = ( did_action( 'wp_enqueue_scripts' ) !== $before_wp_enqueue_scripts_count );
+
+		$has_new_styles         = ( $before_styles_queue !== $after_styles_queue );
+		$has_new_scripts        = ( $before_scripts_queue !== $after_scripts_queue );
+		$has_new_script_modules = ( $before_script_modules_queue !== $after_script_modules_queue );
+
+		// Dequeue the newly enqueued assets with the existing assets if the rendered block was empty & wp_enqueue_scripts did not fire.
+		if (
+			! $just_did_wp_enqueue_scripts &&
+			( $has_new_styles || $has_new_scripts || $has_new_script_modules ) &&
+			(
+				trim( $block_content ) === '' &&
+				/**
+				 * Filters whether to enqueue assets for a block which has no rendered content.
+				 *
+				 * @since 6.9.0
+				 *
+				 * @param bool   $enqueue    Whether to enqueue assets.
+				 * @param string $block_name Block name.
+				 */
+				! (bool) apply_filters( 'enqueue_empty_block_content_assets', false, $this->name )
+			)
+		) {
+			foreach ( array_diff( $after_styles_queue, $before_styles_queue ) as $handle ) {
+				wp_dequeue_style( $handle );
+			}
+			foreach ( array_diff( $after_scripts_queue, $before_scripts_queue ) as $handle ) {
+				wp_dequeue_script( $handle );
+			}
+			foreach ( array_diff( $after_script_modules_queue, $before_script_modules_queue ) as $handle ) {
+				wp_dequeue_script_module( $handle );
+			}
+		}
+
+		return $block_content;
+	}
+
+	/**
+	 * Resolves any inner blocks binding for the duration of this render.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $options Render options.
+	 * @return string Rendered block output.
+	 */
+	private function render_with_bindings( $options ) {
+		static $rendering = array();
+		static $spent     = 0;
+		static $started   = 0;
+
+		$supported = get_block_bindings_supported_attributes( $this->name );
+		if ( ! in_array( $this->name, array( 'core/group', 'core/column' ), true ) || ! is_array( $supported ) || ! in_array( 'innerBlocks', $supported, true ) ) {
+			return $this->render_block( $options, $supported );
+		}
+
+		// Only an explicit binding can replace children. Never expand __default to innerBlocks.
+		$supported = array_diff( $supported, array( 'innerBlocks' ) );
+		$binding   = $this->parsed_block['attrs']['metadata']['bindings']['innerBlocks'] ?? null;
+		$source    = is_string( $binding['source'] ?? null ) ? get_block_bindings_source( $binding['source'] ) : null;
+		if ( null === $source ) {
+			if ( isset( $options['excerpt'] ) && ! empty( $this->parsed_block['innerBlocks'] ) ) {
+				return _excerpt_render_inner_blocks( $this->parsed_block, $options['excerpt']['allowed_blocks'], $options['excerpt']['post'] );
+			}
+			return $this->render_block( $options, $supported );
+		}
+
+		$this->add_binding_context( $source );
+		$args    = is_array( $binding['args'] ?? null ) ? $binding['args'] : array();
+		$context = array_intersect_key( $this->context, array_flip( (array) $source->uses_context ) );
+		$call    = array( $source->name, $args, $context, $this->name, $this->attributes );
+		wp_recursive_ksort( $call );
+
+		// All descendants, including siblings, share the outermost binding's budget.
+		if ( ! $rendering ) {
+			$spent = 0;
+		} elseif ( $spent >= 100 || in_array( $call, $rendering, true ) ) {
+			return $this->render_block( $options, $supported );
+		}
+
+		$nested      = ! empty( $rendering );
+		$rendering[] = $call;
+		$start       = ++$started;
+		if ( $nested ) {
+			++$spent;
+		}
+
+		try {
+			$value = $source->get_value( $args, $this, 'innerBlocks' );
+			if ( is_string( $value ) ) {
+				if ( isset( $options['excerpt'] ) ) {
+					// The supplied markup wasn't present when wp_trim_excerpt() stripped shortcodes.
+					$value = strip_shortcodes( $value );
+				}
+				$blocks  = _block_bindings_parse_bound_inner_blocks( $value );
+				$content = _block_bindings_get_inner_content_with_slots( $this->parsed_block['innerContent'] ?? null, count( $blocks ) );
+				if ( null !== $content ) {
+					$saved = array(
+						array_intersect_key( $this->parsed_block, array_flip( array( 'innerBlocks', 'innerContent', 'innerHTML' ) ) ),
+						$this->inner_blocks,
+						$this->inner_html,
+						$this->inner_content,
+					);
+
+					$this->parsed_block['innerBlocks']  = $blocks;
+					$this->parsed_block['innerContent'] = $content;
+					$this->parsed_block['innerHTML']    = implode( '', array_filter( $content, 'is_string' ) );
+					$this->inner_blocks                 = new WP_Block_List( array() );
+					$this->inner_content                = $content;
+					$this->refresh_parsed_block_dependents();
+
+					return $this->render_block( $options, $supported );
+				}
+			}
+		} finally {
+			array_pop( $rendering );
+			if ( isset( $saved ) ) {
+				list( $own, $this->inner_blocks, $this->inner_html, $this->inner_content ) = $saved;
+				$this->parsed_block = array_merge( $this->parsed_block, $own );
+			} elseif ( $nested && $started === $start ) {
+				// Sources that rendered other bindings spend the budget, whatever they return.
+				--$spent;
+			}
+		}
+
+		if ( isset( $options['excerpt'] ) && ! empty( $this->parsed_block['innerBlocks'] ) ) {
+			return _excerpt_render_inner_blocks( $this->parsed_block, $options['excerpt']['allowed_blocks'], $options['excerpt']['post'] );
+		}
+		return $this->render_block( $options, $supported );
+	}
+
+	/**
+	 * Renders the block with its current children and attribute bindings.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global WP_Post $post Global post object.
+	 *
+	 * @param array    $options   Render options.
+	 * @param string[] $supported Attributes that support bindings.
+	 * @return string Rendered block output.
+	 */
+	private function render_block( $options, $supported ) {
+		global $post;
 
 		/*
 		 * There can be only one root interactive block at a time because the rendered HTML of that block contains
@@ -573,7 +734,7 @@ class WP_Block {
 		);
 
 		// Process the block bindings and get attributes updated with the values from the sources.
-		$computed_attributes = $this->process_block_bindings();
+		$computed_attributes = $this->process_block_bindings( $supported );
 		if ( ! empty( $computed_attributes ) ) {
 			// Merge the computed attributes with the original attributes.
 			$this->attributes = array_merge( $this->attributes, $computed_attributes );
@@ -596,7 +757,8 @@ class WP_Block {
 		$collect_offsets     = ! empty( $computed_attributes );
 
 		if ( ! $options['dynamic'] || empty( $this->block_type->skip_inner_blocks ) ) {
-			$index = 0;
+			$index         = 0;
+			$inner_options = isset( $options['excerpt'] ) ? array( 'excerpt' => $options['excerpt'] ) : array();
 
 			foreach ( $this->inner_content as $chunk ) {
 				if ( is_string( $chunk ) ) {
@@ -605,7 +767,11 @@ class WP_Block {
 					if ( $collect_offsets ) {
 						$inner_block_offsets[] = strlen( $block_content );
 					}
-					$inner_block  = $this->inner_blocks[ $index ];
+					$inner_block = $this->inner_blocks[ $index ];
+					if ( isset( $options['excerpt'] ) && ! in_array( $inner_block->name, $options['excerpt']['allowed_blocks'], true ) ) {
+						++$index;
+						continue;
+					}
 					$parent_block = $this;
 
 					/** This filter is documented in wp-includes/blocks.php */
@@ -633,7 +799,7 @@ class WP_Block {
 							$inner_block->refresh_parsed_block_dependents();
 						}
 
-						$block_content .= $inner_block->render();
+						$block_content .= $inner_block->render( $inner_options );
 					}
 
 					++$index;
@@ -742,50 +908,6 @@ class WP_Block {
 			// The root interactive block has finished rendering. Time to process directives.
 			$block_content          = wp_interactivity_process_directives( $block_content );
 			$root_interactive_block = null;
-		}
-
-		// Capture the new assets enqueued during rendering, and restore the queues the state prior to rendering.
-		$after_styles_queue         = wp_styles()->queue;
-		$after_scripts_queue        = wp_scripts()->queue;
-		$after_script_modules_queue = wp_script_modules()->get_queue();
-
-		/*
-		 * As a very special case, a dynamic block may in fact include a call to wp_head() (and thus wp_enqueue_scripts()),
-		 * in which all of its enqueued assets are targeting wp_footer. In this case, nothing would be printed, but this
-		 * shouldn't indicate that the just-enqueued assets should be dequeued due to it being an empty block.
-		 */
-		$just_did_wp_enqueue_scripts = ( did_action( 'wp_enqueue_scripts' ) !== $before_wp_enqueue_scripts_count );
-
-		$has_new_styles         = ( $before_styles_queue !== $after_styles_queue );
-		$has_new_scripts        = ( $before_scripts_queue !== $after_scripts_queue );
-		$has_new_script_modules = ( $before_script_modules_queue !== $after_script_modules_queue );
-
-		// Dequeue the newly enqueued assets with the existing assets if the rendered block was empty & wp_enqueue_scripts did not fire.
-		if (
-			! $just_did_wp_enqueue_scripts &&
-			( $has_new_styles || $has_new_scripts || $has_new_script_modules ) &&
-			(
-				trim( $block_content ) === '' &&
-				/**
-				 * Filters whether to enqueue assets for a block which has no rendered content.
-				 *
-				 * @since 6.9.0
-				 *
-				 * @param bool   $enqueue    Whether to enqueue assets.
-				 * @param string $block_name Block name.
-				 */
-				! (bool) apply_filters( 'enqueue_empty_block_content_assets', false, $this->name )
-			)
-		) {
-			foreach ( array_diff( $after_styles_queue, $before_styles_queue ) as $handle ) {
-				wp_dequeue_style( $handle );
-			}
-			foreach ( array_diff( $after_scripts_queue, $before_scripts_queue ) as $handle ) {
-				wp_dequeue_script( $handle );
-			}
-			foreach ( array_diff( $after_script_modules_queue, $before_script_modules_queue ) as $handle ) {
-				wp_dequeue_script_module( $handle );
-			}
 		}
 
 		return $block_content;

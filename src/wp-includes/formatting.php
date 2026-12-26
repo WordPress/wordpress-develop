@@ -4081,7 +4081,7 @@ function wp_trim_excerpt( $text = '', $post = null ) {
 		$text = get_the_content( '', false, $post );
 
 		$text = strip_shortcodes( $text );
-		$text = excerpt_remove_blocks( $text );
+		$text = _excerpt_remove_blocks( $text, $post );
 		$text = excerpt_remove_footnotes( $text );
 
 		/*
