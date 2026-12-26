@@ -199,7 +199,10 @@ parameters:
 		#illegalConstructorMethodCall: true
 		#overwriteVariablesWithLoop: true
 		#requireParentConstructorCall: true
-		#strictFunctionCalls: true
+
+		# Report calling `in_array()`, `array_search()`, `array_keys()` with a value to search for, or `base64_decode()`
+		# without passing `true` for the `$strict` parameter.
+		strictFunctionCalls: true
 
 		# Report a `case` whose type does not match that of the value in the `switch`, since they are compared loosely.
 		switchConditionsMatchingType: true
