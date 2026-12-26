@@ -646,12 +646,15 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * A setting registered after the ability cannot be written.
 	 *
 	 * @ticket 64616
+	 * @ticket 67122
+	 * @expectedIncorrectUsage register_setting
 	 *
 	 * @since 7.3.0
 	 */
 	public function test_setting_registered_after_the_ability_is_not_accepted(): void {
 		$option = 'settings_update_test_late';
 
+		$this->register_ability();
 		register_setting(
 			'general',
 			$option,

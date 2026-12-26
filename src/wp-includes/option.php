@@ -3120,7 +3120,9 @@ function _wp_register_initial_settings_for_abilities(): void {
  *                                            A setting whose schema sets 'readonly' to true can be read but
  *                                            not updated. Only 'readonly' at the top level of the schema
  *                                            counts, not inside the properties of an object setting.
- *                                            Settings registered after abilities initialize are not exposed.
+ *                                            If the settings abilities have already captured their schemas
+ *                                            without this option, opting in triggers an incorrect usage
+ *                                            notice once per option per request. The schemas stay unchanged.
  *     @type mixed         $default           Default value when calling `get_option()`.
  * }
  */
@@ -3220,6 +3222,19 @@ function register_setting( $option_group, $option_name, $args = array() ) {
 	do_action( 'register_setting', $option_group, $option_name, $args );
 
 	$wp_registered_settings[ $option_name ] = $args;
+
+	/**
+	 * Fires after a setting has been registered.
+	 *
+	 * The setting is available through get_registered_settings() when this action fires.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $option_group Setting group.
+	 * @param string $option_name  Setting name.
+	 * @param array  $args         Registered setting arguments, including defaults and filtered values.
+	 */
+	do_action( 'wp_registered_setting', $option_group, $option_name, $args );
 }
 
 /**

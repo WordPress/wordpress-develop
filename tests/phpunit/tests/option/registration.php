@@ -25,6 +25,28 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 67122
+	 * @covers ::register_setting
+	 */
+	public function test_wp_registered_setting_fires_after_the_setting_is_stored() {
+		$events = array();
+		add_action(
+			'wp_registered_setting',
+			function ( $group, $name, $args ) use ( &$events ) {
+				$this->assertSame( get_registered_settings()[ $name ], $args );
+				$events[] = array( $group, $name );
+			},
+			10,
+			3
+		);
+
+		register_setting( 'test_group', 'test_registered_setting' );
+		unregister_setting( 'test_group', 'test_registered_setting' );
+
+		$this->assertSame( array( array( 'test_group', 'test_registered_setting' ) ), $events );
+	}
+
+	/**
 	 * @covers ::register_setting
 	 * @covers ::apply_filters
 	 */
