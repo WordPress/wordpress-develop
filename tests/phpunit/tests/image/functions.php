@@ -452,6 +452,55 @@ class Tests_Image_Functions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that filters used by the server editor keep edits on the server.
+	 *
+	 * @ticket 67044
+	 *
+	 * @covers ::wp_image_editor
+	 *
+	 * @dataProvider data_wp_image_editor_server_filters
+	 *
+	 * @param string|null $filter Filter that requires the server editor, or null.
+	 */
+	public function test_wp_image_editor_respects_server_filters( $filter ) {
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+
+		$id = $this->create_image_editor_test_attachment();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		add_filter( 'wp_client_side_media_processing_enabled', '__return_true' );
+		add_filter(
+			'wp_get_attachment_url',
+			static function () {
+				return 'https://example.org/canola.jpg';
+			}
+		);
+		if ( null !== $filter ) {
+			add_filter( $filter, '__return_false' );
+		}
+
+		ob_start();
+		wp_image_editor( $id, false, true );
+		$html = ob_get_clean();
+
+		if ( null === $filter ) {
+			$this->assertStringContainsString( 'data-source="https://example.org/canola.jpg"', $html );
+		} else {
+			$this->assertStringNotContainsString( 'data-source=', $html );
+		}
+	}
+
+	/**
+	 * @return array[] Server filters and the case without a filter.
+	 */
+	public static function data_wp_image_editor_server_filters() {
+		return array(
+			'no filter'         => array( null ),
+			'resize dimensions' => array( 'image_resize_dimensions' ),
+			'edit path'         => array( 'load_image_to_edit_path' ),
+		);
+	}
+
+	/**
 	 * Creates a minimal image attachment for wp_image_editor() filter tests.
 	 *
 	 * Uses static metadata instead of generating real thumbnails. A thumbnail

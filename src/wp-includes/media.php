@@ -6691,7 +6691,9 @@ function wp_set_up_cross_origin_isolation(): bool {
 		return false;
 	}
 
-	$is_media_screen = 'media' === $screen->id || ( 'upload' === $screen->id && 'grid' === wp_get_media_library_mode() );
+	$is_media_screen = 'media' === $screen->id ||
+		( 'attachment' === $screen->id && isset( $_GET['post'] ) && wp_attachment_is_image( absint( $_GET['post'] ) ) ) ||
+		( 'upload' === $screen->id && 'grid' === wp_get_media_library_mode() );
 
 	if (
 		! $is_media_screen &&
@@ -7025,3 +7027,272 @@ function wp_is_cross_origin_isolated_request(): bool {
 	return true === $_wp_cross_origin_isolated;
 }
 
+/**
+ * Removes uncommitted files from an abandoned image edit.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int    $id   Attachment ID.
+ * @param string $edit Optional. One edit identifier, or all pending edits on attachment deletion.
+ */
+function _wp_cleanup_image_edit( int $id, string $edit = '' ): void {
+	$keys = $edit ? array( $edit ) : get_post_custom_keys( $id );
+	foreach ( $keys ?? array() as $key ) {
+		if ( ! str_starts_with( $key, '_wp_image_edit_' ) || ! wp_is_uuid( substr( $key, -36 ) ) ) {
+			continue;
+		}
+		$result = _wp_with_image_edit_lock(
+			$id,
+			static function () use ( $id, $key ) {
+				_wp_discard_image_edit( $id, $key );
+			}
+		);
+		if ( is_wp_error( $result ) ) {
+			wp_schedule_single_event( time() + HOUR_IN_SECONDS, 'wp_cleanup_image_edit', array( $id, $key ) );
+		}
+	}
+}
+
+/**
+ * Discards one staged edit while holding the attachment lock.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int    $id  Attachment ID.
+ * @param string $key Staging key.
+ */
+function _wp_discard_image_edit( int $id, string $key ): void {
+	$files = get_post_meta( $id, $key );
+	if ( $files ) {
+		_wp_delete_unused_image_files( $id, wp_list_pluck( $files, 'file' ) );
+		delete_post_meta( $id, $key );
+	}
+	wp_clear_scheduled_hook( 'wp_cleanup_image_edit', array( $id, $key ) );
+}
+
+/**
+ * Identifies the attachment state, including edits that keep the full-size URL.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int $id Attachment ID.
+ * @return string Revision token.
+ */
+function _wp_image_edit_revision( int $id ): string {
+	return hash( 'sha256', serialize( wp_get_attachment_metadata( $id, true ) ) );
+}
+
+/**
+ * Removes files only when no current size or backup still references them.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int   $id    Attachment ID.
+ * @param array $files Candidate basenames.
+ */
+function _wp_delete_unused_image_files( int $id, array $files ): void {
+	$path = get_attached_file( $id, true );
+	$meta = wp_get_attachment_metadata( $id, true );
+	if ( ! $path || ! $meta || _wp_relative_upload_path( $path ) !== ( $meta['file'] ?? '' ) ) {
+		return;
+	}
+	$backups = get_post_meta( $id, '_wp_attachment_backup_sizes', true );
+	$used    = array_merge(
+		array( wp_basename( $path ), $meta['original_image'] ?? '', $meta['source_image'] ?? '' ),
+		wp_list_pluck( $meta['sizes'] ?? array(), 'file' ),
+		wp_list_pluck( $backups, 'file' )
+	);
+	$dir     = dirname( $path );
+	foreach ( array_diff( array_unique( $files ), $used ) as $file ) {
+		if ( wp_basename( $file ) === $file ) {
+			wp_delete_file_from_directory( path_join( $dir, $file ), $dir );
+		}
+	}
+}
+
+/**
+ * Serializes client publication, server saves and Restore for one attachment.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int      $id       Attachment ID.
+ * @param callable $callback Operation to run after recovery.
+ * @return mixed Callback result or WP_Error.
+ */
+function _wp_with_image_edit_lock( int $id, callable $callback ) {
+	require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+	$lock = 'image_edit_' . $id;
+	// Image processing and storage hooks can take longer than a minute.
+	if ( ! WP_Upgrader::create_lock( $lock ) ) {
+		return new WP_Error( 'rest_image_edit_conflict', __( 'Another image edit is being saved. Please try again.' ), array( 'status' => 409 ) );
+	}
+	try {
+		wp_cache_delete( $id, 'post_meta' );
+		if ( ! _wp_recover_image_edit( $id ) ) {
+			return new WP_Error( 'image_edit_recovery', __( 'Could not recover the previous image edit. Please try again.' ), array( 'status' => 500 ) );
+		}
+		return $callback( $id );
+	} finally {
+		WP_Upgrader::release_lock( $lock );
+	}
+}
+
+/**
+ * Changes a file reference only if it still matches the expected value.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int    $id    Attachment ID.
+ * @param string $key   Meta key.
+ * @param mixed  $old   Expected value.
+ * @param mixed  $value Desired value.
+ * @return bool Whether the desired value is stored.
+ */
+function _wp_set_image_edit_meta( $id, $key, $old, $value ): bool {
+	$current = get_post_meta( $id, $key, true );
+	if ( $current === $value ) {
+		return true;
+	}
+	if ( $current !== $old ) {
+		return false;
+	}
+	return '' === $value ? delete_post_meta( $id, $key, wp_slash( $old ) ) : (bool) update_post_meta( $id, $key, wp_slash( $value ), $old );
+}
+
+/**
+ * Publishes edited files or restores the original. Write attachment metadata last
+ * so the next request can distinguish a committed edit from an interrupted one.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int    $id           Attachment ID.
+ * @param string $attached     Filtered attached file path.
+ * @param array  $next         Filtered attachment metadata.
+ * @param array  $backups      Backup sizes.
+ * @param array  $replacements Optional. Staged files keyed to destination names.
+ * @param string $key          Optional. Staging key.
+ * @return bool Whether the edit was committed.
+ */
+function _wp_commit_image_edit( int $id, string $attached, array $next, array $backups, array $replacements = array(), string $key = '' ): bool {
+	$meta  = wp_get_attachment_metadata( $id, true );
+	$dir   = dirname( get_attached_file( $id, true ) );
+	$state = array(
+		'before'   => _wp_image_edit_revision( $id ),
+		'after'    => hash( 'sha256', serialize( $next ) ),
+		'key'      => $key,
+		'changes'  => array(
+			'_wp_attached_file'           => array( get_post_meta( $id, '_wp_attached_file', true ), $attached ),
+			'_wp_attachment_backup_sizes' => array( get_post_meta( $id, '_wp_attachment_backup_sizes', true ), $backups ? $backups : '' ),
+		),
+		'moves'    => array(),
+		'obsolete' => array(),
+	);
+	if ( $state['before'] === $state['after'] ) {
+		return false;
+	}
+	if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE ) {
+		$files             = wp_list_pluck( $meta['sizes'] ?? array(), 'file' );
+		$files[]           = wp_basename( $meta['file'] );
+		$state['obsolete'] = preg_grep( '/-e[0-9]{13}(?:-|\.)/', $files );
+	}
+	foreach ( $replacements as $from => $to ) {
+		$temp                    = file_exists( path_join( $dir, $to ) ) ? wp_generate_uuid4() . '.tmp' : '';
+		$state['moves'][ $from ] = array( $to, $temp );
+	}
+	if ( ! add_post_meta( $id, '_wp_image_edit_recovery', wp_slash( $state ), true ) ) {
+		return false;
+	}
+
+	$ready = true;
+	foreach ( $state['moves'] as $from => list( $to, $temp ) ) {
+		$dest = path_join( $dir, $to );
+		$copy = path_join( $dir, $temp );
+		if ( ( $temp && ( ! copy( $dest, $copy ) || ! chmod( $copy, fileperms( $dest ) & 0777 ) ) ) ||
+			! rename( path_join( $dir, $from ), $dest ) ) {
+			$ready = false;
+			break;
+		}
+	}
+	foreach ( $state['changes'] as $field => list( $old, $new ) ) {
+		$ready = $ready && _wp_set_image_edit_meta( $id, $field, $old, $new );
+	}
+	if ( $ready ) {
+		update_post_meta( $id, '_wp_attachment_metadata', wp_slash( $next ), $meta );
+	}
+	wp_cache_delete( $id, 'post_meta' );
+	$committed = _wp_image_edit_revision( $id ) === $state['after'];
+	_wp_recover_image_edit( $id );
+	return $committed;
+}
+
+/**
+ * Finishes cleanup or rolls back an interrupted edit while holding the lock.
+ * Keep the recovery record on failure so the next attempt can resume.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int $id Attachment ID.
+ * @return bool Whether another edit may proceed.
+ */
+function _wp_recover_image_edit( int $id ): bool {
+	$state = get_post_meta( $id, '_wp_image_edit_recovery', true );
+	if ( ! $state ) {
+		return true;
+	}
+	$revision = _wp_image_edit_revision( $id );
+	$dir      = dirname( get_attached_file( $id, true ) );
+	if ( $revision === $state['before'] ) {
+		foreach ( $state['moves'] as $from => list( $to, $temp ) ) {
+			$stage = path_join( $dir, $from );
+			$dest  = path_join( $dir, $to );
+			$copy  = path_join( $dir, $temp );
+			// The staged name disappears only after a successful replacement.
+			if ( ! file_exists( $stage ) ) {
+				if ( ! $temp ) {
+					if ( ! rename( $dest, $stage ) ) {
+						return false;
+					}
+				} elseif ( is_file( $copy ) ) {
+					// Keep the live URL readable until the old bytes replace it.
+					if ( ! copy( $dest, $copy . '.retry' ) || ! rename( $copy, $dest ) ) {
+						return false;
+					}
+				} elseif ( ! is_file( $copy . '.retry' ) ) {
+					return false;
+				}
+			}
+			if ( $temp && file_exists( $copy . '.retry' ) && ! rename( $copy . '.retry', $stage ) ) {
+				return false;
+			}
+		}
+		foreach ( $state['changes'] as $field => list( $old, $new ) ) {
+			if ( ! _wp_set_image_edit_meta( $id, $field, $new, $old ) ) {
+				return false;
+			}
+		}
+	} elseif ( $revision === $state['after'] ) {
+		_wp_delete_unused_image_files( $id, $state['obsolete'] );
+	} else {
+		return false;
+	}
+	foreach ( $state['moves'] as list( $to, $temp ) ) {
+		if ( $temp ) {
+			wp_delete_file_from_directory( path_join( $dir, $temp ), $dir );
+		}
+	}
+	if ( ! delete_post_meta( $id, '_wp_image_edit_recovery', wp_slash( $state ) ) ) {
+		return false;
+	}
+	if ( $state['key'] && $revision === $state['after'] ) {
+		_wp_discard_image_edit( $id, $state['key'] );
+	}
+	return true;
+}

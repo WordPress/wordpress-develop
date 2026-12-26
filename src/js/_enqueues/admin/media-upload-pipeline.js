@@ -70,18 +70,24 @@ window.wp = window.wp || {};
 	}
 
 	/**
+	 * @typedef {Object} SideloadResult
+	 * @property {string}   file                  Name assigned by Core.
+	 * @property {string[]} [missing_image_sizes] Sizes needed for an edited full image.
+	 */
+
+	/**
 	 * Sideloads a client-generated thumbnail to an existing attachment.
 	 *
 	 * Reimplements the private sideloadMedia() helper from the media-utils
 	 * package as a thin apiFetch wrapper.
 	 *
-	 * @param {Object}                      args                  The sideload arguments.
-	 * @param {File}                        args.file             The sub-size to sideload.
-	 * @param {number}                      args.attachmentId     The attachment to sideload it to.
-	 * @param {Record<string, unknown>}     [args.additionalData] Extra fields to send with it.
-	 * @param {AbortSignal}                 [args.signal]         Signal aborting the request.
-	 * @param {( subSize: Object ) => void} [args.onSuccess]      Called with the sideloaded sub-size.
-	 * @param {( error: Error ) => void}    [args.onError]        Called when the sideload failed.
+	 * @param {Object}                              args                  The sideload arguments.
+	 * @param {File}                                args.file             The sub-size to sideload.
+	 * @param {number}                              args.attachmentId     The attachment to sideload it to.
+	 * @param {Record<string, unknown>}             [args.additionalData] Extra fields to send with it.
+	 * @param {AbortSignal}                         [args.signal]         Signal aborting the request.
+	 * @param {( subSize: SideloadResult ) => void} [args.onSuccess]      Called with the sideloaded sub-size.
+	 * @param {( error: Error ) => void}            [args.onError]        Called when the sideload failed.
 	 */
 	function mediaSideload( args ) {
 		const file = args.file;
@@ -99,7 +105,7 @@ window.wp = window.wp || {};
 			method: 'POST',
 			signal: args.signal,
 		} )
-			.then( function ( /** @type {Object} */ subSize ) {
+			.then( function ( /** @type {SideloadResult} */ subSize ) {
 				if ( args.onSuccess ) {
 					args.onSuccess( subSize );
 				}
@@ -109,8 +115,9 @@ window.wp = window.wp || {};
 					let normalized = error;
 					if ( ! ( error instanceof Error ) ) {
 						const rest = /** @type {UploadError} */ ( error );
-						normalized = new Error(
-							rest && rest.message ? rest.message : String( error )
+						normalized = Object.assign(
+							new Error( rest && rest.message ? rest.message : String( error ) ),
+							{ code: rest?.code }
 						);
 					}
 					args.onError( /** @type {Error} */ ( normalized ) );
@@ -127,14 +134,15 @@ window.wp = window.wp || {};
 	 *
 	 * @param {number}   id       The parent attachment ID.
 	 * @param {Object[]} subSizes Accumulated sub-size data.
+	 * @param {Object}   [edit]   Edit identifier and source revision.
 	 * @return {Promise<PipelineAttachment|undefined>} Resolves with the transformed attachment.
 	 */
-	async function mediaFinalize( id, subSizes ) {
+	async function mediaFinalize( id, subSizes, edit = {} ) {
 		/** @type {Object|undefined} */
 		const response = await wp.apiFetch( {
 			path: '/wp/v2/media/' + id + '/finalize',
 			method: 'POST',
-			data: { sub_sizes: subSizes || [] },
+			data: { ...edit, sub_sizes: subSizes || [] },
 		} );
 		if ( ! response ) {
 			return undefined;
@@ -794,7 +802,218 @@ window.wp = window.wp || {};
 		);
 	}
 
+	/**
+	 * @typedef {Object} ImageEditUpload
+	 * @property {File[]}                    filesList Processed image.
+	 * @property {(items: object[]) => void} onSuccess Supplies the attachment to the queue.
+	 * @property {(error: Error) => void}    onError   Reports an upload failure.
+	 * @property {AbortSignal}               [signal]  Cancels an upload.
+	 */
+
+	/**
+	 * @template T
+	 * @callback StartImageEdit
+	 * @param {ReturnType<typeof wp.data.dispatch>} actions Isolated queue actions.
+	 * @param {(value: T) => void}                  resolve Completes the operation.
+	 * @param {(error?: unknown) => void}           reject  Reports failure.
+	 */
+
+	/**
+	 * Isolate the edit from the upload queue, which can delete new attachments on failure.
+	 *
+	 * @template T
+	 * @param {Object}                          options                     Transport callbacks.
+	 * @param {(args: ImageEditUpload) => void} options.mediaUpload         Receives the processed file.
+	 * @param {typeof mediaSideload}            [options.mediaSideload]     Uploads a generated size.
+	 * @param {typeof mediaFinalize}            [options.mediaFinalize]     Commits the edit.
+	 * @param {Object}                          [options.allImageSizes]     Size settings for the selected target.
+	 * @param {number}                          [options.maxUploadFileSize] Limit for the queue input.
+	 * @param {StartImageEdit<T>}               start                       Starts the queue.
+	 * @return {Promise<T>} Queue result.
+	 */
+	async function runImageEdit( options, start ) {
+		const registry = wp.data.createRegistry();
+		const store = wp.uploadMedia.store;
+		registry.register( store );
+		const root = wp.element.createRoot( document.createElement( 'div' ) );
+		/** @type {(() => void)|undefined} */
+		let unsubscribe;
+		/** @type {number|undefined} */
+		let timer;
+		try {
+			await new Promise( ( resolve, reject ) => {
+				// Limit provider startup only. Large edits may take much longer.
+				timer = window.setTimeout( reject, 10000 );
+				unsubscribe = registry.subscribe( () => {
+					if ( registry.select( store ).getSettings().mediaUpload === options.mediaUpload ) {
+						resolve( true );
+					}
+				}, store );
+				root.render( wp.element.createElement( wp.data.RegistryProvider, { value: registry },
+					wp.element.createElement( wp.uploadMedia.MediaUploadProvider, {
+						useSubRegistry: false,
+						settings: { ...settings, bigImageSizeThreshold: 0, ...options },
+					} )
+				) );
+			} ).finally( () => {
+				unsubscribe?.();
+				window.clearTimeout( timer );
+			} );
+			return await new Promise( ( resolve, reject ) => start( registry.dispatch( store ), resolve, reject ) );
+		} finally {
+			root.unmount();
+		}
+	}
+
+	/**
+	 * Loads the current full-size file for a local edit.
+	 *
+	 * @param {string} url Current attachment URL.
+	 * @return {Promise<File>} Source file.
+	 */
+	async function loadEditSource( url ) {
+		const response = await fetch( url, { cache: 'no-cache' } );
+		if ( ! response.ok ) {
+			throw new Error( __( 'Could not load the image.' ) );
+		}
+		const blob = await response.blob();
+		return new File( [ blob ], new URL( url, document.baseURI ).pathname.split( '/' ).pop() || 'image', { type: blob.type } );
+	}
+
+	/**
+	 * Edits the current full-size file locally. The same bytes supply both
+	 * the preview and the eventual save, without uploading during undo/redo.
+	 *
+	 * @param {number}   id        Attachment ID.
+	 * @param {File}     file      Current attachment file.
+	 * @param {Object[]} modifiers Ordered operations.
+	 * @return {Promise<File>} Encoded image.
+	 */
+	async function previewImageEdit( id, file, modifiers ) {
+		/** @type {File} */
+		let edited;
+		return runImageEdit( {
+			mediaUpload( { filesList, onSuccess } ) {
+				edited = filesList[ 0 ];
+				onSuccess( [ {} ] );
+			},
+		}, ( actions, resolve, reject ) => {
+			actions.addEditedImage( {
+				file,
+				modifiers,
+				sourceAttachmentId: id,
+				onSuccess: () => resolve( edited ),
+				onError: reject,
+			} );
+		} );
+	}
+
+	/**
+	 * Generate one proportional size in memory, then save it as the full image.
+	 *
+	 * @param {number} id     Attachment ID.
+	 * @param {string} url    Current attachment URL.
+	 * @param {string} source Starting revision.
+	 * @param {number} width  Requested width.
+	 * @param {number} height Requested height.
+	 * @return {Promise<PipelineAttachment>} Updated attachment.
+	 */
+	async function scaleImage( id, url, source, width, height ) {
+		const file = await loadEditSource( url );
+		/** @type {File|undefined} */
+		let scaled;
+		await runImageEdit( {
+			// The upload limit applies to the result, not the existing attachment.
+			maxUploadFileSize: 0,
+			allImageSizes: { full: { width, height, crop: false } },
+			mediaUpload( { onSuccess } ) {
+				// No attachment ID here. A failed resize must never delete the source.
+				onSuccess( [ { missing_image_sizes: [ 'full' ] } ] );
+			},
+			mediaSideload( args ) {
+				scaled = args.file;
+				args.onSuccess?.( { file: scaled.name } );
+			},
+		}, ( actions, resolve, reject ) => {
+			actions.addItems( {
+				files: [ file ],
+				onError: reject,
+				onSuccess: () => resolve( true ),
+			} );
+		} );
+		if ( ! scaled || scaled.type !== file.type ) {
+			throw new Error( __( 'Could not scale the image.' ) );
+		}
+		return saveImageEdit( id, new File( [ scaled ], file.name, { type: scaled.type } ), source, 'all' );
+	}
+
+	/**
+	 * Stage the full file and each generated size separately. Let the server
+	 * decide which sizes apply after the edit and commit the set together.
+	 *
+	 * @param {number} id     Attachment ID.
+	 * @param {File}   file   Edited preview.
+	 * @param {string} source Revision of the file that was opened.
+	 * @param {string} target Selected image sizes.
+	 * @return {Promise<PipelineAttachment>} Updated attachment.
+	 */
+	function saveImageEdit( id, file, source, target ) {
+		const edit = { image_edit: window.crypto.randomUUID(), edit_source: source, edit_target: target };
+		const sizes = settings.allImageSizes;
+		// As in wp_save_image(), fit the user's selection without a second crop.
+		const allImageSizes = target === 'thumbnail' ?
+			{ thumbnail: Object.assign( {}, sizes?.thumbnail, { crop: false } ) } : sizes;
+		// Core uses the edit suffix to keep older images out of the srcset.
+		const name = file.name.replace( /(?:-e\d{13}(?:-\d+)?)?(?:-edited)?(?=\.[^.]+$)/, '-e' + Date.now() );
+		// Use the bytes shown in the preview for the full image and the source of its sizes.
+		const full = new File( [ file ], name, { type: file.type } );
+		/** @type {PipelineAttachment|undefined} */
+		let saved;
+		// The queue replaces finalize errors with a generic upload error.
+		/** @type {unknown} */
+		let finalizeError;
+		return runImageEdit( {
+			allImageSizes,
+			mediaUpload( { onSuccess, onError, signal } ) {
+				mediaSideload( {
+					attachmentId: id,
+					file: full,
+					additionalData: { ...edit, image_size: 'full', convert_format: false },
+					signal,
+					onError,
+					onSuccess: ( data ) => onSuccess( [ {
+						id,
+						filename: data.file,
+						missing_image_sizes: data.missing_image_sizes,
+					} ] ),
+				} );
+			},
+			mediaSideload( args ) {
+				mediaSideload( { ...args, additionalData: { ...args.additionalData, ...edit } } );
+			},
+			async mediaFinalize() {
+				try {
+					saved = await mediaFinalize( id, [], edit );
+					return saved;
+				} catch ( error ) {
+					finalizeError = error;
+					throw error;
+				}
+			},
+		}, ( actions, resolve, reject ) => {
+			actions.addItems( {
+				files: [ full ],
+				onError: ( /** @type {Error} */ error ) => reject( finalizeError || error ),
+				onSuccess: () => saved?.id === id ? resolve( saved ) : reject(),
+			} );
+		} );
+	}
+
 	wp.mediaUploadPipeline = {
+		loadEditSource,
+		scaleImage,
+		previewImageEdit,
+		saveImageEdit,
 		isSupported: isSupported,
 		configure: configure,
 		isReady: isReady,

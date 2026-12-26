@@ -10,12 +10,21 @@
  * Loads the WP image-editing interface.
  *
  * @since 2.9.0
+ * @since 7.3.0 Added the $client_edit parameter.
  *
- * @param int          $post_id Attachment post ID.
- * @param false|object $msg     Optional. Message to display for image editor updates or errors.
- *                              Default false.
+ * @param int          $post_id     Attachment post ID.
+ * @param false|object $msg         Optional. Message to display for image editor updates or errors.
+ *                                  Default false.
+ * @param bool         $client_edit Optional. Whether the browser supports client-side edits. Default false.
  */
-function wp_image_editor( $post_id, $msg = false ) {
+function wp_image_editor( $post_id, $msg = false, $client_edit = false ) {
+	if ( get_post_meta( $post_id, '_wp_image_edit_recovery', true ) ) {
+		$result = _wp_with_image_edit_lock( $post_id, '__return_true' );
+		if ( is_wp_error( $result ) ) {
+			echo esc_html( $result->get_error_message() );
+			return;
+		}
+	}
 	$nonce     = wp_create_nonce( "image_editor-$post_id" );
 	$meta      = wp_get_attachment_metadata( $post_id );
 	$thumb     = image_get_intermediate_size( $post_id, 'thumbnail' );
@@ -31,10 +40,14 @@ function wp_image_editor( $post_id, $msg = false ) {
 	$sizer = $big > 600 ? 600 / $big : 1;
 
 	$backup_sizes = get_post_meta( $post_id, '_wp_attachment_backup_sizes', true );
+	$raw_meta     = wp_get_attachment_metadata( $post_id, true );
+	$client_saved = isset( $raw_meta['image_edit_id'] );
 	$can_restore  = false;
 
 	if ( ! empty( $backup_sizes ) && isset( $backup_sizes['full-orig'], $meta['file'] ) ) {
-		$can_restore = wp_basename( $meta['file'] ) !== $backup_sizes['full-orig']['file'];
+		$can_restore = wp_basename( $meta['file'] ) !== $backup_sizes['full-orig']['file'] ||
+			( $client_saved && isset( $backup_sizes['thumbnail-orig'], $meta['sizes']['thumbnail'] ) &&
+				$meta['sizes']['thumbnail']['file'] !== $backup_sizes['thumbnail-orig']['file'] );
 	}
 
 	if ( $msg ) {
@@ -54,6 +67,18 @@ function wp_image_editor( $post_id, $msg = false ) {
 	 */
 	$edit_thumbnails_separately = (bool) apply_filters( 'image_edit_thumbnails_separately', false );
 
+	$client_edit = $client_edit && ! empty( $meta['file'] ) && wp_is_client_side_media_processing_enabled() && current_user_can( 'upload_files' ) &&
+		! has_filter( 'wp_editor_set_quality' ) && ! has_filter( 'image_save_progressive' ) &&
+		! has_filter( 'image_resize_dimensions' ) && ! has_filter( 'load_image_to_edit_path' ) &&
+		! has_filter( 'update_attached_file' ) && ! has_filter( 'wp_image_editor_before_change' ) && ! has_filter( 'image_editor_save_pre' ) &&
+		( empty( $meta['image_meta']['orientation'] ) || 1 === (int) $meta['image_meta']['orientation'] ) &&
+		! has_filter( 'wp_save_image_editor_file' ) && ! has_filter( 'image_editor_output_format' ) &&
+		in_array( get_post_mime_type( $post_id ), array( 'image/jpeg', 'image/png' ), true );
+	$source_url  = $client_edit ? wp_get_attachment_url( $post_id ) : '';
+	if ( $source_url && defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE && $client_saved ) {
+		$source_url = add_query_arg( 'ver', $raw_meta['image_edit_id'], $source_url );
+	}
+
 	?>
 	<div class="imgedit-wrap wp-clearfix">
 	<div id="imgedit-panel-<?php echo $post_id; ?>">
@@ -67,7 +92,7 @@ function wp_image_editor( $post_id, $msg = false ) {
 				<div id="imgedit-rotate-menu" class="imgedit-popup-menu">
 			<?php
 			// On some setups GD library does not provide imagerotate() - Ticket #11536.
-			if ( wp_image_editor_supports(
+			if ( $client_edit || wp_image_editor_supports(
 				array(
 					'mime_type' => get_post_mime_type( $post_id ),
 					'methods'   => array( 'rotate' ),
@@ -112,10 +137,19 @@ function wp_image_editor( $post_id, $msg = false ) {
 			<input type="hidden" id="imgedit-x-<?php echo $post_id; ?>" value="<?php echo $meta['width'] ?? 0; ?>" />
 			<input type="hidden" id="imgedit-y-<?php echo $post_id; ?>" value="<?php echo $meta['height'] ?? 0; ?>" />
 
-			<div id="imgedit-crop-<?php echo $post_id; ?>" class="imgedit-crop-wrap">
+			<div id="imgedit-crop-<?php echo $post_id; ?>" class="imgedit-crop-wrap"
+				<?php if ( $client_edit ) : ?>
+					data-source="<?php echo esc_url( $source_url ); ?>"
+					data-revision="<?php echo esc_attr( _wp_image_edit_revision( $post_id ) ); ?>"
+				<?php endif; ?>
+			>
 			<div class="imgedit-crop-grid"></div>
 			<img id="image-preview-<?php echo $post_id; ?>" onload="imageEdit.imgLoaded('<?php echo $post_id; ?>')"
+				<?php if ( $client_edit ) : ?>
+					src="<?php echo esc_url( $source_url ); ?>" width="<?php echo (int) round( $meta['width'] * $sizer ); ?>" alt="" />
+				<?php else : ?>
 				src="<?php echo esc_url( admin_url( 'admin-ajax.php', 'relative' ) ) . '?action=imgedit-preview&amp;_ajax_nonce=' . $nonce . '&amp;postid=' . $post_id . '&amp;rand=' . rand( 1, 99999 ); ?>" alt="" />
+				<?php endif; ?>
 			</div>
 		</div>
 		<div class="imgedit-settings">
@@ -832,12 +866,30 @@ function stream_preview_image( $post_id ) {
  * @return stdClass Image restoration message object.
  */
 function wp_restore_image( $post_id ) {
-	$meta             = wp_get_attachment_metadata( $post_id );
-	$file             = get_attached_file( $post_id );
-	$backup_sizes     = get_post_meta( $post_id, '_wp_attachment_backup_sizes', true );
-	$old_backup_sizes = $backup_sizes;
-	$restored         = false;
-	$msg              = new stdClass();
+	$result = _wp_with_image_edit_lock( $post_id, '_wp_restore_image' );
+	return is_wp_error( $result ) ? (object) array( 'error' => $result->get_error_message() ) : $result;
+}
+
+/**
+ * Runs the image restore under the attachment lock.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int $post_id Attachment ID.
+ * @return stdClass Editor response.
+ */
+function _wp_restore_image( $post_id ) {
+	$meta         = wp_get_attachment_metadata( $post_id );
+	$raw_meta     = wp_get_attachment_metadata( $post_id, true );
+	$client_saved = isset( $raw_meta['image_edit_id'] );
+	$file         = get_attached_file( $post_id );
+	$backup_sizes = get_post_meta( $post_id, '_wp_attachment_backup_sizes', true );
+	$old_backups  = $backup_sizes;
+	$overwrite    = defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE;
+	$attached     = '';
+	$restored     = false;
+	$msg          = new stdClass();
 
 	if ( ! is_array( $meta ) || ! is_array( $backup_sizes ) ) {
 		$msg->error = __( 'Cannot load image metadata.' );
@@ -850,13 +902,23 @@ function wp_restore_image( $post_id ) {
 	$suffix        = time() . rand( 100, 999 );
 	$default_sizes = get_intermediate_image_sizes();
 
+	if ( $client_saved ) {
+		// Include backed-up sizes that the current theme or plugins no longer register.
+		foreach ( array_keys( $backup_sizes ) as $key ) {
+			if ( 'full-orig' !== $key && str_ends_with( $key, '-orig' ) ) {
+				$default_sizes[] = substr( $key, 0, -5 );
+			}
+		}
+		$default_sizes = array_unique( $default_sizes );
+	}
+
 	if ( isset( $backup_sizes['full-orig'] ) && is_array( $backup_sizes['full-orig'] ) ) {
 		$data = $backup_sizes['full-orig'];
 
 		if ( $parts['basename'] !== $data['file'] ) {
-			if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE ) {
-				// Delete only if it's an edited image.
-				if ( preg_match( '/-e[0-9]{13}\./', $parts['basename'] ) ) {
+			if ( $overwrite ) {
+				// Client edits defer deletion until the metadata is committed.
+				if ( ! $client_saved && preg_match( '/-e[0-9]{13}\./', $parts['basename'] ) ) {
 					wp_delete_file( $file );
 				}
 			} elseif ( isset( $meta['width'], $meta['height'] ) ) {
@@ -870,7 +932,14 @@ function wp_restore_image( $post_id ) {
 		}
 
 		$restored_file = path_join( $parts['dirname'], $data['file'] );
-		$restored      = update_attached_file( $post_id, $restored_file );
+		if ( ! $client_saved ) {
+			$restored = update_attached_file( $post_id, $restored_file );
+		} elseif ( $file === $restored_file ) {
+			$attached = get_post_meta( $post_id, '_wp_attached_file', true );
+		} else {
+			/** This filter is documented in wp-includes/post.php */
+			$attached = _wp_relative_upload_path( apply_filters( 'update_attached_file', $restored_file, $post_id ) );
+		}
 
 		$meta['file']   = _wp_relative_upload_path( $restored_file );
 		$meta['width']  = $data['width'];
@@ -890,11 +959,9 @@ function wp_restore_image( $post_id ) {
 			$data = $backup_sizes[ "$default_size-orig" ];
 
 			if ( isset( $meta['sizes'][ $default_size ] ) && $meta['sizes'][ $default_size ]['file'] !== $data['file'] ) {
-				if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE ) {
-					// Delete only if it's an edited image.
-					if ( preg_match( '/-e[0-9]{13}-/', $meta['sizes'][ $default_size ]['file'] ) ) {
-						$delete_file = path_join( $parts['dirname'], $meta['sizes'][ $default_size ]['file'] );
-						wp_delete_file( $delete_file );
+				if ( $overwrite ) {
+					if ( ! $client_saved && preg_match( '/-e[0-9]{13}-/', $meta['sizes'][ $default_size ]['file'] ) ) {
+						wp_delete_file( path_join( $parts['dirname'], $meta['sizes'][ $default_size ]['file'] ) );
 					}
 				} else {
 					$backup_sizes[ "$default_size-{$suffix}" ] = $meta['sizes'][ $default_size ];
@@ -907,21 +974,45 @@ function wp_restore_image( $post_id ) {
 		}
 	}
 
-	if ( ! wp_update_attachment_metadata( $post_id, $meta )
-		|| ( $old_backup_sizes !== $backup_sizes && ! update_post_meta( $post_id, '_wp_attachment_backup_sizes', $backup_sizes ) )
-	) {
-		$msg->error = __( 'Cannot save image metadata.' );
+	// Preserve the classic restore path and its metadata hooks for server-only edits.
+	if ( ! $client_saved ) {
+		if ( ! wp_update_attachment_metadata( $post_id, $meta ) ||
+			( $old_backups !== $backup_sizes && ! update_post_meta( $post_id, '_wp_attachment_backup_sizes', $backup_sizes ) ) ) {
+			$msg->error = __( 'Cannot save image metadata.' );
+		} elseif ( ! $restored ) {
+			$msg->error = __( 'Image metadata is inconsistent.' );
+		} else {
+			$msg->msg = __( 'Image restored successfully.' );
+			if ( $overwrite ) {
+				delete_post_meta( $post_id, '_wp_attachment_backup_sizes' );
+			}
+		}
 		return $msg;
 	}
 
-	if ( ! $restored ) {
+	unset( $meta['image_edit_id'] );
+
+	// Do not discard the current edit if a local backup has disappeared.
+	if ( $attached && ! wp_is_stream( $file ) && get_attached_file( $post_id, true ) === $file ) {
+		$files   = wp_list_pluck( $meta['sizes'], 'file' );
+		$files[] = wp_basename( $restored_file );
+		foreach ( array_unique( $files ) as $name ) {
+			$path = path_join( $parts['dirname'], $name );
+			if ( ! is_file( $path ) || ! is_readable( $path ) ) {
+				$msg->error = __( 'A file needed to restore this image is missing or unreadable.' );
+				return $msg;
+			}
+		}
+	}
+
+	/** This filter is documented in wp-includes/post.php */
+	$meta = apply_filters( 'wp_update_attachment_metadata', $meta, $post_id );
+	if ( ! $attached ) {
 		$msg->error = __( 'Image metadata is inconsistent.' );
+	} elseif ( empty( $meta['file'] ) || ! _wp_commit_image_edit( $post_id, $attached, $meta, $overwrite ? array() : $backup_sizes ) ) {
+		$msg->error = __( 'Cannot save image metadata.' );
 	} else {
 		$msg->msg = __( 'Image restored successfully.' );
-
-		if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE ) {
-			delete_post_meta( $post_id, '_wp_attachment_backup_sizes' );
-		}
 	}
 
 	return $msg;
@@ -937,6 +1028,20 @@ function wp_restore_image( $post_id ) {
  * @return stdClass
  */
 function wp_save_image( $post_id ) {
+	$result = _wp_with_image_edit_lock( $post_id, '_wp_save_image' );
+	return is_wp_error( $result ) ? (object) array( 'error' => $result->get_error_message() ) : $result;
+}
+
+/**
+ * Runs the image save under the attachment lock.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int $post_id Attachment ID.
+ * @return stdClass Editor response.
+ */
+function _wp_save_image( $post_id ) {
 	$_wp_additional_image_sizes = wp_get_additional_image_sizes();
 
 	$return  = new stdClass();
@@ -997,6 +1102,7 @@ function wp_save_image( $post_id ) {
 	}
 
 	$meta         = wp_get_attachment_metadata( $post_id );
+	$raw_meta     = wp_get_attachment_metadata( $post_id, true );
 	$backup_sizes = get_post_meta( $post->ID, '_wp_attachment_backup_sizes', true );
 
 	if ( ! is_array( $meta ) ) {
@@ -1005,6 +1111,13 @@ function wp_save_image( $post_id ) {
 	}
 
 	$meta['sizes'] ??= array();
+	if ( isset( $raw_meta['image_edit_id'] ) ) {
+		// Keep client edit state when a subsequent edit uses the server editor.
+		$meta['image_edit_id'] = $raw_meta['image_edit_id'];
+		if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE ) {
+			$meta['image_edit_id'] = wp_generate_uuid4();
+		}
+	}
 
 	if ( ! is_array( $backup_sizes ) ) {
 		$backup_sizes = array();
