@@ -61,7 +61,7 @@ declare( strict_types = 1 );
  *     edit_date?: bool,
  *     post_name?: string,
  *     page_template?: '',
- *     meta_input?: array<string, string>
+ *     meta_input?: array<string, mixed>
  * }
  */
 final class WP_Abilities_Content {
@@ -1210,6 +1210,7 @@ final class WP_Abilities_Content {
 	 * @return array<string, mixed>|WP_Error The unslashed post array, or a WP_Error.
 	 *
 	 * @phpstan-param Content_Write_Data $data
+	 * @phpstan-return Content_Post_Array|WP_Error
 	 */
 	private function prepare_post_data( array $data, string $post_type, ?WP_Post $post ) {
 		// Checked first, since an attribute that cannot be stored is refused even when unchanged.
@@ -1350,6 +1351,8 @@ final class WP_Abilities_Content {
 	 *
 	 * @param array<mixed> $author The sent `author`, which differs from the stored one.
 	 * @return array<string, int>|WP_Error The author field, or a WP_Error.
+	 *
+	 * @phpstan-return array{ post_author: int }|WP_Error
 	 */
 	private function prepare_author( array $author ) {
 		$author_id = $this->parse_author_input( $author );
@@ -1383,6 +1386,8 @@ final class WP_Abilities_Content {
 	 * @param string       $post_type The post type name.
 	 * @param WP_Post|null $post      The stored post on update, or null on create.
 	 * @return array<string, int>|WP_Error The parent field, or a WP_Error.
+	 *
+	 * @phpstan-return array{ post_parent: int }|WP_Error
 	 */
 	private function prepare_parent( int $parent_id, string $post_type, ?WP_Post $post ) {
 		if ( 0 === $parent_id ) {
@@ -1423,6 +1428,8 @@ final class WP_Abilities_Content {
 	 * @param WP_Post|null $post   The stored post on update, or null on create.
 	 * @param string|null  $status The status to set, or null when none is sent or it is unchanged.
 	 * @return array<string, mixed>|WP_Error The date fields to save, empty for none, or a WP_Error.
+	 *
+	 * @phpstan-return array{ post_date?: string, post_date_gmt?: string, edit_date?: bool }|WP_Error
 	 */
 	private function prepare_date( array $date, ?WP_Post $post, ?string $status ) {
 		$is_site = isset( $date['site'] );
@@ -1482,6 +1489,8 @@ final class WP_Abilities_Content {
 	 * @param string       $status    The status the post will have.
 	 * @param int          $parent_id The parent ID the post will have.
 	 * @return array<string, string>|WP_Error The slug field, or a WP_Error.
+	 *
+	 * @phpstan-return array{ post_name: string }|WP_Error
 	 */
 	private function prepare_slug( string $slug, string $post_type, ?WP_Post $post, string $status, int $parent_id ) {
 		$slug = sanitize_title( $slug );
@@ -1517,12 +1526,13 @@ final class WP_Abilities_Content {
 	 * @param list<string>         $fields  The requested field paths.
 	 * @return array<string, mixed>|WP_Error The saved post, only its ID when the current user
 	 *                                       may not read it, or a WP_Error on failure.
+	 *
+	 * @phpstan-param Content_Post_Array $postarr
 	 */
 	private function persist_post( array $postarr, array $fields ) {
 		// The author visibility memo is per call; see get_visible_author().
 		$this->visible_authors = array();
 
-		/** @var Content_Post_Array $postarr The array that prepare_post_data() builds. */
 		$postarr = wp_slash( $postarr );
 		$post_id = isset( $postarr['ID'] ) ? wp_update_post( $postarr, true ) : wp_insert_post( $postarr, true );
 
