@@ -195,7 +195,9 @@ parameters:
 		# Not enabled yet, although they report no errors in the strict paths.
 		#booleansInLoopConditions: true
 		#disallowedImplicitArrayCreation: true
-		#disallowedLooseComparison: true
+
+		# Report comparing values loosely, with `==` or `!=`.
+		disallowedLooseComparison: true
 
 		# Report calling `__construct()` directly, other than a constructor calling that of its parent class.
 		illegalConstructorMethodCall: true
