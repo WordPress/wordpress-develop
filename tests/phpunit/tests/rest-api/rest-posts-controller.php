@@ -2328,8 +2328,8 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 				'ID'           => self::$post_id,
 			)
 		);
-		$revisions  = wp_get_post_revisions( self::$post_id );
-		$revision_1 = array_pop( $revisions );
+		$revisions       = wp_get_post_revisions( self::$post_id );
+		$latest_revision = array_shift( $revisions );
 
 		$request  = new WP_REST_Request( 'GET', sprintf( '/wp/v2/posts/%d', self::$post_id ) );
 		$response = rest_get_server()->dispatch( $request );
@@ -2337,10 +2337,10 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 		$links = $response->get_links();
 
 		$this->assertSame( rest_url( '/wp/v2/posts/' . self::$post_id . '/revisions' ), $links['version-history'][0]['href'] );
-		$this->assertSame( 1, $links['version-history'][0]['attributes']['count'] );
+		$this->assertSame( 2, $links['version-history'][0]['attributes']['count'] );
 
-		$this->assertSame( rest_url( '/wp/v2/posts/' . self::$post_id . '/revisions/' . $revision_1->ID ), $links['predecessor-version'][0]['href'] );
-		$this->assertSame( $revision_1->ID, $links['predecessor-version'][0]['attributes']['id'] );
+		$this->assertSame( rest_url( '/wp/v2/posts/' . self::$post_id . '/revisions/' . $latest_revision->ID ), $links['predecessor-version'][0]['href'] );
+		$this->assertSame( $latest_revision->ID, $links['predecessor-version'][0]['attributes']['id'] );
 	}
 
 	public function test_get_item_links_no_author() {
