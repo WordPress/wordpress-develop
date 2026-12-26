@@ -11,7 +11,7 @@ class Tests_Avatar extends WP_UnitTestCase {
 	 */
 	public function test_get_avatar_url_gravatar_url() {
 		$url = get_avatar_url( 1 );
-		$this->assertSame( preg_match( '|^https?://secure.gravatar.com/avatar/[0-9a-f]{64}\?|', $url ), 1 );
+		$this->assertSame( 1, preg_match( '|^https?://secure.gravatar.com/avatar/[0-9a-f]{64}\?|', $url ) );
 	}
 
 	/**
@@ -19,11 +19,11 @@ class Tests_Avatar extends WP_UnitTestCase {
 	 */
 	public function test_get_avatar_url_size() {
 		$url = get_avatar_url( 1 );
-		$this->assertSame( preg_match( '|\?.*s=96|', $url ), 1 );
+		$this->assertSame( 1, preg_match( '|\?.*s=96|', $url ) );
 
 		$args = array( 'size' => 100 );
 		$url  = get_avatar_url( 1, $args );
-		$this->assertSame( preg_match( '|\?.*s=100|', $url ), 1 );
+		$this->assertSame( 1, preg_match( '|\?.*s=100|', $url ) );
 	}
 
 	/**
@@ -31,16 +31,16 @@ class Tests_Avatar extends WP_UnitTestCase {
 	 */
 	public function test_get_avatar_url_default() {
 		$url = get_avatar_url( 1 );
-		$this->assertSame( preg_match( '|\?.*d=mm|', $url ), 1 );
+		$this->assertSame( 1, preg_match( '|\?.*d=mm|', $url ) );
 
 		$args = array( 'default' => 'wavatar' );
 		$url  = get_avatar_url( 1, $args );
-		$this->assertSame( preg_match( '|\?.*d=wavatar|', $url ), 1 );
+		$this->assertSame( 1, preg_match( '|\?.*d=wavatar|', $url ) );
 
-		$this->assertSame( preg_match( '|\?.*f=y|', $url ), 0 );
+		$this->assertSame( 0, preg_match( '|\?.*f=y|', $url ) );
 		$args = array( 'force_default' => true );
 		$url  = get_avatar_url( 1, $args );
-		$this->assertSame( preg_match( '|\?.*f=y|', $url ), 1 );
+		$this->assertSame( 1, preg_match( '|\?.*f=y|', $url ) );
 	}
 
 	/**
@@ -48,11 +48,11 @@ class Tests_Avatar extends WP_UnitTestCase {
 	 */
 	public function test_get_avatar_url_rating() {
 		$url = get_avatar_url( 1 );
-		$this->assertSame( preg_match( '|\?.*r=g|', $url ), 1 );
+		$this->assertSame( 1, preg_match( '|\?.*r=g|', $url ) );
 
 		$args = array( 'rating' => 'M' );
 		$url  = get_avatar_url( 1, $args );
-		$this->assertSame( preg_match( '|\?.*r=m|', $url ), 1 );
+		$this->assertSame( 1, preg_match( '|\?.*r=m|', $url ) );
 	}
 
 	/**
@@ -65,20 +65,20 @@ class Tests_Avatar extends WP_UnitTestCase {
 	 */
 	public function test_get_avatar_url_scheme() {
 		$url = get_avatar_url( 1 );
-		$this->assertSame( preg_match( '|^https://|', $url ), 1, 'Avatars should default to the HTTPS scheme' );
+		$this->assertSame( 1, preg_match( '|^https://|', $url ), 'Avatars should default to the HTTPS scheme' );
 
 		$args = array( 'scheme' => 'https' );
 		$url  = get_avatar_url( 1, $args );
-		$this->assertSame( preg_match( '|^https://|', $url ), 1, 'Requesting the HTTPS scheme should be respected' );
+		$this->assertSame( 1, preg_match( '|^https://|', $url ), 'Requesting the HTTPS scheme should be respected' );
 
 		$args = array( 'scheme' => 'http' );
 		$url  = get_avatar_url( 1, $args );
-		$this->assertSame( preg_match( '|^https://|', $url ), 1, 'Requesting the HTTP scheme should return an HTTPS URL to avoid redirects' );
+		$this->assertSame( 1, preg_match( '|^https://|', $url ), 'Requesting the HTTP scheme should return an HTTPS URL to avoid redirects' );
 
 		$args = array( 'scheme' => 'lolcat' );
 		$url  = get_avatar_url( 1, $args );
-		$this->assertSame( preg_match( '|^lolcat://|', $url ), 0, 'Unrecognized schemes should be ignored' );
-		$this->assertSame( preg_match( '|^https://|', $url ), 1, 'Unrecognized schemes should return an HTTPS URL' );
+		$this->assertSame( 0, preg_match( '|^lolcat://|', $url ), 'Unrecognized schemes should be ignored' );
+		$this->assertSame( 1, preg_match( '|^https://|', $url ), 'Unrecognized schemes should return an HTTPS URL' );
 	}
 
 	/**
@@ -94,7 +94,7 @@ class Tests_Avatar extends WP_UnitTestCase {
 		$this->assertSame( $url, $url2 );
 
 		$url2 = get_avatar_url( md5( WP_TESTS_EMAIL ) . '@md5.gravatar.com' );
-		$this->assertSame( preg_match( '|^https?://secure.gravatar.com/avatar/[0-9a-f]{32}\?|', $url2 ), 1 );
+		$this->assertSame( 1, preg_match( '|^https?://secure.gravatar.com/avatar/[0-9a-f]{32}\?|', $url2 ) );
 
 		$user = get_user_by( 'id', 1 );
 		$url2 = get_avatar_url( $user );
@@ -182,30 +182,30 @@ class Tests_Avatar extends WP_UnitTestCase {
 
 	public function test_get_avatar() {
 		$img = get_avatar( 1 );
-		$this->assertSame( preg_match( "|^<img alt='[^']*' src='[^']*' srcset='[^']*' class='[^']*' height='[^']*' width='[^']*' loading='lazy' decoding='async'/>$|", $img ), 1 );
+		$this->assertSame( 1, preg_match( "|^<img alt='[^']*' src='[^']*' srcset='[^']*' class='[^']*' height='[^']*' width='[^']*' loading='lazy' decoding='async'/>$|", $img ) );
 	}
 
 	public function test_get_avatar_size() {
 		$size = '100';
 		$img  = get_avatar( 1, $size );
-		$this->assertSame( preg_match( "|^<img .*height='$size'.*width='$size'|", $img ), 1 );
+		$this->assertSame( 1, preg_match( "|^<img .*height='$size'.*width='$size'|", $img ) );
 	}
 
 	public function test_get_avatar_alt() {
 		$alt = 'Mr Hyde';
 		$img = get_avatar( 1, 96, '', $alt );
-		$this->assertSame( preg_match( "|^<img alt='$alt'|", $img ), 1 );
+		$this->assertSame( 1, preg_match( "|^<img alt='$alt'|", $img ) );
 	}
 
 	public function test_get_avatar_class() {
 		$class = 'first';
 		$img   = get_avatar( 1, 96, '', '', array( 'class' => $class ) );
-		$this->assertSame( preg_match( "|^<img .*class='[^']*{$class}[^']*'|", $img ), 1 );
+		$this->assertSame( 1, preg_match( "|^<img .*class='[^']*{$class}[^']*'|", $img ) );
 	}
 
 	public function test_get_avatar_default_class() {
 		$img = get_avatar( 1, 96, '', '', array( 'force_default' => true ) );
-		$this->assertSame( preg_match( "|^<img .*class='[^']*avatar-default[^']*'|", $img ), 1 );
+		$this->assertSame( 1, preg_match( "|^<img .*class='[^']*avatar-default[^']*'|", $img ) );
 	}
 
 	public function test_get_avatar_force_display() {

@@ -262,7 +262,7 @@ class Xmlrpc_Mw_WpXmlrpcServer_MwEditPost_Test extends WP_XMLRPC_UnitTestCase {
 		$post2  = array( 'post_type' => 'page' );
 		$result = $this->myxmlrpcserver->mw_editPost( array( $post_id, 'contributor', 'contributor', $post2 ) );
 		$this->assertIXRError( $result );
-		$this->assertSame( $result->code, 401 );
+		$this->assertSame( 401, $result->code );
 	}
 
 	/**

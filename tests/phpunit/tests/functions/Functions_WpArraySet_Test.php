@@ -20,36 +20,36 @@ class Functions_WpArraySet_Test extends WP_UnitTestCase {
 		$test = 3;
 		_wp_array_set( $test, array( 'a' ), 1 );
 		$this->assertSame(
-			$test,
-			3
+			3,
+			$test
 		);
 
 		$test_array = array( 'a' => 2 );
 		_wp_array_set( $test_array, 'a', 3 );
 		$this->assertSame(
-			$test_array,
-			array( 'a' => 2 )
+			array( 'a' => 2 ),
+			$test_array
 		);
 
 		$test_array = array( 'a' => 2 );
 		_wp_array_set( $test_array, null, 3 );
 		$this->assertSame(
-			$test_array,
-			array( 'a' => 2 )
+			array( 'a' => 2 ),
+			$test_array
 		);
 
 		$test_array = array( 'a' => 2 );
 		_wp_array_set( $test_array, array(), 3 );
 		$this->assertSame(
-			$test_array,
-			array( 'a' => 2 )
+			array( 'a' => 2 ),
+			$test_array
 		);
 
 		$test_array = array( 'a' => 2 );
 		_wp_array_set( $test_array, array( 'a', array() ), 3 );
 		$this->assertSame(
-			$test_array,
-			array( 'a' => 2 )
+			array( 'a' => 2 ),
+			$test_array
 		);
 	}
 
@@ -62,25 +62,25 @@ class Functions_WpArraySet_Test extends WP_UnitTestCase {
 		$test_array = array();
 		_wp_array_set( $test_array, array( 'a' ), 1 );
 		$this->assertSame(
-			$test_array,
-			array( 'a' => 1 )
+			array( 'a' => 1 ),
+			$test_array
 		);
 
 		$test_array = array( 'a' => 2 );
 		_wp_array_set( $test_array, array( 'a' ), 3 );
 		$this->assertSame(
-			$test_array,
-			array( 'a' => 3 )
+			array( 'a' => 3 ),
+			$test_array
 		);
 
 		$test_array = array( 'b' => 1 );
 		_wp_array_set( $test_array, array( 'a' ), 3 );
 		$this->assertSame(
-			$test_array,
 			array(
 				'b' => 1,
 				'a' => 3,
-			)
+			),
+			$test_array
 		);
 	}
 
@@ -93,18 +93,18 @@ class Functions_WpArraySet_Test extends WP_UnitTestCase {
 		$test_array = array();
 		_wp_array_set( $test_array, array( 'a', 'b', 'c' ), 1 );
 		$this->assertSame(
-			$test_array,
-			array( 'a' => array( 'b' => array( 'c' => 1 ) ) )
+			array( 'a' => array( 'b' => array( 'c' => 1 ) ) ),
+			$test_array
 		);
 
 		$test_array = array( 'b' => 3 );
 		_wp_array_set( $test_array, array( 'a', 'b', 'c' ), 1 );
 		$this->assertSame(
-			$test_array,
 			array(
 				'b' => 3,
 				'a' => array( 'b' => array( 'c' => 1 ) ),
-			)
+			),
+			$test_array
 		);
 
 		$test_array = array(
@@ -113,11 +113,11 @@ class Functions_WpArraySet_Test extends WP_UnitTestCase {
 		);
 		_wp_array_set( $test_array, array( 'a', 'b', 'c' ), 1 );
 		$this->assertSame(
-			$test_array,
 			array(
 				'b' => 3,
 				'a' => array( 'b' => array( 'c' => 1 ) ),
-			)
+			),
+			$test_array
 		);
 
 		$test_array = array(
@@ -126,11 +126,11 @@ class Functions_WpArraySet_Test extends WP_UnitTestCase {
 		);
 		_wp_array_set( $test_array, array( 'a', 'b', 'c' ), 1 );
 		$this->assertSame(
-			$test_array,
 			array(
 				'b' => 3,
 				'a' => array( 'b' => array( 'c' => 1 ) ),
-			)
+			),
+			$test_array
 		);
 	}
 }

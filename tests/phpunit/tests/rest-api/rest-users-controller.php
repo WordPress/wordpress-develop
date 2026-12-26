@@ -1270,8 +1270,8 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 			$data = $response->get_data();
 
 			// Keep assertEquals() because the objects are intentionally compared by value.
-			$this->assertEquals( $data['capabilities'], new stdClass() );
-			$this->assertEquals( $data['extra_capabilities'], new stdClass() );
+			$this->assertEquals( new stdClass(), $data['capabilities'] );
+			$this->assertEquals( new stdClass(), $data['extra_capabilities'] );
 		}
 	}
 

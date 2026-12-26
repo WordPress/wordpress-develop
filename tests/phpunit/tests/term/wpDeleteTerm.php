@@ -33,7 +33,7 @@ class Tests_Term_WpDeleteTerm extends WP_UnitTestCase {
 
 		wp_delete_term( $terms[1], 'wptests_tax' );
 		$this->assertSame( 0, $this->deleted_term->count );
-		$this->assertSame( $this->object_ids, array() );
+		$this->assertSame( array(), $this->object_ids );
 	}
 
 	public function catch_deleted_term( $term_id, $tt_id, $taxonomy, $deleted_term, $object_ids ) {

@@ -272,7 +272,7 @@ class Tests_Post_Attachments extends WP_UnitTestCase {
 
 		// Assert that the attachment is an orphan.
 		$attachment = get_post( $attachment_id );
-		$this->assertSame( $attachment->post_parent, 0 );
+		$this->assertSame( 0, $attachment->post_parent );
 
 		$post_id = wp_insert_post(
 			array(

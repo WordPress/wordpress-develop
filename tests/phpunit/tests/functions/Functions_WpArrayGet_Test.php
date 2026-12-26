@@ -18,42 +18,42 @@ class Functions_WpArrayGet_Test extends WP_UnitTestCase {
 	 */
 	public function test_wp_array_get_invalid_parameters() {
 		$this->assertSame(
+			null,
 			_wp_array_get(
 				null,
 				array( 'a' )
-			),
-			null
+			)
 		);
 
 		$this->assertSame(
+			null,
 			_wp_array_get(
 				array(
 					'key' => 4,
 				),
 				null
-			),
-			null
+			)
 		);
 
 		$this->assertSame(
+			null,
 			_wp_array_get(
 				array(
 					'key' => 4,
 				),
 				array()
-			),
-			null
+			)
 		);
 
 		$this->assertSame(
+			true,
 			_wp_array_get(
 				array(
 					'key' => 4,
 				),
 				array(),
 				true
-			),
-			true
+			)
 		);
 	}
 
@@ -65,40 +65,41 @@ class Functions_WpArrayGet_Test extends WP_UnitTestCase {
 	public function test_wp_array_get_simple_non_subtree() {
 		// Simple non-subtree test.
 		$this->assertSame(
+			4,
 			_wp_array_get(
 				array(
 					'key' => 4,
 				),
 				array( 'key' )
-			),
-			4
+			)
 		);
 
 		// Simple non-subtree not found.
 		$this->assertSame(
+			null,
 			_wp_array_get(
 				array(
 					'key' => 4,
 				),
 				array( 'invalid' )
-			),
-			null
+			)
 		);
 
 		// Simple non-subtree not found with a default.
 		$this->assertSame(
+			1,
 			_wp_array_get(
 				array(
 					'key' => 4,
 				),
 				array( 'invalid' ),
 				1
-			),
-			1
+			)
 		);
 
 		// Simple non-subtree integer path.
 		$this->assertSame(
+			'b',
 			_wp_array_get(
 				array(
 					'a',
@@ -106,8 +107,7 @@ class Functions_WpArrayGet_Test extends WP_UnitTestCase {
 					'c',
 				),
 				array( 1 )
-			),
-			'b'
+			)
 		);
 	}
 
@@ -118,6 +118,7 @@ class Functions_WpArrayGet_Test extends WP_UnitTestCase {
 	 */
 	public function test_wp_array_get_subtree() {
 		$this->assertSame(
+			array( 'c' => 1 ),
 			_wp_array_get(
 				array(
 					'a' => array(
@@ -127,11 +128,11 @@ class Functions_WpArrayGet_Test extends WP_UnitTestCase {
 					),
 				),
 				array( 'a', 'b' )
-			),
-			array( 'c' => 1 )
+			)
 		);
 
 		$this->assertSame(
+			1,
 			_wp_array_get(
 				array(
 					'a' => array(
@@ -141,11 +142,11 @@ class Functions_WpArrayGet_Test extends WP_UnitTestCase {
 					),
 				),
 				array( 'a', 'b', 'c' )
-			),
-			1
+			)
 		);
 
 		$this->assertSame(
+			null,
 			_wp_array_get(
 				array(
 					'a' => array(
@@ -155,8 +156,7 @@ class Functions_WpArrayGet_Test extends WP_UnitTestCase {
 					),
 				),
 				array( 'a', 'b', 'c', 'd' )
-			),
-			null
+			)
 		);
 	}
 
@@ -167,47 +167,47 @@ class Functions_WpArrayGet_Test extends WP_UnitTestCase {
 	 */
 	public function test_wp_array_get_handle_zeros() {
 		$this->assertSame(
+			'b',
 			_wp_array_get(
 				array(
 					'-0' => 'a',
 					'0'  => 'b',
 				),
 				array( 0 )
-			),
-			'b'
+			)
 		);
 
 		$this->assertSame(
+			'b',
 			_wp_array_get(
 				array(
 					'-0' => 'a',
 					'0'  => 'b',
 				),
 				array( -0 )
-			),
-			'b'
+			)
 		);
 
 		$this->assertSame(
+			'a',
 			_wp_array_get(
 				array(
 					'-0' => 'a',
 					'0'  => 'b',
 				),
 				array( '-0' )
-			),
-			'a'
+			)
 		);
 
 		$this->assertSame(
+			'b',
 			_wp_array_get(
 				array(
 					'-0' => 'a',
 					'0'  => 'b',
 				),
 				array( '0' )
-			),
-			'b'
+			)
 		);
 	}
 
@@ -218,25 +218,25 @@ class Functions_WpArrayGet_Test extends WP_UnitTestCase {
 	 */
 	public function test_wp_array_get_null() {
 		$this->assertSame(
+			null,
 			_wp_array_get(
 				array(
 					'key' => null,
 				),
 				array( 'key' ),
 				true
-			),
-			null
+			)
 		);
 
 		$this->assertSame(
+			true,
 			_wp_array_get(
 				array(
 					'key' => null,
 				),
 				array( 'key', 'subkey' ),
 				true
-			),
-			true
+			)
 		);
 	}
 
@@ -247,16 +247,17 @@ class Functions_WpArrayGet_Test extends WP_UnitTestCase {
 	 */
 	public function test_wp_array_get_empty_paths() {
 		$this->assertSame(
+			null,
 			_wp_array_get(
 				array(
 					'a' => 4,
 				),
 				array()
-			),
-			null
+			)
 		);
 
 		$this->assertSame(
+			null,
 			_wp_array_get(
 				array(
 					'a' => array(
@@ -266,8 +267,7 @@ class Functions_WpArrayGet_Test extends WP_UnitTestCase {
 					),
 				),
 				array( 'a', 'b', array() )
-			),
-			null
+			)
 		);
 	}
 }

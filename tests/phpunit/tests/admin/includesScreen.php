@@ -225,33 +225,33 @@ class Tests_Admin_IncludesScreen extends WP_UnitTestCase {
 
 	public function test_post_type_as_hookname() {
 		$screen = convert_to_screen( 'page' );
-		$this->assertSame( $screen->post_type, 'page' );
-		$this->assertSame( $screen->base, 'post' );
-		$this->assertSame( $screen->id, 'page' );
+		$this->assertSame( 'page', $screen->post_type );
+		$this->assertSame( 'post', $screen->base );
+		$this->assertSame( 'page', $screen->id );
 		$this->assertTrue( $screen->is_block_editor );
 	}
 
 	public function test_post_type_with_special_suffix_as_hookname() {
 		register_post_type( 'value-add' );
 		$screen = convert_to_screen( 'value-add' ); // The '-add' part is key.
-		$this->assertSame( $screen->post_type, 'value-add' );
-		$this->assertSame( $screen->base, 'post' );
-		$this->assertSame( $screen->id, 'value-add' );
+		$this->assertSame( 'value-add', $screen->post_type );
+		$this->assertSame( 'post', $screen->base );
+		$this->assertSame( 'value-add', $screen->id );
 		$this->assertFalse( $screen->is_block_editor ); // Post types do not support `show_in_rest` by default.
 
 		$screen = convert_to_screen( 'edit-value-add' ); // The '-add' part is key.
-		$this->assertSame( $screen->post_type, 'value-add' );
-		$this->assertSame( $screen->base, 'edit' );
-		$this->assertSame( $screen->id, 'edit-value-add' );
+		$this->assertSame( 'value-add', $screen->post_type );
+		$this->assertSame( 'edit', $screen->base );
+		$this->assertSame( 'edit-value-add', $screen->id );
 		$this->assertFalse( $screen->is_block_editor ); // Post types do not support `show_in_rest` by default.
 	}
 
 	public function test_taxonomy_with_special_suffix_as_hookname() {
 		register_taxonomy( 'old-or-new', 'post' );
 		$screen = convert_to_screen( 'edit-old-or-new' ); // The '-new' part is key.
-		$this->assertSame( $screen->taxonomy, 'old-or-new' );
-		$this->assertSame( $screen->base, 'edit-tags' );
-		$this->assertSame( $screen->id, 'edit-old-or-new' );
+		$this->assertSame( 'old-or-new', $screen->taxonomy );
+		$this->assertSame( 'edit-tags', $screen->base );
+		$this->assertSame( 'edit-old-or-new', $screen->id );
 		$this->assertFalse( $screen->is_block_editor );
 	}
 
@@ -373,15 +373,15 @@ class Tests_Admin_IncludesScreen extends WP_UnitTestCase {
 	public function test_post_type_with_edit_prefix() {
 		register_post_type( 'edit-some-thing' );
 		$screen = convert_to_screen( 'edit-some-thing' );
-		$this->assertSame( $screen->post_type, 'edit-some-thing' );
-		$this->assertSame( $screen->base, 'post' );
-		$this->assertSame( $screen->id, 'edit-some-thing' );
+		$this->assertSame( 'edit-some-thing', $screen->post_type );
+		$this->assertSame( 'post', $screen->base );
+		$this->assertSame( 'edit-some-thing', $screen->id );
 		$this->assertFalse( $screen->is_block_editor ); // Post types do not support `show_in_rest` by default.
 
 		$screen = convert_to_screen( 'edit-edit-some-thing' );
-		$this->assertSame( $screen->post_type, 'edit-some-thing' );
-		$this->assertSame( $screen->base, 'edit' );
-		$this->assertSame( $screen->id, 'edit-edit-some-thing' );
+		$this->assertSame( 'edit-some-thing', $screen->post_type );
+		$this->assertSame( 'edit', $screen->base );
+		$this->assertSame( 'edit-edit-some-thing', $screen->id );
 		$this->assertFalse( $screen->is_block_editor ); // Post types do not support `show_in_rest` by default.
 	}
 
@@ -391,18 +391,18 @@ class Tests_Admin_IncludesScreen extends WP_UnitTestCase {
 
 		// Sorry, core wins here.
 		$screen = convert_to_screen( 'edit-comments' );
-		$this->assertSame( $screen->base, 'edit-comments' );
+		$this->assertSame( 'edit-comments', $screen->base );
 
 		// The post type wins here. convert_to_screen( $post_type ) is only relevant for meta boxes anyway.
 		$screen = convert_to_screen( 'comments' );
-		$this->assertSame( $screen->base, 'post' );
+		$this->assertSame( 'post', $screen->base );
 
 		// Core wins.
 		$screen = convert_to_screen( 'edit-tags' );
-		$this->assertSame( $screen->base, 'edit-tags' );
+		$this->assertSame( 'edit-tags', $screen->base );
 
 		$screen = convert_to_screen( 'tags' );
-		$this->assertSame( $screen->base, 'post' );
+		$this->assertSame( 'post', $screen->base );
 	}
 
 	public function test_help_tabs() {
@@ -418,14 +418,14 @@ class Tests_Admin_IncludesScreen extends WP_UnitTestCase {
 		$screen = get_current_screen();
 		$screen->add_help_tab( $tab_args );
 		$this->assertSame(
-			$screen->get_help_tab( $tab ),
 			array(
 				'title'    => 'Help!',
 				'id'       => $tab,
 				'content'  => 'Some content',
 				'callback' => false,
 				'priority' => 10,
-			)
+			),
+			$screen->get_help_tab( $tab )
 		);
 
 		$tabs = $screen->get_help_tabs();
@@ -435,7 +435,7 @@ class Tests_Admin_IncludesScreen extends WP_UnitTestCase {
 		$this->assertNull( $screen->get_help_tab( $tab ) );
 
 		$screen->remove_help_tabs();
-		$this->assertSame( $screen->get_help_tabs(), array() );
+		$this->assertSame( array(), $screen->get_help_tabs() );
 	}
 
 	/**
@@ -558,7 +558,7 @@ class Tests_Admin_IncludesScreen extends WP_UnitTestCase {
 		$this->assertNull( $screen->get_option( $option ) );
 
 		$screen->remove_options();
-		$this->assertSame( $screen->get_options(), array() );
+		$this->assertSame( array(), $screen->get_options() );
 	}
 
 	/**

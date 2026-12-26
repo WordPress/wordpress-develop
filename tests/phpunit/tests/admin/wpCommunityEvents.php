@@ -316,8 +316,8 @@ class Tests_Admin_wpCommunityEvents extends WP_UnitTestCase {
 		$actual = $trim_events->invoke( $this->instance, $events );
 
 		$this->assertCount( 2, $actual );
-		$this->assertSame( $actual[0]['title'], 'Part 3- Site Maintenance - Tools to Make It Easy' );
-		$this->assertSame( $actual[1]['title'], 'WordCamp San Francisco' );
+		$this->assertSame( 'Part 3- Site Maintenance - Tools to Make It Easy', $actual[0]['title'] );
+		$this->assertSame( 'WordCamp San Francisco', $actual[1]['title'] );
 	}
 
 	/**
@@ -341,9 +341,9 @@ class Tests_Admin_wpCommunityEvents extends WP_UnitTestCase {
 		 * so that it remains in the list. The other events should remain unchanged.
 		 */
 		$this->assertCount( 3, $actual );
-		$this->assertSame( $actual[0]['title'], 'Flexbox + CSS Grid: Magic for Responsive Layouts' );
-		$this->assertSame( $actual[1]['title'], 'Part 3- Site Maintenance - Tools to Make It Easy' );
-		$this->assertSame( $actual[2]['title'], 'WordCamp San Diego' );
+		$this->assertSame( 'Flexbox + CSS Grid: Magic for Responsive Layouts', $actual[0]['title'] );
+		$this->assertSame( 'Part 3- Site Maintenance - Tools to Make It Easy', $actual[1]['title'] );
+		$this->assertSame( 'WordCamp San Diego', $actual[2]['title'] );
 	}
 
 	/**
@@ -448,9 +448,9 @@ class Tests_Admin_wpCommunityEvents extends WP_UnitTestCase {
 		 * WordCamp LA should not be stuck to the list, because San Diego already appears naturally.
 		 */
 		$this->assertCount( 3, $actual );
-		$this->assertSame( $actual[0]['title'], 'WordCamp San Diego' );
-		$this->assertSame( $actual[1]['title'], 'Part 3- Site Maintenance - Tools to Make It Easy' );
-		$this->assertSame( $actual[2]['title'], 'WordPress Q&A' );
+		$this->assertSame( 'WordCamp San Diego', $actual[0]['title'] );
+		$this->assertSame( 'Part 3- Site Maintenance - Tools to Make It Easy', $actual[1]['title'] );
+		$this->assertSame( 'WordPress Q&A', $actual[2]['title'] );
 	}
 
 	/**
