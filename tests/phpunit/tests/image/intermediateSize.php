@@ -202,6 +202,33 @@ class Tests_Image_Intermediate_Size extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a numeric string '0' height is treated the same as an integer 0.
+	 *
+	 * @ticket 67199
+	 *
+	 * @covers ::image_get_intermediate_size
+	 * @requires function imagejpeg
+	 */
+	public function test_get_intermediate_sizes_by_array_string_zero_height() {
+		$width = 300;
+
+		add_image_size( 'test-size', $width, 0, false );
+		add_image_size( 'false-height', $width, 100, true );
+
+		$file = DIR_TESTDATA . '/images/waffles.jpg';
+		$id   = self::factory()->attachment->create_upload_object( $file );
+
+		$original = wp_get_attachment_metadata( $id );
+		$image_w  = $width;
+		$image_h  = round( ( $image_w / $original['width'] ) * $original['height'] );
+
+		$image = image_get_intermediate_size( $id, array( $width, '0' ) );
+
+		$this->assertIsArray( $image );
+		$this->assertStringContainsString( $image_w . 'x' . $image_h, $image['file'] );
+	}
+
+	/**
 	 * @ticket 17626
 	 * @ticket 34087
 	 * @requires function imagejpeg
