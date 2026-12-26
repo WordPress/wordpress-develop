@@ -1155,7 +1155,7 @@ function wp_save_image( $post_id ) {
 		 * See https://core.trac.wordpress.org/ticket/32171.
 		 */
 		if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE && $meta_updated && $old_sizes
-			&& $backup_sizes === get_post_meta( $post_id, '_wp_attachment_backup_sizes', true ) ) {
+			&& get_post_meta( $post_id, '_wp_attachment_backup_sizes', true ) === $backup_sizes ) {
 			$saved_meta = wp_get_attachment_metadata( $post_id, true );
 			if ( is_array( $saved_meta ) && isset( $saved_meta['sizes'] ) && is_array( $saved_meta['sizes'] ) ) {
 				$used_files = array_merge(
@@ -1167,7 +1167,7 @@ function wp_save_image( $post_id ) {
 				$used_files = array_map( 'wp_basename', array_filter( $used_files, 'is_string' ) );
 
 				foreach ( array_column( $old_sizes, 'file' ) as $file ) {
-					if ( is_string( $file ) && $file === wp_basename( $file )
+					if ( is_string( $file ) && wp_basename( $file ) === $file
 						&& preg_match( '/-e[0-9]{13}-/', $file ) && ! in_array( $file, $used_files, true ) ) {
 						wp_delete_file( path_join( $dirname, $file ) );
 						$used_files[] = $file;
