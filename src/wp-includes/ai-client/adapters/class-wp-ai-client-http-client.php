@@ -14,7 +14,6 @@ use WordPress\AiClientDependencies\Psr\Http\Message\ResponseFactoryInterface;
 use WordPress\AiClientDependencies\Psr\Http\Message\StreamFactoryInterface;
 use WordPress\AiClient\Providers\Http\Contracts\ClientWithOptionsInterface;
 use WordPress\AiClient\Providers\Http\DTO\RequestOptions;
-use WordPress\AiClient\Providers\Http\Exception\NetworkException;
 
 /**
  * PSR-18 HTTP Client adapter using WordPress HTTP API.
@@ -63,7 +62,7 @@ class WP_AI_Client_HTTP_Client implements ClientInterface, ClientWithOptionsInte
 	 * @param RequestInterface $request The PSR-7 request.
 	 * @return ResponseInterface The PSR-7 response.
 	 *
-	 * @throws NetworkException If the WordPress HTTP request fails.
+	 * @throws WP_AI_Client_Network_Exception If the WordPress HTTP request fails.
 	 */
 	public function sendRequest( RequestInterface $request ): ResponseInterface {
 		$args = $this->prepare_wp_args( $request );
@@ -72,14 +71,7 @@ class WP_AI_Client_HTTP_Client implements ClientInterface, ClientWithOptionsInte
 		$response = wp_safe_remote_request( $url, $args );
 
 		if ( is_wp_error( $response ) ) {
-			$message = sprintf(
-				/* translators: 1: HTTP method (e.g. GET, POST). 2: Request URL. 3: Error message. */
-				__( 'Network error occurred while sending %1$s request to %2$s: %3$s' ),
-				$request->getMethod(),
-				$url,
-				$response->get_error_message()
-			);
-			throw new NetworkException( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw $this->create_network_exception( $response, $request );
 		}
 
 		return $this->create_psr_response( $response );
@@ -94,7 +86,7 @@ class WP_AI_Client_HTTP_Client implements ClientInterface, ClientWithOptionsInte
 	 * @param RequestOptions   $options Transport options for the request.
 	 * @return ResponseInterface The PSR-7 response.
 	 *
-	 * @throws NetworkException If the WordPress HTTP request fails.
+	 * @throws WP_AI_Client_Network_Exception If the WordPress HTTP request fails.
 	 */
 	public function sendRequestWithOptions( RequestInterface $request, RequestOptions $options ): ResponseInterface {
 		$args = $this->prepare_wp_args( $request, $options );
@@ -103,21 +95,33 @@ class WP_AI_Client_HTTP_Client implements ClientInterface, ClientWithOptionsInte
 		$response = wp_safe_remote_request( $url, $args );
 
 		if ( is_wp_error( $response ) ) {
-			$message = sprintf(
-				/* translators: 1: HTTP method (e.g. GET, POST). 2: Request URL. 3: Error message. */
-				__( 'Network error occurred while sending %1$s request to %2$s: %3$s' ),
-				$request->getMethod(),
-				$url,
-				$response->get_error_message()
-			);
-
-			throw new NetworkException(
-				$message, // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-				$response->get_error_code() ? (int) $response->get_error_code() : 0
-			);
+			throw $this->create_network_exception( $response, $request );
 		}
 
 		return $this->create_psr_response( $response );
+	}
+
+	/**
+	 * Creates the exception for a request that failed.
+	 *
+	 * The message does not include the URL, since the SDK adds it when converting the exception to its own.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Error         $error   The error returned by the WordPress HTTP API.
+	 * @param RequestInterface $request The PSR-7 request that failed.
+	 * @return WP_AI_Client_Network_Exception The exception to throw.
+	 */
+	private function create_network_exception( WP_Error $error, RequestInterface $request ): WP_AI_Client_Network_Exception {
+		return new WP_AI_Client_Network_Exception(
+			sprintf(
+				/* translators: 1: HTTP method (e.g. GET, POST). 2: Error message. */
+				__( '%1$s request failed: %2$s' ),
+				$request->getMethod(),
+				$error->get_error_message()
+			),
+			$request
+		);
 	}
 
 	/**

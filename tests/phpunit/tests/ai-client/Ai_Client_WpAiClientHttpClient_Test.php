@@ -160,7 +160,7 @@ class Ai_Client_WpAiClientHttpClient_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test WP_Error throws NetworkException.
+	 * Test WP_Error throws a PSR-18 network exception with the request.
 	 *
 	 * @ticket 64591
 	 */
@@ -174,8 +174,60 @@ class Ai_Client_WpAiClientHttpClient_Test extends WP_UnitTestCase {
 
 		$request = $this->psr17_factory->createRequest( 'GET', 'https://api.example.com' );
 
-		$this->expectException( WordPress\AiClient\Providers\Http\Exception\NetworkException::class );
-		$this->client->sendRequest( $request );
+		try {
+			$this->client->sendRequest( $request );
+			$this->fail( 'Expected NetworkExceptionInterface was not thrown.' );
+		} catch ( WordPress\AiClientDependencies\Psr\Http\Client\NetworkExceptionInterface $e ) {
+			$this->assertSame( $request, $e->getRequest() );
+			$this->assertSame( 'GET request failed: Connection timed out', $e->getMessage() );
+		}
+	}
+
+	/**
+	 * Test that the SDK converts the exception to its own NetworkException, with the request.
+	 *
+	 * @ticket 66739
+	 *
+	 * @dataProvider data_request_options
+	 *
+	 * @param WordPress\AiClient\Providers\Http\DTO\RequestOptions|null $options Request options.
+	 */
+	public function test_sdk_converts_network_exception( ?WordPress\AiClient\Providers\Http\DTO\RequestOptions $options ): void {
+		add_filter(
+			'pre_http_request',
+			static function () {
+				return new WP_Error( 'http_request_failed', 'Connection timed out' );
+			}
+		);
+
+		$transporter = new WordPress\AiClient\Providers\Http\HttpTransporter( $this->client, $this->psr17_factory, $this->psr17_factory );
+		$request     = new WordPress\AiClient\Providers\Http\DTO\Request(
+			WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum::from( 'POST' ),
+			'https://api.example.com/generate'
+		);
+
+		try {
+			$transporter->send( $request, $options );
+			$this->fail( 'Expected NetworkException was not thrown.' );
+		} catch ( WordPress\AiClient\Providers\Http\Exception\NetworkException $e ) {
+			$this->assertSame( 'https://api.example.com/generate', $e->getRequest()->getUri() );
+			$this->assertSame(
+				'Network error occurred while sending request to https://api.example.com/generate: POST request failed: Connection timed out',
+				$e->getMessage()
+			);
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<non-falsy-string, array{ options: WordPress\AiClient\Providers\Http\DTO\RequestOptions|null }>
+	 */
+	public function data_request_options(): array {
+		return array(
+			'without options' => array( 'options' => null ),
+			'with options'    => array( 'options' => new WordPress\AiClient\Providers\Http\DTO\RequestOptions() ),
+		);
 	}
 
 	/**
@@ -296,7 +348,7 @@ class Ai_Client_WpAiClientHttpClient_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test sendRequestWithOptions WP_Error throws NetworkException.
+	 * Test sendRequestWithOptions WP_Error throws a PSR-18 network exception.
 	 *
 	 * @ticket 64591
 	 */
@@ -311,12 +363,12 @@ class Ai_Client_WpAiClientHttpClient_Test extends WP_UnitTestCase {
 		$options = new WordPress\AiClient\Providers\Http\DTO\RequestOptions();
 		$request = $this->psr17_factory->createRequest( 'GET', 'https://api.example.com' );
 
-		$this->expectException( WordPress\AiClient\Providers\Http\Exception\NetworkException::class );
+		$this->expectException( WordPress\AiClientDependencies\Psr\Http\Client\NetworkExceptionInterface::class );
 		$this->client->sendRequestWithOptions( $request, $options );
 	}
 
 	/**
-	 * Test that sendRequestWithOptions includes the HTTP method in the NetworkException message.
+	 * Test that sendRequestWithOptions includes the HTTP method in the exception message.
 	 *
 	 * @ticket 65421
 	 */
@@ -333,10 +385,10 @@ class Ai_Client_WpAiClientHttpClient_Test extends WP_UnitTestCase {
 
 		try {
 			$this->client->sendRequestWithOptions( $request, $options );
-			$this->fail( 'Expected NetworkException was not thrown.' );
-		} catch ( WordPress\AiClient\Providers\Http\Exception\NetworkException $e ) {
+			$this->fail( 'Expected NetworkExceptionInterface was not thrown.' );
+		} catch ( WordPress\AiClientDependencies\Psr\Http\Client\NetworkExceptionInterface $e ) {
+			$this->assertSame( $request, $e->getRequest() );
 			$this->assertStringContainsString( 'POST', $e->getMessage() );
-			$this->assertStringContainsString( 'https://api.example.com/generate', $e->getMessage() );
 			$this->assertStringContainsString( 'Connection refused', $e->getMessage() );
 		}
 	}
