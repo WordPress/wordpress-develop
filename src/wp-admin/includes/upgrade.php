@@ -3889,3 +3889,54 @@ function wp_should_upgrade_global_tables() {
 	 */
 	return apply_filters( 'wp_should_upgrade_global_tables', $should_upgrade );
 }
+
+/**
+ * Determines whether the visitor has to place wp-config.php on the server themselves.
+ *
+ * When wp-config.php of a site in use goes missing, anyone could set the site up again
+ * with a database of their own. Placing the file shows access to the server.
+ *
+ * Set the environment variable `WP_SETUP_CONFIG_ALWAYS_WRITE` to `1` to turn this off.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $root_dir    Path to the WordPress root directory.
+ * @param string $content_dir Path to the content directory.
+ * @return bool Whether setup-config.php must leave creating wp-config.php to the visitor.
+ */
+function _wp_setup_config_requires_manual_file( $root_dir, $content_dir ) {
+	if ( function_exists( 'getenv' ) && '1' === getenv( 'WP_SETUP_CONFIG_ALWAYS_WRITE' ) ) {
+		return false;
+	}
+
+	$root_dir = strtolower( wp_normalize_path( $root_dir ) );
+
+	// A copy inside another site's content directory, such as an update being unpacked, is not a new site.
+	if ( str_contains( $root_dir, '/wp-content/' ) || 'upgrade' === basename( dirname( $root_dir, 2 ) ) ) {
+		return true;
+	}
+
+	// Directories in a new site. The setup creates `languages` and `upgrade`, the Docker image creates `cache`.
+	$new_site_dirs = array(
+		$content_dir              => array( '.', '..', 'cache', 'languages', 'plugins', 'themes', 'upgrade' ),
+		$content_dir . '/plugins' => array( '.', '..', 'akismet' ),
+	);
+
+	foreach ( $new_site_dirs as $parent_dir => $names ) {
+		// Every new site has both directories, so a missing one was removed.
+		$entries = is_dir( $parent_dir ) ? scandir( $parent_dir ) : false;
+
+		if ( false === $entries ) {
+			return true;
+		}
+
+		foreach ( array_diff( $entries, $names ) as $entry ) {
+			if ( is_dir( $parent_dir . '/' . $entry ) ) {
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
