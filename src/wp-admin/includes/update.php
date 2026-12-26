@@ -749,13 +749,20 @@ function wp_get_translation_update_name( $update, $plugin_names = null ) {
  *
  * @since 7.2.0
  *
- * @param string $locale Translation update locale.
+ * @since 7.3.0 Added the `$translations` parameter. The available translations are requested if not cached.
+ *
+ * @param string       $locale       Translation update locale.
+ * @param array[]|null $translations Optional. Available translations keyed by locale, as returned by
+ *                                   wp_get_available_translations(). Default null.
  * @return string The translation update language.
  */
-function wp_get_translation_update_language( $locale ) {
-	$translations = get_site_transient( 'available_translations' );
+function wp_get_translation_update_language( $locale, $translations = null ) {
+	if ( null === $translations ) {
+		require_once ABSPATH . 'wp-admin/includes/translation-install.php';
+		$translations = wp_get_available_translations();
+	}
 
-	if ( is_array( $translations ) && ! empty( $translations[ $locale ]['native_name'] ) ) {
+	if ( ! empty( $translations[ $locale ]['native_name'] ) ) {
 		return sprintf(
 			/* translators: 1: Native language name, 2: Locale. */
 			__( '%1$s (%2$s)' ),
@@ -790,6 +797,7 @@ function wp_get_translation_update_data() {
 	$available_updates            = wp_get_translation_updates();
 	$deferred_translation_updates = wp_get_deferred_translation_updates( $available_updates );
 	$plugin_names                 = null;
+	$translations                 = null;
 	$translation_updates          = array();
 
 	foreach ( $available_updates as $update ) {
@@ -797,6 +805,12 @@ function wp_get_translation_update_data() {
 		$language              = isset( $update->language ) ? $update->language : '';
 		$type                  = isset( $update->type ) ? $update->type : '';
 		$deferred              = isset( $deferred_translation_updates[ $translation_update_id ] );
+
+		// Fetched once here, so that a failed request is not repeated for every row.
+		if ( null === $translations ) {
+			require_once ABSPATH . 'wp-admin/includes/translation-install.php';
+			$translations = wp_get_available_translations();
+		}
 
 		if ( 'plugin' === $type && null === $plugin_names ) {
 			$plugin_names = wp_get_translation_update_plugin_names();
@@ -806,7 +820,7 @@ function wp_get_translation_update_data() {
 			'checked'       => ! $deferred,
 			'deferred'      => $deferred,
 			'id'            => $translation_update_id,
-			'language'      => wp_get_translation_update_language( $language ),
+			'language'      => wp_get_translation_update_language( $language, $translations ),
 			'language_code' => $language,
 			'name'          => wp_get_translation_update_name( $update, $plugin_names ),
 			'slug'          => isset( $update->slug ) ? $update->slug : '',
