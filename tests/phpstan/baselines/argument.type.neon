@@ -54,16 +54,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/edit-tag-form.php
 		-
-			message: '#^Parameter \#1 \$post of function get_edit_post_link expects int\|WP_Post, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-admin/edit.php
-		-
-			message: '#^Parameter \#1 \$post of function get_post_type expects int\|WP_Post\|null, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-admin/edit.php
-		-
 			message: '#^Parameter \#1 \$attachment of function wp_get_attachment_id3_keys expects WP_Post, object\{ancestors\: list\<int\>, page_template\: string, post_category\: list\<int\>, tags_input\: list\<string\>, ID\: int, post_author\: string, post_date\: string, post_date_gmt\: string, post_content\: mixed, post_title\: mixed, post_excerpt\: mixed, post_status\: mixed, comment_status\: string, ping_status\: string, post_password\: string, post_name\: string, to_ping\: string, pinged\: string, post_modified\: string, post_modified_gmt\: string, post_content_filtered\: string, post_parent\: mixed, guid\: string, menu_order\: int, post_type\: string, post_mime_type\: string, comment_count\: string, filter\: string\|null\}&stdClass given\.$#'
 			identifier: argument.type
 			count: 1

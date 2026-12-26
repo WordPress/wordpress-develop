@@ -45,7 +45,8 @@ if ( $doaction ) {
 		$comment_ids = $_REQUEST['delete_comments'];
 		$doaction    = $_REQUEST['action'];
 	} elseif ( isset( $_REQUEST['ids'] ) ) {
-		$comment_ids = array_map( 'absint', explode( ',', $_REQUEST['ids'] ) );
+		$comment_ids = is_array( $_REQUEST['ids'] ) ? $_REQUEST['ids'] : explode( ',', $_REQUEST['ids'] );
+		$comment_ids = array_map( 'absint', $comment_ids );
 	} elseif ( wp_get_referer() ) {
 		wp_safe_redirect( wp_get_referer() );
 		exit;

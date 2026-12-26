@@ -1277,7 +1277,7 @@ if ( 'upgrade-core' === $action ) {
 	check_admin_referer( 'upgrade-core' );
 
 	if ( isset( $_GET['plugins'] ) ) {
-		$plugins = explode( ',', $_GET['plugins'] );
+		$plugins = is_array( $_GET['plugins'] ) ? $_GET['plugins'] : explode( ',', $_GET['plugins'] );
 	} elseif ( isset( $_POST['checked'] ) ) {
 		$plugins = (array) $_POST['checked'];
 	} else {
@@ -1318,7 +1318,7 @@ if ( 'upgrade-core' === $action ) {
 	check_admin_referer( 'upgrade-core' );
 
 	if ( isset( $_GET['themes'] ) ) {
-		$themes = explode( ',', $_GET['themes'] );
+		$themes = is_array( $_GET['themes'] ) ? $_GET['themes'] : explode( ',', $_GET['themes'] );
 	} elseif ( isset( $_POST['checked'] ) ) {
 		$themes = (array) $_POST['checked'];
 	} else {
@@ -1377,10 +1377,11 @@ if ( 'upgrade-core' === $action ) {
 		 * The filesystem credentials form posts back to the upgrader URL without the
 		 * fields of the Updates screen form, so the URL carries the selected updates.
 		 */
+		$translation_update_ids          = wp_unslash( $_GET['translations'] );
 		$translation_update_ids          = array_unique(
 			array_map(
 				'sanitize_text_field',
-				explode( ',', wp_unslash( $_GET['translations'] ) )
+				is_array( $translation_update_ids ) ? $translation_update_ids : explode( ',', $translation_update_ids )
 			)
 		);
 		$selected_translation_update_ids = $translation_update_ids;
