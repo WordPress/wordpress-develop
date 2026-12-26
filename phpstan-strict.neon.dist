@@ -168,6 +168,11 @@ parameters:
 			# overrides. https://phpstan.org/config-reference#exceptions.check.throwtypecovariance
 			throwTypeCovariance: true
 
+	phpunit:
+		# Report a PHPUnit data provider that does not document its return type, which phpstan-phpunit otherwise exempts
+		# with bleedingEdge. https://github.com/phpstan/phpstan-phpunit
+		reportMissingDataProviderReturnType: true
+
 	# The rules from phpstan-strict-rules, each enabled on its own. https://github.com/phpstan/phpstan-strict-rules
 	strictRules:
 		allRules: false
@@ -245,11 +250,6 @@ parameters:
 	# nested inside a return type, such as in an array shape, that is never returned.
 	#featureToggles:
 	#	reportNestedTooWideType: true
-
-	# Not enabled yet, although it reports no errors in the strict paths. It requires a PHPUnit data provider to document
-	# its return type, which phpstan-phpunit otherwise exempts. https://github.com/phpstan/phpstan-phpunit
-	#phpunit:
-	#	reportMissingDataProviderReturnType: true
 
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
