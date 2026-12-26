@@ -10,20 +10,21 @@
 /**
  * Core class used for interacting with comment types.
  *
+ * Keep the `Comment_Type_Args` type in sync with the `$args` shape on register_comment_type(),
+ * which cannot import it.
+ *
  * @since 7.3.0
  *
  * @see register_comment_type()
  *
- * Keep in sync with the `$args` shape on register_comment_type(), which cannot import this alias.
- *
  * @phpstan-type Comment_Type_Args array{
- *     label?:       string,
- *     labels?:      string[],
- *     description?: string,
- *     internal?:    bool,
- *     capability_type?: string|string[],
- *     capabilities?: array<string, string>,
- *     _builtin?:    bool,
+ *     label?:              string,
+ *     labels?:             string[],
+ *     description?:        string,
+ *     exclude_by_default?: bool,
+ *     capability_type?:    string|string[],
+ *     capabilities?:       array<string, string>,
+ *     _builtin?:           bool,
  *     ...
  * }
  */
@@ -51,6 +52,8 @@ final class WP_Comment_Type {
 	 * @see get_comment_type_labels()
 	 *
 	 * @since 7.3.0
+	 *
+	 * @phpstan-var object{name: string, singular_name: string}&stdClass
 	 */
 	public stdClass $labels;
 
@@ -74,15 +77,15 @@ final class WP_Comment_Type {
 	public string $description = '';
 
 	/**
-	 * Whether the comment type is for internal use only.
+	 * Whether comments of this type are left out of default queries and counts.
 	 *
-	 * Internal types are added to the {@see 'default_excluded_comment_types'} list.
+	 * This is not access control. See register_comment_type().
 	 *
 	 * Default false.
 	 *
 	 * @since 7.3.0
 	 */
-	public bool $internal = false;
+	public bool $exclude_by_default = false;
 
 	/**
 	 * The base used to build the edit, delete, and moderate capabilities.
@@ -150,14 +153,15 @@ final class WP_Comment_Type {
 	 */
 	public function set_props( array $args ): void {
 		// Captured before the filters run, so they cannot add or remove built-in status.
-		$is_builtin = ! empty( $args['_builtin'] );
+		$is_builtin      = ! empty( $args['_builtin'] );
+		$unfiltered_args = $args;
 
 		/**
 		 * Filters the arguments for registering a comment type.
 		 *
 		 * Changes to the `_builtin` argument are ignored. Other arguments can be changed
-		 * for built-in types too: setting `internal` for 'pingback', for example, leaves
-		 * pingbacks out of default results like any other internal type.
+		 * for built-in types too: setting `exclude_by_default` for 'pingback', for example,
+		 * leaves pingbacks out of default results.
 		 *
 		 * @since 7.3.0
 		 *
@@ -192,25 +196,30 @@ final class WP_Comment_Type {
 		 */
 		$args = apply_filters( "register_{$comment_type}_comment_type_args", $args, $this->name );
 
+		// A callback that forgets to return its value must not reset `exclude_by_default` and expose notes.
+		if ( ! is_array( $args ) ) {
+			$args = $unfiltered_args;
+		}
+
 		// No 'label' default, so get_comment_type_labels() can fall back to the default name.
 		$defaults = array(
-			'labels'          => array(),
-			'description'     => '',
-			'internal'        => false,
-			'capability_type' => 'comment',
-			'capabilities'    => array(),
-			'_builtin'        => false,
+			'labels'             => array(),
+			'description'        => '',
+			'exclude_by_default' => false,
+			'capability_type'    => 'comment',
+			'capabilities'       => array(),
+			'_builtin'           => false,
 		);
 
-		$args = array_merge( $defaults, (array) $args );
+		$args = array_merge( $defaults, $args );
 
 		$args['name']     = $this->name;
 		$args['_builtin'] = $is_builtin;
 
 		// The filters can return anything, so match the declared property types before assigning.
-		$args['labels']      = is_array( $args['labels'] ) || is_object( $args['labels'] ) ? (object) (array) $args['labels'] : new stdClass();
-		$args['description'] = is_string( $args['description'] ) ? $args['description'] : '';
-		$args['internal']    = (bool) $args['internal'];
+		$args['labels']             = is_array( $args['labels'] ) || is_object( $args['labels'] ) ? (object) (array) $args['labels'] : new stdClass();
+		$args['description']        = is_string( $args['description'] ) ? $args['description'] : '';
+		$args['exclude_by_default'] = (bool) $args['exclude_by_default'];
 
 		if ( array_key_exists( 'label', $args ) && ! is_string( $args['label'] ) ) {
 			unset( $args['label'] );
