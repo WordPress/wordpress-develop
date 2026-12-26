@@ -420,7 +420,7 @@ function create_initial_comment_types(): void {
  *
  * @since 7.3.0
  *
- * @global WP_Comment_Type[] $wp_comment_types List of comment types.
+ * @global array<string, WP_Comment_Type> $wp_comment_types List of comment types.
  *
  * @param string $comment_type Comment type key. Must not exceed 20 characters and may only
  *                             contain lowercase alphanumeric characters, dashes, and underscores.

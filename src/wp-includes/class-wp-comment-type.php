@@ -10,11 +10,12 @@
 /**
  * Core class used for interacting with comment types.
  *
+ * Keep the `Comment_Type_Args` type in sync with the `$args` shape on register_comment_type(),
+ * which cannot import it.
+ *
  * @since 7.3.0
  *
  * @see register_comment_type()
- *
- * Keep in sync with the `$args` shape on register_comment_type(), which cannot import this alias.
  *
  * @phpstan-type Comment_Type_Args array{
  *     label?:              string,
