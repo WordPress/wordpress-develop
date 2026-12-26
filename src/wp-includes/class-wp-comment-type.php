@@ -59,11 +59,8 @@ final class WP_Comment_Type {
 	 * Default labels.
 	 *
 	 * @since 7.3.0
-	 * @var array<string, array<string|null>> $default_labels
-	 * @phpstan-var array{
-	 *     name:          array{ string, null },
-	 *     singular_name: array{ string, null },
-	 * }|array{}
+	 * @var array<string, string> $default_labels
+	 * @phpstan-var array{ name: string, singular_name: string }|array{}
 	 */
 	protected static array $default_labels = array();
 
@@ -212,18 +209,11 @@ final class WP_Comment_Type {
 	/**
 	 * Returns the default labels for comment types.
 	 *
-	 * Each label is a pair of non-hierarchical and hierarchical values, matching the
-	 * post type and taxonomy shape. Comment types are never hierarchical, so only the
-	 * first value is used.
-	 *
 	 * @since 7.3.0
 	 *
-	 * @return array<string, array<string|null>> The default labels for comment types.
+	 * @return array<string, string> The default labels for comment types.
 	 *
-	 * @phpstan-return array{
-	 *     name:          array{ string, null },
-	 *     singular_name: array{ string, null },
-	 * }
+	 * @phpstan-return array{ name: string, singular_name: string }
 	 */
 	public static function get_default_labels(): array {
 		if ( ! empty( self::$default_labels ) ) {
@@ -231,8 +221,8 @@ final class WP_Comment_Type {
 		}
 
 		self::$default_labels = array(
-			'name'          => array( _x( 'Comments', 'comment type general name' ), null ),
-			'singular_name' => array( _x( 'Comment', 'comment type singular name' ), null ),
+			'name'          => _x( 'Comments', 'comment type general name' ),
+			'singular_name' => _x( 'Comment', 'comment type singular name' ),
 		);
 
 		return self::$default_labels;
