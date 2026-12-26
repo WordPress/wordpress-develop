@@ -2463,6 +2463,46 @@ class Ai_Client_WpAiClientPromptBuilder_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests using_abilities skips all abilities, without a notice, when the Abilities API is not supported.
+	 *
+	 * @ticket 66911
+	 */
+	public function test_using_ability_skips_all_abilities_when_not_supported() {
+		$ability = wp_get_ability( 'wpaiclienttests/with-params' );
+		$this->assertInstanceOf( WP_Ability::class, $ability );
+
+		add_filter( 'wp_supports_abilities', '__return_false' );
+
+		$builder = new WP_AI_Client_Prompt_Builder( $this->registry );
+		$result  = $builder->using_abilities( 'wpaiclienttests/simple', $ability );
+
+		$this->assertSame( $builder, $result );
+		$this->assertNull( $this->get_function_declarations( $builder ) );
+	}
+
+	/**
+	 * Tests using_abilities skips all abilities when only the AI client channel is off.
+	 *
+	 * @ticket 66911
+	 */
+	public function test_using_ability_skips_all_abilities_when_channel_is_off() {
+		add_filter(
+			'wp_supports_abilities_channel',
+			static function ( bool $is_enabled, string $channel ): bool {
+				return 'ai_client' === $channel ? false : $is_enabled;
+			},
+			10,
+			2
+		);
+
+		$builder = new WP_AI_Client_Prompt_Builder( $this->registry );
+		$result  = $builder->using_abilities( 'wpaiclienttests/simple' );
+
+		$this->assertSame( $builder, $result );
+		$this->assertNull( $this->get_function_declarations( $builder ) );
+	}
+
+	/**
 	 * Tests using_abilities with empty arguments returns self.
 	 *
 	 * @ticket 64591

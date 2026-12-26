@@ -90,6 +90,68 @@
 declare( strict_types = 1 );
 
 /**
+ * Returns whether the Abilities API is supported in the current environment.
+ *
+ * When it is not supported, no abilities or ability categories are registered, and the
+ * Abilities API endpoints of the REST API do not exist.
+ *
+ * Site owners can turn the API off in `wp-config.php`:
+ *
+ *     define( 'WP_ABILITIES_SUPPORT', false );
+ *
+ * Pass a channel to check whether abilities can be reached through it. Core checks the `rest`
+ * channel before it registers the REST API endpoints, and the `ai_client` channel before the
+ * AI client offers abilities to a model or runs them. Plugins that expose abilities in another
+ * way should check a channel of their own, for example `mcp`. A channel is never supported when
+ * the API itself is not. When only a channel is not supported, abilities are still registered
+ * and PHP code can use them.
+ *
+ * @since 7.3.0
+ *
+ * @param string $channel Optional. The channel to check, for example `rest`. Default empty string,
+ *                        which checks the API itself.
+ * @return bool Whether the Abilities API, or the channel, is supported.
+ */
+function wp_supports_abilities( string $channel = '' ): bool {
+	// Return early if the site owner turned the API off, so that plugins cannot turn it back on.
+	if ( defined( 'WP_ABILITIES_SUPPORT' ) && ! WP_ABILITIES_SUPPORT ) {
+		return false;
+	}
+
+	/**
+	 * Filters whether the current request can use the Abilities API.
+	 *
+	 * The filter does not run when the `WP_ABILITIES_SUPPORT` constant is set to false.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $is_enabled Whether the Abilities API is available. Default true.
+	 */
+	$is_enabled = (bool) apply_filters( 'wp_supports_abilities', true );
+
+	if ( ! $is_enabled || '' === $channel ) {
+		return $is_enabled;
+	}
+
+	/**
+	 * Filters whether abilities can be reached through a channel.
+	 *
+	 * The filter runs only when the Abilities API itself is supported.
+	 *
+	 * Turning off the `rest` channel also stops JavaScript code, such as features in the
+	 * block editor, from running abilities on the server.
+	 *
+	 * Turning off the `ai_client` channel keeps AI prompts working, but without abilities.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool   $is_enabled Whether the channel is available. Default true.
+	 * @param string $channel    The channel. Core uses `rest` and `ai_client`.
+	 */
+	return (bool) apply_filters( 'wp_supports_abilities_channel', true, $channel );
+}
+
+/**
  * Registers a new ability using the Abilities API. It requires three steps:
  *
  *  1. Hook into the `wp_abilities_api_init` action.

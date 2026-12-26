@@ -119,7 +119,8 @@ class WP_AI_Client_Ability_Function_Resolver {
 			);
 		}
 
-		$ability = wp_get_ability( $ability_name );
+		// A conversation can still contain calls to abilities from before the channel was turned off.
+		$ability = wp_supports_abilities( 'ai_client' ) ? wp_get_ability( $ability_name ) : null;
 
 		if ( ! $ability instanceof WP_Ability ) {
 			return new FunctionResponse(
