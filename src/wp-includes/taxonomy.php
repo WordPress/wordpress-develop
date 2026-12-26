@@ -804,7 +804,10 @@ function register_taxonomy_for_object_type( $taxonomy, $object_type ) {
 		return false;
 	}
 
-	if ( ! get_post_type_object( $object_type ) ) {
+	// Attachment MIME types such as 'attachment:image' are valid object types too.
+	$is_attachment_mime_type = is_string( $object_type ) && str_starts_with( $object_type, 'attachment:' );
+
+	if ( ! $is_attachment_mime_type && ! get_post_type_object( $object_type ) ) {
 		return false;
 	}
 
@@ -846,7 +849,10 @@ function unregister_taxonomy_for_object_type( $taxonomy, $object_type ) {
 		return false;
 	}
 
-	if ( ! get_post_type_object( $object_type ) ) {
+	// Attachment MIME types such as 'attachment:image' are valid object types too.
+	$is_attachment_mime_type = is_string( $object_type ) && str_starts_with( $object_type, 'attachment:' );
+
+	if ( ! $is_attachment_mime_type && ! get_post_type_object( $object_type ) ) {
 		return false;
 	}
 
