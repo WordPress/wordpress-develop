@@ -3211,6 +3211,7 @@ function make_clickable( $text ) {
 	$r               = '';
 	$textarr         = preg_split( '/(<[^<>]+>)/', $text, -1, PREG_SPLIT_DELIM_CAPTURE ); // Split out HTML tags.
 	$nested_code_pre = 0; // Keep track of how many levels link is nested inside <pre> or <code>.
+	$in_link         = false; // Whether the current piece is inside an existing <a> element.
 	foreach ( $textarr as $piece ) {
 
 		if ( preg_match( '|^<code[\s>]|i', $piece )
@@ -3227,9 +3228,20 @@ function make_clickable( $text ) {
 			)
 		) {
 			--$nested_code_pre;
+		} elseif ( ! $nested_code_pre ) {
+			/*
+			 * Anchors cannot be nested, so track them separately. A closing tag
+			 * only ends a link that was opened, and is ignored inside code blocks.
+			 */
+			if ( preg_match( '|^<a[\s>]|i', $piece ) ) {
+				$in_link = true;
+			} elseif ( '</a>' === strtolower( $piece ) ) {
+				$in_link = false;
+			}
 		}
 
 		if ( $nested_code_pre
+			|| $in_link
 			|| empty( $piece )
 			|| ( '<' === $piece[0] && ! preg_match( '|^<\s*[\w]{1,20}+://|', $piece ) )
 		) {
