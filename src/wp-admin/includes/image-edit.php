@@ -1009,6 +1009,7 @@ function wp_save_image( $post_id ) {
 	if ( ! is_array( $backup_sizes ) ) {
 		$backup_sizes = array();
 	}
+	$old_sizes = array();
 
 	// Generate new filename.
 	$path = get_attached_file( $post_id );
@@ -1098,21 +1099,6 @@ function wp_save_image( $post_id ) {
 		$nocrop  = true;
 	}
 
-	/*
-	 * We need to remove any existing resized image files because
-	 * a new crop or rotate could generate different sizes (and hence, filenames),
-	 * keeping the new resized images from overwriting the existing image files.
-	 * https://core.trac.wordpress.org/ticket/32171
-	 */
-	if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE && ! empty( $meta['sizes'] ) ) {
-		foreach ( $meta['sizes'] as $size ) {
-			if ( ! empty( $size['file'] ) && preg_match( '/-e[0-9]{13}-/', $size['file'] ) ) {
-				$delete_file = path_join( $dirname, $size['file'] );
-				wp_delete_file( $delete_file );
-			}
-		}
-	}
-
 	if ( isset( $sizes ) ) {
 		$_sizes = array();
 
@@ -1152,14 +1138,43 @@ function wp_save_image( $post_id ) {
 			);
 		}
 
-		$meta['sizes'] = array_merge( $meta['sizes'], $img->multi_resize( $_sizes ) );
+		$resized       = $img->multi_resize( $_sizes );
+		$old_sizes     = array_intersect_key( $meta['sizes'], $resized );
+		$meta['sizes'] = array_merge( $meta['sizes'], $resized );
 	}
 
 	unset( $img );
 
 	if ( $success ) {
-		wp_update_attachment_metadata( $post_id, $meta );
+		$meta_updated = wp_update_attachment_metadata( $post_id, $meta );
 		update_post_meta( $post_id, '_wp_attachment_backup_sizes', $backup_sizes );
+
+		/*
+		 * Remove superseded edited sizes after saving the metadata. Another size
+		 * or backup may still use the same file.
+		 * See https://core.trac.wordpress.org/ticket/32171.
+		 */
+		if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE && $meta_updated && $old_sizes
+			&& $backup_sizes === get_post_meta( $post_id, '_wp_attachment_backup_sizes', true ) ) {
+			$saved_meta = wp_get_attachment_metadata( $post_id, true );
+			if ( is_array( $saved_meta ) && isset( $saved_meta['sizes'] ) && is_array( $saved_meta['sizes'] ) ) {
+				$used_files = array_merge(
+					array( get_attached_file( $post_id, true ) ),
+					array_column( $saved_meta['sizes'], 'file' ),
+					array_column( $backup_sizes, 'file' ),
+					array_intersect_key( $saved_meta, array_flip( array( 'file', 'original_image', 'source_image', 'thumb', 'animated_video', 'animated_video_poster' ) ) )
+				);
+				$used_files = array_map( 'wp_basename', array_filter( $used_files, 'is_string' ) );
+
+				foreach ( array_column( $old_sizes, 'file' ) as $file ) {
+					if ( is_string( $file ) && $file === wp_basename( $file )
+						&& preg_match( '/-e[0-9]{13}-/', $file ) && ! in_array( $file, $used_files, true ) ) {
+						wp_delete_file( path_join( $dirname, $file ) );
+						$used_files[] = $file;
+					}
+				}
+			}
+		}
 
 		if ( 'thumbnail' === $target || 'all' === $target || 'full' === $target ) {
 			// Check if it's an image edit from attachment edit screen.
