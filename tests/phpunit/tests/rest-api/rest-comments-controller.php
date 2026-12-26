@@ -4220,6 +4220,150 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
+	 * Creates a user with `edit_theme_options` but not `edit_posts`.
+	 *
+	 * @return int User ID.
+	 */
+	private function create_theme_only_user(): int {
+		$user = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+		$this->assertInstanceOf( WP_User::class, $user );
+		$user->add_cap( 'edit_theme_options' );
+
+		return $user->ID;
+	}
+
+	/**
+	 * Creates a template post.
+	 *
+	 * @param string $post_type Optional. Template post type. Default 'wp_template'.
+	 * @return int Post ID.
+	 */
+	private function create_template_post( string $post_type = 'wp_template' ): int {
+		$post_id = self::factory()->post->create( array( 'post_type' => $post_type ) );
+		$this->assertIsInt( $post_id );
+
+		return $post_id;
+	}
+
+	/**
+	 * Dispatches the notes query the editor sends.
+	 *
+	 * @param int[]                 $post_ids Posts to list notes for.
+	 * @param array<string, string> $params   Optional. Parameters to override.
+	 * @return WP_REST_Response Response object.
+	 */
+	private function dispatch_list_notes( array $post_ids, array $params = array() ): WP_REST_Response {
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_query_params(
+			array_merge(
+				array(
+					'post'    => $post_ids,
+					'type'    => 'note',
+					'status'  => 'all',
+					'context' => 'edit',
+				),
+				$params
+			)
+		);
+
+		return rest_get_server()->dispatch( $request );
+	}
+
+	/**
+	 * Templates are edited with `edit_theme_options`, so a role without
+	 * `edit_posts` can create notes on them and must be able to list them too.
+	 *
+	 * @ticket 65866
+	 *
+	 * @dataProvider data_template_post_types
+	 *
+	 * @param string $post_type Template post type.
+	 */
+	public function test_can_list_template_notes_without_edit_posts( string $post_type ): void {
+		wp_set_current_user( $this->create_theme_only_user() );
+
+		$template_id = $this->create_template_post( $post_type );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->set_body_params(
+			array(
+				'post'    => $template_id,
+				'type'    => 'note',
+				'content' => 'A note on a template.',
+			)
+		);
+		$created = rest_get_server()->dispatch( $request );
+		$this->assertSame( 201, $created->get_status(), 'The note should be created.' );
+
+		$response = $this->dispatch_list_notes( array( $template_id ) );
+
+		$this->assertSame( 200, $response->get_status(), 'The notes should be readable.' );
+		$this->assertCount( 1, (array) $response->get_data(), 'The created note should be listed.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public static function data_template_post_types(): array {
+		return array(
+			'template'      => array( 'wp_template' ),
+			'template part' => array( 'wp_template_part' ),
+		);
+	}
+
+	/**
+	 * Every requested post must be editable, not just one of them.
+	 *
+	 * @ticket 65866
+	 */
+	public function test_cannot_list_template_notes_with_uneditable_post(): void {
+		wp_set_current_user( $this->create_theme_only_user() );
+
+		$response = $this->dispatch_list_notes( array( $this->create_template_post(), self::$post_id ) );
+
+		$this->assertErrorResponse( 'rest_forbidden_context', $response, 403 );
+	}
+
+	/**
+	 * Only notes in the edit context are exempt from the `edit_posts` check.
+	 *
+	 * @ticket 65866
+	 *
+	 * @dataProvider data_requests_needing_edit_posts
+	 *
+	 * @param array<string, string> $params        Request parameters.
+	 * @param string                $expected_code Expected error code.
+	 */
+	public function test_other_template_comment_requests_need_edit_posts( array $params, string $expected_code ): void {
+		wp_set_current_user( $this->create_theme_only_user() );
+
+		$response = $this->dispatch_list_notes( array( $this->create_template_post() ), $params );
+
+		$this->assertErrorResponse( $expected_code, $response, 403 );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{array<string, string>, string}>
+	 */
+	public static function data_requests_needing_edit_posts(): array {
+		return array(
+			'notes in view context'    => array( array( 'context' => 'view' ), 'rest_forbidden_param' ),
+			'comments in view context' => array(
+				array(
+					'context' => 'view',
+					'type'    => 'comment',
+				),
+				'rest_forbidden_param',
+			),
+			'comments in edit context' => array( array( 'type' => 'comment' ), 'rest_forbidden_context' ),
+		);
+	}
+
+	/**
 	 * @dataProvider data_note_get_items_permissions_data_provider
 	 * @ticket 64096
 	 */
