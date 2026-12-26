@@ -25,16 +25,28 @@
 require __DIR__ . '/class-wp-hook.php';
 require __DIR__ . '/class-wp-filter-sentinel.php';
 
-/** @var WP_Hook[] $wp_filter */
+/**
+ * @var WP_Hook[] $wp_filter
+ * @global WP_Hook[] $wp_filter Stores all of the filters and actions.
+ */
 global $wp_filter;
 
-/** @var array<string, positive-int> $wp_actions */
+/**
+ * @var array<string, positive-int> $wp_actions
+ * @global array<string, positive-int> $wp_actions Stores the number of times each action was triggered.
+ */
 global $wp_actions;
 
-/** @var array<string, positive-int> $wp_filters */
+/**
+ * @var array<string, positive-int> $wp_filters
+ * @global array<string, positive-int> $wp_filters Stores the number of times each filter was triggered.
+ */
 global $wp_filters;
 
-/** @var string[] $wp_current_filter */
+/**
+ * @var string[] $wp_current_filter
+ * @global string[] $wp_current_filter Stores the list of current filters with the current one last.
+ */
 global $wp_current_filter;
 
 if ( $wp_filter ) {

@@ -1509,6 +1509,7 @@ function remove_meta_box( $id, $screen, $context ) {
  * @since 3.6.0
  *
  * @uses global $wp_meta_boxes Used to retrieve registered meta boxes.
+ * @global array $wp_meta_boxes Global meta box state.
  *
  * @param string|object $screen      The screen identifier.
  * @param string        $context     The screen context for which to display accordion sections.
