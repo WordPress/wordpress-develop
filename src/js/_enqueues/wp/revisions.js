@@ -808,11 +808,11 @@ window.wp = window.wp || {};
 	});
 
 	// The slider visually hidden help view.
- 	revisions.view.SliderHelp = wp.Backbone.View.extend({
+	revisions.view.SliderHelp = wp.Backbone.View.extend({
 		className: 'revisions-slider-hidden-help',
 		template:  wp.template( 'revisions-slider-hidden-help' )
 	});
-   
+
 	// The tooltip view.
 	// Encapsulates the tooltip.
 	revisions.view.Tooltip = wp.Backbone.View.extend({
