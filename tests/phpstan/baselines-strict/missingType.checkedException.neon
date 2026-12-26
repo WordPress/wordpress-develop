@@ -59,11 +59,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/html-api/class-wp-html-token.php
 		-
-			message: '#^Method PhpParser\\NodeVisitorAbstract@anonymous/tests/phpstan/Tests/HookDocsVisitorTest\.php\:124\:\:enterNode\(\) throws checked exception RuntimeException but it''s missing from the PHPDoc @throws tag\.$#'
-			identifier: missingType.checkedException
-			count: 1
-			path: ../Tests/HookDocsVisitorTest.php
-		-
 			message: '#^Method WordPress\\PHPStan\\Tests\\HookDocumentationRuleTest\:\:getRule\(\) throws checked exception PHPStan\\DependencyInjection\\MissingServiceException but it''s missing from the PHPDoc @throws tag\.$#'
 			identifier: missingType.checkedException
 			count: 1

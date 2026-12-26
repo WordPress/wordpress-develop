@@ -122,6 +122,14 @@ final class HookDocsVisitorTest extends TestCase {
 		$aborting->addVisitor( $visitor );
 		$aborting->addVisitor(
 			new class() extends NodeVisitorAbstract {
+				/**
+				 * Aborts the traversal at a function call.
+				 *
+				 * @param Node $node Node being entered.
+				 * @return null Always null, to leave the node as it is.
+				 *
+				 * @throws RuntimeException When the node is a function call.
+				 */
 				public function enterNode( Node $node ): ?Node {
 					if ( $node instanceof FuncCall ) {
 						throw new RuntimeException( 'Aborted.' );
