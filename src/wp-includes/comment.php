@@ -372,18 +372,18 @@ function create_initial_comment_types(): void {
 			),
 		),
 		'note'      => array(
-			'label'    => _x( 'Notes', 'comment type general name' ),
-			'labels'   => array(
+			'label'              => _x( 'Notes', 'comment type general name' ),
+			'labels'             => array(
 				'singular_name' => _x( 'Note', 'comment type singular name' ),
 			),
-			'internal' => true,
+			'exclude_by_default' => true,
 		),
 		'reaction'  => array(
-			'label'    => _x( 'Reactions', 'comment type general name' ),
-			'labels'   => array(
+			'label'              => _x( 'Reactions', 'comment type general name' ),
+			'labels'             => array(
 				'singular_name' => _x( 'Reaction', 'comment type singular name' ),
 			),
-			'internal' => true,
+			'exclude_by_default' => true,
 		),
 	);
 
@@ -428,31 +428,35 @@ function create_initial_comment_types(): void {
  * @param array  $args {
  *     Optional. Array of arguments for registering a comment type. Default empty array.
  *
- *     @type string     $label       Name of the comment type. Usually plural.
- *                                   Default is the value of $labels['name'].
- *     @type string[]   $labels      An array of labels for this comment type. If not set, the
- *                                   default comment labels are used. See get_comment_type_labels()
- *                                   for a full list of supported labels.
- *     @type string     $description A short descriptive summary of what the comment type is.
- *                                   Default empty.
- *     @type bool       $internal    Whether the comment type is for internal use only. Internal
- *                                   types are added to the {@see 'default_excluded_comment_types'}
- *                                   list. Default false.
- *     @type bool       $_builtin    For internal core use only. Marks the type as native to
- *                                   WordPress, which blocks it from being re-registered or
- *                                   unregistered. Cannot be changed by the
- *                                   {@see 'register_comment_type_args'} filters. Default false.
+ *     @type string     $label              Name of the comment type. Usually plural.
+ *                                          Default is the value of $labels['name'].
+ *     @type string[]   $labels             An array of labels for this comment type. If not set, the
+ *                                          default comment labels are used. See get_comment_type_labels()
+ *                                          for a full list of supported labels.
+ *     @type string     $description        A short descriptive summary of what the comment type is.
+ *                                          Default empty.
+ *     @type bool       $exclude_by_default Whether to leave comments of this type out of default queries
+ *                                          and counts, by adding the type to the
+ *                                          {@see 'default_excluded_comment_types'} list. This is not
+ *                                          access control: the comments can still be requested
+ *                                          explicitly, and they reappear in default results when the
+ *                                          type is no longer registered, for example after its plugin
+ *                                          is deactivated. Default false.
+ *     @type bool       $_builtin           For internal core use only. Marks the type as native to
+ *                                          WordPress, which blocks it from being re-registered or
+ *                                          unregistered. Cannot be changed by the
+ *                                          {@see 'register_comment_type_args'} filters. Default false.
  * }
  * @return WP_Comment_Type|WP_Error The registered comment type object on success,
  *                                  WP_Error object on failure.
  *
  * @phpstan-param non-falsy-string $comment_type
  * @phpstan-param array{
- *     label?:       string,
- *     labels?:      string[],
- *     description?: string,
- *     internal?:    bool,
- *     _builtin?:    bool,
+ *     label?:              string,
+ *     labels?:             string[],
+ *     description?:        string,
+ *     exclude_by_default?: bool,
+ *     _builtin?:           bool,
  *     ...
  * } $args
  */
@@ -649,7 +653,7 @@ function _wp_exclude_internal_comment_types( $excluded_types ): array {
 	if ( ! is_array( $excluded_types ) ) {
 		$excluded_types = array();
 	}
-	$internal_types = get_comment_types( array( 'internal' => true ) );
+	$internal_types = get_comment_types( array( 'exclude_by_default' => true ) );
 
 	return array_values( array_unique( array_merge( $excluded_types, $internal_types ) ) );
 }

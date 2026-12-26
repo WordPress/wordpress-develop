@@ -36,7 +36,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 		$this->assertSame( 'foo', $cobj->name );
 
 		// Test some defaults.
-		$this->assertFalse( $cobj->internal );
+		$this->assertFalse( $cobj->exclude_by_default );
 		$this->assertFalse( $cobj->_builtin );
 	}
 
@@ -122,10 +122,10 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::create_initial_comment_types
 	 */
-	public function test_built_in_note_type_is_internal(): void {
+	public function test_built_in_note_type_is_excluded_by_default(): void {
 		$note = $this->get_registered_comment_type( 'note' );
 
-		$this->assertTrue( $note->internal );
+		$this->assertTrue( $note->exclude_by_default );
 	}
 
 	/**
@@ -133,10 +133,10 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::create_initial_comment_types
 	 */
-	public function test_built_in_reaction_type_is_internal(): void {
+	public function test_built_in_reaction_type_is_excluded_by_default(): void {
 		$reaction = $this->get_registered_comment_type( 'reaction' );
 
-		$this->assertTrue( $reaction->internal );
+		$this->assertTrue( $reaction->exclude_by_default );
 		$this->assertTrue( $reaction->_builtin );
 		$this->assertSame( 'Reactions', $reaction->label );
 		$this->assertSame( 'Reaction', $reaction->labels->singular_name );
@@ -201,45 +201,45 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @covers ::get_comment_types
 	 */
 	public function test_get_comment_types_filtered_by_property(): void {
-		register_comment_type( 'foo', array( 'internal' => true ) );
+		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
 		register_comment_type( 'bar' );
 
-		$internal = get_comment_types( array( 'internal' => true ) );
+		$excluded = get_comment_types( array( 'exclude_by_default' => true ) );
 
-		$this->assertContains( 'foo', $internal );
-		$this->assertContains( 'note', $internal );
-		$this->assertContains( 'reaction', $internal );
-		$this->assertNotContains( 'bar', $internal );
-		$this->assertNotContains( 'comment', $internal );
+		$this->assertContains( 'foo', $excluded );
+		$this->assertContains( 'note', $excluded );
+		$this->assertContains( 'reaction', $excluded );
+		$this->assertNotContains( 'bar', $excluded );
+		$this->assertNotContains( 'comment', $excluded );
 	}
 
 	/**
-	 * Registering a type as internal is enough to exclude it by default.
+	 * Registering a type with `exclude_by_default` is enough to exclude it.
 	 *
 	 * @ticket 35214
 	 * @ticket 65537
 	 *
 	 * @covers ::_wp_exclude_internal_comment_types
 	 */
-	public function test_internal_comment_types_are_added_to_the_default_excluded_types(): void {
-		register_comment_type( 'foo', array( 'internal' => true ) );
+	public function test_comment_types_excluded_by_default_are_added_to_the_default_excluded_types(): void {
+		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
 		register_comment_type( 'bar' );
 
 		$this->assertSame(
 			array( 'note', 'reaction', 'foo' ),
 			_wp_exclude_internal_comment_types( array( 'note', 'reaction' ) ),
-			'Only the internal types should be added, without repeating the built-in ones.'
+			'Only the types excluded by default should be added, without repeating the built-in ones.'
 		);
 	}
 
 	/**
 	 * The callback runs ahead of the default priority, so a plugin filtering the
-	 * excluded types sees the internal ones and has the last word on them.
+	 * excluded types sees the registered ones and has the last word on them.
 	 *
 	 * @ticket 35214
 	 * @ticket 65537
 	 */
-	public function test_internal_comment_types_are_hooked_before_the_default_priority(): void {
+	public function test_comment_types_excluded_by_default_are_hooked_before_the_default_priority(): void {
 		$this->assertSame( 0, has_filter( 'default_excluded_comment_types', '_wp_exclude_internal_comment_types' ) );
 	}
 
@@ -267,7 +267,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Comments of an internal type are left out of default queries, and returned when
+	 * Comments of an excluded type are left out of default queries, and returned when
 	 * the type, or every type, is asked for.
 	 *
 	 * @ticket 35214
@@ -276,8 +276,8 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @covers ::register_comment_type
 	 * @covers ::_wp_exclude_internal_comment_types
 	 */
-	public function test_internal_comment_type_is_excluded_from_default_queries(): void {
-		register_comment_type( 'foo', array( 'internal' => true ) );
+	public function test_comment_type_excluded_by_default_is_left_out_of_default_queries(): void {
+		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
 		register_comment_type( 'bar' );
 
 		$post_id    = self::factory()->post->create();
@@ -298,27 +298,27 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 		$this->assertSameSets(
 			array( $comment_id, $bar_id ),
 			$this->get_post_comment_ids( $post_id ),
-			'A default query should leave out the internal type and keep the other registered type.'
+			'A default query should leave out the excluded type and keep the other registered type.'
 		);
 		$this->assertSameSets(
 			array( $foo_id ),
 			$this->get_post_comment_ids( $post_id, array( 'type' => 'foo' ) ),
-			'A query for the internal type should return it.'
+			'A query for the excluded type should return it.'
 		);
 		$this->assertSameSets(
 			array( $foo_id, $bar_id ),
 			$this->get_post_comment_ids( $post_id, array( 'type__in' => array( 'foo', 'bar' ) ) ),
-			'A query naming the internal type in type__in should return it.'
+			'A query naming the excluded type in type__in should return it.'
 		);
 		$this->assertSameSets(
 			array( $comment_id, $foo_id, $bar_id ),
 			$this->get_post_comment_ids( $post_id, array( 'type' => 'all' ) ),
-			'A query for all types should return the internal type.'
+			'A query for all types should return the excluded type.'
 		);
 	}
 
 	/**
-	 * Comments of an internal type are left out of the stored post comment count.
+	 * Comments of an excluded type are left out of the stored post comment count.
 	 *
 	 * @ticket 35214
 	 * @ticket 65537
@@ -326,8 +326,8 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @covers ::register_comment_type
 	 * @covers ::_wp_exclude_internal_comment_types
 	 */
-	public function test_internal_comment_type_is_excluded_from_the_post_comment_count(): void {
-		register_comment_type( 'foo', array( 'internal' => true ) );
+	public function test_comment_type_excluded_by_default_is_left_out_of_the_post_comment_count(): void {
+		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
 		register_comment_type( 'bar' );
 
 		$post_id = self::factory()->post->create();
@@ -350,7 +350,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Unregistering an internal type stops excluding it: its comments are stored either
+	 * Unregistering an excluded type stops excluding it: its comments are stored either
 	 * way, and behave like any other unregistered type again.
 	 *
 	 * @ticket 35214
@@ -359,8 +359,8 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @covers ::unregister_comment_type
 	 * @covers ::_wp_exclude_internal_comment_types
 	 */
-	public function test_unregistering_an_internal_comment_type_stops_excluding_it(): void {
-		register_comment_type( 'foo', array( 'internal' => true ) );
+	public function test_unregistering_a_comment_type_stops_excluding_it(): void {
+		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
 
 		$post_id = self::factory()->post->create();
 		$foo_id  = self::factory()->comment->create(
@@ -370,7 +370,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( array(), $this->get_post_comment_ids( $post_id ), 'The internal type should be excluded while it is registered.' );
+		$this->assertSame( array(), $this->get_post_comment_ids( $post_id ), 'The type should be excluded while it is registered.' );
 		$this->assertSame( 0, (int) get_comments_number( $post_id ) );
 
 		unregister_comment_type( 'foo' );
@@ -384,8 +384,8 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The args filters can mark a built-in type as internal, which leaves it out of
-	 * default results like any other internal type.
+	 * The args filters can exclude a built-in type by default, which leaves it out of
+	 * default results like any other excluded type.
 	 *
 	 * @ticket 35214
 	 * @ticket 65537
@@ -393,18 +393,18 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @covers WP_Comment_Type::set_props
 	 * @covers ::_wp_exclude_internal_comment_types
 	 */
-	public function test_args_filter_can_make_a_built_in_comment_type_internal(): void {
+	public function test_args_filter_can_exclude_a_built_in_comment_type_by_default(): void {
 		add_filter(
 			'register_pingback_comment_type_args',
 			static function ( array $args ): array {
-				$args['internal'] = true;
+				$args['exclude_by_default'] = true;
 				return $args;
 			}
 		);
 
 		create_initial_comment_types();
 
-		$this->assertTrue( $this->get_registered_comment_type( 'pingback' )->internal );
+		$this->assertTrue( $this->get_registered_comment_type( 'pingback' )->exclude_by_default );
 		$this->assertTrue( $this->get_registered_comment_type( 'pingback' )->_builtin, 'The type should still be built-in.' );
 
 		$post_id      = self::factory()->post->create();
@@ -668,19 +668,19 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @covers ::get_comment_types
 	 */
 	public function test_get_comment_types_with_or_operator(): void {
-		register_comment_type( 'foo', array( 'internal' => true ) );
+		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
 		register_comment_type( 'bar' );
 
 		$types = get_comment_types(
 			array(
-				'_builtin' => true,
-				'internal' => true,
+				'_builtin'           => true,
+				'exclude_by_default' => true,
 			),
 			'names',
 			'or'
 		);
 
-		// 'comment' matches on _builtin, 'foo' matches on internal.
+		// 'comment' matches on _builtin, 'foo' matches on exclude_by_default.
 		$this->assertContains( 'comment', $types );
 		$this->assertContains( 'foo', $types );
 		$this->assertNotContains( 'bar', $types );
@@ -692,9 +692,9 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @covers ::get_comment_types
 	 */
 	public function test_get_comment_types_with_not_operator(): void {
-		register_comment_type( 'foo', array( 'internal' => true ) );
+		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
 
-		$types = get_comment_types( array( 'internal' => true ), 'names', 'not' );
+		$types = get_comment_types( array( 'exclude_by_default' => true ), 'names', 'not' );
 
 		$this->assertContains( 'comment', $types );
 		$this->assertNotContains( 'note', $types );
@@ -983,9 +983,9 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 		$result = register_comment_type(
 			'note',
 			array(
-				'_builtin' => true,
-				'label'    => 'Hijacked',
-				'internal' => false,
+				'_builtin'           => true,
+				'label'              => 'Hijacked',
+				'exclude_by_default' => false,
 			)
 		);
 
@@ -995,7 +995,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 		$note = $this->get_registered_comment_type( 'note' );
 
 		$this->assertNotSame( 'Hijacked', $note->label );
-		$this->assertTrue( $note->internal );
+		$this->assertTrue( $note->exclude_by_default );
 	}
 
 	/**
