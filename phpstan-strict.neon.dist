@@ -192,9 +192,6 @@ parameters:
 		# constructors of WP_Post and WP_Comment.
 		#noVariableVariables: true
 
-		# Not enabled yet, since there are errors to fix first.
-		#dynamicCallOnStaticMethod: true
-
 		# Report a condition of a while or do-while loop that is not a boolean.
 		booleansInLoopConditions: true
 
@@ -203,6 +200,9 @@ parameters:
 
 		# Report comparing values loosely, with `==` or `!=`.
 		disallowedLooseComparison: true
+
+		# Report calling a static method on an instance, such as with `$this->` rather than `self::`.
+		dynamicCallOnStaticMethod: true
 
 		# Report calling `__construct()` directly, other than a constructor calling that of its parent class.
 		illegalConstructorMethodCall: true
