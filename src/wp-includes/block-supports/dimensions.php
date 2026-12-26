@@ -106,6 +106,32 @@ function wp_is_explicit_aspect_ratio_value( $aspect_ratio ) {
 }
 
 /**
+ * Whether global styles set an explicit aspect-ratio for the block.
+ *
+ * Height rules should only force `aspect-ratio: unset` when they need to
+ * override that global value. Emitting the unset otherwise blocks theme CSS
+ * from setting an aspect ratio on blocks that never chose one in the editor.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $block_name Block name.
+ * @return bool
+ */
+function wp_block_has_global_aspect_ratio( $block_name ) {
+	if ( ! is_string( $block_name ) || '' === $block_name ) {
+		return false;
+	}
+
+	$aspect_ratio = wp_get_global_styles(
+		array( 'dimensions', 'aspectRatio' ),
+		array( 'block_name' => $block_name )
+	);
+
+	return wp_is_explicit_aspect_ratio_value( $aspect_ratio );
+}
+
+/**
  * Renders server-side dimensions styles to the block wrapper.
  * This block support uses the `render_block` hook to ensure that
  * it is also applied to non-server-rendered blocks.
@@ -139,8 +165,13 @@ function wp_render_dimensions_support( $block_content, $block ) {
 		$dimensions_block_styles['minHeight'] = 'unset';
 		$dimensions_block_styles['height']    = 'unset';
 	} elseif (
-		isset( $block_attributes['style']['dimensions']['minHeight'] ) ||
-		isset( $block_attributes['minHeight'] )
+		wp_block_has_global_aspect_ratio( $block['blockName'] ?? '' ) &&
+		(
+			isset( $block_attributes['style']['dimensions']['minHeight'] ) ||
+			isset( $block_attributes['minHeight'] ) ||
+			isset( $block_attributes['style']['dimensions']['height'] ) ||
+			isset( $block_attributes['height'] )
+		)
 	) {
 		$dimensions_block_styles['aspectRatio'] = 'unset';
 	}
