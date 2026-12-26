@@ -32,6 +32,13 @@ class Admin_Includes_Plugin_ActivatePlugin_Test extends WP_UnitTestCase {
 	private $redirects = array();
 
 	/**
+	 * The path of a test file created outside the plugins directory.
+	 *
+	 * @var string|null
+	 */
+	private $outside_file;
+
+	/**
 	 * Resets the active plugins and prepares a unique test plugin.
 	 */
 	public function set_up() {
@@ -56,6 +63,11 @@ class Admin_Includes_Plugin_ActivatePlugin_Test extends WP_UnitTestCase {
 		$this->remove_plugin();
 		wp_cache_delete( 'plugins', 'plugins' );
 
+		if ( null !== $this->outside_file ) {
+			$this->unlink( $this->outside_file );
+			$this->outside_file = null;
+		}
+
 		if ( is_array( $wp_plugin_paths ) ) {
 			unset( $wp_plugin_paths[ WP_PLUGIN_DIR . '/' . $this->get_file() ] );
 		}
@@ -72,11 +84,8 @@ class Admin_Includes_Plugin_ActivatePlugin_Test extends WP_UnitTestCase {
 	/**
 	 * Tests that a plugin that is not installed is not activated.
 	 *
-	 * On multisite, is_network_only_plugin() reads the missing file before the plugin is validated.
-	 *
 	 * @ticket 65819
-	 *
-	 * @group ms-excluded
+	 * @ticket 66982
 	 */
 	public function test_should_reject_plugin_that_is_not_installed() {
 		$result = activate_plugin( 'missing/missing.php' );
@@ -84,6 +93,34 @@ class Admin_Includes_Plugin_ActivatePlugin_Test extends WP_UnitTestCase {
 		$this->assertWPError( $result, 'An error should be returned.' );
 		$this->assertSame( 'plugin_not_found', $result->get_error_code(), 'The error code should match.' );
 		$this->assertSame( array( 'zzz/zzz.php' ), get_option( 'active_plugins' ), 'The active plugins should not change.' );
+	}
+
+	/**
+	 * Tests that a file outside the plugins directory is rejected without being read.
+	 *
+	 * The file declares itself as network-only, so reading its headers before
+	 * the path is validated would set the back-compat request value.
+	 *
+	 * @ticket 66982
+	 *
+	 * @group ms-required
+	 */
+	public function test_should_reject_path_outside_plugins_directory_without_reading_it() {
+		$this->outside_file = dirname( WP_PLUGIN_DIR ) . "/{$this->slug}.php";
+
+		$this->assertNotFalse(
+			file_put_contents( $this->outside_file, "<?php\n/**\n * Plugin Name: Outside Test Plugin\n * Network: true\n */\n" ),
+			'The test file should be written.'
+		);
+
+		unset( $_GET['networkwide'] );
+
+		$result = activate_plugin( "../{$this->slug}.php" );
+
+		$this->assertWPError( $result, 'An error should be returned.' );
+		$this->assertSame( 'plugin_invalid', $result->get_error_code(), 'The error code should match.' );
+		$this->assertArrayNotHasKey( 'networkwide', $_GET, 'The file should not be read.' );
+		$this->assertSame( array(), get_site_option( 'active_sitewide_plugins' ), 'The active sitewide plugins should not change.' );
 	}
 
 	/**
