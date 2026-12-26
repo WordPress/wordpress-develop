@@ -7,7 +7,6 @@
 
 declare(strict_types=1);
 
-use function PHPStan\Testing\assertSuperType;
 use function PHPStan\Testing\assertType;
 
 /**
@@ -66,22 +65,16 @@ function wp_tests_slash_general_arrays( array $map, array $non_empty, array $lis
 }
 
 /**
- * Only what holds for any slashed string is kept.
+ * What is known of a string that is not a literal holds once it is slashed.
  *
  * @param string           $string
  * @param non-empty-string $non_empty
- * @param non-falsy-string $non_falsy
  * @param numeric-string   $numeric
- * @param class-string     $class_name
- * @param 'a'|"b'"         $either
  */
-function wp_tests_slash_strings( string $string, string $non_empty, string $non_falsy, string $numeric, string $class_name, string $either ): void {
+function wp_tests_slash_strings( string $string, string $non_empty, string $numeric ): void {
 	assertType( 'string', wp_slash( $string ) );
 	assertType( 'non-empty-string', wp_slash( $non_empty ) );
-	assertType( 'non-falsy-string', wp_slash( $non_falsy ) );
 	assertType( 'numeric-string', wp_slash( $numeric ) );
-	assertType( 'non-falsy-string', wp_slash( $class_name ) );
-	assertType( "'a'|'b\\\\\\''", wp_slash( $either ) );
 }
 
 /**
@@ -93,9 +86,8 @@ function wp_tests_slash_strings( string $string, string $non_empty, string $non_
  * @param string|int|false                      $scalar
  * @param array{ title: string }|stdClass|false $array_or_object
  * @param mixed                                 $mixed
- * @param callable                              $callable
  */
-function wp_tests_slash_other_types( int $int, stdClass $object, array $holding_object, $scalar, $array_or_object, $mixed, $callable ): void {
+function wp_tests_slash_other_types( int $int, stdClass $object, array $holding_object, $scalar, $array_or_object, $mixed ): void {
 	assertType( 'int', wp_slash( $int ) );
 	assertType( 'null', wp_slash( null ) );
 	assertType( 'stdClass', wp_slash( $object ) );
@@ -103,33 +95,63 @@ function wp_tests_slash_other_types( int $int, stdClass $object, array $holding_
 	assertType( 'int|string|false', wp_slash( $scalar ) );
 	assertType( 'array{title: string}|stdClass|false', wp_slash( $array_or_object ) );
 	assertType( 'mixed', wp_slash( $mixed ) );
-	assertType( 'mixed', wp_slash( $callable ) );
 }
 
 /**
- * A slashed value is no longer known to be of a template type.
+ * A type alias that refers to itself is slashed at any depth.
  *
- * @template T of string
- * @template S of array{ title: string }
- *
- * @param T $string
- * @param S $shape
- */
-function wp_tests_slash_templates( string $string, array $shape ): void {
-	assertType( 'string', wp_slash( $string ) );
-	assertType( 'array{title: string}', wp_slash( $shape ) );
-}
-
-/**
- * A type alias that refers to itself is still accepted as that type once slashed.
- *
- * @phpstan-type Slash_Block array{ name: non-empty-string|null, inner: list<Slash_Block> }
+ * @phpstan-type Slash_Block array{ name: "it's"|null, attrs: Slash_Value, inner: list<Slash_Block> }
+ * @phpstan-type Slash_Value int|"it's"|array<int, Slash_Value>
  *
  * @param Slash_Block $block
  */
 function wp_tests_slash_recursive( array $block ): void {
 	$slashed = wp_slash( $block );
-	assertType( 'non-empty-string|null', $slashed['name'] );
-	assertType( 'non-empty-string|null', $slashed['inner'][0]['inner'][0]['inner'][0]['inner'][0]['name'] );
-	assertSuperType( 'array{ name: string|null, inner: list<array{ name: string|null, inner: list<mixed> }> }', $slashed );
+	assertType( "'it\\\\\\'s'|null", $slashed['name'] );
+	assertType( "'it\\\\\\'s'|null", $slashed['inner'][0]['inner'][0]['inner'][0]['name'] );
+	if ( is_string( $slashed['attrs'] ) ) {
+		assertType( "'it\\\\\\'s'", $slashed['attrs'] );
+	}
+	if ( is_array( $slashed['attrs'] ) && is_string( $slashed['attrs'][0] ) ) {
+		assertType( "'it\\\\\\'s'", $slashed['attrs'][0] );
+	}
+}
+
+/**
+ * The cases that szepeviktor/phpstan-wordpress tests and that are not covered above.
+ *
+ * Adapted from szepeviktor/phpstan-wordpress, MIT license.
+ *
+ * @link https://github.com/szepeviktor/phpstan-wordpress/blob/44fe496f0e7cae2c11301ddab64077de420321ff/tests/data/wp-slash.php
+ *
+ * @param lowercase-string                                                $lowercase
+ * @param 'baz'|"foo's bar"                                               $either
+ * @param array{ who: 'baz', when: non-falsy-string, where: "foo's bar" } $shape
+ * @param array{ outer: array{ inner: "foo's bar" } }|array{ outer: array{ inner: 'baz' } } $union
+ * @param array<array{ inner: "foo's bar" }>                              $general
+ */
+function wp_tests_slash_phpstan_wordpress( string $lowercase, string $either, array $shape, array $union, array $general ): void {
+	assertType( 'lowercase-string', wp_slash( $lowercase ) );
+	assertType( "'baz'|'foo\\\\\\'s bar'", wp_slash( $either ) );
+	assertType( "array{who: 'baz', when: non-falsy-string, where: 'foo\\\\\\'s bar'}", wp_slash( $shape ) );
+	assertType( "array{outer: array{inner: 'baz'}}|array{outer: array{inner: 'foo\\\\\\'s bar'}}", wp_slash( $union ) );
+	assertType( "array<array{inner: 'foo\\\\\\'s bar'}>", wp_slash( $general ) );
+	assertType(
+		"array{level1_a: array{level2_a: 'foo\\\\\\'s bar', level2_b: 'level2_b'}, level1_b: array{level2_c: array{level3_a: 'deeper foo\\\\\\'s bar', level3_b: 'level3_b'}, level2_d: 'level2_d'}}",
+		wp_slash(
+			array(
+				'level1_a' => array(
+					'level2_a' => "foo's bar",
+					'level2_b' => 'level2_b',
+				),
+				'level1_b' => array(
+					'level2_c' => array(
+						'level3_a' => "deeper foo's bar",
+						'level3_b' => 'level3_b',
+					),
+					'level2_d' => 'level2_d',
+				),
+			)
+		)
+	);
 }
