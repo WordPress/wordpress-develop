@@ -144,11 +144,14 @@ function wp_signon( $credentials = array(), $secure_cookie = '' ) {
  * Authenticates a user, confirming the username and password are valid.
  *
  * @since 2.8.0
+ * @since 7.3.0 Regular passwords are refused during XML-RPC requests when
+ *              wp_is_application_password_required_for_xmlrpc() returns true.
  *
  * @param WP_User|WP_Error|null $user     WP_User or WP_Error object from a previous callback. Default null.
  * @param string                $username Username for authentication.
  * @param string                $password Password for authentication.
- * @return WP_User|WP_Error WP_User on success, WP_Error on failure.
+ * @return WP_User|WP_Error|null WP_User on success, WP_Error on failure, the passed `$user`
+ *                               during an XML-RPC request that requires an application password.
  */
 function wp_authenticate_username_password(
 	$user,
@@ -176,6 +179,11 @@ function wp_authenticate_username_password(
 		}
 
 		return $error;
+	}
+
+	// XML-RPC requests may require application passwords, see wp_is_application_password_required_for_xmlrpc().
+	if ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST && wp_is_application_password_required_for_xmlrpc() ) {
+		return $user;
 	}
 
 	$user = get_user_by( 'login', $username );
@@ -232,12 +240,16 @@ function wp_authenticate_username_password(
  * Authenticates a user using the email and password.
  *
  * @since 4.5.0
+ * @since 7.3.0 Regular passwords are refused during XML-RPC requests when
+ *              wp_is_application_password_required_for_xmlrpc() returns true.
  *
  * @param WP_User|WP_Error|null $user     WP_User or WP_Error object if a previous
  *                                        callback failed authentication.
  * @param string                $email    Email address for authentication.
  * @param string                $password Password for authentication.
- * @return WP_User|WP_Error WP_User on success, WP_Error on failure.
+ * @return WP_User|WP_Error|null WP_User on success, WP_Error on failure, the passed `$user`
+ *                               if `$email` is not an email address or during an XML-RPC request
+ *                               that requires an application password.
  */
 function wp_authenticate_email_password(
 	$user,
@@ -266,6 +278,11 @@ function wp_authenticate_email_password(
 		}
 
 		return $error;
+	}
+
+	// XML-RPC requests may require application passwords, see wp_is_application_password_required_for_xmlrpc().
+	if ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST && wp_is_application_password_required_for_xmlrpc() ) {
+		return $user;
 	}
 
 	if ( ! is_email( $email ) ) {
@@ -5224,6 +5241,32 @@ function wp_is_application_passwords_available() {
 	 * @param bool $available True if available, false otherwise.
 	 */
 	return apply_filters( 'wp_is_application_passwords_available', wp_is_application_passwords_supported() );
+}
+
+/**
+ * Checks if XML-RPC requests must use an application password instead of a regular password.
+ *
+ * By default this is required when Application Passwords is globally available.
+ * Use the {@see 'wp_is_application_password_required_for_xmlrpc'} filter to adjust it.
+ *
+ * @since 7.3.0
+ *
+ * @return bool True if regular passwords are refused during XML-RPC requests, false otherwise.
+ */
+function wp_is_application_password_required_for_xmlrpc() {
+	/**
+	 * Filters whether XML-RPC requests must use an application password.
+	 *
+	 * Returning true while Application Passwords is unavailable blocks all XML-RPC logins
+	 * that rely on a password.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $required True if regular passwords are refused during XML-RPC requests,
+	 *                       false otherwise. Default is the result of
+	 *                       wp_is_application_passwords_available().
+	 */
+	return (bool) apply_filters( 'wp_is_application_password_required_for_xmlrpc', wp_is_application_passwords_available() );
 }
 
 /**

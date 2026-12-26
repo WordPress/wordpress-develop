@@ -334,7 +334,11 @@ class wp_xmlrpc_server extends IXR_Server {
 		}
 
 		if ( is_wp_error( $user ) ) {
-			$this->error = new IXR_Error( 403, __( 'Incorrect username or password.' ) );
+			$message = wp_is_application_password_required_for_xmlrpc()
+				? __( 'Incorrect username or application password. Regular passwords cannot be used for XML-RPC requests.' )
+				: __( 'Incorrect username or password.' );
+
+			$this->error = new IXR_Error( 403, $message );
 
 			// Flag that authentication has failed once on this wp_xmlrpc_server instance.
 			$this->auth_failed = true;
