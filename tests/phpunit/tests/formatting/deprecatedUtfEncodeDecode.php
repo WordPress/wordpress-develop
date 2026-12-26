@@ -58,9 +58,9 @@ class Tests_DeprecatedUtf8EncodeDecodeTest extends WP_UnitTestCase {
 	 * @ticket 63863.
 	 */
 	public function test_utf8_decode_characters() {
-		for ( $i = 0; $i <= 0x10FFFF; $i++ ) {
-			$hex_i = strtoupper( str_pad( dechex( $i ), 2, '0', STR_PAD_LEFT ) );
+		$mismatches = array();
 
+		for ( $i = 0; $i <= 0x10FFFF; $i++ ) {
 			if ( $i < 0xD800 || $i > 0xE000 ) {
 				$c = mb_chr( $i );
 			} else {
@@ -75,12 +75,17 @@ class Tests_DeprecatedUtf8EncodeDecodeTest extends WP_UnitTestCase {
 				$c = "{$byte1}{$byte2}{$byte3}";
 			}
 
-			$this->assertSame(
-				bin2hex( mb_convert_encoding( $c, 'ISO-8859-1', 'UTF-8' ) ),
-				bin2hex( _wp_utf8_decode_fallback( $c ) ),
-				"Failed to convert U+{$hex_i} properly."
-			);
+			$expected = mb_convert_encoding( $c, 'ISO-8859-1', 'UTF-8' );
+			$actual   = _wp_utf8_decode_fallback( $c );
+
+			// Collect mismatches instead of asserting per code point, which is much slower.
+			if ( $expected !== $actual ) {
+				$hex_i                      = strtoupper( str_pad( dechex( $i ), 2, '0', STR_PAD_LEFT ) );
+				$mismatches[ "U+{$hex_i}" ] = bin2hex( $actual ) . ' (expected ' . bin2hex( $expected ) . ')';
+			}
 		}
+
+		$this->assertSame( array(), $mismatches, 'Failed to convert these code points properly.' );
 	}
 
 	/**
