@@ -28,7 +28,7 @@
  *     files?: array<string, File_Listing>|false,
  * }
  *
- * @template TOptions of array<string, mixed> = array<string, mixed>
+ * @phpstan-template TOptions of array<string, mixed> = array<string, mixed>
  */
 #[AllowDynamicProperties]
 class WP_Filesystem_Base {

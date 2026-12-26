@@ -43,7 +43,7 @@
  *     hostkey?: array{ hostkey: non-empty-string },
  * }
  * @phpstan-import-type File_Listing from WP_Filesystem_Base
- * @extends WP_Filesystem_Base<Options>
+ * @phpstan-extends WP_Filesystem_Base<Options>
  */
 class WP_Filesystem_SSH2 extends WP_Filesystem_Base {
 
