@@ -489,10 +489,29 @@ if ( ! /iPad|iPod|iPhone/.test( navigator.userAgent ) ) {
 			 * change coming in PHP.
 			 */
 			if ( false !== $handle ) {
+				$written = true;
 				foreach ( $config_file as $line ) {
-					fwrite( $handle, $line );
+					if ( fwrite( $handle, $line ) !== strlen( $line ) ) {
+						$written = false;
+						break;
+					}
 				}
-				fclose( $handle );
+
+				if ( ! fclose( $handle ) ) {
+					$written = false;
+				}
+
+				if ( ! $written ) {
+					// Do not leave a truncated wp-config.php behind.
+					wp_delete_file( $path_to_wp_config );
+
+					$handle        = false;
+					$error_message = sprintf(
+						/* translators: %s: wp-config.php */
+						__( 'Unable to write to %s file.' ),
+						'<code>wp-config.php</code>'
+					);
+				}
 			} else {
 				$wp_config_perms = fileperms( $path_to_wp_config );
 				if ( ! empty( $wp_config_perms ) && ! is_writable( $path_to_wp_config ) ) {
@@ -511,7 +530,9 @@ if ( ! /iPad|iPod|iPhone/.test( navigator.userAgent ) ) {
 				}
 			}
 
-			chmod( $path_to_wp_config, 0666 );
+			if ( false !== $handle ) {
+				chmod( $path_to_wp_config, 0666 );
+			}
 			setup_config_display_header();
 
 			if ( false !== $handle ) :
