@@ -7584,4 +7584,105 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 			'An unrelated image should have kept its record.'
 		);
 	}
+
+	/**
+	 * Tests that a prefilter rejection on a raw data upload returns HTTP 400 instead of 500.
+	 *
+	 * @ticket 67189
+	 *
+	 * @covers WP_REST_Attachments_Controller::upload_from_data
+	 */
+	public function test_create_item_prefilter_rejection_returns_400() {
+		wp_set_current_user( self::$author_id );
+
+		add_filter(
+			'wp_handle_sideload_prefilter',
+			static function ( $file ) {
+				$file['error'] = 'Upload blocked by policy.';
+				return $file;
+			}
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_header( 'Content-Type', 'image/jpeg' );
+		$request->set_header( 'Content-Disposition', 'attachment; filename="canola.jpg"' );
+		$request->set_body( (string) file_get_contents( self::$test_file ) );
+
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_upload_sideload_error', $response, 400 );
+		$this->assertSame( 'Upload blocked by policy.', $response->get_data()['message'], 'The prefilter error message should be preserved.' );
+	}
+
+	/**
+	 * Tests that a prefilter rejection on a multipart file upload returns HTTP 400 instead of 500.
+	 *
+	 * @ticket 67189
+	 *
+	 * @covers WP_REST_Attachments_Controller::upload_from_file
+	 */
+	public function test_create_item_file_prefilter_rejection_returns_400() {
+		wp_set_current_user( self::$author_id );
+
+		// `upload_from_file()` uses `wp_handle_mock_upload` when DIR_TESTDATA is defined.
+		add_filter(
+			'wp_handle_mock_upload_prefilter',
+			static function ( $file ) {
+				$file['error'] = 'File rejected by plugin.';
+				return $file;
+			}
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_file_params(
+			array(
+				'file' => array(
+					'file'     => (string) file_get_contents( self::$test_file ),
+					'name'     => 'canola.jpg',
+					'size'     => filesize( self::$test_file ),
+					'type'     => 'image/jpeg',
+					'tmp_name' => self::$test_file,
+					'error'    => 0,
+				),
+			)
+		);
+
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_upload_unknown_error', $response, 400 );
+		$this->assertSame( 'File rejected by plugin.', $response->get_data()['message'], 'The prefilter error message should be preserved.' );
+	}
+
+	/**
+	 * Tests that an empty multipart file upload returns HTTP 400 instead of 500.
+	 *
+	 * @ticket 67189
+	 *
+	 * @covers WP_REST_Attachments_Controller::upload_from_file
+	 */
+	public function test_create_item_empty_file_returns_400() {
+		wp_set_current_user( self::$author_id );
+
+		$tmp_file = wp_tempnam( 'empty-upload.jpg' );
+		file_put_contents( $tmp_file, '' );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_file_params(
+			array(
+				'file' => array(
+					'file'     => '',
+					'name'     => 'empty.jpg',
+					'size'     => 0,
+					'type'     => 'image/jpeg',
+					'tmp_name' => $tmp_file,
+					'error'    => 0,
+				),
+			)
+		);
+
+		$response = rest_get_server()->dispatch( $request );
+		@unlink( $tmp_file );
+
+		$this->assertErrorResponse( 'rest_upload_unknown_error', $response, 400 );
+	}
 }
