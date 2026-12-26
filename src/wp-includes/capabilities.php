@@ -583,6 +583,15 @@ function map_meta_cap( $cap, $user_id, ...$args ) {
 			} else {
 				$caps = map_meta_cap( 'edit_posts', $user_id );
 			}
+
+			/*
+			 * Notes have no revision history, so a changed or deleted note would
+			 * misrepresent what its author wrote. Only the note's author, or a user
+			 * who can also moderate comments, may edit or delete it.
+			 */
+			if ( 'note' === strtolower( $comment->comment_type ) && (int) $user_id !== (int) $comment->user_id ) {
+				$caps[] = 'moderate_comments';
+			}
 			break;
 		case 'unfiltered_upload':
 			if ( defined( 'ALLOW_UNFILTERED_UPLOADS' ) && ALLOW_UNFILTERED_UPLOADS && ( ! is_multisite() || is_super_admin( $user_id ) ) ) {

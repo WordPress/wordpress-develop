@@ -81,7 +81,6 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 		wp_delete_post( self::$block_id, true );
 	}
 
-
 	private function flush_roles() {
 		// We want to make sure we're testing against the DB, not just in-memory data.
 		// This will flush everything and reload it from the DB.
@@ -2585,5 +2584,303 @@ class Tests_User_Capabilities extends WP_UnitTestCase {
 		$this->assertSameSetsWithIndex( $expected_caps, $sally_caps, 'Sally role should include the three expected capabilities.' );
 		$this->assertSameSetsWithIndex( $emcee_caps, $sally_caps, 'Emcee and Sally roles should have the same capabilities after update.' );
 		$this->assertLessThan( $emcee_queries, $sally_queries, 'Updating roles via update_option should be more efficient than WP_Roles using the database.' );
+	}
+
+	/**
+	 * Tests that a note author can edit their own note.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 */
+	public function test_note_author_can_edit_own_note(): void {
+		$contributor = self::$users['contributor'];
+		$post_id     = self::factory()->post->create(
+			array(
+				'post_author' => $contributor->ID,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id     = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => $contributor->ID,
+			)
+		);
+
+		$this->assertTrue( user_can( $contributor->ID, 'edit_comment', $note_id ) );
+	}
+
+	/**
+	 * Tests that a user cannot edit another user's note even if they can edit the post.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 */
+	public function test_non_author_cannot_edit_others_note(): void {
+		$contributor = self::$users['contributor'];
+		$admin       = self::$users['administrator'];
+		$post_id     = self::factory()->post->create(
+			array(
+				'post_author' => $contributor->ID,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id     = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => $admin->ID,
+			)
+		);
+
+		$this->assertFalse(
+			user_can( $contributor->ID, 'edit_comment', $note_id ),
+			'A contributor should not be able to edit another user\'s note on their own post.'
+		);
+	}
+
+	/**
+	 * Tests that a user with moderate_comments can edit another user's note.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 */
+	public function test_moderator_can_edit_others_note(): void {
+		$editor      = self::$users['editor'];
+		$contributor = self::$users['contributor'];
+		$post_id     = self::factory()->post->create(
+			array(
+				'post_author' => $contributor->ID,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id     = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => $contributor->ID,
+			)
+		);
+
+		$this->assertTrue(
+			user_can( $editor->ID, 'edit_comment', $note_id ),
+			'An editor should be able to edit another user\'s note.'
+		);
+	}
+
+	/**
+	 * Tests that an author without moderate_comments cannot edit another user's note.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 */
+	public function test_author_cannot_edit_others_note(): void {
+		$author  = self::$users['author'];
+		$editor  = self::$users['editor'];
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $author->ID,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => $editor->ID,
+			)
+		);
+
+		$this->assertFalse(
+			user_can( $author->ID, 'edit_comment', $note_id ),
+			'An author should not be able to edit another user\'s note on their own post.'
+		);
+	}
+
+	/**
+	 * Tests that a subscriber cannot edit their own note.
+	 *
+	 * Subscribers do not have the edit_posts capability required.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 */
+	public function test_subscriber_cannot_edit_own_note(): void {
+		$subscriber = self::$users['subscriber'];
+		$post_id    = self::factory()->post->create();
+		$note_id    = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => $subscriber->ID,
+			)
+		);
+
+		$this->assertFalse(
+			user_can( $subscriber->ID, 'edit_comment', $note_id ),
+			'A subscriber should not be able to edit a note because they lack edit_posts.'
+		);
+	}
+
+	/**
+	 * Tests that a note author can edit their own note on a custom post type.
+	 *
+	 * Ensures the capability check goes through the post type's own
+	 * capabilities, not the generic 'edit_posts'.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 */
+	public function test_note_author_can_edit_own_note_on_custom_post_type(): void {
+		register_post_type(
+			'custom_cpt',
+			array(
+				'capability_type' => 'custom_item',
+				'map_meta_cap'    => true,
+			)
+		);
+
+		// Use a subscriber who does NOT have 'edit_posts', then grant only the
+		// custom post type's capability to prove the post-type-specific cap is used.
+		$user = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+		$user->add_cap( 'edit_custom_items' );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'custom_cpt',
+				'post_author' => $user->ID,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => $user->ID,
+			)
+		);
+
+		$this->assertTrue(
+			user_can( $user->ID, 'edit_comment', $note_id ),
+			'A user with the custom post type edit capability should be able to edit their own note.'
+		);
+
+		$user->remove_cap( 'edit_custom_items' );
+		_unregister_post_type( 'custom_cpt' );
+	}
+
+	/**
+	 * Tests that a note author cannot edit their own note once they can no longer edit the post.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 */
+	public function test_note_author_cannot_edit_own_note_without_edit_post_access(): void {
+		$contributor = self::$users['contributor'];
+		$post_id     = self::factory()->post->create(
+			array(
+				'post_author' => $contributor->ID,
+				'post_status' => 'publish',
+			)
+		);
+		$note_id     = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => $contributor->ID,
+			)
+		);
+
+		$this->assertFalse(
+			user_can( $contributor->ID, 'edit_comment', $note_id ),
+			'A contributor should not be able to edit their own note on a post they can no longer edit.'
+		);
+	}
+
+	/**
+	 * Tests that moderate_comments alone does not allow editing another user's note.
+	 *
+	 * Notes are editorial content, so edit access to the note's post is required as well.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 */
+	public function test_moderator_without_edit_post_access_cannot_edit_others_note(): void {
+		$moderator = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+		$moderator->add_cap( 'moderate_comments' );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$users['administrator']->ID,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => self::$users['administrator']->ID,
+			)
+		);
+
+		$this->assertFalse(
+			user_can( $moderator->ID, 'edit_comment', $note_id ),
+			'A user who can only moderate comments should not be able to edit a note on a post they cannot edit.'
+		);
+	}
+
+	/**
+	 * Tests that editing a regular comment still maps to edit_post capability.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 */
+	public function test_edit_regular_comment_unchanged(): void {
+		$contributor = self::$users['contributor'];
+		$admin       = self::$users['administrator'];
+		$post_id     = self::factory()->post->create(
+			array(
+				'post_author' => $contributor->ID,
+				'post_status' => 'draft',
+			)
+		);
+		$comment_id  = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'comment',
+				'user_id'         => $admin->ID,
+			)
+		);
+
+		$this->assertTrue(
+			user_can( $contributor->ID, 'edit_comment', $comment_id ),
+			'A contributor should be able to edit a regular comment on their own draft post.'
+		);
+	}
+
+	/**
+	 * Tests that edit_comment returns do_not_allow for a nonexistent comment.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 */
+	public function test_edit_comment_nonexistent_comment(): void {
+		$admin = self::$users['administrator'];
+
+		$this->assertFalse( user_can( $admin->ID, 'edit_comment', PHP_INT_MAX ) );
+	}
+
+	/**
+	 * Tests that edit_comment without an argument triggers _doing_it_wrong.
+	 *
+	 * @ticket 64779
+	 * @covers ::map_meta_cap
+	 * @expectedIncorrectUsage map_meta_cap
+	 */
+	public function test_edit_comment_without_argument(): void {
+		$admin = self::$users['administrator'];
+
+		$this->assertFalse( user_can( $admin->ID, 'edit_comment' ) );
 	}
 }
