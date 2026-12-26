@@ -95,11 +95,13 @@ parameters:
 			reportUnmatched: false
 
 		# Level 2:
-		# ValueError is PHP 8.0+; core throws it conditionally so the docblocks are correct for WP's 7.4+ range,
+		# ValueError is PHP 8.0+; core or PHP throws it conditionally so the docblocks are correct for WP's 7.4+ range,
 		# but bleedingEdge's version-aware check treats the class as non-existent against the PHP 7.4 floor.
 		-
 			message: '#^PHPDoc tag @throws with type InvalidArgumentException\|ValueError is not subtype of Throwable$#'
-			path: src/wp-includes/compat.php
+			paths:
+				- src/wp-includes/compat.php
+				- src/wp-includes/pluggable.php
 			reportUnmatched: false
 
 		# Level 4:
