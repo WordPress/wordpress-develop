@@ -72,7 +72,7 @@ function twentytwentyoneSubmenuPosition( li ) {
  *
  * @param {Element} el - The element.
  */
-function twentytwentyoneExpandSubMenu( el ) { // jshint ignore:line
+function twentytwentyoneExpandSubMenu( el ) {
 	// Close other expanded items.
 	el.closest( 'nav' ).querySelectorAll( '.sub-menu-toggle' ).forEach( function( button ) {
 		if ( button !== el ) {
@@ -180,23 +180,30 @@ function twentytwentyoneExpandSubMenu( el ) { // jshint ignore:line
 		} );
 
 		/**
-		 * Closes menu and scrolls to anchor when an anchor link is clicked.
+		 * Handles submenu toggles and closes the menu when an anchor link is clicked.
 		 * Adapted from Twenty Twenty.
 		 *
 		 * @since Twenty Twenty-One 1.1
 		 */
-		document.getElementById( 'site-navigation' ).addEventListener( 'click', function( event ) {
+		navMenuEl.addEventListener( 'click', function( event ) {
+			var button = event.target.closest( 'button.sub-menu-toggle' );
+
+			if ( button ) {
+				twentytwentyoneExpandSubMenu( button );
+				return;
+			}
+
 			// If target onclick is <a> with # within the href attribute
 			if ( event.target.hash ) {
 				wrapper.classList.remove( id + '-navigation-open', 'lock-scrolling' );
 				twentytwentyoneToggleAriaExpanded( mobileButton );
 				// Wait 550 and scroll to the anchor.
-				setTimeout(function () {
-					var anchor = document.getElementById(event.target.hash.slice(1));
+				setTimeout( function() {
+					var anchor = document.getElementById( event.target.hash.slice( 1 ) );
 					if ( anchor ) {
 						anchor.scrollIntoView();
 					}
-				}, 550);
+				}, 550 );
 			}
 		} );
 

@@ -314,7 +314,6 @@ class Twenty_Twenty_One_Dark_Mode {
 				'id'           => 'dark-mode-toggler',
 				'class'        => 'fixed-bottom',
 				'aria-pressed' => 'false',
-				'onClick'      => 'toggleDarkMode()',
 			)
 		);
 		echo '<button';
