@@ -7,6 +7,24 @@
 class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 
 	/**
+	 * Temporary files created by the test.
+	 *
+	 * @var string[]
+	 */
+	private $temp_files = array();
+
+	public function tear_down() {
+		foreach ( array_reverse( $this->temp_files ) as $temp_file ) {
+			// Cleanup is best effort and must not mask test failures.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@unlink( $temp_file );
+		}
+		$this->temp_files = array();
+
+		parent::tear_down();
+	}
+
+	/**
 	 * @ticket 20449
 	 *
 	 * @covers ::get_home_path
@@ -656,6 +674,9 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 		add_filter( 'pre_http_request', array( $this, 'mock_http_request' ), 10, 3 );
 
 		$result = download_url( 'https://example.com' );
+		if ( is_string( $result ) ) {
+			$this->temp_files[] = $result;
+		}
 
 		$this->assertIsString( $result );
 		$this->assertNotEmpty( $result ); // File path will be generated, but will never be empty.
@@ -680,7 +701,11 @@ class Tests_Admin_IncludesFile extends WP_UnitTestCase {
 				return $urls;
 			}
 		);
-		$error = download_url( 'https://example.com', 300, true );
+		$error     = download_url( 'https://example.com', 300, true );
+		$temp_file = is_wp_error( $error ) ? $error->get_error_data( 'softfail-filename' ) : $error;
+		if ( is_string( $temp_file ) ) {
+			$this->temp_files[] = $temp_file;
+		}
 
 		/*
 		 * Note: This test is not testing the signature verification itself.
