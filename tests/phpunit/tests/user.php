@@ -2526,7 +2526,7 @@ class Tests_User extends WP_UnitTestCase {
 		$this->assertCount( 1, $actual['data'] );
 
 		// Number of exported user properties.
-		$this->assertCount( 11, $actual['data'][0]['data'] );
+		$this->assertCount( 12, $actual['data'][0]['data'] );
 	}
 
 	/**
@@ -2731,9 +2731,9 @@ class Tests_User extends WP_UnitTestCase {
 		// Number of exported users.
 		$this->assertCount( 1, $actual['data'] );
 
-		// Number of exported user properties (the 11 core properties,
+		// Number of exported user properties (the 12 core properties,
 		// plus 1 additional from the filter).
-		$this->assertCount( 12, $actual['data'][0]['data'] );
+		$this->assertCount( 13, $actual['data'][0]['data'] );
 
 		// Check that the item added by the filter was retained.
 		$this->assertCount(
@@ -2762,8 +2762,8 @@ class Tests_User extends WP_UnitTestCase {
 		$this->assertCount( 1, $actual['data'] );
 
 		// Number of exported user properties
-		// (the 11 core properties, plus 1 additional from the filter).
-		$this->assertCount( 12, $actual['data'][0]['data'] );
+		// (the 12 core properties, plus 1 additional from the filter).
+		$this->assertCount( 13, $actual['data'][0]['data'] );
 
 		// Check that the duplicate 'name' => 'User ID' was stripped.
 		$this->assertCount(
