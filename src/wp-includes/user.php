@@ -3914,8 +3914,14 @@ function send_confirmation_on_profile_email( $user_id = 0 ) {
 		return false;
 	}
 
-	if ( $current_user->user_email !== $_POST['email'] ) {
-		if ( ! is_email( $_POST['email'] ) ) {
+	if ( ! isset( $_POST['email'] ) || ! is_string( $_POST['email'] ) ) {
+		return;
+	}
+
+	$new_email = wp_unslash( $_POST['email'] );
+
+	if ( $current_user->user_email !== $new_email ) {
+		if ( ! is_email( $new_email ) ) {
 			$errors->add(
 				'user_email',
 				__( '<strong>Error:</strong> The email address is not correct.' ),
@@ -3928,7 +3934,7 @@ function send_confirmation_on_profile_email( $user_id = 0 ) {
 			return;
 		}
 
-		if ( email_exists( $_POST['email'] ) ) {
+		if ( email_exists( $new_email ) ) {
 			$errors->add(
 				'user_email',
 				__( '<strong>Error:</strong> The email address is already used.' ),
@@ -3942,10 +3948,10 @@ function send_confirmation_on_profile_email( $user_id = 0 ) {
 			return;
 		}
 
-		$hash           = md5( $_POST['email'] . time() . wp_rand() );
+		$hash           = md5( $new_email . time() . wp_rand() );
 		$new_user_email = array(
 			'hash'     => $hash,
-			'newemail' => $_POST['email'],
+			'newemail' => $new_email,
 		);
 		update_user_meta( $current_user->ID, '_new_email', $new_user_email );
 
@@ -3996,14 +4002,14 @@ All at ###SITENAME###
 
 		$content = str_replace( '###USERNAME###', $current_user->user_login, $content );
 		$content = str_replace( '###ADMIN_URL###', esc_url( self_admin_url( 'profile.php?newuseremail=' . $hash ) ), $content );
-		$content = str_replace( '###EMAIL###', $_POST['email'], $content );
+		$content = str_replace( '###EMAIL###', $new_email, $content );
 		$content = str_replace( '###SITENAME###', $sitename, $content );
 		$content = str_replace( '###SITEURL###', home_url(), $content );
 
 		/* translators: New email address notification email subject. %s: Site title. */
-		wp_mail( $_POST['email'], sprintf( __( '[%s] Email Change Request' ), $sitename ), $content );
+		wp_mail( $new_email, sprintf( __( '[%s] Email Change Request' ), $sitename ), $content );
 
-		$_POST['email'] = $current_user->user_email;
+		$_POST['email'] = addslashes( $current_user->user_email );
 	}
 }
 
