@@ -781,7 +781,6 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'Foos', $labels->name );
 		$this->assertSame( 'Foos', $labels->singular_name );
-		$this->assertSame( 'Foos', $labels->menu_name );
 	}
 
 	/**
@@ -794,6 +793,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 
 		$labels = $this->get_registered_comment_type( 'foo' )->labels;
 
+		$this->assertObjectNotHasProperty( 'menu_name', $labels );
 		$this->assertObjectNotHasProperty( 'name_admin_bar', $labels );
 		$this->assertObjectNotHasProperty( 'all_items', $labels );
 		$this->assertObjectNotHasProperty( 'archives', $labels );
@@ -816,29 +816,6 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 		$this->assertSame( $registered_labels, get_object_vars( $comment_type_object->labels ), 'The registered labels should not change.' );
 		$this->assertEquals( $first, $second, 'Repeated calls should return the same labels.' );
 		$this->assertObjectNotHasProperty( 'archives', $second, 'Post-type-only labels should not appear on repeated calls.' );
-	}
-
-	/**
-	 * @ticket 35214
-	 *
-	 * @covers ::get_comment_type_labels
-	 */
-	public function test_labels_do_not_spawn_post_type_only_labels_from_menu_name(): void {
-		register_comment_type(
-			'foo',
-			array(
-				'label'  => 'Foos',
-				'labels' => array(
-					'menu_name' => 'Foo Menu',
-				),
-			)
-		);
-
-		$labels = $this->get_registered_comment_type( 'foo' )->labels;
-
-		$this->assertSame( 'Foo Menu', $labels->menu_name );
-		$this->assertObjectNotHasProperty( 'all_items', $labels );
-		$this->assertObjectNotHasProperty( 'archives', $labels );
 	}
 
 	/**
