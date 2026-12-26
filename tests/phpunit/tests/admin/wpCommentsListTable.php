@@ -335,4 +335,53 @@ OPTIONS;
 			'a note request is dropped with an empty set' => array( array(), 'note', array( 'comment', 'note', 'private' ) ),
 		);
 	}
+
+	/**
+	 * The "In response to" column falls back to "(no title)" for a post with an
+	 * empty title, so the edit link is never rendered without text.
+	 *
+	 * @ticket 67244
+	 *
+	 * @covers WP_Comments_List_Table::column_response
+	 *
+	 * @dataProvider data_column_response_post_title
+	 *
+	 * @param string $role       Role of the current user.
+	 * @param string $post_title Title of the commented post.
+	 * @param string $expected   Expected title text in the column.
+	 * @param bool   $has_link   Whether the title is expected to be an edit link.
+	 */
+	public function test_column_response_shows_post_title( string $role, string $post_title, string $expected, bool $has_link ): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+
+		$post_id    = self::factory()->post->create( array( 'post_title' => $post_title ) );
+		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+
+		$GLOBALS['post'] = get_post( $post_id );
+
+		ob_start();
+		$this->table->column_response( get_comment( $comment_id ) );
+		$output = ob_get_clean();
+
+		if ( $has_link ) {
+			$this->assertStringContainsString( "class='comments-edit-item-link'>{$expected}</a>", $output );
+		} else {
+			$this->assertStringNotContainsString( 'comments-edit-item-link', $output );
+			$this->assertStringContainsString( "<div class=\"response-links\">{$expected}<a ", $output );
+		}
+	}
+
+	/**
+	 * Data provider for test_column_response_shows_post_title().
+	 *
+	 * @return array<string, array{string, string, string, bool}>
+	 */
+	public function data_column_response_post_title(): array {
+		return array(
+			'empty title, user can edit'    => array( 'administrator', '', '(no title)', true ),
+			'empty title, user cannot edit' => array( 'subscriber', '', '(no title)', false ),
+			'title, user can edit'          => array( 'administrator', 'Hello', 'Hello', true ),
+			'title, user cannot edit'       => array( 'subscriber', 'Hello', 'Hello', false ),
+		);
+	}
 }
