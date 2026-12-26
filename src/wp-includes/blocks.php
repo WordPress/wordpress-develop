@@ -2151,6 +2151,645 @@ function traverse_and_serialize_blocks( $blocks, $pre_callback = null, $post_cal
 }
 
 /**
+ * Returns a block delimiter the way the block serializer writes it.
+ *
+ * The block editor and the REST API serialize every block again on save, so
+ * the same block can be stored with other bytes, for example `&` in place of
+ * `\u0026` in its attributes. Comparing normalized delimiters lets such blocks
+ * still count as unchanged.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Block_Processor $processor Processor paused on a delimiter.
+ * @param string             $delimiter The delimiter as it appears in the document.
+ * @return string Normalized delimiter, or the given one if its attributes can't be parsed.
+ */
+function wp_normalize_block_delimiter( $processor, $delimiter ) {
+	$name = strip_core_block_namespace( $processor->get_block_type() );
+
+	if ( WP_Block_Processor::CLOSER === $processor->get_delimiter_type() ) {
+		return "<!-- /wp:{$name} -->";
+	}
+
+	$attributes = $processor->allocate_and_return_parsed_attributes();
+	if ( JSON_ERROR_NONE !== $processor->get_last_json_error() ) {
+		return $delimiter;
+	}
+
+	$attributes = empty( $attributes ) ? '' : serialize_block_attributes( $attributes ) . ' ';
+	$void       = WP_Block_Processor::VOID === $processor->get_delimiter_type() ? '/' : '';
+
+	return "<!-- wp:{$name} {$attributes}{$void}-->";
+}
+
+/**
+ * Returns the top-level blocks of a document, and the document as browsers get it.
+ *
+ * Block delimiters are HTML comments, but they are not in the page that
+ * browsers get. So the document is also returned without them, to check
+ * how browsers read it. Each block has:
+ *
+ * - `start`, `end`: Byte offsets of the whole block in the document.
+ * - `html_start`, `html_end`: Byte offsets of the block in the document without delimiters.
+ * - `key`: A hash of the whole block with normalized delimiters.
+ *
+ * It also returns where every block, at any level, starts and ends in the
+ * document without delimiters.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $document Block document.
+ * @return array|null The document without delimiters as `html`, the list of top-level
+ *                    blocks as `blocks`, and the start and end offsets in `html` of every
+ *                    block with HTML as `spans`. Null when the document has more than
+ *                    whitespace outside of blocks, like HTML from the Classic block,
+ *                    or a block without a closer.
+ */
+function wp_get_top_level_blocks( $document ) {
+	$processor = new WP_Block_Processor( $document );
+	$html      = '';
+	$blocks    = array();
+	$block     = null;
+	$depth     = 0;
+	$was_at    = 0;
+	$spans     = array();
+	$opened    = array();
+
+	// Each text gets its length in front, so that different lists never join into the same string.
+	$field = static function ( $text ) {
+		return strlen( $text ) . ':' . $text;
+	};
+
+	while ( $processor->next_delimiter() ) {
+		$span = $processor->get_span();
+		$type = $processor->get_delimiter_type();
+		$text = substr( $document, $was_at, $span->start - $was_at );
+
+		$html .= $text;
+		if ( $depth > 0 ) {
+			$block['key'] .= $field( $text );
+		} elseif ( '' !== trim( $text, " \t\n\r\f" ) || WP_Block_Processor::CLOSER === $type ) {
+			// The block parser reads everything after a closer without an opener as HTML.
+			return null;
+		} else {
+			$block = array(
+				'start'      => $span->start,
+				'html_start' => strlen( $html ),
+				'key'        => '',
+			);
+		}
+
+		$block['key'] .= $field( wp_normalize_block_delimiter( $processor, substr( $document, $span->start, $span->length ) ) );
+		$was_at        = $span->start + $span->length;
+
+		if ( WP_Block_Processor::OPENER === $type ) {
+			++$depth;
+			$opened[] = strlen( $html );
+		} elseif ( WP_Block_Processor::CLOSER === $type ) {
+			--$depth;
+			$spans[] = array( array_pop( $opened ), strlen( $html ) );
+		}
+
+		if ( 0 === $depth ) {
+			$block['end']      = $was_at;
+			$block['html_end'] = strlen( $html );
+			$block['key']      = md5( $block['key'] );
+			$blocks[]          = $block;
+		}
+	}
+
+	$text = substr( $document, $was_at );
+	if ( $depth > 0 || '' !== trim( $text, " \t\n\r\f" ) ) {
+		return null;
+	}
+
+	return array(
+		'html'   => $html . $text,
+		'blocks' => $blocks,
+		'spans'  => $spans,
+	);
+}
+
+/**
+ * Finds which places in a document are in plain HTML, outside of any element.
+ *
+ * Plain HTML is not inside TEMPLATE, where browsers run nothing, not inside
+ * SVG or MathML, where the same markup means something else, and not inside
+ * SELECT, which drops most markup. The HTML Processor builds the tree the way
+ * browsers do, and the open elements at each place come from it.
+ *
+ * Each place also gets the number of SVG and MATH tags before it. Markup
+ * between two places with the same number has none of these tags.
+ *
+ * A place is outside of any element when no element is open there and no
+ * FORM is open either. A FORM can stay open after its element is closed, and
+ * then buttons and fields after it still belong to it. The HTML API doesn't
+ * say which FORM is open, so this follows the FORM tags. It is not known which
+ * FORM is open after a FORM tag that comes after a TEMPLATE, SVG, or MATH tag,
+ * because inside these elements it doesn't open or close a form the usual way.
+ *
+ * Text must not have a `<`, like in `a < b`. When a block renders without
+ * some of its markup, like an Image block without an empty caption, the markup
+ * after such a `<` changes, and it could turn the start of the next block into
+ * a tag. The editor saves a `<` in text as `&lt;`.
+ *
+ * Each place also gets a hash of the elements open there and whether a FORM is
+ * open, to compare places. This is null when it is not known which FORM is open.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $document HTML.
+ * @param int[]  $offsets  Byte offsets between two HTML tokens.
+ * @return array[]|null Offsets in plain HTML as keys. Each value has the number of SVG
+ *                      and MATH tags before the offset, whether the offset is outside of
+ *                      any element, and a hash of the open elements and FORM. Null when
+ *                      the HTML has NOSCRIPT, has a `<` in text, or can't be parsed.
+ */
+function wp_get_offsets_in_plain_html( $document, $offsets ) {
+	$offsets = array_values( array_unique( $offsets ) );
+	sort( $offsets );
+
+	$nonce  = bin2hex( random_bytes( 8 ) );
+	$marked = '';
+	$was_at = 0;
+	foreach ( $offsets as $index => $offset ) {
+		$marked .= substr( $document, $was_at, $offset - $was_at ) . "<!--{$nonce}:{$index}-->";
+		$was_at  = $offset;
+	}
+	$marked .= substr( $document, $was_at );
+
+	$prefix = "{$nonce}:";
+
+	/*
+	 * The HTML API doesn't say which FORM is open, so this follows the FORM tags in
+	 * the order they come. Like browsers, a FORM opener sets the open form, or is
+	 * ignored when one is already open, and a FORM closer clears it.
+	 *
+	 * Browsers run scripts, so they read NOSCRIPT as text up to its first closer.
+	 * The HTML Processor reads markup inside NOSCRIPT instead. Both get the same
+	 * tree when NOSCRIPT has only IMG or IFRAME tags, like tracking snippets do.
+	 * Otherwise this returns null.
+	 */
+	$forms         = array();
+	$context_tags  = 0;
+	$in_form       = false;
+	$seen_not_html = false;
+	$in_noscript   = false;
+	$noscripts     = 0;
+	$closers       = 0;
+	$processor     = new class( $marked ) extends WP_HTML_Tag_Processor {
+		/**
+		 * Checks whether the current token is text with a `<` in it, not a `&lt;`.
+		 *
+		 * @return bool Whether the current token is text with a `<`.
+		 */
+		public function is_text_with_less_than_sign() {
+			if ( '#text' !== $this->get_token_type() || ! $this->set_bookmark( 'text' ) ) {
+				return false;
+			}
+
+			$text = $this->bookmarks['text'];
+			return strcspn( $this->html, '<', $text->start, $text->length ) < $text->length;
+		}
+	};
+	while ( $processor->next_token() ) {
+		if ( $processor->is_text_with_less_than_sign() ) {
+			return null;
+		}
+
+		$type = $processor->get_token_type();
+		if ( '#tag' === $type ) {
+			$tag       = $processor->get_tag();
+			$is_closer = $processor->is_tag_closer();
+			if ( $in_noscript ) {
+				if ( 'NOSCRIPT' === $tag && $is_closer ) {
+					$in_noscript = false;
+					++$closers;
+				} elseif ( 'IMG' !== $tag && 'IFRAME' !== $tag ) {
+					return null;
+				}
+			} elseif ( 'NOSCRIPT' === $tag && ! $is_closer ) {
+				$in_noscript = true;
+				++$noscripts;
+			} elseif ( 'SVG' === $tag || 'MATH' === $tag || 'TEMPLATE' === $tag ) {
+				$seen_not_html = true;
+				if ( 'TEMPLATE' !== $tag ) {
+					++$context_tags;
+				}
+			} elseif ( 'FORM' === $tag ) {
+				// Inside TEMPLATE, SVG, or MATH, a FORM tag doesn't open or close a form the usual way.
+				if ( $seen_not_html ) {
+					$in_form = null;
+				} elseif ( $is_closer ) {
+					$in_form = false;
+				} elseif ( false === $in_form ) {
+					$in_form = true;
+				}
+			}
+		} elseif ( '#comment' === $type && str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
+			$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
+			if ( isset( $offsets[ $index ] ) ) {
+				$offset           = $offsets[ $index ];
+				$forms[ $offset ] = array( $context_tags, $in_form );
+			}
+		}
+	}
+
+	// A NOSCRIPT closer hidden in an attribute, a comment, or an IFRAME ends NOSCRIPT earlier in browsers.
+	if ( $noscripts > 0 && preg_match_all( '#</noscript[\t\n\f\r />]#i', $marked ) !== $closers ) {
+		return null;
+	}
+
+	/*
+	 * Describes the open elements and FORM with a hash, or returns null when it is not known
+	 * which FORM is open. A hash has a fixed size, so deep nesting doesn't keep a long list
+	 * for every place.
+	 */
+	$describe = static function ( $elements, $in_form ) {
+		return null === $in_form ? null : md5( implode( ' ', $elements ) . ( $in_form ? ' +FORM' : '' ) );
+	};
+
+	$processor = WP_HTML_Processor::create_fragment( $marked );
+	if ( ! $processor ) {
+		return null;
+	}
+
+	$in_tree = array();
+	while ( $processor->next_token() ) {
+		// Each NOSCRIPT must be one that the tags above were checked for.
+		if ( 'NOSCRIPT' === $processor->get_tag() && ! $processor->is_tag_closer() && --$noscripts < 0 ) {
+			return null;
+		}
+
+		if ( '#comment' !== $processor->get_token_type() || ! str_starts_with( $processor->get_modifiable_text(), $prefix ) ) {
+			continue;
+		}
+
+		/*
+		 * In a fragment, HTML and BODY are around everything, and the comment itself is
+		 * the last crumb. With no other crumbs, the comment is outside of any element,
+		 * so also not inside an element like TEMPLATE, SVG, or SELECT.
+		 */
+		$index = (int) substr( $processor->get_modifiable_text(), strlen( $prefix ) );
+		if ( isset( $offsets[ $index ], $forms[ $offsets[ $index ] ] ) ) {
+			list( $count, $in_form ) = $forms[ $offsets[ $index ] ];
+
+			$crumbs                        = array_slice( $processor->get_breadcrumbs(), 2, -1 );
+			$in_tree[ $offsets[ $index ] ] = array( $count, false === $in_form && empty( $crumbs ), $describe( $crumbs, $in_form ) );
+		}
+	}
+
+	if ( null !== $processor->get_last_error() ) {
+		return null;
+	}
+
+	return $in_tree;
+}
+
+/**
+ * Keeps blocks that a save did not change.
+ *
+ * Content filters such as KSES run on the whole post content. Without this,
+ * when a user without the `unfiltered_html` capability updates a post, the
+ * filters also remove markup from blocks that a more trusted user added,
+ * even when the user saving never touched them.
+ *
+ * This compares the submitted content with content that was already accepted,
+ * usually the stored post. Every top-level block that matches a top-level block
+ * of the stored post is set aside, and the content filters run again on
+ * everything else. Then the stored blocks are put back. Blocks match when they
+ * are the same byte for byte, apart from how their delimiters are serialized.
+ * Each stored block is used only once, so a block cannot be copied to new places.
+ *
+ * The rules are strict on purpose, so that a kept block means the same to
+ * browsers as in the stored post:
+ *
+ * - The stored, the submitted, and the saved content must be made entirely of
+ *   blocks, with only whitespace outside of blocks. Otherwise nothing is kept.
+ * - In the stored and the saved content, every block, at any level, must close
+ *   what it opens, the way browsers get the page, without block delimiters. A
+ *   block can render other HTML than it has, or nothing when it is hidden. Then
+ *   the blocks around it still mean the same. Otherwise nothing is kept.
+ * - Only whole top-level blocks are kept, never inner blocks, because a parent
+ *   block can change how its inner blocks render.
+ * - In both posts, the block must start and end outside of any element and
+ *   with no FORM open. So no markup around it can change what it does.
+ * - Blocks with SVG or MathML are not kept, nor blocks with attributes that
+ *   point to another element by its ID, like `for` or `form`.
+ * - Nothing is kept when either post has a square bracket, the More tag, or a
+ *   page break. These change the content as text when it renders. Square
+ *   brackets in block attributes don't count, but the More tag and page breaks
+ *   do, because they split the content before blocks render.
+ * - Nothing is kept when the text of either post has a `<`, like in `a < b`.
+ *   A block can render without some of its markup, like an Image block without
+ *   an empty caption. Then the `<` could turn the start of the next block into
+ *   a tag.
+ * - Kept blocks stay in their stored order. A block that moved before a kept
+ *   block is filtered like a new block.
+ * - Nothing is kept when the save drops, changes, or moves a stored block whose
+ *   HTML the save filters would change. HTML that only a more trusted user could
+ *   add can change what other blocks do on the page, like a BASE element, an
+ *   import map, or a script that another script needs.
+ * - Nothing is kept when `DISALLOW_UNFILTERED_HTML` is set, unless a filter
+ *   turns it on. Markup that was added before is then filtered on the next save.
+ *
+ * A kept block is put back exactly as stored. It went through the save filters
+ * when it was stored, with the trust of the user who saved it. So save filters
+ * on later saves, from core, plugins, or themes, don't change it. They still
+ * run on everything else.
+ *
+ * Blocks that render on the server, like Post Title, a synced pattern, or a
+ * template part, and embeds add HTML that is not in the post. That HTML is
+ * treated as a sanitized black box, like everywhere else. It went through the
+ * save filters when it was saved, or a more trusted user saved it. So the rules
+ * here only check the post being saved.
+ *
+ * When anything does not go as expected, the content filtered the usual way
+ * is returned.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string  $filtered_content Post content after the save filters ran. Slashed.
+ * @param string  $raw_content      Post content as submitted, before the save filters ran. Slashed.
+ * @param WP_Post $trusted_post     Post whose content was already accepted. For a revision or
+ *                                  an autosave, the post it belongs to.
+ * @param int     $post_id          ID of the post being saved, passed to the save filters.
+ * @return string Post content with unchanged blocks kept. Slashed.
+ */
+function wp_preserve_unchanged_blocks( $filtered_content, $raw_content, $trusted_post, $post_id ) {
+	// Only content filters that remove markup for less trusted users need this.
+	if (
+		! has_filter( 'content_save_pre', 'wp_filter_post_kses' ) &&
+		! has_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks' )
+	) {
+		return $filtered_content;
+	}
+
+	if ( ! $trusted_post instanceof WP_Post ) {
+		return $filtered_content;
+	}
+
+	$trusted_content = $trusted_post->post_content;
+	if ( ! is_string( $raw_content ) || ! is_string( $filtered_content ) || ! is_string( $trusted_content ) ) {
+		return $filtered_content;
+	}
+
+	$raw = wp_unslash( $raw_content );
+	if ( ! has_blocks( $raw ) || ! has_blocks( $trusted_content ) || wp_unslash( $filtered_content ) === $raw ) {
+		return $filtered_content;
+	}
+
+	$preserve = ! ( defined( 'DISALLOW_UNFILTERED_HTML' ) && DISALLOW_UNFILTERED_HTML );
+
+	/**
+	 * Filters whether to keep blocks that a save did not change.
+	 *
+	 * Return false to filter the whole post content again on every save. With
+	 * `DISALLOW_UNFILTERED_HTML`, nothing is kept by default, so that markup added
+	 * before it was set is filtered the next time a post is saved.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $preserve Whether to keep blocks that the save did not change. Default true,
+	 *                       or false when `DISALLOW_UNFILTERED_HTML` is set.
+	 * @param int  $post_id  ID of the post whose content was already accepted. For a revision
+	 *                       or an autosave, the post it belongs to.
+	 */
+	if ( ! apply_filters( 'wp_should_preserve_unchanged_blocks', $preserve, $trusted_post->ID ) ) {
+		return $filtered_content;
+	}
+
+	/*
+	 * Shortcodes, the More tag, and page breaks change the content as text when it
+	 * renders, without regard to blocks and HTML. A shortcode can have any name,
+	 * because a plugin can add one only when the page renders, and block delimiters
+	 * or a hidden block can split it. So any square bracket in the HTML without block
+	 * delimiters counts. The More tag and page breaks split the content before blocks
+	 * render, so they count in block delimiters too.
+	 */
+	$changes_as_text = static function ( $html, $content ) {
+		return (
+			false !== strpbrk( $html, '[]' ) ||
+			str_contains( $content, '<!--more' ) ||
+			str_contains( $content, '<!--nextpage-->' )
+		);
+	};
+
+	$trusted   = wp_get_top_level_blocks( $trusted_content );
+	$submitted = wp_get_top_level_blocks( $raw );
+	if ( null === $trusted || null === $submitted || $changes_as_text( $trusted['html'], $trusted_content ) ) {
+		return $filtered_content;
+	}
+
+	/*
+	 * Checks that a block starts and ends outside of any element, in plain HTML, and
+	 * that it has no SVG or MathML. Markup inside an element like TEMPLATE or TEXTAREA
+	 * never runs, and inside an element like MATH, the same markup means something else.
+	 */
+	$is_outside_of_elements = static function ( $plain, $block ) {
+		$start = $plain[ $block['html_start'] ] ?? null;
+		$end   = $plain[ $block['html_end'] ] ?? null;
+
+		return null !== $start && null !== $end && $start[1] && $end[1] && $start[0] === $end[0];
+	};
+
+	/*
+	 * Checks that every block closes what it opens: the same elements and FORM are
+	 * open where it starts and where it ends. A block can render other HTML than it
+	 * has, like a dynamic block, or nothing, like a hidden block. Then the blocks
+	 * around it would mean something else if it opened or closed an element for them.
+	 */
+	$closes_what_it_opens = static function ( $plain, $spans ) {
+		foreach ( $spans as list( $start, $end ) ) {
+			$open = $plain[ $start ][2] ?? null;
+			if ( null === $open || ( $plain[ $end ][2] ?? null ) !== $open ) {
+				return false;
+			}
+		}
+
+		return true;
+	};
+
+	$offsets = array();
+	foreach ( $trusted['blocks'] as $block ) {
+		$offsets[] = $block['html_start'];
+		$offsets[] = $block['html_end'];
+	}
+	foreach ( $trusted['spans'] as list( $start, $end ) ) {
+		$offsets[] = $start;
+		$offsets[] = $end;
+	}
+
+	$plain = wp_get_offsets_in_plain_html( $trusted['html'], $offsets );
+	if ( null === $plain || ! $closes_what_it_opens( $plain, $trusted['spans'] ) ) {
+		return $filtered_content;
+	}
+
+	/*
+	 * Attributes that point to another element by its ID. The user saving could add
+	 * an element with the same ID before it, and browsers use the first one.
+	 */
+	$id_references = array( 'commandfor', 'for', 'form', 'headers', 'interestfor', 'itemref', 'list', 'popovertarget', 'usemap' );
+
+	// Stored blocks that can be kept, by their key.
+	$candidates = array();
+	foreach ( $trusted['blocks'] as $index => $block ) {
+		if ( ! $is_outside_of_elements( $plain, $block ) ) {
+			continue;
+		}
+
+		$html = substr( $trusted['html'], $block['html_start'], $block['html_end'] - $block['html_start'] );
+
+		$processor = new WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag() ) {
+			foreach ( $id_references as $name ) {
+				if ( null !== $processor->get_attribute( $name ) ) {
+					continue 3;
+				}
+			}
+		}
+
+		$candidates[ $block['key'] ][] = $index;
+	}
+
+	/*
+	 * Byte ranges of blocks in the submitted content, and the index of the stored block
+	 * to put there. Kept blocks stay in their stored order, so a block that moved before
+	 * a kept block is filtered like a new block.
+	 */
+	$replacements = array();
+	$dropped      = $trusted['blocks'];
+	$previous     = -1;
+	foreach ( $submitted['blocks'] as $block ) {
+		foreach ( $candidates[ $block['key'] ] ?? array() as $position => $index ) {
+			// Candidates are in stored order, so one before a kept block can't be kept later either.
+			unset( $candidates[ $block['key'] ][ $position ] );
+			if ( $index > $previous ) {
+				unset( $dropped[ $index ] );
+				$replacements[] = array( $block['start'], $block['end'], $index );
+				$previous       = $index;
+				break;
+			}
+		}
+	}
+
+	if ( empty( $replacements ) ) {
+		return $filtered_content;
+	}
+
+	/*
+	 * HTML that only a more trusted user could add can change what other blocks do on
+	 * the page, like a BASE element, an import map, or a script that another script
+	 * needs. So the user saving can't drop, change, or move such HTML and still keep
+	 * other blocks. The HTML of every stored block that is not kept must come through
+	 * the save filters unchanged. Block attributes, like custom CSS, don't count. CSS
+	 * can't run scripts, and what it shows or hides already depends on the theme and
+	 * on the blocks around it.
+	 */
+	if ( ! empty( $dropped ) ) {
+		$dropped_content = '';
+		$dropped_html    = '';
+		foreach ( $dropped as $block ) {
+			$dropped_content .= substr( $trusted_content, $block['start'], $block['end'] - $block['start'] ) . "\n\n";
+			$dropped_html    .= substr( $trusted['html'], $block['html_start'], $block['html_end'] - $block['html_start'] ) . "\n\n";
+		}
+
+		$filtered_dropped = wp_get_top_level_blocks( wp_unslash( sanitize_post_field( 'post_content', wp_slash( $dropped_content ), $post_id, 'db' ) ) );
+		if ( null === $filtered_dropped || $filtered_dropped['html'] !== $dropped_html ) {
+			return $filtered_content;
+		}
+	}
+
+	$nonce = bin2hex( random_bytes( 8 ) );
+	if ( str_contains( $raw, $nonce ) ) {
+		return $filtered_content;
+	}
+
+	$kept     = array();
+	$template = '';
+	$was_at   = 0;
+	foreach ( $replacements as list( $start, $end, $index ) ) {
+		$match                = $trusted['blocks'][ $index ];
+		$placeholder          = "<!-- wp:wp-unchanged-{$nonce}/b" . count( $kept ) . ' /-->';
+		$kept[ $placeholder ] = substr( $trusted_content, $match['start'], $match['end'] - $match['start'] );
+
+		$template .= substr( $raw, $was_at, $start - $was_at ) . $placeholder;
+		$was_at    = $end;
+	}
+	$template .= substr( $raw, $was_at );
+
+	// Run the same save filters on everything except the kept blocks.
+	$filtered_template = wp_unslash( sanitize_post_field( 'post_content', wp_slash( $template ), $post_id, 'db' ) );
+
+	// Put the kept blocks back. Each placeholder must come through exactly once.
+	preg_match_all( '#' . preg_quote( "<!-- wp:wp-unchanged-{$nonce}/b", '#' ) . '[0-9]++ /-->#', $filtered_template, $found, PREG_OFFSET_CAPTURE );
+	$positions = array();
+	foreach ( $found[0] as list( $placeholder, $at ) ) {
+		if ( ! isset( $kept[ $placeholder ] ) || isset( $positions[ $placeholder ] ) ) {
+			return $filtered_content;
+		}
+		$positions[ $placeholder ] = $at;
+	}
+	if ( count( $positions ) !== count( $kept ) ) {
+		return $filtered_content;
+	}
+
+	$content = '';
+	$ranges  = array();
+	$was_at  = 0;
+	foreach ( $positions as $placeholder => $at ) {
+		$content .= substr( $filtered_template, $was_at, $at - $was_at );
+		$ranges[] = array( strlen( $content ), strlen( $content ) + strlen( $kept[ $placeholder ] ) );
+		$content .= $kept[ $placeholder ];
+		$was_at   = $at + strlen( $placeholder );
+	}
+	$content .= substr( $filtered_template, $was_at );
+
+	// The saved content must be made of blocks too, and each kept block must be a top-level block there.
+	$saved = wp_get_top_level_blocks( $content );
+	if ( null === $saved || $changes_as_text( $saved['html'], $content ) ) {
+		return $filtered_content;
+	}
+
+	$saved_blocks = array();
+	foreach ( $saved['blocks'] as $block ) {
+		$saved_blocks[ $block['start'] ] = $block;
+	}
+
+	$offsets = array();
+	foreach ( $ranges as list( $start, $end ) ) {
+		if ( ! isset( $saved_blocks[ $start ] ) || $saved_blocks[ $start ]['end'] !== $end ) {
+			return $filtered_content;
+		}
+		$offsets[] = $saved_blocks[ $start ]['html_start'];
+		$offsets[] = $saved_blocks[ $start ]['html_end'];
+	}
+
+	foreach ( $saved['spans'] as list( $start, $end ) ) {
+		$offsets[] = $start;
+		$offsets[] = $end;
+	}
+
+	// Every block must close what it opens in the saved content too, and the kept blocks must be outside of any element.
+	$plain_saved = wp_get_offsets_in_plain_html( $saved['html'], $offsets );
+	if ( null === $plain_saved || ! $closes_what_it_opens( $plain_saved, $saved['spans'] ) ) {
+		return $filtered_content;
+	}
+
+	foreach ( $ranges as list( $start ) ) {
+		if ( ! $is_outside_of_elements( $plain_saved, $saved_blocks[ $start ] ) ) {
+			return $filtered_content;
+		}
+	}
+
+	return wp_slash( $content );
+}
+
+/**
  * Filters and sanitizes block content to remove non-allowable HTML
  * from parsed block attribute values.
  *
