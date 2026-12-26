@@ -240,11 +240,13 @@ Any changes to the directives between these markers will be overwritten.'
 		ftruncate( $fp, ftell( $fp ) );
 	}
 
-	fflush( $fp );
+	// A write that stores only part of the data, or cannot be flushed, has failed.
+	$written = strlen( $new_file_data ) === $bytes && fflush( $fp );
+
 	flock( $fp, LOCK_UN );
 	fclose( $fp );
 
-	return (bool) $bytes;
+	return $written;
 }
 
 /**
