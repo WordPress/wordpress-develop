@@ -212,6 +212,39 @@ class Xmlrpc_Wp_WpXmlrpcServer_WpNewComment_Test extends WP_XMLRPC_UnitTestCase 
 	}
 
 	/**
+	 * Ensure anonymous XML-RPC comments cannot use the email address of a registered user.
+	 *
+	 * @ticket 10931
+	 *
+	 * @covers wp_xmlrpc_server::wp_newComment
+	 */
+	public function test_anon_comments_cannot_use_registered_email(): void {
+		add_filter( 'xmlrpc_allow_anonymous_comments', '__return_true' );
+		// The XML-RPC server slashes its arguments, so use an address that is changed by slashing.
+		// With 'require_name_email' on, such an address is rejected before this check.
+		update_option( 'require_name_email', 0 );
+		self::factory()->user->create( array( 'user_email' => "o'brien@example.org" ) );
+
+		$result = $this->myxmlrpcserver->wp_newComment(
+			array(
+				1,
+				'',
+				'',
+				self::$posts['publish']->ID,
+				array(
+					'author'       => 'Impersonator',
+					'author_email' => "o'brien@example.org",
+					'content'      => 'Test Anon Comments',
+				),
+			)
+		);
+
+		$this->assertIXRError( $result );
+		$this->assertSame( 403, $result->code );
+		$this->assertStringContainsString( 'registered user', $result->message );
+	}
+
+	/**
 	 * Ensure anonymous XML-RPC comments require a valid email.
 	 *
 	 * @ticket 51595

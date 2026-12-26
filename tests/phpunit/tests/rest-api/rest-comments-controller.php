@@ -2551,6 +2551,64 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 		$this->assertErrorResponse( 'rest_cannot_read_post', $response, 403 );
 	}
 
+	/**
+	 * Ensure anonymous comments cannot use the email address of a registered user.
+	 *
+	 * @ticket 10931
+	 *
+	 * @covers WP_REST_Comments_Controller::create_item
+	 */
+	public function test_create_anonymous_comment_with_registered_email_returns_error(): void {
+		add_filter( 'rest_allow_anonymous_comments', '__return_true' );
+
+		$email = 'registered@example.org';
+		self::factory()->user->create( array( 'user_email' => $email ) );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->set_body_params(
+			array(
+				'post'         => self::$post_id,
+				'author_name'  => 'Impersonator',
+				'author_email' => $email,
+				'content'      => 'Comment',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_comment_author_must_login', $response, 401 );
+	}
+
+	/**
+	 * Ensure a logged-in user can still set a registered user's email on a comment.
+	 *
+	 * @ticket 10931
+	 *
+	 * @covers WP_REST_Comments_Controller::create_item
+	 */
+	public function test_create_comment_as_logged_in_user_with_registered_email(): void {
+		wp_set_current_user( self::$admin_id );
+
+		$email = 'registered@example.org';
+		self::factory()->user->create( array( 'user_email' => $email ) );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->set_body_params(
+			array(
+				'post'         => self::$post_id,
+				'author'       => self::$author_id,
+				'author_name'  => 'Comment Author',
+				'author_email' => $email,
+				'content'      => 'Comment',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertIsArray( $data );
+		$this->assertSame( $email, $data['author_email'] );
+	}
+
 	public function test_create_comment_with_password() {
 		add_filter( 'rest_allow_anonymous_comments', '__return_true' );
 

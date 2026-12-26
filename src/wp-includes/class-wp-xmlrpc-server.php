@@ -4180,6 +4180,10 @@ class wp_xmlrpc_server extends IXR_Server {
 			return new IXR_Error( 403, __( 'Comment is required.' ) );
 		}
 
+		if ( wp_comment_author_must_login( $comment ) ) {
+			return new IXR_Error( 403, __( 'That email address belongs to a registered user. Please log in to comment.' ) );
+		}
+
 		/** This action is documented in wp-includes/class-wp-xmlrpc-server.php */
 		do_action( 'xmlrpc_call', 'wp.newComment', $args, $this );
 

@@ -976,6 +976,14 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			);
 		}
 
+		if ( wp_comment_author_must_login( wp_slash( $prepared_comment ) ) ) {
+			return new WP_Error(
+				'rest_comment_author_must_login',
+				__( 'That email address belongs to a registered user. Please log in to comment.' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
+		}
+
 		// Don't check for duplicates or flooding for notes or reactions.
 		$prepared_comment['comment_approved'] =
 			in_array( $prepared_comment['comment_type'], array( 'note', 'reaction' ), true ) ?

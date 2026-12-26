@@ -4183,6 +4183,46 @@ function _close_comments_for_old_post( $open, $post_id ) {
 }
 
 /**
+ * Determines whether a comment author must log in because their email belongs to a registered user.
+ *
+ * Prevents logged-out visitors from impersonating a registered user.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array<mixed> $commentdata Slashed comment data, as passed to wp_new_comment().
+ * @return bool Whether the comment author must log in. Always false for logged-in users.
+ */
+function wp_comment_author_must_login( array $commentdata ): bool {
+	if ( is_user_logged_in() || empty( $commentdata['comment_author_email'] ) ) {
+		return false;
+	}
+
+	/*
+	 * Compare the address that would be saved. Otherwise 'ad min@example.org' would
+	 * not match here, but would be saved as 'admin@example.org'.
+	 */
+	/** This filter is documented in wp-includes/comment.php */
+	$email = wp_unslash( apply_filters( 'pre_comment_author_email', $commentdata['comment_author_email'] ) );
+
+	$user_id = $email ? email_exists( $email ) : false;
+	if ( ! $user_id ) {
+		return false;
+	}
+
+	/**
+	 * Filters whether a logged-out comment author must log in when their email belongs to a registered user.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool  $must_login  Whether the comment author must log in. Default true.
+	 * @param int   $user_id     ID of the registered user the email belongs to.
+	 * @param array $commentdata Slashed comment data.
+	 */
+	return (bool) apply_filters( 'comment_author_must_login', true, $user_id, $commentdata );
+}
+
+/**
  * Handles the submission of a comment, usually posted to wp-comments-post.php via a comment form.
  *
  * This function expects unslashed data, as opposed to functions such as `wp_new_comment()` which
@@ -4412,6 +4452,27 @@ function wp_handle_comment_submission( $comment_data ) {
 	$check_max_lengths = wp_check_comment_data_max_lengths( $commentdata );
 	if ( is_wp_error( $check_max_lengths ) ) {
 		return $check_max_lengths;
+	}
+
+	/*
+	 * This runs after the other validation, so that testing whether an address is
+	 * registered requires submitting a complete comment.
+	 */
+	if ( wp_comment_author_must_login( wp_slash( $commentdata ) ) ) {
+		$form_url = (string) get_permalink( $comment_post_id );
+		if ( $comment_parent ) {
+			$form_url = add_query_arg( 'replytocom', $comment_parent, $form_url );
+		}
+
+		return new WP_Error(
+			'comment_author_must_login',
+			sprintf(
+				/* translators: %s: Login URL. */
+				__( '<strong>Error:</strong> That email address belongs to a registered user. Please <a href="%s" class="comment-login-link">log in</a> to comment.' ),
+				esc_url( wp_login_url( $form_url . '#respond' ) )
+			),
+			403
+		);
 	}
 
 	$comment_id = wp_new_comment( wp_slash( $commentdata ), true );
