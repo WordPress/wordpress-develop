@@ -230,6 +230,10 @@ require_once ABSPATH . 'wp-admin/admin-header.php';
 ?>
 <div class="wrap">
 <h1><?php echo esc_html( $title ); ?></h1>
+<?php
+/** This action is documented in wp-admin/_index.php */
+do_action( 'wp_after_admin_page_title' );
+?>
 
 <form name="form" action="options-permalink.php" method="post">
 <?php wp_nonce_field( 'update-permalink' ); ?>

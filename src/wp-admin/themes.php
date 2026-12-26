@@ -264,6 +264,10 @@ global $self, $parent_file, $submenu;
 	<?php if ( ! is_multisite() && current_user_can( 'install_themes' ) ) : ?>
 		<a href="<?php echo esc_url( admin_url( 'theme-install.php' ) ); ?>" class="hide-if-no-js page-title-action"><?php echo esc_html__( 'Add Theme' ); ?></a>
 	<?php endif; ?>
+	<?php
+	/** This action is documented in wp-admin/_index.php */
+	do_action( 'wp_after_admin_page_title' );
+	?>
 	<hr class="wp-header-end">
 	<form class="search-form search-themes"><p class="search-box"></p></form>
 

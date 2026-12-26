@@ -333,7 +333,8 @@ $current_screen->set_parentage( $parent_file );
 <div id="wpbody-content">
 <?php
 
-$current_screen->render_screen_meta();
+add_action( 'wp_after_admin_page_title', array( $current_screen, 'render_screen_meta' ) );
+
 
 if ( is_network_admin() ) {
 	/**

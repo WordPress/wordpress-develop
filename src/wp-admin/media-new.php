@@ -73,6 +73,10 @@ if ( get_user_setting( 'uploader' ) || isset( $_GET['browser-uploader'] ) ) {
 ?>
 <div class="wrap">
 	<h1><?php echo esc_html( $title ); ?></h1>
+	<?php
+	/** This action is documented in wp-admin/_index.php */
+	do_action( 'wp_after_admin_page_title' );
+	?>
 
 	<form enctype="multipart/form-data" method="post" action="<?php echo esc_url( admin_url( 'media-new.php' ) ); ?>" class="<?php echo esc_attr( $form_class ); ?>" id="file-form">
 

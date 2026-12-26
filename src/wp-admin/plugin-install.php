@@ -166,6 +166,10 @@ if ( ! empty( $tabs['upload'] ) && current_user_can( 'upload_plugins' ) ) {
 }
 ?>
 
+<?php
+/** This action is documented in wp-admin/_index.php */
+do_action( 'wp_after_admin_page_title' );
+?>
 <hr class="wp-header-end">
 
 <?php
