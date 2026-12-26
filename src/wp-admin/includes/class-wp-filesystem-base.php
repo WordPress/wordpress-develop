@@ -198,11 +198,15 @@ class WP_Filesystem_Base {
 		}
 
 		if ( stripos( $this->method, 'ftp' ) !== false ) {
+			/*
+			 * FTP_BASE is listed last so that the more specific constants are
+			 * checked first when matching subfolders below.
+			 */
 			$constant_overrides = array(
-				'FTP_BASE'        => ABSPATH,
 				'FTP_CONTENT_DIR' => WP_CONTENT_DIR,
 				'FTP_PLUGIN_DIR'  => WP_PLUGIN_DIR,
 				'FTP_LANG_DIR'    => WP_LANG_DIR,
+				'FTP_BASE'        => ABSPATH,
 			);
 
 			// Direct matches ( folder = CONSTANT/ ).
@@ -227,7 +231,7 @@ class WP_Filesystem_Base {
 				if ( 0 === stripos( $folder, $dir ) ) { // $folder starts with $dir.
 					/** @var string $constant_value */
 					$constant_value   = constant( $constant );
-					$potential_folder = (string) preg_replace( '#^' . preg_quote( $dir, '#' ) . '/#i', trailingslashit( $constant_value ), $folder );
+					$potential_folder = (string) preg_replace( '#^' . preg_quote( trailingslashit( $dir ), '#' ) . '#i', trailingslashit( $constant_value ), $folder );
 					$potential_folder = trailingslashit( $potential_folder );
 
 					if ( $this->is_dir( $potential_folder ) ) {
