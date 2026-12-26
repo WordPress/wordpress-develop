@@ -518,13 +518,14 @@ class WP_REST_Widgets_Controller extends WP_REST_Controller {
 	 *
 	 * @global WP_Widget_Factory $wp_widget_factory
 	 * @global array             $wp_registered_widget_updates The registered widget update functions.
+	 * @global string            $pagenow                      The filename of the current screen.
 	 *
 	 * @param WP_REST_Request $request    Full details about the request.
 	 * @param string          $sidebar_id ID of the sidebar the widget belongs to.
 	 * @return string|WP_Error The saved widget ID.
 	 */
 	protected function save_widget( $request, $sidebar_id ) {
-		global $wp_widget_factory, $wp_registered_widget_updates;
+		global $wp_widget_factory, $wp_registered_widget_updates, $pagenow;
 
 		require_once ABSPATH . 'wp-admin/includes/widgets.php'; // For next_widget_id_number().
 
@@ -609,6 +610,10 @@ class WP_REST_Widgets_Controller extends WP_REST_Controller {
 
 		$original_post    = $_POST;
 		$original_request = $_REQUEST;
+		$original_pagenow = $pagenow;
+
+		// Legacy widgets expect to be updated from the Widgets screen.
+		$pagenow = 'widgets.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 
 		foreach ( $form_data as $key => $value ) {
 			$slashed_value    = wp_slash( $value );
@@ -627,6 +632,7 @@ class WP_REST_Widgets_Controller extends WP_REST_Controller {
 
 		$_POST    = $original_post;
 		$_REQUEST = $original_request;
+		$pagenow  = $original_pagenow; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 
 		if ( $widget_object ) {
 			// Register any multi-widget that the update callback just created.
