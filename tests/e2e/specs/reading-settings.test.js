@@ -38,6 +38,18 @@ test.describe( 'Settings -> Reading', { lock: READING_SETTINGS }, () => {
 		await expect( rssUseExcerpt ).toBeChecked();
 	} );
 
+	test( 'Search engine visibility checkbox is described by its help text', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'options-reading.php' );
+
+		const blogPublic = page.locator( '#blog_public' );
+		await expect( blogPublic ).toHaveAccessibleDescription(
+			'It is up to search engines to honor this request.'
+		);
+	} );
+
 	test( 'Discouraging search engines outputs noindex robots meta tag on the front end', async ( {
 		admin,
 		page,

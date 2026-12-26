@@ -240,7 +240,7 @@ $fieldset_aria_describedby   = $has_action_blog_privacy_selector ? ' aria-descri
 	do_action( 'blog_privacy_selector' );
 	?>
 <?php else : ?>
-	<input name="blog_public" type="checkbox" id="blog_public" aria-describedby="option-site-visibility" value="0" <?php checked( '0', get_option( 'blog_public' ) ); ?> />
+	<input name="blog_public" type="checkbox" id="blog_public" aria-describedby="option-site-visibility-description" value="0" <?php checked( '0', get_option( 'blog_public' ) ); ?> />
 	<label for="blog_public"><?php _e( 'Discourage search engines from indexing this site' ); ?></label>
 	<p id="option-site-visibility-description" class="description"><?php _e( 'It is up to search engines to honor this request.' ); ?></p>
 <?php endif; ?>
