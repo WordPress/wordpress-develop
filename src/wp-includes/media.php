@@ -838,7 +838,7 @@ function image_get_intermediate_size( $post_id, $size = 'thumbnail' ) {
 			$data = array_shift( $candidates );
 		} elseif ( ! empty( $imagedata['sizes']['thumbnail'] )
 			&& $size[0] <= $imagedata['sizes']['thumbnail']['width']
-			&& $size[1] <= $imagedata['sizes']['thumbnail']['width']
+			&& $size[1] <= $imagedata['sizes']['thumbnail']['height']
 		) {
 			/*
 			 * When the size requested is smaller than the thumbnail dimensions, we
