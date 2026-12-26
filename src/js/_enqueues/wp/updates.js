@@ -1011,7 +1011,7 @@
 	 * @param {string} response.errorMessage The error that occurred.
 	 */
 	wp.updates.updatePluginError = function( response ) {
-		var $pluginRow, $card, $message, errorMessage, buttonText, ariaLabel,
+		var $pluginRow, $card, $message, $button, pluginName, errorMessage, buttonText, ariaLabel,
 			$adminBarUpdates = $( '#wp-admin-bar-updates' );
 
 		if ( ! wp.updates.isValidResponse( response, 'update' ) ) {
@@ -1089,9 +1089,23 @@
 						.removeClass( 'plugin-card-update-failed' )
 						.find( '.column-name a' ).trigger( 'focus' );
 
-					$card.find( '.update-now' )
-						.attr( 'aria-label', false )
-						.text( __( 'Update Now' ) );
+					$button    = $card.find( '.update-now' );
+					pluginName = $button.data( 'name' );
+
+					if ( pluginName ) {
+						$button.attr(
+							'aria-label',
+							sprintf(
+								/* translators: %s: Plugin name and version. */
+								_x( 'Update %s now', 'plugin' ),
+								pluginName
+							)
+						);
+					} else {
+						$button.removeAttr( 'aria-label' );
+					}
+
+					$button.text( __( 'Update Now' ) );
 				}, 200 );
 			} );
 		}

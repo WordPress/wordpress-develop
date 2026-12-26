@@ -202,6 +202,61 @@ jQuery( function( $ ) {
 		window._wpUpdatesSettings.plugins = plugins;
 	} );
 
+	QUnit.test( 'Dismissing a failed plugin update should restore the Update Now button label', function( assert ) {
+		var $button;
+
+		window.pagenow = 'plugin-install';
+
+		$( '#qunit-fixture' ).append(
+			'<div class="plugin-card plugin-card-test">' +
+				'<div class="column-name"><a href="#">Test Plugin</a></div>' +
+				'<a class="update-now button" data-plugin="test/test.php" data-slug="test" data-name="Test Plugin" aria-label="Update Test Plugin now" href="#" role="button">Update Now</a>' +
+			'</div>'
+		);
+
+		wp.updates.updatePluginError( {
+			slug: 'test',
+			plugin: 'test/test.php',
+			pluginName: 'Test Plugin',
+			errorMessage: 'Download failed.'
+		} );
+
+		$button = $( '.plugin-card-test .update-now' );
+		assert.equal( $button.attr( 'aria-label' ), 'Test Plugin update failed.', 'The failure should be announced.' );
+
+		// The dismiss button is normally added by common.js.
+		$( '.plugin-card-test .notice' ).append( '<button type="button" class="notice-dismiss"></button>' );
+		$( '.plugin-card-test .notice-dismiss' ).trigger( 'click' );
+		this.clock.tick( 200 );
+
+		assert.equal( $button.text(), 'Update Now', 'The button text should be restored.' );
+		assert.equal( $button.attr( 'aria-label' ), 'Update Test Plugin now', 'The button label should be restored.' );
+	} );
+
+	QUnit.test( 'Dismissing a failed plugin update should remove the button label when the plugin name is unknown', function( assert ) {
+		window.pagenow = 'plugin-install';
+
+		$( '#qunit-fixture' ).append(
+			'<div class="plugin-card plugin-card-test">' +
+				'<div class="column-name"><a href="#">Test Plugin</a></div>' +
+				'<a class="update-now button" data-plugin="test/test.php" data-slug="test" aria-label="Update now" href="#" role="button">Update Now</a>' +
+			'</div>'
+		);
+
+		wp.updates.updatePluginError( {
+			slug: 'test',
+			plugin: 'test/test.php',
+			errorMessage: 'Download failed.'
+		} );
+
+		// The dismiss button is normally added by common.js.
+		$( '.plugin-card-test .notice' ).append( '<button type="button" class="notice-dismiss"></button>' );
+		$( '.plugin-card-test .notice-dismiss' ).trigger( 'click' );
+		this.clock.tick( 200 );
+
+		assert.strictEqual( $( '.plugin-card-test .update-now' ).attr( 'aria-label' ), undefined, 'The button should have no aria-label attribute.' );
+	} );
+
 	// QUnit.test( 'A successful update changes the message?', function( assert ) {} );
 	// QUnit.test( 'A failed update changes the message?', function( assert ) {} );
 
