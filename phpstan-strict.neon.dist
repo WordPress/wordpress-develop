@@ -155,7 +155,7 @@ parameters:
 
 			# Report a `@throws` type of an overriding method that is not covariant with that of the method it
 			# overrides. https://phpstan.org/config-reference#exceptions.check.throwtypecovariance
-			#throwTypeCovariance: true
+			throwTypeCovariance: true
 
 	# The two analyses share the cache of what PHPStan reads from each file, since both read every file the same way,
 	# but each needs its own result cache. Its metadata includes the rule level and the paths analyzed, so a shared one
