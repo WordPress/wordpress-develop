@@ -49,7 +49,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 	 * @phpstan-return non-empty-list<lowercase-string&non-falsy-string>
 	 */
 	private static function get_note_reaction_keys(): array {
-		return array( '1f44d', '2795', '2764', '1f389', '1f604', '1f440', '1f680' );
+		return WP_Note_Reactions::get_keys();
 	}
 
 	/**
@@ -743,7 +743,8 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		 * The canonical reaction key, populated once validated below so the
 		 * stored content matches what was validated (not the raw input).
 		 */
-		$reaction_key = null;
+		$reaction_key   = null;
+		$parent_comment = null;
 
 		// Validate reaction-specific constraints.
 		if ( ! empty( $request['type'] ) && 'reaction' === $request['type'] ) {
@@ -781,26 +782,9 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 				);
 			}
 
-			// A reaction under a trashed or spammed note would escape the trash cascade.
-			if ( in_array( $parent_comment->comment_approved, array( 'trash', 'spam' ), true ) ) {
-				return new WP_Error(
-					'rest_comment_invalid_parent',
-					__( 'A reaction cannot be added to a trashed or spam note.' ),
-					array( 'status' => 400 )
-				);
-			}
-
-			/*
-			 * Resolving a thread approves its root note, and the editor disables
-			 * reactions from then on. Hold requests from stale editor sessions
-			 * to that too, for the root note and for every reply in its thread.
-			 */
-			if ( $this->is_thread_resolved( $parent_comment ) ) {
-				return new WP_Error(
-					'rest_comment_invalid_parent',
-					__( 'A reaction cannot be added to a resolved note.' ),
-					array( 'status' => 400 )
-				);
+			$accepts_reactions = WP_Note_Reactions::check_note_accepts_reactions( $parent_comment );
+			if ( is_wp_error( $accepts_reactions ) ) {
+				return $accepts_reactions;
 			}
 
 			/*
@@ -852,24 +836,12 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			 * same emoji. The same goes for a reaction stored on another
 			 * post, which the reaction summary leaves out.
 			 */
-			$existing = get_comments(
-				array(
-					'post_id' => $request['post'],
-					'parent'  => $request['parent'],
-					'user_id' => get_current_user_id(),
-					'type'    => 'reaction',
-					'status'  => 'approve',
-				)
-			);
-
-			foreach ( $existing as $existing_reaction ) {
-				if ( wp_strip_all_tags( $existing_reaction->comment_content ) === $emoji_key ) {
-					return new WP_Error(
-						'rest_comment_duplicate_reaction',
-						__( 'You have already reacted with this emoji.' ),
-						array( 'status' => 409 )
-					);
-				}
+			if ( WP_Note_Reactions::get_user_reaction_ids( $parent_comment, get_current_user_id(), $emoji_key ) ) {
+				return new WP_Error(
+					'rest_comment_duplicate_reaction',
+					__( 'You have already reacted with this emoji.' ),
+					array( 'status' => 409 )
+				);
 			}
 
 			$reaction_key = $emoji_key;
@@ -1042,36 +1014,9 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		 * all settle on the same surviving row. If this request's own row lost
 		 * the race, repoint the response to the survivor.
 		 */
-		if ( null !== $reaction_key ) {
-			$matching   = get_comments(
-				array(
-					'post_id' => $request['post'],
-					'parent'  => $request['parent'],
-					'user_id' => get_current_user_id(),
-					'type'    => 'reaction',
-					'status'  => 'approve',
-					'orderby' => 'comment_ID',
-					'order'   => 'ASC',
-				)
-			);
-			$duplicates = array();
-			foreach ( $matching as $candidate ) {
-				if ( wp_strip_all_tags( $candidate->comment_content ) === $reaction_key ) {
-					$duplicates[] = (int) $candidate->comment_ID;
-				}
-			}
-
-			/*
-			 * Repoint whenever any matching row survives, not only when this
-			 * request still sees its own duplicate: a competing request may
-			 * already have deleted this request's row, leaving a single
-			 * survivor that is not `$comment_id`.
-			 */
-			if ( ! empty( $duplicates ) ) {
-				$survivor_id = array_shift( $duplicates );
-				foreach ( $duplicates as $duplicate_id ) {
-					wp_delete_comment( $duplicate_id, true );
-				}
+		if ( null !== $reaction_key && $parent_comment instanceof WP_Comment ) {
+			$survivor_id = WP_Note_Reactions::remove_duplicates( $parent_comment, get_current_user_id(), $reaction_key );
+			if ( $survivor_id ) {
 				$comment_id = $survivor_id;
 			}
 		}
@@ -2399,90 +2344,17 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 	/**
 	 * Pre-fetches reaction summaries for a set of note IDs.
 	 *
-	 * Runs two aggregated queries (one for the per-emoji counts, one for the
-	 * current user's own reactions) and stores the result in
-	 * $this->reaction_summaries, keyed by note comment ID. This lets a
-	 * batched note listing return reaction_summary for many notes without
+	 * Stores the result in $this->reaction_summaries, keyed by note comment ID,
+	 * so a batched note listing returns reaction_summary for many notes without
 	 * issuing a per-note query.
 	 *
 	 * @since 7.2.0
-	 *
-	 * @global wpdb $wpdb WordPress database abstraction object.
+	 * @since 7.3.0 Moved the queries to WP_Note_Reactions::get_summaries().
 	 *
 	 * @param int[] $note_ids Array of note comment IDs.
 	 */
 	protected function prefetch_reaction_summaries( $note_ids ) {
-		global $wpdb;
-
-		$this->reaction_summaries = array();
-
-		if ( empty( $note_ids ) ) {
-			return;
-		}
-
-		$current_user_id = get_current_user_id();
-
-		// Only reactions stored on their note's post count, which is what create_item() writes.
-		$from   = "FROM $wpdb->comments AS r INNER JOIN $wpdb->comments AS n";
-		$from  .= " ON n.comment_ID = r.comment_parent AND n.comment_post_ID = r.comment_post_ID AND n.comment_type = 'note'";
-		$where  = "WHERE r.comment_type = 'reaction' AND r.comment_approved = '1' AND ";
-		$where .= $wpdb->prepare(
-			'r.comment_parent IN (' . implode( ',', array_fill( 0, count( $note_ids ), '%d' ) ) . ')',
-			...$note_ids
-		);
-
-		// Query 1: Get aggregated counts per emoji per note.
-		$query = "SELECT r.comment_parent, r.comment_content, COUNT(*) AS reaction_count $from $where GROUP BY r.comment_parent, r.comment_content";
-		/** @var list<object{ comment_parent: decimal-int-string, comment_content: string, reaction_count: decimal-int-string }&stdClass>|null $counts */
-		$counts = $wpdb->get_results( $query ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- It is prepared above.
-
-		// Query 2: Get the current user's own reaction IDs (if logged in).
-		$my_reactions = array();
-		if ( $current_user_id ) {
-			$query  = "SELECT r.comment_ID, r.comment_parent, r.comment_content $from $where";
-			$query .= $wpdb->prepare( ' AND r.user_id = %d', $current_user_id );
-			/** @var list<object{ comment_ID: decimal-int-string, comment_parent: decimal-int-string, comment_content: string }&stdClass>|null $user_rows */
-			$user_rows = $wpdb->get_results( $query ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- It is prepared above.
-
-			if ( $user_rows ) {
-				foreach ( $user_rows as $row ) {
-					$key                  = (int) $row->comment_parent . ':' . wp_strip_all_tags( $row->comment_content );
-					$my_reactions[ $key ] = (int) $row->comment_ID;
-				}
-			}
-		}
-
-		// Initialize empty summaries for every requested note ID.
-		foreach ( $note_ids as $note_id ) {
-			$this->reaction_summaries[ $note_id ] = array();
-		}
-
-		if ( ! $counts ) {
-			return;
-		}
-
-		$allowed_keys = self::get_note_reaction_keys();
-
-		foreach ( $counts as $row ) {
-			$note_id   = (int) $row->comment_parent;
-			$emoji_key = wp_strip_all_tags( $row->comment_content );
-			$key       = $note_id . ':' . $emoji_key;
-
-			// Only curated emoji keys are summarized.
-			if ( ! in_array( $emoji_key, $allowed_keys, true ) ) {
-				continue;
-			}
-
-			// Rows are grouped on the raw content, so several groups can strip to one key.
-			if ( ! isset( $this->reaction_summaries[ $note_id ][ $emoji_key ] ) ) {
-				$this->reaction_summaries[ $note_id ][ $emoji_key ] = array(
-					'count'                 => 0,
-					'current_user_reaction' => $my_reactions[ $key ] ?? 0,
-				);
-			}
-
-			$this->reaction_summaries[ $note_id ][ $emoji_key ]['count'] += (int) $row->reaction_count;
-		}
+		$this->reaction_summaries = WP_Note_Reactions::get_summaries( $note_ids );
 	}
 
 	/**
@@ -2810,21 +2682,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 	 * @return bool True if the note's thread is resolved.
 	 */
 	private function is_thread_resolved( WP_Comment $note ): bool {
-		$thread_root = $note;
-		$visited     = array( (int) $thread_root->comment_ID => true );
-		while ( $thread_root->comment_parent ) {
-			$ancestor = get_comment( $thread_root->comment_parent );
-
-			// Stop at a missing ancestor or a corrupt, cyclic chain.
-			if ( ! $ancestor || isset( $visited[ (int) $ancestor->comment_ID ] ) ) {
-				break;
-			}
-
-			$visited[ (int) $ancestor->comment_ID ] = true;
-			$thread_root                            = $ancestor;
-		}
-
-		return '1' === $thread_root->comment_approved;
+		return WP_Note_Reactions::is_thread_resolved( $note );
 	}
 
 	/**
@@ -2835,7 +2693,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 	 * @param string $post_type Post type name.
 	 * @return bool True if post type supports notes, false otherwise.
 	 */
-	private function check_post_type_supports_notes( $post_type ) {
+	protected function check_post_type_supports_notes( $post_type ) {
 		$supports = get_all_post_type_supports( $post_type );
 
 		if ( ! isset( $supports['editor'] ) ) {
