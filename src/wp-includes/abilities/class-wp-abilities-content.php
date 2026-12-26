@@ -1074,13 +1074,12 @@ final class WP_Abilities_Content {
 	 */
 	private function execute_content_create( $input ) {
 		/** @var array{ data?: Content_Write_Data } $input */
-		$data             = $input['data'] ?? array();
-		$post_type_object = $this->get_exposed_post_type( $data['type'] ?? null );
+		$post_type_object = $this->get_exposed_post_type( $input['data']['type'] ?? null );
 		if ( ! $post_type_object ) {
 			return $this->get_not_found_error();
 		}
 
-		$postarr = $this->prepare_post_data( $data, $post_type_object->name, null );
+		$postarr = $this->prepare_post_data( $input['data'] ?? array(), $post_type_object->name, null );
 		if ( is_wp_error( $postarr ) ) {
 			return $postarr;
 		}
