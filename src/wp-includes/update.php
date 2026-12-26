@@ -37,11 +37,15 @@ function wp_version_check( $extra_stats = array(), $force_check = false ) {
 
 	$php_version = PHP_VERSION;
 
-	$current      = get_site_transient( 'update_core' );
-	$translations = wp_get_installed_translations( 'core' );
+	$current         = get_site_transient( 'update_core' );
+	$translations    = wp_get_installed_translations( 'core' );
+	$release_channel = wp_get_release_channel();
 
-	// Invalidate the transient when $wp_version changes.
-	if ( is_object( $current ) && wp_get_wp_version() !== $current->version_checked ) {
+	// Invalidate the transient when $wp_version or the release channel changes.
+	if ( is_object( $current )
+		&& ( wp_get_wp_version() !== $current->version_checked
+			|| ( $current->release_channel ?? 'stable' ) !== $release_channel )
+	) {
 		$current = false;
 	}
 
@@ -49,6 +53,7 @@ function wp_version_check( $extra_stats = array(), $force_check = false ) {
 		$current                  = new stdClass();
 		$current->updates         = array();
 		$current->version_checked = wp_get_wp_version();
+		$current->release_channel = $release_channel;
 	}
 
 	if ( ! empty( $extra_stats ) ) {
@@ -113,6 +118,7 @@ function wp_version_check( $extra_stats = array(), $force_check = false ) {
 			'bits' => PHP_INT_SIZE === 4 ? 32 : 64,
 		),
 		'image_support'      => array(),
+		'release_channel'    => $release_channel,
 	);
 
 	// Check for default tables using the MyISAM engine.
@@ -188,6 +194,7 @@ function wp_version_check( $extra_stats = array(), $force_check = false ) {
 	 *
 	 * @since 4.9.0
 	 * @since 6.1.0 Added `$extensions`, `$platform_flags`, and `$image_support` to the `$query` parameter.
+	 * @since 7.3.0 Added `$release_channel` to the `$query` parameter.
 	 *
 	 * @param array $query {
 	 *     Version check query arguments.
@@ -204,6 +211,7 @@ function wp_version_check( $extra_stats = array(), $force_check = false ) {
 	 *     @type array  $extensions         List of PHP extensions and their versions.
 	 *     @type array  $platform_flags     List containing the operating system name and bit support.
 	 *     @type array  $image_support      List of image formats supported by GD and Imagick.
+	 *     @type string $release_channel    The site's release channel.
 	 * }
 	 */
 	$query = apply_filters( 'core_version_check_query_args', $query );
@@ -221,6 +229,17 @@ function wp_version_check( $extra_stats = array(), $force_check = false ) {
 		&& in_array( WP_AUTO_UPDATE_CORE, array( 'beta', 'rc', 'development', 'branch-development' ), true )
 	) {
 		$query['channel'] = WP_AUTO_UPDATE_CORE;
+	} else {
+		// Request pre-release offers for release channels other than Stable.
+		$update_channels = array(
+			'preview' => 'rc',
+			'dev'     => 'beta',
+			'canary'  => 'development',
+		);
+
+		if ( isset( $update_channels[ $release_channel ] ) ) {
+			$query['channel'] = $update_channels[ $release_channel ];
+		}
 	}
 
 	$url      = 'http://api.wordpress.org/core/version-check/1.7/?' . http_build_query( $query, '', '&' );
@@ -307,10 +326,29 @@ function wp_version_check( $extra_stats = array(), $force_check = false ) {
 		);
 	}
 
+	/*
+	 * Without a channel, the API offers nightlies to pre-release builds. A site
+	 * that chose Stable keeps its build until Stable catches up instead.
+	 */
+	if ( is_array( $offers ) && 'stable' === $release_channel && ! isset( $query['channel'] )
+		&& ( defined( 'WP_RELEASE_CHANNEL' ) || false !== get_site_option( 'release_channel', false ) )
+	) {
+		$offers = array_values(
+			array_filter(
+				$offers,
+				static function ( $offer ): bool {
+					return is_object( $offer ) && isset( $offer->version ) && is_string( $offer->version )
+						&& ! str_contains( $offer->version, '-' );
+				}
+			)
+		);
+	}
+
 	$updates                  = new stdClass();
 	$updates->updates         = $offers;
 	$updates->last_checked    = time();
 	$updates->version_checked = wp_get_wp_version();
+	$updates->release_channel = $release_channel;
 
 	if ( isset( $body['translations'] ) ) {
 		$updates->translations = $body['translations'];
