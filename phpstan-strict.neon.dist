@@ -194,7 +194,6 @@ parameters:
 
 		# Not enabled yet, since there are errors to fix first.
 		#dynamicCallOnStaticMethod: true
-		#numericOperandsInArithmeticOperators: true
 
 		# Report a condition of a while or do-while loop that is not a boolean.
 		booleansInLoopConditions: true
@@ -207,6 +206,9 @@ parameters:
 
 		# Report calling `__construct()` directly, other than a constructor calling that of its parent class.
 		illegalConstructorMethodCall: true
+
+		# Report an operand of an arithmetic operator that is not a number, or might not be, such as an `int|false`.
+		numericOperandsInArithmeticOperators: true
 
 		# Report a for or foreach loop that assigns to a variable which already exists.
 		overwriteVariablesWithLoop: true
