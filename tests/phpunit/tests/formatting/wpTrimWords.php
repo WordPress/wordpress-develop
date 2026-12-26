@@ -116,4 +116,44 @@ class Tests_Formatting_wpTrimWords extends WP_UnitTestCase {
 
 		$this->assertSame( 'あいう', $actual, 'The whole text should be returned when counting characters.' );
 	}
+
+	/**
+	 * Ensures `<br>` is treated as a word boundary before tags are stripped, including with attributes.
+	 *
+	 * @ticket 64944
+	 */
+	public function test_line_break_tags_become_word_separators_before_stripping_tags() {
+		$text = 'one<br>two<br/>three<br />four<BR>five<br class="a">six<br style="clear: both" data-x="y" />seven';
+		$this->assertSame(
+			'one two three four five six seven',
+			wp_trim_words( $text, 99, '' )
+		);
+	}
+
+	/**
+	 * Tests that a line break element is replaced as a whole when an attribute contains a `>`.
+	 *
+	 * @ticket 64944
+	 */
+	public function test_line_break_with_greater_than_sign_in_attribute() {
+		$this->assertSame( 'one two', wp_trim_words( 'one<br data-x="a>b">two', 99, '' ) );
+	}
+
+	/**
+	 * Tests that a line break is treated like a newline when counting characters.
+	 *
+	 * @ticket 64944
+	 */
+	public function test_line_break_is_treated_like_newline_when_counting_by_chars() {
+		switch_to_locale( 'ja_JP' );
+		try {
+			$newline    = wp_trim_words( "あい\nうえ", 4, '' );
+			$line_break = wp_trim_words( 'あい<br>うえ', 4, '' );
+		} finally {
+			restore_previous_locale();
+		}
+
+		$this->assertSame( 'あい う', $newline, 'A newline should be counted as one character.' );
+		$this->assertSame( $newline, $line_break, 'A line break should be treated like a newline.' );
+	}
 }
