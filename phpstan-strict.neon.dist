@@ -147,7 +147,7 @@ parameters:
 		check:
 			# Report a checked exception that can be thrown but is missing from `@throws`.
 			# https://phpstan.org/config-reference#exceptions.check.missingcheckedexceptioninthrows
-			#missingCheckedExceptionInThrows: true
+			missingCheckedExceptionInThrows: true
 
 			# Report a type in `@throws` that is never thrown also when the tag is inherited or inferred, rather than
 			# only when it is written. https://phpstan.org/config-reference#exceptions.check.toowideimplicitthrowtype
