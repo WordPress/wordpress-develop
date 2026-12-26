@@ -1,5 +1,78 @@
 /** === Main menu === */
 
+// Styles for an open sub-menu in the main menu.
+@mixin main-menu-sub-menu-open {
+	display: block;
+	left: 0;
+	margin-top: 0;
+	opacity: 1;
+	width: auto;
+	min-width: 100%;
+
+	// Non-mobile position
+	@include media(tablet) {
+		display: block;
+		float: none;
+		margin-top: 0;
+		opacity: 1;
+		position: absolute;
+		left: 0;
+		right: auto;
+		top: auto;
+		bottom: auto;
+		height: auto;
+		min-width: -moz-max-content;
+		min-width: -webkit-max-content;
+		min-width: max-content;
+		transform: none;
+	}
+
+	&.hidden-links {
+		left: 0;
+		width: 100%;
+		display: table;
+		position: absolute;
+
+		@include media(tablet) {
+			right: 0;
+			left: auto;
+			display: table;
+			width: max-content;
+		}
+	}
+
+	.submenu-expand {
+		display: none;
+	}
+
+	.sub-menu {
+		display: block;
+		margin-top: inherit;
+		position: relative;
+		width: 100%;
+		left: 0;
+		opacity: 1;
+
+		// Non-mobile position
+		@include media(tablet) {
+			float: none;
+			max-width: 100%;
+		}
+	}
+
+	// Nested sub-menu dashes
+	.sub-menu {
+		counter-reset: submenu;
+	}
+
+	.sub-menu > li > a::before {
+		font-family: $font__body;
+		font-weight: normal;
+		content: "\2013\00a0" counters(submenu, "\2013\00a0", none);
+		counter-increment: submenu
+	}
+}
+
 .main-navigation {
 
 	display: block;
@@ -321,85 +394,24 @@
 		}
 	}
 
-	.main-menu .menu-item-has-children:not(.off-canvas):hover > .sub-menu,
 	.main-menu .menu-item-has-children:not(.off-canvas):focus > .sub-menu,
 	.main-menu .menu-item-has-children.is-focused:not(.off-canvas) > .sub-menu {
-
-		display: block;
-		left: 0;
-		margin-top: 0;
-		opacity: 1;
-		width: auto;
-		min-width: 100%;
-
-
-		// Non-mobile position
-		@include media(tablet) {
-			display: block;
-			float: none;
-			margin-top: 0;
-			opacity: 1;
-			position: absolute;
-			left: 0;
-			right: auto;
-			top: auto;
-			bottom: auto;
-			height: auto;
-			min-width: -moz-max-content;
-			min-width: -webkit-max-content;
-			min-width: max-content;
-			transform: none;
-		}
-
-		&.hidden-links {
-			left: 0;
-			width: 100%;
-			display: table;
-			position: absolute;
-
-			@include media(tablet) {
-				right: 0;
-				left: auto;
-				display: table;
-				width: max-content;
-			}
-		}
-
-		.submenu-expand {
-			display: none;
-		}
-
-		.sub-menu {
-			display: block;
-			margin-top: inherit;
-			position: relative;
-			width: 100%;
-			left: 0;
-			opacity: 1;
-
-			// Non-mobile position
-			@include media(tablet) {
-				float: none;
-				max-width: 100%;
-			}
-		}
-
-		// Nested sub-menu dashes
-		.sub-menu {
-			counter-reset: submenu;
-		}
-
-		.sub-menu > li > a::before {
-			font-family: $font__body;
-			font-weight: normal;
-			content: "\2013\00a0" counters(submenu, "\2013\00a0", none);
-			counter-increment: submenu
-		}
+		@include main-menu-sub-menu-open;
 	}
 
-	.main-menu > .menu-item-has-children:not(.off-canvas):hover > .sub-menu {
-		/* Fade-in animation for top-level submenus */
-		animation: fade_in 0.1s forwards;
+	// Touch screens keep :hover on the last tapped element, which would show the
+	// desktop dropdown after a sub-menu is closed. Only open sub-menus on hover
+	// for devices that can hover; touch devices use the touch handlers instead.
+	@media (hover: hover) {
+
+		.main-menu .menu-item-has-children:not(.off-canvas):hover > .sub-menu {
+			@include main-menu-sub-menu-open;
+		}
+
+		.main-menu > .menu-item-has-children:not(.off-canvas):hover > .sub-menu {
+			/* Fade-in animation for top-level submenus */
+			animation: fade_in 0.1s forwards;
+		}
 	}
 
 	// Off-canvas touch device styles
