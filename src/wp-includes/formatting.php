@@ -3062,6 +3062,55 @@ function antispambot( $email_address, $hex_encoding = 0 ) {
 }
 
 /**
+ * Splits trailing non-ASCII punctuation from a URL matched by make_clickable().
+ *
+ * Any ASCII punctuation mixed in with it is split off too. Punctuation followed
+ * by other characters is part of the URL and is left alone.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $url The matched URL.
+ * @return string[] The URL, followed by the punctuation removed from its end.
+ */
+function _split_trailing_punctuation( $url ) {
+	/*
+	 * ASCII punctuation, mixed with at least one non-ASCII punctuation character.
+	 * preg_match() fails on invalid UTF-8, in which case the URL is left unchanged.
+	 */
+	$pattern = '/[.,;:!?]*+(?:(?![\x00-\x7f])\p{P}[.,;:!?]*+)++$/u';
+
+	if ( 1 !== preg_match( $pattern, $url, $matches ) ) {
+		return array( $url, '' );
+	}
+
+	$punctuation = $matches[0];
+	$url         = substr( $url, 0, -strlen( $punctuation ) );
+	$brackets    = array(
+		'）' => '（',
+		'」' => '「',
+		'』' => '『',
+		'】' => '【',
+		'》' => '《',
+		'〉' => '〈',
+	);
+
+	// Give back closing brackets that pair with an opening one in the URL.
+	while ( preg_match( '/^(?:）|」|』|】|》|〉)/', $punctuation, $bracket ) ) {
+		$closing = $bracket[0];
+
+		if ( substr_count( $url, $brackets[ $closing ] ) <= substr_count( $url, $closing ) ) {
+			break;
+		}
+
+		$url        .= $closing;
+		$punctuation = substr( $punctuation, strlen( $closing ) );
+	}
+
+	return array( $url, $punctuation );
+}
+
+/**
  * Callback to convert URI match to HTML A element.
  *
  * This function was backported from 2.5.0 to 2.3.2. Regex callback for make_clickable().
@@ -3089,6 +3138,9 @@ function _make_url_clickable_cb( $matches ) {
 	if ( isset( $matches[4] ) && ! empty( $matches[4] ) ) {
 		$url .= $matches[4];
 	}
+
+	list( $url, $punctuation ) = _split_trailing_punctuation( $url );
+	$suffix                    = $punctuation . $suffix;
 
 	// Include parentheses in the URL only if paired.
 	while ( substr_count( $url, '(' ) < substr_count( $url, ')' ) ) {
@@ -3122,12 +3174,15 @@ function _make_web_ftp_clickable_cb( $matches ) {
 	$dest = $matches[2];
 	$dest = 'http://' . $dest;
 
+	list( $dest, $punctuation ) = _split_trailing_punctuation( $dest );
+
 	// Removed trailing [.,;:)] from URL.
 	$last_char = substr( $dest, -1 );
 	if ( in_array( $last_char, array( '.', ',', ';', ':', ')' ), true ) ) {
 		$ret  = $last_char;
 		$dest = substr( $dest, 0, strlen( $dest ) - 1 );
 	}
+	$ret .= $punctuation;
 
 	$dest = esc_url( $dest );
 	if ( empty( $dest ) ) {
