@@ -2,6 +2,8 @@
 
 How coding agents should work on the Ipsum theme. This file covers what is specific to the theme and easy to get wrong. [DESIGN.md](DESIGN.md) says how to design with it.
 
+This file is for changing Ipsum itself. To customize a site that uses Ipsum, use the Site Editor or a child theme, and don't edit the theme's files, because updates overwrite them. Agents on a live site can read its design with the `ipsum/get-design-guide` ability.
+
 ## Key directories
 
 Templates, patterns, `theme.json` and CSS are served as they are in the tree. The only generated file is `style.min.css`.
