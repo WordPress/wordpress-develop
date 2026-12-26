@@ -679,11 +679,7 @@ function comment_type_exists( $comment_type ): bool {
  * @phpstan-return object{name: string, singular_name: string}&stdClass
  */
 function get_comment_type_labels( $comment_type_object ): stdClass {
-	$defaults = array();
-
-	foreach ( WP_Comment_Type::get_default_labels() as $key => $value ) {
-		$defaults[ $key ] = $value[0];
-	}
+	$defaults = WP_Comment_Type::get_default_labels();
 
 	// Drop non-string values, so a null or array label falls back to its default.
 	$labels = array_filter( (array) $comment_type_object->labels, 'is_string' );
