@@ -167,6 +167,29 @@ class Customize_WpCustomizeManager_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a theme name containing a NUL byte does not cause an error.
+	 *
+	 * The `customize_theme` request parameter reaches the constructor without a
+	 * capability check, and as of PHP 8.6 file_exists() throws a ValueError for
+	 * a path containing a NUL byte.
+	 *
+	 * @ticket 66803
+	 *
+	 * @covers WP_Customize_Manager::__construct
+	 */
+	public function test_constructor_with_nul_byte_in_theme() {
+		$manager = new WP_Customize_Manager( array( 'theme' => "missing\0theme" ) );
+
+		$theme = $manager->theme();
+
+		// Depending on validate_file(), the manager either rejects the name and falls back to the active theme, or loads a theme that does not exist.
+		$this->assertFalse(
+			$theme->exists() && str_contains( $theme->get_stylesheet(), "\0" ),
+			'A theme name containing a NUL byte should never load as an existing theme.'
+		);
+	}
+
+	/**
 	 * Test constructor when deferring UUID.
 	 *
 	 * @ticket 39896
