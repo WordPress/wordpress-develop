@@ -3434,6 +3434,124 @@ class Tests_REST_Server extends WP_Test_REST_TestCase {
 	}
 
 	/**
+	 * @ticket 67127
+	 */
+	public function test_response_setting_made_in_the_callback_is_kept(): void {
+		$this->register_data_processing_route(
+			array(),
+			false,
+			array(
+				'callback' => static function () {
+					$response = new WP_REST_Response(
+						array(
+							'a' => 1,
+							'b' => 2,
+						)
+					);
+					$response->add_link( 'alternate', rest_url( '/test-ns/embedded' ), array( 'embeddable' => true ) );
+					$response->set_data_processing( false );
+					return $response;
+				},
+			)
+		);
+
+		$_GET['_fields'] = 'a';
+		$_GET['_embed']  = '1';
+		rest_get_server()->serve_request( '/test-ns/data-processing' );
+
+		$this->assertSame( '{"a":1,"b":2}', rest_get_server()->sent_body, 'A setting made in the route callback should not be replaced by the settings of the route.' );
+	}
+
+	/**
+	 * @ticket 67127
+	 */
+	public function test_response_setting_made_after_the_callbacks_is_kept(): void {
+		$this->register_data_processing_route(
+			array(
+				'a' => 1,
+				'b' => 2,
+			),
+			true
+		);
+
+		add_filter(
+			'rest_request_after_callbacks',
+			static function ( $response ) {
+				if ( $response instanceof WP_REST_Response ) {
+					$response->set_data_processing( false );
+				}
+				return $response;
+			}
+		);
+
+		$_GET['_fields'] = 'a';
+		$_GET['_embed']  = '1';
+		rest_get_server()->serve_request( '/test-ns/data-processing' );
+
+		$this->assertSame( '{"a":1,"b":2}', rest_get_server()->sent_body, 'A setting made on the rest_request_after_callbacks filter should not be replaced by the settings of the route.' );
+	}
+
+	/**
+	 * @ticket 67127
+	 */
+	public function test_response_setting_can_turn_features_back_on(): void {
+		$this->register_data_processing_route(
+			array(),
+			false,
+			array(
+				'callback'        => static function () {
+					$response = new WP_REST_Response(
+						array(
+							'a' => 1,
+							'b' => 2,
+						)
+					);
+					$response->set_data_processing( true );
+					return $response;
+				},
+				'data_processing' => false,
+			)
+		);
+
+		$_GET['_fields'] = 'a';
+		rest_get_server()->serve_request( '/test-ns/data-processing' );
+
+		$this->assertSame( '{"a":1}', rest_get_server()->sent_body, 'A setting made in the route callback should take precedence over a route that turns the features off.' );
+	}
+
+	/**
+	 * @ticket 67127
+	 */
+	public function test_response_setting_of_a_hijacked_response_is_kept(): void {
+		$this->register_data_processing_route(
+			array(
+				'a' => 1,
+				'b' => 2,
+			),
+			false
+		);
+
+		add_filter(
+			'rest_pre_dispatch',
+			static function () {
+				$response = new WP_REST_Response(
+					array(
+						'a' => 1,
+						'b' => 2,
+					)
+				);
+				$response->set_data_processing( false );
+				return $response;
+			}
+		);
+
+		$_GET['_fields'] = 'a';
+		rest_get_server()->serve_request( '/test-ns/data-processing' );
+
+		$this->assertSame( '{"a":1,"b":2}', rest_get_server()->sent_body, 'A setting made on a response returned by rest_pre_dispatch should not be replaced by the settings of the matched route.' );
+	}
+
+	/**
 	 * Data provider for test_response_set_data_processing().
 	 *
 	 * @return array<string, array{0: mixed, 1: array<string, bool>}>
