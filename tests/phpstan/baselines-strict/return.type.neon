@@ -109,7 +109,7 @@ parameters:
 			count: 1
 			path: ../HashNotationVisitor.php
 		-
-			message: '#^Method WordPress\\PHPStan\\HashNotationVisitor\:\:split_type\(\) should return array\{non\-empty\-string, string\}\|null but returns array\{\(non\-empty\-string\|false\), string\}\.$#'
+			message: '#^Method WordPress\\PHPStan\\HashNotationVisitor\:\:split_type\(\) should return array\{0\: non\-empty\-string, 1\: string\}\|null but returns array\{\(non\-empty\-string\|false\), string\}\.$#'
 			identifier: return.type
 			count: 1
 			path: ../HashNotationVisitor.php

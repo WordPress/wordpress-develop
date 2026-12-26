@@ -26,10 +26,19 @@ includes:
 	# loader in their directory.
 	- tests/phpstan/baselines-strict/loader.php
 
+	# The checks and behavior changes planned as defaults in the next major version of PHPStan. An update of PHPStan can
+	# add to them, but its version is pinned in composer.json. https://phpstan.org/blog/what-is-bleeding-edge
+	- vendor/phpstan/phpstan/conf/bleedingEdge.neon
+
 parameters:
 	# The level is set explicitly rather than as `max`, so that a PHPStan update that adds a level does not raise it.
 	# https://phpstan.org/user-guide/rule-levels
 	level: 10
+
+	featureToggles:
+		# Keep the format of the baselines the same as for phpstan.neon.dist. With bleedingEdge, PHPStan writes each entry
+		# with a `rawMessage` instead of a `message` pattern, which `composer phpstan:baselines` does not support.
+		rawMessageInBaseline: false
 
 	# Report reading an offset of an array shape with a key that may not be one of its keys, which the level does not
 	# cover. https://phpstan.org/config-reference#reportpossiblynonexistentconstantarrayoffset
@@ -127,8 +136,8 @@ parameters:
 	# https://phpstan.org/config-reference#reportpossiblynonexistentgeneralarrayoffset
 	reportPossiblyNonexistentGeneralArrayOffset: true
 
-	# Restrict the types each printf placeholder accepts, such as only an int for `%d`. It has no effect without
-	# bleedingEdge until PHPStan 3.0. https://phpstan.org/config-reference#checkstrictprintfplaceholdertypes
+	# Restrict the types each printf placeholder accepts, such as only an int for `%d`. Until PHPStan 3.0, it depends on
+	# bleedingEdge, included above. https://phpstan.org/config-reference#checkstrictprintfplaceholdertypes
 	checkStrictPrintfPlaceholderTypes: true
 
 	# Account for PHP casting a string array key that looks like a decimal integer, such as `'123'`, to an int. With

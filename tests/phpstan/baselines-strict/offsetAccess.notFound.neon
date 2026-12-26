@@ -19,12 +19,12 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Offset int\<0, max\> might not exist on non\-empty\-list\<string\>\.$#'
+			message: '#^Offset int\<0, max\> might not exist on array\{false\}\|non\-empty\-list\<string\>\.$#'
 			identifier: offsetAccess.notFound
 			count: 1
 			path: ../../../src/wp-admin/includes/class-wp-filesystem-base.php
 		-
-			message: '#^Offset int\<0, max\> might not exist on non\-empty\-list\<string\|false\>\.$#'
+			message: '#^Offset int\<0, max\> might not exist on non\-empty\-list\<string\>\.$#'
 			identifier: offsetAccess.notFound
 			count: 1
 			path: ../../../src/wp-admin/includes/class-wp-filesystem-base.php
