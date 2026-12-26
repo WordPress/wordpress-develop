@@ -109,6 +109,12 @@ final class WP_Abilities_Utils {
 	 * @param mixed $value The raw input value.
 	 * @param int   $min   The smallest acceptable value.
 	 * @return int|null The parsed integer, or null when the value is not an integer >= $min.
+	 *
+	 * @phpstan-return (
+	 *     $min is positive-int
+	 *         ? positive-int|null
+	 *         : ( $min is non-negative-int ? non-negative-int|null : int|null )
+	 * )
 	 */
 	public static function parse_filter_int( $value, int $min ): ?int {
 		if ( is_int( $value ) ) {

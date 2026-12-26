@@ -54,7 +54,7 @@ declare( strict_types = 1 );
  *     post_content?: string,
  *     post_excerpt?: string,
  *     post_status?: string,
- *     post_author?: int,
+ *     post_author?: positive-int,
  *     post_parent?: int,
  *     post_date?: string,
  *     post_date_gmt?: string,
@@ -522,6 +522,8 @@ final class WP_Abilities_Content {
 	 *
 	 * @param mixed $author The sent `author`.
 	 * @return int|null The author ID, or null when the value is not a valid author object.
+	 *
+	 * @phpstan-return positive-int|null
 	 */
 	private function parse_author_input( $author ): ?int {
 		$author = WP_Abilities_Utils::get_input_object( array( 'author' => $author ), 'author' );
@@ -1352,7 +1354,7 @@ final class WP_Abilities_Content {
 	 * @param array<mixed> $author The sent `author`, which differs from the stored one.
 	 * @return array<string, int>|WP_Error The author field, or a WP_Error.
 	 *
-	 * @phpstan-return array{ post_author: int }|WP_Error
+	 * @phpstan-return array{ post_author: positive-int }|WP_Error
 	 */
 	private function prepare_author( array $author ) {
 		$author_id = $this->parse_author_input( $author );
