@@ -17,7 +17,6 @@ process.env.STORAGE_STATE_PATH ??= path.join(
 
 const config = defineConfig( {
 	...baseConfig,
-	globalSetup: undefined,
 	webServer: {
 		...baseConfig.webServer,
 		command: 'npm run env:start',

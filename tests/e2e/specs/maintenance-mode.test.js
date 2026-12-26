@@ -9,11 +9,15 @@ import { join } from 'node:path';
  */
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 
+/**
+ * Internal dependencies
+ */
+import database from '../config/database.js';
+
+const { getE2EDocumentRoot } = database;
+
 test.describe( 'Maintenance mode', () => {
-	const documentRoot = join(
-		process.cwd(),
-		process.env.LOCAL_DIR ?? 'src',
-	);
+	const documentRoot = getE2EDocumentRoot();
 	const maintenanceLockFile = join( documentRoot, '.maintenance' );
 
 	test.beforeAll( async () => {
