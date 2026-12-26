@@ -20,7 +20,6 @@
  *     label?:       string,
  *     labels?:      string[],
  *     description?: string,
- *     public?:      bool,
  *     internal?:    bool,
  *     _builtin?:    bool,
  *     ...
@@ -71,17 +70,6 @@ final class WP_Comment_Type {
 	 * @since 7.3.0
 	 */
 	public string $description = '';
-
-	/**
-	 * Whether a comment type is intended for use publicly either via the admin interface or by front-end users.
-	 *
-	 * Core does not currently act on this property.
-	 *
-	 * Default true.
-	 *
-	 * @since 7.3.0
-	 */
-	public bool $public = true;
 
 	/**
 	 * Whether the comment type is for internal use only.
@@ -165,7 +153,9 @@ final class WP_Comment_Type {
 		/**
 		 * Filters the arguments for registering a comment type.
 		 *
-		 * Changes to the `_builtin` argument are ignored.
+		 * Changes to the `_builtin` argument are ignored. Other arguments can be changed
+		 * for built-in types too: setting `internal` for 'pingback', for example, leaves
+		 * pingbacks out of default results like any other internal type.
 		 *
 		 * @since 7.3.0
 		 *
@@ -204,7 +194,6 @@ final class WP_Comment_Type {
 		$defaults = array(
 			'labels'          => array(),
 			'description'     => '',
-			'public'          => true,
 			'internal'        => false,
 			'render_callback' => null,
 			'_builtin'        => false,
@@ -218,7 +207,6 @@ final class WP_Comment_Type {
 		// The filters can return anything, so match the declared property types before assigning.
 		$args['labels']      = is_array( $args['labels'] ) || is_object( $args['labels'] ) ? (object) (array) $args['labels'] : new stdClass();
 		$args['description'] = is_string( $args['description'] ) ? $args['description'] : '';
-		$args['public']      = (bool) $args['public'];
 		$args['internal']    = (bool) $args['internal'];
 
 		if ( array_key_exists( 'label', $args ) && ! is_string( $args['label'] ) ) {

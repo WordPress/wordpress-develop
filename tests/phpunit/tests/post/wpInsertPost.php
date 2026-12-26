@@ -701,8 +701,6 @@ class Tests_Post_wpInsertPost extends WP_UnitTestCase {
 		);
 		$post    = get_post( $post_id );
 
-		_unregister_post_type( 'cpt' );
-
 		$this->assertSame( 'open', $post->comment_status );
 		$this->assertSame( 'open', $post->ping_status );
 	}
@@ -720,8 +718,6 @@ class Tests_Post_wpInsertPost extends WP_UnitTestCase {
 			)
 		);
 		$post    = get_post( $post_id );
-
-		_unregister_post_type( 'cpt' );
 
 		$this->assertSame( 'closed', $post->comment_status );
 		$this->assertSame( 'closed', $post->ping_status );

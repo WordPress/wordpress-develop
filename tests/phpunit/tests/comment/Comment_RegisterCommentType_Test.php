@@ -36,7 +36,6 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 		$this->assertSame( 'foo', $cobj->name );
 
 		// Test some defaults.
-		$this->assertTrue( $cobj->public );
 		$this->assertFalse( $cobj->internal );
 		$this->assertFalse( $cobj->_builtin );
 	}
@@ -123,11 +122,10 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::create_initial_comment_types
 	 */
-	public function test_built_in_note_type_is_internal_and_non_public(): void {
+	public function test_built_in_note_type_is_internal(): void {
 		$note = $this->get_registered_comment_type( 'note' );
 
 		$this->assertTrue( $note->internal );
-		$this->assertFalse( $note->public );
 	}
 
 	/**
@@ -135,11 +133,10 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::create_initial_comment_types
 	 */
-	public function test_built_in_reaction_type_is_internal_and_non_public(): void {
+	public function test_built_in_reaction_type_is_internal(): void {
 		$reaction = $this->get_registered_comment_type( 'reaction' );
 
 		$this->assertTrue( $reaction->internal );
-		$this->assertFalse( $reaction->public );
 		$this->assertTrue( $reaction->_builtin );
 		$this->assertSame( 'Reactions', $reaction->label );
 		$this->assertSame( 'Reaction', $reaction->labels->singular_name );
@@ -204,14 +201,16 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @covers ::get_comment_types
 	 */
 	public function test_get_comment_types_filtered_by_property(): void {
-		register_comment_type( 'foo', array( 'public' => false ) );
+		register_comment_type( 'foo', array( 'internal' => true ) );
+		register_comment_type( 'bar' );
 
-		$public = get_comment_types( array( 'public' => true ) );
+		$internal = get_comment_types( array( 'internal' => true ) );
 
-		$this->assertContains( 'comment', $public );
-		$this->assertNotContains( 'foo', $public );
-		$this->assertNotContains( 'note', $public );
-		$this->assertNotContains( 'reaction', $public );
+		$this->assertContains( 'foo', $internal );
+		$this->assertContains( 'note', $internal );
+		$this->assertContains( 'reaction', $internal );
+		$this->assertNotContains( 'bar', $internal );
+		$this->assertNotContains( 'comment', $internal );
 	}
 
 	/**
@@ -242,6 +241,244 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 */
 	public function test_internal_comment_types_are_hooked_before_the_default_priority(): void {
 		$this->assertSame( 0, has_filter( 'default_excluded_comment_types', '_wp_exclude_internal_comment_types' ) );
+	}
+
+	/**
+	 * Gets the IDs of a post's comments, as a comment query returns them.
+	 *
+	 * @param int                  $post_id Post ID.
+	 * @param array<string, mixed> $args    Optional. Extra comment query arguments.
+	 * @return int[] Comment IDs.
+	 */
+	private function get_post_comment_ids( int $post_id, array $args = array() ): array {
+		$comment_ids = get_comments(
+			array_merge(
+				array(
+					'post_id' => $post_id,
+					'fields'  => 'ids',
+				),
+				$args
+			)
+		);
+
+		$this->assertIsArray( $comment_ids );
+
+		return wp_parse_id_list( $comment_ids );
+	}
+
+	/**
+	 * Comments of an internal type are left out of default queries, and returned when
+	 * the type, or every type, is asked for.
+	 *
+	 * @ticket 35214
+	 * @ticket 65537
+	 *
+	 * @covers ::register_comment_type
+	 * @covers ::_wp_exclude_internal_comment_types
+	 */
+	public function test_internal_comment_type_is_excluded_from_default_queries(): void {
+		register_comment_type( 'foo', array( 'internal' => true ) );
+		register_comment_type( 'bar' );
+
+		$post_id    = self::factory()->post->create();
+		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+		$foo_id     = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'foo',
+			)
+		);
+		$bar_id     = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'bar',
+			)
+		);
+
+		$this->assertSameSets(
+			array( $comment_id, $bar_id ),
+			$this->get_post_comment_ids( $post_id ),
+			'A default query should leave out the internal type and keep the other registered type.'
+		);
+		$this->assertSameSets(
+			array( $foo_id ),
+			$this->get_post_comment_ids( $post_id, array( 'type' => 'foo' ) ),
+			'A query for the internal type should return it.'
+		);
+		$this->assertSameSets(
+			array( $foo_id, $bar_id ),
+			$this->get_post_comment_ids( $post_id, array( 'type__in' => array( 'foo', 'bar' ) ) ),
+			'A query naming the internal type in type__in should return it.'
+		);
+		$this->assertSameSets(
+			array( $comment_id, $foo_id, $bar_id ),
+			$this->get_post_comment_ids( $post_id, array( 'type' => 'all' ) ),
+			'A query for all types should return the internal type.'
+		);
+	}
+
+	/**
+	 * Comments of an internal type are left out of the stored post comment count.
+	 *
+	 * @ticket 35214
+	 * @ticket 65537
+	 *
+	 * @covers ::register_comment_type
+	 * @covers ::_wp_exclude_internal_comment_types
+	 */
+	public function test_internal_comment_type_is_excluded_from_the_post_comment_count(): void {
+		register_comment_type( 'foo', array( 'internal' => true ) );
+		register_comment_type( 'bar' );
+
+		$post_id = self::factory()->post->create();
+
+		self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'foo',
+			)
+		);
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'bar',
+			)
+		);
+
+		$this->assertSame( 2, (int) get_comments_number( $post_id ) );
+	}
+
+	/**
+	 * Unregistering an internal type stops excluding it: its comments are stored either
+	 * way, and behave like any other unregistered type again.
+	 *
+	 * @ticket 35214
+	 * @ticket 65537
+	 *
+	 * @covers ::unregister_comment_type
+	 * @covers ::_wp_exclude_internal_comment_types
+	 */
+	public function test_unregistering_an_internal_comment_type_stops_excluding_it(): void {
+		register_comment_type( 'foo', array( 'internal' => true ) );
+
+		$post_id = self::factory()->post->create();
+		$foo_id  = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'foo',
+			)
+		);
+
+		$this->assertSame( array(), $this->get_post_comment_ids( $post_id ), 'The internal type should be excluded while it is registered.' );
+		$this->assertSame( 0, (int) get_comments_number( $post_id ) );
+
+		unregister_comment_type( 'foo' );
+
+		$this->assertSame( array( $foo_id ), $this->get_post_comment_ids( $post_id ), 'The type should be returned once it is unregistered.' );
+
+		// The stored count only follows after a recount.
+		wp_update_comment_count_now( $post_id );
+
+		$this->assertSame( 1, (int) get_comments_number( $post_id ) );
+	}
+
+	/**
+	 * The args filters can mark a built-in type as internal, which leaves it out of
+	 * default results like any other internal type.
+	 *
+	 * @ticket 35214
+	 * @ticket 65537
+	 *
+	 * @covers WP_Comment_Type::set_props
+	 * @covers ::_wp_exclude_internal_comment_types
+	 */
+	public function test_args_filter_can_make_a_built_in_comment_type_internal(): void {
+		add_filter(
+			'register_pingback_comment_type_args',
+			static function ( array $args ): array {
+				$args['internal'] = true;
+				return $args;
+			}
+		);
+
+		create_initial_comment_types();
+
+		$this->assertTrue( $this->get_registered_comment_type( 'pingback' )->internal );
+		$this->assertTrue( $this->get_registered_comment_type( 'pingback' )->_builtin, 'The type should still be built-in.' );
+
+		$post_id      = self::factory()->post->create();
+		$comment_id   = self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+		$pingback_id  = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'pingback',
+			)
+		);
+		$trackback_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'trackback',
+			)
+		);
+
+		$this->assertSameSets(
+			array( $comment_id, $trackback_id ),
+			$this->get_post_comment_ids( $post_id ),
+			'A default query should leave out pingbacks.'
+		);
+		$this->assertSameSets(
+			array( $pingback_id ),
+			$this->get_post_comment_ids( $post_id, array( 'type' => 'pingback' ) ),
+			'A query for pingbacks should return them.'
+		);
+		$this->assertSameSets(
+			array( $pingback_id, $trackback_id ),
+			$this->get_post_comment_ids( $post_id, array( 'type' => 'pings' ) ),
+			'A query for pings should return pingbacks.'
+		);
+		$this->assertSame( 2, (int) get_comments_number( $post_id ), 'The post comment count should leave out pingbacks.' );
+	}
+
+	/**
+	 * The built-in types are registered early on 'init', like the initial post types,
+	 * and again whenever the locale changes.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::create_initial_comment_types
+	 */
+	public function test_create_initial_comment_types_is_hooked_on_init_and_locale_change(): void {
+		$this->assertSame( 0, has_action( 'init', 'create_initial_comment_types' ) );
+		$this->assertSame( 10, has_action( 'change_locale', 'create_initial_comment_types' ) );
+	}
+
+	/**
+	 * Switching locale rebuilds the built-in labels through the locale switcher.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::create_initial_comment_types
+	 */
+	public function test_built_in_labels_are_rebuilt_by_switch_to_locale(): void {
+		add_filter(
+			'gettext',
+			static function ( $translation, $text ) {
+				return 'Comments' === $text ? 'Kommentare' : $translation;
+			},
+			10,
+			2
+		);
+
+		$this->assertSame( 'Comments', $this->get_registered_comment_type( 'comment' )->label, 'The label should not be rebuilt before the locale changes.' );
+
+		$this->assertTrue( switch_to_locale( 'de_DE' ), 'The locale should be switched.' );
+
+		try {
+			$this->assertSame( 'Kommentare', $this->get_registered_comment_type( 'comment' )->label );
+		} finally {
+			restore_previous_locale();
+		}
 	}
 
 	/**
@@ -431,21 +668,22 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @covers ::get_comment_types
 	 */
 	public function test_get_comment_types_with_or_operator(): void {
-		register_comment_type( 'foo', array( 'public' => false ) );
+		register_comment_type( 'foo', array( 'internal' => true ) );
+		register_comment_type( 'bar' );
 
 		$types = get_comment_types(
 			array(
-				'public'   => true,
+				'_builtin' => true,
 				'internal' => true,
 			),
 			'names',
 			'or'
 		);
 
-		// 'comment' matches on public, 'note' matches on internal.
+		// 'comment' matches on _builtin, 'foo' matches on internal.
 		$this->assertContains( 'comment', $types );
-		$this->assertContains( 'note', $types );
-		$this->assertNotContains( 'foo', $types );
+		$this->assertContains( 'foo', $types );
+		$this->assertNotContains( 'bar', $types );
 	}
 
 	/**
@@ -543,7 +781,6 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'Foos', $labels->name );
 		$this->assertSame( 'Foos', $labels->singular_name );
-		$this->assertSame( 'Foos', $labels->menu_name );
 	}
 
 	/**
@@ -556,6 +793,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 
 		$labels = $this->get_registered_comment_type( 'foo' )->labels;
 
+		$this->assertObjectNotHasProperty( 'menu_name', $labels );
 		$this->assertObjectNotHasProperty( 'name_admin_bar', $labels );
 		$this->assertObjectNotHasProperty( 'all_items', $labels );
 		$this->assertObjectNotHasProperty( 'archives', $labels );
@@ -578,29 +816,6 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 		$this->assertSame( $registered_labels, get_object_vars( $comment_type_object->labels ), 'The registered labels should not change.' );
 		$this->assertEquals( $first, $second, 'Repeated calls should return the same labels.' );
 		$this->assertObjectNotHasProperty( 'archives', $second, 'Post-type-only labels should not appear on repeated calls.' );
-	}
-
-	/**
-	 * @ticket 35214
-	 *
-	 * @covers ::get_comment_type_labels
-	 */
-	public function test_labels_do_not_spawn_post_type_only_labels_from_menu_name(): void {
-		register_comment_type(
-			'foo',
-			array(
-				'label'  => 'Foos',
-				'labels' => array(
-					'menu_name' => 'Foo Menu',
-				),
-			)
-		);
-
-		$labels = $this->get_registered_comment_type( 'foo' )->labels;
-
-		$this->assertSame( 'Foo Menu', $labels->menu_name );
-		$this->assertObjectNotHasProperty( 'all_items', $labels );
-		$this->assertObjectNotHasProperty( 'archives', $labels );
 	}
 
 	/**
