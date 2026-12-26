@@ -76,6 +76,145 @@ class Tests_Admin_IncludesPost extends WP_UnitTestCase {
 		$this->assertSame( 'Sorry, you are not allowed to edit posts as this user.', $_results->get_error_message() );
 	}
 
+	/**
+	 * @ticket 40197
+	 */
+	public function test__wp_translate_postdata_publish_demoted_by_map_meta_cap_filter() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$contributor_id,
+				'post_status' => 'pending',
+			)
+		);
+
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $post_id ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === $post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+
+		wp_set_current_user( self::$editor_id );
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$_post_data                = array();
+		$_post_data['post_ID']     = $post_id;
+		$_post_data['post_author'] = self::$contributor_id;
+		$_post_data['post_type']   = 'post';
+		$_post_data['post_status'] = 'publish';
+
+		$_results = _wp_translate_postdata( true, $_post_data );
+
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertNotWPError( $_results );
+		$this->assertSame( 'pending', $_results['post_status'] );
+	}
+
+	/**
+	 * @ticket 40197
+	 */
+	public function test__wp_translate_postdata_new_post_publish_not_filtered() {
+		$deny = static function ( $caps, $cap, $user_id, $args ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === self::$post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+
+		wp_set_current_user( self::$editor_id );
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$_post_data                = array();
+		$_post_data['post_author'] = self::$editor_id;
+		$_post_data['post_type']   = 'post';
+		$_post_data['post_status'] = 'publish';
+
+		$_results = _wp_translate_postdata( false, $_post_data );
+
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertNotWPError( $_results );
+		$this->assertSame( 'publish', $_results['post_status'] );
+	}
+
+	/**
+	 * @ticket 40197
+	 */
+	public function test_edit_post_sticky_skipped_by_map_meta_cap_filter() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$contributor_id,
+				'post_status' => 'publish',
+			)
+		);
+
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $post_id ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === $post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+
+		wp_set_current_user( self::$editor_id );
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		edit_post(
+			array(
+				'post_ID'     => $post_id,
+				'post_author' => self::$contributor_id,
+				'post_type'   => 'post',
+				'post_status' => 'publish',
+				'sticky'      => '1',
+			)
+		);
+
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertFalse( is_sticky( $post_id ) );
+	}
+
+	/**
+	 * @ticket 40197
+	 */
+	public function test_edit_post_password_removed_by_map_meta_cap_filter() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$contributor_id,
+				'post_status' => 'pending',
+			)
+		);
+
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $post_id ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === $post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+
+		wp_set_current_user( self::$editor_id );
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		edit_post(
+			array(
+				'post_ID'       => $post_id,
+				'post_author'   => self::$contributor_id,
+				'post_type'     => 'post',
+				'post_status'   => 'publish',
+				'post_password' => 'secret',
+			)
+		);
+
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertSame( 'pending', get_post( $post_id )->post_status );
+		$this->assertEmpty( get_post( $post_id )->post_password );
+	}
+
 	public function test__wp_translate_postdata_cap_checks_editor() {
 		wp_set_current_user( self::$editor_id );
 

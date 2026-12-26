@@ -5486,6 +5486,206 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 		$this->assertArrayNotHasKey( 'https://api.w.org/action-publish', $links );
 	}
 
+	/**
+	 * @ticket 40197
+	 */
+	public function test_update_post_publish_blocked_by_map_meta_cap_filter() {
+		wp_set_current_user( self::$author_id );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$author_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $post_id ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === $post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$request = new WP_REST_Request( 'PUT', sprintf( '/wp/v2/posts/%d', $post_id ) );
+		$params  = $this->set_post_data( array( 'status' => 'publish' ) );
+		$request->set_body_params( $params );
+		$response = rest_get_server()->dispatch( $request );
+
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertErrorResponse( 'rest_cannot_publish', $response, 403 );
+		$this->assertSame( 'draft', get_post( $post_id )->post_status );
+	}
+
+	/**
+	 * @ticket 40197
+	 */
+	public function test_update_post_future_status_respects_filter() {
+		wp_set_current_user( self::$author_id );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$author_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $post_id ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === $post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$request = new WP_REST_Request( 'PUT', sprintf( '/wp/v2/posts/%d', $post_id ) );
+		$params  = $this->set_post_data(
+			array(
+				'status' => 'future',
+				'date'   => gmdate( 'Y-m-d\TH:i:s', time() + DAY_IN_SECONDS ),
+			)
+		);
+		$request->set_body_params( $params );
+		$response = rest_get_server()->dispatch( $request );
+
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertErrorResponse( 'rest_cannot_publish', $response, 403 );
+		$this->assertSame( 'draft', get_post( $post_id )->post_status );
+	}
+
+	/**
+	 * @ticket 40197
+	 */
+	public function test_update_post_private_status_respects_filter() {
+		wp_set_current_user( self::$editor_id );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$author_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $post_id ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === $post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$request = new WP_REST_Request( 'PUT', sprintf( '/wp/v2/posts/%d', $post_id ) );
+		$params  = $this->set_post_data( array( 'status' => 'private' ) );
+		$request->set_body_params( $params );
+		$response = rest_get_server()->dispatch( $request );
+
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertErrorResponse( 'rest_cannot_publish', $response, 403 );
+		$this->assertSame( 'draft', get_post( $post_id )->post_status );
+	}
+
+	/**
+	 * @ticket 40197
+	 */
+	public function test_create_post_publish_ignores_per_post_filter() {
+		wp_set_current_user( self::$editor_id );
+
+		$other_post_id = self::factory()->post->create( array( 'post_author' => self::$author_id ) );
+
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $other_post_id ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === $other_post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/posts' );
+		$params  = $this->set_post_data( array( 'status' => 'publish' ) );
+		$request->set_body_params( $params );
+		$response = rest_get_server()->dispatch( $request );
+
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertSame( 201, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertSame( 'publish', get_post( $data['id'] )->post_status );
+	}
+
+	/**
+	 * @ticket 40197
+	 */
+	public function test_publish_action_link_respects_map_meta_cap_filter() {
+		wp_set_current_user( self::$author_id );
+
+		$post_id = self::factory()->post->create( array( 'post_author' => self::$author_id ) );
+		$this->assertGreaterThan( 0, $post_id );
+
+		$request = new WP_REST_Request( 'GET', sprintf( '/wp/v2/posts/%d', $post_id ) );
+		$request->set_query_params( array( 'context' => 'edit' ) );
+
+		$response = rest_get_server()->dispatch( $request );
+		$links    = $response->get_links();
+		$this->assertArrayHasKey( 'https://api.w.org/action-publish', $links );
+
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $post_id ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === $post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$response = rest_get_server()->dispatch( $request );
+		$links    = $response->get_links();
+
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertArrayNotHasKey( 'https://api.w.org/action-publish', $links );
+	}
+
+	/**
+	 * @ticket 40197
+	 */
+	public function test_update_post_sticky_blocked_by_map_meta_cap_filter() {
+		wp_set_current_user( self::$editor_id );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$author_id,
+				'post_status' => 'publish',
+			)
+		);
+		$this->assertFalse( is_sticky( $post_id ) );
+
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $post_id ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === $post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$request = new WP_REST_Request( 'PUT', sprintf( '/wp/v2/posts/%d', $post_id ) );
+		$params  = $this->set_post_data( array( 'sticky' => true ) );
+		$request->set_body_params( $params );
+		$response = rest_get_server()->dispatch( $request );
+
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertErrorResponse( 'rest_cannot_assign_sticky', $response, 403 );
+		$this->assertFalse( is_sticky( $post_id ) );
+	}
+
 	public function test_sticky_action_exists_for_editor() {
 		wp_set_current_user( self::$editor_id );
 

@@ -439,8 +439,7 @@ class WP_REST_Global_Styles_Controller extends WP_REST_Posts_Controller {
 	protected function get_available_actions( $post, $request ) {
 		$rels = array();
 
-		$post_type = get_post_type_object( $post->post_type );
-		if ( current_user_can( $post_type->cap->publish_posts ) ) {
+		if ( current_user_can( 'publish_post', $post->ID ) ) {
 			$rels[] = 'https://api.w.org/action-publish';
 		}
 
