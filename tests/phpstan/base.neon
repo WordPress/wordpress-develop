@@ -45,6 +45,13 @@ services:
 		tags:
 			- phpstan.broker.dynamicFunctionReturnTypeExtension
 
+	# Types the return value of wp_slash() from the value passed, keeping the shape of
+	# an array, which the `@phpstan-return` tag of the function cannot describe.
+	-
+		class: WordPress\PHPStan\WpSlashDynamicFunctionReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
 	# Enforces that every hook invocation is preceded by a documenting docblock or
 	# a valid "This filter is documented in <file>" reference comment.
 	-
@@ -306,6 +313,7 @@ parameters:
 		- ApplyFiltersDynamicFunctionReturnTypeExtension.php
 		- HookDocumentationRule.php
 		- HookParamCountRule.php
+		- WpSlashDynamicFunctionReturnTypeExtension.php
 		- Tests
 	bootstrapFiles:
 		- bootstrap.php

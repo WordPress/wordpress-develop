@@ -15,14 +15,15 @@ parameters:
 		max: 80600
 	treatPhpDocTypesAsCertain: false
 
-	# The hook functions are reflected from core itself, so the tests see the same
-	# signatures the analysis does. The helpers are declared for the fixtures that
-	# pass a filtered value through another call.
+	# The hook functions and wp_slash() are reflected from core itself, so the tests
+	# see the same signatures the analysis does. The helpers are declared for the
+	# fixtures that pass a filtered value through another call.
 	#
 	# These are loaded rather than scanned because the test harness replaces the
 	# source locator that `scanFiles` feeds, and reflects only what is autoloadable
 	# or already declared in the process.
 	bootstrapFiles:
+		- ../../../src/wp-includes/formatting.php
 		- ../../../src/wp-includes/plugin.php
 		- data/functions.php
 		- data/hash-notation.php
@@ -52,5 +53,10 @@ services:
 
 	-
 		class: WordPress\PHPStan\ApplyFiltersDynamicFunctionReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
+	-
+		class: WordPress\PHPStan\WpSlashDynamicFunctionReturnTypeExtension
 		tags:
 			- phpstan.broker.dynamicFunctionReturnTypeExtension
