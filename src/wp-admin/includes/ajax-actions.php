@@ -546,6 +546,10 @@ function _wp_ajax_add_hierarchical_term() {
 		wp_die( -1 );
 	}
 
+	if ( ! is_string( $_POST[ 'new' . $taxonomy->name ] ?? '' ) ) {
+		wp_die( -1 );
+	}
+
 	$names  = explode( ',', $_POST[ 'new' . $taxonomy->name ] );
 	$parent = isset( $_POST[ 'new' . $taxonomy->name . '_parent' ] ) ? (int) $_POST[ 'new' . $taxonomy->name . '_parent' ] : 0;
 
@@ -1000,6 +1004,10 @@ function wp_ajax_add_link_category( $action ) {
 		wp_die( -1 );
 	}
 
+	if ( ! is_string( $_POST['newcat'] ?? '' ) ) {
+		wp_die( -1 );
+	}
+
 	$names    = explode( ',', wp_unslash( $_POST['newcat'] ) );
 	$response = new WP_Ajax_Response();
 
@@ -1304,13 +1312,13 @@ function wp_ajax_replyto_comment( $action ) {
 		wp_die( __( 'Sorry, you must be logged in to reply to a comment.' ) );
 	}
 
-	$comment_content = trim( $_POST['content'] );
+	$comment_content = isset( $_POST['content'] ) && is_string( $_POST['content'] ) ? trim( $_POST['content'] ) : '';
 
 	if ( '' === $comment_content ) {
 		wp_die( __( 'Please type your comment text.' ) );
 	}
 
-	$comment_type = isset( $_POST['comment_type'] ) ? trim( $_POST['comment_type'] ) : 'comment';
+	$comment_type = isset( $_POST['comment_type'] ) && is_string( $_POST['comment_type'] ) ? trim( $_POST['comment_type'] ) : 'comment';
 
 	/*
 	 * Notes and reactions are only created through the REST API. The lowercase
@@ -1773,10 +1781,12 @@ function wp_ajax_add_user( $action ) {
  */
 function wp_ajax_closed_postboxes() {
 	check_ajax_referer( 'closedpostboxes', 'closedpostboxesnonce' );
-	$closed = isset( $_POST['closed'] ) ? explode( ',', $_POST['closed'] ) : array();
+	$closed = $_POST['closed'] ?? array();
+	$closed = is_array( $closed ) ? $closed : explode( ',', $closed );
 	$closed = array_filter( $closed );
 
-	$hidden = isset( $_POST['hidden'] ) ? explode( ',', $_POST['hidden'] ) : array();
+	$hidden = $_POST['hidden'] ?? array();
+	$hidden = is_array( $hidden ) ? $hidden : explode( ',', $hidden );
 	$hidden = array_filter( $hidden );
 
 	$page = $_POST['page'] ?? '';
@@ -1821,7 +1831,8 @@ function wp_ajax_hidden_columns() {
 		wp_die( -1 );
 	}
 
-	$hidden = ! empty( $_POST['hidden'] ) ? explode( ',', $_POST['hidden'] ) : array();
+	$hidden = ! empty( $_POST['hidden'] ) ? $_POST['hidden'] : array();
+	$hidden = is_array( $hidden ) ? $hidden : explode( ',', $hidden );
 	update_user_meta( $user->ID, "manage{$page}columnshidden", $hidden );
 
 	wp_die( 1 );
@@ -3415,7 +3426,7 @@ function wp_ajax_send_link_to_editor() {
 		wp_send_json_error();
 	}
 
-	$link_text = trim( wp_unslash( $_POST['link_text'] ) );
+	$link_text = isset( $_POST['link_text'] ) && is_string( $_POST['link_text'] ) ? trim( wp_unslash( $_POST['link_text'] ) ) : '';
 	if ( ! $link_text ) {
 		$link_text = wp_basename( $src );
 	}
