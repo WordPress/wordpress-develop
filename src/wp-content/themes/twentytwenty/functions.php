@@ -705,7 +705,7 @@ add_action( 'customize_preview_init', 'twentytwenty_customize_preview_init' );
  *
  * @param string $area    The area we want to get the colors for.
  * @param string $context Can be 'text' or 'accent'.
- * @return string Returns a HEX color.
+ * @return string|false Hex color, or false if no color is set for the area and context.
  */
 function twentytwenty_get_color_for_area( $area = 'content', $context = 'text' ) {
 
