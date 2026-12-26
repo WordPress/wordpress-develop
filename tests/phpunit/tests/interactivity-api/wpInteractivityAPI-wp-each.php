@@ -764,4 +764,168 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 		$new      = $this->interactivity->process_directives( $original );
 		$this->assertSame( $expected, $new );
 	}
+
+	/**
+	 * Returns the text of each `p.after` element in the processed HTML.
+	 *
+	 * @param string $html Processed HTML.
+	 * @return string[] Text of each `p.after` element.
+	 */
+	private function get_after_texts( $html ) {
+		preg_match_all( '#<p class="after"[^>]*>(.*?)</p>#s', $html, $matches );
+		return $matches[1];
+	}
+
+	/**
+	 * Tests that the context of a `data-wp-each` template doesn't reach the
+	 * markup after the template, as on the client.
+	 *
+	 * @ticket 67187
+	 *
+	 * @covers ::process_directives
+	 *
+	 * @dataProvider data_wp_each_template_lists
+	 *
+	 * @param string   $items          JSON value of the list in the template's context.
+	 * @param string[] $expected_items Text rendered for each item.
+	 */
+	public function test_wp_each_template_context_does_not_reach_the_markup_after_it( $items, $expected_items ) {
+		$original = '' .
+			'<div data-wp-interactive="myPlugin" data-wp-context=\'{ "text": "parent" }\'>' .
+				'<template data-wp-each="context.list" data-wp-context=\'{ "list": ' . $items . ', "text": "template" }\'>' .
+					'<i data-wp-text="context.text"></i>' .
+				'</template>' .
+				'<p class="after" data-wp-text="context.text"></p>' .
+			'</div>';
+		$new      = $this->interactivity->process_directives( $original );
+		$this->assertSame( array( 'parent' ), $this->get_after_texts( $new ), 'The markup after the template should get the parent context.' );
+
+		// The items still get the context of the template.
+		preg_match_all( '#<i data-wp-each-child[^>]*>(.*?)</i>#s', $new, $rendered_items );
+		$this->assertSame( $expected_items, $rendered_items[1], 'The items should get the template context.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string, 1: string[] }> Data provider.
+	 */
+	public static function data_wp_each_template_lists() {
+		return array(
+			'list with items'                => array( '[ 1, 2 ]', array( 'template', 'template' ) ),
+			'empty list'                     => array( '[]', array() ),
+			'object, which is not processed' => array( '{ "a": 1 }', array() ),
+		);
+	}
+
+	/**
+	 * Tests that the context of a `data-wp-each` template doesn't reach the
+	 * markup after the items that were already rendered on the server.
+	 *
+	 * @ticket 67187
+	 *
+	 * @covers ::process_directives
+	 */
+	public function test_wp_each_template_context_does_not_reach_the_markup_after_rendered_items() {
+		$original = '' .
+			'<div data-wp-interactive="myPlugin" data-wp-context=\'{ "text": "parent" }\'>' .
+				'<template data-wp-each="context.list" data-wp-context=\'{ "list": [ 1, 2 ], "text": "template" }\'>' .
+					'<i data-wp-text="context.text"></i>' .
+				'</template>' .
+				'<i data-wp-each-child="myPlugin::context.list" data-wp-text="context.text">template</i>' .
+				'<i data-wp-each-child="myPlugin::context.list" data-wp-text="context.text">template</i>' .
+				'<p class="after" data-wp-text="context.text"></p>' .
+			'</div>';
+		$new      = $this->interactivity->process_directives( $original );
+		$this->assertSame( array( 'parent' ), $this->get_after_texts( $new ), 'The markup after the rendered items should get the parent context.' );
+		$this->assertSame( 2, substr_count( $new, 'data-wp-each-child' ), 'The rendered items should not be rendered again.' );
+	}
+
+	/**
+	 * Tests that the HTML is still returned unchanged when the content of a
+	 * `data-wp-each` template with a context is unbalanced.
+	 *
+	 * @ticket 67187
+	 *
+	 * @covers ::process_directives
+	 */
+	public function test_wp_each_unbalanced_template_with_context_is_not_processed() {
+		$original = '' .
+			'<div data-wp-interactive="myPlugin" data-wp-context=\'{ "text": "parent" }\'>' .
+				'<template data-wp-each="context.list" data-wp-context=\'{ "list": [ 1 ], "text": "template" }\'>' .
+					'<span data-wp-text="context.text">' .
+				'</template>' .
+				'<p class="after" data-wp-text="context.text"></p>' .
+			'</div>';
+		$new      = $this->interactivity->process_directives( $original );
+		$this->assertSame( $original, $new );
+	}
+
+	/**
+	 * Tests that the namespace of a `data-wp-each` template doesn't reach the
+	 * markup after the template, as on the client.
+	 *
+	 * @ticket 67187
+	 *
+	 * @covers ::process_directives
+	 */
+	public function test_wp_each_template_namespace_does_not_reach_the_markup_after_it() {
+		$this->interactivity->state( 'otherPlugin', array( 'list' => array( 1 ) ) );
+		$original = '' .
+			'<div data-wp-interactive="myPlugin">' .
+				'<template data-wp-each="state.list" data-wp-interactive="otherPlugin">' .
+					'<i></i>' .
+				'</template>' .
+				'<p class="after" data-wp-text="state.after"></p>' .
+			'</div>';
+		$new      = $this->interactivity->process_directives( $original );
+		$this->assertSame( array( 'after-wp-each' ), $this->get_after_texts( $new ) );
+	}
+
+	/**
+	 * Tests that the context of an element with a `data-wp-each` template
+	 * doesn't reach later interactive regions in the same HTML.
+	 *
+	 * @ticket 67187
+	 *
+	 * @covers ::process_directives
+	 */
+	public function test_wp_each_template_context_does_not_reach_later_interactive_regions() {
+		$original = '' .
+			'<div data-wp-interactive="myPlugin" data-wp-context=\'{ "text": "first" }\'>' .
+				'<template data-wp-each="context.list" data-wp-context=\'{ "list": [ 1 ], "text": "template" }\'>' .
+					'<i></i>' .
+				'</template>' .
+			'</div>' .
+			'<div data-wp-interactive="myPlugin">' .
+				'<p class="after" data-wp-text="context.text"></p>' .
+			'</div>';
+		$new      = $this->interactivity->process_directives( $original );
+		$this->assertSame( array( '' ), $this->get_after_texts( $new ) );
+	}
+
+	/**
+	 * Tests that the context of a nested `data-wp-each` template doesn't reach
+	 * the markup after it or the next item of the outer `data-wp-each`.
+	 *
+	 * @ticket 67187
+	 *
+	 * @covers ::process_directives
+	 */
+	public function test_wp_each_nested_template_context_does_not_reach_the_next_outer_item() {
+		$original = '' .
+			'<div data-wp-interactive="myPlugin" data-wp-context=\'{ "text": "parent" }\'>' .
+				'<template data-wp-each="state.list">' .
+					'<div>' .
+						'<template data-wp-each--inner="context.inner" data-wp-context=\'{ "inner": [ 1 ], "text": "inner" }\'>' .
+							'<i></i>' .
+						'</template>' .
+						'<p class="after" data-wp-text="context.text"></p>' .
+					'</div>' .
+				'</template>' .
+			'</div>';
+		$new      = $this->interactivity->process_directives( $original );
+		// The first paragraph is the unprocessed one inside the outer template, which is kept for the client.
+		$this->assertSame( array( '', 'parent', 'parent' ), $this->get_after_texts( $new ) );
+	}
 }
