@@ -720,4 +720,130 @@ class Tests_Admin_wpPostsListTable extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Select (no title) Hello world example excerpt.', $output );
 	}
+
+	/**
+	 * Renders a table row for a post.
+	 *
+	 * @param WP_Post $post The post.
+	 * @return string The rendered row.
+	 */
+	private function render_row( $post ) {
+		global $mode;
+		$mode = 'list';
+
+		$GLOBALS['post'] = $post;
+
+		$table = _get_list_table( 'WP_Posts_List_Table', array( 'screen' => 'edit-post' ) );
+		$table->set_hierarchical_display( false );
+		$table->prepare_items();
+
+		/*
+		 * Set the columns directly, as get_column_headers() caches them per screen,
+		 * and an earlier test may have cached an empty list for this screen.
+		 */
+		$column_headers = new ReflectionProperty( $table, '_column_headers' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$column_headers->setAccessible( true );
+		}
+		$column_headers->setValue( $table, array( $table->get_columns(), array(), array(), 'title' ) );
+
+		ob_start();
+		$table->single_row( $post );
+		return ob_get_clean();
+	}
+
+	/**
+	 * Extracts the row header and row action `aria-label` values from rendered row markup.
+	 *
+	 * @param string $output Rendered row.
+	 * @return string[] Row header label followed by the row action labels.
+	 */
+	private function get_cell_aria_labels( $output ) {
+		preg_match_all( '/aria-label="([^"]*)"/', $output, $matches );
+		return array_map( 'html_entity_decode', $matches[1] );
+	}
+
+	/**
+	 * @ticket 67131
+	 *
+	 * @covers WP_Posts_List_Table::get_primary_column_aria_label
+	 * @covers WP_Posts_List_Table::handle_row_actions
+	 */
+	public function test_untitled_posts_have_distinct_row_header_and_row_action_labels() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$args  = array(
+			'post_title'  => '',
+			'post_status' => 'draft',
+		);
+		$first = self::factory()->post->create_and_get( $args + array( 'post_excerpt' => 'Grocery list for the weekend trip' ) );
+		$other = self::factory()->post->create_and_get( $args + array( 'post_excerpt' => 'Notes from the quarterly budget meeting' ) );
+
+		$first_labels = $this->get_cell_aria_labels( $this->render_row( $first ) );
+		$other_labels = $this->get_cell_aria_labels( $this->render_row( $other ) );
+
+		$this->assertSame( '(no title) Grocery list for the weekend trip', $first_labels[0], 'The first row header should include its excerpt.' );
+		$this->assertSame( '(no title) Notes from the quarterly budget meeting', $other_labels[0], 'The second row header should include its excerpt.' );
+		$this->assertNotSame( $first_labels[0], $other_labels[0], 'Row headers of different untitled posts should differ.' );
+
+		$this->assertGreaterThan( 1, count( $first_labels ), 'The row should have row actions with labels.' );
+		$this->assertSame( count( $first_labels ), count( $other_labels ), 'Both rows should have the same row actions.' );
+
+		for ( $i = 1; $i < count( $first_labels ); $i++ ) {
+			$this->assertNotSame( $first_labels[ $i ], $other_labels[ $i ], "Row action label $i should differ between untitled posts." );
+		}
+
+		$this->assertContains( 'Edit “(no title) Grocery list for the weekend trip”', $first_labels, 'The Edit label should include the excerpt.' );
+		$this->assertContains( 'Move “(no title) Grocery list for the weekend trip” to the Trash', $first_labels, 'The Trash label should include the excerpt.' );
+		$this->assertContains( 'Preview “(no title) Grocery list for the weekend trip”', $first_labels, 'The Preview label should include the excerpt.' );
+	}
+
+	/**
+	 * @ticket 67131
+	 *
+	 * @covers WP_Posts_List_Table::get_primary_column_aria_label
+	 * @covers WP_Posts_List_Table::handle_row_actions
+	 */
+	public function test_titled_post_labels_do_not_include_excerpt() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$post = self::factory()->post->create_and_get(
+			array(
+				'post_title'   => 'A real title',
+				'post_excerpt' => 'Should not appear.',
+				'post_status'  => 'draft',
+			)
+		);
+
+		$labels = $this->get_cell_aria_labels( $this->render_row( $post ) );
+
+		$this->assertSame( 'A real title', $labels[0], 'The row header of a titled post should be its title.' );
+		$this->assertContains( 'Edit “A real title”', $labels, 'The Edit label of a titled post should be unchanged.' );
+		$this->assertContains( 'Move “A real title” to the Trash', $labels, 'The Trash label of a titled post should be unchanged.' );
+		$this->assertStringNotContainsString( 'Should not appear', implode( '|', $labels ), 'Labels of a titled post should not include the excerpt.' );
+	}
+
+	/**
+	 * @ticket 67131
+	 *
+	 * @covers WP_Posts_List_Table::get_primary_column_aria_label
+	 * @covers WP_Posts_List_Table::handle_row_actions
+	 */
+	public function test_password_protected_untitled_post_labels_do_not_leak_excerpt() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$post = self::factory()->post->create_and_get(
+			array(
+				'post_title'    => '',
+				'post_excerpt'  => 'Secret excerpt text.',
+				'post_password' => 'secret',
+				'post_status'   => 'draft',
+			)
+		);
+
+		$labels = $this->get_cell_aria_labels( $this->render_row( $post ) );
+
+		$this->assertSame( '(no title)', $labels[0], 'The row header of a password-protected untitled post should not include the excerpt.' );
+		$this->assertStringNotContainsString( 'Secret excerpt', implode( '|', $labels ), 'Row action labels should not leak the excerpt of a password-protected post.' );
+	}
 }
