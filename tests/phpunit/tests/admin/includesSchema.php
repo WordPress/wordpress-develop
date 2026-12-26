@@ -252,6 +252,30 @@ class Tests_Admin_IncludesSchema extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the force deactivated plugins option is not autoloaded on new installs.
+	 *
+	 * @ticket 67213
+	 *
+	 * @covers ::populate_options
+	 */
+	public function test_populate_options_does_not_autoload_force_deactivated_plugins() {
+		global $wpdb;
+
+		$orig_options  = $wpdb->options;
+		$wpdb->options = self::$options;
+
+		populate_options();
+
+		$autoload = $wpdb->get_var( "SELECT autoload FROM {$wpdb->options} WHERE option_name = 'wp_force_deactivated_plugins'" );
+
+		$wpdb->query( "TRUNCATE TABLE {$wpdb->options}" );
+		$wpdb->options = $orig_options;
+		wp_cache_delete( 'alloptions', 'options' );
+
+		$this->assertSame( 'off', $autoload );
+	}
+
+	/**
 	 * @ticket 44896
 	 * @group multisite
 	 * @group ms-required
