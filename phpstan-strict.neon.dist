@@ -194,7 +194,9 @@ parameters:
 
 		# Not enabled yet, although they report no errors in the strict paths.
 		#booleansInLoopConditions: true
-		#disallowedImplicitArrayCreation: true
+
+		# Report adding an item to an array variable that does not exist or might not exist, which creates it.
+		disallowedImplicitArrayCreation: true
 
 		# Report comparing values loosely, with `==` or `!=`.
 		disallowedLooseComparison: true
