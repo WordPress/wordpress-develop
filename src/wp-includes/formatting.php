@@ -2033,6 +2033,7 @@ function remove_accents( $text, $locale = '' ) {
  * filename that is allowed to be uploaded.
  *
  * @since 2.1.0
+ * @since 7.3.0 Bidirectional formatting characters are removed.
  *
  * @param string $filename The filename to be sanitized.
  * @return string The sanitized filename.
@@ -2061,6 +2062,17 @@ function sanitize_file_name( $filename ) {
 		 * @link https://www.php.net/manual/en/regexp.reference.unicode.php
 		 */
 		$filename = preg_replace( '#\p{Zs}#siu', ' ', $filename );
+
+		/*
+		 * Remove bidirectional formatting characters.
+		 *
+		 * These are invisible and change the order in which the surrounding characters
+		 * are displayed, so a name such as "invoice[U+202E]gpj.php" is shown as
+		 * "invoicephp.jpg" while its real extension is unchanged.
+		 *
+		 * @link https://www.unicode.org/reports/tr9/#Directional_Formatting_Characters
+		 */
+		$filename = preg_replace( '#[\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]#u', '', $filename );
 	}
 
 	/**

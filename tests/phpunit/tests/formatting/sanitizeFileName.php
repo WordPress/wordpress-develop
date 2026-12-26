@@ -32,6 +32,37 @@ class Tests_Formatting_SanitizeFileName extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that bidirectional formatting characters are removed.
+	 *
+	 * @ticket 66984
+	 *
+	 * @dataProvider data_removes_bidirectional_formatting_characters
+	 *
+	 * @param string $filename The filename to sanitize.
+	 * @param string $expected The expected filename.
+	 */
+	public function test_removes_bidirectional_formatting_characters( $filename, $expected ) {
+		$this->assertSame( $expected, sanitize_file_name( $filename ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_removes_bidirectional_formatting_characters() {
+		return array(
+			'right-to-left override'       => array( "invoice\u{202E}gpj.php", 'invoicegpj.php' ),
+			'left-to-right override'       => array( "invoice\u{202D}gpj.php", 'invoicegpj.php' ),
+			'embeddings and pop'           => array( "a\u{202A}b\u{202B}c\u{202C}.txt", 'abc.txt' ),
+			'isolates'                     => array( "a\u{2066}b\u{2067}c\u{2068}d\u{2069}.txt", 'abcd.txt' ),
+			'directional marks'            => array( "a\u{200E}b\u{200F}.txt", 'ab.txt' ),
+			'right-to-left letters remain' => array( "\u{05E9}\u{05DC}\u{05D5}\u{05DD}.txt", "\u{05E9}\u{05DC}\u{05D5}\u{05DD}.txt" ),
+			'zero width joiner remains'    => array( "a\u{200D}b.txt", "a\u{200D}b.txt" ),
+		);
+	}
+
+	/**
 	 * Test that spaces are correctly replaced with dashes.
 	 *
 	 * @ticket 16330
