@@ -179,7 +179,7 @@ parameters:
 		matchingInheritedMethodNames: false
 
 		# Not enabled, since using `empty()`, and values other than booleans in conditions, is common in core and allowed
-		# by the WordPress Coding Standards.
+		# by the WordPress Coding Standards. The conditions of loops are covered separately, below.
 		#booleansInConditions: true
 		#disallowedEmpty: true
 
@@ -192,8 +192,8 @@ parameters:
 		#numericOperandsInArithmeticOperators: true
 		#strictArrayFilter: true
 
-		# Not enabled yet, although they report no errors in the strict paths.
-		#booleansInLoopConditions: true
+		# Report a condition of a while or do-while loop that is not a boolean.
+		booleansInLoopConditions: true
 
 		# Report adding an item to an array variable that does not exist or might not exist, which creates it.
 		disallowedImplicitArrayCreation: true
