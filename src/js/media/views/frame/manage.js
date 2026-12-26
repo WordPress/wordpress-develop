@@ -102,7 +102,7 @@ Manage = MediaFrame.extend(/** @lends wp.media.view.MediaFrame.Manage.prototype 
 					url = '';
 
 				if ( val ) {
-					url += '?search=' + val;
+					url += '?search=' + encodeURIComponent( val );
 				}
 
 				this.gridRouter.navigate( this.gridRouter.baseUrl( url ), { replace: true } );
