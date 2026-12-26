@@ -308,6 +308,16 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			}
 		}
 
+		if ( strlen( $prepared_args['search'] ) && ! current_user_can( 'edit_posts' ) ) {
+			/*
+			 * Comment author email addresses and IP addresses are private.
+			 * Without this restriction, the search parameter could be used to
+			 * discover them one character at a time, even though they are not
+			 * included in the response.
+			 */
+			$prepared_args['search_columns'] = array( 'comment_author', 'comment_author_url', 'comment_content' );
+		}
+
 		if ( isset( $registered['orderby'] ) ) {
 			$prepared_args['orderby'] = $this->normalize_query_param( $request['orderby'] );
 		}
