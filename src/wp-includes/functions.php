@@ -4222,55 +4222,65 @@ function _default_wp_die_handler( $message, $title = '', $args = array() ) {
 			box-shadow: 0 0 0 var(--wp-admin-border-width-focus, 1.5px) var(--wp-admin-theme-color, #3858e9);
 			outline: 2px solid transparent;
 		}
+
 		.button {
-			background: #f3f5f6;
-			border: 1px solid #016087;
-			color: #016087;
+			background: transparent;
+			border: 1px solid currentcolor;
+			color: var(--wp-admin-theme-color, #3858e9);
 			display: inline-block;
 			text-decoration: none;
 			font-size: 13px;
-			line-height: 2;
-			height: 28px;
+			font-weight: 500;
+			line-height: 2.92307692; /* 38px - allows 40px min-height with 1px border */
+			min-height: 40px;
 			margin: 0;
-			padding: 0 10px 1px;
+			padding: 0 16px;
 			cursor: pointer;
-			-webkit-border-radius: 3px;
 			-webkit-appearance: none;
-			border-radius: 3px;
+			border-radius: 2px;
 			white-space: nowrap;
-			-webkit-box-sizing: border-box;
-			-moz-box-sizing:    border-box;
-			box-sizing:         border-box;
-
+			box-sizing: border-box;
 			vertical-align: top;
 		}
 
-		.button.button-large {
-			line-height: 2.30769231;
-			min-height: 32px;
-			padding: 0 12px;
+		p .button {
+			vertical-align: baseline;
 		}
 
-		.button:hover,
-		.button:focus {
-			background: #f1f1f1;
+		.button:hover {
+			background: rgba(var(--wp-admin-theme-color--rgb, 56, 88, 233), 0.04);
+			color: var(--wp-admin-theme-color-darker-20, #183ad6);
 		}
 
 		.button:focus {
-			background: #f3f5f6;
-			border-color: #007cba;
-			-webkit-box-shadow: 0 0 0 1px #007cba;
-			box-shadow: 0 0 0 1px #007cba;
-			color: #016087;
+			background: transparent;
+			color: var(--wp-admin-theme-color, #3858e9);
+			box-shadow: 0 0 0 var(--wp-admin-border-width-focus, 2px) currentcolor;
 			outline: 2px solid transparent;
 			outline-offset: 0;
 		}
 
 		.button:active {
-			background: #f3f5f6;
-			border-color: #7e8993;
-			-webkit-box-shadow: none;
+			background: rgba(var(--wp-admin-theme-color--rgb, 56, 88, 233), 0.08);
+			color: var(--wp-admin-theme-color-darker-20, #183ad6);
 			box-shadow: none;
+		}
+
+		@media (min-resolution: 192dpi) {
+			.button {
+				--wp-admin-border-width-focus: 1.5px;
+			}
+		}
+
+		@media screen and (max-width: 782px) {
+			.button,
+			.button.button-large {
+				padding: 0 14px;
+				line-height: 2.71428571; /* 38px - allows 40px min-height with 1px border */
+				font-size: 14px;
+				vertical-align: middle;
+				margin-bottom: 4px;
+			}
 		}
 
 		<?php
