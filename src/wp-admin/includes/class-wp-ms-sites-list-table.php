@@ -390,7 +390,7 @@ class WP_MS_Sites_List_Table extends WP_List_Table {
 			$blogname_abbr         = __( 'Domain' );
 			$blogname_orderby_text = __( 'Table ordered by Site Domain Name.' );
 		} else {
-			$blogname_abbr         = __( 'Path' );
+			$blogname_abbr         = _x( 'Path', 'site' );
 			$blogname_orderby_text = __( 'Table ordered by Site Path.' );
 		}
 
