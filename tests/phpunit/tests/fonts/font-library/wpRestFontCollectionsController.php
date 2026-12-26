@@ -433,4 +433,28 @@ class Tests_REST_WpRestFontCollectionsController extends WP_Test_REST_Controller
 		$this->assertArrayHasKey( 'font_families', $properties, 'The slug font_families should exist in the response data schema.' );
 		$this->assertArrayHasKey( 'categories', $properties, 'The categories property should exist in the response data schema.' );
 	}
+
+	/**
+	 * A very large page number should return an empty list, not a fatal error, when there are no collections.
+	 *
+	 * @ticket 67153
+	 *
+	 * @covers WP_REST_Font_Collections_Controller::get_items
+	 */
+	public function test_get_items_with_very_large_page_and_no_collections() {
+		wp_set_current_user( self::$admin_id );
+
+		$library         = WP_Font_Library::get_instance();
+		$collection_data = $library->get_font_collection( 'mock-col-slug' )->get_data();
+		$library->unregister_font_collection( 'mock-col-slug' );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/font-collections' );
+		$request->set_param( 'page', PHP_INT_MAX );
+		$response = rest_get_server()->dispatch( $request );
+
+		$library->register_font_collection( 'mock-col-slug', $collection_data );
+
+		$this->assertSame( 200, $response->get_status(), 'The response status should be 200.' );
+		$this->assertSame( array(), $response->get_data(), 'The response should be an empty list.' );
+	}
 }

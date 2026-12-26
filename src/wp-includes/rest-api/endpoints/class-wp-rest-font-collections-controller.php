@@ -88,7 +88,8 @@ class WP_REST_Font_Collections_Controller extends WP_REST_Controller {
 			);
 		}
 
-		$collections_page = array_slice( $collections_all, ( $page - 1 ) * $per_page, $per_page );
+		// A page beyond the last one has no items, and its offset may be too large for an integer.
+		$collections_page = $page > $max_pages ? array() : array_slice( $collections_all, ( $page - 1 ) * $per_page, $per_page );
 
 		$is_head_request = $request->is_method( 'HEAD' );
 
