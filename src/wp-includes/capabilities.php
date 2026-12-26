@@ -373,6 +373,8 @@ function map_meta_cap( $cap, $user_id, ...$args ) {
 
 			if ( $post->post_author && $user_id === (int) $post->post_author ) {
 				$caps[] = $post_type->cap->read;
+			} elseif ( $status_obj->private && 'inherit' === $post->post_status && $post->post_parent ) {
+				$caps = map_meta_cap( 'read_post', $user_id, $post->post_parent );
 			} elseif ( $status_obj->private ) {
 				$caps[] = $post_type->cap->read_private_posts;
 			} else {
