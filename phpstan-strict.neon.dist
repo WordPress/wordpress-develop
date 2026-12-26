@@ -195,7 +195,6 @@ parameters:
 		# Not enabled yet, since there are errors to fix first.
 		#dynamicCallOnStaticMethod: true
 		#numericOperandsInArithmeticOperators: true
-		#strictArrayFilter: true
 
 		# Report a condition of a while or do-while loop that is not a boolean.
 		booleansInLoopConditions: true
@@ -214,6 +213,10 @@ parameters:
 
 		# Report a constructor that does not call the constructor of its parent class.
 		requireParentConstructorCall: true
+
+		# Report calling `array_filter()` without a callback, or with one that does not return a boolean, since what it
+		# removes then depends on a loose comparison.
+		strictArrayFilter: true
 
 		# Report calling `in_array()`, `array_search()`, `array_keys()` with a value to search for, or `base64_decode()`
 		# without passing `true` for the `$strict` parameter.
