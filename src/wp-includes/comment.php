@@ -336,6 +336,8 @@ function get_comments( $args = '' ) {
  * Creates the initial comment types when 'init' action is fired.
  *
  * @since 7.3.0
+ *
+ * @global array<string, WP_Comment_Type> $wp_comment_types List of comment types.
  */
 function create_initial_comment_types(): void {
 	global $wp_comment_types;
@@ -347,8 +349,8 @@ function create_initial_comment_types(): void {
 	WP_Comment_Type::reset_default_labels();
 
 	/*
-	 * The 'comment', 'pingback', and 'trackback' labels reuse existing translation
-	 * strings; 'note' and 'reaction' use new strings with explicit contexts.
+	 * 'Comments' and the 'comment', 'pingback', and 'trackback' singular names reuse
+	 * existing translation strings. The other labels are new strings.
 	 */
 	$builtin_comment_types = array(
 		'comment'   => array(
