@@ -464,6 +464,20 @@ jQuery( document ).ready( function( $ ) {
 		}
 	});
 
+	// Bound to the document because plugins can print these links in forms of their own.
+	$( document ).on( 'click', 'a.del-link[href="#"]', function( e ) { // Ask to confirm the deletion.
+		e.preventDefault();
+		$( this ).siblings( '.del-attachment' ).show();
+	} ).on( 'click', 'a.del-cancel[href="#"]', function( e ) {
+		e.preventDefault();
+		$( this ).parent().hide();
+	} ).on( 'click', 'a.cancel-upload[href="#"]', function( e ) { // Close the modal, if the form is in one.
+		e.preventDefault();
+		try {
+			top.tb_remove();
+		} catch( ex ){}
+	} );
+
 	// Attempt to create image sub-sizes when an image was uploaded successfully
 	// but the server responded with an HTTP 5xx error.
 	tryAgain = function( up, error ) {

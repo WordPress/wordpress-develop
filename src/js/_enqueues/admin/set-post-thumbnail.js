@@ -52,3 +52,11 @@ window.WPSetAsThumbnail = function( id, nonce ) {
 		}
 	);
 };
+
+// Links printed with an inline handler of their own do not have the nonce attribute.
+jQuery( document ).on( 'click', '.wp-post-thumbnail[data-nonce]', function( event ) {
+	event.preventDefault();
+	if ( window.WPSetAsThumbnail ) {
+		window.WPSetAsThumbnail( this.dataset.attachmentId, this.dataset.nonce );
+	}
+} );

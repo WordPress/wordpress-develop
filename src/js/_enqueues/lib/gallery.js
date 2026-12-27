@@ -71,6 +71,11 @@ jQuery( function($) {
 		$('img.pinkynail').toggle(true);
 	});
 
+	// Buttons printed by a plugin may still have the inline handler.
+	$('#insert-gallery, #update-gallery').not('[onmousedown]').on( 'mousedown', function() {
+		wpgallery.update();
+	});
+
 	// Initialize sortable.
 	gallerySortableInit();
 	clearAll();
