@@ -46,7 +46,7 @@ function check_upload_size( $file ) {
 	}
 
 	if ( $file['error'] > 0 && ! isset( $_POST['html-upload'] ) && ! wp_doing_ajax() ) {
-		wp_die( $file['error'] . ' <a href="javascript:history.go(-1)">' . __( 'Back' ) . '</a>' );
+		wp_die( $file['error'], '', array( 'back_link' => true ) );
 	}
 
 	return $file;
