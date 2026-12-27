@@ -19,7 +19,7 @@ on:
         type: string
         default: ''
       php-version:
-        description: 'The version of PHP to test with. Empty for the default.'
+        description: 'A comma separated list of the PHP versions to test with. Empty for the default ones.'
         type: string
         default: ''
       packages:
@@ -30,8 +30,9 @@ on:
 env:
   # Inputs are passed through from the calling workflow, where they are empty for every event but
   # a manual dispatch, so the defaults are applied here rather than as input defaults.
-  DEFAULT_PACKAGES: 'wp-cli-bundle,ability-command,ai-command,config-command,core-command,cron-command,db-command,entity-command,export-command,extension-command,import-command,media-command,rewrite-command,role-command,search-replace-command,site-health-command'
-  DEFAULT_PHP_VERSION: '8.5'
+  DEFAULT_PACKAGES: 'wp-cli,wp-cli-bundle,ability-command,ai-command,block-command,cache-command,checksum-command,config-command,core-command,cron-command,db-command,embed-command,entity-command,eval-command,export-command,extension-command,i18n-command,import-command,language-command,maintenance-mode-command,media-command,package-command,rewrite-command,role-command,scaffold-command,search-replace-command,server-command,shell-command,site-health-command,super-admin-command,widget-command'
+  # Pushes to trunk are also tested with the oldest version of PHP that WordPress supports.
+  DEFAULT_PHP_VERSIONS: ${{ github.event_name == 'push' && '7.4,8.5' || '8.5' }}
 
 # Disable permissions for all available scopes by default.
 # Any needed permissions should be configured at the job level.
@@ -94,31 +95,40 @@ jobs:
           path: baseline.zip
           if-no-files-found: error
 
-  # Turns the list of packages into a matrix.
+  # Turns the lists of packages and PHP versions into a matrix.
   prepare-matrix:
-    name: Prepare package matrix
+    name: Prepare test matrix
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 5
     outputs:
-      packages: ${{ steps.packages.outputs.packages }}
+      packages: ${{ steps.matrix.outputs.packages }}
+      php-versions: ${{ steps.matrix.outputs.php-versions }}
 
     steps:
-      - name: Build the list of packages to test
-        id: packages
+      - name: Build the lists of packages and PHP versions to test
+        id: matrix
         env:
           PACKAGES: ${{ inputs.packages || env.DEFAULT_PACKAGES }}
+          PHP_VERSIONS: ${{ inputs.php-version || env.DEFAULT_PHP_VERSIONS }}
         run: |
-          PACKAGE_JSON="$( jq -Rc 'split(",") | map(sub("^\\s+";"") | sub("\\s+$";"")) | map(select(length > 0))' <<< "${PACKAGES}" )"
+          to_json() {
+            jq -Rc 'split(",") | map(sub("^\\s+";"") | sub("\\s+$";"")) | map(select(length > 0))' <<< "$1"
+          }
 
-          if [ "${PACKAGE_JSON}" = '[]' ]; then
-            echo "::error::No packages to test."
+          PACKAGES_JSON="$( to_json "${PACKAGES}" )"
+          PHP_VERSIONS_JSON="$( to_json "${PHP_VERSIONS}" )"
+
+          if [ "${PACKAGES_JSON}" = '[]' ] || [ "${PHP_VERSIONS_JSON}" = '[]' ]; then
+            echo "::error::No packages or PHP versions to test."
             exit 1
           fi
 
-          echo "packages=${PACKAGE_JSON}" >> "${GITHUB_OUTPUT}"
+          echo "packages=${PACKAGES_JSON}" >> "${GITHUB_OUTPUT}"
+          echo "php-versions=${PHP_VERSIONS_JSON}" >> "${GITHUB_OUTPUT}"
 
-  # Runs the functional tests of a single WP-CLI package against the WordPress build.
+  # Runs the functional tests of a single WP-CLI package against the WordPress build, with a single
+  # version of PHP.
   #
   # Performs the following steps:
   # - Checks out the WP-CLI test suites.
@@ -130,7 +140,7 @@ jobs:
   # - If any fail, runs them against the baseline build as well, except for pushes to trunk.
   # - Reports the results.
   test:
-    name: ${{ matrix.package }}
+    name: ${{ matrix.package }} / PHP ${{ matrix.php }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -149,6 +159,7 @@ jobs:
       fail-fast: false
       matrix:
         package: ${{ fromJSON( needs.prepare-matrix.outputs.packages ) }}
+        php: ${{ fromJSON( needs.prepare-matrix.outputs.php-versions ) }}
 
     env:
       WP_CLI_TEST_DBROOTUSER: root
@@ -191,10 +202,10 @@ jobs:
           show-progress: ${{ runner.debug == '1' && 'true' || 'false' }}
           persist-credentials: false
 
-      - name: Set up PHP ${{ inputs.php-version || env.DEFAULT_PHP_VERSION }}
+      - name: Set up PHP ${{ matrix.php }}
         uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
         with:
-          php-version: '${{ inputs.php-version || env.DEFAULT_PHP_VERSION }}'
+          php-version: '${{ matrix.php }}'
           extensions: gd, imagick, mysql, zip, pdo_sqlite, exif, fileinfo
           coverage: none
           tools: composer
@@ -241,7 +252,7 @@ jobs:
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: ${{ runner.os }}-date-${{ steps.get-date.outputs.date }}-wp-cli-tests-composer-${{ matrix.package }}
+          key: ${{ runner.os }}-date-${{ steps.get-date.outputs.date }}-wp-cli-tests-composer-${{ matrix.php }}-${{ matrix.package }}
           restore-keys: |
             ${{ runner.os }}-date-${{ steps.get-date.outputs.date }}-wp-cli-tests-composer-
 

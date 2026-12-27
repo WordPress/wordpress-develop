@@ -19,9 +19,12 @@
 #
 # The test suites themselves are not defined here. They come from https://github.com/wp-cli/automated-tests,
 # which already knows how to run the functional tests of every bundled WP-CLI package, so that how to
-# install and run them stays owned by WP-CLI rather than duplicated in this repository. Which of those
-# packages are tested by default is a convenience list kept in reusable-wp-cli-tests-v1.yml, and can be
-# overridden through the `packages` input.
+# install and run them stays owned by WP-CLI rather than duplicated in this repository. By default, all
+# of those packages are tested. They are listed in reusable-wp-cli-tests-v1.yml, and a manual run can
+# select fewer through the `packages` input.
+#
+# Pull requests are tested with a recent version of PHP only. Pushes to trunk are also tested with the
+# oldest version that WordPress supports.
 #
 # The jobs themselves live in reusable-wp-cli-tests-v1.yml, called by the single job below, so that
 # the run view shows them nested under one entry rather than as a flat list.
@@ -38,7 +41,7 @@ on:
         type: string
         default: 'trunk'
       php-version:
-        description: 'The version of PHP to test with.'
+        description: 'A comma separated list of the PHP versions to test with.'
         type: string
         default: '8.5'
       packages:
