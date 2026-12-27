@@ -15,6 +15,16 @@
  * @since 4.6.0 Moved to its own file from wp-admin/includes/class-wp-upgrader.php.
  *
  * @see WP_Upgrader
+ *
+ * @phpstan-type Translation_Update stdClass&object{
+ *     type: string,
+ *     slug?: string,
+ *     language: string,
+ *     version?: string,
+ *     updated?: string,
+ *     package: string,
+ *     autoupdate?: bool|string,
+ * }
  */
 class Language_Pack_Upgrader extends WP_Upgrader {
 

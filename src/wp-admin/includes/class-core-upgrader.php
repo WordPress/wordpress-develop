@@ -21,6 +21,29 @@
  * @since 4.6.0 Moved to its own file from wp-admin/includes/class-wp-upgrader.php.
  *
  * @see WP_Upgrader
+ *
+ * @phpstan-type Core_Update_Offer stdClass&object{
+ *     response: string,
+ *     download: string,
+ *     locale: string,
+ *     packages: stdClass&object{
+ *         full?: string,
+ *         no_content?: string,
+ *         new_bundled?: string,
+ *         partial?: string,
+ *         rollback?: string,
+ *     },
+ *     current: string,
+ *     version: string,
+ *     php_version: string,
+ *     mysql_version: string,
+ *     new_bundled?: string,
+ *     partial_version?: string,
+ *     notify_email?: string,
+ *     support_email?: string,
+ *     new_files?: string|bool,
+ *     dismissed?: bool,
+ * }
  */
 class Core_Upgrader extends WP_Upgrader {
 
