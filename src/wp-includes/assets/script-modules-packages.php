@@ -10,7 +10,7 @@
 			'wp-data',
 			'wp-i18n'
 		),
-		'version' => '2dfc1cc1ffd6007eaacd'
+		'version' => '7b7f8864674e8ec61abe'
 	),
 	'block-editor/utils/fit-text-frontend.js' => array(
 		'dependencies' => array(
@@ -349,7 +349,7 @@
 				'import' => 'static'
 			)
 		),
-		'version' => '5a1005804ad8a5083c79'
+		'version' => '0abf6b4e5634a4cf917b'
 	),
 	'core-fields/root_site.js' => array(
 		'dependencies' => array(
@@ -614,6 +614,6 @@
 				'import' => 'dynamic'
 			)
 		),
-		'version' => '5c1018436ffde73ed4a7'
+		'version' => 'c3870fcc69c912a5f83c'
 	)
 );

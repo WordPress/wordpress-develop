@@ -7829,6 +7829,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	 * Tests generating the spacing presets array based on the spacing scale provided.
 	 *
 	 * @ticket 56467
+	 * @ticket 67136
 	 *
 	 * @dataProvider data_set_spacing_sizes_when_invalid
 	 *
@@ -7853,8 +7854,6 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 
 	/**
 	 * Data provider for spacing scale tests.
-	 *
-	 * @ticket 56467
 	 *
 	 * @return array
 	 */
@@ -7906,6 +7905,16 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 					'increment'  => 1.5,
 					'steps'      => 5,
 					'mediumStep' => 4,
+				),
+				'expected_output' => array(),
+			),
+			'zero multiplier'         => array(
+				'spacing_scale'   => array(
+					'operator'   => '*',
+					'increment'  => 0,
+					'steps'      => 7,
+					'mediumStep' => 1.5,
+					'unit'       => 'rem',
 				),
 				'expected_output' => array(),
 			),
@@ -10229,7 +10238,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, {selector: string, to_append: string, expeted: string}>
+	 * @return array<string, {selector: string, to_append: string, expected: string}>
 	 */
 	public static function data_append_to_selector() {
 		return array(
@@ -10369,7 +10378,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, {selector: string, to_prepend: string, expeted: string}>
+	 * @return array<string, {selector: string, to_prepend: string, expected: string}>
 	 */
 	public static function data_prepend_to_selector() {
 		return array(
