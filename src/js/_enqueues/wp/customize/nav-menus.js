@@ -3276,6 +3276,16 @@
 
 		// Open and focus menu control.
 		api.previewer.bind( 'focus-nav-menu-item-control', api.Menus.focusMenuItemControl );
+
+		// Open and focus the panel that a link in a description or widget form points to.
+		$( document.body ).on( 'click', 'a[href^="#accordion-panel-"]', function( event ) {
+			var panelId = this.hash.replace( '#accordion-panel-', '' );
+
+			event.preventDefault();
+			if ( api.panel.has( panelId ) ) {
+				api.panel( panelId ).focus();
+			}
+		} );
 	} );
 
 	/**

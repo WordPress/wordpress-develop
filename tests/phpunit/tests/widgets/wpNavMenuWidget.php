@@ -536,7 +536,7 @@ class Tests_Widgets_wpNavMenuWidget extends WP_UnitTestCase {
 		$output_without_menu = $this->render_form( array() );
 		$processor           = new WP_HTML_Tag_Processor( $output_without_menu );
 
-		$this->assertStringContainsString( 'javascript: wp.customize.panel( &quot;nav_menus&quot; ).focus();', $output_without_menu );
+		$this->assertStringContainsString( '<a href="#accordion-panel-nav_menus">', $output_without_menu );
 		$this->assertTrue(
 			$processor->next_tag(
 				array(

@@ -590,6 +590,21 @@ class Test_WP_Customize_Nav_Menus extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the links to the Widgets panel do not use `javascript:` URLs.
+	 *
+	 * @ticket 51407
+	 *
+	 * @covers WP_Customize_Nav_Menus::customize_register
+	 */
+	public function test_customize_register_links_to_widgets_panel() {
+		add_theme_support( 'widgets' );
+		do_action( 'customize_register', $this->wp_customize );
+
+		$this->assertStringContainsString( '<a href="#accordion-panel-widgets">', $this->wp_customize->get_panel( 'nav_menus' )->description );
+		$this->assertStringContainsString( '<a href="#accordion-panel-widgets">', $this->wp_customize->get_section( 'menu_locations' )->description );
+	}
+
+	/**
 	 * Test the intval_base10 method.
 	 *
 	 * @see WP_Customize_Nav_Menus::intval_base10()
