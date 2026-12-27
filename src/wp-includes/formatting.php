@@ -5848,8 +5848,6 @@ function _sanitize_text_fields( $str, $keep_newlines = false ) {
  * @param string $path   A path.
  * @param string $suffix If the filename ends in suffix this will also be cut off.
  * @return string The base name of the given path.
- *
- * @phpstan-pure
  */
 function wp_basename( $path, $suffix = '' ) {
 	return urldecode( basename( str_replace( array( '%2F', '%5C' ), '/', urlencode( $path ) ), $suffix ) );
