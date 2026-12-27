@@ -346,6 +346,7 @@ add_action( 'application_password_failed_authentication', 'rest_application_pass
 add_action( 'application_password_did_authenticate', 'rest_application_password_collect_status', 10, 2 );
 add_filter( 'rest_authentication_errors', 'rest_application_password_check_errors', 90 );
 add_filter( 'rest_authentication_errors', 'rest_cookie_check_errors', 100 );
+add_filter( 'determine_current_user', 'rest_cookie_validate_nonce', 30 );
 
 // Application password notifications.
 add_action( 'wp_create_application_password', 'wp_application_password_created_notification', 10, 2 );
