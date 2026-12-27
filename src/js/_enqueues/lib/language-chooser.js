@@ -24,6 +24,9 @@ select.trigger( 'focus' ).on( 'change', function() {
 		value: option.data( 'continue' ),
 		lang: option.attr( 'lang' )
 	});
+
+	$( '#language-chooser-title' ).text( option.data( 'label' ) );
+	document.title = option.data( 'title' );
 });
 
 $( 'form' ).on( 'submit', function() {
