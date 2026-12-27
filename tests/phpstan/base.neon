@@ -66,11 +66,66 @@ services:
 	# declared twice. Instead, the extensions that apply to core are registered one by one.
 	# See tests/phpstan/README.md for which ones are used, which are not, and why.
 
+	# Types the return value of esc_sql() recursively from its argument, keeping array shapes.
+	-
+		class: SzepeViktor\PHPStan\WordPress\EscSqlDynamicFunctionReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
+	# Narrows the return type of normalize_whitespace() from its argument, evaluating
+	# constant strings and preserving string accessory types.
+	-
+		class: SzepeViktor\PHPStan\WordPress\NormalizeWhitespaceDynamicFunctionReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
 	# Types the return value of shortcode_atts() from the defaults it was called with, so
 	# a shortcode's attributes are an array shape rather than a plain array. The merge
 	# a call performs is not something a docblock can express.
 	-
 		class: SzepeViktor\PHPStan\WordPress\ShortcodeAttsDynamicFunctionReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
+	# Evaluates trailingslashit() and untrailingslashit() on constant strings, and narrows
+	# backslashit() from its argument.
+	-
+		class: SzepeViktor\PHPStan\WordPress\SlashitFunctionsDynamicFunctionReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
+	# Evaluates stripslashes_from_strings_only() on constant strings and delegates other
+	# strings to PHPStan's stripslashes() typing while leaving non-strings untouched.
+	-
+		class: SzepeViktor\PHPStan\WordPress\StripslashesFromStringsOnlyDynamicFunctionReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
+	# Types the return value of wp_hash_password() from the analyzed PHP version range
+	# (`non-falsy-string` on PHP 8.0+, `non-falsy-string|null` when PHP 7.4 is included).
+	-
+		class: SzepeViktor\PHPStan\WordPress\WpHashPasswordDynamicFunctionReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
+	# Types the return value of wp_parse_args() by merging the parsed arguments over the
+	# defaults, preserving array shapes and keys.
+	-
+		class: SzepeViktor\PHPStan\WordPress\WpParseArgsDynamicFunctionReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
+	# Types the return value of wp_parse_url() from the component constant and evaluates
+	# constant URL strings at analysis time.
+	-
+		class: SzepeViktor\PHPStan\WordPress\WpParseUrlFunctionDynamicReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
+	# Types the return value of wp_slash() recursively from its argument, keeping array
+	# shapes and slashing constant strings.
+	-
+		class: SzepeViktor\PHPStan\WordPress\WpSlashDynamicFunctionReturnTypeExtension
 		tags:
 			- phpstan.broker.dynamicFunctionReturnTypeExtension
 
@@ -342,6 +397,7 @@ parameters:
 		- HookDocsVisitor.php
 		- HookDocBlock.php
 		- ApplyFiltersDynamicFunctionReturnTypeExtension.php
+		- HookCallbackRule.php
 		- HookDocumentationRule.php
 		- HookParamCountRule.php
 		- Tests
