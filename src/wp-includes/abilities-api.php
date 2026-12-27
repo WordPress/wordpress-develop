@@ -286,6 +286,7 @@ declare( strict_types = 1 );
  * @since 6.9.0
  * @since 7.1.0 Added the `public` meta argument.
  * @since 7.2.0 Added the `required_capabilities` argument.
+ * @since 7.3.0 Added the `open_world` annotation.
  *
  * @see WP_Abilities_Registry::register()
  * @see WP_Ability::execute()
@@ -341,6 +342,9 @@ declare( strict_types = 1 );
  *                                          If false, the ability performs only additive updates.
  *             @type bool|null $idempotent  Optional. If true, calling the ability repeatedly with the same arguments
  *                                          will have no additional effect on its environment.
+ *             @type bool|null $open_world  Optional. If true, the ability may interact with systems outside of the site,
+ *                                          such as remote HTTP services or email recipients. If false, the ability
+ *                                          only interacts with the site itself.
  *         }
  *         @type bool                     $public       Optional. Whether the ability is meant to be available to
  *                                                      clients such as the REST API, MCP, or AI agents. Seeds
@@ -590,7 +594,7 @@ function wp_get_abilities( array $args = array() ): array {
 	$abilities = $registry->get_all_registered();
 
 	$category                  = isset( $args['category'] ) && is_string( $args['category'] ) ? $args['category'] : '';
-	$namespace                 = isset( $args['namespace'] ) && is_string( $args['namespace'] ) ? rtrim( $args['namespace'], '/' ) . '/' : '';
+	$namespace                 = isset( $args['namespace'] ) && is_string( $args['namespace'] ) ? rtrim( $args['namespace'], '/' ) : '';
 	$meta                      = isset( $args['meta'] ) && is_array( $args['meta'] ) ? $args['meta'] : array();
 	$has_required_capabilities = ! empty( $args['has_required_capabilities'] );
 	$item_include_callback     = isset( $args['item_include_callback'] ) && is_callable( $args['item_include_callback'] ) ? $args['item_include_callback'] : null;
@@ -605,7 +609,7 @@ function wp_get_abilities( array $args = array() ): array {
 		}
 
 		// Step 1b: Filter by namespace prefix.
-		if ( '' !== $namespace && ! str_starts_with( $ability->get_name(), $namespace ) ) {
+		if ( '' !== $namespace && ! str_starts_with( $ability->get_name(), $namespace . '/' ) ) {
 			continue;
 		}
 
@@ -822,6 +826,8 @@ function wp_unregister_ability_category( string $slug ): ?WP_Ability_Category {
  *
  * @param string $slug The slug of the ability category to check.
  * @return bool `true` if the ability category is registered, `false` otherwise.
+ *
+ * @phpstan-assert-if-true =lowercase-string&non-empty-string $slug
  */
 function wp_has_ability_category( string $slug ): bool {
 	$registry = WP_Ability_Categories_Registry::get_instance();
@@ -883,9 +889,15 @@ function wp_get_ability_category( string $slug ): ?WP_Ability_Category {
  * @see WP_Ability_Categories_Registry::get_all_registered()
  * @see wp_get_ability_category()
  *
- * @return WP_Ability_Category[] An array of registered ability category instances,
- *                               keyed by category slug. Returns an empty array if no ability categories
- *                               are registered or if the registry is unavailable.
+ * @return array<string|int, WP_Ability_Category> An array of registered ability category instances,
+ *                                                keyed by category slug. A numeric slug, such as `'123'`,
+ *                                                is keyed by an integer, since PHP casts numeric string
+ *                                                array keys to integers; use
+ *                                                {@see WP_Ability_Category::get_slug()} when a string slug is
+ *                                                needed. Returns an empty array if no ability categories
+ *                                                are registered or if the registry is unavailable.
+ *
+ * @phpstan-return array<(lowercase-string&non-empty-string)|non-negative-int, WP_Ability_Category>
  */
 function wp_get_ability_categories(): array {
 	$registry = WP_Ability_Categories_Registry::get_instance();
