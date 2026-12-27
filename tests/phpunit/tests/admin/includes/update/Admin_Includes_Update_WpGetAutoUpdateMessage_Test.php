@@ -34,7 +34,7 @@ class Admin_Includes_Update_WpGetAutoUpdateMessage_Test extends WP_UnitTestCase 
 	public function test_should_return_schedule_when_automatic_updates_can_run() {
 		add_filter( 'automatic_updates_is_vcs_checkout', '__return_false' );
 
-		$this->assertSame( 'Automatic update scheduled in 6 hours.', wp_get_auto_update_message( 'plugin' ) );
+		$this->assertSame( 'Automatic update check scheduled in 6 hours.', wp_get_auto_update_message( 'plugin' ) );
 	}
 
 	/**

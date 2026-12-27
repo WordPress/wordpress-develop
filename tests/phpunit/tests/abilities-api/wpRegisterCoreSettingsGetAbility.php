@@ -561,6 +561,41 @@ class Tests_Abilities_API_WpRegisterCoreSettingsGetAbility extends WP_Abilities_
 	}
 
 	/**
+	 * A core setting without a stored value reads as the value a new site gets.
+	 *
+	 * @ticket 66901
+	 *
+	 * @dataProvider data_core_settings_with_an_install_default
+	 *
+	 * @param string $option   The option name, which is also the exposed setting name.
+	 * @param string $expected The value as JSON.
+	 */
+	public function test_core_settings_get_reads_the_install_default_of_a_setting_without_a_stored_value( string $option, string $expected ): void {
+		delete_option( $option );
+		$this->become_admin();
+
+		$result = wp_get_ability( 'core/settings-get' )->execute( array( 'fields' => array( $option ) ) );
+
+		$this->assertSame( $expected, isset( $result[ $option ] ) ? wp_json_encode( $result[ $option ] ) : null, 'The setting should read as its default.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string}> Option names, and the JSON the setting is read as.
+	 */
+	public static function data_core_settings_with_an_install_default(): array {
+		return array(
+			'date_format'            => array( 'date_format', '"F j, Y"' ),
+			'time_format'            => array( 'time_format', '"g:i a"' ),
+			'start_of_week'          => array( 'start_of_week', '1' ),
+			'show_on_front'          => array( 'show_on_front', '"posts"' ),
+			'default_ping_status'    => array( 'default_ping_status', '"open"' ),
+			'default_comment_status' => array( 'default_comment_status', '"open"' ),
+		);
+	}
+
+	/**
 	 * A setting of a type the settings endpoint does not support is not exposed.
 	 *
 	 * @ticket 64605

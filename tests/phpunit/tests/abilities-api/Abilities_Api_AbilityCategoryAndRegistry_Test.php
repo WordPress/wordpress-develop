@@ -690,6 +690,25 @@ class Abilities_Api_AbilityCategoryAndRegistry_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test registering a category with null meta returns empty array.
+	 *
+	 * @ticket 67037
+	 */
+	public function test_register_category_with_null_meta_returns_empty_array(): void {
+		$result = $this->registry->register(
+			'test-null-meta',
+			array(
+				'label'       => 'Math',
+				'description' => 'Mathematical operations.',
+				'meta'        => null,
+			)
+		);
+
+		$this->assertInstanceOf( WP_Ability_Category::class, $result );
+		$this->assertSame( array(), $result->get_meta() );
+	}
+
+	/**
 	 * Test registering a category with invalid meta (non-array).
 	 *
 	 * @ticket 64098
