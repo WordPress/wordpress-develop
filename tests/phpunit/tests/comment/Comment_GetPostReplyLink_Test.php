@@ -46,7 +46,7 @@ class Comment_GetPostReplyLink_Test extends WP_UnitTestCase {
 	 */
 	private function expected_link( $post_id, $text = 'Leave a Comment', $add_below = 'post', $respond_id = 'respond' ) {
 		return "<a rel='nofollow' class='comment-reply-link' href='" . get_permalink( $post_id ) . '#' . $respond_id . "'"
-			. " onclick='return addComment.moveForm( \"" . $add_below . '-' . $post_id . '", "0", "' . $respond_id . '", "' . $post_id . "\" )'>"
+			. " data-commentid='0' data-postid='" . $post_id . "' data-belowelement='" . $add_below . '-' . $post_id . "' data-respondelement='" . $respond_id . "'>"
 			. $text . '</a>';
 	}
 
