@@ -32,11 +32,46 @@
 				characters_including_spaces: 13
 			},
 			{
+				message: 'No-break space.',
+				string: 'one\u00A0two\u00A0three',
+				words: 3,
+				characters_excluding_spaces: 11,
+				characters_including_spaces: 13
+			},
+			{
+				message: 'Unicode spaces.',
+				string: 'one\u2003two\u202Fthree',
+				words: 3,
+				characters_excluding_spaces: 11,
+				characters_including_spaces: 13
+			},
+			{
+				message: 'No-break space after an abbreviation.',
+				string: 'Dr.\u00A0Smith',
+				words: 2,
+				characters_excluding_spaces: 8,
+				characters_including_spaces: 9
+			},
+			{
 				message: 'Punctuation.',
 				string: 'It\'s two three \u2026 4?',
-				words: 3,
+				words: 4,
 				characters_excluding_spaces: 15,
 				characters_including_spaces: 19
+			},
+			{
+				message: 'Numbers.',
+				string: 'Should be 4 words',
+				words: 4,
+				characters_excluding_spaces: 14,
+				characters_including_spaces: 17
+			},
+			{
+				message: 'Number formats.',
+				string: 'In 2026 we sold 1,500 units for $5 each',
+				words: 9,
+				characters_excluding_spaces: 31,
+				characters_including_spaces: 39
 			},
 			{
 				message: 'Em dash.',

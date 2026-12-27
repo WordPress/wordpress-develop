@@ -31,12 +31,12 @@
  */
 
 /**
- * Specifies the default allowable HTML tags.
+ * Whether to use custom allowed HTML tags from the KSES globals.
  *
  * Using `CUSTOM_TAGS` is not recommended and should be considered deprecated. The
  * {@see 'wp_kses_allowed_html'} filter is more powerful and supplies context.
  *
- * When using this constant, make sure to set all of these globals to arrays:
+ * To use custom tags, define this constant as `true` and set all of these globals to arrays:
  *
  *  - `$allowedposttags`
  *  - `$allowedtags`
@@ -45,8 +45,6 @@
  *
  * @see wp_kses_allowed_html()
  * @since 1.2.0
- *
- * @var array[]|false Array of default allowable HTML tags, or false to use the defaults.
  */
 if ( ! defined( 'CUSTOM_TAGS' ) ) {
 	define( 'CUSTOM_TAGS', false );
@@ -1144,6 +1142,21 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 		private $math_annotation_xml_depth = 0;
 
 		/**
+		 * Tracks, for each TEMPLATE element open in the output, whether a browser parses
+		 * its contents in the "in column group" insertion mode, which ignores the start
+		 * tags of special atomic elements.
+		 *
+		 * Each entry is `null` until the first start tag written into the template decides
+		 * it: a COL element starts a column group, while most other start tags start other
+		 * insertion modes, none of which ignore these start tags.
+		 *
+		 * @since 7.2.0
+		 *
+		 * @var array<bool|null>
+		 */
+		private $template_column_groups = array();
+
+		/**
 		 * Constructor function, used internally.
 		 *
 		 * @since 7.2.0
@@ -1184,43 +1197,165 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 		}
 
 		/**
-		 * Sets the value of a given HTML attribute, adjusting URL attributes
-		 * to ensure compatibility with legacy {@see wp_kses()} behavior.
+		 * Returns a representation of the given substring of input HTML text content where the
+		 * character references are normalized and unescaped syntax characters are escaped.
 		 *
 		 * @since 7.2.0
 		 * @access private
+		 * @ignore
 		 *
-		 * @param string      $name  Name of HTML attribute to set.
-		 * @param string|true $value Value to set; `true` for boolean attribute.
-		 * @return bool Whether the attribute was set.
+		 * @param 'data'|'attribute' $context Apply decoding rules pertaining to the appropriate context.
+		 * @param string             $html    Raw HTML document containing the referenced text content.
+		 * @param int                $start   The text span starts here.
+		 * @param int                $length  The text span extends this many bytes.
+		 * @return string Normalized text node content.
 		 */
-		public function set_attribute( $name, $value ): bool {
-			$lower_name = strtolower( $name );
-			$is_url_ish = in_array( $lower_name, $this->uri_attributes, true );
+		private static function normalize_text( string $context, string $html, int $start, int $length ): string {
+			$output     = '';
+			$ref_length = 0;
+			$at         = $start;
+			$was_at     = $start;
+			$end        = $start + $length;
 
-			if ( ! $is_url_ish || ! is_string( $value ) ) {
-				return parent::set_attribute( $name, $value );
+			while ( $at < $end ) {
+				$next_at = $at + strcspn( $html, '&', $at, $end - $at );
+				if ( $next_at >= $end ) {
+					break;
+				}
+
+				$decoded = WP_HTML_Decoder::read_character_reference( $context, $html, $next_at, $ref_length );
+
+				/**
+				 * Decoding past the end of the text span might return a different decode than
+				 * one which decodes a truncated string.
+				 *
+				 * In the cases of a failure to decode, the length of seven bytes comes from the
+				 * fact that the longest matchable named character references containing no
+				 * semicolons are seven ASCII bytes long. It’s exactly these situations within
+				 * attributes where the following character might impact what’s decoded; this is
+				 * what {@see WP_HTML_Decoder::read_character_reference()} might see since it
+				 * doesn’t allow specifying a final offset at which to stop searching.
+				 *
+				 * Therefore, if a match failed within that distance from the end inside an HTML
+				 * attribute’s value, then it is best to cut off the trailing part of the input
+				 * and normalize that separately.
+				 *
+				 * Example:
+				 *
+				 *     '&middot=' is rejected when the length is seven because the following '='
+				 *                is not unambiguous. However, that '=' was not part of the span
+				 *                of text to decode.
+				 *
+				 *     '&middot' on the other hand, has no ambiguous follower, and will thus be
+				 *               decoded in attribute value contexts.
+				 */
+				$remaining_length = $start + $length - $next_at;
+				if (
+					$end < strlen( $html ) &&
+					(
+						( null !== $decoded && $ref_length > $remaining_length ) ||
+						( null === $decoded && 'attribute' === $context && $remaining_length <= 7 )
+					)
+				) {
+					$output .= substr( $html, $was_at, $next_at - $was_at );
+					$output .= self::normalize_text( $context, substr( $html, $next_at, $remaining_length ), 0, $remaining_length );
+					$was_at  = $end;
+					break;
+				}
+
+				/*
+				 * Failure to decode implies that there’s an unescaped AMPERSAND character; escape it.
+				 */
+				if ( null === $decoded ) {
+					$output .= substr( $html, $was_at, $next_at - $was_at );
+					$output .= '&amp;';
+					$at      = $next_at + 1;
+					$was_at  = $at;
+					continue;
+				}
+
+				$has_semicolon = ';' === $html[ $next_at + $ref_length - 1 ];
+
+				if ( '#' === $html[ $next_at + 1 ] ) {
+					/*
+					 * Given that the character decoded at least partially, there are
+					 * certain guarantees on the syntax forms here. The only exceptions
+					 * are where the decoder returns U+FFFD because the digits failed
+					 * to represent a valid code point.
+					 */
+					$digits_end     = $next_at + $ref_length - ( $has_semicolon ? 1 : 0 );
+					$hex_sigil      = $html[ $next_at + 2 ];
+					$is_hex         = 'x' === $hex_sigil || 'X' === $hex_sigil;
+					$digits_at      = $next_at + ( $is_hex ? 3 : 2 );
+					$zero_count     = strspn( $html, '0', $digits_at, $digits_end - $digits_at );
+					$non_zero_start = $digits_at + $zero_count;
+					$digit_count    = $digits_end - $non_zero_start;
+					$has_no_lowers  = strcspn( $html, 'abcdef', $digits_at + $zero_count, $digit_count ) === $digit_count;
+
+					/*
+					 * Only an actual numeric character reference indicating U+FFFD should be retained;
+					 * other malformed sequences should actually receive the U+FFFD in the output.
+					 */
+					if (
+						"\u{FFFD}" === $decoded &&
+						( 0 === $digit_count || 0 !== substr_compare( $html, $is_hex ? 'FFFD' : '65533', $digits_at + $zero_count, $digit_count, true ) )
+					) {
+						$output .= substr( $html, $was_at, $next_at - $was_at );
+						$output .= "\u{FFFD}";
+						$at      = $next_at + $ref_length;
+						$was_at  = $at;
+						continue;
+					}
+
+					// Fully-normalized numeric character references may be passed through.
+					if ( 0 === $zero_count && $has_semicolon && ( ! $is_hex || ( 'x' === $hex_sigil && $has_no_lowers ) ) ) {
+						$at = $next_at + $ref_length;
+						continue;
+					}
+
+					// Otherwise rebuild them.
+					$sigil   = $is_hex ? 'x' : '';
+					$digits  = strtoupper( substr( $html, $digits_at + $zero_count, $digit_count ) );
+					$output .= substr( $html, $was_at, $next_at - $was_at );
+					$output .= "&#{$sigil}{$digits};";
+					$at      = $next_at + $ref_length;
+					$was_at  = $at;
+					continue;
+				}
+
+				// Semicolon-terminated named character references may pass through.
+				if ( $has_semicolon ) {
+					$at = $next_at + $ref_length;
+					continue;
+				}
+
+				// Otherwise add the missing semicolon.
+				$output .= substr( $html, $was_at, $next_at + $ref_length - $was_at );
+				$output .= ';';
+				$at      = $next_at + $ref_length;
+				$was_at  = $at;
 			}
 
-			$escaped = strtr(
-				$value,
-				array(
-					'<' => '&lt;',
-					'>' => '&gt;',
-					'&' => '&amp;',
-					'"' => '&quot;',
-					"'" => '&apos;',
-				)
+			if ( $start === $was_at ) {
+				$output = substr( $html, $start, $length );
+			} elseif ( $was_at < $end ) {
+				$output .= substr( $html, $was_at, $end - $was_at );
+			}
+
+			return strtr(
+				$output,
+				'attribute' === $context
+					? array(
+						'<' => '&lt;',
+						'>' => '&gt;',
+						'"' => '&quot;',
+						"'" => '&apos;',
+					)
+					: array(
+						'<' => '&lt;',
+						'>' => '&gt;',
+					)
 			);
-
-			// Set a benign placeholder to replace below.
-			if ( ! parent::set_attribute( $name, true ) ) {
-				return false;
-			}
-
-			$this->lexical_updates[ $lower_name ]->text = " {$lower_name}=\"{$escaped}\"";
-
-			return true;
 		}
 
 		/**
@@ -1384,6 +1519,53 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 		}
 
 		/**
+		 * Finds the next token, first telling the tokenizer which special atomic elements a
+		 * browser would insert from their start tags, given the output written so far.
+		 *
+		 * Where a browser ignores one of these start tags, it parses what follows as markup
+		 * instead of as the element's text, so it must be sanitized as markup.
+		 *
+		 * @since 7.2.0
+		 * @access private
+		 *
+		 * @return bool Whether a token was parsed.
+		 */
+		public function next_token(): bool {
+			$this->inserts_special_atomic_elements = true !== end( $this->template_column_groups );
+
+			return parent::next_token();
+		}
+
+		/**
+		 * Records how a start tag written to the output affects the parsing of special
+		 * atomic elements in a browser.
+		 *
+		 * @since 7.2.0
+		 * @access private
+		 *
+		 * @param string $token_name Name of the start tag written to the output.
+		 * @param string $token_namespace Namespace of the start tag.
+		 * @phpstan-param non-falsy-string $token_name
+		 * @phpstan-param non-falsy-string $token_namespace
+		 */
+		private function note_written_start_tag( string $token_name, string $token_namespace ): void {
+			$innermost = count( $this->template_column_groups ) - 1;
+			if ( $innermost < 0 || null !== $this->template_column_groups[ $innermost ] ) {
+				return;
+			}
+
+			// These start tags are processed without deciding how the template contents are parsed.
+			if (
+				'html' === $token_namespace &&
+				in_array( $token_name, array( 'BASE', 'BASEFONT', 'BGSOUND', 'LINK', 'META', 'NOFRAMES', 'SCRIPT', 'STYLE', 'TEMPLATE', 'TITLE' ), true )
+			) {
+				return;
+			}
+
+			$this->template_column_groups[ $innermost ] = 'html' === $token_namespace && 'COL' === $token_name;
+		}
+
+		/**
 		 * Returns a sanitized copy of the input HTML.
 		 *
 		 * @since 7.2.0
@@ -1394,6 +1576,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 		public function sanitize() {
 			$template_depth            = 0;
 			$output                    = '';
+			$input_special_newline_at  = PHP_INT_MIN;
 			$special_newline_at        = PHP_INT_MIN;
 			$foreign_content_starts_at = PHP_INT_MAX;
 			$open_blocks               = array();
@@ -1425,6 +1608,10 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 				$is_closer  = $this->is_tag_closer();
 				$here       = $this->get_span();
 
+				if ( ! $is_closer && 'html' === $namespace && ( 'PRE' === $token_name || 'LISTING' === $token_name ) ) {
+					$input_special_newline_at = $here->start + $here->length;
+				}
+
 				/*
 				 * Prevent allowing NOSCRIPT elements whose parsing rules change
 				 * based on whether the scripting flag is enabled in a browser.
@@ -1433,6 +1620,15 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 				 */
 				if ( 'NOSCRIPT' === $token_name && ! $is_closer ) {
 					break;
+				}
+
+				/*
+				 * Output should only ever render inside a BODY element or its
+				 * descendants, where FRAMESET is ignored. Prevent untrusted
+				 * sources from creating these tags to avoid further confusion.
+				 */
+				if ( 'FRAMESET' === $token_name && 'html' === $namespace ) {
+					continue;
 				}
 
 				/*
@@ -1486,22 +1682,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 					( ! $is_closer && $is_in_svg_html_integration_point )
 				);
 
-				/*
-				 * While content inside integration points is generally not allowed here,
-				 * character data inside the MathML text elements _is_ allowed. This is
-				 * because the rules only change slightly: NULL bytes are removed instead
-				 * of being replaced with the Unicode replacement character U+FFFD; and
-				 * active formats are reconstructed. The format reconstruction doesn’t
-				 * occur here but a browser will still do so; this sanitizer is generally
-				 * unaware of nesting structure.
-				 */
-				if ( $is_in_text_integration_point && '#text' === $token_type ) {
-					$this->change_parsing_namespace( 'html' );
-					$text = $this->get_modifiable_text();
-					$this->change_parsing_namespace( $namespace );
-				} else {
-					$text = $this->get_modifiable_text();
-				}
+				$text = ( '#text' !== $token_type ) ? $this->get_modifiable_text() : '';
 
 				/*
 				 * Enter the foreign content and change the parsing namespace
@@ -1557,6 +1738,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 
 				if ( 'TEMPLATE' === $token_name && 'html' === $namespace && ! $is_closer ) {
 					++$template_depth;
+					$this->template_column_groups[] = null;
 				}
 
 				$skip_token = (
@@ -1576,26 +1758,43 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 							break;
 						}
 
-						$needs_special_newline = (
-							strlen( $output ) === $special_newline_at &&
-							1 === strspn( $text, "\n\r", 0, 1 )
-						);
+						$text = self::normalize_text( 'data', $this->html, $here->start, $here->length );
+						$text = str_replace( array( "\r\n", "\r" ), "\n", $text );
 
-						$text = strtr(
-							$text,
-							array(
-								"\r" => '&#xD;',
-								'<'  => '&lt;',
-								'&'  => '&amp;',
-								'>'  => '&gt;',
-							)
-						);
+						/*
+						 * A PRE or LISTING element consumes a leading newline even if stripped from the
+						 * output, so detect and remove one, remembering the original leading newline.
+						 */
+						$special_newline = "\n";
+						if ( $here->start === $input_special_newline_at ) {
+							$starting_char  = $text[0] ?? '';
+							$newline_length = 1;
+							if ( '&' === $starting_char ) {
+								$starting_char = WP_HTML_Decoder::read_character_reference( 'data', $text, 0, $newline_length );
+							}
 
-						if ( $needs_special_newline ) {
-							$output .= "\n{$text}";
-						} else {
-							$output .= $text;
+							if ( "\n" === $starting_char ) {
+								$special_newline = substr( $text, 0, $newline_length );
+								$text            = substr( $text, $newline_length );
+							}
 						}
+
+						$text = ( 'html' === $namespace || $is_in_text_integration_point )
+							? str_replace( "\x00", '', $text )
+							: str_replace( "\x00", "\u{FFFD}", $text );
+
+						if ( strlen( $output ) === $special_newline_at && strlen( $text ) > 0 ) {
+							$starting_char = $text[0];
+							if ( '&' === $starting_char ) {
+								$starting_char = WP_HTML_Decoder::read_character_reference( 'data', $text );
+							}
+
+							if ( 1 === strspn( $starting_char, "\r\n", 0, 1 ) ) {
+								$output .= $special_newline;
+							}
+						}
+
+						$output .= $text;
 						break;
 
 					/*
@@ -1792,6 +1991,15 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 							in_array( $token_name, $special_atomic_elements, true )
 						);
 
+						// A browser ignores this start tag, so leave it out; its contents were parsed as markup.
+						if (
+							$is_special_atomic_element &&
+							true !== $this->inserts_special_atomic_elements &&
+							$token_name !== $this->inserts_special_atomic_elements
+						) {
+							break;
+						}
+
 						$expects_closer = ! (
 							'html' === $namespace
 								? ( WP_HTML_Processor::is_void( $token_name ) || $is_special_atomic_element )
@@ -1872,8 +2080,9 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 									continue;
 								}
 
-								$raw_value = $this->get_attribute( $name );
-								$value     = is_string( $raw_value ) ? $raw_value : '';
+								$raw_value   = $this->get_attribute( $name );
+								$value       = is_string( $raw_value ) ? $raw_value : '';
+								$given_value = $value;
 
 								// Process the style attribute through CSS sanitization.
 								if ( 'style' === $name ) {
@@ -1908,13 +2117,68 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 									}
 								}
 
-								$did_set = ( true === $raw_value && '' === $value )
-									? $tag_maker->set_attribute( $name, true )
-									: $tag_maker->set_attribute( $name, $value );
-
-								if ( $did_set ) {
-									unset( $required_attributes[ $name ] );
+								// All updates are enqueued as boolean placeholders.
+								if ( ! $tag_maker->set_attribute( $name, true ) ) {
+									continue;
 								}
+
+								$should_remain_true = true === $raw_value && '' === $value;
+
+								if ( ! $should_remain_true ) {
+									$lower_name = strtolower( $name );
+									$escaped    = null;
+
+									/*
+									 * If the value did not change through sanitization, then preserve
+									 * as much of the original escaping as possible.
+									 *
+									 * Fetch the original value by modifying it from the input string,
+									 * reading the span, and then erasing the update.
+									 */
+									if (
+										is_string( $raw_value ) &&
+										$given_value === $value &&
+										$this->set_attribute( $lower_name, true )
+									) {
+										$original     = $this->lexical_updates[ $lower_name ];
+										$original_at  = $original->start;
+										$original_end = $original->start + $original->length;
+										unset( $this->lexical_updates[ $lower_name ] );
+
+										// Assignment follows the first `=` not at the beginning of the attribute name.
+										$equals_at = $original_at + 1 + strcspn( $this->html, '=', $original_at + 1, $original->length - 1 );
+										if ( $equals_at < $original_end && 1 === strspn( $this->html, '"\'', $original_end - 1, 1 ) ) {
+											// This might be a quoted attribute; find the opening quote.
+											$quoting_at = $equals_at + 1 + strspn( $this->html, " \t\f\r\n", $equals_at + 1, $original_end - $equals_at - 1 );
+											if ( $this->html[ $original_end - 1 ] === $this->html[ $quoting_at ] ) {
+												$escaped = self::normalize_text( 'attribute', $this->html, $quoting_at + 1, $original_end - $quoting_at - 2 );
+												$escaped = str_replace( "\r\n", "\n", $escaped );
+												$escaped = str_replace( "\r", "\n", $escaped );
+												$escaped = str_replace( "\x00", "\u{FFFD}", $escaped );
+											}
+										}
+									}
+
+									if ( ! isset( $escaped ) ) {
+										$escaped = strtr(
+											$value,
+											array(
+												"\r" => '&#xD;',
+												'"'  => '&quot;',
+												"'"  => '&apos;',
+												'<'  => '&lt;',
+												'&'  => '&amp;',
+												'>'  => '&gt;',
+												'['  => '&#x5B;',
+												']'  => '&#x5D;',
+											)
+										);
+									}
+
+									$tag_maker->lexical_updates[ $lower_name ]->text = " {$lower_name}=\"{$escaped}\"";
+								}
+
+								unset( $required_attributes[ $name ] );
 							}
 						}
 
@@ -1931,6 +2195,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 							 * missing, but strip them of their attributes.
 							 */
 							$output .= "<{$tag_name}>";
+							$this->note_written_start_tag( $token_name, $namespace );
 							if ( $needs_special_newline ) {
 								$special_newline_at = strlen( $output );
 							}
@@ -1938,33 +2203,81 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 						}
 
 						if ( $is_special_atomic_element ) {
-							if ( 'TITLE' === $token_name || 'TEXTAREA' === $token_name ) {
-								/*
-								 * RCDATA nodes can be safely escaped, but this must be
-								 * done after enqueuing the update to avoid double-escaping.
-								 */
-								$tag_maker->set_modifiable_text( $text );
-								$tag_maker->lexical_updates['modifiable text']->text = strtr(
-									$tag_maker->lexical_updates['modifiable text']->text,
-									array(
-										"\x00" => "\u{FFFD}",
-										"\r"   => '&#xD;',
-									)
-								);
-							} elseif ( ! self::contains_a_block_delimiter( $text ) ) {
-								// Other nodes not containing a block delimiter are safe.
-								$tag_maker->set_modifiable_text( $text );
-							} else {
-								/*
-								 * But RAWTEXT and SCRIPT cannot be generally escaped, so reject
-								 * updates which would include something that could be misparsed
-								 * as a block comment delimiter.
-								 */
-								$tag_maker->set_modifiable_text( '' );
+							switch ( $token_name ) {
+								case 'IFRAME':
+									/*
+									 * IFRAME contents are ignored, so there is no reason to allow
+									 * them from untrusted inputs.
+									 */
+									$tag_maker->set_modifiable_text( '' );
+									break;
+
+								case 'TEXTAREA':
+								case 'TITLE':
+									// Extract the raw text span via temporarily modifying the modifiable text.
+									$this->set_modifiable_text( '' );
+									$raw_text_bounds = $this->lexical_updates['modifiable text'];
+									unset( $this->lexical_updates['modifiable text'] );
+
+									$normalized_text = self::normalize_text( 'data', $this->html, $raw_text_bounds->start, $raw_text_bounds->length );
+									$normalized_text = strtr(
+										$normalized_text,
+										array(
+											"\x00" => "\u{FFFD}",
+											"\r"   => '&#xD;',
+										)
+									);
+
+									/*
+									 * RCDATA nodes can be safely escaped, but this must be
+									 * done after enqueuing the update to avoid double-escaping.
+									 */
+									$tag_maker->set_modifiable_text( '' );
+									$tag_maker->lexical_updates['modifiable text']->text = $normalized_text;
+									break;
+
+								case 'NOEMBED':
+								case 'NOFRAMES':
+								case 'XMP':
+									/*
+									 * These elements are obsolete and their contents are not
+									 * unescaped; therefore make a visual change to prevent
+									 * downstream parsers from interpreting content as markup.
+									 * The alternative is rejecting the elements entirely, which
+									 * is the default behavior unless they are specifically allowed.
+									 *
+									 * Replacing angle brackets with U+27E8 and U+27E9 is a practical
+									 * content degradation that will mostly preserve the contents
+									 * perceptually while retaining as much as is safely possible.
+									 */
+									$text = strtr(
+										$text,
+										array(
+											'<' => '⟨',
+											'>' => '⟩',
+										)
+									);
+									$tag_maker->set_modifiable_text( $text );
+									break;
+
+								default:
+									if ( self::contains_a_block_delimiter( $text ) ) {
+										/*
+										 * Reject special atomic elements whose contents contain the syntax
+										 * for a block comment delimiter to prevent accidental parses. There
+										 * is no reliable way to escape their content, so rejecting it is a
+										 * more fitting approach for untrusted inputs.
+										 */
+										$tag_maker->set_modifiable_text( '' );
+									} else {
+										// Otherwise consider the contents safe to pass through.
+										$tag_maker->set_modifiable_text( $text );
+									}
 							}
 						}
 
 						$output .= $tag_maker->get_updated_html();
+						$this->note_written_start_tag( $token_name, $namespace );
 						if ( $needs_special_newline ) {
 							$special_newline_at = strlen( $output );
 						}
@@ -2009,6 +2322,7 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 
 				if ( 'TEMPLATE' === $token_name && $template_depth > 0 && $is_closer && 'html' === $namespace ) {
 					--$template_depth;
+					array_pop( $this->template_column_groups );
 				}
 			}
 

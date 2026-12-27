@@ -254,6 +254,13 @@ class Tests_Query_RandomContentRedirect extends WP_UnitTestCase {
 		unregister_post_type( 'wptests_unsearchable' );
 		unregister_taxonomy( 'wptests_genre' );
 
+		/*
+		 * The `random` post type shares the `random` query variable with core. Unregister it
+		 * before the request is reset, as the reset at the start of the next test would remove
+		 * the query variable from that test's request.
+		 */
+		unregister_post_type( 'random' );
+
 		parent::tear_down();
 	}
 
@@ -2913,6 +2920,79 @@ class Tests_Query_RandomContentRedirect extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensure the highest post ID is cached when a persistent object cache is in use.
+	 *
+	 * The runtime cache returns the value with the type it was stored as, so the type
+	 * a persistent object cache returns is only seen once the runtime cache is flushed.
+	 * Object cache drop-ins that store scalar values without serializing them return the
+	 * cached integer as a numeric string, which caused the highest post ID to be queried
+	 * on every request.
+	 *
+	 * @ticket 66894
+	 */
+	public function test_wp_get_random_content_sample_ids_caches_the_highest_post_id_in_a_persistent_object_cache(): void {
+		if ( ! wp_using_ext_object_cache() ) {
+			$this->markTestSkipped( 'This test requires a persistent object cache.' );
+		}
+
+		if ( ! wp_cache_supports( 'flush_runtime' ) ) {
+			$this->markTestSkipped( 'This test requires an object cache supporting flushing the runtime cache.' );
+		}
+
+		wp_get_random_content_sample_ids();
+
+		// Discard the runtime cache so the highest post ID is read from the persistent cache.
+		wp_cache_flush_runtime();
+
+		$queries = new MockAction();
+		add_filter( 'query', array( $queries, 'filter' ) );
+
+		$sample_ids = wp_get_random_content_sample_ids();
+
+		$this->assertSame( 0, $queries->get_call_count(), 'The highest post ID should not be queried again once it is cached in a persistent object cache.' );
+		$this->assertContainsOnly( 'int', $sample_ids, true, 'The random post IDs should be integers.' );
+	}
+
+	/**
+	 * Ensure the cached highest post ID is used whether it is returned as an integer or a numeric string.
+	 *
+	 * Object cache drop-ins that store scalar values without serializing them return
+	 * the cached integer as a numeric string, as the Redis Object Cache drop-in does
+	 * unless it is configured to use igbinary. Drop-ins serializing every value, such
+	 * as Object Cache Pro, and the Memcached PECL extension, which stores the type
+	 * alongside the value, both return an integer.
+	 *
+	 * @ticket 66894
+	 *
+	 * @dataProvider data_cached_highest_post_ids
+	 *
+	 * @param int|string $cached_max_id The highest post ID as returned by the object cache.
+	 */
+	public function test_wp_get_random_content_sample_ids_uses_the_cached_highest_post_id( $cached_max_id ): void {
+		wp_cache_set( 'max_post_id', $cached_max_id, 'random-content' );
+
+		$queries = new MockAction();
+		add_filter( 'query', array( $queries, 'filter' ) );
+
+		$sample_ids = wp_get_random_content_sample_ids();
+
+		$this->assertSame( 0, $queries->get_call_count(), 'The highest post ID should not be queried again once it is cached.' );
+		$this->assertSame( range( 1, 20 ), $sample_ids, 'Every post ID up to the cached highest post ID should be returned as an integer.' );
+	}
+
+	/**
+	 * Data provider for {@see self::test_wp_get_random_content_sample_ids_uses_the_cached_highest_post_id()}.
+	 *
+	 * @return array<non-falsy-string, array{ 0: int|numeric-string }>
+	 */
+	public static function data_cached_highest_post_ids(): array {
+		return array(
+			'integer'        => array( 20 ),
+			'numeric string' => array( '20' ),
+		);
+	}
+
+	/**
 	 * Ensure posts are selected evenly when there are gaps between their IDs.
 	 *
 	 * @ticket 66654
@@ -3920,5 +4000,72 @@ class Tests_Query_RandomContentRedirect extends WP_UnitTestCase {
 		$this->assertNotRedirected( 'A category at the random base should not redirect to random content.' );
 		$this->assertQueryTrue( 'is_archive', 'is_category' );
 		$this->assertSame( $category, get_queried_object_id(), 'The category at the random base should be queried.' );
+	}
+
+	/**
+	 * Ensure random rewrite rule URLs return a 404 when no queried post type is randomable.
+	 *
+	 * @ticket 66897
+	 *
+	 * @dataProvider data_random_rewrite_url_with_non_randomable_post_type_returns_404
+	 *
+	 * @param string $path Request path with query string.
+	 */
+	public function test_random_rewrite_url_with_non_randomable_post_type_returns_404( string $path ): void {
+		register_post_type(
+			'wptests_hidden',
+			array(
+				'public'      => true,
+				'has_archive' => false,
+			)
+		);
+		$this->create_post( array( 'post_type' => 'wptests_hidden' ) );
+		flush_rewrite_rules();
+
+		$this->go_to( home_url( $path ) );
+
+		$this->assertNotRedirected( 'A random rewrite URL with a non-randomable post type should not redirect.' );
+		$this->assertTrue( is_404(), 'A random rewrite URL with a non-randomable post type should return a 404.' );
+		$this->assertFalse( is_home(), 'A random rewrite URL with a non-randomable post type should not serve a home listing.' );
+	}
+
+	/**
+	 * Data provider for {@see self::test_random_rewrite_url_with_non_randomable_post_type_returns_404()}.
+	 *
+	 * @return array<non-falsy-string, array{ 0: non-falsy-string }>
+	 */
+	public static function data_random_rewrite_url_with_non_randomable_post_type_returns_404(): array {
+		return array(
+			'core attachment post type'           => array( '/random/?post_type=attachment' ),
+			'custom non-randomable post type'     => array( '/random/?post_type=wptests_hidden' ),
+			'random category with non-randomable' => array( '/random/category/arts/?post_type=attachment' ),
+		);
+	}
+
+	/**
+	 * Ensure random rewrite rule URLs redirect when at least one queried post type is randomable.
+	 *
+	 * @ticket 66897
+	 */
+	public function test_random_rewrite_url_with_mixed_post_types_redirects(): void {
+		$this->go_to( home_url( '/random/?post_type[]=attachment&post_type[]=post' ) );
+
+		$this->assertRedirectedToOneOf(
+			array( self::$arts_post, self::$sport_post ),
+			'A random rewrite URL with at least one randomable post type should redirect to an eligible post.'
+		);
+		$this->assertFalse( is_404(), 'A random rewrite URL with a randomable post type should not 404.' );
+	}
+
+	/**
+	 * Ensure the random query string does not return a 404 for a non-randomable post type.
+	 *
+	 * @ticket 66897
+	 */
+	public function test_query_string_random_with_non_randomable_post_type_does_not_404(): void {
+		$this->go_to( home_url( '/?random&post_type=attachment' ) );
+
+		$this->assertNotRedirected( 'A query string random request for attachment should not redirect.' );
+		$this->assertFalse( is_404(), 'A query string random request without a random rewrite rule should not 404.' );
 	}
 }

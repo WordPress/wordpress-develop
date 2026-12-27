@@ -105,7 +105,7 @@
 			'wp-url',
 			'wp-warning'
 		),
-		'version' => 'f9a3114894c529a215ac'
+		'version' => 'c6b6c0b1f8b4b5c4748c'
 	),
 	'block-library.js' => array(
 		'dependencies' => array(
@@ -151,7 +151,7 @@
 				'import' => 'dynamic'
 			)
 		),
-		'version' => '8118001470fde50b42fe'
+		'version' => '21ec80a559ec3c6c5bf3'
 	),
 	'block-serialization-default-parser.js' => array(
 		'dependencies' => array(
@@ -226,7 +226,7 @@
 			'wp-theme',
 			'wp-warning'
 		),
-		'version' => '58f21503ed4d7c621e0c'
+		'version' => 'a7540af5f396aac493e5'
 	),
 	'compose.js' => array(
 		'dependencies' => array(
@@ -282,7 +282,7 @@
 			'wp-url',
 			'wp-warning'
 		),
-		'version' => '089f1cc441f999d491af'
+		'version' => '26d8066a55a711f6eed8'
 	),
 	'customize-widgets.js' => array(
 		'dependencies' => array(
@@ -457,7 +457,7 @@
 				'import' => 'static'
 			)
 		),
-		'version' => '2e24aed41365bf785ad8'
+		'version' => '2db6ad6e54d1104df588'
 	),
 	'edit-widgets.js' => array(
 		'dependencies' => array(
@@ -549,7 +549,7 @@
 				'import' => 'static'
 			)
 		),
-		'version' => '3427e50f718f7602341b'
+		'version' => '39bb7ca3909797ba4ab3'
 	),
 	'element.js' => array(
 		'dependencies' => array(
@@ -591,7 +591,7 @@
 				'import' => 'dynamic'
 			)
 		),
-		'version' => 'aa22a72719facd7f11f1'
+		'version' => 'ed2a811b6179e1947896'
 	),
 	'hooks.js' => array(
 		'dependencies' => array(
@@ -670,7 +670,7 @@
 			'wp-url',
 			'wp-warning'
 		),
-		'version' => 'd91937a9b82062da49eb'
+		'version' => 'ee222f66a36852c3f5ff'
 	),
 	'notices.js' => array(
 		'dependencies' => array(
@@ -932,7 +932,7 @@
 			'wp-theme',
 			'wp-warning'
 		),
-		'version' => 'e37bfbc510430cbe6596'
+		'version' => '4b51f514892c48f571c3'
 	),
 	'wordcount.js' => array(
 		'dependencies' => array(
