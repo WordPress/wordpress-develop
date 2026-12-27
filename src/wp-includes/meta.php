@@ -496,10 +496,10 @@ function delete_metadata( $meta_type, $object_id, $meta_key, $meta_value = '', $
 	 *
 	 * @since 3.1.0
 	 *
-	 * @param string[] $meta_ids    An array of metadata entry IDs to delete.
-	 * @param int      $object_id   ID of the object metadata is for.
-	 * @param string   $meta_key    Metadata key.
-	 * @param mixed    $_meta_value Metadata value.
+	 * @param string[]|int[] $meta_ids    An array of metadata entry IDs to delete.
+	 * @param int            $object_id   ID of the object metadata is for.
+	 * @param string         $meta_key    Metadata key.
+	 * @param mixed          $_meta_value Metadata value.
 	 */
 	do_action( "delete_{$meta_type}_meta", $meta_ids, $object_id, $meta_key, $_meta_value );
 
@@ -546,10 +546,10 @@ function delete_metadata( $meta_type, $object_id, $meta_key, $meta_value = '', $
 	 *
 	 * @since 2.9.0
 	 *
-	 * @param string[] $meta_ids    An array of metadata entry IDs to delete.
-	 * @param int      $object_id   ID of the object metadata is for.
-	 * @param string   $meta_key    Metadata key.
-	 * @param mixed    $_meta_value Metadata value.
+	 * @param string[]|int[] $meta_ids    An array of metadata entry IDs to delete.
+	 * @param int            $object_id   ID of the object metadata is for.
+	 * @param string         $meta_key    Metadata key.
+	 * @param mixed          $_meta_value Metadata value.
 	 */
 	do_action( "deleted_{$meta_type}_meta", $meta_ids, $object_id, $meta_key, $_meta_value );
 
