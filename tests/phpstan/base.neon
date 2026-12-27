@@ -131,22 +131,25 @@ services:
 
 	# Checks the callback given to add_action() and add_filter() against the call: that
 	# `$accepted_args` agrees with the number of parameters the callback declares, and
-	# that a filter callback returns a value. This is phpstan-wordpress's rule through a
-	# subclass in this directory, which drops its third check, that an action callback
-	# returns nothing: core registers functions that return a value on actions as a
-	# matter of course, and WordPress discards the value. See HookCallbackRule.php.
+	# that a filter callback returns a value. `checkActionReturnType` is disabled because
+	# core registers functions that return a value on actions as a matter of course
+	# (such as `wp_save_post_revision()` on `post_updated`), and WordPress discards the value.
 	-
-		class: WordPress\PHPStan\HookCallbackRule
+		class: SzepeViktor\PHPStan\WordPress\HookCallbackRule
+		arguments:
+			checkActionReturnType: false
 		tags:
 			- phpstan.rules.rule
 
 	# Checks that the type each `@param` of a hook docblock documents accepts the value
 	# the hook passes. That documented type is what apply_filters() is typed from above,
-	# so a wrong one misleads every caller. Only a docblock written at the call is checked:
-	# the rule reads the docblock through phpstan-wordpress's own resolver, registered
-	# beside it, which does not follow "This filter is documented in" reference comments.
+	# so a wrong one misleads every caller. The rule reads the docblock through
+	# phpstan-wordpress's own resolver, registered beside it, which also follows
+	# "This filter/action is documented in" reference comments under `src/`.
 	-
 		class: SzepeViktor\PHPStan\WordPress\HookDocBlock
+		arguments:
+			rootDirectory: %currentWorkingDirectory%/src
 	-
 		class: SzepeViktor\PHPStan\WordPress\HookDocsRule
 		tags:
@@ -397,7 +400,6 @@ parameters:
 		- HookDocsVisitor.php
 		- HookDocBlock.php
 		- ApplyFiltersDynamicFunctionReturnTypeExtension.php
-		- HookCallbackRule.php
 		- HookDocumentationRule.php
 		- HookParamCountRule.php
 		- Tests
