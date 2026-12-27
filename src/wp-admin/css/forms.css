@@ -264,7 +264,7 @@ textarea[readonly] {
 .form-invalid.form-required select,
 .form-invalid.form-required select:focus {
 	border-color: #d63638 !important;
-	box-shadow: 0 0 2px rgba(214, 54, 56, 0.8);
+	box-shadow: 0 0 0 1px #d63638;
 }
 
 .form-table .form-required.form-invalid td::after {
