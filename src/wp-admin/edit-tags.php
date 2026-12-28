@@ -52,6 +52,16 @@ if ( 'post' !== $post_type ) {
 } else {
 	$parent_file  = 'edit.php';
 	$submenu_file = "edit-tags.php?taxonomy=$taxonomy";
+
+	// A taxonomy that is not used by posts can be listed under another menu.
+	if ( ! is_object_in_taxonomy( 'post', $taxonomy ) ) {
+		foreach ( $submenu as $menu_slug => $submenu_items ) {
+			if ( in_array( $submenu_file, array_column( $submenu_items, 2 ), true ) ) {
+				$parent_file = $menu_slug;
+				break;
+			}
+		}
+	}
 }
 
 add_screen_option(
