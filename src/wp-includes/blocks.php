@@ -44,6 +44,7 @@ function remove_block_asset_path_prefix( $asset_handle_or_path ) {
  *                           Default 0.
  * @return string Generated asset name for the block's field.
  *
+ * @phpstan-pure
  * @phpstan-param non-falsy-string $block_name
  * @phpstan-param 'editorScript'|'editorStyle'|'script'|'style'|'viewScript'|'viewScriptModule'|'viewStyle' $field_name
  * @phpstan-param int<0, max> $index
