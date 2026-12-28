@@ -6188,16 +6188,24 @@ function _print_emoji_detection_script() {
  * @return string The encoded content.
  */
 function wp_encode_emoji( $content ) {
-	$emoji = _wp_emoji_list( 'partials' );
+	// Every emoji is non-ASCII, so pure ASCII content has nothing to encode.
+	if ( ! preg_match( '/[^\x00-\x7F]/', $content ) ) {
+		return $content;
+	}
 
-	foreach ( $emoji as $emojum ) {
-		$emoji_char = html_entity_decode( $emojum );
-		if ( str_contains( $content, $emoji_char ) ) {
-			$content = preg_replace( "/$emoji_char/", $emojum, $content );
+	static $emoji_map = null;
+	if ( null === $emoji_map ) {
+		$emoji_map = array();
+		foreach ( _wp_emoji_list( 'partials' ) as $emojum ) {
+			$emoji_map[ html_entity_decode( $emojum ) ] = $emojum;
 		}
 	}
 
-	return $content;
+	/*
+	 * Each partial is one UTF-8 encoded code point and is replaced by ASCII,
+	 * so a single pass gives the same result as replacing them one by one.
+	 */
+	return strtr( $content, $emoji_map );
 }
 
 /**

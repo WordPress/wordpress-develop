@@ -322,6 +322,16 @@ class Tests_Formatting_Emoji extends WP_UnitTestCase {
 				'🫈',
 				'&#x1fac8;',
 			),
+			array(
+				// Skin tone modifier.
+				'👍🏽',
+				'&#x1f44d;&#x1f3fd;',
+			),
+			array(
+				// Already encoded emoji are left alone.
+				'&#x1f642; and 🙂',
+				'&#x1f642; and &#x1f642;',
+			),
 		);
 	}
 
