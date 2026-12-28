@@ -500,9 +500,9 @@ function wp_update_plugins( $extra_stats = array() ) {
 	$response = json_decode( wp_remote_retrieve_body( $raw_response ), true );
 
 	if ( $response && is_array( $response ) ) {
-		$updates->response     = $response['plugins'];
-		$updates->translations = $response['translations'];
-		$updates->no_update    = $response['no_update'];
+		$updates->response     = isset( $response['plugins'] ) && is_array( $response['plugins'] ) ? $response['plugins'] : array();
+		$updates->translations = isset( $response['translations'] ) && is_array( $response['translations'] ) ? $response['translations'] : array();
+		$updates->no_update    = isset( $response['no_update'] ) && is_array( $response['no_update'] ) ? $response['no_update'] : array();
 	}
 
 	// Support updates for any plugins using the `Update URI` header field.
