@@ -1146,6 +1146,53 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A generic args callback that forgets to return must not break the type-specific filter.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers WP_Comment_Type::set_props
+	 */
+	public function test_type_specific_args_filter_receives_valid_args_after_a_broken_callback(): void {
+		add_filter( 'register_comment_type_args', '__return_null' );
+
+		$received = null;
+		add_filter(
+			'register_foo_comment_type_args',
+			static function ( $args ) use ( &$received ): array {
+				$received = $args;
+				return (array) $args;
+			}
+		);
+
+		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
+
+		$this->assertSame( array( 'exclude_by_default' => true ), $received );
+		$this->assertTrue( $this->get_registered_comment_type( 'foo' )->exclude_by_default );
+	}
+
+	/**
+	 * A type-specific args callback that forgets to return must not undo the generic filter.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers WP_Comment_Type::set_props
+	 */
+	public function test_broken_type_specific_args_callback_keeps_changes_from_the_generic_filter(): void {
+		add_filter(
+			'register_comment_type_args',
+			static function ( array $args ): array {
+				$args['exclude_by_default'] = true;
+				return $args;
+			}
+		);
+		add_filter( 'register_foo_comment_type_args', '__return_null' );
+
+		register_comment_type( 'foo' );
+
+		$this->assertTrue( $this->get_registered_comment_type( 'foo' )->exclude_by_default );
+	}
+
+	/**
 	 * Before wp-settings.php registers the built-ins, the registry global does not exist.
 	 * Both accessors have to cope with that rather than warn.
 	 *
