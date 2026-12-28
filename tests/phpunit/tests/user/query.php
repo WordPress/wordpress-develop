@@ -1933,11 +1933,12 @@ class Tests_User_Query extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{ capability: string|string[] }>
 	 */
-	public function data_multiple_capabilities_of_the_same_role() {
+	public static function data_multiple_capabilities_of_the_same_role() {
 		return array(
 			'array'                  => array( 'capability' => array( 'edit_posts', 'publish_posts' ) ),
 			'array in reverse order' => array( 'capability' => array( 'publish_posts', 'edit_posts' ) ),
 			'comma-separated string' => array( 'capability' => 'edit_posts,publish_posts' ),
+			'repeated capability'    => array( 'capability' => array( 'edit_posts', 'publish_posts', 'edit_posts' ) ),
 			'three capabilities'     => array( 'capability' => array( 'read', 'edit_posts', 'publish_posts' ) ),
 		);
 	}

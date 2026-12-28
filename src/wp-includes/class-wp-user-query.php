@@ -468,6 +468,8 @@ class WP_User_Query {
 			} elseif ( is_string( $qv['capability'] ) ) {
 				$capabilities = array_map( 'trim', explode( ',', $qv['capability'] ) );
 			}
+
+			$capabilities = array_unique( $capabilities );
 		}
 
 		$capability__in = array();
