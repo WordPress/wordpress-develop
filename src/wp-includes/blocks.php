@@ -1429,7 +1429,7 @@ function extract_serialized_parent_block( $serialized_block ) {
  * @return stdClass The updated post object.
  *
  * @phpstan-return (
- *     $post is object{ post_content: string }
+ *     $post is object{ post_content: string, meta_input?: array<string, mixed> }
  *         ? stdClass&object{ post_content: string, meta_input?: array<string, mixed> }
  *         : stdClass
  * )
