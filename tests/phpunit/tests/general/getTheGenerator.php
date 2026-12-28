@@ -139,6 +139,57 @@ class Tests_General_GetTheGenerator extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the_generator() passes the inferred type to its filter.
+	 *
+	 * @ticket 67266
+	 *
+	 * @dataProvider data_the_generator_type_from_current_filter
+	 *
+	 * @param string $filter Current filter name.
+	 * @param string $type   Expected inferred generator type.
+	 */
+	public function test_the_generator_infers_type_from_current_filter( $filter, $type ) {
+		global $wp_current_filter;
+
+		$wp_current_filter = array( $filter );
+		$received_type     = null;
+
+		add_filter(
+			'the_generator',
+			static function ( $generator, $actual_type ) use ( &$received_type ) {
+				$received_type = $actual_type;
+				return $generator;
+			},
+			10,
+			2
+		);
+
+		ob_start();
+		the_generator();
+		ob_end_clean();
+
+		$this->assertSame( $type, $received_type );
+	}
+
+	/**
+	 * Data provider for test_the_generator_infers_type_from_current_filter().
+	 *
+	 * @return array[]
+	 */
+	public static function data_the_generator_type_from_current_filter() {
+		return array(
+			'rss2_head'          => array( 'rss2_head', 'rss2' ),
+			'commentsrss2_head'  => array( 'commentsrss2_head', 'rss2' ),
+			'rss_head'           => array( 'rss_head', 'comment' ),
+			'opml_head'          => array( 'opml_head', 'comment' ),
+			'rdf_header'         => array( 'rdf_header', 'rdf' ),
+			'atom_head'          => array( 'atom_head', 'atom' ),
+			'comments_atom_head' => array( 'comments_atom_head', 'atom' ),
+			'app_head'           => array( 'app_head', 'atom' ),
+		);
+	}
+
+	/**
 	 * Tests that wp_generator() displays the XHTML generator.
 	 *
 	 * @ticket 65819
