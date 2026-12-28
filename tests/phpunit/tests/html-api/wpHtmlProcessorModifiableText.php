@@ -137,7 +137,7 @@ class Tests_HtmlApi_WpHtmlProcessorModifiableText extends WP_UnitTestCase {
 	 * Test that PRE and LISTING `::set_modifiable_text()` handling works correctly
 	 * with leading whitespace.
 	 *
-	 * @ticket 64609
+	 * @ticket 64776
 	 *
 	 * @dataProvider data_modifiable_text_special_leading_whitespace
 	 *

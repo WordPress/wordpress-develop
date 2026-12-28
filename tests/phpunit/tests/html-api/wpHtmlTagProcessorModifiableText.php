@@ -324,14 +324,11 @@ HTML
 		);
 
 		$processor->seek( 'listing' );
-		if ( "\ngone" === $processor->get_modifiable_text() ) {
-			$this->markTestSkipped( "There's no support currently for handling the leading newline after seeking." );
-		}
 
 		$this->assertSame(
 			'gone',
 			$processor->get_modifiable_text(),
-			'Should have remembered to remote leading newline from LISTING element after seeking around it.'
+			'Should have removed the leading newline from the LISTING element after seeking back to it.'
 		);
 
 		$processor->seek( 'div' );
@@ -1008,7 +1005,7 @@ HTML;
 	 * Setting the modifiable text with a leading newline should ensure that the leading newline
 	 * is present in the resulting element.
 	 *
-	 * @ticket 64609
+	 * @ticket 64776
 	 */
 	public function test_modifiable_text_special_pre() {
 		$set_text  = "\nAFTER NEWLINE";
@@ -1034,7 +1031,7 @@ HTML;
 	 * Setting the modifiable text with a leading newline should ensure that the leading newline
 	 * is present in the resulting element.
 	 *
-	 * @ticket 64609
+	 * @ticket 64776
 	 */
 	public function test_modifiable_text_special_listing() {
 		$set_text  = "\nAFTER NEWLINE";
@@ -1059,7 +1056,7 @@ HTML;
 	 * Ensures that the special newline is inserted even when seeking to the associated
 	 * text node, especially when seeking back to it.
 	 *
-	 * @ticket 64609
+	 * @ticket 64776
 	 */
 	public function test_modifiable_text_special_newline_after_reverse_seek() {
 		$processor = new WP_HTML_Tag_Processor( '<pre>blah</pre><div><pre class="target">Replace Me!</pre><pre>blah</pre></div><img>' );
@@ -1078,5 +1075,25 @@ HTML;
 			$processor->get_updated_html(),
 			'Should insert a protective newline before the first text node in a PRE element.'
 		);
+	}
+
+	/**
+	 * @ticket 64776
+	 */
+	public function test_reusing_bookmark_does_not_add_a_newline_outside_pre(): void {
+		$processor = new WP_HTML_Tag_Processor( '<pre>a</pre><div>b</div>' );
+		$processor->next_tag( 'PRE' );
+		$processor->next_token();
+		$processor->set_bookmark( 'text' );
+
+		$processor->next_tag( 'DIV' );
+		$processor->next_token();
+		$processor->set_bookmark( 'text' );
+
+		$processor->next_token();
+		$processor->seek( 'text' );
+		$processor->set_modifiable_text( "\nx" );
+
+		$this->assertSame( "<pre>a</pre><div>\nx</div>", $processor->get_updated_html() );
 	}
 }
