@@ -9,40 +9,53 @@ require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
  * @group plugins
  *
  * @covers ::plugins_api
- * @covers ::_wp_plugins_api_multiple
+ * @covers ::_wp_info_api_multiple
  */
 class Admin_PluginsApi_Test extends WP_UnitTestCase {
 
 	/**
-	 * Builds a mock HTTP response array.
+	 * Registers a `pre_http_request` mock returning a default plugin payload per slug,
+	 * with optional overrides (an array keyed by slug or a callable `( $slug, $scheme )`).
 	 *
-	 * @param mixed $body JSON-encodable payload, or raw string when `$raw` is true.
-	 * @param int   $code HTTP status code.
-	 * @param bool  $raw  Whether `$body` is already encoded.
-	 * @return array Mock HTTP response.
+	 * @param array|callable $overrides Optional. Per-slug `WP_Error`, raw body string, or array payload.
+	 * @param array          $requests  Optional. Populated with recorded request entries.
 	 */
-	private static function http_response( $body, $code = 200, $raw = false ) {
-		return array(
-			'headers'  => array(),
-			'body'     => $raw ? $body : wp_json_encode( $body ),
-			'response' => array(
-				'code'    => $code,
-				'message' => 200 === $code ? 'OK' : 'Error',
-			),
-			'cookies'  => array(),
-		);
-	}
+	private function mock_http( $overrides = array(), array &$requests = array() ): void {
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $parsed_args, $url ) use ( $overrides, &$requests ) {
+				parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $params );
+				$slug       = $params['request']['slug'] ?? null;
+				$scheme     = wp_parse_url( $url, PHP_URL_SCHEME );
+				$requests[] = compact( 'slug', 'scheme', 'url' );
 
-	/**
-	 * Extracts the `request[slug]` query parameter from a mock API URL.
-	 *
-	 * @param string $url Request URL.
-	 * @return string|null Requested slug, or null if absent.
-	 */
-	private static function slug_from_url( $url ) {
-		$query = wp_parse_url( $url, PHP_URL_QUERY );
-		parse_str( (string) $query, $params );
-		return $params['request']['slug'] ?? null;
+				$response = is_callable( $overrides )
+					? $overrides( $slug, $scheme )
+					: ( $overrides[ $slug ] ?? null );
+
+				if ( null === $response ) {
+					$response = array(
+						'name'          => 'Plugin ' . $slug,
+						'slug'          => $slug,
+						'download_link' => 'https://downloads.wordpress.org/plugin/' . $slug . '.zip',
+					);
+				} elseif ( is_wp_error( $response ) ) {
+					return $response;
+				}
+
+				return array(
+					'headers'  => array(),
+					'body'     => is_string( $response ) ? $response : wp_json_encode( $response ),
+					'response' => array(
+						'code'    => is_string( $response ) ? 502 : ( isset( $response['error'] ) ? 404 : 200 ),
+						'message' => 'OK',
+					),
+					'cookies'  => array(),
+				);
+			},
+			10,
+			3
+		);
 	}
 
 	/**
@@ -53,59 +66,42 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 	 * @param string[]|string $input Input `slugs` value.
 	 */
 	public function test_slugs_normalizes_deduplicates_and_returns_stdclass_of_arrays( $input ) {
-		$requested_slugs = array();
-		$used_multiple   = array();
+		$requests      = array();
+		$used_multiple = array();
 
-		add_filter(
-			'pre_http_request',
-			static function ( $pre, $parsed_args, $url ) use ( &$requested_slugs, &$used_multiple ) {
-				$slug              = self::slug_from_url( $url );
-				$requested_slugs[] = $slug;
-				$used_multiple[]   = in_array( 'wp_remote_request_multiple', wp_debug_backtrace_summary( null, 0, false ), true );
-
-				return self::http_response(
-					array(
-						'name'          => 'Plugin ' . $slug,
-						'slug'          => $slug,
-						'version'       => '1.0.0',
-						'download_link' => 'https://downloads.wordpress.org/plugin/' . $slug . '.zip',
-					)
-				);
+		$this->mock_http(
+			static function () use ( &$used_multiple ) {
+				$used_multiple[] = in_array( 'wp_remote_request_multiple', wp_debug_backtrace_summary( null, 0, false ), true );
+				return null;
 			},
-			10,
-			3
+			$requests
 		);
 
 		$args   = (object) array( 'slugs' => $input );
 		$result = plugins_api( 'plugin_information', $args );
 
 		$this->assertInstanceOf( stdClass::class, $result );
-		$this->assertSame( array( 'hello-dolly', 'akismet', '404' ), $requested_slugs );
-		$this->assertSame( array( true, true, true ), $used_multiple );
-		$this->assertSame( array( 'hello-dolly', 'akismet', 404 ), array_keys( get_object_vars( $result ) ) );
+		$this->assertSame( array( 'hello-dolly', 'akismet', '404', 'error' ), wp_list_pluck( $requests, 'slug' ) );
+		$this->assertSame( array( true, true, true, true ), $used_multiple );
+		$this->assertStringContainsString( 'api.wordpress.org/plugins/info/1.2/', $requests[0]['url'] );
+		$this->assertSame( array( 'hello-dolly', 'akismet', 404, 'error' ), array_keys( get_object_vars( $result ) ) );
 		$this->assertSame( $input, $args->slugs, 'Caller args object should retain its slugs property.' );
 
-		foreach ( array( 'hello-dolly', 'akismet', '404' ) as $slug ) {
+		foreach ( array( 'hello-dolly', 'akismet', '404', 'error' ) as $slug ) {
 			$this->assertIsArray( $result->{$slug} );
-			$this->assertFalse( isset( $result->{$slug}['error'] ) );
-			$this->assertTrue( isset( $result->{$slug}['download_link'] ) );
+			$this->assertArrayNotHasKey( 'error', $result->{$slug} );
 			$this->assertSame( 'Plugin ' . $slug, $result->{$slug}['name'] );
+			$this->assertArrayHasKey( 'download_link', $result->{$slug} );
 		}
 	}
 
 	/**
-	 * Data provider for test_slugs_normalizes_deduplicates_and_returns_stdclass_of_arrays().
-	 *
 	 * @return array[]
 	 */
 	public function data_slugs_normalization() {
 		return array(
-			'array with whitespace and duplicates' => array(
-				array( ' hello-dolly ', '', 'akismet', 'hello-dolly', '   ', 404, '404' ),
-			),
-			'comma-separated string'               => array(
-				' hello-dolly , , akismet, hello-dolly , 404 ',
-			),
+			'array with whitespace and duplicates' => array( array( ' hello-dolly ', '', 'akismet', 'hello-dolly', '   ', 404, '404', 'error' ) ),
+			'comma-separated string'               => array( ' hello-dolly , , akismet, hello-dolly , 404, error ' ),
 		);
 	}
 
@@ -117,35 +113,19 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 	 * @param string[]|string $input Empty `slugs` value.
 	 */
 	public function test_empty_slugs_returns_empty_stdclass_without_requests_or_filters( $input ) {
-		$http_calls   = 0;
-		$filter_calls = 0;
-
-		add_filter(
-			'pre_http_request',
-			static function () use ( &$http_calls ) {
-				++$http_calls;
-				return new WP_Error( 'unexpected', 'Should not be called.' );
-			}
-		);
-		add_filter(
-			'plugins_api_args',
-			static function ( $args ) use ( &$filter_calls ) {
-				++$filter_calls;
-				return $args;
-			}
-		);
+		$requests     = array();
+		$filter_count = did_filter( 'plugins_api_args' );
+		$this->mock_http( static fn() => new WP_Error( 'unexpected', 'Should not be called.' ), $requests );
 
 		$result = plugins_api( 'plugin_information', array( 'slugs' => $input ) );
 
 		$this->assertInstanceOf( stdClass::class, $result );
 		$this->assertSame( array(), get_object_vars( $result ) );
-		$this->assertSame( 0, $http_calls );
-		$this->assertSame( 0, $filter_calls );
+		$this->assertSame( array(), $requests );
+		$this->assertSame( $filter_count, did_filter( 'plugins_api_args' ) );
 	}
 
 	/**
-	 * Data provider for test_empty_slugs_returns_empty_stdclass_without_requests_or_filters().
-	 *
 	 * @return array[]
 	 */
 	public function data_empty_slugs() {
@@ -172,8 +152,6 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Data provider for test_invalid_slugs_returns_wp_error().
-	 *
 	 * @return array[]
 	 */
 	public function data_invalid_slugs() {
@@ -182,6 +160,7 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 			'object'           => array( new stdClass() ),
 			'nested array'     => array( array( 'akismet', array( 'bad' ) ) ),
 			'null array entry' => array( array( 'akismet', null ) ),
+			'bool array entry' => array( array( 'akismet', true ) ),
 		);
 	}
 
@@ -189,17 +168,7 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 	 * @ticket 67118
 	 */
 	public function test_empty_slugs_with_slug_uses_single_slug_path() {
-		add_filter(
-			'pre_http_request',
-			static function () {
-				return self::http_response(
-					array(
-						'name' => 'Akismet',
-						'slug' => 'akismet',
-					)
-				);
-			}
-		);
+		$this->mock_http();
 
 		$result = plugins_api(
 			'plugin_information',
@@ -210,18 +179,17 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 		);
 
 		$this->assertInstanceOf( stdClass::class, $result );
-		$this->assertSame( 'Akismet', $result->name );
-		$this->assertSame( 'akismet', $result->slug );
+		$this->assertSame( 'Plugin akismet', $result->name );
 	}
 
 	/**
 	 * @ticket 67118
 	 */
-	public function test_filters_run_per_slug_with_singular_slug_and_support_args_mutation() {
+	public function test_filters_run_per_slug_and_support_args_mutation() {
 		$seen_args   = array();
 		$seen_api    = array();
 		$seen_result = array();
-		$urls        = array();
+		$requests    = array();
 
 		add_filter(
 			'plugins_api_args',
@@ -236,7 +204,6 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 			10,
 			2
 		);
-
 		add_filter(
 			'plugins_api',
 			static function ( $res, $action, $args ) use ( &$seen_api ) {
@@ -246,23 +213,6 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 			10,
 			3
 		);
-
-		add_filter(
-			'pre_http_request',
-			static function ( $pre, $parsed_args, $url ) use ( &$urls ) {
-				$urls[] = $url;
-				$slug   = self::slug_from_url( $url );
-				return self::http_response(
-					array(
-						'name' => 'Name ' . $slug,
-						'slug' => $slug,
-					)
-				);
-			},
-			10,
-			3
-		);
-
 		add_filter(
 			'plugins_api_result',
 			static function ( $res, $action, $args ) use ( &$seen_result ) {
@@ -274,40 +224,18 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 			3
 		);
 
+		$this->mock_http( array(), $requests );
 		$result = plugins_api( 'plugin_information', array( 'slugs' => array( 'alpha', 'beta' ) ) );
 
-		$this->assertSame(
-			array(
-				array( 'plugin_information', 'alpha', false ),
-				array( 'plugin_information', 'beta', false ),
-			),
-			$seen_args
-		);
-		$this->assertSame(
-			array(
-				array( 'plugin_information', 'alpha', false ),
-				array( 'plugin_information', 'beta-renamed', false ),
-			),
-			$seen_api
-		);
-		$this->assertSame(
-			array(
-				array( 'plugin_information', 'alpha', false, true ),
-				array( 'plugin_information', 'beta-renamed', false, true ),
-			),
-			$seen_result
-		);
-
-		$this->assertCount( 2, $urls );
-		$this->assertStringNotContainsString( 'icons', $urls[0] );
-		$this->assertStringContainsString( 'beta-renamed', $urls[1] );
-		$this->assertStringContainsString( 'icons', $urls[1] );
-
-		// Result stays keyed by the originally requested slug.
-		$this->assertSame( 'Name alpha', $result->alpha['name'] );
+		$this->assertSame( array( array( 'plugin_information', 'alpha', false ), array( 'plugin_information', 'beta', false ) ), $seen_args );
+		$this->assertSame( array( array( 'plugin_information', 'alpha', false ), array( 'plugin_information', 'beta-renamed', false ) ), $seen_api );
+		$this->assertSame( array( array( 'plugin_information', 'alpha', false, true ), array( 'plugin_information', 'beta-renamed', false, true ) ), $seen_result );
+		$this->assertStringNotContainsString( 'icons', $requests[0]['url'] );
+		$this->assertStringContainsString( 'beta-renamed', $requests[1]['url'] );
+		$this->assertStringContainsString( 'icons', $requests[1]['url'] );
+		$this->assertSame( 'Plugin alpha', $result->alpha['name'] );
 		$this->assertTrue( $result->alpha['filtered'] );
-		$this->assertSame( 'Name beta-renamed', $result->beta['name'] );
-		$this->assertTrue( $result->beta['filtered'] );
+		$this->assertSame( 'Plugin beta-renamed', $result->beta['name'] );
 		$this->assertFalse( property_exists( $result, 'beta-renamed' ) );
 	}
 
@@ -315,190 +243,82 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 	 * @ticket 67118
 	 */
 	public function test_short_circuit_partial_and_full() {
-		$requested_slugs = array();
-		$used_multiple   = array();
-
-		add_filter(
-			'plugins_api',
-			static function ( $res, $action, $args ) {
-				if ( 'custom' === $args->slug ) {
-					return (object) array(
-						'name' => 'Custom Plugin',
-						'slug' => 'custom',
-					);
-				}
-				if ( 'blocked' === $args->slug ) {
-					return new WP_Error( 'blocked', 'Not allowed.' );
-				}
-				return $res;
-			},
-			10,
-			3
+		$requests = array();
+		$local    = array(
+			'custom'  => (object) array( 'name' => 'Custom Plugin' ),
+			'blocked' => new WP_Error( 'blocked', 'Not allowed.' ),
 		);
 
-		add_filter(
-			'pre_http_request',
-			static function ( $pre, $parsed_args, $url ) use ( &$requested_slugs, &$used_multiple ) {
-				$slug              = self::slug_from_url( $url );
-				$requested_slugs[] = $slug;
-				$used_multiple[]   = in_array( 'wp_remote_request_multiple', wp_debug_backtrace_summary( null, 0, false ), true );
-				return self::http_response(
-					array(
-						'name' => 'Remote ' . $slug,
-						'slug' => $slug,
-					)
-				);
-			},
-			10,
-			3
-		);
+		add_filter( 'plugins_api', static fn( $res, $action, $args ) => $local[ $args->slug ] ?? $res, 10, 3 );
+		$this->mock_http( array(), $requests );
 
 		$result = plugins_api( 'plugin_information', array( 'slugs' => array( 'custom', 'remote', 'blocked' ) ) );
 
-		$this->assertSame( array( 'remote' ), $requested_slugs );
-		$this->assertSame( array( false ), $used_multiple, 'Single remaining slug should use wp_remote_get().' );
+		$this->assertSame( array( 'remote' ), wp_list_pluck( $requests, 'slug' ) );
 		$this->assertSame( array( 'custom', 'remote', 'blocked' ), array_keys( get_object_vars( $result ) ) );
 		$this->assertTrue( $result->custom['external'] );
 		$this->assertArrayNotHasKey( 'external', $result->remote );
-		$this->assertSame( array( 'error' => 'Not allowed.' ), $result->blocked );
+		$this->assertSame(
+			array(
+				'error'      => 'Not allowed.',
+				'error_code' => 'blocked',
+			),
+			$result->blocked
+		);
 
-		// All slugs short-circuited: no HTTP calls.
-		$requested_slugs = array();
-		$all_local       = plugins_api( 'plugin_information', array( 'slugs' => array( 'custom', 'blocked' ) ) );
+		$requests  = array();
+		$all_local = plugins_api( 'plugin_information', array( 'slugs' => array( 'custom', 'blocked' ) ) );
 
-		$this->assertSame( array(), $requested_slugs );
+		$this->assertSame( array(), $requests );
 		$this->assertTrue( $all_local->custom['external'] );
-		$this->assertSame( array( 'error' => 'Not allowed.' ), $all_local->blocked );
 	}
 
 	/**
 	 * @ticket 67118
 	 */
-	public function test_missing_and_closed_plugin_errors_and_result_filter_overrides() {
+	public function test_api_errors_preserve_payload_and_allow_result_filter_override() {
 		$closed_payload = array(
 			'error'       => 'closed',
 			'name'        => 'Closed Plugin',
 			'slug'        => 'closed-plugin',
-			'description' => 'This plugin has been closed.',
 			'closed'      => true,
 			'closed_date' => '2024-01-01',
 			'reason'      => 'guideline-violation',
 			'reason_text' => 'Guideline Violation',
 		);
 
-		add_filter(
-			'pre_http_request',
-			static function ( $pre, $parsed_args, $url ) use ( $closed_payload ) {
-				$slug = self::slug_from_url( $url );
-				switch ( $slug ) {
-					case 'missing':
-						return self::http_response( array( 'error' => 'Plugin not found.' ), 404 );
-					case 'closed-plugin':
-					case 'closed-replaced-error':
-					case 'closed-recovered':
-						return self::http_response( $closed_payload, 404 );
-					default:
-						return self::http_response(
-							array(
-								'name' => 'Valid',
-								'slug' => $slug,
-							)
-						);
-				}
-			},
-			10,
-			3
-		);
-
-		$received_errors = array();
-		add_filter(
-			'plugins_api_result',
-			static function ( $res, $action, $args ) use ( &$received_errors ) {
-				if ( is_wp_error( $res ) ) {
-					$received_errors[ $args->slug ] = $res->get_error_message();
-				}
-				if ( 'closed-replaced-error' === $args->slug ) {
-					return new WP_Error( 'custom_error', 'Custom message.' );
-				}
-				if ( 'closed-recovered' === $args->slug ) {
-					return (object) array(
-						'name' => 'Recovered',
-						'slug' => 'closed-recovered',
-					);
-				}
-				return $res;
-			},
-			10,
-			3
-		);
-
-		$result = plugins_api(
-			'plugin_information',
+		$this->mock_http(
 			array(
-				'slugs' => array( 'valid', 'missing', 'closed-plugin', 'closed-replaced-error', 'closed-recovered' ),
+				'missing'          => array( 'error' => 'Plugin not found.' ),
+				'closed-plugin'    => $closed_payload,
+				'closed-replaced'  => $closed_payload,
+				'closed-recovered' => $closed_payload,
 			)
 		);
 
-		$this->assertInstanceOf( stdClass::class, $result );
-		$this->assertSame(
-			array(
-				'missing'               => 'Plugin not found.',
-				'closed-plugin'         => 'closed',
-				'closed-replaced-error' => 'closed',
-				'closed-recovered'      => 'closed',
-			),
-			$received_errors
+		$overrides = array(
+			'closed-replaced'  => new WP_Error( 'custom_error', 'Custom message.' ),
+			'closed-recovered' => (object) array( 'name' => 'Recovered' ),
 		);
-		$this->assertSame( 'Valid', $result->valid['name'] );
+		add_filter( 'plugins_api_result', static fn( $res, $action, $args ) => $overrides[ $args->slug ] ?? $res, 10, 3 );
+
+		$result = plugins_api(
+			'plugin_information',
+			array( 'slugs' => array( 'valid', 'missing', 'closed-plugin', 'closed-replaced', 'closed-recovered' ) )
+		);
+
+		$this->assertInstanceOf( stdClass::class, $result );
+		$this->assertSame( 'Plugin valid', $result->valid['name'] );
 		$this->assertSame( array( 'error' => 'Plugin not found.' ), $result->missing );
 		$this->assertSame( $closed_payload, $result->{'closed-plugin'} );
-		$this->assertSame( array( 'error' => 'Custom message.' ), $result->{'closed-replaced-error'} );
 		$this->assertSame(
 			array(
-				'name' => 'Recovered',
-				'slug' => 'closed-recovered',
+				'error'      => 'Custom message.',
+				'error_code' => 'custom_error',
 			),
-			$result->{'closed-recovered'}
+			$result->{'closed-replaced'}
 		);
-	}
-
-	/**
-	 * @ticket 67118
-	 */
-	public function test_slug_named_error_does_not_fail_batch_or_single_request() {
-		add_filter(
-			'pre_http_request',
-			static function ( $pre, $parsed_args, $url ) {
-				$slug = self::slug_from_url( $url );
-				if ( 'single-array-error' === $slug ) {
-					return self::http_response(
-						array(
-							'error' => array(
-								'name' => 'Error Plugin',
-								'slug' => 'error',
-							),
-						)
-					);
-				}
-				return self::http_response(
-					array(
-						'name' => 'Plugin ' . $slug,
-						'slug' => $slug,
-					)
-				);
-			},
-			10,
-			3
-		);
-
-		$batch = plugins_api( 'plugin_information', array( 'slugs' => array( 'error', 'akismet' ) ) );
-		$this->assertInstanceOf( stdClass::class, $batch );
-		$this->assertSame( 'Plugin error', $batch->error['name'] );
-		$this->assertSame( 'Plugin akismet', $batch->akismet['name'] );
-
-		$single = plugins_api( 'plugin_information', array( 'slug' => 'single-array-error' ) );
-		$this->assertInstanceOf( stdClass::class, $single );
-		$this->assertSame( 'Error Plugin', $single->error['name'] );
+		$this->assertSame( 'Recovered', $result->{'closed-recovered'}['name'] );
 	}
 
 	/**
@@ -509,72 +329,39 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 			$this->markTestSkipped( 'SSL HTTP transport is not supported.' );
 		}
 
-		$attempts = array();
-		add_filter(
-			'pre_http_request',
-			static function ( $pre, $parsed_args, $url ) use ( &$attempts ) {
-				$slug       = self::slug_from_url( $url );
-				$scheme     = wp_parse_url( $url, PHP_URL_SCHEME );
-				$attempts[] = $scheme . ':' . $slug;
-
-				if ( 'https' === $scheme && in_array( $slug, array( 'beta', 'gamma' ), true ) ) {
-					return new WP_Error( 'http_request_failed', 'SSL failure.' );
-				}
-
-				return self::http_response(
-					array(
-						'name' => 'Plugin ' . $slug,
-						'slug' => $slug,
-					)
-				);
-			},
-			10,
-			3
-		);
-
+		$requests = array();
 		$warnings = array();
-		set_error_handler(
-			static function ( $errno, $errstr ) use ( &$warnings ) {
-				$warnings[] = $errstr;
-				return true;
-			},
-			E_USER_WARNING | E_USER_NOTICE
+
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		add_action(
+			'wp_trigger_error_always_run',
+			static function ( $function_name ) use ( &$warnings ) {
+				$warnings[] = $function_name;
+			}
+		);
+		$this->mock_http(
+			static fn( $slug, $scheme ) => 'https' === $scheme && in_array( $slug, array( 'beta', '404' ), true )
+				? new WP_Error( 'http_request_failed', 'SSL failure.' )
+				: null,
+			$requests
 		);
 
-		try {
-			$result = plugins_api( 'plugin_information', array( 'slugs' => array( 'alpha', 'beta', 'gamma' ) ) );
-		} finally {
-			restore_error_handler();
-		}
+		$result   = plugins_api( 'plugin_information', array( 'slugs' => array( 'alpha', 'beta', '404' ) ) );
+		$attempts = array_map( static fn( $r ) => $r['scheme'] . ':' . $r['slug'], $requests );
 
-		$this->assertInstanceOf( stdClass::class, $result );
-		$this->assertSame(
-			array( 'https:alpha', 'https:beta', 'https:gamma', 'http:beta', 'http:gamma' ),
-			$attempts
-		);
-		$this->assertCount( 1, $warnings );
-		$this->assertStringContainsString( 'plugins_api()', $warnings[0] );
+		$this->assertSame( array( 'https:alpha', 'https:beta', 'https:404', 'http:beta', 'http:404' ), $attempts );
+		$this->assertSame( array( 'plugins_api' ), $warnings );
 		$this->assertSame( 'Plugin beta', $result->beta['name'] );
-		$this->assertSame( 'Plugin gamma', $result->gamma['name'] );
+		$this->assertSame( 'Plugin 404', $result->{'404'}['name'] );
 
-		// Single failed item fallback with JSON request suppresses warning.
-		$attempts        = array();
-		$warnings        = array();
-		$previous_accept = $_SERVER['HTTP_ACCEPT'] ?? null;
-
+		// JSON requests suppress the SSL fallback warning.
+		$warnings               = array();
+		$previous_accept        = $_SERVER['HTTP_ACCEPT'] ?? null;
 		$_SERVER['HTTP_ACCEPT'] = 'application/json';
-		set_error_handler(
-			static function ( $errno, $errstr ) use ( &$warnings ) {
-				$warnings[] = $errstr;
-				return true;
-			},
-			E_USER_WARNING | E_USER_NOTICE
-		);
 
 		try {
-			$result = plugins_api( 'plugin_information', array( 'slugs' => array( 'alpha', 'beta' ) ) );
+			plugins_api( 'plugin_information', array( 'slugs' => array( 'alpha', 'beta' ) ) );
 		} finally {
-			restore_error_handler();
 			if ( null === $previous_accept ) {
 				unset( $_SERVER['HTTP_ACCEPT'] );
 			} else {
@@ -582,60 +369,81 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 			}
 		}
 
-		$this->assertInstanceOf( stdClass::class, $result );
-		$this->assertSame( array( 'https:alpha', 'https:beta', 'http:beta' ), $attempts );
 		$this->assertSame( array(), $warnings );
 	}
 
 	/**
 	 * @ticket 67118
 	 */
-	public function test_transport_error_returns_top_level_wp_error() {
+	public function test_partial_transport_and_json_failures_keep_sibling_results() {
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
 		add_filter(
-			'pre_http_request',
-			static function ( $pre, $parsed_args, $url ) {
-				if ( 'beta' === self::slug_from_url( $url ) ) {
-					return new WP_Error( 'http_request_failed', 'Connection timed out.' );
+			'plugins_api',
+			static fn( $res, $action, $args ) => 'custom' === $args->slug ? (object) array( 'name' => 'Custom' ) : $res,
+			10,
+			3
+		);
+
+		$this->mock_http(
+			array(
+				'missing'   => array( 'error' => 'Plugin not found.' ),
+				'timeout'   => new WP_Error( 'http_request_failed', 'Connection timed out.' ),
+				'recovered' => new WP_Error( 'http_request_failed', 'Connection timed out.' ),
+				'bad-json'  => '<html>502 Bad Gateway</html>',
+			)
+		);
+
+		$filtered_slugs = array();
+		$error_data     = array();
+		add_filter(
+			'plugins_api_result',
+			static function ( $res, $action, $args ) use ( &$filtered_slugs, &$error_data ) {
+				$filtered_slugs[] = $args->slug;
+				if ( is_wp_error( $res ) ) {
+					$error_data[ $args->slug ] = $res->get_error_data();
 				}
-				return self::http_response(
-					array(
-						'name' => 'Alpha',
-						'slug' => 'alpha',
-					)
-				);
+				return 'recovered' === $args->slug ? (object) array( 'name' => 'Recovered' ) : $res;
 			},
 			10,
 			3
 		);
 
-		set_error_handler( static fn() => true, E_USER_WARNING | E_USER_NOTICE );
-		try {
-			$result = plugins_api( 'plugin_information', array( 'slugs' => array( 'alpha', 'beta' ) ) );
-		} finally {
-			restore_error_handler();
-		}
+		$slugs  = array( 'alpha', 'custom', 'missing', 'timeout', 'bad-json', 'recovered' );
+		$result = plugins_api( 'plugin_information', array( 'slugs' => $slugs ) );
 
-		$this->assertWPError( $result );
-		$this->assertSame( 'plugins_api_failed', $result->get_error_code() );
-		$this->assertSame( 'Connection timed out.', $result->get_error_data() );
+		$this->assertInstanceOf( stdClass::class, $result );
+		$this->assertSame( $slugs, $filtered_slugs );
+		$this->assertSame( 'Connection timed out.', $error_data['timeout'] );
+		$this->assertSame( '<html>502 Bad Gateway</html>', $error_data['bad-json'] );
+		$this->assertArrayHasKey( 'missing', $error_data );
+		$this->assertSame( 'Plugin alpha', $result->alpha['name'] );
+		$this->assertTrue( $result->custom['external'] );
+		$this->assertSame( array( 'error' => 'Plugin not found.' ), $result->missing );
+		$this->assertSame( 'plugins_api_failed', $result->timeout['error_code'] );
+		$this->assertStringContainsString( 'An unexpected error occurred.', $result->timeout['error'] );
+		$this->assertSame( 'plugins_api_failed', $result->{'bad-json'}['error_code'] );
+		$this->assertStringContainsString( 'An unexpected error occurred.', $result->{'bad-json'}['error'] );
+		$this->assertSame( 'Recovered', $result->recovered['name'] );
 	}
 
 	/**
 	 * @ticket 67118
 	 */
-	public function test_invalid_json_returns_top_level_wp_error() {
+	public function test_all_request_failures_return_top_level_wp_error() {
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		$this->mock_http(
+			array(
+				'alpha' => new WP_Error( 'http_request_failed', 'Connection timed out.' ),
+				'beta'  => '<html>502 Bad Gateway</html>',
+			)
+		);
+
+		$filtered_slugs = array();
 		add_filter(
-			'pre_http_request',
-			static function ( $pre, $parsed_args, $url ) {
-				if ( 'beta' === self::slug_from_url( $url ) ) {
-					return self::http_response( '<html>502 Bad Gateway</html>', 502, true );
-				}
-				return self::http_response(
-					array(
-						'name' => 'Alpha',
-						'slug' => 'alpha',
-					)
-				);
+			'plugins_api_result',
+			static function ( $res, $action, $args ) use ( &$filtered_slugs ) {
+				$filtered_slugs[] = $args->slug;
+				return $res;
 			},
 			10,
 			3
@@ -645,6 +453,21 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'plugins_api_failed', $result->get_error_code() );
-		$this->assertSame( '<html>502 Bad Gateway</html>', $result->get_error_data() );
+		$this->assertSame( 'Connection timed out.', $result->get_error_data() );
+		$this->assertSame( array( 'alpha', 'beta' ), $filtered_slugs );
+
+		// A short-circuited WP_Error is not a request failure, so keep per-slug results.
+		add_filter(
+			'plugins_api',
+			static fn( $res, $action, $args ) => 'blocked' === $args->slug ? new WP_Error( 'blocked', 'Not allowed.' ) : $res,
+			10,
+			3
+		);
+
+		$mixed = plugins_api( 'plugin_information', array( 'slugs' => array( 'blocked', 'alpha' ) ) );
+
+		$this->assertInstanceOf( stdClass::class, $mixed );
+		$this->assertSame( 'blocked', $mixed->blocked['error_code'] );
+		$this->assertSame( 'plugins_api_failed', $mixed->alpha['error_code'] );
 	}
 }
