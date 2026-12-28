@@ -417,29 +417,45 @@ jobs:
           BASELINE_REPORTS: ${{ runner.temp }}/junit/baseline
         run: |
           python3 -I - "${BUILD_REPORTS}" "${BASELINE_REPORTS}" <<'PY'
-          import glob, os, sys
+          import glob, os, re, sys
           import xml.etree.ElementTree as ET
 
           FAILED = ('failed', 'undefined')
 
           def load(path):
-              scenarios = {}
+              scenarios = []
               for case in ET.parse(path).getroot().iter('testcase'):
                   key = '%s:%s' % (case.get('file'), case.get('line'))
                   failed = case.get('status') in FAILED or case.find('failure') is not None
-                  scenarios[(key, case.get('name') or '')] = {'failed': failed, 'passed': case.get('status') == 'passed' and not failed}
+                  scenarios.append(((key, case.get('name') or ''), {'failed': failed, 'passed': case.get('status') == 'passed' and not failed}))
               return scenarios
 
+          def group(scenarios):
+              # The rerun numbers the examples of a scenario outline from 1 again, so their number is
+              # left out. Examples that share a name are told apart by their order instead.
+              groups = {}
+              for key, scenario in scenarios:
+                  name = (key[0].rsplit(':', 1)[0], re.sub(r' #\d+$', '', key[1]))
+                  groups.setdefault(name, []).append((key, scenario))
+              return groups
+
           def read_run(directory):
-              scenarios, rerun = {}, {}
+              scenarios, rerun, flaky = {}, [], []
               for path in sorted(glob.glob(os.path.join(directory, '*.xml'))):
                   scenarios.update(load(path))
               for path in sorted(glob.glob(os.path.join(directory, 'rerun', '*.xml'))):
-                  rerun.update(load(path))
+                  rerun.extend(load(path))
               # The rerun has the final say: failing and then passing is flaky, not failing.
-              flaky = sorted(key for key in rerun if scenarios.get(key, {}).get('failed') and rerun[key]['passed'])
-              scenarios.update(rerun)
-              return scenarios, flaky
+              rerun = group(rerun)
+              for name, failed in group(item for item in scenarios.items() if item[1]['failed']).items():
+                  results = rerun.get(name, [])
+                  if len(results) != len(failed):
+                      continue
+                  for (key, _), (_, result) in zip(failed, results):
+                      if result['passed']:
+                          scenarios[key] = result
+                          flaky.append(key)
+              return scenarios, sorted(flaky)
 
           def failing(scenarios):
               return {key for key, scenario in scenarios.items() if scenario['failed']}
