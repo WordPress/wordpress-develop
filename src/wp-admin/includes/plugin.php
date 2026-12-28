@@ -282,8 +282,8 @@ function get_plugin_files( $plugin ) {
  * @param string $plugin_folder Optional. Relative path to single plugin folder.
  * @return array[] Array of arrays of plugin data, keyed by plugin file name. See get_plugin_data().
  *
- * @phpstan-import-type Plugin_Data from WP_Plugin_Dependencies
- * @phpstan-return array<string, Plugin_Data>
+ * @phpstan-import-type Named_Plugin_Data from WP_Plugin_Dependencies
+ * @phpstan-return array<string, Named_Plugin_Data>
  */
 function get_plugins( $plugin_folder = '' ) {
 
@@ -371,8 +371,8 @@ function get_plugins( $plugin_folder = '' ) {
  * @since 3.0.0
  * @return array[] Array of arrays of mu-plugin data, keyed by plugin file name. See get_plugin_data().
  *
- * @phpstan-import-type Plugin_Data from WP_Plugin_Dependencies
- * @phpstan-return array<string, Plugin_Data>
+ * @phpstan-import-type Named_Plugin_Data from WP_Plugin_Dependencies
+ * @phpstan-return array<string, Named_Plugin_Data>
  */
 function get_mu_plugins() {
 	$wp_plugins   = array();
@@ -446,8 +446,8 @@ function _sort_uname_callback( $a, $b ) {
  * @since 3.0.0
  * @return array[] Array of arrays of dropin plugin data, keyed by plugin file name. See get_plugin_data().
  *
- * @phpstan-import-type Plugin_Data from WP_Plugin_Dependencies
- * @phpstan-return array<string, Plugin_Data>
+ * @phpstan-import-type Named_Plugin_Data from WP_Plugin_Dependencies
+ * @phpstan-return array<string, Named_Plugin_Data>
  */
 function get_dropins() {
 	$dropins      = array();
