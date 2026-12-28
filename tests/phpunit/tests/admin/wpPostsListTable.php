@@ -720,4 +720,38 @@ class Tests_Admin_wpPostsListTable extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Select (no title) Hello world example excerpt.', $output );
 	}
+
+	/**
+	 * @ticket 67263
+	 *
+	 * @covers WP_Posts_List_Table::column_title
+	 */
+	public function test_column_title_displays_no_title_for_untitled_parent_page() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$parent_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_title'  => '',
+				'post_status' => 'publish',
+			)
+		);
+
+		$child = self::factory()->post->create_and_get(
+			array(
+				'post_type'   => 'page',
+				'post_title'  => 'Child Page',
+				'post_parent' => $parent_id,
+				'post_status' => 'publish',
+			)
+		);
+
+		$GLOBALS['post'] = $child;
+
+		$this->table->set_hierarchical_display( true );
+		$output = get_echo( array( $this->table, 'column_title' ), array( $child ) );
+
+		$this->assertStringContainsString( '| Parent Page: (no title)', $output );
+		$this->assertStringContainsString( 'Child of (no title)', $output );
+	}
 }

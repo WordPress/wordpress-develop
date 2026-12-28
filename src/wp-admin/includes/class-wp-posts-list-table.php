@@ -1161,6 +1161,9 @@ class WP_Posts_List_Table extends WP_List_Table {
 					if ( ! isset( $parent_name ) ) {
 						/** This filter is documented in wp-includes/post-template.php */
 						$parent_name = apply_filters( 'the_title', $parent->post_title, $parent->ID );
+						if ( '' === $parent_name ) {
+							$parent_name = __( '(no title)' );
+						}
 					}
 				}
 			}
@@ -1198,6 +1201,9 @@ class WP_Posts_List_Table extends WP_List_Table {
 			if ( $parent ) {
 				/** This filter is documented in wp-includes/post-template.php */
 				$parent_title = apply_filters( 'the_title', $parent->post_title, $parent->ID );
+				if ( '' === $parent_title ) {
+					$parent_title = __( '(no title)' );
+				}
 
 				$hierarchy_id      = 'post-hierarchy-' . $post->ID;
 				$described_by_attr = sprintf( ' aria-describedby="%s"', esc_attr( $hierarchy_id ) );
