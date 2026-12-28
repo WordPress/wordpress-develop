@@ -489,7 +489,6 @@ class WP_User_Query {
 			foreach ( $capabilities as $cap ) {
 				if ( in_array( $cap, $role_caps, true ) ) {
 					$caps_with_roles[ $cap ][] = $role;
-					break;
 				}
 			}
 
