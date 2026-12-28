@@ -3575,6 +3575,21 @@ function _count_posts_cache_key( $type = 'post', $perm = '' ) {
  *     @type int|string $request-failed    Optional. Number of failed privacy requests.
  *     @type int|string $request-completed Optional. Number of completed privacy requests.
  * }
+ *
+ * @phpstan-return stdClass&object{
+ *     publish?: 0|decimal-int-string,
+ *     future?: 0|decimal-int-string,
+ *     draft?: 0|decimal-int-string,
+ *     pending?: 0|decimal-int-string,
+ *     private?: 0|decimal-int-string,
+ *     trash?: 0|decimal-int-string,
+ *     'auto-draft'?: 0|decimal-int-string,
+ *     inherit?: 0|decimal-int-string,
+ *     'request-pending'?: 0|decimal-int-string,
+ *     'request-confirmed'?: 0|decimal-int-string,
+ *     'request-failed'?: 0|decimal-int-string,
+ *     'request-completed'?: 0|decimal-int-string,
+ * }
  */
 function wp_count_posts( $type = 'post', $perm = '' ) {
 	global $wpdb;
