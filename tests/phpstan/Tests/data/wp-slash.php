@@ -98,6 +98,41 @@ function wp_tests_slash_other_types( int $int, stdClass $object, array $holding_
 }
 
 /**
+ * An iterable is slashed when it is an array, and left as it is when it is an object.
+ *
+ * @param iterable<int, "it's">               $literals
+ * @param iterable<int, array{ id: "it's" }>  $shapes
+ * @param iterable<string, string>            $strings
+ * @param iterable<mixed>                     $of_mixed
+ * @param iterable<int, "it's">&Countable     $countable
+ * @param ArrayIterator<int, "it's">          $iterator
+ */
+function wp_tests_slash_iterables( iterable $literals, iterable $shapes, iterable $strings, iterable $of_mixed, iterable $countable, ArrayIterator $iterator ): void {
+	assertType( "array<int, 'it\\\\\\'s'>|Traversable<int, 'it\\'s'>", wp_slash( $literals ) );
+	assertType( "array<int, array{id: 'it\\\\\\'s'}>|Traversable<int, array{id: 'it\\'s'}>", wp_slash( $shapes ) );
+	assertType( 'iterable<string, string>', wp_slash( $strings ) );
+	assertType( 'iterable', wp_slash( $of_mixed ) );
+	assertType( "Countable&iterable<int, 'it\\'s'>", wp_slash( $countable ) );
+	assertType( "ArrayIterator<int, 'it\\'s'>", wp_slash( $iterator ) );
+}
+
+/**
+ * A callable is left as it is when it is an object. Slashing one that is a string or an
+ * array may change the name of its class or function, so it may not be callable afterwards.
+ *
+ * @param callable(): "it's" $callable
+ * @param callable           $any_callable
+ * @param callable-string    $function_name
+ * @param Closure(): "it's"  $closure
+ */
+function wp_tests_slash_callables( callable $callable, callable $any_callable, string $function_name, Closure $closure ): void {
+	assertType( "array<int, object|string>|(callable(): 'it\\'s'&object)|non-falsy-string", wp_slash( $callable ) );
+	assertType( 'array<int, object|string>|callable-object|non-falsy-string', wp_slash( $any_callable ) );
+	assertType( 'non-falsy-string', wp_slash( $function_name ) );
+	assertType( "Closure(): 'it\\'s'", wp_slash( $closure ) );
+}
+
+/**
  * A type alias that refers to itself is slashed at any depth.
  *
  * @phpstan-type Slash_Block array{ name: "it's"|null, attrs: Slash_Value, inner: list<Slash_Block> }

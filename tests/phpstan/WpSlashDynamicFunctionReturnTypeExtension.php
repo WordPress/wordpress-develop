@@ -23,10 +23,22 @@ namespace WordPress\PHPStan;
 use PhpParser\Node\Expr\FuncCall;
 use PHPStan\Analyser\Scope;
 use PHPStan\Reflection\FunctionReflection;
+use PHPStan\Type\Accessory\AccessoryNonFalsyStringType;
+use PHPStan\Type\ArrayType;
+use PHPStan\Type\CallableType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
+use PHPStan\Type\Generic\GenericObjectType;
+use PHPStan\Type\IntegerType;
+use PHPStan\Type\IntersectionType;
+use PHPStan\Type\IterableType;
+use PHPStan\Type\ObjectWithoutClassType;
+use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
+use PHPStan\Type\UnionType;
+use Traversable;
 
 /**
  * Resolves the return type of `wp_slash()` from the type of its argument.
@@ -73,6 +85,33 @@ class WpSlashDynamicFunctionReturnTypeExtension implements DynamicFunctionReturn
 				// Objects are not traversed, as the types they are generic over are not slashed.
 				if ( $type->isString()->no() && $type->isArray()->no() ) {
 					return $type;
+				}
+
+				// An iterable is either an array, which is slashed, or an object, which is not.
+				if ( $type instanceof IterableType ) {
+					$array   = new ArrayType( $type->getKeyType(), $type->getItemType() );
+					$slashed = $traverse( $array );
+					if ( $slashed === $array ) {
+						return $type;
+					}
+
+					return TypeCombinator::union(
+						$slashed,
+						new GenericObjectType( Traversable::class, array( $type->getKeyType(), $type->getItemType() ) )
+					);
+				}
+
+				/*
+				 * A callable is either an object, which is not slashed, or the name of a function
+				 * or method as a string or an array. A name with a namespace has backslashes to
+				 * slash, and is then no longer callable.
+				 */
+				if ( $type instanceof CallableType ) {
+					return TypeCombinator::union(
+						TypeCombinator::intersect( $type, new ObjectWithoutClassType() ),
+						new IntersectionType( array( new StringType(), new AccessoryNonFalsyStringType() ) ),
+						new ArrayType( new IntegerType(), new UnionType( array( new ObjectWithoutClassType(), new StringType() ) ) )
+					);
 				}
 
 				/*
