@@ -505,6 +505,8 @@ class WP_Script_Modules {
 		add_action( 'admin_print_footer_scripts', array( $this, 'print_script_module_data' ) );
 		add_action( 'wp_footer', array( $this, 'print_a11y_script_module_html' ), 20 );
 		add_action( 'admin_print_footer_scripts', array( $this, 'print_a11y_script_module_html' ), 20 );
+
+		add_filter( 'wp_resource_hints', array( $this, 'filter_resource_hints' ), 10, 2 );
 	}
 
 	/**
@@ -1198,5 +1200,42 @@ class WP_Script_Modules {
 			. '<div id="a11y-speak-assertive" class="a11y-speak-region" aria-live="assertive" aria-relevant="additions text" aria-atomic="true"></div>'
 			. '<div id="a11y-speak-polite" class="a11y-speak-region" aria-live="polite" aria-relevant="additions text" aria-atomic="true"></div>'
 			. '</div>';
+	}
+
+	/**
+	 * Filters resource hints to add DNS prefetch for external script module hosts.
+	 *
+	 * Hooks into the {@see 'wp_resource_hints'} filter to include DNS prefetch hints
+	 * for all external hosts used by enqueued script modules, their static and dynamic
+	 * dependencies, and the script module dependencies of scripts.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array  $urls          Array of resources and their attributes, or URLs to print
+	 *                              for resource hints.
+	 * @param string $relation_type The relation type the URLs are printed for.
+	 * @return array Filtered array of resource URLs.
+	 *
+	 * @phpstan-param array<string|array<string, string>> $urls
+	 * @phpstan-return array<string|array<string, string>>
+	 */
+	public function filter_resource_hints( array $urls, string $relation_type ): array {
+		if ( 'dns-prefetch' !== $relation_type ) {
+			return $urls;
+		}
+
+		foreach ( $this->get_loadable_script_module_ids() as $id ) {
+			$src    = $this->get_src( $id );
+			$parsed = wp_parse_url( $src );
+
+			if (
+				! empty( $parsed['host'] ) &&
+				$parsed['host'] !== $_SERVER['SERVER_NAME']
+			) {
+				$urls[] = $src;
+			}
+		}
+
+		return $urls;
 	}
 }
