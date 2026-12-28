@@ -59,10 +59,20 @@ use PHPStan\Type\FileTypeMapper;
  * @see HookDocsVisitor
  *
  * @phpstan-type HookDocEntry array{
- *     text: string,
- *     class: string|null,
- *     trait: string|null,
- *     function: string|null,
+ *     text: non-empty-string,
+ *     class: class-string|null,
+ *     trait: class-string|null,
+ *     function: non-empty-string|null,
+ * }
+ * @phpstan-type HookDocContext array{
+ *     namespace: string,
+ *     class: class-string|null,
+ *     trait: class-string|null,
+ *     function: non-empty-string|null,
+ * }
+ * @phpstan-type HookDocSeenPatterns array{
+ *     action: array<non-falsy-string, true>,
+ *     filter: array<non-falsy-string, true>,
  * }
  * @phpstan-type HookDocBucket array{
  *     exact: array<string, HookDocEntry>,
@@ -668,15 +678,10 @@ class HookDocBlock {
 	 * Recursively walks AST nodes, tracking enclosing namespace/class/trait/function
 	 * context and collecting canonical hook docblocks.
 	 *
-	 * @param array<mixed>                                                  $nodes   AST nodes to walk.
-	 * @param HookDocs                                                      $docs    Collected hook documentation, updated in place.
-	 * @param array{action: array<string, true>, filter: array<string, true>} $seen  Dynamic regex patterns already recorded per hook type.
-	 * @param array{
-	 *     namespace: string,
-	 *     class: string|null,
-	 *     trait: string|null,
-	 *     function: string|null,
-	 * }                                                                    $context Current enclosing declaration context.
+	 * @param array<mixed>        $nodes   AST nodes to walk.
+	 * @param HookDocs            $docs    Collected hook documentation, updated in place.
+	 * @param HookDocSeenPatterns $seen    Dynamic regex patterns already recorded per hook type.
+	 * @param HookDocContext      $context Current enclosing declaration context.
 	 */
 	private static function collectHookDocs( array $nodes, array &$docs, array &$seen, array $context ): void {
 		foreach ( $nodes as $node ) {
@@ -694,15 +699,9 @@ class HookDocBlock {
 			if ( $node instanceof Namespace_ ) {
 				$child_context['namespace'] = $node->name instanceof Name ? $node->name->toString() : '';
 			} elseif ( $node instanceof Trait_ ) {
-				$child_context['trait'] = self::qualifyName(
-					null !== $node->name ? $node->name->toString() : null,
-					$context['namespace']
-				);
+				$child_context['trait'] = self::getClassLikeName( $node, $context['namespace'] );
 			} elseif ( $node instanceof ClassLike ) {
-				$child_context['class'] = self::qualifyName(
-					null !== $node->name ? $node->name->toString() : null,
-					$context['namespace']
-				);
+				$child_context['class'] = self::getClassLikeName( $node, $context['namespace'] );
 			} elseif ( $node instanceof Function_ ) {
 				$child_context['function'] = self::qualifyName( $node->name->toString(), $context['namespace'] );
 			} elseif ( $node instanceof ClassMethod ) {
@@ -725,15 +724,10 @@ class HookDocBlock {
 	/**
 	 * Records a canonical hook call if it carries a non-reference docblock.
 	 *
-	 * @param FuncCall                                                      $call    Function call node.
-	 * @param HookDocs                                                      $docs    Collected hook documentation, updated in place.
-	 * @param array{action: array<string, true>, filter: array<string, true>} $seen  Dynamic regex patterns already recorded per hook type.
-	 * @param array{
-	 *     namespace: string,
-	 *     class: string|null,
-	 *     trait: string|null,
-	 *     function: string|null,
-	 * }                                                                    $context Current enclosing declaration context.
+	 * @param FuncCall            $call    Function call node.
+	 * @param HookDocs            $docs    Collected hook documentation, updated in place.
+	 * @param HookDocSeenPatterns $seen    Dynamic regex patterns already recorded per hook type.
+	 * @param HookDocContext      $context Current enclosing declaration context.
 	 */
 	private static function recordHookCall( FuncCall $call, array &$docs, array &$seen, array $context ): void {
 		$hook_type = self::getHookType( $call );
@@ -748,13 +742,19 @@ class HookDocBlock {
 
 		$doc = $call->getAttribute( 'latestDocComment' );
 
+		if ( ! $doc instanceof Doc ) {
+			return;
+		}
+
+		$doc_text = $doc->getText();
+
 		// Skip reference comments so only the canonical documentation counts.
-		if ( ! $doc instanceof Doc || preg_match( self::REFERENCE_PATTERN, $doc->getText() ) ) {
+		if ( '' === $doc_text || preg_match( self::REFERENCE_PATTERN, $doc_text ) ) {
 			return;
 		}
 
 		$entry = array(
-			'text'     => $doc->getText(),
+			'text'     => $doc_text,
 			'class'    => $context['class'],
 			'trait'    => $context['trait'],
 			'function' => $context['function'],
@@ -779,17 +779,36 @@ class HookDocBlock {
 	}
 
 	/**
-	 * Qualifies a declaration name with the active namespace.
+	 * Returns the fully qualified name of a class, interface, trait, or enum declaration.
 	 *
-	 * @param string|null $name          Short declaration name, or null for anonymous classes.
-	 * @param string      $namespace_str Active namespace without leading backslash.
-	 * @return string|null
+	 * @param ClassLike $node          Declaration node.
+	 * @param string    $namespace_str Active namespace without leading backslash.
+	 * @return class-string|null Name, or null for anonymous classes.
 	 */
-	private static function qualifyName( ?string $name, string $namespace_str ): ?string {
-		if ( null === $name ) {
+	private static function getClassLikeName( ClassLike $node, string $namespace_str ): ?string {
+		if ( null === $node->name ) {
 			return null;
 		}
 
+		/**
+		 * The name is read from the declaration itself, so it is known to name a class, which
+		 * PHPStan cannot infer from the syntax tree.
+		 *
+		 * @var class-string $class_name
+		 */
+		$class_name = self::qualifyName( $node->name->toString(), $namespace_str );
+
+		return $class_name;
+	}
+
+	/**
+	 * Qualifies a declaration name with the active namespace.
+	 *
+	 * @param non-empty-string $name          Short declaration name.
+	 * @param string           $namespace_str Active namespace without leading backslash.
+	 * @return non-empty-string
+	 */
+	private static function qualifyName( string $name, string $namespace_str ): string {
 		return '' !== $namespace_str ? $namespace_str . '\\' . $name : $name;
 	}
 
