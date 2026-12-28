@@ -824,7 +824,7 @@ class WP_Query {
 	 *                                                   disable cache priming for term meta, so that each
 	 *                                                   get_term_meta() call will hit the database.
 	 *                                                   Defaults to the value of `$update_post_term_cache`.
-	 *     @type int             $w                      The week number of the year. Default empty. Accepts numbers 1-53.
+	 *     @type int             $w                      The week number of the year. Default empty. Accepts numbers 0-53.
 	 *     @type int             $year                   The four-digit year. Default empty. Accepts any four-digit year.
 	 * }
 	 */
@@ -860,7 +860,7 @@ class WP_Query {
 		$query_vars['year']     = is_scalar( $query_vars['year'] ) ? absint( $query_vars['year'] ) : 0;
 		$query_vars['monthnum'] = is_scalar( $query_vars['monthnum'] ) ? absint( $query_vars['monthnum'] ) : 0;
 		$query_vars['day']      = is_scalar( $query_vars['day'] ) ? absint( $query_vars['day'] ) : 0;
-		$query_vars['w']        = is_scalar( $query_vars['w'] ) ? absint( $query_vars['w'] ) : 0;
+		$query_vars['w']        = is_scalar( $query_vars['w'] ) && is_numeric( $query_vars['w'] ) ? absint( $query_vars['w'] ) : '';
 		$query_vars['m']        = is_scalar( $query_vars['m'] ) ? preg_replace( '|[^0-9]|', '', $query_vars['m'] ) : '';
 		$query_vars['paged']    = is_scalar( $query_vars['paged'] ) ? absint( $query_vars['paged'] ) : 0;
 		$query_vars['cat']      = preg_replace( '|[^0-9,-]|', '', $query_vars['cat'] ); // Array or comma-separated list of positive or negative integers.
@@ -983,7 +983,7 @@ class WP_Query {
 				}
 			}
 
-			if ( $query_vars['w'] ) {
+			if ( '' !== $query_vars['w'] ) {
 				$this->is_date = true;
 			}
 
@@ -2145,7 +2145,7 @@ class WP_Query {
 			$date_parameters['monthnum'] = $query_vars['monthnum'];
 		}
 
-		if ( $query_vars['w'] ) {
+		if ( '' !== $query_vars['w'] ) {
 			$date_parameters['week'] = $query_vars['w'];
 		}
 

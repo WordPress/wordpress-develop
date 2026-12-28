@@ -121,7 +121,7 @@ class WP_Date_Query {
 	 *                                           or an array of years if `$compare` supports it. Default empty.
 	 *         @type int|int[]    $month         Optional. The two-digit month number. Accepts numbers 1-12 or an
 	 *                                           array of valid numbers if `$compare` supports it. Default empty.
-	 *         @type int|int[]    $week          Optional. The week number of the year. Accepts numbers 1-53 or an
+	 *         @type int|int[]    $week          Optional. The week number of the year. Accepts numbers 0-53 or an
 	 *                                           array of valid numbers if `$compare` supports it. Default empty.
 	 *         @type int|int[]    $dayofyear     Optional. The day number of the year. Accepts numbers 1-366 or an
 	 *                                           array of valid numbers if `$compare` supports it.
@@ -344,22 +344,17 @@ class WP_Date_Query {
 			'max' => 12,
 		);
 
-		// Weeks per year.
-		if ( isset( $_year ) ) {
-			/*
-			 * If we have a specific year, use it to calculate number of weeks.
-			 * Note: the number of weeks in a year is the date in which Dec 28 appears.
-			 */
-			$week_count = gmdate( 'W', mktime( 0, 0, 0, 12, 28, $_year ) );
-
-		} else {
-			// Otherwise set the week-count to a maximum of 53.
-			$week_count = 53;
-		}
-
+		/*
+		 * Weeks per year.
+		 *
+		 * Weeks are queried with the MySQL WEEK() function (see _wp_mysql_week()), using modes
+		 * that return values from 0 to 53 for any year: week 0 holds the days at the start of
+		 * the year that come before its first week, and week 53 the days at the end of the year
+		 * after its 52nd week. ISO-8601 week counts don't apply here.
+		 */
 		$min_max_checks['week'] = array(
-			'min' => 1,
-			'max' => $week_count,
+			'min' => 0,
+			'max' => 53,
 		);
 
 		// Days per month.
@@ -768,7 +763,11 @@ class WP_Date_Query {
 			foreach ( $query_parts as $query_part ) {
 				if ( isset( $query[ $query_part ] ) ) {
 					$value = $this->build_value( $compare, $query[ $query_part ] );
-					if ( $value ) {
+
+					// Week 0 is a valid result of MySQL WEEK(), see _wp_mysql_week().
+					$is_week_zero = '_wp_mysql_week' === $sql_part && 0 === $value;
+
+					if ( $value || $is_week_zero ) {
 						switch ( $sql_part ) {
 							case '_wp_mysql_week':
 								$where_parts[] = _wp_mysql_week( $column ) . " $compare $value";
