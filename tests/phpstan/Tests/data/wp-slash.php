@@ -111,6 +111,45 @@ function wp_tests_slash_objects( ArrayObject $generic, object $shape, $array_or_
 }
 
 /**
+ * A template type that may be a string or an array is not the same type once slashed, so it
+ * becomes the type it is bound to. One that is neither is left as it is, as are array keys.
+ *
+ * @template TString of string
+ * @template TLiteral of "it's"|'draft'
+ * @template TShape of array{ title: "it's" }
+ * @template TIterable of iterable<int, "it's">
+ * @template TAny
+ * @template TInt of int
+ * @template TObject of ArrayObject<string, "it's">
+ * @template TKey of array-key
+ *
+ * @param TString                   $string
+ * @param TLiteral                  $literal
+ * @param TShape                    $shape
+ * @param TIterable                 $iterable
+ * @param TAny                      $any
+ * @param TInt                      $int
+ * @param TObject                   $object
+ * @param array<TKey, "it's">       $keyed
+ * @param iterable<TKey, "it's">    $keyed_iterable
+ * @param array<int|"it's", "it's"> $literal_key
+ * @param list<TString>             $list
+ */
+function wp_tests_slash_templates( $string, $literal, $shape, $iterable, $any, $int, $object, $keyed, $keyed_iterable, $literal_key, $list ): void {
+	assertType( 'string', wp_slash( $string ) );
+	assertType( "'draft'|'it\\\\\\'s'", wp_slash( $literal ) );
+	assertType( "array{title: 'it\\\\\\'s'}", wp_slash( $shape ) );
+	assertType( "array<int, 'it\\\\\\'s'>|Traversable<int, 'it\\'s'>", wp_slash( $iterable ) );
+	assertType( 'mixed', wp_slash( $any ) );
+	assertType( 'TInt of int (function wp_tests_slash_templates(), argument)', wp_slash( $int ) );
+	assertType( "TObject of ArrayObject<string, 'it\\'s'> (function wp_tests_slash_templates(), argument)", wp_slash( $object ) );
+	assertType( "array<TKey of (int|string) (function wp_tests_slash_templates(), argument), 'it\\\\\\'s'>", wp_slash( $keyed ) );
+	assertType( "array<TKey of (int|string) (function wp_tests_slash_templates(), argument), 'it\\\\\\'s'>|Traversable<TKey of (int|string) (function wp_tests_slash_templates(), argument), 'it\\'s'>", wp_slash( $keyed_iterable ) );
+	assertType( "array<'it\\'s'|int, 'it\\\\\\'s'>", wp_slash( $literal_key ) );
+	assertType( 'list<string>', wp_slash( $list ) );
+}
+
+/**
  * An iterable is slashed when it is an array, and left as it is when it is an object.
  *
  * @param iterable<int, "it's">               $literals

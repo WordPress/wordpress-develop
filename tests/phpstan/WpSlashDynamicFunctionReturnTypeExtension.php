@@ -29,6 +29,7 @@ use PHPStan\Type\CallableType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
 use PHPStan\Type\Generic\GenericObjectType;
+use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\IterableType;
@@ -87,16 +88,32 @@ class WpSlashDynamicFunctionReturnTypeExtension implements DynamicFunctionReturn
 					return $type;
 				}
 
+				/*
+				 * A template type stands for the exact type passed, which a slashed value may no
+				 * longer be of. Traversing slashes the type it is bound to, which is all that is
+				 * known of the slashed value.
+				 */
+				if ( $type instanceof TemplateType ) {
+					$slashed = $traverse( $type );
+					return $slashed instanceof TemplateType ? $slashed->getBound() : $slashed;
+				}
+
+				// Traversing slashes the keys as well, so only the type of the values is used.
+				if ( $type instanceof ArrayType ) {
+					$item_type    = $type->getItemType();
+					$slashed_item = $traverse( $type )->getIterableValueType();
+					return $slashed_item === $item_type ? $type : new ArrayType( $type->getKeyType(), $slashed_item );
+				}
+
 				// An iterable is either an array, which is slashed, or an object, which is not.
 				if ( $type instanceof IterableType ) {
-					$array   = new ArrayType( $type->getKeyType(), $type->getItemType() );
-					$slashed = $traverse( $array );
-					if ( $slashed === $array ) {
+					$slashed_item = $traverse( $type )->getIterableValueType();
+					if ( $slashed_item === $type->getItemType() ) {
 						return $type;
 					}
 
 					return TypeCombinator::union(
-						$slashed,
+						new ArrayType( $type->getKeyType(), $slashed_item ),
 						new GenericObjectType( Traversable::class, array( $type->getKeyType(), $type->getItemType() ) )
 					);
 				}
@@ -115,10 +132,8 @@ class WpSlashDynamicFunctionReturnTypeExtension implements DynamicFunctionReturn
 				}
 
 				/*
-				 * Traversing keeps everything about an array but the types of its values, and
-				 * ends at a type alias that refers to itself. The key type of an array without
-				 * a known shape is traversed as well, which only matters for literal keys that
-				 * contain a character to slash.
+				 * Traversing keeps everything about an array shape but the types of its values,
+				 * and ends at a type alias that refers to itself.
 				 */
 				return $traverse( $type );
 			}
