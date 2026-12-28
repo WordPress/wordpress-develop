@@ -68,6 +68,90 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 		$this->assertTrue( rest_validate_value_from_schema( PHP_FLOAT_MAX, array( 'type' => 'number' ), 'param' ) );
 	}
 
+	/**
+	 * @ticket 67269
+	 *
+	 * @dataProvider data_out_of_bounds_messages_with_decimal_bounds
+	 *
+	 * @param array  $bounds   Schema keywords that set the bounds.
+	 * @param string $expected Expected error message.
+	 */
+	public function test_out_of_bounds_message_keeps_decimal_bounds( $bounds, $expected ) {
+		$error = rest_validate_value_from_schema( 5, array( 'type' => 'number' ) + $bounds, 'ratio' );
+
+		$this->assertWPError( $error );
+		$this->assertSame( 'rest_out_of_bounds', $error->get_error_code() );
+		$this->assertSame( $expected, $error->get_error_message() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_out_of_bounds_messages_with_decimal_bounds() {
+		return array(
+			'minimum'                  => array(
+				array( 'minimum' => 5.5 ),
+				'ratio must be greater than or equal to 5.5',
+			),
+			'exclusive minimum'        => array(
+				array(
+					'minimum'          => 5.5,
+					'exclusiveMinimum' => true,
+				),
+				'ratio must be greater than 5.5',
+			),
+			'maximum'                  => array(
+				array( 'maximum' => 0.75 ),
+				'ratio must be less than or equal to 0.75',
+			),
+			'exclusive maximum'        => array(
+				array(
+					'maximum'          => 0.75,
+					'exclusiveMaximum' => true,
+				),
+				'ratio must be less than 0.75',
+			),
+			'minimum and maximum'      => array(
+				array(
+					'minimum' => 0.25,
+					'maximum' => 0.75,
+				),
+				'ratio must be between 0.25 (inclusive) and 0.75 (inclusive)',
+			),
+			'both exclusive'           => array(
+				array(
+					'minimum'          => 0.25,
+					'exclusiveMinimum' => true,
+					'maximum'          => 0.75,
+					'exclusiveMaximum' => true,
+				),
+				'ratio must be between 0.25 (exclusive) and 0.75 (exclusive)',
+			),
+			'minimum exclusive'        => array(
+				array(
+					'minimum'          => 0.25,
+					'exclusiveMinimum' => true,
+					'maximum'          => 0.75,
+				),
+				'ratio must be between 0.25 (exclusive) and 0.75 (inclusive)',
+			),
+			'maximum exclusive'        => array(
+				array(
+					'minimum'          => 0.25,
+					'maximum'          => 0.75,
+					'exclusiveMaximum' => true,
+				),
+				'ratio must be between 0.25 (inclusive) and 0.75 (exclusive)',
+			),
+			'float without a fraction' => array(
+				array( 'maximum' => 2.0 ),
+				'ratio must be less than or equal to 2',
+			),
+		);
+	}
+
 	public function test_type_integer() {
 		$schema = array(
 			'type'    => 'integer',
