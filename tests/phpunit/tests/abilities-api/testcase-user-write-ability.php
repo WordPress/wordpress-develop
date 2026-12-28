@@ -789,7 +789,7 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 	/**
 	 * Returns input keys that are not attributes, with a value for each.
 	 *
-	 * @return array<string, array{key: string, value: mixed}> The keys and values.
+	 * @return array<string, array{0: string, 1: mixed}> The keys and values.
 	 */
 	public static function data_keys_outside_the_allow_list(): array {
 		return array(
