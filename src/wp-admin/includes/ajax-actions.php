@@ -2207,7 +2207,7 @@ function wp_ajax_inline_save_tax() {
 	$wp_list_table = _get_list_table( 'WP_Terms_List_Table', array( 'screen' => 'edit-' . $taxonomy ) );
 
 	$tag                  = get_term( $id, $taxonomy );
-	$_POST['description'] = $tag->description;
+	$_POST['description'] = wp_slash( $tag->description );
 
 	$updated = wp_update_term( $id, $taxonomy, $_POST );
 
