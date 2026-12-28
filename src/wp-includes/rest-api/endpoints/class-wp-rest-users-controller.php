@@ -642,6 +642,28 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 		}
 
 		if ( is_multisite() ) {
+			/*
+			 * wpmu_create_user() saves the user before the slug, so a slug that leaves
+			 * an empty or too long nicename is refused here, before the user exists.
+			 */
+			if ( ! empty( $user->user_nicename ) ) {
+				$nicename = sanitize_title( sanitize_user( $user->user_nicename, true ) );
+
+				if ( '' === $nicename ) {
+					return $this->prepare_user_save_error(
+						new WP_Error( 'empty_user_nicename', __( 'Cannot create a user with an empty nicename.' ) ),
+						$request
+					);
+				}
+
+				if ( mb_strlen( $nicename ) > 50 ) {
+					return $this->prepare_user_save_error(
+						new WP_Error( 'user_nicename_too_long', __( 'Nicename may not be longer than 50 characters.' ) ),
+						$request
+					);
+				}
+			}
+
 			$user_id = wpmu_create_user( $user->user_login, $user->user_pass, $user->user_email );
 
 			if ( ! $user_id ) {
@@ -688,23 +710,8 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 		} else {
 			$user_id = wp_insert_user( wp_slash( (array) $user ) );
 
-			if ( is_wp_error( $user_id ) && 'empty_user_nicename' === $user_id->get_error_code() ) {
-				// Without a slug, the nicename is built from the username.
-				$param = empty( $request['slug'] ) ? 'username' : 'slug';
-
-				return new WP_Error(
-					'rest_invalid_param',
-					/* translators: %s: List of invalid parameters. */
-					sprintf( __( 'Invalid parameter(s): %s' ), $param ),
-					array(
-						'status' => 400,
-						'params' => array( $param => $user_id->get_error_message() ),
-					)
-				);
-			}
-
 			if ( is_wp_error( $user_id ) ) {
-				return $user_id;
+				return $this->prepare_user_save_error( $user_id, $request );
 			}
 		}
 
@@ -868,7 +875,7 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 		$user_id = wp_update_user( wp_slash( (array) $user ) );
 
 		if ( is_wp_error( $user_id ) ) {
-			return $user_id;
+			return $this->prepare_user_save_error( $user_id, $request );
 		}
 
 		$user = get_user_by( 'id', $user_id );
@@ -1361,6 +1368,37 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Prepares an error from saving a user for the response.
+	 *
+	 * An empty or too long user nicename comes from the slug, or from the username
+	 * when no slug is sent, so it is reported as an invalid parameter with a 400
+	 * status. Other errors are returned as they are.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Error        $error   The error from wp_insert_user() or wp_update_user().
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return WP_Error The error to return.
+	 */
+	protected function prepare_user_save_error( $error, $request ) {
+		if ( ! in_array( $error->get_error_code(), array( 'empty_user_nicename', 'user_nicename_too_long' ), true ) ) {
+			return $error;
+		}
+
+		$param = empty( $request['slug'] ) ? 'username' : 'slug';
+
+		return new WP_Error(
+			'rest_invalid_param',
+			/* translators: %s: List of invalid parameters. */
+			sprintf( __( 'Invalid parameter(s): %s' ), $param ),
+			array(
+				'status' => 400,
+				'params' => array( $param => $error->get_error_message() ),
+			)
+		);
 	}
 
 	/**
