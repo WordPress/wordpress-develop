@@ -1938,9 +1938,18 @@ class Tests_User_Query extends WP_UnitTestCase {
 			'array'                  => array( 'capability' => array( 'edit_posts', 'publish_posts' ) ),
 			'array in reverse order' => array( 'capability' => array( 'publish_posts', 'edit_posts' ) ),
 			'comma-separated string' => array( 'capability' => 'edit_posts,publish_posts' ),
-			'repeated capability'    => array( 'capability' => array( 'edit_posts', 'publish_posts', 'edit_posts' ) ),
 			'three capabilities'     => array( 'capability' => array( 'read', 'edit_posts', 'publish_posts' ) ),
 		);
+	}
+
+	/**
+	 * @ticket 67258
+	 */
+	public function test_repeated_capabilities_should_not_change_the_query() {
+		$query          = new WP_User_Query( array( 'capability' => 'edit_posts,publish_posts' ) );
+		$query_repeated = new WP_User_Query( array( 'capability' => 'edit_posts,publish_posts,edit_posts' ) );
+
+		$this->assertSame( $query->request, $query_repeated->request );
 	}
 
 	/**
