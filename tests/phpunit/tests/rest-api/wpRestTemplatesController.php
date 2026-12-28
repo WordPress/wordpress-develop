@@ -91,7 +91,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		if ( has_filter( 'rest_pre_insert_wp_template_part', 'inject_ignored_hooked_blocks_metadata_attributes' ) ) {
 			remove_filter( 'rest_pre_insert_wp_template_part', 'inject_ignored_hooked_blocks_metadata_attributes' );
 		}
-		if ( WP_Block_Type_Registry::get_instance()->is_registered( 'tests/block' ) ) {
+		if ( WP_Block_Type_Registry::get_instance()->is_registered( 'tests/hooked-block' ) ) {
 			unregister_block_type( 'tests/hooked-block' );
 		}
 
@@ -168,6 +168,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 				'is_custom'       => true,
 				'author'          => 0,
 				'modified'        => mysql_to_rfc3339( self::$template_post->post_modified ),
+				'date'            => mysql_to_rfc3339( self::$template_post->post_date ),
 				'author_text'     => 'Test Blog',
 				'original_source' => 'site',
 			),
@@ -247,10 +248,63 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 				'is_custom'       => true,
 				'author'          => 0,
 				'modified'        => mysql_to_rfc3339( self::$template_post->post_modified ),
+				'date'            => mysql_to_rfc3339( self::$template_post->post_date ),
 				'author_text'     => 'Test Blog',
 				'original_source' => 'site',
 			),
 			$this->find_and_normalize_template_by_id( $data, 'default//my_template' )
+		);
+	}
+
+	/**
+	 * Tests that users without edit_theme_options cannot read non-published templates or template parts via wp_id query.
+	 *
+	 * @ticket 66783
+	 * @covers WP_REST_Templates_Controller::get_items
+	 * @dataProvider data_non_published_template_statuses_for_collection
+	 *
+	 * @param string $post_type Post type (`wp_template` or `wp_template_part`).
+	 * @param string $rest_base REST base (`templates` or `template-parts`).
+	 * @param string $status    Post status to test.
+	 */
+	public function test_get_items_editor_cannot_read_non_published_templates_by_wp_id( $post_type, $rest_base, $status ) {
+		$template_post = self::factory()->post->create_and_get(
+			array(
+				'post_type'    => $post_type,
+				'post_name'    => 'non_published_' . $post_type . '_' . $status,
+				'post_title'   => 'Non Published Template',
+				'post_content' => 'Secret template content',
+				'post_status'  => $status,
+			)
+		);
+		wp_set_post_terms( $template_post->ID, get_stylesheet(), 'wp_theme' );
+
+		wp_set_current_user( self::$editor_id );
+		$request = new WP_REST_Request( 'GET', '/wp/v2/' . $rest_base );
+		$request->set_param( 'wp_id', $template_post->ID );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'Editor request should return 200 OK.' );
+		$this->assertSame( array(), $response->get_data(), 'Editor should not receive non-published templates when querying by wp_id.' );
+
+		wp_set_current_user( self::$admin_id );
+		$admin_response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $admin_response->get_status(), 'Admin request should return 200 OK.' );
+		$this->assertCount( 1, $admin_response->get_data(), 'Admin with edit_theme_options should still receive the non-published template.' );
+	}
+
+	/**
+	 * Data provider for non-published statuses queried by get_block_templates() with wp_id.
+	 *
+	 * @return array[]
+	 */
+	public static function data_non_published_template_statuses_for_collection() {
+		return array(
+			'template draft'           => array( 'wp_template', 'templates', 'draft' ),
+			'template auto-draft'      => array( 'wp_template', 'templates', 'auto-draft' ),
+			'template part draft'      => array( 'wp_template_part', 'template-parts', 'draft' ),
+			'template part auto-draft' => array( 'wp_template_part', 'template-parts', 'auto-draft' ),
 		);
 	}
 
@@ -304,6 +358,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 				'is_custom'       => true,
 				'author'          => 0,
 				'modified'        => mysql_to_rfc3339( self::$template_post->post_modified ),
+				'date'            => mysql_to_rfc3339( self::$template_post->post_date ),
 				'author_text'     => 'Test Blog',
 				'original_source' => 'site',
 			),
@@ -355,6 +410,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 				'is_custom'       => true,
 				'author'          => 0,
 				'modified'        => mysql_to_rfc3339( self::$template_post->post_modified ),
+				'date'            => mysql_to_rfc3339( self::$template_post->post_date ),
 				'author_text'     => 'Test Blog',
 				'original_source' => 'site',
 			),
@@ -370,6 +426,64 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		$request  = new WP_REST_Request( 'GET', '/wp/v2/templates/default//my_template' );
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertErrorResponse( 'rest_cannot_manage_templates', $response, 403 );
+	}
+
+	/**
+	 * Tests that users without edit_theme_options cannot read non-published templates or template parts by ID.
+	 *
+	 * @ticket 66783
+	 * @covers WP_REST_Templates_Controller::get_item
+	 * @dataProvider data_non_published_template_statuses_for_item
+	 *
+	 * @param string $post_type Post type (`wp_template` or `wp_template_part`).
+	 * @param string $rest_base REST base (`templates` or `template-parts`).
+	 * @param string $status    Post status to test.
+	 */
+	public function test_get_item_editor_cannot_read_non_published_templates( $post_type, $rest_base, $status ) {
+		$slug          = 'non_published_item_' . $post_type . '_' . $status;
+		$template_post = self::factory()->post->create_and_get(
+			array(
+				'post_type'    => $post_type,
+				'post_name'    => $slug,
+				'post_title'   => 'Non Published Item Template',
+				'post_content' => 'Secret template content',
+				'post_status'  => 'trash' === $status ? 'publish' : $status,
+			)
+		);
+		wp_set_post_terms( $template_post->ID, get_stylesheet(), 'wp_theme' );
+
+		if ( 'trash' === $status ) {
+			wp_trash_post( $template_post->ID );
+			$template_post = get_post( $template_post->ID );
+		}
+
+		$route = '/wp/v2/' . $rest_base . '/' . get_stylesheet() . '//' . $template_post->post_name;
+
+		wp_set_current_user( self::$editor_id );
+		$request  = new WP_REST_Request( 'GET', $route );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertErrorResponse( 'rest_cannot_manage_templates', $response, 403 );
+
+		wp_set_current_user( self::$admin_id );
+		$admin_response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 200, $admin_response->get_status(), 'Admin with edit_theme_options should still be able to read the non-published template.' );
+		$this->assertSame( $status, $admin_response->get_data()['status'], 'Admin response should include the non-published template status.' );
+	}
+
+	/**
+	 * Data provider for non-published statuses queried by get_block_template().
+	 *
+	 * @return array[]
+	 */
+	public static function data_non_published_template_statuses_for_item() {
+		return array(
+			'template trash'           => array( 'wp_template', 'templates', 'trash' ),
+			'template draft'           => array( 'wp_template', 'templates', 'draft' ),
+			'template auto-draft'      => array( 'wp_template', 'templates', 'auto-draft' ),
+			'template part trash'      => array( 'wp_template_part', 'template-parts', 'trash' ),
+			'template part draft'      => array( 'wp_template_part', 'template-parts', 'draft' ),
+			'template part auto-draft' => array( 'wp_template_part', 'template-parts', 'auto-draft' ),
+		);
 	}
 
 	/**
@@ -404,6 +518,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 				'is_custom'       => true,
 				'author'          => 0,
 				'modified'        => mysql_to_rfc3339( self::$template_post->post_modified ),
+				'date'            => mysql_to_rfc3339( self::$template_post->post_date ),
 				'author_text'     => 'Test Blog',
 				'original_source' => 'site',
 			),
@@ -411,7 +526,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		);
 	}
 
-	public function data_get_item_works_with_a_single_slash() {
+	public static function data_get_item_works_with_a_single_slash() {
 		return array(
 			array( '/wp/v2/templates/default/my_template' ),
 			array( '/wp/v2/templates/default//my_template' ),
@@ -469,6 +584,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 				'modified'        => mysql_to_rfc3339( $post->post_modified ),
 				'author_text'     => $author_name,
 				'original_source' => 'user',
+				'date'            => mysql_to_rfc3339( $post->post_date ),
 			),
 			$data
 		);
@@ -479,7 +595,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 	 *
 	 * @return array
 	 */
-	public function data_get_item_with_valid_theme_dirname() {
+	public static function data_get_item_with_valid_theme_dirname() {
 		$theme_root_dir = DIR_TESTDATA . '/themedir1/';
 		return array(
 			'template parts: parent theme'                => array(
@@ -633,25 +749,28 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 	}
 
 	/**
-	 * @ticket 54507
-	 * @dataProvider data_sanitize_template_id
+	 * A file-backed template has no publication or modification date, which should
+	 * be exposed as `null` rather than the `false` returned by `mysql_to_rfc3339()`.
+	 *
+	 * @ticket 65728
+	 * @covers WP_REST_Templates_Controller::prepare_item_for_response
 	 */
-	public function test_sanitize_template_id( $input_id, $sanitized_id ) {
-		$endpoint = new WP_REST_Templates_Controller( 'wp_template' );
-		$this->assertSame(
-			$sanitized_id,
-			$endpoint->_sanitize_template_id( $input_id )
-		);
-	}
+	public function test_get_item_dates_are_null_for_file_backed_template() {
+		wp_set_current_user( self::$admin_id );
+		$stylesheet = get_stylesheet();
+		switch_theme( 'block-theme' );
 
-	public function data_sanitize_template_id() {
-		return array(
-			array( 'tt1-blocks/index', 'tt1-blocks//index' ),
-			array( 'tt1-blocks//index', 'tt1-blocks//index' ),
+		try {
+			$request  = new WP_REST_Request( 'GET', '/wp/v2/templates/block-theme//page-home' );
+			$response = rest_get_server()->dispatch( $request );
+			$data     = $response->get_data();
 
-			array( 'theme-experiments/tt1-blocks/index', 'theme-experiments/tt1-blocks//index' ),
-			array( 'theme-experiments/tt1-blocks//index', 'theme-experiments/tt1-blocks//index' ),
-		);
+			$this->assertSame( 200, $response->get_status(), 'Fetching a file-backed template should return 200.' );
+			$this->assertNull( $data['date'], 'The date should be null for a file-backed template.' );
+			$this->assertNull( $data['modified'], 'The modified date should be null for a file-backed template.' );
+		} finally {
+			switch_theme( $stylesheet );
+		}
 	}
 
 	/**
@@ -673,6 +792,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		$response = rest_get_server()->dispatch( $request );
 		$data     = $response->get_data();
 		$modified = get_post( $data['wp_id'] )->post_modified;
+		$date     = get_post( $data['wp_id'] )->post_date;
 		unset( $data['_links'] );
 		unset( $data['wp_id'] );
 
@@ -699,6 +819,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 				'is_custom'       => true,
 				'author'          => self::$admin_id,
 				'modified'        => mysql_to_rfc3339( $modified ),
+				'date'            => mysql_to_rfc3339( $date ),
 				'author_text'     => $author_name,
 				'original_source' => 'user',
 			),
@@ -725,6 +846,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		$response = rest_get_server()->dispatch( $request );
 		$data     = $response->get_data();
 		$modified = get_post( $data['wp_id'] )->post_modified;
+		$date     = get_post( $data['wp_id'] )->post_date;
 		unset( $data['_links'] );
 		unset( $data['wp_id'] );
 
@@ -751,6 +873,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 				'is_custom'       => false,
 				'author'          => self::$admin_id,
 				'modified'        => mysql_to_rfc3339( $modified ),
+				'date'            => mysql_to_rfc3339( $date ),
 				'author_text'     => $author_name,
 				'original_source' => 'user',
 			),
@@ -781,6 +904,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		$response = rest_get_server()->dispatch( $request );
 		$data     = $response->get_data();
 		$modified = get_post( $data['wp_id'] )->post_modified;
+		$date     = get_post( $data['wp_id'] )->post_date;
 		unset( $data['_links'] );
 		unset( $data['wp_id'] );
 
@@ -807,6 +931,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 				'is_custom'       => true,
 				'author'          => self::$admin_id,
 				'modified'        => mysql_to_rfc3339( $modified ),
+				'date'            => mysql_to_rfc3339( $date ),
 				'author_text'     => $author_name,
 				'original_source' => 'user',
 			),
@@ -934,10 +1059,54 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 	}
 
 	/**
-	 * @doesNotPerformAssertions
+	 * @ticket 40538
+	 *
+	 * @covers WP_REST_Templates_Controller::prepare_item_for_response
 	 */
 	public function test_prepare_item() {
-		// Controller does not implement prepare_item().
+		wp_set_current_user( self::$admin_id );
+
+		$endpoint = new WP_REST_Templates_Controller( 'wp_template' );
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/templates/default//my_template' );
+		$request->set_param( 'context', 'edit' );
+		$template = get_block_template( 'default//my_template', 'wp_template' );
+		$response = $endpoint->prepare_item_for_response( $template, $request );
+
+		$this->assertInstanceOf( WP_REST_Response::class, $response );
+		$this->assertSame( 200, $response->get_status() );
+
+		$data = $response->get_data();
+		$this->assertSame( 'default//my_template', $data['id'] );
+		$this->assertSame( 'default', $data['theme'] );
+		$this->assertSame( 'my_template', $data['slug'] );
+		$this->assertSame( 'wp_template', $data['type'] );
+		$this->assertSame( 'custom', $data['source'] );
+		$this->assertSame( 'Description of my template.', $data['description'] );
+		$this->assertSame( 'My Template', $data['title']['raw'] );
+		$this->assertSame( 'publish', $data['status'] );
+		$this->assertSame( self::$template_post->ID, $data['wp_id'] );
+
+		$links = test_rest_expand_compact_links( $response->get_links() );
+		$this->assertSame( rest_url( 'wp/v2/templates/default//my_template' ), $links['self'][0]['href'] );
+		$this->assertSame( rest_url( 'wp/v2/templates' ), $links['collection'][0]['href'] );
+		$this->assertSame( rest_url( 'wp/v2/types/wp_template' ), $links['about'][0]['href'] );
+	}
+
+	/**
+	 * A `null` template must produce an error response, not a fatal error from
+	 * reading properties on `null`.
+	 *
+	 * @ticket 66032
+	 * @covers WP_REST_Templates_Controller::prepare_item_for_response
+	 */
+	public function test_prepare_item_for_response_with_null_template() {
+		$controller = new WP_REST_Templates_Controller( 'wp_template' );
+		$request    = new WP_REST_Request( 'PUT', '/wp/v2/templates/default//does-not-exist' );
+
+		$response = $controller->prepare_item_for_response( null, $request );
+
+		$this->assertWPError( $response, 'A null template should produce a WP_Error, not a fatal error.' );
+		$this->assertSame( 'rest_template_not_found', $response->get_error_code() );
 	}
 
 	public function test_prepare_item_limit_fields() {
@@ -967,7 +1136,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		$response   = rest_get_server()->dispatch( $request );
 		$data       = $response->get_data();
 		$properties = $data['schema']['properties'];
-		$this->assertCount( 18, $properties );
+		$this->assertCount( 19, $properties );
 		$this->assertArrayHasKey( 'id', $properties );
 		$this->assertArrayHasKey( 'description', $properties );
 		$this->assertArrayHasKey( 'slug', $properties );
@@ -984,6 +1153,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		$this->assertArrayHasKey( 'is_custom', $properties );
 		$this->assertArrayHasKey( 'author', $properties );
 		$this->assertArrayHasKey( 'modified', $properties );
+		$this->assertArrayHasKey( 'date', $properties );
 		$this->assertArrayHasKey( 'author_text', $properties );
 		$this->assertArrayHasKey( 'original_source', $properties );
 		$this->assertArrayHasKey( 'plugin', $properties );
@@ -1020,7 +1190,9 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		$response                    = rest_get_server()->dispatch( $request );
 		$data                        = $response->get_data();
 		$modified                    = get_post( $data['wp_id'] )->post_modified;
+		$date                        = get_post( $data['wp_id'] )->post_date;
 		$expected['modified']        = mysql_to_rfc3339( $modified );
+		$expected['date']            = mysql_to_rfc3339( $date );
 		$expected['author_text']     = get_user_by( 'id', self::$admin_id )->get( 'display_name' );
 		$expected['original_source'] = 'user';
 
@@ -1035,7 +1207,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 	 *
 	 * @return array
 	 */
-	public function data_create_item_with_is_wp_suggestion() {
+	public static function data_create_item_with_is_wp_suggestion() {
 		$expected = array(
 			'id'             => 'default//page-rigas',
 			'theme'          => 'default',
@@ -1096,27 +1268,33 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 	 */
 	public function test_get_template_fallback() {
 		wp_set_current_user( self::$admin_id );
+		$stylesheet = get_stylesheet();
 		switch_theme( 'block-theme' );
-		$request = new WP_REST_Request( 'GET', '/wp/v2/templates/lookup' );
-		// Should fallback to `index.html`.
-		$request->set_param( 'slug', 'tag-status' );
-		$request->set_param( 'is_custom', false );
-		$request->set_param( 'template_prefix', 'tag' );
-		$response = rest_get_server()->dispatch( $request );
-		$this->assertSame( 'index', $response->get_data()['slug'], 'Should fallback to `index.html`.' );
-		// Should fallback to `page.html`.
-		$request->set_param( 'slug', 'page-hello' );
-		$request->set_param( 'is_custom', false );
-		$request->set_param( 'template_prefix', 'page' );
-		$response = rest_get_server()->dispatch( $request );
-		$this->assertSame( 'page', $response->get_data()['slug'], 'Should fallback to `page.html`.' );
-		// Should fallback to `index.html`.
-		$request->set_param( 'slug', 'author' );
-		$request->set_param( 'ignore_empty', true );
-		$request->set_param( 'template_prefix', 'tag' );
-		$request->set_param( 'is_custom', false );
-		$response = rest_get_server()->dispatch( $request );
-		$this->assertSame( 'index', $response->get_data()['slug'], 'Should fallback to `index.html` when  ignore_empty is `true`.' );
+
+		try {
+			$request = new WP_REST_Request( 'GET', '/wp/v2/templates/lookup' );
+			// Should fallback to `index.html`.
+			$request->set_param( 'slug', 'tag-status' );
+			$request->set_param( 'is_custom', false );
+			$request->set_param( 'template_prefix', 'tag' );
+			$response = rest_get_server()->dispatch( $request );
+			$this->assertSame( 'index', $response->get_data()['slug'], 'Should fallback to `index.html`.' );
+			// Should fallback to `page.html`.
+			$request->set_param( 'slug', 'page-hello' );
+			$request->set_param( 'is_custom', false );
+			$request->set_param( 'template_prefix', 'page' );
+			$response = rest_get_server()->dispatch( $request );
+			$this->assertSame( 'page', $response->get_data()['slug'], 'Should fallback to `page.html`.' );
+			// Should fallback to `index.html`.
+			$request->set_param( 'slug', 'author' );
+			$request->set_param( 'ignore_empty', true );
+			$request->set_param( 'template_prefix', 'tag' );
+			$request->set_param( 'is_custom', false );
+			$response = rest_get_server()->dispatch( $request );
+			$this->assertSame( 'index', $response->get_data()['slug'], 'Should fallback to `index.html` when  ignore_empty is `true`.' );
+		} finally {
+			switch_theme( $stylesheet );
+		}
 	}
 
 	/**
@@ -1129,6 +1307,7 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		$request->set_param( 'slug', 'not-found' );
 		$response = rest_get_server()->dispatch( $request );
 		$data     = $response->get_data();
+		// Keep assertEquals() because the objects are intentionally compared by value.
 		$this->assertEquals( new stdClass(), $data, 'Response should be an empty object when a fallback template is not found.' );
 	}
 
@@ -1141,7 +1320,9 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		$endpoint = new WP_REST_Templates_Controller( 'wp_template_part' );
 
 		$prepare_item_for_database = new ReflectionMethod( $endpoint, 'prepare_item_for_database' );
-		$prepare_item_for_database->setAccessible( true );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$prepare_item_for_database->setAccessible( true );
+		}
 
 		$body_params = array(
 			'title'   => 'Untitled Template Part',
@@ -1193,7 +1374,9 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 		$endpoint = new WP_REST_Templates_Controller( 'wp_template_part' );
 
 		$prepare_item_for_database = new ReflectionMethod( $endpoint, 'prepare_item_for_database' );
-		$prepare_item_for_database->setAccessible( true );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$prepare_item_for_database->setAccessible( true );
+		}
 
 		$id          = get_stylesheet() . '//' . 'my_template_part';
 		$body_params = array(

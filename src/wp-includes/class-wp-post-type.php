@@ -13,6 +13,56 @@
  * @since 4.6.0
  *
  * @see register_post_type()
+ *
+ * @phpstan-import-type Block_Tuple from WP_Block_Type
+ *
+ * @phpstan-type Registration_Args array{
+ *     label?: string,
+ *     labels?: array<string, string>,
+ *     description?: string,
+ *     public?: bool,
+ *     hierarchical?: bool,
+ *     exclude_from_search?: bool|null,
+ *     publicly_queryable?: bool|null,
+ *     randomable?: bool|null,
+ *     show_ui?: bool|null,
+ *     show_in_menu?: bool|string|null,
+ *     show_in_nav_menus?: bool|null,
+ *     show_in_admin_bar?: bool|null,
+ *     show_in_rest?: bool,
+ *     show_in_abilities?: bool,
+ *     rest_base?: string|false,
+ *     rest_namespace?: string|false,
+ *     rest_controller_class?: class-string<WP_REST_Controller>|false,
+ *     autosave_rest_controller_class?: class-string<WP_REST_Controller>|false,
+ *     revisions_rest_controller_class?: class-string<WP_REST_Controller>|false,
+ *     late_route_registration?: bool,
+ *     menu_position?: int|null,
+ *     menu_icon?: string|null,
+ *     capability_type?: string|array{ 0: string, 1: string },
+ *     capabilities?: array<string, string>,
+ *     map_meta_cap?: bool|null,
+ *     supports?: array<int|string, string|array<mixed>>|false,
+ *     register_meta_box_cb?: (callable(WP_Post): mixed)|null,
+ *     taxonomies?: string[],
+ *     has_archive?: bool|string,
+ *     rewrite?: bool|array{
+ *         slug?: string,
+ *         with_front?: bool,
+ *         feeds?: bool,
+ *         pages?: bool,
+ *         ep_mask?: int,
+ *         ...
+ *     },
+ *     query_var?: string|bool,
+ *     can_export?: bool,
+ *     delete_with_user?: bool|null,
+ *     template?: array<Block_Tuple>,
+ *     template_lock?: 'all'|'insert'|'contentOnly'|false,
+ *     _builtin?: bool,
+ *     _edit_link?: string,
+ *     ...
+ * }
  */
 #[AllowDynamicProperties]
 final class WP_Post_Type {
@@ -42,6 +92,44 @@ final class WP_Post_Type {
 	 *
 	 * @since 4.6.0
 	 * @var stdClass $labels
+	 * @phpstan-var stdClass&object{
+	 *     name:                     string,
+	 *     singular_name:            string,
+	 *     add_new:                  string,
+	 *     add_new_item:             string,
+	 *     edit_item:                string,
+	 *     new_item:                 string,
+	 *     view_item:                string,
+	 *     view_items:               string,
+	 *     search_items:             string,
+	 *     not_found:                string,
+	 *     not_found_in_trash:       string,
+	 *     parent_item_colon:        string|null,
+	 *     all_items:                string,
+	 *     archives:                 string,
+	 *     attributes:               string,
+	 *     insert_into_item:         string,
+	 *     uploaded_to_this_item:    string,
+	 *     featured_image:           string,
+	 *     set_featured_image:       string,
+	 *     remove_featured_image:    string,
+	 *     use_featured_image:       string,
+	 *     menu_name:                string,
+	 *     name_admin_bar:           string,
+	 *     filter_items_list:        string,
+	 *     filter_by_date:           string,
+	 *     items_list_navigation:    string,
+	 *     items_list:               string,
+	 *     item_published:           string,
+	 *     item_published_privately: string,
+	 *     item_reverted_to_draft:   string,
+	 *     item_trashed:             string,
+	 *     item_scheduled:           string,
+	 *     item_updated:             string,
+	 *     item_link:                string,
+	 *     item_link_description:    string,
+	 *     template_name?:           string
+	 * }
 	 */
 	public $labels;
 
@@ -122,6 +210,19 @@ final class WP_Post_Type {
 	 * @var bool $embeddable
 	 */
 	public $embeddable = null;
+
+	/**
+	 * Whether posts of this post type can be selected by random content redirects.
+	 *
+	 * Random content redirects send requests such as `example.com/random/` to a
+	 * randomly selected post.
+	 *
+	 * Default is true when $publicly_queryable is true and the post type has an archive.
+	 *
+	 * @since 7.2.0
+	 * @var bool $randomable
+	 */
+	public $randomable = null;
 
 	/**
 	 * Whether to generate and allow a UI for managing this post type in the admin.
@@ -220,7 +321,8 @@ final class WP_Post_Type {
 	 * Do `remove_meta_box()` and `add_meta_box()` calls in the callback. Default null.
 	 *
 	 * @since 4.6.0
-	 * @var callable $register_meta_box_cb
+	 * @var callable|null $register_meta_box_cb
+	 * @phpstan-var (callable(WP_Post): mixed)|null $register_meta_box_cb
 	 */
 	public $register_meta_box_cb = null;
 
@@ -253,7 +355,7 @@ final class WP_Post_Type {
 	 * If specified as a string, the query `?{query_var_string}={post_slug}` will be valid.
 	 *
 	 * @since 4.6.0
-	 * @var string|bool $query_var
+	 * @var string|false $query_var
 	 */
 	public $query_var;
 
@@ -292,7 +394,8 @@ final class WP_Post_Type {
 	 * @link https://developer.wordpress.org/block-editor/developers/block-api/block-templates/
 	 *
 	 * @since 5.0.0
-	 * @var array[] $template
+	 * @var array<array<mixed>>|null $template
+	 * @phpstan-var array<Block_Tuple>|null $template
 	 */
 	public $template = array();
 
@@ -303,6 +406,7 @@ final class WP_Post_Type {
 	 *   and delete blocks.
 	 * - If set to 'insert', the user is able to move existing blocks but is unable to insert
 	 *   new blocks and delete blocks.
+	 * - If set to 'contentOnly', the user is only able to edit the content of existing blocks.
 	 *
 	 * Default false.
 	 *
@@ -310,6 +414,7 @@ final class WP_Post_Type {
 	 *
 	 * @since 5.0.0
 	 * @var string|false $template_lock
+	 * @phpstan-var 'all'|'insert'|'contentOnly'|false $template_lock
 	 */
 	public $template_lock = false;
 
@@ -336,26 +441,58 @@ final class WP_Post_Type {
 	/**
 	 * Post type capabilities.
 	 *
+	 * @see get_post_type_capabilities()
+	 *
 	 * @since 4.6.0
 	 * @var stdClass $cap
+	 * @phpstan-var stdClass&object{
+	 *     edit_post:               string,
+	 *     read_post:               string,
+	 *     delete_post:             string,
+	 *     edit_posts:              string,
+	 *     edit_others_posts:       string,
+	 *     delete_posts:            string,
+	 *     publish_posts:           string,
+	 *     read_private_posts:      string,
+	 *     create_posts:            string,
+	 *     read?:                   string,
+	 *     delete_private_posts?:   string,
+	 *     delete_published_posts?: string,
+	 *     delete_others_posts?:    string,
+	 *     edit_private_posts?:     string,
+	 *     edit_published_posts?:   string
+	 * }
 	 */
 	public $cap;
 
 	/**
 	 * Triggers the handling of rewrites for this post type.
 	 *
-	 * Defaults to true, using $post_type as slug.
+	 * Defaults to true, using $post_type as slug. When rewrites are enabled, the array is
+	 * normalized to contain all of its keys, unless the site uses plain permalinks and the
+	 * request is not in the admin, in which case the value is stored as given.
 	 *
 	 * @since 4.6.0
-	 * @var array|false $rewrite
+	 * @var array|bool $rewrite
+	 * @phpstan-var bool|array{
+	 *     slug?:       string,
+	 *     with_front?: bool,
+	 *     feeds?:      bool,
+	 *     pages?:      bool,
+	 *     ep_mask?:    int,
+	 *     ...
+	 * }
 	 */
 	public $rewrite;
 
 	/**
 	 * The features supported by the post type.
 	 *
+	 * Either a list of feature names, or feature names mapped to arrays of arguments.
+	 *
 	 * @since 4.6.0
 	 * @var array|bool $supports
+	 * @phpstan-var array<int|string, string|array<mixed>>|bool
 	 */
 	public $supports;
 
@@ -369,6 +506,17 @@ final class WP_Post_Type {
 	 * @var bool $show_in_rest
 	 */
 	public $show_in_rest;
+
+	/**
+	 * Whether this post type should be exposed through the Abilities API.
+	 *
+	 * Default false. If true, the core content abilities can query, create, update, and
+	 * delete the post type's posts, subject to the current user's capabilities.
+	 *
+	 * @since 7.2.0
+	 * @var bool $show_in_abilities
+	 */
+	public $show_in_abilities;
 
 	/**
 	 * The base path for this post type's REST API endpoints.
@@ -392,7 +540,8 @@ final class WP_Post_Type {
 	 * Custom controllers must extend WP_REST_Controller.
 	 *
 	 * @since 4.7.4
-	 * @var string|bool $rest_controller_class
+	 * @var string|false $rest_controller_class
+	 * @phpstan-var class-string<WP_REST_Controller>|false $rest_controller_class
 	 */
 	public $rest_controller_class;
 
@@ -412,7 +561,8 @@ final class WP_Post_Type {
 	 * Custom controllers must extend WP_REST_Controller.
 	 *
 	 * @since 6.4.0
-	 * @var string|bool $revisions_rest_controller_class
+	 * @var string|false $revisions_rest_controller_class
+	 * @phpstan-var class-string<WP_REST_Controller>|false $revisions_rest_controller_class
 	 */
 	public $revisions_rest_controller_class;
 
@@ -432,7 +582,8 @@ final class WP_Post_Type {
 	 * Custom controllers must extend WP_REST_Controller.
 	 *
 	 * @since 6.4.0
-	 * @var string|bool $autosave_rest_controller_class
+	 * @var string|false $autosave_rest_controller_class
+	 * @phpstan-var class-string<WP_REST_Controller>|false $autosave_rest_controller_class
 	 */
 	public $autosave_rest_controller_class;
 
@@ -470,6 +621,8 @@ final class WP_Post_Type {
 	 * @param array|string $args      Optional. Array or string of arguments for registering a post type.
 	 *                                See register_post_type() for information on accepted arguments.
 	 *                                Default empty array.
+	 *
+	 * @phpstan-param Registration_Args|string $args
 	 */
 	public function __construct( $post_type, $args = array() ) {
 		$this->name = $post_type;
@@ -485,6 +638,8 @@ final class WP_Post_Type {
 	 * @since 4.6.0
 	 *
 	 * @param array|string $args Array or string of arguments for registering a post type.
+	 *
+	 * @phpstan-param Registration_Args|string $args
 	 */
 	public function set_props( $args ) {
 		$args = wp_parse_args( $args );
@@ -497,6 +652,8 @@ final class WP_Post_Type {
 		 * @param array  $args      Array of arguments for registering a post type.
 		 *                          See the register_post_type() function for accepted arguments.
 		 * @param string $post_type Post type key.
+		 *
+		 * @phpstan-param Registration_Args $args
 		 */
 		$args = apply_filters( 'register_post_type_args', $args, $this->name );
 
@@ -518,6 +675,8 @@ final class WP_Post_Type {
 		 * @param array  $args      Array of arguments for registering a post type.
 		 *                          See the register_post_type() function for accepted arguments.
 		 * @param string $post_type Post type key.
+		 *
+		 * @phpstan-param Registration_Args $args
 		 */
 		$args = apply_filters( "register_{$post_type}_post_type_args", $args, $this->name );
 
@@ -532,6 +691,7 @@ final class WP_Post_Type {
 			'exclude_from_search'             => null,
 			'publicly_queryable'              => null,
 			'embeddable'                      => null,
+			'randomable'                      => null,
 			'show_ui'                         => null,
 			'show_in_menu'                    => null,
 			'show_in_nav_menus'               => null,
@@ -550,6 +710,7 @@ final class WP_Post_Type {
 			'can_export'                      => true,
 			'delete_with_user'                => null,
 			'show_in_rest'                    => false,
+			'show_in_abilities'               => false,
 			'rest_base'                       => false,
 			'rest_namespace'                  => false,
 			'rest_controller_class'           => false,
@@ -567,24 +728,24 @@ final class WP_Post_Type {
 		$args['name'] = $this->name;
 
 		// If not set, default to the setting for 'public'.
-		if ( null === $args['publicly_queryable'] ) {
-			$args['publicly_queryable'] = $args['public'];
-		}
+		$args['publicly_queryable'] ??= $args['public'];
 
 		// If not set, default to the setting for 'public'.
-		if ( null === $args['show_ui'] ) {
-			$args['show_ui'] = $args['public'];
-		}
+		$args['show_ui'] ??= $args['public'];
 
 		// If not set, default to the setting for 'public'.
-		if ( null === $args['embeddable'] ) {
-			$args['embeddable'] = $args['public'];
-		}
+		$args['embeddable'] ??= $args['public'];
+
+		// If not set, default to publicly queryable post types with an archive.
+		$args['randomable'] ??= $args['publicly_queryable'] && (bool) $args['has_archive'];
 
 		// If not set, default rest_namespace to wp/v2 if show_in_rest is true.
 		if ( false === $args['rest_namespace'] && ! empty( $args['show_in_rest'] ) ) {
 			$args['rest_namespace'] = 'wp/v2';
 		}
+
+		// Only `true` exposes the post type, so other values, such as arrays, can be given a meaning later.
+		$args['show_in_abilities'] = true === $args['show_in_abilities'];
 
 		// If not set, default to the setting for 'show_ui'.
 		if ( null === $args['show_in_menu'] || ! $args['show_ui'] ) {
@@ -592,19 +753,13 @@ final class WP_Post_Type {
 		}
 
 		// If not set, default to the setting for 'show_in_menu'.
-		if ( null === $args['show_in_admin_bar'] ) {
-			$args['show_in_admin_bar'] = (bool) $args['show_in_menu'];
-		}
+		$args['show_in_admin_bar'] ??= (bool) $args['show_in_menu'];
 
 		// If not set, default to the setting for 'public'.
-		if ( null === $args['show_in_nav_menus'] ) {
-			$args['show_in_nav_menus'] = $args['public'];
-		}
+		$args['show_in_nav_menus'] ??= $args['public'];
 
 		// If not set, default to true if not public, false if public.
-		if ( null === $args['exclude_from_search'] ) {
-			$args['exclude_from_search'] = ! $args['public'];
-		}
+		$args['exclude_from_search'] ??= ! $args['public'];
 
 		// Back compat with quirky handling in version 3.0. #14122.
 		if ( empty( $args['capabilities'] )
@@ -614,9 +769,7 @@ final class WP_Post_Type {
 		}
 
 		// If not set, default to false.
-		if ( null === $args['map_meta_cap'] ) {
-			$args['map_meta_cap'] = false;
-		}
+		$args['map_meta_cap'] ??= false;
 
 		// If there's no specified edit link and no UI, remove the edit link.
 		if ( ! $args['show_ui'] && ! $has_edit_link ) {
@@ -642,25 +795,19 @@ final class WP_Post_Type {
 			if ( ! is_array( $args['rewrite'] ) ) {
 				$args['rewrite'] = array();
 			}
+
 			if ( empty( $args['rewrite']['slug'] ) ) {
 				$args['rewrite']['slug'] = $this->name;
 			}
-			if ( ! isset( $args['rewrite']['with_front'] ) ) {
-				$args['rewrite']['with_front'] = true;
-			}
-			if ( ! isset( $args['rewrite']['pages'] ) ) {
-				$args['rewrite']['pages'] = true;
-			}
+
+			$args['rewrite']['with_front'] ??= true;
+			$args['rewrite']['pages']      ??= true;
+
 			if ( ! isset( $args['rewrite']['feeds'] ) || ! $args['has_archive'] ) {
 				$args['rewrite']['feeds'] = (bool) $args['has_archive'];
 			}
-			if ( ! isset( $args['rewrite']['ep_mask'] ) ) {
-				if ( isset( $args['permalink_epmask'] ) ) {
-					$args['rewrite']['ep_mask'] = $args['permalink_epmask'];
-				} else {
-					$args['rewrite']['ep_mask'] = EP_PERMALINK;
-				}
-			}
+
+			$args['rewrite']['ep_mask'] ??= $args['permalink_epmask'] ?? EP_PERMALINK;
 		}
 
 		foreach ( $args as $property_name => $property_value ) {
@@ -718,7 +865,7 @@ final class WP_Post_Type {
 			$wp->add_query_var( $this->query_var );
 		}
 
-		if ( false !== $this->rewrite && ( is_admin() || get_option( 'permalink_structure' ) ) ) {
+		if ( is_array( $this->rewrite ) && ( is_admin() || get_option( 'permalink_structure' ) ) ) {
 			if ( $this->hierarchical ) {
 				add_rewrite_tag( "%$this->name%", '(.+?)', $this->query_var ? "{$this->query_var}=" : "post_type=$this->name&pagename=" );
 			} else {
@@ -798,13 +945,14 @@ final class WP_Post_Type {
 	 * Removes any rewrite rules, permastructs, and rules for the post type.
 	 *
 	 * @since 4.6.0
+	 * @since 7.2.0 Registered meta capabilities are no longer removed here. They are rebuilt
+	 *              from the post types that remain by {@see unregister_post_type()}.
 	 *
-	 * @global WP_Rewrite $wp_rewrite          WordPress rewrite component.
-	 * @global WP         $wp                  Current WordPress environment instance.
-	 * @global array      $post_type_meta_caps Used to remove meta capabilities.
+	 * @global WP_Rewrite $wp_rewrite WordPress rewrite component.
+	 * @global WP         $wp         Current WordPress environment instance.
 	 */
 	public function remove_rewrite_rules() {
-		global $wp, $wp_rewrite, $post_type_meta_caps;
+		global $wp, $wp_rewrite;
 
 		// Remove query var.
 		if ( false !== $this->query_var ) {
@@ -820,11 +968,6 @@ final class WP_Post_Type {
 					unset( $wp_rewrite->extra_rules_top[ $regex ] );
 				}
 			}
-		}
-
-		// Remove registered custom meta capabilities.
-		foreach ( $this->cap as $cap ) {
-			unset( $post_type_meta_caps[ $cap ] );
 		}
 	}
 

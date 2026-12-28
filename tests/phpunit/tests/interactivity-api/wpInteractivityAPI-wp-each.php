@@ -88,8 +88,8 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 			'<template data-wp-each="myPlugin::state.list">' .
 				'<span data-wp-text="myPlugin::context.item"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item">1</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item">2</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item">1</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item">2</span>' .
 			'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>';
 		$new      = $this->interactivity->process_directives( $original );
 		$this->assertSame( $expected, $new );
@@ -140,8 +140,8 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 				'<template data-wp-each="myPlugin::state.list">' .
 					'<span data-wp-bind--id="myPlugin::context.id" data-wp-text="myPlugin::context.item"></span>' .
 				'</template>' .
-				'<span data-wp-each-child id="some-id" data-wp-bind--id="myPlugin::context.id" data-wp-text="myPlugin::context.item">1</span>' .
-				'<span data-wp-each-child id="some-id" data-wp-bind--id="myPlugin::context.id" data-wp-text="myPlugin::context.item">2</span>' .
+				'<span data-wp-each-child="myPlugin::state.list" id="some-id" data-wp-bind--id="myPlugin::context.id" data-wp-text="myPlugin::context.item">1</span>' .
+				'<span data-wp-each-child="myPlugin::state.list" id="some-id" data-wp-bind--id="myPlugin::context.id" data-wp-text="myPlugin::context.item">2</span>' .
 				'<div id="after-wp-each" data-wp-bind--id="myPlugin::context.after" data-wp-text="myPlugin::context.item">New text</div>' .
 			'</div>';
 		$new      = $this->interactivity->process_directives( $original );
@@ -168,8 +168,8 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 				'<template data-wp-each="myPlugin::context.list">' .
 					'<span data-wp-text="myPlugin::context.item"></span>' .
 				'</template>' .
-				'<span data-wp-each-child data-wp-text="myPlugin::context.item">1</span>' .
-				'<span data-wp-each-child data-wp-text="myPlugin::context.item">2</span>' .
+				'<span data-wp-each-child="myPlugin::context.list" data-wp-text="myPlugin::context.item">1</span>' .
+				'<span data-wp-each-child="myPlugin::context.list" data-wp-text="myPlugin::context.item">2</span>' .
 				'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>' .
 			'</div>';
 		$new      = $this->interactivity->process_directives( $original );
@@ -196,8 +196,8 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 				'<template data-wp-each="state.list">' .
 					'<span data-wp-text="context.item"></span>' .
 				'</template>' .
-				'<span data-wp-each-child data-wp-text="context.item">1</span>' .
-				'<span data-wp-each-child data-wp-text="context.item">2</span>' .
+				'<span data-wp-each-child="myPlugin::state.list" data-wp-text="context.item">1</span>' .
+				'<span data-wp-each-child="myPlugin::state.list" data-wp-text="context.item">2</span>' .
 				'<div id="after-wp-each" data-wp-bind--id="state.after">Text</div>' .
 			'</div>';
 		$new      = $this->interactivity->process_directives( $original );
@@ -223,10 +223,10 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 				'<span data-wp-text="myPlugin::context.item"></span>' .
 				'<span data-wp-text="myPlugin::context.item"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item">1</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item">1</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item">2</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item">2</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item">1</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item">1</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item">2</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item">2</span>' .
 			'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>';
 		$new      = $this->interactivity->process_directives( $original );
 		$this->assertSame( $expected, $new );
@@ -251,10 +251,10 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 				'<img data-wp-bind--id="myPlugin::context.item">' .
 				'<img data-wp-bind--id="myPlugin::context.item">' .
 			'</template>' .
-			'<img data-wp-each-child id="1" data-wp-bind--id="myPlugin::context.item">' .
-			'<img data-wp-each-child id="1" data-wp-bind--id="myPlugin::context.item">' .
-			'<img data-wp-each-child id="2" data-wp-bind--id="myPlugin::context.item">' .
-			'<img data-wp-each-child id="2" data-wp-bind--id="myPlugin::context.item">' .
+			'<img data-wp-each-child="myPlugin::state.list" id="1" data-wp-bind--id="myPlugin::context.item">' .
+			'<img data-wp-each-child="myPlugin::state.list" id="1" data-wp-bind--id="myPlugin::context.item">' .
+			'<img data-wp-each-child="myPlugin::state.list" id="2" data-wp-bind--id="myPlugin::context.item">' .
+			'<img data-wp-each-child="myPlugin::state.list" id="2" data-wp-bind--id="myPlugin::context.item">' .
 			'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>';
 		$new      = $this->interactivity->process_directives( $original );
 		$this->assertSame( $expected, $new );
@@ -280,10 +280,10 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 				'<img data-wp-bind--id="myPlugin::context.item">' .
 				'<span data-wp-text="myPlugin::context.item"></span>' .
 			'</template>' .
-			'<img data-wp-each-child id="1" data-wp-bind--id="myPlugin::context.item">' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item">1</span>' .
-			'<img data-wp-each-child id="2" data-wp-bind--id="myPlugin::context.item">' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item">2</span>' .
+			'<img data-wp-each-child="myPlugin::state.list" id="1" data-wp-bind--id="myPlugin::context.item">' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item">1</span>' .
+			'<img data-wp-each-child="myPlugin::state.list" id="2" data-wp-bind--id="myPlugin::context.item">' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item">2</span>' .
 			'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>';
 		$new      = $this->interactivity->process_directives( $original );
 		$this->assertSame( $expected, $new );
@@ -310,10 +310,10 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 					'id: <span data-wp-text="myPlugin::context.item"></span>' .
 				'</div>' .
 			'</template>' .
-			'<div data-wp-each-child id="1" data-wp-bind--id="myPlugin::context.item">' .
+			'<div data-wp-each-child="myPlugin::state.list" id="1" data-wp-bind--id="myPlugin::context.item">' .
 				'id: <span data-wp-text="myPlugin::context.item">1</span>' .
 			'</div>' .
-			'<div data-wp-each-child id="2" data-wp-bind--id="myPlugin::context.item">' .
+			'<div data-wp-each-child="myPlugin::state.list" id="2" data-wp-bind--id="myPlugin::context.item">' .
 				'id: <span data-wp-text="myPlugin::context.item">2</span>' .
 			'</div>' .
 			'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>';
@@ -355,10 +355,10 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 				'<span data-wp-text="myPlugin::context.item.id"></span>' .
 				'<span data-wp-text="myPlugin::context.item.name"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item.id">1</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item.name">one</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item.id">2</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item.name">two</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item.id">1</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item.name">one</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item.id">2</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item.name">two</span>' .
 			'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>';
 		$new      = $this->interactivity->process_directives( $original );
 		$this->assertSame( $expected, $new );
@@ -381,8 +381,8 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 			'<template data-wp-each--myitem="myPlugin::state.list">' .
 				'<span data-wp-text="myPlugin::context.myitem"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.myitem">1</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.myitem">2</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.myitem">1</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.myitem">2</span>' .
 			'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>';
 		$new      = $this->interactivity->process_directives( $original );
 		$this->assertSame( $expected, $new );
@@ -406,8 +406,8 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 			'<template data-wp-each--my-item="myPlugin::state.list">' .
 				'<span data-wp-text="myPlugin::context.myItem"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.myItem">1</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.myItem">2</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.myItem">1</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.myItem">2</span>' .
 			'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>';
 		$new      = $this->interactivity->process_directives( $original );
 		$this->assertSame( $expected, $new );
@@ -473,18 +473,18 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 					'<span data-wp-text="myPlugin::context.item2"></span>' .
 				'</template>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item1">1</span>' .
-			'<template data-wp-each-child data-wp-each--item2="myPlugin::state.list2">' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item1">1</span>' .
+			'<template data-wp-each-child="myPlugin::state.list" data-wp-each--item2="myPlugin::state.list2">' .
 				'<span data-wp-text="myPlugin::context.item2"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item2">3</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item2">4</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item1">2</span>' .
-			'<template data-wp-each-child data-wp-each--item2="myPlugin::state.list2">' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item2">3</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item2">4</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item1">2</span>' .
+			'<template data-wp-each-child="myPlugin::state.list" data-wp-each--item2="myPlugin::state.list2">' .
 				'<span data-wp-text="myPlugin::context.item2"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item2">3</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item2">4</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item2">3</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item2">4</span>' .
 			'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>';
 		$new      = $this->interactivity->process_directives( $original );
 		$this->assertSame( $expected, $new );
@@ -515,22 +515,22 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 					'<span data-wp-text="myPlugin::context.item2"></span>' .
 				'</template>' .
 			'</template>' .
-			'<template data-wp-each-child data-wp-each--item2="myPlugin::state.list2">' .
+			'<template data-wp-each-child="myPlugin::state.list" data-wp-each--item2="myPlugin::state.list2">' .
 				'<span data-wp-text="myPlugin::context.item1"></span>' .
 				'<span data-wp-text="myPlugin::context.item2"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item1">1</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item2">3</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item1">1</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item2">4</span>' .
-			'<template data-wp-each-child data-wp-each--item2="myPlugin::state.list2">' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item1">1</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item2">3</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item1">1</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item2">4</span>' .
+			'<template data-wp-each-child="myPlugin::state.list" data-wp-each--item2="myPlugin::state.list2">' .
 				'<span data-wp-text="myPlugin::context.item1"></span>' .
 				'<span data-wp-text="myPlugin::context.item2"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item1">2</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item2">3</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item1">2</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item2">4</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item1">2</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item2">3</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item1">2</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item2">4</span>' .
 			'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>';
 		$new      = $this->interactivity->process_directives( $original );
 		$this->assertSame( $expected, $new );
@@ -559,19 +559,71 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 					'<span data-wp-text="myPlugin::context.number"></span>' .
 				'</template>' .
 			'</template>' .
-			'<template data-wp-each-child data-wp-each--number="myPlugin::context.list">' .
+			'<template data-wp-each-child="myPlugin::state.list2" data-wp-each--number="myPlugin::context.list">' .
 				'<span data-wp-text="myPlugin::context.number"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.number">1</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.number">2</span>' .
-			'<template data-wp-each-child data-wp-each--number="myPlugin::context.list">' .
+			'<span data-wp-each-child="myPlugin::state.list2" data-wp-text="myPlugin::context.number">1</span>' .
+			'<span data-wp-each-child="myPlugin::state.list2" data-wp-text="myPlugin::context.number">2</span>' .
+			'<template data-wp-each-child="myPlugin::state.list2" data-wp-each--number="myPlugin::context.list">' .
 				'<span data-wp-text="myPlugin::context.number"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.number">3</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.number">4</span>' .
+			'<span data-wp-each-child="myPlugin::state.list2" data-wp-text="myPlugin::context.number">3</span>' .
+			'<span data-wp-each-child="myPlugin::state.list2" data-wp-text="myPlugin::context.number">4</span>' .
 			'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>';
 		$new      = $this->interactivity->process_directives( $original );
 		$this->assertSame( $expected, $new );
+	}
+
+	/**
+	 * Tests that an item of a nested `data-wp-each` directive replaces an
+	 * inherited item with the same name instead of merging with it, as the
+	 * client does.
+	 *
+	 * @ticket 67155
+	 *
+	 * @covers ::process_directives
+	 */
+	public function test_wp_each_nested_items_with_the_same_name_replace_the_inherited_item() {
+		$this->interactivity->state(
+			'myPlugin',
+			array(
+				'outer' => array(
+					array(
+						'a' => 1,
+						'b' => 2,
+					),
+				),
+				'inner' => array( array( 'b' => 3 ) ),
+			)
+		);
+		$original = '' .
+			'<template data-wp-each="myPlugin::state.outer">' .
+				'<div>' .
+					'<template data-wp-each="myPlugin::state.inner">' .
+						'<span class="test" data-wp-bind--data-a="myPlugin::context.item.a" data-wp-bind--data-b="myPlugin::context.item.b"></span>' .
+					'</template>' .
+				'</div>' .
+			'</template>';
+		$new      = $this->interactivity->process_directives( $original );
+		$p        = new WP_HTML_Tag_Processor( $new );
+		$p->next_tag(
+			array(
+				'tag_name'   => 'SPAN',
+				'class_name' => 'test',
+			)
+		);
+		// Skips the span inside the nested template that is kept for the client.
+		while ( null === $p->get_attribute( 'data-wp-each-child' ) && $p->next_tag(
+			array(
+				'tag_name'   => 'SPAN',
+				'class_name' => 'test',
+			)
+		) ) {
+			continue;
+		}
+		$this->assertSame( 'myPlugin::state.inner', $p->get_attribute( 'data-wp-each-child' ) );
+		$this->assertNull( $p->get_attribute( 'data-a' ), 'The inner item should not keep the "a" property of the outer item.' );
+		$this->assertSame( '3', $p->get_attribute( 'data-b' ) );
 	}
 
 	/**
@@ -580,8 +632,6 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 	 * @ticket 60356
 	 *
 	 * @covers ::process_directives
-	 *
-	 * @expectedIncorrectUsage WP_Interactivity_API::_process_directives
 	 */
 	public function test_wp_each_unbalanced_tags() {
 		$original = '' .
@@ -600,8 +650,6 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 	 * @ticket 60356
 	 *
 	 * @covers ::process_directives
-	 *
-	 * @expectedIncorrectUsage WP_Interactivity_API::_process_directives
 	 */
 	public function test_wp_each_unbalanced_tags_in_nested_template_tags() {
 		$this->interactivity->state( 'myPlugin', array( 'list2' => array( 3, 4 ) ) );
@@ -671,16 +719,48 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 			'<template data-wp-each="myPlugin::state.list">' .
 				'<span data-wp-text="myPlugin::context.item"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item">1</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item">2</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item">1</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item">2</span>' .
 			'<div data-wp-bind--id="myPlugin::state.after">Text</div>';
 		$expected = '' .
 			'<template data-wp-each="myPlugin::state.list">' .
 				'<span data-wp-text="myPlugin::context.item"></span>' .
 			'</template>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item">1</span>' .
-			'<span data-wp-each-child data-wp-text="myPlugin::context.item">2</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item">1</span>' .
+			'<span data-wp-each-child="myPlugin::state.list" data-wp-text="myPlugin::context.item">2</span>' .
 			'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>';
+		$new      = $this->interactivity->process_directives( $original );
+		$this->assertSame( $expected, $new );
+	}
+
+	/**
+	 * Tests it doesn't support multiple directives.
+	 *
+	 * @ticket 64106
+	 *
+	 * @covers ::process_directives
+	 */
+	public function test_wp_each_doesnt_support_multiple_directives() {
+		$original = '' .
+			'<div data-wp-interactive="directive-each">' .
+				'<template data-wp-each="myPlugin::state.list" data-wp-each--item="myPlugin::state.list">' .
+					'<span data-wp-text="myPlugin::context.item"></span>' .
+				'</template>' .
+				'<template data-wp-each---unique-id="myPlugin::state.list">' .
+					'<span data-wp-text="myPlugin::context.item"></span>' .
+				'</template>' .
+				'<div data-wp-bind--id="myPlugin::state.after">Text</div>' .
+			'</div>';
+		$expected = '' .
+			'<div data-wp-interactive="directive-each">' .
+				'<template data-wp-each="myPlugin::state.list" data-wp-each--item="myPlugin::state.list">' .
+					'<span data-wp-text="myPlugin::context.item"></span>' .
+				'</template>' .
+				'<template data-wp-each---unique-id="myPlugin::state.list">' .
+					'<span data-wp-text="myPlugin::context.item"></span>' .
+				'</template>' .
+				'<div id="after-wp-each" data-wp-bind--id="myPlugin::state.after">Text</div>' .
+			'</div>';
 		$new      = $this->interactivity->process_directives( $original );
 		$this->assertSame( $expected, $new );
 	}
