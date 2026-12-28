@@ -212,6 +212,8 @@ function image_add_caption( $html, $id, $caption, $title, $align, $url, $size, $
 	 *
 	 * @param bool|string $bool Whether to disable appending captions. Returning true from the filter
 	 *                          will disable captions. Default empty string.
+	 *
+	 * @phpstan-param bool|'' $bool
 	 */
 	if ( empty( $caption ) || apply_filters( 'disable_captions', '' ) ) {
 		return $html;
