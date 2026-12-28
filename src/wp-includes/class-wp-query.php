@@ -4007,7 +4007,12 @@ class WP_Query {
 	 * the category, tag, taxonomy, posts page, single post, page, or author
 	 * query variable. After it is set up, it will be returned.
 	 *
+	 * If called for a singular query before the posts are queried, for example in
+	 * the {@see 'pre_get_posts'} action, the post is looked up from the query variables.
+	 * Its status and the current user's access to it are not checked at that point.
+	 *
 	 * @since 1.5.0
+	 * @since 7.3.0 Returns the post for singular queries before the posts are queried.
 	 *
 	 * @return WP_Term|WP_Post_Type|WP_Post|WP_User|null The queried object.
 	 */
@@ -4078,6 +4083,13 @@ class WP_Query {
 		} elseif ( $this->is_singular && ! empty( $this->post ) ) {
 			$this->queried_object    = $this->post;
 			$this->queried_object_id = (int) $this->post->ID;
+		} elseif ( $this->is_singular && ! isset( $this->posts ) ) {
+			/*
+			 * The posts have not been queried yet, for example in 'parse_query' or 'pre_get_posts'.
+			 * The result is deliberately not stored: the query may still be changed, or may not
+			 * return this post at all, for example because of its status.
+			 */
+			return $this->get_singular_post_from_query_vars();
 		} elseif ( $this->is_author ) {
 			$author      = (int) $this->get( 'author' );
 			$author_name = $this->get( 'author_name' );
@@ -4110,8 +4122,60 @@ class WP_Query {
 	 * @return int
 	 */
 	public function get_queried_object_id() {
-		$this->get_queried_object();
+		$queried_object = $this->get_queried_object();
+
+		// Before the posts are queried, a singular post is returned without being stored.
+		if ( ! isset( $this->queried_object ) && $queried_object instanceof WP_Post ) {
+			return $queried_object->ID;
+		}
+
 		return $this->queried_object_id ?? 0;
+	}
+
+	/**
+	 * Looks up the post requested by a singular query from its query variables.
+	 *
+	 * Used before the posts are queried. The order of the query variables and the
+	 * post type restrictions follow WP_Query::get_posts().
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_Post|null The requested post, or null if it could not be determined.
+	 */
+	private function get_singular_post_from_query_vars() {
+		$post_type = $this->get( 'post_type' );
+
+		if ( 'any' === $post_type ) {
+			$post_types = array_values( get_post_types( array( 'exclude_from_search' => false ) ) );
+		} elseif ( ! empty( $post_type ) ) {
+			$post_types = (array) $post_type;
+		} elseif ( $this->is_attachment ) {
+			$post_types = array( 'attachment' );
+		} elseif ( $this->is_page ) {
+			$post_types = array( 'page' );
+		} else {
+			$post_types = array( 'post' );
+		}
+
+		foreach ( array( 'page_id', 'attachment_id', 'p' ) as $query_var ) {
+			$post_id = $this->get( $query_var );
+
+			if ( $post_id ) {
+				$post = get_post( (int) $post_id );
+
+				return $post && in_array( $post->post_type, $post_types, true ) ? $post : null;
+			}
+		}
+
+		foreach ( array( 'name', 'pagename' ) as $query_var ) {
+			$path = $this->get( $query_var );
+
+			if ( is_string( $path ) && '' !== $path ) {
+				return get_page_by_path( $path, OBJECT, $post_types );
+			}
+		}
+
+		return null;
 	}
 
 	/**
