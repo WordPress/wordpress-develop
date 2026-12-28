@@ -2,8 +2,10 @@
  * @output wp-includes/js/wpdialog.js
  */
 
-/*
- * Wrap the jQuery UI Dialog open function remove focus from tinyMCE.
+/**
+ * Wrap the jQuery UI Dialog open function to remove focus from TinyMCE.
+ *
+ * @param {JQueryDialogStatic} $ The jQuery object.
  */
 ( function($) {
 	$.widget('wp.wpdialog', $.ui.dialog, {
@@ -24,4 +26,4 @@
 
 	$.wp.wpdialog.prototype.options.closeOnEscape = false;
 
-})(jQuery);
+})(/** @type {JQueryDialogStatic} */ (jQuery));

@@ -42,6 +42,7 @@
 		"src/js/_enqueues/lib/auth-check.js",
 		"src/js/_enqueues/lib/codemirror/htmlhint-kses.js",
 		"src/js/_enqueues/lib/codemirror/javascript-lint.js",
+		"src/js/_enqueues/lib/dialog.js",
 		"src/js/_enqueues/lib/emoji-loader.js",
 		"src/js/_enqueues/lib/language-chooser.js",
 		"src/js/_enqueues/lib/zxcvbn-async.js",
