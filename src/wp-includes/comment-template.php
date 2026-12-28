@@ -1545,7 +1545,7 @@ function comments_template( $file = '/comments.php', $separate_comments = false 
 			 *     @type string|array       $status             The comment status to limit results by.
 			 *     @type int                $parent             Optional. Parent ID to limit results to, 0 for
 			 *                                                  top-level comments when comments are threaded.
-			 *     @type array              $include_unapproved Optional. IDs or email addresses of users whose
+			 *     @type array<int|string>  $include_unapproved Optional. IDs or email addresses of users whose
 			 *                                                  unapproved comments are included.
 			 * }
 			 */

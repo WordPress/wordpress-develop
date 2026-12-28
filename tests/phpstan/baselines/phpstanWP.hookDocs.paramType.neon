@@ -39,35 +39,20 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/includes/class-wp-debug-data.php
 		-
-			message: '#^@param bool \$bool does not accept actual type of parameter\: ''''\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 2
-			path: ../../../src/wp-admin/includes/media.php
-		-
 			message: '#^@param WP_Post_Type\|false \$post_type does not accept actual type of parameter\: WP_Taxonomy\.$#'
 			identifier: phpstanWP.hookDocs.paramType
 			count: 1
 			path: ../../../src/wp-admin/includes/nav-menu.php
 		-
-			message: '#^@param string \$context does not accept actual type of parameter\: object\.$#'
+			message: '#^@param string \$context does not accept actual type of parameter\: object\{userblog_id\: int\<1, max\>, blogname\: string, domain\: string, path\: string, site_id\: int\<1, max\>, siteurl\: non\-empty\-string, archived\: 0\|''0''\|''1'', mature\?\: ''0''\|''1'', spam\: 0\|''0''\|''1'', deleted\: 0\|''0''\|''1''\|''2''\}&stdClass\.$#'
 			identifier: phpstanWP.hookDocs.paramType
 			count: 1
 			path: ../../../src/wp-admin/my-sites.php
-		-
-			message: '#^@param array\{blockName\: string\|null, attrs\: array\<array\<Block_Attribute_Value\>\|bool\|float\|int\|string\|null\>\|null, innerBlocks\: list\<Parsed_Block\>, innerHTML\: string, innerContent\: list\<string\|null\>, \.\.\.\} \$parsed_block does not accept actual type of parameter\: Parsed_Block\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 1
-			path: ../../../src/wp-includes/class-wp-block.php
 		-
 			message: '#^@param int \$post_id does not accept actual type of parameter\: WP_Post\.$#'
 			identifier: phpstanWP.hookDocs.paramType
 			count: 1
 			path: ../../../src/wp-includes/class-wp-customize-manager.php
-		-
-			message: '#^@param bool \$bool does not accept actual type of parameter\: ''''\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 1
-			path: ../../../src/wp-includes/class-wp-editor.php
 		-
 			message: '#^@param array\|string \$args does not accept actual type of parameter\: int\.$#'
 			identifier: phpstanWP.hookDocs.paramType
@@ -84,16 +69,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/formatting.php
 		-
-			message: '#^@param bool \$bool does not accept actual type of parameter\: ''''\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 2
-			path: ../../../src/wp-includes/media-template.php
-		-
-			message: '#^@param bool \$bool does not accept actual type of parameter\: ''''\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 1
-			path: ../../../src/wp-includes/media.php
-		-
 			message: '#^@param array\<string\> \$meta_ids does not accept actual type of parameter\: array\{int\<1, max\>\}\.$#'
 			identifier: phpstanWP.hookDocs.paramType
 			count: 2
@@ -103,11 +78,6 @@ parameters:
 			identifier: phpstanWP.hookDocs.paramType
 			count: 1
 			path: ../../../src/wp-includes/post.php
-		-
-			message: '#^@param bool \$bool does not accept actual type of parameter\: ''''\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 1
-			path: ../../../src/wp-includes/script-loader.php
 		-
 			message: '#^@param int \$count does not accept actual type of parameter\: non\-empty\-string\|null\.$#'
 			identifier: phpstanWP.hookDocs.paramType

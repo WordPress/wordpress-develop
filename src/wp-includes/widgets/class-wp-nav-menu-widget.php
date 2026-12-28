@@ -106,6 +106,15 @@ class WP_Nav_Menu_Widget extends WP_Widget {
 		 * @param WP_Term $nav_menu      Nav menu object for the current menu.
 		 * @param array   $args          Display arguments for the current widget.
 		 * @param array   $instance      Array of settings for the current widget.
+		 *
+		 * @phpstan-param array{
+		 *     fallback_cb: callable|''|false,
+		 *     menu: int|string|WP_Term,
+		 *     container?: string|false,
+		 *     container_aria_label?: string,
+		 *     items_wrap?: string,
+		 *     ...
+		 * } $nav_menu_args
 		 */
 		wp_nav_menu( apply_filters( 'widget_nav_menu_args', $nav_menu_args, $nav_menu, $args, $instance ) );
 

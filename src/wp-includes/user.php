@@ -2693,7 +2693,8 @@ function wp_insert_user( $userdata ) {
 	 *     @type string   $rich_editing         Whether to enable the rich-editor for the user. Default 'true'.
 	 *     @type string   $syntax_highlighting  Whether to enable the rich code editor for the user. Default 'true'.
 	 *     @type string   $infinite_scrolling   Whether to enable infinite scrolling in the media library
-	 *                                          for the user. Default 'true'.
+	 *                                          for the user. Only the string 'false' disables infinite scrolling.
+	 *                                          Default 'true'.
 	 *     @type string   $comment_shortcuts    Whether to enable keyboard shortcuts for the user. Default 'false'.
 	 *     @type string   $admin_color          The color scheme for a user's admin screen. Default 'modern'.
 	 *     @type string   $use_ssl              Whether to force SSL on the user's admin area. '1' if SSL is
