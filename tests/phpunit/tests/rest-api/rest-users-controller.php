@@ -530,6 +530,51 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 		);
 	}
 
+	/**
+	 * @ticket 67193
+	 *
+	 * @dataProvider data_get_items_with_filtered_number_without_limit
+	 *
+	 * @param int    $number         Filtered user query limit.
+	 * @param string $search         Search term.
+	 * @param int    $expected_pages Total number of pages.
+	 */
+	public function test_get_items_with_filtered_number_without_limit( $number, $search, $expected_pages ) {
+		wp_set_current_user( self::$user );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/users' );
+		$request->set_param( 'search', $search );
+		$request->set_param( 'page', 2 );
+
+		add_filter(
+			'rest_user_query',
+			static function ( $args ) use ( $number ) {
+				$args['number'] = $number;
+				return $args;
+			}
+		);
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( $expected_pages, $headers['X-WP-TotalPages'], 'There should be at most one page without a limit.' );
+		$this->assertArrayNotHasKey( 'Link', $headers, 'There should be no pagination links without a limit.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_get_items_with_filtered_number_without_limit() {
+		return array(
+			'zero'                     => array( 0, '', 1 ),
+			'zero and no matches'      => array( 0, 'no-such-user', 0 ),
+			'minus one'                => array( -1, '', 1 ),
+			'minus one and no matches' => array( -1, 'no-such-user', 0 ),
+		);
+	}
+
 	public function test_get_items_orderby_name() {
 		wp_set_current_user( self::$user );
 

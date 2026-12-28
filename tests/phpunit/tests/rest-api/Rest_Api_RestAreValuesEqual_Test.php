@@ -7,7 +7,7 @@
  *
  * @covers ::rest_are_values_equal
  */
-class Tests_REST_API_RestAreValuesEqual extends WP_UnitTestCase {
+class Rest_Api_RestAreValuesEqual_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

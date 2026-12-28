@@ -1639,6 +1639,10 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * @param string|int $value  The value to write.
 	 */
 	public function test_accepts_a_value_the_setting_can_use( string $name, string $option, $stored, $value ): void {
+		if ( 'US/Pacific' === $value ) {
+			$this->skipWithoutTimezone( $value );
+		}
+
 		$this->store_raw( $option, $stored );
 		$this->become_admin_for( $name );
 		$expected = $this->snapshot();
