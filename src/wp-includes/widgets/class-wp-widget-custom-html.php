@@ -164,8 +164,25 @@ class WP_Widget_Custom_HTML extends WP_Widget {
 		$post = $original_post;
 		remove_filter( 'shortcode_atts_gallery', array( $this, '_filter_gallery_shortcode_attrs' ) );
 
-		// Inject the Text widget's container class name alongside this widget's class name for theme styling compatibility.
-		$args['before_widget'] = preg_replace( '/(?<=\sclass=["\'])/', 'widget_text ', $args['before_widget'] );
+		// Add the Text widget class to the widget container for theme styling compatibility.
+		$processor = new WP_HTML_Tag_Processor( $args['before_widget'] );
+		while ( $processor->next_tag() && ! $processor->has_class( $this->widget_options['classname'] ) ) {
+			// If the theme omits %2$s, prefer the widget ID (%1$s) over the first element.
+			$matches_id = isset( $args['widget_id'] ) && $args['widget_id'] === $processor->get_attribute( 'id' );
+			if ( $matches_id || ! $processor->has_bookmark( 'fallback' ) ) {
+				$processor->set_bookmark( 'fallback' );
+			}
+		}
+
+		if ( null === $processor->get_tag() && $processor->has_bookmark( 'fallback' ) ) {
+			$processor->seek( 'fallback' );
+		}
+
+		$classes = $processor->get_attribute( 'class' );
+		if ( is_string( $classes ) && ! $processor->has_class( 'widget_text' ) ) {
+			$processor->set_attribute( 'class', 'widget_text ' . $classes );
+			$args['before_widget'] = $processor->get_updated_html();
+		}
 
 		echo $args['before_widget'];
 		if ( ! empty( $title ) ) {
