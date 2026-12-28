@@ -108,6 +108,7 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 		$this->assertSame( '', $comment_type->description );
 		$this->assertFalse( $comment_type->public );
 		$this->assertTrue( $comment_type->exclude_by_default );
+		$this->assertFalse( $comment_type->show_in_rest );
 	}
 
 	/**
