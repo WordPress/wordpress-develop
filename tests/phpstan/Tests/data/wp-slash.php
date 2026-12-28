@@ -98,6 +98,19 @@ function wp_tests_slash_other_types( int $int, stdClass $object, array $holding_
 }
 
 /**
+ * The types that describe the contents of an object are not slashed.
+ *
+ * @param ArrayObject<string, "it's">                    $generic
+ * @param object{ title: "it's" }                        $shape
+ * @param array{ title: "it's" }|object{ title: "it's" } $array_or_shape
+ */
+function wp_tests_slash_objects( ArrayObject $generic, object $shape, $array_or_shape ): void {
+	assertType( "ArrayObject<string, 'it\\'s'>", wp_slash( $generic ) );
+	assertType( "object{title: 'it\\'s'}", wp_slash( $shape ) );
+	assertType( "array{title: 'it\\\\\\'s'}|object{title: 'it\\'s'}", wp_slash( $array_or_shape ) );
+}
+
+/**
  * An iterable is slashed when it is an array, and left as it is when it is an object.
  *
  * @param iterable<int, "it's">               $literals
