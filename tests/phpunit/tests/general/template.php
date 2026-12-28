@@ -822,6 +822,119 @@ class Tests_General_Template extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 13691
+	 *
+	 * @covers ::get_template_part
+	 */
+	public function test_get_template_part_accepts_array_of_names() {
+		$this->expectOutputRegex( '/Template Part/' );
+
+		get_template_part( 'template', array( 'nonexistent', 'part' ) );
+	}
+
+	/**
+	 * @ticket 13691
+	 *
+	 * @covers ::get_template_part
+	 */
+	public function test_get_template_part_builds_templates_in_name_order_for_array() {
+		$templates = array();
+		$callback  = static function ( $slug, $name, $templates_arg ) use ( &$templates ) {
+			$templates = $templates_arg;
+		};
+
+		add_action( 'get_template_part', $callback, 10, 3 );
+
+		try {
+			get_template_part( 'template', array( 'first', 'part' ) );
+		} finally {
+			remove_action( 'get_template_part', $callback, 10 );
+		}
+
+		$this->assertSame(
+			array( 'template-first.php', 'template-part.php', 'template.php' ),
+			$templates
+		);
+	}
+
+	/**
+	 * @ticket 13691
+	 *
+	 * @covers ::get_template_part
+	 */
+	public function test_get_template_part_string_name_builds_templates_as_before() {
+		$templates = array();
+		$callback  = static function ( $slug, $name, $templates_arg ) use ( &$templates ) {
+			$templates = $templates_arg;
+		};
+
+		add_action( 'get_template_part', $callback, 10, 3 );
+
+		try {
+			$this->expectOutputRegex( '/Template Part/' );
+			get_template_part( 'template', 'part' );
+		} finally {
+			remove_action( 'get_template_part', $callback, 10 );
+		}
+
+		$this->assertSame(
+			array( 'template-part.php', 'template.php' ),
+			$templates
+		);
+	}
+
+	/**
+	 * @ticket 13691
+	 *
+	 * @covers ::get_template_part
+	 */
+	public function test_get_template_part_null_name_builds_templates_as_before() {
+		$captured = array();
+		$callback = static function ( $slug, $name, $templates_arg ) use ( &$captured ) {
+			$captured = array(
+				'name'      => $name,
+				'templates' => $templates_arg,
+			);
+		};
+
+		add_action( 'get_template_part', $callback, 10, 3 );
+
+		try {
+			get_template_part( 'template' );
+		} finally {
+			remove_action( 'get_template_part', $callback, 10 );
+		}
+
+		$this->assertSame( array( 'template.php' ), $captured['templates'] );
+		$this->assertSame( '', $captured['name'] );
+	}
+
+	/**
+	 * @ticket 13691
+	 *
+	 * @covers ::get_template_part
+	 */
+	public function test_get_template_part_skips_empty_string_names_in_array() {
+		$templates = array();
+		$callback  = static function ( $slug, $name, $templates_arg ) use ( &$templates ) {
+			$templates = $templates_arg;
+		};
+
+		add_action( 'get_template_part', $callback, 10, 3 );
+
+		try {
+			get_template_part( 'template', array( '', 'part' ) );
+		} finally {
+			remove_action( 'get_template_part', $callback, 10 );
+		}
+
+		$this->assertSame(
+			array( 'template-part.php', 'template.php' ),
+			$templates
+		);
+	}
+
+	/**
 	 * @ticket 44183
 	 *
 	 * @covers ::get_the_archive_title
