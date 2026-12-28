@@ -257,7 +257,7 @@ class WP_MS_Themes_List_Table extends WP_List_Table {
 			$order   = strtoupper( $order );
 
 			if ( 'Name' === $orderby ) {
-				if ( 'ASC' === $order ) {
+				if ( 'DESC' === $order ) {
 					$this->items = array_reverse( $this->items );
 				}
 			} else {
