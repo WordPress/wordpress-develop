@@ -23,25 +23,25 @@
  * @see WP_Upgrader
  *
  * @phpstan-type Core_Update_Offer stdClass&object{
- *     response: string,
- *     download: string,
- *     locale: string,
+ *     response: 'autoupdate'|'development'|'latest'|'reinstall'|'upgrade',
+ *     download: non-empty-string,
+ *     locale: non-empty-string,
  *     packages: stdClass&object{
- *         full?: string,
+ *         full?: non-empty-string,
  *         no_content?: string,
  *         new_bundled?: string,
  *         partial?: string,
  *         rollback?: string,
  *     },
- *     current: string,
- *     version: string,
- *     php_version: string,
- *     mysql_version: string,
- *     new_bundled?: string,
+ *     current: non-empty-string,
+ *     version: non-empty-string,
+ *     php_version: non-empty-string,
+ *     mysql_version: non-empty-string,
+ *     new_bundled?: non-empty-string,
  *     partial_version?: string,
  *     notify_email?: string,
  *     support_email?: string,
- *     new_files?: string|bool,
+ *     new_files?: ''|'1',
  *     dismissed?: bool,
  * }
  */

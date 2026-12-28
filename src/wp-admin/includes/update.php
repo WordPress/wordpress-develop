@@ -421,7 +421,7 @@ function update_right_now_message() {
  * @return array<string, stdClass> Array of plugin objects with available updates.
  *
  * @phpstan-return array<string, stdClass&object{
- *     Name: string,
+ *     Name: non-empty-string,
  *     PluginURI: string,
  *     Version: string,
  *     Description: string,
@@ -434,13 +434,13 @@ function update_right_now_message() {
  *     RequiresPHP: string,
  *     UpdateURI: string,
  *     RequiresPlugins: string,
- *     Title: string,
+ *     Title: non-empty-string,
  *     AuthorName: string,
  *     update: stdClass&object{
  *         id?: string,
  *         slug?: string,
  *         plugin?: string,
- *         new_version: string,
+ *         new_version: non-empty-string,
  *         url?: string,
  *         package?: string,
  *         icons?: array<string, string>,
@@ -448,7 +448,7 @@ function update_right_now_message() {
  *         banners_rtl?: array<string, string>,
  *         requires?: string,
  *         tested?: string,
- *         requires_php?: string,
+ *         requires_php?: string|false|null,
  *         upgrade_notice?: string,
  *         autoupdate?: bool,
  *     },

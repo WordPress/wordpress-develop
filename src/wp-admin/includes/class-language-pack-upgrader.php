@@ -17,12 +17,12 @@
  * @see WP_Upgrader
  *
  * @phpstan-type Translation_Update stdClass&object{
- *     type: string,
- *     slug?: string,
- *     language: string,
- *     version?: string,
- *     updated?: string,
- *     package: string,
+ *     type: 'core'|'plugin'|'theme',
+ *     slug?: non-empty-string,
+ *     language: non-empty-string,
+ *     version?: non-empty-string,
+ *     updated?: non-empty-string,
+ *     package: non-empty-string,
  *     autoupdate?: bool|string,
  * }
  */
