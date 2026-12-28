@@ -223,4 +223,47 @@ class Tests_Widgets_wpWidgetMediaGallery extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '<script type="text/html" id="tmpl-wp-media-widget-gallery-preview">', $output );
 	}
+
+	/**
+	 * Tests that the widget renders only when every ID is an attachment.
+	 *
+	 * @ticket 67145
+	 *
+	 * @covers WP_Widget_Media_Gallery::has_content
+	 */
+	public function test_widget_should_render_only_when_every_id_is_an_attachment() {
+		$attachment_id = self::factory()->attachment->create_object(
+			array(
+				'file'           => DIR_TESTDATA . '/images/canola.jpg',
+				'post_parent'    => 0,
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$post_id       = self::factory()->post->create();
+
+		$widget = new WP_Widget_Media_Gallery();
+		$args   = array(
+			'before_widget' => '<aside>',
+			'after_widget'  => '</aside>',
+			'before_title'  => '<h2>',
+			'after_title'   => '</h2>',
+		);
+
+		$render_widget = static function ( $ids ) use ( $widget, $args ) {
+			return get_echo(
+				array( $widget, 'widget' ),
+				array(
+					$args,
+					array(
+						'ids'   => $ids,
+						'title' => '',
+					),
+				)
+			);
+		};
+
+		$this->assertStringStartsWith( '<aside>', $render_widget( array( $attachment_id ) ), 'A gallery of attachments should render.' );
+		$this->assertSame( '', $render_widget( array( $attachment_id, $post_id ) ), 'A mixed attachment and post selection should not render.' );
+		$this->assertSame( '', $render_widget( array() ), 'An empty selection should not render.' );
+	}
 }
