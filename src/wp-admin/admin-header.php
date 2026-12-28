@@ -28,9 +28,10 @@ if ( ! defined( 'WP_ADMIN' ) ) {
  * @global int       $total_update_count
  * @global string    $parent_file
  * @global string    $typenow            The post type of the current screen.
+ * @global array     $_wp_admin_css_colors Registered admin CSS color schemes.
  */
 global $title, $hook_suffix, $current_screen, $wp_locale, $pagenow,
-	$update_title, $total_update_count, $parent_file, $typenow;
+	$update_title, $total_update_count, $parent_file, $typenow, $_wp_admin_css_colors;
 
 // Catch plugins that include admin-header.php before admin.php completes.
 if ( empty( $current_screen ) ) {
@@ -230,7 +231,8 @@ if ( $current_screen->taxonomy ) {
 
 $admin_body_class .= ' branch-' . str_replace( array( '.', ',' ), '-', (float) get_bloginfo( 'version' ) );
 $admin_body_class .= ' version-' . str_replace( '.', '-', preg_replace( '/^([.0-9]+).*/', '$1', get_bloginfo( 'version' ) ) );
-$admin_body_class .= ' admin-color-' . sanitize_html_class( get_user_option( 'admin_color' ), 'modern' );
+$admin_color       = get_user_option( 'admin_color' );
+$admin_body_class .= ' admin-color-' . sanitize_html_class( isset( $_wp_admin_css_colors[ $admin_color ] ) ? $admin_color : '', 'modern' );
 $admin_body_class .= ' locale-' . sanitize_html_class( strtolower( str_replace( '_', '-', get_user_locale() ) ) );
 
 if ( wp_is_mobile() ) {

@@ -2122,6 +2122,7 @@ function _admin_search_query() {
  * @global string    $admin_body_class
  * @global string    $body_id
  * @global WP_Locale $wp_locale        WordPress date and time locale object.
+ * @global array     $_wp_admin_css_colors Registered admin CSS color schemes.
  *
  * @param string $title      Optional. Title of the Iframe page. Default empty.
  * @param bool   $deprecated Not used.
@@ -2129,7 +2130,7 @@ function _admin_search_query() {
  * @phpstan-param false $deprecated
  */
 function iframe_header( $title = '', $deprecated = false ) {
-	global $hook_suffix, $admin_body_class, $body_id, $wp_locale;
+	global $hook_suffix, $admin_body_class, $body_id, $wp_locale, $_wp_admin_css_colors;
 
 	show_admin_bar( false );
 
@@ -2209,7 +2210,8 @@ function iframe_header( $title = '', $deprecated = false ) {
 	do_action( 'admin_head' );
 
 	$admin_body_class .= ' locale-' . sanitize_html_class( strtolower( str_replace( '_', '-', get_user_locale() ) ) );
-	$admin_body_class .= ' admin-color-' . sanitize_html_class( get_user_option( 'admin_color' ), 'modern' );
+	$admin_color       = get_user_option( 'admin_color' );
+	$admin_body_class .= ' admin-color-' . sanitize_html_class( isset( $_wp_admin_css_colors[ $admin_color ] ) ? $admin_color : '', 'modern' );
 
 	if ( is_rtl() ) {
 		$admin_body_class .= ' rtl';
