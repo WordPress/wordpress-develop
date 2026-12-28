@@ -1418,6 +1418,26 @@ function extract_serialized_parent_block( $serialized_block ) {
 }
 
 /**
+ * Returns the post types whose content gets Block Hooks applied in the REST API.
+ *
+ * These are the core content post types, plus every post type that supports the editor,
+ * so the raw content matches what `the_content` renders.
+ *
+ * @since 7.3.0
+ *
+ * @return string[] Post type names.
+ */
+function wp_get_block_hooks_post_types() {
+	$post_types = array( 'post', 'page', 'wp_block', 'wp_navigation' );
+
+	return array_values(
+		array_unique(
+			array_merge( $post_types, get_post_types_by_support( 'editor' ) )
+		)
+	);
+}
+
+/**
  * Updates the wp_postmeta with the list of ignored hooked blocks
  * where the inner blocks are stored as post content.
  *
