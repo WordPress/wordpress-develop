@@ -283,7 +283,7 @@ class Tests_Multisite_wpMsSitesListTable extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{ search: string, expected: string[] }>
 	 */
-	public function data_ip_address_search() {
+	public static function data_ip_address_search() {
 		return array(
 			'address with a match'     => array(
 				'search'   => '192.0.2.10',
