@@ -45,6 +45,11 @@ if ( ! in_array( $taxonomy, get_taxonomies( array( 'show_ui' => true ) ), true )
 	);
 }
 
+/**
+ * @global array $submenu The admin submenu items, keyed by parent slug.
+ */
+global $submenu;
+
 $post_type = get_current_screen()->post_type;
 
 // Default to the first object_type associated with the taxonomy if no post type was passed.
