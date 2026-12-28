@@ -9,6 +9,7 @@
 use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Messages\DTO\ModelMessage;
 use WordPress\AiClient\Messages\DTO\UserMessage;
+use WordPress\AiClient\Tools\Contracts\FunctionCallResolverInterface;
 use WordPress\AiClient\Tools\DTO\FunctionCall;
 use WordPress\AiClient\Tools\DTO\FunctionResponse;
 
@@ -946,5 +947,77 @@ class Ai_Client_WpAiClientAbilityFunctionResolver_Test extends WP_UnitTestCase {
 		$response = $resolver->execute_ability( new FunctionCall( 'test-id', 'wpab__wpaiclienttests__scalar-input', 0 ) );
 
 		$this->assertSame( array( 'received' => 0 ), $response->getResponse() );
+	}
+
+	/**
+	 * Tests that the resolver implements the function call resolver interface of the PHP AI Client.
+	 *
+	 * @ticket 64865
+	 */
+	public function test_implements_function_call_resolver_interface() {
+		$this->assertInstanceOf( FunctionCallResolverInterface::class, new WP_AI_Client_Ability_Function_Resolver() );
+	}
+
+	/**
+	 * Tests that canResolve() accepts an ability call.
+	 *
+	 * @ticket 64865
+	 */
+	public function test_can_resolve_returns_true_for_ability_call() {
+		$resolver = new WP_AI_Client_Ability_Function_Resolver( 'wpaiclienttests/simple' );
+
+		$this->assertTrue( $resolver->canResolve( new FunctionCall( 'test-id', 'wpab__wpaiclienttests__simple', array() ) ) );
+	}
+
+	/**
+	 * Tests that canResolve() accepts a call to an ability outside the allowed list.
+	 *
+	 * The call is answered with an error response instead of running the ability.
+	 *
+	 * @ticket 64865
+	 */
+	public function test_can_resolve_returns_true_for_ability_not_in_allowed_list() {
+		$resolver = new WP_AI_Client_Ability_Function_Resolver( 'wpaiclienttests/simple' );
+
+		$this->assertTrue( $resolver->canResolve( new FunctionCall( 'test-id', 'wpab__wpaiclienttests__with-params', array() ) ) );
+	}
+
+	/**
+	 * Tests that canResolve() rejects a call to a function that is not an ability.
+	 *
+	 * @ticket 64865
+	 */
+	public function test_can_resolve_returns_false_for_non_ability_call() {
+		$resolver = new WP_AI_Client_Ability_Function_Resolver( 'wpaiclienttests/simple' );
+
+		$this->assertFalse( $resolver->canResolve( new FunctionCall( 'test-id', 'get_weather', array() ) ) );
+	}
+
+	/**
+	 * Tests that resolve() executes the ability.
+	 *
+	 * @ticket 64865
+	 */
+	public function test_resolve_executes_ability() {
+		$resolver = new WP_AI_Client_Ability_Function_Resolver( 'wpaiclienttests/simple' );
+
+		$response = $resolver->resolve( new FunctionCall( 'test-id', 'wpab__wpaiclienttests__simple', array() ) );
+
+		$this->assertSame( 'test-id', $response->getId() );
+		$this->assertSame( 'wpab__wpaiclienttests__simple', $response->getName() );
+		$this->assertSame( array( 'success' => true ), $response->getResponse() );
+	}
+
+	/**
+	 * Tests that resolve() returns an error response for an ability outside the allowed list.
+	 *
+	 * @ticket 64865
+	 */
+	public function test_resolve_returns_error_for_ability_not_in_allowed_list() {
+		$resolver = new WP_AI_Client_Ability_Function_Resolver( 'wpaiclienttests/simple' );
+
+		$response = $resolver->resolve( new FunctionCall( 'test-id', 'wpab__wpaiclienttests__with-params', array() ) );
+
+		$this->assertSame( 'ability_not_allowed', $response->getResponse()['code'] );
 	}
 }
