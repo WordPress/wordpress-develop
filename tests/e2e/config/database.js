@@ -302,7 +302,6 @@ function shouldCopyE2EPath( relativePath ) {
  */
 async function createE2EDocumentRoot( localDir, ownerId ) {
 	const source = path.resolve( process.cwd(), getLocalDir( localDir ) );
-	const workspace = await realpath( process.cwd() );
 	try {
 		await lstat( e2eDocumentRoot );
 		throw new Error( 'build-e2e already exists; refusing to overwrite the E2E document root.' );
@@ -319,15 +318,9 @@ async function createE2EDocumentRoot( localDir, ownerId ) {
 	await cp( source, stagingRoot, {
 		recursive: true,
 		dereference: true,
-		filter: async ( filePath ) => {
-			if ( ! shouldCopyE2EPath( path.relative( source, filePath ) ) ) {
-				return false;
-			}
-			if ( ! isPathWithin( workspace, await realpath( filePath ) ) ) {
-				throw new Error( `E2E source resolves outside the checkout: ${ filePath }` );
-			}
-			return true;
-		},
+		// Broken symlinks have nothing to copy.
+		filter: ( filePath ) =>
+			existsSync( filePath ) && shouldCopyE2EPath( path.relative( source, filePath ) ),
 	} );
 	// Publish the fully marked tree only after copying succeeds.
 	try {
@@ -887,22 +880,13 @@ async function restoreSavedConfiguration() {
 			'Invalid saved database configuration; refusing to restore it.'
 		);
 	}
-	if ( state.configurationMode !== 'document-tree' || state.e2eLocalDir !== E2E_LOCAL_DIR ) {
-		throw new Error( 'Unknown saved E2E configuration. Restore it with the version that created it.' );
-	}
 
 	const localDir = getLocalDir( state.localDir );
-	if ( state.servicesStarted ) {
-		runEnvironmentScript( 'docker.js', [
-			'down', '-v', 'wordpress-develop-e2e', 'php-e2e', 'cli-e2e', 'memcached-e2e', 'mysql-e2e',
-		] );
-	}
+	runEnvironmentScript( 'docker.js', [
+		'down', '-v', 'wordpress-develop-e2e', 'php-e2e', 'cli-e2e', 'memcached-e2e', 'mysql-e2e',
+	] );
 	await removeE2EDocumentRoot( localDir, state.lockId );
 	await removeE2EDocumentRoot( localDir, state.lockId, `${ E2E_LOCAL_DIR }-stage-${ state.lockId }` );
-	await rm(
-		path.join( process.cwd(), `wp-config-e2e.${ state.lockId }.tmp.php` ),
-		{ force: true }
-	);
 	await rm( statePath, { force: true } );
 	return true;
 }
@@ -974,9 +958,6 @@ async function setupE2EDatabase( baseURL ) {
 		const state = {
 			lockId,
 			localDir,
-			e2eLocalDir: E2E_LOCAL_DIR,
-			configurationMode: 'document-tree',
-			servicesStarted: true,
 			isolationProbeFile: `wp-core-e2e-isolation-${ lockId }.php`,
 			isolationProbeToken: randomUUID(),
 		};

@@ -5,7 +5,7 @@ End-To-End (E2E) tests for WordPress.
 
 ## Running the tests
 
-The e2e tests require a production-like environment to run. By default, the development site remains at `http://localhost:8889`, and the E2E site uses the next port, `http://localhost:8890`. The E2E port defaults to `LOCAL_PORT + 1`; set `LOCAL_E2E_PORT` to choose another port. The E2E site runs from a disposable `build-e2e` document tree copied from the configured `LOCAL_DIR` at the start of each run.
+The e2e tests require a production-like environment to run. By default, the development site remains at `http://localhost:8889`, and the E2E site uses the next port, `http://localhost:8890`. The E2E port defaults to `LOCAL_PORT + 1`; set `LOCAL_E2E_PORT` to choose another port. The E2E site runs from a disposable `build-e2e` document tree copied from the configured `LOCAL_DIR` at the start of each run. In UI mode, restart the command to test later changes to WordPress files.
 
 If you don't already have an environment ready, you can set one up by following [these instructions](https://github.com/WordPress/wordpress-develop/blob/master/README.md).
 
@@ -17,7 +17,7 @@ npm run test:e2e
 
 which will run the test suite using a headless browser.
 
-The E2E site has its own document tree, `wp-config.php`, `wordpress_develop_e2e` database server, `uploads-e2e` directory, and Memcached service when persistent caching is enabled. Its Docker Compose project is scoped to the checkout. The development URL keeps using its original files, database, and configuration throughout the run. E2E setup checks that the E2E port serves the copied site and database before it clears any content. It preserves an existing `build-e2e` directory and copies symlinks within the checkout as independent files.
+The E2E site has its own document tree, `wp-config.php`, `wordpress_develop_e2e` database server, `uploads-e2e` directory, and Memcached service when persistent caching is enabled. Its Docker Compose project is scoped to the checkout. The development URL keeps using its original files, database, and configuration throughout the run. E2E setup checks that the E2E port serves the copied site and database before it clears any content. It preserves an existing `build-e2e` directory and copies the targets of symlinks as regular files.
 
 The suite uses the local E2E document tree for HTTP, WP-CLI, and filesystem operations. Custom external `WP_BASE_URL` values are not supported because the suite cannot verify that its CLI and filesystem operations target the same isolated site. A local development URL in `WP_BASE_URL` is normalized to the configured E2E port. Set the base URL, username, and password only for the isolated local E2E site:
 
