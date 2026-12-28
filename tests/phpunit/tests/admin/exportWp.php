@@ -517,4 +517,128 @@ class Tests_Admin_ExportWp extends WP_UnitTestCase {
 
 		$this->assertFalse( $found_post, 'Posts of excluded post types should not be included in export' );
 	}
+
+	/**
+	 * Tests that exporting a custom post type includes its terms, their ancestors, and their meta.
+	 *
+	 * @ticket 47446
+	 */
+	public function test_export_custom_post_type_should_include_assigned_terms_with_meta() {
+		register_post_type( 'wpexport_cpt' );
+		register_taxonomy( 'wpexport_tax', 'wpexport_cpt', array( 'hierarchical' => true ) );
+
+		/*
+		 * Create the child before its parent, so that the expected order
+		 * cannot come from the term IDs.
+		 */
+		$child  = self::factory()->term->create(
+			array(
+				'taxonomy'    => 'wpexport_tax',
+				'slug'        => 'child-term',
+				'description' => 'Child description',
+			)
+		);
+		$parent = self::factory()->term->create(
+			array(
+				'taxonomy' => 'wpexport_tax',
+				'slug'     => 'parent-term',
+			)
+		);
+		wp_update_term( $child, 'wpexport_tax', array( 'parent' => $parent ) );
+		self::factory()->term->create(
+			array(
+				'taxonomy' => 'wpexport_tax',
+				'slug'     => 'unused-term',
+			)
+		);
+
+		add_term_meta( $child, 'child_key', 'child value' );
+		add_term_meta( $parent, 'parent_key', 'parent value' );
+
+		// Assign the child to two posts, to verify that it is only exported once.
+		$post_ids = self::factory()->post->create_many( 2, array( 'post_type' => 'wpexport_cpt' ) );
+		foreach ( $post_ids as $post_id ) {
+			wp_set_object_terms( $post_id, $child, 'wpexport_tax' );
+		}
+
+		$xml   = $this->get_the_export( array( 'content' => 'wpexport_cpt' ) );
+		$terms = $xml->channel->children( 'wp', true )->term;
+
+		$this->assertCount( 2, $terms, 'Only the assigned term and its parent should be exported.' );
+
+		$this->assertSame( 'parent-term', (string) $terms[0]->term_slug, 'The parent should be exported first.' );
+		$this->assertSame( 'parent_key', (string) $terms[0]->termmeta->meta_key, 'The parent meta key should be exported.' );
+		$this->assertSame( 'parent value', (string) $terms[0]->termmeta->meta_value, 'The parent meta value should be exported.' );
+
+		$this->assertSame( 'child-term', (string) $terms[1]->term_slug, 'The child should be exported after its parent.' );
+		$this->assertSame( 'wpexport_tax', (string) $terms[1]->term_taxonomy, 'The taxonomy should be exported.' );
+		$this->assertSame( 'parent-term', (string) $terms[1]->term_parent, 'The child should reference its parent.' );
+		$this->assertSame( 'Child description', (string) $terms[1]->term_description, 'The description should be exported.' );
+		$this->assertSame( 'child_key', (string) $terms[1]->termmeta->meta_key, 'The child meta key should be exported.' );
+		$this->assertSame( 'child value', (string) $terms[1]->termmeta->meta_value, 'The child meta value should be exported.' );
+	}
+
+	/**
+	 * Tests that exporting posts includes the assigned categories and tags with their meta.
+	 *
+	 * @ticket 47446
+	 */
+	public function test_export_posts_should_include_assigned_categories_and_tags_with_meta() {
+		$category = self::factory()->category->create( array( 'slug' => 'export-category' ) );
+		$tag      = self::factory()->tag->create( array( 'slug' => 'export-tag' ) );
+		self::factory()->tag->create( array( 'slug' => 'unused-tag' ) );
+
+		add_term_meta( $category, 'category_key', 'category value' );
+		add_term_meta( $tag, 'tag_key', 'tag value' );
+
+		$post_id = self::factory()->post->create();
+		wp_set_object_terms( $post_id, $category, 'category' );
+		wp_set_object_terms( $post_id, $tag, 'post_tag' );
+
+		$xml = $this->get_the_export( array( 'content' => 'post' ) );
+		$wp  = $xml->channel->children( 'wp', true );
+
+		$category_meta = array();
+		foreach ( $wp->category as $exported_category ) {
+			$category_meta[ (string) $exported_category->category_nicename ] = (string) $exported_category->termmeta->meta_value;
+		}
+
+		$this->assertArrayHasKey( 'export-category', $category_meta, 'The assigned category should be exported.' );
+		$this->assertSame( 'category value', $category_meta['export-category'], 'The category meta should be exported.' );
+
+		$this->assertCount( 1, $wp->tag, 'Only the assigned tag should be exported.' );
+		$this->assertSame( 'export-tag', (string) $wp->tag[0]->tag_slug, 'The assigned tag should be exported.' );
+		$this->assertSame( 'tag value', (string) $wp->tag[0]->termmeta->meta_value, 'The tag meta should be exported.' );
+	}
+
+	/**
+	 * Tests that filtering posts by a child category also exports the parent category.
+	 *
+	 * @ticket 47446
+	 */
+	public function test_export_filtered_by_child_category_should_include_parent_category() {
+		$parent = self::factory()->category->create( array( 'slug' => 'parent-category' ) );
+		$child  = self::factory()->category->create(
+			array(
+				'slug'   => 'child-category',
+				'parent' => $parent,
+			)
+		);
+
+		$post_id = self::factory()->post->create();
+		wp_set_object_terms( $post_id, $child, 'category' );
+
+		$xml        = $this->get_the_export(
+			array(
+				'content'  => 'post',
+				'category' => $child,
+			)
+		);
+		$categories = $xml->channel->children( 'wp', true )->category;
+
+		$this->assertCount( 2, $categories, 'The filtered category and its parent should be exported.' );
+		$this->assertSame( 'parent-category', (string) $categories[0]->category_nicename, 'The parent should be exported first.' );
+		$this->assertSame( 'child-category', (string) $categories[1]->category_nicename, 'The child should be exported after its parent.' );
+		$this->assertSame( 'parent-category', (string) $categories[1]->category_parent, 'The child should reference its parent.' );
+	}
 }
