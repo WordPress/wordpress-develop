@@ -51,6 +51,9 @@ abstract class AbstractDataTransferObject implements WithArrayTransformationInte
     /**
      * {@inheritDoc}
      *
+     * The default implementation attempts to construct the object. Subclasses whose fromArray() has side
+     * effects, is expensive, or handles untrusted input should override this with a structural check.
+     *
      * @since 0.1.0
      */
     public static function isArrayShape(array $array): bool
@@ -112,11 +115,13 @@ abstract class AbstractDataTransferObject implements WithArrayTransformationInte
                     $data[$index] = $this->convertEmptyArraysToObjects($item, $schema['items']);
                 }
             }
-            // Handle oneOf schemas - just use the first one
-            if (isset($schema['oneOf']) && is_array($schema['oneOf'])) {
-                foreach ($schema['oneOf'] as $possibleSchema) {
-                    if (is_array($possibleSchema)) {
-                        return $this->convertEmptyArraysToObjects($data, $possibleSchema);
+            // Handle oneOf/anyOf schemas - just use the first one
+            foreach (['oneOf', 'anyOf'] as $keyword) {
+                if (isset($schema[$keyword]) && is_array($schema[$keyword])) {
+                    foreach ($schema[$keyword] as $possibleSchema) {
+                        if (is_array($possibleSchema)) {
+                            return $this->convertEmptyArraysToObjects($data, $possibleSchema);
+                        }
                     }
                 }
             }

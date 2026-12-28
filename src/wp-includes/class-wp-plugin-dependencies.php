@@ -12,6 +12,26 @@
  *
  * It is designed to add plugin dependencies as designated in the
  * `Requires Plugins` header to a new view in the plugins install page.
+ *
+ * @phpstan-type Plugin_Data array{
+ *     Name: string,
+ *     PluginURI: string,
+ *     Version: string,
+ *     Description: string,
+ *     Author: string,
+ *     AuthorURI: string,
+ *     TextDomain: string,
+ *     DomainPath: string,
+ *     Network: bool,
+ *     RequiresWP: string,
+ *     RequiresPHP: string,
+ *     UpdateURI: string,
+ *     RequiresPlugins: string,
+ *     Title: string,
+ *     AuthorName: string,
+ *     ...<string, mixed>,
+ * }
+ * @phpstan-type Named_Plugin_Data Plugin_Data&array{ Name: non-empty-string, ...<string, mixed> }
  */
 class WP_Plugin_Dependencies {
 
@@ -21,6 +41,7 @@ class WP_Plugin_Dependencies {
 	 * @since 6.5.0
 	 *
 	 * @var array
+	 * @phpstan-var array<string, Named_Plugin_Data>|null
 	 */
 	protected static $plugins;
 
@@ -433,6 +454,8 @@ class WP_Plugin_Dependencies {
 	 * Checks plugin dependencies after a plugin is installed via AJAX.
 	 *
 	 * @since 6.5.0
+	 *
+	 * @return never
 	 */
 	public static function check_plugin_dependencies_during_ajax() {
 		check_ajax_referer( 'updates' );
@@ -529,6 +552,7 @@ class WP_Plugin_Dependencies {
 	 * @since 6.5.0
 	 *
 	 * @return array An array of plugin data.
+	 * @phpstan-return array<string, Named_Plugin_Data>
 	 */
 	protected static function get_plugins() {
 		if ( is_array( self::$plugins ) ) {
@@ -643,13 +667,13 @@ class WP_Plugin_Dependencies {
 	 *
 	 * @global string $pagenow The filename of the current screen.
 	 *
-	 * @return array|void An array of dependency API data, or void on early exit.
+	 * @return array|null An array of dependency API data, or null on early exit.
 	 */
 	protected static function get_dependency_api_data() {
 		global $pagenow;
 
 		if ( ! is_admin() || ( 'plugins.php' !== $pagenow && 'plugin-install.php' !== $pagenow ) ) {
-			return;
+			return null;
 		}
 
 		if ( is_array( self::$dependency_api_data ) ) {

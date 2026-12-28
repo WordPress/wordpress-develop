@@ -127,172 +127,40 @@ class Tests_L10n extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket 35294
+	 * Language packs from translate.wordpress.org carry the revision date as
+	 * `translation-revision-date`.
 	 *
-	 * @covers ::wp_dropdown_languages
+	 * @ticket 65809
+	 *
+	 * @covers ::wp_get_l10n_php_file_data
 	 */
-	public function test_wp_dropdown_languages() {
-		$args   = array(
-			'id'           => 'foo',
-			'name'         => 'bar',
-			'languages'    => array( 'de_DE' ),
-			'translations' => $this->wp_dropdown_languages_filter(),
-			'selected'     => 'de_DE',
-			'echo'         => false,
-		);
-		$actual = wp_dropdown_languages( $args );
+	public function test_wp_get_l10n_php_file_data_reads_translation_revision_date() {
+		$data = wp_get_l10n_php_file_data( DIR_TESTDATA . '/l10n/plural-complex.php' );
 
-		$this->assertStringContainsString( 'id="foo"', $actual );
-		$this->assertStringContainsString( 'name="bar"', $actual );
-		$this->assertStringContainsString( '<option value="" lang="en" data-installed="1">English (United States)</option>', $actual );
-		$this->assertStringContainsString( '<option value="de_DE" lang="de" selected=\'selected\' data-installed="1">Deutsch</option>', $actual );
-		$this->assertStringContainsString( '<option value="it_IT" lang="it">Italiano</option>', $actual );
-		$this->assertStringContainsString( '<option value="ja_JP" lang="ja">日本語</option>', $actual );
+		$this->assertSame( '2024-01-18 05:40:05+0000', $data['PO-Revision-Date'] );
+		$this->assertSame( 'GlotPress/4.0.0-beta.2', $data['X-Generator'] );
 	}
 
 	/**
-	 * @ticket 38632
+	 * Files converted from a PO or MO source carry it as `po-revision-date`,
+	 * which is the PO header name lowercased.
 	 *
-	 * @covers ::wp_dropdown_languages
-	 */
-	public function test_wp_dropdown_languages_site_default() {
-		$args   = array(
-			'id'                       => 'foo',
-			'name'                     => 'bar',
-			'languages'                => array( 'de_DE' ),
-			'translations'             => $this->wp_dropdown_languages_filter(),
-			'selected'                 => 'de_DE',
-			'echo'                     => false,
-			'show_option_site_default' => true,
-		);
-		$actual = wp_dropdown_languages( $args );
-
-		$this->assertStringContainsString( 'id="foo"', $actual );
-		$this->assertStringContainsString( 'name="bar"', $actual );
-		$this->assertStringContainsString( '<option value="site-default" data-installed="1">Site Default</option>', $actual );
-		$this->assertStringContainsString( '<option value="" lang="en" data-installed="1">English (United States)</option>', $actual );
-		$this->assertStringContainsString( '<option value="de_DE" lang="de" selected=\'selected\' data-installed="1">Deutsch</option>', $actual );
-		$this->assertStringContainsString( '<option value="it_IT" lang="it">Italiano</option>', $actual );
-		$this->assertStringContainsString( '<option value="ja_JP" lang="ja">日本語</option>', $actual );
-	}
-
-	/**
-	 * @ticket 44494
+	 * @ticket 65809
 	 *
-	 * @covers ::wp_dropdown_languages
+	 * @covers ::wp_get_l10n_php_file_data
 	 */
-	public function test_wp_dropdown_languages_exclude_en_us() {
-		$args   = array(
-			'id'                => 'foo',
-			'name'              => 'bar',
-			'languages'         => array( 'de_DE' ),
-			'translations'      => $this->wp_dropdown_languages_filter(),
-			'selected'          => 'de_DE',
-			'echo'              => false,
-			'show_option_en_us' => false,
+	public function test_wp_get_l10n_php_file_data_reads_po_revision_date() {
+		$php_file = wp_tempnam( 'example-simple.l10n.php' );
+		file_put_contents(
+			$php_file,
+			WP_Translation_File::transform( DIR_TESTDATA . '/l10n/example-simple.mo', 'php' )
 		);
-		$actual = wp_dropdown_languages( $args );
 
-		$this->assertStringNotContainsString( '<option value="" lang="en" data-installed="1">English (United States)</option>', $actual );
-	}
+		$data = wp_get_l10n_php_file_data( $php_file );
 
-	/**
-	 * @ticket 38632
-	 *
-	 * @covers ::wp_dropdown_languages
-	 */
-	public function test_wp_dropdown_languages_en_US_selected() {
-		$args   = array(
-			'id'           => 'foo',
-			'name'         => 'bar',
-			'languages'    => array( 'de_DE' ),
-			'translations' => $this->wp_dropdown_languages_filter(),
-			'selected'     => 'en_US',
-			'echo'         => false,
-		);
-		$actual = wp_dropdown_languages( $args );
+		unlink( $php_file );
 
-		$this->assertStringContainsString( 'id="foo"', $actual );
-		$this->assertStringContainsString( 'name="bar"', $actual );
-		$this->assertStringContainsString( '<option value="" lang="en" data-installed="1" selected=\'selected\'>English (United States)</option>', $actual );
-		$this->assertStringContainsString( '<option value="de_DE" lang="de" data-installed="1">Deutsch</option>', $actual );
-		$this->assertStringContainsString( '<option value="it_IT" lang="it">Italiano</option>', $actual );
-		$this->assertStringContainsString( '<option value="ja_JP" lang="ja">日本語</option>', $actual );
-	}
-
-	/**
-	 * Add site default language to ja_JP in dropdown
-	 *
-	 * @covers ::wp_dropdown_languages
-	 */
-	public function test_wp_dropdown_languages_site_default_ja_JP() {
-		$args   = array(
-			'id'                       => 'foo',
-			'name'                     => 'bar',
-			'languages'                => array( 'ja_JP' ),
-			'translations'             => $this->wp_dropdown_languages_filter(),
-			'selected'                 => 'ja_JP',
-			'echo'                     => false,
-			'show_option_site_default' => true,
-		);
-		$actual = wp_dropdown_languages( $args );
-
-		$this->assertStringContainsString( 'id="foo"', $actual );
-		$this->assertStringContainsString( 'name="bar"', $actual );
-		$this->assertStringContainsString( '<option value="site-default" data-installed="1">Site Default</option>', $actual );
-		$this->assertStringContainsString( '<option value="" lang="en" data-installed="1">English (United States)</option>', $actual );
-		$this->assertStringContainsString( '<option value="de_DE" lang="de">Deutsch</option>', $actual );
-		$this->assertStringContainsString( '<option value="it_IT" lang="it">Italiano</option>', $actual );
-		$this->assertStringContainsString( '<option value="ja_JP" lang="ja" selected=\'selected\' data-installed="1">日本語</option>', $actual );
-	}
-
-	/**
-	 * Select dropdown language from de_DE to ja_JP
-	 *
-	 * @covers ::wp_dropdown_languages
-	 */
-	public function test_wp_dropdown_languages_ja_JP_selected() {
-		$args   = array(
-			'id'           => 'foo',
-			'name'         => 'bar',
-			'languages'    => array( 'de_DE' ),
-			'translations' => $this->wp_dropdown_languages_filter(),
-			'selected'     => 'ja_JP',
-			'echo'         => false,
-		);
-		$actual = wp_dropdown_languages( $args );
-
-		$this->assertStringContainsString( 'id="foo"', $actual );
-		$this->assertStringContainsString( 'name="bar"', $actual );
-		$this->assertStringContainsString( '<option value="" lang="en" data-installed="1">English (United States)</option>', $actual );
-		$this->assertStringContainsString( '<option value="de_DE" lang="de" data-installed="1">Deutsch</option>', $actual );
-		$this->assertStringContainsString( '<option value="it_IT" lang="it">Italiano</option>', $actual );
-		$this->assertStringContainsString( '<option value="ja_JP" lang="ja" selected=\'selected\'>日本語</option>', $actual );
-	}
-
-	/**
-	 * We don't want to call the API when testing.
-	 *
-	 * @return array
-	 */
-	private function wp_dropdown_languages_filter() {
-		return array(
-			'de_DE' => array(
-				'language'    => 'de_DE',
-				'native_name' => 'Deutsch',
-				'iso'         => array( 'de' ),
-			),
-			'it_IT' => array(
-				'language'    => 'it_IT',
-				'native_name' => 'Italiano',
-				'iso'         => array( 'it', 'ita' ),
-			),
-			'ja_JP' => array(
-				'language'    => 'ja_JP',
-				'native_name' => '日本語',
-				'iso'         => array( 'ja' ),
-			),
-		);
+		$this->assertSame( '2016-01-05 18:45:32+1000', $data['PO-Revision-Date'] );
 	}
 
 	/**

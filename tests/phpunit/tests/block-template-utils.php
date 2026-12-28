@@ -8,6 +8,13 @@
  */
 class Tests_Block_Template_Utils extends WP_UnitTestCase {
 
+	/**
+	 * Temporary files created by the test.
+	 *
+	 * @var string[]
+	 */
+	private $temp_files = array();
+
 	const TEST_THEME = 'block-theme';
 
 	private static $template_post;
@@ -81,8 +88,16 @@ class Tests_Block_Template_Utils extends WP_UnitTestCase {
 		wp_delete_post( self::$template_post->ID );
 	}
 
+	/**
+	 * Original stylesheet before the test switches themes.
+	 *
+	 * @var string
+	 */
+	private $original_stylesheet;
+
 	public function set_up() {
 		parent::set_up();
+		$this->original_stylesheet = get_stylesheet();
 		switch_theme( self::TEST_THEME );
 	}
 
@@ -92,8 +107,19 @@ class Tests_Block_Template_Utils extends WP_UnitTestCase {
 	 * @since 6.5.0
 	 */
 	public function tear_down() {
+		foreach ( array_reverse( $this->temp_files ) as $temp_file ) {
+			// Cleanup is best effort and must not mask test failures.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@unlink( $temp_file );
+		}
+		$this->temp_files = array();
+
 		if ( WP_Block_Type_Registry::get_instance()->is_registered( 'tests/hooked-block' ) ) {
 			unregister_block_type( 'tests/hooked-block' );
+		}
+
+		if ( get_stylesheet() !== $this->original_stylesheet ) {
+			switch_theme( $this->original_stylesheet );
 		}
 
 		parent::tear_down();
@@ -274,7 +300,7 @@ class Tests_Block_Template_Utils extends WP_UnitTestCase {
 		);
 	}
 
-	public function data_remove_theme_attribute_in_block_template_content() {
+	public static function data_remove_theme_attribute_in_block_template_content() {
 		return array(
 			array(
 				'<!-- wp:template-part {"slug":"header","theme":"tt1-blocks","align":"full","tagName":"header","className":"site-header"} /-->',
@@ -455,6 +481,10 @@ class Tests_Block_Template_Utils extends WP_UnitTestCase {
 	 */
 	public function test_wp_generate_block_templates_export_file() {
 		$filename = wp_generate_block_templates_export_file();
+		if ( is_string( $filename ) ) {
+			$this->temp_files[] = $filename;
+		}
+
 		$this->assertFileExists( $filename, 'zip file is created at the specified path' );
 		$this->assertGreaterThan( 0, filesize( $filename ), 'zip file is larger than 0 bytes' );
 
@@ -472,12 +502,14 @@ class Tests_Block_Template_Utils extends WP_UnitTestCase {
 		$has_html_files = false;
 		$num_files      = $zip->numFiles;
 		for ( $i = 0; $i < $num_files; $i++ ) {
-			$filename = $zip->getNameIndex( $i );
-			if ( '.html' === substr( $filename, -5 ) ) {
+			$entry_name = $zip->getNameIndex( $i );
+			if ( '.html' === substr( $entry_name, -5 ) ) {
 				$has_html_files = true;
 				break;
 			}
 		}
 		$this->assertTrue( $has_html_files, 'contains at least one html file' );
+
+		$zip->close();
 	}
 }
