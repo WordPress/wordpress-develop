@@ -776,12 +776,14 @@ function _wp_connectors_rest_settings_dispatch( WP_REST_Response $response, WP_R
 		 * On update, validate AI provider keys submitted in the request before masking.
 		 * A request carrying the mask of the stored key submitted no new key, since
 		 * wp_connectors_sanitize_api_key() kept the stored one, so there is nothing to validate.
+		 * Keys of up to four characters are their own mask, so those are always validated.
 		 * Non-AI connectors accept keys as-is; the service plugin handles its own validation.
 		 */
 		if ( $is_update
 			&& $request->has_param( $setting_name )
 			&& is_string( $value ) && '' !== $value
-			&& _wp_connectors_mask_api_key( $value ) !== $request->get_param( $setting_name )
+			&& ( $request->get_param( $setting_name ) === $value
+				|| $request->get_param( $setting_name ) !== _wp_connectors_mask_api_key( $value ) )
 			&& 'ai_provider' === $connector_data['type']
 		) {
 			if ( true !== _wp_connectors_is_ai_api_key_valid( $value, $connector_id ) ) {

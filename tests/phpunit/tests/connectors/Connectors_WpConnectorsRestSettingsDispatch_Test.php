@@ -153,9 +153,13 @@ class Connectors_WpConnectorsRestSettingsDispatch_Test extends WP_UnitTestCase {
 	 * Ensures a submitted AI provider key that fails validation is still discarded.
 	 *
 	 * @ticket 65554
+	 * @ticket 65821
+	 *
+	 * @dataProvider data_submitted_invalid_ai_keys
+	 *
+	 * @param string $submitted_key Submitted key.
 	 */
-	public function test_discards_submitted_invalid_ai_key(): void {
-		$submitted_key = 'sk-submitted-invalid-key';
+	public function test_discards_submitted_invalid_ai_key( string $submitted_key ): void {
 		update_option( self::AI_KEY_SETTING_NAME, $submitted_key );
 
 		self::set_mock_provider_configured( false );
@@ -176,6 +180,18 @@ class Connectors_WpConnectorsRestSettingsDispatch_Test extends WP_UnitTestCase {
 			'',
 			$data[ self::AI_KEY_SETTING_NAME ],
 			'The discarded key should be returned as an empty string.'
+		);
+	}
+
+	/**
+	 * Data provider for submitted AI provider keys that fail validation.
+	 *
+	 * @return array<string, array{string}> Test cases.
+	 */
+	public static function data_submitted_invalid_ai_keys(): array {
+		return array(
+			'masked in responses'                 => array( 'sk-submitted-invalid-key' ),
+			'too short to be masked in responses' => array( 'abcd' ),
 		);
 	}
 
