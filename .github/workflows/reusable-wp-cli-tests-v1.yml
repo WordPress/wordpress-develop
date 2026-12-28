@@ -150,7 +150,7 @@ jobs:
     timeout-minutes: 80
     needs: [ build, build-baseline, prepare-matrix ]
     if: |
-      always() &&
+      ! cancelled() &&
       needs.prepare-matrix.result == 'success' &&
       ( needs.build-baseline.result == 'success' || ( github.event_name == 'push' && needs.build-baseline.result == 'skipped' ) ) &&
       ( needs.build.result == 'success' || needs.build.result == 'skipped' )
