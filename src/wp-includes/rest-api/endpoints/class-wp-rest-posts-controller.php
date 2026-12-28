@@ -1785,23 +1785,28 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 			return false;
 		}
 
-		// Accounts for attachments with an inherit status on trashed and deleted parents.
-		$post_status = get_post_status( $post );
-
 		// Is the post readable?
-		if ( 'publish' === $post_status || current_user_can( 'read_post', $post->ID ) ) {
+		if ( 'publish' === $post->post_status || current_user_can( 'read_post', $post->ID ) ) {
 			return true;
 		}
 
-		$post_status_obj = get_post_status_object( $post_status );
+		$post_status_obj = get_post_status_object( $post->post_status );
 		if ( $post_status_obj && $post_status_obj->public ) {
 			return true;
 		}
 
 		// Can we read the parent if we're inheriting? A post that is its own parent has none to check.
-		if ( 'inherit' === $post_status && $post->post_parent > 0 && $post->post_parent !== $post->ID ) {
+		if ( 'inherit' === $post->post_status && $post->post_parent > 0 && $post->post_parent !== $post->ID ) {
 			$parent = get_post( $post->post_parent );
 			if ( $parent ) {
+				// Media on a trashed parent is also readable if the parent was public before it was trashed.
+				if ( 'attachment' === $post->post_type && 'trash' === $parent->post_status && $this->check_is_post_type_allowed( $parent->post_type ) ) {
+					$post_status_obj = get_post_status_object( get_post_meta( $parent->ID, '_wp_trash_meta_status', true ) );
+					if ( $post_status_obj && $post_status_obj->public ) {
+						return true;
+					}
+				}
+
 				return $this->check_read_permission( $parent );
 			}
 		}
@@ -1810,7 +1815,7 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 		 * If there isn't a parent, or the post is its own parent, but the status is
 		 * set to inherit, assume it's published (as per get_post_status()).
 		 */
-		if ( 'inherit' === $post_status ) {
+		if ( 'inherit' === $post->post_status ) {
 			return true;
 		}
 
