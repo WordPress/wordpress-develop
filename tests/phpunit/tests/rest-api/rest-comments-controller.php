@@ -4821,16 +4821,16 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
-	 * Each curated reaction emoji is accepted by its hex key: the emoji's
-	 * lowercase code points, padded to four digits.
+	 * Any emoji is accepted by its hex key: the emoji's lowercase code points,
+	 * padded to four digits and joined by `-`, without U+FE0F.
 	 *
 	 * @ticket 64638
 	 *
-	 * @dataProvider data_curated_reaction_keys
+	 * @dataProvider data_valid_reaction_keys
 	 *
 	 * @param string $key The reaction hex key to submit.
 	 */
-	public function test_create_reaction_accepts_curated_key( $key ) {
+	public function test_create_reaction_accepts_emoji_key( string $key ): void {
 		wp_set_current_user( self::$editor_id );
 
 		$post_id = self::factory()->post->create();
@@ -4865,15 +4865,29 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 		$this->assertSame( $key, $new_comment->comment_content );
 	}
 
-	public static function data_curated_reaction_keys() {
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public static function data_valid_reaction_keys(): array {
 		return array(
-			'thumbs up'   => array( '1f44d' ),
-			'plus'        => array( '2795' ),
-			'2764'        => array( '2764' ),
-			'celebration' => array( '1f389' ),
-			'smile'       => array( '1f604' ),
-			'eyes'        => array( '1f440' ),
-			'1f680'       => array( '1f680' ),
+			// The seven reactions accepted since 7.2.
+			'thumbs up'         => array( '1f44d' ),
+			'plus'              => array( '2795' ),
+			'heart'             => array( '2764' ),
+			'celebration'       => array( '1f389' ),
+			'smile'             => array( '1f604' ),
+			'eyes'              => array( '1f440' ),
+			'rocket'            => array( '1f680' ),
+			// Any other emoji.
+			'single code point' => array( '1f525' ),
+			'ZWJ sequence'      => array( '1f468-200d-1f4bb' ),
+			'copyright sign'    => array( '00a9' ),
+			'registered sign'   => array( '00ae' ),
+			'keycap'            => array( '0023-20e3' ),
+			'country flag'      => array( '1f1eb-1f1f7' ),
+			'skin tone'         => array( '1f44d-1f3fd' ),
 		);
 	}
 
@@ -5006,17 +5020,16 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 
 
 	/**
-	 * Only the curated hex keys are accepted. Other emoji, even when
-	 * submitted as well-formed hex keys, are rejected, as are the slugs an
-	 * earlier version of the API accepted and keys that are not lowercase.
+	 * Only an emoji's hex key is accepted, and only in the one form that
+	 * reactions are stored in, so that an emoji cannot be counted under two keys.
 	 *
 	 * @ticket 64638
 	 *
-	 * @dataProvider data_uncurated_reaction_keys
+	 * @dataProvider data_invalid_reaction_keys
 	 *
 	 * @param string $key The reaction content to submit.
 	 */
-	public function test_create_reaction_rejects_uncurated_key( $key ) {
+	public function test_create_reaction_rejects_invalid_key( string $key ): void {
 		wp_set_current_user( self::$editor_id );
 
 		$post_id = self::factory()->post->create();
@@ -5048,14 +5061,26 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 		$this->assertErrorResponse( 'rest_comment_invalid_reaction', $response, 400 );
 	}
 
-	public static function data_uncurated_reaction_keys() {
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public static function data_invalid_reaction_keys(): array {
 		return array(
-			'uncurated emoji'         => array( '1f525' ),
-			'ZWJ sequence'            => array( '1f468-200d-1f4bb' ),
-			'with variation selector' => array( '2764-fe0f' ),
-			'uppercase key'           => array( '1F680' ),
-			'slug'                    => array( 'heart' ),
-			'empty'                   => array( '' ),
+			'with variation selector'     => array( '2764-fe0f' ),
+			'uppercase key'               => array( '1F680' ),
+			'unpadded key'                => array( 'a9' ),
+			'unpadded keycap'             => array( '23-20e3' ),
+			'over-padded key'             => array( '002764' ),
+			'above U+10FFFF'              => array( '110000' ),
+			'surrogate'                   => array( 'd800' ),
+			'bad segment'                 => array( '1f468-200d-dfff' ),
+			'code points spelling a word' => array( '0068-0065-006c-006c-006f' ),
+			'bidirectional control'       => array( '202e' ),
+			'two emoji in one key'        => array( '1f44d-1f525' ),
+			'slug'                        => array( 'heart' ),
+			'empty'                       => array( '' ),
 		);
 	}
 
@@ -6700,7 +6725,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
-	 * The curated reaction key for the heart emoji, as stored in a reaction's content.
+	 * The reaction key for the heart emoji, as stored in a reaction's content.
 	 */
 	private const HEART_REACTION_KEY = '2764';
 
@@ -6772,11 +6797,48 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
-	 * Only the curated emoji keys are summarized.
+	 * Reactions with any emoji are summarized under their own key.
+	 */
+	public function test_reaction_summary_includes_any_emoji(): void {
+		list( $post_id, $note_id ) = $this->create_editor_note();
+
+		foreach ( array( '1f525', '1f468-200d-1f4bb' ) as $key ) {
+			self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => $post_id,
+					'comment_type'     => 'reaction',
+					'comment_parent'   => $note_id,
+					'comment_approved' => 1,
+					'user_id'          => self::$subscriber_id,
+					'comment_content'  => $key,
+				)
+			);
+		}
+
+		$expected = array(
+			'count'                 => 1,
+			'current_user_reaction' => 0,
+		);
+
+		$this->assertSameSetsWithIndex(
+			array(
+				'1f525'            => $expected,
+				'1f468-200d-1f4bb' => $expected,
+			),
+			$this->get_reaction_summary( $note_id )
+		);
+	}
+
+	/**
+	 * Only emoji keys are summarized.
 	 *
 	 * @ticket 66635
+	 *
+	 * @dataProvider data_invalid_reaction_keys
+	 *
+	 * @param string $key The stored reaction content.
 	 */
-	public function test_reaction_summary_ignores_uncurated_keys(): void {
+	public function test_reaction_summary_ignores_invalid_keys( string $key ): void {
 		list( $post_id, $note_id ) = $this->create_editor_note();
 
 		self::factory()->comment->create(
@@ -6786,7 +6848,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 				'comment_parent'   => $note_id,
 				'comment_approved' => 1,
 				'user_id'          => self::$subscriber_id,
-				'comment_content'  => 'not-an-emoji-key',
+				'comment_content'  => $key,
 			)
 		);
 
