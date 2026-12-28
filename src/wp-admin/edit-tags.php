@@ -185,9 +185,16 @@ switch ( $wp_list_table->current_action() ) {
 		if ( $ret && ! is_wp_error( $ret ) ) {
 			$location = add_query_arg( 'message', 3, $referer );
 		} else {
+			$error = true;
+
+			// Only pass along known error codes, so that they can be explained.
+			if ( is_wp_error( $ret ) && 'duplicate_term_slug' === $ret->get_error_code() ) {
+				$error = 'duplicate_term_slug';
+			}
+
 			$location = add_query_arg(
 				array(
-					'error'   => true,
+					'error'   => $error,
 					'message' => 5,
 				),
 				$referer
@@ -689,7 +696,7 @@ if ( $can_edit_terms ) {
 </div><!-- /wrap -->
 
 <?php if ( ! wp_is_mobile() ) : ?>
-<script type="text/javascript">
+<script>
 try{document.forms.addtag['tag-name'].focus();}catch(e){}
 </script>
 	<?php

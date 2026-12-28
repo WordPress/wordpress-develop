@@ -202,6 +202,7 @@ function wp_get_plugin_file_editable_extensions( $plugin ) {
 		'inc',
 		'include',
 		'js',
+		'mjs',
 		'json',
 		'jsx',
 		'less',
@@ -261,6 +262,7 @@ function wp_get_theme_file_editable_extensions( $theme ) {
 		'inc',
 		'include',
 		'js',
+		'mjs',
 		'json',
 		'jsx',
 		'less',
@@ -395,9 +397,10 @@ function wp_edit_theme_plugin_file( $args ) {
 	$file    = $args['file'];
 	$content = $args['newcontent'];
 
-	$plugin    = null;
-	$theme     = null;
-	$real_file = null;
+	$plugin     = null;
+	$stylesheet = null;
+	$theme      = null;
+	$real_file  = null;
 
 	if ( ! empty( $args['plugin'] ) ) {
 		$plugin = $args['plugin'];
@@ -422,11 +425,7 @@ function wp_edit_theme_plugin_file( $args ) {
 
 		$real_file = WP_PLUGIN_DIR . '/' . $file;
 
-		$is_active = in_array(
-			$plugin,
-			(array) get_option( 'active_plugins', array() ),
-			true
-		);
+		$is_active = is_plugin_active( $plugin );
 
 	} elseif ( ! empty( $args['theme'] ) ) {
 		$stylesheet = $args['theme'];
@@ -539,9 +538,6 @@ function wp_edit_theme_plugin_file( $args ) {
 			'Cache-Control' => 'no-cache',
 		);
 
-		/** This filter is documented in wp-includes/class-wp-http-streams.php */
-		$sslverify = apply_filters( 'https_local_ssl_verify', false );
-
 		// Include Basic auth in loopback requests.
 		if ( isset( $_SERVER['PHP_AUTH_USER'] ) && isset( $_SERVER['PHP_AUTH_PW'] ) ) {
 			$headers['Authorization'] = 'Basic ' . base64_encode( wp_unslash( $_SERVER['PHP_AUTH_USER'] ) . ':' . wp_unslash( $_SERVER['PHP_AUTH_PW'] ) );
@@ -561,7 +557,7 @@ function wp_edit_theme_plugin_file( $args ) {
 		// Attempt loopback request to editor to see if user just whitescreened themselves.
 		if ( $plugin ) {
 			$url = add_query_arg( compact( 'plugin', 'file' ), admin_url( 'plugin-editor.php' ) );
-		} elseif ( isset( $stylesheet ) ) {
+		} elseif ( $stylesheet ) {
 			$url = add_query_arg(
 				array(
 					'theme' => $stylesheet,
@@ -581,7 +577,11 @@ function wp_edit_theme_plugin_file( $args ) {
 			session_write_close();
 		}
 
-		$url                    = add_query_arg( $scrape_params, $url );
+		$url = add_query_arg( $scrape_params, $url );
+
+		/** This filter is documented in wp-includes/class-wp-http-streams.php */
+		$sslverify = apply_filters( 'https_local_ssl_verify', false, $url );
+
 		$r                      = wp_remote_get( $url, compact( 'cookies', 'headers', 'timeout', 'sslverify' ) );
 		$body                   = wp_remote_retrieve_body( $r );
 		$scrape_result_position = strpos( $body, $needle_start );
@@ -732,7 +732,7 @@ function wp_tempnam( $filename = '', $dir = '' ) {
  * @param string   $file          File the user is attempting to edit.
  * @param string[] $allowed_files Optional. Array of allowed files to edit.
  *                                `$file` must match an entry exactly.
- * @return string|void Returns the file name on success, dies on failure.
+ * @return string|null Returns the file name on success, null in case of absolute Windows drive paths, and dies on failure.
  */
 function validate_file_to_edit( $file, $allowed_files = array() ) {
 	$code = validate_file( $file, $allowed_files );
@@ -751,6 +751,7 @@ function validate_file_to_edit( $file, $allowed_files = array() ) {
 		case 3:
 			wp_die( __( 'Sorry, that file cannot be edited.' ) );
 	}
+	return null;
 }
 
 /**
@@ -798,6 +799,9 @@ function validate_file_to_edit( $file, $allowed_files = array() ) {
  *     @type string $url  URL of the newly-uploaded file.
  *     @type string $type Mime type of the newly-uploaded file.
  * }
+ *
+ * @phpstan-return array{ file: non-empty-string, url: non-empty-string, type: non-empty-string }
+ *                |array{ error: non-empty-string }
  */
 function _wp_handle_upload( &$file, $overrides, $time, $action ) {
 	// The default error handler.
@@ -908,12 +912,12 @@ function _wp_handle_upload( &$file, $overrides, $time, $action ) {
 	}
 
 	// All tests are on by default. Most can be turned off by $overrides[{test_name}] = false;
-	$test_form = isset( $overrides['test_form'] ) ? $overrides['test_form'] : true;
-	$test_size = isset( $overrides['test_size'] ) ? $overrides['test_size'] : true;
+	$test_form = $overrides['test_form'] ?? true;
+	$test_size = $overrides['test_size'] ?? true;
 
 	// If you override this, you must provide $ext and $type!!
-	$test_type = isset( $overrides['test_type'] ) ? $overrides['test_type'] : true;
-	$mimes     = isset( $overrides['mimes'] ) ? $overrides['mimes'] : null;
+	$test_type = $overrides['test_type'] ?? true;
+	$mimes     = $overrides['mimes'] ?? null;
 
 	// A correct form post will pass this test.
 	if ( $test_form && ( ! isset( $_POST['action'] ) || $_POST['action'] !== $action ) ) {
@@ -1091,17 +1095,16 @@ function _wp_handle_upload( &$file, $overrides, $time, $action ) {
  *                               See _wp_handle_upload() for accepted values.
  * @param string|null $time      Optional. Time formatted in 'yyyy/mm'. Default null.
  * @return array See _wp_handle_upload() for return value.
+ *
+ * @phpstan-return array{ file: non-empty-string, url: non-empty-string, type: non-empty-string }
+ *                |array{ error: non-empty-string }
  */
 function wp_handle_upload( &$file, $overrides = false, $time = null ) {
 	/*
 	 *  $_POST['action'] must be set and its value must equal $overrides['action']
 	 *  or this:
 	 */
-	$action = 'wp_handle_upload';
-	if ( isset( $overrides['action'] ) ) {
-		$action = $overrides['action'];
-	}
-
+	$action = $overrides['action'] ?? 'wp_handle_upload';
 	return _wp_handle_upload( $file, $overrides, $time, $action );
 }
 
@@ -1122,17 +1125,16 @@ function wp_handle_upload( &$file, $overrides = false, $time = null ) {
  *                               See _wp_handle_upload() for accepted values.
  * @param string|null $time      Optional. Time formatted in 'yyyy/mm'. Default null.
  * @return array See _wp_handle_upload() for return value.
+ *
+ * @phpstan-return array{ file: non-empty-string, url: non-empty-string, type: non-empty-string }
+ *                |array{ error: non-empty-string }
  */
 function wp_handle_sideload( &$file, $overrides = false, $time = null ) {
 	/*
 	 *  $_POST['action'] must be set and its value must equal $overrides['action']
 	 *  or this:
 	 */
-	$action = 'wp_handle_sideload';
-	if ( isset( $overrides['action'] ) ) {
-		$action = $overrides['action'];
-	}
-
+	$action = $overrides['action'] ?? 'wp_handle_sideload';
 	return _wp_handle_upload( $file, $overrides, $time, $action );
 }
 
@@ -1144,6 +1146,7 @@ function wp_handle_sideload( &$file, $overrides = false, $time = null ) {
  * @since 2.5.0
  * @since 5.2.0 Signature Verification with SoftFail was added.
  * @since 5.9.0 Support for Content-Disposition filename was added.
+ * @since 7.3.0 The Content-Disposition filename is now passed to wp_tempnam() to ensure a unique temporary file.
  *
  * @param string $url                    The URL of the file to download.
  * @param int    $timeout                The timeout for the request to download the file.
@@ -1178,6 +1181,102 @@ function download_url( $url, $timeout = 300, $signature_verification = false ) {
 		)
 	);
 
+	return _wp_handle_download_response( $response, $tmpfname, $url, $signature_verification );
+}
+
+/**
+ * Downloads multiple URLs to local temporary files concurrently using the WordPress HTTP API.
+ *
+ * Please note that the calling function must delete or move the files.
+ *
+ * @since 7.3.0
+ *
+ * @param string[] $urls                   An array of URLs to download, optionally keyed by an identifier.
+ * @param int      $timeout                Optional. The timeout for the requests to download the files.
+ *                                         Default 300 seconds.
+ * @param bool     $signature_verification Optional. Whether to perform Signature Verification.
+ *                                         Default false.
+ * @return array An array of results keyed identically to $urls. Each element is the path
+ *               to the downloaded temporary file on success, or a WP_Error on failure.
+ *
+ * @phpstan-return array<array-key, string|WP_Error>
+ */
+function download_url_multiple( array $urls, $timeout = 300, $signature_verification = false ) {
+	if ( empty( $urls ) ) {
+		return array();
+	}
+
+	$results    = array();
+	$requests   = array();
+	$temp_files = array();
+
+	foreach ( $urls as $id => $url ) {
+		if ( ! $url ) {
+			$results[ $id ] = new WP_Error( 'http_no_url', __( 'No URL Provided.' ) );
+			continue;
+		}
+
+		$url_path     = parse_url( $url, PHP_URL_PATH );
+		$url_filename = '';
+		if ( is_string( $url_path ) && '' !== $url_path ) {
+			$url_filename = basename( $url_path );
+		}
+
+		$tmpfname = wp_tempnam( $url_filename );
+		if ( ! $tmpfname ) {
+			$results[ $id ] = new WP_Error( 'http_no_file', __( 'Could not create temporary file.' ) );
+			continue;
+		}
+
+		$temp_files[ $id ] = $tmpfname;
+		$requests[ $id ]   = array(
+			'url'  => $url,
+			'args' => array(
+				'timeout'  => $timeout,
+				'stream'   => true,
+				'filename' => $tmpfname,
+			),
+		);
+	}
+
+	if ( ! empty( $requests ) ) {
+		$responses = wp_safe_remote_request_multiple( $requests );
+
+		foreach ( $responses as $id => $response ) {
+			$results[ $id ] = _wp_handle_download_response(
+				$response,
+				$temp_files[ $id ],
+				$urls[ $id ],
+				$signature_verification
+			);
+		}
+	}
+
+	// Preserve original key ordering.
+	$ordered_results = array();
+	foreach ( array_keys( $urls ) as $id ) {
+		$ordered_results[ $id ] = $results[ $id ];
+	}
+
+	return $ordered_results;
+}
+
+/**
+ * Processes a downloaded file response, handling HTTP status verification,
+ * content disposition renaming, MIME validation, and signature verification.
+ *
+ * For internal use by download_url() and download_url_multiple().
+ *
+ * @access private
+ * @since 7.3.0
+ *
+ * @param array|WP_Error $response               The HTTP response or WP_Error.
+ * @param string         $tmpfname               The temporary file path where the stream was written.
+ * @param string         $url                    The URL that was requested.
+ * @param bool           $signature_verification Whether signature verification should be performed.
+ * @return string|WP_Error The path to the verified temporary file, or WP_Error on failure.
+ */
+function _wp_handle_download_response( $response, $tmpfname, $url, $signature_verification = false ) {
 	if ( is_wp_error( $response ) ) {
 		unlink( $tmpfname );
 		return $response;
@@ -1215,8 +1314,9 @@ function download_url( $url, $timeout = 300, $signature_verification = false ) {
 	}
 
 	$content_disposition = wp_remote_retrieve_header( $response, 'Content-Disposition' );
+	$disposition_ext     = '';
 
-	if ( $content_disposition ) {
+	if ( is_string( $content_disposition ) && '' !== $content_disposition ) {
 		$content_disposition = strtolower( $content_disposition );
 
 		if ( str_starts_with( $content_disposition, 'attachment; filename=' ) ) {
@@ -1229,7 +1329,11 @@ function download_url( $url, $timeout = 300, $signature_verification = false ) {
 		if ( $tmpfname_disposition && is_string( $tmpfname_disposition )
 			&& ( 0 === validate_file( $tmpfname_disposition ) )
 		) {
-			$tmpfname_disposition = dirname( $tmpfname ) . '/' . $tmpfname_disposition;
+			// Keep the extension of the Content-Disposition file name if it is an allowed file type.
+			$disposition_filetype = wp_check_filetype( $tmpfname_disposition );
+			$disposition_ext      = $disposition_filetype['ext'];
+
+			$tmpfname_disposition = wp_tempnam( $tmpfname_disposition, trailingslashit( dirname( $tmpfname ) ) );
 
 			if ( rename( $tmpfname, $tmpfname_disposition ) ) {
 				$tmpfname = $tmpfname_disposition;
@@ -1242,11 +1346,21 @@ function download_url( $url, $timeout = 300, $signature_verification = false ) {
 	}
 
 	$mime_type = wp_remote_retrieve_header( $response, 'content-type' );
-	if ( $mime_type && 'tmp' === pathinfo( $tmpfname, PATHINFO_EXTENSION ) ) {
-		$valid_mime_types = array_flip( get_allowed_mime_types() );
-		if ( ! empty( $valid_mime_types[ $mime_type ] ) ) {
-			$extensions     = explode( '|', $valid_mime_types[ $mime_type ] );
-			$new_image_name = substr( $tmpfname, 0, -4 ) . ".{$extensions[0]}";
+	if ( 'tmp' === pathinfo( $tmpfname, PATHINFO_EXTENSION ) ) {
+		$new_extension = '';
+
+		if ( ! empty( $disposition_ext ) ) {
+			$new_extension = $disposition_ext;
+		} elseif ( is_string( $mime_type ) && '' !== $mime_type ) {
+			$valid_mime_types = array_flip( get_allowed_mime_types() );
+			if ( ! empty( $valid_mime_types[ $mime_type ] ) ) {
+				$extensions    = explode( '|', $valid_mime_types[ $mime_type ] );
+				$new_extension = $extensions[0];
+			}
+		}
+
+		if ( '' !== $new_extension ) {
+			$new_image_name = substr( $tmpfname, 0, -4 ) . ".{$new_extension}";
 			if ( 0 === validate_file( $new_image_name ) ) {
 				if ( rename( $tmpfname, $new_image_name ) ) {
 					$tmpfname = $new_image_name;
@@ -1286,6 +1400,12 @@ function download_url( $url, $timeout = 300, $signature_verification = false ) {
 
 	// Perform signature validation if supported.
 	if ( $signature_verification ) {
+		$url_path     = parse_url( $url, PHP_URL_PATH );
+		$url_filename = '';
+		if ( is_string( $url_path ) && '' !== $url_path ) {
+			$url_filename = basename( $url_path );
+		}
+
 		$signature = wp_remote_retrieve_header( $response, 'X-Content-Signature' );
 
 		if ( ! $signature ) {
@@ -1306,7 +1426,7 @@ function download_url( $url, $timeout = 300, $signature_verification = false ) {
 			 * @since 5.2.0
 			 *
 			 * @param false|string $signature_url The URL where signatures can be found for a file, or false if none are known.
-			 * @param string $url                 The URL being verified.
+			 * @param string       $url           The URL being verified.
 			 */
 			$signature_url = apply_filters( 'wp_signature_url', $signature_url, $url );
 
@@ -1896,14 +2016,19 @@ function _unzip_file_pclzip( $file, $to, $needed_dirs = array() ) {
 	$uncompressed_size = 0;
 
 	// Determine any children directories needed (From within the archive).
-	foreach ( $archive_files as $file ) {
-		if ( str_starts_with( $file['filename'], '__MACOSX/' ) ) { // Skip the OS X-created __MACOSX directory.
+	foreach ( $archive_files as $archive_file ) {
+		if ( str_starts_with( $archive_file['filename'], '__MACOSX/' ) ) { // Skip the OS X-created __MACOSX directory.
 			continue;
 		}
 
-		$uncompressed_size += $file['size'];
+		// Don't extract invalid files:
+		if ( 0 !== validate_file( $archive_file['filename'] ) ) {
+			continue;
+		}
 
-		$needed_dirs[] = $to . untrailingslashit( $file['folder'] ? $file['filename'] : dirname( $file['filename'] ) );
+		$uncompressed_size += $archive_file['size'];
+
+		$needed_dirs[] = $to . untrailingslashit( $archive_file['folder'] ? $archive_file['filename'] : dirname( $archive_file['filename'] ) );
 	}
 
 	// Enough space to unzip the file and copy its contents, with a 10% buffer.
@@ -1959,7 +2084,7 @@ function _unzip_file_pclzip( $file, $to, $needed_dirs = array() ) {
 		}
 	}
 
-	/** This filter is documented in src/wp-admin/includes/file.php */
+	/** This filter is documented in wp-admin/includes/file.php */
 	$pre = apply_filters( 'pre_unzip_file', null, $file, $to, $needed_dirs, $required_space );
 
 	if ( null !== $pre ) {
@@ -1967,26 +2092,26 @@ function _unzip_file_pclzip( $file, $to, $needed_dirs = array() ) {
 	}
 
 	// Extract the files from the zip.
-	foreach ( $archive_files as $file ) {
-		if ( $file['folder'] ) {
+	foreach ( $archive_files as $archive_file ) {
+		if ( $archive_file['folder'] ) {
 			continue;
 		}
 
-		if ( str_starts_with( $file['filename'], '__MACOSX/' ) ) { // Don't extract the OS X-created __MACOSX directory files.
+		if ( str_starts_with( $archive_file['filename'], '__MACOSX/' ) ) { // Don't extract the OS X-created __MACOSX directory files.
 			continue;
 		}
 
 		// Don't extract invalid files:
-		if ( 0 !== validate_file( $file['filename'] ) ) {
+		if ( 0 !== validate_file( $archive_file['filename'] ) ) {
 			continue;
 		}
 
-		if ( ! $wp_filesystem->put_contents( $to . $file['filename'], $file['content'], FS_CHMOD_FILE ) ) {
-			return new WP_Error( 'copy_failed_pclzip', __( 'Could not copy file.' ), $file['filename'] );
+		if ( ! $wp_filesystem->put_contents( $to . $archive_file['filename'], $archive_file['content'], FS_CHMOD_FILE ) ) {
+			return new WP_Error( 'copy_failed_pclzip', __( 'Could not copy file.' ), $archive_file['filename'] );
 		}
 	}
 
-	/** This action is documented in src/wp-admin/includes/file.php */
+	/** This filter is documented in wp-admin/includes/file.php */
 	$result = apply_filters( 'unzip_file', true, $file, $to, $needed_dirs, $required_space );
 
 	unset( $needed_dirs );
@@ -2193,7 +2318,7 @@ function WP_Filesystem( $args = false, $context = false, $allow_relaxed_file_own
 		$abstraction_file = apply_filters( 'filesystem_method_file', ABSPATH . 'wp-admin/includes/class-wp-filesystem-' . $method . '.php', $method );
 
 		if ( ! file_exists( $abstraction_file ) ) {
-			return;
+			return null;
 		}
 
 		require_once $abstraction_file;
@@ -2496,12 +2621,12 @@ function request_filesystem_credentials( $form_post, $type = '', $error = false,
 		return $credentials;
 	}
 
-	$hostname        = isset( $credentials['hostname'] ) ? $credentials['hostname'] : '';
-	$username        = isset( $credentials['username'] ) ? $credentials['username'] : '';
-	$public_key      = isset( $credentials['public_key'] ) ? $credentials['public_key'] : '';
-	$private_key     = isset( $credentials['private_key'] ) ? $credentials['private_key'] : '';
-	$port            = isset( $credentials['port'] ) ? $credentials['port'] : '';
-	$connection_type = isset( $credentials['connection_type'] ) ? $credentials['connection_type'] : '';
+	$hostname        = $credentials['hostname'] ?? '';
+	$username        = $credentials['username'] ?? '';
+	$public_key      = $credentials['public_key'] ?? '';
+	$private_key     = $credentials['private_key'] ?? '';
+	$port            = $credentials['port'] ?? '';
+	$connection_type = $credentials['connection_type'] ?? '';
 
 	if ( $error ) {
 		$error_string = __( '<strong>Error:</strong> Could not connect to the server. Please verify the settings are correct.' );
