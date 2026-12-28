@@ -25,10 +25,6 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		unregister_post_type( 'post-type-1' );
-		unregister_post_type( 'post-type-2' );
-		unregister_post_type( 'post-type-3' );
-
 		unset( $this->to_exclude );
 		parent::tear_down();
 	}
@@ -3268,9 +3264,6 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 		);
 
 		$this->assertSameSets( $c2, $found );
-
-		_unregister_post_type( 'post-type-1' );
-		_unregister_post_type( 'post-type-2' );
 	}
 
 	/**
@@ -3297,9 +3290,6 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 		);
 
 		$this->assertSameSets( $c2, $found );
-
-		_unregister_post_type( 'post-type-1' );
-		_unregister_post_type( 'post-type-2' );
 	}
 
 	/**
@@ -5455,7 +5445,12 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	 * @since 6.9.0
 	 * @since 7.2.0 A 'reaction' comment is created alongside the 'note'.
 	 *
-	 * @return array<'comment'|'pingback'|'note'|'reaction', int> Array of comments created.
+	 * @return array{
+	 *     comment: positive-int,
+	 *     pingback: positive-int,
+	 *     note: positive-int,
+	 *     reaction: postitive-int,
+	 * } Array of comments created.
 	 */
 	protected function create_internal_comment_type_test_comments(): array {
 		return array(
@@ -5495,8 +5490,8 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	 * @covers WP_Comment_Query::get_comment_ids
 	 * @dataProvider data_internal_comment_type_exclusion
 	 *
-	 * @param array<string, string|array> $query_args     Query arguments for WP_Comment_Query.
-	 * @param string[]                    $expected_types Expected comment types.
+	 * @param array<string, string|string[]> $query_args     Query arguments for WP_Comment_Query.
+	 * @param string[]                        $expected_types Expected comment types.
 	 */
 	public function test_internal_comment_type_exclusion( array $query_args, array $expected_types ) {
 		$this->create_internal_comment_type_test_comments();
@@ -5519,7 +5514,7 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	 *
 	 * @since 6.9.0
 	 *
-	 * @return array<string, array{ query_args: array<string, string|array>, expected_types: string[] }>
+	 * @return array<string, array{ query_args: array<string, string|string[]>, expected_types: string[] }>
 	 */
 	public static function data_internal_comment_type_exclusion(): array {
 		return array(
@@ -5650,5 +5645,363 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 		$this->assertSame( 0, $counts['post-trashed'] );
 		$this->assertSame( 1, $counts['all'] );
 		$this->assertSame( 1, $counts['total_comments'] );
+	}
+
+	/**
+	 * Helper method to create the standard set of comments used by the
+	 * `default_excluded_comment_types` filter tests.
+	 *
+	 * Creates one comment of each of the 'comment', 'note', and 'private' types.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<'comment'|'note'|'private', int> Array of created comment IDs keyed by type.
+	 */
+	protected function create_excluded_type_test_comments(): array {
+		return array(
+			'comment' => self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => self::$post_id,
+					'comment_approved' => '1',
+				)
+			),
+			'note'    => self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => self::$post_id,
+					'comment_approved' => '1',
+					'comment_type'     => 'note',
+				)
+			),
+			'private' => self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => self::$post_id,
+					'comment_approved' => '1',
+					'comment_type'     => 'private',
+				)
+			),
+		);
+	}
+
+	/**
+	 * Returns the comment types for the result of a comment query.
+	 *
+	 * @param array<int|WP_Comment>|int $comments Comments or comment IDs, as returned by WP_Comment_Query::query().
+	 * @return string[] Comment types.
+	 */
+	private function get_comment_types_for_ids( $comments ): array {
+		$this->assertIsArray( $comments, 'The query should return a list of comments.' );
+
+		$comment_types = array();
+
+		foreach ( $comments as $comment_id ) {
+			$comment = get_comment( $comment_id );
+
+			$this->assertInstanceOf( WP_Comment::class, $comment, 'Each found comment should exist.' );
+
+			$comment_types[] = $comment->comment_type;
+		}
+
+		return $comment_types;
+	}
+
+	/**
+	 * The filtered set decides which types a query leaves out, and a type in it is
+	 * still returned when requested by name.
+	 *
+	 * @ticket 65537
+	 * @covers WP_Comment_Query::get_comment_ids
+	 *
+	 * @dataProvider data_default_excluded_comment_types_filter
+	 *
+	 * @param string[]              $excluded_types Comment types returned by the filter.
+	 * @param array<string, string> $query_args     Query arguments for WP_Comment_Query.
+	 * @param string[]              $expected_types Expected comment types.
+	 */
+	public function test_default_excluded_comment_types_filter( array $excluded_types, array $query_args, array $expected_types ): void {
+		$this->create_excluded_type_test_comments();
+
+		add_filter(
+			'default_excluded_comment_types',
+			static function () use ( $excluded_types ): array {
+				return $excluded_types;
+			}
+		);
+
+		$query = new WP_Comment_Query();
+		$found = $query->query( array_merge( $query_args, array( 'fields' => 'ids' ) ) );
+
+		$this->assertSameSets( $expected_types, $this->get_comment_types_for_ids( $found ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{string[], array<string, string>, string[]}>
+	 */
+	public function data_default_excluded_comment_types_filter(): array {
+		return array(
+			'an added type is left out'            => array( array( 'note', 'reaction', 'private' ), array(), array( 'comment' ) ),
+			'an empty set leaves nothing out'      => array( array(), array(), array( 'comment', 'note', 'private' ) ),
+			'an added type is returned when named' => array( array( 'note', 'reaction', 'private' ), array( 'type' => 'private' ), array( 'private' ) ),
+		);
+	}
+
+	/**
+	 * A type requested via a query alias counts as an explicit request, so an
+	 * excluded literal type is still returned when its alias is requested.
+	 *
+	 * @ticket 65537
+	 * @covers WP_Comment_Query::get_comment_ids
+	 */
+	public function test_default_excluded_comment_types_filter_respects_alias_request(): void {
+		$comments = $this->create_internal_comment_type_test_comments();
+
+		add_filter(
+			'default_excluded_comment_types',
+			static function ( array $types ): array {
+				$types[] = 'pingback';
+				return $types;
+			}
+		);
+
+		/*
+		 * 'pings' is a query alias for the 'pingback' and 'trackback' types, so
+		 * an explicit request for it must still return pingbacks.
+		 */
+		$query = new WP_Comment_Query();
+		$found = $query->query(
+			array(
+				'type'   => 'pings',
+				'fields' => 'ids',
+			)
+		);
+
+		$this->assertContains( $comments['pingback'], $found, 'Requesting the pings alias should return pingbacks.' );
+
+		$query = new WP_Comment_Query();
+		$found = $query->query( array( 'fields' => 'ids' ) );
+
+		$this->assertNotContains( $comments['pingback'], $found, 'A default query should still exclude pingbacks.' );
+	}
+
+	/**
+	 * Whatever a callback returns, the excluded set comes out as unique, non-empty
+	 * strings that are literal comment types.
+	 *
+	 * @ticket 65537
+	 * @covers ::wp_get_default_excluded_comment_types
+	 *
+	 * @dataProvider data_default_excluded_comment_types_filter_output
+	 *
+	 * @param mixed    $filtered Value returned by the filter callback.
+	 * @param string[] $expected Expected excluded comment types.
+	 */
+	public function test_default_excluded_comment_types_filter_output_is_normalized( $filtered, array $expected ): void {
+		add_filter(
+			'default_excluded_comment_types',
+			static function () use ( $filtered ) {
+				return $filtered;
+			}
+		);
+
+		$this->assertSame( $expected, wp_get_default_excluded_comment_types() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{mixed, string[]}>
+	 */
+	public function data_default_excluded_comment_types_filter_output(): array {
+		return array(
+			'false disables the exclusions' => array( false, array() ),
+			'a scalar is a single type'     => array( 'review', array( 'review' ) ),
+			'empty strings are dropped'     => array( array( '', 'review' ), array( 'review' ) ),
+			'non-scalar values are dropped' => array( array( new stdClass(), array( 'nested' ), null, 'review' ), array( 'review' ) ),
+			'duplicates are collapsed'      => array( array( 'note', 'review', 'note' ), array( 'note', 'review' ) ),
+			'query aliases are dropped'     => array( array( 'all', 'comment', 'comments', 'pings', 'review' ), array( 'review' ) ),
+		);
+	}
+
+	/**
+	 * The clause filters the `comment_type` column of the comments table, or of the given
+	 * table alias. An empty set adds nothing to the query.
+	 *
+	 * @ticket 65537
+	 * @covers ::wp_get_excluded_comment_types_where_clause
+	 *
+	 * @dataProvider data_excluded_comment_types_where_clause
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string[]    $excluded_types Comment types returned by the filter.
+	 * @param string|null $table_alias    Table alias passed to the function.
+	 * @param string      $expected       Expected SQL clause, with `%s` for the comments table name.
+	 */
+	public function test_excluded_comment_types_where_clause( array $excluded_types, ?string $table_alias, string $expected ): void {
+		global $wpdb;
+
+		add_filter(
+			'default_excluded_comment_types',
+			static function () use ( $excluded_types ): array {
+				return $excluded_types;
+			}
+		);
+
+		$this->assertSame( sprintf( $expected, $wpdb->comments ), wp_get_excluded_comment_types_where_clause( $table_alias ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{string[], string|null, string}>
+	 */
+	public function data_excluded_comment_types_where_clause(): array {
+		return array(
+			'comments table' => array( array( 'note', 'reaction' ), null, " AND `%s`.comment_type NOT IN ( 'note', 'reaction' )" ),
+			'table alias'    => array( array( 'note', 'reaction' ), 'c', " AND `c`.comment_type NOT IN ( 'note', 'reaction' )" ),
+			'empty set'      => array( array(), null, '' ),
+		);
+	}
+
+	/**
+	 * The excluded set changes the results but is not a query var, so it has to be part
+	 * of the cache key. Otherwise a persistent object cache serves entries built before
+	 * a plugin added or removed a type.
+	 *
+	 * @ticket 65537
+	 * @covers WP_Comment_Query::get_comments
+	 */
+	public function test_default_excluded_comment_types_are_part_of_the_cache_key(): void {
+		$this->create_excluded_type_test_comments();
+
+		$callback = static function ( array $types ): array {
+			$types[] = 'private';
+			return $types;
+		};
+
+		// Warm the cache with the type included.
+		$warm = new WP_Comment_Query();
+		$this->assertContains(
+			'private',
+			$this->get_comment_types_for_ids( $warm->query( array( 'fields' => 'ids' ) ) ),
+			'The custom type should be returned before it is excluded.'
+		);
+
+		add_filter( 'default_excluded_comment_types', $callback );
+
+		$filtered = new WP_Comment_Query();
+		$this->assertNotContains(
+			'private',
+			$this->get_comment_types_for_ids( $filtered->query( array( 'fields' => 'ids' ) ) ),
+			'A warm cache should not serve a type that is now excluded.'
+		);
+	}
+
+	/**
+	 * Resolving the excluded set once per query keeps the SQL and the cache key in
+	 * agreement, and keeps the filter from running twice.
+	 *
+	 * @ticket 65537
+	 * @covers WP_Comment_Query::get_comments
+	 */
+	public function test_default_excluded_comment_types_filter_runs_once_per_query(): void {
+		$filter = new MockAction();
+		add_filter( 'default_excluded_comment_types', array( $filter, 'filter' ) );
+
+		$query = new WP_Comment_Query();
+		$query->query( array( 'fields' => 'ids' ) );
+
+		$this->assertSame( 1, $filter->get_call_count(), 'The filter should run once for a single query.' );
+		$this->assertSame( array( array( array( 'note', 'reaction' ) ) ), $filter->get_args(), 'The filter should receive the note and reaction types.' );
+	}
+
+	/**
+	 * The parent-to-children cache of a hierarchical query is keyed like the query
+	 * itself, so it must not serve replies of a type that has since been excluded.
+	 *
+	 * @ticket 65537
+	 * @covers WP_Comment_Query::fill_descendants
+	 */
+	public function test_default_excluded_comment_types_are_part_of_the_descendants_cache_key(): void {
+		$parent = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => '1',
+			)
+		);
+		$reply  = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => '1',
+				'comment_type'     => 'private',
+				'comment_parent'   => $parent,
+			)
+		);
+
+		$args = array(
+			'post_id'      => self::$post_id,
+			'hierarchical' => 'flat',
+		);
+
+		$callback = static function ( array $types ): array {
+			$types[] = 'private';
+			return $types;
+		};
+
+		// Warm the cache with the reply included.
+		$warm = new WP_Comment_Query();
+		$this->assertEquals(
+			array( $parent, $reply ),
+			wp_list_pluck( $warm->query( $args ), 'comment_ID' ),
+			'The reply should be returned before its type is excluded.'
+		);
+
+		add_filter( 'default_excluded_comment_types', $callback );
+
+		$filtered = new WP_Comment_Query();
+		$this->assertEquals(
+			array( $parent ),
+			wp_list_pluck( $filtered->query( $args ), 'comment_ID' ),
+			'A warm cache should not serve a reply of a type that is now excluded.'
+		);
+	}
+
+	/**
+	 * Only an exact type name lifts a default exclusion. The database would match
+	 * 'Note' against notes, so a request in another case must keep them excluded:
+	 * callers that gate the note type compare the requested name exactly.
+	 *
+	 * @ticket 65537
+	 * @covers WP_Comment_Query::get_comment_ids
+	 *
+	 * @dataProvider data_inexact_note_type_requests
+	 *
+	 * @param string $requested_type Type requested by the query.
+	 */
+	public function test_inexact_type_request_does_not_lift_a_default_exclusion( string $requested_type ): void {
+		$this->create_excluded_type_test_comments();
+
+		$query = new WP_Comment_Query();
+		$found = $query->query(
+			array(
+				'type'   => $requested_type,
+				'fields' => 'ids',
+			)
+		);
+
+		$this->assertSame( array(), $found );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public function data_inexact_note_type_requests(): array {
+		return array(
+			'another case'   => array( 'Note' ),
+			'trailing space' => array( 'note ' ),
+		);
 	}
 }

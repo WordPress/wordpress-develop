@@ -15,15 +15,10 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
+
+		// These tests inspect the complete registry, independently of bootstrap registrations.
+		$this->unregister_all_meta_keys();
 		register_taxonomy( 'wptests_tax', 'post' );
-	}
-
-	public function tear_down() {
-		unregister_taxonomy( 'wptests_tax' );
-		unregister_taxonomy( 'wptests_tax_2' );
-		unregister_taxonomy( 'wptests_tax_3' );
-
-		parent::tear_down();
 	}
 
 	public function test_add() {
@@ -550,7 +545,7 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 		wp_cache_delete( 'last_changed', 'terms' );
 
 		$this->assertIsInt( add_metadata( 'term', $term_id, 'foo', 'bar' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'terms' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'terms' ) );
 	}
 
 	/**
@@ -559,10 +554,11 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 	public function test_update_metadata_sets_terms_last_changed() {
 		$term_id = self::factory()->term->create();
 
+		update_metadata( 'term', $term_id, 'foo', 'bar' );
 		wp_cache_delete( 'last_changed', 'terms' );
 
-		$this->assertIsInt( update_metadata( 'term', $term_id, 'foo', 'bar' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'terms' ) );
+		$this->assertTrue( update_metadata( 'term', $term_id, 'foo', 'baz' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'terms' ) );
 	}
 
 	/**
@@ -575,7 +571,7 @@ class Tests_Term_Meta extends WP_UnitTestCase {
 		wp_cache_delete( 'last_changed', 'terms' );
 
 		$this->assertTrue( delete_metadata( 'term', $term_id, 'foo' ) );
-		$this->assertNotFalse( wp_cache_get_last_changed( 'terms' ) );
+		$this->assertNotFalse( wp_cache_get( 'last_changed', 'terms' ) );
 	}
 
 	/**

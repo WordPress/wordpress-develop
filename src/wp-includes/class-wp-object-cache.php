@@ -154,10 +154,15 @@ class WP_Object_Cache {
 			wp_load_translations_early();
 		}
 
-		$message = is_string( $key )
-			? __( 'Cache key must not be an empty string.' )
-			/* translators: %s: The type of the given cache key. */
-			: sprintf( __( 'Cache key must be an integer or a non-empty string, %s given.' ), $type );
+		if ( is_string( $key ) ) {
+			$message = __( 'Cache key must not be an empty string.' );
+		} else {
+			$message = sprintf(
+				/* translators: %s: The type of the given cache key. */
+				__( 'Cache key must be an integer or a non-empty string, %s given.' ),
+				$type
+			);
+		}
 
 		_doing_it_wrong(
 			sprintf( '%s::%s', __CLASS__, debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 2 )[1]['function'] ),
@@ -394,12 +399,16 @@ class WP_Object_Cache {
 	 *
 	 * @since 5.5.0
 	 *
-	 * @param array  $keys  Array of keys under which the cache contents are stored.
-	 * @param string $group Optional. Where the cache contents are grouped. Default 'default'.
-	 * @param bool   $force Optional. Whether to force an update of the local cache
-	 *                      from the persistent cache. Default false.
-	 * @return array Array of return values, grouped by key. Each value is either
-	 *               the cache contents on success, or false on failure.
+	 * @param array<string|int> $keys  Array of keys under which the cache contents are stored.
+	 * @param string            $group Optional. Where the cache contents are grouped. Default 'default'.
+	 * @param bool              $force Optional. Whether to force an update of the local cache
+	 *                                 from the persistent cache. Default false.
+	 * @return array<string|int, mixed> Array of return values, grouped by key. Each value is either
+	 *                                  the cache contents on success, or false on failure.
+	 *
+	 * @phpstan-template TKey of string|int
+	 * @phpstan-param array<TKey> $keys
+	 * @phpstan-return array<TKey, mixed>
 	 */
 	public function get_multiple( $keys, $group = 'default', $force = false ) {
 		$values = array();

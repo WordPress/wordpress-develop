@@ -22,7 +22,23 @@
  * @property int|string|false $post_count
  * @property string           $home
  *
- * @phpstan-property int|numeric-string|false $post_count
+ * @phpstan-property int|decimal-int-string|false $post_count
+ *
+ * @phpstan-type Data_Array array{
+ *     blog_id: decimal-int-string,
+ *     domain: string,
+ *     path: string,
+ *     site_id: decimal-int-string,
+ *     registered: string,
+ *     last_updated: string,
+ *     public: decimal-int-string,
+ *     archived: decimal-int-string,
+ *     mature: decimal-int-string,
+ *     spam: decimal-int-string,
+ *     deleted: decimal-int-string,
+ *     lang_id: decimal-int-string,
+ *     ...<string, mixed>
+ * }
  */
 #[AllowDynamicProperties]
 final class WP_Site {
@@ -36,7 +52,7 @@ final class WP_Site {
 	 *
 	 * @since 4.5.0
 	 * @var string
-	 * @phpstan-var numeric-string
+	 * @phpstan-var decimal-int-string
 	 */
 	public $blog_id;
 
@@ -66,7 +82,7 @@ final class WP_Site {
 	 *
 	 * @since 4.5.0
 	 * @var string
-	 * @phpstan-var numeric-string
+	 * @phpstan-var decimal-int-string
 	 */
 	public $site_id = '0';
 
@@ -93,7 +109,7 @@ final class WP_Site {
 	 *
 	 * @since 4.5.0
 	 * @var string
-	 * @phpstan-var numeric-string
+	 * @phpstan-var decimal-int-string
 	 */
 	public $public = '1';
 
@@ -104,7 +120,7 @@ final class WP_Site {
 	 *
 	 * @since 4.5.0
 	 * @var string
-	 * @phpstan-var numeric-string
+	 * @phpstan-var decimal-int-string
 	 */
 	public $archived = '0';
 
@@ -118,7 +134,7 @@ final class WP_Site {
 	 *
 	 * @since 4.5.0
 	 * @var string
-	 * @phpstan-var numeric-string
+	 * @phpstan-var decimal-int-string
 	 */
 	public $mature = '0';
 
@@ -129,7 +145,7 @@ final class WP_Site {
 	 *
 	 * @since 4.5.0
 	 * @var string
-	 * @phpstan-var numeric-string
+	 * @phpstan-var decimal-int-string
 	 */
 	public $spam = '0';
 
@@ -140,7 +156,7 @@ final class WP_Site {
 	 *
 	 * @since 4.5.0
 	 * @var string
-	 * @phpstan-var numeric-string
+	 * @phpstan-var decimal-int-string
 	 */
 	public $deleted = '0';
 
@@ -151,7 +167,7 @@ final class WP_Site {
 	 *
 	 * @since 4.5.0
 	 * @var string
-	 * @phpstan-var numeric-string
+	 * @phpstan-var decimal-int-string
 	 */
 	public $lang_id = '0';
 
@@ -221,9 +237,13 @@ final class WP_Site {
 	 * @since 4.6.0
 	 *
 	 * @return array Object as array.
+	 *
+	 * @phpstan-return Data_Array
 	 */
 	public function to_array() {
-		return get_object_vars( $this );
+		/** @phpstan-var Data_Array $site */
+		$site = get_object_vars( $this );
+		return $site;
 	}
 
 	/**

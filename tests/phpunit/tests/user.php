@@ -386,6 +386,26 @@ class Tests_User extends WP_UnitTestCase {
 		$this->assertSame( $user->user_login, $user7->user_login );
 	}
 
+	/**
+	 * Tests that {@see WP_User::init()} keeps the ID property and the ID in the data in agreement.
+	 *
+	 * @covers WP_User::init
+	 */
+	public function test_init_keeps_id_in_agreement_with_data(): void {
+		// Some plugins create virtual users with negative IDs, so these are preserved.
+		$negative = new WP_User( (object) array( 'ID' => -1 ) );
+		$this->assertSame( -1, $negative->ID, 'Expected a negative ID to be preserved.' );
+		$this->assertSame( -1, $negative->data->ID, 'Expected the data to agree with the ID property.' );
+
+		$missing = new WP_User( (object) array( 'user_login' => 'nobody' ) );
+		$this->assertSame( 0, $missing->ID, 'Expected a missing ID to be 0.' );
+		$this->assertSame( 0, $missing->data->ID, 'Expected the data to be given an ID of 0.' );
+
+		$user_id = self::factory()->user->create();
+		$author  = new WP_User( $user_id );
+		$this->assertSame( (string) $user_id, $author->data->ID, 'Expected the numeric-string ID of a database row to be preserved.' );
+	}
+
 	public function test_get() {
 		$user = new WP_User( self::$author_id );
 		$this->assertSame( 'author_login', $user->get( 'user_login' ) );
@@ -2010,6 +2030,42 @@ class Tests_User extends WP_UnitTestCase {
 		$this->assertTrue( $was_user_email_sent, 'User email was not sent as expected' );
 		$this->assertSame( 'de_DE', $admin_email_locale, 'Admin email was not sent in the expected locale' );
 		$this->assertSame( 'es_ES', $user_email_locale, 'User email was not sent in the expected locale' );
+	}
+
+	/**
+	 * The reset link in the new user notification email should not be wrapped
+	 * in angle brackets, as that caused some email clients to include the
+	 * closing bracket as part of the URL and break the link.
+	 *
+	 * @ticket 44589
+	 */
+	public function test_wp_new_user_notification_does_not_wrap_reset_link_in_angle_brackets() {
+		$message = '';
+
+		add_filter(
+			'wp_new_user_notification_email',
+			static function ( $email ) use ( &$message ) {
+				$message = $email['message'];
+				return $email;
+			}
+		);
+
+		wp_new_user_notification( self::$contrib_id, null, 'user' );
+
+		$this->assertNotEmpty( $message, 'The notification email message should not be empty.' );
+
+		$reset_link_line = '';
+
+		foreach ( explode( "\r\n", $message ) as $line ) {
+			if ( str_contains( $line, 'wp-login.php' ) ) {
+				$reset_link_line = $line;
+				break;
+			}
+		}
+
+		$this->assertNotEmpty( $reset_link_line, 'The reset password link should be present in the email message.' );
+		$this->assertFalse( str_starts_with( $reset_link_line, '<' ), 'The reset password link should not start with an angle bracket.' );
+		$this->assertFalse( str_ends_with( $reset_link_line, '>' ), 'The reset password link should not end with an angle bracket.' );
 	}
 
 	/**
