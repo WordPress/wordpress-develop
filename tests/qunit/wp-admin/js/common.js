@@ -612,5 +612,91 @@ document.addEventListener( 'DOMContentLoaded', function() {
 		}
 	);
 
+	QUnit.module( 'Bulk action validation notices', {
+		beforeEach: function() {
+			this.select = document.getElementById( 'bulk-action-selector-top' );
+			this.submit = document.getElementById( 'doaction' );
+			this.wrap   = document.getElementById( 'bulk-action-test-wrap' );
+		},
+		afterEach: function() {
+			this.select.value = '-1';
+			this.wrap.querySelectorAll( '#no-items-selected, #no-bulk-action-selected' ).forEach( function( notice ) {
+				notice.remove();
+			} );
+		},
+	} );
+
+	QUnit.test(
+		'Replaces no-bulk-action-selected with no-items-selected when switching states',
+		function( assert ) {
+			this.select.value = '-1';
+			this.submit.click();
+
+			assert.strictEqual(
+				this.wrap.querySelectorAll( '.notice-error' ).length,
+				1,
+				'Only one error notice is shown initially.'
+			);
+			assert.ok(
+				document.getElementById( 'no-bulk-action-selected' ),
+				'The no-bulk-action-selected notice is shown.'
+			);
+
+			this.select.value = 'trash';
+			this.submit.click();
+
+			assert.strictEqual(
+				this.wrap.querySelectorAll( '.notice-error' ).length,
+				1,
+				'Still only one error notice is shown after switching.'
+			);
+			assert.strictEqual(
+				document.getElementById( 'no-bulk-action-selected' ),
+				null,
+				'The previous no-bulk-action-selected notice is removed.'
+			);
+			assert.ok(
+				document.getElementById( 'no-items-selected' ),
+				'The no-items-selected notice is shown.'
+			);
+		}
+	);
+
+	QUnit.test(
+		'Replaces no-items-selected with no-bulk-action-selected when switching states',
+		function( assert ) {
+			this.select.value = 'trash';
+			this.submit.click();
+
+			assert.strictEqual(
+				this.wrap.querySelectorAll( '.notice-error' ).length,
+				1,
+				'Only one error notice is shown initially.'
+			);
+			assert.ok(
+				document.getElementById( 'no-items-selected' ),
+				'The no-items-selected notice is shown.'
+			);
+
+			this.select.value = '-1';
+			this.submit.click();
+
+			assert.strictEqual(
+				this.wrap.querySelectorAll( '.notice-error' ).length,
+				1,
+				'Still only one error notice is shown after switching.'
+			);
+			assert.strictEqual(
+				document.getElementById( 'no-items-selected' ),
+				null,
+				'The previous no-items-selected notice is removed.'
+			);
+			assert.ok(
+				document.getElementById( 'no-bulk-action-selected' ),
+				'The no-bulk-action-selected notice is shown.'
+			);
+		}
+	);
+
 	QUnit.start();
 } );
