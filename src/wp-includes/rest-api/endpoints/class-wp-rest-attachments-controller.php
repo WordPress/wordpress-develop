@@ -1877,7 +1877,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		);
 
 		$schema['properties']['filesize'] = array(
-			'description' => __( 'Attachment file size in bytes. For a scaled or rotated image, the stored size is that of the modified copy, not of the original file.' ),
+			'description' => __( 'Attachment file size in bytes. This is normally the size of the file in `source_url`, which can differ from the original file named in `filename`.' ),
 			'type'        => array( 'integer', 'null' ),
 			'context'     => array( 'view', 'edit' ),
 			'readonly'    => true,
