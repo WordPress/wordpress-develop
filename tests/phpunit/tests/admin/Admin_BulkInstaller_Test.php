@@ -48,6 +48,20 @@ class Admin_BulkInstaller_Test extends WP_UnitTestCase {
 	private $modified_theme_directories = false;
 
 	/**
+	 * Whether $GLOBALS['wp_filesystem'] was set before the test.
+	 *
+	 * @var bool
+	 */
+	private $had_filesystem = false;
+
+	/**
+	 * Original $GLOBALS['wp_filesystem'] value.
+	 *
+	 * @var mixed
+	 */
+	private $original_filesystem = null;
+
+	/**
 	 * Loads the upgrader and theme admin API files.
 	 */
 	public static function set_up_before_class() {
@@ -65,6 +79,8 @@ class Admin_BulkInstaller_Test extends WP_UnitTestCase {
 
 		$this->original_theme_directories = $GLOBALS['wp_theme_directories'] ?? null;
 		$this->modified_theme_directories = false;
+		$this->had_filesystem             = array_key_exists( 'wp_filesystem', $GLOBALS );
+		$this->original_filesystem        = $GLOBALS['wp_filesystem'] ?? null;
 
 		remove_action( 'upgrader_process_complete', array( 'Language_Pack_Upgrader', 'async_upgrade' ), 20 );
 		remove_action( 'upgrader_process_complete', 'wp_version_check' );
@@ -83,10 +99,16 @@ class Admin_BulkInstaller_Test extends WP_UnitTestCase {
 		}
 		$this->temp_files = array();
 
-		foreach ( $this->temp_dirs as $dir ) {
+		foreach ( array_reverse( $this->temp_dirs ) as $dir ) {
 			$this->remove_directory( $dir );
 		}
 		$this->temp_dirs = array();
+
+		if ( $this->had_filesystem ) {
+			$GLOBALS['wp_filesystem'] = $this->original_filesystem;
+		} else {
+			unset( $GLOBALS['wp_filesystem'] );
+		}
 
 		if ( $this->modified_theme_directories ) {
 			$GLOBALS['wp_theme_directories'] = $this->original_theme_directories;
@@ -524,6 +546,179 @@ class Admin_BulkInstaller_Test extends WP_UnitTestCase {
 			),
 			$deferred_events
 		);
+	}
+
+	/**
+	 * Tests that deferred default actions run with current_filter() set to
+	 * 'upgrader_process_complete' (so wp_update_themes() uses a zero timeout and
+	 * Language_Pack_Upgrader emits starting_upgrade), and that the filter stack is
+	 * restored afterward without re-firing third-party listeners.
+	 *
+	 * @ticket 67112
+	 */
+	public function test_plugin_bulk_install_deferred_actions_see_current_filter() {
+		$events             = array();
+		$unpack_calls       = array();
+		$theme_check_count  = 0;
+		$return_translation = false;
+		$doing_in_async     = null;
+		$third_party_count  = 0;
+		$url_a              = 'https://downloads.wordpress.org/plugin/alpha.zip';
+		$url_b              = 'https://downloads.wordpress.org/plugin/beta.zip';
+
+		add_filter(
+			'pre_http_request',
+			function ( $response, $parsed_args, $url ) use ( &$theme_check_count, &$return_translation, $url_a, $url_b ) {
+				if ( $url === $url_a || $url === $url_b ) {
+					file_put_contents( $parsed_args['filename'], 'Payload for ' . $url );
+					$this->temp_files[] = $parsed_args['filename'];
+					$this->temp_files[] = substr( $parsed_args['filename'], 0, -4 ) . '.zip';
+					return array(
+						'response' => array(
+							'code'    => 200,
+							'message' => 'OK',
+						),
+						'headers'  => array( 'content-type' => 'application/zip' ),
+					);
+				}
+
+				if ( str_contains( $url, 'api.wordpress.org/themes/update-check' ) ) {
+					++$theme_check_count;
+					$translations = array();
+					if ( $return_translation ) {
+						$translations[] = array(
+							'type'       => 'theme',
+							'slug'       => 'default',
+							'language'   => 'de_DE',
+							'version'    => '1.0.0',
+							'updated'    => '2026-01-01 00:00:00',
+							'package'    => 'https://downloads.wordpress.org/translation/theme/default/1.0.0/de_DE.zip',
+							'autoupdate' => true,
+						);
+					}
+					return array(
+						'response' => array(
+							'code'    => 200,
+							'message' => 'OK',
+						),
+						'headers'  => array(),
+						'body'     => wp_json_encode(
+							array(
+								'themes'       => array(),
+								'no_update'    => array(),
+								'translations' => $translations,
+							)
+						),
+					);
+				}
+
+				return new WP_Error( 'unexpected_http', 'Unexpected request: ' . $url );
+			},
+			10,
+			3
+		);
+
+		// Seed a fresh update_themes transient and confirm a plain call bails due to the 12-hour timeout.
+		delete_site_transient( 'update_themes' );
+		wp_update_themes();
+		$this->assertSame( 1, $theme_check_count );
+		wp_update_themes();
+		$this->assertSame( 1, $theme_check_count );
+
+		$theme_check_count  = 0;
+		$return_translation = true;
+
+		add_action( 'upgrader_process_complete', 'wp_update_themes', 10, 0 );
+		add_action( 'upgrader_process_complete', array( 'Language_Pack_Upgrader', 'async_upgrade' ), 20 );
+		add_action(
+			'upgrader_process_complete',
+			static function () use ( &$third_party_count ) {
+				++$third_party_count;
+			}
+		);
+		add_filter( 'automatic_updates_is_vcs_checkout', '__return_false' );
+		add_filter(
+			'async_update_translation',
+			static function () use ( &$doing_in_async ) {
+				$doing_in_async = doing_action( 'upgrader_process_complete' );
+				// Override the test bootstrap's __return_false filter so bulk_upgrade() runs.
+				return true;
+			},
+			20
+		);
+
+		// Automatic_Upgrader_Skin is reused by async_upgrade(); return false from credentials so it stops before touching WP_LANG_DIR.
+		$skin = new class() extends Automatic_Upgrader_Skin {
+			/** @var string[] */
+			public $feedback_keys = array();
+
+			public function feedback( $feedback, ...$args ) {
+				if ( is_string( $feedback ) ) {
+					$this->feedback_keys[] = $feedback;
+				}
+				parent::feedback( $feedback, ...$args );
+			}
+
+			public function request_filesystem_credentials( $error = false, $context = '', $allow_relaxed_file_ownership = false ) {
+				return false;
+			}
+		};
+
+		$upgrader = $this->create_upgrader( Plugin_Upgrader::class, $skin, $unpack_calls, $events );
+		$upgrader->bulk_install( array( $url_a, $url_b ) );
+
+		$this->assertSame( 1, $theme_check_count, 'Deferred wp_update_themes() should bypass the 12-hour timeout.' );
+		$this->assertTrue( $doing_in_async, 'Deferred async_upgrade() should run while doing_action( upgrader_process_complete ) is true.' );
+		$this->assertContains( 'starting_upgrade', $skin->feedback_keys, 'Language_Pack_Upgrader::bulk_upgrade() should emit starting_upgrade feedback.' );
+		$this->assertSame( 2, $third_party_count, 'Third-party listeners should only fire once per installed item.' );
+		$this->assertFalse( current_filter(), 'current_filter() should be restored after deferred actions finish.' );
+	}
+
+	/**
+	 * Tests that deferred default actions are restored without being invoked and
+	 * unconsumed prefetched files are deleted when a listener throws an exception.
+	 *
+	 * @ticket 67112
+	 */
+	public function test_plugin_bulk_install_restores_deferred_actions_when_listener_throws() {
+		$events           = array();
+		$requested_urls   = array();
+		$downloaded_paths = array();
+		$unpack_calls     = array();
+
+		$url_a = 'https://downloads.wordpress.org/plugin/alpha.zip';
+		$url_b = 'https://downloads.wordpress.org/plugin/beta.zip';
+
+		$this->mock_http_downloads( $requested_urls, $events, array(), $downloaded_paths );
+
+		add_action( 'upgrader_process_complete', 'wp_version_check', 10, 0 );
+		add_action( 'upgrader_process_complete', 'wp_update_plugins', 15, 0 );
+		add_action(
+			'upgrader_process_complete',
+			static function () {
+				throw new RuntimeException( 'Listener failure.' );
+			}
+		);
+
+		$skin     = $this->create_skin( $events );
+		$upgrader = $this->create_upgrader( Plugin_Upgrader::class, $skin, $unpack_calls, $events );
+
+		$caught = false;
+		try {
+			$upgrader->bulk_install( array( $url_a, $url_b ) );
+		} catch ( RuntimeException $e ) {
+			$caught = ( 'Listener failure.' === $e->getMessage() );
+		}
+
+		$this->assertTrue( $caught );
+		$this->assertSame( 10, has_action( 'upgrader_process_complete', 'wp_version_check' ) );
+		$this->assertSame( 15, has_action( 'upgrader_process_complete', 'wp_update_plugins' ) );
+		$this->assertSame( array( $url_a, $url_b ), $requested_urls, 'Deferred update-check actions must not be invoked after an exception.' );
+		$this->assertCount( 2, $downloaded_paths );
+		foreach ( $downloaded_paths as $path ) {
+			$this->assertFileDoesNotExist( $path );
+			$this->assertFileDoesNotExist( substr( $path, 0, -4 ) . '.zip' );
+		}
 	}
 
 	/**
@@ -1180,6 +1375,492 @@ class Admin_BulkInstaller_Test extends WP_UnitTestCase {
 		$this->assertSame( $initial_api, $skin->api );
 		$this->assertStringContainsString( 'Child 1.0.0', $upgrader->strings['process_success'] );
 		$this->assertNotSame( $upgrader->strings['parent_theme_install_success'], $upgrader->strings['process_success_specific'] );
+	}
+
+	/**
+	 * Tests Plugin_Upgrader::bulk_install() end-to-end with WP_Filesystem_Direct,
+	 * covering partial download failure, check_package() rejection, folder_exists,
+	 * plugin_info() inside upgrader_process_complete, overwrite_package, and cleanup.
+	 *
+	 * @ticket 67112
+	 *
+	 * @requires extension zip
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_plugin_bulk_install_with_real_filesystem() {
+		if ( ! is_writable( WP_PLUGIN_DIR ) || ! is_writable( WP_CONTENT_DIR ) ) {
+			$this->markTestSkipped( 'WP_PLUGIN_DIR and WP_CONTENT_DIR must be writable.' );
+		}
+
+		$this->track_upgrade_dir_for_cleanup();
+
+		$prefix        = 'bulk-install-' . strtolower( wp_generate_password( 6, false ) );
+		$slug_fail     = $prefix . '-fail';
+		$slug_invalid  = $prefix . '-invalid';
+		$slug_existing = $prefix . '-existing';
+		$slug_fresh    = $prefix . '-fresh';
+
+		$dir_fail     = trailingslashit( WP_PLUGIN_DIR ) . $slug_fail;
+		$dir_invalid  = trailingslashit( WP_PLUGIN_DIR ) . $slug_invalid;
+		$dir_existing = trailingslashit( WP_PLUGIN_DIR ) . $slug_existing;
+		$dir_fresh    = trailingslashit( WP_PLUGIN_DIR ) . $slug_fresh;
+
+		$this->temp_dirs[] = $dir_fail;
+		$this->temp_dirs[] = $dir_invalid;
+		$this->temp_dirs[] = $dir_existing;
+		$this->temp_dirs[] = $dir_fresh;
+
+		// Pre-install existing plugin at 1.0.0.
+		$this->assertTrue( mkdir( $dir_existing, 0755, true ) );
+		file_put_contents( $dir_existing . '/' . $slug_existing . '.php', "<?php\n/**\n * Plugin Name: Existing Plugin\n * Version: 1.0.0\n */\n" );
+		file_put_contents( $dir_existing . '/old-only.txt', 'v1' );
+
+		$url_fail        = "https://downloads.wordpress.org/plugin/{$slug_fail}.1.0.0.zip";
+		$url_invalid     = "https://downloads.wordpress.org/plugin/{$slug_invalid}.1.0.0.zip";
+		$url_existing_v2 = "https://downloads.wordpress.org/plugin/{$slug_existing}.2.0.0.zip";
+		$url_fresh_v1    = "https://downloads.wordpress.org/plugin/{$slug_fresh}.1.0.0.zip";
+		$url_fresh_v2    = "https://downloads.wordpress.org/plugin/{$slug_fresh}.2.0.0.zip";
+
+		$zip_by_url = array(
+			$url_invalid     => $this->create_zip(
+				$slug_invalid,
+				array(
+					"{$slug_invalid}/readme.txt" => 'No plugin header here.',
+				)
+			),
+			$url_existing_v2 => $this->create_zip(
+				$slug_existing,
+				array(
+					"{$slug_existing}/{$slug_existing}.php" => "<?php\n/**\n * Plugin Name: Existing Plugin\n * Version: 2.0.0\n */\n",
+					"{$slug_existing}/new-only.txt" => 'v2',
+				)
+			),
+			$url_fresh_v1    => $this->create_zip(
+				$slug_fresh,
+				array(
+					"{$slug_fresh}/{$slug_fresh}.php" => "<?php\n/**\n * Plugin Name: Fresh Plugin\n * Version: 1.0.0\n */\n",
+					"{$slug_fresh}/old-only.txt"      => 'v1',
+				)
+			),
+			$url_fresh_v2    => $this->create_zip(
+				$slug_fresh,
+				array(
+					"{$slug_fresh}/{$slug_fresh}.php" => "<?php\n/**\n * Plugin Name: Fresh Plugin\n * Version: 2.0.0\n */\n",
+					"{$slug_fresh}/new-only.txt"      => 'v2',
+				)
+			),
+		);
+
+		add_filter(
+			'filesystem_method',
+			static function () {
+				return 'direct';
+			}
+		);
+
+		$events         = array();
+		$streamed_files = array();
+		$this->mock_zip_downloads( $zip_by_url, array( $url_fail ), $events, $streamed_files );
+
+		$seen_plugin_info = array();
+		add_action(
+			'upgrader_process_complete',
+			static function ( $upgrader ) use ( &$seen_plugin_info ) {
+				$seen_plugin_info[] = $upgrader->plugin_info();
+			}
+		);
+
+		$overwritten = array();
+		add_action(
+			'upgrader_overwrote_package',
+			static function ( $package, $data, $type ) use ( &$overwritten ) {
+				$overwritten[] = array(
+					'package' => $package,
+					'version' => $data['Version'] ?? null,
+					'type'    => $type,
+				);
+			},
+			10,
+			3
+		);
+
+		// Prime plugin cache so plugin_info() relies on bulk_install() refreshing it.
+		get_plugins();
+
+		$skin     = $this->create_skin( $events );
+		$upgrader = new Plugin_Upgrader( $skin );
+		$results  = $upgrader->bulk_install(
+			array(
+				'fail'     => $url_fail,
+				'invalid'  => $url_invalid,
+				'existing' => $url_existing_v2,
+				'fresh'    => $url_fresh_v1,
+			),
+			array( 'clear_update_cache' => false )
+		);
+
+		$first_before = array_search( 'before', $events, true );
+		foreach ( array( $url_fail, $url_invalid, $url_existing_v2, $url_fresh_v1 ) as $url ) {
+			$this->assertLessThan( $first_before, array_search( 'http:' . $url, $events, true ) );
+		}
+
+		$this->assertWPError( $results['fail'] );
+		$this->assertSame( 'download_failed', $results['fail']->get_error_code() );
+		$this->assertWPError( $results['invalid'] );
+		$this->assertSame( 'incompatible_archive_no_plugins', $results['invalid']->get_error_code() );
+		$this->assertWPError( $results['existing'] );
+		$this->assertSame( 'folder_exists', $results['existing']->get_error_code() );
+		$this->assertIsArray( $results['fresh'] );
+
+		$this->assertDirectoryDoesNotExist( $dir_fail );
+		$this->assertDirectoryDoesNotExist( $dir_invalid );
+		$this->assertSame( '1.0.0', get_plugin_data( $dir_existing . '/' . $slug_existing . '.php', false, false )['Version'] );
+		$this->assertFileExists( $dir_existing . '/old-only.txt' );
+		$this->assertFileDoesNotExist( $dir_existing . '/new-only.txt' );
+		$this->assertSame( '1.0.0', get_plugin_data( $dir_fresh . '/' . $slug_fresh . '.php', false, false )['Version'] );
+		$this->assertSame( array( false, false, "{$slug_fresh}/{$slug_fresh}.php" ), $seen_plugin_info );
+		$this->assertSame( array(), $overwritten );
+
+		// Second batch: overwrite both installed plugins with 2.0.0.
+		$seen_plugin_info  = array();
+		$overwrite_results = $upgrader->bulk_install(
+			array(
+				'existing' => $url_existing_v2,
+				'fresh'    => $url_fresh_v2,
+			),
+			array(
+				'clear_update_cache' => false,
+				'overwrite_package'  => true,
+			)
+		);
+
+		$this->assertIsArray( $overwrite_results['existing'] );
+		$this->assertIsArray( $overwrite_results['fresh'] );
+		$this->assertSame( '2.0.0', get_plugin_data( $dir_existing . '/' . $slug_existing . '.php', false, false )['Version'] );
+		$this->assertFileExists( $dir_existing . '/new-only.txt' );
+		$this->assertFileDoesNotExist( $dir_existing . '/old-only.txt' );
+		$this->assertSame( '2.0.0', get_plugin_data( $dir_fresh . '/' . $slug_fresh . '.php', false, false )['Version'] );
+		$this->assertFileExists( $dir_fresh . '/new-only.txt' );
+		$this->assertFileDoesNotExist( $dir_fresh . '/old-only.txt' );
+		$this->assertSame(
+			array(
+				"{$slug_existing}/{$slug_existing}.php",
+				"{$slug_fresh}/{$slug_fresh}.php",
+			),
+			$seen_plugin_info
+		);
+		$this->assertSame(
+			array(
+				array(
+					'package' => $url_existing_v2,
+					'version' => '2.0.0',
+					'type'    => 'plugin',
+				),
+				array(
+					'package' => $url_fresh_v2,
+					'version' => '2.0.0',
+					'type'    => 'plugin',
+				),
+			),
+			$overwritten
+		);
+
+		foreach ( $streamed_files as $file ) {
+			$this->assertFileDoesNotExist( $file );
+		}
+	}
+
+	/**
+	 * Tests Theme_Upgrader::bulk_install() end-to-end with WP_Filesystem_Direct,
+	 * covering child + parent in the same batch, missing parent installation,
+	 * fresh theme_info() on overwrite, and temporary file cleanup.
+	 *
+	 * @ticket 67112
+	 *
+	 * @requires extension zip
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_theme_bulk_install_with_real_filesystem() {
+		if ( ! is_writable( WP_CONTENT_DIR ) ) {
+			$this->markTestSkipped( 'WP_CONTENT_DIR must be writable.' );
+		}
+
+		$this->track_upgrade_dir_for_cleanup();
+		$theme_root = $this->create_temp_theme_root();
+
+		$prefix   = 'bulk-theme-' . strtolower( wp_generate_password( 6, false ) );
+		$parent_a = $prefix . '-parent-a';
+		$child_a  = $prefix . '-child-a';
+		$parent_b = $prefix . '-parent-b';
+		$child_b  = $prefix . '-child-b';
+
+		$url_child_a_v1  = "https://downloads.wordpress.org/theme/{$child_a}.1.0.0.zip";
+		$url_child_a_v2  = "https://downloads.wordpress.org/theme/{$child_a}.2.0.0.zip";
+		$url_parent_a_v1 = "https://downloads.wordpress.org/theme/{$parent_a}.1.0.0.zip";
+		$url_parent_a_v2 = "https://downloads.wordpress.org/theme/{$parent_a}.2.0.0.zip";
+		$url_child_b_v1  = "https://downloads.wordpress.org/theme/{$child_b}.1.0.0.zip";
+		$url_parent_b_v1 = "https://downloads.wordpress.org/theme/{$parent_b}.1.0.0.zip";
+
+		$zip_by_url = array(
+			$url_child_a_v1  => $this->create_zip(
+				$child_a,
+				array(
+					"{$child_a}/style.css" => "/*\nTheme Name: Child A\nVersion: 1.0.0\nTemplate: {$parent_a}\n*/\n",
+				)
+			),
+			$url_child_a_v2  => $this->create_zip(
+				$child_a,
+				array(
+					"{$child_a}/style.css" => "/*\nTheme Name: Child A\nVersion: 2.0.0\nTemplate: {$parent_a}\n*/\n",
+				)
+			),
+			$url_parent_a_v1 => $this->create_zip(
+				$parent_a,
+				array(
+					"{$parent_a}/style.css" => "/*\nTheme Name: Parent A\nVersion: 1.0.0\n*/\n",
+					"{$parent_a}/index.php" => "<?php\n",
+				)
+			),
+			$url_parent_a_v2 => $this->create_zip(
+				$parent_a,
+				array(
+					"{$parent_a}/style.css" => "/*\nTheme Name: Parent A\nVersion: 2.0.0\n*/\n",
+					"{$parent_a}/index.php" => "<?php\n",
+				)
+			),
+			$url_child_b_v1  => $this->create_zip(
+				$child_b,
+				array(
+					"{$child_b}/style.css" => "/*\nTheme Name: Child B\nVersion: 1.0.0\nTemplate: {$parent_b}\n*/\n",
+				)
+			),
+			$url_parent_b_v1 => $this->create_zip(
+				$parent_b,
+				array(
+					"{$parent_b}/style.css" => "/*\nTheme Name: Parent B\nVersion: 1.0.0\n*/\n",
+					"{$parent_b}/index.php" => "<?php\n",
+				)
+			),
+		);
+
+		add_filter(
+			'filesystem_method',
+			static function () {
+				return 'direct';
+			}
+		);
+
+		$events         = array();
+		$streamed_files = array();
+		$this->mock_zip_downloads( $zip_by_url, array(), $events, $streamed_files );
+
+		$api_lookups = array();
+		add_filter(
+			'themes_api',
+			static function ( $override, $action, $args ) use ( &$api_lookups, $parent_b, $url_parent_b_v1 ) {
+				if ( 'theme_information' !== $action ) {
+					return $override;
+				}
+				$api_lookups[] = $args->slug;
+				if ( $parent_b === $args->slug ) {
+					return (object) array(
+						'name'          => 'Parent B',
+						'slug'          => $parent_b,
+						'version'       => '1.0.0',
+						'download_link' => $url_parent_b_v1,
+					);
+				}
+				return new WP_Error( 'themes_api_failed', 'Unexpected lookup: ' . $args->slug );
+			},
+			10,
+			3
+		);
+
+		$seen_themes = array();
+		add_action(
+			'upgrader_process_complete',
+			static function ( $upgrader ) use ( &$seen_themes ) {
+				$info          = $upgrader->theme_info();
+				$seen_themes[] = $info instanceof WP_Theme
+					? array( $info->get_stylesheet(), $info->get( 'Version' ) )
+					: false;
+			}
+		);
+
+		$overwritten = array();
+		add_action(
+			'upgrader_overwrote_package',
+			static function ( $package, $data, $type ) use ( &$overwritten ) {
+				$overwritten[] = array( $package, $data['Version'] ?? null, $type );
+			},
+			10,
+			3
+		);
+
+		$skin     = $this->create_skin( $events );
+		$upgrader = new Theme_Upgrader( $skin );
+		$results  = $upgrader->bulk_install(
+			array(
+				'child_a'  => $url_child_a_v1,
+				'parent_a' => $url_parent_a_v1,
+				'child_b'  => $url_child_b_v1,
+			),
+			array( 'clear_update_cache' => false )
+		);
+
+		$this->assertSame( array( 'child_a', 'parent_a', 'child_b' ), array_keys( $results ) );
+		$this->assertIsArray( $results['child_a'] );
+		$this->assertIsArray( $results['parent_a'] );
+		$this->assertIsArray( $results['child_b'] );
+		$this->assertSame( array( $parent_b ), $api_lookups, 'Only the missing parent should be fetched via themes_api().' );
+
+		$this->assertSame(
+			array(
+				array( $child_a, '1.0.0' ),
+				array( $parent_a, '1.0.0' ),
+				array( $child_b, '1.0.0' ),
+				array( $parent_b, '1.0.0' ),
+			),
+			$seen_themes
+		);
+
+		$installed_child_a = wp_get_theme( $child_a, $theme_root );
+		$installed_child_b = wp_get_theme( $child_b, $theme_root );
+		$this->assertInstanceOf( WP_Theme::class, $installed_child_a->parent() );
+		$this->assertFalse( $installed_child_a->parent()->errors() );
+		$this->assertSame( $parent_a, $installed_child_a->parent()->get_stylesheet() );
+		$this->assertInstanceOf( WP_Theme::class, $installed_child_b->parent() );
+		$this->assertFalse( $installed_child_b->parent()->errors() );
+		$this->assertSame( $parent_b, $installed_child_b->parent()->get_stylesheet() );
+
+		// Prime cached theme headers, then overwrite both parent_a and child_a with 2.0.0.
+		$this->assertSame( '1.0.0', wp_get_theme( $parent_a )->get( 'Version' ) );
+		$this->assertSame( '1.0.0', wp_get_theme( $child_a )->get( 'Version' ) );
+
+		$seen_themes       = array();
+		$api_lookups       = array();
+		$overwrite_results = $upgrader->bulk_install(
+			array(
+				'parent_a' => $url_parent_a_v2,
+				'child_a'  => $url_child_a_v2,
+			),
+			array(
+				'clear_update_cache' => false,
+				'overwrite_package'  => true,
+			)
+		);
+
+		$this->assertIsArray( $overwrite_results['parent_a'] );
+		$this->assertIsArray( $overwrite_results['child_a'] );
+		$this->assertSame( array(), $api_lookups );
+		$this->assertSame(
+			array(
+				array( $parent_a, '2.0.0' ),
+				array( $child_a, '2.0.0' ),
+			),
+			$seen_themes
+		);
+		$this->assertSame(
+			array(
+				array( $url_parent_a_v2, '2.0.0', 'theme' ),
+				array( $url_child_a_v2, '2.0.0', 'theme' ),
+			),
+			$overwritten
+		);
+
+		foreach ( $streamed_files as $file ) {
+			$this->assertFileDoesNotExist( $file );
+		}
+	}
+
+	/**
+	 * Registers WP_CONTENT_DIR/upgrade (or its index.php) for cleanup only if absent beforehand.
+	 */
+	private function track_upgrade_dir_for_cleanup(): void {
+		$upgrade_dir   = trailingslashit( WP_CONTENT_DIR ) . 'upgrade';
+		$upgrade_index = $upgrade_dir . '/index.php';
+
+		if ( ! is_dir( $upgrade_dir ) ) {
+			$this->temp_dirs[] = $upgrade_dir;
+		} elseif ( ! file_exists( $upgrade_index ) ) {
+			$this->temp_files[] = $upgrade_index;
+		}
+	}
+
+	/**
+	 * Creates a temporary zip archive containing the given files.
+	 *
+	 * @param string                $root_dir Top-level directory inside the archive.
+	 * @param array<string, string> $files    Map of archive-relative paths to file contents.
+	 * @return string Path to the created zip file.
+	 */
+	private function create_zip( string $root_dir, array $files ): string {
+		$zip_path           = wp_tempnam( $root_dir . '.zip' );
+		$this->temp_files[] = $zip_path;
+
+		$zip = new ZipArchive();
+		$this->assertTrue( $zip->open( $zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE ) );
+		$zip->addEmptyDir( $root_dir );
+		foreach ( $files as $path => $contents ) {
+			$zip->addFromString( $path, $contents );
+		}
+		$this->assertTrue( $zip->close() );
+
+		return $zip_path;
+	}
+
+	/**
+	 * Stubs pre_http_request to serve local zip archives or HTTP 500 errors.
+	 *
+	 * @param array<string, string> $zip_by_url     Map of URLs to local zip paths.
+	 * @param string[]              $failing_urls   URLs that should return HTTP 500.
+	 * @param string[]              $events         Shared event log.
+	 * @param string[]              $streamed_files Recorded temporary download paths.
+	 */
+	private function mock_zip_downloads( array $zip_by_url, array $failing_urls, array &$events, array &$streamed_files ): void {
+		add_filter(
+			'pre_http_request',
+			function ( $response, $parsed_args, $url ) use ( $zip_by_url, $failing_urls, &$events, &$streamed_files ) {
+				$events[] = 'http:' . $url;
+
+				if ( ! empty( $parsed_args['filename'] ) ) {
+					$streamed_files[]   = $parsed_args['filename'];
+					$streamed_files[]   = substr( $parsed_args['filename'], 0, -4 ) . '.zip';
+					$this->temp_files[] = $parsed_args['filename'];
+					$this->temp_files[] = substr( $parsed_args['filename'], 0, -4 ) . '.zip';
+				}
+
+				if ( in_array( $url, $failing_urls, true ) ) {
+					return array(
+						'response' => array(
+							'code'    => 500,
+							'message' => 'Internal Server Error',
+						),
+						'headers'  => array(),
+					);
+				}
+
+				if ( ! isset( $zip_by_url[ $url ] ) ) {
+					return new WP_Error( 'unexpected_http', 'Unexpected request: ' . $url );
+				}
+
+				copy( $zip_by_url[ $url ], $parsed_args['filename'] );
+
+				return array(
+					'response' => array(
+						'code'    => 200,
+						'message' => 'OK',
+					),
+					'headers'  => array(
+						'content-type' => 'application/zip',
+					),
+				);
+			},
+			10,
+			3
+		);
 	}
 
 	/**
