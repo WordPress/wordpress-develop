@@ -40,13 +40,6 @@ class Ajax_WpAjaxUpdatePlugins_Test extends WP_Ajax_UnitTestCase {
 	private $original_filesystem = null;
 
 	/**
-	 * Output buffer level recorded in set_up().
-	 *
-	 * @var int
-	 */
-	private $initial_ob_level = 0;
-
-	/**
 	 * Registers an in-memory WP_Filesystem stub for upgrade tests.
 	 */
 	public static function set_up_before_class() {
@@ -146,7 +139,6 @@ class Ajax_WpAjaxUpdatePlugins_Test extends WP_Ajax_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 
-		$this->initial_ob_level    = ob_get_level();
 		$this->had_filesystem      = array_key_exists( 'wp_filesystem', $GLOBALS );
 		$this->original_filesystem = $GLOBALS['wp_filesystem'] ?? null;
 
@@ -157,14 +149,9 @@ class Ajax_WpAjaxUpdatePlugins_Test extends WP_Ajax_UnitTestCase {
 	}
 
 	/**
-	 * Restores output buffers, filesystem state, transients, and temporary files.
+	 * Restores filesystem state, transients, and temporary files.
 	 */
 	public function tear_down() {
-		// Automatic_Upgrader_Skin::header() does not set $done_header, so error() leaks a buffer.
-		while ( ob_get_level() > $this->initial_ob_level ) {
-			ob_end_clean();
-		}
-
 		wp_installing( false );
 
 		foreach ( $this->temp_files as $file ) {

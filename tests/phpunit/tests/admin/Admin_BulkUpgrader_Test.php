@@ -1552,6 +1552,135 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that Plugin_Upgrader::bulk_upgrade() prefetches packages before enabling maintenance mode.
+	 *
+	 * @ticket 67115
+	 */
+	public function test_plugin_bulk_upgrade_prefetches_before_maintenance_mode() {
+		$events         = array();
+		$requested_urls = array();
+		$unpack_calls   = array();
+
+		$url_a = 'https://downloads.wordpress.org/plugin/alpha.zip';
+		$url_b = 'https://downloads.wordpress.org/plugin/beta.zip';
+
+		update_option( 'active_plugins', array( 'hello.php' ) );
+		$this->mock_http_downloads( $requested_urls, $events );
+
+		add_filter(
+			'upgrader_pre_download',
+			static function ( $reply, $package ) use ( &$events ) {
+				$events[] = 'pre_download:' . $package;
+				return $reply;
+			},
+			10,
+			2
+		);
+
+		$this->set_plugin_updates(
+			array(
+				'hello.php'                    => $url_a,
+				'internationalized-plugin.php' => $url_b,
+			)
+		);
+
+		$skin     = $this->create_skin( $events );
+		$upgrader = $this->create_upgrader( Plugin_Upgrader::class, $skin, $unpack_calls, $events );
+		$upgrader->method( 'maintenance_mode' )->willReturnCallback(
+			static function ( $enable = false ) use ( &$events ) {
+				$events[] = $enable ? 'maintenance:on' : 'maintenance:off';
+			}
+		);
+
+		$upgrader->bulk_upgrade(
+			array( 'hello.php', 'internationalized-plugin.php' ),
+			array( 'clear_update_cache' => false )
+		);
+
+		$pre_download_a  = array_search( 'pre_download:' . $url_a, $events, true );
+		$pre_download_b  = array_search( 'pre_download:' . $url_b, $events, true );
+		$http_a          = array_search( 'http:' . $url_a, $events, true );
+		$http_b          = array_search( 'http:' . $url_b, $events, true );
+		$maintenance_on  = array_search( 'maintenance:on', $events, true );
+		$maintenance_off = array_search( 'maintenance:off', $events, true );
+		$first_before    = array_search( 'before', $events, true );
+
+		$this->assertIsInt( $pre_download_a );
+		$this->assertIsInt( $pre_download_b );
+		$this->assertIsInt( $http_a );
+		$this->assertIsInt( $http_b );
+		$this->assertIsInt( $maintenance_on );
+		$this->assertIsInt( $maintenance_off );
+		$this->assertIsInt( $first_before );
+		$this->assertLessThan( $maintenance_on, $pre_download_a );
+		$this->assertLessThan( $maintenance_on, $pre_download_b );
+		$this->assertLessThan( $maintenance_on, $http_a );
+		$this->assertLessThan( $maintenance_on, $http_b );
+		$this->assertLessThan( $first_before, $maintenance_on );
+		$this->assertGreaterThan( $first_before, $maintenance_off );
+	}
+
+	/**
+	 * Tests that Theme_Upgrader::bulk_upgrade() prefetches packages before enabling maintenance mode.
+	 *
+	 * @ticket 67115
+	 */
+	public function test_theme_bulk_upgrade_prefetches_before_maintenance_mode() {
+		$events         = array();
+		$requested_urls = array();
+		$unpack_calls   = array();
+
+		$active_theme = get_stylesheet();
+		$other_theme  = 'default' === $active_theme ? 'theme1' : 'default';
+		$url_a        = 'https://downloads.wordpress.org/theme/active.zip';
+		$url_b        = 'https://downloads.wordpress.org/theme/other.zip';
+
+		$this->mock_http_downloads( $requested_urls, $events );
+
+		$update_themes           = new stdClass();
+		$update_themes->response = array(
+			$active_theme => array(
+				'package'     => $url_a,
+				'new_version' => '9.9.9',
+			),
+			$other_theme  => array(
+				'package'     => $url_b,
+				'new_version' => '9.9.9',
+			),
+		);
+		set_site_transient( 'update_themes', $update_themes );
+
+		$skin     = $this->create_skin( $events );
+		$upgrader = $this->create_upgrader( Theme_Upgrader::class, $skin, $unpack_calls, $events );
+		$upgrader->method( 'maintenance_mode' )->willReturnCallback(
+			static function ( $enable = false ) use ( &$events ) {
+				$events[] = $enable ? 'maintenance:on' : 'maintenance:off';
+			}
+		);
+
+		$upgrader->bulk_upgrade(
+			array( $active_theme, $other_theme ),
+			array( 'clear_update_cache' => false )
+		);
+
+		$http_a          = array_search( 'http:' . $url_a, $events, true );
+		$http_b          = array_search( 'http:' . $url_b, $events, true );
+		$maintenance_on  = array_search( 'maintenance:on', $events, true );
+		$maintenance_off = array_search( 'maintenance:off', $events, true );
+		$first_before    = array_search( 'before', $events, true );
+
+		$this->assertIsInt( $http_a );
+		$this->assertIsInt( $http_b );
+		$this->assertIsInt( $maintenance_on );
+		$this->assertIsInt( $maintenance_off );
+		$this->assertIsInt( $first_before );
+		$this->assertLessThan( $maintenance_on, $http_a );
+		$this->assertLessThan( $maintenance_on, $http_b );
+		$this->assertLessThan( $first_before, $maintenance_on );
+		$this->assertGreaterThan( $first_before, $maintenance_off );
+	}
+
+	/**
 	 * Sets the update_plugins site transient from a map of plugin file => package URL.
 	 *
 	 * @param array<string, string> $packages Map of plugin file to package URL.

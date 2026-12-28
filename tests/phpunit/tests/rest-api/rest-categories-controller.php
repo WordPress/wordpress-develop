@@ -169,6 +169,50 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 		$this->assertErrorResponse( 'rest_forbidden_context', $response, 401 );
 	}
 
+	/**
+	 * @ticket 58461
+	 * @dataProvider data_readable_http_methods
+	 *
+	 * @param string $method HTTP method to use.
+	 */
+	public function test_get_items_hide_empty_with_filtered_number_zero( $method ) {
+		$parent_id = self::factory()->category->create();
+		$child_id  = self::factory()->category->create( array( 'parent' => $parent_id ) );
+		self::factory()->post->create(
+			array(
+				'post_status'   => 'publish',
+				'post_category' => array( $child_id ),
+			)
+		);
+
+		$expected_ids = array( $parent_id, $child_id );
+		$request      = new WP_REST_Request( $method, '/wp/v2/categories' );
+		$request->set_param( 'include', $expected_ids );
+		$request->set_param( 'hide_empty', true );
+		$request->set_param( 'per_page', 1 );
+		$request->set_param( 'page', 2 );
+
+		add_filter(
+			'rest_category_query',
+			static function ( $args ) {
+				$args['number'] = 0;
+				return $args;
+			}
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		if ( 'HEAD' === $method ) {
+			$this->assertSame( array(), $response->get_data(), 'A HEAD response should have no body.' );
+		} else {
+			$this->assertSameSets( $expected_ids, wp_list_pluck( $response->get_data(), 'id' ), 'Every matching category should be returned.' );
+		}
+		$headers = $response->get_headers();
+		$this->assertSame( 2, $headers['X-WP-Total'], 'The total should count every matching category.' );
+		$this->assertSame( 1, $headers['X-WP-TotalPages'], 'There should be a single page without a limit.' );
+		$this->assertArrayNotHasKey( 'Link', $headers, 'A single page should have no pagination links.' );
+	}
+
 	public function test_get_items_hide_empty_arg() {
 		$post_id   = self::factory()->post->create();
 		$category1 = self::factory()->category->create( array( 'name' => 'Season 5' ) );
