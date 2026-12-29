@@ -142,6 +142,8 @@ window.wp = window.wp || {};
 		return wp.mediaUtils.transformAttachment( response );
 	}
 
+	const deletedAttachmentIds = new Set();
+
 	/**
 	 * Deletes an attachment whose client-side processing failed outright.
 	 *
@@ -154,6 +156,13 @@ window.wp = window.wp || {};
 	 * @return {Promise<unknown>} Resolves once the attachment is deleted.
 	 */
 	function mediaDelete( id ) {
+		// Both the upload-media store (when every sub-size fails) and
+		// entry.fail() may request deletion for the same attachment.
+		if ( deletedAttachmentIds.has( id ) ) {
+			return Promise.resolve();
+		}
+		deletedAttachmentIds.add( id );
+
 		return wp.apiFetch( {
 			path: '/wp/v2/media/' + id + '?force=true',
 			method: 'DELETE',
