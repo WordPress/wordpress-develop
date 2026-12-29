@@ -691,7 +691,7 @@ final class WP_Abilities_Media {
 			 * The file name is that of the original upload. The file size is the stored one, so
 			 * that a query does not check a file for each attachment. For an image that was
 			 * scaled, rotated or converted on upload, it is the size of the resulting copy, the
-			 * file in `source_url`. A file is only checked when no size is stored.
+			 * file in `source_url`. When no size is stored, it is read from the original file.
 			 */
 			if ( rest_is_field_included( 'filename', $fields ) || rest_is_field_included( 'filesize', $fields ) ) {
 				$original_path = wp_get_original_image_path( $post->ID );
