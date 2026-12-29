@@ -29,11 +29,7 @@ class Functions_GetFileData_Test extends WP_UnitTestCase {
 	public function test_get_file_data( $file, $headers, $context, $expected ) {
 		$actual = get_file_data( DIR_TESTDATA . $file, $headers, $context );
 
-		$this->assertNotEmpty( $actual );
-
-		foreach ( $actual as $header => $value ) {
-			$this->assertSame( $expected[ $header ], $value, $header );
-		}
+		$this->assertSame( $expected, $actual );
 	}
 
 	/*
