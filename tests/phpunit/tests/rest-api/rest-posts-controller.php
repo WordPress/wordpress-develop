@@ -2009,6 +2009,44 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 	}
 
 	/**
+	 * WP_Query keeps an explicit `nopaging` of false, even when `posts_per_page` is -1. It cannot run
+	 * that query, but a plugin can answer it with the `posts_pre_query` filter.
+	 *
+	 * @ticket 67268
+	 */
+	public function test_get_items_without_limit_answered_by_a_plugin() {
+		$post_ids = self::factory()->post->create_many( 3 );
+
+		add_filter(
+			'rest_post_query',
+			static function ( $args ) {
+				$args['posts_per_page'] = -1;
+				$args['nopaging']       = false;
+				return $args;
+			}
+		);
+
+		add_filter(
+			'posts_pre_query',
+			static function ( $posts, $query ) use ( $post_ids ) {
+				if ( 'post' !== $query->get( 'post_type' ) ) {
+					return $posts;
+				}
+				$query->found_posts = count( $post_ids );
+				return array_map( 'get_post', $post_ids );
+			},
+			10,
+			2
+		);
+
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/wp/v2/posts' ) );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertCount( 3, $response->get_data(), 'Every post should be returned.' );
+		$this->assertSame( 1, $response->get_headers()['X-WP-TotalPages'], 'There should be a single page.' );
+	}
+
+	/**
 	 * @ticket 67268
 	 * @dataProvider data_query_vars_without_limit
 	 *

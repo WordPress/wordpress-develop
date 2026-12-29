@@ -502,8 +502,10 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 			$total_posts = $count_query->found_posts;
 		}
 
-		if ( empty( $posts_query->query_vars['nopaging'] ) ) {
-			$max_pages = (int) ceil( $total_posts / (int) $posts_query->query_vars['posts_per_page'] );
+		$per_page = (int) $posts_query->query_vars['posts_per_page'];
+
+		if ( empty( $posts_query->query_vars['nopaging'] ) && $per_page > 0 ) {
+			$max_pages = (int) ceil( $total_posts / $per_page );
 		} else {
 			// Without a limit, all the posts are on the first page.
 			$max_pages = (int) ( $total_posts > 0 );
