@@ -77,6 +77,16 @@
 	border-right: 5px solid transparent;
 }
 
+/* Keep the comment count bubble tail triangular in forced colors mode. */
+@media (forced-colors: active) {
+	.column-response .post-com-count-no-comments::after,
+	.column-response .post-com-count-approved::after,
+	.column-comments .post-com-count-no-comments::after,
+	.column-comments .post-com-count-approved::after {
+		border-right-color: Canvas;
+	}
+}
+
 .column-response a.post-com-count-approved:hover .comment-count-approved,
 .column-response a.post-com-count-approved:focus .comment-count-approved,
 .column-comments a.post-com-count-approved:hover .comment-count-approved,
@@ -2652,15 +2662,5 @@ div.action-links,
 		float: left;
 		width: 100%;
 		padding-top: 0.5em;
-	}
-}
-
-/* Keep the comment count bubble tail triangular in forced colors mode. */
-@media (forced-colors: active) {
-	.column-response .post-com-count-no-comments::after,
-	.column-response .post-com-count-approved::after,
-	.column-comments .post-com-count-no-comments::after,
-	.column-comments .post-com-count-approved::after {
-		border-right-color: canvas;
 	}
 }
