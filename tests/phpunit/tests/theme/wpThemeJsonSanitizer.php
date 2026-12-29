@@ -180,6 +180,20 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 				),
 				array( 'theme_json_expected_object', array( 'styles', 'blocks', 'core/button', 'variations', 'outline' ) ),
 			),
+			'preset list that is null'                   => array(
+				array(
+					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+					'settings' => array( 'color' => array( 'palette' => null ) ),
+				),
+				array( 'theme_json_expected_array', array( 'settings', 'color', 'palette' ) ),
+			),
+			'origin-keyed preset list that is null'      => array(
+				array(
+					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+					'settings' => array( 'color' => array( 'palette' => array( 'theme' => null ) ) ),
+				),
+				array( 'theme_json_expected_array', array( 'settings', 'color', 'palette', 'theme' ) ),
+			),
 			'origin-keyed preset list that is not an array' => array(
 				array(
 					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
