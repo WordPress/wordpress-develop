@@ -101,7 +101,7 @@ class WP_Nav_Menu_Widget extends WP_Widget {
 		 *
 		 *     @type callable|string|false $fallback_cb Callback to fire if the menu doesn't exist.
 		 *                                              Default empty string, for none.
-		 *     @type mixed                 $menu        Menu ID, slug, name, or object.
+		 *     @type int|string|WP_Term    $menu        Menu ID, slug, name, or object.
 		 * }
 		 * @param WP_Term $nav_menu      Nav menu object for the current menu.
 		 * @param array   $args          Display arguments for the current widget.
