@@ -18,6 +18,7 @@ class Functions_ListFiles_Test extends WP_UnitTestCase {
 
 	public function test_list_files_can_exclude_files() {
 		$admin_files = list_files( ABSPATH . 'wp-admin/', 100, array( 'index.php' ) );
+		$this->assertContains( ABSPATH . 'wp-admin/admin.php', $admin_files );
 		$this->assertNotContains( ABSPATH . 'wp-admin/index.php', $admin_files );
 	}
 
