@@ -19,67 +19,22 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^@param WP_User \$user does not accept actual type of parameter\: int\<min, \-1\>\|int\<1, max\>\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 1
-			path: ../../../src/wp-admin/edit-form-blocks.php
-		-
-			message: '#^@param string \$sendback does not accept actual type of parameter\: false\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 1
-			path: ../../../src/wp-admin/edit-tags.php
-		-
-			message: '#^@param string \$feedback does not accept actual type of parameter\: WP_Error\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 1
-			path: ../../../src/wp-admin/includes/class-core-upgrader.php
-		-
 			message: '#^@param array\<array\{label\: string, description\?\: string, show_count\?\: bool, private\?\: bool, fields\: array\<array\{label\: string, value\: mixed, debug\?\: string, private\?\: bool, \.\.\.\}\>, \.\.\.\}\> \$args does not accept actual type of parameter\: array\{wp\-core\: array\<string, array\|string\>, wp\-paths\-sizes\?\: array, wp\-dropins\: array\<string, array\|bool\|string\>, wp\-active\-theme\: array\<string, array\|string\>, wp\-parent\-theme\: array\<string, array\|string\>, wp\-themes\-inactive\: array\<string, array\|bool\|string\>, wp\-mu\-plugins\: array\<string, array\|bool\|string\>, wp\-plugins\-active\: array\<string, array\|bool\|string\>, \.\.\.\}\.$#'
 			identifier: phpstanWP.hookDocs.paramType
 			count: 1
 			path: ../../../src/wp-admin/includes/class-wp-debug-data.php
-		-
-			message: '#^@param WP_Post_Type\|false \$post_type does not accept actual type of parameter\: WP_Taxonomy\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 1
-			path: ../../../src/wp-admin/includes/nav-menu.php
-		-
-			message: '#^@param string \$context does not accept actual type of parameter\: object\{userblog_id\: int\<1, max\>, blogname\: string, domain\: string, path\: string, site_id\: int\<1, max\>, siteurl\: non\-empty\-string, archived\: 0\|''0''\|''1'', mature\?\: ''0''\|''1'', spam\: 0\|''0''\|''1'', deleted\: 0\|''0''\|''1''\|''2''\}&stdClass\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 1
-			path: ../../../src/wp-admin/my-sites.php
 		-
 			message: '#^@param int \$post_id does not accept actual type of parameter\: WP_Post\.$#'
 			identifier: phpstanWP.hookDocs.paramType
 			count: 1
 			path: ../../../src/wp-includes/class-wp-customize-manager.php
 		-
-			message: '#^@param array\|string \$args does not accept actual type of parameter\: int\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 1
-			path: ../../../src/wp-includes/class-wp-xmlrpc-server.php
-		-
 			message: '#^@param int \$post_id does not accept actual type of parameter\: WP_Post\.$#'
 			identifier: phpstanWP.hookDocs.paramType
 			count: 1
 			path: ../../../src/wp-includes/comment.php
 		-
-			message: '#^@param string \$context does not accept actual type of parameter\: null\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 1
-			path: ../../../src/wp-includes/formatting.php
-		-
-			message: '#^@param array\<string\> \$meta_ids does not accept actual type of parameter\: array\{int\<1, max\>\}\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 2
-			path: ../../../src/wp-includes/meta.php
-		-
 			message: '#^@param int \$post_id does not accept actual type of parameter\: WP_Post\.$#'
 			identifier: phpstanWP.hookDocs.paramType
 			count: 1
 			path: ../../../src/wp-includes/post.php
-		-
-			message: '#^@param int \$count does not accept actual type of parameter\: non\-empty\-string\|null\.$#'
-			identifier: phpstanWP.hookDocs.paramType
-			count: 1
-			path: ../../../src/wp-includes/taxonomy.php
