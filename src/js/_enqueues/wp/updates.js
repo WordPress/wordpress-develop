@@ -164,6 +164,8 @@
 	 * @type {number}
 	 */
 	wp.updates.batchSize = 6;
+
+	/**
 	 * Whether filesystem credentials need to be requested from the user.
 	 *
 	 * @since 4.2.0
@@ -860,27 +862,29 @@
 	}
 
 	/**
-	 * Prepares batch update items in order, stopping at the first item that cannot be batched.
+	 * Prepares batch items in order, stopping at the first item that cannot be batched.
 	 *
 	 * Re-checks compatibility after preparation so extra payload fields added by
-	 * `wp-plugin-updating` or `wp-theme-updating` listeners are preserved on the
-	 * single-item endpoint without changing queue order or firing the event twice.
+	 * `wp-plugin-updating`, `wp-theme-updating`, `wp-plugin-installing`, or
+	 * `wp-theme-installing` listeners are preserved on the single-item endpoint
+	 * without changing queue order or firing the event twice.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param {Array}    items   Update argument objects to prepare.
-	 * @param {string}   action  Single-item Ajax action ('update-plugin' or 'update-theme').
-	 * @param {Function} prepare Callback receiving ( item, index ) and returning normalized args.
+	 * @param {Array}    items    Argument objects to prepare.
+	 * @param {string}   action   Single-item Ajax action ('update-plugin', 'update-theme', 'install-plugin', or 'install-theme').
+	 * @param {Function} canBatch Callback that determines whether a job can be batched.
+	 * @param {Function} prepare  Callback receiving ( item, index ) and returning normalized args.
 	 * @return {Array} Prepared items to send now (length 1 for a single-item request).
 	 */
-	function prepareBatchUpdateItems( items, action, prepare ) {
+	function prepareBatchItems( items, action, canBatch, prepare ) {
 		var prepared = [],
 			i, j, normalized;
 
 		for ( i = 0; i < items.length; i++ ) {
 			normalized = prepare( items[ i ], i );
 
-			if ( ! canBatchUpdateJob( { action: action, data: normalized }, action ) ) {
+			if ( ! canBatch( { action: action, data: normalized }, action ) ) {
 				for ( j = items.length - 1; j > i; j-- ) {
 					wp.updates.queue.unshift( {
 						action: action,
@@ -962,7 +966,7 @@
 			return $.Deferred();
 		}
 
-		prepared = prepareBatchUpdateItems( items, 'update-plugin', function( item ) {
+		prepared = prepareBatchItems( items, 'update-plugin', canBatchUpdateJob, function( item ) {
 			return preparePluginUpdate( item );
 		} );
 
@@ -1260,17 +1264,22 @@
 		return wp.updates.ajax( 'install-plugin', args );
 	};
 
+	var defaultInstallPlugin = wp.updates.installPlugin;
+
 	/**
 	 * Sends a single batched Ajax request to the server to install multiple plugins.
+	 *
+	 * If an item carries or gains extra payload properties during `wp-plugin-installing`,
+	 * it and any subsequent items are split off in order so incompatible items are sent
+	 * through the single-item `install-plugin` endpoint.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param {Array} items List of plugin installation argument objects accepted by wp.updates.installPlugin().
-	 * @return {$.promise} A jQuery promise that represents the request.
+	 * @return {$.promise} A jQuery promise that represents the dispatched request.
 	 */
 	wp.updates.installPlugins = function( items ) {
-		var prepared = [],
-			slugs = [];
+		var prepared, slugs;
 
 		if ( ! items || ! items.length ) {
 			return $.Deferred().resolve().promise();
@@ -1280,22 +1289,28 @@
 			return wp.updates.installPlugin( items[ 0 ] );
 		}
 
-		_.each( items, function( item, index ) {
-			var normalized = preparePluginInstall( item, 0 === index );
-			prepared.push( normalized );
-			slugs.push( normalized.slug );
-		} );
-
 		if ( wp.updates.ajaxLocked ) {
-			_.each( prepared, function( item ) {
+			_.each( items, function( item, index ) {
 				wp.updates.queue.push( {
 					action: 'install-plugin',
-					data:   item
+					data:   preparePluginInstall( item, 0 === index )
 				} );
 			} );
 
 			return $.Deferred();
 		}
+
+		prepared = prepareBatchItems( items, 'install-plugin', canBatchInstallJob, function( item, index ) {
+			return preparePluginInstall( item, 0 === index );
+		} );
+
+		if ( 1 === prepared.length ) {
+			return wp.updates.ajax( 'install-plugin', prepared[ 0 ] );
+		}
+
+		slugs = _.map( prepared, function( item ) {
+			return item.slug;
+		} );
 
 		return wp.updates.ajax( 'install-plugins', {
 			slugs:   slugs,
@@ -2177,7 +2192,7 @@
 			return $.Deferred();
 		}
 
-		prepared = prepareBatchUpdateItems( items, 'update-theme', function( item, index ) {
+		prepared = prepareBatchItems( items, 'update-theme', canBatchUpdateJob, function( item, index ) {
 			return prepareThemeUpdate( item, 0 === index );
 		} );
 
@@ -2383,17 +2398,22 @@
 		return wp.updates.ajax( 'install-theme', args );
 	};
 
+	var defaultInstallTheme = wp.updates.installTheme;
+
 	/**
 	 * Sends a single batched Ajax request to the server to install multiple themes.
+	 *
+	 * If an item carries or gains extra payload properties during `wp-theme-installing`,
+	 * it and any subsequent items are split off in order so incompatible items are sent
+	 * through the single-item `install-theme` endpoint.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param {Array} items List of theme installation argument objects accepted by wp.updates.installTheme().
-	 * @return {$.promise} A jQuery promise that represents the request.
+	 * @return {$.promise} A jQuery promise that represents the dispatched request.
 	 */
 	wp.updates.installThemes = function( items ) {
-		var prepared = [],
-			slugs = [];
+		var prepared, slugs;
 
 		if ( ! items || ! items.length ) {
 			return $.Deferred().resolve().promise();
@@ -2403,22 +2423,28 @@
 			return wp.updates.installTheme( items[ 0 ] );
 		}
 
-		_.each( items, function( item, index ) {
-			var normalized = prepareThemeInstall( item, 0 === index );
-			prepared.push( normalized );
-			slugs.push( normalized.slug );
-		} );
-
 		if ( wp.updates.ajaxLocked ) {
-			_.each( prepared, function( item ) {
+			_.each( items, function( item, index ) {
 				wp.updates.queue.push( {
 					action: 'install-theme',
-					data:   item
+					data:   prepareThemeInstall( item, 0 === index )
 				} );
 			} );
 
 			return $.Deferred();
 		}
+
+		prepared = prepareBatchItems( items, 'install-theme', canBatchInstallJob, function( item, index ) {
+			return prepareThemeInstall( item, 0 === index );
+		} );
+
+		if ( 1 === prepared.length ) {
+			return wp.updates.ajax( 'install-theme', prepared[ 0 ] );
+		}
+
+		slugs = _.map( prepared, function( item ) {
+			return item.slug;
+		} );
 
 		return wp.updates.ajax( 'install-themes', {
 			slugs:   slugs,
@@ -2797,7 +2823,11 @@
 		// Handle a queue job.
 		switch ( job.action ) {
 			case 'install-plugin':
-				batch = takeBatchFromQueue( job, canBatchInstallJob, batchSize );
+				if ( job.prepared ) {
+					wp.updates.ajax( 'install-plugin', job.data );
+					break;
+				}
+				batch = wp.updates.installPlugin === defaultInstallPlugin ? takeBatchFromQueue( job, canBatchInstallJob, batchSize ) : [ job.data ];
 				if ( batch.length > 1 ) {
 					wp.updates.installPlugins( batch );
 				} else {
@@ -2811,12 +2841,7 @@
 					wp.updates.ajax( 'update-plugin', job.data );
 					break;
 				}
-				batch = [ job.data ];
-				if ( wp.updates.updatePlugin === defaultUpdatePlugin && canBatchUpdateJob( job, 'update-plugin' ) ) {
-					while ( batch.length < batchSize && canBatchUpdateJob( wp.updates.queue[ 0 ], 'update-plugin' ) ) {
-						batch.push( wp.updates.queue.shift().data );
-					}
-				}
+				batch = wp.updates.updatePlugin === defaultUpdatePlugin ? takeBatchFromQueue( job, canBatchUpdateJob, batchSize ) : [ job.data ];
 				if ( batch.length > 1 ) {
 					wp.updates.updatePlugins( batch );
 				} else {
@@ -2829,7 +2854,11 @@
 				break;
 
 			case 'install-theme':
-				batch = 'customize' === pagenow ? [ job.data ] : takeBatchFromQueue( job, canBatchInstallJob, batchSize );
+				if ( job.prepared ) {
+					wp.updates.ajax( 'install-theme', job.data );
+					break;
+				}
+				batch = ( 'customize' !== pagenow && wp.updates.installTheme === defaultInstallTheme ) ? takeBatchFromQueue( job, canBatchInstallJob, batchSize ) : [ job.data ];
 				if ( batch.length > 1 ) {
 					wp.updates.installThemes( batch );
 				} else {
@@ -2842,12 +2871,7 @@
 					wp.updates.ajax( 'update-theme', job.data );
 					break;
 				}
-				batch = [ job.data ];
-				if ( 'customize' !== pagenow && wp.updates.updateTheme === defaultUpdateTheme && canBatchUpdateJob( job, 'update-theme' ) ) {
-					while ( batch.length < batchSize && canBatchUpdateJob( wp.updates.queue[ 0 ], 'update-theme' ) ) {
-						batch.push( wp.updates.queue.shift().data );
-					}
-				}
+				batch = ( 'customize' !== pagenow && wp.updates.updateTheme === defaultUpdateTheme ) ? takeBatchFromQueue( job, canBatchUpdateJob, batchSize ) : [ job.data ];
 				if ( batch.length > 1 ) {
 					wp.updates.updateThemes( batch );
 				} else {

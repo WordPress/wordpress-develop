@@ -204,7 +204,7 @@ class Ajax_WpAjaxInstallThemes_Test extends WP_Ajax_UnitTestCase {
 	 * @ticket 67112
 	 */
 	public function test_missing_slugs() {
-		$this->_setRole( 'administrator' );
+		$this->set_installer_role();
 
 		$_POST['_ajax_nonce'] = wp_create_nonce( 'updates' );
 
@@ -232,10 +232,9 @@ class Ajax_WpAjaxInstallThemes_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * @ticket 67112
-	 * @group ms-excluded
 	 */
 	public function test_install_themes_looks_up_and_downloads_all_packages_before_unpacking() {
-		$this->_setRole( 'administrator' );
+		$this->set_installer_role();
 		$this->use_stub_filesystem();
 
 		$events  = array();
@@ -326,15 +325,114 @@ class Ajax_WpAjaxInstallThemes_Test extends WP_Ajax_UnitTestCase {
 		$this->assertSame( 'working-theme', $results[2]['data']['slug'] );
 		$this->assertArrayHasKey( 'themeName', $results[2]['data'] );
 		$this->assertFalse( $results[2]['data']['blockTheme'] );
-		$this->assertStringContainsString( 'stylesheet=working-theme', $results[2]['data']['activateUrl'] );
+		if ( is_multisite() ) {
+			$this->assertStringContainsString( 'theme=working-theme', $results[2]['data']['activateUrl'] );
+			$this->assertArrayNotHasKey( 'customizeUrl', $results[2]['data'] );
+		} else {
+			$this->assertStringContainsString( 'stylesheet=working-theme', $results[2]['data']['activateUrl'] );
+		}
 	}
 
 	/**
 	 * @ticket 67112
-	 * @group ms-excluded
+	 */
+	public function test_install_themes_isolates_single_slug_transport_failure() {
+		$this->set_installer_role();
+		$this->use_stub_filesystem();
+
+		$events = array();
+		$url_a  = 'https://downloads.wordpress.org/theme/theme-a.zip';
+		$url_c  = 'https://downloads.wordpress.org/theme/theme-c.zip';
+
+		add_filter(
+			'pre_http_request',
+			static function ( $response, $parsed_args, $url ) use ( $url_a, $url_c ) {
+				if ( ! str_contains( $url, 'api.wordpress.org/themes/info/' ) ) {
+					return $response;
+				}
+
+				$query = array();
+				parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+				$slug = $query['request']['slug'] ?? '';
+
+				if ( 'theme-b' === $slug ) {
+					return new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' );
+				}
+
+				$links = array(
+					'theme-a' => $url_a,
+					'theme-c' => $url_c,
+				);
+
+				if ( ! isset( $links[ $slug ] ) ) {
+					return $response;
+				}
+
+				return array(
+					'response' => array(
+						'code'    => 200,
+						'message' => 'OK',
+					),
+					'headers'  => array(),
+					'body'     => wp_json_encode(
+						array(
+							'name'          => $slug,
+							'slug'          => $slug,
+							'version'       => '1.0.0',
+							'download_link' => $links[ $slug ],
+						)
+					),
+				);
+			},
+			10,
+			3
+		);
+
+		$this->mock_downloads( $events );
+
+		add_filter(
+			'pre_unzip_file',
+			static function () use ( &$events ) {
+				$events[] = 'unzip';
+				return true;
+			}
+		);
+
+		$_POST['_ajax_nonce'] = wp_create_nonce( 'updates' );
+		$_POST['slugs']       = array( 'theme-a', 'theme-b', 'theme-c' );
+
+		$response = json_decode( $this->get_ajax_response( 'install-themes' ), true );
+
+		$this->assertTrue( $response['success'] );
+		$results = $response['data']['results'];
+		$this->assertCount( 3, $results );
+		$this->assertSame( array( 'theme-a', 'theme-b', 'theme-c' ), wp_list_pluck( wp_list_pluck( $results, 'data' ), 'slug' ) );
+
+		$this->assertTrue( $results[0]['success'] );
+		$this->assertArrayHasKey( 'themeName', $results[0]['data'] );
+
+		$this->assertFalse( $results[1]['success'] );
+		$this->assertNotEmpty( $results[1]['data']['errorMessage'] );
+
+		$this->assertTrue( $results[2]['success'] );
+		$this->assertArrayHasKey( 'themeName', $results[2]['data'] );
+
+		// Sibling packages were downloaded before unpacking began, while the timed-out slug was skipped.
+		$http_a = array_search( 'download:' . $url_a, $events, true );
+		$http_c = array_search( 'download:' . $url_c, $events, true );
+		$unzip  = array_search( 'unzip', $events, true );
+		$this->assertIsInt( $http_a );
+		$this->assertIsInt( $http_c );
+		$this->assertIsInt( $unzip );
+		$this->assertLessThan( $unzip, $http_a );
+		$this->assertLessThan( $unzip, $http_c );
+	}
+
+	/**
+	 * @ticket 67112
 	 */
 	public function test_install_themes_filesystem_connection_failure() {
-		$this->_setRole( 'administrator' );
+		$this->set_installer_role();
 		add_filter( 'request_filesystem_credentials', '__return_false' );
 
 		add_filter(
@@ -365,6 +463,16 @@ class Ajax_WpAjaxInstallThemes_Test extends WP_Ajax_UnitTestCase {
 		foreach ( $response['data']['results'] as $result ) {
 			$this->assertFalse( $result['success'] );
 			$this->assertSame( 'unable_to_connect_to_filesystem', $result['data']['errorCode'] );
+		}
+	}
+
+	/**
+	 * Sets up an administrator user with theme installation privileges, including on multisite.
+	 */
+	private function set_installer_role(): void {
+		$this->_setRole( 'administrator' );
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
 		}
 	}
 

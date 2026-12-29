@@ -208,7 +208,7 @@ class Ajax_WpAjaxInstallPlugins_Test extends WP_Ajax_UnitTestCase {
 	 * @param mixed $slugs The value of the `slugs` request parameter.
 	 */
 	public function test_missing_or_malformed_slugs( $slugs ) {
-		$this->_setRole( 'administrator' );
+		$this->set_installer_role();
 
 		$_POST['_ajax_nonce'] = wp_create_nonce( 'updates' );
 		if ( null !== $slugs ) {
@@ -254,10 +254,9 @@ class Ajax_WpAjaxInstallPlugins_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * @ticket 67112
-	 * @group ms-excluded
 	 */
 	public function test_install_plugins_looks_up_and_downloads_all_packages_before_unpacking() {
-		$this->_setRole( 'administrator' );
+		$this->set_installer_role();
 		$this->use_stub_filesystem();
 
 		$events  = array();
@@ -339,8 +338,105 @@ class Ajax_WpAjaxInstallPlugins_Test extends WP_Ajax_UnitTestCase {
 	/**
 	 * @ticket 67112
 	 */
+	public function test_install_plugins_isolates_single_slug_transport_failure() {
+		$this->set_installer_role();
+		$this->use_stub_filesystem();
+
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+
+		$events = array();
+		$url_a  = 'https://downloads.wordpress.org/plugin/pa.zip';
+		$url_c  = 'https://downloads.wordpress.org/plugin/pc.zip';
+
+		add_filter(
+			'pre_http_request',
+			static function ( $response, $parsed_args, $url ) use ( $url_a, $url_c ) {
+				if ( ! str_contains( $url, 'api.wordpress.org/plugins/info/' ) ) {
+					return $response;
+				}
+
+				$query = array();
+				parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+				$slug = $query['request']['slug'] ?? '';
+
+				if ( 'pb' === $slug ) {
+					return new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' );
+				}
+
+				$links = array(
+					'pa' => $url_a,
+					'pc' => $url_c,
+				);
+
+				if ( ! isset( $links[ $slug ] ) ) {
+					return $response;
+				}
+
+				return array(
+					'response' => array(
+						'code'    => 200,
+						'message' => 'OK',
+					),
+					'headers'  => array(),
+					'body'     => wp_json_encode(
+						array(
+							'name'          => strtoupper( $slug ),
+							'slug'          => $slug,
+							'version'       => '1.0.0',
+							'download_link' => $links[ $slug ],
+						)
+					),
+				);
+			},
+			10,
+			3
+		);
+
+		$this->mock_downloads( $events );
+
+		add_filter(
+			'pre_unzip_file',
+			static function () use ( &$events ) {
+				$events[] = 'unzip';
+				return true;
+			}
+		);
+
+		$_POST['_ajax_nonce'] = wp_create_nonce( 'updates' );
+		$_POST['slugs']       = array( 'pa', 'pb', 'pc' );
+
+		$response = json_decode( $this->get_ajax_response( 'install-plugins' ), true );
+
+		$this->assertTrue( $response['success'] );
+		$results = $response['data']['results'];
+		$this->assertCount( 3, $results );
+		$this->assertSame( array( 'pa', 'pb', 'pc' ), wp_list_pluck( wp_list_pluck( $results, 'data' ), 'slug' ) );
+
+		$this->assertTrue( $results[0]['success'] );
+		$this->assertSame( 'PA', $results[0]['data']['pluginName'] );
+
+		$this->assertFalse( $results[1]['success'] );
+		$this->assertNotEmpty( $results[1]['data']['errorMessage'] );
+
+		$this->assertTrue( $results[2]['success'] );
+		$this->assertSame( 'PC', $results[2]['data']['pluginName'] );
+
+		// Sibling packages were downloaded before unpacking began, while the timed-out slug was skipped.
+		$http_a = array_search( 'download:' . $url_a, $events, true );
+		$http_c = array_search( 'download:' . $url_c, $events, true );
+		$unzip  = array_search( 'unzip', $events, true );
+		$this->assertIsInt( $http_a );
+		$this->assertIsInt( $http_c );
+		$this->assertIsInt( $unzip );
+		$this->assertLessThan( $unzip, $http_a );
+		$this->assertLessThan( $unzip, $http_c );
+	}
+
+	/**
+	 * @ticket 67112
+	 */
 	public function test_install_plugins_reports_a_failed_lookup_for_every_item() {
-		$this->_setRole( 'administrator' );
+		$this->set_installer_role();
 
 		$installs = 0;
 		add_filter(
@@ -389,10 +485,9 @@ class Ajax_WpAjaxInstallPlugins_Test extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * @ticket 67112
-	 * @group ms-excluded
 	 */
 	public function test_install_plugins_filesystem_connection_failure() {
-		$this->_setRole( 'administrator' );
+		$this->set_installer_role();
 		add_filter( 'request_filesystem_credentials', '__return_false' );
 
 		$lookups = array();
@@ -418,6 +513,16 @@ class Ajax_WpAjaxInstallPlugins_Test extends WP_Ajax_UnitTestCase {
 		foreach ( $response['data']['results'] as $result ) {
 			$this->assertFalse( $result['success'] );
 			$this->assertSame( 'unable_to_connect_to_filesystem', $result['data']['errorCode'] );
+		}
+	}
+
+	/**
+	 * Sets up an administrator user with plugin installation privileges, including on multisite.
+	 */
+	private function set_installer_role(): void {
+		$this->_setRole( 'administrator' );
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
 		}
 	}
 

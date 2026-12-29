@@ -4330,7 +4330,7 @@ function _wp_ajax_build_install_results( string $type, array $statuses, array $p
 		$has_result  = is_array( $install_results ) && array_key_exists( $slug, $install_results );
 		$item_result = $has_result ? $install_results[ $slug ] : null;
 
-		if ( $fs_failed || false === $item_result || ! $has_result ) {
+		if ( $fs_failed || false === $item_result ) {
 			// bulk_install() stops at the first filesystem failure, so later items have no result.
 			$fs_failed              = true;
 			$status['errorCode']    = 'unable_to_connect_to_filesystem';
@@ -4456,6 +4456,7 @@ function wp_ajax_install_themes() {
 
 	$packages = array();
 	foreach ( $statuses as $slug => $status ) {
+		$slug = (string) $slug;
 		$info = is_wp_error( $api ) ? $api : ( ( is_object( $api ) && isset( $api->{$slug} ) ) ? $api->{$slug} : null );
 
 		if ( is_wp_error( $info ) ) {
@@ -5122,6 +5123,7 @@ function wp_ajax_install_plugins() {
 	$packages = array();
 	$infos    = array();
 	foreach ( $statuses as $slug => $status ) {
+		$slug = (string) $slug;
 		$info = is_wp_error( $api ) ? $api : ( ( is_object( $api ) && isset( $api->{$slug} ) ) ? $api->{$slug} : null );
 
 		if ( is_wp_error( $info ) ) {
