@@ -2053,7 +2053,7 @@ function find_posts_div( $found_action = '' ) {
 					_e( 'Search' );
 					?>
 				</label>
-				<input type="text" id="find-posts-input" name="ps" value="" />
+				<input type="search" id="find-posts-input" name="ps" value="" />
 				<span class="spinner"></span>
 				<input type="button" id="find-posts-search" value="<?php esc_attr_e( 'Search' ); ?>" class="button" />
 				<div class="clear"></div>
