@@ -8,6 +8,7 @@
  *
  * @group privacy
  * @group admin
+ *
  * @covers WP_Privacy_Data_Removal_Requests_List_Table::column_email
  */
 class Tests_Privacy_WpPrivacyDataRemovalRequestsListTable extends WP_UnitTestCase {
@@ -37,26 +38,19 @@ class Tests_Privacy_WpPrivacyDataRemovalRequestsListTable extends WP_UnitTestCas
 	/**
 	 * @ticket 65735
 	 */
-	public function test_column_email_close_request_link_text() {
-		$request = wp_get_user_request( self::$request_id );
-		ob_start();
-		echo self::$list_table->column_email( $request );
-		$output = ob_get_clean();
+	public function test_column_email_should_label_row_action_close_request() {
+		$output = self::$list_table->column_email( wp_get_user_request( self::$request_id ) );
 
-		$this->assertStringContainsString( 'Close request', $output, 'Row action should be labelled "Close request".' );
-		$this->assertStringNotContainsString( 'Complete request', $output, 'Row action should not use the ambiguous "Complete request" label.' );
+		$this->assertStringContainsString( '>Close request</a>', $output, 'The row action should be labelled "Close request".' );
+		$this->assertStringNotContainsString( 'Complete request', $output, 'The row action should not use the ambiguous "Complete request" label.' );
 	}
 
 	/**
 	 * @ticket 65735
 	 */
-	public function test_column_email_aria_label_references_erasure_not_export() {
-		$request = wp_get_user_request( self::$request_id );
-		ob_start();
-		echo self::$list_table->column_email( $request );
-		$output = ob_get_clean();
+	public function test_column_email_aria_label_should_reference_erasure_request() {
+		$output = self::$list_table->column_email( wp_get_user_request( self::$request_id ) );
 
-		$this->assertStringContainsString( 'erasure request', $output, 'Aria-label should reference an erasure request, not an export request.' );
-		$this->assertStringNotContainsString( 'export request', $output, 'Aria-label should not reference an export request on the erasure screen.' );
+		$this->assertStringContainsString( 'aria-label="Mark erasure request for &#8220;requester@example.com&#8221; as closed."', $output );
 	}
 }
