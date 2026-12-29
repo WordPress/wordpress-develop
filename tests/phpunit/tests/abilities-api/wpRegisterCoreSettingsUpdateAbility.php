@@ -53,28 +53,20 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	const ID_OPTIONS = array( 'default_category', 'page_on_front', 'page_for_posts', 'wp_page_for_privacy_policy' );
 
 	/**
-	 * Options that a null value cannot reset.
-	 *
-	 * @var string[]
-	 */
-	const NON_RESETTABLE_OPTIONS = array(
-		'date_format',
-		'time_format',
-		'default_category',
-		'show_on_front',
-		'default_comment_status',
-		'default_ping_status',
-	);
-
-	/**
 	 * Raw values a null value stores, keyed by option: the default of each core setting that has one.
 	 *
 	 * @var array<string, string>
 	 */
 	const STORED_DEFAULTS = array(
-		'WPLANG'         => '',
-		'use_smilies'    => '1',
-		'posts_per_page' => '10',
+		'date_format'            => 'F j, Y',
+		'time_format'            => 'g:i a',
+		'start_of_week'          => '1',
+		'WPLANG'                 => '',
+		'use_smilies'            => '1',
+		'posts_per_page'         => '10',
+		'show_on_front'          => 'posts',
+		'default_ping_status'    => 'open',
+		'default_comment_status' => 'open',
 	);
 
 	/**
@@ -239,18 +231,20 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	}
 
 	/**
-	 * Returns the stored rows of every registered setting, read from the database.
+	 * Returns the stored rows of every registered setting and of the UTC offset, read from the database.
 	 *
-	 * An option without a row is absent from the result.
+	 * An option without a row is absent from the result. The UTC offset is not a registered setting,
+	 * but writing the timezone can change it.
 	 *
 	 * @return array<string, string> Raw option values keyed by option name.
 	 */
 	private function snapshot(): array {
 		global $wpdb;
 
-		$options = array_map( 'strval', array_keys( get_registered_settings() ) );
-		$in      = implode( ', ', array_fill( 0, count( $options ), '%s' ) );
-		$rows    = $wpdb->get_results(
+		$options   = array_map( 'strval', array_keys( get_registered_settings() ) );
+		$options[] = 'gmt_offset';
+		$in        = implode( ', ', array_fill( 0, count( $options ), '%s' ) );
+		$rows      = $wpdb->get_results(
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The placeholders are built above.
 			$wpdb->prepare( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name IN ( {$in} )", $options ),
 			ARRAY_A
@@ -1120,9 +1114,12 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 
 	/**
 	 * A null value stores the default of each setting that has one, and deletes the stored value
-	 * of the others, which are then left out.
+	 * of the others, which are then left out. Without a timezone string, the timezone reads as the
+	 * UTC offset of the site.
 	 *
 	 * @ticket 64616
+	 * @ticket 66901
+	 * @ticket 66902
 	 *
 	 * @since 7.3.0
 	 *
@@ -1175,21 +1172,21 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 		return array(
 			'title'                          => array( 'title', 'blogname', 'Acme Robotics', '"Acme Robotics"', 'Acme Robotics', null ),
 			'description'                    => array( 'description', 'blogdescription', 'Robots for everyone', '"Robots for everyone"', 'Robots for everyone', null ),
-			'timezone'                       => array( 'timezone', 'timezone_string', 'Europe/Lisbon', '"Europe\/Lisbon"', 'Europe/Lisbon', null ),
-			'date_format'                    => array( 'date_format', 'date_format', 'Y-m-d', '"Y-m-d"', 'Y-m-d', null ),
-			'time_format'                    => array( 'time_format', 'time_format', 'H:i', '"H:i"', 'H:i', null ),
-			'start_of_week'                  => array( 'start_of_week', 'start_of_week', 3, '3', '3', null ),
+			'timezone'                       => array( 'timezone', 'timezone_string', 'Europe/Lisbon', '"Europe\/Lisbon"', 'Europe/Lisbon', '"UTC+0"' ),
+			'date_format'                    => array( 'date_format', 'date_format', 'Y-m-d', '"Y-m-d"', 'Y-m-d', '"F j, Y"' ),
+			'time_format'                    => array( 'time_format', 'time_format', 'H:i', '"H:i"', 'H:i', '"g:i a"' ),
+			'start_of_week'                  => array( 'start_of_week', 'start_of_week', 3, '3', '3', '1' ),
 			'language'                       => array( 'language', 'WPLANG', 'de_DE', '"de_DE"', 'de_DE', '""' ),
 			'use_smilies'                    => array( 'use_smilies', 'use_smilies', false, 'false', '', 'true' ),
 			'default_category'               => array( 'default_category', 'default_category', 'category', '', '', null ),
 			'default_post_format'            => array( 'default_post_format', 'default_post_format', 'aside', '"aside"', 'aside', null ),
 			'posts_per_page'                 => array( 'posts_per_page', 'posts_per_page', 12, '12', '12', '10' ),
-			'show_on_front'                  => array( 'show_on_front', 'show_on_front', 'page', '"page"', 'page', null ),
+			'show_on_front'                  => array( 'show_on_front', 'show_on_front', 'page', '"page"', 'page', '"posts"' ),
 			'page_on_front'                  => array( 'page_on_front', 'page_on_front', 'page', '', '', null ),
 			'page_for_posts'                 => array( 'page_for_posts', 'page_for_posts', 'page', '', '', null ),
 			'page_for_privacy_policy'        => array( 'page_for_privacy_policy', 'wp_page_for_privacy_policy', 'page', '', '', null ),
-			'default_ping_status'            => array( 'default_ping_status', 'default_ping_status', 'closed', '"closed"', 'closed', null ),
-			'default_comment_status'         => array( 'default_comment_status', 'default_comment_status', 'closed', '"closed"', 'closed', null ),
+			'default_ping_status'            => array( 'default_ping_status', 'default_ping_status', 'closed', '"closed"', 'closed', '"open"' ),
+			'default_comment_status'         => array( 'default_comment_status', 'default_comment_status', 'closed', '"closed"', 'closed', '"open"' ),
 			'an array setting'               => array( 'settings_update_test_array', 'settings_update_test_array', array( '1', '2' ), '[1,2]', 'a:2:{i:0;i:1;i:1;i:2;}', null ),
 			'an empty array setting'         => array( 'settings_update_test_array', 'settings_update_test_array', array(), '[]', 'a:0:{}', null ),
 			'an object setting'              => array( 'settings_update_test_object', 'settings_update_test_object', array( 'a' => 1 ), '{"a":1}', 'a:1:{s:1:"a";i:1;}', null ),
@@ -1204,64 +1201,93 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	/**
 	 * Data provider.
 	 *
-	 * The settings of data_settings() that a null value can reset.
+	 * The settings of data_settings() that a null value can reset: all but the default category.
 	 *
 	 * @return array<string, array{0: string, 1: string, 2: mixed, 3: string, 4: string, 5: string|null}> Settings with a valid value.
 	 */
 	public static function data_resettable_settings(): array {
 		return array_filter(
 			self::data_settings(),
-			static fn( array $setting ): bool => ! in_array( $setting[1], self::NON_RESETTABLE_OPTIONS, true )
+			static fn( array $setting ): bool => 'default_category' !== $setting[1]
 		);
 	}
 
 	/**
-	 * A null value is refused for each core setting that cannot be reset, and nothing is written.
+	 * A null value resets each core setting that a new site gets a value for to that value, and the
+	 * input of the setting accepts null.
 	 *
 	 * @ticket 64616
+	 * @ticket 66901
 	 *
 	 * @since 7.3.0
 	 *
-	 * @dataProvider data_non_resettable_core_settings
+	 * @dataProvider data_settings_with_an_install_default
 	 *
-	 * @param string $name   The exposed setting name.
-	 * @param string $option The option name.
+	 * @param string $name   The exposed setting name, which is also the option name.
+	 * @param mixed  $value  A valid value other than the default.
+	 * @param string $output The expected output value after the reset as JSON.
 	 */
-	public function test_null_is_refused_for_a_setting_that_cannot_be_reset( string $name, string $option ): void {
+	public function test_null_resets_a_setting_to_its_install_default( string $name, $value, string $output ): void {
+		update_option( $name, $value );
 		$this->become_admin();
-		$before = $this->snapshot();
+		$expected = $this->expected_after_null( $name );
 
 		$property = wp_get_ability( self::ABILITY )->get_input_schema()['properties']['data']['properties'][ $name ];
 		$result   = $this->update( array( $name => null ) );
 
-		$this->assertArrayHasKey( $option, $before, 'The option should have a stored value before the call.' );
+		$this->assertContains( 'null', (array) $property['type'], 'The setting should accept null.' );
+		$this->assertSame( '{"' . $name . '":' . $output . '}', wp_json_encode( $result ), 'The output should show the default.' );
+		$this->assertSameSetsWithIndex( $expected, $this->snapshot(), 'Only the row of the named setting should hold its default.' );
+
+		wp_cache_delete( 'alloptions', 'options' );
+		$read = wp_get_ability( 'core/settings-get' )->execute( array( 'fields' => array( $name ) ) );
+		$this->assertSame( $output, wp_json_encode( $read[ $name ] ), 'The default should be read back from the database.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: mixed, 2: string}> Settings, a value other than the default, and the default as JSON.
+	 */
+	public static function data_settings_with_an_install_default(): array {
+		return array(
+			'date_format'            => array( 'date_format', 'Y-m-d', '"F j, Y"' ),
+			'time_format'            => array( 'time_format', 'H:i', '"g:i a"' ),
+			'start_of_week'          => array( 'start_of_week', 3, '1' ),
+			'show_on_front'          => array( 'show_on_front', 'page', '"posts"' ),
+			'default_ping_status'    => array( 'default_ping_status', 'closed', '"open"' ),
+			'default_comment_status' => array( 'default_comment_status', 'closed', '"open"' ),
+		);
+	}
+
+	/**
+	 * A null value is refused for the default category, which has no default, and nothing is written.
+	 *
+	 * @ticket 64616
+	 * @ticket 66901
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_null_is_refused_for_the_default_category(): void {
+		$this->become_admin();
+		$before = $this->snapshot();
+
+		$property = wp_get_ability( self::ABILITY )->get_input_schema()['properties']['data']['properties']['default_category'];
+		$result   = $this->update( array( 'default_category' => null ) );
+
+		$this->assertArrayHasKey( 'default_category', $before, 'The option should have a stored value before the call.' );
 		$this->assertNotContains( 'null', (array) $property['type'], 'The setting should not accept null.' );
 		$this->assert_error_code( $result, 'ability_invalid_input' );
 		$this->assertSameSetsWithIndex( $before, $this->snapshot(), 'Nothing should be written.' );
 	}
 
 	/**
-	 * Data provider.
-	 *
-	 * @return array<string, array{0: string, 1: string}> Setting names and option names.
-	 */
-	public static function data_non_resettable_core_settings(): array {
-		return array(
-			'date_format'            => array( 'date_format', 'date_format' ),
-			'time_format'            => array( 'time_format', 'time_format' ),
-			'default_category'       => array( 'default_category', 'default_category' ),
-			'show_on_front'          => array( 'show_on_front', 'show_on_front' ),
-			'default_comment_status' => array( 'default_comment_status', 'default_comment_status' ),
-			'default_ping_status'    => array( 'default_ping_status', 'default_ping_status' ),
-		);
-	}
-
-	/**
-	 * The reset rule holds for each option that cannot be reset, also when a plugin exposes it
-	 * under another name, or registers its name with surrounding spaces, which the options API
-	 * trims, or in another case, which the database ignores.
+	 * The reset rule of the default category holds also when a plugin exposes it under another
+	 * name, or registers its name with surrounding spaces, which the options API trims, or in
+	 * another case, which the database ignores.
 	 *
 	 * @ticket 64616
+	 * @ticket 66901
 	 *
 	 * @since 7.3.0
 	 *
@@ -1294,19 +1320,14 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{0: string, 1: string}> Names and types that options that cannot be reset are registered with.
+	 * @return array<string, array{0: string, 1: string}> Names and types that the default category is registered with.
 	 */
 	public static function data_non_resettable_options(): array {
 		return array(
-			'the date format'                    => array( 'date_format', 'string' ),
-			'the time format'                    => array( 'time_format', 'string' ),
-			'the default category'               => array( 'default_category', 'integer' ),
-			'what to show on the front page'     => array( 'show_on_front', 'string' ),
-			'the default comment status'         => array( 'default_comment_status', 'string' ),
-			'the default ping status'            => array( 'default_ping_status', 'string' ),
-			'the date format with spaces'        => array( ' date_format ', 'string' ),
-			'the date format in another case'    => array( 'Date_Format', 'string' ),
-			'the default category in upper case' => array( 'DEFAULT_CATEGORY', 'integer' ),
+			'the default category'                 => array( 'default_category', 'integer' ),
+			'the default category with spaces'     => array( ' default_category ', 'integer' ),
+			'the default category in another case' => array( 'Default_Category', 'integer' ),
+			'the default category in upper case'   => array( 'DEFAULT_CATEGORY', 'integer' ),
 		);
 	}
 
@@ -1395,7 +1416,6 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	public static function data_unusable_values(): array {
 		return array(
 			'an unknown timezone'                       => array( 'timezone', 'Mars/Olympus' ),
-			'a UTC offset as the timezone'              => array( 'timezone', 'UTC+2' ),
 			'a language that is not installed'          => array( 'language', 'xx_XX' ),
 			'an unknown post format'                    => array( 'default_post_format', 'banana' ),
 			'a front page that does not exist'          => array( 'page_on_front', 999999 ),
@@ -1622,6 +1642,10 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 * @param string|int $value  The value to write.
 	 */
 	public function test_accepts_a_value_the_setting_can_use( string $name, string $option, $stored, $value ): void {
+		if ( 'US/Pacific' === $value ) {
+			$this->skipWithoutTimezone( $value );
+		}
+
 		$this->store_raw( $option, $stored );
 		$this->become_admin_for( $name );
 		$expected = $this->snapshot();
@@ -1640,7 +1664,6 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 	 */
 	public static function data_usable_values(): array {
 		return array(
-			'no timezone'                  => array( 'timezone', 'timezone_string', 'Europe/Lisbon', '' ),
 			'UTC as the timezone'          => array( 'timezone', 'timezone_string', 'Europe/Lisbon', 'UTC' ),
 			'a timezone under an old name' => array( 'timezone', 'timezone_string', 'Europe/Lisbon', 'US/Pacific' ),
 			'no default post format'       => array( 'default_post_format', 'default_post_format', 'aside', '0' ),
@@ -1650,6 +1673,265 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 			'no page for posts'            => array( 'page_for_posts', 'page_for_posts', '5', 0 ),
 			'no privacy policy page'       => array( 'page_for_privacy_policy', 'wp_page_for_privacy_policy', '5', 0 ),
 		);
+	}
+
+	/**
+	 * A manual UTC offset is stored as the offset of the site, and the timezone string is emptied.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_utc_offsets
+	 *
+	 * @param string $value      The UTC offset to write.
+	 * @param string $gmt_offset The expected raw stored offset.
+	 * @param string $timezone   The expected timezone of the site, as wp_timezone_string() returns it.
+	 */
+	public function test_utc_offset_is_stored_as_the_offset_of_the_site( string $value, string $gmt_offset, string $timezone ): void {
+		$this->store_raw( 'timezone_string', 'Europe/Lisbon' );
+		$this->store_raw( 'gmt_offset', '7' );
+		$this->become_admin();
+		$expected = $this->snapshot();
+
+		$result = $this->update( array( 'timezone' => $value ) );
+
+		$this->assertSame( array( 'timezone' => $value ), $result, 'The output should show the offset.' );
+
+		$expected['timezone_string'] = '';
+		$expected['gmt_offset']      = $gmt_offset;
+		$this->assertSameSetsWithIndex( $expected, $this->snapshot(), 'Only the timezone string and the offset should change.' );
+		$this->assertSame( $timezone, wp_timezone_string(), 'The site should run on the offset.' );
+
+		wp_cache_delete( 'alloptions', 'options' );
+		$read = wp_get_ability( 'core/settings-get' )->execute( array( 'fields' => array( 'timezone' ) ) );
+		$this->assertSame( array( 'timezone' => $value ), $read, 'The offset should be read back the same way from the database.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}> UTC offsets, the raw stored offsets and the timezones of the site.
+	 */
+	public static function data_utc_offsets(): array {
+		return array(
+			'a positive offset'           => array( 'UTC+2', '2', '+02:00' ),
+			'a negative offset'           => array( 'UTC-5.5', '-5.5', '-05:30' ),
+			'an offset of 45 minutes'     => array( 'UTC+5.75', '5.75', '+05:45' ),
+			'a negative half-hour offset' => array( 'UTC-0.5', '-0.5', '-00:30' ),
+			'no offset'                   => array( 'UTC+0', '0', '+00:00' ),
+			'the lowest offset'           => array( 'UTC-12', '-12', '-12:00' ),
+			'the highest offset'          => array( 'UTC+14', '14', '+14:00' ),
+		);
+	}
+
+	/**
+	 * A timezone identifier, `UTC` included, is stored as the timezone string, which then sets the
+	 * offset of the site. The stored offset is left as it is.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_timezone_identifiers
+	 *
+	 * @param string $value The timezone identifier to write.
+	 */
+	public function test_timezone_identifier_replaces_a_utc_offset( string $value ): void {
+		$this->store_raw( 'timezone_string', '' );
+		$this->store_raw( 'gmt_offset', '2' );
+		$this->become_admin();
+		$expected = $this->snapshot();
+
+		$result = $this->update( array( 'timezone' => $value ) );
+
+		$this->assertSame( array( 'timezone' => $value ), $result, 'The output should show the timezone identifier.' );
+
+		$expected['timezone_string'] = $value;
+		$this->assertSameSetsWithIndex( $expected, $this->snapshot(), 'Only the timezone string should change.' );
+		$this->assertSame( $value, wp_timezone_string(), 'The site should run on the timezone identifier.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}> Timezone identifiers.
+	 */
+	public static function data_timezone_identifiers(): array {
+		return array(
+			'a city' => array( 'Europe/Lisbon' ),
+			'UTC'    => array( 'UTC' ),
+		);
+	}
+
+	/**
+	 * An empty timezone empties the timezone string, and the output shows the stored UTC offset the
+	 * site then runs on.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_empty_timezone_reads_as_the_stored_utc_offset(): void {
+		$this->store_raw( 'timezone_string', 'Europe/Lisbon' );
+		$this->store_raw( 'gmt_offset', '3' );
+		$this->become_admin();
+		$expected = $this->snapshot();
+
+		$result = $this->update( array( 'timezone' => '' ) );
+
+		$this->assertSame( array( 'timezone' => 'UTC+3' ), $result, 'The output should show the stored offset.' );
+
+		$expected['timezone_string'] = '';
+		$this->assertSameSetsWithIndex( $expected, $this->snapshot(), 'Only the timezone string should change.' );
+	}
+
+	/**
+	 * A UTC offset is stored when the site has no stored offset.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_utc_offset_is_stored_without_a_stored_offset(): void {
+		$this->store_raw( 'timezone_string', 'Europe/Lisbon' );
+		$this->store_raw( 'gmt_offset', null );
+		$this->become_admin();
+		$expected = $this->snapshot();
+
+		$result = $this->update( array( 'timezone' => 'UTC+3' ) );
+
+		$this->assertSame( array( 'timezone' => 'UTC+3' ), $result, 'The output should show the offset.' );
+
+		$expected['timezone_string'] = '';
+		$expected['gmt_offset']      = '3';
+		$this->assertSameSetsWithIndex( $expected, $this->snapshot(), 'The offset should be added.' );
+	}
+
+	/**
+	 * A UTC offset that the timezone list does not offer is refused, and nothing is written.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_utc_offsets_not_offered
+	 *
+	 * @param string $value The UTC offset to write.
+	 */
+	public function test_refuses_a_utc_offset_the_timezone_list_does_not_offer( string $value ): void {
+		$this->store_raw( 'timezone_string', 'Europe/Lisbon' );
+		$this->become_admin();
+		$before = $this->snapshot();
+
+		$result = $this->update( array( 'timezone' => $value ) );
+
+		$this->assert_invalid_value_error( $result, 'timezone' );
+		$this->assertSameSetsWithIndex( $before, $this->snapshot(), 'Nothing should be written.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}> UTC offsets that the timezone list does not offer.
+	 */
+	public static function data_utc_offsets_not_offered(): array {
+		return array(
+			'a trailing zero'      => array( 'UTC+2.0' ),
+			'a leading zero'       => array( 'UTC+02' ),
+			'above the highest'    => array( 'UTC+15' ),
+			'below the lowest'     => array( 'UTC-12.5' ),
+			'a negative zero'      => array( 'UTC-0' ),
+			'a quarter of an hour' => array( 'UTC+3.25' ),
+			'hours and minutes'    => array( 'UTC+5:30' ),
+			'no number'            => array( 'UTC+' ),
+			'not a number'         => array( 'UTC+two' ),
+			'lowercase'            => array( 'utc+2' ),
+			'a trailing space'     => array( 'UTC+2 ' ),
+			'GMT instead of UTC'   => array( 'GMT+2' ),
+		);
+	}
+
+	/**
+	 * Neither the timezone string nor the offset is written when the call is refused.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 *
+	 * @dataProvider data_refused_calls_with_a_utc_offset
+	 *
+	 * @param array<string, mixed> $data The settings to update.
+	 * @param string               $code The expected error code.
+	 */
+	public function test_utc_offset_is_not_written_when_the_call_is_refused( array $data, string $code ): void {
+		$this->store_raw( 'timezone_string', 'Europe/Lisbon' );
+		$this->store_raw( 'gmt_offset', '0' );
+		$this->store_raw( 'start_of_week', 'Monday' );
+		$this->become_admin();
+		$before = $this->snapshot();
+
+		$result = $this->update( $data );
+
+		$this->assert_error_code( $result, $code );
+		$this->assertSameSetsWithIndex( $before, $this->snapshot(), 'Nothing should be written.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: array<string, mixed>, 1: string}> Refused calls that set a UTC offset, and their error codes.
+	 */
+	public static function data_refused_calls_with_a_utc_offset(): array {
+		return array(
+			'an invalid input'               => array(
+				array(
+					'timezone'       => 'UTC+2',
+					'posts_per_page' => 'many',
+				),
+				'ability_invalid_input',
+			),
+			'a value the setting cannot use' => array(
+				array(
+					'timezone' => 'UTC+2',
+					'language' => 'xx_XX',
+				),
+				'settings_invalid_value',
+			),
+			'an invalid stored value'        => array(
+				array(
+					'timezone'      => 'UTC+2',
+					'start_of_week' => null,
+				),
+				'settings_invalid_stored_value',
+			),
+		);
+	}
+
+	/**
+	 * The offset is written before the timezone string is emptied, so a call stopped between the
+	 * two writes leaves the site on its timezone string.
+	 *
+	 * @ticket 66902
+	 *
+	 * @since 7.3.0
+	 */
+	public function test_call_stopped_after_the_utc_offset_leaves_the_timezone_of_the_site(): void {
+		$this->store_raw( 'timezone_string', 'Europe/Lisbon' );
+		$this->store_raw( 'gmt_offset', '0' );
+		$this->become_admin();
+		add_action(
+			'update_option_gmt_offset',
+			static function (): void {
+				throw new RuntimeException( 'Stopped after the offset.' );
+			}
+		);
+
+		$result = $this->update( array( 'timezone' => 'UTC+2' ) );
+
+		$this->assert_error_code( $result, 'ability_callback_exception' );
+		$this->assertSame( 'Europe/Lisbon', $this->snapshot()['timezone_string'], 'The timezone string should be kept.' );
+		$this->assertSame( 'Europe/Lisbon', wp_timezone_string(), 'The site should still run on its timezone string.' );
 	}
 
 	/**
