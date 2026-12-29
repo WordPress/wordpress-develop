@@ -1369,4 +1369,72 @@ class Tests_Admin_IncludesPost extends WP_UnitTestCase {
 		$this->assertNotEmpty( $response['wp-refresh-metabox-loader-nonces']['replace']['_wpnonce'] );
 		$this->assertNotEmpty( $response['wp-refresh-metabox-loader-nonces']['replace']['metabox_loader_nonce'] );
 	}
+
+	/**
+	 * Captures the URL that redirect_post() redirects to.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string Redirect location.
+	 */
+	private function get_redirect_post_location( $post_id ) {
+		add_filter(
+			'redirect_post_location',
+			static function ( $location ) {
+				throw new Exception( $location );
+			}
+		);
+
+		try {
+			redirect_post( $post_id );
+		} catch ( Exception $e ) {
+			return $e->getMessage();
+		}
+
+		$this->fail( 'redirect_post() did not apply the redirect_post_location filter.' );
+	}
+
+	/**
+	 * @ticket 22003
+	 *
+	 * @covers ::redirect_post
+	 */
+	public function test_redirect_post_after_adding_meta_goes_to_edit_screen() {
+		wp_set_current_user( self::$admin_id );
+		$_REQUEST['_wp_http_referer'] = admin_url( 'post-new.php' );
+		$_POST['addmeta']             = 'Add Custom Field';
+
+		$location = $this->get_redirect_post_location( self::$post_id );
+
+		$this->assertSame( add_query_arg( 'message', 2, get_edit_post_link( self::$post_id, 'url' ) ) . '#postcustom', $location );
+	}
+
+	/**
+	 * @ticket 22003
+	 *
+	 * @covers ::redirect_post
+	 */
+	public function test_redirect_post_after_deleting_meta_goes_to_edit_screen() {
+		wp_set_current_user( self::$admin_id );
+		$_REQUEST['_wp_http_referer'] = admin_url( 'post-new.php' );
+		$_POST['deletemeta']          = array( 123 => 'Delete' );
+
+		$location = $this->get_redirect_post_location( self::$post_id );
+
+		$this->assertSame( add_query_arg( 'message', 3, get_edit_post_link( self::$post_id, 'url' ) ) . '#postcustom', $location );
+	}
+
+	/**
+	 * @ticket 22003
+	 *
+	 * @covers ::redirect_post
+	 */
+	public function test_redirect_post_after_adding_meta_without_referer_goes_to_edit_screen() {
+		wp_set_current_user( self::$admin_id );
+		unset( $_REQUEST['_wp_http_referer'], $_SERVER['HTTP_REFERER'] );
+		$_POST['addmeta'] = 'Add Custom Field';
+
+		$location = $this->get_redirect_post_location( self::$post_id );
+
+		$this->assertSame( add_query_arg( 'message', 2, get_edit_post_link( self::$post_id, 'url' ) ) . '#postcustom', $location );
+	}
 }
