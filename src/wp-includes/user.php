@@ -4202,7 +4202,7 @@ function wp_user_personal_data_exporter( $email_address ) {
 			case 'first_name':
 			case 'last_name':
 			case 'description':
-				$value = $user_meta[ $key ][0];
+				$value = $user_meta[ $key ][0] ?? '';
 				break;
 		}
 

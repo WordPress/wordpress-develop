@@ -2530,6 +2530,27 @@ class Tests_User extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that `wp_user_personal_data_exporter()` skips the profile fields that a user has no meta for.
+	 *
+	 * @ticket 67282
+	 *
+	 * @covers ::wp_user_personal_data_exporter
+	 */
+	public function test_wp_user_personal_data_exporter_with_missing_user_meta() {
+		$user = self::factory()->user->create_and_get();
+
+		foreach ( array( 'nickname', 'first_name', 'last_name', 'description' ) as $key ) {
+			delete_user_meta( $user->ID, $key );
+		}
+
+		$actual = wp_user_personal_data_exporter( $user->user_email );
+		$names  = wp_list_pluck( $actual['data'][0]['data'], 'name' );
+
+		$this->assertContains( 'User Login Name', $names );
+		$this->assertEmpty( array_intersect( array( 'User Nickname', 'User First Name', 'User Last Name', 'User Description' ), $names ) );
+	}
+
+	/**
 	 * Testing the `wp_user_personal_data_exporter()` function
 	 * with Community Events Location IP data.
 	 *
